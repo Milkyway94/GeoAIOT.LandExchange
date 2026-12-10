@@ -41,6 +41,8 @@ Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dư
 | D-07 | Chưa có kết quả | `[CẦN CHỐT]` — chủ đầu tư |
 | D-08 | Cán bộ đăng nhập Keycloak tự host; công dân chỉ VNeID qua Keycloak làm IdP môi giới (chủ đầu tư chốt 10/12/2026). Thay phần mật khẩu lưu trong CSDL sàn của QĐ-4 | Quyết định |
 
+Ghi `audit_log` khi tách lược đồ (quyết định 10/12/2026, người chịu trách nhiệm dự án): service nghiệp vụ ghi bản ghi kiểm toán vào `outbox_event` **trong cùng giao dịch** với hành động; `blockchain-service` tiêu thụ sự kiện và ghi `blockchain.audit_log` cùng chuỗi băm. Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. Task sửa hợp đồng sau đợt 0b cập nhật NT-4 chương 02, `ADR-009`, chương 03 và 09 theo quyết định này.
+
 Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời phạm vi quyền và việc nạp dòng `role`; để sau Mốc 0, giữ `[CẦN CHỐT]` ở chương 03 mục 5.4 và chương 06 mục 1.3.
 
 ## 13.3. Stack và phân công ngôn ngữ (theo bản Technical Design)
