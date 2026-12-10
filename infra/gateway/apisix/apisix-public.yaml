@@ -116,6 +116,24 @@ routes:
             Cache-Control: "public, max-age=86400"
       limit-count: *rl_tiles
 
+  # Lớp hình học thửa (T1.C6, docs/04 bảng 1.9): hàm geo_tile.parcels, từ z >= 15 (dưới mức đó
+  # tile rỗng, CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM). ADR-010 không nêu TTL cho lớp này; đề xuất bằng
+  # lớp tin rao bán (5 phút) vì thuộc tính trade_status đổi theo hồ sơ. CẦN CHỐT: T1.9b-PARCEL-TILE-TTL.
+  - id: tiles-parcels
+    uri: /api/v1/tiles/parcels/*
+    methods: [GET, OPTIONS]
+    vars: [["uri", "~~", "^/api/v1/tiles/parcels/[0-9]+/[0-9]+/[0-9]+\\.mvt$"]]
+    upstream_id: geo-tile
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/api/v1/tiles/parcels/([0-9]+)/([0-9]+)/([0-9]+)\\.mvt$", "/geo_tile.parcels/$1/$2/$3.pbf"]
+      response-rewrite:
+        vars: [["status", "==", 200]]
+        headers:
+          set:
+            Cache-Control: "public, max-age=300"
+      limit-count: *rl_tiles
+
   # Lớp quy hoạch: db/ chưa có bảng quy hoạch nên chưa có hàm MVT.
   # CẦN CHỐT: T1.9-PLANNING-LAYER. Tạm định tuyến tới service sở hữu theo bảng 1.9.
   - id: tiles-planning
@@ -247,6 +265,16 @@ routes:
     uris: [/api/v1/digitization-coverage, /api/v1/market-prices, /api/v1/market-prices/*]
     methods: [GET, OPTIONS]
     upstream_id: reporting-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Danh mục công khai của land-parcel-service (T1.C6, docs/04 bảng 1.9). /api/v1/admin-units
+  # là đường dẫn công khai, KHÔNG thuộc nhóm /api/v1/admin/** của cụm quản trị (khớp đúng, không
+  # có ký tự đại diện). docs/04 mục 1.7 không nêu mức riêng: dùng bộ đếm anonymous-other.
+  - id: public-catalogs
+    uris: [/api/v1/admin-units, /api/v1/land-types]
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
     plugins:
       limit-count: *rl_anonymous_other
 

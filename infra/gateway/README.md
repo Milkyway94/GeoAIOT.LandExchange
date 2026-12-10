@@ -21,7 +21,9 @@ công khai.
 
 - Định tuyến theo bảng `docs/04` mục 1.9. Chín service chưa chạy: upstream trỏ `<service>:8080`
   (cổng đề xuất), gọi tới trả `503 INTERNAL_ERROR`. Tile có hàm trong `infra/geo-tile` đi thẳng
-  `pg-tileserv` (`/api/v1/tiles/{listings,admin-units}/{z}/{x}/{y}.mvt` → `/geo_tile.<hàm>/...pbf`).
+  `pg-tileserv` (`/api/v1/tiles/{listings,admin-units,parcels}/{z}/{x}/{y}.mvt` → `/geo_tile.<hàm>/...pbf`).
+  `/api/v1/admin-units` và `/api/v1/land-types` (danh mục công khai, T1.C6) đi tới
+  `land-parcel-service`; `/api/v1/admin-units` khớp đúng, không thuộc nhóm `/api/v1/admin/**`.
 - Kiểm token (realm `citizens` ở cụm công khai, `officers` ở cụm quản trị) bằng `openid-connect`
   `bearer_only` + JWKS; thiếu hoặc hỏng token trả `401 AUTH_REQUIRED`. Không kiểm mã quyền, không
   kiểm phạm vi (`QT-GW1`). Realm dựng ở T2.1.

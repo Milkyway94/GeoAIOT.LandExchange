@@ -1,16 +1,19 @@
--- geo-tile: vai trò và schema cho pg_tileserv (task T1.9). Chạy bằng siêu người dùng, sau khi
--- db/ đã nạp (cần gddd_public_read, land_parcel.admin_unit, land_parcel.parcel_geometry).
--- Chạy lại an toàn.
+-- geo-tile: vai trò và schema cho pg_tileserv (task T1.9, sửa ở T1.9b). Chạy bằng siêu người
+-- dùng, sau khi db/ đã nạp (cần gddd_public_read và bốn view công khai: shared.public_land_parcel,
+-- transaction.public_listing, land_parcel.public_parcel_geometry, land_parcel.public_admin_unit
+-- của db/land_parcel/migrations/V004__public_geo.sql). Chạy lại an toàn.
 --
--- Không phải migration của db/: đây là cấu hình hạ tầng của dịch vụ geo-tile. Hai quyền đọc cột
--- trên bảng của land_parcel dưới đây là chỗ hở của hợp đồng (chưa có view công khai cho hình học
--- thửa và ranh giới đơn vị hành chính), ghi ở mục "Cần sửa hợp đồng" của báo cáo T1.9.
+-- Không phải migration của db/: đây là cấu hình hạ tầng của dịch vụ geo-tile.
 --
 -- Vai trò:
---   geo_tile_owner   NOLOGIN. Chủ schema geo_tile và các hàm MVT SECURITY DEFINER. Chỉ đọc đúng
---                    các cột hình học công khai và hai view công khai (qua gddd_public_read).
---   geo_tile_reader  Tài khoản đăng nhập của pg_tileserv. Chỉ USAGE geo_tile, EXECUTE hàm MVT, và
---                    thành viên gddd_public_read. Mật khẩu đặt bằng init.sh (chuỗi SCRAM).
+--   geo_tile_owner   NOLOGIN. Chủ schema geo_tile và các hàm MVT SECURITY DEFINER. Chỉ đọc qua
+--                    bốn view công khai, bằng tư cách thành viên gddd_public_read. Không có quyền
+--                    nào trên bảng gốc (T1.9b bỏ hai quyền đọc cột trên land_parcel.parcel_geometry
+--                    và land_parcel.admin_unit của T1.9).
+--   geo_tile_reader  Tài khoản đăng nhập của pg_tileserv. Chỉ USAGE geo_tile và EXECUTE hàm MVT.
+--                    KHÔNG là thành viên gddd_public_read (T1.9b): hai view hình học mới có cột
+--                    geometry, pg_tileserv tự lộ mọi bảng, view có cột geometry mà tài khoản đọc
+--                    được thành lớp bảng, đi vòng hàm MVT. Mật khẩu đặt bằng init.sh (chuỗi SCRAM).
 
 \set ON_ERROR_STOP on
 
@@ -34,12 +37,19 @@ ALTER SCHEMA geo_tile OWNER TO geo_tile_owner;
 REVOKE ALL ON SCHEMA geo_tile FROM PUBLIC;
 GRANT USAGE ON SCHEMA geo_tile TO geo_tile_reader;
 
--- Chủ hàm: hai view công khai qua gddd_public_read (thừa hưởng quyền), cộng cột hình học.
+-- Chủ hàm: chỉ bốn view công khai, qua gddd_public_read (thừa hưởng quyền: USAGE schema
+-- land_parcel, shared, transaction và SELECT trên view).
 GRANT gddd_public_read TO geo_tile_owner;
-GRANT USAGE ON SCHEMA land_parcel TO geo_tile_owner;
-GRANT SELECT (parcel_id, geom, centroid) ON land_parcel.parcel_geometry TO geo_tile_owner;
-GRANT SELECT (code, name, level, valid_from, valid_to, boundary) ON land_parcel.admin_unit TO geo_tile_owner;
 
--- pg_tileserv: theo lời giao task, thành viên gddd_public_read và đường công khai.
-GRANT gddd_public_read TO geo_tile_reader;
-ALTER ROLE geo_tile_reader SET app.actor_kind = 'public';
+-- Dọn quyền của bản T1.9 trên CSDL đã nạp trước (REVOKE quyền không có thì chỉ cảnh báo).
+REVOKE SELECT (parcel_id, geom, centroid) ON land_parcel.parcel_geometry FROM geo_tile_owner;
+REVOKE SELECT (code, name, level, valid_from, valid_to, boundary) ON land_parcel.admin_unit FROM geo_tile_owner;
+REVOKE USAGE ON SCHEMA land_parcel FROM geo_tile_owner;
+DO $$
+BEGIN
+  IF pg_has_role('geo_tile_reader', 'gddd_public_read', 'MEMBER') THEN
+    REVOKE gddd_public_read FROM geo_tile_reader;
+  END IF;
+END
+$$;
+ALTER ROLE geo_tile_reader RESET app.actor_kind;
