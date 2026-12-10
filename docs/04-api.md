@@ -2645,7 +2645,7 @@ Quy tắc chung cho webhook vào:
 | Topic | Một topic cho mỗi tiền tố tên sự kiện: `gddd.domain.<tiền tố>`, ví dụ `gddd.domain.case`, `gddd.domain.audit`. Không gian tên `gddd.domain.*` tách khỏi topic CDC `gddd.<schema>.<bảng>` của Debezium ([tích hợp](05-tich-hop.md) mục 5.15) |
 | Khoá phân vùng | Theo từng sự kiện ở `catalog.yaml` (`partition_key`), thường là khoá bản ghi gốc, để mọi sự kiện của một hồ sơ hay một thửa giữ đúng thứ tự |
 | Nhóm tiêu thụ | Mỗi service tiêu thụ một nhóm, tên bằng tên service |
-| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`) |
+| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`). Tên service giữ nguyên văn, kể cả hậu tố `-service`, ví dụ `gddd.domain.dlt.notification-service` (đề xuất của tài liệu, ghi ở `contracts/events/catalog.yaml`) |
 | Số phân vùng, hệ số nhân bản, thời hạn giữ | `[CẦN CHỐT]` (`EV-02`). Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường |
 
 Mẫu transactional outbox là bắt buộc: service ghi `outbox_event` trong schema của chính nó, trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên Kafka. Bảng `outbox_event` có đủ cột của vỏ chung dưới đây ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.9). `aggregate_id` là chuỗi: `uuid` dạng chuẩn, hoặc khoá text nguyên văn với bản ghi gốc khoá text như `integration_endpoint`.

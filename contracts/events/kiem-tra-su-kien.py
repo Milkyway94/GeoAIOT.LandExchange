@@ -16,7 +16,8 @@ Cac viec kiem:
   6. Khong co kieu number (tien la so nguyen dong), truong *_vnd dung kieu tien,
      ten truong snake_case, khong co ten truong du lieu ca nhan tho.
   7. catalog.yaml khop tep schema va chuong 04; su kien nghiep vu di Kafka (topic
-     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ);
+     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ;
+     dead letter gddd.domain.dlt.<ten service nguyen van, giu hau to -service>);
      rabbitmq.yaml chi con tac vu nen va gui thong bao, moi queue co dead letter,
      khong queue nao gan ten su kien nghiep vu (T0.7, EV-01).
 """
@@ -446,8 +447,14 @@ def main():
         err("catalog.transport: sự kiện nghiệp vụ phải đi Kafka (default = kafka, kafka.active = true)")
     if kt.get("topic_pattern") != "gddd.domain.<tiền tố tên sự kiện>":
         err("catalog.transport.kafka.topic_pattern phải là gddd.domain.<tiền tố tên sự kiện>")
-    if not kt.get("dead_letter_topic_pattern"):
-        err("catalog.transport.kafka thiếu dead_letter_topic_pattern (QT-E2)")
+    if kt.get("dead_letter_topic_pattern") != "gddd.domain.dlt.<tên service tiêu thụ>":
+        err("catalog.transport.kafka.dead_letter_topic_pattern phải là gddd.domain.dlt.<tên service tiêu thụ> (QT-E2)")
+    # Quy uoc ten (T1.C2): ten service giu nguyen van trong danh sach services, ke ca hau to -service.
+    for ex in kt.get("dead_letter_topic_examples") or []:
+        if not (isinstance(ex, str) and ex.startswith("gddd.domain.dlt.")
+                and ex[len("gddd.domain.dlt."):] in services):
+            err(f"catalog.transport.kafka.dead_letter_topic_examples: {ex!r} không phải "
+                "gddd.domain.dlt.<tên nguyên văn trong services>")
     for key in ("partitions", "replication_factor", "retention"):
         if kt.get(key) is not None:
             err(f"catalog.transport.kafka.{key} phải để null tới khi EV-02 có kết quả")
