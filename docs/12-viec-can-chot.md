@@ -26,7 +26,7 @@ Cách đọc: Phần 1 là những việc không có câu trả lời thì khôn
 
 Tổng cộng 101 mục: 38 mục chặn lập trình, 36 mục cần chốt trước nghiệm thu, 27 mục quyết sau được. Mã số 07 đã được xử lý trong đợt này nên để trống, không đánh lại số để mã các mục khác giữ nguyên. Mã mục `CC-nn` đã được đánh lại trong đợt cập nhật này, nên **mã trong biên bản họp trước ngày 09/12/2026 không còn khớp**; khi trích dẫn mã cũ phải nói rõ là theo bản trước.
 
-Mốc 0 (10/12/2026) thêm sáu mục chặn lập trình `CC-103` đến `CC-108` ở Phần 1, phát sinh khi viết hợp đồng gRPC (T0.5) và khi chặn sửa danh mục hành chính ở CSDL (T0.8, T0.8b). Sáu mục này **chưa tính** vào các con số ở đoạn trên và bảng Phần 4; người trả lời ghi ở từng dòng.
+Mốc 0 (10/12/2026) thêm sáu mục chặn lập trình `CC-103` đến `CC-108` ở Phần 1, phát sinh khi viết hợp đồng gRPC (T0.5, `CC-103`–`CC-106`), khi chặn sửa danh mục hành chính ở CSDL (T0.8, `CC-107`) và khi siết khoá cấu hình sổ cái (T0.8b, `CC-108`). Sáu mục này **chưa tính** vào các con số ở đoạn trên và bảng Phần 4; người trả lời ghi ở từng dòng.
 
 ---
 

@@ -120,7 +120,7 @@ Mục tiêu: mọi subagent về sau có hợp đồng đúng stack để code s
 
 | Task | Subagent | Sở hữu | Việc | Nghiệm thu |
 |---|---|---|---|---|
-| T0.8 | `contract-owner` | `db/`, `specs/`, `contracts/openapi/`, `contracts/events/`, `docs/`, `README.md` | L1: bỏ khoá cấu hình bật tắt ghi mốc; trigger CSDL giữ `anchor_immediate` đủ ba loại quyết định pháp lý, chặn xoá dòng `system_setting`, chặn chuyển `is_editable` từ `false` sang `true`. L2: sửa chỗ ghi `specs/` là nguồn chuẩn và số cũ. L3: `docs/11` theo D-08; ranh giới Kafka và RabbitMQ (`ADR-006`). L4: trigger CSDL chặn sửa trực tiếp và xoá `admin_unit` (ràng buộc 2); phép thử không phụ thuộc ngày chạy | Nạp `db/` 0 lỗi; 27 phép thử ràng buộc đạt (thêm T22–T27); lệnh tái hiện L1 ở `reports/V0.md` bị chặn hoặc không áp dụng; `grep` tên khoá cũ trong `db/ docs/ contracts/ specs/ README.md` = 0; ba script đối chiếu và `kiem-tra-enum.py` thoát 0; OpenAPI vẫn 212 đường dẫn |
+| T0.8 | `contract-owner` | `db/`, `specs/`, `contracts/openapi/`, `contracts/events/`, `docs/`, `README.md` | L1: bỏ khoá cấu hình bật tắt ghi mốc; trigger CSDL giữ `anchor_immediate` đủ ba loại quyết định pháp lý, chặn xoá dòng `system_setting`, chặn chuyển `is_editable` từ `false` sang `true`. L2: sửa chỗ ghi `specs/` là nguồn chuẩn và số cũ. L3: `docs/11` theo D-08; ranh giới Kafka và RabbitMQ (`ADR-006`). L4: trigger CSDL chặn sửa trực tiếp và xoá `admin_unit` (ràng buộc 2); phép thử không phụ thuộc ngày chạy | Nạp `db/` 0 lỗi; 27 phép thử ràng buộc đạt (thêm T22–T27); lệnh tái hiện L1 ở `reports/V0.md` bị chặn hoặc không áp dụng; `grep` tên khoá cũ trong `db/ docs/ contracts/ specs/ README.md` không còn dòng nào khai báo khoá (chỉ còn lời kể lịch sử và ca thử âm); ba script đối chiếu và `kiem-tra-enum.py` thoát 0; OpenAPI vẫn 212 đường dẫn |
 
 Sau T0.8, `verifier` chạy lại V0 trên nhánh `moc-0`.
 
@@ -264,12 +264,14 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 0 | 0c | V0 lần 1 | **Không đạt** | `moc-0` | `reports/V0.md`: L1 luật cứng 6, L2, L3, L4 |
 | 0 | 0c' | T0.8 | Đã hợp nhất vào `moc-0` | `m0/T0.8` | Sửa L1–L4 |
 | 0 | 0c | V0 lần 2 | **Không đạt** | `moc-0` | `reports/V0-lan-2.md`: lỗi L1b (ràng buộc 6) — `chk_setting_no_anchor_switch` chỉ xét nhãn `value_type`, chèn lại được `anchor_enabled` khai `string`. L2, L3, L4 đạt |
-| 0 | 0c'' | T0.8b | Đã làm, chờ hợp nhất và chạy lại V0 | `m0/T0.8b` | Sửa L1b: `value_type` khớp kiểu thật mọi dòng; danh sách cho phép bốn khoá nhóm sổ cái; `anchor_batch_interval_seconds` > 0. Kết quả V0 lần 3 do điều phối viên ghi |
+| 0 | 0c'' | T0.8b | Đã hợp nhất vào `moc-0` | `m0/T0.8b` | Sửa L1b: `value_type` khớp kiểu thật mọi dòng; danh sách cho phép bốn khoá nhóm sổ cái; `anchor_batch_interval_seconds` > 0. Kết quả V0 lần 3 do điều phối viên ghi |
+| 0 | 0c | V0 lần 3 | **Đạt** | `moc-0` | `reports/V0-lan-3.md`: 8/8 mục và L1b đạt. Ghi nhận G1–G7 không chặn; G1, G2, G6 gom vào task tăng cường CSDL trước V2 |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
 - **Row level security và tách quyền `system_admin` ở tầng CSDL** (CLAUDE.md ràng buộc 9 và 10; chương 06 mục 4 và mục 7.1 lớp 2): `db/` chưa có `CREATE POLICY` nào, chưa có tài khoản CSDL riêng cho từng service. Cần một task `contract-owner` riêng, phải xong **trước khi đóng V2**.
 - Tài khoản CSDL và `GRANT` theo schema cho từng service (`db/README.md` mục "Chưa làm trong T0.3").
 - Giới hạn của chặn ở tầng CSDL (ràng buộc 6, ràng buộc 2): siêu người dùng hoặc chủ bảng bỏ qua được trigger bằng `session_replication_role = replica` hoặc gỡ ràng buộc bằng `ALTER TABLE`. Giải bằng tài khoản CSDL riêng từng service, không phải chủ bảng (gạch đầu dòng trên); phải xong trước V2.
+- Ghi nhận của V0 lần 3 (`reports/V0-lan-3.md`), gom vào task tăng cường CSDL trước V2: G1 — ràng buộc dạng tên khoá `system_setting.key ~ '^[a-z][a-z0-9_]*$'` (chặn khoá giả dạng bằng chữ Kirin); G2 — cân nhắc thêm `tsa`, `timestamp` vào nhóm từ khoá sổ cái (không thêm `sign`); G6 — `specs/kiem-thu-rang-buoc.sql` dòng in "8 lenh" ở T22 đổi thành 9.
 - `CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX`: cận trên của `anchor_batch_interval_seconds` ở tầng CSDL (gắn D-06), chủ đầu tư trả lời.
 - Đã xử lý (ghi lại để khỏi tìm): câu "chương 02 và 10 còn ghi NestJS" ở mục 13.1 và câu "`specs/schema.sql` khi chưa tách" ở `.claude/agents/*.md` đã bỏ (commit `0790593`); câu "Chương 02 còn ghi NestJS ... cho tới khi task T0.1 xong" ở `.claude/agents/*.md` bỏ ở T0.8b.
