@@ -6,6 +6,8 @@
     <!-- gRPC, sinh mã từ contracts/proto -->
     <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
     <PackageVersion Include="Grpc.Core.Api" Version="2.85.0" />
+    <!-- google.rpc.Status, ErrorInfo, BadRequest: chi tiết lỗi gRPC thống nhất với libs/go (T1.2b) -->
+    <PackageVersion Include="Google.Api.CommonProtos" Version="2.17.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <!-- EF Core 10 + PostgreSQL -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />

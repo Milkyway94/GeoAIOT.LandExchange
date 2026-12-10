@@ -1,6 +1,6 @@
 bin/
 obj/
 TestResults/
-# buf generate (contracts/proto/buf.gen.yaml) ghi mã C# vào đây; build dùng Grpc.Tools
+# buf generate (contracts/proto/buf.gen.csharp.yaml) ghi mã C# vào đây; build dùng Grpc.Tools
 # sinh vào obj/, nên thư mục này không đưa vào kho và không biên dịch.
 Gddd.Contracts.Grpc/Generated/
