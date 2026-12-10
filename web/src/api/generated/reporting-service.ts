@@ -11,10 +11,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị */
+        /**
+         * Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị
+         * @description Khối số liệu của màn A-01 (AdminDashboard.dc.html). Số liệu tính trong phạm
+         *     vi dữ liệu của cán bộ gọi (officer_data_scope), lọc ở tầng truy vấn. Phân
+         *     bố theo địa bàn lấy ở /admin/reports/by-admin-unit, trạng thái thành phần
+         *     hệ thống ở /admin/integrations, không nằm ở đây.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -28,10 +40,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AdminDashboard"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -831,10 +845,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp */
+        /**
+         * Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp
+         * @description Ba cách nhóm theo địa bàn là tham số group_by của endpoint này, không phải
+         *     ba endpoint. legacy_province_code lọc về một địa bàn trước sắp xếp. Dùng ở
+         *     A-01 (khối giao dịch theo địa bàn, top phường và xã) và A-09.
+         *
+         *     Số liệu tính trong phạm vi dữ liệu của cán bộ gọi; tham số địa bàn ngoài
+         *     phạm vi bị loại và meta.scope_filtered = true (QT-RP5). Mỗi dòng chỉ chứa số
+         *     liệu tổng hợp, không có trường nhận dạng hồ sơ hay chủ sử dụng. Sắp xếp
+         *     cho phép theo case_count, total_value_vnd; mặc định -case_count.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Nhóm theo phường, xã; theo chi nhánh Văn phòng Đăng ký đất đai (khu vực đăng ký); theo địa bàn trước sắp xếp */
+                    group_by?: "admin_unit" | "registry_branch" | "legacy_province";
+                    /** @description Lọc về một địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 (cột admin_unit.legacy_province_code) */
+                    legacy_province_code?: string;
+                    /** @description Lọc về một chi nhánh Văn phòng Đăng ký đất đai */
+                    registry_branch_id?: string;
+                    case_type?: components["schemas"]["CaseType"][];
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                    /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
+                    sort?: components["parameters"]["Sort"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -848,10 +889,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AdminUnitReportRow"][];
+                            meta: components["schemas"]["ReportPageMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -1024,14 +1067,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/market-prices": {
+    "/digitization-coverage": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Giá giao dịch thực tế đã công bố: thấp nhất, trung vị, cao nhất, trung vị theo tháng */
+        /**
+         * Phạm vi triển khai và tỷ lệ số hoá thửa đất theo địa bàn, vùng công khai
+         * @description Nguồn của khối "Phạm vi triển khai" và ba trong bốn chỉ số của khối số liệu
+         *     tổng hợp trên trang chủ C-01 (Main.dc.html): thửa đất đã số hoá, phường và
+         *     xã triển khai, tỷ lệ số hoá. Đề xuất của tài liệu (task T1.C2), đặt ở
+         *     reporting-service theo docs/04-api.md mục 1.9.
+         *
+         *     Tỷ lệ số hoá cần mẫu số chưa có nguồn: D-07 và CC-39 CẦN CHỐT. Tới khi
+         *     chốt, total_parcel_count và digitized_rate_pct trả null ở mọi mức.
+         *     Không cần đăng nhập; chỉ số liệu tổng hợp, không có trường nhận dạng thửa
+         *     đất hay chủ sử dụng.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1048,10 +1103,69 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["DigitizationCoverage"];
+                            meta: components["schemas"]["ReportMeta"];
                         };
                     };
                 };
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/market-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Giá giao dịch thực tế đã công bố: thấp nhất, trung vị, cao nhất, trung vị theo tháng
+         * @description Chỉ số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố
+         *     giá (fact_published_price trong ClickHouse), KHÔNG kèm thông tin cá nhân.
+         *     Dùng ở C-12 (LandPriceLookup.dc.html). Giá bảng và chênh lệch so với giá bảng
+         *     lấy từ /land-prices của pricing-service, không nằm ở đây.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Mã phường, xã hiện hành. Không truyền thì tính trên toàn thành phố. */
+                    admin_unit_code?: string;
+                    land_type_code?: string;
+                    /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+                    period_from?: components["parameters"]["PeriodFrom"];
+                    /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+                    period_to?: components["parameters"]["PeriodTo"];
+                    /** @description Số giao dịch đã công bố gần nhất trả kèm trong recent_transactions; 0 thì không trả danh sách */
+                    recent_limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["MarketPriceSummary"];
+                            meta: components["schemas"]["ReportMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -1106,6 +1220,175 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description QT-RP2. Mọi phản hồi báo cáo có aggregated_at để giao diện ghi rõ mốc tổng hợp. */
+        ReportMeta: {
+            /**
+             * Format: date-time
+             * @description Mốc tổng hợp số liệu, kèm múi giờ
+             */
+            aggregated_at: string;
+            /** Format: date */
+            period_from?: string | null;
+            /** Format: date */
+            period_to?: string | null;
+            /** @description Có tham số địa bàn bị loại vì ngoài phạm vi dữ liệu của cán bộ */
+            scope_filtered?: boolean;
+        };
+        /** @description Phân trang theo trang cộng mốc tổng hợp (QT-RP2) */
+        ReportPageMeta: components["schemas"]["PageMeta"] & components["schemas"]["ReportMeta"] & {
+            /** @enum {string} */
+            group_by: "admin_unit" | "registry_branch" | "legacy_province";
+        };
+        /** @description Khối số liệu A-01. Trường lấy theo AdminDashboard.dc.html và docs/07 A-01:
+         *     giao dịch trong kỳ, chờ xác thực kèm thời gian xử lý trung bình, người
+         *     dùng, tổng giá trị; cộng số hồ sơ quá hạn (docs/04 mục 3.12, "thời hạn") và
+         *     tỷ lệ số hoá ở chân màn.
+         *
+         *     Giá trị null nghĩa là chưa tính được hoặc chưa chốt định nghĩa: giao diện
+         *     hiển thị dấu gạch, không hiển thị số 0 và không hiển thị số suy đoán. Mức
+         *     thay đổi so với kỳ trước (ví dụ "+12,4% so với T11") do giao diện tính từ
+         *     cặp giá trị kỳ này và kỳ trước; API không trả phần trăm thay đổi.
+         *      */
+        AdminDashboard: {
+            /** @description Số hồ sơ giao dịch trong kỳ, đếm theo submitted_at (khoá phân vùng của
+             *     fact_transaction_case, docs/03). CẦN CHỐT: có tính hồ sơ đã thu hồi,
+             *     bị từ chối, bị trả lại hay không. Ai trả lời: Văn phòng Đăng ký đất đai
+             *     thành phố.
+             *      */
+            case_count: number | null;
+            /** @description Cùng chỉ số ở kỳ liền trước có cùng độ dài */
+            previous_case_count: number | null;
+            /** @description Số hồ sơ đang mở chờ xác thực pháp lý (nhãn "Chờ xác thực" trên
+             *     artboard). CẦN CHỐT: tập case_state được tính (received, verifying,
+             *     pending_leader_approval; awaiting_supplement khi bổ sung ở bước 3 có
+             *     tính hay không). Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+             *      */
+            awaiting_verification_count: number | null;
+            /** @description Thời gian xử lý trung bình, một chữ số thập phân (nhãn "TB: 2.1 ngày"
+             *     trên artboard). CẦN CHỐT: đo ở bước nào (bước 3 hay toàn trình), ngày
+             *     làm việc hay ngày lịch. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+             *      */
+            avg_processing_days: number | null;
+            /** @description Số người dùng (nhãn "Người dùng"). CẦN CHỐT: chỉ công dân và đại diện
+             *     tổ chức đã đăng nhập VNeID ít nhất một lần, hay gồm cả cán bộ. Ai trả
+             *     lời: Sở Nông nghiệp và Môi trường.
+             *      */
+            user_count: number | null;
+            /** @description Người dùng mới trong kỳ (nhãn "+512 trong tháng"), cùng định nghĩa với user_count */
+            new_user_count: number | null;
+            /** @description Tổng giá trị giao dịch trong kỳ, số nguyên đồng (artboard hiển thị theo
+             *     tỷ đồng; quy đổi ở giao diện). Cùng tập hồ sơ với case_count. CẦN CHỐT:
+             *     giá khai của hồ sơ hay giá trên hợp đồng đã công chứng. Ai trả lời: Văn
+             *     phòng Đăng ký đất đai thành phố.
+             *      */
+            total_value_vnd: number | null;
+            previous_total_value_vnd: number | null;
+            /** @description Số hồ sơ đang mở vượt thời hạn bước hiện tại (sự kiện case.sla_breached), theo docs/04 mục 3.12 */
+            overdue_case_count: number | null;
+            /** @description Dòng "Số hóa đất đai" ở chân A-01. Cùng nguồn với /digitization-coverage. */
+            digitization: components["schemas"]["DigitizationTotals"] | null;
+        };
+        /** @description Số thửa đã số hoá trên tổng số thửa. Tử số đếm land_parcel.is_digitized =
+         *     true. Mẫu số chưa có nguồn: D-07 (bộ tài liệu ghi 55,09% = 3.218.470 /
+         *     5.842.160, bản Technical Design ghi 59% = 704 nghìn / 1,19 triệu) và CC-39
+         *     (mẫu số của tỷ lệ số hoá) đều CẦN CHỐT. Tới khi chốt, total_parcel_count và
+         *     digitized_rate_pct trả null; giao diện hiển thị dấu gạch, không hiển thị số
+         *     viết cứng từ artboard.
+         *      */
+        DigitizationTotals: {
+            digitized_parcel_count: number | null;
+            /** @description Mẫu số. CẦN CHỐT D-07, CC-39. */
+            total_parcel_count: number | null;
+            /** @description Phần trăm, hai chữ số thập phân; null khi total_parcel_count null */
+            digitized_rate_pct: number | null;
+        };
+        /** @description Khối "Phạm vi triển khai" và khối số liệu tổng hợp của trang chủ C-01
+         *     (Main.dc.html). Vùng công khai: chỉ số liệu tổng hợp theo địa bàn, không
+         *     có trường nhận dạng thửa đất hay chủ sử dụng. Chỉ số "giao dịch trên sàn"
+         *     của khối số liệu trang chủ không nằm ở đây (chưa có định nghĩa, docs/07
+         *     mục 2, bảng endpoint còn thiếu).
+         *      */
+        DigitizationCoverage: {
+            totals: components["schemas"]["DigitizationTotals"] & {
+                /** @description Số phường, xã triển khai (nhãn "phường/xã triển khai"), đếm admin_unit cấp xã đang hiệu lực */
+                admin_unit_count: number;
+                ward_count: number;
+                commune_count: number;
+            };
+            /** @description Một dòng cho mỗi địa bàn trước sắp xếp */
+            by_legacy_province: (components["schemas"]["DigitizationTotals"] & {
+                /** @description Cột admin_unit.legacy_province_code. CẦN CHỐT mã chính thức của ba địa bàn cũ (docs/03). */
+                legacy_province_code: string;
+                /** @example Cần Thơ (cũ) */
+                legacy_province_name: string;
+                ward_count: number;
+                commune_count: number;
+            })[];
+            /** @description Một dòng cho mỗi phường, xã đang hiệu lực, sắp xếp giảm dần theo digitized_rate_pct (null xếp cuối), rồi theo mã đơn vị */
+            by_admin_unit: (components["schemas"]["DigitizationTotals"] & {
+                admin_unit: components["schemas"]["AdminUnitRef"];
+                /** @description Chi nhánh Văn phòng Đăng ký đất đai phụ trách (nhãn "Khu vực I" trên artboard) */
+                registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
+            })[];
+        };
+        /** @description Một dòng thống kê theo địa bàn. Trường nào có giá trị tuỳ group_by:
+         *     admin_unit khi nhóm theo phường, xã; registry_branch khi nhóm theo khu vực
+         *     đăng ký (và kèm theo khi nhóm theo phường, xã); legacy_province_code có khi
+         *     biết. ward_count, commune_count chỉ có khi nhóm theo khu vực đăng ký hoặc
+         *     theo địa bàn trước sắp xếp. Mức tăng trưởng (cột "Tăng trưởng" ở
+         *     Reports.dc.html) do giao diện tính từ cặp kỳ này và kỳ trước. CẦN CHỐT:
+         *     tăng trưởng tính trên số giao dịch hay trên giá trị. Ai trả lời: Sở Nông
+         *     nghiệp và Môi trường.
+         *      */
+        AdminUnitReportRow: {
+            admin_unit?: components["schemas"]["AdminUnitRef"] | null;
+            registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
+            legacy_province_code?: string | null;
+            /** @example Sóc Trăng (cũ) */
+            legacy_province_name?: string | null;
+            ward_count?: number | null;
+            commune_count?: number | null;
+            /** @description Cùng định nghĩa với AdminDashboard.case_count */
+            case_count: number;
+            /** @description Số nguyên đồng */
+            total_value_vnd: number;
+            previous_case_count?: number | null;
+            previous_total_value_vnd?: number | null;
+        };
+        /** @description Giá giao dịch thực tế đã công bố, khối "Giá giao dịch thực tế đã công bố"
+         *     của LandPriceLookup.dc.html. Đơn giá là số nguyên đồng trên mét vuông.
+         *     Không có thông tin cá nhân, mã hồ sơ, mã thửa hay địa chỉ.
+         *
+         *     Không có giao dịch nào được công bố trong phạm vi lọc thì transaction_count
+         *     = 0 và ba mức giá null; giao diện nêu rõ việc công bố giá cần sự đồng ý của
+         *     người giao dịch (BR-027). CẦN CHỐT: số giao dịch tối thiểu trong một phạm
+         *     vi lọc để được công bố mức giá, tránh suy ra giá của một giao dịch cụ thể
+         *     khi phạm vi chỉ có một hai giao dịch. Ai trả lời: bộ phận an toàn thông tin
+         *     cùng phòng giá đất của Sở Nông nghiệp và Môi trường.
+         *      */
+        MarketPriceSummary: {
+            admin_unit?: components["schemas"]["AdminUnitRef"] | null;
+            land_type?: components["schemas"]["LandTypeRef"] | null;
+            /** @description Số giao dịch đã công bố trong phạm vi lọc */
+            transaction_count: number;
+            min_price_per_m2_vnd: number | null;
+            median_price_per_m2_vnd: number | null;
+            max_price_per_m2_vnd: number | null;
+            /** @description Trung vị đơn giá theo tháng, tăng dần theo tháng */
+            monthly_medians: {
+                /** @example 2026-12 */
+                month: string;
+                median_price_per_m2_vnd: number | null;
+            }[];
+            /** @description Theo tham số recent_limit. Thời điểm chỉ ở mức tháng, không có ngày. */
+            recent_transactions?: {
+                completed_month: string;
+                land_type: components["schemas"]["LandTypeRef"];
+                /** @description Mét vuông, hai chữ số thập phân */
+                area_m2: number;
+                price_per_m2_vnd: number;
+            }[];
+        };
         /** @description Một bản ghi lệch dữ liệu. Nhóm này và hàng đợi lỗi đồng bộ là HAI GÓC NHÌN
          *     CỦA CÙNG MỘT DỮ LIỆU: hàng đợi nhìn theo phiên đồng bộ và mã lỗi kỹ thuật,
          *     nhóm này nhìn theo thửa đất và mức ảnh hưởng nghiệp vụ. Không có hai hàng
@@ -1355,8 +1638,39 @@ export interface components {
             retry_count?: number | null;
             last_error?: string | null;
         };
+        /**
+         * @description Enum case_type trong specs/schema.sql. Chuyển nhượng; tặng cho; thế chấp;
+         *     thừa kế; cho thuê quyền sử dụng đất.
+         *
+         *     CẢ NĂM giá trị đều thuộc giai đoạn 1. Đường đi qua các trạng thái khác
+         *     nhau theo giá trị này: transfer có bước đặt cọc và bước công bố tin rao
+         *     bán; bốn hình thức còn lại bỏ hai bước đó. Client không được giả định mọi
+         *     hồ sơ đều đi qua deposit_held.
+         *
+         *     Bảng chi tiết bắt buộc theo hình thức: mortgage cần case_mortgage_detail,
+         *     lease cần case_lease_detail, inheritance cần case_inheritance_detail.
+         *     Thiếu thì bước gửi hồ sơ trả 422 CASE_TYPE_DETAIL_MISSING.
+         *
+         * @enum {string}
+         */
+        CaseType: "transfer" | "gift" | "mortgage" | "inheritance" | "lease";
+        LandTypeRef: {
+            /** @example ODT */
+            code: string;
+            /** @example Đất ở tại đô thị */
+            name: string;
+        };
     };
     responses: {
+        /** @description Dữ liệu đầu vào không hợp lệ */
+        ValidationError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Chưa đăng nhập hoặc token hết hạn, không hợp lệ, sai realm, hay phiên đã bị thu hồi.
          *     Hai mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID. Theo D-08 mọi bước chưa hoàn tất
          *     của đăng nhập cán bộ (yếu tố thứ hai, đổi mật khẩu bắt buộc) diễn ra trên trang của
@@ -1384,15 +1698,6 @@ export interface components {
         };
         /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
         NotFound: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Dữ liệu đầu vào không hợp lệ */
-        ValidationError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1430,11 +1735,17 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Ngày đầu kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này. Cặp period_from, period_to theo quy ước lọc khoảng ngày ở docs/04-api.md mục 1.3. CẦN CHỐT kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh. */
+        PeriodFrom: string;
+        /** @description Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này */
+        PeriodTo: string;
         Page: number;
         PageSize: number;
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
+        Sort: string;
     };
     requestBodies: never;
     headers: never;

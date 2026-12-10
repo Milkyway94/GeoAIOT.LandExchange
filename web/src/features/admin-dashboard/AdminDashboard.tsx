@@ -1,35 +1,75 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
-import { EmptyState, WipBadge, WIP_SCOPE_TEXT } from "@/design";
+import { Tabs, WipBadge, WIP_SCOPE_TEXT } from "@/design";
+import { changeRatio, formatDateTime, formatInt, formatPercent } from "@/lib/format";
+import { PERIOD_LABELS, periodOf, type Period, type PeriodKind } from "@/lib/period";
+import { AreaBreakdown } from "./AreaBreakdown";
+import { RecentActivity } from "./RecentActivity";
 import { SystemHealthList } from "./SystemHealthList";
 
-// CẦN CHỐT: DASH-SCHEMA — GET /admin/dashboard trả `data: object` không có trường; khi hợp đồng định
-// nghĩa trường thì nối vào. Chưa có số liệu thì hiển thị dấu gạch, không suy đoán (docs/07 A-01).
-const STAT_LABELS: readonly string[] = ["Giao dịch trong kỳ", "Chờ xác thực", "Người dùng", "Tổng giá trị"];
+const BILLION = 1_000_000_000;
+const tyFmt = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const oneDecFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
-function DashboardStats() {
+function DashboardStats({ period }: { period: Period }) {
   const query = useQuery({
-    queryKey: ["admin", "dashboard"],
-    queryFn: () => unwrap(api.reporting.GET("/admin/dashboard")),
+    queryKey: ["admin", "dashboard", period],
+    queryFn: () =>
+      unwrap(api.reporting.GET("/admin/dashboard", { params: { query: { period_from: period.from, period_to: period.to } } })),
   });
   return (
     <QueryBlock query={query} blockName="Số liệu tổng quan" forbiddenWhat="xem số liệu tổng quan">
-      {() => (
-        <dl className="a-stats">
-          {STAT_LABELS.map((label) => (
-            <div key={label} className="cd a-stat">
-              <dt className="a-stat__label">{label}</dt>
-              <dd className="tn a-stat__value">—</dd>
-              <dd className="a-stat__note">Chưa có số liệu từ hệ thống báo cáo</dd>
+      {({ data: d, meta }) => {
+        // Giá trị null là chưa tính được hoặc chưa chốt định nghĩa: dấu gạch, không số 0 (hợp đồng AdminDashboard).
+        const cards = [
+          { label: "Giao dịch trong kỳ", value: formatInt(d.case_count), note: changeRatio(d.case_count, d.previous_case_count), suffix: "so với kỳ trước" },
+          {
+            label: "Chờ xác thực",
+            value: formatInt(d.awaiting_verification_count),
+            note: d.avg_processing_days === null ? null : `TB: ${oneDecFmt.format(d.avg_processing_days)} ngày`,
+            suffix: "thời gian xử lý",
+          },
+          { label: "Người dùng", value: formatInt(d.user_count), note: d.new_user_count === null ? null : `+${formatInt(d.new_user_count)}`, suffix: "trong kỳ" },
+          {
+            label: "Tổng giá trị (tỷ đồng)",
+            value: d.total_value_vnd === null ? "—" : tyFmt.format(d.total_value_vnd / BILLION),
+            note: changeRatio(d.total_value_vnd, d.previous_total_value_vnd),
+            suffix: "so với kỳ trước",
+          },
+        ];
+        const dg = d.digitization;
+        return (
+          <>
+            <div className="a-block__meta">
+              <span className="tn">Cập nhật: {formatDateTime(meta.aggregated_at)}</span>
+              <MockNote />
             </div>
-          ))}
-        </dl>
-      )}
+            <dl className="a-stats">
+              {cards.map((c) => (
+                <div key={c.label} className="cd a-stat">
+                  <dt className="a-stat__label">{c.label}</dt>
+                  <dd className="tn a-stat__value">{c.value}</dd>
+                  <dd className="a-stat__note">{c.note ? `${c.note} ${c.suffix}` : "Chưa có số liệu so sánh"}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="a-digitization tn">
+              Số hoá đất đai: {formatInt(dg?.digitized_parcel_count)} / {formatInt(dg?.total_parcel_count)} thửa (
+              {formatPercent(dg?.digitized_rate_pct)})
+              {dg?.total_parcel_count === null ? (
+                // CẦN CHỐT: D-07, CC-39 — mẫu số tỷ lệ số hoá chưa có nguồn.
+                <span className="a-digitization__note"> · Tổng số thửa chưa chốt nguồn, tỷ lệ chưa tính.</span>
+              ) : null}
+            </p>
+          </>
+        );
+      }}
     </QueryBlock>
   );
 }
@@ -75,37 +115,30 @@ function SystemHealth() {
   );
 }
 
-/** A-01 Tổng quan hệ thống — khung theo AdminDashboard.dc.html. */
+const PERIOD_TABS = (Object.keys(PERIOD_LABELS) as PeriodKind[]).map((k) => ({ key: k, label: PERIOD_LABELS[k] }));
+
+/** A-01 Tổng quan hệ thống — theo AdminDashboard.dc.html, nối trường AdminDashboard (T1.C2). */
 export function AdminDashboard() {
+  const [kind, setKind] = useState<PeriodKind>("this_month");
+  const period = periodOf(kind, new Date());
   return (
     <>
-      <DashboardStats />
+      <DashboardStats period={period} />
       <div className="a-grid-2">
         <section className="cd a-block" aria-labelledby="a-area-title">
           <div className="a-block__head">
             <h2 id="a-area-title" className="sec">
               Giao dịch theo địa bàn
             </h2>
+            <Tabs items={PERIOD_TABS} value={kind} onChange={setKind} label="Kỳ thống kê" idPrefix="a-area" />
           </div>
-          {/* CẦN CHỐT: DASH-SCHEMA — GET /admin/reports/by-admin-unit trả `data: object` chưa có trường. */}
-          <EmptyState
-            title="Chưa có số liệu theo địa bàn"
-            reason="Số liệu theo 103 phường, xã và theo địa bàn trước sáp nhập sẽ hiển thị khi hệ thống báo cáo trả dữ liệu."
-          />
+          <div id="a-area-panel" role="tabpanel" aria-labelledby={`a-area-tab-${kind}`}>
+            <AreaBreakdown period={period} />
+          </div>
         </section>
         <SystemHealth />
       </div>
-      <section className="cd a-block" aria-labelledby="a-activity-title">
-        <div className="a-block__head">
-          <h2 id="a-activity-title" className="sec">
-            Hoạt động gần đây
-          </h2>
-        </div>
-        <EmptyState
-          title="Chưa có hoạt động để hiển thị"
-          reason="Hoạt động lấy từ nhật ký kiểm toán; khối này nối dữ liệu khi dựng màn Nhật ký kiểm toán."
-        />
-      </section>
+      <RecentActivity />
     </>
   );
 }

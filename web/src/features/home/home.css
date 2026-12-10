@@ -27,7 +27,7 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--tx3);
+  color: var(--tx2);
   font-size: var(--fs-13);
   font-weight: 600;
   cursor: pointer;
@@ -122,6 +122,90 @@
   font-size: var(--fs-12);
   color: var(--tx3);
   font-weight: 500;
+}
+
+.h-stats__note {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-12);
+  color: var(--tx2);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+a.h-list__title:hover {
+  color: var(--pri);
+}
+
+/* Phạm vi triển khai (Main.dc.html) */
+.h-cov {
+  list-style: none;
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.h-cov--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.h-cov--4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.h-cov__item {
+  padding: var(--sp-4) var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.h-cov__head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.h-cov__name {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.h-cov__rate {
+  font-size: var(--fs-13);
+  font-weight: 700;
+  color: var(--pri);
+}
+
+.h-cov__sub,
+.h-cov__count {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+.h-cov--4 .pb > i {
+  background: var(--acc);
+}
+
+@media (max-width: 1279px) {
+  .h-cov--4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .h-cov--3,
+  .h-cov--4 {
+    grid-template-columns: 1fr;
+  }
+  .h-cov__sub,
+  .h-cov__count,
+  .h-stats__note {
+    font-size: var(--fs-13);
+  }
 }
 
 .h-sub-title {
@@ -291,7 +375,8 @@
 
 .h-notice__date {
   font-size: var(--fs-12);
-  color: var(--acc);
+  /* --acc trên nền trắng chưa đạt 4,5:1 (8.8); màu nhấn giữ ở đường viền trái của mục. */
+  color: var(--tx2);
   font-weight: 600;
 }
 

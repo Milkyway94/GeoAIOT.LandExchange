@@ -12,14 +12,14 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { WipBlock } from "@/design";
+import { STEP_LABELS, WipBlock } from "@/design";
 
 const QUICK: readonly { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/tra-cuu", label: "Tra cứu thửa đất", icon: Search },
-  { href: "/ban-do", label: "Quy hoạch sử dụng đất", icon: Layers },
+  { href: "/gia-dat?tab=quy-hoach", label: "Quy hoạch sử dụng đất", icon: Layers },
   { href: "/ban-do", label: "Bản đồ đất đai", icon: MapPin },
-  { href: "/tra-cuu", label: "Thông tin giao dịch", icon: ChartNoAxesColumn },
-  { href: "/tong-quan", label: "Theo dõi hồ sơ", icon: FileCheck },
+  { href: "/gia-dat?tab=giao-dich", label: "Thông tin giao dịch", icon: ChartNoAxesColumn },
+  { href: "/ho-so", label: "Theo dõi hồ sơ", icon: FileCheck },
   { href: "/huong-dan", label: "Hướng dẫn thủ tục", icon: BookOpen },
 ];
 
@@ -34,32 +34,6 @@ export function HomeQuickAccess() {
         </Link>
       ))}
     </nav>
-  );
-}
-
-// CẦN CHỐT: D-07 — số liệu số hoá chưa thống nhất; hợp đồng GET /market-prices chưa định nghĩa trường
-// tổng hợp. Chưa tính được thì hiển thị dấu gạch, không hiển thị số 0 (docs/07 C-01).
-const STATS: readonly string[] = [
-  "thửa đất đã số hoá",
-  "giao dịch trên sàn",
-  "phường, xã triển khai",
-  "tỷ lệ số hoá",
-];
-
-export function HomeStats() {
-  return (
-    <section className="c-section" aria-label="Số liệu tổng hợp">
-      <dl className="h-stats">
-        {STATS.map((label) => (
-          <div key={label} className="cd h-stat">
-            <dt className="h-stat__label">{label}</dt>
-            <dd className="tn h-stat__value" aria-label={`${label}: chưa có số liệu`}>
-              —
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }
 
@@ -128,17 +102,18 @@ export function HomeGuides() {
   );
 }
 
-// Tám bước hiển thị theo docs/03 mục 6.1 (đường của hình thức chuyển nhượng).
-const STEPS: readonly { name: string; note: string }[] = [
-  { name: "Nháp", note: "Tạo hồ sơ" },
-  { name: "Gửi duyệt", note: "Nộp hồ sơ" },
-  { name: "Xác thực pháp lý", note: "Kiểm Điều 55" },
-  { name: "Đăng sàn", note: "Công khai" },
-  { name: "Đặt cọc", note: "Giữ tại Kho bạc" },
-  { name: "Ký hợp đồng", note: "Công chứng" },
-  { name: "Đăng bộ", note: "Sang tên" },
-  { name: "Hoàn tất", note: "Cấp Giấy chứng nhận" },
+// Tám bước hiển thị theo bảng ánh xạ docs/07 mục 2; nhãn của Main.dc.html (CẦN CHỐT: CC-118).
+const STEP_NOTES: readonly string[] = [
+  "Tạo hồ sơ",
+  "Nộp hồ sơ",
+  "Kiểm tra Đ.55",
+  "Công khai",
+  "Giữ chỗ",
+  "Công chứng",
+  "Sang tên GCN",
+  "Kết thúc",
 ];
+const STEPS = STEP_LABELS.main.map((name, i) => ({ name, note: STEP_NOTES[i] ?? "" }));
 
 export function HomeProcess() {
   return (
@@ -146,7 +121,7 @@ export function HomeProcess() {
       <h2 id="h-process-title" className="c-h2">
         Quy trình giao dịch
       </h2>
-      <p className="c-lead">Tám bước của giao dịch chuyển nhượng quyền sử dụng đất qua sàn</p>
+      <p className="c-lead">8 bước hoàn tất giao dịch quyền sử dụng đất qua sàn điện tử</p>
       <ol className="h-steps">
         {STEPS.map((s, i) => (
           <li key={s.name} className="h-step">

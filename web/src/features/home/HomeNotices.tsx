@@ -8,16 +8,13 @@ import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { formatDate } from "@/lib/format";
 
-const PAGE_SIZE = 4;
+const PAGE_SIZE = 3;
 
-/**
- * Khối "Thông báo" — GET /news. docs/07 C-01 ghi tham số category=announcement nhưng hợp đồng
- * GET /news chưa có tham số này (xem báo cáo, mục Cần sửa hợp đồng).
- */
+/** Khối "Thông báo" — GET /news?category=announcement&page_size=3 (docs/07 C-01, hợp đồng T1.C2). */
 export function HomeNotices() {
   const query = useQuery({
     queryKey: ["news", "home"],
-    queryFn: () => unwrap(api.notification.GET("/news", { params: { query: { page_size: PAGE_SIZE } } })),
+    queryFn: () => unwrap(api.notification.GET("/news", { params: { query: { category: ["announcement"], page_size: PAGE_SIZE } } })),
   });
 
   return (
@@ -35,6 +32,7 @@ export function HomeNotices() {
         empty={{ title: "Chưa có thông báo", reason: "Cơ quan chưa phát hành thông báo nào trên sàn." }}
       >
         {(d) => (
+          <>
           <ul className="h-notices">
             {(d.data ?? []).map((n) => (
               <li key={n.id ?? n.slug}>
@@ -45,6 +43,10 @@ export function HomeNotices() {
               </li>
             ))}
           </ul>
+          <Link href="/tin-tuc" className="h-more">
+            Xem tất cả tin tức →
+          </Link>
+          </>
         )}
       </QueryBlock>
     </section>

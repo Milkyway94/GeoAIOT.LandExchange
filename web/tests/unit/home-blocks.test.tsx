@@ -17,7 +17,7 @@ describe("Khối tin rao bán trang chủ qua MSW", () => {
     renderWithClient(<HomeListings />);
     expect(await screen.findByText("Đất nông nghiệp, xã Nhơn Ái")).toBeInTheDocument();
     expect(screen.getAllByText("Đã xác minh").length).toBeGreaterThan(0);
-    expect(screen.getByText(/Hiển thị 3 \/ 3 tin rao bán/)).toBeInTheDocument();
+    expect(screen.getByText(/Hiển thị 5 \/ 5 tin rao bán/)).toBeInTheDocument();
   });
 
   it("rỗng: nêu lý do, không hiển thị danh sách trống", async () => {

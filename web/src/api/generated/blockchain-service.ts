@@ -321,10 +321,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm */
+        /**
+         * Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm
+         * @description Bốn thẻ số liệu của A-10 (AuditLog.dc.html). Tính trong phạm vi dữ liệu của
+         *     cán bộ gọi: unit_leader chỉ đếm bản ghi thuộc phạm vi của mình. Danh sách
+         *     hoạt động gần đây của A-01 KHÔNG nằm ở đây mà lấy từ /admin/audit-logs.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày cần đếm theo giờ Asia/Ho_Chi_Minh. Không truyền thì là ngày hiện tại. */
+                    day?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -338,10 +347,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AuditLogSummary"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -531,6 +541,38 @@ export interface components {
             event_category?: components["schemas"]["AuditCategory"] | null;
             /** @description Trạng thái toàn vẹn của mốc, tính trên lớp sổ cái đang là primary. Ở Phase 2a (dual-write) trả confirmed chỉ khi lớp primary xác nhận; lớp secondary chưa xác nhận KHÔNG làm kết quả thành pending, vì người tra cứu không được biết hệ thống đang ở pha nào. null khi is_valid = false. */
             integrity_status?: components["schemas"]["IntegrityStatus"] | null;
+        };
+        /** @description Số liệu một ngày của nhật ký kiểm toán. Mọi số đếm là số nguyên; null
+         *     nghĩa là chưa tính được, giao diện hiển thị dấu gạch, không hiển thị số 0.
+         *      */
+        AuditLogSummary: {
+            /**
+             * Format: date
+             * @description Ngày được đếm, theo giờ Asia/Ho_Chi_Minh
+             */
+            day: string;
+            /** @description Số bản ghi audit_log trong ngày (nhãn "Sự kiện hôm nay") */
+            event_count: number | null;
+            /** @description Số lần đăng nhập thất bại trong ngày: category = auth, result = failure.
+             *     CẦN CHỐT: sau D-08 cán bộ đăng nhập trên Keycloak, nên lần đăng nhập sai
+             *     của cán bộ chỉ vào audit_log nếu sự kiện đăng nhập của Keycloak được
+             *     chuyển về sàn; cách chuyển và phạm vi (cán bộ, công dân) chưa chốt. Ai
+             *     trả lời: kiến trúc trưởng cùng bộ phận an toàn thông tin.
+             *      */
+            failed_login_count: number | null;
+            /** @description Số cảnh báo bảo mật phát sinh trong ngày (cùng nguồn với
+             *     /admin/audit-logs/security-alerts; nhãn "Cảnh báo bất thường"). CẦN
+             *     CHỐT: đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý; chưa có
+             *     endpoint ghi nhận đã xem một cảnh báo (docs/07 cuối mục 3).
+             *      */
+            anomaly_alert_count: number | null;
+            /** @description Số bản ghi audit_log trong ngày có is_sensitive = true (nhãn "Thao tác nhạy cảm") */
+            sensitive_action_count: number | null;
+            /**
+             * Format: date-time
+             * @description Mốc tính số liệu, kèm múi giờ
+             */
+            computed_at: string;
         };
         /** @description Bản ghi bất biến; không có endpoint nào sửa hoặc xoá. */
         AuditLogEntry: {

@@ -7,13 +7,9 @@ interface Props {
   params: { slug: string[] };
 }
 
-/** Route công khai chưa dựng trong khung. /tin-tuc/:slug dùng chung màn C-22. */
+/** Route công khai chưa dựng (còn C-21 tra cứu mã xác minh). */
 function resolve(slug: readonly string[]): ScreenInfo | undefined {
-  const full = slug.join("/");
-  const direct = CITIZEN_PUBLIC_SCREENS[full];
-  if (direct) return direct;
-  if (slug.length === 2 && slug[0] === "tin-tuc") return CITIZEN_PUBLIC_SCREENS["tin-tuc"];
-  return undefined;
+  return CITIZEN_PUBLIC_SCREENS[slug.join("/")];
 }
 
 export function generateMetadata({ params }: Props): Metadata {

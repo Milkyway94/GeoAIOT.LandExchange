@@ -1,87 +1,40 @@
 // Handler MSW dựng theo contracts/openapi (đường dẫn, dạng phản hồi, ErrorEnvelope).
-// Chỉ vài handler mẫu đủ chạy khung; màn nào cần thêm thì bổ sung ở task của màn đó.
-import { delay, http, HttpResponse, type JsonBodyType } from "msw";
-import { MOCK_INTEGRATIONS, MOCK_LISTINGS, MOCK_NEWS, mockOfficer } from "./fixtures";
+import { http } from "msw";
+import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
+import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
+import { publicHandlers } from "./handlers-public";
+import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
 
-const BASE = "*/api/v1";
-const NEVER_RESOLVES_MS = 60 * 60 * 1000;
-
-function envelope(status: number, code: string, message: string) {
-  return HttpResponse.json(
-    {
-      error: {
-        code,
-        message,
-        request_id: "gia-lap-msw",
-        occurred_at: new Date().toISOString(),
-      },
-    },
-    { status },
-  );
-}
-
-function pageMeta(total: number, pageSize: number) {
-  return { page: 1, page_size: pageSize, total_items: total, total_pages: total === 0 ? 0 : 1 };
-}
-
-/**
- * Áp kịch bản chung trước khi trả dữ liệu bình thường.
- * `officer` = true với đường dẫn /admin/** (401 dùng mã của OfficerUnauthorized).
- */
-async function scenarioResponse(officer: boolean): Promise<Response | null> {
-  switch (getMockScenario()) {
-    case "loading":
-      await delay(NEVER_RESOLVES_MS);
-      return null;
-    case "error":
-      return envelope(503, "SERVICE_UNAVAILABLE", "Dịch vụ tạm thời không phản hồi. Vui lòng thử lại sau ít phút.");
-    case "forbidden":
-      return envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
-    case "unauthorized":
-      return envelope(
-        401,
-        "AUTH_REQUIRED",
-        officer ? "Phiên đăng nhập cán bộ đã hết hạn." : "Phiên đăng nhập đã hết hạn.",
-      );
-    default:
-      return null;
-  }
-}
-
-function isEmpty(): boolean {
-  return getMockScenario() === "empty";
-}
-
-function json(body: JsonBodyType) {
-  return HttpResponse.json(body);
-}
+const MOCK_AUDIT = [
+  {
+    id: "4a1d8e5c-0000-4000-8000-000000000001",
+    occurred_at: "2026-12-08T12:48:00+07:00",
+    category: "case_decision",
+    action_code: "case.approve",
+    action_label: "Duyệt hồ sơ",
+    actor_kind: "officer",
+    actor_label: "Cán bộ giả lập",
+    target_label: "GL-HS-0001",
+    result: "success",
+    is_sensitive: false,
+  },
+  {
+    id: "4a1d8e5c-0000-4000-8000-000000000002",
+    occurred_at: "2026-12-08T12:15:00+07:00",
+    category: "data_edit",
+    action_code: "case.create",
+    action_label: "Tạo hồ sơ giao dịch",
+    actor_kind: "citizen",
+    actor_label: "Công dân giả lập",
+    target_label: "GL-HS-0002",
+    result: "success",
+    is_sensitive: false,
+  },
+] as const;
 
 export const handlers = [
-  // transaction-service: GET /listings
-  http.get(`${BASE}/listings`, async ({ request }) => {
-    const r = await scenarioResponse(false);
-    if (r) return r;
-    const pageSize = Number(new URL(request.url).searchParams.get("page_size") ?? "20");
-    const data = isEmpty() ? [] : MOCK_LISTINGS.slice(0, pageSize);
-    return json({ data, meta: pageMeta(data.length, pageSize) });
-  }),
-
-  // notification-service: GET /news
-  http.get(`${BASE}/news`, async ({ request }) => {
-    const r = await scenarioResponse(false);
-    if (r) return r;
-    const pageSize = Number(new URL(request.url).searchParams.get("page_size") ?? "20");
-    const data = isEmpty() ? [] : MOCK_NEWS.slice(0, pageSize);
-    return json({ data, meta: pageMeta(data.length, pageSize) });
-  }),
-
-  // reporting-service: GET /market-prices — hợp đồng chưa định nghĩa trường của data.
-  http.get(`${BASE}/market-prices`, async () => {
-    const r = await scenarioResponse(false);
-    if (r) return r;
-    return json({ data: {} });
-  }),
+  ...publicHandlers,
 
   // identity-service: GET /auth/vneid/authorize-url — trỏ về realm công dân của Keycloak giả lập.
   http.get(`${BASE}/auth/vneid/authorize-url`, async ({ request }) => {
@@ -110,11 +63,32 @@ export const handlers = [
     return json({ data: mockOfficer(getMockOfficerRole()) });
   }),
 
-  // reporting-service: GET /admin/dashboard — hợp đồng chưa định nghĩa trường của data.
+  // reporting-service: GET /admin/dashboard
   http.get(`${BASE}/admin/dashboard`, async () => {
     const r = await scenarioResponse(true);
     if (r) return r;
-    return json({ data: {} });
+    return json({ data: MOCK_DASHBOARD, meta: { ...reportMeta(), period_from: "2026-12-01", period_to: "2026-12-08" } });
+  }),
+
+  // reporting-service: GET /admin/reports/by-admin-unit — group_by legacy_province hoặc admin_unit
+  http.get(`${BASE}/admin/reports/by-admin-unit`, async ({ request }) => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    const params = new URL(request.url).searchParams;
+    const groupBy = params.get("group_by") ?? "admin_unit";
+    const pageSize = Number(params.get("page_size") ?? "20");
+    const rows = isEmpty() ? [] : (groupBy === "legacy_province" ? MOCK_BY_LEGACY : MOCK_BY_UNIT).slice(0, pageSize);
+    return json({
+      data: rows,
+      meta: { ...reportMeta(), page: 1, page_size: pageSize, total_items: rows.length, total_pages: 1, group_by: groupBy },
+    });
+  }),
+
+  // blockchain-service: GET /admin/audit-logs — phân trang theo con trỏ
+  http.get(`${BASE}/admin/audit-logs`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    return json({ data: isEmpty() ? [] : MOCK_AUDIT, meta: { limit: 5, next_cursor: null } });
   }),
 
   // integration-gateway: GET /admin/integrations
