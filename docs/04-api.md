@@ -431,7 +431,7 @@ Thu hồi: `POST /api/v1/auth/logout` thu hồi phiên hiện tại ở cả sà
 
 ### 2.4 Ma trận vai trò và quyền
 
-Lấy từ `role_permission` (xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 12 của `../specs/schema.sql`). Tóm tắt:
+Lấy từ `role_permission` (dữ liệu nạp ở `../db/identity/migrations/V001__init.sql`, bản gộp `../specs/schema.sql` mục 12; xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md)). Tóm tắt:
 
 | Hành động | Cán bộ tiếp nhận | Cán bộ xác thực | Lãnh đạo đơn vị | Quản trị hệ thống | Công dân |
 |---|---|---|---|---|---|
@@ -1572,7 +1572,7 @@ Phản hồi (200):
 | QT-V55-4 | `condition_code = 'within_term'` chỉ kiểm **thời hạn sử dụng đất**, nguồn `ilis`. Không đưa quy hoạch thu hồi đất, hành lang bảo vệ công trình hay bất kỳ hạn chế quyền nào vào điều kiện này. |
 | QT-V55-5 | `active_restrictions` và `restrictions_last_checked_at` là dữ liệu đầu vào của kiểm bổ sung thứ năm, không phải của khoản 2 hay khoản 3. Văn bản ngăn chặn do Toà án hoặc cơ quan thi hành án ban hành thì mới thuộc khoản 2 hoặc khoản 3, phân biệt bằng `restriction.affects_condition`. |
 
-`[CẦN CHỐT]` Kiểm bổ sung thứ năm **chưa có nơi lưu**. `../specs/schema.sql` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) là nguồn chuẩn cho enum, và hai tệp đó **không có** enum nào chứa `no_right_restriction`: `verification_condition_code` chỉ có bốn giá trị của Điều 55, đúng như phải vậy. Vì vậy `check_code = 'no_right_restriction'` hiện là **mã ở tầng API**, chưa phải giá trị enum của cơ sở dữ liệu. Muốn lưu kết quả kiểm bổ sung thì phải thêm vào hai tệp đó trước — một enum riêng và một bảng riêng, **không** thêm giá trị thứ năm vào `verification_condition_code`, vì làm vậy là gộp lại đúng cái lỗi mục này sửa. Ai trả lời: kiến trúc trưởng dự án.
+`[CẦN CHỐT]` Kiểm bổ sung thứ năm **chưa có nơi lưu**. Lược đồ trong `../db/` (nguồn chuẩn cho enum) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) **không có** enum nào chứa `no_right_restriction`: `verification_condition_code` chỉ có bốn giá trị của Điều 55, đúng như phải vậy. Vì vậy `check_code = 'no_right_restriction'` hiện là **mã ở tầng API**, chưa phải giá trị enum của cơ sở dữ liệu. Muốn lưu kết quả kiểm bổ sung thì phải thêm vào `db/` và chương 03 trước — một enum riêng và một bảng riêng, **không** thêm giá trị thứ năm vào `verification_condition_code`, vì làm vậy là gộp lại đúng cái lỗi mục này sửa. Ai trả lời: kiến trúc trưởng dự án.
 
 `[CẦN CHỐT]` Kiểm bổ sung thứ năm có phải điều kiện **chặn** (hồ sơ không đi tiếp được) hay chỉ là cảnh báo cho cán bộ kết luận. Hiện `block_submit_when_article55_failed` chỉ áp cho bốn điều kiện Điều 55; chưa có khoá cấu hình tương ứng cho kiểm bổ sung. Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai.
 
@@ -2041,7 +2041,7 @@ Phản hồi (201):
 
 | Quy tắc | Nội dung |
 |---|---|
-| QT-AL1 | `role` lấy đúng enum `anchor_role` của `../specs/schema.sql`, **ba giá trị**: `primary`, `secondary`, `archive`. Đúng **một** lớp có `role = 'primary'` ở mọi thời điểm. Phản hồi có hai lớp `primary` là lỗi dữ liệu, không phải một trạng thái hợp lệ. Không có giá trị nào nghĩa là "đã tắt": `archive` vẫn ghi, chỉ thôi làm căn cứ đối chiếu. |
+| QT-AL1 | `role` lấy đúng enum `anchor_role` của `../db/blockchain/migrations/`, **ba giá trị**: `primary`, `secondary`, `archive`. Đúng **một** lớp có `role = 'primary'` ở mọi thời điểm. Phản hồi có hai lớp `primary` là lỗi dữ liệu, không phải một trạng thái hợp lệ. Không có giá trị nào nghĩa là "đã tắt": `archive` vẫn ghi, chỉ thôi làm căn cứ đối chiếu. |
 | QT-AL2 | Lớp chưa có vai trò nào trong pha hiện tại trả `role = null` kèm `status = 'not_connected'` — hiện là `ndachain` cho tới Phase 3+. Không bao giờ trả `pending_count` khác 0 cho một lớp như vậy. `null` ở đây **không** là một giá trị enum mới; nó nghĩa là lớp chưa tham gia lô nào. |
 | QT-AL3 | `status` lấy đúng enum `integration_status`, **bốn giá trị**: `healthy`, `degraded`, `down`, `not_connected`. Không có giá trị `failing`. |
 | QT-AL4 | `secondary_network` là `null` khi khoá cấu hình `ledger_secondary_network` bằng `none`, tức pha hiện tại không ghi kép. Ở Phase 2a khoá này đặt `besu`. |
@@ -2068,7 +2068,7 @@ Hệ quả bắt buộc với đặc tả API:
 |---|---|
 | QT-LG1 | Mọi chỗ nói "ghi mốc" trong chương này nghĩa là **ghi lên lớp sổ cái đang là primary của pha hiện tại**, không mặc định là NDAChain và không mặc định là Besu. Client không được viết cứng một giá trị `network`. |
 | QT-LG2 | `blockchain-service` nằm sau pattern **Adapter/Strategy**: một interface ghi mốc và xác minh, ba implementation ứng với ba giá trị `network`. Đổi lớp primary là đổi cấu hình, không đổi hợp đồng API. Vì vậy không có endpoint nào mang tên lớp sổ cái trong đường dẫn: không có `/admin/besu/**`, không có `/admin/ndachain/**`. |
-| QT-LG3 | Enum là `anchor_network` với đúng ba giá trị `local_hash_chain`, `besu`, `ndachain`, lấy từ `../specs/schema.sql` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2. Giá trị mặc định của cột `blockchain_anchor.network` là `local_hash_chain` vì đó là lớp primary của pha hiện tại. Thêm giá trị thứ tư phải sửa hai tệp đó trước. |
+| QT-LG3 | Enum là `anchor_network` với đúng ba giá trị `local_hash_chain`, `besu`, `ndachain`, lấy từ `../db/blockchain/migrations/` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2. Giá trị mặc định của cột `blockchain_anchor.network` là `local_hash_chain` vì đó là lớp primary của pha hiện tại. Thêm giá trị thứ tư phải sửa hai tệp đó trước. |
 | QT-LG4 | Ở Phase 2a hệ thống **dual-write**: một hành động nghiệp vụ sinh **hai** bản ghi `blockchain_anchor` cùng `anchor_group_id` và cùng `merkle_root`, khác `network` và khác `anchor_role` — `local_hash_chain` là `primary`, `besu` là `secondary`. Đối chiếu hai lớp bằng `cross_check_status`; `mismatched` là **lỗi phải dừng cutover**, không phải sai số chấp nhận được. Client phải xử lý được mảng `anchors` nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử. |
 | QT-LG4a | **Cutover ở Phase 2b không sửa lược đồ.** Nó chỉ đổi `anchor_role` của các bản ghi mới và đổi hai khoá cấu hình `ledger_primary_network`, `ledger_secondary_network`. Bản ghi cũ giữ nguyên `anchor_role` của thời điểm ghi: đó là dữ liệu lịch sử, không được cập nhật lại. |
 | QT-LG4b | Loại bản ghi bắt buộc ghi mốc là enum `ledger_record_type`, **danh sách đóng chín giá trị**: `case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`. Không có cấu hình nào tắt được việc ghi mốc chín loại này, trên bất kỳ lớp nào. |
@@ -2172,7 +2172,7 @@ Bản đồ chuyển đổi địa chỉ (`/api/v1/admin/admin-units/mappings**`
 | Quy tắc | Nội dung |
 |---|---|
 | QT-S1 | Kiểm `min_value`, `max_value` và `value_type` trước khi ghi. |
-| QT-S2 | `is_editable = false` (ví dụ `anchor_enabled`) trả `PERMISSION_DENIED`: **không thể tắt ghi mốc** với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Quy tắc này không đổi theo lớp sổ cái: đổi lớp primary được, tắt ghi mốc thì không. Không có khoá cấu hình nào tắt được ghi mốc trên cả ba lớp, và không có cách nào đặt `anchor_enabled = false` qua API. |
+| QT-S2 | Khoá có `is_editable = false` (ví dụ `case_code_province_prefix`) trả `PERMISSION_DENIED`. **Không có khoá cấu hình nào bật tắt việc ghi mốc**: ghi mốc thao tác duyệt, từ chối và sửa dữ liệu pháp lý là hành vi cố định của mã trên cả ba lớp sổ cái, không phải cấu hình (CLAUDE.md ràng buộc 6). Đổi lớp primary được, tắt ghi mốc thì không. `anchor_immediate` chỉ được thêm loại, không bớt `case_approval`, `case_rejection`, `legal_data_change`: bớt thì trả `VALIDATION_FAILED`, và tầng cơ sở dữ liệu cũng chặn ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6). |
 | QT-S2a | Khoá `ledger_primary_network` chọn lớp sổ cái đang là primary. `value_type = 'enum'`, `group_code = 'automation'`, miền giá trị đúng ba giá trị `local_hash_chain`, `besu`, `ndachain` (ràng buộc `chk_setting_ledger_primary` ở cơ sở dữ liệu); `is_editable = true`, `requires_leader_approval = true`. Giá trị nạp sẵn: `local_hash_chain`. Đổi khoá này là một lần cutover theo lộ trình ở mục 3.13a, nên ngoài `QT-S3` và `QT-S4` còn ba điều kiện: lớp đích phải đang ở `status = 'healthy'` theo `GET /admin/ledger/status`, lớp đích phải có `pending_count = 0`, và lớp đang là primary **không** được chuyển sang ngừng ghi mà chuyển sang `anchor_role = 'archive'`. Không đạt một trong ba thì trả `LEDGER_CUTOVER_NOT_READY`. Mỗi lần đổi phát sự kiện `audit.ledger_primary_changed`. |
 | QT-S2b | Khoá `ledger_secondary_network` chọn lớp ghi kép. Miền giá trị là ba giá trị trên **cộng `none`** (ràng buộc `chk_setting_ledger_secondary`); `none` nghĩa là không ghi kép. Giá trị nạp sẵn: `none`. Phase 2a đặt khoá này bằng `besu` để ghi kép với `local_hash_chain` làm primary. Không nhận giá trị trùng với `ledger_primary_network`: một lớp không thể vừa là primary vừa là secondary, trả `LEDGER_CUTOVER_NOT_READY`. |
 | QT-S2c | Không nhận `ledger_primary_network = 'ndachain'` khi lớp đó còn `status = 'not_connected'`: trả `LEDGER_CUTOVER_NOT_READY`. Phase 3+ mới mở nhánh này. |
@@ -2574,7 +2574,7 @@ Chín nhóm ở mục 3.17 đến 3.25 đã có mã quyền chốt ở [phân qu
 
 Phần xác thực cán bộ ở mục 2.2 và 3.1 đã khớp lược đồ từ task T0.7: theo D-08 bảng `officer` không còn cột mật khẩu hay bí mật yếu tố thứ hai, có `external_id` và `identity_source` (mặc định `keycloak`), hai bảng lịch sử mật khẩu và mã dự phòng đã bỏ, `officer_second_factor` chỉ còn tham chiếu credential và xác nhận của lãnh đạo ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3, 5.12).
 
-`[CẦN CHỐT]` Các bảng còn thiếu phải thêm vào `specs/schema.sql` và chương 03 **trước** khi lập trình, theo quy ước "cần giá trị mới thì thêm vào schema và chương 03 trước rồi mới dùng". Chương này cố ý **không** đặt tên bảng cho phần còn thiếu, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở chương 03. Ai trả lời: người phụ trách chương 03 mô hình dữ liệu.
+`[CẦN CHỐT]` Các bảng còn thiếu phải thêm vào migration trong `db/` và chương 03 **trước** khi lập trình, theo quy ước "cần giá trị mới thì thêm vào schema và chương 03 trước rồi mới dùng". Chương này cố ý **không** đặt tên bảng cho phần còn thiếu, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở chương 03. Ai trả lời: người phụ trách chương 03 mô hình dữ liệu.
 
 ---
 

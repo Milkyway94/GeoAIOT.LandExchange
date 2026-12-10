@@ -4213,10 +4213,11 @@ paths:
       - settings
       summary: Cập nhật một khoá cấu hình
       description: |
-        Khoá có is_editable = false (ví dụ anchor_enabled) không sửa được: không
-        thể tắt ghi mốc với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Quy tắc
-        này không đổi theo lớp sổ cái: đổi lớp primary được, tắt ghi mốc thì không,
-        trên cả ba lớp.
+        Khoá có is_editable = false (ví dụ case_code_province_prefix) không sửa được.
+        Không có khoá cấu hình nào bật tắt việc ghi mốc: ghi mốc thao tác duyệt, từ
+        chối và sửa dữ liệu pháp lý là hành vi cố định của mã trên cả ba lớp sổ cái.
+        Đổi lớp primary được, tắt ghi mốc thì không. anchor_immediate chỉ được thêm
+        loại, không bớt case_approval, case_rejection, legal_data_change.
 
         Khoá ledger_primary_network chọn lớp sổ cái đang là primary; miền giá trị là
         ba giá trị của AnchorNetwork, is_editable = true và
@@ -12094,8 +12095,8 @@ components:
           type: boolean
         is_editable:
           type: boolean
-          description: false với khoá không cho tắt, ví dụ anchor_enabled (ghi mốc lên sổ cái). Không
-            có khoá nào tắt được ghi mốc trên cả ba lớp.
+          description: false với khoá không cho sửa qua API, ví dụ case_code_province_prefix. Không có
+            khoá nào bật tắt việc ghi mốc lên sổ cái.
         effective_from:
           type:
           - string

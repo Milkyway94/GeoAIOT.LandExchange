@@ -188,7 +188,7 @@ Ngoài chín service nghiệp vụ, kiến trúc có các thành phần triển 
 
 ### 3.2 Trách nhiệm và ranh giới từng service
 
-Cột "Chịu trách nhiệm" và "KHÔNG chịu trách nhiệm" diễn giải chức năng mà bản chốt gán cho từng service. Cột **"Ngôn ngữ" là theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3), kèm thư mục mã nguồn. Cột **"Bảng sở hữu (ghi)" là đề xuất của tài liệu này**: bản chốt nêu tên service nhưng không ánh xạ bảng dữ liệu vào service; lược đồ tách theo service nằm ở `db/<schema>/migrations/` do task `T0.3` dựng. Tên bảng lấy đúng từ [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); tài liệu này không đặt tên bảng mới.
+Cột "Chịu trách nhiệm" và "KHÔNG chịu trách nhiệm" diễn giải chức năng mà bản chốt gán cho từng service. Cột **"Ngôn ngữ" là theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3), kèm thư mục mã nguồn. Cột **"Bảng sở hữu (ghi)" là đề xuất của tài liệu này**: bản chốt nêu tên service nhưng không ánh xạ bảng dữ liệu vào service; lược đồ tách theo service nằm ở `db/<schema>/migrations/` do task `T0.3` dựng. Tên bảng lấy đúng từ lược đồ chuẩn `../db/<schema>/migrations/` (bản gộp `../specs/schema.sql`) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); tài liệu này không đặt tên bảng mới.
 
 | Service | Ngôn ngữ — theo bản Technical Design | Chịu trách nhiệm | KHÔNG chịu trách nhiệm | Bảng sở hữu (ghi) — đề xuất |
 |---|---|---|---|---|
@@ -208,7 +208,7 @@ Hai điểm mà bản chốt không nêu và tài liệu này **đề xuất** c
 
 Hai lưu ý bắt buộc về bảng dữ liệu:
 
-1. Ba bảng của sổ cái — `transaction_hash_chain` (chuỗi băm nội bộ, lớp 1), `blockchain_anchor` (lô ghi mốc) và `anchor_record_link` (liên kết một bản ghi với lô và cây Merkle của lô) — **đã có** trong [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Hai nguồn đó là nguồn chuẩn duy nhất về bảng và enum; chương này không định nghĩa cột và không đặt enum mới.
+1. Ba bảng của sổ cái — `transaction_hash_chain` (chuỗi băm nội bộ, lớp 1), `blockchain_anchor` (lô ghi mốc) và `anchor_record_link` (liên kết một bản ghi với lô và cây Merkle của lô) — **đã có** trong lược đồ chuẩn `../db/blockchain/migrations/` (bản gộp `../specs/schema.sql`) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Lược đồ trong `db/` là nguồn chuẩn duy nhất về bảng và enum, chương 03 mô tả và phải khớp; chương này không định nghĩa cột và không đặt enum mới.
 2. Chín bảng của các nhóm chức năng bổ sung — `data_subject_request`, `data_subject_request_action`, `personal_data_field_catalog`, `news_article`, `news_article_version`, `content_publication_log`, `document_template`, `retention_policy`, `integration_call_log` — **đã có đủ** trong lược đồ chuẩn và đã được nạp thật trên PostgreSQL, xem [kết quả kiểm thử](../specs/kiem-thu-rang-buoc.md).
 
 **eKYC qua CCCD gắn chip NFC: bản chốt có, cần làm rõ phạm vi.** Bản chốt nêu eKYC bằng đọc chip NFC của thẻ Căn cước công dân. Điều này cần đọc cùng hai ràng buộc đã chốt khác: VNeID mức 2 là **cách đăng nhập duy nhất của công dân**, và sàn **không làm KYC riêng, không lưu ảnh giấy tờ, không lưu dữ liệu sinh trắc** (NT-2). Cách hiểu của tài liệu này: đọc chip NFC là **đường xác minh nhân thân bổ trợ tại quầy một cửa** cho người không dùng được VNeID, không phải một cách đăng nhập thứ hai trên cổng công dân, và kết quả chỉ lưu dạng "đạt hay không đạt, thời điểm, mã phiên" đúng như `ADR-011` quy định cho `vneid-connector`.
@@ -385,9 +385,9 @@ Cấu hình tối thiểu mỗi validator theo bản chốt: **4 vCPU, 16 GB RAM
 
 **Chính sách ghi mốc, áp cho sổ cái của pha đang chạy.** Hai lớp, không đổi theo pha:
 
-- *Lớp lô*: mỗi 10 phút (`anchor_batch_interval_seconds = 600` trong `system_setting`; **đề xuất D-06, chờ xác nhận** — bản Technical Design ghi chu kỳ mỗi 100 khối, xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2), `blockchain-service` gom các bản ghi chưa ghi mốc thành cây Merkle, ghi một giao dịch chứa Merkle root lên sổ cái, lưu `blockchain_anchor` kèm `merkle_root`, `event_count`, `tx_hash`, `block_number`, `chain_id`, và lưu bằng chứng thuộc lô của từng bản ghi vào `anchor_record_link` (`leaf_index`, `merkle_proof`, `hash_chain_seq`). Cách tổ chức cột và ràng buộc của ba bảng này là của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và [lược đồ chuẩn](../specs/schema.sql), không của chương này.
+- *Lớp lô*: mỗi 10 phút (`anchor_batch_interval_seconds = 600` trong `system_setting`; **đề xuất D-06, chờ xác nhận** — bản Technical Design ghi chu kỳ mỗi 100 khối, xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2), `blockchain-service` gom các bản ghi chưa ghi mốc thành cây Merkle, ghi một giao dịch chứa Merkle root lên sổ cái, lưu `blockchain_anchor` kèm `merkle_root`, `event_count`, `tx_hash`, `block_number`, `chain_id`, và lưu bằng chứng thuộc lô của từng bản ghi vào `anchor_record_link` (`leaf_index`, `merkle_proof`, `hash_chain_seq`). Cách tổ chức cột và ràng buộc của ba bảng này là của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và lược đồ chuẩn `../db/blockchain/migrations/`, không của chương này.
 - *Phân biệt sổ cái theo pha ở mức dữ liệu*: cột `blockchain_anchor.network` nhận giá trị `local_hash_chain`, `besu` hoặc `ndachain`; cột `anchor_role` nhận `primary`, `secondary` hoặc `archive`. Hai cột này là chỗ thể hiện lộ trình hybrid trong dữ liệu: ở Phase 2a, mỗi lô có một bản ghi `primary` trên chuỗi băm nội bộ và một bản ghi `secondary` trên Besu, cùng `anchor_group_id`; kết quả đối chiếu hai bên ghi vào `cross_check_status`. Ở Phase 2b, vai trò đảo lại. Không được suy ra sổ cái đang dùng từ cấu hình ứng dụng: mỗi bản ghi tự nói nó thuộc sổ cái nào.
-- *Lớp tức thời*: các loại sự kiện trong danh sách `anchor_immediate` ghi riêng một giao dịch, không chờ lô. Hai giá trị `batch` và `immediate` là enum `anchor_mode`; danh sách đóng các loại bản ghi được ghi lên sổ cái là enum `ledger_record_type`. Cả hai enum lấy từ [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); chương này không thêm giá trị nào.
+- *Lớp tức thời*: các loại sự kiện trong danh sách `anchor_immediate` ghi riêng một giao dịch, không chờ lô. Hai giá trị `batch` và `immediate` là enum `anchor_mode`; danh sách đóng các loại bản ghi được ghi lên sổ cái là enum `ledger_record_type`. Cả hai enum lấy từ lược đồ chuẩn `../db/blockchain/migrations/` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); chương này không thêm giá trị nào.
 - Ghi mốc là bất đồng bộ và có thử lại; hành động nghiệp vụ **không chờ** ghi mốc thành công. Khi mạng sổ cái gián đoạn thì `blockchain_anchor.status` ở `pending`, hàng đợi tiếp tục, và màn hình Tích hợp hệ thống báo tồn.
 
 **Bốn rủi ro bản chốt đã nêu, phải giữ trong kế hoạch.**
@@ -948,7 +948,7 @@ gddd-cantho/
 │   ├── besu/                         # mạng Besu 4 validator + 1 boot node cho môi trường thử
 │   ├── helm/                         # Helm chart mỗi service; giá trị riêng theo bản triển khai (ADR-013)
 │   └── argocd/                       # ApplicationSet theo môi trường
-├── specs/                            # schema.sql, openapi.yaml: nguồn chuẩn cho tới khi tách xong vào db/ và contracts/openapi/
+├── specs/                            # schema.sql, openapi.yaml: bản gộp sinh tự động từ db/ và contracts/openapi/ (nguồn chuẩn), không sửa tay; kiểm thử ràng buộc
 ├── .github/                          # GitHub Actions
 └── docs/
 ```

@@ -248,4 +248,4 @@ Bảng này là nguồn duy nhất về cách đặt tên. Tên bảng, trườn
 
 Thứ tự đọc khuyến nghị: 00 trước, rồi 01, rồi 06, rồi 07. Các chương 02 đến 05 và 08, 09 đọc khi bắt đầu hiện thực. Chương 10 đến 12 đọc khi lập kế hoạch và khi nghiệm thu.
 
-Nguồn chuẩn khi hai chương nói khác nhau: tên bảng, tên cột và giá trị enum lấy theo [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và `../specs/schema.sql`; đường dẫn và tham số API lấy theo [đặc tả API](04-api.md) và `../specs/openapi.yaml`.
+Nguồn chuẩn khi hai chương nói khác nhau: tên bảng, tên cột và giá trị enum lấy theo migration trong `../db/<schema>/migrations/` (mô tả ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md)); đường dẫn và tham số API lấy theo `../contracts/openapi/` (mô tả ở [đặc tả API](04-api.md)). `../specs/schema.sql` và `../specs/openapi.yaml` là bản gộp sinh tự động từ hai nguồn đó (`db/gop-schema.sh`, `contracts/openapi/gop-openapi.py`), để đọc một chỗ; không sửa tay.
