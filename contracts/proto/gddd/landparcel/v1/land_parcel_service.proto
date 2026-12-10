@@ -1,0 +1,336 @@
+// LandParcelService — tra thửa đất, Giấy chứng nhận, văn bản ngăn chặn, trạng thái giao dịch
+// thửa và danh mục hành chính theo phiên bản. Server: land-parcel-service.
+//
+// Căn cứ: docs/13 mục 13.6 (T0.5: tra thửa); docs/02 mục 3.2 dòng land-parcel-service,
+// ADR-006, mục 5.1 ("gRPC — đọc thửa, Giấy chứng nhận, ngăn chặn") và mục 5.2 ("gRPC — đọc
+// parcel_restriction đang hiệu lực"); docs/04 mục 3.17 (bản đồ chuyển đổi địa chỉ, QT-AM2,
+// QT-AM7); bảng shared.land_parcel, land_parcel.admin_unit, admin_unit_mapping, certificate,
+// parcel_owner, parcel_restriction.
+//
+// Dữ liệu ở đây là bản sao đọc từ VNPT iLIS. Service này chỉ đọc: không có phương thức ghi,
+// không có phương thức nào ghi về iLIS (CLAUDE.md ràng buộc 3).
+//
+// Không có khái niệm cấp huyện. Đơn vị hành chính cũ trước 01/7/2025 tra được qua
+// GetAdminUnit và qua admin_unit_code cũ trong GetParcelByLocation; tên cấp huyện cũ trên giấy
+// chứng nhận chỉ nằm nguyên văn trong legacy_address_text (QT-AM7).
+//
+// CẦN CHỐT: T0.5-INTERNAL-AUTH — cách xác thực lời gọi gRPC nội bộ và có truyền ngữ cảnh
+// người dùng cuối (để service sở hữu dữ liệu tự áp phạm vi dữ liệu) hay không. Áp cho mọi
+// service trong contracts/proto/.
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, id không phải UUID); NOT_FOUND (không có thửa
+// hoặc đơn vị hành chính với khoá đã cho).
+syntax = "proto3";
+
+package gddd.landparcel.v1;
+
+import "gddd/common/v1/enums.proto";
+import "gddd/common/v1/types.proto";
+import "gddd/landparcel/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Tra thửa đất và danh mục hành chính.
+service LandParcelService {
+  // Thửa đất theo id, kèm mọi Giấy chứng nhận của thửa (docs/02 mục 5.1).
+  rpc GetParcel(GetParcelRequest) returns (GetParcelResponse);
+
+  // Thửa đất theo số tờ bản đồ, số thửa và mã đơn vị hành chính cấp xã. Mã đơn vị có thể là
+  // mã hiện hành hoặc mã cũ trước 01/7/2025: với mã cũ, service tra qua admin_unit_mapping và
+  // legacy_admin_unit_code. Trả mảng vì một đơn vị cũ có thể tách vào nhiều đơn vị mới (QT-AM2):
+  // nhiều hơn một phần tử thì bên gọi phải để cán bộ chọn, không tự lấy phần tử đầu.
+  // Không có thửa nào khớp thì trả mảng rỗng, không trả NOT_FOUND.
+  rpc GetParcelByLocation(GetParcelByLocationRequest) returns (GetParcelByLocationResponse);
+
+  // Trạng thái giao dịch của thửa (parcel_trade_status) kèm trạng thái đồng bộ iLIS.
+  rpc GetParcelTradeStatus(GetParcelTradeStatusRequest) returns (GetParcelTradeStatusResponse);
+
+  // Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
+  // (docs/02 mục 5.2).
+  rpc ListActiveRestrictions(ListActiveRestrictionsRequest) returns (ListActiveRestrictionsResponse);
+
+  // Đề xuất: chủ sử dụng của thửa theo bản sao iLIS, cho tiền kiểm và đối chiếu chủ sử dụng
+  // (docs/02 mục 5.1 "đọc thửa"). Phản hồi chứa dữ liệu cá nhân: bên gọi phải ghi nhật ký
+  // đọc dữ liệu cá nhân theo AC-056 và không đưa vào log kỹ thuật.
+  rpc ListParcelOwners(ListParcelOwnersRequest) returns (ListParcelOwnersResponse);
+
+  // Một đơn vị hành chính theo mã, kể cả bản ghi lịch sử trước 01/7/2025, kèm các dòng ánh xạ
+  // sang đơn vị hiện hành. Danh mục có phiên bản: bản ghi đơn vị hành chính không bao giờ bị sửa
+  // trực tiếp (CLAUDE.md ràng buộc 2).
+  rpc GetAdminUnit(GetAdminUnitRequest) returns (GetAdminUnitResponse);
+}
+
+message GetParcelRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+}
+
+message GetParcelResponse {
+  // Thửa đất.
+  Parcel parcel = 1;
+  // Mọi Giấy chứng nhận của thửa, gồm cả bản đã thay thế hoặc thu hồi; lọc theo status ở bên gọi.
+  repeated Certificate certificates = 2;
+}
+
+message GetParcelByLocationRequest {
+  // Số tờ bản đồ (land_parcel.map_sheet_no).
+  string map_sheet_no = 1;
+  // Số thửa (land_parcel.parcel_no).
+  string parcel_no = 2;
+  // Mã đơn vị hành chính cấp xã: mã hiện hành hoặc mã cũ (admin_unit.code).
+  string admin_unit_code = 3;
+}
+
+message GetParcelByLocationResponse {
+  // Đơn vị hành chính ứng với admin_unit_code của yêu cầu, đúng bản ghi (có thể là bản ghi cũ).
+  AdminUnit requested_admin_unit = 1;
+  // Các thửa khớp. Rỗng khi không có thửa nào.
+  repeated Parcel parcels = 2;
+}
+
+message GetParcelTradeStatusRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+}
+
+message GetParcelTradeStatusResponse {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+  // land_parcel.trade_status.
+  ParcelTradeStatus trade_status = 2;
+  // land_parcel.trade_status_reason.
+  optional string trade_status_reason = 3;
+  // land_parcel.sync_status. Lệch dữ liệu với iLIS thì thửa bị tạm khoá, không tự hoà giải.
+  ParcelSyncStatus sync_status = 4;
+  // land_parcel.synced_at.
+  optional google.protobuf.Timestamp synced_at = 5;
+  // land_parcel.version, dùng cho khoá lạc quan ở bên gọi.
+  int32 version = 6;
+}
+
+message ListActiveRestrictionsRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+}
+
+message ListActiveRestrictionsResponse {
+  // Văn bản có status ACTIVE hoặc EXPIRING.
+  repeated Restriction restrictions = 1;
+}
+
+message ListParcelOwnersRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+}
+
+message ListParcelOwnersResponse {
+  // Chủ sử dụng của thửa.
+  repeated ParcelOwner owners = 1;
+}
+
+message GetAdminUnitRequest {
+  // admin_unit.code, hiện hành hoặc lịch sử.
+  string code = 1;
+}
+
+message GetAdminUnitResponse {
+  // Bản ghi đơn vị hành chính.
+  AdminUnit admin_unit = 1;
+  // Các dòng admin_unit_mapping có old_unit_code = code. Rỗng với đơn vị hiện hành.
+  // Nhiều dòng là trường hợp thường (QT-AM2).
+  repeated AdminUnitMapping successor_mappings = 2;
+}
+
+// Thửa đất, ứng với bảng shared.land_parcel.
+message Parcel {
+  // land_parcel.id.
+  string id = 1;
+  // land_parcel.parcel_code.
+  string parcel_code = 2;
+  // land_parcel.ilis_parcel_id.
+  optional string ilis_parcel_id = 3;
+  // land_parcel.map_sheet_no.
+  string map_sheet_no = 4;
+  // land_parcel.parcel_no.
+  string parcel_no = 5;
+  // land_parcel.admin_unit_code: đơn vị hành chính hiện hành.
+  string admin_unit_code = 6;
+  // land_parcel.address_text: địa chỉ hiện hành.
+  optional string address_text = 7;
+  // land_parcel.legacy_address_text: địa chỉ cũ nguyên văn trên giấy tờ trước 01/7/2025.
+  optional string legacy_address_text = 8;
+  // land_parcel.legacy_admin_unit_code: mã đơn vị hành chính cũ.
+  optional string legacy_admin_unit_code = 9;
+  // land_parcel.address_resolution_status. Cột text có CHECK, nhận đúng một trong:
+  // "pending", "auto_matched", "needs_manual", "unresolved", "confirmed".
+  string address_resolution_status = 10;
+  // land_parcel.land_type_code.
+  string land_type_code = 11;
+  // land_parcel.area_m2: mét vuông, string thập phân hai chữ số, ví dụ "125.40".
+  string area_m2 = 12;
+  // land_parcel.area_m2_cadastral: cùng định dạng area_m2.
+  optional string area_m2_cadastral = 13;
+  // land_parcel.ownership_form.
+  OwnershipForm ownership_form = 14;
+  // land_parcel.term_type.
+  gddd.common.v1.LandUseTermType term_type = 15;
+  // land_parcel.term_end_date. Bắt buộc khi term_type = FIXED_TERM.
+  optional gddd.common.v1.CalendarDate term_end_date = 16;
+  // land_parcel.planning_status.
+  optional string planning_status = 17;
+  // land_parcel.planning_affected_area_m2: cùng định dạng area_m2.
+  optional string planning_affected_area_m2 = 18;
+  // land_parcel.trade_status.
+  ParcelTradeStatus trade_status = 19;
+  // land_parcel.trade_status_reason.
+  optional string trade_status_reason = 20;
+  // land_parcel.sync_status.
+  ParcelSyncStatus sync_status = 21;
+  // land_parcel.synced_at.
+  optional google.protobuf.Timestamp synced_at = 22;
+  // land_parcel.is_digitized.
+  bool is_digitized = 23;
+  // land_parcel.version.
+  int32 version = 24;
+}
+
+// Giấy chứng nhận, ứng với bảng land_parcel.certificate.
+message Certificate {
+  // certificate.id.
+  string id = 1;
+  // certificate.parcel_id.
+  string parcel_id = 2;
+  // certificate.certificate_no.
+  string certificate_no = 3;
+  // certificate.issued_date.
+  optional gddd.common.v1.CalendarDate issued_date = 4;
+  // certificate.issued_by.
+  optional string issued_by = 5;
+  // certificate.status.
+  CertificateStatus status = 6;
+  // certificate.issued_address_text: địa chỉ nguyên văn lúc cấp, có thể theo đơn vị cũ.
+  optional string issued_address_text = 7;
+  // certificate.issued_admin_unit_code: mã đơn vị hành chính lúc cấp, có thể là mã cũ.
+  optional string issued_admin_unit_code = 8;
+  // certificate.area_m2: cùng định dạng Parcel.area_m2.
+  optional string area_m2 = 9;
+  // certificate.term_type.
+  gddd.common.v1.LandUseTermType term_type = 10;
+  // certificate.term_end_date.
+  optional gddd.common.v1.CalendarDate term_end_date = 11;
+  // certificate.replaced_by_id.
+  optional string replaced_by_id = 12;
+  // certificate.synced_at.
+  optional google.protobuf.Timestamp synced_at = 13;
+}
+
+// Văn bản ngăn chặn hoặc hạn chế quyền, ứng với bảng land_parcel.parcel_restriction.
+message Restriction {
+  // parcel_restriction.id.
+  string id = 1;
+  // parcel_restriction.parcel_id.
+  string parcel_id = 2;
+  // parcel_restriction.document_no.
+  string document_no = 3;
+  // parcel_restriction.restriction_type.
+  RestrictionType restriction_type = 4;
+  // parcel_restriction.issuing_authority.
+  string issuing_authority = 5;
+  // parcel_restriction.issued_date.
+  optional gddd.common.v1.CalendarDate issued_date = 6;
+  // parcel_restriction.effective_from.
+  gddd.common.v1.CalendarDate effective_from = 7;
+  // parcel_restriction.effective_to.
+  optional gddd.common.v1.CalendarDate effective_to = 8;
+  // parcel_restriction.status.
+  RestrictionStatus status = 9;
+  // parcel_restriction.impact.
+  RestrictionImpact impact = 10;
+  // parcel_restriction.affected_area_m2: cùng định dạng Parcel.area_m2. Bắt buộc khi
+  // impact = PARTIAL_LIMIT.
+  optional string affected_area_m2 = 11;
+  // parcel_restriction.affects_condition: điều kiện Điều 55 mà văn bản này ảnh hưởng.
+  repeated gddd.common.v1.VerificationConditionCode affects_condition = 12;
+  // parcel_restriction.source.
+  RestrictionSource source = 13;
+  // parcel_restriction.last_checked_at.
+  optional google.protobuf.Timestamp last_checked_at = 14;
+  // parcel_restriction.synced_at.
+  optional google.protobuf.Timestamp synced_at = 15;
+}
+
+// Chủ sử dụng, ứng với bảng land_parcel.parcel_owner. Không chứa cột mã hoá
+// (national_id_enc, tax_code_enc).
+message ParcelOwner {
+  // parcel_owner.id.
+  string id = 1;
+  // parcel_owner.certificate_id.
+  optional string certificate_id = 2;
+  // parcel_owner.owner_kind.
+  gddd.common.v1.PartyKind owner_kind = 3;
+  // parcel_owner.full_name. Dữ liệu cá nhân.
+  string full_name = 4;
+  // parcel_owner.national_id_hash: băm có muối số định danh, dùng để so khớp.
+  optional bytes national_id_hash = 5;
+  // parcel_owner.national_id_masked.
+  optional string national_id_masked = 6;
+  // parcel_owner.citizen_id (identity.citizen.id).
+  optional string citizen_id = 7;
+  // parcel_owner.organization_id (identity.organization.id).
+  optional string organization_id = 8;
+  // parcel_owner.share_ratio: string thập phân bốn chữ số, ví dụ "0.5000".
+  optional string share_ratio = 9;
+  // parcel_owner.is_primary.
+  bool is_primary = 10;
+  // parcel_owner.valid_from.
+  optional gddd.common.v1.CalendarDate valid_from = 11;
+  // parcel_owner.valid_to.
+  optional gddd.common.v1.CalendarDate valid_to = 12;
+  // parcel_owner.match_status. Cột text có CHECK, nhận đúng một trong:
+  // "matched", "name_mismatch", "not_in_population_db".
+  string match_status = 13;
+}
+
+// Đơn vị hành chính, ứng với bảng land_parcel.admin_unit. Có phiên bản: bản ghi cũ trước
+// 01/7/2025 có valid_to và status MERGED hoặc DISSOLVED.
+message AdminUnit {
+  // admin_unit.code.
+  string code = 1;
+  // admin_unit.name.
+  string name = 2;
+  // admin_unit.short_code.
+  optional string short_code = 3;
+  // admin_unit.level. Chỉ CITY, WARD, COMMUNE.
+  AdminUnitLevel level = 4;
+  // admin_unit.parent_code.
+  optional string parent_code = 5;
+  // admin_unit.status.
+  AdminUnitStatus status = 6;
+  // admin_unit.valid_from.
+  gddd.common.v1.CalendarDate valid_from = 7;
+  // admin_unit.valid_to. Vắng mặt với đơn vị đang hiệu lực.
+  optional gddd.common.v1.CalendarDate valid_to = 8;
+  // admin_unit.previous_code.
+  optional string previous_code = 9;
+  // admin_unit.legal_basis.
+  optional string legal_basis = 10;
+  // admin_unit.legacy_province_code: mã tỉnh cũ (Cần Thơ, Hậu Giang, Sóc Trăng) trước hợp nhất.
+  optional string legacy_province_code = 11;
+}
+
+// Dòng ánh xạ đơn vị cũ sang đơn vị mới, ứng với bảng land_parcel.admin_unit_mapping.
+message AdminUnitMapping {
+  // admin_unit_mapping.id.
+  string id = 1;
+  // admin_unit_mapping.old_unit_code.
+  string old_unit_code = 2;
+  // admin_unit_mapping.new_unit_code.
+  string new_unit_code = 3;
+  // admin_unit_mapping.is_ambiguous.
+  bool is_ambiguous = 4;
+  // admin_unit_mapping.resolution_hint.
+  optional string resolution_hint = 5;
+  // admin_unit_mapping.effective_date.
+  gddd.common.v1.CalendarDate effective_date = 6;
+  // admin_unit_mapping.legal_basis.
+  optional string legal_basis = 7;
+}

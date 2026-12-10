@@ -1,0 +1,131 @@
+// IlisService — đọc trực tiếp VNPT iLIS theo yêu cầu cho một thửa. Server: integration-gateway.
+//
+// Căn cứ có lời gọi: docs/02 mục 5.1 ("CAS->>GW: gRPC — đọc trực tiếp iLIS để tiền kiểm") và
+// mục 5.2 ("CAS->>GW: gRPC — đọc lại iLIS tại thời điểm xác thực"); docs/04 QT-C14 (đọc lại
+// trực tiếp iLIS tại thời điểm gửi hồ sơ); docs/05 mục 5.2 dòng "Tra cứu theo yêu cầu" (không sinh
+// sync_job, adapter gọi trực tiếp).
+//
+// Hình dạng thông điệp dưới đây là đề xuất của task T0.5: chưa có tài liệu API của VNPT iLIS
+// (docs/05 mục 5.2, [CẦN CHỐT] gửi VNPT). Trường lấy đúng các nhóm dữ liệu docs/05 mục 5.2 liệt kê
+// (parcel, certificate, land_user, restriction), đặt tên theo bảng của sàn, đã chuẩn hoá trong adapter;
+// phần nghiệp vụ không phụ thuộc hình dạng API của iLIS.
+//
+// Chỉ đọc. Không có phương thức ghi về iLIS ở đây (CLAUDE.md ràng buộc 3); chiều ghi trả biến động
+// ở bước 7 còn [CẦN CHỐT] (docs/05 mục 5.2). Phương thức này không ghi vào bản sao của
+// land-parcel-service và không tự hoà giải: lệch giữa ảnh dữ liệu này với bản sao là việc của
+// bên gọi đưa vào hàng đợi lỗi đồng bộ theo docs/05 mục 5.10.
+//
+// Mọi lời gọi ra iLIS đi qua giả lập infra/mocks/ ở môi trường phát triển và kiểm thử.
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (iLIS không có thửa); UNAVAILABLE (iLIS
+// không gọi được hoặc bộ ngắt mạch đang mở, docs/05 mục 5.9); DEADLINE_EXCEEDED (quá thời hạn).
+syntax = "proto3";
+
+package gddd.integrationgateway.v1;
+
+import "gddd/common/v1/enums.proto";
+import "gddd/common/v1/types.proto";
+import "gddd/landparcel/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Đọc iLIS theo yêu cầu.
+service IlisService {
+  // Ảnh dữ liệu hiện thời của một thửa trên iLIS: thửa, Giấy chứng nhận, chủ sử dụng, hạn chế quyền.
+  rpc GetIlisParcelSnapshot(GetIlisParcelSnapshotRequest) returns (GetIlisParcelSnapshotResponse);
+}
+
+// Khoá thửa theo vị trí.
+message IlisParcelLocation {
+  // Số tờ bản đồ.
+  string map_sheet_no = 1;
+  // Số thửa.
+  string parcel_no = 2;
+  // Mã phường, xã hiện hành (land_parcel.admin_unit_code).
+  string admin_unit_code = 3;
+}
+
+message GetIlisParcelSnapshotRequest {
+  // Khoá tra iLIS. Bắt buộc đặt đúng một.
+  oneof parcel_key {
+    // land_parcel.ilis_parcel_id.
+    string ilis_parcel_id = 1;
+    // Số tờ, số thửa, mã phường xã.
+    IlisParcelLocation location = 2;
+  }
+}
+
+message GetIlisParcelSnapshotResponse {
+  // Thời điểm integration-gateway nhận phản hồi từ iLIS. Bên gọi ghi kèm kết quả đối chiếu
+  // (nguồn và thời điểm đối chiếu, docs/02 mục 5.2).
+  google.protobuf.Timestamp fetched_at = 1;
+  // Thửa.
+  IlisParcel parcel = 2;
+  // Giấy chứng nhận của thửa.
+  repeated IlisCertificate certificates = 3;
+  // Chủ sử dụng. Dữ liệu cá nhân: bên gọi ghi nhật ký đọc theo AC-056, không đưa vào log kỹ thuật.
+  repeated IlisLandUser land_users = 4;
+  // Hạn chế quyền iLIS đang ghi nhận.
+  repeated IlisRestriction restrictions = 5;
+}
+
+// Thửa theo iLIS.
+message IlisParcel {
+  // Ứng với land_parcel.ilis_parcel_id.
+  string ilis_parcel_id = 1;
+  // Ứng với land_parcel.map_sheet_no.
+  string map_sheet_no = 2;
+  // Ứng với land_parcel.parcel_no.
+  string parcel_no = 3;
+  // Mã phường, xã adapter đã giải. Vắng mặt khi chưa giải được từ địa chỉ iLIS (e_addr_unresolved).
+  optional string admin_unit_code = 4;
+  // Địa chỉ nguyên văn trên iLIS.
+  optional string address_text = 5;
+  // Ứng với land_parcel.area_m2_cadastral: mét vuông, string thập phân hai chữ số.
+  string area_m2 = 6;
+  // Ứng với land_parcel.land_type_code.
+  string land_type_code = 7;
+  // Ứng với land_parcel.term_type.
+  gddd.common.v1.LandUseTermType term_type = 8;
+  // Ứng với land_parcel.term_end_date.
+  optional gddd.common.v1.CalendarDate term_end_date = 9;
+}
+
+// Giấy chứng nhận theo iLIS.
+message IlisCertificate {
+  // Ứng với certificate.ilis_certificate_id.
+  optional string ilis_certificate_id = 1;
+  // Ứng với certificate.certificate_no.
+  string certificate_no = 2;
+  // Ứng với certificate.issued_date.
+  optional gddd.common.v1.CalendarDate issued_date = 3;
+  // Ứng với certificate.issued_by.
+  optional string issued_by = 4;
+  // Ứng với certificate.status.
+  gddd.landparcel.v1.CertificateStatus status = 5;
+}
+
+// Chủ sử dụng theo iLIS.
+message IlisLandUser {
+  // Ứng với parcel_owner.owner_kind.
+  gddd.common.v1.PartyKind owner_kind = 1;
+  // Ứng với parcel_owner.full_name.
+  string full_name = 2;
+  // Băm có muối số định danh theo ADR-011, cùng cách băm với parcel_owner.national_id_hash.
+  optional bytes national_id_hash = 3;
+  // Ứng với parcel_owner.share_ratio: string thập phân bốn chữ số.
+  optional string share_ratio = 4;
+}
+
+// Hạn chế quyền theo iLIS.
+message IlisRestriction {
+  // Ứng với parcel_restriction.document_no.
+  string document_no = 1;
+  // Ứng với parcel_restriction.restriction_type.
+  gddd.landparcel.v1.RestrictionType restriction_type = 2;
+  // Ứng với parcel_restriction.issuing_authority.
+  string issuing_authority = 3;
+  // Ứng với parcel_restriction.effective_from.
+  gddd.common.v1.CalendarDate effective_from = 4;
+  // Ứng với parcel_restriction.effective_to.
+  optional gddd.common.v1.CalendarDate effective_to = 5;
+}

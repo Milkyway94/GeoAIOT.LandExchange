@@ -1,0 +1,33 @@
+# Sinh mã client và server gRPC từ contracts/proto/ (đề xuất của task T0.5).
+# Đích theo docs/02-kien-truc.md mục 7: client gRPC cho .NET nằm ở libs/dotnet/,
+# server gRPC cho Go nằm ở libs/go/. Thư mục libs/ do platform-infra sở hữu; tệp
+# này chỉ khai báo đích, không tạo mã.
+#
+# Chỉ dùng plugin cục bộ (local, protoc_builtin), không dùng plugin remote của
+# buf.build: plugin remote gửi tệp .proto ra dịch vụ bên ngoài để sinh mã.
+# Plugin cần có trên PATH của máy build: protoc-gen-go, protoc-gen-go-grpc,
+# grpc_csharp_plugin, và protoc (cho phần C# dựng sẵn).
+#
+# CẦN CHỐT: T0.5-GO-MODULE — đường dẫn module Go của monorepo. Giá trị dưới đây
+# lấy theo tên gốc cây mã nguồn ở docs/02 mục 7 (gddd-cantho); đổi khi đã chốt.
+#
+# Chạy từ contracts/proto/:  buf generate
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: gddd-cantho/libs/go/gen/proto
+inputs:
+  - directory: .
+plugins:
+  - local: protoc-gen-go
+    out: ../../libs/go/gen/proto
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: ../../libs/go/gen/proto
+    opt: paths=source_relative
+  - protoc_builtin: csharp
+    out: ../../libs/dotnet/Gddd.Contracts.Grpc/Generated
+  - local: grpc_csharp_plugin
+    out: ../../libs/dotnet/Gddd.Contracts.Grpc/Generated

@@ -1,0 +1,68 @@
+// CaseAccessService — ngữ cảnh kiểm quyền của một hồ sơ cho service khác phục vụ đường dẫn con
+// của hồ sơ. Server: transaction-service.
+//
+// Đề xuất của task T0.5 (không nằm trong năm nhóm lời gọi docs/13 mục 13.6 nêu tên). Căn cứ:
+// docs/04 mục 1.9 định tuyến /cases/{id}/documents/** tới document-service trong khi bảng
+// transaction_case thuộc transaction-service; docs/06 mục 7.1 buộc service phục vụ đường dẫn kiểm
+// đủ bốn chặng, trong đó chặng 3 (bản ghi thuộc phạm vi, hoặc thuộc chính công dân hay uỷ quyền
+// còn hiệu lực) và chặng 4 (trạng thái hồ sơ, ví dụ chỉ xoá tệp khi hồ sơ còn nháp, docs/04 mục 3.5)
+// cần dữ liệu của hồ sơ. docs/02 ADR-001 hệ quả 1: dữ liệu của service khác đọc qua gRPC hoặc sự kiện.
+//
+// Phản hồi không chứa nội dung hồ sơ, giá, giấy tờ hay dữ liệu cá nhân: chỉ khoá đủ để kiểm quyền.
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (case_id không phải UUID); NOT_FOUND (không có hồ sơ).
+syntax = "proto3";
+
+package gddd.transaction.v1;
+
+import "gddd/common/v1/enums.proto";
+
+// Ngữ cảnh kiểm quyền của hồ sơ.
+service CaseAccessService {
+  // Khoá kiểm quyền của một hồ sơ: đơn vị hành chính, trạng thái, hình thức, các bên.
+  rpc GetCaseAccessContext(GetCaseAccessContextRequest) returns (GetCaseAccessContextResponse);
+}
+
+message GetCaseAccessContextRequest {
+  // shared.transaction_case.id.
+  string case_id = 1;
+}
+
+message GetCaseAccessContextResponse {
+  // transaction_case.id.
+  string case_id = 1;
+  // transaction_case.case_code.
+  string case_code = 2;
+  // transaction_case.case_type.
+  gddd.common.v1.CaseType case_type = 3;
+  // transaction_case.state.
+  gddd.common.v1.CaseState state = 4;
+  // transaction_case.parcel_id.
+  string parcel_id = 5;
+  // transaction_case.admin_unit_code: phường, xã nơi có thửa đất (AC-001).
+  string admin_unit_code = 6;
+  // transaction_case.registry_branch_id.
+  optional string registry_branch_id = 7;
+  // transaction_case.created_by_citizen_id.
+  optional string created_by_citizen_id = 8;
+  // Các bên của hồ sơ, chỉ khoá định danh và vai (case_party), không có họ tên, số định danh.
+  repeated CasePartyRef parties = 9;
+  // transaction_case.version.
+  int32 version = 10;
+}
+
+// Khoá định danh của một bên trong hồ sơ, ứng với một dòng transaction.case_party.
+message CasePartyRef {
+  // case_party.id.
+  string id = 1;
+  // case_party.role.
+  gddd.common.v1.CasePartyRole role = 2;
+  // case_party.party_kind.
+  gddd.common.v1.PartyKind party_kind = 3;
+  // case_party.citizen_id.
+  optional string citizen_id = 4;
+  // case_party.organization_id.
+  optional string organization_id = 5;
+  // case_party.delegation_id: uỷ quyền mà bên này dùng. Bên gọi kiểm hiệu lực uỷ quyền.
+  optional string delegation_id = 6;
+}

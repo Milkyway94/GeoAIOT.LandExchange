@@ -1,0 +1,96 @@
+// PricingService — giá tham chiếu nhà nước của một thửa đất theo kỳ bảng giá, và mức lệch
+// giữa giá khai với giá tham chiếu. Server: pricing-service.
+//
+// Căn cứ: docs/13 mục 13.6 (T0.5: giá tham chiếu); docs/02 mục 3.2 dòng pricing-service,
+// mục 5.1 ("CAS->>PRC: gRPC — hỏi giá tham chiếu của thửa đất", "Giá tham chiếu từ
+// land_price_table × k_coefficient và mức lệch"); docs/04 mục 3.10; bảng pricing.land_price_zone,
+// land_price_table, k_coefficient; cột shared.transaction_case.reference_price_vnd ("Giá bảng nhân
+// hệ số K nhân diện tích, chốt tại thời điểm nộp"), reference_price_period_id, price_deviation_pct.
+//
+// Ranh giới (docs/02 mục 3.2): pricing-service chỉ trả giá và mức lệch; không quyết định hồ sơ có
+// bị gắn cờ rủi ro hay không (việc của transaction-service), không xác định nghĩa vụ thuế. Giá bảng
+// là căn cứ tính thuế, lệ phí, tiền sử dụng đất, không phải giá thị trường.
+//
+// Tiền: int64, đơn vị đồng. Diện tích, hệ số, phần trăm: string thập phân (gddd/common/v1/types.proto).
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, period_id không phải UUID, declared_price_vnd <= 0);
+// NOT_FOUND (không có thửa hoặc không có kỳ bảng giá); FAILED_PRECONDITION (thửa chưa xác định
+// được vùng giá trị, vị trí hoặc loại đất trong bảng giá — bên gọi hiển thị "chưa có giá tham chiếu",
+// không tự tính).
+syntax = "proto3";
+
+package gddd.pricing.v1;
+
+import "gddd/common/v1/types.proto";
+
+// Giá tham chiếu theo bảng giá đất và hệ số K.
+service PricingService {
+  // Giá tham chiếu của một thửa theo một kỳ bảng giá; kèm mức lệch nếu gửi giá khai.
+  rpc GetParcelReferencePrice(GetParcelReferencePriceRequest) returns (GetParcelReferencePriceResponse);
+}
+
+// Postgres: land_price_position (db/pricing/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
+// *_UNSPECIFIED, còn lại đúng tên và thứ tự trong Postgres.
+enum LandPricePosition {
+  LAND_PRICE_POSITION_UNSPECIFIED = 0;
+  LAND_PRICE_POSITION_POSITION_1 = 1;
+  LAND_PRICE_POSITION_POSITION_2 = 2;
+  LAND_PRICE_POSITION_POSITION_3 = 3;
+  LAND_PRICE_POSITION_POSITION_4 = 4;
+}
+
+message GetParcelReferencePriceRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+  // Chọn kỳ bảng giá. Không đặt cả hai thì dùng kỳ có hiệu lực tại thời điểm gọi.
+  oneof period_selector {
+    // land_price_table.period_id.
+    string period_id = 2;
+    // Kỳ có hiệu lực tại ngày này (valid_from <= ngày < valid_to).
+    gddd.common.v1.CalendarDate effective_on = 3;
+  }
+  // Giá khai của hồ sơ, đồng (transaction_case.declared_price_vnd). Có thì phản hồi có
+  // price_deviation_pct. Phải > 0.
+  optional int64 declared_price_vnd = 4;
+}
+
+message GetParcelReferencePriceResponse {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+  // land_price_table.period_id. Bên gọi lưu vào transaction_case.reference_price_period_id.
+  string period_id = 2;
+  // land_price_table.period_name.
+  string period_name = 3;
+  // land_price_table.valid_from.
+  gddd.common.v1.CalendarDate valid_from = 4;
+  // land_price_table.valid_to. Vắng mặt với kỳ đang áp dụng.
+  optional gddd.common.v1.CalendarDate valid_to = 5;
+  // land_price_zone.id.
+  string zone_id = 6;
+  // land_price_zone.zone_code.
+  string zone_code = 7;
+  // land_price_table.land_type_code.
+  string land_type_code = 8;
+  // land_price_table.position_code.
+  // CẦN CHỐT: T0.5-PRICE-POSITION — quy tắc xác định vùng giá trị và vị trí của một thửa
+  // (lược đồ chưa có cột nối thửa với vùng và vị trí).
+  LandPricePosition position_code = 9;
+  // land_price_table.price_per_m2: giá bảng, đồng trên mét vuông.
+  int64 price_per_m2_vnd = 10;
+  // k_coefficient.coefficient: string thập phân bốn chữ số, ví dụ "1.1500".
+  string k_coefficient = 11;
+  // Giá bảng sau hệ số K, đồng trên mét vuông (price_after_k_per_m2 ở docs/04 mục 3.10).
+  int64 price_after_k_per_m2_vnd = 12;
+  // Diện tích dùng để tính, mét vuông, string thập phân hai chữ số (land_parcel.area_m2).
+  string area_m2 = 13;
+  // Giá tham chiếu của thửa: giá bảng × hệ số K × diện tích, đồng. Bên gọi lưu vào
+  // transaction_case.reference_price_vnd.
+  // CẦN CHỐT: T0.5-PRICE-ROUNDING — cách làm tròn tích về đồng nguyên.
+  int64 reference_price_vnd = 14;
+  // Chênh lệch phần trăm giữa giá khai và giá tham chiếu, string thập phân hai chữ số, số dương
+  // là cao hơn bảng giá (transaction_case.price_deviation_pct). Chỉ có khi yêu cầu có
+  // declared_price_vnd.
+  optional string price_deviation_pct = 15;
+  // land_price_table.legal_basis.
+  optional string legal_basis = 16;
+}

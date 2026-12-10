@@ -1,0 +1,27 @@
+// Kiểu dữ liệu dùng chung cho mọi service.
+//
+// Quy ước số và thời gian trong toàn bộ contracts/proto/ (theo CLAUDE.md mục "Quy ước mã nguồn"):
+//   - Mốc thời gian: google.protobuf.Timestamp (UTC trên dây; hiển thị Asia/Ho_Chi_Minh).
+//   - Ngày lịch không có giờ (valid_from, term_end_date...): CalendarDate dưới đây,
+//     ứng với cột kiểu date của Postgres. Không dùng Timestamp cho ngày lịch.
+//   - Tiền: int64, đơn vị đồng, trường có hậu tố _vnd. Không dùng số thực.
+//   - Diện tích: string thập phân, đơn vị mét vuông, đúng hai chữ số sau dấu chấm,
+//     ví dụ "125.40", ứng với numeric(14,2). Trường có hậu tố _m2.
+//   - Số thập phân khác (hệ số K numeric(6,4), tỷ lệ numeric(6,4), phần trăm numeric(7,2)):
+//     string thập phân dấu chấm, giữ nguyên số chữ số thập phân của cột Postgres.
+//   - Mã băm SHA-256: bytes, đúng 32 byte.
+//   - Định danh bản ghi: string dạng UUID chữ thường có gạch nối.
+//   - Không có khái niệm cấp huyện ở bất kỳ tệp nào: đơn vị hành chính chỉ có city, ward, commune.
+syntax = "proto3";
+
+package gddd.common.v1;
+
+// Ngày lịch, ứng với kiểu date của Postgres. Ba trường đều bắt buộc khác 0.
+message CalendarDate {
+  // Năm, ví dụ 2026.
+  int32 year = 1;
+  // Tháng 1–12.
+  int32 month = 2;
+  // Ngày 1–31.
+  int32 day = 3;
+}
