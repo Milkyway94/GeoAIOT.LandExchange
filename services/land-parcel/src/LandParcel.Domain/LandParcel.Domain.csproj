@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Miền của land-parcel-service: đơn vị hành chính có phiên bản, thửa đất, khoá do lệch iLIS. -->
+  <PropertyGroup>
+    <RootNamespace>LandParcel.Domain</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+</Project>

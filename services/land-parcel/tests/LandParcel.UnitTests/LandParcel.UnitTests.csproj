@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/LandParcel.Infrastructure/LandParcel.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

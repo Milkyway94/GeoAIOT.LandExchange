@@ -1,0 +1,76 @@
+namespace LandParcel.IntegrationTests;
+
+/// <summary>
+/// DỮ LIỆU GIẢ LẬP cho kiểm thử: mã, tên đơn vị, thửa, chủ sử dụng, toạ độ đều không phải số liệu thật.
+/// Nạp bằng siêu người dùng postgres (như tiến trình đồng bộ iLIS của integration-gateway sẽ làm);
+/// service chạy bằng svc_land_parcel.
+/// </summary>
+internal static class Seed
+{
+    public static readonly Guid ParcelTa1 = Guid.Parse("0195f000-0000-7000-8000-000000000001");
+    public static readonly Guid ParcelTaLock = Guid.Parse("0195f000-0000-7000-8000-000000000002");
+    public static readonly Guid ParcelTaRedeliver = Guid.Parse("0195f000-0000-7000-8000-000000000003");
+    public static readonly Guid ParcelNk1 = Guid.Parse("0195f000-0000-7000-8000-000000000011");
+    public static readonly Guid ParcelLegacyConfirm = Guid.Parse("0195f000-0000-7000-8000-000000000012");
+    public static readonly Guid ParcelLegacyLookup = Guid.Parse("0195f000-0000-7000-8000-000000000013");
+    public static readonly Guid SyncErrorLock = Guid.Parse("0195f000-0000-7000-8000-0000000000e1");
+    public static readonly Guid SyncErrorRedeliver = Guid.Parse("0195f000-0000-7000-8000-0000000000e2");
+    public static readonly Guid CitizenOwnerTa1 = Guid.Parse("0195f000-0000-7000-8000-0000000000c1");
+    public static readonly Guid CitizenOther = Guid.Parse("0195f000-0000-7000-8000-0000000000c2");
+
+    public const string Sql = """
+        -- DỮ LIỆU GIẢ LẬP (kiểm thử land-parcel-service).
+        INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, valid_to, legal_basis, centroid, boundary) VALUES
+          ('92L01', 'Phường Cũ Một (giả lập)', NULL, 'ward', '92', 'merged', '2008-01-01', '2025-07-01', 'Giả lập', NULL, NULL),
+          ('92L02', 'Phường Cũ Hai (giả lập)', NULL, 'ward', '92', 'merged', '2008-01-01', '2025-07-01', 'Giả lập', NULL, NULL),
+          ('92L03', 'Xã Cũ Ba (giả lập)', NULL, 'commune', '92', 'dissolved', '2008-01-01', '2025-07-01', 'Giả lập', NULL, NULL),
+          ('92TA', 'Phường Tân An (giả lập)', 'TA', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15',
+            ST_SetSRID(ST_MakePoint(105.78, 10.03), 4326),
+            ST_Multi(ST_MakeEnvelope(105.77, 10.02, 105.79, 10.04, 4326))),
+          ('92NK', 'Phường Ninh Kiều (giả lập)', 'NK', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15',
+            ST_SetSRID(ST_MakePoint(105.80, 10.03), 4326),
+            ST_Multi(ST_MakeEnvelope(105.79, 10.02, 105.81, 10.04, 4326))),
+          ('92PD', 'Xã Phong Điền (giả lập)', 'PD', 'commune', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15',
+            ST_SetSRID(ST_MakePoint(105.65, 10.05), 4326),
+            ST_Multi(ST_MakeEnvelope(105.60, 10.00, 105.70, 10.10, 4326)));
+
+        INSERT INTO land_parcel.admin_unit_mapping (old_unit_code, new_unit_code, is_ambiguous, resolution_hint, effective_date, legal_basis) VALUES
+          ('92L01', '92TA', false, NULL, '2025-07-01', 'Giả lập'),
+          ('92L02', '92TA', false, NULL, '2025-07-01', 'Giả lập'),
+          ('92L03', '92NK', true, 'Theo số tờ bản đồ (giả lập)', '2025-07-01', 'Giả lập'),
+          ('92L03', '92PD', true, 'Theo số tờ bản đồ (giả lập)', '2025-07-01', 'Giả lập');
+
+        INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text,
+            legacy_address_text, legacy_admin_unit_code, address_resolution_status, land_type_code, area_m2, ownership_form,
+            use_origin, term_type, trade_status, sync_status, synced_at, is_digitized) VALUES
+          ('0195f000-0000-7000-8000-000000000001', 'GL-TA-001', '12', '148', '92TA', 'Số 1 đường Giả Lập', NULL, NULL, 'confirmed',
+            'ODT', 125.40, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true),
+          ('0195f000-0000-7000-8000-000000000002', 'GL-TA-002', '12', '149', '92TA', 'Số 2 đường Giả Lập', NULL, NULL, 'confirmed',
+            'ODT', 80.00, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true),
+          ('0195f000-0000-7000-8000-000000000003', 'GL-TA-003', '12', '150', '92TA', 'Số 3 đường Giả Lập', NULL, NULL, 'confirmed',
+            'ODT', 90.00, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true),
+          ('0195f000-0000-7000-8000-000000000011', 'GL-NK-001', '3', '10', '92NK', 'Số 10 đường Giả Lập', NULL, NULL, 'confirmed',
+            'ODT', 200.00, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true),
+          ('0195f000-0000-7000-8000-000000000012', 'GL-NK-002', '7', '20', '92NK', 'Ấp Giả Lập', 'Ấp Giả Lập, xã Cũ Ba', '92L03', 'needs_manual',
+            'ODT', 300.00, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true),
+          ('0195f000-0000-7000-8000-000000000013', 'GL-NK-003', '7', '21', '92NK', 'Ấp Giả Lập', 'Ấp Giả Lập, xã Cũ Ba', '92L03', 'auto_matched',
+            'ODT', 310.00, 'sole', 'Giả lập', 'indefinite', 'tradable', 'matched', '2026-01-02T01:00:00Z', true);
+
+        INSERT INTO land_parcel.parcel_geometry (parcel_id, geom, centroid, source_srid) VALUES
+          ('0195f000-0000-7000-8000-000000000001', ST_Multi(ST_MakeEnvelope(105.7800, 10.0300, 105.7801, 10.0301, 4326)),
+            ST_SetSRID(ST_MakePoint(105.78005, 10.03005), 4326), 4326),
+          ('0195f000-0000-7000-8000-000000000011', ST_Multi(ST_MakeEnvelope(105.8000, 10.0300, 105.8002, 10.0301, 4326)),
+            ST_SetSRID(ST_MakePoint(105.8001, 10.03005), 4326), 4326);
+
+        INSERT INTO land_parcel.certificate (parcel_id, certificate_no, issued_date, status, issued_address_text, issued_admin_unit_code, area_m2, term_type) VALUES
+          ('0195f000-0000-7000-8000-000000000001', 'GL-CERT-001', '2015-05-02', 'issued', 'Phường Cũ Một (giả lập)', '92L01', 125.40, 'indefinite');
+
+        INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_masked, citizen_id, is_primary, match_status) VALUES
+          ('0195f000-0000-7000-8000-000000000001', 'citizen', 'Nguyễn Văn Giả Lập', '0920******01', '0195f000-0000-7000-8000-0000000000c1', true, 'matched'),
+          ('0195f000-0000-7000-8000-000000000011', 'citizen', 'Trần Thị Giả Lập', '0920******02', '0195f000-0000-7000-8000-0000000000c2', true, 'matched');
+
+        INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id) VALUES
+          ('0195f000-0000-7000-8000-0000000000e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ sử dụng (giả lập)', '0195f000-0000-7000-8000-000000000002'),
+          ('0195f000-0000-7000-8000-0000000000e2', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000003');
+        """;
+}

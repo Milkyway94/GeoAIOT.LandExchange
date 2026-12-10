@@ -1,0 +1,33 @@
+<Project>
+  <!--
+    Cấu hình build của land-parcel-service (task T1.6, docs/13 mục 13.3). Giống libs/dotnet, trừ phần
+    NativeAOT: EF Core 10 kèm NetTopologySuite chưa publish NativeAOT được khi chưa có mô hình và truy
+    vấn biên dịch sẵn (hàm dựng ScopedDbContext mang RequiresDynamicCode), nên service build và publish
+    thường; bật lại phân tích AOT khi chuyển sang mô hình biên dịch sẵn. Ghi ở báo cáo T1.6.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <Authors>Gddd</Authors>
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('Tests'))">true</IsTestProject>
+    <!--
+      CA2007: ASP.NET Core không có SynchronizationContext, ConfigureAwait không đổi hành vi.
+      CA1515: kiểu công khai giữa các dự án của cùng service là chủ ý (Domain, Application, Infrastructure).
+    -->
+    <NoWarn>$(NoWarn);CA2007;CA1515</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <NoWarn>$(NoWarn);CA1707;CA1861;CA1849;CA2234;CA1848;CA1062;CA2000;CA1001;CA1305;CA1307;CA1310</NoWarn>
+  </PropertyGroup>
+</Project>

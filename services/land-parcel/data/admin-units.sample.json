@@ -1,0 +1,21 @@
+{
+  "_note": "DỮ LIỆU GIẢ LẬP, không phải danh mục hành chính thật. Cùng mã và tên với infra/mocks/ilis/data/admin-units.json để giả lập iLIS và service khớp nhau. CẦN CHỐT: T1.6-ADMIN-UNIT-DATA — danh mục 103 phường, xã chính thức (mã, tên, ranh giới) và bản đồ chuyển đổi địa chỉ cũ do Sở Nông nghiệp và Môi trường cung cấp. Chỉ có cấp thành phố, phường và xã; không có cấp huyện. Nạp: dotnet LandParcel.Api.dll import-admin-units <tệp>.",
+  "units": [
+    { "code": "92L01", "name": "Phường Cũ A (giả lập)", "level": "ward", "status": "merged", "parent_code": "92", "valid_from": "2008-01-01", "valid_to": "2025-07-01", "legal_basis": "Giả lập" },
+    { "code": "92L02", "name": "Phường Cũ B (giả lập)", "level": "ward", "status": "merged", "parent_code": "92", "valid_from": "2008-01-01", "valid_to": "2025-07-01", "legal_basis": "Giả lập" },
+    { "code": "92L03", "name": "Phường Cũ C (giả lập)", "level": "ward", "status": "merged", "parent_code": "92", "valid_from": "2008-01-01", "valid_to": "2025-07-01", "legal_basis": "Giả lập" },
+    { "code": "92L04", "name": "Xã Cũ D (giả lập), tỉnh Hậu Giang cũ", "level": "commune", "status": "merged", "parent_code": "92", "valid_from": "2008-01-01", "valid_to": "2025-07-01", "legal_basis": "Giả lập" },
+    { "code": "92TA", "name": "Phường Tân An", "level": "ward", "parent_code": "92", "short_code": "TA", "valid_from": "2025-07-01", "legal_basis": "Nghị quyết 1668/NQ-UBTVQH15" },
+    { "code": "92NK", "name": "Phường Ninh Kiều", "level": "ward", "parent_code": "92", "short_code": "NK", "valid_from": "2025-07-01", "legal_basis": "Nghị quyết 1668/NQ-UBTVQH15" },
+    { "code": "92CR", "name": "Phường Cái Răng", "level": "ward", "parent_code": "92", "short_code": "CR", "valid_from": "2025-07-01", "legal_basis": "Nghị quyết 1668/NQ-UBTVQH15" },
+    { "code": "92PD", "name": "Xã Phong Điền", "level": "commune", "parent_code": "92", "short_code": "PD", "valid_from": "2025-07-01", "legal_basis": "Nghị quyết 1668/NQ-UBTVQH15" }
+  ],
+  "mappings": [
+    { "old_unit_code": "92L01", "new_unit_code": "92TA", "is_ambiguous": false, "effective_date": "2025-07-01", "legal_basis": "Giả lập" },
+    { "old_unit_code": "92L02", "new_unit_code": "92NK", "is_ambiguous": true, "resolution_hint": "Theo số tờ bản đồ (giả lập)", "effective_date": "2025-07-01", "legal_basis": "Giả lập" },
+    { "old_unit_code": "92L02", "new_unit_code": "92TA", "is_ambiguous": true, "resolution_hint": "Theo số tờ bản đồ (giả lập)", "effective_date": "2025-07-01", "legal_basis": "Giả lập" },
+    { "old_unit_code": "92L03", "new_unit_code": "92CR", "is_ambiguous": false, "effective_date": "2025-07-01", "legal_basis": "Giả lập" },
+    { "old_unit_code": "92L04", "new_unit_code": "92PD", "is_ambiguous": true, "resolution_hint": "Theo số tờ bản đồ (giả lập)", "effective_date": "2025-07-01", "legal_basis": "Giả lập" },
+    { "old_unit_code": "92L04", "new_unit_code": "92CR", "is_ambiguous": true, "resolution_hint": "Theo số tờ bản đồ (giả lập)", "effective_date": "2025-07-01", "legal_basis": "Giả lập" }
+  ]
+}
