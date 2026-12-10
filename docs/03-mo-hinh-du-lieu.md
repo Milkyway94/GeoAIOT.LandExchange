@@ -226,7 +226,8 @@ Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` v�
 - **Quyền tối thiểu.** `SELECT`, `INSERT`, `UPDATE` trên bảng của schema mình; bảng bất biến (trigger `forbid_update_delete`) chỉ `SELECT`, `INSERT`; `DELETE` chỉ ở năm bảng nghiệp vụ cần; không `TRUNCATE` ở đâu. Không đọc chéo schema, trừ vùng `shared` cho `svc_transaction` và `svc_land_parcel` (`ADR-001` hệ quả 2).
 - **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 26 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `case_document`; và 20 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction`. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
 - **Hàm kiểm ràng buộc liên dòng chạy bằng quyền riêng.** `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total` là `SECURITY DEFINER`, chủ là `gddd_integrity` (`BYPASSRLS`, không đăng nhập, chỉ `SELECT` đúng bảng hàm đọc). Lý do: ma trận tương thích phải thấy mọi hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi của phiên đang ghi; nếu chịu chính sách hàng thì câu đọc rỗng và ma trận bị lách (phép thử T35).
-- **Đường công khai.** Hai view `shared.public_land_parcel`, `transaction.public_listing` chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên hai view). `[CẦN CHỐT]` danh sách cột công khai, mã `T1.C1-PUBLIC-COLUMNS`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+- **Đường công khai.** Bốn view chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên bốn view): `shared.public_land_parcel`, `transaction.public_listing` (T1.C1), `land_parcel.public_parcel_geometry` (hình học `parcel_id`, `geom`, `centroid` của đúng các thửa view thứ nhất cho thấy) và `land_parcel.public_admin_unit` (ranh giới phường, xã mọi phiên bản kèm `valid_from`, `valid_to`) (T1.C5, cho `pg_tileserv` theo `ADR-010`).
+- **Tài khoản CDC.** Vai trò `gddd_cdc` (T1.C5): `REPLICATION`, `BYPASSRLS` vì câu đọc của lần chụp đầu chịu chính sách hàng, chỉ `SELECT` đúng các bảng trong publication `gddd_cdc_publication`, không quyền ghi. Danh sách bảng còn `CẦN CHỐT` (`CC-125`); chi tiết ở `../db/README.md`. `[CẦN CHỐT]` danh sách cột công khai, mã `T1.C1-PUBLIC-COLUMNS`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
 ---
 
@@ -1547,7 +1548,7 @@ Quy tắc xử lý tiền cọc:
 |---|---|
 | Hợp đồng công chứng xong | Giải ngân cho bên bán trong 2 ngày làm việc. `status = 'released'`. |
 | Quá 30 ngày chưa ký hợp đồng | `status = 'overdue'`, hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý. Không tự hoàn trả. |
-| Hồ sơ bị dừng do tranh chấp hoặc ngăn chặn | Hoàn trả nguyên vẹn cho bên đặt cọc. `status = 'refunded'`. |
+| Hồ sơ chuyển `suspended` (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS) | Tiền giữ nguyên tại Kho bạc, `status` không đổi; hệ thống không tự sinh `escrow_movement` loại `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`. Khi có lệnh hoàn trả thì hoàn trả nguyên vẹn, `status = 'refunded'`. |
 | Hai bên không thống nhất về tiền cọc | `status = 'disputed'`, tiền giữ nguyên tại Kho bạc đến khi có thoả thuận hoặc phán quyết của toà. |
 
 ### 8.5 `escrow_movement` — Biến động tiền cọc
@@ -1890,6 +1891,7 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `parcel_id` | `uuid` FK → `land_parcel.id` | không | — | sàn | Thửa đất liên quan. |
 | `case_id` | `uuid` FK → `transaction_case.id` | không | — | sàn | Hồ sơ liên quan. |
 | `payment_transaction_id` | `uuid` FK → `payment_transaction.id` | không | — | sàn | Giao dịch thanh toán liên quan. |
+| `ilis_parcel_id` | `text` | không | — | iLIS | Mã thửa phía iLIS (đầu nối `ilis`). Thêm ở task T1.C5: phân biệt lỗi của các thửa chưa có bản sao trên sàn (`parcel_id` rỗng). `integration-gateway` ghi cho mọi lỗi của đầu nối `ilis` khi biết mã. Không rỗng nếu có. |
 | `platform_value` | `jsonb` | không | — | sàn | Giá trị theo sàn. |
 | `external_value` | `jsonb` | không | — | sàn | Giá trị theo hệ thống ngoài. |
 | `occurrence_count` | `integer` | có | `1` | sàn | Số lần lặp cùng loại lỗi trên cùng đối tượng. |
@@ -1903,7 +1905,7 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `locked_parcel` | `boolean` | có | `false` | sàn | Lỗi này đã làm `land_parcel.trade_status = 'locked'`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction_id)` dưới dạng chỉ mục duy nhất với `COALESCE` để gom lỗi lặp; `CHECK (status NOT IN ('resolved','ignored') OR resolution_note IS NOT NULL)`.
+Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction_id, ilis_parcel_id)` dưới dạng chỉ mục duy nhất `uq_sync_error_target` với `COALESCE` để gom lỗi lặp (thêm `ilis_parcel_id` ở T1.C5: trước đó mọi lỗi cùng loại của các thửa chưa có trên sàn gộp thành một bản ghi); `CHECK (status NOT IN ('resolved','ignored') OR resolution_note IS NOT NULL)`.
 
 ### 10.6 `system_setting` — Cấu hình hệ thống
 
@@ -2418,7 +2420,7 @@ Ràng buộc: chỉ mục duy nhất một phần `UNIQUE (endpoint_code) WHERE 
 
 Nhóm chức năng 2. Bảng **phân vùng theo tháng** như `audit_log`, vì đây là bảng tăng nhanh thứ hai của hệ thống: mỗi lần sàn gọi ra tám hệ thống ngoài sinh một dòng.
 
-**Tuyệt đối không lưu dữ liệu cá nhân nguyên bản** ([bảo mật](09-bao-mat.md) mục 9.11). Thiết kế cột thể hiện điều này ở ba chỗ:
+**Tuyệt đối không lưu dữ liệu cá nhân nguyên bản** ([bảo mật](09-bao-mat.md) mục 9.11). Nơi lưu nội dung của cửa sổ gỡ lỗi ("vùng lưu riêng" mà `payload_ref` trỏ tới) chưa có trong lược đồ: `[CẦN CHỐT]` `CC-124`. Thiết kế cột thể hiện điều này ở ba chỗ:
 
 | Chỗ | Cách thể hiện |
 |---|---|
@@ -2453,6 +2455,25 @@ Nhóm chức năng 2. Bảng **phân vùng theo tháng** như `audit_log`, vì �
 Ràng buộc `chk_icl_payload` buộc ba cột `payload_*` và `verbose_window_id` cùng rỗng khi `payload_capture = 'none'`, và cùng có giá trị khi `payload_capture = 'verbose_window'`. Nghĩa là không ghi được nội dung thông điệp ngoài một cửa sổ gỡ lỗi đã được phê duyệt.
 
 Phân vùng `PARTITION BY RANGE (occurred_at)`, mỗi tháng một phân vùng, tạo trước 3 tháng bởi job `partition_maintenance`. Giữ 90 ngày theo [phi chức năng](10-phi-chuc-nang.md) mục 10.5, rồi gỡ phân vùng bằng `DETACH` và `DROP`; số liệu tổng hợp theo ngày giữ 24 tháng trong ClickHouse. Bảng **không** bất biến vì nội dung đã ghi trong cửa sổ gỡ lỗi phải xoá được khi hết 7 ngày.
+
+### 10.26 `integration_webhook_receipt` — Biên nhận webhook vào
+
+Thêm ở task T1.C5, theo [API](04-api.md) mục 4.1 QT-W2 (tham chiếu duy nhất có ràng buộc `UNIQUE`, lần đến trùng bị bỏ qua) và QT-W4 (nội dung lưu vào cột `jsonb` để truy vết). Bảng của `integration-gateway`, đặt ở schema `land_parcel` như năm bảng tích hợp khác. Chỉ lưu webhook đã xác minh (QT-W1). Nội dung **đã che trước khi ghi**, không lưu dữ liệu cá nhân nguyên bản, cùng nguyên tắc với `integration_call_log` ([bảo mật](09-bao-mat.md) mục 9.11).
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `endpoint_code` | `text` FK → `integration_endpoint.code` | có | — | sàn | Đầu nối gửi webhook. |
+| `webhook_ref` | `text` | có | — | hệ thống ngoài | Tham chiếu duy nhất do bên gửi cấp. iLIS chưa có tài liệu: `CC-08`. Không rỗng. |
+| `received_at` | `timestamptz` | có | `now()` | sàn | |
+| `payload_masked` | `jsonb` | có | — | sàn | Nội dung đã che. Thời hạn giữ `[CẦN CHỐT]` `CC-124`. |
+| `masking_applied` | `boolean` | có | `true` | sàn | Ràng buộc `CHECK (= true)`, như `integration_call_log`. |
+| `request_id` | `text` | không | — | sàn | Khớp `audit_log.request_id`. |
+| `processed_at` | `timestamptz` | không | — | sàn | Thời điểm xử lý xong việc đã ghi vào hộp thư ra (QT-W3). |
+| `process_error` | `text` | không | — | sàn | Lỗi xử lý gần nhất, không chứa dữ liệu cá nhân. |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Ràng buộc: chỉ mục duy nhất `uq_webhook_receipt_ref` trên `(endpoint_code, webhook_ref)`; `chk_iwr_ref`, `chk_iwr_masking`. Chỉ mục một phần `idx_webhook_receipt_pending` cho bản ghi chưa xử lý.
 
 ---
 

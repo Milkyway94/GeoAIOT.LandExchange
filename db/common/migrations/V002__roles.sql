@@ -30,6 +30,12 @@
 --   gddd_public_read  NOLOGIN. Chỉ SELECT trên hai view công khai (shared.public_land_parcel,
 --                     transaction.public_listing). Service phục vụ đường công khai
 --                     SET LOCAL ROLE sang vai trò này trước câu truy vấn công khai.
+--   gddd_cdc          NOLOGIN khi nạp, REPLICATION, BYPASSRLS (task T1.C5). Tài khoản của
+--                     Debezium (CDC sang Kafka, docs/05 mục 5.15). Thuộc tính vai trò
+--                     (REPLICATION, BYPASSRLS) KHÔNG thừa hưởng qua thành viên, nên Debezium
+--                     phải đăng nhập bằng chính gddd_cdc: lúc triển khai hạ tầng chuyển
+--                     LOGIN và đặt mật khẩu SCRAM (cách làm như svc_*, db/README.md). Quyền
+--                     đọc bảng và publication ở common/migrations/V003__cdc.sql.
 --   svc_<service>     LOGIN, chín vai trò ứng dụng, một cho mỗi service. NOSUPERUSER,
 --                     NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION, không là chủ
 --                     bảng nào, không là thành viên của gddd_owner hay gddd_integrity.
@@ -69,6 +75,21 @@ $$;
 ALTER ROLE gddd_owner       NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 ALTER ROLE gddd_integrity   NOLOGIN NOSUPERUSER BYPASSRLS   NOCREATEDB NOCREATEROLE NOREPLICATION;
 ALTER ROLE gddd_public_read NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+-- Debezium (T1.C5). Tạo NOLOGIN; câu ALTER dưới KHÔNG đặt LOGIN/NOLOGIN để chạy lại tệp này
+-- không tắt đăng nhập mà hạ tầng đã mở. BYPASSRLS cần cho lần chụp đầu (snapshot): câu SELECT
+-- của lần chụp chịu chính sách hàng như mọi câu đọc khác (26 bảng FORCE ROW LEVEL SECURITY),
+-- không đặt biến phiên app.* thì đọc ra 0 dòng và bản sao ClickHouse thiếu dữ liệu mà không
+-- báo lỗi. Đọc WAL logic (pgoutput) không chịu chính sách hàng. Giới hạn bù lại: chỉ SELECT
+-- đúng danh sách bảng trong V003__cdc.sql, không quyền ghi, không là thành viên vai trò nào.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gddd_cdc') THEN
+    CREATE ROLE gddd_cdc NOLOGIN PASSWORD NULL;
+  END IF;
+END;
+$$;
+ALTER ROLE gddd_cdc NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE REPLICATION NOINHERIT;
 
 -- Chủ schema cần quyền CREATE trên cơ sở dữ liệu để công cụ di trú chạy được
 -- CREATE SCHEMA IF NOT EXISTS ở đầu mỗi tệp khi đã SET ROLE gddd_owner.

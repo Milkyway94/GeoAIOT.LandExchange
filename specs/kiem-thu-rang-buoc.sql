@@ -456,3 +456,62 @@ INSERT INTO "transaction".outbox_event (event_name, aggregate_type, aggregate_id
 VALUES ('case.state_changed','transaction_case','00000000-0000-0000-0000-00000000ca11','2026-12-10 09:00:00+07','system','gia-lap',
         '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01','{}');
 SELECT traceparent FROM "transaction".outbox_event WHERE traceparent IS NOT NULL;
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T38–T40: view công khai cho hình học, hàng đợi lỗi đồng bộ và biên nhận webhook, tài
+-- khoản Debezium (task T1.C5). Hình học giả lập, không phải ranh giới thật.
+-- -----------------------------------------------------------------------------
+INSERT INTO land_parcel.parcel_geometry (parcel_id, geom, centroid)
+VALUES ('00000000-0000-0000-0000-00000000a011',
+        ST_Multi(ST_GeomFromText('POLYGON((105.70 10.00,105.701 10.00,105.701 10.001,105.70 10.001,105.70 10.00))', 4326)),
+        ST_SetSRID(ST_MakePoint(105.7005, 10.0005), 4326));
+
+\echo ''
+\echo '### T38. View cong khai hinh hoc: dung 3 cot (parcel_id, geom, centroid) va 9 cot ranh gioi; gddd_public_read thieu bien -> 0 dong; actor_kind = public -> 1 thua, 2 phuong xa gia lap co valid_from; doc bang goc parcel_geometry, admin_unit -> 2 lenh BI CHAN'
+SELECT table_name, string_agg(column_name, ',' ORDER BY ordinal_position) AS cot
+  FROM information_schema.columns
+ WHERE table_schema = 'land_parcel' AND table_name IN ('public_parcel_geometry', 'public_admin_unit')
+ GROUP BY table_name ORDER BY table_name;
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET ROLE gddd_public_read;
+SELECT count(*) AS hinh_hoc_khi_thieu_bien FROM land_parcel.public_parcel_geometry;
+SET app.actor_kind = 'public';
+SELECT parcel_id, ST_GeometryType(geom) AS kieu FROM land_parcel.public_parcel_geometry;
+SELECT code, level, valid_from, valid_to FROM land_parcel.public_admin_unit WHERE code LIKE 'GL-91%' ORDER BY code;
+SELECT count(*) FROM land_parcel.parcel_geometry;
+SELECT count(*) FROM land_parcel.admin_unit;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T39. svc_integration_gateway: hai loi cung loai cua hai thua chua co tren san (ilis_parcel_id khac nhau) -> 2 dong rieng; lap lai thua thu nhat -> BI CHAN (uq_sync_error_target); webhook trung tham chieu -> BI CHAN (uq_webhook_receipt_ref); webhook tu nhan chua che -> BI CHAN (chk_iwr_masking)'
+SET SESSION AUTHORIZATION svc_integration_gateway;
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_mismatch_owner', 'Lech chu su dung gia lap', 'GL-ILIS-001'),
+       ('ilis', 'e_mismatch_owner', 'Lech chu su dung gia lap', 'GL-ILIS-002');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_mismatch_owner', 'Lech chu su dung gia lap lan hai', 'GL-ILIS-001');
+SELECT ilis_parcel_id, occurrence_count FROM land_parcel.sync_error_queue
+ WHERE ilis_parcel_id LIKE 'GL-ILIS-%' ORDER BY 1;
+INSERT INTO land_parcel.integration_webhook_receipt (endpoint_code, webhook_ref, payload_masked)
+VALUES ('ilis', 'GL-WH-001', '{"parcel_ref": "***"}');
+INSERT INTO land_parcel.integration_webhook_receipt (endpoint_code, webhook_ref, payload_masked)
+VALUES ('ilis', 'GL-WH-001', '{"parcel_ref": "***"}');
+INSERT INTO land_parcel.integration_webhook_receipt (endpoint_code, webhook_ref, payload_masked, masking_applied)
+VALUES ('ilis', 'GL-WH-002', '{"parcel_ref": "***"}', false);
+SELECT webhook_ref, masking_applied FROM land_parcel.integration_webhook_receipt ORDER BY 1;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T40. gddd_cdc: (a) NOLOGIN, REPLICATION, BYPASSRLS, khong SUPERUSER, khong la thanh vien vai tro nao; publication 16 bang, khong outbox_event, citizen, case_party, parcel_owner; (b) doc transaction_case khong dat bien phien -> thay du 3 ho so gia lap (lan chup dau); (c) ghi land_parcel, doc identity.citizen -> 2 lenh BI CHAN'
+SELECT rolcanlogin, rolreplication, rolbypassrls, rolsuper,
+       (SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid) AS so_vai_tro_cha
+  FROM pg_roles r WHERE rolname = 'gddd_cdc';
+SELECT count(*) AS so_bang,
+       count(*) FILTER (WHERE tablename IN ('outbox_event', 'citizen', 'case_party', 'parcel_owner')) AS bang_cam
+  FROM pg_publication_tables WHERE pubname = 'gddd_cdc_publication';
+SET SESSION AUTHORIZATION gddd_cdc;
+SELECT count(*) AS ho_so_gia_lap FROM shared.transaction_case WHERE case_code LIKE 'CT-GL-91%';
+UPDATE shared.land_parcel SET area_m2 = area_m2 WHERE parcel_code = 'GIA-LAP-11';
+SELECT count(*) FROM identity.citizen;
+:xoa_ngu_canh

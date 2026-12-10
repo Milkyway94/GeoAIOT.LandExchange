@@ -23,6 +23,9 @@ Cac viec kiem:
   7. catalog.yaml khop tep schema va chuong 04; su kien nghiep vu di Kafka (topic
      gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ;
      dead letter gddd.domain.dlt.<ten service nguyen van, giu hau to -service>);
+     su kien doc_status = "cho_chuong_04" (de xuat, chua co o chuong 04, T1.C5) duoc
+     vang mat o chuong 04: payload doi chieu voi payload_fields khai trong catalog; khi
+     chuong 04 da co dong thi doi chieu chuong 04 nhu moi su kien khac.
      rabbitmq.yaml chi con tac vu nen va gui thong bao, moi queue co dead letter,
      khong queue nao gan ten su kien nghiep vu (T0.7, EV-01).
 """
@@ -320,6 +323,19 @@ def main():
         elif not src.startswith("docs/04-api.md"):
             err(f"types $defs/{name}: enum không ghi nguồn x-source hợp lệ")
 
+    # Su kien de xuat chua co o chuong 04 (doc_status = cho_chuong_04, T1.C5)
+    try:
+        pre_catalog = load_yaml_subset(os.path.join(HERE, "catalog.yaml"))
+    except (OSError, ValueError):
+        pre_catalog = {}
+    pending = {e.get("name"): e for e in pre_catalog.get("events") or []
+               if e.get("doc_status") == "cho_chuong_04"}
+    for n in pending:
+        if n in doc_events:
+            print(f"Ghi chú: {n} đã có ở docs/04-api.md mục 4.2, bỏ doc_status cho_chuong_04 ở catalog.yaml")
+        elif not isinstance(pending[n].get("payload_fields"), list):
+            err(f"catalog[{n}]: doc_status cho_chuong_04 phải khai payload_fields")
+
     # 1. Mot schema cho moi su kien
     sdir = os.path.join(HERE, "schemas")
     files = sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []
@@ -336,7 +352,7 @@ def main():
         elif len(by_event[name]) != 1:
             err(f"sự kiện {name} có {len(by_event[name])} schema, cần đúng một: {by_event[name]}")
     for name in by_event:
-        if name not in doc_events:
+        if name not in doc_events and name not in pending:
             err(f"schema thừa: {name} không có ở docs/04-api.md mục 4.2")
 
     # 7. catalog
@@ -369,7 +385,7 @@ def main():
         if n not in cat_events:
             err(f"catalog: thiếu sự kiện {n}")
     for n in cat_events:
-        if n not in doc_events:
+        if n not in doc_events and n not in pending:
             err(f"catalog: sự kiện thừa {n}")
 
     env_path = os.path.join(HERE, "common", "envelope.v1.schema.json")
@@ -380,6 +396,10 @@ def main():
 
     for n, e in cat_events.items():
         d = doc_events.get(n)
+        if d is None and n in pending:
+            e0 = pending[n]
+            d = {"when": e0.get("emitted_when"), "consumers": e0.get("consumers_doc"),
+                 "fields": list(e0.get("payload_fields") or [])}
         if d is None:
             continue
         where = f"catalog[{n}]"
@@ -539,6 +559,8 @@ SAMPLE_BY_DEF = {
     "uuid": "01932b90-4004-7d5e-bf60-718293a4b5c6",
     "timestamp": "2026-12-08T14:32:08+07:00",
     "date": "2026-12-31",
+    "area_m2": "150.00",
+    "share_ratio": "0.5000",
 }
 
 
