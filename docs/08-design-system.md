@@ -153,7 +153,7 @@ Kích thước thành phần:
 | Ô nhập liệu | 40–44px (36px ở bộ lọc dày của cổng quản trị) |
 | Nút | 36–44px trên máy tính; 50px trên điện thoại (`.btn`) |
 | Dòng bảng | 44–56px trên máy tính; bảng dày của cổng quản trị tối thiểu 40px |
-| Thanh điều hướng dọc | 258px (trong khoảng 232–256px của hướng dẫn, làm tròn khi code về 256px) |
+| Thanh điều hướng dọc | 258px (trong khoảng 232–256px của hướng dẫn, làm tròn khi code về 256px). Một số artboard quản trị dùng 260px; thống nhất ở `CC-115` |
 
 **Bán kính bo góc** — giá trị đã dùng, theo tần suất: 6px (phổ biến nhất, dùng cho nhãn trạng thái, ô nhập liệu, mục điều hướng), 8px (thẻ `.cd`, ô biểu tượng), 7px (nút), 10px (thẻ và nút trên điện thoại), 4px và 3px (thành phần nhỏ, thanh tiến độ), 2px (dấu hiệu rất nhỏ). Modal tối đa 12px. 16px và 20px chỉ dùng cho hai thành phần cố ý bo tròn: `.chip` (20px) và `.tabi` (16px) trên bản điện thoại.
 
@@ -220,7 +220,7 @@ Quy tắc bảng: tiêu đề cột nền `--bg`, chữ 12px `--tx3` cân nặng
 
 | Class | Công dụng |
 |---|---|
-| `.tab` | Một trong 5 tab: xếp dọc biểu tượng và chữ, chữ 12px, `flex:1` chia đều chiều ngang. `.tab.on` đổi chữ sang `--pri`, cân nặng 700 |
+| `.tab` | Một trong 5 tab: xếp dọc biểu tượng và chữ, chữ 12px trên artboard (trái sàn 13px của mục 8.7; khung giao diện dùng 13px, chờ `CC-114`), `flex:1` chia đều chiều ngang. `.tab.on` đổi chữ sang `--pri`, cân nặng 700 |
 | `.tabi` | Ô chứa biểu tượng của tab: 54×30px, bo 16px. `.tab.on .tabi` có nền `--pril` để chỉ tab đang chọn |
 | `.tabb` | Dấu hiệu số việc chưa xử lý trên tab: tối thiểu 18px, bo 9px, nền `--err`, chữ trắng 12px, viền 2px màu `--sf` để tách khỏi biểu tượng |
 
