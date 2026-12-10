@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    OpenTelemetry (traces, metrics, logs) cấu hình một dòng; lan truyền request_id (docs/04 mục 1.8,
+    docs/10 mục giám sát); che dữ liệu cá nhân trước khi ghi nhật ký kỹ thuật (docs/09 mục 9.11).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Observability</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
+  </ItemGroup>
+</Project>
