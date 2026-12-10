@@ -220,7 +220,7 @@ Một lưu ý về cách đọc tên trạng thái: với bốn hình thức kh�
 | `contract_signing` | 6 | Hợp đồng đã công chứng |
 | `registering` | 7 | Đang nộp nghĩa vụ tài chính và đăng bộ sang tên |
 | `completed` | 7 | Đã cấp Giấy chứng nhận mới, hồ sơ đóng |
-| `cancelled` | bất kỳ trước 6 | Công dân rút hồ sơ |
+| `cancelled` | trước 6, trạng thái cụ thể `[CẦN CHỐT: CC-119]` | Công dân rút hồ sơ |
 | `suspended` | bất kỳ | Tạm dừng do ngăn chặn, tranh chấp hoặc lệch dữ liệu với iLIS |
 
 Trạng thái đóng (không còn hành động nghiệp vụ): `completed`, `rejected`, `returned`, `cancelled`. Hồ sơ `suspended` là trạng thái mở, vẫn tính vào tồn.
@@ -250,7 +250,7 @@ Cột tác dụng phụ dưới đây nhắc hai việc luôn đi kèm mỗi bư
 | `awaiting_supplement` | `returned` | Hệ thống | Quá 15 ngày không phản hồi | Trả lại hồ sơ, **không phải quyết định từ chối về nội dung**: công dân nộp lại hồ sơ mới mà không phải khiếu nại. Thông báo công dân; ghi nhật ký và ghi mốc sổ cái |
 | `published` | `deposit_held` | Hệ thống | Đối soát Kho bạc khớp mã hồ sơ và số tiền cọc | `escrow_deposit.status = held`; đặt mốc giữ 30 ngày; `listing.status = reserved` |
 | `published` | `contract_signing` | Hệ thống | Hình thức thanh toán không qua sàn và tổ chức công chứng đã trả kết quả | Ghi rõ hồ sơ không có cọc giữ tại Kho bạc |
-| `published` | `cancelled` | Công dân | — | Gỡ tin rao bán; phí đã nộp không hoàn |
+| `published` | `cancelled` | Công dân | Chưa có cọc; tập trạng thái được rút `[CẦN CHỐT: CC-119]` | Gỡ tin rao bán; phí đã nộp không hoàn |
 | `deposit_held` | `contract_signing` | Hệ thống | Tổ chức công chứng trả kết quả có số hợp đồng và bản ký số | Sinh lệnh giải ngân cọc cho bên chuyển nhượng, hạn 2 ngày làm việc; bắt đầu đếm SLA bước 7 |
 | `deposit_held` | `cancelled` | Công dân | Trước khi công chứng; cả hai bên xác nhận `[CẦN CHỐT]` xem ghi chú ngay sau bảng | Hoàn trả cọc theo `BR-043` |
 | `contract_signing` | `registering` | Cán bộ xác thực | Đã có thông báo nghĩa vụ tài chính từ cơ quan thuế | Thông báo công dân các khoản phải nộp và hạn nộp |
@@ -262,7 +262,9 @@ Cột tác dụng phụ dưới đây nhắc hai việc luôn đi kèm mỗi bư
 
 Quy tắc chung: không có đường nào ra khỏi `completed`, `rejected`, `cancelled`. Mọi chuyển trạng thái do cán bộ thực hiện đều phải ghi `actor_officer_id`, `actor_role_code`, `admin_unit_code`, thời điểm, và lý do nếu bảng trên yêu cầu.
 
-`[CẦN CHỐT]` Rút hồ sơ sau khi đã đặt cọc: màn hình `CitizenCaseDetail.dc.html` nói công dân được rút hồ sơ trước khi công chứng hợp đồng, nhưng không nói ai được quyết định khi bên đặt cọc không đồng ý rút. Câu hỏi: bên chuyển nhượng rút đơn phương có được không, hay phải có xác nhận của bên đặt cọc, và cọc xử lý thế nào trong trường hợp đó. Ai trả lời: Sở Nông nghiệp và Môi trường, có ý kiến pháp chế.
+`[CẦN CHỐT: CC-119]` Công dân được rút hồ sơ ở những trạng thái nào: bảng trên chỉ có `draft`, `published`, `deposit_held`; [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1 lại có `submitted` và không có `deposit_held`; mục 3.1 ghi "trước bước 6", tức gồm cả khi cơ quan đang xử lý. Đề xuất của tài liệu cho tới khi có trả lời: chỉ mở `draft → cancelled` và `published → cancelled`, tập trạng thái được rút để trong cấu hình. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-119`).
+
+`[CẦN CHỐT: CC-30]` Rút hồ sơ sau khi đã đặt cọc: màn hình `CitizenCaseDetail.dc.html` nói công dân được rút hồ sơ trước khi công chứng hợp đồng, nhưng không nói ai được quyết định khi bên đặt cọc không đồng ý rút. Câu hỏi: bên chuyển nhượng rút đơn phương có được không, hay phải có xác nhận của bên đặt cọc, và cọc xử lý thế nào trong trường hợp đó. Ai trả lời: Sở Nông nghiệp và Môi trường, có ý kiến pháp chế.
 
 ### 3.3 Sơ đồ máy trạng thái
 
@@ -285,9 +287,9 @@ stateDiagram-v2
     awaiting_supplement --> returned: quá 15 ngày không phản hồi
     published --> deposit_held: đối soát Kho bạc khớp
     published --> contract_signing: thanh toán ngoài sàn
-    published --> cancelled: công dân rút
+    published --> cancelled: công dân rút [CẦN CHỐT CC-119]
     deposit_held --> contract_signing: tổ chức công chứng trả kết quả
-    deposit_held --> cancelled: rút trước công chứng
+    deposit_held --> cancelled: rút trước công chứng [CẦN CHỐT CC-30]
     contract_signing --> registering: có thông báo nghĩa vụ tài chính
     registering --> completed: iLIS cập nhật, cấp GCN mới
     registering --> rejected: iLIS từ chối biến động
@@ -348,7 +350,7 @@ stateDiagram-v2
     awaiting_supplement --> verifying: nộp lại trong 15 ngày
     awaiting_supplement --> returned: quá 15 ngày không phản hồi
     published --> contract_signing: hợp đồng thế chấp đã công chứng
-    published --> cancelled: công dân rút trước công chứng
+    published --> cancelled: công dân rút trước công chứng [CẦN CHỐT CC-119]
     contract_signing --> registering: đăng ký thế chấp
     registering --> completed: đã ghi nhận thế chấp trên Giấy chứng nhận
     registering --> rejected: iLIS từ chối biến động

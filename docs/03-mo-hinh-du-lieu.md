@@ -929,7 +929,7 @@ Quy trình nghiệp vụ 7 bước được thể hiện trên giao diện thàn
 | Tạm dừng | `suspended` | Cán bộ, do tranh chấp hoặc ngăn chặn | Dừng đếm thời hạn xử lý |
 | Từ chối | `rejected` | — | Trạng thái cuối, khiếu nại trong 30 ngày |
 | Trả lại | `returned` | — | Trạng thái cuối, do quá hạn bổ sung |
-| Thu hồi | `cancelled` | Công dân tự thu hồi khi còn ở `draft` hoặc `submitted` | Trạng thái cuối |
+| Thu hồi | `cancelled` | Công dân tự thu hồi. Thu hồi từ `draft` là chắc chắn; các trạng thái khác được thu hồi `[CẦN CHỐT: CC-119]` (từ `deposit_held` theo `CC-30`) | Trạng thái cuối |
 
 ```mermaid
 stateDiagram-v2
@@ -937,8 +937,8 @@ stateDiagram-v2
   draft --> submitted: công dân gửi
   draft --> cancelled: công dân thu hồi
   submitted --> received: cán bộ tiếp nhận
-  submitted --> cancelled: công dân thu hồi
-  submitted --> returned: không đủ thành phần hồ sơ
+  submitted --> cancelled: công dân thu hồi [CẦN CHỐT CC-119]
+  submitted --> awaiting_supplement: thiếu thành phần hồ sơ
   received --> verifying: phân công cán bộ xác thực
   verifying --> awaiting_supplement: yêu cầu bổ sung
   verifying --> suspended: tranh chấp hoặc ngăn chặn
@@ -953,9 +953,10 @@ stateDiagram-v2
   suspended --> rejected: xác định không đủ điều kiện
   published --> deposit_held: bên nhận nộp cọc
   published --> suspended: phát sinh ngăn chặn
-  published --> cancelled: công dân gỡ tin trước khi có cọc
+  published --> cancelled: công dân rút trước khi có cọc [CẦN CHỐT CC-119]
   deposit_held --> contract_signing: hai bên đến công chứng
   deposit_held --> suspended: phát sinh tranh chấp
+  deposit_held --> cancelled: rút trước công chứng [CẦN CHỐT CC-30]
   contract_signing --> registering: hợp đồng đã công chứng
   contract_signing --> suspended: phát sinh tranh chấp
   registering --> completed: cấp Giấy chứng nhận mới
@@ -964,6 +965,10 @@ stateDiagram-v2
   returned --> [*]
   cancelled --> [*]
 ```
+
+`submitted → awaiting_supplement` (không phải `submitted → returned`): thiếu thành phần hồ sơ khi tiếp nhận là yêu cầu bổ sung. `returned` chỉ có một đường vào là `awaiting_supplement` quá 15 ngày không phản hồi, đúng định nghĩa ở bảng trên và ở [nghiệp vụ](01-nghiep-vu.md) mục 3.1; sửa ở task T1.C3 cho khớp bảng chuyển trạng thái chương 01 mục 3.2.
+
+`[CẦN CHỐT: CC-119]` Tập trạng thái công dân được rút hồ sơ: chương này và chương 01 nói khác nhau. Các đường vào `cancelled` đánh dấu trên sơ đồ là chưa chốt; đề xuất của tài liệu cho tới khi có trả lời ở [việc cần chốt](12-viec-can-chot.md) `CC-119`: chỉ mở `draft → cancelled` và `published → cancelled` (hai đường cả hai chương cùng có), tập trạng thái được rút để trong cấu hình. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
 Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`, ghi `transaction_case`, `case_state_history` và `outbox_event` (sự kiện nghiệp vụ cùng sự kiện `audit.entry_recorded` mang bản ghi kiểm toán) trong **một** giao dịch cơ sở dữ liệu. `transaction-service` không ghi thẳng `audit_log`: bảng đó thuộc schema `blockchain`, `blockchain-service` ghi khi tiêu thụ sự kiện (mục 10.1). Chuyển trạng thái không có trong sơ đồ trên bị từ chối với mã lỗi `CASE_INVALID_TRANSITION`.
 
