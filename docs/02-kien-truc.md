@@ -4,16 +4,24 @@ Chương này trả lời câu hỏi: hệ thống gồm những thành phần n
 
 Chi tiết bảng và trường xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Chi tiết đường dẫn và tham số xem [đặc tả API](04-api.md).
 
-### Cách đọc chương này: hai loại nội dung không được lẫn
+### Cách đọc chương này: các loại nội dung không được lẫn
 
-Chương này chứa hai loại nội dung khác nhau về hiệu lực, và mọi mục đều phải nói rõ nó thuộc loại nào:
+Chương này chứa nhiều loại nội dung khác nhau về hiệu lực, và mọi mục đều phải nói rõ nó thuộc loại nào:
 
 | Loại | Nghĩa | Cách nhận biết |
 |---|---|---|
-| **Bản chốt của chủ đầu tư** | Kiến trúc và công nghệ đã được chủ đầu tư chốt trong tài liệu phân tích xây dựng Sàn giao dịch Đất đai cấp Tỉnh. Tài liệu này chỉ diễn giải và cụ thể hoá, không được thay đổi. | Mục ghi rõ "theo bản chốt", kèm mục tương ứng của bản chốt |
-| **Đề xuất của tài liệu này** | Phần bản chốt không nêu: số phiên bản cụ thể, cách ánh xạ bảng dữ liệu vào service, tham số vận hành, ngưỡng. Chưa được chủ đầu tư chốt. | Mục ghi rõ "đề xuất", và chỗ cần chủ đầu tư quyết thì đánh `[CẦN CHỐT]` kèm câu hỏi và người trả lời |
+| **Bản chốt của chủ đầu tư** | Kiến trúc và công nghệ đã được chủ đầu tư chốt. Có hai văn bản, xem bảng nguồn ngay dưới. Tài liệu này chỉ diễn giải và cụ thể hoá, không được thay đổi. | Mục ghi rõ "theo bản chốt" hoặc "theo bản Technical Design", kèm mục tương ứng |
+| **Kết quả quyết định ghi ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2** | Các điểm D-01 đến D-03 mà bản Technical Design và bộ tài liệu nói khác nhau, đã có quyết định ngày 10/12/2026 | Mục ghi rõ mã `D-0x` và "quyết định" |
+| **Đề xuất của tài liệu này** | Phần bản chốt không nêu: số phiên bản cụ thể, cách ánh xạ bảng dữ liệu vào service, tham số vận hành, ngưỡng, cây thư mục. Chưa được chủ đầu tư chốt. Gồm cả D-04, D-05, D-06 ở mục 13.2, đang ở trạng thái "đề xuất, chờ xác nhận" | Mục ghi rõ "đề xuất", và chỗ cần chủ đầu tư quyết thì đánh `[CẦN CHỐT]` kèm câu hỏi và người trả lời |
 
-Khi hai bên nói khác nhau thì bản chốt thắng. Một đề xuất của tài liệu này **không bao giờ** được đặt tên là "chốt".
+Hai văn bản của chủ đầu tư mà chương này dẫn:
+
+| Cách gọi trong chương này | Văn bản | Phạm vi dùng làm nguồn chuẩn |
+|---|---|---|
+| **bản chốt** | Tài liệu phân tích xây dựng Sàn giao dịch Đất đai cấp Tỉnh (mục 3.1 bảy tầng công nghệ, mục 3.2 chín service, mục 4.5 và 4.6 sổ cái) | Kiến trúc microservices, tên chín service, bảy tầng, lộ trình sổ cái |
+| **bản Technical Design** | "Thiết kế Kiến trúc & Technical Design — Sàn giao dịch Đất đai" của chủ đầu tư, bản 05/12/2026, chủ đầu tư xác nhận ngày 10/12/2026 (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1) | Techstack, ngôn ngữ từng service, giao tiếp nội bộ. **Thắng bản chốt và mọi chỗ khác** trong bộ tài liệu khi nói khác về các chủ đề này. Bảng tóm tắt ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3 |
+
+Khi hai bên nói khác nhau thì bản chốt thắng đề xuất, và bản Technical Design thắng bản chốt trong phạm vi nêu ở bảng trên. Một đề xuất của tài liệu này **không bao giờ** được đặt tên là "chốt".
 
 ---
 
@@ -24,7 +32,7 @@ Năm nguyên tắc dưới đây chi phối mọi quyết định còn lại tro
 | Mã | Nguyên tắc | Hệ quả kỹ thuật |
 |---|---|---|
 | NT-1 | VNPT iLIS là nguồn dữ liệu gốc về hồ sơ địa chính. Sàn không ghi đè. | Mọi trường sao từ iLIS là chỉ đọc trong sàn, có cờ `source` và dấu thời gian đồng bộ. Khi lệch dữ liệu thì tạm khoá giao dịch thửa đất, không tự sửa. |
-| NT-2 | Danh tính công dân và tổ chức lấy từ VNeID mức 2. Sàn không làm KYC, không lưu ảnh giấy tờ, không lưu dữ liệu sinh trắc. **Nguyên tắc này áp dụng cho bên dân, không áp dụng cho cán bộ**: cán bộ dùng tài khoản nội bộ của sàn theo `ADR-014`. | Không có bảng mật khẩu cho công dân, không có chức năng quên mật khẩu cho công dân, không có luồng đăng ký tài khoản, không lưu ảnh Căn cước. Có bảng mật khẩu cho cán bộ, chỉ truy cập được từ bên trong module `identity`. |
+| NT-2 | Danh tính công dân và tổ chức lấy từ VNeID mức 2. Sàn không làm KYC, không lưu ảnh giấy tờ, không lưu dữ liệu sinh trắc. **Nguyên tắc này áp dụng cho bên dân, không áp dụng cho cán bộ**: cán bộ dùng tài khoản trong Keycloak tự host theo `ADR-015` (thay phần cơ chế lưu mật khẩu của `ADR-014`). | Không có mật khẩu công dân ở đâu cả, không có chức năng quên mật khẩu cho công dân, không có luồng đăng ký tài khoản, không lưu ảnh Căn cước. Realm công dân của Keycloak chỉ có VNeID làm IdP môi giới, không có form mật khẩu. Mật khẩu cán bộ do Keycloak quản lý trong realm cán bộ, không nằm trong lược đồ nghiệp vụ của sàn. |
 | NT-3 | Sàn không phải một bên trong hợp đồng, không giữ tiền, không phán quyết tranh chấp. | Không có ví nội bộ. Tiền đặt cọc và nghĩa vụ tài chính nằm ở tài khoản Kho bạc Nhà nước; sàn chỉ ghi nhận trạng thái và đối soát. |
 | NT-4 | Mọi quyết định pháp lý phải truy vết được và không xoá được. | Ghi `audit_log` đồng bộ trong cùng giao dịch cơ sở dữ liệu với hành động, và ghi mốc (anchor) lên sổ cái. Sổ cái của từng pha theo lộ trình hybrid ở `ADR-005`: Local Hash Store ở Phase 1, mạng Hyperledger Besu riêng của thành phố từ Phase 2, NDAChain từ Phase 3. Không có cấu hình tắt. |
 | NT-5 | Phạm vi dữ liệu theo đơn vị hành chính là bắt buộc, không phải tuỳ chọn. | Mọi truy vấn dữ liệu nghiệp vụ của cán bộ đều đi qua bộ lọc phạm vi ở tầng truy cập dữ liệu, không dựa vào giao diện để chặn. |
@@ -33,23 +41,24 @@ Năm nguyên tắc dưới đây chi phối mọi quyết định còn lại tro
 
 ## 2. Kiến trúc tổng thể
 
-Kiến trúc bảy tầng dưới đây là **bản chốt của chủ đầu tư** (mục 3.1 bản chốt). Tên công nghệ trong sơ đồ lấy đúng từ bản chốt; số phiên bản cụ thể là đề xuất của tài liệu này và nằm ở mục 8.2.
+Kiến trúc bảy tầng dưới đây là **bản chốt của chủ đầu tư** (mục 3.1 bản chốt). Tên công nghệ trong sơ đồ lấy từ bản chốt, đã cập nhật **theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3): React Native cho di động, gRPC cho gọi đồng bộ giữa service, Kafka cho sự kiện, Elasticsearch 8, Keycloak tự host. Số phiên bản cụ thể mà bản Technical Design không nêu là đề xuất của tài liệu này và nằm ở mục 8.2.
 
 ```mermaid
 flowchart TB
   subgraph PRES["Tầng Presentation"]
     WEB["citizen-web<br/>Next.js — cổng công dân"]
     ADMWEB["admin-web<br/>Next.js — cổng quản trị"]
-    MOB["mobile-app<br/>React Native hoặc Flutter"]
+    MOB["mobile<br/>React Native"]
   end
 
   subgraph GWL["Tầng API Gateway — Kong hoặc Apache APISIX"]
     GWP["api-gateway-public<br/>xác thực, rate limiting, routing, logging"]
     GWI["api-gateway-internal<br/>chỉ nhận từ dải IP mạng cơ quan"]
     TILE["geo-tile<br/>pg_tileserv — MVT"]
+    KC["Keycloak tự host<br/>realm cán bộ; realm công dân chỉ VNeID môi giới"]
   end
 
-  subgraph APP["Tầng Application — 9 service theo bản chốt"]
+  subgraph APP["Tầng Application — 9 service theo bản chốt; .NET 10 và Go theo bản Technical Design; gọi đồng bộ bằng gRPC"]
     IDS["identity-service"]
     LPS["land-parcel-service"]
     TRS["transaction-service"]
@@ -62,14 +71,15 @@ flowchart TB
   end
 
   subgraph INTG["Tầng Integration"]
-    MQ[("RabbitMQ<br/>hàng đợi tác vụ, dead letter")]
-    KFK[("Apache Kafka<br/>CDC, luồng sang Data Lake")]
+    MQ[("RabbitMQ<br/>tác vụ nền, gửi thông báo, dead letter")]
+    KFK[("Apache Kafka<br/>sự kiện nghiệp vụ, CDC, luồng sang Data Lake")]
     DBZ["Debezium<br/>CDC đọc WAL PostgreSQL"]
   end
 
   subgraph DATA["Tầng Data"]
     PG[("PostgreSQL + PostGIS<br/>OLTP, dữ liệu không gian<br/>Patroni + PgBouncer")]
     RDS[("Redis<br/>cache, phiên, rate limit")]
+    ES[("Elasticsearch 8<br/>chỉ mục tìm kiếm")]
     LAKE[("Data Lake<br/>Hadoop hoặc MinIO")]
     CH[("ClickHouse<br/>OLAP, báo cáo")]
   end
@@ -96,12 +106,17 @@ flowchart TB
   MOB --> GWP
   WEB --> TILE
   ADMWEB --> GWI
+  WEB & MOB -. đăng nhập .-> KC
+  ADMWEB -. đăng nhập .-> KC
+  KC -. IdP môi giới .-> E2
   GWP --> IDS & LPS & TRS & PRC & DOC & NOT
   GWP -. chỉ endpoint tra cứu mã xác minh .-> BCS
   GWI --> IDS & LPS & TRS & PRC & BCS & NOT & REP & DOC
   APP --> PG
   APP --> RDS
   APP --> MQ
+  APP --> KFK
+  LPS --> ES
   DOC --> LAKE
   REP --> CH
   TILE --> PG
@@ -110,7 +125,7 @@ flowchart TB
   LAKE -. ETL Spark hoặc dbt .-> CH
   MQ --> IGW
   MQ --> NOT
-  MQ --> BCS
+  KFK --> BCS
   BCS --> LHS
   BCS --> BESU
   BCS -. Phase 3 .-> NDA
@@ -130,7 +145,7 @@ Bốn chức năng mà bản chốt giao cho tầng API Gateway — xác thực,
 
 `[CẦN CHỐT]` Chọn Kong hay Apache APISIX. Bản chốt nêu cả hai và không chọn. Căn cứ cần có để chọn: thành phố đã có sản phẩm nào đang vận hành, và yêu cầu về giấy phép. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
 
-`[CẦN CHỐT]` Chọn React Native hay Flutter cho ứng dụng di động. Bản chốt nêu cả hai và không chọn. Ai trả lời: chủ đầu tư.
+Ứng dụng di động dùng **React Native, theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3). Bản chốt trước đó nêu React Native hoặc Flutter và chưa chọn; câu hỏi này đã đóng.
 
 `[CẦN CHỐT]` Bản chốt không nêu tầng tổng hợp dữ liệu cho màn hình (BFF). Tài liệu này đề xuất không dựng BFF riêng, mà mỗi service tự cung cấp endpoint tổng hợp cho màn hình thuộc miền của mình; những màn hình cần dữ liệu của nhiều service thì trình duyệt gọi song song. Cần chủ đầu tư xác nhận cách này, vì nếu yêu cầu một lời gọi cho một màn hình thì phải bổ sung BFF vào kiến trúc. Ai trả lời: chủ đầu tư.
 
@@ -142,17 +157,18 @@ Bốn chức năng mà bản chốt giao cho tầng API Gateway — xác thực,
 
 **Theo bản chốt (mục 3.1 và 3.2).** Hệ thống triển khai theo **kiến trúc microservices**, gồm **chín service nghiệp vụ** có tên cố định, chạy trên Kubernetes, sau một tầng API Gateway. Đây là quyết định của chủ đầu tư, không phải đề xuất của tài liệu này. Lý do và các phương án đã loại nằm ở `ADR-001`.
 
-Bảy tầng theo bản chốt, kèm công nghệ bản chốt đã nêu:
+Bảy tầng theo bản chốt, kèm công nghệ đã cập nhật theo bản Technical Design (cột cuối nói rõ chỗ nào đổi so với bản chốt):
 
-| Tầng | Công nghệ theo bản chốt | Ghi chú về chỗ bản chốt để mở |
+| Tầng | Công nghệ theo bản chốt và bản Technical Design | Ghi chú |
 |---|---|---|
-| Presentation | Next.js (web), React Native hoặc Flutter (ứng dụng di động) | Bản chốt nêu hai lựa chọn cho ứng dụng di động, chưa chọn — `[CẦN CHỐT]` ở mục 2.1 |
+| Presentation | React 18 + Next.js 14 (web), React Native (di động) | Theo bản Technical Design. Bản chốt nêu React Native hoặc Flutter; bản Technical Design chọn React Native |
 | API Gateway | Kong hoặc Apache APISIX; bốn chức năng: xác thực, rate limiting, routing, logging | Bản chốt nêu hai lựa chọn, chưa chọn — `[CẦN CHỐT]` ở mục 2.1 |
-| Application | NestJS/TypeScript, Go, Java Spring Boot | Bản chốt nêu ba ngôn ngữ cho tầng ứng dụng, không gán ngôn ngữ cho từng service. Đề xuất gán ở mục 3.2, cột "Ngôn ngữ đề xuất" |
-| Integration | RabbitMQ **và** Apache Kafka; CDC bằng Debezium đẩy sang Kafka | Ranh giới dùng RabbitMQ hay Kafka ở `ADR-006` |
-| Data | Data Lake (Hadoop hoặc MinIO), ClickHouse (OLAP), PostgreSQL (OLTP), Redis; ETL Spark hoặc dbt từ Data Lake sang ClickHouse; PostgreSQL HA bằng Patroni + PgBouncer | Bản chốt nêu hai lựa chọn cho Data Lake và hai lựa chọn cho ETL, chưa chọn — `[CẦN CHỐT]` ở mục 8.1 |
-| Blockchain | Node Hyperledger Besu, smart contract Solidity; NDAChain SDK từ Phase 3 | Lộ trình hybrid hai pha ở `ADR-005` |
-| Infrastructure | Kubernetes, ArgoCD, GitHub Actions | Giám sát: Prometheus, Grafana, Loki hoặc ELK, Jaeger hoặc OpenTelemetry |
+| Application | Sáu service nghiệp vụ viết bằng .NET 10, C# 14, NativeAOT, EF Core 10, theo mẫu CQRS; ba service `blockchain-service`, `notification-service`, `integration-gateway` viết bằng Go. Gọi đồng bộ giữa service bằng gRPC, tệp `.proto` dùng chung | Theo bản Technical Design, gán ngôn ngữ cho từng service ở mục 3.2. Thay bộ ba ngôn ngữ của bản chốt trước đó (xem mục 10) |
+| Integration | Apache Kafka 3.7 (sự kiện nghiệp vụ, CDC bằng Debezium) **và** RabbitMQ (tác vụ nền, gửi thông báo) | Theo bản Technical Design. Ranh giới ở `ADR-006` |
+| Data | PostgreSQL 16 + PostGIS (OLTP), HA bằng Patroni + PgBouncer; Redis 7; Elasticsearch 8; MinIO; ClickHouse 24 (OLAP); Data Lake (Hadoop hoặc MinIO) và ETL (Spark hoặc dbt) từ Data Lake sang ClickHouse | PostgreSQL 16, Redis 7, Elasticsearch 8, MinIO, ClickHouse 24 theo bản Technical Design. Hai lựa chọn Data Lake và ETL của bản chốt vẫn để mở — `[CẦN CHỐT]` ở mục 8.1 |
+| Xác thực | Keycloak tự host; VNeID là IdP môi giới cho công dân | Theo bản Technical Design và D-08 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2. Chi tiết `ADR-015` |
+| Blockchain | Node Hyperledger Besu, smart contract Solidity; NDAChain SDK từ Phase 3 | Lộ trình hybrid hai pha ở `ADR-005`. Thư viện gọi Besu từ Go là go-ethereum — **đề xuất D-04, chờ xác nhận** (bản Technical Design mục 2.3 ghi Web3j, mục 1.3 ghi go-ethereum) |
+| Infrastructure | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor | Helm và Harbor theo bản Technical Design. Giám sát theo bản chốt: Prometheus, Grafana, Loki hoặc ELK, Jaeger hoặc OpenTelemetry |
 
 Chín service theo bản chốt, kèm phần trong ngoặc là chức năng chính mà bản chốt gán cho service đó:
 
@@ -172,19 +188,19 @@ Ngoài chín service nghiệp vụ, kiến trúc có các thành phần triển 
 
 ### 3.2 Trách nhiệm và ranh giới từng service
 
-Cột "Chịu trách nhiệm" và "KHÔNG chịu trách nhiệm" diễn giải chức năng mà bản chốt gán cho từng service. Cột **"Bảng sở hữu (ghi)" và cột "Ngôn ngữ đề xuất" là đề xuất của tài liệu này**: bản chốt nêu tên service và ba ngôn ngữ của tầng ứng dụng, nhưng không ánh xạ bảng dữ liệu vào service và không gán ngôn ngữ cho từng service. Tên bảng lấy đúng từ [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); tài liệu này không đặt tên bảng mới.
+Cột "Chịu trách nhiệm" và "KHÔNG chịu trách nhiệm" diễn giải chức năng mà bản chốt gán cho từng service. Cột **"Ngôn ngữ" là theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3), kèm thư mục mã nguồn. Cột **"Bảng sở hữu (ghi)" là đề xuất của tài liệu này**: bản chốt nêu tên service nhưng không ánh xạ bảng dữ liệu vào service; lược đồ tách theo service nằm ở `db/<schema>/migrations/` do task `T0.3` dựng. Tên bảng lấy đúng từ [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); tài liệu này không đặt tên bảng mới.
 
-| Service | Ngôn ngữ đề xuất | Chịu trách nhiệm | KHÔNG chịu trách nhiệm | Bảng sở hữu (ghi) — đề xuất |
+| Service | Ngôn ngữ — theo bản Technical Design | Chịu trách nhiệm | KHÔNG chịu trách nhiệm | Bảng sở hữu (ghi) — đề xuất |
 |---|---|---|---|---|
-| `identity-service` | NestJS | Xác thực công dân qua VNeID mức 2 (SSO); xác thực cán bộ bằng tài khoản nội bộ của sàn sau interface `OfficerIdentityProvider` kèm xác thực hai yếu tố bắt buộc (`ADR-014`); cấp và làm mới token; phiên đăng nhập, thiết bị, đăng xuất từ xa; vai trò và quyền (RBAC); phạm vi dữ liệu theo đơn vị hành chính; uỷ quyền; đồng ý xử lý dữ liệu cá nhân; cơ cấu đơn vị nghiệp vụ và quan hệ phường, xã với chi nhánh | Không quản lý mật khẩu công dân (bên dân chỉ có VNeID). Không làm KYC. Không chứa logic nghiệp vụ hồ sơ. Không quyết định quyền trên một hồ sơ cụ thể — chỉ cung cấp vai trò và phạm vi để `transaction-service` quyết định | `citizen`, `organization`, `officer`, `role`, `permission`, `role_permission`, `officer_role`, `officer_data_scope`, `delegation`, `consent`, `registry_branch`, `data_subject_request`, `data_subject_request_action`, `personal_data_field_catalog` |
-| `land-parcel-service` | NestJS | Bản sao đọc của thửa đất, Giấy chứng nhận, chủ sử dụng từ iLIS; trạng thái đồng bộ; trạng thái có thể giao dịch; văn bản ngăn chặn và hạn chế quyền; danh mục hành chính theo phiên bản và đối chiếu địa chỉ sau sắp xếp đơn vị hành chính; truy vấn không gian (thửa trong khung nhìn, cụm gom thửa, giao với lớp quy hoạch, tìm theo địa chỉ); hàm SQL sinh ô ảnh vector cho `geo-tile` | Không ghi về iLIS. Không quyết định điều kiện Điều 55 (chỉ cung cấp dữ liệu). Không phục vụ ô ảnh (việc của `geo-tile`). Không tính giá (việc của `pricing-service`) | `land_parcel`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `admin_unit`, `admin_unit_mapping`, `land_type` |
-| `transaction-service` | NestJS | Hồ sơ giao dịch của cả năm hình thức, máy trạng thái 8 bước, phân công cán bộ, SLA và tạm dừng đếm, yêu cầu bổ sung, kiểm 4 điều kiện Điều 55, cờ rủi ro, duyệt hai cấp; tin rao bán sinh ra từ hồ sơ ở bước công bố, tra cứu và lọc tin; nghĩa vụ tài chính, đơn nộp tiền, giao dịch thanh toán, tiền đặt cọc, đối soát Kho bạc, idempotency (`ADR-008`); khiếu nại, phản ánh, tố cáo gắn với hồ sơ và thời hạn trả lời | Không tính thuế (gọi `integration-gateway`). Không giữ tiền, không ra lệnh rút tiền, không xử lý tranh chấp cọc. Không tạo tin rao bán độc lập với hồ sơ. Không tự ghi sổ cái (phát sự kiện cho `blockchain-service`) | `transaction_case`, `case_party`, `case_state_history`, `case_assignment`, `verification_check`, `supplement_request`, `case_risk_flag`, `reject_reason`, `listing`, `listing_media`, `listing_view`, `saved_listing`, `fee_item`, `payment_order`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`, `complaint`, `complaint_response`, `outbox_event`, `system_setting`, `system_setting_history` |
-| `pricing-service` | NestJS | Giá tham chiếu của một thửa đất; bảng giá đất và hệ số K theo kỳ; vùng giá trị; so sánh giá khai của hồ sơ với giá tham chiếu để `transaction-service` gắn cờ rủi ro; bản đồ giá theo vùng | Không quyết định hồ sơ có bị gắn cờ rủi ro hay không (chỉ trả về mức lệch). Không xác định nghĩa vụ thuế — số tiền thuế do Chi cục Thuế xác định. Không chứa mô hình định giá bằng học máy ở giai đoạn 1 (khối AI ngoài phạm vi) | `land_price_zone`, `land_price_table`, `k_coefficient` |
-| `blockchain-service` | Go | Sổ cái và truy vết: ghi chuỗi băm bản ghi vào Local Hash Store ở Phase 1, gửi giao dịch lên mạng Besu từ Phase 2, chuyển sang NDAChain từ Phase 3, tất cả sau một interface duy nhất theo pattern Adapter/Strategy (`ADR-005`); gom cây Merkle và ghi mốc theo lô hoặc tức thời; ghi `audit_log` bất biến; phát hiện bất thường bảo mật; phục vụ truy vấn nhật ký và tra cứu mã xác minh | Không ghi dữ liệu nghiệp vụ. Không cho sửa hay xoá bản ghi nhật ký. Không chặn hành động nghiệp vụ khi mạng sổ cái gián đoạn. Không xác minh chữ ký số trên tệp (việc của `document-service`) | `audit_log`, `blockchain_anchor`, `anchor_record_link`, `transaction_hash_chain` |
-| `notification-service` | NestJS | Gửi thông báo qua Zalo, SMS, Email, trong ứng dụng; mẫu thông báo theo phiên bản; chống gửi trùng; tin tức và thông báo chính thức cho công dân với luồng soạn và phát hành tách người | Không quyết định khi nào có việc xảy ra (nghe sự kiện trên RabbitMQ). Không tự phát hành nội dung (phát hành là hành vi của người có quyền). Không là nơi lưu văn bản pháp lý của hồ sơ | `notification`, `news_article`, `news_article_version`, `content_publication_log` |
-| `reporting-service` | NestJS | Truy vấn báo cáo tổng hợp trên ClickHouse; báo cáo định kỳ và hạn nộp; kết xuất Excel và PDF; kiểm soát ngưỡng kết xuất 500 bản ghi; màn hình chất lượng dữ liệu phần số liệu tổng hợp | Không là nguồn sự thật. Không chứa dữ liệu cá nhân chi tiết trong lớp tổng hợp. Không tự nạp dữ liệu: đường nạp là Debezium → Kafka → Data Lake → ETL (`ADR-004`) | `report_export_request`, `periodic_report_schedule`, `periodic_report`, `data_quality_threshold` |
-| `document-service` | Java Spring Boot | Hồ sơ số: lưu tệp giấy tờ trên lưu trữ đối tượng, phiên bản tệp, băm, siêu dữ liệu; danh mục loại giấy tờ và biểu mẫu theo phiên bản; ký số PKI qua CA được công nhận và xác minh chuỗi chứng thư; dấu thời gian chống chối bỏ qua TSA theo RFC 3161; danh mục thời hạn lưu trữ và danh sách tài liệu đến hạn | Không tự tiêu huỷ tài liệu: chỉ đưa vào danh sách chờ xét. Không quyết định hồ sơ đủ hay thiếu giấy tờ (việc của `transaction-service`). Không ghi sổ cái | `case_document`, `document_type`, `document_template`, `retention_policy` |
-| `integration-gateway` | Go | Tám đầu nối ra hệ thống ngoài, chuyển đổi định dạng, chữ ký và xác thực lẫn nhau, thử lại có giới hạn, bộ ngắt mạch, hàng đợi lỗi đồng bộ, lịch đồng bộ, nhật ký gọi kết nối | Không chứa quy tắc nghiệp vụ. Không tự quyết cách xử lý lệch dữ liệu. Không ghi vào bảng nghiệp vụ của service khác | `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_call_log` |
+| `identity-service` | .NET 10, `services/identity/` | Hồ sơ công dân sau khi Keycloak môi giới đăng nhập VNeID mức 2 (SSO); ánh xạ tài khoản cán bộ trong realm cán bộ của Keycloak sang cán bộ của sàn sau interface `OfficerIdentityProvider`, xác thực hai yếu tố bắt buộc do Keycloak thực thi (`ADR-014`, `ADR-015`); cấp và làm mới token do Keycloak đảm nhiệm; phiên đăng nhập, thiết bị, đăng xuất từ xa; vai trò và quyền (RBAC); phạm vi dữ liệu theo đơn vị hành chính; uỷ quyền; đồng ý xử lý dữ liệu cá nhân; cơ cấu đơn vị nghiệp vụ và quan hệ phường, xã với chi nhánh | Không quản lý mật khẩu công dân (bên dân chỉ có VNeID). Không lưu mật khẩu cán bộ trong lược đồ của mình (Keycloak giữ, `ADR-015`). Không làm KYC. Không chứa logic nghiệp vụ hồ sơ. Không quyết định quyền trên một hồ sơ cụ thể — chỉ cung cấp vai trò và phạm vi để `transaction-service` quyết định | `citizen`, `organization`, `officer`, `role`, `permission`, `role_permission`, `officer_role`, `officer_data_scope`, `delegation`, `consent`, `registry_branch`, `data_subject_request`, `data_subject_request_action`, `personal_data_field_catalog` |
+| `land-parcel-service` | .NET 10, `services/land-parcel/` | Bản sao đọc của thửa đất, Giấy chứng nhận, chủ sử dụng từ iLIS; trạng thái đồng bộ; trạng thái có thể giao dịch; văn bản ngăn chặn và hạn chế quyền; danh mục hành chính theo phiên bản và đối chiếu địa chỉ sau sắp xếp đơn vị hành chính; truy vấn không gian (thửa trong khung nhìn, cụm gom thửa, giao với lớp quy hoạch, tìm theo địa chỉ); hàm SQL sinh ô ảnh vector cho `geo-tile`; đánh chỉ mục Elasticsearch cho tìm kiếm thửa đất và địa chỉ (`ADR-016`) | Không ghi về iLIS. Không quyết định điều kiện Điều 55 (chỉ cung cấp dữ liệu). Không phục vụ ô ảnh (việc của `geo-tile`). Không tính giá (việc của `pricing-service`) | `land_parcel`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `admin_unit`, `admin_unit_mapping`, `land_type` |
+| `transaction-service` | .NET 10, `services/transaction/` | Hồ sơ giao dịch của cả năm hình thức, máy trạng thái 8 bước (giữ enum `case_state` theo quyết định D-02), phân công cán bộ, SLA và tạm dừng đếm, yêu cầu bổ sung, kiểm 4 điều kiện Điều 55, cờ rủi ro, duyệt hai cấp; tin rao bán sinh ra từ hồ sơ ở bước công bố, tra cứu và lọc tin; nghĩa vụ tài chính, đơn nộp tiền, giao dịch thanh toán, tiền đặt cọc, đối soát Kho bạc, idempotency (`ADR-008`); khiếu nại, phản ánh, tố cáo gắn với hồ sơ và thời hạn trả lời | Không tính thuế (gọi `integration-gateway`). Không giữ tiền, không ra lệnh rút tiền, không xử lý tranh chấp cọc. Không tạo tin rao bán độc lập với hồ sơ. Không tự ghi sổ cái (phát sự kiện cho `blockchain-service`) | `transaction_case`, `case_party`, `case_state_history`, `case_assignment`, `verification_check`, `supplement_request`, `case_risk_flag`, `reject_reason`, `listing`, `listing_media`, `listing_view`, `saved_listing`, `fee_item`, `payment_order`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`, `complaint`, `complaint_response`, `outbox_event`, `system_setting`, `system_setting_history` |
+| `pricing-service` | .NET 10, `services/pricing/`. Không có Python ở giai đoạn 1 — **đề xuất D-05, chờ xác nhận** (bản Technical Design ghi pricing "+ Python" cho mô hình học máy) | Giá tham chiếu của một thửa đất; bảng giá đất và hệ số K theo kỳ; vùng giá trị; so sánh giá khai của hồ sơ với giá tham chiếu để `transaction-service` gắn cờ rủi ro; bản đồ giá theo vùng | Không quyết định hồ sơ có bị gắn cờ rủi ro hay không (chỉ trả về mức lệch). Không xác định nghĩa vụ thuế — số tiền thuế do Chi cục Thuế xác định. Không chứa mô hình định giá bằng học máy ở giai đoạn 1 (khối AI ngoài phạm vi) | `land_price_zone`, `land_price_table`, `k_coefficient` |
+| `blockchain-service` | Go, `services-go/blockchain/`; gọi Besu bằng go-ethereum — **đề xuất D-04, chờ xác nhận** | Sổ cái và truy vết: ghi chuỗi băm bản ghi vào Local Hash Store ở Phase 1, gửi giao dịch lên mạng Besu từ Phase 2, chuyển sang NDAChain từ Phase 3, tất cả sau một interface duy nhất theo pattern Adapter/Strategy (`ADR-005`); gom cây Merkle và ghi mốc theo lô hoặc tức thời; ghi `audit_log` bất biến; phát hiện bất thường bảo mật; phục vụ truy vấn nhật ký và tra cứu mã xác minh | Không ghi dữ liệu nghiệp vụ. Không cho sửa hay xoá bản ghi nhật ký. Không chặn hành động nghiệp vụ khi mạng sổ cái gián đoạn. Không xác minh chữ ký số trên tệp (việc của `document-service`) | `audit_log`, `blockchain_anchor`, `anchor_record_link`, `transaction_hash_chain` |
+| `notification-service` | Go, `services-go/notification/` | Gửi thông báo qua Zalo, SMS, Email, trong ứng dụng; mẫu thông báo theo phiên bản; chống gửi trùng; tin tức và thông báo chính thức cho công dân với luồng soạn và phát hành tách người | Không quyết định khi nào có việc xảy ra (nghe sự kiện trên RabbitMQ). Không tự phát hành nội dung (phát hành là hành vi của người có quyền). Không là nơi lưu văn bản pháp lý của hồ sơ | `notification`, `news_article`, `news_article_version`, `content_publication_log` |
+| `reporting-service` | .NET 10, `services/reporting/` | Truy vấn báo cáo tổng hợp trên ClickHouse; báo cáo định kỳ và hạn nộp; kết xuất Excel và PDF; kiểm soát ngưỡng kết xuất 500 bản ghi; màn hình chất lượng dữ liệu phần số liệu tổng hợp | Không là nguồn sự thật. Không chứa dữ liệu cá nhân chi tiết trong lớp tổng hợp. Không tự nạp dữ liệu: đường nạp là Debezium → Kafka → Data Lake → ETL (`ADR-004`) | `report_export_request`, `periodic_report_schedule`, `periodic_report`, `data_quality_threshold` |
+| `document-service` | .NET 10, `services/document/` | Hồ sơ số: lưu tệp giấy tờ trên lưu trữ đối tượng, phiên bản tệp, băm, siêu dữ liệu; danh mục loại giấy tờ và biểu mẫu theo phiên bản; ký số PKI qua CA được công nhận và xác minh chuỗi chứng thư; dấu thời gian chống chối bỏ qua TSA theo RFC 3161; danh mục thời hạn lưu trữ và danh sách tài liệu đến hạn | Không tự tiêu huỷ tài liệu: chỉ đưa vào danh sách chờ xét. Không quyết định hồ sơ đủ hay thiếu giấy tờ (việc của `transaction-service`). Không ghi sổ cái | `case_document`, `document_type`, `document_template`, `retention_policy` |
+| `integration-gateway` | Go, `services-go/integration-gateway/` | Tám đầu nối ra hệ thống ngoài, chuyển đổi định dạng, chữ ký và xác thực lẫn nhau, thử lại có giới hạn, bộ ngắt mạch, hàng đợi lỗi đồng bộ, lịch đồng bộ, nhật ký gọi kết nối | Không chứa quy tắc nghiệp vụ. Không tự quyết cách xử lý lệch dữ liệu. Không ghi vào bảng nghiệp vụ của service khác | `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_call_log` |
 
 Bảng định tuyến đường dẫn API tới chín service nằm ở [đặc tả API](04-api.md) mục 1.9, và phải khớp với bảng sở hữu bảng dữ liệu ở trên: service nào sở hữu bảng thì service đó phục vụ đường dẫn của nhóm dữ liệu ấy. Hai chỗ lệch nhau là lỗi, không phải hai quan điểm.
 
@@ -219,7 +235,7 @@ Phiên bản trước của chương này đề xuất **modular monolith** vớ
 | Nội dung bản cũ của tài liệu này | Nay theo bản chốt | Hệ quả |
 |---|---|---|
 | Modular monolith, một lược đồ dùng chung, 5 đơn vị triển khai | **Microservices, 9 service nghiệp vụ** | `ADR-001` viết lại hoàn toàn. Modular monolith trở thành phương án đã loại |
-| `public-api` và `admin-api` là hai BFF NestJS chứa nhiều module | Hai thực thể **API Gateway** (Kong hoặc APISIX) định tuyến tới 9 service | Danh sách trắng đường dẫn chuyển từ mã nguồn BFF sang cấu hình route của gateway. Các chương 03, 04, 06 còn nhắc `public-api`, `admin-api`, `worker` cần cập nhật |
+| `public-api` và `admin-api` là hai BFF chứa nhiều module | Hai thực thể **API Gateway** (Kong hoặc APISIX) định tuyến tới 9 service | Danh sách trắng đường dẫn chuyển từ mã nguồn BFF sang cấu hình route của gateway. Các chương 03, 04, 06 còn nhắc `public-api`, `admin-api`, `worker` cần cập nhật |
 | `worker` là một đơn vị triển khai dùng chung chạy mọi job | Mỗi service tự chạy consumer và job của miền mình | Phải có cơ chế chọn một bản chạy job theo lịch |
 | `case-service`, `listing-service` tách riêng; `payment-service` tách riêng | Gộp vào **`transaction-service`** theo tên bản chốt | Đổi tên trong toàn bộ tài liệu và mã nguồn |
 | `parcel-service` và `geo-service` tách riêng | Gộp vào **`land-parcel-service`** theo tên bản chốt (bản chốt gán cả phần bản đồ cho service này) | `geo-tile` vẫn là thành phần triển khai riêng, chỉ đọc |
@@ -228,7 +244,7 @@ Phiên bản trước của chương này đề xuất **modular monolith** vớ
 | RabbitMQ, không Kafka | **Cả hai**, có ranh giới | `ADR-006` viết lại |
 | Không có Data Lake, không có API Gateway, không có ứng dụng di động | **Có cả ba trong bản chốt** | Bổ sung vào kiến trúc và vào dự toán hạ tầng |
 
-Hai quyết định trước đó **không** đổi vì không trái bản chốt: PostGIS với `pg_tileserv` và MapLibre cho bản đồ (`ADR-003`, `ADR-010`), Argon2id cho mật khẩu cán bộ (`ADR-014`), và mô hình một bản triển khai cho một tỉnh (`ADR-013`).
+Những quyết định trước đó **không** đổi vì không trái bản chốt: PostGIS với `pg_tileserv` và MapLibre cho bản đồ (`ADR-003`, `ADR-010`), và mô hình một bản triển khai cho một tỉnh (`ADR-013`). Cơ chế lưu mật khẩu cán bộ trong cơ sở dữ liệu của sàn bằng Argon2id (`ADR-014`) **đã đổi** theo bản Technical Design: mật khẩu cán bộ do Keycloak tự host quản lý (`ADR-015`). Việc đổi ngôn ngữ tầng ứng dụng sang .NET và Go ghi ở mục 10.
 
 ### 3.5 Rà soát phân rã service theo phạm vi giai đoạn 1
 
@@ -239,7 +255,7 @@ Phạm vi giai đoạn 1 gồm cả năm hình thức giao dịch (chuyển như
 | Phần phạm vi | Service nhận | Ghi chú |
 |---|---|---|
 | Năm hình thức giao dịch thay vì một | `transaction-service` | Máy trạng thái khai báo bằng cấu hình (`ADR-009`), nên thêm hình thức giao dịch là thêm bảng chuyển trạng thái và danh mục giấy tờ, không phải thêm service. Tách một service cho mỗi hình thức sẽ nhân bản cùng một logic thời hạn, phân công và ký số ra năm chỗ |
-| Một thửa đất được có nhiều hồ sơ mở theo ma trận tương thích 25 cặp | `transaction-service` và `land-parcel-service` | Ràng buộc liên hồ sơ trên cùng một thửa phải thực thi **ở cơ sở dữ liệu**. Đây là lý do hai service này dùng **chung một lược đồ PostgreSQL**; xem phần hệ quả của `ADR-001`, nơi ghi rõ đánh đổi này |
+| Một thửa đất được có nhiều hồ sơ mở theo ma trận tương thích 25 cặp | `transaction-service` và `land-parcel-service` | Ràng buộc liên hồ sơ trên cùng một thửa phải thực thi **ở cơ sở dữ liệu**. Đây là lý do hai service này dùng **chung một lược đồ PostgreSQL** — đã quyết ở D-03 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2); xem phần hệ quả của `ADR-001`, nơi ghi rõ đánh đổi này |
 | Quản lý bản đồ chuyển đổi địa chỉ | `land-parcel-service` | Đã sở hữu `admin_unit` và `admin_unit_mapping` |
 | Nhật ký gọi kết nối | `integration-gateway` ghi; `reporting-service` và màn hình quản trị đọc | Không thêm service |
 | Quản lý biểu mẫu | `document-service` | Biểu mẫu là tài liệu có phiên bản |
@@ -265,7 +281,7 @@ Mỗi ADR nêu bối cảnh, quyết định, phương án đã loại, hệ qu�
 
 Các yếu tố đã biết và vẫn đúng: nghiệp vụ có giao dịch chặt (duyệt hồ sơ phải đồng thời ghi kết quả kiểm Điều 55, ghi nhật ký kiểm toán và phát sự kiện); một thửa đất được có nhiều hồ sơ mở theo ma trận tương thích 25 cặp, phải thực thi ở cơ sở dữ liệu; lưu lượng cổng quản trị thấp (dưới trăm cán bộ đồng thời). Những yếu tố này không bác bỏ quyết định của chủ đầu tư, nhưng chúng quyết định cách hiện thực và được ghi vào phần hệ quả.
 
-**Quyết định (bản chốt).** Kiến trúc **microservices**, chín service nghiệp vụ: `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `blockchain-service`, `notification-service`, `reporting-service`, `document-service`, `integration-gateway`. Mỗi service là một đơn vị triển khai riêng trên Kubernetes, có vòng đời phát hành riêng, đứng sau tầng API Gateway (Kong hoặc Apache APISIX). Tầng ứng dụng dùng NestJS/TypeScript, Go và Java Spring Boot; đề xuất gán ngôn ngữ cho từng service ở mục 3.2.
+**Quyết định (bản chốt).** Kiến trúc **microservices**, chín service nghiệp vụ: `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `blockchain-service`, `notification-service`, `reporting-service`, `document-service`, `integration-gateway`. Mỗi service là một đơn vị triển khai riêng trên Kubernetes, có vòng đời phát hành riêng, đứng sau tầng API Gateway (Kong hoặc Apache APISIX). Tầng ứng dụng, **theo bản Technical Design** (xác nhận 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3): sáu service `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service` viết bằng .NET 10 (C# 14, NativeAOT, EF Core 10, CQRS); ba service `blockchain-service`, `notification-service`, `integration-gateway` viết bằng Go. Gọi đồng bộ giữa service bằng gRPC (`ADR-006`). Bảng gán ngôn ngữ ở mục 3.2.
 
 **Phương án đã loại.**
 - *Modular monolith: một mã nguồn, một lược đồ, 5 đơn vị triển khai* — **loại.** Đây là phương án tài liệu này từng đề xuất, nay bị loại vì trái bản chốt của chủ đầu tư. Ghi nhận để đối chiếu: phương án này rẻ hơn về vận hành và giữ được giao dịch cơ sở dữ liệu cho mọi thao tác, nhưng nó không cho phép phát hành từng miền độc lập, và nó gộp những miền mà bản chốt yêu cầu tách (giá đất, tài liệu và ký số, sổ cái).
@@ -274,12 +290,12 @@ Các yếu tố đã biết và vẫn đúng: nghiệp vụ có giao dịch ch�
 
 **Hệ quả.**
 
-1. **Tách lược đồ, không tách cụm.** Một cụm PostgreSQL (HA bằng Patroni + PgBouncer theo bản chốt), mỗi service một lược đồ riêng và một tài khoản cơ sở dữ liệu riêng. Service chỉ được `SELECT`, `INSERT`, `UPDATE` trên lược đồ của mình; dữ liệu của service khác đọc qua API hoặc qua sự kiện, không đọc trực tiếp bảng.
-2. **Một ngoại lệ có chủ ý.** `transaction-service` và `land-parcel-service` dùng **chung một lược đồ** cho các bảng mà ma trận tương thích 25 cặp phải ràng buộc, vì quyết định nghiệp vụ (QĐ-5) đòi ràng buộc này thực thi ở cơ sở dữ liệu, không ở tầng ứng dụng. Đây là đánh đổi: hai service mất khả năng đổi lược đồ độc lập với nhau, và mọi di chuyển lược đồ chạm vùng chung phải phát hành đồng thời. Đổi lại, không có trạng thái "hai hồ sơ xung đột cùng được mở" nào lọt qua được. Ngoại lệ này phải được ghi trong kiểm thử: có bài kiểm thử chứng minh ràng buộc nằm ở cơ sở dữ liệu chứ không ở mã nguồn.
+1. **Tách lược đồ, không tách cụm.** Một cụm PostgreSQL (HA bằng Patroni + PgBouncer theo bản chốt), mỗi service một lược đồ riêng và một tài khoản cơ sở dữ liệu riêng. Bản Technical Design quy định database-per-service; quyết định D-03 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2, ngày 10/12/2026) giữ database-per-service cho mọi service trừ ngoại lệ ở hệ quả 2. Mỗi lược đồ có thư mục di chuyển riêng `db/<schema>/migrations/` (task `T0.3`). Service chỉ được `SELECT`, `INSERT`, `UPDATE` trên lược đồ của mình; dữ liệu của service khác đọc qua gRPC hoặc qua sự kiện, không đọc trực tiếp bảng. `[CẦN CHỐT]` "Database-per-service" của bản Technical Design hiểu là mỗi service một lược đồ trong cùng cụm (như đề xuất ở đây) hay mỗi service một cơ sở dữ liệu vật lý riêng. Ai trả lời: chủ đầu tư.
+2. **Một ngoại lệ có chủ ý — đã quyết ở D-03.** Quyết định D-03 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2, ngày 10/12/2026): theo ADR này, không theo database-per-service tuyệt đối của bản Technical Design cho cặp service dưới đây. `transaction-service` và `land-parcel-service` dùng **chung một vùng lược đồ** cho các bảng mà ma trận tương thích 25 cặp phải ràng buộc, vì quyết định nghiệp vụ (QĐ-5) đòi ràng buộc này thực thi ở cơ sở dữ liệu, không ở tầng ứng dụng. Đây là đánh đổi: hai service mất khả năng đổi lược đồ độc lập với nhau, và mọi di chuyển lược đồ chạm vùng chung phải phát hành đồng thời. Đổi lại, không có trạng thái "hai hồ sơ xung đột cùng được mở" nào lọt qua được. Ngoại lệ này phải được ghi trong kiểm thử: có bài kiểm thử chứng minh ràng buộc nằm ở cơ sở dữ liệu chứ không ở mã nguồn.
 3. **Không saga cho đường duyệt hồ sơ.** Việc duyệt hồ sơ vẫn là một giao dịch cơ sở dữ liệu trong `transaction-service`: kiểm quyền, kiểm điều kiện vào, ghi hồ sơ, ghi lịch sử trạng thái, ghi `outbox_event`. Những việc ra ngoài service — ghi sổ cái, gửi thông báo, gọi hệ thống ngoài — là **bất đồng bộ qua hàng đợi**, theo mẫu transactional outbox (`ADR-006`), không nằm trong đường phản hồi của thao tác duyệt.
 4. **Chi phí vận hành tăng, phải nhận.** Chín service cộng hai gateway cộng Kafka cộng Data Lake cộng mạng Besu là nhiều thành phần phải giám sát, vá lỗi và sao lưu hơn hẳn phương án monolith. Bộ giám sát bắt buộc theo bản chốt: Prometheus, Grafana, Loki hoặc ELK, Jaeger hoặc OpenTelemetry. Chỉ tiêu giám sát ở [phi chức năng](10-phi-chuc-nang.md) mục 10.6.
-5. **Mã nguồn vẫn là một monorepo.** Chín service nằm trong một kho mã nguồn, dùng chung các gói hợp đồng (`packages/contracts`) và gói hạ tầng chung, nhưng build và phát hành riêng. Lý do giữ một kho: `ADR-013` yêu cầu một mã nguồn dùng chung cho mọi bản triển khai của mọi tỉnh. Cấu trúc ở mục 7.
-6. **Gọi chéo service phải khai báo.** Mọi lời gọi giữa hai service đi qua hợp đồng khai báo trong `packages/contracts`; cấm gọi bằng đường dẫn tự viết. Kiểm bằng kiểm tra tĩnh trong CI.
+5. **Mã nguồn vẫn là một monorepo.** Chín service nằm trong một kho mã nguồn, dùng chung hợp đồng trong `contracts/` (`.proto`, schema sự kiện, OpenAPI, Solidity) và thư viện hạ tầng chung trong `libs/dotnet/` và `libs/go/`, nhưng build và phát hành riêng. Lý do giữ một kho: `ADR-013` yêu cầu một mã nguồn dùng chung cho mọi bản triển khai của mọi tỉnh. Cấu trúc ở mục 7.
+6. **Gọi chéo service phải khai báo.** Mọi lời gọi đồng bộ giữa hai service đi qua client gRPC sinh từ `contracts/proto/`; mọi sự kiện có schema trong `contracts/events/`; cấm gọi bằng đường dẫn tự viết. Kiểm bằng kiểm tra tĩnh trong CI.
 
 ### ADR-002 — Đồng bộ iLIS: pull theo lịch là bắt buộc, push theo sự kiện là tăng cường
 
@@ -369,7 +385,7 @@ Cấu hình tối thiểu mỗi validator theo bản chốt: **4 vCPU, 16 GB RAM
 
 **Chính sách ghi mốc, áp cho sổ cái của pha đang chạy.** Hai lớp, không đổi theo pha:
 
-- *Lớp lô*: mỗi 10 phút, `blockchain-service` gom các bản ghi chưa ghi mốc thành cây Merkle, ghi một giao dịch chứa Merkle root lên sổ cái, lưu `blockchain_anchor` kèm `merkle_root`, `event_count`, `tx_hash`, `block_number`, `chain_id`, và lưu bằng chứng thuộc lô của từng bản ghi vào `anchor_record_link` (`leaf_index`, `merkle_proof`, `hash_chain_seq`). Cách tổ chức cột và ràng buộc của ba bảng này là của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và [lược đồ chuẩn](../specs/schema.sql), không của chương này.
+- *Lớp lô*: mỗi 10 phút (`anchor_batch_interval_seconds = 600` trong `system_setting`; **đề xuất D-06, chờ xác nhận** — bản Technical Design ghi chu kỳ mỗi 100 khối, xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2), `blockchain-service` gom các bản ghi chưa ghi mốc thành cây Merkle, ghi một giao dịch chứa Merkle root lên sổ cái, lưu `blockchain_anchor` kèm `merkle_root`, `event_count`, `tx_hash`, `block_number`, `chain_id`, và lưu bằng chứng thuộc lô của từng bản ghi vào `anchor_record_link` (`leaf_index`, `merkle_proof`, `hash_chain_seq`). Cách tổ chức cột và ràng buộc của ba bảng này là của [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và [lược đồ chuẩn](../specs/schema.sql), không của chương này.
 - *Phân biệt sổ cái theo pha ở mức dữ liệu*: cột `blockchain_anchor.network` nhận giá trị `local_hash_chain`, `besu` hoặc `ndachain`; cột `anchor_role` nhận `primary`, `secondary` hoặc `archive`. Hai cột này là chỗ thể hiện lộ trình hybrid trong dữ liệu: ở Phase 2a, mỗi lô có một bản ghi `primary` trên chuỗi băm nội bộ và một bản ghi `secondary` trên Besu, cùng `anchor_group_id`; kết quả đối chiếu hai bên ghi vào `cross_check_status`. Ở Phase 2b, vai trò đảo lại. Không được suy ra sổ cái đang dùng từ cấu hình ứng dụng: mỗi bản ghi tự nói nó thuộc sổ cái nào.
 - *Lớp tức thời*: các loại sự kiện trong danh sách `anchor_immediate` ghi riêng một giao dịch, không chờ lô. Hai giá trị `batch` và `immediate` là enum `anchor_mode`; danh sách đóng các loại bản ghi được ghi lên sổ cái là enum `ledger_record_type`. Cả hai enum lấy từ [lược đồ chuẩn](../specs/schema.sql) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md); chương này không thêm giá trị nào.
 - Ghi mốc là bất đồng bộ và có thử lại; hành động nghiệp vụ **không chờ** ghi mốc thành công. Khi mạng sổ cái gián đoạn thì `blockchain_anchor.status` ở `pending`, hàng đợi tiếp tục, và màn hình Tích hợp hệ thống báo tồn.
@@ -383,31 +399,40 @@ Cấu hình tối thiểu mỗi validator theo bản chốt: **4 vCPU, 16 GB RAM
 | Hành chính | Cần văn bản chỉ đạo của UBND để các cơ quan tham gia vận hành node, và cần ban hành quy chế vận hành chung | Việc hành chính, không phải việc kỹ thuật; phải có trước mốc Phase 2a |
 | Hội tụ với hạ tầng quốc gia | Khi NDAChain sẵn sàng, Bộ Công an có thể yêu cầu dùng NDAChain theo Chỉ thị 05/CT-TTg. Mạng riêng lúc đó phải **hội tụ**, không tồn tại song song | Đường di trú Phase 3 ở bảng lộ trình trên; pattern Adapter/Strategy là điều kiện để làm được việc đó mà không viết lại nghiệp vụ |
 
+**Thư viện phía service.** `blockchain-service` viết bằng Go theo bản Technical Design. Adapter Besu dùng go-ethereum — **đề xuất D-04, chờ xác nhận**: bản Technical Design mục 2.3 ghi `BesuAdapter` dùng Web3j (thư viện Java), trong khi mục 1.3 cùng văn bản ghi go-ethereum và service viết bằng Go. Smart contract Solidity đặt ở `contracts/solidity/`.
+
 **Hệ quả.** Phải cài thư viện Merkle và lưu bằng chứng Merkle; phải có công cụ kiểm chứng độc lập cho kiểm toán. Thời điểm ghi mốc trễ tối đa 10 phút với sự kiện thường, cần nói rõ với đơn vị kiểm toán. Phải viết và kiểm thử smart contract Solidity, một năng lực mà đội phát triển chưa có — đây là rủi ro nhân sự phải nêu trong kế hoạch. Giao diện hiển thị cho công dân và cán bộ phải nói đúng tên sổ cái đang dùng theo pha, không hiển thị tên sổ cái của pha chưa tới.
 
-### ADR-006 — RabbitMQ cho hàng đợi tác vụ, Apache Kafka cho CDC và luồng dữ liệu: dùng cả hai, có ranh giới
+### ADR-006 — Giao tiếp giữa service: gRPC cho gọi đồng bộ, Apache Kafka cho sự kiện và CDC, RabbitMQ cho tác vụ nền
 
-**Bối cảnh.** Bản chốt (mục 3.1) nêu tầng Integration gồm **RabbitMQ và Apache Kafka**, và nêu CDC bằng Debezium đẩy sang Kafka. Phiên bản trước của chương này ghi "RabbitMQ, không dùng Kafka"; đó là đề xuất trái bản chốt, nay sửa. Hai công cụ giải hai bài khác nhau, nên câu hỏi phải trả lời không phải "chọn cái nào" mà "cái nào dùng khi nào".
+**Bối cảnh.** Bản chốt (mục 3.1) nêu tầng Integration gồm **RabbitMQ và Apache Kafka**, và nêu CDC bằng Debezium đẩy sang Kafka. Bản Technical Design (xác nhận 10/12/2026, xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3) cụ thể hoá thêm ba điểm: gọi đồng bộ giữa service bằng **gRPC** với tệp `.proto` dùng chung; **Kafka 3.7** mang sự kiện nghiệp vụ và CDC; **RabbitMQ** mang tác vụ nền và gửi thông báo. Phiên bản đầu của chương này ghi "RabbitMQ, không dùng Kafka"; phiên bản sau đặt sự kiện nghiệp vụ trên RabbitMQ và chỉ dùng Kafka cho CDC. Cả hai đều trái bản Technical Design, nay sửa.
 
-Nhu cầu thực tế trong hệ thống: thông báo cho công dân, đối soát Kho bạc, đồng bộ iLIS, ghi mốc sổ cái, nhắc SLA (đều là **tác vụ**: có người nhận xác định, cần hàng đợi lỗi để cán bộ xử lý thủ công); và CDC từ PostgreSQL sang Data Lake rồi ClickHouse (là **luồng dữ liệu**: nhiều bên đọc cùng một dòng sự kiện, cần giữ lại để phát lại).
+Nhu cầu thực tế trong hệ thống có ba loại:
+- **Hỏi đáp đồng bộ** trong lúc xử lý một yêu cầu: `transaction-service` cần dữ liệu thửa đất, giá tham chiếu, liên kết giấy tờ, phạm vi dữ liệu của cán bộ ngay trong đường phản hồi.
+- **Sự kiện nghiệp vụ và luồng dữ liệu**: một thay đổi có nhiều bên đọc (ghi mốc sổ cái, báo cáo, chỉ mục tìm kiếm), cần giữ lại để phát lại; CDC từ PostgreSQL sang Data Lake rồi ClickHouse.
+- **Tác vụ**: có đúng một bên nhận, có thể thất bại và cần người xử lý thủ công — gửi thông báo cho công dân, lệnh đồng bộ iLIS, đối soát Kho bạc, nhắc SLA.
 
-**Quyết định (bản chốt).** Dùng cả hai, với ranh giới sau:
+**Quyết định (theo bản Technical Design; phân định chi tiết là đề xuất của tài liệu này).**
 
 | Hạ tầng | Dùng cho | Không dùng cho |
 |---|---|---|
-| **RabbitMQ** | Hàng đợi tác vụ và sự kiện nghiệp vụ giữa các service: thông báo, ghi mốc sổ cái, nhắc SLA, lệnh đồng bộ, đối soát. Dead letter cho tác vụ lỗi | Không dùng cho CDC. Không dùng làm nơi lưu lịch sử sự kiện dài hạn |
-| **Apache Kafka** | CDC: Debezium đọc WAL PostgreSQL ghi vào Kafka; từ Kafka ghi vào Data Lake; luồng dữ liệu phục vụ phân tích và ETL sang ClickHouse | Không dùng cho tác vụ cần dead letter và xử lý thủ công từng bản ghi. Không dùng để gọi việc giữa hai service |
+| **gRPC** — theo bản Technical Design | Gọi đồng bộ giữa hai service khi bên gọi cần câu trả lời để xử lý tiếp: tra thửa, giá tham chiếu, liên kết giấy tờ, kiểm phạm vi dữ liệu, và `AnchorService` theo bản Technical Design mục 9.4. Tệp `.proto` dùng chung ở `contracts/proto/` (task `T0.5`), kiểm bằng `buf lint` và `buf breaking` trong CI | Không dùng để gây hiệu ứng phụ ra ngoài service trong giao dịch duyệt hồ sơ (gửi thông báo, gọi hệ thống ngoài). Không gọi từ trình duyệt: đường từ ngoài vào là HTTP qua API Gateway |
+| **Apache Kafka 3.7** — theo bản Technical Design | Sự kiện nghiệp vụ giữa các service, phát qua outbox; CDC: Debezium đọc WAL PostgreSQL ghi vào Kafka; từ Kafka ghi vào Data Lake; luồng dữ liệu phục vụ phân tích và ETL sang ClickHouse | Không dùng cho tác vụ cần dead letter và xử lý thủ công từng bản ghi |
+| **RabbitMQ** — theo bản Technical Design | Tác vụ nền và gửi thông báo: thông báo Zalo, SMS, Email, trong ứng dụng; lệnh đồng bộ; đối soát; nhắc SLA. Dead letter cho tác vụ lỗi | Không dùng cho CDC. Không dùng làm nơi lưu lịch sử sự kiện dài hạn |
 
-Quy tắc phân định, dùng khi không rõ chọn cái nào: **nếu một thông điệp có đúng một bên phải làm một việc và việc đó có thể thất bại cần người xử lý, thì đó là tác vụ, đi RabbitMQ. Nếu một thay đổi dữ liệu có nhiều bên đọc và cần giữ lại để phát lại, thì đó là luồng dữ liệu, đi Kafka.**
+Quy tắc phân định, **đề xuất của tài liệu này**, dùng khi không rõ chọn đường nào: **nếu bên gọi cần câu trả lời ngay để làm tiếp, thì đó là gọi đồng bộ, đi gRPC. Nếu một thay đổi dữ liệu có nhiều bên đọc và cần giữ lại để phát lại, thì đó là sự kiện, đi Kafka. Nếu một thông điệp có đúng một bên phải làm một việc và việc đó có thể thất bại cần người xử lý, thì đó là tác vụ, đi RabbitMQ.** Danh sách sự kiện cụ thể, topic, khoá phân vùng, hàng đợi và dead letter là hợp đồng ở `contracts/events/` (task `T0.4`), không định nghĩa ở chương này.
 
-Chi tiết RabbitMQ: một `topic exchange` tên `gddd.events`, khoá định tuyến theo tên sự kiện (xem mục Webhook và sự kiện nội bộ trong [đặc tả API](04-api.md)), mỗi consumer một queue bền. Dead letter exchange `gddd.dlx`; bản ghi vào DLQ được `integration-gateway` ghi tiếp vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống. Mẫu **transactional outbox** giữ nguyên và là bắt buộc: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi một job của chính service đó đọc và publish. Mẫu này cần cho cả hai hạ tầng, vì cả hai đều nằm ngoài giao dịch cơ sở dữ liệu.
+Ranh giới bắt buộc với ghi mốc sổ cái (ràng buộc NT-4 và `ADR-005`): thao tác duyệt, từ chối, sửa dữ liệu pháp lý ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi sự kiện đi Kafka tới `blockchain-service`. Thao tác duyệt **không chờ** một lời gọi gRPC tới `AnchorService` thành công; nếu sổ cái hoặc `blockchain-service` không khả dụng thì bản ghi nằm chờ, nghiệp vụ vẫn chạy. Phương thức nào của `AnchorService` gọi đồng bộ (ví dụ tra trạng thái ghi mốc) do `contracts/proto/` định nghĩa.
+
+Chi tiết RabbitMQ (đề xuất): dead letter exchange `gddd.dlx`; bản ghi vào DLQ được `integration-gateway` ghi tiếp vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống. Mẫu **transactional outbox** giữ nguyên và là bắt buộc: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi một job của chính service đó đọc và publish. Mẫu này cần cho cả Kafka và RabbitMQ, vì cả hai đều nằm ngoài giao dịch cơ sở dữ liệu.
 
 **Phương án đã loại.**
-- *Chỉ RabbitMQ, không Kafka*: loại vì trái bản chốt, và vì CDC qua RabbitMQ mất khả năng phát lại dòng thay đổi để dựng lại Data Lake và ClickHouse.
-- *Chỉ Kafka, bỏ RabbitMQ*: loại vì trái bản chốt, và vì Kafka không có dead letter theo từng thông điệp với giao diện cho cán bộ xử lý thủ công — đó là yêu cầu của màn hình Tích hợp hệ thống.
-- *Gọi trực tiếp đồng bộ giữa các service*: loại vì gửi Zalo hoặc ghi mốc sổ cái chậm sẽ kéo theo thời gian phản hồi của thao tác duyệt hồ sơ.
+- *Chỉ RabbitMQ, không Kafka*: loại vì trái bản chốt và bản Technical Design, và vì CDC qua RabbitMQ mất khả năng phát lại dòng thay đổi để dựng lại Data Lake và ClickHouse.
+- *Chỉ Kafka, bỏ RabbitMQ*: loại vì trái bản chốt và bản Technical Design, và vì Kafka không có dead letter theo từng thông điệp với giao diện cho cán bộ xử lý thủ công — đó là yêu cầu của màn hình Tích hợp hệ thống.
+- *Gọi đồng bộ cho mọi việc giữa các service*: loại vì gửi Zalo hoặc ghi mốc sổ cái chậm sẽ kéo theo thời gian phản hồi của thao tác duyệt hồ sơ. gRPC chỉ dùng cho hỏi đáp cần câu trả lời ngay.
+- *HTTP/JSON tự viết cho gọi nội bộ*: loại vì trái bản Technical Design, và vì không có hợp đồng sinh mã kiểm được bằng CI như `.proto`.
 
-**Hệ quả.** Hai hệ thống hàng đợi phải vận hành, giám sát và sao lưu, thay vì một. Phải có tài liệu quy định rõ mỗi loại sự kiện đi đường nào, nếu không sẽ có sự kiện đi cả hai đường và xử lý hai lần. Mọi consumer phải idempotent, vì cả hai hạ tầng đều giao thông điệp ít nhất một lần.
+**Hệ quả.** Ba cơ chế giao tiếp phải vận hành, giám sát và sao lưu. Phải có hợp đồng quy định rõ mỗi loại sự kiện đi đường nào (`contracts/events/`), nếu không sẽ có sự kiện đi hai đường và xử lý hai lần. Mọi consumer phải idempotent, vì cả Kafka và RabbitMQ đều giao thông điệp ít nhất một lần. Lời gọi gRPC phải có thời hạn chờ và xử lý lỗi tường minh; thay đổi phá tương thích trong `.proto` bị CI chặn bằng `buf breaking`.
 
 `[CẦN CHỐT]` Thành phố đã có cụm Kafka dùng chung chưa, hay dự án phải dựng riêng. Điều này ảnh hưởng dự toán hạ tầng và cách phân quyền topic. Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
 
@@ -454,7 +479,7 @@ Chi tiết RabbitMQ: một `topic exchange` tên `gddd.events`, khoá định tu
 
 **Bối cảnh.** SLA từng bước, ngưỡng duyệt hai cấp, quy tắc tự động đều là cấu hình trên màn hình Cài đặt và sẽ đổi (đã có ví dụ: nâng ngưỡng duyệt hai cấp từ 8 lên 10 tỷ đồng ngày 06/12). Năm hình thức giao dịch (chuyển nhượng, thế chấp, tặng cho, thừa kế, cho thuê) có thành phần hồ sơ, bước bỏ qua và nghĩa vụ thuế khác nhau.
 
-**Quyết định.** Định nghĩa máy trạng thái dưới dạng dữ liệu: bảng chuyển trạng thái khai báo trong `packages/contracts/src/case-state-machine.ts`, tham số thời hạn và ngưỡng đọc từ `system_setting`. Mỗi lần chuyển trạng thái đi qua một hàm duy nhất `CaseStateMachine.transition()` làm đúng 6 việc trong một giao dịch cơ sở dữ liệu: kiểm quyền, kiểm điều kiện vào, ghi `transaction_case`, ghi `case_state_history`, ghi `audit_log`, ghi `outbox_event`.
+**Quyết định.** Định nghĩa máy trạng thái dưới dạng dữ liệu: bảng chuyển trạng thái khai báo dạng dữ liệu trong `services/transaction/` (đề xuất của tài liệu này về vị trí; phiên bản trước đặt ở gói TypeScript dùng chung, nay đổi vì `transaction-service` viết bằng .NET theo bản Technical Design), tham số thời hạn và ngưỡng đọc từ `system_setting`. Tập trạng thái giữ đúng enum `case_state` theo quyết định D-02. Mỗi lần chuyển trạng thái đi qua một hàm duy nhất `CaseStateMachine.Transition()` làm đúng 6 việc trong một giao dịch cơ sở dữ liệu: kiểm quyền, kiểm điều kiện vào, ghi `transaction_case`, ghi `case_state_history`, ghi `audit_log`, ghi `outbox_event`.
 
 **Phương án đã loại.** *`if/else` theo trạng thái rải trong controller*: loại vì không thể chứng minh được tập chuyển trạng thái hợp lệ, và mỗi lần thêm hình thức giao dịch là sửa nhiều nơi.
 
@@ -498,7 +523,7 @@ Chi tiết RabbitMQ: một `topic exchange` tên `gddd.events`, khoá định tu
 - *`bigserial`*: loại vì làm lộ thứ tự và khối lượng nghiệp vụ qua đường dẫn công khai, và khó gộp dữ liệu từ ba cơ sở dữ liệu nguồn.
 - *UUID v4*: loại vì phân mảnh chỉ mục và làm chậm chèn trên bảng lớn như `audit_log`.
 
-**Hệ quả.** PostgreSQL 16 không có hàm sinh UUID v7 sẵn; sinh ở tầng ứng dụng (thư viện `uuidv7`). `gen_random_uuid()` chỉ dùng làm mặc định dự phòng cho bản ghi do job nền tạo.
+**Hệ quả.** PostgreSQL 16 không có hàm sinh UUID v7 sẵn; sinh ở tầng ứng dụng (.NET 10: `Guid.CreateVersion7()`; Go: thư viện UUID có hỗ trợ v7 — đề xuất). `gen_random_uuid()` chỉ dùng làm mặc định dự phòng cho bản ghi do job nền tạo.
 
 ### ADR-013 — Nhân bản sang tỉnh khác: một bản triển khai cho một tỉnh, không đa tỉnh trong một cơ sở dữ liệu
 
@@ -528,15 +553,17 @@ Phải phân biệt rõ ba loại thứ, và kỷ luật này phải giữ bằn
 
 | Loại | Gồm những gì | Nằm ở đâu |
 |---|---|---|
-| **Mã nguồn dùng chung** | Toàn bộ `apps/`, `services/`, `platform/`, `packages/`, `migrations/`, định nghĩa máy trạng thái, quy tắc tính thời hạn, quy tắc kiểm điều kiện Điều 55, quy tắc che dữ liệu, lược đồ cơ sở dữ liệu | Một monorepo, một ảnh container cho mọi tỉnh. Không có nhánh riêng theo tỉnh |
+| **Mã nguồn dùng chung** | Toàn bộ `services/`, `services-go/`, `contracts/`, `db/`, `libs/`, `web/`, `mobile/`, phần dùng chung của `infra/`, định nghĩa máy trạng thái, quy tắc tính thời hạn, quy tắc kiểm điều kiện Điều 55, quy tắc che dữ liệu, lược đồ cơ sở dữ liệu | Một monorepo, một ảnh container cho mọi tỉnh. Không có nhánh riêng theo tỉnh |
 | **Dữ liệu và cấu hình theo tỉnh** | Danh mục hành chính theo phiên bản, bản đồ chuyển đổi địa chỉ, cơ cấu đơn vị nghiệp vụ và quan hệ phường xã với chi nhánh, bảng giá đất và hệ số K theo kỳ, thời hạn từng bước, ngưỡng kiểm soát, biểu mẫu và mẫu thông báo, danh mục lý do từ chối, danh mục thời hạn lưu trữ, nhận diện và nội dung giới thiệu, điều khoản sử dụng, dải IP mạng cơ quan, chính sách mật khẩu, địa chỉ và khoá của từng đầu nối, số tài khoản Kho bạc và cơ cấu khoản thu | Trong cơ sở dữ liệu của bản triển khai, nhập được qua màn hình Cài đặt; phần hạ tầng nằm trong cấu hình triển khai và hệ quản lý khoá |
-| **Cấu hình hạ tầng theo bản triển khai** | Tên miền, chứng thư, kích thước cụm, dung lượng, chính sách sao lưu, địa chỉ hệ quản lý khoá, điểm nối trục liên thông | `deploy/overlays/<bản triển khai>/`, không trong cơ sở dữ liệu |
+| **Cấu hình hạ tầng theo bản triển khai** | Tên miền, chứng thư, kích thước cụm, dung lượng, chính sách sao lưu, địa chỉ hệ quản lý khoá, điểm nối trục liên thông | Tệp giá trị Helm riêng của bản triển khai trong `infra/helm/` và ứng dụng ArgoCD trong `infra/argocd/` (đề xuất cách tổ chức ở mục 6.3), không trong cơ sở dữ liệu |
 
 Quy tắc kèm theo: **không một giá trị nào của một tỉnh cụ thể xuất hiện trong mã nguồn**, kể cả làm giá trị mặc định, kể cả trong dữ liệu mẫu của môi trường phát triển. Tên tỉnh, số đơn vị cấp xã, số chi nhánh, hệ số K, ngưỡng tiền, tên cơ quan chủ quản đều là dữ liệu nạp vào. Bộ kiểm thử dùng bộ dữ liệu địa phương thứ hai để chứng minh điều đó, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.8.
 
 Hệ quả về báo cáo: không có báo cáo liên tỉnh trong hệ thống. Nếu về sau cần, tổng hợp ở một tầng phân tích riêng nhận số liệu đã khử nhận dạng từ từng bản triển khai, không bằng cách gộp cơ sở dữ liệu.
 
 ### ADR-014 — Xác thực cán bộ bằng tài khoản nội bộ của sàn, đặt sau interface `OfficerIdentityProvider`
+
+> **Đã bị thay một phần bởi `ADR-015`** (theo bản Technical Design, xác nhận 10/12/2026, và D-08 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): mật khẩu cán bộ không còn lưu trong cơ sở dữ liệu của sàn mà do Keycloak tự host quản lý. Nội dung dưới đây giữ nguyên làm bản ghi quyết định cũ; phần còn hiệu lực ghi ở `ADR-015`.
 
 **Bối cảnh.** Nguyên tắc NT-2 nói danh tính công dân và tổ chức lấy từ VNeID. Nguyên tắc đó **không** quy định cách xác thực cán bộ, và bản thiết kế giao diện trước đây có bốn đường đăng nhập khác nhau cho cổng quản trị, trong đó có cả VNeID. Điểm phải quyết định: cán bộ đăng nhập bằng gì.
 
@@ -565,6 +592,41 @@ Toàn bộ phần xác thực cán bộ đặt **sau một interface** tên `Off
 | Ký số không đổi | Đăng nhập bằng mật khẩu **không** làm giảm yêu cầu ký số cá nhân khi duyệt hồ sơ. Đăng nhập là để vào hệ thống; ký số là để chịu trách nhiệm về một quyết định hành chính. Hai việc tách nhau |
 | Khoá đổi được | Nếu sau này chuyển sang thư mục cơ quan hoặc đăng nhập một lần, công việc là đổi cấu hình cài đặt và nạp lại dữ liệu định danh. Điều kiện để làm được: bảng tài khoản cán bộ có sẵn hai cột định danh ngoài và nguồn danh tính từ đầu (`AC-063`), dù giai đoạn 1 chưa dùng |
 
+### ADR-015 — Keycloak tự host làm máy chủ xác thực: realm cán bộ, và realm công dân chỉ có VNeID làm IdP môi giới
+
+**Bối cảnh.** Bản Technical Design (xác nhận 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1) đặt Keycloak làm máy chủ định danh. Bộ tài liệu có ràng buộc cứng: **VNeID là cách đăng nhập duy nhất của công dân**, không đăng ký email và mật khẩu, không KYC riêng. Điểm khác này là D-08 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2; chủ đầu tư đã chốt ngày 10/12/2026: cán bộ dùng Keycloak tự host, công dân chỉ đăng nhập VNeID. ADR này thay phần "mật khẩu lưu trong cơ sở dữ liệu của chính sàn" của `ADR-014`; các phần khác của `ADR-014` (interface `OfficerIdentityProvider`, hai yếu tố bắt buộc, giới hạn dải IP, không dùng VNeID cho cán bộ, ký số tách khỏi đăng nhập) giữ nguyên.
+
+**Quyết định (theo bản Technical Design và D-08).**
+- Keycloak **tự host** trong hạ tầng của bản triển khai, không dùng dịch vụ định danh đám mây. Cấu hình realm dạng mã ở `infra/keycloak/` (task `T2.1`).
+- **Realm cán bộ**: tài khoản cán bộ, mật khẩu, xác thực hai yếu tố bắt buộc, giới hạn dải IP mạng cơ quan, khoá tài khoản khi sai nhiều lần. Mật khẩu cán bộ do Keycloak lưu và băm, **không** nằm trong lược đồ nghiệp vụ của sàn. Vai trò cán bộ theo D-01: bốn vai trò `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin` cùng 90 mã quyền; phạm vi dữ liệu theo đơn vị hành chính vẫn do `identity-service` quản lý và thực thi ở tầng truy vấn, không đặt trong Keycloak.
+- **Realm công dân**: VNeID mức 2 là **IdP môi giới duy nhất**. Không có form tên đăng nhập và mật khẩu, không có tự đăng ký, không có quên mật khẩu, không có OTP SMS làm yếu tố chính. Keycloak chỉ chuyển tiếp xác thực sang VNeID và phát token cho sàn.
+- Đường nối tới VNeID: giả lập ở `infra/mocks/vneid/` cho môi trường phát triển.
+
+**Phương án đã loại.**
+- *Tài khoản cán bộ và mật khẩu lưu trong cơ sở dữ liệu của sàn, băm Argon2id* (cài đặt giai đoạn 1 cũ của `ADR-014`): loại vì trái bản Technical Design.
+- *Realm công dân có form mật khẩu hoặc tự đăng ký bên cạnh VNeID*: loại tuyệt đối, trái ràng buộc "VNeID là cách đăng nhập duy nhất của công dân".
+- *Keycloak dịch vụ đám mây hoặc máy chủ định danh thương mại thuê ngoài*: loại vì bản Technical Design ghi tự host, và vì dữ liệu tài khoản cán bộ phải nằm trong hạ tầng của bản triển khai (`ADR-013`).
+
+**Hệ quả.**
+- Thêm một thành phần phải vận hành, sao lưu và giám sát (Keycloak cùng cơ sở dữ liệu của nó). Keycloak gián đoạn thì không ai đăng nhập mới được; mức dự phòng ở [phi chức năng](10-phi-chuc-nang.md) mục 10.3.
+- Chỉ số đăng nhập và tài khoản cán bộ ([phi chức năng](10-phi-chuc-nang.md) mục 10.6) lấy từ sự kiện của Keycloak.
+- Lược đồ chuẩn hiện có cột `officer.password_hash` và enum `officer_identity_source` chưa có giá trị tương ứng với Keycloak. Cách ánh xạ là việc của task `T0.2` và `T0.3`, không định nghĩa ở chương này.
+- Cài đặt `OfficerIdentityProvider` của giai đoạn 1 là cài đặt đọc từ Keycloak; hai cài đặt thư mục cơ quan và đăng nhập một lần của thành phố giữ làm phương án về sau như `ADR-014`.
+
+### ADR-016 — Elasticsearch 8 cho tìm kiếm toàn văn; PostgreSQL vẫn là nguồn sự thật
+
+**Bối cảnh.** Bản Technical Design (xác nhận 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3) đưa Elasticsearch 8 vào tầng dữ liệu. Cổng công dân cần tìm thửa đất và tin rao bán theo địa chỉ tiếng Việt có dấu và không dấu, gồm cả địa chỉ cũ trước 01/7/2025.
+
+**Quyết định.** Elasticsearch 8 có trong stack **theo bản Technical Design**. Phần dưới đây là **đề xuất của tài liệu này**:
+- Dùng làm chỉ mục tìm kiếm cho thửa đất, địa chỉ (cả địa chỉ theo danh mục hành chính cũ qua `admin_unit_mapping`) và tin rao bán đã công bố. `land-parcel-service` đánh chỉ mục thửa đất và địa chỉ (task `T1.6`).
+- PostgreSQL là nguồn sự thật. Chỉ mục nạp từ sự kiện trên Kafka và dựng lại được toàn bộ từ PostgreSQL; không quyết định nghiệp vụ nào đọc từ Elasticsearch.
+- Chỉ mục phục vụ đường công khai không chứa dữ liệu cá nhân chưa che (số định danh, số điện thoại, tên chủ sử dụng), theo `ADR-011`.
+- Truy vấn không gian vẫn chạy trên PostGIS (`ADR-003`).
+
+**Phương án đã loại.** *Chỉ dùng tìm kiếm toàn văn của PostgreSQL*: loại vì trái bản Technical Design. Ghi nhận để đối chiếu: phương án này bớt một thành phần vận hành.
+
+**Hệ quả.** Thêm một cụm phải vận hành và giám sát. Độ trễ từ lúc dữ liệu đổi đến lúc tìm được phụ thuộc đường sự kiện; giao diện không được coi kết quả tìm kiếm là trạng thái pháp lý hiện thời của thửa đất.
+
 ---
 
 ## 5. Luồng dữ liệu chính
@@ -583,10 +645,11 @@ sequenceDiagram
   participant PRC as pricing-service
   participant GW as integration-gateway
   participant ILIS as VNPT iLIS
+  participant KFK as Kafka
   participant MQ as RabbitMQ
   participant AUD as blockchain-service
 
-  CD->>WEB: Đăng nhập VNeID
+  CD->>WEB: Đăng nhập VNeID (qua Keycloak, realm công dân, VNeID là IdP môi giới — ADR-015)
   WEB->>AGW: POST /api/v1/auth/vneid/callback
   AGW->>IDS: Đổi mã uỷ quyền lấy thông tin định danh
   IDS->>GW: Lấy thông tin công dân (VNeID mức 2)
@@ -599,12 +662,12 @@ sequenceDiagram
   CD->>WEB: Chọn thửa, khai loại giao dịch, giá, tuỳ chọn công bố
   WEB->>AGW: POST /api/v1/cases (Idempotency-Key)
   AGW->>CAS: Tạo hồ sơ nháp
-  CAS->>PRS: Đọc thửa, Giấy chứng nhận, ngăn chặn
-  CAS->>GW: Đọc trực tiếp iLIS để tiền kiểm
+  CAS->>PRS: gRPC — đọc thửa, Giấy chứng nhận, ngăn chặn
+  CAS->>GW: gRPC — đọc trực tiếp iLIS để tiền kiểm
   GW->>ILIS: GET parcel + restrictions
   ILIS-->>GW: Dữ liệu địa chính hiện thời
   CAS->>CAS: Tiền kiểm 4 điều kiện Điều 55, ghi verification_check (is_preliminary=true)
-  CAS->>PRC: Hỏi giá tham chiếu của thửa đất
+  CAS->>PRC: gRPC — hỏi giá tham chiếu của thửa đất
   PRC-->>CAS: Giá tham chiếu từ land_price_table × k_coefficient và mức lệch
   CAS->>CAS: Gắn case_risk_flag nếu mức lệch vượt ngưỡng
   CAS-->>AGW: case_code, kết quả tiền kiểm
@@ -612,10 +675,13 @@ sequenceDiagram
   WEB->>AGW: POST /api/v1/cases/{id}/submit
   AGW->>CAS: transition(draft → submitted)
   CAS->>CAS: Tự phân công theo registry_branch của phường, xã nơi có đất
-  CAS->>MQ: case.state_changed, case.assigned
-  MQ->>AUD: Ghi audit_log + xếp anchor
-  MQ-->>CD: notification (Zalo, SMS, Email)
+  CAS->>KFK: case.state_changed, case.assigned (qua outbox)
+  KFK->>AUD: Ghi audit_log + xếp anchor
+  CAS->>MQ: Tác vụ gửi thông báo (qua outbox)
+  MQ-->>CD: notification-service gửi Zalo, SMS, Email
 ```
+
+Cách đọc các sơ đồ trong mục 5: mũi tên ghi "gRPC" là gọi đồng bộ giữa service; sự kiện đi Kafka qua outbox; tác vụ gửi thông báo đi RabbitMQ (`ADR-006`). Loại sự kiện nào đi đường nào là hợp đồng ở `contracts/events/`, sơ đồ chỉ minh hoạ. Bước đăng nhập đi qua Keycloak làm IdP môi giới cho VNeID (`ADR-015`); đường dẫn callback ở bước 2 lấy theo [đặc tả API](04-api.md) hiện hành và cần đối chiếu lại khi chương 04 cập nhật theo Keycloak.
 
 Quy tắc nghiệp vụ gắn với luồng này:
 
@@ -640,7 +706,7 @@ sequenceDiagram
   participant GW as integration-gateway
   participant ILIS as VNPT iLIS
   participant SIGN as document-service — CA và TSA RFC 3161
-  participant MQ as RabbitMQ
+  participant KFK as Kafka
   participant AUD as blockchain-service
   participant LED as Sổ cái — Besu từ Phase 2
 
@@ -651,10 +717,10 @@ sequenceDiagram
   CB->>AW: Mở hồ sơ CT-NK-025-148
   AW->>AGW: GET /api/v1/admin/cases/{id}
   AGW->>CAS: Chi tiết hồ sơ
-  CAS->>GW: Đọc lại iLIS tại thời điểm xác thực
+  CAS->>GW: gRPC — đọc lại iLIS tại thời điểm xác thực
   GW->>ILIS: GET parcel + certificate + restrictions
   ILIS-->>GW: Ảnh dữ liệu hiện thời
-  CAS->>PRS: Đọc parcel_restriction đang hiệu lực
+  CAS->>PRS: gRPC — đọc parcel_restriction đang hiệu lực
   CAS-->>AW: 4 điều kiện Điều 55 kèm nguồn và thời điểm đối chiếu
   alt Thiếu giấy tờ
     CB->>AGW: POST /api/v1/admin/cases/{id}/request-supplement
@@ -679,8 +745,8 @@ sequenceDiagram
       CAS->>CAS: Tạo listing nếu công dân chọn công bố
     end
   end
-  CAS->>MQ: case.state_changed
-  MQ->>AUD: audit_log (anchor_immediate)
+  CAS->>KFK: case.state_changed (qua outbox)
+  KFK->>AUD: audit_log (anchor_immediate)
   AUD->>LED: Ghi mốc giao dịch
   LED-->>AUD: tx_hash, block_number
 ```
@@ -710,10 +776,10 @@ sequenceDiagram
   participant TAX as Chi cục Thuế
   participant PG as Cổng thanh toán DVC quốc gia
   participant KB as Kho bạc Nhà nước
-  participant MQ as RabbitMQ
+  participant KFK as Kafka
 
-  CAS->>MQ: case.state_changed (→ registering)
-  MQ->>PAY: Sinh khoản phải nộp
+  CAS->>KFK: case.state_changed (→ registering)
+  KFK->>PAY: Sinh khoản phải nộp
   PAY->>GW: Hỏi nghĩa vụ tài chính
   GW->>TAX: Xác định thuế TNCN, lệ phí trước bạ
   TAX-->>GW: Thông báo nghĩa vụ tài chính
@@ -738,8 +804,8 @@ sequenceDiagram
       PAY->>PAY: sync_error_queue mã e_treasury_ref, chờ cán bộ gán thủ công
     end
   end
-  PAY->>MQ: payment.settled
-  MQ->>CAS: Kiểm đủ nghĩa vụ của cả hai bên
+  PAY->>KFK: payment.settled
+  KFK->>CAS: Kiểm đủ nghĩa vụ của cả hai bên
   CAS->>CAS: transition nếu đủ
   Note over PAY,KB: Đặt cọc (bước 5): escrow_deposit → holding, giữ 30 ngày
   PAY->>PAY: Hết 30 ngày chưa ký hợp đồng → escrow_status = overdue, cảnh báo cán bộ
@@ -773,8 +839,8 @@ Ba namespace ở `prod` là cách tách mạng ở mức Kubernetes. Mạng sổ
 | Namespace | Workload | NetworkPolicy |
 |---|---|---|
 | `gddd-prod-public` | `citizen-web`, `api-gateway-public`, `geo-tile` | Nhận vào từ ingress công khai. Ra: chỉ tới các service nghiệp vụ được khai báo trong danh sách trắng route và tới `gddd-prod-data` (PostgreSQL replica, Redis, lưu trữ đối tượng). Cấm mọi kết nối tới `api-gateway-internal`. |
-| `gddd-prod-internal` | `admin-web`, `api-gateway-internal`, chín service nghiệp vụ | Nhận vào: từ `api-gateway-public` theo danh sách trắng, và từ ingress nội bộ với dải IP mạng cơ quan. Ra: tới `gddd-prod-data`, tới RPC endpoint của mạng Besu, và tới các hệ thống ngoài qua proxy có danh sách trắng tên miền. |
-| `gddd-prod-data` | PostgreSQL (primary + 2 replica, Patroni + PgBouncer), Redis Sentinel, RabbitMQ 3 node, Kafka 3 node, Debezium connect, Data Lake, ClickHouse 2 node | Chỉ nhận vào từ hai namespace trên. Không có ingress. |
+| `gddd-prod-internal` | `admin-web`, `api-gateway-internal`, chín service nghiệp vụ, Keycloak (đề xuất đặt ở đây; chỉ các đường đăng nhập của realm công dân được mở ra ingress công khai, realm cán bộ chỉ mở qua ingress nội bộ) | Nhận vào: từ `api-gateway-public` theo danh sách trắng, và từ ingress nội bộ với dải IP mạng cơ quan. Ra: tới `gddd-prod-data`, tới RPC endpoint của mạng Besu, và tới các hệ thống ngoài qua proxy có danh sách trắng tên miền. |
+| `gddd-prod-data` | PostgreSQL (primary + 2 replica, Patroni + PgBouncer), Redis Sentinel, RabbitMQ 3 node, Kafka 3 node, Debezium connect, Elasticsearch, Data Lake, ClickHouse 2 node | Chỉ nhận vào từ hai namespace trên. Không có ingress. |
 
 `[CẦN CHỐT]` Số node Kafka và cấu hình Data Lake cho môi trường vận hành. Số 3 node Kafka ở bảng trên là **đề xuất** theo thông lệ (chịu được mất một node), chưa có số liệu tải để tính. Ai trả lời: đơn vị quản trị hạ tầng, sau khi có các tham số quy mô ở [phi chức năng](10-phi-chuc-nang.md) mục 10.2.
 
@@ -790,9 +856,12 @@ Mọi lưu lượng giữa các pod dùng mTLS (service mesh hoặc chứng thư
 
 ### 6.3 Phát hành
 
-- GitOps: ArgoCD theo dõi nhánh cấu hình `deploy/` trong monorepo, mỗi môi trường một `ApplicationSet`.
-- GitHub Actions: kiểm tra tĩnh, kiểm thử đơn vị, kiểm thử tích hợp với PostgreSQL và RabbitMQ trong container, dựng ảnh, ký ảnh (cosign), cập nhật thẻ ảnh trong `deploy/`.
-- Di chuyển lược đồ bằng một công cụ duy nhất (`node-pg-migrate`), chạy ở bước riêng trước khi phát hành, không chạy khi ứng dụng khởi động.
+Công cụ theo bản Technical Design: Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor. Cách dùng dưới đây là đề xuất của tài liệu này.
+
+- Đóng gói: mỗi service một Helm chart trong `infra/helm/`; giá trị chung dùng cho mọi bản triển khai, giá trị riêng của từng bản triển khai đặt trong tệp giá trị riêng, không sửa chart theo tỉnh.
+- GitOps: ArgoCD đọc cấu hình trong `infra/argocd/`, mỗi môi trường một `ApplicationSet`.
+- GitHub Actions (`.github/`): kiểm tra tĩnh, build và kiểm thử .NET, Go và web; `buf lint` và `buf breaking` cho `contracts/proto/`; kiểm thử tích hợp với PostgreSQL, Kafka và RabbitMQ trong container; nạp toàn bộ `db/<schema>/migrations/` lên PostgreSQL 16 + PostGIS thật; dựng ảnh, ký ảnh (cosign), đẩy ảnh lên Harbor, cập nhật thẻ ảnh cho ArgoCD.
+- Di chuyển lược đồ: tệp SQL trong `db/<schema>/migrations/`, đặt tên `V<số>__<mô tả>.sql` (ví dụ `V001__init.sql`), chạy bằng một công cụ duy nhất ở bước riêng trước khi phát hành, không chạy khi ứng dụng khởi động. Chọn công cụ chạy (Flyway hoặc công cụ tương đương đọc cùng quy ước tên tệp) là đề xuất, chưa chốt; EF Core 10 dùng cho truy cập dữ liệu, không dùng để sinh di chuyển lược đồ, để lược đồ có một nguồn duy nhất là `db/`.
 - Phát hành theo kiểu `rolling update` cho hai thực thể API Gateway, `geo-tile` và các service nghiệp vụ chỉ phục vụ yêu cầu đồng bộ. Với service có job theo lịch, việc tránh hai bản cùng chạy một job do cơ chế chọn một bản chạy đảm nhiệm (mục 3.1), không bằng cách dừng rồi dựng lại.
 - Di chuyển lược đồ: mỗi service di chuyển lược đồ của mình; vùng lược đồ dùng chung giữa `transaction-service` và `land-parcel-service` (`ADR-001` hệ quả 2) phải di chuyển ở một bước riêng, phát hành đồng thời hai service đó.
 - Smart contract Solidity có vòng đời phát hành riêng, không theo nhịp phát hành ứng dụng: deploy hợp đồng mới là một thao tác có ghi nhật ký kiểm toán và không thể hoàn tác; địa chỉ hợp đồng nằm trong cấu hình của `blockchain-service`.
@@ -804,7 +873,7 @@ Theo `ADR-013`, mỗi tỉnh là một bản triển khai riêng. Quy trình dư
 | Bước | Việc | Đầu ra kiểm được |
 |---|---|---|
 | 1 | Dựng hạ tầng cho bản triển khai: cụm Kubernetes hoặc không gian tên riêng, cơ sở dữ liệu, bộ nhớ đệm, hàng đợi, lưu trữ đối tượng, kho phân tích, hệ quản lý khoá | Ba không gian tên theo mô hình ở mục 6.1, chính sách mạng đã áp |
-| 2 | Tạo lớp cấu hình triển khai mới trong `deploy/overlays/`, không sửa `deploy/base/` | Một thư mục lớp phủ mới, khác bản Cần Thơ chỉ ở giá trị |
+| 2 | Tạo tệp giá trị Helm và ứng dụng ArgoCD mới cho bản triển khai trong `infra/helm/` và `infra/argocd/`, không sửa chart dùng chung | Một bộ giá trị mới, khác bản Cần Thơ chỉ ở giá trị |
 | 3 | Sinh toàn bộ khoá và bí mật **riêng** cho bản triển khai, nạp vào hệ quản lý khoá của bản đó | Không khoá nào trùng với bản triển khai khác, xem [bảo mật](09-bao-mat.md) mục 9.12 |
 | 4 | Chạy di chuyển lược đồ bằng đúng ảnh container dùng chung | Lược đồ giống hệt bản Cần Thơ, không có cột riêng của tỉnh nào |
 | 5 | Nạp dữ liệu danh mục của tỉnh: danh mục hành chính theo phiên bản, bản đồ chuyển đổi địa chỉ, cơ cấu đơn vị nghiệp vụ và quan hệ phường xã với chi nhánh, loại đất | Nạp bằng chức năng nhập danh mục trên màn hình Cài đặt, không bằng câu lệnh SQL viết tay |
@@ -817,167 +886,187 @@ Theo `ADR-013`, mỗi tỉnh là một bản triển khai riêng. Quy trình dư
 | 12 | Dựng sổ cái cho bản triển khai mới theo `ADR-005`: khoá và cấu hình `blockchain-service` riêng, và chọn cài đặt sổ cái theo pha mà tỉnh đó đang ở (Local Hash Store, hoặc mạng Besu riêng của tỉnh đó với 4 validator + 1 boot node) | Chọn cài đặt bằng cấu hình, không sửa mã nguồn. Không bản triển khai nào dùng chung mạng sổ cái với bản khác, vì mỗi tỉnh là một bên kiểm soát dữ liệu riêng |
 | 13 | Chạy bộ kiểm thử nghiệm thu khả năng nhân bản trên bản triển khai mới | Toàn bộ bộ kiểm thử xanh, không bài nào phải sửa theo tỉnh |
 
-Hai điều phải giữ xuyên suốt quy trình: ảnh container là **cùng một ảnh** với bản Cần Thơ (cùng thẻ, cùng chữ ký cosign), và `deploy/base/` không bị sửa. Nếu phải dựng ảnh riêng cho một tỉnh thì có giá trị của tỉnh đó đã lọt vào mã nguồn.
+Hai điều phải giữ xuyên suốt quy trình: ảnh container là **cùng một ảnh** với bản Cần Thơ (cùng thẻ, cùng chữ ký cosign), và Helm chart dùng chung trong `infra/helm/` không bị sửa. Nếu phải dựng ảnh riêng cho một tỉnh thì có giá trị của tỉnh đó đã lọt vào mã nguồn.
 
 ---
 
 ## 7. Cấu trúc mã nguồn
 
-Một monorepo cho chín service (lý do giữ một kho: `ADR-001` hệ quả 5 và `ADR-013`), quản lý bằng pnpm workspace và Turborepo cho phần TypeScript. Phần Go và phần Java Spring Boot nằm cùng kho nhưng build riêng. Cấu trúc dưới đây là **đề xuất của tài liệu này**; bản chốt quy định tên service, không quy định cây thư mục.
+Một monorepo cho chín service (lý do giữ một kho: `ADR-001` hệ quả 5 và `ADR-013`). Phân chia thư mục cấp một theo ngôn ngữ và vai trò lấy **theo bản Technical Design** như tóm tắt ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3: service .NET trong `services/`, service Go trong `services-go/`, hợp đồng trong `contracts/`, lược đồ trong `db/<schema>/migrations/`, web trong `web/`, di động trong `mobile/`. Cây chi tiết bên trong từng thư mục là **đề xuất của tài liệu này**.
+
+Mỗi phần build bằng công cụ của ngôn ngữ đó (đề xuất): .NET dùng một solution chung kèm cấu hình build dùng chung; Go dùng Go workspace; phần TypeScript (`web/`, `mobile/`) dùng pnpm workspace, có thể kèm Turborepo nếu số gói TypeScript tăng. pnpm và Turborepo **chỉ áp cho phần TypeScript**; đường dẫn hợp đồng chuẩn là `contracts/`, không phải một gói npm.
 
 ```
 gddd-cantho/
-├── apps/
-│   ├── citizen-web/                 # Next.js — cổng công dân
-│   │   ├── src/app/(public)/        # trang không cần đăng nhập: tra cứu, bản đồ, giá đất, hướng dẫn
-│   │   ├── src/app/(citizen)/       # trang cần VNeID: hồ sơ, thửa đất, thanh toán, tài khoản
-│   │   └── src/components/
-│   ├── admin-web/                   # Next.js — cổng quản trị
-│   │   └── src/app/(admin)/
-│   └── mobile-app/                  # React Native hoặc Flutter — [CẦN CHỐT] mục 2.1
-├── services/                        # chín service nghiệp vụ, mỗi service một đơn vị triển khai
-│   ├── identity-service/            # NestJS
-│   │   ├── src/domain/              # thực thể, quy tắc nghiệp vụ, không phụ thuộc framework
-│   │   ├── src/application/         # use case
-│   │   ├── src/infrastructure/      # repository PostgreSQL, client ngoài
-│   │   │   └── identity-provider/   # 3 cài đặt OfficerIdentityProvider: db, directory, city-sso
-│   │   ├── src/api/                 # controller, DTO, phân quyền
-│   │   ├── src/jobs/                # job theo lịch của service này
-│   │   └── migrations/              # di chuyển lược đồ riêng của service
-│   ├── land-parcel-service/         # NestJS; gồm truy vấn không gian và hàm SQL sinh MVT
-│   ├── transaction-service/         # NestJS
-│   │   └── src/domain/state-machine/
-│   ├── pricing-service/             # NestJS
-│   ├── blockchain-service/          # Go
-│   │   ├── internal/ledger/         # interface sổ cái + 3 cài đặt: local-hash-store, besu, ndachain
-│   │   └── contracts/               # smart contract Solidity + kiểm thử hợp đồng
-│   ├── notification-service/        # NestJS
-│   ├── reporting-service/           # NestJS
-│   ├── document-service/            # Java Spring Boot; ký số PKI, xác minh chứng thư, TSA RFC 3161
-│   └── integration-gateway/         # Go
+├── services/                         # sáu service .NET 10 (C# 14, NativeAOT, EF Core 10, CQRS) — theo bản Technical Design
+│   ├── identity/                     # identity-service: hồ sơ công dân, cán bộ, vai trò, phạm vi dữ liệu, đồng ý
+│   │   ├── src/Domain/               # thực thể, quy tắc nghiệp vụ, không phụ thuộc framework
+│   │   ├── src/Application/          # lệnh và truy vấn theo CQRS
+│   │   ├── src/Infrastructure/       # EF Core 10, client gRPC, outbox
+│   │   │   └── IdentityProvider/     # cài đặt OfficerIdentityProvider: Keycloak (giai đoạn 1), thư mục cơ quan, SSO thành phố
+│   │   ├── src/Api/                  # HTTP cho API Gateway, server gRPC, phân quyền
+│   │   ├── src/Jobs/                 # job theo lịch của service này
+│   │   └── tests/
+│   ├── land-parcel/                  # land-parcel-service; truy vấn PostGIS, hàm SQL sinh MVT, chỉ mục Elasticsearch
+│   ├── transaction/                  # transaction-service; máy trạng thái khai báo dạng dữ liệu (ADR-009)
+│   ├── pricing/                      # pricing-service; không có Python ở giai đoạn 1 (đề xuất D-05)
+│   ├── reporting/                    # reporting-service
+│   └── document/                     # document-service; ký số PAdES, xác minh chứng thư, TSA RFC 3161
+├── services-go/                      # ba service Go — theo bản Technical Design
+│   ├── blockchain/                   # blockchain-service
+│   │   └── internal/ledger/          # interface sổ cái + 3 cài đặt: local hash store, besu (go-ethereum, đề xuất D-04), ndachain
+│   ├── notification/                 # notification-service
+│   └── integration-gateway/          # integration-gateway
 │       ├── cmd/gateway/
 │       └── internal/connectors/{ilis,vneid,paymentgw,treasury,tax,notary,court,bizreg}/
-├── platform/
-│   ├── api-gateway/                 # cấu hình route và plugin của Kong hoặc APISIX, cả hai thực thể
-│   ├── geo-tile/                    # cấu hình pg_tileserv + hàm SQL sinh MVT
-│   ├── cdc/                         # cấu hình Debezium, topic Kafka
-│   └── etl/                         # Spark hoặc dbt: Data Lake sang ClickHouse
-├── packages/
-│   ├── contracts/                   # hợp đồng giữa các service, tên sự kiện, bảng máy trạng thái, mã lỗi
-│   ├── db/                          # kết nối, giao dịch, outbox, bộ lọc phạm vi dữ liệu
-│   ├── auth/                        # xác minh token, decorator phân quyền, kiểm phạm vi
-│   ├── audit-client/                # hàm ghi audit_log trong cùng giao dịch
-│   ├── ui/                          # design system: token màu, component dùng chung hai cổng
-│   ├── i18n/
-│   └── testing/                     # tiện ích dựng dữ liệu mẫu, container kiểm thử
-├── specs/
-│   ├── schema.sql
-│   └── openapi.yaml
-├── migrations/
-│   └── shared/                      # vùng lược đồ dùng chung giữa transaction và land-parcel (ADR-001)
-├── deploy/
-│   ├── base/                    # dùng chung mọi bản triển khai, không sửa theo tỉnh
-│   └── overlays/                # mỗi bản triển khai một lớp phủ (ADR-013)
-│       └── {dev,staging,prod-public,prod-internal}/
+├── contracts/                        # hợp đồng dùng chung — chỉ subagent contract-owner được sửa
+│   ├── proto/                        # .proto cho gọi gRPC giữa service, buf.yaml (ADR-006)
+│   ├── events/                       # schema sự kiện: topic Kafka, khoá phân vùng, phiên bản; hàng đợi RabbitMQ, dead letter
+│   ├── openapi/                      # OpenAPI 3.1 tách theo service, khớp chương 04
+│   └── solidity/                     # smart contract ghi mốc + kiểm thử hợp đồng (ADR-005)
+├── db/
+│   └── <schema>/migrations/          # mỗi lược đồ một thư mục: identity, land_parcel, transaction, pricing,
+│                                     # blockchain, document, notification, reporting; tệp V001__init.sql ...
+├── libs/
+│   ├── dotnet/                       # outbox, mã lỗi, bộ lọc phạm vi dữ liệu, OpenTelemetry, client gRPC sinh từ contracts/proto
+│   └── go/                           # cấu hình, log, OpenTelemetry, Kafka, RabbitMQ, server gRPC
+├── web/                              # React 18 + Next.js 14 — theo bản Technical Design
+│   └── src/
+│       ├── app/(public)/             # trang không cần đăng nhập: tra cứu, bản đồ, giá đất, hướng dẫn
+│       ├── app/(citizen)/            # trang cần VNeID: hồ sơ, thửa đất, thanh toán, tài khoản
+│       ├── app/(admin)/              # cổng quản trị
+│       └── design/                   # token và thành phần theo design system chương 08
+├── mobile/                           # React Native — theo bản Technical Design
+├── infra/
+│   ├── compose/                      # môi trường phát triển trên máy
+│   ├── mocks/                        # giả lập hệ thống ngoài: iLIS, VNeID, Cổng DVCQG, Kho bạc, Thuế, công chứng, CA, TSA, Zalo, SMS
+│   ├── gateway/                      # route và plugin Kong hoặc APISIX, cả hai thực thể
+│   ├── keycloak/                     # realm dạng mã: realm cán bộ, realm công dân chỉ VNeID (ADR-015)
+│   ├── geo-tile/                     # pg_tileserv + hàm SQL sinh MVT
+│   ├── etl/                          # Debezium, topic CDC, ETL Data Lake sang ClickHouse
+│   ├── besu/                         # mạng Besu 4 validator + 1 boot node cho môi trường thử
+│   ├── helm/                         # Helm chart mỗi service; giá trị riêng theo bản triển khai (ADR-013)
+│   └── argocd/                       # ApplicationSet theo môi trường
+├── specs/                            # schema.sql, openapi.yaml: nguồn chuẩn cho tới khi tách xong vào db/ và contracts/openapi/
+├── .github/                          # GitHub Actions
 └── docs/
 ```
 
-Quy ước đặt tên:
+`web/` là một ứng dụng Next.js chứa cả ba nhóm route. Đề xuất của tài liệu này: build thành hai đơn vị triển khai `citizen-web` (nhóm `(public)` và `(citizen)`) và `admin-web` (nhóm `(admin)`) để giữ tách mạng ở mục 2.1 — cổng quản trị không được có mặt trên ingress công khai.
+
+Quy ước đặt tên (đề xuất của tài liệu này, trừ chỗ ghi khác):
 
 | Đối tượng | Quy ước | Ví dụ |
 |---|---|---|
-| Thư mục service | `kebab-case`, đúng tên bản chốt | `services/transaction-service`, `services/land-parcel-service` |
-| Package npm nội bộ | `@gddd/<tên>` | `@gddd/contracts`, `@gddd/db` |
-| Lớp | `PascalCase` | `TransactionCaseService`, `Article55Checker` |
-| Tệp | `kebab-case.<loại>.ts` | `transaction-case.service.ts`, `case-state-machine.ts` |
+| Thư mục service | `kebab-case`, tên service bản chốt bỏ hậu tố `-service`, theo [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) | `services/transaction/` cho `transaction-service`, `services-go/integration-gateway/` |
+| Namespace .NET | `PascalCase` theo chuẩn .NET | `Gddd.Transaction.Domain` |
+| Lớp, phương thức C# | `PascalCase` | `TransactionCaseService`, `Article55Checker` |
+| Package Go | chữ thường một từ theo chuẩn Go | `ledger`, `connectors` |
+| Tệp `.proto` | gói theo miền và phiên bản | `gddd.landparcel.v1` |
 | Tên sự kiện | `<miền>.<việc đã xảy ra>` ở thể quá khứ | `case.state_changed`, `payment.settled` |
 | Bảng và trường | `snake_case` tiếng Anh, số ít cho bảng | `transaction_case`, `verification_check` |
-| Tệp migration | `<thứ tự>_<mô tả>.sql` | `0007_add_case_risk_flag.sql` |
+| Tệp di chuyển lược đồ | `V<số>__<mô tả>.sql` trong `db/<schema>/migrations/` | `V001__init.sql` |
 | Biến môi trường | `SCREAMING_SNAKE_CASE`, tiền tố theo nhóm | `GDDD_PG_URL`, `GDDD_ILIS_BASE_URL`, `GDDD_BESU_RPC_URL` |
-| Topic Kafka | `<nguồn>.<lược đồ>.<bảng>` theo quy ước Debezium | `gddd.transaction.transaction_case` |
+| Topic Kafka cho CDC | `<nguồn>.<lược đồ>.<bảng>` theo quy ước Debezium | `gddd.transaction.transaction_case` |
 | Smart contract | `PascalCase`, một hợp đồng một tệp `.sol` | `AuditAnchor.sol` |
 
 Hai kỷ luật kiểm bằng CI:
 
-1. **Không gọi chéo ngoài hợp đồng.** Mã trong `services/<a>/src/**` chỉ được `import` từ chính service đó và từ `packages/**`. Gọi service khác phải qua client sinh từ `packages/contracts`, không tự viết đường dẫn.
-2. **Không đọc bảng của service khác.** Mỗi service dùng tài khoản cơ sở dữ liệu riêng chỉ có quyền trên lược đồ của mình; vi phạm sẽ lỗi ở tầng cơ sở dữ liệu, không chỉ ở lint. Ngoại lệ duy nhất là vùng lược đồ dùng chung ở `ADR-001` hệ quả 2, và ngoại lệ đó phải khai báo tường minh trong `migrations/shared/`.
+1. **Không gọi chéo ngoài hợp đồng.** Mã trong một service chỉ được tham chiếu mã của chính service đó và `libs/` cùng ngôn ngữ. Gọi service khác phải qua client gRPC sinh từ `contracts/proto/`; phát và nhận sự kiện theo schema trong `contracts/events/`; không tự viết đường dẫn.
+2. **Không đọc bảng của service khác.** Mỗi service dùng tài khoản cơ sở dữ liệu riêng chỉ có quyền trên lược đồ của mình; vi phạm sẽ lỗi ở tầng cơ sở dữ liệu, không chỉ ở lint. Ngoại lệ duy nhất là vùng lược đồ dùng chung giữa `transaction` và `land_parcel` ở `ADR-001` hệ quả 2 (quyết định D-03), và ngoại lệ đó phải khai báo tường minh trong `db/`.
 
 ---
 
 ## 8. Công nghệ sử dụng
 
-Mục này chia làm hai phần vì hai phần có hiệu lực khác nhau. Mục 8.1 là **quyết định của chủ đầu tư**, lấy từ bảng công nghệ trong tài liệu phân tích đã chốt. Mục 8.2 là **đề xuất của tài liệu này** về số phiên bản cụ thể, **chưa được chủ đầu tư chốt**. Không được trộn hai bảng này thành một.
+Mục này chia làm hai phần vì hai phần có hiệu lực khác nhau. Mục 8.1 là **quyết định của chủ đầu tư**, lấy từ bản Technical Design (xác nhận 10/12/2026) và từ bảng công nghệ của bản chốt ở những chỗ bản Technical Design không nói khác. Mục 8.2 là **đề xuất của tài liệu này** về số phiên bản cụ thể mà hai văn bản không nêu, **chưa được chủ đầu tư chốt**. Không được trộn hai bảng này thành một.
 
-### 8.1 Stack theo bản chốt của chủ đầu tư
+### 8.1 Stack theo bản chốt và bản Technical Design của chủ đầu tư
 
-Nguồn: tài liệu phân tích xây dựng Sàn giao dịch Đất đai cấp Tỉnh, bản đã chốt, mục 3.1 (bảy tầng công nghệ) và mục 4.5 (sổ cái). Bảng dưới đây chỉ sắp lại theo tầng, không thêm và không bớt công nghệ nào.
+Nguồn: bản Technical Design (bản 05/12/2026, chủ đầu tư xác nhận 10/12/2026; tóm tắt ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3) cho techstack, ngôn ngữ từng service và giao tiếp nội bộ; tài liệu phân tích đã chốt (bản chốt), mục 3.1 và 4.5, cho phần còn lại. Cột "Nguồn" nói rõ dòng nào lấy từ văn bản nào. Bảng chỉ sắp lại theo tầng, không thêm công nghệ ngoài hai văn bản.
 
-| Tầng | Công nghệ theo bản chốt | Chỗ bản chốt nêu hai lựa chọn mà chưa chọn |
-|---|---|---|
-| Presentation | Next.js cho web; React Native **hoặc** Flutter cho ứng dụng di động | Ứng dụng di động — `[CẦN CHỐT]` mục 2.1 |
-| API Gateway | Kong **hoặc** Apache APISIX, làm xác thực, rate limiting, routing, logging | Kong hay APISIX — `[CẦN CHỐT]` mục 2.1 |
-| Application | NestJS/TypeScript, Go, Java Spring Boot | Bản chốt không gán ngôn ngữ cho từng service — đề xuất gán ở mục 3.2 |
-| Integration | RabbitMQ **và** Apache Kafka; CDC bằng Debezium đẩy sang Kafka | — (dùng cả hai, ranh giới ở `ADR-006`) |
-| Data — OLTP | PostgreSQL, HA bằng Patroni + PgBouncer | — |
-| Data — OLAP | ClickHouse | — |
-| Data — Data Lake | Hadoop **hoặc** MinIO | Hadoop hay MinIO — `[CẦN CHỐT]` dưới đây |
-| Data — ETL | Spark **hoặc** dbt, từ Data Lake sang ClickHouse | Spark hay dbt — `[CẦN CHỐT]` dưới đây |
-| Data — cache | Redis | — |
-| Blockchain | Node Hyperledger Besu, đồng thuận IBFT 2.0, smart contract Solidity; NDAChain SDK từ Phase 3 | — (lộ trình ở `ADR-005`) |
-| Infrastructure | Kubernetes, ArgoCD, GitHub Actions | — |
-| Giám sát | Prometheus, Grafana, Loki **hoặc** ELK, Jaeger **hoặc** OpenTelemetry | Loki hay ELK; Jaeger hay OpenTelemetry — `[CẦN CHỐT]` dưới đây |
-| Định danh và ký số | VNeID SSO; eKYC qua CCCD gắn chip NFC; ký số PKI qua CA được công nhận theo Nghị định 130/2018/NĐ-CP (VNPT-CA, Viettel-CA, BKAV-CA); dấu thời gian TSA theo RFC 3161 | Chọn CA — `[CẦN CHỐT]` ở `ADR-007`; phạm vi eKYC NFC — `[CẦN CHỐT]` ở mục 3.2 |
+| Tầng | Công nghệ | Nguồn | Chỗ còn để mở |
+|---|---|---|---|
+| Presentation — web | React 18 + Next.js 14, thư mục `web/` | Bản Technical Design | — |
+| Presentation — di động | React Native, thư mục `mobile/` | Bản Technical Design (bản chốt nêu React Native hoặc Flutter) | — |
+| API Gateway | Kong **hoặc** Apache APISIX, làm xác thực, rate limiting, routing, logging; OpenAPI tách theo service ở `contracts/openapi/` | Bản chốt; bản Technical Design giữ hai lựa chọn | Kong hay APISIX — `[CẦN CHỐT]` mục 2.1 |
+| Application — service nghiệp vụ | .NET 10, C# 14, NativeAOT, EF Core 10, mẫu CQRS cho `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service`; thư mục `services/<tên>/` | Bản Technical Design | — |
+| Application — service hạ tầng | Go cho `blockchain-service`, `notification-service`, `integration-gateway`; thư mục `services-go/<tên>/`. Thư viện Ethereum: go-ethereum | Bản Technical Design | go-ethereum cho adapter Besu là **đề xuất D-04, chờ xác nhận** (mục 2.3 và mục 1.3 của bản Technical Design nói khác nhau) |
+| Application — Python ở `pricing-service` | Bản Technical Design ghi pricing "+ Python" cho mô hình học máy | Bản Technical Design | Không có Python ở giai đoạn 1 — **đề xuất D-05, chờ xác nhận** (khối AI ngoài phạm vi giai đoạn 1) |
+| Giao tiếp nội bộ đồng bộ | gRPC, `.proto` dùng chung ở `contracts/proto/` | Bản Technical Design | — |
+| Integration | Apache Kafka 3.7 (sự kiện nghiệp vụ, CDC bằng Debezium) **và** RabbitMQ (tác vụ nền, gửi thông báo); schema ở `contracts/events/` | Bản chốt nêu cả hai; bản Technical Design phân vai | — (ranh giới ở `ADR-006`) |
+| Data — OLTP | PostgreSQL 16 + PostGIS, HA bằng Patroni + PgBouncer; lược đồ ở `db/<schema>/migrations/` | Bản Technical Design; Patroni + PgBouncer theo bản chốt | Cách tách cơ sở dữ liệu: D-03 đã quyết (`ADR-001`) |
+| Data — tìm kiếm | Elasticsearch 8 | Bản Technical Design | — (`ADR-016`) |
+| Data — cache | Redis 7 | Bản Technical Design | — |
+| Data — lưu trữ đối tượng | MinIO | Bản Technical Design | — (`ADR-007`) |
+| Data — OLAP | ClickHouse 24 | Bản Technical Design | — |
+| Data — Data Lake | Hadoop **hoặc** MinIO | Bản chốt | Hadoop hay MinIO — `[CẦN CHỐT]` dưới đây |
+| Data — ETL | Spark **hoặc** dbt, từ Data Lake sang ClickHouse | Bản chốt | Spark hay dbt — `[CẦN CHỐT]` dưới đây |
+| Xác thực | Keycloak tự host; realm cán bộ; realm công dân chỉ có VNeID làm IdP môi giới, không có form mật khẩu; cấu hình ở `infra/keycloak/` | Bản Technical Design; D-08 do chủ đầu tư chốt 10/12/2026 | — (`ADR-015`) |
+| Blockchain | Node Hyperledger Besu, đồng thuận IBFT 2.0, smart contract Solidity ở `contracts/solidity/`, mạng thử ở `infra/besu/`; NDAChain SDK từ Phase 3 | Bản chốt mục 4.5; khớp bản Technical Design mục 1.3 và 9.4 | Chu kỳ gom Merkle 10 phút là **đề xuất D-06, chờ xác nhận** (bản Technical Design ghi mỗi 100 khối) |
+| Infrastructure | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor; thư mục `infra/helm/`, `infra/argocd/`, `.github/` | Bản chốt (Kubernetes, ArgoCD, GitHub Actions); bản Technical Design thêm Helm và Harbor | — |
+| Giám sát | Prometheus, Grafana, Loki **hoặc** ELK, Jaeger **hoặc** OpenTelemetry | Bản chốt | Loki hay ELK; Jaeger hay OpenTelemetry — `[CẦN CHỐT]` dưới đây |
+| Định danh và ký số | VNeID SSO qua Keycloak môi giới; eKYC qua CCCD gắn chip NFC; ký số PKI qua CA được công nhận theo Nghị định 130/2018/NĐ-CP (VNPT-CA, Viettel-CA, BKAV-CA); dấu thời gian TSA theo RFC 3161 | Bản chốt; Keycloak theo bản Technical Design | Chọn CA — `[CẦN CHỐT]` ở `ADR-007`; phạm vi eKYC NFC — `[CẦN CHỐT]` ở mục 3.2 |
 
-`[CẦN CHỐT]` Năm lựa chọn còn để mở trong bản chốt: Kong hay APISIX; React Native hay Flutter; Hadoop hay MinIO; Spark hay dbt; Loki hay ELK và Jaeger hay OpenTelemetry. Mỗi lựa chọn đều ảnh hưởng dự toán và năng lực vận hành, nên phải chốt trước khi lập dự toán hạ tầng chi tiết. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
+`[CẦN CHỐT]` Bốn lựa chọn còn để mở: Kong hay APISIX; Hadoop hay MinIO cho Data Lake; Spark hay dbt; Loki hay ELK cùng Jaeger hay OpenTelemetry. Lựa chọn React Native hay Flutter đã đóng theo bản Technical Design. [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.10 task `T4.1` ghi đường nạp "Debezium → Kafka → MinIO → dbt → ClickHouse"; tài liệu này chưa đối chiếu được đó là lựa chọn của bản Technical Design hay giả định của kế hoạch, nên chưa đóng hai câu hỏi Data Lake và ETL. Mỗi lựa chọn đều ảnh hưởng dự toán và năng lực vận hành, nên phải chốt trước khi lập dự toán hạ tầng chi tiết. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
 
-Ba công nghệ **không có trong bảng của bản chốt** nhưng vẫn giữ, vì không trái bản chốt và có căn cứ riêng trong tài liệu này:
+Hai công nghệ **không có trong bảng của hai văn bản trên** nhưng vẫn giữ, vì không trái văn bản nào và có căn cứ riêng trong tài liệu này:
 
 | Công nghệ | Căn cứ giữ lại |
 |---|---|
-| PostGIS, `pg_tileserv`, MapLibre GL JS | Bản chốt giao phần bản đồ cho `land-parcel-service` nhưng không nêu công nghệ bản đồ. Lý do chọn ở `ADR-003` và `ADR-010`: bộ lọc động trên bản đồ buộc tile phải sinh từ truy vấn có tham số |
-| Argon2id cho mật khẩu cán bộ | `ADR-014` và quyết định của chủ đầu tư về xác thực cán bộ bằng tài khoản nội bộ. Bản chốt chỉ nêu VNeID SSO cho công dân, không nói về mật khẩu cán bộ |
+| `pg_tileserv`, MapLibre GL JS | Bản chốt giao phần bản đồ cho `land-parcel-service` nhưng không nêu công nghệ bản đồ. Lý do chọn ở `ADR-003` và `ADR-010`: bộ lọc động trên bản đồ buộc tile phải sinh từ truy vấn có tham số |
 | Một bản triển khai cho một tỉnh | `ADR-013`, là yêu cầu hợp đồng về khả năng nhân bản. Bản chốt viết cho một tỉnh nên không bàn về nhiều bản triển khai |
+
+Argon2id cho mật khẩu cán bộ lưu trong cơ sở dữ liệu của sàn, trước đây nằm trong bảng này, **đã bỏ**: mật khẩu cán bộ nay do Keycloak quản lý (`ADR-015`).
 
 ### 8.2 Phiên bản cụ thể đề xuất `[CẦN CHỐT]`
 
-**Toàn bộ số phiên bản trong bảng dưới đây là đề xuất của tài liệu này, chưa được chủ đầu tư chốt.** Bản chốt nêu tên công nghệ, không nêu phiên bản. Mỗi dòng gồm lý do chọn mức phiên bản đó, để người quyết định có căn cứ đối chiếu với năng lực vận hành của thành phố.
+**Mọi dòng có cột "Nguồn" ghi "đề xuất" là đề xuất của tài liệu này, chưa được chủ đầu tư chốt.** Dòng ghi "bản Technical Design" hoặc "bản chốt" là số phiên bản văn bản đó đã nêu, chép lại để bảng đủ. Mỗi dòng đề xuất có lý do, để người quyết định có căn cứ đối chiếu với năng lực vận hành của thành phố.
 
-| Thành phần | Phiên bản tối thiểu đề xuất | Lý do đề xuất mức này |
-|---|---|---|
-| Node.js | 22 LTS | Thời hạn hỗ trợ dài, đội đã dùng |
-| TypeScript | 5.6 | Kiểu dữ liệu dùng chung giữa service và web, giảm lỗi lệch hợp đồng |
-| NestJS | 11 | Cấu trúc module và dependency injection, phù hợp các service viết bằng TypeScript ở mục 3.2 |
-| Next.js | 15 | Render phía server cho trang công khai (tra cứu, chi tiết thửa) để tra cứu được bằng công cụ tìm kiếm và tải nhanh trên mạng chậm |
-| Go | 1.23 | `blockchain-service` và `integration-gateway`: mức dùng bộ nhớ ổn định, nhiều kết nối ra ngoài, dễ đóng gói tĩnh; có thư viện client Ethereum trưởng thành |
-| Java | 21 LTS | `document-service`: thư viện ký số PAdES và xác minh chuỗi chứng thư trên JVM là bộ trưởng thành nhất cho nghiệp vụ này |
-| Spring Boot | 3.3 | Đi cùng Java 21 LTS |
-| PostgreSQL | 16 | `ADR-003`. Có `MERGE`, phân vùng tốt, replica logic cho CDC |
-| PostGIS | 3.4 | Hàm `ST_AsMVT`, `ST_ClusterDBSCAN` dùng ở `ADR-010` |
-| pgcrypto | theo PostgreSQL 16 | Mã hoá mức cột ở `ADR-011` |
-| Patroni + PgBouncer | bản hiện hành | HA cho PostgreSQL theo bản chốt; PgBouncer cần vì chín service nhân nhiều bản sẽ mở nhiều kết nối |
-| Thư viện Argon2id | bản hiện hành của `argon2` cho Node.js | Băm mật khẩu cán bộ theo `ADR-014`. Không tự hiện thực thuật toán băm mật khẩu |
-| pg_tileserv | 1.0 | Sinh ô ảnh vector từ hàm SQL, `ADR-010` |
-| ClickHouse | 24.8 LTS | `ADR-004` |
-| Redis | 7.4 | Cache ô ảnh và tra cứu, giới hạn tần suất, phiên cán bộ |
-| RabbitMQ | 3.13 | `ADR-006`, phần hàng đợi tác vụ |
-| Apache Kafka | 3.7 trở lên, chạy chế độ KRaft | `ADR-006`, phần CDC và luồng dữ liệu. KRaft để không phải vận hành thêm ZooKeeper |
-| Debezium | 2.7 | CDC PostgreSQL sang Kafka |
-| MinIO | RELEASE.2024-08 trở lên | Lưu tệp tương thích S3, có object lock, `ADR-007`; cũng là một trong hai lựa chọn Data Lake của bản chốt |
-| Hyperledger Besu | v24.x | Mức phiên bản bản chốt nêu cho validator (`ADR-005`) |
-| Solidity | 0.8.x | Tương thích EVM, là điều kiện di trú sang NDAChain |
-| Ubuntu cho validator | 22.04 LTS | Cấu hình node theo bản chốt (`ADR-005`) |
-| Kubernetes | 1.30 | Nền triển khai, hỗ trợ NetworkPolicy đầy đủ |
-| ArgoCD | 2.12 | GitOps |
-| GitHub Actions | — | Tích hợp liên tục, đội đã dùng |
-| MapLibre GL JS | 4.x | Bản đồ phía trình duyệt, giấy phép mở |
-| Be Vietnam Pro | — | Phông chữ theo design system, hỗ trợ đủ dấu tiếng Việt |
-| Prometheus + Grafana + Loki + OpenTelemetry | — | Bộ giám sát theo bản chốt; đề xuất chọn Loki và OpenTelemetry trong hai cặp lựa chọn của bản chốt, vì nhẹ hơn ELK và vì OpenTelemetry là chuẩn thu thập chung, Jaeger chỉ là một bộ hiển thị trace |
+| Thành phần | Phiên bản | Nguồn | Lý do hoặc ghi chú |
+|---|---|---|---|
+| .NET | 10 | Bản Technical Design | Sáu service nghiệp vụ |
+| C# | 14 | Bản Technical Design | Đi cùng .NET 10 |
+| EF Core | 10 | Bản Technical Design | Truy cập dữ liệu; lược đồ vẫn lấy từ `db/` |
+| NativeAOT | theo .NET 10 | Bản Technical Design | Thư viện nào không tương thích biên dịch trước phải thay hoặc ghi rõ ngoại lệ |
+| Go | 1.23 trở lên | Đề xuất | `blockchain-service`, `notification-service`, `integration-gateway`: mức dùng bộ nhớ ổn định, nhiều kết nối ra ngoài, dễ đóng gói tĩnh |
+| go-ethereum | bản hiện hành tương thích Besu v24.x | Đề xuất D-04, chờ xác nhận | Client JSON-RPC và ABI cho adapter Besu |
+| gRPC, Protocol Buffers | proto3; `buf` cho lint và kiểm phá tương thích | Đề xuất (gRPC theo bản Technical Design) | Hợp đồng ở `contracts/proto/` |
+| Node.js | 22 LTS | Đề xuất | Chỉ cho build và chạy `web/`, công cụ của `mobile/`; không còn service nghiệp vụ nào chạy Node.js |
+| TypeScript | 5.6 | Đề xuất | `web/` và `mobile/` |
+| React | 18 | Bản Technical Design | `web/` |
+| Next.js | 14 | Bản Technical Design | Render phía server cho trang công khai (tra cứu, chi tiết thửa) để tra cứu được bằng công cụ tìm kiếm và tải nhanh trên mạng chậm |
+| React Native | bản hiện hành | Đề xuất (React Native theo bản Technical Design) | `mobile/` |
+| PostgreSQL | 16 | Bản Technical Design | `ADR-003`. Có `MERGE`, phân vùng tốt, replica logic cho CDC |
+| PostGIS | 3.4 | Đề xuất | Hàm `ST_AsMVT`, `ST_ClusterDBSCAN` dùng ở `ADR-010` |
+| pgcrypto | theo PostgreSQL 16 | Đề xuất | Mã hoá mức cột ở `ADR-011` |
+| Patroni + PgBouncer | bản hiện hành | Đề xuất (công cụ theo bản chốt) | PgBouncer cần vì chín service nhân nhiều bản sẽ mở nhiều kết nối |
+| Keycloak | bản hiện hành có hỗ trợ dài hạn | Đề xuất (Keycloak theo bản Technical Design) | `ADR-015`. Băm mật khẩu cán bộ theo chính sách của Keycloak; tham số do task `T0.2` ghi ở [bảo mật](09-bao-mat.md) |
+| Elasticsearch | 8 | Bản Technical Design | `ADR-016` |
+| pg_tileserv | 1.0 | Đề xuất | Sinh ô ảnh vector từ hàm SQL, `ADR-010` |
+| ClickHouse | 24 (đề xuất bản 24.8 LTS) | Bản Technical Design; số bản nhỏ là đề xuất | `ADR-004` |
+| Redis | 7 (đề xuất bản 7.4) | Bản Technical Design; số bản nhỏ là đề xuất | Cache ô ảnh và tra cứu, giới hạn tần suất |
+| RabbitMQ | 3.13 | Đề xuất | `ADR-006`, phần tác vụ nền và gửi thông báo |
+| Apache Kafka | 3.7, chạy chế độ KRaft | Bản Technical Design; KRaft là đề xuất | `ADR-006`. KRaft để không phải vận hành thêm ZooKeeper |
+| Debezium | 2.7 | Đề xuất | CDC PostgreSQL sang Kafka |
+| MinIO | RELEASE.2024-08 trở lên | Đề xuất (MinIO theo bản Technical Design) | Lưu tệp tương thích S3, có object lock, `ADR-007` |
+| Hyperledger Besu | v24.x | Bản chốt | `ADR-005` |
+| Solidity | 0.8.x | Đề xuất | Tương thích EVM, là điều kiện di trú sang NDAChain |
+| Ubuntu cho validator | 22.04 LTS | Bản chốt | Cấu hình node theo `ADR-005` |
+| Kubernetes | 1.30 | Đề xuất | Nền triển khai, hỗ trợ NetworkPolicy đầy đủ |
+| Helm | 3 | Đề xuất (Helm theo bản Technical Design) | Chart mỗi service ở `infra/helm/` |
+| ArgoCD | 2.12 | Đề xuất | GitOps |
+| Harbor | bản hiện hành | Đề xuất (Harbor theo bản Technical Design) | Kho ảnh container nội bộ, quét lỗ hổng, lưu chữ ký cosign |
+| GitHub Actions | — | Bản chốt | Tích hợp liên tục |
+| MapLibre GL JS | 4.x | Đề xuất | Bản đồ phía trình duyệt, giấy phép mở |
+| Be Vietnam Pro | — | Design system | Phông chữ hỗ trợ đủ dấu tiếng Việt |
+| Prometheus + Grafana + Loki + OpenTelemetry | — | Đề xuất chọn trong hai cặp lựa chọn của bản chốt | Chọn Loki và OpenTelemetry vì nhẹ hơn ELK và vì OpenTelemetry là chuẩn thu thập chung, Jaeger chỉ là một bộ hiển thị trace. Nếu chủ đầu tư chọn ELK thì vẫn phải tách cụm nhật ký kỹ thuật khỏi cụm Elasticsearch phục vụ tìm kiếm nghiệp vụ (`ADR-016`) |
 
-`[CẦN CHỐT]` Chủ đầu tư xác nhận hoặc thay toàn bộ bảng 8.2. Cần chốt trước khi dựng môi trường `dev`, vì đổi phiên bản lớn sau khi đã có mã nguồn là việc tốn kém. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng.
+`[CẦN CHỐT]` Chủ đầu tư xác nhận hoặc thay các dòng "đề xuất" của bảng 8.2. Cần chốt trước khi dựng môi trường `dev`, vì đổi phiên bản lớn sau khi đã có mã nguồn là việc tốn kém. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng.
 
 ### 8.3 Ánh xạ yêu cầu an toàn thông tin
 
-Yêu cầu an toàn theo TCVN 11930:2017 và ISO/IEC 27001 được cụ thể hoá thành: xác thực hai yếu tố bắt buộc cho mọi tài khoản cán bộ, băm mật khẩu cán bộ bằng Argon2id có tham số chi phí cùng khoá phụ lưu ngoài cơ sở dữ liệu, giới hạn dải IP mạng cơ quan cho cổng quản trị, ký số PKI qua CA được công nhận theo Nghị định 130/2018/NĐ-CP kèm dấu thời gian TSA theo RFC 3161 khi duyệt, phê duyệt trước khi kết xuất quá 500 bản ghi, rà soát quyền định kỳ 6 tháng, tài khoản cán bộ có thời hạn hiệu lực, nhật ký kiểm toán bất biến có ghi mốc lên sổ cái, mã hoá dữ liệu cá nhân ở mức cột. Các biện pháp này đã có chỗ trong [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và [đặc tả API](04-api.md).
+Yêu cầu an toàn theo TCVN 11930:2017 và ISO/IEC 27001 được cụ thể hoá thành: xác thực hai yếu tố bắt buộc cho mọi tài khoản cán bộ trong realm cán bộ của Keycloak tự host, mật khẩu cán bộ do Keycloak quản lý và không nằm trong lược đồ nghiệp vụ của sàn (`ADR-015`), giới hạn dải IP mạng cơ quan cho cổng quản trị, ký số PKI qua CA được công nhận theo Nghị định 130/2018/NĐ-CP kèm dấu thời gian TSA theo RFC 3161 khi duyệt, phê duyệt trước khi kết xuất quá 500 bản ghi, rà soát quyền định kỳ 6 tháng, tài khoản cán bộ có thời hạn hiệu lực, nhật ký kiểm toán bất biến có ghi mốc lên sổ cái, mã hoá dữ liệu cá nhân ở mức cột. Các biện pháp này đã có chỗ trong [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và [đặc tả API](04-api.md).
 
 ---
 
@@ -985,6 +1074,19 @@ Yêu cầu an toàn theo TCVN 11930:2017 và ISO/IEC 27001 được cụ thể h
 
 Cổng quản trị dùng cỡ chữ 11px ở các bảng dày. Đây là **quyết định có chủ ý**: cán bộ xác thực xử lý hàng trăm hồ sơ mỗi ngày trên màn hình lớn, và việc thấy nhiều dòng cùng lúc giảm số lần cuộn và số lần mở lại hồ sơ.
 
-Rủi ro phải nêu rõ: nếu thành phố áp chuẩn tiếp cận chung (ví dụ yêu cầu cỡ chữ tối thiểu theo WCAG 2.1 AA cho mọi hệ thống dùng ngân sách nhà nước) thì cổng quản trị không đạt. Phương án dự phòng đã tính trong kiến trúc giao diện: `packages/ui` khai báo mật độ bảng bằng biến `--table-density` với ba mức (`compact` 11px, `default` 13px, `comfortable` 15px), lưu theo từng tài khoản cán bộ trong `officer.ui_preferences`. Đổi chuẩn thì đổi giá trị mặc định, không phải viết lại giao diện.
+Rủi ro phải nêu rõ: nếu thành phố áp chuẩn tiếp cận chung (ví dụ yêu cầu cỡ chữ tối thiểu theo WCAG 2.1 AA cho mọi hệ thống dùng ngân sách nhà nước) thì cổng quản trị không đạt. Phương án dự phòng đã tính trong kiến trúc giao diện: `web/src/design/` khai báo mật độ bảng bằng biến `--table-density` với ba mức (`compact` 11px, `default` 13px, `comfortable` 15px), lưu theo từng tài khoản cán bộ trong `officer.ui_preferences`. Đổi chuẩn thì đổi giá trị mặc định, không phải viết lại giao diện.
 
 `[CẦN CHỐT]` Thành phố có áp chuẩn tiếp cận cho cổng quản trị nội bộ hay chỉ cho cổng công dân? Ai trả lời: Sở Nông nghiệp và Môi trường, tham chiếu quy định về tiếp cận thông tin của thành phố.
+
+---
+
+## 10. Lịch sử thay đổi
+
+| Ngày | Thay đổi | Căn cứ |
+|---|---|---|
+| 10/12/2026 | Đổi stack tầng ứng dụng từ NestJS/TypeScript, Go và Java Spring Boot sang .NET 10 (C# 14, NativeAOT, EF Core 10, CQRS) cho sáu service nghiệp vụ và Go cho `blockchain-service`, `notification-service`, `integration-gateway`. Trước đây tài liệu đề xuất NestJS cho sáu service và Java Spring Boot cho `document-service`; nay bỏ cả hai | Theo bản Technical Design của chủ đầu tư, xác nhận 10/12/2026 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1, 13.3), task `T0.1` |
+| 10/12/2026 | Thêm gRPC cho gọi đồng bộ giữa service; Kafka mang sự kiện nghiệp vụ và CDC, RabbitMQ mang tác vụ nền và gửi thông báo (`ADR-006` viết lại) | Theo bản Technical Design |
+| 10/12/2026 | Thêm Keycloak tự host (`ADR-015`, thay phần lưu mật khẩu của `ADR-014`) và Elasticsearch 8 (`ADR-016`) | Theo bản Technical Design; D-08 |
+| 10/12/2026 | Ứng dụng di động chốt React Native; web React 18 + Next.js 14; thêm Helm và Harbor | Theo bản Technical Design |
+| 10/12/2026 | Cây mã nguồn mục 7 đổi sang `services/`, `services-go/`, `contracts/`, `db/<schema>/migrations/`, `libs/`, `infra/`, `web/`, `mobile/`; bỏ `apps/`, `platform/`, `packages/`, `deploy/` và công cụ di chuyển lược đồ chạy trên Node.js | Thư mục cấp một theo [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3; cây chi tiết là đề xuất |
+| 10/12/2026 | Ghi kết quả D-02, D-03 vào `ADR-009`, `ADR-001`; ghi D-04, D-05, D-06 là đề xuất chờ xác nhận | [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 |
