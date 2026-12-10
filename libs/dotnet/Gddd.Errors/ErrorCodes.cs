@@ -1,7 +1,7 @@
 namespace Gddd.Errors;
 
 /// <summary>
-/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (48 mã). Client phân nhánh theo mã, không theo
+/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (49 mã). Client phân nhánh theo mã, không theo
 /// message. Không thêm mã ở đây trước khi chương 04 có mã đó.
 /// Bảy mã của luồng đăng nhập cán bộ bằng mật khẩu đã bỏ theo D-08 và không có ở đây.
 /// </summary>
@@ -45,6 +45,7 @@ public static class ErrorCodes
     public const string ParcelNotTradable = "PARCEL_NOT_TRADABLE";
     public const string ParcelDataLocked = "PARCEL_DATA_LOCKED";
     public const string RestrictionActive = "RESTRICTION_ACTIVE";
+    public const string PriceReferenceUnavailable = "PRICE_REFERENCE_UNAVAILABLE";
     public const string PaymentAmountMismatch = "PAYMENT_AMOUNT_MISMATCH";
     public const string PaymentAlreadySettled = "PAYMENT_ALREADY_SETTLED";
     public const string EscrowDisputed = "ESCROW_DISPUTED";
