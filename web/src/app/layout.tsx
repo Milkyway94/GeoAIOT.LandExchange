@@ -12,6 +12,13 @@ import "@/layout/citizen.css";
 import "@/layout/admin.css";
 import "@/features/home/home.css";
 import "@/features/admin-dashboard/admin-dashboard.css";
+import "@/features/public/public.css";
+import "@/features/public/search/search.css";
+import "@/features/public/listing/listing.css";
+import "@/features/public/map/map.css";
+import "@/features/public/land-price/land-price.css";
+import "@/features/public/news/content.css";
+import "@/features/cases/cases.css";
 import "@/features/login/login.css";
 import { Providers } from "./providers";
 

@@ -1,0 +1,264 @@
+/* C-02 Tra cứu — Search.dc.html. */
+
+/* ── C-02 Tra cứu ── */
+.s-search {
+  display: flex;
+  gap: 10px;
+  margin-bottom: var(--sp-4);
+}
+
+.s-search__input {
+  flex: 1;
+  height: var(--h-btn-lg);
+}
+
+.s-wip {
+  margin-bottom: var(--sp-6);
+}
+
+.s-layout {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.s-filters {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  position: sticky;
+  top: calc(var(--h-header) + var(--sp-4));
+}
+
+.s-filters__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.s-filters__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.s-results {
+  min-width: 0;
+}
+
+.s-results__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+}
+
+.s-results__count {
+  font-size: var(--fs-16);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.s-results__sort {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.s-results__sort-label {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.s-results__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  margin-top: var(--sp-5);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.s-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.s-table__link {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.s-table__link:hover {
+  color: var(--pri);
+}
+
+.s-table__sub {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+/* Một dòng kết quả (Search.dc.html) */
+.lc {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  transition: border-color var(--dur-fast);
+}
+
+.lc:hover {
+  border-color: var(--pri);
+}
+
+.lc__media {
+  width: 140px;
+  height: 100px;
+  border-radius: var(--r-6);
+  overflow: hidden;
+  background: var(--bg2);
+}
+
+.lc__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lc__noimg {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-12);
+  color: var(--tx2);
+}
+
+.lc__title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.lc__title {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.lc__title a {
+  color: var(--tx);
+}
+
+.lc__title a:hover {
+  color: var(--pri);
+}
+
+.lc__addr {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.lc__meta {
+  margin-top: var(--sp-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+.lc__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-1);
+  text-align: right;
+}
+
+.lc__price {
+  font-size: var(--fs-18);
+  font-weight: 700;
+  color: var(--pri);
+}
+
+.lc__unit {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+@media (max-width: 1279px) {
+  .s-filters {
+    position: static;
+  }
+  .s-layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .lc__addr,
+  .lc__meta,
+  .lc__unit,
+  .s-table__sub {
+    font-size: var(--fs-13);
+  }
+  .s-search {
+    flex-direction: column;
+  }
+  .s-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .s-results__sort {
+    margin-left: 0;
+  }
+  .lc {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .lc__media {
+    width: 88px;
+    height: 72px;
+  }
+  .lc__side {
+    grid-column: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+  /* Bảng thành danh sách thẻ (docs/07 mục 6.2) */
+  .s-table thead {
+    display: none;
+  }
+  .s-table tr {
+    display: block;
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--bd);
+  }
+  .s-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-1) 0;
+    border: 0;
+    text-align: right;
+    font-size: var(--fs-13);
+  }
+  .s-table td::before {
+    content: attr(data-label);
+    color: var(--tx3);
+    text-align: left;
+  }
+}
