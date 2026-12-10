@@ -10,7 +10,7 @@ Dùng cho `blockchain-service`, `notification-service`, `integration-gateway` (b
 | `log` | `slog` JSON, gắn `request_id`, `trace_id`, `span_id`; che CCCD, số điện thoại, email |
 | `requestid` | Mã truy vết `X-Request-Id` trong context |
 | `otel` | Khởi tạo OpenTelemetry (OTLP/gRPC), stats handler gRPC, middleware HTTP |
-| `apperr` | Mã lỗi `docs/04` mục 1.4–1.5, ánh xạ HTTP và gRPC |
+| `apperr` | Mã lỗi `docs/04` mục 1.4–1.5, ánh xạ HTTP và gRPC theo `contracts/proto/LOI.md` (`ErrorInfo`, `BadRequest`; kiểm thử đọc thẳng bảng của LOI.md, cùng cách với `Gddd.Errors` bên .NET) |
 | `grpcserver` | Khung server gRPC: health, reflection chỉ ở `dev`, interceptor log, recover, ánh xạ lỗi |
 | `kafka` | Vỏ sự kiện `envelope.v1`, producer, consumer khử trùng theo `event_id`, dead letter `gddd.domain.dlt.<service>` |
 | `rabbitmq` | Khai báo `gddd.tasks`, `gddd.dlx`, quorum queue `x-delivery-limit = 5`; publisher confirm; consumer |
@@ -19,7 +19,8 @@ Dùng cho `blockchain-service`, `notification-service`, `integration-gateway` (b
 
 ## Mã sinh từ `.proto`
 
-Mã sinh **được commit** vào `gen/proto`: service Go và CI build được mà không cần buf và
+Mẫu sinh mã là `contracts/proto/buf.gen.go.yaml` (hợp đồng, tách ở T1.C3); `scripts/gen-proto.sh`
+dùng thẳng tệp đó, không giữ bản sao trong `libs/go`. Mã sinh **được commit** vào `gen/proto`: service Go và CI build được mà không cần buf và
 plugin. Khi `contracts/proto` đổi, chạy `make gen` rồi commit; `make gen-check` (dùng trong CI)
 báo lỗi nếu mã đã commit lệch hợp đồng. Script cài buf, `protoc-gen-go`,
 `protoc-gen-go-grpc` bằng `go install` với phiên bản ghim vào `libs/go/.bin`, chỉ dùng plugin

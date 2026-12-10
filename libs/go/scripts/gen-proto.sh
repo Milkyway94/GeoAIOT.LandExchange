@@ -33,16 +33,21 @@ install_tool protoc-gen-go-grpc google.golang.org/grpc/cmd/protoc-gen-go-grpc "$
 
 export PATH="${bin_dir}:${PATH}"
 
+# Dùng thẳng mẫu của hợp đồng contracts/proto/buf.gen.go.yaml (task T1.C3). Mẫu đó ghi đích
+# ../../libs/go/gen/proto tương đối với thư mục gốc đầu ra; -o đặt thư mục gốc đó. Đầu ra thật:
+# -o contracts/proto ghi vào libs/go/gen/proto; chế độ --check đặt gốc ở <tmp>/a/b nên mã sinh
+# nằm ở <tmp>/libs/go/gen/proto.
 generate_into() {
-  local out_root="$1"
-  (cd "${out_root}" && buf generate "${proto_dir}" --template "${here}/buf.gen.go.yaml")
+  local out_base="$1"
+  (cd "${proto_dir}" && buf generate --template buf.gen.go.yaml -o "${out_base}")
 }
 
 if [[ "${1:-}" == "--check" ]]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "${tmp}"' EXIT
-  generate_into "${tmp}"
-  if ! diff -r "${tmp}/gen/proto" "${here}/gen/proto"; then
+  mkdir -p "${tmp}/a/b"
+  generate_into "${tmp}/a/b"
+  if ! diff -r "${tmp}/libs/go/gen/proto" "${here}/gen/proto"; then
     echo "gen/proto lệch với contracts/proto: chạy scripts/gen-proto.sh rồi commit." >&2
     exit 1
   fi
@@ -52,5 +57,5 @@ fi
 
 rm -rf "${here}/gen/proto"
 mkdir -p "${here}/gen/proto"
-generate_into "${here}"
+generate_into "${proto_dir}"
 echo "Đã sinh mã vào ${here}/gen/proto"

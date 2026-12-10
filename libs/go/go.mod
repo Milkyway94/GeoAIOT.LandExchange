@@ -1,5 +1,5 @@
 // CẦN CHỐT: T0.5-GO-MODULE — đường dẫn module Go của monorepo. Tạm lấy theo tên gốc cây mã
-// nguồn ở docs/02 mục 7 (gddd-cantho), khớp go_package_prefix trong contracts/proto/buf.gen.yaml.
+// nguồn ở docs/02 mục 7 (gddd-cantho), khớp go_package_prefix trong contracts/proto/buf.gen.go.yaml.
 module gddd-cantho/libs/go
 
 go 1.25.0

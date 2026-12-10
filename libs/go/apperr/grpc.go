@@ -9,9 +9,11 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// ErrorDomain là ErrorInfo.domain khi mang mã lỗi chương 04 qua gRPC. Đề xuất của T1.3:
-// contracts/proto chưa quy định; mã chương 04 nằm ở ErrorInfo.reason, lý do cơ sở dữ liệu
-// (QT-ER1) ở ErrorInfo.metadata["db_reason"], lỗi theo trường ở BadRequest.
+// ErrorDomain là ErrorInfo.domain khi mang mã lỗi chương 04 qua gRPC. Đề xuất của T1.3, thống
+// nhất với Gddd.Errors (.NET) ở T1.2b: mã chương 04 nằm ở ErrorInfo.reason, lý do cơ sở dữ liệu
+// (QT-ER1) ở ErrorInfo.metadata["db_reason"], lỗi theo trường ở BadRequest (field = trường,
+// description = mã vấn đề). Bảng ánh xạ mã ↔ HTTP ↔ gRPC dùng chung hai thư viện:
+// contracts/proto/LOI.md (kiểm ở grpcmap_test.go).
 //
 // CẦN CHỐT: T0.5-GO-MODULE — domain đi theo tên gốc module.
 const ErrorDomain = "gddd-cantho"
@@ -79,7 +81,14 @@ func FromStatus(err error) *Error {
 		if !ok || info.GetDomain() != ErrorDomain {
 			continue
 		}
-		e := New(Code(info.GetReason()), WithCause(cause), WithReason(info.GetMetadata()[metadataDBReason]))
+		reason := info.GetMetadata()[metadataDBReason]
+		code := Code(info.GetReason())
+		// QT-ER1: mã nhóm ràng buộc cơ sở dữ liệu mà thiếu reason là lỗi của bên gửi; không giữ
+		// mã đó (giống quy tắc của Gddd.Errors bên .NET), trả INTERNAL_ERROR.
+		if code.IsDBConstraint() && reason == "" {
+			code = InternalError
+		}
+		e := New(code, WithCause(cause), WithReason(reason))
 		e.Details = fieldDetails(st)
 		return e
 	}
