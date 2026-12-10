@@ -29,18 +29,21 @@ UPDATE identity.data_subject_request SET deadline_counts_calendar_hours = false 
 UPDATE identity.data_subject_request SET status='processing' WHERE request_code='YC-9001';
 SELECT request_code, status, deadline_hours, (due_at-received_at) AS van_la_72h FROM identity.data_subject_request WHERE request_code='YC-9001';
 
+-- integration_call_log phân vùng theo occurred_at. T6–T8 ghi thời điểm cố định
+-- 10/12/2026 (phân vùng integration_call_log_2026m12 có sẵn trong migration) thay vì now(),
+-- để kết quả không phụ thuộc ngày chạy (T0.8).
 \echo ''
 \echo '### T6. Nhat ky ket noi tu nhan CHUA che -> phai BI CHAN'
-INSERT INTO land_parcel.integration_call_log (endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture)
-VALUES ('ilis','get_parcel','/api/parcel/***','ok',120,'tr-1','outbound', false, 'none');
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture)
+VALUES ('2026-12-10 09:00:00+07','ilis','get_parcel','/api/parcel/***','ok',120,'tr-1','outbound', false, 'none');
 \echo ''
 \echo '### T7. Nhat ky ket noi DA che -> phai THANH CONG'
-INSERT INTO land_parcel.integration_call_log (endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture)
-VALUES ('ilis','get_parcel','/api/parcel/***','ok',120,'tr-2','outbound', true, 'none');
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture)
+VALUES ('2026-12-10 09:00:00+07','ilis','get_parcel','/api/parcel/***','ok',120,'tr-2','outbound', true, 'none');
 \echo ''
 \echo '### T8. Luu noi dung thong diep ma khong co cua so go loi -> phai BI CHAN'
-INSERT INTO land_parcel.integration_call_log (endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, payload_ref)
-VALUES ('ilis','get_parcel','/api/parcel/***','ok',120,'tr-3','outbound', true, 'none', 's3://x.json');
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, payload_ref)
+VALUES ('2026-12-10 09:00:00+07','ilis','get_parcel','/api/parcel/***','ok',120,'tr-3','outbound', true, 'none', 's3://x.json');
 \echo ''
 SELECT trace_id, masking_applied, payload_capture FROM land_parcel.integration_call_log ORDER BY trace_id;
 
@@ -144,3 +147,75 @@ VALUES ('00000000-0000-0000-0000-00000000f002','2026-12-10 09:00:00+07','case_de
         'transaction-service','00000000-0000-0000-0000-00000000e001', sha256('gia-lap'::bytea));
 SELECT aggregate_type, aggregate_id, actor_kind FROM land_parcel.integration_outbox_event;
 SELECT count(*) AS so_dong_audit FROM blockchain.audit_log WHERE source_event_id = '00000000-0000-0000-0000-00000000e001';
+
+-- -----------------------------------------------------------------------------
+-- T22–T25: ghi mốc không tắt được và cấu hình không xoá được (CLAUDE.md ràng buộc 6;
+-- task T0.8). Câu SQL thuần ghi thẳng vào transaction.system_setting, không qua API.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T22. Khong con khoa bat tat ghi moc: khong khoa anchor* kieu boolean, khong khoa hay cot nao dang anchor...enabled (ghi moc la hanh vi co dinh cua ma) -> phai ra 0 dong; cac khoa anchor* con lai; them cong tac boolean ghi moc/so cai -> BI CHAN'
+SELECT 'system_setting' AS noi, key AS ten FROM "transaction".system_setting
+ WHERE key ILIKE '%anchor%enabl%' OR (key ILIKE '%anchor%' AND value_type = 'boolean')
+UNION ALL
+SELECT table_schema || '.' || table_name, column_name FROM information_schema.columns
+ WHERE column_name ILIKE '%anchor%enabl%';
+SELECT key, value, is_editable FROM "transaction".system_setting WHERE key LIKE 'anchor%' ORDER BY key;
+-- Thêm lại một công tắc boolean cho ghi mốc hay sổ cái -> phai BI CHAN (chk_setting_no_anchor_switch)
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('ledger_write_on', 'false', 'boolean', 'automation', 'Cong tac gia lap');
+\echo ''
+\echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; them loai restriction_add -> THANH CONG (rollback)'
+UPDATE "transaction".system_setting SET value = '[]' WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection"]' WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET value = '{"case_approval":1,"case_rejection":1,"legal_data_change":1}' WHERE key = 'anchor_immediate';
+BEGIN;
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+SELECT key, value FROM "transaction".system_setting WHERE key = 'anchor_immediate';
+ROLLBACK;
+\echo ''
+\echo '### T24. anchor_immediate: DELETE -> BI CHAN; doi is_editable -> BI CHAN; doi key -> BI CHAN; TRUNCATE ... CASCADE -> BI CHAN'
+DELETE FROM "transaction".system_setting WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET is_editable = false WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET key = 'anchor_immediate_cu' WHERE key = 'anchor_immediate';
+SET client_min_messages TO warning;
+TRUNCATE "transaction".system_setting CASCADE;
+RESET client_min_messages;
+SELECT key, value, is_editable FROM "transaction".system_setting WHERE key = 'anchor_immediate';
+SELECT count(*) AS so_khoa_cau_hinh FROM "transaction".system_setting;
+\echo ''
+\echo '### T25. Moi dong is_editable = false: chuyen sang true -> BI CHAN; DELETE -> BI CHAN. Dong thuong: DELETE -> BI CHAN; sua gia tri -> THANH CONG (rollback)'
+-- case_code_province_prefix là khoá nạp sẵn có is_editable = false (docs/03 mục 10.6).
+UPDATE "transaction".system_setting SET is_editable = true WHERE key = 'case_code_province_prefix';
+DELETE FROM "transaction".system_setting WHERE key = 'case_code_province_prefix';
+DELETE FROM "transaction".system_setting WHERE key = 'auto_rebalance_load';
+BEGIN;
+UPDATE "transaction".system_setting SET value = '2' WHERE key = 'sla_step2_receive_days';
+SELECT key, value FROM "transaction".system_setting WHERE key = 'sla_step2_receive_days';
+ROLLBACK;
+SELECT key, is_editable FROM "transaction".system_setting WHERE key IN ('case_code_province_prefix', 'auto_rebalance_load') ORDER BY key;
+
+-- -----------------------------------------------------------------------------
+-- T26–T27: danh mục hành chính có phiên bản (CLAUDE.md ràng buộc 2; task T0.8).
+-- Dữ liệu giả lập: đơn vị GL-9001 là bản ghi lịch sử giả, không phải đơn vị thật.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T26. admin_unit: sua ten, cap, don vi cha, ranh gioi -> BI CHAN; DELETE -> BI CHAN; TRUNCATE ... CASCADE -> BI CHAN'
+INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9001', 'Phuong gia lap', 'ward', '92', 'active', '2020-01-01', 'Gia lap kiem thu');
+UPDATE land_parcel.admin_unit SET name = 'Ten khac' WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET level = 'commune' WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET parent_code = NULL WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET boundary = ST_Multi(ST_MakeEnvelope(105.7, 10.0, 105.8, 10.1, 4326)) WHERE code = 'GL-9001';
+DELETE FROM land_parcel.admin_unit WHERE code = 'GL-9001';
+SET client_min_messages TO warning;  -- bỏ 30 dòng NOTICE "truncate cascades"
+TRUNCATE land_parcel.admin_unit CASCADE;
+RESET client_min_messages;
+SELECT code, name, level, parent_code, status, valid_to, boundary IS NULL AS chua_co_ranh_gioi FROM land_parcel.admin_unit ORDER BY code;
+\echo ''
+\echo '### T27. admin_unit: dong hieu luc (status merged, valid_to) -> THANH CONG; mo lai hoac doi ngay -> BI CHAN; quay ve active hoac sang dissolved -> BI CHAN'
+UPDATE land_parcel.admin_unit SET status = 'merged', valid_to = '2025-07-01' WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET valid_to = NULL WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET valid_to = '2025-08-01' WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET status = 'active' WHERE code = 'GL-9001';
+UPDATE land_parcel.admin_unit SET status = 'dissolved' WHERE code = 'GL-9001';
+SELECT code, status, valid_from, valid_to FROM land_parcel.admin_unit WHERE code = 'GL-9001';

@@ -167,13 +167,13 @@ Giá trị trong ô:
 
 #### Cấu hình lớp sổ cái: dùng `config.automation`, không có mã quyền riêng
 
-Sổ cái có ba lớp theo một lộ trình — `local_hash_chain`, `besu`, `ndachain` — và đúng một lớp là primary ở mỗi thời điểm (xem [tích hợp](05-tich-hop.md) mục 5.19). Hai khoá cấu hình chọn lớp, `ledger_primary_network` và `ledger_secondary_network`, nằm trong `group_code = 'automation'` của bảng `system_setting`, nên mã quyền là **`config.automation`** — mã đã có ở bảng trên. **Không thêm mã quyền mới**: `../specs/schema.sql` mục 12.4 là nguồn chuẩn cho bộ mã quyền và nó không có mã nào riêng cho lớp sổ cái.
+Sổ cái có ba lớp theo một lộ trình — `local_hash_chain`, `besu`, `ndachain` — và đúng một lớp là primary ở mỗi thời điểm (xem [tích hợp](05-tich-hop.md) mục 5.19). Hai khoá cấu hình chọn lớp, `ledger_primary_network` và `ledger_secondary_network`, nằm trong `group_code = 'automation'` của bảng `system_setting`, nên mã quyền là **`config.automation`** — mã đã có ở bảng trên. **Không thêm mã quyền mới**: dữ liệu nạp `permission` trong `../db/identity/migrations/V001__init.sql` (bản gộp `../specs/schema.sql` mục 12.4) là nguồn chuẩn cho bộ mã quyền và nó không có mã nào riêng cho lớp sổ cái.
 
 `config.automation` ở đây là quyền **chọn lớp**, không phải quyền **tắt ghi mốc**. Nó cho phép đổi lớp primary và đổi lớp ghi kép; nó **không** cho phép, và **không có mã quyền nào trong 90 mã cho phép**:
 
 | Điều không có mã quyền nào cho phép | Lý do |
 |---|---|
-| Tắt ghi mốc với thao tác **duyệt** hồ sơ | Quyết định hành chính. `anchor_enabled` có `is_editable = false`; không có đường API nào đặt được giá trị `false` (xem [API](04-api.md) mục 3.15 `QT-S2`) |
+| Tắt ghi mốc với thao tác **duyệt** hồ sơ | Quyết định hành chính. Không có khoá cấu hình nào bật tắt việc ghi mốc: đây là hành vi cố định của mã, nên không có gì để cấp quyền (xem [API](04-api.md) mục 3.15 `QT-S2`). Khoá `anchor_immediate` không bớt được ba loại quyết định pháp lý, chặn cả ở tầng cơ sở dữ liệu |
 | Tắt ghi mốc với thao tác **từ chối** hồ sơ | Như trên. `rejected` kéo theo quyền khiếu nại 30 ngày của công dân, nên mốc từ chối là bằng chứng của chính công dân |
 | Tắt ghi mốc với thao tác **sửa dữ liệu pháp lý** | Như trên |
 | Ngừng ghi lên lớp vừa thôi làm primary | Lớp cũ chuyển sang `anchor_role = 'archive'` và **vẫn ghi**, không ngừng. Enum `anchor_role` không có giá trị nào nghĩa là "đã tắt" |
@@ -452,7 +452,7 @@ Vì sao phạm vi dữ liệu và tách quyền quản trị **không** đẩy x
 
 #### Ánh xạ vai trò sang Keycloak
 
-Tên vai trò giữ đúng như `../specs/schema.sql` bảng `role` và chương này mục 1. Không đổi tên, không thêm vai trò của bản Technical Design (xem quyết định D-01 ở đầu mục 1).
+Tên vai trò giữ đúng như bảng `role` trong `../db/identity/migrations/V001__init.sql` và chương này mục 1. Không đổi tên, không thêm vai trò của bản Technical Design (xem quyết định D-01 ở đầu mục 1).
 
 | Vai trò của sàn | Realm | Hình thức trong Keycloak | Ghi chú |
 |---|---|---|---|

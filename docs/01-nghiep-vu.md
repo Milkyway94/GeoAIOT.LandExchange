@@ -474,7 +474,7 @@ Lưu trữ kết quả: mỗi lần kiểm sinh một bản ghi `verification_ch
 | Bước 5 — Đặt cọc | không có thời hạn xử lý của cơ quan | — | — |
 | Bước 6 — Công chứng | `[CẦN CHỐT]` xem bước 6 mục 1 | — | — |
 
-Mọi giá trị trên là mặc định cấu hình được: không có bảng thời hạn riêng, mỗi thời hạn là một khoá `system_setting` thuộc nhóm `sla`, sửa trên màn hình Cài đặt (`Settings.dc.html`) và mọi thay đổi ghi vào `system_setting_history` cùng nhật ký kiểm toán kèm người thực hiện. `[CẦN CHỐT]` Hai thời hạn "giải ngân cọc sau công chứng" và "văn bản trả lời khi hồ sơ bị tạm dừng" chưa có khoá cấu hình trong `system_setting`; cần chốt tên khoá và giá trị mặc định rồi bổ sung vào `specs/schema.sql` mục 12.9. Ai trả lời: Sở Nông nghiệp và Môi trường cùng Kho bạc Nhà nước TP Cần Thơ.
+Mọi giá trị trên là mặc định cấu hình được: không có bảng thời hạn riêng, mỗi thời hạn là một khoá `system_setting` thuộc nhóm `sla`, sửa trên màn hình Cài đặt (`Settings.dc.html`) và mọi thay đổi ghi vào `system_setting_history` cùng nhật ký kiểm toán kèm người thực hiện. `[CẦN CHỐT]` Hai thời hạn "giải ngân cọc sau công chứng" và "văn bản trả lời khi hồ sơ bị tạm dừng" chưa có khoá cấu hình trong `system_setting`; cần chốt tên khoá và giá trị mặc định rồi bổ sung vào dữ liệu nạp `system_setting` ở `db/transaction/migrations/` (bản gộp `specs/schema.sql` mục 12.9). Ai trả lời: Sở Nông nghiệp và Môi trường cùng Kho bạc Nhà nước TP Cần Thơ.
 
 ### 7.2 Quy tắc đếm
 

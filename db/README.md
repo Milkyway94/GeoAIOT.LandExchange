@@ -32,6 +32,23 @@ Những gì T0.7 sửa:
 
 Số đối tượng trước và sau: `specs/kiem-thu-rang-buoc.md`.
 
+## Sửa `V001` lần hai (task T0.8, sau nghiệm thu V0 lần 1)
+
+Vẫn chưa phát hành, nên T0.8 cũng sửa thẳng `V001`:
+
+- `transaction`: bỏ khoá `system_setting` bật tắt việc ghi mốc (CLAUDE.md ràng buộc 6: ghi mốc là
+  hành vi cố định của mã, không phải cấu hình). Thêm hàm `guard_system_setting` và trigger
+  `trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate`: không xoá dòng,
+  không đổi `key`, dòng `is_editable = false` không chuyển lại `true`, `anchor_immediate` luôn chứa đủ
+  `case_approval`, `case_rejection`, `legal_data_change` và không đổi được `is_editable`. Thêm
+  `chk_setting_no_anchor_switch`: không có khoá `boolean` nào tên chứa `anchor` hoặc `ledger`.
+- `land_parcel`: hàm `guard_admin_unit_version` và trigger `trg_admin_unit_versioned`,
+  `trg_admin_unit_no_truncate` (ràng buộc 2): `admin_unit` không xoá, không sửa trực tiếp; chỉ đóng
+  hiệu lực được (`valid_to` một lần, `status` từ `active` sang `merged` hoặc `dissolved`).
+  `CẦN CHỐT: T0.8-ADMIN-UNIT-GEOMETRY` (chỉnh ranh giới, tâm, mã viết tắt không kèm thay đổi pháp lý).
+
+Phép thử: `specs/kiem-thu-rang-buoc.sql` T22–T27.
+
 ## Cách tách
 
 Một cụm PostgreSQL, mỗi service một schema (`ADR-001` hệ quả 1). Tám schema theo bản Technical Design
@@ -128,7 +145,8 @@ Khoá ngoại tới bảng cùng service nhưng khác schema vật lý ghi tiề
 - Hàm PL/pgSQL đọc bảng phải tự đặt `SET search_path = ...` trong định nghĩa hàm, vì phiên của mỗi
   service chỉ có schema của nó trong `search_path`. Năm hàm đã làm vậy:
   `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`,
-  `check_heir_share_total`, `enforce_hash_chain_link`.
+  `check_heir_share_total`, `enforce_hash_chain_link`. `guard_admin_unit_version` cũng đặt
+  `search_path` vì gọi hàm PostGIS ở `public`.
 - PostgreSQL không cho `REFERENCING` (bảng chuyển tiếp) trên trigger có nhiều sự kiện: tách trigger
   theo `INSERT`, `UPDATE`, `DELETE` như `trg_heir_share_total_ins/_upd/_del`.
 - Mỗi thay đổi lược đồ: nạp thử trên PostgreSQL 16 + PostGIS thật vào cơ sở dữ liệu trống, chạy lại

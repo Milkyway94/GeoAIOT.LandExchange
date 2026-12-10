@@ -437,7 +437,7 @@ Trạng thái lỗi: không tải được danh sách thì giữ nguyên bộ l�
 
 ### Endpoint màn hình cổng công dân cần nhưng đặc tả chưa có
 
-Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ 218 đường dẫn của `../specs/openapi.yaml` đã được rà lại trong đợt này; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng.
+Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng.
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
@@ -452,7 +452,7 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
 | 10 | C-22 | Đăng ký và bỏ nhận thông báo tin tức cho người **chưa đăng nhập**, theo loại tin và theo phường, xã | Khối đăng ký nhận thông báo trên trang tin không có nguồn. Dữ liệu liên hệ thu ở đây là dữ liệu cá nhân, phải có mục đích và cơ chế rút lại theo Nghị định 13/2023/NĐ-CP |
 
-`[CẦN CHỐT]` Mười nhóm endpoint trên thuộc giai đoạn 1 hay giai đoạn sau; nếu thuộc giai đoạn 1 thì bổ sung vào [đặc tả API](04-api.md) và `../specs/openapi.yaml` **trước** khi dựng các màn hình liên quan. Ai trả lời: người viết đặc tả API cùng chủ nhiệm thiết kế.
+`[CẦN CHỐT]` Mười nhóm endpoint trên thuộc giai đoạn 1 hay giai đoạn sau; nếu thuộc giai đoạn 1 thì bổ sung vào [đặc tả API](04-api.md) và `../contracts/openapi/` (rồi sinh lại bản gộp `../specs/openapi.yaml`) **trước** khi dựng các màn hình liên quan. Ai trả lời: người viết đặc tả API cùng chủ nhiệm thiết kế.
 
 ---
 
@@ -776,7 +776,7 @@ Cấu hình không còn chia theo nhóm bằng đường dẫn: mọi khoá đ�
 |---|---|
 | Bảng ba lớp, chỉ đọc | Cùng nội dung với khối trạng thái sổ cái ở `A-10`, gồm cả cột cơ chế đồng thuận: **lớp Besu hiển thị `IBFT 2.0` kèm số validator là 4**; hai lớp còn lại hiển thị dấu gạch |
 | Ô chọn lớp primary | Một nhóm nút chọn **đúng ba lựa chọn**, không nhiều hơn và không ít hơn: chuỗi băm nội bộ, mạng Besu riêng, NDAChain. Lựa chọn nào không đủ điều kiện cutover thì **vẫn hiển thị đầy đủ nội dung và lý do không chọn được**, chỉ khoá nút — cùng nguyên tắc với `UI-21` |
-| **Không có công tắc tắt ghi mốc** | Nhóm này **không có** công tắc bật tắt việc ghi mốc, không có mục nào nhãn là "bật/tắt sổ cái", và không có cách nào đặt `anchor_enabled = false`. Khoá `anchor_enabled` hiển thị ở nhóm quy tắc tự động dưới dạng **bắt buộc, không thao tác được**, không phải một công tắc đã bật |
+| **Không có công tắc tắt ghi mốc** | Nhóm này **không có** công tắc bật tắt việc ghi mốc và không có mục nào nhãn là "bật/tắt sổ cái". Ghi mốc thao tác duyệt, từ chối và sửa dữ liệu pháp lý là hành vi cố định của hệ thống, không phải khoá cấu hình, nên không có khoá nào để hiển thị hay để khoá lại. Đề xuất của tài liệu: nếu cần cho cán bộ biết, dùng một dòng chú thích chỉ đọc, không phải một công tắc đã bật. Khoá `anchor_immediate` hiển thị ba loại `case_approval`, `case_rejection`, `legal_data_change` ở dạng bắt buộc, không bỏ chọn được; chỉ thêm được loại khác |
 | Nút đổi lớp | Mở hộp thoại `UI-11`: tóm tắt việc sắp làm, trường lý do bắt buộc (`change_note`), và nêu rõ ba điều kiện cutover cùng trạng thái từng điều kiện. Sau khi gửi, yêu cầu ở trạng thái **chờ lãnh đạo đơn vị phê duyệt** (`requires_leader_approval = true`); màn hình không được hiển thị như đã áp dụng |
 | Lớp cũ sau cutover | Giao diện phải nói rõ lớp vừa thôi làm primary chuyển sang `anchor_role = 'archive'` — **giữ lịch sử và vẫn ghi**, không ngừng ghi. Không có lựa chọn nào ngừng ghi một lớp |
 | Ô chọn lớp ghi kép | Khoá `ledger_secondary_network`, **bốn lựa chọn**: không ghi kép (`none`) và ba lớp. Không cho chọn lớp trùng với lớp primary |
@@ -785,7 +785,7 @@ Cấu hình không còn chia theo nhóm bằng đường dẫn: mọi khoá đ�
 Trạng thái rỗng: chưa có kỳ bảng giá kế tiếp thì nêu rõ và hiện nút nhập bảng giá kỳ mới. Nhóm Lớp sổ cái **không có trạng thái rỗng**: ba lớp luôn có mặt, và luôn có đúng một lớp là primary.
 Trạng thái lỗi: quy tắc tự động "tự ghi mốc xử lý lên sổ cái" **không có công tắc tắt**; giao diện thể hiện là bắt buộc, không phải lựa chọn (`BR-024`). Quy tắc này không đổi theo lớp: đổi lớp primary được, tắt ghi mốc thì không, và không có công tắc tắt ghi mốc cho thao tác duyệt, từ chối hay sửa dữ liệu pháp lý trên cả ba lớp. Yêu cầu đổi lớp không đạt điều kiện cutover trả `LEDGER_CUTOVER_NOT_READY` (409): hiện rõ điều kiện nào chưa đạt — lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối — không hiện một thông điệp lỗi chung. Lưu cấu hình thất bại thì không áp dụng một phần; toàn bộ nhóm cấu hình phải lưu theo kiểu tất cả hoặc không. Mọi thay đổi ghi nhật ký kiểm toán kèm người thực hiện, giá trị cũ và giá trị mới (`BR-023`).
 
-Hai khoá `ledger_primary_network` và `ledger_secondary_network` đã có trong bản nạp `system_setting` của `../specs/schema.sql`, kèm ràng buộc miền giá trị ở cơ sở dữ liệu; nhóm cấu hình này không cần khoá mới nào.
+Hai khoá `ledger_primary_network` và `ledger_secondary_network` đã có trong bản nạp `system_setting` của `../db/transaction/migrations/V001__init.sql`, kèm ràng buộc miền giá trị ở cơ sở dữ liệu; nhóm cấu hình này không cần khoá mới nào.
 
 **A-13 — Bản đồ chuyển đổi địa chỉ hành chính (`/admin/ban-do-dia-chi`)**
 Mục đích: tra địa chỉ ghi trên Giấy chứng nhận cấp trước 01/7/2025 ra phường, xã hiện hành. Số liệu bản ghi địa chỉ cũ, số đã khớp tự động, số cần cán bộ xử lý, số ca một đơn vị cũ tách vào nhiều đơn vị hiện hành; bảng ánh xạ lọc theo ba địa bàn hợp nhất và theo trạng thái đối chiếu; khối xử lý một ca một–nhiều theo tờ bản đồ và số thửa; lịch sử phiên bản danh mục đơn vị hành chính.
@@ -963,7 +963,7 @@ Trạng thái lỗi: **không có chức năng xoá tin đã phát hành**. Tin 
 
 ### Endpoint màn hình cổng quản trị cần nhưng đặc tả chưa có
 
-Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` chưa định nghĩa endpoint. Đã rà lại toàn bộ 218 đường dẫn của đặc tả trong đợt này; không mục nào trong bảng được bổ sung, nên không mục nào bị xoá khỏi bảng. Ba mục mới (5, 6, 7) phát sinh từ chín màn hình bổ sung.
+Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` chưa định nghĩa endpoint. Đã rà lại toàn bộ đường dẫn của đặc tả trong đợt đó (218 đường dẫn lúc rà; nay 212 sau D-08, nguồn chuẩn `../contracts/openapi/`); không mục nào trong bảng được bổ sung, nên không mục nào bị xoá khỏi bảng. Ba mục mới (5, 6, 7) phát sinh từ chín màn hình bổ sung.
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|

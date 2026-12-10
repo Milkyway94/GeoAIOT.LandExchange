@@ -245,6 +245,10 @@ Bảng này là nền của toàn hệ thống. Từ 01/7/2025, theo Nghị quy�
 
 Ràng buộc: `CHECK (valid_to IS NULL OR valid_to > valid_from)`. Chỉ mục duy nhất một phần `UNIQUE (short_code) WHERE status = 'active' AND short_code IS NOT NULL` để bảo đảm mã viết tắt trong `case_code` không trùng giữa các đơn vị đang hiệu lực.
 
+Không sửa trực tiếp, không xoá (CLAUDE.md ràng buộc 2), chặn ở tầng cơ sở dữ liệu bằng hàm `guard_admin_unit_version` và trigger `trg_admin_unit_versioned` (`UPDATE`, `DELETE`), `trg_admin_unit_no_truncate`. Đổi tên, mã, cấp, đơn vị cha, ranh giới là tạo bản ghi mới (`previous_code`, `admin_unit_mapping`) rồi đóng hiệu lực bản ghi cũ. Cột được `UPDATE` chỉ là cột vòng đời của việc đóng hiệu lực: `valid_to` đặt một lần từ `NULL` (không mở lại, không dời ngày); `status` chỉ đi từ `active` sang `merged` hoặc `dissolved`; cộng `updated_at`, `version`. Phép thử: `specs/kiem-thu-rang-buoc.sql` T26–T27.
+
+`[CẦN CHỐT]` (`CC-105`, `T0.8-ADMIN-UNIT-GEOMETRY`) Chỉnh `centroid`, `boundary` hoặc `short_code` mà không có thay đổi pháp lý (đo lại ranh giới, nạp bổ sung) có phải tạo phiên bản mới không? Lược đồ hiện chặn (đề xuất của tài liệu: coi như sửa dữ liệu danh mục, phải tạo phiên bản). Ai trả lời: Văn phòng Đăng ký đất đai.
+
 Truy vấn địa chỉ trên Giấy chứng nhận cấp trước 01/7/2025: tìm `admin_unit` theo tên cũ với điều kiện `valid_from <= ngày_cấp_GCN AND (valid_to IS NULL OR valid_to > ngày_cấp_GCN)`, rồi đi theo `admin_unit_mapping` để ra đơn vị hiện hành.
 
 ### 3.2 `admin_unit_mapping` — Ánh xạ đơn vị cũ sang đơn vị mới
@@ -1878,7 +1882,7 @@ Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction
 | `min_value` | `numeric` | không | — | sàn | Giới hạn dưới, kiểm khi lưu. |
 | `max_value` | `numeric` | không | — | sàn | Giới hạn trên. |
 | `requires_leader_approval` | `boolean` | có | `false` | sàn | Thay đổi khoá này cần lãnh đạo đơn vị phê duyệt. |
-| `is_editable` | `boolean` | có | `true` | sàn | `false` với các khoá không cho tắt, ví dụ `anchor_enabled`. Lưu ý phân biệt: khoá **chọn lớp** sổ cái (`ledger_primary_network`, `ledger_secondary_network`) thì `is_editable = true` vì chuyển pha là việc hợp lệ; khoá **bật tắt** việc ghi mốc thì `is_editable = false`. |
+| `is_editable` | `boolean` | có | `true` | sàn | `false` với khoá không cho sửa qua API, ví dụ `case_code_province_prefix`. Ở tầng cơ sở dữ liệu, dòng đã `false` không chuyển lại được thành `true` (trigger `trg_system_setting_guard_upd`). Khoá **chọn lớp** sổ cái (`ledger_primary_network`, `ledger_secondary_network`) có `is_editable = true` vì chuyển pha là việc hợp lệ. **Không có khoá nào bật tắt việc ghi mốc**: ghi mốc thao tác duyệt, từ chối và sửa dữ liệu pháp lý là hành vi cố định của mã, không phải cấu hình (CLAUDE.md ràng buộc 6). |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Các khoá bắt buộc có khi khởi tạo hệ thống:
@@ -1907,11 +1911,10 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `auto_suspend_on_restriction` | `automation` | `true` | — | Tự tạm dừng hồ sơ khi thửa đất bị ngăn chặn. |
 | `auto_assign_by_area` | `automation` | `true` | — | Tự phân công cán bộ theo địa bàn. |
 | `auto_rebalance_load` | `automation` | `true` | — | Tự cân đối tải giữa cán bộ cùng khu vực. |
-| `anchor_enabled` | `automation` | `true` | — | Tự ghi mốc lên sổ cái. `is_editable = false`: **không thể tắt** với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Đổi lớp sổ cái không đi qua khoá này. |
 | `ledger_primary_network` | `automation` | `"local_hash_chain"` | — | Lớp sổ cái **primary** của pha hiện tại. Nhận đúng ba giá trị của enum `anchor_network`, kiểm bằng `chk_setting_ledger_primary` ở tầng cơ sở dữ liệu. **Mã xác minh hiển thị cho công dân là mã trên lớp này**, nên đổi khoá này là đổi nguồn đối chiếu của trang tra cứu mã xác minh. `is_editable = true`, `requires_leader_approval = true`. |
 | `ledger_secondary_network` | `automation` | `"none"` | — | Lớp sổ cái **secondary** khi ghi kép. `"none"` là không ghi kép. Giai đoạn 2a đặt `"besu"` để ghi kép: lớp 1 primary, Besu secondary. `is_editable = true`, `requires_leader_approval = true`. |
 | `anchor_batch_interval_seconds` | `automation` | `600` | giây | Chu kỳ gom lô ghi mốc. |
-| `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change"]` | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt ba quyết định pháp lý mặc định. `requires_leader_approval = true`. `[CẦN CHỐT]` Danh sách mặc định suy từ nguyên tắc "quyết định pháp lý ghi mốc ngay"; có thêm loại nào ghi ngay không (ví dụ thêm, gỡ văn bản ngăn chặn)? Ai trả lời: Sở Nông nghiệp và Môi trường. |
+| `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change"]` | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt ba quyết định pháp lý mặc định: trigger `trg_system_setting_guard_ins`, `trg_system_setting_guard_upd` chặn ở tầng cơ sở dữ liệu mọi giá trị không phải mảng chứa đủ `case_approval`, `case_rejection`, `legal_data_change`, và chặn đổi `is_editable` của khoá này. `requires_leader_approval = true`. `[CẦN CHỐT]` Danh sách mặc định suy từ nguyên tắc "quyết định pháp lý ghi mốc ngay"; có thêm loại nào ghi ngay không (ví dụ thêm, gỡ văn bản ngăn chặn)? Ai trả lời: Sở Nông nghiệp và Môi trường. |
 | `admin_catalog_version` | `admin_catalog` | `"NQ-1668-2025-07-01"` | — | Phiên bản danh mục hành chính đang áp dụng. |
 | `province_code` | `admin_catalog` | `"92"` | — | Mã địa bàn triển khai. **Tham số của bản triển khai**, đổi khi nhân bản sang tỉnh khác. |
 | `province_name` | `admin_catalog` | `"Thành phố Cần Thơ"` | — | Tên địa bàn triển khai, dùng trong tiêu đề, biểu mẫu và tệp kết xuất. **Tham số của bản triển khai.** |
@@ -1920,6 +1923,15 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `officer_ip_allowlist` | `security` | `[]` | — | Dải IP mạng cơ quan được đăng nhập cổng quản trị. `[CẦN CHỐT]` dải IP cụ thể — đơn vị quản trị hạ tầng trả lời. |
 | `officer_session_idle_minutes` | `security` | `30` | phút | Thời gian không hoạt động thì hết phiên. |
 | `access_review_months` | `security` | `6` | tháng | Kỳ rà soát quyền định kỳ. |
+
+Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. Trên các khoá có trong bảng, tầng cơ sở dữ liệu (hàm `guard_system_setting`, các trigger `trg_system_setting_guard_ins`, `_upd`, `_del` và `trg_system_setting_no_truncate`) bảo đảm, không phụ thuộc API:
+
+- không xoá dòng nào (`DELETE`, `TRUNCATE`), đúng chính sách "không xoá" ở mục 2.4; không đổi `key` của dòng đã có;
+- dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
+- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, không đổi được `is_editable`.
+- không có khoá kiểu `boolean` nào mà tên chứa `anchor` hoặc `ledger` (ràng buộc `chk_setting_no_anchor_switch`), để không thêm lại được một công tắc ghi mốc.
+
+Phép thử: `specs/kiem-thu-rang-buoc.sql` T22–T25.
 
 ### 10.7 `system_setting_history` — Lịch sử thay đổi cấu hình
 
@@ -2997,4 +3009,4 @@ Bảng dưới đây là **danh mục phải nạp khi dựng một bản triể
 | `data_quality_threshold` | Ngưỡng gắn cờ lệch dữ liệu nếu tỉnh quy định khác | Gắn cờ lệch sai, tạm khoá giao dịch thửa đất quá rộng hoặc quá hẹp |
 | `personal_data_field_catalog` | Giống nhau giữa các tỉnh ở giai đoạn 1; nội dung mục đích xử lý phải khớp thông báo xử lý dữ liệu cá nhân của tỉnh | Thông báo xử lý dữ liệu cá nhân dẫn sai mục đích |
 
-Những chỗ còn tên Cần Thơ trong tệp `../specs/schema.sql` đều nằm trong khối dữ liệu khởi tạo hoặc trong lời chú, không nằm trong định nghĩa bảng và ràng buộc. Khi dựng bản triển khai mới thì thay khối dữ liệu khởi tạo, không sửa phần định nghĩa.
+Những chỗ còn tên Cần Thơ trong migration ở `../db/` (và bản gộp `../specs/schema.sql`) đều nằm trong khối dữ liệu khởi tạo hoặc trong lời chú, không nằm trong định nghĩa bảng và ràng buộc. Khi dựng bản triển khai mới thì thay khối dữ liệu khởi tạo, không sửa phần định nghĩa.

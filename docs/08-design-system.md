@@ -28,7 +28,7 @@ Bản `CTLAND` còn chứa ba lỗi về nội dung mà bộ tài liệu này đ
 |---|---|
 | Liệt kê 9 quận, huyện của Cần Thơ | Bỏ cấp huyện từ 01/7/2025 theo NQ 1668/NQ-UBTVQH15. Cần Thơ là thành phố trực thuộc trung ương, có 103 đơn vị cấp xã gồm 31 phường và 72 xã. Ninh Kiều, Cái Răng, Ô Môn, Thốt Nốt là **phường**. |
 | Bốn điều kiện Điều 55 gồm "không bị hạn chế quyền" | Điều 55 Luật Kinh doanh bất động sản 2023 có đúng 4 khoản: có Giấy chứng nhận; đất không có tranh chấp đang được cơ quan có thẩm quyền thụ lý; quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án; trong thời hạn sử dụng đất. "Không bị hạn chế quyền" là **kiểm bổ sung thứ năm, không thuộc Điều 55**. |
-| Máy trạng thái 8 trạng thái | Bộ trạng thái hồ sơ lấy từ `specs/schema.sql` và `docs/03-mo-hinh-du-lieu.md`, có phân biệt `rejected` với `returned`. |
+| Máy trạng thái 8 trạng thái | Bộ trạng thái hồ sơ lấy từ enum `case_state` trong `db/common/migrations/V001__init.sql` (nguồn chuẩn) và `docs/03-mo-hinh-du-lieu.md`, có phân biệt `rejected` với `returned`. |
 
 Phong cách chuẩn là **Modern Civic Digital Platform** mô tả ngay dưới đây, với màu chủ đạo
 `--pri` là `#164E63`, không phải bảng màu Heritage Emerald của bản `CTLAND`.

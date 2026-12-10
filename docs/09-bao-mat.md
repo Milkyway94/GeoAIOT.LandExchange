@@ -397,7 +397,7 @@ Nói cách khác, tiêu chí quyết định không phải "nền tảng nào t�
 
 Đây là yêu cầu bắt buộc khi lập trình, không phải khuyến nghị. `blockchain-service` định nghĩa **một interface** cho việc ghi mốc và xác thực; ba implementation tương ứng ba lớp (chuỗi băm nội bộ, Besu, NDAChain) **swap được cho nhau mà không ảnh hưởng service khác**.
 
-Hệ quả: chuyển pha là việc cấu hình, không phải việc sửa mã nghiệp vụ. Khoá cấu hình `ledger_primary_network` và `ledger_secondary_network` chọn lớp primary và lớp ghi kép ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6). Hai khoá này **chọn lớp**, không bật tắt việc ghi mốc: khoá `anchor_enabled` vẫn có `is_editable = false` và không tắt được với thao tác duyệt, từ chối và sửa dữ liệu pháp lý.
+Hệ quả: chuyển pha là việc cấu hình, không phải việc sửa mã nghiệp vụ. Khoá cấu hình `ledger_primary_network` và `ledger_secondary_network` chọn lớp primary và lớp ghi kép ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6). Hai khoá này **chọn lớp**, không bật tắt việc ghi mốc. Không có khoá cấu hình nào bật tắt việc ghi mốc: ghi mốc thao tác duyệt, từ chối và sửa dữ liệu pháp lý là hành vi cố định của mã, không phải cấu hình.
 
 ### Hệ quả cho lập trình: mã xác minh không cố định một mạng
 

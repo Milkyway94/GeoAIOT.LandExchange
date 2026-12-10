@@ -91,6 +91,66 @@ CREATE INDEX idx_admin_unit_boundary ON admin_unit USING GIST (boundary);
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON admin_unit
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- Danh mục hành chính có phiên bản (CLAUDE.md ràng buộc 2; docs/03 mục 2.4 và 3.1):
+-- không sửa trực tiếp, không xoá. Đổi tên, mã, cấp, đơn vị cha, ranh giới... là tạo
+-- bản ghi mới (previous_code, admin_unit_mapping) và đóng hiệu lực bản ghi cũ.
+-- Cột duy nhất được UPDATE là cột vòng đời của việc đóng hiệu lực:
+--   valid_to  chỉ đặt một lần, từ NULL sang một ngày (không mở lại, không dời);
+--   status    chỉ đi từ active sang merged hoặc dissolved (không quay lại);
+-- cộng updated_at, version do quy ước chung (docs/03 mục 2.3, 2.5).
+-- CẦN CHỐT: T0.8-ADMIN-UNIT-GEOMETRY — chỉnh centroid, boundary hoặc short_code
+-- không kèm thay đổi pháp lý có phải tạo phiên bản mới không. Mặc định ở đây: có
+-- (chặn UPDATE). Người trả lời: Văn phòng Đăng ký đất đai.
+CREATE OR REPLACE FUNCTION guard_admin_unit_version() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = land_parcel, common, public  -- ST_OrderingEquals nằm ở public
+AS $$
+BEGIN
+  IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+    RAISE EXCEPTION
+      'admin_unit co phien ban: khong duoc xoa (%), dong hieu luc bang valid_to va status', TG_OP
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.code IS DISTINCT FROM OLD.code
+     OR NEW.name IS DISTINCT FROM OLD.name
+     OR NEW.short_code IS DISTINCT FROM OLD.short_code
+     OR NEW.level IS DISTINCT FROM OLD.level
+     OR NEW.parent_code IS DISTINCT FROM OLD.parent_code
+     OR NEW.valid_from IS DISTINCT FROM OLD.valid_from
+     OR NEW.previous_code IS DISTINCT FROM OLD.previous_code
+     OR NEW.legal_basis IS DISTINCT FROM OLD.legal_basis
+     OR NEW.legacy_province_code IS DISTINCT FROM OLD.legacy_province_code
+     OR NOT ST_OrderingEquals(NEW.centroid, OLD.centroid)
+     OR (NEW.centroid IS NULL) <> (OLD.centroid IS NULL)
+     OR NOT ST_OrderingEquals(NEW.boundary, OLD.boundary)
+     OR (NEW.boundary IS NULL) <> (OLD.boundary IS NULL)
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+    RAISE EXCEPTION
+      'admin_unit % co phien ban: khong sua truc tiep ma, ten, cap, don vi cha, ranh gioi; tao ban ghi moi', OLD.code
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.valid_to IS DISTINCT FROM OLD.valid_to AND OLD.valid_to IS NOT NULL THEN
+    RAISE EXCEPTION
+      'admin_unit % da dong hieu luc ngay %: khong mo lai, khong doi ngay', OLD.code, OLD.valid_to
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.status IS DISTINCT FROM OLD.status
+     AND NOT (OLD.status = 'active' AND NEW.status IN ('merged', 'dissolved')) THEN
+    RAISE EXCEPTION
+      'admin_unit %: trang thai chi di tu active sang merged hoac dissolved (dang %, yeu cau %)',
+      OLD.code, OLD.status, NEW.status
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_admin_unit_versioned
+  BEFORE UPDATE OR DELETE ON admin_unit
+  FOR EACH ROW EXECUTE FUNCTION guard_admin_unit_version();
+CREATE TRIGGER trg_admin_unit_no_truncate
+  BEFORE TRUNCATE ON admin_unit
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_admin_unit_version();
+
 -- 3.2 Ánh xạ đơn vị hành chính cũ sang đơn vị hiện hành.
 -- Một đơn vị cũ có thể tách vào nhiều đơn vị mới: khi đó is_ambiguous = true và
 -- cán bộ địa chính phải chọn đơn vị đúng cho từng thửa đất.

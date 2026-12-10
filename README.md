@@ -24,11 +24,18 @@ docs/
   11-ke-hoach.md              Phân rã khối công việc, lộ trình sổ cái, thứ tự xây dựng, rủi ro, nghiệm thu
   12-viec-can-chot.md         Danh mục việc phải chốt với Sở và đối tác, kèm người trả lời
   13-ke-hoach-thuc-thi.md     Kế hoạch thực thi: mốc, đợt, task, subagent; nguồn chuẩn techstack
+db/
+  <schema>/migrations/        Nguồn chuẩn lược đồ và enum: mỗi service một schema PostgreSQL 16 + PostGIS
+  README.md                   Cách tách, quy ước migration, thứ tự nạp, nạp thử
+contracts/
+  openapi/                    Nguồn chuẩn API: OpenAPI 3.1 mỗi service một tệp, khớp chương 04, 212 đường dẫn
+  proto/                      Hợp đồng gRPC giữa các service
+  events/                     Schema sự kiện Kafka, khớp chương 04 mục 4.2
 specs/
-  schema.sql                  DDL PostgreSQL khớp chương 03, đã nạp chạy thật trên PostgreSQL 16
-  openapi.yaml                OpenAPI 3.1 khớp chương 04, 219 đường dẫn endpoint
+  schema.sql                  Bản gộp sinh tự động từ db/ (db/gop-schema.sh), không sửa tay
+  openapi.yaml                Bản gộp sinh tự động từ contracts/openapi/ (gop-openapi.py), không sửa tay
   kiem-thu-rang-buoc.sql      Bộ kiểm thử ràng buộc nghiệp vụ
-  kiem-thu-rang-buoc.md       Cách chạy lại và kết quả 10 phép thử
+  kiem-thu-rang-buoc.md       Cách chạy lại và kết quả 27 phép thử
   postgis-shim-kiem-thu.sql   Lớp giả PostGIS, chỉ dùng khi kiểm thử
 design/
   *.dc.html                   58 artboard thiết kế giao diện
@@ -86,8 +93,8 @@ nghiệp vụ.
 ```
 
 ```
-Đọc docs/03-mo-hinh-du-lieu.md và specs/schema.sql, sinh migration và entity
-cho nhóm danh mục hành chính có phiên bản. Bám đúng tên bảng và tên trường
+Đọc docs/03-mo-hinh-du-lieu.md và db/land_parcel/migrations/, sinh entity và
+repository cho nhóm danh mục hành chính có phiên bản. Bám đúng tên bảng và tên trường
 trong tài liệu.
 ```
 
@@ -101,7 +108,7 @@ và phần nặng của nó là thủ tục hành chính cùng đào tạo vận
 Hai script kiểm tính nhất quán, chạy lại sau mỗi lượt sửa tài liệu:
 
 ```bash
-python3 -I kiem-tra-ten.py       # tên bảng, cột, enum trong mọi chương khớp schema.sql
+python3 -I kiem-tra-ten.py       # tên bảng, cột, enum trong mọi chương khớp lược đồ (bản gộp specs/schema.sql)
 python3 -I kiem-tra-doi-chieu.py # bảng, enum, mã quyền, đường dẫn API khớp nhau
 ```
 

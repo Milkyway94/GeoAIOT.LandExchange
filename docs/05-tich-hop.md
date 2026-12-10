@@ -29,7 +29,7 @@ Ngưỡng cảnh báo hiện hành áp dụng chung cho mọi đầu nối: **1.
 
 Quy tắc đo: độ trễ tính theo phần trăm vị thứ 95 (p95) của thời gian phản hồi trong cửa sổ 15 phút, đo ở phía sàn, kể cả thời gian chờ hàng đợi của đối tác.
 
-Trạng thái đầu nối (enum `integration_status`, **đúng bốn giá trị** theo `../specs/schema.sql`): `healthy` (p95 dưới ngưỡng, tỷ lệ lỗi dưới 1%), `degraded` (p95 vượt ngưỡng, hoặc tỷ lệ lỗi từ 1% trở lên, hoặc mất kết nối dưới 15 phút), `down` (mất kết nối trên 15 phút), `not_connected` (chưa có đầu nối). Enum **không có** giá trị `failing`; mức "tỷ lệ lỗi trên 5%" trước đây gán cho `failing` nay thuộc `degraded` kèm cảnh báo mức cao.
+Trạng thái đầu nối (enum `integration_status`, **đúng bốn giá trị** theo `../db/land_parcel/migrations/V001__init.sql`): `healthy` (p95 dưới ngưỡng, tỷ lệ lỗi dưới 1%), `degraded` (p95 vượt ngưỡng, hoặc tỷ lệ lỗi từ 1% trở lên, hoặc mất kết nối dưới 15 phút), `down` (mất kết nối trên 15 phút), `not_connected` (chưa có đầu nối). Enum **không có** giá trị `failing`; mức "tỷ lệ lỗi trên 5%" trước đây gán cho `failing` nay thuộc `degraded` kèm cảnh báo mức cao.
 
 `[CẦN CHỐT]` Ngưỡng 1.000 ms có nên khác nhau theo đầu nối? Thực tế đo được cho thấy Chi cục Thuế ở mức 1.840 ms và Kho bạc 620 ms, nên một ngưỡng chung sẽ báo động liên tục với đầu nối thuế. Ai trả lời: Sở Nông nghiệp và Môi trường thống nhất với từng đơn vị đối tác trong thoả thuận mức dịch vụ (SLA kỹ thuật).
 
@@ -454,7 +454,7 @@ Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publi
 | Nội dung | Quy tắc |
 |---|---|
 | Dữ liệu đọc ra | **Chỉ dùng để đối chiếu tại thời điểm đó.** Không lưu lại vùng dữ liệu đọc từ chip, không lưu ảnh chân dung đọc từ chip, không lưu ảnh chụp tại quầy |
-| Kết quả lưu lại | Đúng một bản ghi: đã đối chiếu hay chưa, thời điểm, cán bộ thực hiện, phương thức (đọc chip qua NFC), và kết quả. Ghi vào `audit_log` với `is_sensitive = true`. `[CẦN CHỐT]` mã phương thức đối chiếu chưa có trong enum nào của `../specs/schema.sql`; phải thêm ở tệp đó và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) trước khi lập trình. Ai trả lời: kiến trúc trưởng dự án |
+| Kết quả lưu lại | Đúng một bản ghi: đã đối chiếu hay chưa, thời điểm, cán bộ thực hiện, phương thức (đọc chip qua NFC), và kết quả. Ghi vào `audit_log` với `is_sensitive = true`. `[CẦN CHỐT]` mã phương thức đối chiếu chưa có trong enum nào của lược đồ `../db/`; phải thêm ở migration trong `db/` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) trước khi lập trình. Ai trả lời: kiến trúc trưởng dự án |
 | Không có cho công dân tự làm | Không có luồng eKYC nào trên cổng công dân. Công dân tự định danh bằng VNeID, không bằng thẻ chip |
 | Không thay VNeID | Đối chiếu bằng thẻ chip **không** tạo ra phiên đăng nhập và **không** thay thế mức định danh VNeID của hồ sơ |
 | Thiết bị | Đầu đọc NFC là thiết bị của cơ quan, không phải thiết bị cá nhân của cán bộ |
