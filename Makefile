@@ -5,15 +5,20 @@ SHELL := /bin/bash
 COMPOSE_FILE := infra/compose/docker-compose.yml
 # Cổng máy chủ đọc từ .env nếu có; không có thì dùng mặc định trong docker-compose.yml.
 ENV_FILE := $(if $(wildcard .env),--env-file .env,)
-COMPOSE := docker compose -f $(COMPOSE_FILE) $(ENV_FILE)
+# Đổi tên dự án Compose (ví dụ chạy song song nhiều worktree): make up COMPOSE_PROJECT=ten-khac.
+COMPOSE_PROJECT ?= landexchange-dev
+COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
 WAIT_TIMEOUT ?= 300
-INIT_SERVICES := db-init kafka-init rabbitmq-init
+INIT_SERVICES := db-init kafka-init rabbitmq-init geo-tile-init dev-seed
 LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse keycloak ilis-mock
+# Cần CSDL đã nạp và geo-tile-init xong: dựng sau bước init.
+EDGE_SERVICES := pg-tileserv gateway-public gateway-admin
 ILIS_MOCK_DIR := infra/mocks/ilis
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
 
-.PHONY: help up down down-v ps logs db-reset mocks-test config gen-events gen-events-check
+.PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
+	gen-events gen-events-check
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -22,6 +27,8 @@ help:
 	@echo "make ps               trạng thái dịch vụ"
 	@echo "make logs [S=<dv>]    theo dõi nhật ký"
 	@echo "make db-reset         xoá volume PostgreSQL và nạp lại lược đồ db/"
+	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
+	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS"
 	@echo "make config           kiểm docker-compose.yml"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
@@ -29,11 +36,13 @@ help:
 config:
 	$(COMPOSE) config -q
 
-# Hai bước: "up --wait" coi container chạy một lần đã thoát là lỗi, nên dịch vụ chạy lâu chờ
-# healthcheck trước, rồi ba dịch vụ *-init chạy tới khi thoát; init nào lỗi thì make lỗi.
+# Ba bước: "up --wait" coi container chạy một lần đã thoát là lỗi, nên dịch vụ chạy lâu chờ
+# healthcheck trước, rồi các dịch vụ init chạy tới khi thoát (init nào lỗi thì make lỗi), cuối cùng
+# pg_tileserv và hai gateway (--no-deps: không chạy lại init) chờ healthcheck.
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout $(WAIT_TIMEOUT) $(LONG_RUNNING)
 	$(COMPOSE) up --no-color --abort-on-container-failure $(INIT_SERVICES)
+	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(EDGE_SERVICES)
 
 down:
 	$(COMPOSE) down
@@ -51,9 +60,17 @@ logs:
 # Xoá riêng volume PostgreSQL của dự án này rồi nạp lại lược đồ.
 db-reset:
 	$(COMPOSE) rm -s -f postgres db-init
-	docker volume rm -f landexchange-dev_pg-data
+	docker volume rm -f $(COMPOSE_PROJECT)_pg-data
 	$(COMPOSE) up -d --wait --wait-timeout $(WAIT_TIMEOUT) postgres
-	$(COMPOSE) up --exit-code-from db-init db-init
+	$(COMPOSE) up --no-color --abort-on-container-failure db-init geo-tile-init dev-seed
+	$(COMPOSE) restart pg-tileserv
+
+geo-tile-reload:
+	$(COMPOSE) up --no-color --abort-on-container-failure --no-deps geo-tile-init
+	$(COMPOSE) restart pg-tileserv
+
+gateway-reload:
+	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) gateway-public gateway-admin
 
 mocks-test:
 	@if command -v go >/dev/null 2>&1; then \
