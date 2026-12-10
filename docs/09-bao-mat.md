@@ -14,7 +14,7 @@ Chương này trả lời câu hỏi: hệ thống bảo vệ cái gì, chống 
 | Quyết định hành chính | Phán quyết duyệt hoặc từ chối hồ sơ, kết quả kiểm 4 điều kiện Điều 55, quyết định xử lý lỗi đồng bộ | Hồ sơ không đủ điều kiện được duyệt; không truy được người quyết định |
 | Chứng cứ kiểm toán | Nhật ký kiểm toán và mốc ghi trên sổ cái | Mất khả năng chứng minh khi có khiếu nại hoặc điều tra |
 | Khoá và chứng thư | Chứng thư số của cán bộ, khoá kết nối với 8 đối tác | Mạo danh cán bộ ký duyệt; mạo danh sàn gọi vào hệ thống đối tác |
-| Thông tin đăng nhập của cán bộ | Mật khẩu đã băm, muối, yếu tố thứ hai đã đăng ký, mã dự phòng của tài khoản cán bộ — lưu trong cơ sở dữ liệu của chính sàn theo quyết định ở [phân quyền](06-phan-quyen.md) mục 5.1 | Chiếm tài khoản của người có quyền duyệt hồ sơ đất đai. Đây là tài sản **mới xuất hiện** do quyết định dùng tài khoản nội bộ; trước đó sàn không giữ thông tin đăng nhập của ai |
+| Thông tin đăng nhập của cán bộ | Mật khẩu đã băm, yếu tố thứ hai đã đăng ký, mã dự phòng của tài khoản cán bộ, và khoá ký token của từng realm — lưu trong Keycloak tự host và cơ sở dữ liệu riêng của Keycloak, theo bản chốt D-08 ở [phân quyền](06-phan-quyen.md) mục 5.1. Cơ sở dữ liệu nghiệp vụ của sàn không giữ thông tin đăng nhập của cán bộ | Chiếm tài khoản của người có quyền duyệt hồ sơ đất đai; giả mạo token của bất kỳ cán bộ nào nếu lộ khoá ký token của realm cán bộ |
 
 ### Kẻ tấn công giả định
 
@@ -22,7 +22,7 @@ Chương này trả lời câu hỏi: hệ thống bảo vệ cái gì, chống 
 |---|---|---|
 | Người ngoài, không có tài khoản | Thu thập dữ liệu thửa đất và chủ sử dụng để kinh doanh thông tin; phá hoại | Quét cổng công dân, thử lỗ hổng ứng dụng web, tấn công từ chối dịch vụ |
 | Công dân có tài khoản VNeID | Xem dữ liệu của người khác; sửa hồ sơ của mình; trốn nghĩa vụ tài chính bằng khai giá thấp | Gọi API với token hợp lệ, thử truy cập đối tượng không thuộc mình (IDOR), sửa tham số |
-| Cán bộ vượt quyền | Tra cứu thửa đất ngoài địa bàn vì lý do cá nhân; kết xuất dữ liệu bán ra ngoài | Có tài khoản nội bộ, có quyền đọc hợp pháp trong phạm vi của mình |
+| Cán bộ vượt quyền | Tra cứu thửa đất ngoài địa bàn vì lý do cá nhân; kết xuất dữ liệu bán ra ngoài | Có tài khoản cán bộ, có quyền đọc hợp pháp trong phạm vi của mình |
 | Cán bộ bị lợi dụng hoặc thông đồng | Duyệt hồ sơ không đủ điều kiện; gỡ ngăn chặn trái phép; gán thủ công khoản thu sai | Có quyền duyệt, có chứng thư số |
 | Người chiếm được tài khoản cán bộ | Mọi hành vi trong phạm vi tài khoản đó | Lừa đảo lấy mật khẩu, lấy mã OTP, chiếm thiết bị |
 | Người tấn công qua đối tác | Lợi dụng một trong 8 đầu nối để đưa dữ liệu sai vào sàn | Chiếm được khoá kết nối, hoặc giả mạo webhook thanh toán |
@@ -33,29 +33,29 @@ Chương này trả lời câu hỏi: hệ thống bảo vệ cái gì, chống 
 1. **Vượt quyền theo đối tượng.** Gọi API với mã hồ sơ, mã thửa đất của người khác. Đây là đường dễ xảy ra nhất ở cổng công dân vì mọi người đều đăng nhập được bằng VNeID.
 2. **Vượt phạm vi dữ liệu theo địa bàn.** Cán bộ chi nhánh truy vấn thửa đất ngoài địa bàn phụ trách. Nếu không giới hạn phạm vi, một cán bộ cấp xã xem được dữ liệu đất đai của toàn thành phố. Quyền theo hành động không thay thế được giới hạn phạm vi.
 3. **Kết xuất dữ liệu hàng loạt.** Dùng quyền đọc hợp pháp để lấy lượng lớn bản ghi. Đã ghi nhận mẫu hành vi bất thường kiểu này trong nhật ký: một tài khoản kết xuất 2.400 bản ghi trong một phiên làm việc.
-4. **Chiếm tài khoản cán bộ.** Thử mật khẩu liên tiếp, thử một mật khẩu phổ biến trên nhiều tên đăng nhập, lừa lấy mã xác thực. Nhật ký cho thấy mẫu 5 lần đăng nhập sai liên tiếp từ một địa chỉ IP và đăng nhập ngoài giờ hành chính từ IP lạ. Đường này **nặng hơn trước** kể từ khi cán bộ dùng tài khoản nội bộ có mật khẩu, vì trước đó không có mật khẩu nào để thử.
+4. **Chiếm tài khoản cán bộ.** Thử mật khẩu liên tiếp, thử một mật khẩu phổ biến trên nhiều tên đăng nhập, lừa lấy mã xác thực. Nhật ký cho thấy mẫu 5 lần đăng nhập sai liên tiếp từ một địa chỉ IP và đăng nhập ngoài giờ hành chính từ IP lạ. Cán bộ đăng nhập bằng mật khẩu cộng yếu tố thứ hai trên realm cán bộ của Keycloak, nên đường này luôn tồn tại; biện pháp chặn là hai yếu tố, giới hạn dải IP và cấu hình chống dò, xem mục 9.2.
 5. **Giả mạo kết quả thanh toán.** Gửi webhook giả để đánh dấu đã thu tiền hoặc đã nộp cọc. Chống bằng xác thực chữ ký webhook và bằng nguyên tắc chỉ tin sau đối soát Kho bạc, xem [tích hợp](05-tich-hop.md).
 6. **Đưa dữ liệu sai qua đầu nối nhập tay.** Văn bản ngăn chặn nguồn Toà án đang nhập tay; nhập sai hoặc không nhập là đường tấn công nghiệp vụ. Chống bằng nguyên tắc hai người xác nhận, xem [tích hợp](05-tich-hop.md) mục 5.12.
 7. **Tấn công tầng hạ tầng.** Truy cập trực tiếp cơ sở dữ liệu, bản sao lưu, hoặc log chứa dữ liệu cá nhân.
 8. **Tấn công ứng dụng web thông thường.** Chèn mã SQL, chèn mã kịch bản (XSS), tải lên tệp độc hại qua chức năng tải giấy tờ, giả mạo yêu cầu liên trang (CSRF), tấn công tải lên tệp nén và tệp PDF có nội dung thực thi.
-9. **Rò rỉ cơ sở dữ liệu kéo theo rò rỉ tài khoản có quyền duyệt hồ sơ đất đai.** Đây là đường tấn công mới, phát sinh từ quyết định cán bộ đăng nhập bằng tài khoản nội bộ lưu trong cơ sở dữ liệu của chính sàn (xem [phân quyền](06-phan-quyen.md) mục 5.1).
+9. **Rò rỉ cơ sở dữ liệu của Keycloak kéo theo rò rỉ tài khoản có quyền duyệt hồ sơ đất đai.** Theo bản chốt D-08 (ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2), cán bộ đăng nhập qua Keycloak tự host, nên mật khẩu đã băm và khoá yếu tố thứ hai của cán bộ nằm trong cơ sở dữ liệu của Keycloak, **không** nằm trong cơ sở dữ liệu nghiệp vụ của sàn (xem [phân quyền](06-phan-quyen.md) mục 5.1 và 5.4). Đường tấn công này không mất đi mà chuyển chỗ: nó gắn với cơ sở dữ liệu của Keycloak và mọi bản sao của nó.
 
-   Trước quyết định này, một bản sao cơ sở dữ liệu bị lấy đi là một vụ rò rỉ dữ liệu cá nhân của công dân. Sau quyết định này, cùng một bản sao đó còn chứa mật khẩu đã băm của những người **có quyền duyệt hồ sơ, gỡ ngăn chặn và ra lệnh về tiền cọc**. Kẻ lấy được bản sao có thể thử mật khẩu ngoại tuyến không giới hạn số lần, không bị hệ thống khoá tài khoản, và không để lại dấu vết trong nhật ký. Mật khẩu nào đoán ra được thì thành một tài khoản thật, không phải một dữ liệu bị lộ. Vì vậy mức độ nghiêm trọng của sự cố rò rỉ cơ sở dữ liệu cao hơn trước, và phải xếp loại `critical` trong mọi trường hợp theo mục 9.10.
+   Một bản sao cơ sở dữ liệu của Keycloak bị lấy đi chứa mật khẩu đã băm của những người **có quyền duyệt hồ sơ, gỡ ngăn chặn và ra lệnh về tiền cọc**. Kẻ lấy được bản sao có thể thử mật khẩu ngoại tuyến không giới hạn số lần, không bị khoá tài khoản, và không để lại dấu vết trong nhật ký. Nếu bản sao chứa cả khoá yếu tố thứ hai dạng sinh mã theo thời gian thì yếu tố thứ hai cũng mất tác dụng. Vì vậy rò rỉ cơ sở dữ liệu của Keycloak phải xếp loại `critical` trong mọi trường hợp theo mục 9.10.
 
-   Các đường dẫn tới bản sao cơ sở dữ liệu đều phải tính vào đường tấn công này: bản sao lưu, bản dữ liệu nạp cho môi trường kiểm thử, tệp kết xuất của người quản trị cơ sở dữ liệu, và ảnh đĩa của máy chủ.
+   Các đường dẫn tới bản sao phải tính vào đường tấn công này: bản sao lưu cơ sở dữ liệu của Keycloak, bản dữ liệu nạp cho môi trường kiểm thử, tệp xuất realm của Keycloak (tệp xuất realm có thể chứa thông tin đăng nhập của người dùng), tệp kết xuất của người quản trị cơ sở dữ liệu, và ảnh đĩa của máy chủ.
 
    Biện pháp giảm thiểu, bắt buộc có đủ:
 
    | Biện pháp | Tác dụng với đúng đường tấn công này |
    |---|---|
-   | **Xác thực hai yếu tố bắt buộc** cho mọi tài khoản cán bộ | Mật khẩu đoán ra được một mình không đủ để đăng nhập. Đây là biện pháp quan trọng nhất, vì nó làm giá trị của một mật khẩu bị lộ giảm hẳn |
-   | **Giới hạn dải IP mạng cơ quan** cho cổng quản trị | Kẻ tấn công ở ngoài mạng cơ quan không dùng được thông tin đăng nhập đã đoán ra, dù đúng cả hai yếu tố |
-   | **Argon2id với tham số chi phí**, muối riêng từng bản ghi | Làm việc thử mật khẩu ngoại tuyến chậm tới mức không khả thi với mật khẩu đủ mạnh. Hàm băm thông thường không có tác dụng này và vì vậy bị cấm |
-   | **Khoá phụ dùng chung lưu ngoài cơ sở dữ liệu**, trong hệ quản lý khoá | Bản sao cơ sở dữ liệu một mình **không đủ** để thử mật khẩu: phải lấy được cả khoá ở hệ quản lý khoá, là một hệ thống khác với cách bảo vệ khác |
+   | **Xác thực hai yếu tố bắt buộc** cho mọi tài khoản cán bộ | Mật khẩu đoán ra được một mình không đủ để đăng nhập. Đây là biện pháp quan trọng nhất. Thiết bị khoá vật lý giữ được tác dụng cả khi bản sao bị lộ, vì cơ sở dữ liệu chỉ giữ khoá công khai; xem `[CẦN CHỐT]` ở [phân quyền](06-phan-quyen.md) mục 5.9 |
+   | **Giới hạn dải IP mạng cơ quan** cho cổng quản trị và cho realm cán bộ | Kẻ tấn công ở ngoài mạng cơ quan không dùng được thông tin đăng nhập đã đoán ra, dù đúng cả hai yếu tố |
+   | **Thuật toán băm chậm có tham số chi phí** trong chính sách mật khẩu của realm cán bộ | Làm việc thử mật khẩu ngoại tuyến chậm. Thuật toán cụ thể là đề xuất ở [phân quyền](06-phan-quyen.md) mục 5.4. Hàm băm thông thường bị cấm |
+   | **Cơ sở dữ liệu của Keycloak tách riêng**, trong vùng dữ liệu, tài khoản truy cập riêng, không service nghiệp vụ nào được cấp quyền | Bản sao cơ sở dữ liệu nghiệp vụ của sàn không còn chứa thông tin đăng nhập của cán bộ. Kẻ tấn công phải lấy được đúng cơ sở dữ liệu của Keycloak |
    | **Chính sách độ mạnh mật khẩu và chặn mật khẩu phổ biến** | Mật khẩu yếu bị đoán ra trước nhất; chặn ở lúc đặt mật khẩu là cách duy nhất có tác dụng ở đây |
-   | **Giám sát đăng nhập bất thường** | Đăng nhập thành công từ địa chỉ IP chưa từng ghi nhận, ngoài giờ hành chính, từ thiết bị mới, hoặc đăng nhập bằng mã dự phòng đều phát sinh cảnh báo. Mục đích: phát hiện thông tin đăng nhập đã bị dùng, kể cả khi mọi lớp trên đã bị vượt qua |
-   | **Mã hoá dữ liệu khi lưu và mã hoá bản sao lưu**; môi trường kiểm thử không dùng dữ liệu thật | Thu hẹp số bản sao có giá trị với kẻ tấn công. Lưu ý: mã hoá ổ đĩa **không** chống được truy cập hợp lệ vào cơ sở dữ liệu, xem `ADR-011` ở [kiến trúc](02-kien-truc.md) |
-   | **Buộc đổi toàn bộ mật khẩu cán bộ khi có dấu hiệu rò rỉ** | Phải có sẵn chức năng đặt lại mật khẩu toàn bộ và thu hồi toàn bộ phiên trong một thao tác, không phải làm từng tài khoản. Đây là hạng mục phải lập trình, không phải quy trình giấy |
+   | **Giám sát đăng nhập bất thường** | Đăng nhập thành công từ địa chỉ IP chưa từng ghi nhận, ngoài giờ hành chính, từ thiết bị mới, hoặc bằng mã dự phòng đều phát sinh cảnh báo, từ sự kiện đăng nhập của Keycloak. Mục đích: phát hiện thông tin đăng nhập đã bị dùng, kể cả khi mọi lớp trên đã bị vượt qua |
+   | **Mã hoá dữ liệu khi lưu và mã hoá bản sao lưu**, kể cả cơ sở dữ liệu của Keycloak; môi trường kiểm thử không dùng dữ liệu thật và không nạp tệp xuất realm của bản vận hành | Thu hẹp số bản sao có giá trị với kẻ tấn công. Lưu ý: mã hoá ổ đĩa **không** chống được truy cập hợp lệ vào cơ sở dữ liệu, xem `ADR-011` ở [kiến trúc](02-kien-truc.md) |
+   | **Buộc đổi toàn bộ mật khẩu cán bộ và đăng ký lại yếu tố thứ hai khi có dấu hiệu rò rỉ** | Phải có sẵn chức năng trong `identity-service` buộc toàn bộ người dùng realm cán bộ đổi mật khẩu, xoá yếu tố thứ hai và thu hồi toàn bộ phiên trong một thao tác, không phải làm từng tài khoản. Đây là hạng mục phải lập trình, không phải quy trình giấy |
 
 
 ## 9.2. Xác thực và phiên
@@ -68,42 +68,48 @@ Hệ quả bắt buộc trong code: không có bảng mật khẩu cho công dâ
 
 Người đại diện tổ chức cũng đăng nhập bằng VNeID; phần thông tin pháp nhân lấy từ `business_registry` khi đầu nối này hoạt động, hiện kiểm tra thủ công.
 
-### Cán bộ: tài khoản nội bộ của sàn, hai yếu tố, và ký số khi quyết định
+### Cán bộ: Keycloak tự host, hai yếu tố, và ký số khi quyết định
 
-Cán bộ **không** đăng nhập bằng VNeID. Cán bộ đăng nhập cổng quản trị bằng tài khoản nội bộ do sàn cấp, **mật khẩu lưu trong cơ sở dữ liệu của chính sàn**. Quyết định này của chủ đầu tư ngày 09/12/2026; thiết kế đầy đủ, interface `OfficerIdentityProvider` và chính sách tài khoản nằm ở [phân quyền](06-phan-quyen.md) mục 5. Chương này chỉ nêu phần bảo mật: biện pháp bắt buộc, và rủi ro còn lại.
+**Theo bản chốt** (D-08, chủ đầu tư chốt ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 và 13.3): cán bộ **không** đăng nhập bằng VNeID; cán bộ đăng nhập cổng quản trị qua **Keycloak tự host**, realm riêng cho cán bộ, xác thực hai yếu tố bắt buộc, giới hạn dải IP. Quyết định này thay phần "mật khẩu lưu trong cơ sở dữ liệu của chính sàn" của quyết định ngày 09/12/2026. Thiết kế đầy đủ, ánh xạ vai trò sang Keycloak và chính sách tài khoản nằm ở [phân quyền](06-phan-quyen.md) mục 5. Chương này chỉ nêu phần bảo mật: biện pháp bắt buộc, và rủi ro còn lại.
+
+Phía công dân, Keycloak chỉ là IdP môi giới sang VNeID ở realm công dân; mục "Công dân" ở trên giữ nguyên.
 
 Biện pháp bắt buộc, không biện pháp nào được bỏ:
 
 | Biện pháp | Nội dung |
 |---|---|
-| Xác thực hai yếu tố | Bắt buộc với **mọi** tài khoản cán bộ, không trừ tài khoản nào. **Mật khẩu không bao giờ là yếu tố duy nhất.** Phiên chưa qua yếu tố thứ hai không gọi được API nghiệp vụ nào. `[CẦN CHỐT]` yếu tố thứ hai dùng gì, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
-| Băm mật khẩu | **Argon2id** với tham số chi phí lưu kèm từng bản ghi, muối riêng từng bản ghi, cùng một khoá phụ dùng chung lưu ngoài cơ sở dữ liệu trong hệ quản lý khoá. Cấm hàm băm thông thường (SHA-256, SHA-512, MD5) kể cả khi băm nhiều lần |
-| Không ai xem được mật khẩu | Không có đường nào trả về mật khẩu hay giá trị băm của nó, kể cả cho quản trị hệ thống, kể cả trong tệp kết xuất. Quản trị hệ thống chỉ đặt lại, không xem; mỗi lần đặt lại ghi nhật ký và thông báo cho chủ tài khoản |
-| Giới hạn dải IP nội bộ | Chỉ đăng nhập cổng quản trị được từ dải IP mạng cơ quan, chặn ở cả lớp mạng và lớp ứng dụng, kiểm ở mọi yêu cầu chứ không chỉ lúc đăng nhập. Xem mục 9.8 |
-| Chống thử mật khẩu | Khoá tài khoản sau 5 lần sai liên tiếp (tính cả lần sai yếu tố thứ hai); giới hạn tần suất theo địa chỉ IP và theo tên đăng nhập; tăng dần độ trễ phản hồi; thông điệp lỗi và thời gian phản hồi giống nhau cho sai tên đăng nhập và sai mật khẩu |
-| Chính sách mật khẩu | Độ mạnh tối thiểu, chặn mật khẩu phổ biến, chặn mật khẩu chứa tên đăng nhập hoặc họ tên, buộc đổi lần đầu, đổi định kỳ, không dùng lại mật khẩu cũ. Kiểm ở phía máy chủ. `[CẦN CHỐT]` giá trị cụ thể, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
-| Không có tài khoản mặc định | Hệ thống không cài sẵn tài khoản nào có mật khẩu đã biết, kể cả tài khoản quản trị đầu tiên |
-| Ký số khi duyệt hồ sơ | Dùng **chữ ký số cá nhân** của cán bộ, không dùng mật khẩu để xác nhận hành vi duyệt. Việc cán bộ đăng nhập bằng mật khẩu **không** làm giảm yêu cầu ký số: đăng nhập là để vào hệ thống, ký số là để chịu trách nhiệm về một quyết định hành chính |
+| Xác thực hai yếu tố | Bắt buộc với **mọi** tài khoản cán bộ, không trừ tài khoản nào, trong luồng xác thực của realm cán bộ. **Mật khẩu không bao giờ là yếu tố duy nhất.** Keycloak không cấp token trước khi qua yếu tố thứ hai. `[CẦN CHỐT]` yếu tố thứ hai dùng gì, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
+| Nơi giữ thông tin đăng nhập | Mật khẩu đã băm, khoá yếu tố thứ hai, mã dự phòng nằm trong cơ sở dữ liệu riêng của Keycloak. **Cơ sở dữ liệu nghiệp vụ của sàn không giữ thông tin đăng nhập của cán bộ.** Không service nghiệp vụ nào đọc được cơ sở dữ liệu của Keycloak; chỉ `identity-service` gọi được API quản trị của Keycloak (`KC-04` ở [phân quyền](06-phan-quyen.md)) |
+| Băm mật khẩu | Thuật toán băm chậm có tham số chi phí, đặt trong chính sách mật khẩu của realm cán bộ. Thuật toán cụ thể là đề xuất ở [phân quyền](06-phan-quyen.md) mục 5.4. Cấm hàm băm thông thường (SHA-256, SHA-512, MD5) kể cả khi băm nhiều lần |
+| Không ai xem được mật khẩu | Không có đường nào trả về mật khẩu hay giá trị băm của nó, kể cả cho quản trị hệ thống, kể cả trong tệp kết xuất. Quản trị hệ thống chỉ yêu cầu đặt lại qua `identity-service`, không xem; mỗi lần đặt lại ghi nhật ký và thông báo cho chủ tài khoản |
+| Tách người quản trị Keycloak khỏi vai trò của sàn | Người quản trị hạ tầng Keycloak đặt lại được mật khẩu và yếu tố thứ hai của mọi cán bộ, nên không được giữ `system_admin` hay vai trò nghiệp vụ nào, và mọi sự kiện quản trị của Keycloak phải chuyển vào nhật ký kiểm toán của sàn (`KC-05` ở [phân quyền](06-phan-quyen.md)) |
+| Giới hạn dải IP nội bộ | Chỉ đăng nhập cổng quản trị được từ dải IP mạng cơ quan, kể cả các đường dẫn của realm cán bộ trên Keycloak; chặn ở cả lớp gateway và lớp ứng dụng, kiểm ở mọi yêu cầu chứ không chỉ lúc đăng nhập. Không dựa vào Keycloak để chặn IP. Xem mục 9.8 |
+| Chống thử mật khẩu | Khoá tài khoản sau 5 lần sai liên tiếp (tính cả lần sai yếu tố thứ hai) bằng cấu hình chống dò của realm cán bộ, có kiểm thử chứng minh; giới hạn tần suất theo địa chỉ IP ở gateway trước Keycloak; thông điệp lỗi giống nhau cho sai tên đăng nhập và sai mật khẩu |
+| Chính sách mật khẩu | Độ mạnh tối thiểu, chặn mật khẩu phổ biến, chặn mật khẩu chứa tên đăng nhập hoặc họ tên, buộc đổi lần đầu, đổi định kỳ, không dùng lại mật khẩu cũ. Kiểm ở phía máy chủ Keycloak. `[CẦN CHỐT]` giá trị cụ thể, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
+| Không có tài khoản mặc định | Không cài sẵn tài khoản nào có mật khẩu đã biết, kể cả tài khoản quản trị khởi tạo của Keycloak và tài khoản quản trị đầu tiên của sàn (`AC-069`) |
+| Ký số khi duyệt hồ sơ | Dùng **chữ ký số cá nhân** của cán bộ, không dùng mật khẩu để xác nhận hành vi duyệt. Việc cán bộ đăng nhập qua Keycloak **không** làm giảm yêu cầu ký số: đăng nhập là để vào hệ thống, ký số là để chịu trách nhiệm về một quyết định hành chính |
 | Duyệt trước khi kết xuất hàng loạt | Trên 500 bản ghi cần lãnh đạo đơn vị phê duyệt |
-| Rà soát quyền định kỳ | Chu kỳ 6 tháng. Kỳ gần nhất 15/09/2026, kỳ tiếp theo 15/03/2027. Đợt rà soát phải đối chiếu danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế, không chỉ rà soát vai trò |
+| Rà soát quyền định kỳ | Chu kỳ 6 tháng. Kỳ gần nhất 15/09/2026, kỳ tiếp theo 15/03/2027. Đợt rà soát phải đối chiếu danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế, không chỉ rà soát vai trò, và đối chiếu vai trò trong Keycloak với bản gán vai trò trong sàn |
 | Tài khoản có thời hạn | Tài khoản cán bộ có ngày hết hiệu lực và tự tạm ngưng nếu lãnh đạo đơn vị không gia hạn, xem `AC-070` ở [phân quyền](06-phan-quyen.md) |
-| Giám sát đăng nhập | Các chỉ số đăng nhập cán bộ phải theo dõi liên tục, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.6 |
+| Giám sát đăng nhập | Các chỉ số đăng nhập cán bộ phải theo dõi liên tục, lấy từ sự kiện đăng nhập của Keycloak, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.6 |
 
-### Rủi ro còn lại của phương án tài khoản nội bộ
+### Rủi ro còn lại của phương án Keycloak tự host cho cán bộ
 
-Phần này viết thẳng, để hồ sơ của dự án có ghi nhận rằng rủi ro đã được nêu và đã được chấp nhận. **Đây là đánh đổi chủ đầu tư đã chọn và đã biết.**
+Phần này viết thẳng, để hồ sơ của dự án có ghi nhận rằng rủi ro đã được nêu.
 
-**Rủi ro 1 — rò rỉ cơ sở dữ liệu nghiêm trọng hơn trước.** Cơ sở dữ liệu của sàn chứa mật khẩu đã băm của cán bộ có quyền duyệt hồ sơ đất đai. Một bản sao bị lấy đi cho phép thử mật khẩu ngoại tuyến không giới hạn, không bị khoá tài khoản, không để lại dấu vết. Chi tiết và biện pháp giảm thiểu ở đường tấn công số 9 mục 9.1. Rủi ro này **giảm được nhiều nhưng không hết**: xác thực hai yếu tố và giới hạn dải IP làm một mật khẩu bị lộ gần như vô dụng với người ngoài, nhưng không vô dụng với người đã ở trong mạng cơ quan.
+**Rủi ro 1 — rò rỉ cơ sở dữ liệu của Keycloak.** Cơ sở dữ liệu của Keycloak chứa mật khẩu đã băm của cán bộ có quyền duyệt hồ sơ đất đai. Một bản sao bị lấy đi cho phép thử mật khẩu ngoại tuyến không giới hạn. Chi tiết và biện pháp giảm thiểu ở đường tấn công số 9 mục 9.1. So với phương án lưu mật khẩu trong cơ sở dữ liệu nghiệp vụ: bản sao cơ sở dữ liệu nghiệp vụ không còn chứa thông tin đăng nhập, nhưng **mất biện pháp khoá phụ lưu ngoài cơ sở dữ liệu**, vì Keycloak không có cơ chế này sẵn và tài liệu không đề xuất tự viết phần mở rộng băm (xem [phân quyền](06-phan-quyen.md) mục 5.4). Rủi ro này **giảm được nhiều nhưng không hết**: xác thực hai yếu tố và giới hạn dải IP làm một mật khẩu bị lộ gần như vô dụng với người ngoài, nhưng không vô dụng với người đã ở trong mạng cơ quan.
 
-**Rủi ro 2 — thu hồi quyền phụ thuộc quy trình hành chính, không tự động theo nhân sự.** Hệ thống không tự biết một cán bộ đã chuyển công tác hay nghỉ việc. Tài khoản chỉ mất quyền khi có người được thông báo và thực hiện việc khoá. Trong khoảng thời gian từ lúc một cán bộ thực tế không còn thẩm quyền đến lúc tài khoản bị khoá, tài khoản đó vẫn duyệt được hồ sơ nếu truy cập từ mạng cơ quan, và mọi quyết định ký trong khoảng đó là quyết định hành chính có hiệu lực về mặt hệ thống.
+**Rủi ro 2 — người quản trị Keycloak là một điểm đặc quyền mới.** Ai giữ quyền quản trị realm cán bộ thì đặt lại được mật khẩu, xoá được yếu tố thứ hai và gán được vai trò cho bất kỳ cán bộ nào. Biện pháp: `KC-02`, `KC-05` ở [phân quyền](06-phan-quyen.md) — gán vai trò và đặt lại yếu tố thứ hai chỉ đi qua `identity-service`, đối soát định kỳ, sự kiện quản trị của Keycloak vào nhật ký kiểm toán. Đây là biện pháp phát hiện, không phải chặn trước: người có quyền quản trị Keycloak vẫn làm được việc đó trước khi bị phát hiện.
 
-Nếu liên kết thư mục người dùng của cơ quan (cài đặt `DirectoryOfficerIdentityProvider` ở [phân quyền](06-phan-quyen.md) mục 5.3) thì khoảng trống này gần như biến mất: bộ phận tổ chức nhân sự vô hiệu tài khoản ở thư mục là cán bộ mất quyền vào sàn ngay, không cần ai làm thêm việc gì trên sàn. Đây là lý do kỹ thuật chính để liên kết thư mục cơ quan, và là điều phương án hiện tại không có.
+**Rủi ro 3 — thu hồi quyền phụ thuộc quy trình hành chính, không tự động theo nhân sự.** Keycloak không thay đổi điều này, vì tài khoản trong realm cán bộ vẫn do sàn tạo. Hệ thống không tự biết một cán bộ đã chuyển công tác hay nghỉ việc. Tài khoản chỉ mất quyền khi có người được thông báo và thực hiện việc khoá. Trong khoảng thời gian từ lúc một cán bộ thực tế không còn thẩm quyền đến lúc tài khoản bị khoá, tài khoản đó vẫn duyệt được hồ sơ nếu truy cập từ mạng cơ quan, và mọi quyết định ký trong khoảng đó là quyết định hành chính có hiệu lực về mặt hệ thống.
+
+Đề xuất của tài liệu: nếu cơ quan có thư mục người dùng, liên kết realm cán bộ của Keycloak với thư mục đó thì khoảng trống này gần như biến mất — bộ phận tổ chức nhân sự vô hiệu tài khoản ở thư mục là cán bộ mất quyền đăng nhập ngay. Việc này là cấu hình Keycloak, không sửa service nào ([phân quyền](06-phan-quyen.md) mục 5.3).
 
 Biện pháp bù đã đưa vào thiết kế (`AC-070`, `AC-071`, `AC-068` ở [phân quyền](06-phan-quyen.md)) làm giảm khoảng trống nhưng không xoá được, vì tất cả đều là phát hiện sau chứ không phải chặn trước.
 
-**Rủi ro 3 — sàn trở thành một hệ quản lý thông tin đăng nhập, với nghĩa vụ kèm theo.** Giữ mật khẩu nghĩa là phải vận hành đủ: quay vòng khoá phụ, nâng tham số Argon2id khi khuyến nghị thay đổi, xử lý yêu cầu đặt lại mật khẩu, xử lý trường hợp mất thiết bị chứa yếu tố thứ hai, và chịu trách nhiệm nếu rò rỉ. Nếu dùng thư mục cơ quan hoặc đăng nhập một lần của thành phố thì toàn bộ nghĩa vụ này thuộc đơn vị đã có chuyên môn và đã có quy trình. Đây là chi phí vận hành thường xuyên, không phải chi phí một lần, và phải tính vào kế hoạch vận hành.
+**Rủi ro 4 — Keycloak là điểm phụ thuộc chung của việc đăng nhập.** Keycloak ngừng thì cán bộ không đăng nhập được, và công dân cũng không đăng nhập được vì realm công dân môi giới sang VNeID qua cùng Keycloak. Tài liệu không đề xuất đường đăng nhập dự phòng bằng mật khẩu trong cơ sở dữ liệu nghiệp vụ. `[CẦN CHỐT]` mức sẵn sàng của Keycloak và quy trình khi Keycloak ngừng, xem [phân quyền](06-phan-quyen.md) mục 5.9.
 
-**Khuyến nghị kèm theo quyết định, không làm chậm giai đoạn 1:** giữ interface `OfficerIdentityProvider` đúng như thiết kế để chuyển sang thư mục cơ quan hoặc đăng nhập một lần của thành phố trở thành việc đổi cấu hình và nạp lại dữ liệu định danh, không phải việc viết lại phần xác thực. Hai cột `external_id` và nguồn danh tính trên bảng tài khoản cán bộ (`AC-063`) là điều kiện để làm được việc đó, nên phải có từ đầu dù giai đoạn 1 chưa dùng.
+**Rủi ro 5 — Keycloak là phần mềm phải vận hành và vá.** Giữ thông tin đăng nhập nghĩa là phải vận hành đủ: cập nhật bản vá bảo mật của Keycloak, quay vòng khoá ký token của từng realm, nâng tham số băm khi khuyến nghị thay đổi, xử lý yêu cầu đặt lại mật khẩu, xử lý trường hợp mất thiết bị chứa yếu tố thứ hai. Đây là chi phí vận hành thường xuyên, không phải chi phí một lần, và phải tính vào kế hoạch vận hành.
 
 ### Thời hạn phiên
 
@@ -117,14 +123,14 @@ Giá trị đề xuất theo thông lệ hệ thống dịch vụ công, cần x
 
 `[CẦN CHỐT]` Thời hạn phiên cụ thể và chính sách "ký một lần cho nhiều hồ sơ" (ký lô). Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai. Nếu cho phép ký lô, phải định rõ số hồ sơ tối đa mỗi lần ký và cách thể hiện trong nhật ký để không mất khả năng truy trách nhiệm từng hồ sơ.
 
-Quy tắc kỹ thuật với phiên: token phiên lưu trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`; không lưu token trong `localStorage`. Mọi thay đổi quyền của một tài khoản làm vô hiệu phiên đang mở của tài khoản đó. Đăng xuất thu hồi token ở phía máy chủ, không chỉ xoá cookie.
+Quy tắc kỹ thuật với phiên: token phiên lưu trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`; không lưu token trong `localStorage`. Đề xuất của tài liệu: token do Keycloak cấp được giữ ở phía máy chủ của ứng dụng web, trình duyệt chỉ cầm cookie phiên. Thời hạn phiên ở bảng trên đặt đồng thời ở cấu hình phiên của realm tương ứng trên Keycloak và ở `officer_session`, hai nơi phải bằng nhau. Mọi thay đổi quyền của một tài khoản làm vô hiệu phiên đang mở của tài khoản đó, ở cả sàn và Keycloak (`KC-03` ở [phân quyền](06-phan-quyen.md)). Đăng xuất thu hồi token ở phía máy chủ và kết thúc phiên Keycloak, không chỉ xoá cookie.
 
 ### Quản lý thiết bị
 
 Với tài khoản cán bộ: ghi nhận thiết bị và địa chỉ IP của mỗi phiên; cán bộ xem được danh sách phiên đang mở của mình và đăng xuất từ xa; quản trị hệ thống xem được và đóng được phiên của tài khoản khác (hành vi này ghi nhật ký kiểm toán).
 
 Phát hiện bất thường, dựa trên đúng ba mẫu đã có trong thiết kế nhật ký:
-- 5 lần đăng nhập sai liên tiếp: **tự động khoá tài khoản**, cảnh báo quản trị hệ thống. Mở khoá là thao tác của quản trị hệ thống và ghi nhật ký.
+- 5 lần đăng nhập sai liên tiếp: **tự động khoá tài khoản** bằng cấu hình chống dò của realm cán bộ, cảnh báo quản trị hệ thống. Mở khoá là thao tác của quản trị hệ thống qua `identity-service` và ghi nhật ký.
 - Đăng nhập ngoài giờ hành chính từ địa chỉ IP chưa từng ghi nhận: không khoá, nhưng gắn trạng thái "cần xem xét" trên bản ghi nhật ký và gửi cảnh báo.
 - Kết xuất hàng loạt bất thường: cảnh báo, và áp quy tắc duyệt trên 500 bản ghi.
 
@@ -463,8 +469,8 @@ Hai tiêu chuẩn này khác nhau về bản chất: TCVN 11930:2017 là yêu c�
 | An toàn máy chủ | Cụm Kubernetes có chính sách bảo mật container, ảnh container quét lỗ hổng trong quy trình tích hợp liên tục, không chạy container với quyền root, cập nhật bản vá theo chu kỳ | Có |
 | An toàn ứng dụng | Xác thực và phân quyền ở backend (mục 9.2), kiểm tra dữ liệu đầu vào, chống chèn mã SQL qua truy vấn tham số hoá, chống XSS, chống CSRF, kiểm tra tệp tải lên, quản lý phiên an toàn | Có — cần kiểm thử xâm nhập |
 | An toàn dữ liệu | Mã hoá khi lưu và khi truyền, che dữ liệu khi hiển thị, quản lý khoá, sao lưu có mã hoá (mục 9.4 và [phi chức năng](10-phi-chuc-nang.md)) | Có |
-| Quản lý truy cập và đặc quyền | 4 vai trò, phạm vi dữ liệu theo đơn vị hành chính, xác thực hai yếu tố bắt buộc cho mọi tài khoản cán bộ, giới hạn dải IP mạng cơ quan, rà soát quyền 6 tháng, tài khoản có thời hạn hiệu lực, nguyên tắc đặc quyền tối thiểu, tách biệt quyền quản trị hệ thống khỏi dữ liệu nghiệp vụ. Xem [phân quyền](06-phan-quyen.md) | Có |
-| Quản lý thông tin đăng nhập của cán bộ | Băm mật khẩu bằng Argon2id có tham số chi phí, muối riêng từng bản ghi, khoá phụ lưu ngoài cơ sở dữ liệu; chính sách độ mạnh mật khẩu kiểm ở phía máy chủ; khoá tài khoản sau số lần sai liên tiếp; buộc đổi lần đầu và đổi định kỳ; không ai xem được mật khẩu kể cả quản trị hệ thống; không có tài khoản mặc định (mục 9.2 và [phân quyền](06-phan-quyen.md) mục 5) | Có — đây là nhóm yêu cầu **mới phát sinh** từ quyết định cho cán bộ dùng tài khoản nội bộ, trước đó sàn không giữ thông tin đăng nhập của ai, nên phải nêu riêng trong hồ sơ đề xuất cấp độ |
+| Quản lý truy cập và đặc quyền | 4 vai trò cán bộ theo bản chốt D-01, phạm vi dữ liệu theo đơn vị hành chính, xác thực hai yếu tố bắt buộc cho mọi tài khoản cán bộ, giới hạn dải IP mạng cơ quan, rà soát quyền 6 tháng, tài khoản có thời hạn hiệu lực, nguyên tắc đặc quyền tối thiểu, tách biệt quyền quản trị hệ thống khỏi dữ liệu nghiệp vụ. Xem [phân quyền](06-phan-quyen.md) | Có |
+| Quản lý thông tin đăng nhập của cán bộ | Keycloak tự host, realm riêng cho cán bộ (bản chốt D-08): băm mật khẩu bằng thuật toán chậm có tham số chi phí; chính sách độ mạnh mật khẩu kiểm ở phía máy chủ Keycloak; khoá tài khoản sau số lần sai liên tiếp; buộc đổi lần đầu và đổi định kỳ; không ai xem được mật khẩu kể cả quản trị hệ thống; không có tài khoản mặc định; cơ sở dữ liệu của Keycloak tách khỏi cơ sở dữ liệu nghiệp vụ; người quản trị Keycloak tách khỏi vai trò của sàn và sự kiện quản trị của Keycloak vào nhật ký kiểm toán (mục 9.2 và [phân quyền](06-phan-quyen.md) mục 5) | Có — Keycloak và cơ sở dữ liệu của nó thuộc phạm vi hệ thống thông tin, phải nêu riêng trong hồ sơ đề xuất cấp độ, kể cả phiên bản Keycloak và chu kỳ vá |
 | Ghi nhật ký và theo dõi | Nhật ký kiểm toán chống sửa (mục 9.5), ghi mốc sổ cái (mục 9.6), cảnh báo bất thường, theo dõi hệ thống (xem [phi chức năng](10-phi-chuc-nang.md)) | Có |
 | Quản lý sự cố | Quy trình ở mục 9.10 | Có — cần diễn tập |
 | Sao lưu và khôi phục | Xem [phi chức năng](10-phi-chuc-nang.md) mục sao lưu và phục hồi, kèm kiểm thử phục hồi định kỳ | Có |
@@ -644,7 +650,7 @@ Nhân bản sang tỉnh khác là yêu cầu của hợp đồng, và mỗi tỉ
 | Loại | Yêu cầu |
 |---|---|
 | Khoá mã hoá dữ liệu cá nhân ở mức cột | Mỗi bản triển khai một khoá riêng, trong hệ quản lý khoá của bản triển khai đó |
-| Khoá phụ dùng chung khi băm mật khẩu cán bộ, và muối dùng cho mã giả danh trong kho phân tích | Riêng theo bản triển khai. Dùng chung nghĩa là một tỉnh bị rò rỉ thì dữ liệu của tỉnh khác cũng bị đe doạ |
+| Keycloak: khoá ký token của realm cán bộ và realm công dân, thông tin đăng nhập cơ sở dữ liệu của Keycloak, thông tin client đăng ký với VNeID; và muối dùng cho mã giả danh trong kho phân tích | Riêng theo bản triển khai. Mỗi bản triển khai một Keycloak riêng, không dùng chung realm giữa các tỉnh. Dùng chung nghĩa là một tỉnh bị rò rỉ thì dữ liệu của tỉnh khác cũng bị đe doạ, và token của tỉnh này dùng được ở tỉnh kia |
 | Khoá và thông tin đăng nhập của các đầu nối | Riêng theo bản triển khai, kể cả với các hệ thống quốc gia dùng chung như VNeID và cổng thanh toán: mỗi tỉnh đăng ký và được cấp khoá riêng |
 | Khoá ký và thông tin ghi mốc của cả ba lớp sổ cái: khoá ký bản ghi trên chuỗi băm nội bộ, **khoá validator của node Besu** của bản triển khai, khoá và thông tin kết nối NDAChain | Riêng theo bản triển khai. Mạng Besu của thành phố này và mạng Besu của thành phố khác là **hai mạng riêng biệt**, không dùng chung genesis, không dùng chung danh sách validator, không dùng chung khoá |
 | Chứng thư TLS, chứng thư nội bộ giữa các dịch vụ | Riêng theo bản triển khai |
