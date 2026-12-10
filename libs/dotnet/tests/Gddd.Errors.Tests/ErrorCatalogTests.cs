@@ -10,19 +10,26 @@ namespace Gddd.Errors.Tests;
 
 public sealed partial class ErrorCatalogTests
 {
-    // Đọc bảng mã lỗi ở docs/04-api.md mục 1.5 và so với ErrorCatalog: thiếu, thừa hay sai HTTP đều thất bại.
-    private static Dictionary<string, int> ReadDocTable()
+    // Một dòng mã lỗi của docs/04 mục 1.5: cột HTTP và cột cuối "Câu hiển thị".
+    private sealed record DocRowData(int HttpStatus, string Message);
+
+    // Đọc bảng mã lỗi ở docs/04-api.md mục 1.5 và so với ErrorCatalog: thiếu, thừa, sai HTTP hay sai câu đều thất bại.
+    // Dòng có dạng | `MÃ` | HTTP | Nghĩa | Việc client | Câu hiển thị |; câu không chứa ký tự |.
+    private static Dictionary<string, DocRowData> ReadDocTable()
     {
         var lines = File.ReadAllLines(Path.Combine(RepoPaths.Docs, "04-api.md"));
         var start = Array.FindIndex(lines, l => l.StartsWith("### 1.5 ", StringComparison.Ordinal));
         var end = Array.FindIndex(lines, start + 1, l => l.StartsWith("### ", StringComparison.Ordinal));
-        var table = new Dictionary<string, int>(StringComparer.Ordinal);
+        var table = new Dictionary<string, DocRowData>(StringComparer.Ordinal);
         for (var i = start; i < end; i++)
         {
             var match = DocRow().Match(lines[i]);
             if (match.Success)
             {
-                table[match.Groups[1].Value] = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                var cells = lines[i].Trim().Trim('|').Split('|');
+                table[match.Groups[1].Value] = new DocRowData(
+                    int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture),
+                    cells[^1].Trim());
             }
         }
 
@@ -41,8 +48,22 @@ public sealed partial class ErrorCatalogTests
         Assert.Equal(doc.Keys.Order(), ErrorCatalog.All.Select(d => d.Code).Order());
         foreach (var definition in ErrorCatalog.All)
         {
-            Assert.Equal(doc[definition.Code], definition.HttpStatus);
+            Assert.Equal(doc[definition.Code].HttpStatus, definition.HttpStatus);
         }
+    }
+
+    [Fact]
+    public void Default_messages_match_docs_04_section_1_5_display_column()
+    {
+        var doc = ReadDocTable();
+
+        Assert.Equal(48, doc.Count);
+        var mismatches = ErrorCatalog.All
+            .Where(d => !string.Equals(doc[d.Code].Message, d.DefaultMessage, StringComparison.Ordinal))
+            .Select(d => $"{d.Code}: \"{d.DefaultMessage}\" != docs/04 \"{doc[d.Code].Message}\"")
+            .ToArray();
+        Assert.True(mismatches.Length == 0, string.Join(Environment.NewLine, mismatches));
+        Assert.All(doc.Values, r => Assert.False(string.IsNullOrWhiteSpace(r.Message)));
     }
 
     [Fact]
