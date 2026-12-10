@@ -138,8 +138,10 @@ CREATE TABLE transaction_case (
   step_no                       smallint NOT NULL DEFAULT 1,
   parcel_id                     uuid NOT NULL REFERENCES land_parcel(id),
   admin_unit_code               text NOT NULL,  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
+  admin_unit_provisional        boolean NOT NULL DEFAULT false,
+  admin_unit_candidate_codes    text[],  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
   registry_branch_id            uuid,  -- tham chiếu identity.registry_branch(id), đồng bộ qua sự kiện, không khoá ngoại
-  declared_price_vnd            numeric(18,0),
+  declared_price_vnd           numeric(18,0),
   declared_price_per_m2         numeric(18,0),
   reference_price_vnd           numeric(18,0),
   reference_price_period_id     uuid,
@@ -176,6 +178,16 @@ CREATE TABLE transaction_case (
   version                       integer NOT NULL DEFAULT 1,
   CONSTRAINT chk_case_code_format CHECK (case_code ~ '^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$'),
   CONSTRAINT chk_case_step CHECK (step_no BETWEEN 1 AND 8),
+  -- Địa bàn tạm (docs/06 AC-002): thửa đất chưa xác định được phường, xã mới. Hồ sơ gắn tạm
+  -- admin_unit_code suy từ bản đồ chuyển đổi, kèm danh sách mọi đơn vị ứng viên (ít nhất hai
+  -- phần tử, không phần tử rỗng, chứa admin_unit_code). Hết tạm thì bỏ danh sách. Chính sách
+  -- hàng (V002__access.sql) cho cán bộ của mọi đơn vị ứng viên thấy hồ sơ.
+  CONSTRAINT chk_case_provisional_unit CHECK (
+    (admin_unit_provisional = false AND admin_unit_candidate_codes IS NULL)
+    OR (admin_unit_provisional = true
+        AND cardinality(admin_unit_candidate_codes) >= 2
+        AND array_position(admin_unit_candidate_codes, NULL) IS NULL
+        AND admin_unit_code = ANY (admin_unit_candidate_codes))),
   CONSTRAINT chk_case_price CHECK (declared_price_vnd IS NULL OR declared_price_vnd > 0),
   CONSTRAINT chk_case_draft_not_submitted CHECK (state <> 'draft' OR submitted_at IS NULL),
   CONSTRAINT chk_case_rejected_at CHECK (state <> 'rejected' OR rejected_at IS NOT NULL),
@@ -201,6 +213,8 @@ COMMENT ON COLUMN transaction_case.case_type IS 'Hình thức giao dịch. Cả 
 CREATE INDEX idx_case_state_due ON transaction_case (state, current_step_due_at);
 CREATE INDEX idx_case_unit_state ON transaction_case (admin_unit_code, state);
 CREATE INDEX idx_case_branch_state ON transaction_case (registry_branch_id, state);
+CREATE INDEX idx_case_provisional_units ON transaction_case USING GIN (admin_unit_candidate_codes)
+  WHERE admin_unit_provisional = true;
 CREATE INDEX idx_case_parcel_history ON transaction_case (parcel_id, created_at DESC);
 CREATE INDEX idx_case_citizen ON transaction_case (created_by_citizen_id, created_at DESC);
 CREATE INDEX idx_case_sla_breached ON transaction_case (sla_breached, state) WHERE sla_breached = true;

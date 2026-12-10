@@ -343,7 +343,7 @@ WHERE transaction_case.admin_unit_code IN (
 )
 ```
 
-**Lớp 2 — chính sách ở cơ sở dữ liệu.** Bật row level security trên các bảng trên, với chính sách đọc theo biến phiên chứa danh sách `admin_unit_code` được phép. Lớp này là lưới an toàn khi lớp 1 bị bỏ sót, và chặn cả truy cập trực tiếp bằng công cụ quản trị cơ sở dữ liệu.
+**Lớp 2 — chính sách ở cơ sở dữ liệu.** Bật row level security trên các bảng trên, với chính sách đọc theo biến phiên chứa danh sách `admin_unit_code` được phép. Lớp này là lưới an toàn khi lớp 1 bị bỏ sót, và chặn cả truy cập trực tiếp bằng công cụ quản trị cơ sở dữ liệu. Cách hiện thực (task T1.C1): mục 3.3.
 
 **Lớp 3 — kiểm thử.** Mỗi endpoint đọc dữ liệu nghiệp vụ phải có ít nhất một kiểm thử tự động: cán bộ thuộc địa bàn A gọi tới bản ghi của địa bàn B phải nhận mã lỗi không tìm thấy (không phải mã lỗi không có quyền, để không tiết lộ sự tồn tại của bản ghi).
 
@@ -356,6 +356,51 @@ Quy tắc bổ sung:
 | `AC-003` | Với `allow_personal_data = false`, tầng truy vấn chỉ trả về dữ liệu đã nhóm, và chặn mọi trường thuộc nhóm dữ liệu cá nhân: họ tên, số định danh cá nhân, ngày sinh, địa chỉ chi tiết, số điện thoại, email. Chặn ở tầng truy vấn, không ở tầng hiển thị |
 | `AC-004` | Danh sách tin rao bán công khai không áp phạm vi dữ liệu, vì là dữ liệu công khai. Nhưng dữ liệu cá nhân của người đăng không nằm trong phần công khai |
 | `AC-005` | Thay đổi phạm vi dữ liệu của một tài khoản có hiệu lực ngay, không chờ người dùng đăng nhập lại. Phiên đang mở phải nạp lại ngữ cảnh quyền |
+
+### 3.3 Lớp 2 ở cơ sở dữ liệu: tài khoản theo service và chính sách hàng
+
+Thêm ở task T1.C1. Phần **theo bản chốt**: mỗi service một tài khoản cơ sở dữ liệu, chỉ quyền trên schema của mình, ngoại lệ vùng `shared` (`ADR-001` hệ quả 1 và 2 ở [kiến trúc](02-kien-truc.md), D-03 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2); lớp 2 bắt buộc theo mục 3.2 và ràng buộc 9, 10 của `CLAUDE.md`. Mọi tên vai trò, tên biến phiên, danh sách bảng và cột công khai dưới đây là **đề xuất của tài liệu**, nguồn chuẩn là `db/common/migrations/V002__roles.sql` và tệp truy cập của từng schema; ma trận quyền ở `../db/README.md` mục "Tài khoản cơ sở dữ liệu".
+
+**Biến phiên.** Service đặt sáu biến đầu **mỗi giao dịch** bằng hàm set_config với tham số thứ ba là `true` (tương đương `SET LOCAL`), từ cùng ngữ cảnh mà lớp 1 dùng (kết quả `GetOfficerAccessContext` của `identity-service`, nên `AC-005` giữ nguyên ở lớp 2):
+
+```
+app.actor_kind             officer | citizen | system | public
+app.actor_id               uuid cán bộ hoặc công dân; rỗng với system, public
+app.roles                  mảng mã vai trò, cú pháp mảng PostgreSQL, ví dụ {verification_officer}
+app.admin_unit_codes       mảng mã phường, xã được phép, đã giải từ chi nhánh
+app.city_wide              on | off
+app.can_view_case_content  on | off   (role.can_view_case_content)
+```
+
+Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn với PgBouncer chế độ giao dịch. Thiếu biến thì không thấy dòng nào (đóng mặc định); mảng sai cú pháp thì câu truy vấn lỗi.
+
+**Quy tắc chính sách** (26 bảng, `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
+
+| Mã | Quy tắc |
+|---|---|
+| `RLS-01` | Cán bộ có mã quyền đọc nội dung hồ sơ thấy `transaction_case` khi `admin_unit_code` thuộc phạm vi, hoặc hồ sơ có `admin_unit_provisional = true` và phạm vi giao với `admin_unit_candidate_codes` (`AC-002`). Tiến trình nền (`app.actor_kind = system`) theo cùng quy tắc với phạm vi toàn thành phố |
+| `RLS-02` | Phiên mang vai trò `system_admin` không thấy dòng nào của bảng nội dung hồ sơ, thửa đất, Giấy chứng nhận, chủ sử dụng, ngăn chặn, kể cả khi dữ liệu phạm vi ghi sai thành toàn thành phố (ràng buộc 9, `AC-010`). Phiên cán bộ không có `app.roles` cũng không thấy gì |
+| `RLS-03` | Bảng con của hồ sơ (bên tham gia, chi tiết, lịch sử, tài chính, tin rao bán) thừa hưởng phạm vi của `transaction_case`; bảng con của thửa đất (`certificate`, `parcel_restriction`, `parcel_owner`) thừa hưởng phạm vi của `land_parcel`, và `parcel_owner` (dữ liệu cá nhân) còn đòi quyền đọc nội dung hồ sơ (`AC-003`) |
+| `RLS-04` | Công dân: hồ sơ mình lập hoặc mình là một bên; khiếu nại mình gửi; tin đã lưu của mình; chủ sử dụng, Giấy chứng nhận, ngăn chặn của thửa mình đứng tên. Người được uỷ quyền thấy hồ sơ chính mình lập; phạm vi `delegation` còn hiệu lực rộng hơn thế chưa xét ở lớp 2 mà ở lớp 1 (mục 6) |
+| `RLS-05` | Đường công khai (`AC-004`): tin rao bán `published`, chưa xoá mềm, đọc được với mọi phiên có `app.actor_kind`; thửa đất đọc được với `public` và `citizen`. Cột công khai lấy qua hai view dưới vai trò chỉ đọc view |
+| `RLS-06` | Hàm kiểm ràng buộc liên dòng (ma trận tương thích, đủ bên tham gia, tổng phần nhận thừa kế, thời hạn thuê) không chịu chính sách hàng: chạy bằng quyền của một vai trò riêng chỉ đọc đúng bảng cần, để phiên có phạm vi hẹp không lách được ma trận tương thích |
+
+Tên vai trò và view (đề xuất):
+
+```
+svc_identity, svc_land_parcel, svc_transaction, svc_pricing, svc_blockchain,
+svc_notification, svc_reporting, svc_document, svc_integration_gateway
+                    chín tài khoản ứng dụng: LOGIN, không chủ bảng, không SUPERUSER, không BYPASSRLS
+gddd_owner          chủ mọi schema và bảng, không đăng nhập; công cụ di trú SET ROLE sang
+gddd_integrity      chủ các hàm SECURITY DEFINER kiểm ràng buộc liên dòng, BYPASSRLS, không đăng nhập
+gddd_public_read    chỉ SELECT trên shared.public_land_parcel, transaction.public_listing
+```
+
+`[CẦN CHỐT]` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch; tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+
+`[CẦN CHỐT]` `AC-011` đòi một tài khoản cơ sở dữ liệu riêng cho chức năng quản trị (mã `T1.C1-AC011`). Lược đồ hiện có chín tài khoản theo service; chức năng quản trị chạy trong `identity-service` và các service khác bằng tài khoản của service đó, và lớp 2 chặn `system_admin` bằng biến `app.roles` (`RLS-02`). Câu hỏi: có cần tài khoản thứ mười riêng cho quản trị (một service mở hai kết nối) hay chặn theo vai trò ở lớp 2 là đủ. Ai trả lời: bộ phận an toàn thông tin của Sở.
+
+Giới hạn, ghi để không hiểu nhầm: biến phiên do service đặt, nên lớp 2 chặn lỗi quên lọc ở lớp 1 và chặn người cầm tài khoản ứng dụng mà không đặt biến, nhưng không chặn một service bị chiếm quyền tự đặt biến khác đi. Chặn đó là việc của chặng 1 và 2 (mục 7.1) cùng việc tách tài khoản theo service.
 
 ---
 

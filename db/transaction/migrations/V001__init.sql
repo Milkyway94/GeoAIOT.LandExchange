@@ -825,6 +825,10 @@ CREATE TABLE system_setting (
   created_at                timestamptz NOT NULL DEFAULT now(),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   version                   integer NOT NULL DEFAULT 1,
+  -- Tên khoá là định danh snake_case ASCII (CLAUDE.md, quy ước mã nguồn). Chặn khoá giả
+  -- dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình hay dấu cách chen giữa, vốn lọt qua
+  -- danh sách cho phép theo tên bên dưới (T1.C1, V0 lần 3, G1). Áp cho mọi dòng.
+  CONSTRAINT chk_setting_key_format CHECK (key ~ '^[a-z][a-z0-9_]*$'),
   CONSTRAINT chk_setting_value_type CHECK (value_type IN
     ('integer', 'decimal', 'boolean', 'string', 'array', 'object', 'enum')),
   CONSTRAINT chk_setting_group CHECK (group_code IN
@@ -859,8 +863,10 @@ CREATE TABLE system_setting (
   -- phải danh sách cấm: khoá có tên thuộc nhóm ghi mốc, sổ cái chỉ được là một trong bốn
   -- khoá nạp sẵn dưới đây, mỗi khoá đúng một value_type. Thêm khoá mới thuộc nhóm này phải
   -- sửa migration (qua duyệt hợp đồng), không INSERT được lúc chạy.
+  -- tsa, timestamp thêm ở T1.C1 (V0 lần 3, G2): lớp một của sổ cái gồm cả dấu thời gian
+  -- TSA. Không thêm sign vì trùng khoá nạp sẵn auto_assign_by_area.
   CONSTRAINT chk_setting_ledger_keys_allowlist CHECK (
-    key !~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar)'
+    key !~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar|tsa|timestamp)'
     OR (key, value_type) IN (('anchor_batch_interval_seconds', 'integer'),
                              ('anchor_immediate', 'array'),
                              ('ledger_primary_network', 'enum'),
@@ -965,12 +971,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
