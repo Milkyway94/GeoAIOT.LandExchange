@@ -2,7 +2,7 @@
   <!--
     Client và server gRPC sinh từ contracts/proto (ADR-006, task T0.5) bằng Grpc.Tools lúc build.
     Tham chiếu .proto theo đường dẫn tương đối, không chép tệp. Mã sinh nằm trong obj/.
-    Thư mục Generated/ là đích của `buf generate` (contracts/proto/buf.gen.yaml); không biên dịch
+    Thư mục Generated/ là đích của `buf generate` (contracts/proto/buf.gen.csharp.yaml); không biên dịch
     để tránh trùng kiểu khi ai đó chạy buf generate trên máy.
   -->
   <PropertyGroup>

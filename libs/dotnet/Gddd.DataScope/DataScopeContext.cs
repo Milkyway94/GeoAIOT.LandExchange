@@ -26,6 +26,19 @@ public enum DataScopeKind
 
     /// <summary>Tiến trình nền của sàn (service_account, docs/06 mục 1.3).</summary>
     ServiceAccount,
+
+    /// <summary>
+    /// Công dân đăng nhập bằng VNeID. Không có địa bàn: lớp 1 không thấy bản ghi có phạm vi qua bộ lọc
+    /// mặc định; truy vấn của công dân phải tự lọc theo chủ sở hữu (IgnoreQueryFilters kèm điều kiện tường
+    /// minh), lớp 2 giới hạn theo hồ sơ mình lập hoặc mình là một bên (docs/06 RLS-04).
+    /// </summary>
+    Citizen,
+
+    /// <summary>
+    /// Đường công khai không đăng nhập (AC-004). Phiên cơ sở dữ liệu chuyển sang vai trò
+    /// <c>gddd_public_read</c>, chỉ đọc được hai view công khai (docs/06 RLS-05).
+    /// </summary>
+    Public,
 }
 
 /// <summary>
@@ -38,9 +51,18 @@ public sealed record DataScopeContext
     /// <summary>Mã vai trò quản trị hệ thống (bảng identity.role).</summary>
     public const string SystemAdminRole = "system_admin";
 
-    private DataScopeContext(DataScopeKind kind, bool isCityWide, string[] adminUnitCodes, bool canViewCaseContent, string label)
+    private DataScopeContext(
+        DataScopeKind kind,
+        Guid? actorId,
+        string[] roleCodes,
+        bool isCityWide,
+        string[] adminUnitCodes,
+        bool canViewCaseContent,
+        string label)
     {
         Kind = kind;
+        ActorId = actorId;
+        RoleCodes = roleCodes;
         IsCityWide = isCityWide;
         AdminUnitCodes = adminUnitCodes;
         CanViewCaseContent = canViewCaseContent;
@@ -48,10 +70,19 @@ public sealed record DataScopeContext
     }
 
     /// <summary>Ngữ cảnh rỗng: không thấy, không ghi được bản ghi có phạm vi.</summary>
-    public static DataScopeContext None { get; } = new(DataScopeKind.None, false, [], false, "none");
+    public static DataScopeContext None { get; } = new(DataScopeKind.None, null, [], false, [], false, "none");
+
+    /// <summary>Ngữ cảnh đường công khai không đăng nhập (AC-004).</summary>
+    public static DataScopeContext Public { get; } = new(DataScopeKind.Public, null, [], false, [], false, "public");
 
     /// <summary>Loại ngữ cảnh.</summary>
     public DataScopeKind Kind { get; }
+
+    /// <summary>identity.officer.id hoặc identity.citizen.id; null với tiến trình nền, công khai, rỗng.</summary>
+    public Guid? ActorId { get; }
+
+    /// <summary>Mã vai trò đang hiệu lực của cán bộ (bảng identity.role), sắp xếp, không trùng. Rỗng với loại khác.</summary>
+    public IReadOnlyList<string> RoleCodes { get; }
 
     /// <summary>Phạm vi toàn thành phố (scope_kind = city).</summary>
     public bool IsCityWide { get; }
@@ -80,13 +111,19 @@ public sealed record DataScopeContext
     {
         ArgumentNullException.ThrowIfNull(roleCodes);
         ArgumentNullException.ThrowIfNull(adminUnitCodes);
-        var roles = roleCodes.ToArray();
+        var roles = roleCodes
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var label = "officer:" + officerId.ToString("D");
 
         // Ràng buộc 9, AC-010, AC-012: quản trị hệ thống không đọc nội dung hồ sơ, kể cả khi dữ liệu
-        // vai trò bị gán sai. Không đọc nội dung thì cũng không có địa bàn nghiệp vụ.
+        // vai trò bị gán sai. Không đọc nội dung thì cũng không có địa bàn nghiệp vụ. Vai trò vẫn giữ
+        // nguyên để lớp 2 nhận ra system_admin (RLS-02).
         if (roles.Contains(SystemAdminRole, StringComparer.Ordinal))
         {
-            return new DataScopeContext(DataScopeKind.Officer, false, [], false, "officer:" + officerId.ToString("D"));
+            return new DataScopeContext(DataScopeKind.Officer, officerId, roles, false, [], false, label);
         }
 
         var codes = adminUnitCodes
@@ -96,10 +133,12 @@ public sealed record DataScopeContext
             .ToArray();
         return new DataScopeContext(
             DataScopeKind.Officer,
+            officerId,
+            roles,
             isCityWide,
             isCityWide ? [] : codes,
             canViewCaseContent,
-            "officer:" + officerId.ToString("D"));
+            label);
     }
 
     /// <summary>Dựng từ phản hồi <c>gddd.identity.v1.AccessService/GetOfficerAccessContext</c>.</summary>
@@ -127,12 +166,26 @@ public sealed record DataScopeContext
     public static DataScopeContext ForServiceAccount(string processName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(processName);
-        return new DataScopeContext(DataScopeKind.ServiceAccount, true, [], true, "service_account:" + processName);
+        return new DataScopeContext(DataScopeKind.ServiceAccount, null, [], true, [], true, "service_account:" + processName);
+    }
+
+    /// <summary>
+    /// Ngữ cảnh công dân (identity.citizen.id, đã xác thực qua VNeID). Không có địa bàn, không có quyền
+    /// xem nội dung hồ sơ theo nghĩa của cán bộ; phần được thấy do lớp 2 quyết theo chủ sở hữu (RLS-04).
+    /// </summary>
+    public static DataScopeContext ForCitizen(Guid citizenId)
+    {
+        if (citizenId == Guid.Empty)
+        {
+            throw new ArgumentException("Mã công dân rỗng.", nameof(citizenId));
+        }
+
+        return new DataScopeContext(DataScopeKind.Citizen, citizenId, [], false, [], false, "citizen:" + citizenId.ToString("D"));
     }
 
     /// <summary>Bản ghi thuộc địa bàn <paramref name="adminUnitCode"/> có nằm trong phạm vi không.</summary>
     public bool Covers(string? adminUnitCode) =>
-        Kind != DataScopeKind.None
+        Kind is DataScopeKind.Officer or DataScopeKind.ServiceAccount
         && (IsCityWide || (adminUnitCode is not null && AdminUnitCodes.Contains(adminUnitCode, StringComparer.Ordinal)));
 }
 

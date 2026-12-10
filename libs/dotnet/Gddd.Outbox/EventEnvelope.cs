@@ -32,7 +32,7 @@ public static class EventEnvelope
     /// <summary>Header Kafka mang request_id (mã truy vết, docs/10 mục giám sát).</summary>
     public const string RequestIdHeader = "request_id";
 
-    /// <summary>Header Kafka mang ngữ cảnh truy vết W3C của chặng phát.</summary>
+    /// <summary>Header Kafka mang ngữ cảnh truy vết W3C của yêu cầu gốc (cột outbox_event.traceparent).</summary>
     public const string TraceParentHeader = "traceparent";
 
     /// <summary>Tuần tự hoá vỏ sự kiện thành JSON UTF-8. Thứ tự và tên trường đúng envelope.v1.</summary>
@@ -99,8 +99,11 @@ public static class EventEnvelope
         return value.ValueKind == JsonValueKind.String ? value.GetString()! : value.GetRawText();
     }
 
-    /// <summary>Dựng thông điệp Kafka từ một dòng outbox.</summary>
-    public static OutboundEvent ToOutbound(OutboxMessage message, string? traceParent)
+    /// <summary>
+    /// Dựng thông điệp Kafka từ một dòng outbox. Header <see cref="TraceParentHeader"/> lấy từ cột đã lưu
+    /// lúc ghi dòng, không lấy hoạt động lúc phát: chuỗi truy vết nối yêu cầu gốc với bên tiêu thụ.
+    /// </summary>
+    public static OutboundEvent ToOutbound(OutboxMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
         var definition = EventCatalog.Get(message.EventName);
@@ -115,9 +118,9 @@ public static class EventEnvelope
             headers[RequestIdHeader] = message.RequestId;
         }
 
-        if (!string.IsNullOrEmpty(traceParent))
+        if (!string.IsNullOrEmpty(message.TraceParent))
         {
-            headers[TraceParentHeader] = traceParent;
+            headers[TraceParentHeader] = message.TraceParent;
         }
 
         return new OutboundEvent(message.Id, definition.KafkaTopic, PartitionKey(message), Serialize(message), headers);

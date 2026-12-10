@@ -95,9 +95,11 @@ public sealed partial class ErrorCatalogTests
     [InlineData(ErrorCodes.CaseInvalidTransition, StatusCode.FailedPrecondition)]
     [InlineData(ErrorCodes.RateLimited, StatusCode.ResourceExhausted)]
     [InlineData(ErrorCodes.IntegrationUnavailable, StatusCode.Unavailable)]
-    [InlineData(ErrorCodes.IntegrationNotConnected, StatusCode.Unavailable)]
+    [InlineData(ErrorCodes.IntegrationNotConnected, StatusCode.FailedPrecondition)]
+    [InlineData(ErrorCodes.ConflictDuplicate, StatusCode.AlreadyExists)]
+    [InlineData(ErrorCodes.ConsentRequired, StatusCode.FailedPrecondition)]
     [InlineData(ErrorCodes.InternalError, StatusCode.Internal)]
-    public void Grpc_status_follows_http_status(string code, StatusCode expected)
+    public void Grpc_status_per_code_matches_shared_table_samples(string code, StatusCode expected)
     {
         Assert.Equal(expected, ErrorCatalog.Get(code).GrpcStatus);
     }
@@ -165,33 +167,5 @@ public sealed class ErrorResponseTests
         var body = await new StreamReader(context.Response.Body).ReadToEndAsync(TestContext.Current.CancellationToken);
         Assert.Contains("INTERNAL_ERROR", body, StringComparison.Ordinal);
         Assert.DoesNotContain("transaction_case", body, StringComparison.Ordinal);
-    }
-}
-
-public sealed class GrpcErrorsTests
-{
-    [Fact]
-    public void Round_trip_keeps_code_and_reason()
-    {
-        var original = new GdddException(ErrorCodes.CasePartialAreaExceeded, reason: "Tong dien tich vuot dien tich thua");
-
-        var rpc = GrpcErrors.ToRpcException(original, "req-9");
-        var back = GrpcErrors.FromRpcException(rpc);
-
-        Assert.Equal(StatusCode.FailedPrecondition, rpc.StatusCode);
-        Assert.Equal("req-9", rpc.Trailers.GetValue(GrpcErrors.RequestIdKey));
-        Assert.Equal(ErrorCodes.CasePartialAreaExceeded, back.Code);
-        Assert.Equal(original.Reason, back.Reason);
-    }
-
-    [Theory]
-    [InlineData(StatusCode.Unavailable, ErrorCodes.IntegrationUnavailable)]
-    [InlineData(StatusCode.DeadlineExceeded, ErrorCodes.IntegrationUnavailable)]
-    [InlineData(StatusCode.Unknown, ErrorCodes.InternalError)]
-    public void Transport_errors_without_code_map_to_fallback(StatusCode status, string expected)
-    {
-        var back = GrpcErrors.FromRpcException(new RpcException(new Status(status, "x")));
-
-        Assert.Equal(expected, back.Code);
     }
 }

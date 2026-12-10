@@ -22,6 +22,12 @@ public sealed partial class GdddExceptionHandler(ILogger<GdddExceptionHandler> l
 
         ErrorResponse response;
         int status;
+        // Lỗi quyền của lớp 2 ở cơ sở dữ liệu (42501) không lộ ra 500 (docs/06 mục 3.3).
+        if (exception is not GdddException && DatabaseErrors.TryTranslate(exception, out var translated))
+        {
+            exception = translated;
+        }
+
         if (exception is GdddException known)
         {
             response = known.ToResponse(requestId, now);

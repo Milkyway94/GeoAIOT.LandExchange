@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Gddd.Errors;
@@ -18,6 +19,19 @@ namespace Gddd.DataScope;
 /// </list>
 /// Ghi (<c>SaveChanges</c>) cũng bị chặn ngoài phạm vi. Ngữ cảnh rỗng (<see cref="DataScopeContext.None"/>)
 /// không thấy và không ghi được gì.
+/// <para>
+/// Lớp 2 (docs/06 mục 3.3): <see cref="OnConfiguring"/> bị khoá và luôn gắn hai interceptor đặt sáu biến
+/// phiên <c>app.*</c> đầu mỗi giao dịch (<see cref="DataScopeSession"/>); câu lệnh ngoài giao dịch tường minh
+/// được tự bọc giao dịch. Nhờ vậy <c>IgnoreQueryFilters()</c> hay SQL thô vẫn chịu chính sách hàng khi
+/// service kết nối bằng tài khoản <c>svc_*</c>. Lỗi 42501 khi ghi đổi thành DATA_SCOPE_DENIED (chính sách
+/// hàng) hoặc PERMISSION_DENIED (<see cref="DatabaseErrors"/>).
+/// </para>
+/// <para>
+/// Công dân (<see cref="DataScopeKind.Citizen"/>): lớp 1 không có địa bàn để lọc, bộ lọc mặc định không
+/// trả bản ghi có phạm vi; truy vấn của công dân tự lọc theo chủ sở hữu (IgnoreQueryFilters kèm điều kiện
+/// tường minh), và việc ghi của công dân không kiểm ở lớp 1 mà do chính sách hàng (RLS-04) quyết. Đường
+/// công khai (<see cref="DataScopeKind.Public"/>) không ghi được gì.
+/// </para>
 /// </summary>
 public abstract class ScopedDbContext : DbContext
 {
@@ -47,16 +61,18 @@ public abstract class ScopedDbContext : DbContext
     /// <summary>Ngữ cảnh phạm vi hiện hành.</summary>
     public DataScopeContext DataScope => _scopeAccessor.Current;
 
+    /// <summary>Giao dịch tự bọc quanh câu lệnh hiện hành (DataScopeCommandInterceptor); null khi không có.</summary>
+    internal DbTransaction? AutoTransaction { get; set; }
+
     // Các thuộc tính dưới đây được bộ lọc truy vấn tham chiếu; EF Core đọc lại theo từng lần truy vấn
     // trên đúng thực thể DbContext đang dùng, nên mô hình lưu đệm không giữ ngữ cảnh của yêu cầu cũ.
-    internal bool ScopeHasContext => _scopeAccessor.Current.Kind != DataScopeKind.None;
+    internal bool ScopeHasContext => _scopeAccessor.Current.Kind is DataScopeKind.Officer or DataScopeKind.ServiceAccount;
 
     internal bool ScopeIsCityWide => _scopeAccessor.Current.IsCityWide;
 
     internal string[] ScopeAdminUnitCodes => [.. _scopeAccessor.Current.AdminUnitCodes];
 
-    internal bool ScopeCanViewCaseContent => _scopeAccessor.Current.Kind != DataScopeKind.None
-        && _scopeAccessor.Current.CanViewCaseContent;
+    internal bool ScopeCanViewCaseContent => ScopeHasContext && _scopeAccessor.Current.CanViewCaseContent;
 
     /// <summary>Khai báo mô hình của service. Bộ lọc phạm vi áp sau bước này.</summary>
     protected abstract void ConfigureModel(ModelBuilder modelBuilder);
@@ -69,18 +85,42 @@ public abstract class ScopedDbContext : DbContext
         EnsureFiltersDeclared(modelBuilder);
     }
 
+    /// <summary>
+    /// Gắn interceptor đặt biến phiên lớp 2. Khoá để service không thể bỏ sót; cấu hình nhà cung cấp
+    /// (UseNpgsql...) đặt qua <see cref="DbContextOptions"/> khi đăng ký DbContext.
+    /// </summary>
+    protected sealed override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+        optionsBuilder.AddInterceptors(DataScopeTransactionInterceptor.Instance, DataScopeCommandInterceptor.Instance);
+    }
+
     /// <inheritdoc />
     public sealed override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureWritesInScope();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch (Exception ex) when (ex is not GdddException && DatabaseErrors.TryTranslate(ex, out var denied))
+        {
+            throw denied;
+        }
     }
 
     /// <inheritdoc />
-    public sealed override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public sealed override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         EnsureWritesInScope();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not GdddException && DatabaseErrors.TryTranslate(ex, out var denied))
+        {
+            throw denied;
+        }
     }
 
     /// <summary>
@@ -143,6 +183,19 @@ public abstract class ScopedDbContext : DbContext
         foreach (var entry in ChangeTracker.Entries())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            {
+                continue;
+            }
+
+            // Đường công khai chỉ đọc (AC-004).
+            if (scope.Kind == DataScopeKind.Public)
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied);
+            }
+
+            // Công dân: lớp 1 không biết chủ sở hữu của bản ghi; chính sách hàng (RLS-04) quyết. Đề xuất
+            // của building block, ghi ở báo cáo T1.2b.
+            if (scope.Kind == DataScopeKind.Citizen)
             {
                 continue;
             }

@@ -22,7 +22,7 @@ public sealed class KafkaBroker : IAsyncLifetime
 }
 
 [Collection(PostgresFixtureGroup.Name)]
-public sealed class KafkaRelayTests(PostgresDatabase database, KafkaBroker broker) : IClassFixture<KafkaBroker>
+public sealed class KafkaRelayTests(OutboxDatabase database, KafkaBroker broker) : IClassFixture<KafkaBroker>
 {
     [Fact]
     public async Task Relay_pushes_audit_event_to_catalog_topic_with_envelope_matching_schema()
@@ -35,7 +35,7 @@ public sealed class KafkaRelayTests(PostgresDatabase database, KafkaBroker broke
 
         var caseId = Guid.CreateVersion7();
         Guid auditId;
-        await using (var db = OutboxTestContext.Create(database.ConnectionString))
+        await using (var db = OutboxTestContext.Create(database.SvcTransaction))
         {
             auditId = AuditRecorder.Record(db, Samples.ApprovalEntry(caseId, Guid.CreateVersion7()),
                 EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-kafka", DateTimeOffset.UtcNow);
@@ -45,7 +45,7 @@ public sealed class KafkaRelayTests(PostgresDatabase database, KafkaBroker broke
         var options = Options.Create(new OutboxOptions { BootstrapServers = broker.BootstrapServers, ClientId = "kiem-thu" });
         using var publisher = new KafkaEventPublisher(options);
         var services = new ServiceCollection();
-        services.AddDbContext<OutboxTestContext>(o => o.UseNpgsql(database.ConnectionString));
+        services.AddDbContext<OutboxTestContext>(o => o.UseNpgsql(database.SvcTransaction));
         await using var provider = services.BuildServiceProvider();
         var relay = new OutboxRelay<OutboxTestContext>(provider.GetRequiredService<IServiceScopeFactory>(), publisher, options,
             TimeProvider.System, NullLogger<OutboxRelay<OutboxTestContext>>.Instance);

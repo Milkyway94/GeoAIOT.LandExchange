@@ -83,7 +83,10 @@ public sealed partial class OutboxRelay<TContext>(
                 continue;
             }
 
-            using var activity = ActivitySource.StartActivity("outbox publish " + definition.KafkaTopic, ActivityKind.Producer);
+            // Hoạt động phát là con của ngữ cảnh yêu cầu gốc đã lưu (nếu có), để chặng phát nằm trong cùng
+            // chuỗi truy vết. Header traceparent vẫn là giá trị đã lưu (EventEnvelope.ToOutbound).
+            ActivityContext.TryParse(message.TraceParent, null, isRemote: true, out var parent);
+            using var activity = ActivitySource.StartActivity("outbox publish " + definition.KafkaTopic, ActivityKind.Producer, parent);
             activity?.SetTag("messaging.system", "kafka");
             activity?.SetTag("messaging.destination.name", definition.KafkaTopic);
             activity?.SetTag("messaging.message.id", message.Id.ToString("D"));
@@ -94,7 +97,7 @@ public sealed partial class OutboxRelay<TContext>(
 
             try
             {
-                var outbound = EventEnvelope.ToOutbound(message, activity?.Id);
+                var outbound = EventEnvelope.ToOutbound(message);
                 await publisher.PublishAsync(outbound, cancellationToken).ConfigureAwait(false);
                 message.MarkPublished(timeProvider.GetUtcNow());
                 published++;
