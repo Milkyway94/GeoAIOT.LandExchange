@@ -153,16 +153,46 @@ SELECT count(*) AS so_dong_audit FROM blockchain.audit_log WHERE source_event_id
 -- task T0.8). Câu SQL thuần ghi thẳng vào transaction.system_setting, không qua API.
 -- -----------------------------------------------------------------------------
 \echo ''
-\echo '### T22. Khong con khoa bat tat ghi moc: khong khoa anchor* kieu boolean, khong khoa hay cot nao dang anchor...enabled (ghi moc la hanh vi co dinh cua ma) -> phai ra 0 dong; cac khoa anchor* con lai; them cong tac boolean ghi moc/so cai -> BI CHAN'
+\echo '### T22. Khong con cong tac ghi moc. (a) khoa ten nhom so cai ngoai 4 khoa cho phep, cot anchor...enabl, dong value_type lech kieu that -> 0 dong. (b) 8 lenh dung lai cong tac hoac lach kieu -> deu BI CHAN'
 SELECT 'system_setting' AS noi, key AS ten FROM "transaction".system_setting
- WHERE key ILIKE '%anchor%enabl%' OR (key ILIKE '%anchor%' AND value_type = 'boolean')
+ WHERE key ~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar)'
+   AND key NOT IN ('anchor_batch_interval_seconds', 'anchor_immediate',
+                   'ledger_primary_network', 'ledger_secondary_network')
+UNION ALL
+SELECT 'system_setting lech kieu', key FROM "transaction".system_setting
+ WHERE NOT (value_type = jsonb_typeof(value)
+            OR (value_type IN ('integer', 'decimal') AND jsonb_typeof(value) = 'number')
+            OR (value_type IN ('string', 'enum') AND jsonb_typeof(value) = 'string'))
 UNION ALL
 SELECT table_schema || '.' || table_name, column_name FROM information_schema.columns
  WHERE column_name ILIKE '%anchor%enabl%';
-SELECT key, value, is_editable FROM "transaction".system_setting WHERE key LIKE 'anchor%' ORDER BY key;
--- Thêm lại một công tắc boolean cho ghi mốc hay sổ cái -> phai BI CHAN (chk_setting_no_anchor_switch)
+SELECT key, value, value_type, is_editable FROM "transaction".system_setting
+ WHERE key ~* '(anchor|ledger)' ORDER BY key;
+-- Ca tái hiện L1b (reports/V0-lan-2.md) và biến thể: mỗi lệnh phải BI CHAN.
+-- 1. Giá trị boolean khai nhãn string (L1b nguyên văn)
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name, is_editable)
+VALUES ('anchor_enabled', 'false', 'string', 'automation', 'Khoi phuc cong tac', true);
+-- 2. Công tắc dạng số 0 khai integer
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('anchor_enabled', '0', 'integer', 'automation', 'Cong tac so');
+-- 3. Công tắc dạng enum "off"
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('anchor_mode', '"off"', 'enum', 'automation', 'Cong tac enum');
+-- 4. Tên khác nhóm sổ cái, boolean
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('blockchain_enabled', 'false', 'boolean', 'automation', 'Cong tac ten khac');
+-- 5. Tên ledger, boolean
 INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
 VALUES ('ledger_write_on', 'false', 'boolean', 'automation', 'Cong tac gia lap');
+-- 6. Khoá ngoài nhóm sổ cái nhưng lệch kiểu (luật chung value_type khớp kiểu thật)
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('gia_lap_lech_kieu', 'false', 'string', 'automation', 'Lech kieu');
+-- 7. Chu kỳ gom lô bằng 0, và đổi nhãn khoá này sang boolean
+UPDATE "transaction".system_setting SET value = '0' WHERE key = 'anchor_batch_interval_seconds';
+UPDATE "transaction".system_setting SET value = 'false', value_type = 'boolean' WHERE key = 'anchor_batch_interval_seconds';
+-- 8. integer không nguyên
+UPDATE "transaction".system_setting SET value = '1.5' WHERE key = 'sla_step2_receive_days';
+SELECT count(*) AS so_khoa_cau_hinh FROM "transaction".system_setting;
 \echo ''
 \echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; them loai restriction_add -> THANH CONG (rollback)'
 UPDATE "transaction".system_setting SET value = '[]' WHERE key = 'anchor_immediate';

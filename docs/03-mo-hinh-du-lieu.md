@@ -1924,12 +1924,16 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `officer_session_idle_minutes` | `security` | `30` | phút | Thời gian không hoạt động thì hết phiên. |
 | `access_review_months` | `security` | `6` | tháng | Kỳ rà soát quyền định kỳ. |
 
-Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. Trên các khoá có trong bảng, tầng cơ sở dữ liệu (hàm `guard_system_setting`, các trigger `trg_system_setting_guard_ins`, `_upd`, `_del` và `trg_system_setting_no_truncate`) bảo đảm, không phụ thuộc API:
+Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. Tầng cơ sở dữ liệu bảo đảm, không phụ thuộc API, bằng hàm `guard_system_setting`, các trigger `trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate` và các ràng buộc `CHECK` nêu dưới:
 
 - không xoá dòng nào (`DELETE`, `TRUNCATE`), đúng chính sách "không xoá" ở mục 2.4; không đổi `key` của dòng đã có;
 - dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
-- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, không đổi được `is_editable`.
-- không có khoá kiểu `boolean` nào mà tên chứa `anchor` hoặc `ledger` (ràng buộc `chk_setting_no_anchor_switch`), để không thêm lại được một công tắc ghi mốc.
+- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, không đổi được `is_editable`;
+- `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác;
+- **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar` (không phân biệt hoa thường) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
+- `anchor_batch_interval_seconds` phải dương (`chk_setting_anchor_interval`). Tài liệu chưa ghi khoảng: `min_value` 60 và `max_value` 3600 của dòng nạp sẵn chỉ kiểm ở API (`QT-S1`). `[CẦN CHỐT]` (`T0.8-ANCHOR-INTERVAL-MAX`) cận trên ở tầng cơ sở dữ liệu, gắn với D-06. Ai trả lời: chủ đầu tư.
+
+Danh sách cho phép không bắt được mọi tên có thể đặt cho một công tắc (ví dụ một khoá tên chung chung kiểu `boolean`); điều bảo đảm chính vẫn là mã ghi mốc không đọc khoá nào để quyết định có ghi hay không (ràng buộc 6). Giới hạn của cách chặn này: các ràng buộc và trigger trên chặn mọi câu lệnh ghi thông thường, kể cả câu SQL thuần không qua API, nhưng **không** chặn được người có quyền siêu người dùng hoặc quyền sở hữu bảng: người đó đặt `session_replication_role = replica` là bỏ qua được trigger, hoặc gỡ ràng buộc bằng `ALTER TABLE`. Cách giải là mỗi service một tài khoản cơ sở dữ liệu riêng, không phải chủ bảng, không có quyền siêu người dùng (`ADR-001` hệ quả 1) — việc còn mở, phải xong trước V2 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.14).
 
 Phép thử: `specs/kiem-thu-rang-buoc.sql` T22–T25.
 
