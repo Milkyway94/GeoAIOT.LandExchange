@@ -193,12 +193,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)

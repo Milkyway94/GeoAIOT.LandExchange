@@ -49,7 +49,8 @@ Vẫn chưa phát hành, nên T0.8 cũng sửa thẳng `V001`:
   `value_type`; khoá mới thuộc nhóm này phải sửa migration); `chk_setting_anchor_interval`
   (`anchor_batch_interval_seconds` > 0; `CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX` cho cận trên).
   Giới hạn: siêu người dùng hoặc chủ bảng bỏ qua được trigger (`session_replication_role = replica`)
-  hoặc gỡ ràng buộc; giải bằng tài khoản CSDL riêng từng service, việc mở trước V2.
+  hoặc gỡ ràng buộc; đã giải ở T1.C1 bằng tài khoản CSDL riêng từng service, không phải chủ bảng
+  (mục "Tài khoản cơ sở dữ liệu", phép thử T32).
 - `land_parcel`: hàm `guard_admin_unit_version` và trigger `trg_admin_unit_versioned`,
   `trg_admin_unit_no_truncate` (ràng buộc 2): `admin_unit` không xoá, không sửa trực tiếp; chỉ đóng
   hiệu lực được (`valid_to` một lần, `status` từ `active` sang `merged` hoặc `dissolved`).
@@ -64,16 +65,16 @@ mục 3.1, cộng hai schema kỹ thuật:
 
 | Schema | Service sở hữu | Tệp |
 |---|---|---|
-| `common` | không service nào; nền dùng chung, không có bảng | `common/migrations/V001__init.sql` |
-| `identity` | `identity-service` | `identity/migrations/V001__init.sql` |
-| `land_parcel` | `land-parcel-service` (và sáu bảng của `integration-gateway`, xem dưới) | `land_parcel/migrations/V001__init.sql`, `V002__parcel.sql` |
-| `pricing` | `pricing-service` | `pricing/migrations/V001__init.sql` |
-| `shared` | vùng dùng chung `transaction-service` + `land-parcel-service` | `shared/migrations/V001__init.sql` |
-| `transaction` | `transaction-service` | `transaction/migrations/V001__init.sql` |
-| `document` | `document-service` | `document/migrations/V001__init.sql` |
-| `blockchain` | `blockchain-service` | `blockchain/migrations/V001__init.sql` |
-| `notification` | `notification-service` | `notification/migrations/V001__init.sql` |
-| `reporting` | `reporting-service` | `reporting/migrations/V001__init.sql` |
+| `common` | không service nào; nền dùng chung, không có bảng | `common/migrations/V001__init.sql`, `V002__roles.sql` |
+| `identity` | `identity-service` | `identity/migrations/V001__init.sql`, `V002__access.sql` |
+| `land_parcel` | `land-parcel-service` (và sáu bảng của `integration-gateway`, xem dưới) | `land_parcel/migrations/V001__init.sql`, `V002__parcel.sql`, `V003__access.sql` |
+| `pricing` | `pricing-service` | `pricing/migrations/V001__init.sql`, `V002__access.sql` |
+| `shared` | vùng dùng chung `transaction-service` + `land-parcel-service` | `shared/migrations/V001__init.sql`, `V002__access.sql` |
+| `transaction` | `transaction-service` | `transaction/migrations/V001__init.sql`, `V002__access.sql` |
+| `document` | `document-service` | `document/migrations/V001__init.sql`, `V002__access.sql` |
+| `blockchain` | `blockchain-service` | `blockchain/migrations/V001__init.sql`, `V002__access.sql` |
+| `notification` | `notification-service` | `notification/migrations/V001__init.sql`, `V002__access.sql` |
+| `reporting` | `reporting-service` | `reporting/migrations/V001__init.sql`, `V002__access.sql` |
 
 Bảng nào thuộc schema nào: đúng cột "Bảng sở hữu (ghi)" ở `docs/02` mục 3.2 (đề xuất của tài liệu,
 đã áp). Những bảng cột đó chưa nêu được xếp theo bảng cha hoặc theo nghiệp vụ: bảng của phiên, yếu tố
@@ -166,10 +167,15 @@ Khoá ngoại tới bảng cùng service nhưng khác schema vật lý ghi tiề
 Thứ tự đặt ở `db/thu-tu-nap.txt`, hai script đều đọc tệp này:
 
 ```
-common V001 → identity V001 → land_parcel V001 → pricing V001 → shared V001
+common V001 → common V002 (vai trò) → identity V001 → land_parcel V001 → pricing V001 → shared V001
             → land_parcel V002 → transaction V001 → document V001 → blockchain V001
             → notification V001 → reporting V001
+            → identity V002 → land_parcel V003 → pricing V002 → shared V002 → transaction V002
+            → document V002 → blockchain V002 → notification V002 → reporting V002   (quyền, T1.C1)
 ```
+
+Chín tệp `V<n>__access.sql` nạp sau khi mọi bảng đã có, vì chính sách hàng của schema này đọc bảng
+của schema kia (`transaction` ↔ `shared`, `land_parcel` ↔ `shared`).
 
 `land_parcel` có hai tệp vì phụ thuộc vòng với `shared`: `shared.land_parcel` trỏ tới
 `land_parcel.admin_unit` và `land_parcel.land_type` (V001), còn bốn bảng bản sao iLIS trỏ tới
@@ -213,7 +219,110 @@ Dữ liệu theo tỉnh phải nạp lại khi nhân bản sang địa phương 
 `system_setting` nhóm `admin_catalog` (`province_code`, `province_name`, `case_code_province_prefix`)
 cùng `officer_ip_allowlist`, và `admin_ip_allowlist`, `retention_policy`, `periodic_report_schedule`.
 
-## Chưa làm trong T0.3
+## Tài khoản cơ sở dữ liệu (task T1.C1)
 
-- Tài khoản cơ sở dữ liệu và `GRANT` riêng cho từng service (`ADR-001` hệ quả 1). Lược đồ đã tách
-  sẵn để cấp quyền theo schema; việc tạo tài khoản thuộc hạ tầng.
+Căn cứ: `ADR-001` hệ quả 1 và 2 (theo bản chốt: mỗi service một tài khoản, chỉ quyền trên schema
+của mình, ngoại lệ vùng `shared`); `docs/06` mục 3.2 lớp 2, mục 3.3, mục 4; CLAUDE.md ràng buộc 6,
+9, 10. Tên vai trò, biến phiên, danh sách bảng có chính sách hàng là đề xuất của tài liệu. Nguồn:
+`common/migrations/V002__roles.sql` và chín tệp `V<n>__access.sql`.
+
+### Vai trò
+
+| Vai trò | Đăng nhập | Thuộc tính | Dùng cho |
+|---|---|---|---|
+| `gddd_owner` | không | không SUPERUSER, không BYPASSRLS | Chủ mọi schema, bảng, view, hàm (trừ dòng dưới). Có `CREATE` trên cơ sở dữ liệu |
+| `gddd_integrity` | không | **BYPASSRLS**, không SUPERUSER | Chủ năm hàm `SECURITY DEFINER`: `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total`, `is_case_party`. Chỉ `SELECT` đúng bảng hàm đọc, `UPDATE (version)` trên `shared.land_parcel` để khoá dòng `FOR UPDATE` |
+| `gddd_public_read` | không | không SUPERUSER, không BYPASSRLS | Chỉ `SELECT` trên `shared.public_land_parcel`, `transaction.public_listing` |
+| `svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway` | có, `PASSWORD NULL` | NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION | Một tài khoản cho mỗi service. Không là chủ đối tượng nào, không là thành viên của `gddd_owner` hay `gddd_integrity` |
+
+`svc_transaction`, `svc_land_parcel` là thành viên của `gddd_public_read` với `INHERIT FALSE, SET TRUE`:
+không thừa hưởng quyền, chỉ `SET LOCAL ROLE gddd_public_read` được cho câu truy vấn công khai.
+
+Hệ quả kiểm bằng phép thử T32: tài khoản ứng dụng không đặt được `session_replication_role`, không
+`ALTER TABLE` (không tắt chính sách hàng, không tắt trigger, không gỡ ràng buộc), không `SET row_security
+= off` để đọc vượt chính sách, không `TRUNCATE`, không `SET ROLE gddd_owner`.
+
+### Ma trận quyền
+
+S = `SELECT`, I = `INSERT`, U = `UPDATE`, D = `DELETE`. Không ai được `TRUNCATE`, `REFERENCES`,
+`TRIGGER`, `CREATE` trên schema. Mọi vai trò có `USAGE` trên `common`; `public` giữ mặc định.
+
+| Tài khoản | Schema được `USAGE` | Quyền trên bảng |
+|---|---|---|
+| `svc_identity` | `identity` | S I U mọi bảng; S I trên `admin_ip_allowlist_history`, `data_subject_request_action` (bất biến); D trên `role_permission`, `officer_data_scope`, `officer_assigned_case_type`, `registry_branch_coverage` |
+| `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu) |
+| `svc_integration_gateway` | `land_parcel` | S I U trên `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`, `integration_outbox_event`; S I trên `integration_call_log` |
+| `svc_transaction` | `transaction`, `shared` | S I U mọi bảng của `transaction` trừ dưới; S I trên `case_state_history`, `escrow_movement`, `system_setting_history` (bất biến), `listing_view`; D chỉ trên `case_party`; S I U trên `shared.transaction_case`, `shared.transaction_type_compatibility`; S trên `shared.land_parcel` |
+| `svc_pricing` | `pricing` | S I U mọi bảng |
+| `svc_document` | `document` | S I U mọi bảng |
+| `svc_blockchain` | `blockchain` | S I U trên `blockchain_anchor`, `outbox_event`; S I trên `audit_log`, `transaction_hash_chain`, `anchor_record_link` (bất biến) |
+| `svc_notification` | `notification` | S I U trên `notification`, `news_article`, `news_article_version`, `outbox_event`; S I trên `content_publication_log` |
+| `svc_reporting` | `reporting` | S I U mọi bảng |
+
+Không có quyền đọc chéo schema ngoài vùng `shared`: dữ liệu của service khác đi qua gRPC hoặc sự
+kiện (`ADR-001` hệ quả 1, phép thử T31). Quyền cấp trên bảng cha phân vùng, không cấp trên từng phân
+vùng: truy cập qua bảng cha, phân vùng mới do job của chủ bảng tạo không cần cấp thêm.
+
+Không dùng `ALTER DEFAULT PRIVILEGES`: bảng mới trong migration sau phải tự `GRANT` và tự quyết có
+chính sách hàng hay không, trong tệp của chính nó.
+
+### Mật khẩu và cách chạy migration khi triển khai
+
+- Không có mật khẩu trong migration. Sau khi nạp, người quản trị cụm đặt mật khẩu cho từng tài
+  khoản từ kho bí mật, sao cho mật khẩu rõ không đi qua câu lệnh SQL (nhật ký máy chủ có thể ghi câu
+  lệnh): dùng `\password svc_transaction` của `psql` (băm SCRAM phía máy khách), hoặc sinh sẵn chuỗi
+  `SCRAM-SHA-256$...` từ kho bí mật rồi `ALTER ROLE svc_transaction PASSWORD '<chuỗi SCRAM>'`. Quay
+  vòng mật khẩu bằng cùng cách. Chuỗi kết nối của service lấy mật khẩu từ Secret của Kubernetes,
+  không từ tệp cấu hình trong kho.
+- `common/migrations/V002__roles.sql` phải chạy bằng siêu người dùng (tạo vai trò `BYPASSRLS` và
+  chuyển chủ hàm sang `gddd_integrity`), một lần cho mỗi cụm; chạy lại không lỗi. Tệp `V<n>__access.sql`
+  của mỗi schema cũng chạy bằng siêu người dùng ở lần nạp đầu vì đổi chủ sở hữu.
+- Migration sau đó chạy bằng một tài khoản đăng nhập riêng của công cụ di trú, là thành viên của
+  `gddd_owner`, đầu mỗi tệp `SET ROLE gddd_owner;` để đối tượng mới thuộc `gddd_owner`. Tài khoản ứng
+  dụng không bao giờ chạy migration.
+- Debezium (CDC sang ClickHouse) cần tài khoản riêng có `REPLICATION`, và `BYPASSRLS` cho lần chụp đầu
+  (câu `SELECT` của lần chụp chịu chính sách hàng). Chưa tạo ở đây: thuộc hạ tầng, xem "Cần sửa hợp
+  đồng" của báo cáo T1.C1.
+- Vai trò là đối tượng của cả cụm: mọi cơ sở dữ liệu trên cùng cụm dùng chung chín tên `svc_*`.
+
+### Chính sách hàng
+
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 26 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`;
+`document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
+`case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
+`verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
+`fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
+`complaint`, `complaint_response`. 35 chính sách.
+
+Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
+`notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
+(`gddd_owner`) cũng chịu chính sách; siêu người dùng và `gddd_integrity` thì không.
+
+Chính sách đọc sáu biến phiên `app.actor_kind`, `app.actor_id`, `app.roles`, `app.admin_unit_codes`,
+`app.city_wide`, `app.can_view_case_content` qua các hàm `common.app_*` (`V002__roles.sql` mục 2).
+Biến thiếu hoặc rỗng: không thấy dòng nào.
+
+### Gddd.DataScope phải đặt biến phiên thế nào
+
+`libs/dotnet/Gddd.DataScope` hiện lọc ở lớp 1 (bộ lọc truy vấn EF Core) và chưa đặt biến phiên. Để
+lớp 2 khớp, mỗi giao dịch mở trên kết nối của `ScopedDbContext` phải chạy, trước câu truy vấn đầu
+tiên và trong cùng giao dịch (ví dụ một `DbTransactionInterceptor` hoặc `DbConnectionInterceptor`):
+
+```sql
+SELECT set_config('app.actor_kind',            @kind,   true),   -- officer | system | citizen | public
+       set_config('app.actor_id',              @id,     true),   -- '' nếu không có
+       set_config('app.roles',                 @roles,  true),   -- '{receiving_officer,unit_leader}'
+       set_config('app.admin_unit_codes',      @codes,  true),   -- '{31117,31120}'; '{}' nếu toàn thành phố
+       set_config('app.city_wide',             @city,   true),   -- 'on' | 'off'
+       set_config('app.can_view_case_content', @content,true);   -- 'on' | 'off'
+```
+
+Ánh xạ từ `DataScopeContext`: `Kind = Officer` → `officer`, `ServiceAccount` → `system`, `None` →
+không đặt gì (đóng mặc định); `IsCityWide` → `app.city_wide`; `AdminUnitCodes` → `app.admin_unit_codes`;
+`CanViewCaseContent` → `app.can_view_case_content`. Thư viện còn thiếu: mã cán bộ (`actor_id`) và danh
+sách vai trò (`roles`) trong `DataScopeContext`, loại `citizen`, `public`. Câu lệnh không mở giao dịch
+tường minh thì phải tự bọc giao dịch, vì `set_config(..., true)` chỉ sống trong giao dịch hiện hành.
+Đường công khai: `SET LOCAL ROLE gddd_public_read` cùng `app.actor_kind = 'public'`, chỉ đọc hai view.
+Mã lỗi khi chính sách hàng chặn ghi (`42501`, "new row violates row-level security policy") phải
+ánh xạ về lỗi phạm vi dữ liệu của chương 04, không lộ ra 500.
