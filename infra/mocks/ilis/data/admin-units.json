@@ -1,0 +1,95 @@
+{
+  "_note": "DỮ LIỆU GIẢ LẬP cho giả lập iLIS, không phải danh mục hành chính thật. Mã 92xx theo dạng ví dụ ở docs/04 (92TA, 92PD); danh mục thật 103 phường, xã do T1.6 nạp. Đơn vị cũ 92Lxx là tên giả. Chỉ có cấp thành phố và cấp xã.",
+  "current": [
+    {
+      "code": "92TA",
+      "name": "Phường Tân An",
+      "level": "ward",
+      "valid_from": "2025-07-01"
+    },
+    {
+      "code": "92NK",
+      "name": "Phường Ninh Kiều",
+      "level": "ward",
+      "valid_from": "2025-07-01"
+    },
+    {
+      "code": "92CR",
+      "name": "Phường Cái Răng",
+      "level": "ward",
+      "valid_from": "2025-07-01"
+    },
+    {
+      "code": "92PD",
+      "name": "Xã Phong Điền",
+      "level": "commune",
+      "valid_from": "2025-07-01"
+    }
+  ],
+  "legacy": [
+    {
+      "code": "92L01",
+      "name": "Phường Cũ A (giả lập)",
+      "level": "ward",
+      "status": "merged",
+      "valid_from": "2008-01-01",
+      "valid_to": "2025-07-01"
+    },
+    {
+      "code": "92L02",
+      "name": "Phường Cũ B (giả lập)",
+      "level": "ward",
+      "status": "merged",
+      "valid_from": "2008-01-01",
+      "valid_to": "2025-07-01"
+    },
+    {
+      "code": "92L03",
+      "name": "Phường Cũ C (giả lập)",
+      "level": "ward",
+      "status": "merged",
+      "valid_from": "2008-01-01",
+      "valid_to": "2025-07-01"
+    },
+    {
+      "code": "92L04",
+      "name": "Xã Cũ D (giả lập), tỉnh Hậu Giang cũ",
+      "level": "commune",
+      "status": "merged",
+      "valid_from": "2008-01-01",
+      "valid_to": "2025-07-01"
+    }
+  ],
+  "mapping": [
+    {
+      "old_unit_code": "92L01",
+      "new_unit_code": "92TA",
+      "is_ambiguous": false
+    },
+    {
+      "old_unit_code": "92L02",
+      "new_unit_code": "92NK",
+      "is_ambiguous": true
+    },
+    {
+      "old_unit_code": "92L02",
+      "new_unit_code": "92TA",
+      "is_ambiguous": true
+    },
+    {
+      "old_unit_code": "92L03",
+      "new_unit_code": "92CR",
+      "is_ambiguous": false
+    },
+    {
+      "old_unit_code": "92L04",
+      "new_unit_code": "92PD",
+      "is_ambiguous": true
+    },
+    {
+      "old_unit_code": "92L04",
+      "new_unit_code": "92CR",
+      "is_ambiguous": true
+    }
+  ]
+}
