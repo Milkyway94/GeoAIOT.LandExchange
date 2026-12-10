@@ -218,6 +218,16 @@ Danh mục đầy đủ từng trường dữ liệu cá nhân kèm mục đích
 
 `[CẦN CHỐT]` Hệ quản lý khoá mã hoá: tỉnh có HSM hoặc dịch vụ quản lý khoá sẵn có không, hay dùng khoá nạp từ biến môi trường do đơn vị vận hành giữ? Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
 
+### 2.7 Tài khoản cơ sở dữ liệu và chính sách hàng
+
+Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` và tệp `V<n>__access.sql` của từng schema; ma trận quyền đầy đủ ở `../db/README.md` mục "Tài khoản cơ sở dữ liệu". Việc mỗi service một tài khoản, chỉ quyền trên schema của mình, là **theo bản chốt** (`ADR-001` hệ quả 1 ở [kiến trúc](02-kien-truc.md), D-03 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2). Tên vai trò, tên biến phiên, danh sách bảng bật chính sách hàng và cột của hai view công khai dưới đây là **đề xuất của tài liệu**.
+
+- **Chủ sở hữu tách khỏi tài khoản ứng dụng.** Mọi schema, bảng, hàm thuộc vai trò không đăng nhập `gddd_owner`. Chín tài khoản ứng dụng (`svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway`) không là chủ bảng nào, không là siêu người dùng, không `BYPASSRLS`, nên không `ALTER TABLE`, không gỡ trigger hay ràng buộc, không tắt chính sách hàng, không đặt `session_replication_role`. Đây là lời giải cho giới hạn "chủ bảng bỏ qua được trigger" đã ghi ở mục 10.6.
+- **Quyền tối thiểu.** `SELECT`, `INSERT`, `UPDATE` trên bảng của schema mình; bảng bất biến (trigger `forbid_update_delete`) chỉ `SELECT`, `INSERT`; `DELETE` chỉ ở năm bảng nghiệp vụ cần; không `TRUNCATE` ở đâu. Không đọc chéo schema, trừ vùng `shared` cho `svc_transaction` và `svc_land_parcel` (`ADR-001` hệ quả 2).
+- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 26 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `case_document`; và 20 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction`. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
+- **Hàm kiểm ràng buộc liên dòng chạy bằng quyền riêng.** `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total` là `SECURITY DEFINER`, chủ là `gddd_integrity` (`BYPASSRLS`, không đăng nhập, chỉ `SELECT` đúng bảng hàm đọc). Lý do: ma trận tương thích phải thấy mọi hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi của phiên đang ghi; nếu chịu chính sách hàng thì câu đọc rỗng và ma trận bị lách (phép thử T35).
+- **Đường công khai.** Hai view `shared.public_land_parcel`, `transaction.public_listing` chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên hai view). `[CẦN CHỐT]` danh sách cột công khai, mã `T1.C1-PUBLIC-COLUMNS`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+
 ---
 
 ## 3. Nhóm danh mục
@@ -968,6 +978,8 @@ Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`,
 | `step_no` | `smallint` | có | `1` | sàn | Bước hiển thị 1 đến 8. Dẫn xuất từ `state`, lưu để truy vấn nhanh và để biểu đồ phân bố theo bước. |
 | `parcel_id` | `uuid` FK → `land_parcel.id` | có | — | sàn | Thửa đất giao dịch. |
 | `admin_unit_code` | `text` FK → `admin_unit.code` | có | — | sàn | Phường, xã nơi có đất. Sao từ `land_parcel` lúc tạo hồ sơ để bộ lọc phạm vi dữ liệu không phải join. |
+| `admin_unit_provisional` | `boolean` | có | `false` | sàn | `true` khi thửa đất chưa xác định được phường, xã mới (hàng đợi `e_addr_unresolved`): `admin_unit_code` chỉ là mã gắn tạm suy từ bản đồ chuyển đổi ([phân quyền](06-phan-quyen.md) `AC-002`). Thêm ở task T1.C1. |
+| `admin_unit_candidate_codes` | `text[]` | không | — | sàn | Mọi phường, xã ứng viên khi địa bàn tạm. Cán bộ của **mọi** đơn vị trong danh sách đều thấy hồ sơ, ở lớp 1 (bộ lọc truy vấn) và lớp 2 (chính sách hàng, mục 2.7). Rỗng khi `admin_unit_provisional = false`. Thêm ở task T1.C1. |
 | `registry_branch_id` | `uuid` FK → `registry_branch.id` | không | — | sàn | Chi nhánh phụ trách, xác định tự động theo `registry_branch_coverage`. |
 | `declared_price_vnd` | `numeric(18,0)` | không | — | sàn | Giá các bên khai báo, đồng. Bắt buộc trước khi `submit`. |
 | `declared_price_per_m2` | `numeric(18,0)` | không | — | sàn | Đơn giá khai, dẫn xuất `declared_price_vnd / land_parcel.area_m2`. |
@@ -1012,6 +1024,8 @@ Ba ràng buộc thêm theo phạm vi năm hình thức giao dịch:
 | `chk_case_partial` | `is_partial = true` buộc có `partial_area_m2 > 0` và `partial_description` không rỗng | `BR-083` |
 | `chk_case_partial_type` | `is_partial = true` chỉ cho `case_type IN ('mortgage','lease')` | mục 1 của [chương nghiệp vụ](01-nghiep-vu.md) |
 | `chk_case_publish_listing` | `publish_listing = true` chỉ cho `case_type = 'transfer'` | `BR-088` |
+
+Ràng buộc địa bàn tạm (task T1.C1): `chk_case_provisional_unit` — hoặc `admin_unit_provisional = false` và `admin_unit_candidate_codes IS NULL`, hoặc `admin_unit_provisional = true`, danh sách ứng viên có ít nhất hai phần tử, không phần tử rỗng, và chứa `admin_unit_code`. Chỉ mục GIN một phần `idx_case_provisional_units` trên `admin_unit_candidate_codes` khi `admin_unit_provisional = true`. Theo `AC-002`, mọi lượt xem hồ sơ địa bàn tạm đều ghi nhật ký; việc đó ở tầng ứng dụng.
 
 Lưu ý khi hiện thực: `publish_listing` có mặc định `true` nên tầng ứng dụng phải đặt `false` tường minh khi tạo hồ sơ của bốn hình thức còn lại; cố tình để mặc định sẽ bị cơ sở dữ liệu chặn ngay lúc chèn. Đây là chủ ý: sai sót thấy ngay chứ không âm thầm sinh tin rao bán cho một hồ sơ thế chấp.
 
@@ -1930,12 +1944,13 @@ Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. T
 - dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
 - `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, không đổi được `is_editable`;
 - `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác;
-- **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar` (không phân biệt hoa thường) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
+- tên khoá là định danh snake_case ASCII (`chk_setting_key_format`, `key ~ '^[a-z][a-z0-9_]*$'`, mọi dòng; task T1.C1, ghi nhận G1 của V0 lần 3): chặn khoá giả dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình, dấu cách chen giữa, vốn trông y hệt một khoá sổ cái mà lọt qua danh sách cho phép bên dưới;
+- **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar`, `tsa`, `timestamp` (không phân biệt hoa thường; `tsa`, `timestamp` thêm ở task T1.C1 theo ghi nhận G2 vì lớp một của sổ cái gồm cả dấu thời gian TSA; không thêm `sign` vì trùng khoá nạp sẵn `auto_assign_by_area`) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
 - `anchor_batch_interval_seconds` phải dương (`chk_setting_anchor_interval`). Tài liệu chưa ghi khoảng: `min_value` 60 và `max_value` 3600 của dòng nạp sẵn chỉ kiểm ở API (`QT-S1`). `[CẦN CHỐT]` (`T0.8-ANCHOR-INTERVAL-MAX`) cận trên ở tầng cơ sở dữ liệu, gắn với D-06. Ai trả lời: chủ đầu tư.
 
-Danh sách cho phép không bắt được mọi tên có thể đặt cho một công tắc (ví dụ một khoá tên chung chung kiểu `boolean`); điều bảo đảm chính vẫn là mã ghi mốc không đọc khoá nào để quyết định có ghi hay không (ràng buộc 6). Giới hạn của cách chặn này: các ràng buộc và trigger trên chặn mọi câu lệnh ghi thông thường, kể cả câu SQL thuần không qua API, nhưng **không** chặn được người có quyền siêu người dùng hoặc quyền sở hữu bảng: người đó đặt `session_replication_role = replica` là bỏ qua được trigger, hoặc gỡ ràng buộc bằng `ALTER TABLE`. Cách giải là mỗi service một tài khoản cơ sở dữ liệu riêng, không phải chủ bảng, không có quyền siêu người dùng (`ADR-001` hệ quả 1) — việc còn mở, phải xong trước V2 ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.14).
+Danh sách cho phép không bắt được mọi tên có thể đặt cho một công tắc (ví dụ một khoá tên chung chung kiểu `boolean`); điều bảo đảm chính vẫn là mã ghi mốc không đọc khoá nào để quyết định có ghi hay không (ràng buộc 6). Giới hạn của cách chặn này: các ràng buộc và trigger trên chặn mọi câu lệnh ghi thông thường, kể cả câu SQL thuần không qua API, nhưng **không** chặn được người có quyền siêu người dùng hoặc quyền sở hữu bảng: người đó đặt `session_replication_role = replica` là bỏ qua được trigger, hoặc gỡ ràng buộc bằng `ALTER TABLE`. Cách giải là mỗi service một tài khoản cơ sở dữ liệu riêng, không phải chủ bảng, không có quyền siêu người dùng (`ADR-001` hệ quả 1) — đã làm ở task T1.C1 (mục 2.7): tài khoản `svc_transaction` không đặt được `session_replication_role`, không `ALTER TABLE`, không gỡ ràng buộc (phép thử T32). Còn lại người giữ quyền siêu người dùng hoặc vai trò `gddd_owner` của cụm; việc đó thuộc kiểm soát vận hành (tách người giữ khoá quản trị cụm, nhật ký của PostgreSQL), không thuộc lược đồ.
 
-Phép thử: `specs/kiem-thu-rang-buoc.sql` T22–T25.
+Phép thử: `specs/kiem-thu-rang-buoc.sql` T22–T25, T32, T33.
 
 ### 10.7 `system_setting_history` — Lịch sử thay đổi cấu hình
 
@@ -2002,6 +2017,7 @@ Mỗi service có một bảng `outbox_event` trong schema của mình (`identit
 | `actor_id` | `uuid` | không | — | sàn | `officer.id` hoặc `citizen.id`; rỗng khi `actor_kind` là `system` hoặc `unknown`. |
 | `actor_label` | `text` | có | — | sàn | Nhãn tác nhân; với công dân chỉ là dạng đã che một phần (`QT-E3`). |
 | `request_id` | `text` | không | — | sàn | `X-Request-Id` của yêu cầu gây ra sự kiện; rỗng khi do tác vụ nền. |
+| `traceparent` | `text` | không | — | sàn | Ngữ cảnh truy vết W3C (`traceparent`) của yêu cầu gốc, ghi lúc ghi dòng outbox; job phát đặt lại vào tiêu đề thông điệp Kafka để chuỗi truy vết đi xuyên service ([phi chức năng](10-phi-chuc-nang.md) mục 10.6). Rỗng khi tác vụ nền không có ngữ cảnh. Ràng buộc dạng `chk_outbox_traceparent` (`chk_ioutbox_traceparent` ở mục 10.9a): `^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}`, cho phép phần đuôi của phiên bản sau. Thêm ở task T1.C1. |
 | `payload` | `jsonb` | có | — | sàn | Nội dung sự kiện. |
 | `published_at` | `timestamptz` | không | — | sàn | Rỗng nghĩa là chưa phát. |
 | `publish_attempts` | `smallint` | có | `0` | sàn | |
