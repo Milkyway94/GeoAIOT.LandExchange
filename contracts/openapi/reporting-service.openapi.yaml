@@ -1,0 +1,912 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API reporting-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do reporting-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: land-prices
+  description: Bảng giá đất, hệ số K, giá giao dịch đã công bố
+- name: reports
+  description: Báo cáo và thống kê
+- name: data-quality
+  description: Chất lượng dữ liệu và bản ghi lệch với VNPT iLIS
+- name: periodic-reports
+  description: Báo cáo định kỳ có thời hạn nộp
+paths:
+  /admin/dashboard:
+    get:
+      tags:
+      - reports
+      summary: 'Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị'
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/data-quality/issues:
+    get:
+      tags:
+      - data-quality
+      summary: Danh sách bản ghi lệch, lọc theo loại lệch, đơn vị, mức độ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DataQualityIssue'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/data-quality/issues/{id}:
+    get:
+      tags:
+      - data-quality
+      summary: 'Chi tiết một bản ghi lệch: giá trị theo sàn và theo hệ thống ngoài'
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DataQualityIssue'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/data-quality/issues/{id}/resolve:
+    post:
+      tags:
+      - data-quality
+      summary: Xử lý một bản ghi lệch
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/data-quality/summary:
+    get:
+      tags:
+      - data-quality
+      summary: 'Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng'
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/data-quality/thresholds:
+    get:
+      tags:
+      - data-quality
+      summary: Ngưỡng gắn cờ lệch dữ liệu
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DataQualityThreshold'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/data-quality/thresholds/{code}:
+    put:
+      tags:
+      - data-quality
+      summary: Cấu hình một ngưỡng
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataQualityThreshold'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DataQualityThreshold'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/exports:
+    post:
+      tags:
+      - reports
+      summary: Tạo yêu cầu kết xuất
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/exports/{id}:
+    get:
+      tags:
+      - reports
+      summary: Trạng thái yêu cầu kết xuất
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/exports/{id}/approve:
+    post:
+      tags:
+      - reports
+      summary: Phê duyệt kết xuất vượt 500 bản ghi
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/exports/{id}/download:
+    get:
+      tags:
+      - reports
+      summary: Tải tệp kết quả qua presigned URL
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/periodic-report-schedules:
+    get:
+      tags:
+      - periodic-reports
+      summary: Cấu hình kỳ báo cáo và thời hạn nộp
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PeriodicReportSchedule'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/periodic-report-schedules/{code}:
+    put:
+      tags:
+      - periodic-reports
+      summary: Sửa cấu hình kỳ và thời hạn nộp
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PeriodicReportSchedule'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PeriodicReportSchedule'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/periodic-reports:
+    get:
+      tags:
+      - periodic-reports
+      summary: Danh sách kỳ báo cáo và trạng thái nộp
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PeriodicReport'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/periodic-reports/{id}:
+    get:
+      tags:
+      - periodic-reports
+      summary: 'Chi tiết một kỳ: số liệu, người lập, người chốt, hạn nộp'
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PeriodicReport'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/periodic-reports/{id}/finalize:
+    post:
+      tags:
+      - periodic-reports
+      summary: Chốt kỳ và ký phát hành
+      description: |
+        Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/periodic-reports/{id}/prepare:
+    post:
+      tags:
+      - periodic-reports
+      summary: Lập hoặc chỉnh số liệu một kỳ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/reports/article55-pass-rate:
+    get:
+      tags:
+      - reports
+      summary: Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reports/by-admin-unit:
+    get:
+      tags:
+      - reports
+      summary: Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reports/by-case-type:
+    get:
+      tags:
+      - reports
+      summary: Theo loại giao dịch
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reports/case-volume:
+    get:
+      tags:
+      - reports
+      summary: Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reports/processing-time:
+    get:
+      tags:
+      - reports
+      summary: Thời gian xử lý trung bình theo bước, so với định mức
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reports/revenue:
+    get:
+      tags:
+      - reports
+      summary: Thu ngân sách theo khoản và theo tháng
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /market-prices:
+    get:
+      tags:
+      - land-prices
+      summary: 'Giá giao dịch thực tế đã công bố: thấp nhất, trung vị, cao nhất, trung vị theo tháng'
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /market-prices/export:
+    get:
+      tags:
+      - land-prices
+      summary: Tải dữ liệu mở dạng CSV
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    DataQualityIssue:
+      type: object
+      description: |
+        Một bản ghi lệch dữ liệu. Nhóm này và hàng đợi lỗi đồng bộ là HAI GÓC NHÌN
+        CỦA CÙNG MỘT DỮ LIỆU: hàng đợi nhìn theo phiên đồng bộ và mã lỗi kỹ thuật,
+        nhóm này nhìn theo thửa đất và mức ảnh hưởng nghiệp vụ. Không có hai hàng
+        đợi riêng; resolve ở hai nơi ghi cùng một bản ghi.
+
+        VNPT iLIS là nguồn dữ liệu gốc, sàn không ghi về iLIS. Thửa đất đang lệch
+        giữ trade_status = locked và trả PARCEL_DATA_LOCKED cho mọi thao tác tạo
+        hồ sơ, tới khi cán bộ xử lý xong. Hệ thống không tự hoà giải.
+      properties:
+        id:
+          type: string
+          format: uuid
+        sync_error_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        issue_code:
+          $ref: common.yaml#/components/schemas/SyncErrorCode
+        severity:
+          type: string
+          enum:
+          - low
+          - medium
+          - high
+        parcel_code:
+          type:
+          - string
+          - 'null'
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        platform_value:
+          type:
+          - string
+          - 'null'
+        external_value:
+          type:
+          - string
+          - 'null'
+        detected_at:
+          type: string
+          format: date-time
+        occurrence_count:
+          type: integer
+        status:
+          $ref: common.yaml#/components/schemas/SyncErrorStatus
+        blocks_transaction:
+          type: boolean
+    DataQualityThreshold:
+      type: object
+      description: |
+        Đổi ngưỡng KHÔNG đánh giá lại các bản ghi lệch đã mở: ngưỡng áp cho lần
+        đối chiếu sau. Đánh giá lại hàng loạt là một tác vụ riêng, phải do quản
+        trị hệ thống chạy có chủ ý và ghi nhật ký.
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        value_type:
+          type: string
+          enum:
+          - integer
+          - decimal
+          - percent
+        value:
+          type: number
+        min_value:
+          type:
+          - number
+          - 'null'
+        max_value:
+          type:
+          - number
+          - 'null'
+        effective_from:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    PeriodicReport:
+      type: object
+      description: |
+        Một kỳ báo cáo định kỳ, khác với báo cáo tra cứu: có thời hạn nộp, có
+        người lập, có người chốt. prepare và finalize tách endpoint và tách quyền;
+        người chốt phải khác người lập.
+
+        Số liệu CHỐT TẠI THỜI ĐIỂM finalize và lưu thành bản ghi, không tính lại
+        mỗi lần đọc: nếu tính lại thì một kỳ đã nộp sẽ cho số khác khi dữ liệu nền
+        thay đổi, và số đã báo cáo không khớp số hiện trên hệ thống.
+
+        Kỳ đã chốt không sửa được; sửa nghĩa là lập một bản điều chỉnh kỳ đó. Quá
+        hạn nộp thì sinh cảnh báo cho lãnh đạo đơn vị; hệ thống không tự chốt kỳ.
+
+        CẦN CHỐT danh sách kỳ báo cáo phải nộp, biểu mẫu từng kỳ, nơi nhận và thời
+        hạn nộp. Ai trả lời: Sở Nông nghiệp và Môi trường, và Văn phòng Đăng ký
+        đất đai thành phố.
+      properties:
+        id:
+          type: string
+          format: uuid
+        schedule_code:
+          type: string
+        period_label:
+          type: string
+          examples:
+          - Thang 11/2026
+        period_from:
+          type: string
+          format: date
+        period_to:
+          type: string
+          format: date
+        due_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - not_started
+          - preparing
+          - finalized
+          - overdue
+          - adjusted
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        registry_branch:
+          $ref: common.yaml#/components/schemas/RegistryBranchRef
+        prepared_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        prepared_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finalized_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        finalized_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        figures:
+          type: object
+          additionalProperties: true
+          description: Số liệu đã chốt, lưu thành bản ghi tại thời điểm finalize
+        adjusts_report_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        anchor:
+          $ref: common.yaml#/components/schemas/AnchorRef
+        version:
+          type: integer
+    PeriodicReportSchedule:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        frequency:
+          type: string
+          enum:
+          - monthly
+          - quarterly
+          - semiannual
+          - annual
+        due_offset_days:
+          type: integer
+          description: Số ngày sau khi hết kỳ là hạn nộp
+        recipient_label:
+          type: string
+        template_code:
+          type:
+          - string
+          - 'null'
+        is_active:
+          type: boolean
+        version:
+          type: integer

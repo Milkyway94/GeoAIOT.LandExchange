@@ -1,0 +1,836 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API integration-gateway
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do integration-gateway phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: integrations
+  description: Tám đầu nối hệ thống ngoài và hàng đợi lỗi đồng bộ
+- name: webhooks
+  description: Webhook từ hệ thống ngoài
+paths:
+  /admin/sync-errors:
+    get:
+      tags:
+      - integrations
+      summary: Hàng đợi lỗi đồng bộ
+      description: |
+        Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
+        Hệ thống không tự ghi đè dữ liệu gốc.
+      security:
+      - officerToken: []
+      parameters:
+      - name: endpoint_code
+        in: query
+        schema:
+          type: string
+      - name: error_code
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/SyncErrorCode
+        style: form
+        explode: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/SyncErrorStatus
+        style: form
+        explode: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncError'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/sync-errors/{id}/resolve:
+    post:
+      tags:
+      - integrations
+      summary: Quyết định cách xử lý lệch dữ liệu
+      description: |
+        confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
+        confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
+        sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resolution_action
+              - resolution_note
+              properties:
+                resolution_action:
+                  type: string
+                  enum:
+                  - confirm_external
+                  - confirm_platform
+                  - select_admin_unit
+                  - manual_assign
+                  - no_action
+                admin_unit_code:
+                  type: string
+                  description: Bắt buộc khi resolution_action là select_admin_unit
+                resolution_note:
+                  type: string
+                  minLength: 10
+                unlock_parcel:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Đã xử lý
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SyncError'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/integrations:
+    get:
+      tags:
+      - integrations
+      summary: Trạng thái tám đầu nối hệ thống ngoài
+      description: |
+        Toà án nhân dân và Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối;
+        trường risk_note nêu rõ rủi ro của việc nhập tay.
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IntegrationEndpoint'
+                  meta:
+                    $ref: '#/components/schemas/IntegrationMeta'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /webhooks/payment-gateway:
+    post:
+      tags:
+      - webhooks
+      summary: Webhook kết quả thanh toán từ Cổng thanh toán Dịch vụ công quốc gia
+      description: |
+        Xác minh chữ ký trước khi đọc nội dung. Mã giao dịch của cổng thanh toán
+        là duy nhất nên lần đến trùng bị bỏ qua về mặt nghiệp vụ. Webhook không
+        phải căn cứ cuối cùng: nguồn sự thật là đối soát Kho bạc.
+      security:
+      - webhookSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentWebhookPayload'
+      responses:
+        '200':
+          description: Đã nhận
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: boolean
+                    const: true
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /admin/integrations/api-calls:
+    get:
+      tags:
+      - integrations
+      summary: Nhật ký gọi kết nối, phân trang theo con trỏ
+      description: |
+        Nhật ký gọi kết nối, phân trang theo con trỏ. Lọc theo đầu nối, mã kết
+        quả, khoảng thời gian, độ trễ.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Cursor
+      - $ref: common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IntegrationApiCall'
+                  meta:
+                    $ref: common.yaml#/components/schemas/CursorMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/integrations/api-calls/export:
+    post:
+      tags:
+      - integrations
+      summary: Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3
+      description: |
+        Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/integrations/api-calls/{id}:
+    get:
+      tags:
+      - integrations
+      summary: 'Chi tiết một lần gọi: đầu nối, thao tác, mã kết quả, độ trễ, số lần thử lại'
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IntegrationApiCall'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/integrations/{code}:
+    get:
+      tags:
+      - integrations
+      summary: Chi tiết một đầu nối, lịch đồng bộ, ghi chú rủi ro
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IntegrationEndpoint'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    patch:
+      tags:
+      - integrations
+      summary: Sửa lịch đồng bộ, ngưỡng cảnh báo độ trễ
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrationEndpoint'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IntegrationEndpoint'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/integrations/{code}/verbose-logging:
+    post:
+      tags:
+      - integrations
+      summary: Bật ghi tạm **nội dung thông điệp** để gỡ lỗi
+      description: |
+        Bật ghi tạm **nội dung thông điệp** để gỡ lỗi. Cần phê duyệt.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerboseLoggingWindow'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+    delete:
+      tags:
+      - integrations
+      summary: Tắt trước thời hạn
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/sync-errors/{id}:
+    get:
+      tags:
+      - integrations
+      summary: 'Chi tiết một bản ghi lỗi: giá trị theo sàn và theo hệ thống ngoài'
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SyncError'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/sync-jobs:
+    post:
+      tags:
+      - integrations
+      summary: Chạy đồng bộ thủ công
+      description: |
+        Chạy đồng bộ thủ công. Idempotency bắt buộc.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+    get:
+      tags:
+      - integrations
+      summary: Lịch sử phiên đồng bộ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SyncError'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /webhooks/ilis:
+    post:
+      tags:
+      - webhooks
+      summary: Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ
+      description: |
+        Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
+        cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /webhooks/notary:
+    post:
+      tags:
+      - webhooks
+      summary: 'Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /webhooks/treasury:
+    post:
+      tags:
+      - webhooks
+      summary: Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ
+      description: |
+        Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ. [CẦN CHỐT] Kho
+        bạc chỉ cung cấp sao kê theo lịch hay có webhook — Kho bạc Nhà nước TP Cần
+        Thơ trả lời.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+    webhookSignature:
+      $ref: common.yaml#/components/securitySchemes/webhookSignature
+  schemas:
+    IntegrationApiCall:
+      type: object
+      description: |
+        Một lần sàn gọi ra hệ thống ngoài. Mặc định KHÔNG lưu nội dung thông điệp:
+        nội dung với iLIS và Cơ sở dữ liệu quốc gia về dân cư chứa dữ liệu cá
+        nhân. Nội dung chỉ có khi đang bật ghi tạm để gỡ lỗi, và khi đó vẫn che số
+        định danh, mã xác thực một lần, token, mật khẩu, khoá ký ở tầng ghi log.
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        operation:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+        http_status:
+          type:
+          - integer
+          - 'null'
+        result_code:
+          type: string
+        latency_ms:
+          type: integer
+        retry_count:
+          type: integer
+        trace_id:
+          type: string
+        correlated_sync_job_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        message_body_recorded:
+          type: boolean
+          description: |
+            true chỉ khi lần gọi này nằm trong một cửa sổ gỡ lỗi. Nội dung lưu tối
+            đa 7 ngày rồi tự xoá và KHÔNG kết xuất được.
+    VerboseLoggingWindow:
+      type: object
+      required:
+      - duration_minutes
+      - reason
+      - approved_by_officer_id
+      additionalProperties: false
+      description: |
+        Bật ghi tạm nội dung thông điệp là thao tác CÓ THỜI HẠN, tối đa 60 phút,
+        tự tắt khi hết hạn. Không có cách bật vô thời hạn.
+      properties:
+        duration_minutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        reason:
+          type: string
+          minLength: 1
+        approved_by_officer_id:
+          type: string
+          format: uuid
+          description: Phải khác người thực hiện
+    PaymentWebhookPayload:
+      type: object
+      required:
+      - provider_txn_ref
+      - order_code
+      - amount_vnd
+      - status
+      properties:
+        provider_txn_ref:
+          type: string
+          description: Duy nhất; lần đến trùng bị bỏ qua về mặt nghiệp vụ
+        order_code:
+          type: string
+        amount_vnd:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - succeeded
+          - failed
+          - expired
+        paid_at:
+          type: string
+          format: date-time
+        channel:
+          type: string
+        receipt_no:
+          type: string
+    SyncError:
+      type: object
+      description: |
+        Bản ghi không tự đồng bộ được. Hệ thống không tự ghi đè dữ liệu gốc;
+        thửa đất bị tạm khoá giao dịch cho đến khi cán bộ xác minh.
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        error_code:
+          $ref: common.yaml#/components/schemas/SyncErrorCode
+        error_message:
+          type: string
+        parcel_code:
+          type:
+          - string
+          - 'null'
+        case_code:
+          type:
+          - string
+          - 'null'
+        payment_transaction_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        platform_value:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        external_value:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+        occurrence_count:
+          type: integer
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        status:
+          $ref: common.yaml#/components/schemas/SyncErrorStatus
+        resolution_action:
+          type:
+          - string
+          - 'null'
+        resolved_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        resolution_note:
+          type:
+          - string
+          - 'null'
+        locked_parcel:
+          type: boolean
+        admin_unit_candidates:
+          type: array
+          description: Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành
+          items:
+            $ref: common.yaml#/components/schemas/AdminUnitRef
+        version:
+          type: integer
+    IntegrationEndpoint:
+      type: object
+      properties:
+        code:
+          type: string
+          examples:
+          - ilis
+        name:
+          type: string
+          examples:
+          - VNPT iLIS
+        owner_agency:
+          type: string
+        purpose:
+          type: string
+        status:
+          $ref: common.yaml#/components/schemas/IntegrationStatus
+        sync_mode:
+          type: string
+          enum:
+          - realtime
+          - scheduled
+          - manual_entry
+        sync_schedule_cron:
+          type:
+          - string
+          - 'null'
+        avg_latency_ms:
+          type:
+          - integer
+          - 'null'
+        latency_warning_ms:
+          type: integer
+        last_sync_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        pending_error_count:
+          type: integer
+        circuit_state:
+          type: string
+          enum:
+          - closed
+          - open
+          - half_open
+        risk_note:
+          type:
+          - string
+          - 'null'
+    IntegrationMeta:
+      type: object
+      properties:
+        active_connectors:
+          type: integer
+        total_connectors:
+          type: integer
+        pending_errors:
+          type: integer
+        calls_24h:
+          type: integer
+        success_rate_24h:
+          type:
+          - number
+          - 'null'
+        avg_latency_ms:
+          type:
+          - integer
+          - 'null'

@@ -1,0 +1,2785 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API identity-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do identity-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: identity
+  description: Định danh, phiên, uỷ quyền, đồng ý xử lý dữ liệu cá nhân
+- name: parcels
+  description: Thửa đất, Giấy chứng nhận, chủ sử dụng
+- name: cases-citizen
+  description: Hồ sơ giao dịch, phía công dân
+- name: settings
+  description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
+- name: officer-auth
+  description: Xác thực cán bộ bằng tài khoản nội bộ, yếu tố thứ hai, phiên và thiết bị
+- name: privacy
+  description: Yêu cầu của chủ thể dữ liệu theo Nghị định 13/2023/NĐ-CP
+paths:
+  /auth/vneid/authorize-url:
+    get:
+      tags:
+      - identity
+      summary: Lấy địa chỉ chuyển hướng tới VNeID
+      description: |
+        Trả về địa chỉ chuyển hướng kèm state và code_challenge theo PKCE S256.
+        Đây là cách đăng nhập duy nhất cho công dân.
+      security: []
+      parameters:
+      - name: redirect_uri
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uri
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - authorize_url
+                    - state
+                    - code_challenge
+                    - code_challenge_method
+                    properties:
+                      authorize_url:
+                        type: string
+                        format: uri
+                      state:
+                        type: string
+                      code_challenge:
+                        type: string
+                      code_challenge_method:
+                        type: string
+                        const: S256
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /auth/vneid/callback:
+    post:
+      tags:
+      - identity
+      summary: Đổi mã uỷ quyền VNeID lấy token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - code
+              - state
+              - code_verifier
+              properties:
+                code:
+                  type: string
+                state:
+                  type: string
+                code_verifier:
+                  type: string
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /auth/refresh:
+    post:
+      tags:
+      - identity
+      summary: Làm mới token
+      description: Token làm mới là dùng một lần; dùng lại token đã dùng thì thu hồi toàn bộ phiên.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refresh_token
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TokenPair'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /me:
+    get:
+      tags:
+      - identity
+      summary: Thông tin tài khoản công dân
+      description: |
+        Các trường định danh là chỉ đọc, lấy từ VNeID. Sai sót thì công dân sửa
+        trên ứng dụng VNeID; sàn không được phép sửa.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Citizen'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /me/onboarding:
+    post:
+      tags:
+      - identity
+      summary: Hoàn thiện hồ sơ công dân
+      description: |
+        Khai thông tin liên hệ và đồng ý xử lý dữ liệu cá nhân theo
+        Nghị định 13/2023/NĐ-CP. Mục đích case_processing là bắt buộc.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnboardingRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Citizen'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/consents:
+    get:
+      tags:
+      - identity
+      summary: Danh sách đồng ý xử lý dữ liệu cá nhân
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+    post:
+      tags:
+      - identity
+      summary: Cấp đồng ý cho một mục đích
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/consents/{purpose}:
+    delete:
+      tags:
+      - identity
+      summary: Rút lại đồng ý cho mục đích không bắt buộc
+      description: |
+        Rút lại đồng ý không làm xoá hồ sơ đã nộp: hồ sơ giao dịch là tài liệu
+        lưu trữ nhà nước. Mục đích case_processing là bắt buộc, không rút được
+        nếu còn hồ sơ đang xử lý.
+      parameters:
+      - name: purpose
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ConsentPurpose'
+      responses:
+        '200':
+          description: Đã rút lại
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Consent'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/parcels:
+    get:
+      tags:
+      - parcels
+      summary: Thửa đất công dân đang đứng tên
+      description: |
+        Lấy từ hệ thống đăng ký đất đai VNPT iLIS. Chỉ hiện thửa đã số hoá và
+        khớp số định danh của công dân. Mọi trường nguồn iLIS là chỉ đọc.
+      parameters:
+      - name: trade_status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        style: form
+        explode: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/MyParcel
+                  meta:
+                    $ref: '#/components/schemas/PageMetaWithParcelSummary'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /admin/auth/login:
+    post:
+      tags:
+      - officer-auth
+      summary: Đăng nhập cán bộ, bước 1 — tên đăng nhập và mật khẩu
+      description: |
+        Cán bộ đăng nhập bằng tài khoản nội bộ lưu trong cơ sở dữ liệu của chính
+        sàn. Cổng quản trị KHÔNG có đăng nhập VNeID và KHÔNG có đăng nhập qua
+        Cổng Dịch vụ công quốc gia; hai đường dẫn cũ đã bỏ.
+
+        Chỉ nhận kết nối từ dải IP mạng cơ quan, kể cả endpoint này.
+
+        Thành công thì trả pending_token của một PHIÊN CHƯA HOÀN TẤT: không phải
+        token truy cập, không gửi được ở header Authorization, không gọi được bất
+        kỳ API nghiệp vụ nào. Chỉ bốn đường dẫn chấp nhận pending_token:
+        /admin/auth/mfa, /admin/auth/recovery-code, /admin/auth/password,
+        /admin/auth/second-factor/enroll và /enroll/confirm.
+
+        Giới hạn tần suất hai khoá đếm độc lập: 5 yêu cầu mỗi 15 phút cho mỗi tên
+        đăng nhập, và 20 yêu cầu mỗi 15 phút cho mỗi địa chỉ IP. 5 lần sai liên
+        tiếp thì khoá tài khoản (AC-035).
+
+        Mọi trường hợp thất bại trả CÙNG MỘT mã lỗi AUTH_INVALID_CREDENTIALS với
+        CÙNG MỘT thông điệp và cùng thời gian phản hồi: không có tên đăng nhập đó,
+        sai mật khẩu, tài khoản bị khoá, bị tạm ngưng, đã thu hồi, hết hiệu lực.
+        Khi không có tên đăng nhập đó, server vẫn chạy một lần băm Argon2id trên
+        giá trị giả để thời gian phản hồi không phân biệt được. Phản hồi thất bại
+        không có details và không nêu số lần sai còn lại.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              additionalProperties: false
+              properties:
+                username:
+                  type: string
+                  maxLength: 64
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Phiên chưa hoàn tất, chưa gọi được API nghiệp vụ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PendingOfficerSession'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          description: |
+            AUTH_INVALID_CREDENTIALS. Một mã và một thông điệp duy nhất cho mọi
+            nguyên nhân, để không dò được tên đăng nhập có tồn tại hay không.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '403':
+          description: IP_NOT_ALLOWED — địa chỉ IP không thuộc dải mạng cơ quan
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/mfa:
+    post:
+      tags:
+      - officer-auth
+      summary: Đăng nhập cán bộ, bước 2 — xác minh yếu tố thứ hai
+      description: |
+        Chỉ nhận pending_token ở session_state = pending_second_factor. Thành công
+        thì trả token truy cập và session_state = active.
+
+        Sai mã trả một mã lỗi duy nhất AUTH_SECOND_FACTOR_INVALID cho mọi nguyên
+        nhân: mã sai, mã hết hiệu lực thời gian, mã đã dùng. Mỗi lần sai cộng vào
+        cùng bộ đếm khoá tài khoản với mật khẩu, không tính riêng.
+
+        Không có đường dẫn nào cho phép tắt yếu tố thứ hai (AC-030).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - pending_token
+              - code
+              additionalProperties: false
+              properties:
+                pending_token:
+                  type: string
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 128
+      responses:
+        '200':
+          description: Đăng nhập hoàn tất
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerTokenPair'
+        '401':
+          description: |
+            AUTH_SECOND_FACTOR_INVALID, AUTH_PENDING_TOKEN_EXPIRED,
+            AUTH_PASSWORD_CHANGE_REQUIRED hoặc
+            AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '403':
+          description: IP_NOT_ALLOWED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/recovery-code:
+    post:
+      tags:
+      - officer-auth
+      summary: Dùng mã dự phòng thay yếu tố thứ hai
+      description: |
+        Mã dự phòng lưu dạng đã băm bằng cùng thuật toán và tham số như mật khẩu,
+        so sánh theo thời gian không đổi, mỗi mã dùng được một lần.
+
+        Dùng thành công một mã dự phòng thì sinh cảnh báo bảo mật, vô hiệu toàn bộ
+        mã dự phòng còn lại, và buộc đăng ký lại yếu tố thứ hai sau đó.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - pending_token
+              - recovery_code
+              additionalProperties: false
+              properties:
+                pending_token:
+                  type: string
+                recovery_code:
+                  type: string
+      responses:
+        '200':
+          description: Đăng nhập hoàn tất, bắt buộc đăng ký lại yếu tố thứ hai
+          content:
+            application/json:
+              schema:
+                allOf:
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/OfficerTokenPair'
+                - type: object
+                  properties:
+                    meta:
+                      type: object
+                      properties:
+                        requires_second_factor_re_enrollment:
+                          type: boolean
+                          const: true
+                        remaining_recovery_codes:
+                          type: integer
+                          const: 0
+        '401':
+          description: AUTH_SECOND_FACTOR_INVALID hoặc AUTH_PENDING_TOKEN_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/password:
+    post:
+      tags:
+      - officer-auth
+      summary: Đổi mật khẩu của chính mình
+      description: |
+        Gọi được bằng pending_token khi session_state = pending_password_change
+        (mật khẩu dùng một lần theo AC-065, hoặc đã hết chu kỳ theo AC-066), hoặc
+        bằng token truy cập khi đã đăng nhập.
+
+        Luôn bắt nhập current_password, kể cả trong luồng buộc đổi lần đầu.
+
+        Kiểm chính sách ở phía máy chủ theo AC-064 và AC-067. Không đạt thì trả
+        422 AUTH_PASSWORD_POLICY_VIOLATION, details chỉ liệt kê điều kiện chưa
+        đạt và không bao giờ chứa mật khẩu đã nhập hay mật khẩu cũ bị trùng.
+
+        Không có đường nào trong hệ thống trả về mật khẩu hay giá trị băm của nó.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - current_password
+              - new_password
+              additionalProperties: false
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                new_password:
+                  type: string
+                  format: password
+                pending_token:
+                  type:
+                  - string
+                  - 'null'
+                  description: Bắt buộc khi gọi từ phiên chưa hoàn tất; để null khi đã đăng nhập
+      responses:
+        '200':
+          description: |
+            Đổi thành công. Thu hồi toàn bộ phiên khác của tài khoản, giữ phiên
+            đang gọi. Ghi audit_log và thông báo cho chủ tài khoản.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      changed_at:
+                        type: string
+                        format: date-time
+                      next_change_due_at:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      other_sessions_revoked:
+                        type: integer
+                      session_state:
+                        $ref: '#/components/schemas/OfficerSessionState'
+        '401':
+          description: AUTH_INVALID_CREDENTIALS hoặc AUTH_PENDING_TOKEN_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '422':
+          description: AUTH_PASSWORD_POLICY_VIOLATION
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/second-factor/enroll:
+    post:
+      tags:
+      - officer-auth
+      summary: Bắt đầu đăng ký yếu tố thứ hai
+      description: |
+        Trả dữ liệu đăng ký và danh sách mã dự phòng. Đây là LẦN DUY NHẤT mã dự
+        phòng xuất hiện dạng rõ trong toàn hệ thống: không có endpoint nào xem
+        lại, kể cả cho quản trị hệ thống, vì chỉ lưu giá trị đã băm.
+
+        Đăng ký chỉ có hiệu lực sau khi gọi /enroll/confirm thành công. Trước đó
+        yếu tố thứ hai cũ, nếu có, vẫn dùng được.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pending_token:
+                  type:
+                  - string
+                  - 'null'
+                method:
+                  $ref: '#/components/schemas/SecondFactorMethod'
+      responses:
+        '200':
+          description: Đã sinh dữ liệu đăng ký
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SecondFactorEnrollment'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/second-factor/enroll/confirm:
+    post:
+      tags:
+      - officer-auth
+      summary: Xác nhận đăng ký yếu tố thứ hai
+      description: |
+        Xác nhận bằng một mã sinh từ thiết bị vừa đăng ký. Thành công thì đăng ký
+        có hiệu lực và phiên chuyển sang active nếu đang ở
+        pending_second_factor_enrollment.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - enrollment_id
+              - code
+              additionalProperties: false
+              properties:
+                enrollment_id:
+                  type: string
+                  format: uuid
+                code:
+                  type: string
+                pending_token:
+                  type:
+                  - string
+                  - 'null'
+      responses:
+        '200':
+          description: Đăng ký có hiệu lực
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/OfficerTokenPair'
+                    - type: object
+                      properties:
+                        enrolled_at:
+                          type: string
+                          format: date-time
+                        method:
+                          $ref: '#/components/schemas/SecondFactorMethod'
+        '401':
+          description: AUTH_SECOND_FACTOR_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/auth/second-factor/re-enroll:
+    post:
+      tags:
+      - officer-auth
+      summary: Đăng ký lại yếu tố thứ hai
+      description: |
+        Dùng khi cán bộ đổi điện thoại hoặc đổi thiết bị khoá. Phải qua yếu tố thứ
+        hai hiện tại trước. Thành công thì vô hiệu đăng ký cũ và toàn bộ mã dự
+        phòng cũ, rồi đi lại hai bước /enroll và /enroll/confirm.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - current_code
+              additionalProperties: false
+              properties:
+                current_code:
+                  type: string
+                  description: Mã sinh từ yếu tố thứ hai đang dùng
+                method:
+                  $ref: '#/components/schemas/SecondFactorMethod'
+      responses:
+        '200':
+          description: Đã vô hiệu đăng ký cũ, trả dữ liệu đăng ký mới
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SecondFactorEnrollment'
+        '401':
+          description: AUTH_SECOND_FACTOR_INVALID hoặc AUTH_SECOND_FACTOR_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/me:
+    get:
+      tags:
+      - officer-auth
+      summary: Thông tin cán bộ đang đăng nhập
+      description: |
+        Vai trò, quyền, phạm vi dữ liệu và danh sách hình thức giao dịch được giao.
+        Phiên chưa qua yếu tố thứ hai gọi endpoint này trả 401
+        AUTH_SECOND_FACTOR_REQUIRED.
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerSelf'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/me/sessions:
+    get:
+      tags:
+      - officer-auth
+      summary: Phiên và thiết bị của chính mình
+      description: |
+        Quyền session.read_own. Quyền này KHÔNG suy ra từ session.read_any và
+        không suy ra ngược lại. Phản hồi không bao giờ chứa giá trị token,
+        refresh_token hay địa chỉ IP dạng rõ.
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfficerSession'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/me/sessions/{sid}/revoke:
+    post:
+      tags:
+      - officer-auth
+      summary: Đăng xuất từ xa một phiên của chính mình
+      description: |
+        Quyền session.revoke_own. KHÔNG bắt buộc trường lý do, vì không có người
+        khác bị tác động. Thu hồi có hiệu lực ngay: sid vào danh sách thu hồi và
+        token truy cập còn hiệu lực thời gian vẫn bị từ chối.
+      security:
+      - officerToken: []
+      parameters:
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Đã thu hồi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sid:
+                        type: string
+                      revoked_at:
+                        type: string
+                        format: date-time
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/users/{id}/sessions:
+    get:
+      tags:
+      - officer-auth
+      summary: Phiên và thiết bị của một tài khoản cán bộ khác
+      description: |
+        Quyền session.read_any, TÁCH RỜI với session.read_own. Với lãnh đạo đơn vị
+        là quyền theo phạm vi: chỉ xem được tài khoản thuộc đơn vị mình, ngoài
+        phạm vi trả DATA_SCOPE_DENIED.
+
+        Đây là quyền đọc được dấu vết làm việc của người khác (AC-009): mỗi lần
+        dùng ghi audit_log ở mức bản ghi với category = data_access, nêu rõ tài
+        khoản bị xem.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfficerSession'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/users/{id}/sessions/{sid}/revoke:
+    post:
+      tags:
+      - officer-auth
+      summary: Buộc đăng xuất một phiên của tài khoản khác
+      description: |
+        Quyền session.revoke_any. TRƯỜNG LÝ DO LÀ BẮT BUỘC: chuỗi không rỗng sau
+        khi loại dấu trắng. Thiếu hoặc rỗng trả 422
+        SESSION_REVOKE_REASON_REQUIRED. Không có giá trị mặc định và không có danh
+        mục lý do rút gọn.
+
+        Ghi audit_log ở mức bản ghi kèm tài khoản bị tác động, sid và reason, rồi
+        thông báo cho chủ tài khoản.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: sid
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRevokeRequest'
+      responses:
+        '200':
+          description: Đã thu hồi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sid:
+                        type: string
+                      revoked_at:
+                        type: string
+                        format: date-time
+                      owner_notified:
+                        type: boolean
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          description: SESSION_REVOKE_REASON_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/users/{id}/sessions/revoke-all:
+    post:
+      tags:
+      - officer-auth
+      summary: Buộc đăng xuất toàn bộ phiên của tài khoản khác
+      description: |
+        Quyền session.revoke_any. TRƯỜNG LÝ DO LÀ BẮT BUỘC. Đây là thao tác của
+        bước 4 trong quy trình thu hồi quyền khi cán bộ chuyển công tác hoặc nghỉ
+        việc (chương 06 mục 5.8).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRevokeRequest'
+      responses:
+        '200':
+          description: Đã thu hồi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      revoked_count:
+                        type: integer
+                      revoked_at:
+                        type: string
+                        format: date-time
+                      owner_notified:
+                        type: boolean
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          description: SESSION_REVOKE_REASON_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/users/{id}/reset-password:
+    post:
+      tags:
+      - officer-auth
+      summary: Quản trị đặt lại mật khẩu cán bộ
+      description: |
+        Quản trị hệ thống ĐẶT LẠI, không XEM. Phản hồi chỉ chứa mật khẩu dùng một
+        lần vừa sinh, không bao giờ chứa mật khẩu cũ hay giá trị băm của nó, và
+        giá trị này chỉ trả về một lần, không lưu dạng rõ ở đâu.
+
+        Bắt buộc trường reason. Thu hồi toàn bộ phiên đang mở của tài khoản và đặt
+        session_state lần đăng nhập sau là pending_password_change.
+
+        KHÔNG đặt lại yếu tố thứ hai. Mất thiết bị yếu tố thứ hai dùng
+        /admin/users/{id}/second-factor/reset.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: Đã đặt lại
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasswordResetResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/users/{id}/second-factor/reset:
+    post:
+      tags:
+      - officer-auth
+      summary: Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị
+      description: |
+        Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó: trường
+        approved_by_officer_id không được rỗng và phải khác người thực hiện. Đây
+        là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống, nên ghi
+        audit_log với is_sensitive = true và sinh cảnh báo bảo mật.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              - approved_by_officer_id
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                approved_by_officer_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Đã đặt lại, lần đăng nhập sau buộc đăng ký lại yếu tố thứ hai
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      officer_id:
+                        type: string
+                        format: uuid
+                      sessions_revoked:
+                        type: integer
+                      recovery_codes_invalidated:
+                        type: integer
+                      next_session_state:
+                        $ref: '#/components/schemas/OfficerSessionState'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/users/{id}/assigned-case-types:
+    put:
+      tags:
+      - officer-auth
+      summary: Đặt hình thức giao dịch được giao cho một tài khoản
+      description: |
+        Chiều giới hạn thứ ba, độc lập với vai trò và với phạm vi dữ liệu (chương
+        06 mục 1.4). Người đặt là LÃNH ĐẠO ĐƠN VỊ, không phải quản trị hệ thống.
+
+        Giới hạn áp ở chặng 2 của luồng kiểm quyền, chỉ cho hành động quyết định
+        (receive, approve, reject, leader-approve, kết luận điều kiện Điều 55).
+        Hành động đọc không áp giới hạn này, vì cán bộ vẫn phải tra cứu được hồ sơ
+        của hình thức khác trên cùng thửa đất. Thất bại trả 403
+        CASE_TYPE_NOT_ASSIGNED.
+
+        Mặc định khi tạo tài khoản là đủ năm hình thức.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - assigned_case_types
+              additionalProperties: false
+              properties:
+                assigned_case_types:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    $ref: common.yaml#/components/schemas/CaseType
+                change_note:
+                  type: string
+      responses:
+        '200':
+          description: Đã cập nhật
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      officer_id:
+                        type: string
+                        format: uuid
+                      assigned_case_types:
+                        type: array
+                        items:
+                          $ref: common.yaml#/components/schemas/CaseType
+                      version:
+                        type: integer
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /me/parcels/{parcel_code}/allowed-case-types:
+    get:
+      tags:
+      - cases-citizen
+      summary: Hình thức giao dịch còn mở được trên một thửa đất
+      description: |
+        Giao diện gọi endpoint này TRƯỚC khi hiện danh sách hình thức giao dịch,
+        để không cho công dân đi hết một luồng khai rồi mới bị chặn ở bước gửi.
+
+        Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
+        trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/AllowedCaseTypes
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /.well-known/jwks.json:
+    get:
+      tags:
+      - settings
+      summary: Khoá công khai xác minh token
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/access-reviews:
+    post:
+      tags:
+      - settings
+      summary: Mở đợt rà soát quyền định kỳ
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/privacy-requests:
+    get:
+      tags:
+      - privacy
+      summary: Danh sách yêu cầu, lọc theo loại, trạng thái, hạn
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PrivacyRequest'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/privacy-requests/{id}:
+    get:
+      tags:
+      - privacy
+      summary: Chi tiết một yêu cầu kèm dữ liệu liên quan tới chủ thể
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/privacy-requests/{id}/assign:
+    post:
+      tags:
+      - privacy
+      summary: Phân công cán bộ xử lý
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/privacy-requests/{id}/refuse:
+    post:
+      tags:
+      - privacy
+      summary: Từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước
+      description: |
+        Từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước. Bắt buộc căn cứ pháp
+        lý.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/privacy-requests/{id}/respond:
+    post:
+      tags:
+      - privacy
+      summary: Xử lý và trả lời một yêu cầu
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/registry-branches:
+    get:
+      tags:
+      - settings
+      summary: 28 chi nhánh và địa bàn phụ trách
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/roles:
+    get:
+      tags:
+      - settings
+      summary: Vai trò và ma trận quyền
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/users:
+    get:
+      tags:
+      - officer-auth
+      summary: Danh sách cán bộ và công dân đã xác thực
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - officer-auth
+      summary: Thêm cán bộ
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/users/{id}:
+    patch:
+      tags:
+      - officer-auth
+      summary: Sửa thông tin, vai trò, phạm vi dữ liệu
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/users/{id}/lock:
+    post:
+      tags:
+      - officer-auth
+      summary: Khoá tài khoản
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/users/{id}/unlock:
+    post:
+      tags:
+      - officer-auth
+      summary: Mở khoá
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /auth/logout:
+    post:
+      tags:
+      - identity
+      summary: Thu hồi phiên hiện tại
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/contact:
+    patch:
+      tags:
+      - identity
+      summary: Cập nhật số điện thoại, thư điện tử, kênh nhận thông báo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/data-export:
+    get:
+      tags:
+      - identity
+      summary: Yêu cầu kết xuất bản sao dữ liệu cá nhân
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/delegations:
+    get:
+      tags:
+      - identity
+      summary: Uỷ quyền do mình cấp và uỷ quyền mình được nhận
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - identity
+      summary: Tạo uỷ quyền, kèm văn bản công chứng
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/delegations/{id}:
+    delete:
+      tags:
+      - identity
+      summary: Thu hồi uỷ quyền
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/deletion-request:
+    post:
+      tags:
+      - identity
+      summary: Gửi yêu cầu xoá dữ liệu không thuộc diện lưu trữ bắt buộc
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/parcels/reconcile-request:
+    post:
+      tags:
+      - identity
+      summary: Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/parcels/{parcel_code}:
+    get:
+      tags:
+      - identity
+      summary: Chi tiết một thửa của mình, kèm điều kiện giao dịch và văn bản ngăn chặn
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/MyParcel
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/privacy-requests:
+    get:
+      tags:
+      - identity
+      summary: Yêu cầu của chính mình với tư cách chủ thể dữ liệu, kèm hạn trả lời 72 giờ
+      description: |
+        Yêu cầu của chính mình với tư cách chủ thể dữ liệu, kèm hạn trả lời 72
+        giờ. Xem mục 3.21.
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PrivacyRequest'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - identity
+      summary: Gửi yêu cầu với tư cách chủ thể dữ liệu
+      description: |
+        Gửi yêu cầu với tư cách chủ thể dữ liệu. Xem mục 3.21.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/privacy-requests/{id}:
+    get:
+      tags:
+      - identity
+      summary: Chi tiết và văn bản trả lời
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrivacyRequest'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/receipts:
+    get:
+      tags:
+      - identity
+      summary: Biên lai điện tử, lưu vĩnh viễn
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/receipts/{id}/download:
+    get:
+      tags:
+      - identity
+      summary: Tải biên lai PDF qua presigned URL
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/saved-listings:
+    get:
+      tags:
+      - identity
+      summary: Tin đã lưu
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/ListingSummary
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/saved-listings/{listing_id}:
+    put:
+      tags:
+      - identity
+      summary: Lưu tin, đặt tuỳ chọn thông báo
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+    delete:
+      tags:
+      - identity
+      summary: Bỏ lưu
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    OfficerSessionState:
+      type: string
+      enum:
+      - pending_second_factor
+      - pending_second_factor_enrollment
+      - pending_password_change
+      - active
+      description: |
+        Trạng thái phiên cán bộ. Ba giá trị đầu là phiên CHƯA HOÀN TẤT: chỉ có
+        pending_token, không có token truy cập, không gọi được API nghiệp vụ nào.
+        Chỉ active mới gọi được API nghiệp vụ.
+    SecondFactorMethod:
+      type: string
+      enum:
+      - totp
+      - security_key
+      - sms
+      description: |
+        Yếu tố thứ hai. CẦN CHỐT phương án dùng cho giai đoạn 1: ứng dụng sinh mã
+        theo thời gian, thiết bị khoá vật lý, hay tin nhắn gửi mã. Ai trả lời:
+        Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin.
+    PrivacyRequestType:
+      type: string
+      enum:
+      - access
+      - export
+      - correction
+      - deletion
+      - restriction
+      - objection
+      - consent_withdrawal
+      description: |
+        Yêu cầu xem; yêu cầu cung cấp bản sao; yêu cầu sửa; yêu cầu xoá; yêu cầu
+        hạn chế xử lý; phản đối việc xử lý; rút lại đồng ý
+    PrivacyRequestStatus:
+      type: string
+      enum:
+      - submitted
+      - assigned
+      - processing
+      - answered
+      - refused
+      - overdue
+    ConsentPurpose:
+      type: string
+      enum:
+      - case_processing
+      - case_notification
+      - policy_newsletter
+      - price_publication
+      - analytics
+    ConsentStatus:
+      type: string
+      enum:
+      - granted
+      - withdrawn
+    IdentityLevel:
+      type: string
+      enum:
+      - level_1
+      - level_2
+    NotificationChannel:
+      type: string
+      enum:
+      - zalo
+      - sms
+      - email
+      - in_app
+    TokenPair:
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - token_type
+      - expires_in
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          const: Bearer
+        expires_in:
+          type: integer
+          examples:
+          - 900
+        requires_onboarding:
+          type: boolean
+          description: Chưa hoàn thiện hồ sơ thì mọi thao tác nghiệp vụ bị chặn
+        citizen:
+          $ref: '#/components/schemas/Citizen'
+    OfficerTokenPair:
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - token_type
+      - expires_in
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          const: Bearer
+        expires_in:
+          type: integer
+          examples:
+          - 1800
+        officer:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            full_name:
+              type: string
+            unit_name:
+              type: string
+            registry_branch:
+              $ref: common.yaml#/components/schemas/RegistryBranchRef
+            roles:
+              type: array
+              items:
+                type: string
+            permissions:
+              type: array
+              items:
+                type: string
+            scope_kind:
+              type: string
+              enum:
+              - city
+              - branch
+              - admin_unit
+              - self
+            scope_units:
+              type: array
+              items:
+                type: string
+            allow_personal_data:
+              type: boolean
+            can_view_case_content:
+              type: boolean
+            signing_certificate_valid_to:
+              type:
+              - string
+              - 'null'
+              format: date
+            assigned_case_types:
+              type: array
+              items:
+                $ref: common.yaml#/components/schemas/CaseType
+              description: |
+                Hình thức giao dịch được giao, chỉ dùng để hiển thị nhanh trên
+                giao diện. Thực thi luôn đọc lại bảng giới hạn theo tài khoản,
+                không tin claim trong token.
+        session_state:
+          allOf:
+          - $ref: '#/components/schemas/OfficerSessionState'
+          description: |
+            Chỉ nhận giá trị active: phiên chưa hoàn tất không được cấp token
+            truy cập, chỉ có pending_token.
+    PendingOfficerSession:
+      type: object
+      required:
+      - pending_token
+      - session_state
+      - expires_in
+      - next_actions
+      additionalProperties: false
+      description: |
+        Vé của một PHIÊN CHƯA HOÀN TẤT. Không phải token truy cập: không gửi được
+        ở header Authorization, không có permissions, không có scope_units.
+
+        Lược đồ này CỐ Ý không chứa officer_id, full_name, unit_name, vai trò hay
+        quyền. Để những thông tin đó ở bước 1 là biến bước 1 thành một đường dò
+        thông tin cán bộ chỉ bằng mật khẩu.
+      properties:
+        pending_token:
+          type: string
+          description: |
+            Sống 300 giây, dùng một lần cho mỗi lần đổi trạng thái, không làm mới
+            được. Hết hạn trả AUTH_PENDING_TOKEN_EXPIRED.
+        session_state:
+          $ref: '#/components/schemas/OfficerSessionState'
+        second_factor_method:
+          $ref: '#/components/schemas/SecondFactorMethod'
+        expires_in:
+          type: integer
+          examples:
+          - 300
+        next_actions:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum:
+            - verify_second_factor
+            - change_password
+            - enroll_second_factor
+        password_expires_in_days:
+          type:
+          - integer
+          - 'null'
+          description: Chỉ có khi mật khẩu còn hiệu lực và sắp hết chu kỳ buộc đổi
+    SecondFactorEnrollment:
+      type: object
+      required:
+      - enrollment_id
+      - method
+      - expires_in
+      properties:
+        enrollment_id:
+          type: string
+          format: uuid
+        method:
+          $ref: '#/components/schemas/SecondFactorMethod'
+        enrollment_payload:
+          type: string
+          description: |
+            Dữ liệu đăng ký theo phương án đã chốt. Hình dạng cụ thể chỉ khoá sau
+            khi chốt yếu tố thứ hai dùng gì (chương 06 mục 5.9).
+        recovery_codes:
+          type: array
+          items:
+            type: string
+          description: |
+            LẦN DUY NHẤT mã dự phòng xuất hiện dạng rõ trong toàn hệ thống. Lưu
+            dạng đã băm; không có endpoint nào xem lại, kể cả cho quản trị hệ
+            thống. Cần mã mới thì đăng ký lại.
+        recovery_codes_notice:
+          type: string
+        expires_in:
+          type: integer
+          examples:
+          - 600
+    OfficerSession:
+      type: object
+      description: |
+        Một phiên làm việc của cán bộ. Phản hồi KHÔNG BAO GIỜ chứa giá trị token,
+        refresh_token, địa chỉ IP dạng rõ, hay nội dung công việc đang làm.
+      properties:
+        sid:
+          type: string
+        is_current:
+          type: boolean
+        device_label:
+          type: string
+        client_ip_masked:
+          type: string
+          description: Che tám bit cuối; không bao giờ trả địa chỉ IP dạng rõ
+          examples:
+          - 10.80.12.•••
+        second_factor_method:
+          $ref: '#/components/schemas/SecondFactorMethod'
+        started_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        needs_review:
+          type: boolean
+          description: Đăng nhập ngoài giờ hành chính hoặc từ địa chỉ IP lạ (AC-036)
+    SessionRevokeRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      description: |
+        Buộc đăng xuất phiên của tài khoản khác là can thiệp vào dấu vết làm việc
+        của người khác, nên phải có người chịu trách nhiệm bằng câu viết. Không có
+        giá trị mặc định và không có danh mục lý do rút gọn.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: Chuỗi không rỗng sau khi loại dấu trắng. Thiếu trả 422 SESSION_REVOKE_REASON_REQUIRED.
+    PasswordResetResult:
+      type: object
+      properties:
+        officer_id:
+          type: string
+          format: uuid
+        one_time_password:
+          type: string
+          description: |
+            Chỉ trả về MỘT LẦN trong phản hồi này, không lưu dạng rõ ở đâu, không
+            xuất hiện trong bất kỳ loại log nào.
+        one_time_password_expires_at:
+          type: string
+          format: date-time
+        must_change_on_first_login:
+          type: boolean
+          const: true
+        sessions_revoked:
+          type: integer
+    OfficerSelf:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        full_name:
+          type: string
+        unit_name:
+          type: string
+        registry_branch:
+          $ref: common.yaml#/components/schemas/RegistryBranchRef
+        account_status:
+          type: string
+          enum:
+          - active
+          - locked
+          - suspended
+          - revoked
+          description: |
+            Khop enum account_status trong specs/schema.sql. revoked danh cho tai
+            khoan can bo da thu hoi khi chuyen cong tac hoac nghi viec (AC-038);
+            thu hoi KHONG xoa tai khoan va KHONG xoa nhat ky (AC-072). Moi truong
+            hop dang nhap that bai van tra cung mot ma loi
+            AUTH_INVALID_CREDENTIALS, nen gia tri nay chi xuat hien o
+            /admin/me va /admin/users cua phien da hoan tat.
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        scope_kind:
+          type: string
+          enum:
+          - city
+          - branch
+          - admin_unit
+          - self
+        scope_units:
+          type: array
+          items:
+            type: string
+        allow_personal_data:
+          type: boolean
+        can_view_case_content:
+          type: boolean
+        assigned_case_types:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseType
+        second_factor_enrolled:
+          type: boolean
+        second_factor_method:
+          $ref: '#/components/schemas/SecondFactorMethod'
+        remaining_recovery_codes:
+          type: integer
+        password_changed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        password_next_change_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        account_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Tài khoản cán bộ có thời hạn, không vô thời hạn (AC-070)
+        signing_certificate_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        last_login_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        session_state:
+          $ref: '#/components/schemas/OfficerSessionState'
+    Citizen:
+      type: object
+      description: |
+        Trường định danh lấy từ VNeID và chỉ đọc. Số định danh, điện thoại, thư
+        điện tử chỉ trả về ở dạng che một phần; sàn không lưu ảnh giấy tờ và
+        không lưu dữ liệu sinh trắc.
+      required:
+      - citizen_id
+      - full_name
+      - national_id_masked
+      - identity_level
+      properties:
+        citizen_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          examples:
+          - Nguyễn Văn A
+        national_id_masked:
+          type: string
+          examples:
+          - 0920•••••417
+        date_of_birth_masked:
+          type:
+          - string
+          - 'null'
+          examples:
+          - ••/••/1985
+        residence_admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        identity_level:
+          $ref: '#/components/schemas/IdentityLevel'
+        phone_masked:
+          type:
+          - string
+          - 'null'
+          examples:
+          - 0939•••321
+        email_masked:
+          type:
+          - string
+          - 'null'
+        notification_channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannel'
+        notification_topics:
+          type: array
+          items:
+            type: string
+            enum:
+            - case_state
+            - supplement
+            - financial
+            - area_news
+          description: Chủ đề supplement luôn bật vì có thời hạn phản hồi 15 ngày
+        has_personal_signature:
+          type: boolean
+          description: Cần chứng thư số cá nhân để ký hợp đồng chuyển nhượng
+        represented_organization:
+          type:
+          - object
+          - 'null'
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            tax_code_masked:
+              type: string
+              examples:
+              - 1801••••42
+            org_identity_level:
+              $ref: '#/components/schemas/IdentityLevel'
+        onboarding_completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    OnboardingRequest:
+      type: object
+      required:
+      - phone
+      - consents
+      - accepted_terms_version
+      properties:
+        phone:
+          type: string
+          pattern: ^0[0-9]{9}$
+        email:
+          type:
+          - string
+          - 'null'
+          format: email
+        notification_channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationChannel'
+        notification_topics:
+          type: array
+          items:
+            type: string
+            enum:
+            - case_state
+            - supplement
+            - financial
+            - area_news
+        acting_as:
+          type: string
+          enum:
+          - individual
+          - organization_representative
+          - delegate
+          default: individual
+        organization_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        consents:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+            - purpose
+            - granted
+            - policy_version
+            properties:
+              purpose:
+                $ref: '#/components/schemas/ConsentPurpose'
+              granted:
+                type: boolean
+              policy_version:
+                type: string
+                examples:
+                - '2026.1'
+        accepted_terms_version:
+          type: string
+    Consent:
+      type: object
+      description: |
+        Đồng ý xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP. Rút lại đồng ý
+        không làm xoá hồ sơ đã nộp vì hồ sơ là tài liệu lưu trữ nhà nước.
+      required:
+      - id
+      - purpose
+      - status
+      - granted_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        purpose_text:
+          type: string
+        is_mandatory:
+          type: boolean
+        policy_version:
+          type: string
+        status:
+          $ref: '#/components/schemas/ConsentStatus'
+        granted_at:
+          type: string
+          format: date-time
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PageMetaWithParcelSummary:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          summary:
+            type: object
+            properties:
+              tradable:
+                type: integer
+              restricted:
+                type: integer
+              in_case:
+                type: integer
+              locked:
+                type: integer
+          ilis_synced_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    PrivacyRequest:
+      type: object
+      description: |
+        Yêu cầu của chủ thể dữ liệu theo Nghị định 13/2023/NĐ-CP.
+
+        THỜI HẠN TRẢ LỜI LÀ 72 GIỜ, là thời hạn luật định: khoản 5 Điều 16 với
+        yêu cầu xoá dữ liệu, khoản 6 Điều 9 với yêu cầu hạn chế xử lý. Là GIỜ
+        LIÊN TỤC, KHÔNG PHẢI NGÀY LÀM VIỆC: tính liên tục từ received_at, không
+        trừ ngày nghỉ, không trừ ngày lễ, không trừ ngoài giờ hành chính, không
+        dừng khi chờ phối hợp nội bộ. Một yêu cầu nhận lúc 16 giờ thứ Sáu có hạn
+        trả lời lúc 16 giờ thứ Hai.
+
+        72 giờ KHÔNG PHẢI THAM SỐ CẤU HÌNH: không có khoá nào trong system_setting
+        đặt được giá trị này, tầng ứng dụng viết cứng kèm chú thích dẫn điều
+        khoản. CHỈ mốc nhắc trước hạn là tham số.
+
+        Hệ thống không tự gia hạn, không tự đóng, và không có endpoint nào gia hạn
+        due_at. Rút lại đồng ý không làm xoá hồ sơ đã nộp: hồ sơ giao dịch là tài
+        liệu lưu trữ nhà nước; yêu cầu chạm nhóm dữ liệu đó thì trả lời bằng
+        /refuse kèm căn cứ pháp lý, trong đúng 72 giờ. Trả lời từ chối cũng là trả
+        lời; không trả lời mới là vi phạm.
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_code:
+          type: string
+          examples:
+          - YC-CTDL-2026-00418
+        request_type:
+          $ref: '#/components/schemas/PrivacyRequestType'
+        status:
+          $ref: '#/components/schemas/PrivacyRequestStatus'
+        subject_scope:
+          type: string
+        request_text:
+          type: string
+        related_case_code:
+          type:
+          - string
+          - 'null'
+        received_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+          description: received_at cộng đúng 72 giờ liên tục
+        due_basis:
+          type: string
+          enum:
+          - khoan_5_dieu_16_nd_13_2023
+          - khoan_6_dieu_9_nd_13_2023
+          description: Căn cứ thời hạn của chính bản ghi này
+        deadline_hours:
+          type: integer
+          const: 72
+          description: Thời hạn luật định, không phải tham số cấu hình
+        deadline_counts_calendar_hours:
+          type: boolean
+          const: true
+          description: |
+            Luôn true. Trường có mặt để client không tự quy đổi 72 giờ sang ngày
+            làm việc.
+        reminder_before_hours:
+          type: integer
+          default: 12
+          description: |
+            Tham số duy nhất của nhóm thời hạn này, đặt trong system_setting. Mốc
+            nhắc không làm thay đổi due_at.
+        assigned_officer:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        response_text:
+          type:
+          - string
+          - 'null'
+        refusal_legal_basis:
+          type:
+          - string
+          - 'null'
+        is_overdue:
+          type: boolean
+        version:
+          type: integer

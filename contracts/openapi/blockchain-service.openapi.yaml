@@ -1,0 +1,678 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API blockchain-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do blockchain-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: audit
+  description: Nhật ký kiểm toán và ghi mốc lên sổ cái ba lớp (local_hash_chain, besu, ndachain)
+- name: public-verification
+  description: Tra cứu mã xác minh ở vùng công khai
+paths:
+  /admin/audit-logs:
+    get:
+      tags:
+      - audit
+      summary: Nhật ký kiểm toán
+      description: |
+        Bảng bất biến, phân trang theo con trỏ. Không có endpoint nào sửa hoặc
+        xoá bản ghi nhật ký.
+      security:
+      - officerToken: []
+      parameters:
+      - name: category
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditCategory'
+        style: form
+        explode: false
+      - name: action_code
+        in: query
+        schema:
+          type: string
+      - name: actor_officer_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: target_type
+        in: query
+        schema:
+          type: string
+      - name: target_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: result
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditResult'
+        style: form
+        explode: false
+      - name: occurred_from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: occurred_to
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - $ref: common.yaml#/components/parameters/Cursor
+      - $ref: common.yaml#/components/parameters/Limit
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLogEntry'
+                  meta:
+                    $ref: common.yaml#/components/schemas/CursorMeta
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /verification-codes/{verification_code}:
+    get:
+      tags:
+      - public-verification
+      summary: Tra cứu mã xác minh
+      description: |
+        Endpoint công khai DUY NHẤT chạm tới dữ liệu nhật ký, nên là endpoint chặt
+        nhất ở vùng công khai. Không có mã quyền vì không cần đăng nhập.
+
+        Không có endpoint liệt kê, không có tìm theo tiền tố, không có ký tự thay
+        thế, không có so sánh gần đúng, không có tham số truy vấn nào. Chỉ nhận
+        mã đầy đủ, khớp đúng toàn bộ.
+
+        KHÔNG phân biệt "mã không tồn tại" với "mã không được tra cứu": cả hai
+        trả 200 với is_valid = false và ba trường còn lại null. Không trả 404,
+        không trả 403, không có mã lỗi riêng, không có message khác nhau, và thời
+        gian phản hồi của hai nhánh phải như nhau. Mã thuộc một mốc đã bị thu hồi
+        cũng đi nhánh này.
+
+        Mã xác minh dài tối thiểu 128 bit entropy, sinh bằng bộ sinh số giả ngẫu
+        nhiên an toàn, KHÔNG suy ra được từ mã hồ sơ, số hồ sơ hay thời điểm.
+
+        Giới hạn tần suất 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi địa
+        chỉ IP, áp cho CẢ hai nhánh kết quả. Chống dò quét: sau 10 lần tra không
+        thành công liên tiếp từ cùng một IP thì cộng độ trễ tăng dần; sau 50 lần
+        trong một giờ thì chặn IP đó 1 giờ và sinh cảnh báo bảo mật
+        verification_code_scanning. Chặn vẫn trả 429, không trả mã riêng.
+
+        Mỗi lần tra ghi một bản ghi nhật ký kỹ thuật (thời điểm, băm của địa chỉ
+        IP, kết quả hợp lệ hay không). Không ghi địa chỉ IP dạng rõ và không ghi
+        vào audit_log.
+
+        Phục vụ từ public-api, chỉ đọc, đọc trên read replica, không bao giờ route
+        từ admin-api. Cache CDN TẮT cho endpoint này: bật cache là cách để đếm
+        được mã nào có thật qua thời gian phản hồi.
+      security: []
+      parameters:
+      - name: verification_code
+        in: path
+        required: true
+        description: Mã đầy đủ. Sai định dạng trả 400; đúng định dạng mà không tra được thì trả 200 với
+          is_valid = false.
+        schema:
+          type: string
+          minLength: 22
+          maxLength: 64
+          pattern: ^[A-Za-z0-9_-]+$
+      responses:
+        '200':
+          description: |
+            Kết quả tra cứu. Cùng một hình dạng phản hồi cho mã hợp lệ và mã không
+            tra được.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationCodeResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/anchors:
+    get:
+      tags:
+      - audit
+      summary: Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      - name: network
+        in: query
+        required: false
+        description: Lọc theo lớp sổ cái. Không truyền thì trả mọi lớp. Ba giá trị lấy từ specs/schema.sql
+          và docs/03-mo-hinh-du-lieu.md mục 10.2.
+        schema:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/AnchorRef
+                  meta:
+                    $ref: '#/components/schemas/AnchorPageMeta'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/ledger/status:
+    get:
+      tags:
+      - audit
+      summary: Lớp sổ cái nào đang là primary, trạng thái từng lớp, số bản ghi chờ ghi mốc
+      description: 'Sổ cái có ba lớp theo một lộ trình, không phải ba phương án thay thế nhau. Đúng một
+        lớp có role = primary ở mọi thời điểm (QT-AL1). Lớp chưa có vai trò nào trong pha hiện tại trả
+        role = null kèm status = not_connected — hiện là ndachain cho tới Phase 3+ (QT-AL2). Không có
+        endpoint nào tắt việc ghi mốc (QT-AL6). Quyền đọc: audit.read. Quyền sửa hai khoá cấu hình ledger_primary_network
+        và ledger_secondary_network: config.automation, không có mã quyền riêng cho lớp sổ cái; xem docs/06-phan-quyen.md
+        mục 2.5.'
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LedgerStatus'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/audit-logs/export:
+    post:
+      tags:
+      - audit
+      summary: Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/audit-logs/security-alerts:
+    get:
+      tags:
+      - audit
+      summary: 'Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất
+        thường'
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/audit-logs/summary:
+    get:
+      tags:
+      - audit
+      summary: Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/audit-logs/{id}/proof:
+    get:
+      tags:
+      - audit
+      summary: Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập
+      description: Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a
+        dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp
+        nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi
+        mảng chỉ có một phần tử.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AnchorProof'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    IntegrityStatus:
+      type: string
+      enum:
+      - confirmed
+      - pending
+      - failed
+      description: 'Trạng thái toàn vẹn hợp nhất của mốc, tính trên lớp sổ cái đang là primary ở thời
+        điểm tra cứu, qua interface Adapter của blockchain-service. Với local_hash_chain: tính lại mã
+        băm và so với mắt chuỗi trong transaction_hash_chain. Với besu và ndachain: so merkle_root lưu
+        tại chỗ với merkle_root đọc từ smart contract qua JSON-RPC. Ở Phase 2a (dual-write) chỉ lớp primary
+        quyết định giá trị này.'
+    AuditCategory:
+      type: string
+      enum:
+      - auth
+      - case_decision
+      - data_edit
+      - export
+      - config_change
+      - permission_change
+      - integration
+      - data_access
+    AuditResult:
+      type: string
+      enum:
+      - success
+      - failure
+      - needs_review
+    LedgerRecordType:
+      type: string
+      enum:
+      - case_approval
+      - case_rejection
+      - case_step_change
+      - legal_data_change
+      - restriction_add
+      - restriction_remove
+      - sync_error_resolution
+      - retention_destruction
+      - periodic_report_finalize
+      description: 'Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH
+        SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có
+        cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.'
+    LedgerLayerStatus:
+      type: object
+      required:
+      - network
+      - status
+      properties:
+        network:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+        role:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AnchorRole
+          - type: 'null'
+          description: null với lớp chưa có vai trò nào trong pha hiện tại, tức lớp chưa kết nối (ndachain
+            trước Phase 3+). Lớp đó có status = not_connected.
+        status:
+          $ref: common.yaml#/components/schemas/IntegrationStatus
+        consensus:
+          type:
+          - string
+          - 'null'
+          examples:
+          - IBFT 2.0
+          description: Chỉ có nghĩa với lớp chuỗi khối. Với besu là IBFT 2.0. null với local_hash_chain.
+            Suy ra từ cấu hình mạng, không lưu trên từng bản ghi.
+        validator_count:
+          type:
+          - integer
+          - 'null'
+          examples:
+          - 4
+          description: Số validator của mạng. Với besu là 4 (cộng 1 boot node không tham gia đồng thuận;
+            4 validator cần ít nhất 3 node online để đạt consensus). null với local_hash_chain.
+        last_anchored_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        pending_count:
+          type: integer
+          minimum: 0
+          description: Số bản ghi còn chờ ghi mốc trên lớp này. Luôn 0 với lớp có role = null (QT-AL2).
+        oldest_pending_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        chain_id:
+          type:
+          - string
+          - 'null'
+          description: Chain ID của mạng EVM (cột blockchain_anchor.chain_id). null với local_hash_chain.
+            Phase 3+ migrate Besu sang NDAChain chỉ đổi RPC endpoint và chain ID.
+    LedgerStatus:
+      type: object
+      required:
+      - primary_network
+      - secondary_network
+      - layers
+      properties:
+        primary_network:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+        secondary_network:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AnchorNetwork
+          - type: 'null'
+          description: Lớp ghi kép của pha hiện tại. null ứng với giá trị none của khoá cấu hình ledger_secondary_network,
+            nghĩa là không ghi kép.
+        phase_label:
+          type:
+          - string
+          - 'null'
+          examples:
+          - Phase 2b
+          description: Nhãn pha của lộ trình hybrid, chỉ để hiển thị.
+        layers:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/LedgerLayerStatus'
+    AnchorPageMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          primary_network:
+            $ref: common.yaml#/components/schemas/AnchorNetwork
+          pending_by_network:
+            type: object
+            description: Số bản ghi chờ ghi mốc của từng lớp, khoá là giá trị AnchorNetwork.
+            additionalProperties:
+              type: integer
+              minimum: 0
+    AnchorProofEntry:
+      allOf:
+      - $ref: common.yaml#/components/schemas/AnchorRef
+      - type: object
+        description: 'Lô ghi mốc trên một lớp, kèm vị trí của bản ghi trong lô. Nguồn: bảng anchor_record_link
+          của specs/schema.sql, là nguồn chuẩn trả lời "bản ghi X đã ghi mốc ở lô nào, trên lớp nào".'
+        properties:
+          leaf_index:
+            type:
+            - integer
+            - 'null'
+            minimum: 0
+            description: Vị trí lá của bản ghi trong cây Merkle của lô.
+          merkle_proof:
+            type: array
+            description: Đường dẫn Merkle từ record_hash tới merkle_root của lô. Mảng rỗng với anchor_mode
+              = immediate (lô một bản ghi).
+            items:
+              type: string
+          hash_chain_seq:
+            type:
+            - integer
+            - 'null'
+            format: int64
+            description: Vị trí trong chuỗi băm nội bộ (transaction_hash_chain.seq), để đối chiếu được
+              ba lớp với nhau.
+    AnchorProof:
+      type: object
+      required:
+      - audit_log_id
+      - record_type
+      - record_hash
+      - primary_network
+      - anchors
+      description: Bằng chứng ghi mốc của MỘT bản ghi trên MỌI lớp đã ghi nó. Dual-write của Phase 2a
+        cần một bản ghi trỏ tới nhiều lô (một lô cho mỗi lớp), nên anchors là mảng, không phải một đối
+        tượng.
+      properties:
+        audit_log_id:
+          type: string
+          format: uuid
+        record_type:
+          $ref: '#/components/schemas/LedgerRecordType'
+        record_hash:
+          type: string
+        primary_network:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+        anchor_group_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Mã lô logic (cột blockchain_anchor.anchor_group_id). Các bản ghi của cùng một lô
+            trên các lớp khác nhau dùng chung giá trị này.
+        anchors:
+          type: array
+          minItems: 1
+          description: Một phần tử cho mỗi lớp sổ cái đã ghi mốc bản ghi này. Ở Phase 2a (dual-write)
+            có hai phần tử cùng merkle_root (QT-LG4). Client phải xử lý được mảng nhiều phần tử, kể cả
+            ở Phase 1 khi mảng chỉ có một phần tử.
+          items:
+            $ref: '#/components/schemas/AnchorProofEntry'
+        verification_hint:
+          type: string
+    VerificationCodeResult:
+      type: object
+      required:
+      - is_valid
+      additionalProperties: false
+      description: |
+        LƯỢC ĐỒ ĐÓNG, ĐÚNG BỐN TRƯỜNG. Đây là endpoint công khai duy nhất chạm
+        tới dữ liệu nhật ký nên lược đồ là danh sách đóng: thêm trường phải qua rà
+        soát của bộ phận an toàn thông tin, không coi là thay đổi tương thích.
+
+        BỊ CẤM TUYỆT ĐỐI, dưới bất kỳ tên nào và ở bất kỳ mức lồng nào: mã hồ sơ
+        và khoá đối tượng (case_code, case_id, audit_log_id, anchor_id,
+        request_id); tên người (full_name, actor_label, issuing_authority); số
+        định danh (national_id dưới mọi dạng, tax_code, phone, email); thửa đất và
+        giấy chứng nhận (parcel_code, parcel_no, map_sheet_no, certificate_no,
+        address_text, admin_unit_code, toạ độ); kết quả duyệt (case_state,
+        verification_result, reject_reason_code, audit_result, action_code); số
+        tiền và diện tích; dấu vết kỹ thuật (record_hash, merkle_root,
+        merkle_proof, tx_hash, block_number, client_ip, session_id, anchors,
+        validator_count, consensus).
+
+        Không phân biệt "mã không tồn tại" với "mã không được tra cứu": cả hai trả
+        200 với is_valid = false và ba trường còn lại null, cùng thời gian phản
+        hồi, không 404 và không 403.
+
+        Bốn trường này hoạt động với cả ba lớp sổ cái mà không cần đổi:
+        integrity_status là kết luận hợp nhất của lớp đang là primary ở thời điểm
+        tra cứu. CẦN CHỐT có bổ sung trường network vào phản hồi công khai này hay
+        không: thêm thì người giữ mã tự đối chiếu được trên đúng lớp, nhưng trường
+        đó tiết lộ hệ thống đang ở pha nào của lộ trình. Tài liệu giữ đúng bốn
+        trường cho tới khi bộ phận an toàn thông tin kết luận. Xem docs/04-api.md
+        mục 3.16.
+      properties:
+        is_valid:
+          type: boolean
+          description: Mã có tra cứu được và mốc tương ứng có tồn tại hay không
+        anchored_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thời điểm ghi mốc. null khi is_valid = false.
+        event_category:
+          oneOf:
+          - $ref: '#/components/schemas/AuditCategory'
+          - type: 'null'
+          description: |
+            Loại sự kiện CHỈ Ở MỨC DANH MỤC. Dừng ở mức này vì case_decision cho
+            biết có một quyết định về hồ sơ đã được ghi mốc, nhưng không cho biết
+            hồ sơ nào, của ai, và quyết định là duyệt hay từ chối. Thêm một mức
+            chi tiết là biến mã xác minh thành đường tra kết quả hồ sơ không cần
+            đăng nhập. null khi is_valid = false.
+        integrity_status:
+          oneOf:
+          - $ref: '#/components/schemas/IntegrityStatus'
+          - type: 'null'
+          description: Trạng thái toàn vẹn của mốc, tính trên lớp sổ cái đang là primary. Ở Phase 2a (dual-write)
+            trả confirmed chỉ khi lớp primary xác nhận; lớp secondary chưa xác nhận KHÔNG làm kết quả
+            thành pending, vì người tra cứu không được biết hệ thống đang ở pha nào. null khi is_valid
+            = false.
+    AuditLogEntry:
+      type: object
+      description: Bản ghi bất biến; không có endpoint nào sửa hoặc xoá.
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        category:
+          $ref: '#/components/schemas/AuditCategory'
+        action_code:
+          type: string
+        action_label:
+          type: string
+          examples:
+          - Duyệt hồ sơ
+        actor_kind:
+          type: string
+          enum:
+          - officer
+          - citizen
+          - system
+          - unknown
+        actor_label:
+          type: string
+        actor_role_code:
+          type:
+          - string
+          - 'null'
+        target_type:
+          type:
+          - string
+          - 'null'
+        target_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        target_label:
+          type:
+          - string
+          - 'null'
+          examples:
+          - CT-NK-025-148
+        result:
+          $ref: '#/components/schemas/AuditResult'
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+        client_ip:
+          type:
+          - string
+          - 'null'
+        request_id:
+          type:
+          - string
+          - 'null'
+        is_sensitive:
+          type: boolean
+        details:
+          type: object
+          additionalProperties: true
+        anchor:
+          $ref: common.yaml#/components/schemas/AnchorRef

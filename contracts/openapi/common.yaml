@@ -1,0 +1,1322 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+# Tệp này: thành phần dùng ở từ hai service trở lên, và mọi securitySchemes.
+# Không chứa đường dẫn. Tệp service tham chiếu bằng $ref 'common.yaml#/components/...'.
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API — thành phần dùng chung
+  version: 1.0.0
+  description: |
+    Đặc tả API của Sàn giao dịch đất đai thành phố Cần Thơ.
+    Khớp với docs/04-api.md; mô hình dữ liệu ở docs/03-mo-hinh-du-lieu.md.
+
+    Nguyên tắc chi phối đặc tả này:
+    - Danh tính công dân và tổ chức lấy từ VNeID mức 2. Không có đăng ký tài khoản
+      bằng thư điện tử và mật khẩu, không có luồng KYC riêng. Quy tắc này chỉ áp
+      cho cổng công dân.
+    - Cán bộ đăng nhập cổng quản trị bằng tài khoản nội bộ lưu trong cơ sở dữ liệu
+      của chính sàn, bắt buộc xác thực hai yếu tố, chỉ từ dải IP mạng cơ quan.
+      Cổng quản trị không có đăng nhập VNeID và không có đăng nhập qua Cổng Dịch
+      vụ công quốc gia.
+    - Giai đoạn 1 làm cả năm hình thức giao dịch: chuyển nhượng, tặng cho, thừa kế,
+      thế chấp, cho thuê. Một thửa đất được có nhiều hồ sơ mở đồng thời theo ma
+      trận tương thích transaction_type_compatibility, thực thi ở cơ sở dữ liệu.
+    - Ba khối AI (định giá bất động sản, xác thực hồ sơ, gợi ý tìm kiếm) đã tách
+      sang giai đoạn sau và không có trong đặc tả này.
+    - VNPT iLIS là nguồn dữ liệu gốc về hồ sơ địa chính. Sàn không ghi về iLIS.
+    - Sàn không giữ tiền và không phán quyết tranh chấp dân sự. Tiền nghĩa vụ tài
+      chính và tiền đặt cọc nằm ở tài khoản Kho bạc Nhà nước.
+    - Mọi quyết định duyệt, từ chối, sửa dữ liệu pháp lý đều cần chữ ký số cá nhân,
+      ghi nhật ký kiểm toán bất biến và ghi mốc lên lớp sổ cái đang là primary của
+      pha hiện tại. Sổ cái có ba lớp theo một lộ trình, biểu diễn bằng enum network:
+      local_hash_chain (chuỗi băm nội bộ trong PostgreSQL, primary ở Phase 1, sau là
+      archive từ Phase 2b và vẫn ghi), besu (mạng Hyperledger Besu riêng cấp thành
+      phố, 4 validator, đồng thuận IBFT 2.0, primary từ Phase 2b), ndachain (đích
+      đến ở Phase 3+, chưa có đầu nối). blockchain-service nằm sau pattern Adapter/Strategy nên đổi lớp
+      primary không đổi hợp đồng API. Không có endpoint nào tắt được việc ghi mốc.
+    - Kiến trúc là microservices gồm chín service: identity-service,
+      land-parcel-service, transaction-service, pricing-service, blockchain-service,
+      notification-service, reporting-service, document-service, integration-gateway.
+      Mọi API công khai đi qua API Gateway (Kong hoặc Apache APISIX) đặt trước chín
+      service đó. Gateway lo kết thúc TLS, định tuyến, kiểm chữ ký và thời hạn token,
+      giới hạn tần suất, giới hạn dải IP cho cụm quản trị và ghi nhật ký truy cập.
+      Service lo kiểm mã quyền và phạm vi dữ liệu, idempotency, khoá lạc quan, quy
+      tắc nghiệp vụ và nhật ký kiểm toán. Phân chia chi tiết ở docs/04-api.md mục 1.9.
+    - Điều 55 Luật Kinh doanh bất động sản 2023 có đúng bốn khoản, ứng một đối một với
+      bốn giá trị của enum verification_condition_code. "Không bị hạn chế quyền" là
+      kiểm bổ sung thứ năm, căn cứ Luật Đất đai 2024, KHÔNG thuộc Điều 55: nó nằm
+      trong mảng riêng supplementary_checks và không cộng vào passed_count.
+    - Đường dẫn /api/v1/admin/** chỉ phục vụ trong mạng cơ quan.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+components:
+  securitySchemes:
+    citizenToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token truy cập của công dân, cấp sau khi đăng nhập bằng VNeID mức 2.
+        Thời hạn 15 phút; làm mới bằng refresh_token thời hạn 30 ngày, quay vòng
+        mỗi lần dùng. Claim typ = citizen, vneid_level = level_2.
+    officerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Token truy cập của cán bộ, cấp sau khi qua xác thực hai lớp. Thời hạn
+        30 phút. Claim typ = officer kèm roles, permissions, scope_kind,
+        scope_units, allow_personal_data. Phạm vi dữ liệu luôn được thực thi lại
+        ở tầng truy cập dữ liệu, không tin claim trong token.
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: |
+        Chữ ký trên thân yêu cầu do hệ thống ngoài tạo. Kết hợp kiểm danh sách
+        IP nguồn. Chữ ký sai thì trả 401 và ghi nhật ký kiểm toán.
+    vneidOidc:
+      type: openIdConnect
+      openIdConnectUrl: https://vneid.gov.vn/.well-known/openid-configuration
+      description: |
+        Nhà cung cấp định danh cho công dân và tổ chức.
+        CẦN CHỐT: VNeID cung cấp OpenID Connect chuẩn hay giao diện riêng, có hỗ
+        trợ PKCE và có trả trường cho biết mức định danh hay không. Đơn vị quản
+        trị kết nối VNeID của thành phố trả lời.
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      description: Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục.
+      schema:
+        type: string
+        examples:
+        - -submitted_at
+    Cursor:
+      name: cursor
+      in: query
+      description: Con trỏ phân trang do server sinh. Client không tự dựng con trỏ.
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Bbox:
+      name: bbox
+      in: query
+      description: Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat
+      schema:
+        type: string
+        examples:
+        - 105.74,10.02,105.79,10.06
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+        thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+      schema:
+        type: string
+        maxLength: 64
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Giá trị version của bản ghi, dùng cho khoá lạc quan.
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: Dữ liệu đầu vào không hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    Unauthorized:
+      description: Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    Forbidden:
+      description: |
+        Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
+        không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+        cá nhân cho mục đích bắt buộc
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    NotFound:
+      description: Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    Conflict:
+      description: Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    UnprocessableEntity:
+      description: Vi phạm quy tắc nghiệp vụ
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    OfficerUnauthorized:
+      description: |
+        Chưa đăng nhập, token hết hạn, hoặc phiên cán bộ CHƯA HOÀN TẤT.
+        Bốn mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID,
+        AUTH_SECOND_FACTOR_REQUIRED (phiên đã qua mật khẩu nhưng chưa qua yếu tố
+        thứ hai, chỉ có pending_token), AUTH_PASSWORD_CHANGE_REQUIRED (phiên chỉ
+        gọi được endpoint đổi mật khẩu).
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    RateLimited:
+      description: Vượt giới hạn tần suất
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+  schemas:
+    CaseType:
+      type: string
+      enum:
+      - transfer
+      - gift
+      - mortgage
+      - inheritance
+      - lease
+      description: |
+        Enum case_type trong specs/schema.sql. Chuyển nhượng; tặng cho; thế chấp;
+        thừa kế; cho thuê quyền sử dụng đất.
+
+        CẢ NĂM giá trị đều thuộc giai đoạn 1. Đường đi qua các trạng thái khác
+        nhau theo giá trị này: transfer có bước đặt cọc và bước công bố tin rao
+        bán; bốn hình thức còn lại bỏ hai bước đó. Client không được giả định mọi
+        hồ sơ đều đi qua deposit_held.
+
+        Bảng chi tiết bắt buộc theo hình thức: mortgage cần case_mortgage_detail,
+        lease cần case_lease_detail, inheritance cần case_inheritance_detail.
+        Thiếu thì bước gửi hồ sơ trả 422 CASE_TYPE_DETAIL_MISSING.
+    CaseState:
+      type: string
+      enum:
+      - draft
+      - submitted
+      - received
+      - verifying
+      - pending_leader_approval
+      - published
+      - deposit_held
+      - contract_signing
+      - registering
+      - completed
+      - awaiting_supplement
+      - suspended
+      - rejected
+      - returned
+      - cancelled
+      description: |
+        Nháp; đã gửi chờ tiếp nhận; đã tiếp nhận; đang xác thực pháp lý; chờ lãnh
+        đạo duyệt khi vượt ngưỡng; đang công bố; đã đặt cọc; đang công chứng; đang
+        đăng bộ sang tên; hoàn tất; chờ bổ sung; tạm dừng; bị từ chối; bị trả lại;
+        công dân thu hồi
+    PartyKind:
+      type: string
+      enum:
+      - citizen
+      - organization
+    ParcelTradeStatus:
+      type: string
+      enum:
+      - tradable
+      - restricted
+      - in_case
+      - locked
+      - not_digitized
+      description: |
+        Đủ điều kiện giao dịch; đang bị hạn chế quyền; đang có hồ sơ xử lý;
+        tạm khoá do lệch dữ liệu với VNPT iLIS; chưa số hoá
+    ParcelSyncStatus:
+      type: string
+      enum:
+      - matched
+      - syncing
+      - mismatched_owner
+      - mismatched_area
+      - mismatched_address
+      - not_found
+    LandUseTermType:
+      type: string
+      enum:
+      - indefinite
+      - fixed_term
+      description: Lâu dài; có thời hạn
+    CertificateStatus:
+      type: string
+      enum:
+      - issued
+      - processing
+      - not_issued
+      - revoked
+      - replaced
+    OwnershipForm:
+      type: string
+      enum:
+      - sole
+      - joint_household
+      - co_owned
+    VerificationConditionCode:
+      type: string
+      enum:
+      - has_certificate
+      - no_dispute
+      - no_seizure
+      - within_term
+      description: |
+        Bốn điều kiện tại Điều 55 Luật Kinh doanh bất động sản 2023 — điều này có
+        ĐÚNG BỐN KHOẢN và enum này có đúng bốn giá trị, ứng một đối một.
+        Khoản 1 có Giấy chứng nhận quyền sử dụng đất; khoản 2 đất không có tranh
+        chấp đang được cơ quan có thẩm quyền thụ lý; khoản 3 quyền sử dụng đất
+        không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án;
+        khoản 4 trong thời hạn sử dụng đất.
+
+        within_term chỉ kiểm THỜI HẠN SỬ DỤNG ĐẤT, nguồn ilis. Không đưa quy hoạch
+        thu hồi đất, hành lang bảo vệ công trình hay bất kỳ hạn chế quyền nào vào
+        điều kiện này (QT-V55-4). "Không bị hạn chế quyền" là kiểm bổ sung thứ năm,
+        căn cứ Luật Đất đai 2024, KHÔNG thuộc Điều 55: xem SupplementaryCheck.
+    VerificationResult:
+      type: string
+      enum:
+      - pass
+      - fail
+      - pending
+      - manual_check
+    RestrictionType:
+      type: string
+      enum:
+      - seizure
+      - mortgage
+      - planning_recovery
+      - court_order
+      - other
+    RestrictionStatus:
+      type: string
+      enum:
+      - active
+      - expiring
+      - expired
+      - released
+      - pending_review
+    RestrictionSource:
+      type: string
+      enum:
+      - ilis_sync
+      - enforcement_agency
+      - planning_db
+      - court_manual
+      - bank_manual
+      - officer_manual
+    RestrictionImpact:
+      type: string
+      enum:
+      - block_all
+      - partial_limit
+      - informational
+    ListingStatus:
+      type: string
+      enum:
+      - pending_verification
+      - published
+      - deposited
+      - completed
+      - delisted
+      - expired
+      - restricted
+    DocumentSignatureStatus:
+      type: string
+      enum:
+      - valid
+      - invalid
+      - expired
+      - not_applicable
+    DocumentReviewStatus:
+      type: string
+      enum:
+      - pending
+      - accepted
+      - rejected
+      - resubmit_required
+    SyncErrorCode:
+      type: string
+      enum:
+      - e_mismatch_owner
+      - e_area_diff
+      - e_addr_unresolved
+      - e_treasury_ref
+      - e_cert_not_found
+      - e_other
+    SyncErrorStatus:
+      type: string
+      enum:
+      - open
+      - investigating
+      - resolved
+      - ignored
+    IntegrationStatus:
+      type: string
+      enum:
+      - healthy
+      - degraded
+      - down
+      - not_connected
+    AnchorStatus:
+      type: string
+      enum:
+      - pending
+      - submitted
+      - confirmed
+      - failed
+    AnchorNetwork:
+      type: string
+      enum:
+      - local_hash_chain
+      - besu
+      - ndachain
+      description: |
+        Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
+        blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
+        docs/03-mo-hinh-du-lieu.md mục 10.2, là nguồn chuẩn duy nhất cho enum này.
+        Mặc định local_hash_chain vì đó là lớp primary của pha hiện tại.
+
+        Ba lớp theo MỘT lộ trình, không phải ba phương án thay thế nhau:
+        local_hash_chain là chuỗi băm nội bộ trong PostgreSQL (bảng
+        transaction_hash_chain, mỗi bản ghi chứa mã băm của bản ghi trước), primary
+        ở Phase 1 và Phase 2a, archive từ Phase 2b trở đi và vẫn ghi; besu là mạng Hyperledger Besu riêng
+        cấp thành phố (4 validator cộng 1 boot node, đồng thuận IBFT 2.0, smart
+        contract Solidity, JSON-RPC chuẩn Ethereum), testnet ở Phase 1, secondary ở
+        Phase 2a và primary từ Phase 2b; ndachain là sổ cái quốc gia, đích đến ở
+        Phase 3+ và chưa có đầu nối.
+
+        Client KHÔNG được viết cứng một giá trị: "ghi mốc" luôn nghĩa là ghi lên lớp
+        đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
+    AnchorRole:
+      type: string
+      enum:
+      - primary
+      - secondary
+      - archive
+      description: 'Enum anchor_role của specs/schema.sql, cột blockchain_anchor.anchor_role. Vai trò
+        của một lớp trong một lô ghi mốc: primary là sổ cái đối chiếu của pha hiện tại; secondary là lớp
+        ghi kép của Phase 2a; archive là lớp giữ lịch sử, vẫn ghi, không còn là căn cứ đối chiếu. Đúng
+        một lớp có giá trị primary ở mọi thời điểm (QT-AL1). Không có giá trị nào nghĩa là "đã tắt": không
+        có cấu hình nào tắt được việc ghi mốc.'
+    AnchorCrossCheckStatus:
+      type: string
+      enum:
+      - not_applicable
+      - pending
+      - matched
+      - mismatched
+      description: 'Enum anchor_cross_check_status của specs/schema.sql. Kết quả đối chiếu giữa lớp secondary
+        và lớp primary của cùng một lô (cùng anchor_group_id). not_applicable dùng cho bản ghi primary
+        và archive: không có gì để đối chiếu. mismatched là lỗi phải dừng cutover, không phải sai số chấp
+        nhận được.'
+    ErrorEnvelope:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          - request_id
+          - occurred_at
+          properties:
+            code:
+              type: string
+              examples:
+              - CASE_INVALID_TRANSITION
+            message:
+              type: string
+              description: Câu tiếng Việt hiển thị được, không chứa dấu vết kỹ thuật
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  issue:
+                    type: string
+                  value: {}
+            request_id:
+              type: string
+            occurred_at:
+              type: string
+              format: date-time
+            doc_url:
+              type: string
+            reason:
+              type: string
+              description: |
+                Nguyên văn lý do do cơ sở dữ liệu trả về khi một trigger hoặc ràng
+                buộc chặn thao tác. Bắt buộc có với chín mã lỗi nhóm ràng buộc cơ
+                sở dữ liệu: CASE_TYPE_INCOMPATIBLE, CASE_PARTIAL_SCOPE_REQUIRED,
+                CASE_PARTIAL_SCOPE_UNDEFINED, CASE_PARTIAL_AREA_EXCEEDED,
+                CASE_LEASE_TERM_EXCEEDS_LAND_TERM, CASE_INHERITANCE_SHARE_INVALID,
+                CASE_PARTY_ROLE_MISSING, CASE_TYPE_DETAIL_MISSING,
+                COMPATIBILITY_MATRIX_NOT_LOADED. Không tóm lược, không dịch lại.
+                Chuỗi kỹ thuật không dấu; giao diện không dùng thay message.
+    PageMeta:
+      type: object
+      required:
+      - page
+      - page_size
+      - total_items
+      - total_pages
+      properties:
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total_items:
+          type: integer
+        total_pages:
+          type: integer
+        sort:
+          type: string
+        scope_filtered:
+          type: boolean
+          description: Có tham số địa bàn bị loại vì ngoài phạm vi dữ liệu của cán bộ
+    CursorMeta:
+      type: object
+      required:
+      - limit
+      properties:
+        limit:
+          type: integer
+        next_cursor:
+          type:
+          - string
+          - 'null'
+    AdminUnitRef:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+          examples:
+          - 92TA
+        name:
+          type: string
+          examples:
+          - Phường Tân An
+        level:
+          type: string
+          enum:
+          - city
+          - ward
+          - commune
+        legacy_province_code:
+          type:
+          - string
+          - 'null'
+          description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
+    LandTypeRef:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+          examples:
+          - ODT
+        name:
+          type: string
+          examples:
+          - Đất ở tại đô thị
+    RegistryBranchRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+          examples:
+          - KV-I
+        name:
+          type: string
+          examples:
+          - Chi nhánh Văn phòng Đăng ký đất đai khu vực I
+    OfficerRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        unit_name:
+          type: string
+    Signature:
+      type: object
+      required:
+      - signature_id
+      - certificate_serial
+      description: |
+        Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
+        sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu.
+      properties:
+        signature_id:
+          type: string
+        certificate_serial:
+          type: string
+        signed_at:
+          type: string
+          format: date-time
+    ParcelRestriction:
+      type: object
+      required:
+      - id
+      - document_no
+      - restriction_type
+      - issuing_authority
+      - effective_from
+      - status
+      - impact
+      - source
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_no:
+          type: string
+          examples:
+          - QĐ 412/QĐ-CTHADS
+        restriction_type:
+          $ref: common.yaml#/components/schemas/RestrictionType
+        issuing_authority:
+          type: string
+          examples:
+          - Chi cục Thi hành án dân sự khu vực I
+        parcel:
+          type: object
+          properties:
+            parcel_code:
+              type: string
+            admin_unit:
+              $ref: common.yaml#/components/schemas/AdminUnitRef
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_to_note:
+          type:
+          - string
+          - 'null'
+          examples:
+          - Đến khi có bản án
+        status:
+          $ref: common.yaml#/components/schemas/RestrictionStatus
+        impact:
+          $ref: common.yaml#/components/schemas/RestrictionImpact
+        affected_area_m2:
+          type:
+          - number
+          - 'null'
+        affects_condition:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/VerificationConditionCode
+        source:
+          $ref: common.yaml#/components/schemas/RestrictionSource
+        entered_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        released_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        released_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        release_note:
+          type:
+          - string
+          - 'null'
+        last_checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    Certificate:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        certificate_no:
+          type: string
+          examples:
+          - CT 024781
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        issued_by:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: common.yaml#/components/schemas/CertificateStatus
+        issued_address_text:
+          type:
+          - string
+          - 'null'
+          description: |
+            Địa chỉ đúng như ghi trên Giấy chứng nhận, giữ nguyên văn. Giấy chứng
+            nhận cấp trước 01/7/2025 ghi theo đơn vị hành chính trước sắp xếp.
+        issued_admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        area_m2:
+          type:
+          - number
+          - 'null'
+        term_type:
+          $ref: common.yaml#/components/schemas/LandUseTermType
+        term_end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+    ReferencePrice:
+      type: object
+      description: |
+        Giá tham chiếu nhà nước, bằng giá bảng nhân hệ số K nhân diện tích.
+        Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá
+        thị trường.
+      properties:
+        price_per_m2:
+          type: integer
+          format: int64
+        k_coefficient:
+          type: number
+        total_vnd:
+          type: integer
+          format: int64
+        price_period_name:
+          type: string
+    MyParcel:
+      type: object
+      required:
+      - id
+      - parcel_code
+      - area_m2
+      - trade_status
+      - sync_status
+      properties:
+        id:
+          type: string
+          format: uuid
+        parcel_code:
+          type: string
+          examples:
+          - 032-TA-2025
+        map_sheet_no:
+          type: string
+        parcel_no:
+          type: string
+        address_text:
+          type:
+          - string
+          - 'null'
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        area_m2:
+          type: number
+        term_type:
+          $ref: common.yaml#/components/schemas/LandUseTermType
+        term_end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        certificate:
+          $ref: common.yaml#/components/schemas/Certificate
+        trade_status:
+          $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        trade_status_reason:
+          type:
+          - string
+          - 'null'
+        restrictions:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ParcelRestriction
+        planning_status:
+          type:
+          - string
+          - 'null'
+        planning_affected_area_m2:
+          type:
+          - number
+          - 'null'
+        reference_price:
+          $ref: common.yaml#/components/schemas/ReferencePrice
+        open_case:
+          type:
+          - object
+          - 'null'
+          properties:
+            case_id:
+              type: string
+              format: uuid
+            case_code:
+              type: string
+            state:
+              $ref: common.yaml#/components/schemas/CaseState
+            step_no:
+              type: integer
+            citizen_action_required:
+              type: boolean
+        sync_status:
+          $ref: common.yaml#/components/schemas/ParcelSyncStatus
+        synced_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    PublicParcel:
+      type: object
+      description: Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng.
+      properties:
+        parcel_code:
+          type: string
+        map_sheet_no:
+          type: string
+        parcel_no:
+          type: string
+        address_text:
+          type:
+          - string
+          - 'null'
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        area_m2:
+          type: number
+        term_type:
+          $ref: common.yaml#/components/schemas/LandUseTermType
+        term_end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        certificate_no:
+          type:
+          - string
+          - 'null'
+        certificate_issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        ownership_form:
+          $ref: common.yaml#/components/schemas/OwnershipForm
+        use_origin:
+          type:
+          - string
+          - 'null'
+        planning_status:
+          type:
+          - string
+          - 'null'
+        article55:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/VerificationCheckPublic
+        centroid:
+          $ref: common.yaml#/components/schemas/Point
+    AdminParcel:
+      allOf:
+      - $ref: common.yaml#/components/schemas/MyParcel
+      - type: object
+        properties:
+          owners:
+            type: array
+            items:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                national_id_masked:
+                  type:
+                  - string
+                  - 'null'
+                owner_kind:
+                  $ref: common.yaml#/components/schemas/PartyKind
+                share_ratio:
+                  type:
+                  - number
+                  - 'null'
+                match_status:
+                  type: string
+                  enum:
+                  - matched
+                  - name_mismatch
+                  - not_in_population_db
+          address_resolution_status:
+            type: string
+            enum:
+            - pending
+            - auto_matched
+            - needs_manual
+            - unresolved
+            - confirmed
+          legacy_address_text:
+            type:
+            - string
+            - 'null'
+          legacy_admin_unit:
+            $ref: common.yaml#/components/schemas/AdminUnitRef
+    AdminParcelDetail:
+      allOf:
+      - $ref: common.yaml#/components/schemas/AdminParcel
+      - type: object
+        properties:
+          certificates:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/Certificate
+          case_history:
+            type: array
+            items:
+              type: object
+              properties:
+                case_code:
+                  type: string
+                case_type:
+                  $ref: common.yaml#/components/schemas/CaseType
+                state:
+                  $ref: common.yaml#/components/schemas/CaseState
+                declared_price_vnd:
+                  type:
+                  - integer
+                  - 'null'
+                  format: int64
+                completed_at:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+          admin_unit_candidates:
+            type: array
+            description: Ứng viên đơn vị hành chính hiện hành khi địa chỉ cũ tách vào nhiều đơn vị
+            items:
+              type: object
+              properties:
+                admin_unit:
+                  $ref: common.yaml#/components/schemas/AdminUnitRef
+                resolution_hint:
+                  type:
+                  - string
+                  - 'null'
+    Point:
+      type: object
+      properties:
+        lon:
+          type: number
+        lat:
+          type: number
+    ListingSummary:
+      type: object
+      required:
+      - id
+      - case_code
+      - title
+      - area_m2
+      - price_vnd
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+          examples:
+          - CT-NK-025-148
+        title:
+          type: string
+        address_display:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        area_m2:
+          type: number
+        price_vnd:
+          type: integer
+          format: int64
+        price_per_m2:
+          type: integer
+          format: int64
+        status:
+          $ref: common.yaml#/components/schemas/ListingStatus
+        article55_passed_count:
+          type: integer
+          minimum: 0
+          maximum: 4
+        verified_by_agency:
+          type:
+          - string
+          - 'null'
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        map_sheet_no:
+          type:
+          - string
+          - 'null'
+        parcel_no:
+          type:
+          - string
+          - 'null'
+        certificate_no:
+          type:
+          - string
+          - 'null'
+        term_type:
+          $ref: common.yaml#/components/schemas/LandUseTermType
+        cover_image_url:
+          type:
+          - string
+          - 'null'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        centroid:
+          $ref: common.yaml#/components/schemas/Point
+    CaseDocument:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        document_type:
+          type: object
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+        file_name:
+          type: string
+        version_no:
+          type: integer
+          description: Phiên bản tài liệu nghiệp vụ; tải lại không ghi đè bản cũ
+        size_bytes:
+          type: integer
+          format: int64
+        mime_type:
+          type: string
+        signature_status:
+          $ref: common.yaml#/components/schemas/DocumentSignatureStatus
+        ocr_confidence:
+          type:
+          - number
+          - 'null'
+          description: |
+            GIAI ĐOẠN SAU. Giai đoạn 1 LUÔN trả null, không có ngoại lệ: khối xác
+            thực hồ sơ tự động đã tách khỏi phạm vi giai đoạn 1. Trường giữ trong
+            lược đồ để không phải đổi hợp đồng về sau, khớp với cột cùng tên trong
+            docs/03-mo-hinh-du-lieu.md. Client không hiện, không lọc theo, và
+            không dùng trường này để quyết định điều gì.
+        review_status:
+          $ref: common.yaml#/components/schemas/DocumentReviewStatus
+        review_note:
+          type:
+          - string
+          - 'null'
+        download_url:
+          type: string
+          description: Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client
+        download_url_expires_at:
+          type: string
+          format: date-time
+        uploaded_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    VerificationCheckPublic:
+      type: object
+      properties:
+        condition_code:
+          $ref: common.yaml#/components/schemas/VerificationConditionCode
+        legal_clause:
+          type: string
+        result:
+          $ref: common.yaml#/components/schemas/VerificationResult
+        source_reference:
+          type:
+          - string
+          - 'null'
+    AllowedCaseTypes:
+      type: object
+      description: |
+        Hình thức giao dịch nào còn mở được trên một thửa đất. Kết quả là GỢI Ý
+        HIỂN THỊ, không phải phán quyết: phán quyết cuối là trigger ở cơ sở dữ
+        liệu tại thời điểm tạo hoặc gửi hồ sơ, vì giữa hai lần gọi có thể có người
+        khác vừa mở hồ sơ.
+      properties:
+        parcel_code:
+          type: string
+        area_m2:
+          type: number
+          multipleOf: 0.01
+        trade_status:
+          $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        committed_partial_area_m2:
+          type: number
+          multipleOf: 0.01
+        remaining_partial_area_m2:
+          type: number
+          multipleOf: 0.01
+          description: area_m2 trừ tổng partial_area_m2 của các hồ sơ một phần đang mở
+        open_cases:
+          type: array
+          items:
+            type: object
+            properties:
+              case_code:
+                type: string
+              case_type:
+                $ref: common.yaml#/components/schemas/CaseType
+              state:
+                $ref: common.yaml#/components/schemas/CaseState
+              is_partial:
+                type: boolean
+              partial_area_m2:
+                type:
+                - number
+                - 'null'
+                multipleOf: 0.01
+              partial_description:
+                type:
+                - string
+                - 'null'
+        allowed:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: |
+            Luôn đủ NĂM dòng, một dòng cho mỗi giá trị case_type, kể cả dòng không
+            mở được. Giao diện hiện cả năm kèm lý do, không ẩn đi.
+          items:
+            type: object
+            required:
+            - case_type
+            - allowed
+            properties:
+              case_type:
+                $ref: common.yaml#/components/schemas/CaseType
+              allowed:
+                type: boolean
+              requires_partial:
+                type: boolean
+              max_partial_area_m2:
+                type:
+                - number
+                - 'null'
+                multipleOf: 0.01
+              reason:
+                type:
+                - string
+                - 'null'
+                description: Nguyên văn từ transaction_type_compatibility.reason của cặp bị chặn
+              blocking_case_code:
+                type:
+                - string
+                - 'null'
+                description: |
+                  Chỉ hiện với hồ sơ của chính công dân này hoặc hồ sơ mà công dân
+                  là một bên tham gia. Với hồ sơ của người khác trên cùng thửa thì
+                  null, nhưng reason vẫn hiện.
+    WithdrawRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    AnchorRef:
+      type: object
+      description: |
+        Một lô ghi mốc trên MỘT lớp sổ cái (bảng blockchain_anchor, một bản ghi một
+        lớp). Hành động nghiệp vụ không chờ ghi mốc thành công: lớp primary gián
+        đoạn thì bản ghi ở status = pending và vào hàng đợi bền có thử lại, không
+        chặn duyệt, từ chối hay sửa dữ liệu pháp lý (QT-LG5). Đổi lại, giao diện
+        không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ
+        (AC-054).
+
+        Mã băm ghi lên sổ cái là mã băm của bản ghi, không bao giờ là nội dung hồ
+        sơ: không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên
+        chuỗi khối (QT-LG6).
+
+        Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
+        một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
+        (LedgerLayerStatus). Không đặc tả trùng.
+      properties:
+        id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        anchor_group_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá
+            trị này. Đó là cách biểu diễn dual-write của Phase 2a.
+        anchor_mode:
+          type: string
+          enum:
+          - batch
+          - immediate
+        network:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+        anchor_role:
+          $ref: common.yaml#/components/schemas/AnchorRole
+        merkle_root:
+          type:
+          - string
+          - 'null'
+          description: 'Gốc cây Merkle của lô. Với anchor_mode = immediate là mã băm của một bản ghi.
+            Cutover không đổi giá trị này: hai lớp của cùng một lô phải ra cùng merkle_root.'
+        chain_id:
+          type:
+          - string
+          - 'null'
+          description: 'Chain ID của mạng EVM. null với network = local_hash_chain: chuỗi băm nội bộ không
+            có chain ID (ràng buộc chk_anchor_local_no_block).'
+        tx_hash:
+          type:
+          - string
+          - 'null'
+          description: null với network = local_hash_chain (lớp đó không có giao dịch trên chuỗi). Chỉ
+            duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network.
+        block_number:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: null với network = local_hash_chain (ràng buộc chk_anchor_local_no_block).
+        event_count:
+          type:
+          - integer
+          - 'null'
+        status:
+          $ref: common.yaml#/components/schemas/AnchorStatus
+        cross_check_status:
+          $ref: common.yaml#/components/schemas/AnchorCrossCheckStatus
+        cross_checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        cross_check_note:
+          type:
+          - string
+          - 'null'
+        submitted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        confirmed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        retry_count:
+          type:
+          - integer
+          - 'null'
+        last_error:
+          type:
+          - string
+          - 'null'

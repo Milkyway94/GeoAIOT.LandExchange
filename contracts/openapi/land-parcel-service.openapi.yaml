@@ -1,0 +1,1318 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API land-parcel-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do land-parcel-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: parcels
+  description: Thửa đất, Giấy chứng nhận, chủ sử dụng
+- name: map
+  description: Bản đồ, tile vector, cụm gom thửa
+- name: cases-officer
+  description: Hồ sơ giao dịch, phía cán bộ
+- name: restrictions
+  description: Ngăn chặn và hạn chế quyền
+- name: admin-units
+  description: Danh mục hành chính theo phiên bản và bản đồ chuyển đổi địa chỉ
+paths:
+  /parcels/{parcel_code}:
+    get:
+      tags:
+      - parcels
+      summary: Thông tin công khai của thửa đất
+      description: Không trả thông tin cá nhân chủ sử dụng.
+      security: []
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+          examples:
+          - 148-TA-2026
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/PublicParcel
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/parcels:
+    get:
+      tags:
+      - parcels
+      summary: Danh sách thửa đất trong phạm vi phụ trách
+      description: |
+        Luôn áp bộ lọc phạm vi dữ liệu theo officer_data_scope ở tầng truy cập
+        dữ liệu. Tham số admin_unit_code bị giao với phạm vi của cán bộ.
+      security:
+      - officerToken: []
+      parameters:
+      - name: admin_unit_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: land_type_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: trade_status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        style: form
+        explode: false
+      - name: sync_status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ParcelSyncStatus
+        style: form
+        explode: false
+      - name: address_resolution_status
+        in: query
+        description: Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính
+        schema:
+          type: string
+          enum:
+          - pending
+          - auto_matched
+          - needs_manual
+          - unresolved
+          - confirmed
+      - name: q
+        in: query
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      - $ref: common.yaml#/components/parameters/Sort
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/AdminParcel
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/parcels/{id}:
+    get:
+      tags:
+      - parcels
+      summary: Chi tiết thửa đất
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/AdminParcelDetail
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    patch:
+      tags:
+      - parcels
+      summary: Sửa dữ liệu thửa đất
+      description: |
+        Chỉ cán bộ xác thực, bắt buộc ký số cá nhân và nêu lý do. Chỉ sửa được
+        bản sao của sàn; sàn không ghi về VNPT iLIS. Ghi nhật ký kiểm toán và
+        ghi mốc lên lớp sổ cái đang là primary ngay.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParcelPatchRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/AdminParcelDetail
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/parcels/{id}/confirm-admin-unit:
+    post:
+      tags:
+      - parcels
+      summary: Xác nhận đơn vị hành chính đúng cho thửa đất
+      description: |
+        Dùng cho thửa có địa chỉ cũ trên Giấy chứng nhận cấp trước 01/7/2025 tách
+        vào nhiều đơn vị hành chính hiện hành. Danh sách ứng viên lấy từ
+        admin_unit_mapping.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - admin_unit_code
+              - note
+              properties:
+                admin_unit_code:
+                  type: string
+                  examples:
+                  - 92NK
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/AdminParcelDetail
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /map/clusters:
+    get:
+      tags:
+      - map
+      summary: Cụm gom thửa trên bản đồ
+      description: Mức thu phóng nhỏ hơn 12 chỉ trả cụm, không trả hình học từng thửa.
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Bbox
+      - name: zoom
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 22
+      - name: land_type_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: price_min
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: price_max
+        in: query
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MapCluster'
+                  meta:
+                    type: object
+                    properties:
+                      zoom:
+                        type: integer
+                      bbox:
+                        type: string
+                      total_in_viewport:
+                        type: integer
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+  /tiles/listings/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Tile vector lớp thửa đất đang rao bán
+      description: |
+        Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
+        Đọc trên read replica.
+      security: []
+      parameters:
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 22
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: land_type_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: price_min
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: price_max
+        in: query
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Tile vector
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                examples:
+                - public, max-age=300
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/restrictions:
+    get:
+      tags:
+      - restrictions
+      summary: Danh sách văn bản ngăn chặn và hạn chế quyền
+      description: Căn cứ xác định điều kiện 3 và 4 theo Điều 55.
+      security:
+      - officerToken: []
+      parameters:
+      - name: restriction_type
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/RestrictionType
+        style: form
+        explode: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/RestrictionStatus
+        style: form
+        explode: false
+      - name: issuing_authority
+        in: query
+        schema:
+          type: string
+      - name: source
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/RestrictionSource
+        style: form
+        explode: false
+      - name: parcel_code
+        in: query
+        schema:
+          type: string
+      - name: expiring_within_days
+        in: query
+        description: Sắp hết hiệu lực trong số ngày tới
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 365
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/ParcelRestriction
+                  meta:
+                    $ref: '#/components/schemas/RestrictionListMeta'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - restrictions
+      summary: Ghi nhận văn bản ngăn chặn
+      description: |
+        Nguồn nhập tay (Toà án nhân dân chưa liên thông, văn bản ngân hàng) bắt
+        buộc kèm bản scan văn bản giấy. Khi văn bản chặn toàn bộ, hệ thống tự
+        đánh dấu thửa đất và tạm dừng mọi hồ sơ đang mở liên quan.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RestrictionCreateRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestrictionCreateRequest'
+      responses:
+        '201':
+          description: Đã ghi nhận
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RestrictionCreateResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /admin/restrictions/{id}/release:
+    post:
+      tags:
+      - restrictions
+      summary: Xác nhận gỡ chặn
+      description: |
+        Hết hiệu lực không tự gỡ chặn: cán bộ có thẩm quyền phải xác nhận trước
+        khi thửa đất được giao dịch lại.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - release_note
+              - signature
+              properties:
+                release_note:
+                  type: string
+                  minLength: 10
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
+      responses:
+        '200':
+          description: Đã gỡ chặn
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/ParcelRestriction
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/parcels/{id}/allowed-case-types:
+    get:
+      tags:
+      - cases-officer
+      summary: Hình thức giao dịch còn mở được trên một thửa đất, phía cán bộ
+      description: |
+        Như bản của công dân nhưng kèm mã hồ sơ đang mở và phần diện tích đã bị
+        ràng buộc. Là hành động đọc nên KHÔNG áp giới hạn hình thức giao dịch được
+        giao.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/AllowedCaseTypes
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/admin-units:
+    get:
+      tags:
+      - admin-units
+      summary: Danh mục 103 phường, xã đang hiệu lực
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/admin-units/mappings:
+    get:
+      tags:
+      - admin-units
+      summary: Danh sách ánh xạ, lọc theo đơn vị cũ, đơn vị mới, phiên bản, trạng thái đối chiếu
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminUnitMapping'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - admin-units
+      summary: Thêm một dòng ánh xạ
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUnitMapping'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/admin-units/mappings/import:
+    post:
+      tags:
+      - admin-units
+      summary: Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp
+      description: |
+        Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp.
+        Idempotency bắt buộc.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/admin-units/mappings/resolve:
+    get:
+      tags:
+      - admin-units
+      summary: Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng
+        ứng viên
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUnitResolveResult'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/admin-units/mappings/{id}:
+    get:
+      tags:
+      - admin-units
+      summary: Chi tiết một dòng ánh xạ kèm căn cứ và lịch sử sửa
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUnitMapping'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    patch:
+      tags:
+      - admin-units
+      summary: Sửa một dòng ánh xạ
+      description: |
+        Sửa một dòng ánh xạ. Header If-Match bắt buộc.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUnitMapping'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdminUnitMapping'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/admin-units/versions:
+    get:
+      tags:
+      - admin-units
+      summary: Danh mục theo phiên bản, kể cả đơn vị đã hết hiệu lực
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/parcels/address-resolution:
+    get:
+      tags:
+      - parcels
+      summary: Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/parcels/{id}/resync:
+    post:
+      tags:
+      - parcels
+      summary: Đồng bộ lại một thửa từ VNPT iLIS
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/restrictions/sources:
+    get:
+      tags:
+      - restrictions
+      summary: Trạng thái 4 nguồn tiếp nhận và số văn bản theo từng nguồn
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/restrictions/summary:
+    get:
+      tags:
+      - restrictions
+      summary: Số văn bản đang hiệu lực, số thửa bị ảnh hưởng, số mới nhận 7 ngày, số sắp hết hiệu lực
+        30 ngày
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/restrictions/{id}:
+    get:
+      tags:
+      - restrictions
+      summary: Chi tiết văn bản
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/ParcelRestriction
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    patch:
+      tags:
+      - restrictions
+      summary: Sửa thông tin văn bản
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/ParcelRestriction
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/ParcelRestriction
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /map/geocode:
+    get:
+      tags:
+      - map
+      summary: Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /map/parcels/{parcel_code}/planning:
+    get:
+      tags:
+      - map
+      summary: Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không
+      security: []
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /tiles/admin-units/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Lớp ranh giới phường, xã
+      security: []
+      parameters:
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /tiles/planning/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Lớp quy hoạch sử dụng đất
+      security: []
+      parameters:
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /tiles/price-zones/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Lớp bản đồ giá đất theo vùng
+      security: []
+      parameters:
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    RestrictionCreateRequest:
+      type: object
+      required:
+      - parcel_code
+      - document_no
+      - restriction_type
+      - issuing_authority
+      - effective_from
+      - impact
+      - affects_condition
+      - source
+      properties:
+        parcel_code:
+          type: string
+        document_no:
+          type: string
+        restriction_type:
+          $ref: common.yaml#/components/schemas/RestrictionType
+        issuing_authority:
+          type: string
+        issued_date:
+          type: string
+          format: date
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_to_note:
+          type: string
+        impact:
+          $ref: common.yaml#/components/schemas/RestrictionImpact
+        affected_area_m2:
+          type: number
+          description: Bắt buộc khi impact là partial_limit
+        affects_condition:
+          type: array
+          minItems: 1
+          items:
+            $ref: common.yaml#/components/schemas/VerificationConditionCode
+        source:
+          $ref: common.yaml#/components/schemas/RestrictionSource
+        scanned_file:
+          type: string
+          format: binary
+          description: Bản scan văn bản giấy, bắt buộc với nguồn nhập tay
+    RestrictionCreateResult:
+      allOf:
+      - $ref: common.yaml#/components/schemas/ParcelRestriction
+      - type: object
+        properties:
+          side_effects:
+            type: object
+            description: |
+              Hệ thống tự đánh dấu thửa đất và tạm dừng mọi hồ sơ đang mở liên
+              quan, thay vì chờ cán bộ phát hiện.
+            properties:
+              parcel_trade_status_set_to:
+                $ref: common.yaml#/components/schemas/ParcelTradeStatus
+              suspended_cases:
+                type: array
+                items:
+                  type: string
+              notified_officers:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+    ParcelPatchRequest:
+      type: object
+      required:
+      - reason_text
+      - signature
+      description: Chỉ sửa được bản sao của sàn; sàn không ghi về VNPT iLIS.
+      properties:
+        area_m2:
+          type: number
+          exclusiveMinimum: 0
+        area_m2_cadastral:
+          type: number
+          exclusiveMinimum: 0
+        address_text:
+          type: string
+        land_type_code:
+          type: string
+        term_end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        planning_status:
+          type: string
+        planning_affected_area_m2:
+          type:
+          - number
+          - 'null'
+        reason_text:
+          type: string
+          minLength: 10
+        signature:
+          $ref: common.yaml#/components/schemas/Signature
+    MapCluster:
+      type: object
+      properties:
+        lon:
+          type: number
+        lat:
+          type: number
+        parcel_count:
+          type: integer
+        price_min_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        price_max_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        radius_m:
+          type: number
+    AdminUnitMapping:
+      type: object
+      description: |
+        Một dòng bản đồ chuyển đổi địa chỉ, bảng admin_unit_mapping. Giấy chứng
+        nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ.
+
+        Một đơn vị cũ tách vào nhiều đơn vị mới là trường hợp thường, không phải
+        ngoại lệ. Tên cấp cũ ghi trên giấy chứng nhận lưu nguyên văn trong chuỗi
+        địa chỉ cũ để tra cứu, và KHÔNG trở thành một cấp trong admin_unit_level:
+        cấp huyện đã bỏ từ 01/7/2025 theo Nghị quyết 1668/NQ-UBTVQH15.
+      properties:
+        id:
+          type: string
+          format: uuid
+        legacy_address_text:
+          type: string
+        legacy_unit_code:
+          type:
+          - string
+          - 'null'
+        legacy_province_code:
+          type:
+          - string
+          - 'null'
+        current_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        confidence:
+          type: string
+          enum:
+          - exact
+          - probable
+          - needs_officer_confirmation
+        mapping_version:
+          type: string
+        effective_from:
+          type: string
+          format: date
+        note:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    AdminUnitResolveResult:
+      type: object
+      description: |
+        Trả MẢNG ứng viên, không trả một giá trị. Mảng nhiều hơn một phần tử thì
+        giao diện bắt cán bộ chọn, không tự chọn phần tử đầu.
+      properties:
+        query:
+          type: string
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              current_unit:
+                $ref: common.yaml#/components/schemas/AdminUnitRef
+              confidence:
+                type: string
+                enum:
+                - exact
+                - probable
+                - needs_officer_confirmation
+              matched_legacy_address_text:
+                type: string
+              mapping_id:
+                type: string
+                format: uuid
+        requires_officer_confirmation:
+          type: boolean
+    RestrictionListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          active_count:
+            type: integer
+          affected_parcel_count:
+            type: integer
+          new_last_7d:
+            type: integer
+          expiring_in_30d:
+            type: integer
+          by_source:
+            type: object
+            additionalProperties:
+              type: integer

@@ -1,0 +1,119 @@
+# Định tuyến bổ sung cho các đường dẫn mà bảng định tuyến ở docs/04-api.md mục 1.9
+# KHÔNG gán được service.
+#
+# Đây là ĐỀ XUẤT của tài liệu, không phải bản chốt của chủ đầu tư. Mỗi dòng ghi căn cứ
+# (đề xuất có sẵn ở chương 02 hoặc 04, hoặc chủ sở hữu bảng dữ liệu ở db/) và mã CẦN CHỐT.
+# Khi chương 04 mục 1.9 được sửa để phủ các nhóm này, xoá dòng tương ứng ở đây:
+# kiem-tra-openapi.py báo lỗi nếu một dòng ở đây trùng với một đường dẫn bảng 1.9 đã gán.
+#
+# Hai nhóm lý do:
+#   bang-1.9-can-chot  dòng cấu hình của bảng 1.9 ghi [CẦN CHỐT] thay cho tên service;
+#   khong-co-trong-1.9 nhóm đường dẫn không xuất hiện trong bảng 1.9.
+#
+# Cách khớp giống bảng 1.9: `**` khớp không hoặc nhiều đoạn, `{x}` khớp đúng một đoạn,
+# mẫu cụ thể hơn (nhiều đoạn chữ hơn) thắng.
+
+rules:
+  # --- Dòng cấu hình của bảng 1.9, đang [CẦN CHỐT] ---------------------------------
+  - pattern: /admin/settings/**
+    service: transaction-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "docs/02 mục 3.3 dòng 'Cấu hình hệ thống dùng chung' (đề xuất): transaction-service sở hữu system_setting, system_setting_history; db/transaction"
+  - pattern: /admin/reject-reasons/**
+    service: transaction-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "docs/02 mục 3.2 cột Bảng sở hữu (đề xuất): reject_reason thuộc transaction-service; db/transaction"
+  - pattern: /admin/transaction-type-compatibility/**
+    service: transaction-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "db/README.md mục shared: transaction_type_compatibility chủ là transaction-service"
+  - pattern: /admin/data-quality/**
+    service: reporting-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "docs/02 mục 3.2 (đề xuất): reporting-service lo 'màn hình chất lượng dữ liệu phần số liệu tổng hợp', sở hữu data_quality_threshold; db/reporting"
+  - pattern: /admin/retention-policies/**
+    service: document-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "docs/02 mục 3.2 (đề xuất): document-service sở hữu retention_policy và danh sách tài liệu đến hạn; db/document. Bảng 1.9 ghi /admin/retention/** nhưng không đường dẫn nào khớp mẫu đó"
+  - pattern: /admin/retention-due-items/**
+    service: document-service
+    group: bang-1.9-can-chot
+    can_chot: T0.6-SETTINGS-ROUTE
+    basis: "docs/02 mục 3.2 (đề xuất): document-service lo 'danh sách tài liệu đến hạn'; retention_due_item ở db/document"
+
+  # --- Nhóm không có trong bảng 1.9 ---------------------------------------------------
+  - pattern: /.well-known/jwks.json
+    service: identity-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/04 mục 2.3 và 3.1 (nhóm Định danh và phiên); docs/02 mục 3.2: identity-service lo phát hành token"
+  - pattern: /admin/me/**
+    service: identity-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/04 mục 3.1 và 3.20 (phiên và thiết bị cán bộ); docs/02 mục 3.2: identity-service lo phiên, thiết bị"
+  - pattern: /admin/registry-branches
+    service: identity-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.2 (đề xuất): registry_branch thuộc identity-service; db/identity"
+  - pattern: /admin/privacy-requests/**
+    service: identity-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.3 dòng 'Yêu cầu của chủ thể dữ liệu' (đề xuất): identity-service; data_subject_request ở db/identity"
+  - pattern: /map/**
+    service: land-parcel-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.2: land-parcel-service lo truy vấn không gian (cụm gom thửa, giao với lớp quy hoạch, tìm theo địa chỉ)"
+  - pattern: /payment-orders/**
+    service: transaction-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.3 dòng 'Nghĩa vụ tài chính, thanh toán...' (đề xuất): transaction-service; payment_order ở db/transaction"
+  - pattern: /admin/escrow/**
+    service: transaction-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.3 (đề xuất): tiền đặt cọc ở transaction-service; escrow_deposit, escrow_movement ở db/transaction"
+  - pattern: /admin/reconciliations/**
+    service: transaction-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.3 (đề xuất): đối soát Kho bạc ở transaction-service; treasury_reconciliation ở db/transaction"
+  - pattern: /admin/workload/**
+    service: transaction-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.2: transaction-service lo phân công cán bộ; case_assignment ở db/transaction"
+  - pattern: /transaction-type-compatibility
+    service: transaction-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "db/README.md mục shared: transaction_type_compatibility chủ là transaction-service"
+  - pattern: /admin/ledger/**
+    service: blockchain-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.2: blockchain-service lo sổ cái ba lớp; docs/04 mục 3.13 và 3.13a"
+  - pattern: /admin/dashboard
+    service: reporting-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/04 mục 3.12 (Báo cáo và thống kê) liệt kê đường dẫn này cùng nhóm /admin/reports/**"
+  - pattern: /admin/periodic-report-schedules/**
+    service: reporting-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-UNROUTED
+    basis: "docs/02 mục 3.2 (đề xuất): periodic_report_schedule thuộc reporting-service; db/reporting. Bảng 1.9 chỉ ghi /admin/periodic-reports/**"
+  - pattern: /market-prices/**
+    service: reporting-service
+    group: khong-co-trong-1.9
+    can_chot: T0.6-MARKET-PRICES
+    basis: "docs/04 mục 3.10: nguồn là bảng fact_published_price trong ClickHouse; docs/02 mục 3.2: reporting-service giữ truy vấn ClickHouse. Có thể là pricing-service theo nghiệp vụ giá"

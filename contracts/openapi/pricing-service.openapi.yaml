@@ -1,0 +1,314 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API pricing-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do pricing-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: land-prices
+  description: Bảng giá đất, hệ số K, giá giao dịch đã công bố
+paths:
+  /admin/k-coefficients:
+    get:
+      tags:
+      - land-prices
+      summary: Hệ số K theo loại đất và địa bàn
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/k-coefficients/{id}:
+    put:
+      tags:
+      - land-prices
+      summary: Cập nhật hệ số K
+      description: |
+        Cập nhật hệ số K. Cần lãnh đạo phê duyệt.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/land-prices/periods:
+    get:
+      tags:
+      - land-prices
+      summary: Danh sách kỳ bảng giá
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - land-prices
+      summary: Nhập bảng giá kỳ mới
+      description: |
+        Nhập bảng giá kỳ mới. Idempotency bắt buộc.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /land-prices:
+    get:
+      tags:
+      - land-prices
+      summary: Bảng giá theo phường xã, đường, loại đất, kèm giá sau hệ số K
+      description: |
+        Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá
+        thị trường và không phải kết quả của một mô hình định giá.
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      zone:
+                        type: object
+                      land_type:
+                        $ref: common.yaml#/components/schemas/LandTypeRef
+                      period:
+                        type: object
+                      k_coefficient:
+                        type: number
+                      positions:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            position_code:
+                              $ref: '#/components/schemas/LandPricePosition'
+                            position_desc:
+                              type: string
+                            price_per_m2:
+                              type: integer
+                              format: int64
+                            price_after_k_per_m2:
+                              type: integer
+                              format: int64
+                      notice:
+                        type: string
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /land-prices/compare:
+    get:
+      tags:
+      - land-prices
+      summary: So sánh giá bảng giữa các đường trong cùng khu vực
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /land-prices/export:
+    get:
+      tags:
+      - land-prices
+      summary: Tải bảng giá đất toàn thành phố dạng Excel
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /land-prices/parcel/{parcel_code}:
+    get:
+      tags:
+      - land-prices
+      summary: Giá tham chiếu nhà nước của một thửa đất
+      security: []
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /land-prices/zones:
+    get:
+      tags:
+      - land-prices
+      summary: Vùng giá trị trong một phường, xã
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    LandPricePosition:
+      type: string
+      enum:
+      - position_1
+      - position_2
+      - position_3
+      - position_4
+      description: |
+        Vị trí 1 mặt tiền đường; vị trí 2 hẻm rộng từ 5 m; vị trí 3 hẻm rộng 3 m
+        đến dưới 5 m; vị trí 4 hẻm rộng dưới 3 m
