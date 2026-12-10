@@ -22,8 +22,8 @@ export const CITIZEN_NAV: readonly CitizenNavItem[] = [
   { href: "/tra-cuu", label: "Tra cứu", mobileLabel: "Tra cứu" },
   { href: "/ban-do", label: "Bản đồ" },
   { href: "/thua-dat-cua-toi", label: "Thửa đất của tôi", mobileLabel: "Thửa đất" },
-  // CẦN CHỐT: NAV-HOSO — docs/07 không có route danh sách "Hồ sơ của tôi"; tạm trỏ về /tong-quan (C-07).
-  { href: "/tong-quan", label: "Hồ sơ của tôi", mobileLabel: "Hồ sơ" },
+  // Route /ho-so là đề xuất của tài liệu (docs/07 C-07, task T1.C2); artboard riêng còn CẦN CHỐT: CC-116.
+  { href: "/ho-so", label: "Hồ sơ của tôi", mobileLabel: "Hồ sơ" },
   { href: "/huong-dan", label: "Hướng dẫn" },
 ];
 
@@ -53,15 +53,20 @@ export function isCitizenProtected(pathname: string): boolean {
   return CITIZEN_PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
-/** Màn công khai của cổng công dân chưa dựng trong khung — hiển thị trạng thái "chưa dựng". */
-export const CITIZEN_PUBLIC_SCREENS: Readonly<Record<string, ScreenInfo>> = {
-  "tra-cuu": { code: "C-02", title: "Tra cứu tin rao bán", artboard: "Search.dc.html" },
+/** Tám màn công khai đã dựng ở T1.10 (docs/07 mục 2). */
+export const CITIZEN_PUBLIC_BUILT: Readonly<Record<string, ScreenInfo>> = {
+  "tra-cuu": { code: "C-02", title: "Tra cứu bất động sản", artboard: "Search.dc.html" },
   "ban-do": { code: "C-03", title: "Bản đồ đất đai", artboard: "MapSearch.dc.html" },
-  "gia-dat": { code: "C-12", title: "Tra giá đất", artboard: "LandPriceLookup.dc.html" },
+  tin: { code: "C-04", title: "Chi tiết thửa đất và tin rao bán", artboard: "PropertyDetail.dc.html" },
+  "gia-dat": { code: "C-12", title: "Tra cứu giá đất và quy hoạch", artboard: "LandPriceLookup.dc.html" },
   "huong-dan": { code: "C-13", title: "Hướng dẫn và thủ tục", artboard: "Guide.dc.html" },
   "dieu-khoan": { code: "C-16", title: "Điều khoản và chính sách", artboard: "Legal.dc.html" },
-  "tra-cuu-ma-xac-minh": { code: "C-21", title: "Tra cứu mã xác minh", artboard: "VerifyCode.dc.html" },
   "tin-tuc": { code: "C-22", title: "Tin tức và thông báo", artboard: "News.dc.html" },
+};
+
+/** Màn công khai của cổng công dân chưa dựng — hiển thị trạng thái "chưa dựng". */
+export const CITIZEN_PUBLIC_SCREENS: Readonly<Record<string, ScreenInfo>> = {
+  "tra-cuu-ma-xac-minh": { code: "C-21", title: "Tra cứu mã xác minh", artboard: "VerifyCode.dc.html" },
 };
 
 /** Màn cần đăng nhập của cổng công dân chưa dựng trong khung. */

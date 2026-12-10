@@ -281,7 +281,8 @@
   position: sticky;
   top: 0;
   background: var(--bg);
-  color: var(--tx3);
+  /* --tx2 thay --tx3: --tx3 trên nền --bg chưa đạt 4,5:1 (8.8, kiểm axe T1.10) */
+  color: var(--tx2);
   font-size: var(--fs-12);
   font-weight: 600;
   text-align: left;
@@ -423,6 +424,190 @@
 .tg--sm {
   width: 28px;
   height: 28px;
+}
+
+/* ── Nhóm tab ngang và dải nút lọc dạng viên (8.5 .tb, .chip) ── */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--bd);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.chip {
+  min-height: 36px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--bd);
+  border-radius: var(--r-chip);
+  background: var(--sf);
+  color: var(--tx2);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.chip:hover {
+  border-color: var(--pri);
+  color: var(--pri);
+}
+
+.chip.on {
+  background: var(--pril);
+  border-color: var(--pri);
+  color: var(--pri);
+  font-weight: 600;
+}
+
+/* ── Phân trang (UI-01) ── */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pager__btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 var(--sp-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-6);
+  background: var(--sf);
+  color: var(--tx2);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pager__btn:hover:not(:disabled) {
+  border-color: var(--pri);
+  color: var(--pri);
+}
+
+.pager__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pager__btn--on {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--on-pri);
+  font-weight: 600;
+}
+
+.pager__gap {
+  color: var(--tx3);
+  padding: 0 var(--sp-1);
+}
+
+/* ── Dòng các bước giao dịch (UI-03) ── */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--sp-2);
+}
+
+.steps__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+/* Đường nối giữa hai bước: liền khi đã qua, mờ khi chưa tới */
+.steps__item + .steps__item::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  right: calc(50% + 22px);
+  width: calc(100% - 36px);
+  height: 2px;
+  background: var(--bd);
+}
+
+.steps__item--done + .steps__item::before,
+.steps__item--done + .steps__item--current::before {
+  background: var(--pri);
+}
+
+.steps__no {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--bd);
+  background: var(--sf);
+  color: var(--tx3);
+  font-size: var(--fs-12);
+  font-weight: 700;
+}
+
+.steps__item--done .steps__no,
+.steps__item--current .steps__no {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: var(--on-pri);
+}
+
+.steps__item--current .steps__no {
+  box-shadow: 0 0 0 4px var(--pril);
+}
+
+.steps__label {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.steps__item--todo .steps__label {
+  color: var(--tx3);
+  font-weight: 500;
+}
+
+.steps__note {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+@media (max-width: 767px) {
+  .steps {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: var(--sp-4);
+  }
+  .steps__item + .steps__item::before {
+    display: none;
+  }
+  .steps__label,
+  .steps__note {
+    font-size: var(--fs-13);
+  }
+  .chip {
+    min-height: 44px;
+  }
+  .pager__btn {
+    min-width: 44px;
+    height: 44px;
+  }
 }
 
 /* Nhãn dữ liệu giả lập: bắt buộc khi hiển thị dữ liệu từ MSW (CLAUDE.md, 8.6 F5) */

@@ -618,12 +618,15 @@ export interface paths {
         };
         /**
          * Tin đã phát hành
-         * @description Tin đã phát hành. Phân trang theo trang.
+         * @description Tin đã phát hành. Phân trang theo trang. Lọc theo loại tin bằng category,
+         *     nhận một hoặc nhiều giá trị của enum news_category (db/notification),
+         *     ví dụ category=announcement ở trang chủ C-01.
          *
          */
         get: {
             parameters: {
                 query?: {
+                    category?: components["schemas"]["NewsCategory"][];
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -702,6 +705,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Enum news_category của db/notification/migrations (cột news_article.category):
+         *     chính sách và văn bản mới; hướng dẫn; thông báo chính thức; thông báo về
+         *     bảng giá đất. CẦN CHỐT: artboard News.dc.html có bốn thẻ "Thông báo của cơ
+         *     quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá" — thẻ "Thông tin đấu
+         *     giá" không có giá trị enum tương ứng và price_notice không có thẻ (xem
+         *     docs/12-viec-can-chot.md, CC-117).
+         *
+         * @enum {string}
+         */
+        NewsCategory: "policy" | "guide" | "announcement" | "price_notice";
         /** @enum {string} */
         PublishableContentStatus: "draft" | "published" | "withdrawn";
         /** @description Một biểu mẫu hoặc mẫu thông báo. Soạn (template.draft) và phát hành
@@ -781,8 +795,7 @@ export interface components {
             title?: string;
             summary?: string;
             body?: string | null;
-            /** @enum {string} */
-            category?: "policy" | "guide" | "announcement" | "price_notice";
+            category?: components["schemas"]["NewsCategory"];
             status?: components["schemas"]["PublishableContentStatus"];
             drafted_by?: components["schemas"]["OfficerRef"];
             published_by?: components["schemas"]["OfficerRef"];

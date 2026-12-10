@@ -53,7 +53,9 @@ export function HomeListings() {
                 return (
                   <li key={l.id} className="tr h-list__row">
                     <div className="h-list__main">
-                      <div className="h-list__title">{l.title}</div>
+                      <Link href={`/tin/${l.id}`} className="h-list__title">
+                        {l.title}
+                      </Link>
                       <div className="h-list__meta">
                         <span className="tn">{formatArea(l.area_m2)}</span>
                         {l.admin_unit ? ` · ${l.admin_unit.name}` : ""} · <span className="mono">{l.case_code}</span>

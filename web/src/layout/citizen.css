@@ -289,6 +289,30 @@
   }
 }
 
+/* Máy tính bảng hẹp: sáu mục điều hướng không đủ chỗ trên đầu trang, chuyển sang thanh tab dưới như điện thoại. */
+@media (max-width: 1023px) {
+  .c-shell {
+    padding-bottom: 72px;
+  }
+  .c-nav {
+    display: none;
+  }
+  .c-header__actions {
+    margin-left: auto;
+  }
+  .c-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    background: var(--sf);
+    border-top: 1px solid var(--bd);
+    padding: 6px 4px 8px;
+  }
+}
+
 /* ── Điện thoại (M-Main.dc.html): thanh ứng dụng 56px, sàn chữ 13px, thanh tab dưới ── */
 @media (max-width: 767px) {
   .c-shell {
