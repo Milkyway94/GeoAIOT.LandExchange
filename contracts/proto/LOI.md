@@ -63,6 +63,11 @@ Chọn theo ngữ nghĩa chuẩn của gRPC (tài liệu `google.rpc.Code`), kh�
 | 502 | `UNAVAILABLE` | — |
 | 503 | `UNAVAILABLE` | `INTEGRATION_NOT_CONNECTED` → `FAILED_PRECONDITION` (đầu nối chưa kết nối, thử lại không giúp; chương 04: "không thử lại", xử lý thủ công) |
 
+Mã mới thêm ở chương 04 mà gRPC trùng mặc định của dòng HTTP thì **không** thêm dòng hay ngoại lệ
+(kiểm thử của hai thư viện đếm đúng chín ngoại lệ). Ví dụ `PRICE_REFERENCE_UNAVAILABLE` (task T1.C6,
+HTTP 422) đi theo mặc định dòng 422 là `FAILED_PRECONDITION`: thiếu bảng giá đất cho thửa là trạng thái
+hệ thống, gọi lại y nguyên vẫn lỗi.
+
 Mã HTTP mà service ở biên trả ra luôn lấy từ cột HTTP của chương 04 theo mã trong
 `ErrorInfo.reason`, không suy ngược từ mã gRPC.
 
@@ -98,3 +103,37 @@ nội bộ không gọi được không phải hệ thống ngoài, nên không 
   giữ nguyên dạng dòng (cột đầu là HTTP hoặc mã gRPC, mã trong dấu `` ` ``).
 - Câu hiển thị (`message`) của từng mã lấy theo cột "Câu hiển thị" của chương 04 mục 1.5
   (task T1.C4); lúc viết hai thư viện còn khác câu ở một số mã, xem báo cáo T1.C4.
+
+## 6. Lỗi của `IlisService` theo nhóm lỗi đầu nối (task T1.C5)
+
+**Đề xuất của tài liệu**, từ báo cáo T1.7. Áp mục 1–4 cho năm nhóm lỗi đầu nối ở
+[chương 05](../../docs/05-tich-hop.md) mục 5.9, không thêm mã chương 04 mới và không đổi bảng mục 3,
+mục 4. Nhóm `data_conflict` không phát sinh ở đây: `GetIlisParcelSnapshot` chỉ trả ảnh dữ liệu,
+so khớp và đưa vào hàng đợi là việc của bên gọi (docs/05 mục 5.10).
+
+| Tình huống ở `integration-gateway` | Mã gRPC | `ErrorInfo.reason` | Chi tiết kèm |
+|---|---|---|---|
+| Thiếu khoá thửa, khoá sai dạng | `INVALID_ARGUMENT` | `VALIDATION_FAILED` | `BadRequest` |
+| iLIS trả không có thửa | `NOT_FOUND` | `NOT_FOUND` | — |
+| `transport`: hết số lần thử lại, hoặc bộ ngắt mạch đang mở | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "transport"` |
+| `rate_limit`: iLIS trả 429 | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "rate_limit"`; `google.rpc.RetryInfo` theo `Retry-After` nếu iLIS trả |
+| `auth`: iLIS từ chối thông tin xác thực của sàn (401, 403, chứng thư hết hạn) | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "auth"`; không có `RetryInfo` |
+| `contract`: phản hồi sai lược đồ, đối tác đổi phiên bản API | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "contract"`; không có `RetryInfo` |
+| Hết thời hạn gọi iLIS (thời hạn của chính `integration-gateway`) | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "transport"` |
+
+Quy tắc kèm theo:
+
+- **Không để `DEADLINE_EXCEEDED` lọt ra.** `integration-gateway` đặt thời hạn gọi iLIS bằng giá
+  trị nhỏ hơn giữa cấu hình và thời hạn còn lại của lời gọi gRPC (trừ một khoảng dự phòng), rồi
+  trả `INTEGRATION_UNAVAILABLE` như dòng cuối bảng. `DEADLINE_EXCEEDED` chỉ còn xảy ra khi chính
+  thời hạn của bên gọi hết trên đường mạng nội bộ; khi đó bên gọi ánh xạ theo mục 4 thành
+  `INTERNAL_ERROR`, đúng nghĩa lỗi nội bộ chứ không phải hệ thống ngoài không phản hồi.
+- **Bên gọi đọc `integration_error_class` để quyết định thử lại**: thử lại được với `transport`,
+  `rate_limit` (theo `RetryInfo` nếu có); **không** thử lại với `auth`, `contract` (docs/05 mục
+  5.9: thử lại chỉ làm đối tác khoá tài khoản hoặc ghi dữ liệu sai hàng loạt). Thiếu khoá này thì
+  coi như `transport`. Mã chương 04 trả cho người dùng vẫn là `INTEGRATION_UNAVAILABLE` (502) với
+  cả bốn nhóm: người dùng không cần phân biệt, cảnh báo cho quản trị hệ thống đi đường riêng.
+- `rate_limit` của iLIS **không** ánh xạ sang `RESOURCE_EXHAUSTED`: mục 4 sẽ biến nó thành
+  `RATE_LIMITED` (429), nghĩa là chính người dùng gọi quá nhiều, sai bản chất.
+- Nếu về sau cần phân biệt "đầu nối từ chối, không thử lại" ở tầng HTTP thì phải thêm mã ở
+  chương 04 mục 1.5 trước (việc của task sửa chương 04), không đặt mã ở đây.
