@@ -73,8 +73,8 @@ Luôn đọc `docs/00-tong-quan.md` trước tiên. Sau đó đọc đúng chư�
 | Hiểu bối cảnh, pháp lý, thuật ngữ | `docs/00-tong-quan.md` |
 | Sinh logic nghiệp vụ, máy trạng thái, kiểm điều kiện | `docs/01-nghiep-vu.md` |
 | Dựng service, chọn thư viện, cấu trúc thư mục | `docs/02-kien-truc.md` |
-| Viết migration, entity, repository | `docs/03-mo-hinh-du-lieu.md` + `specs/schema.sql` |
-| Viết controller, DTO, client | `docs/04-api.md` + `specs/openapi.yaml` |
+| Viết migration, entity, repository | `docs/03-mo-hinh-du-lieu.md` + `db/<schema>/migrations/` (nguồn chuẩn; `specs/schema.sql` là bản gộp sinh tự động) |
+| Viết controller, DTO, client | `docs/04-api.md` + `contracts/openapi/` (nguồn chuẩn; `specs/openapi.yaml` là bản gộp sinh tự động) |
 | Viết đầu nối hệ thống ngoài | `docs/05-tich-hop.md` |
 | Viết guard, policy, kiểm quyền | `docs/06-phan-quyen.md` |
 | Dựng màn hình, route, thành phần giao diện | `docs/07-man-hinh.md` + `docs/08-design-system.md` |
@@ -149,9 +149,13 @@ chúng, **dừng lại và hỏi**, đừng tự sửa tài liệu theo yêu c�
   (biến, hàm, theo chuẩn của ngôn ngữ). **Chuỗi hiển thị bằng tiếng Việt có dấu.**
 - Không trộn hai ngôn ngữ trong một định danh. `land_parcel` đúng, `thua_dat` sai,
   `landThuaDat` sai.
-- Tên enum và giá trị enum lấy đúng từ `docs/03-mo-hinh-du-lieu.md` và `specs/schema.sql` —
-  **hai file này là nguồn chuẩn cho mọi enum.** Nếu một chương khác dùng tên khác, chương đó
-  sai, không phải schema. Nếu cần giá trị mới, thêm vào schema và chương 03 trước rồi mới dùng.
+- Tên enum và giá trị enum lấy đúng từ `db/<schema>/migrations/` và `docs/03-mo-hinh-du-lieu.md`
+  — **hai nguồn này là nguồn chuẩn cho mọi enum** (từ task T0.7). `specs/schema.sql` là bản gộp
+  sinh bằng `db/gop-schema.sh`, đọc được nhưng không sửa tay. Nếu một chương khác dùng tên khác,
+  chương đó sai, không phải schema. Nếu cần giá trị mới, thêm vào `db/` và chương 03 trước, sinh
+  lại bản gộp, rồi mới dùng.
+- Đặc tả API: nguồn chuẩn là `contracts/openapi/` (một tệp mỗi service cùng `common.yaml`);
+  `specs/openapi.yaml` là bản gộp sinh bằng `contracts/openapi/gop-openapi.py`, không sửa tay.
 - Phân biệt `rejected` (từ chối về nội dung, công dân có quyền khiếu nại 30 ngày) với
   `returned` (trả lại vì quá hạn bổ sung, công dân nộp lại hồ sơ mới). Đừng dùng lẫn: hai
   trạng thái này kéo theo nghĩa vụ hành chính khác nhau.

@@ -404,7 +404,7 @@ Quyết định này **thay** phần "mật khẩu cán bộ lưu trong cơ sở
 Hệ quả cho người lập trình:
 
 - Không service nào trong chín service tự kiểm mật khẩu hay mã yếu tố thứ hai của cán bộ. Service chỉ nhận token do Keycloak cấp và xác minh token đó.
-- Lược đồ hiện hành (`../specs/schema.sql` mục 4.5 và 4.11 đến 4.13) còn mang các cột và bảng của cơ chế cũ, và ràng buộc chk_officer_credential còn buộc mọi tài khoản `platform_db` có mật khẩu đã băm. Lược đồ chưa được sửa theo D-08; cho tới khi sửa, phần mô tả ở chương này là ý định, còn lược đồ là thứ đang nạp. Danh sách điểm phải sửa ở mục 5.10.
+- Lược đồ đã sửa theo D-08 ở task T0.7 (nguồn chuẩn `db/identity/migrations/V001__init.sql`, bản gộp `../specs/schema.sql`): không còn cột mật khẩu, bảng lịch sử mật khẩu, bảng mã dự phòng hay trạng thái phiên chưa hoàn tất; chk_officer_credential buộc mọi tài khoản có `external_id`. Kết quả từng điểm ở mục 5.10.
 
 Màn hình `Login.dc.html` hiện có bốn đường đăng nhập. Theo bản chốt, cổng quản trị chỉ còn **một** đường là đăng nhập qua realm cán bộ của Keycloak, trên trang của Keycloak. Dùng tên đăng nhập và mật khẩu làm yếu tố thứ nhất là đề xuất của tài liệu; D-08 chốt Keycloak và hai yếu tố, không chốt yếu tố thứ nhất. Đường "VNeID" và đường "Cổng Dịch vụ công quốc gia" **bỏ khỏi cổng quản trị**. Chữ ký số và USB Token không phải đường đăng nhập mà là công cụ ký khi duyệt hồ sơ (`AC-031`), phải thể hiện đúng như vậy trên giao diện.
 
@@ -475,7 +475,7 @@ Tên vai trò giữ đúng như `../specs/schema.sql` bảng `role` và chương
 | `KC-03` | Chặng 2 lấy vai trò từ token nhưng chỉ chấp nhận khi phiên (`officer_session.sid` trùng `sid` của Keycloak) chưa bị thu hồi. Mọi thay đổi vai trò, phạm vi hay trạng thái tài khoản thu hồi phiên ở cả Keycloak và sàn ngay lúc đổi, với `end_reason = 'permission_changed'` hoặc `'account_revoked'`. Như vậy `AC-005` giữ được mà không phải chờ token hết hạn |
 | `KC-04` | Chỉ `identity-service` giữ thông tin client có quyền gọi API quản trị của Keycloak. Không service nào khác gọi API quản trị của Keycloak, và không service nào đọc cơ sở dữ liệu của Keycloak. Kiểm bằng quy tắc phụ thuộc trong tích hợp liên tục |
 | `KC-05` | Người quản trị hạ tầng Keycloak (realm quản trị gốc của Keycloak) **không** phải vai trò `system_admin` của sàn và không được giữ vai trò nghiệp vụ nào. Tài khoản quản trị gốc chỉ dùng cho việc hạ tầng, có hai yếu tố, chỉ truy cập từ vùng quản trị hạ tầng. Mọi sự kiện quản trị của Keycloak (đổi người dùng, đổi vai trò, đổi luồng xác thực, đổi chính sách) phải bật ghi và chuyển vào nhật ký kiểm toán của sàn, vì người giữ quyền này đặt lại được mật khẩu và yếu tố thứ hai của bất kỳ cán bộ nào |
-| `AC-063` | Tài khoản cán bộ trong sàn luôn có cột định danh ngoài (`officer.external_id`) và cột nguồn danh tính (`officer.identity_source`). Theo D-08, `external_id` giữ định danh người dùng của Keycloak (giá trị `sub` của token realm cán bộ), là khoá nối giữa token và bản ghi `officer`. Enum `officer_identity_source` hiện chưa có giá trị cho Keycloak, và ràng buộc chk_officer_credential đang buộc tài khoản `platform_db` có mật khẩu đã băm; cả hai phải sửa ở lược đồ, xem mục 5.10. Không sinh mã ghi một giá trị nguồn danh tính chưa có trong lược đồ |
+| `AC-063` | Tài khoản cán bộ trong sàn luôn có cột định danh ngoài (`officer.external_id`) và cột nguồn danh tính (`officer.identity_source`). Theo D-08, `external_id` giữ định danh người dùng của Keycloak (giá trị `sub` của token realm cán bộ), là khoá nối giữa token và bản ghi `officer`. Từ task T0.7 enum `officer_identity_source` có giá trị `keycloak` làm mặc định, và ràng buộc chk_officer_credential buộc mọi tài khoản có `external_id`, cấm nguồn `platform_db` (mục 5.10). Không sinh mã ghi một giá trị nguồn danh tính chưa có trong lược đồ |
 
 Đường đổi nguồn danh tính về sau: nếu cơ quan muốn liên kết thư mục người dùng (LDAP hoặc tương đương) hay hệ thống đăng nhập một lần của thành phố, việc đó làm **trong Keycloak** (liên kết thư mục người dùng, hoặc thêm một IdP môi giới cho realm cán bộ), không sửa service nào. Đây là đề xuất của tài liệu thay cho interface `OfficerIdentityProvider` với ba cài đặt ở bản trước của mục này: interface đó được thiết kế khi sàn tự kiểm mật khẩu, và không còn cần khi Keycloak đã đứng ở ranh giới xác thực.
 
@@ -577,19 +577,19 @@ Phải chốt trước khi lập trình phần xác thực, và không được 
 
 `[CẦN CHỐT]` **Khi Keycloak không khả dụng.** Theo đề xuất ở mục 5.4, không có đường đăng nhập dự phòng bằng mật khẩu trong cơ sở dữ liệu nghiệp vụ, nên Keycloak ngừng là toàn bộ cán bộ ngừng đăng nhập (phiên đã mở vẫn chạy tới khi token hết hạn). Câu hỏi: mức sẵn sàng yêu cầu cho Keycloak (chạy cụm nhiều nút hay một nút), và có cần quy trình truy cập khẩn cấp có giám sát khi Keycloak ngừng hay chấp nhận ngừng xử lý hồ sơ trong thời gian đó? Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Thời hạn hành chính với công dân vẫn đếm trong lúc ngừng, nên câu trả lời ảnh hưởng tới nghĩa vụ của cơ quan.
 
-### 5.10 Điểm lược đồ và đặc tả API chưa khớp D-08
+### 5.10 Lược đồ và đặc tả API sau khi khớp D-08 (task T0.7)
 
-Chương này không sửa lược đồ hay đặc tả API. Các điểm dưới đây chờ sửa ở `../specs/schema.sql`, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3 và 5.11 đến 5.13, [API](04-api.md) và `../specs/openapi.yaml`. Đề xuất của tài liệu, chờ người giữ hợp đồng sửa:
+Bản trước của mục này liệt kê bảy điểm lược đồ và đặc tả API chưa khớp D-08. Người giữ hợp đồng đã sửa cả bảy ở task T0.7, sửa thẳng vào `V001` của `db/identity` vì lược đồ chưa phát hành (`db/README.md`). Bảng dưới ghi kết quả, để người đọc chương này không phải dò lại lịch sử:
 
-| Điểm | Hiện trạng | Đề xuất |
-|---|---|---|
-| Enum `officer_identity_source` | Ba giá trị `platform_db`, `agency_directory`, `city_sso`; không có giá trị nào nghĩa là Keycloak | Thêm một giá trị cho Keycloak và đặt làm mặc định của `officer.identity_source` |
-| Ràng buộc chk_officer_credential | Buộc tài khoản `platform_db` có `password_hash`, `password_algo`, `password_params` | Buộc tài khoản nguồn Keycloak có `external_id` và **không** có ba cột mật khẩu |
-| Cột mật khẩu trên `officer` | `password_hash`, `password_algo`, `password_params`, `password_set_at`, `password_expires_at`, `must_change_password`, `mfa_secret_enc`, `failed_login_count`, `locked_until`; ràng buộc chk_officer_password_algo, chk_officer_password_params | Bỏ, hoặc giữ nhưng có ràng buộc buộc rỗng với tài khoản nguồn Keycloak |
-| Bảng `officer_password_history`, `officer_recovery_code` | Lưu giá trị băm trong cơ sở dữ liệu nghiệp vụ | Bỏ; chức năng chuyển sang Keycloak |
-| Bảng `officer_second_factor` | Lưu khoá TOTP và khoá công khai của thiết bị; mang ràng buộc chk_osf_reset_confirmed về xác nhận của lãnh đạo | Bỏ phần khoá; giữ lại phần ghi nhận yêu cầu đặt lại yếu tố thứ hai và xác nhận của lãnh đạo (mục 5.5), hoặc chuyển sang một bảng yêu cầu riêng |
-| Enum `officer_session_state` | Ba giá trị trạng thái chưa hoàn tất | Sau D-08 các trạng thái đó diễn ra trong Keycloak trước khi có token; xem lại có còn dùng ở sàn không |
-| Endpoint xác thực cán bộ trong `../specs/openapi.yaml` | Đăng nhập, xác minh yếu tố thứ hai, mã dự phòng, đổi mật khẩu, đăng ký yếu tố thứ hai dưới `/admin/auth/**` | Bỏ các endpoint do Keycloak đảm nhận; giữ endpoint đặt lại mật khẩu và đặt lại yếu tố thứ hai của quản trị (gọi sang Keycloak) |
+| Điểm | Đã sửa thành |
+|---|---|
+| Enum `officer_identity_source` | Thêm giá trị `keycloak`, làm mặc định của `officer.identity_source`. Giá trị `platform_db` giữ trong enum nhưng ràng buộc cấm dùng; xem `[CẦN CHỐT]` T0.7-OFFICER-SOURCE ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3 |
+| Ràng buộc chk_officer_credential | Mọi tài khoản phải có `external_id` (bằng claim `sub` của Keycloak) và không được mang nguồn `platform_db` |
+| Cột mật khẩu và bí mật yếu tố thứ hai trên `officer` | Bỏ hẳn, cùng hai ràng buộc về thuật toán và tham số băm. Sàn không lưu mật khẩu hay khoá TOTP của cán bộ ở bất kỳ dạng nào |
+| Hai bảng lịch sử mật khẩu và mã dự phòng | Bỏ; chức năng do chính sách mật khẩu và credential của realm cán bộ đảm nhận |
+| Bảng `officer_second_factor` | Bỏ cột khoá; còn `credential_ref` trỏ tới credential trong Keycloak, trạng thái, người vô hiệu, xác nhận của lãnh đạo. Ràng buộc chk_osf_reset_confirmed siết thêm: người vô hiệu khác chính chủ thì lãnh đạo xác nhận phải có đủ người, thời điểm và phải khác người vô hiệu (mục 5.5) |
+| Trạng thái phiên chưa hoàn tất | Bỏ enum trạng thái phiên và cột tương ứng trên `officer_session`. Bước chưa hoàn tất diễn ra trên trang của Keycloak; `officer_session.sid` trùng `sid` của Keycloak (`KC-03`) |
+| Đường dẫn xác thực cán bộ | Bỏ bảy đường dẫn đăng nhập, yếu tố thứ hai, mã dự phòng, đổi mật khẩu, đăng ký yếu tố thứ hai; giữ đặt lại mật khẩu và đặt lại yếu tố thứ hai của quản trị, hai đường này gọi API quản trị của Keycloak ([API](04-api.md) mục 2.2, 3.1) |
 
 ---
 
