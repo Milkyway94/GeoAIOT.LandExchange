@@ -1,0 +1,266 @@
+# Cụm gateway QUẢN TRỊ (api-gateway-internal, docs/02 mục 2): chỉ phục vụ /api/v1/admin/** và
+# trang đăng nhập của realm cán bộ; chỉ nhận lưu lượng từ dải IP mạng cơ quan (docs/04 mục 1.9,
+# docs/06 mục 5.6). Mọi đường dẫn khác trả 404 NOT_FOUND do gateway sinh.
+#
+# Dải IP: máy phát triển cho 127.0.0.1 và dải mạng Docker. Dải thật của mạng cơ quan nạp vào
+# admin_ip_allowlist khi triển khai (db/README.md). CẦN CHỐT: T1.9-ADMIN-CIDR — gateway đọc dải từ
+# đâu (cấu hình triển khai hay đồng bộ từ admin_ip_allowlist).
+#
+# Token cán bộ: gateway kiểm chữ ký, hạn, bên phát hành của realm cán bộ (docs/06 mục 5.2: token
+# realm công dân không dùng được ở /api/v1/admin/**). Realm cán bộ dựng ở T2.1:
+# CẦN CHỐT: T2.1-OIDC-OFFICER (URL discovery, client, hostname phát hành iss).
+# Khoá đếm của cán bộ phải là officer_id; hiện đếm theo băm IP. CẦN CHỐT: T2.1-RL-KEY.
+#
+# Gán nhóm đường dẫn cho service theo bảng docs/04 mục 1.9 (đề xuất của tài liệu).
+
+upstreams:
+  - id: identity-service
+    type: roundrobin
+    nodes: { "identity-service:8080": 1 }
+  - id: land-parcel-service
+    type: roundrobin
+    nodes: { "land-parcel-service:8080": 1 }
+  - id: transaction-service
+    type: roundrobin
+    nodes: { "transaction-service:8080": 1 }
+  - id: pricing-service
+    type: roundrobin
+    nodes: { "pricing-service:8080": 1 }
+  - id: blockchain-service
+    type: roundrobin
+    nodes: { "blockchain-service:8080": 1 }
+  - id: notification-service
+    type: roundrobin
+    nodes: { "notification-service:8080": 1 }
+  - id: reporting-service
+    type: roundrobin
+    nodes: { "reporting-service:8080": 1 }
+  - id: document-service
+    type: roundrobin
+    nodes: { "document-service:8080": 1 }
+  - id: integration-gateway
+    type: roundrobin
+    nodes: { "integration-gateway:8080": 1 }
+  - id: keycloak
+    type: roundrobin
+    nodes: { "keycloak:8080": 1 }
+
+global_rules:
+  - id: admin-edge
+    plugins:
+      request-id:
+        header_name: X-Request-Id
+        include_in_response: true
+        algorithm: uuid
+      gddd-edge: {}
+      ip-restriction:
+        whitelist:
+          - "${{GATEWAY_ADMIN_ALLOW_CIDR_1}}"
+          - "${{GATEWAY_ADMIN_ALLOW_CIDR_2}}"
+      cors:
+        allow_origins: "${{GATEWAY_ADMIN_CORS_ALLOW_ORIGINS}}"
+        allow_methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+        allow_headers: "Authorization,Content-Type,Idempotency-Key,If-Match,X-Request-Id"
+        expose_headers: "X-Request-Id,ETag,Retry-After,X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset,Idempotent-Replay,Deprecation,Sunset"
+        max_age: 600
+        allow_credential: false
+
+routes:
+  # Trang của realm cán bộ trên Keycloak: 20 yêu cầu mỗi 15 phút cho mỗi IP (docs/04 mục 1.7,
+  # đề xuất). Tên realm "officers" là đề xuất ở docs/06 mục 5.2. Bảng điều khiển quản trị của
+  # Keycloak (/admin/*) không định tuyến ra ngoài.
+  - id: keycloak-officers
+    uris: [/realms/officers/*, /resources/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: keycloak
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_OFFICER_LOGIN_PER_15MIN}}"
+        time_window: 900
+        group: officer-login
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: admin-identity
+    uris:
+      - /api/v1/admin/users
+      - /api/v1/admin/users/*
+      - /api/v1/admin/roles
+      - /api/v1/admin/roles/*
+      - /api/v1/admin/access-reviews
+      - /api/v1/admin/access-reviews/*
+      - /api/v1/admin/me
+      - /api/v1/admin/me/*
+      - /api/v1/admin/registry-branches
+      - /api/v1/admin/registry-branches/*
+      - /api/v1/admin/privacy-requests
+      - /api/v1/admin/privacy-requests/*
+    upstream_id: identity-service
+    plugins:
+      openid-connect: &oidc_officer
+        discovery: "${{GATEWAY_OIDC_OFFICER_DISCOVERY}}"
+        client_id: "${{GATEWAY_OIDC_OFFICER_CLIENT_ID}}"
+        client_secret: "${{GATEWAY_OIDC_OFFICER_CLIENT_SECRET}}"
+        realm: officers
+        bearer_only: true
+        use_jwks: true
+        set_access_token_header: false
+        set_id_token_header: false
+        set_userinfo_header: false
+      limit-count: &rl_officer
+        count: "${{GATEWAY_RL_AUTHENTICATED_PER_MIN}}"
+        time_window: 60
+        group: officer-authenticated
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: admin-land-parcel
+    uris:
+      - /api/v1/admin/parcels
+      - /api/v1/admin/parcels/*
+      - /api/v1/admin/restrictions
+      - /api/v1/admin/restrictions/*
+      - /api/v1/admin/admin-units
+      - /api/v1/admin/admin-units/*
+    upstream_id: land-parcel-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-transaction
+    # /admin/parcels/{id}/allowed-case-types thuộc transaction-service (bảng 1.9): ưu tiên cao hơn
+    # /admin/parcels/* của land-parcel-service.
+    priority: 10
+    uris:
+      - /api/v1/admin/parcels/:id/allowed-case-types
+      - /api/v1/admin/cases
+      - /api/v1/admin/cases/*
+      - /api/v1/admin/listings
+      - /api/v1/admin/listings/*
+      - /api/v1/admin/verifications
+      - /api/v1/admin/verifications/*
+      - /api/v1/admin/complaints
+      - /api/v1/admin/complaints/*
+      - /api/v1/admin/escrow
+      - /api/v1/admin/escrow/*
+      - /api/v1/admin/reconciliations
+      - /api/v1/admin/reconciliations/*
+      - /api/v1/admin/workload
+      - /api/v1/admin/workload/*
+      - /api/v1/admin/settings
+      - /api/v1/admin/settings/*
+      - /api/v1/admin/reject-reasons
+      - /api/v1/admin/reject-reasons/*
+      - /api/v1/admin/transaction-type-compatibility
+      - /api/v1/admin/transaction-type-compatibility/*
+    upstream_id: transaction-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-pricing
+    uris:
+      - /api/v1/admin/land-prices
+      - /api/v1/admin/land-prices/*
+      - /api/v1/admin/k-coefficients
+      - /api/v1/admin/k-coefficients/*
+    upstream_id: pricing-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-blockchain
+    uris:
+      - /api/v1/admin/anchors
+      - /api/v1/admin/anchors/*
+      - /api/v1/admin/ledger
+      - /api/v1/admin/ledger/*
+      - /api/v1/admin/audit-logs
+      - /api/v1/admin/audit-logs/*
+    upstream_id: blockchain-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-notification
+    uris:
+      - /api/v1/admin/templates
+      - /api/v1/admin/templates/*
+      - /api/v1/admin/news
+      - /api/v1/admin/news/*
+    upstream_id: notification-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-reporting
+    uris:
+      - /api/v1/admin/reports
+      - /api/v1/admin/reports/*
+      - /api/v1/admin/exports/*
+      - /api/v1/admin/periodic-reports
+      - /api/v1/admin/periodic-reports/*
+      - /api/v1/admin/dashboard
+      - /api/v1/admin/periodic-report-schedules
+      - /api/v1/admin/periodic-report-schedules/*
+      - /api/v1/admin/data-quality
+      - /api/v1/admin/data-quality/*
+    upstream_id: reporting-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  # Kết xuất: 10 yêu cầu mỗi giờ cho mỗi cán bộ (docs/04 mục 1.7); khoá: CẦN CHỐT T2.1-RL-KEY.
+  - id: admin-exports
+    uri: /api/v1/admin/exports
+    upstream_id: reporting-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count:
+        count: "${{GATEWAY_RL_EXPORT_PER_HOUR}}"
+        time_window: 3600
+        group: admin-export
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: admin-document
+    uris:
+      - /api/v1/admin/document-types
+      - /api/v1/admin/document-types/*
+      - /api/v1/admin/retention-policies
+      - /api/v1/admin/retention-policies/*
+      - /api/v1/admin/retention-due-items
+      - /api/v1/admin/retention-due-items/*
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+
+  - id: admin-integration
+    uris:
+      - /api/v1/admin/integrations
+      - /api/v1/admin/integrations/*
+      - /api/v1/admin/sync-jobs
+      - /api/v1/admin/sync-jobs/*
+      - /api/v1/admin/sync-errors
+      - /api/v1/admin/sync-errors/*
+    upstream_id: integration-gateway
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count: *rl_officer
+#END

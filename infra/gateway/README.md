@@ -1,0 +1,48 @@
+# infra/gateway — API Gateway (task T1.9)
+
+Apache APISIX 3.14 chế độ DB-less (`deployment.role: data_plane`, `config_provider: yaml`): không
+etcd, không Admin API; tuyến khai trong tệp, sửa tệp rồi `make gateway-reload`.
+
+**Chọn APISIX là đề xuất của task T1.9**, không phải quyết định: `docs/02` mục 2.1 và `docs/04`
+mục 1.9 còn để mở Kong hay APISIX (`CẦN CHỐT: GW-PLATFORM`). Lý do đề xuất: bản mã nguồn mở
+Apache 2.0 có sẵn `openid-connect` kiểm token bằng JWKS của Keycloak; Kong mã nguồn mở không có.
+
+## Hai cụm (docs/04 mục 1.9)
+
+| Dịch vụ Compose | Tệp tuyến | Cổng máy chủ | Phục vụ |
+|---|---|---|---|
+| `gateway-public` | `apisix/apisix-public.yaml` | 15485 | `/api/v1/**` không tiền tố `admin`, `/realms/citizens/**` |
+| `gateway-admin` | `apisix/apisix-admin.yaml` | 15486 | `/api/v1/admin/**`, `/realms/officers/**`; chỉ dải IP `GATEWAY_ADMIN_ALLOW_CIDR_*` |
+
+Đường dẫn không khai báo trả `404 NOT_FOUND` do gateway sinh; `/api/v1/admin/**` không có trên cụm
+công khai.
+
+## Việc của gateway
+
+- Định tuyến theo bảng `docs/04` mục 1.9. Chín service chưa chạy: upstream trỏ `<service>:8080`
+  (cổng đề xuất), gọi tới trả `503 INTERNAL_ERROR`. Tile có hàm trong `infra/geo-tile` đi thẳng
+  `pg-tileserv` (`/api/v1/tiles/{listings,admin-units}/{z}/{x}/{y}.mvt` → `/geo_tile.<hàm>/...pbf`).
+- Kiểm token (realm `citizens` ở cụm công khai, `officers` ở cụm quản trị) bằng `openid-connect`
+  `bearer_only` + JWKS; thiếu hoặc hỏng token trả `401 AUTH_REQUIRED`. Không kiểm mã quyền, không
+  kiểm phạm vi (`QT-GW1`). Realm dựng ở T2.1.
+- Giới hạn tần suất `limit-count` trong Redis, số từ `.env.example` (`GATEWAY_RL_*`, theo `docs/04`
+  mục 1.7); vượt trả `429 RATE_LIMITED` kèm `Retry-After`, `X-RateLimit-Limit`,
+  `X-RateLimit-Remaining`. Khoá đếm là băm IP có muối (`GATEWAY_IP_HASH_SALT`).
+- `X-Request-Id`: dùng lại giá trị client gửi, không có thì sinh UUID; trả trong phản hồi.
+- Plugin riêng `gddd-edge` (`apisix/plugins/apisix/plugins/gddd-edge.lua`): băm IP, header bảo mật,
+  bỏ header CORS của upstream, đổi lỗi do gateway sinh sang vỏ lỗi `ErrorEnvelope`.
+- CORS chỉ cho `GATEWAY_CORS_ALLOW_ORIGINS` (máy dev: `http://localhost:3000`).
+- Nhật ký truy cập JSON: thời điểm, băm IP, phương thức, đường dẫn gốc (không chuỗi truy vấn), mã
+  trạng thái, thời gian, `X-Request-Id`. Không ghi IP.
+
+## Chưa đạt so với docs/04 mục 1.7
+
+- `limit-count` đếm cửa sổ cố định, tài liệu ghi cửa sổ trượt.
+- Một tuyến một `limit-count`: mức 200/giờ của mã xác minh chưa thực thi (`CẦN CHỐT: T1.9-VERIFY-HOURLY`).
+- Người đã đăng nhập đếm theo băm IP, chưa theo `citizen_id`/`officer_id` (`CẦN CHỐT: T2.1-RL-KEY`).
+- Nhật ký lỗi của nginx (mức `warn` trở lên) vẫn in `client: <IP>` theo định dạng cố định của nginx.
+
+## Healthcheck
+
+`/status` cổng 7085 trong container. Không dùng `/status/ready`: ở chế độ yaml của APISIX 3.14 worker
+thừa hưởng cấu hình từ tiến trình chủ nên luôn báo chưa nhận cấu hình (503).
