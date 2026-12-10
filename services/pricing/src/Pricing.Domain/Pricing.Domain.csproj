@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Thực thể và quy tắc tính giá của pricing-service; không phụ thuộc framework (docs/02 mục 7). -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Pricing.Domain</RootNamespace>
+    <AssemblyName>Gddd.Pricing.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+</Project>

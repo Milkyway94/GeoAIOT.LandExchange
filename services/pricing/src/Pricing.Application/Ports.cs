@@ -1,0 +1,149 @@
+using System.Net;
+using Gddd.Pricing.Domain;
+using Gddd.Time;
+
+namespace Gddd.Pricing.Application;
+
+/// <summary>Thông tin thửa đất pricing-service cần, lấy qua gRPC LandParcelService (không đọc chéo schema).</summary>
+/// <param name="Id">shared.land_parcel.id.</param>
+/// <param name="ParcelCode">land_parcel.parcel_code.</param>
+/// <param name="AdminUnitCode">Phường, xã hiện hành.</param>
+/// <param name="LandTypeCode">Loại đất.</param>
+/// <param name="Area">Diện tích (land_parcel.area_m2).</param>
+public sealed record ParcelSnapshot(Guid Id, string ParcelCode, string AdminUnitCode, string LandTypeCode, AreaM2 Area);
+
+/// <summary>Tra thửa đất và đơn vị hành chính ở land-parcel-service.</summary>
+public interface ILandParcelDirectory
+{
+    /// <summary>Thửa theo id; null khi land-parcel-service trả NOT_FOUND.</summary>
+    Task<ParcelSnapshot?> FindParcelAsync(Guid parcelId, CancellationToken cancellationToken);
+
+    /// <summary>Tên đơn vị hành chính theo mã; null khi không có.</summary>
+    Task<string?> FindAdminUnitNameAsync(string adminUnitCode, CancellationToken cancellationToken);
+}
+
+/// <summary>Vùng giá trị và vị trí của một thửa trong một kỳ bảng giá.</summary>
+/// <param name="ZoneCode">land_price_zone.zone_code.</param>
+/// <param name="Position">Vị trí 1–4.</param>
+public sealed record ParcelZoneAssignment(string ZoneCode, LandPricePosition Position);
+
+/// <summary>
+/// Xác định vùng giá trị và vị trí của một thửa.
+/// CẦN CHỐT: CC-104 (T0.5-PRICE-POSITION) — quy tắc xác định vùng và vị trí chưa chốt, lược đồ chưa có
+/// cột nối thửa với vùng giá. Hiện thực mặc định chỉ đọc khai báo tường minh, không suy đoán (không suy
+/// từ hình học, tên đường hay địa chỉ). Không xác định được thì trả null; bên gọi không trả con số nào.
+/// </summary>
+public interface IParcelPriceZoneResolver
+{
+    /// <summary>Vùng và vị trí của thửa trong kỳ <paramref name="periodId"/>; null khi chưa xác định được.</summary>
+    ValueTask<ParcelZoneAssignment?> ResolveAsync(ParcelSnapshot parcel, Guid periodId, CancellationToken cancellationToken);
+}
+
+/// <summary>Tóm tắt một kỳ bảng giá (gom các dòng land_price_table cùng period_id).</summary>
+/// <param name="PeriodId">period_id.</param>
+/// <param name="PeriodName">period_name.</param>
+/// <param name="ValidFrom">Ngày bắt đầu áp dụng.</param>
+/// <param name="ValidTo">Ngày hết áp dụng; null là đang áp dụng.</param>
+/// <param name="LegalBasis">Căn cứ ban hành.</param>
+/// <param name="PriceRowCount">Số dòng giá.</param>
+public sealed record PricePeriodSummary(Guid PeriodId, string PeriodName, DateOnly ValidFrom, DateOnly? ValidTo, string? LegalBasis, int PriceRowCount);
+
+/// <summary>Yêu cầu phân trang (docs/04 mục 1.2).</summary>
+/// <param name="Page">Trang, từ 1.</param>
+/// <param name="PageSize">Cỡ trang, 1–100.</param>
+public sealed record PageRequest(int Page, int PageSize)
+{
+    /// <summary>Cỡ trang mặc định.</summary>
+    public const int DefaultPageSize = 20;
+
+    /// <summary>Cỡ trang lớn nhất.</summary>
+    public const int MaxPageSize = 100;
+
+    /// <summary>Số dòng bỏ qua.</summary>
+    public int Skip => (Page - 1) * PageSize;
+}
+
+/// <summary>Một trang kết quả.</summary>
+/// <typeparam name="T">Kiểu phần tử.</typeparam>
+/// <param name="Items">Phần tử.</param>
+/// <param name="TotalItems">Tổng số phần tử.</param>
+public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalItems);
+
+/// <summary>Đọc bảng giá, vùng giá và hệ số K.</summary>
+public interface IPricingReadStore
+{
+    /// <summary>Các kỳ có dòng giá hiệu lực tại ngày <paramref name="day"/>.</summary>
+    Task<IReadOnlyList<PricePeriodSummary>> FindPeriodsEffectiveOnAsync(DateOnly day, CancellationToken cancellationToken);
+
+    /// <summary>Một kỳ theo mã; null khi không có.</summary>
+    Task<PricePeriodSummary?> FindPeriodAsync(Guid periodId, CancellationToken cancellationToken);
+
+    /// <summary>Vùng theo mã trong một kỳ.</summary>
+    Task<LandPriceZone?> FindZoneAsync(Guid periodId, string zoneCode, CancellationToken cancellationToken);
+
+    /// <summary>Các dòng giá của một vùng, một loại đất trong một kỳ.</summary>
+    Task<IReadOnlyList<LandPriceTableRow>> ListPriceRowsAsync(Guid periodId, Guid zoneId, string landTypeCode, CancellationToken cancellationToken);
+
+    /// <summary>Mọi phiên bản hệ số K của một loại đất.</summary>
+    Task<IReadOnlyList<KCoefficient>> ListKCoefficientsAsync(string landTypeCode, CancellationToken cancellationToken);
+
+    /// <summary>Danh sách kỳ, mới nhất trước.</summary>
+    Task<PageResult<PricePeriodSummary>> ListPeriodsAsync(PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Danh sách hệ số K, mới nhất trước.</summary>
+    Task<PageResult<KCoefficient>> ListKCoefficientsPageAsync(PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Vùng giá trị của một phường, xã trong một kỳ.</summary>
+    Task<PageResult<LandPriceZone>> ListZonesAsync(Guid periodId, string adminUnitCode, PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Dựng lại nội dung đã ban hành của một kỳ (cho idempotency); null khi kỳ chưa có.</summary>
+    Task<PricePeriodContent?> LoadPeriodContentAsync(Guid periodId, CancellationToken cancellationToken);
+}
+
+/// <summary>Người thực hiện thao tác hành chính, ghi vào nhật ký kiểm toán.</summary>
+/// <param name="OfficerId">identity.officer.id.</param>
+/// <param name="RoleCode">Vai trò lúc thao tác.</param>
+/// <param name="RequestId">X-Request-Id.</param>
+/// <param name="ClientIp">Địa chỉ IP nguồn.</param>
+/// <param name="UserAgent">Chuỗi trình duyệt.</param>
+/// <param name="SessionId">sid của phiên.</param>
+public sealed record ActorContext(Guid OfficerId, string? RoleCode, string? RequestId, IPAddress? ClientIp, string? UserAgent, string? SessionId);
+
+/// <summary>Kết quả ghi một kỳ mới.</summary>
+public enum IssueWriteOutcome
+{
+    /// <summary>Đã ghi.</summary>
+    Created,
+
+    /// <summary>Kỳ cùng mã đã có (gọi lại cùng khoá idempotency).</summary>
+    AlreadyExists,
+}
+
+/// <summary>Ghi kỳ bảng giá mới, đóng hiệu lực kỳ trước và ghi kiểm toán trong cùng một giao dịch.</summary>
+public interface IPricePeriodWriter
+{
+    /// <summary>
+    /// Ghi <paramref name="content"/>. Trong cùng giao dịch: đóng hiệu lực các dòng giá và hệ số K đang áp
+    /// dụng bị thay thế, ghi sự kiện audit.entry_recorded vào outbox (AC-053). Lỗi bất kỳ bước nào thì
+    /// không bước nào được cam kết.
+    /// </summary>
+    Task<(IssueWriteOutcome Outcome, int ClosedRows)> IssueAsync(PricePeriodContent content, ActorContext actor, CancellationToken cancellationToken);
+}
+
+/// <summary>Ngữ cảnh phân quyền của cán bộ, đọc từ identity-service mỗi yêu cầu (docs/06 mục 5.3, AC-005).</summary>
+/// <param name="OfficerId">identity.officer.id.</param>
+/// <param name="IsActive">account_status = active.</param>
+/// <param name="RoleCodes">Vai trò đang hiệu lực.</param>
+/// <param name="PermissionCodes">Mã quyền đang hiệu lực (role_permission).</param>
+public sealed record OfficerAccess(Guid OfficerId, bool IsActive, IReadOnlyList<string> RoleCodes, IReadOnlySet<string> PermissionCodes)
+{
+    /// <summary>Có mã quyền và tài khoản đang hoạt động.</summary>
+    public bool Has(string permissionCode) => IsActive && PermissionCodes.Contains(permissionCode);
+}
+
+/// <summary>Đọc vai trò và mã quyền của cán bộ qua gRPC AccessService (identity-service).</summary>
+public interface IOfficerAccessProvider
+{
+    /// <summary>Ngữ cảnh của cán bộ; null khi identity-service trả NOT_FOUND.</summary>
+    Task<OfficerAccess?> GetAsync(Guid officerId, CancellationToken cancellationToken);
+}
