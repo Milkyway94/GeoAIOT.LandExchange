@@ -66,6 +66,14 @@ Kết nối không đặt biến phiên `app.*` thì chính sách hàng không c
 `db-init` mount `db/` chỉ đọc, chạy `db/nap-thu.sh` theo `db/thu-tu-nap.txt`. Chạy lại an toàn:
 đủ mười schema thì bỏ qua; nạp dở thì dừng và yêu cầu `make db-reset`.
 
+## CDC
+
+`db/common/migrations/V003__cdc.sql` (chạy trong `db-init`) tạo publication `gddd_cdc_publication`
+và vai trò `gddd_cdc` cho Debezium. `postgres` chạy với `wal_level=logical` (tham số `command` trong
+`docker-compose.yml`) để publication dùng được ngay khi thêm Debezium. Volume tạo trước T1.9b vẫn
+dùng được: tham số đọc lúc khởi động, `make down && make up` là đủ. Debezium **chưa** có trong
+Compose; `gddd_cdc` vẫn `NOLOGIN` (đặt mật khẩu, mở đăng nhập là việc của task thêm Debezium).
+
 ## Sự kiện
 
 `kafka/topics.txt` và `rabbitmq/definitions.json` là tệp **sinh** từ `contracts/events/catalog.yaml`

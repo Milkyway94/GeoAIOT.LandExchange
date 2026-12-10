@@ -1,4 +1,4 @@
-# infra/geo-tile — pg_tileserv và hàm MVT (task T1.9)
+# infra/geo-tile — pg_tileserv và hàm MVT (task T1.9, T1.9b)
 
 Sinh Mapbox Vector Tile trực tiếp từ hàm PostgreSQL (`ADR-010`, `docs/02`). Không phải migration
 của `db/`: thư mục này là cấu hình hạ tầng, chạy bằng `geo-tile-init` sau `db-init`.
@@ -13,9 +13,9 @@ của `db/`: thư mục này là cấu hình hạ tầng, chạy bằng `geo-til
 
 | Hàm | Tuyến gateway | Nguồn | Tham số thêm |
 |---|---|---|---|
-| `geo_tile.listings` | `/api/v1/tiles/listings/{z}/{x}/{y}.mvt` | `transaction.public_listing` + điểm của `land_parcel.parcel_geometry` | `land_type_code` (cách dấu phẩy), `price_min`, `price_max` |
-| `geo_tile.admin_units` | `/api/v1/tiles/admin-units/{z}/{x}/{y}.mvt` | `land_parcel.admin_unit`, chỉ `ward`, `commune` | `valid_on=YYYY-MM-DD`, mặc định hôm nay (Asia/Ho_Chi_Minh) |
-| `geo_tile.parcels` | chưa có (hợp đồng chưa có `/tiles/parcels`) | `shared.public_land_parcel` + `land_parcel.parcel_geometry`, từ z ≥ 15 | — |
+| `geo_tile.listings` | `/api/v1/tiles/listings/{z}/{x}/{y}.mvt` | `transaction.public_listing` + điểm của view `land_parcel.public_parcel_geometry` | `land_type_code` (cách dấu phẩy), `price_min`, `price_max` |
+| `geo_tile.admin_units` | `/api/v1/tiles/admin-units/{z}/{x}/{y}.mvt` | view `land_parcel.public_admin_unit`, chỉ `ward`, `commune` | `valid_on=YYYY-MM-DD`, mặc định hôm nay (Asia/Ho_Chi_Minh) |
+| `geo_tile.parcels` | `/api/v1/tiles/parcels/{z}/{x}/{y}.mvt` | `shared.public_land_parcel` + view `land_parcel.public_parcel_geometry`, từ z ≥ 15 | — |
 
 Lớp quy hoạch: `db/` chưa có bảng quy hoạch, chưa có hàm (`CẦN CHỐT: T1.9-PLANNING-LAYER`).
 Lớp vùng giá: chưa làm ở T1.9 (`CẦN CHỐT: T1.9-PRICE-ZONE-LAYER`). Hai tuyến đó ở gateway trỏ tới
@@ -23,14 +23,16 @@ service sở hữu theo bảng 1.9.
 
 ## Bảo vệ
 
-- pg_tileserv đăng nhập bằng `geo_tile_reader`: chỉ `USAGE` trên `geo_tile`, `EXECUTE` ba hàm, và
-  thành viên `gddd_public_read` (hai view công khai, không có cột hình học nên pg_tileserv không lộ
-  thành lớp bảng). Không đọc được bảng nào khác: mọi `/<schema>.<bảng>/...` trả 404.
+- pg_tileserv đăng nhập bằng `geo_tile_reader`: chỉ `USAGE` trên `geo_tile` và `EXECUTE` ba hàm.
+  Từ T1.9b **không** là thành viên `gddd_public_read`: hai view hình học công khai có cột geometry,
+  pg_tileserv sẽ tự lộ chúng thành lớp bảng, đi vòng hàm MVT (bỏ qua mức thu phóng nhỏ nhất, lộ
+  mọi phiên bản ranh giới một lúc). Không đọc được bảng, view nào: mọi `/<schema>.<bảng>/...` trả 404.
 - Hàm chạy bằng quyền `geo_tile_owner`, cố định `search_path` và sáu biến phiên `app.*` ở giá trị
   đường công khai: người gọi đặt biến phiên khác cũng không đổi kết quả.
-- `geo_tile_owner` đọc đúng cột hình học: `parcel_geometry(parcel_id, geom, centroid)`,
-  `admin_unit(code, name, level, valid_from, valid_to, boundary)`. Đây là chỗ hở của hợp đồng (chưa
-  có view công khai cho hình học), xem báo cáo T1.9.
+- `geo_tile_owner` chỉ đọc bốn view công khai qua `gddd_public_read`: `shared.public_land_parcel`,
+  `transaction.public_listing`, `land_parcel.public_parcel_geometry`, `land_parcel.public_admin_unit`
+  (`db/land_parcel/migrations/V004__public_geo.sql`). Không có quyền nào trên bảng gốc; `010-vai-tro.sql`
+  thu hồi hai quyền đọc cột của bản T1.9 trên CSDL đã nạp trước.
 - pg_tileserv chạy `--no-preview`; chỉ gateway gọi từ ngoài vào. Cổng máy chủ `15478` chỉ để kiểm.
 
 ## Dữ liệu giả lập
@@ -45,6 +47,9 @@ curl -s -o /dev/null -w '%{http_code} %{size_download}\n' \
   localhost:15485/api/v1/tiles/admin-units/12/3251/1933.mvt
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' \
   'localhost:15485/api/v1/tiles/admin-units/12/3251/1933.mvt?valid_on=2024-01-01'
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' \
+  localhost:15485/api/v1/tiles/parcels/16/52022/30932.mvt
 curl -s -o /dev/null -w '%{http_code}\n' localhost:15478/land_parcel.parcel_geometry/16/52022/30932.pbf  # 404
+curl -s -o /dev/null -w '%{http_code}\n' localhost:15478/land_parcel.public_parcel_geometry/16/52022/30932.pbf  # 404
 make geo-tile-reload   # sau khi sửa sql/
 ```

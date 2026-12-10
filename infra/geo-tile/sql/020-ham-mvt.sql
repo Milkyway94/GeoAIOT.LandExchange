@@ -7,9 +7,10 @@
 --
 -- Mọi hàm SECURITY DEFINER, chủ geo_tile_owner, cố định search_path và cố định sáu biến phiên của
 -- chính sách hàng ở đường công khai (db/README.md "Chính sách hàng"): kết quả không phụ thuộc
--- biến phiên của người gọi. Chỉ đọc cột công khai: hai view shared.public_land_parcel,
--- transaction.public_listing và cột hình học. Không cấp huyện: ranh giới chỉ lấy level ward,
--- commune.
+-- biến phiên của người gọi. Chỉ đọc qua bốn view công khai (T1.9b): shared.public_land_parcel,
+-- transaction.public_listing, land_parcel.public_parcel_geometry, land_parcel.public_admin_unit
+-- (db/land_parcel/migrations/V004__public_geo.sql). Không đọc bảng gốc. Không cấp huyện: ranh
+-- giới chỉ lấy level ward, commune.
 --
 -- Lớp quy hoạch: db/ chưa có bảng quy hoạch sử dụng đất (chỉ có cột text
 -- shared.land_parcel.planning_status). Không sinh hàm. CẦN CHỐT: T1.9-PLANNING-LAYER — nguồn dữ
@@ -27,9 +28,9 @@ CREATE OR REPLACE FUNCTION geo_tile.parcel_min_zoom() RETURNS integer
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$ SELECT 15 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- Lớp thửa đất: hình học từ land_parcel.parcel_geometry, thuộc tính chỉ từ view công khai
--- shared.public_land_parcel (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS quyết cột nào công khai).
--- Chưa có tuyến gateway: contracts/openapi chưa có /tiles/parcels (ghi "Cần sửa hợp đồng").
+-- Lớp thửa đất (/api/v1/tiles/parcels, T1.C6): hình học từ view land_parcel.public_parcel_geometry,
+-- thuộc tính chỉ từ view công khai shared.public_land_parcel (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS
+-- quyết cột nào công khai).
 -- ---------------------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION geo_tile.parcels(z integer, x integer, y integer)
 RETURNS bytea
@@ -58,7 +59,7 @@ AS $fn$
            p.planning_status,
            p.trade_status::text AS trade_status
       FROM bounds b
-      JOIN land_parcel.parcel_geometry g ON g.geom && b.env_4326
+      JOIN land_parcel.public_parcel_geometry g ON g.geom && b.env_4326
       JOIN shared.public_land_parcel p ON p.id = g.parcel_id
      WHERE z >= geo_tile.parcel_min_zoom()
   )
@@ -66,8 +67,9 @@ AS $fn$
 $fn$;
 
 -- ---------------------------------------------------------------------------------------------
--- Lớp thửa đang rao bán (C-03, /api/v1/tiles/listings): điểm đại diện của thửa, thuộc tính từ
--- view công khai transaction.public_listing (chỉ tin đã công bố, chưa xoá).
+-- Lớp thửa đang rao bán (C-03, /api/v1/tiles/listings): điểm đại diện của thửa (view
+-- land_parcel.public_parcel_geometry), thuộc tính từ view công khai transaction.public_listing
+-- (chỉ tin đã công bố, chưa xoá).
 -- Tham số lọc theo contracts/openapi/transaction-service.openapi.yaml: land_type_code (danh sách
 -- cách nhau dấu phẩy), price_min, price_max (đồng).
 -- ---------------------------------------------------------------------------------------------
@@ -101,7 +103,7 @@ AS $fn$
            l.article55_passed_count::integer AS article55_passed_count,
            l.verified_by_agency
       FROM bounds b
-      JOIN land_parcel.parcel_geometry g ON g.geom && b.env_4326
+      JOIN land_parcel.public_parcel_geometry g ON g.geom && b.env_4326
       JOIN "transaction".public_listing l ON l.parcel_id = g.parcel_id
      WHERE ($4 IS NULL OR $4 = '' OR l.land_type_code = ANY (string_to_array($4, ',')))
        AND ($5 IS NULL OR l.price_vnd >= $5)
@@ -144,7 +146,7 @@ AS $fn$
            a.valid_from::text AS valid_from,
            a.valid_to::text   AS valid_to
       FROM params p
-      JOIN land_parcel.admin_unit a ON a.boundary && p.env_4326
+      JOIN land_parcel.public_admin_unit a ON a.boundary && p.env_4326
      WHERE a.level IN ('ward', 'commune')
        AND a.valid_from <= p.on_date
        AND (a.valid_to IS NULL OR a.valid_to > p.on_date)

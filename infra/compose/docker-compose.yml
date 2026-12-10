@@ -28,7 +28,11 @@ services:
     image: postgis/postgis:16-3.4
     # Chỉ máy phát triển: tắt fsync để lần khởi tạo đầu không quá 60 giây chờ dừng máy chủ tạm
     # của entrypoint (đĩa WSL chậm). Mất điện có thể hỏng dữ liệu; nạp lại bằng make db-reset.
-    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    # wal_level=logical (T1.9b): db/common/migrations/V003__cdc.sql tạo publication cho Debezium;
+    # thiếu thì PostgreSQL chỉ cảnh báo. Bật sẵn để thêm Debezium sau không phải dựng lại volume.
+    # Debezium chưa có trong Compose.
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off",
+              "-c", "wal_level=logical"]
     ports:
       - "127.0.0.1:${PG_HOST_PORT:-15432}:5432"
     volumes:
