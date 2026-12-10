@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "complaint.due_soon v1",
+  "description": "Sự kiện complaint.due_soon theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "complaint.due_soon"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "complaint"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "complaint_id",
+        "due_at"
+      ],
+      "properties": {
+        "complaint_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "due_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

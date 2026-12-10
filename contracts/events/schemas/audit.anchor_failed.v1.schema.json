@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit.anchor_failed v1",
+  "description": "Sự kiện audit.anchor_failed theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "audit.anchor_failed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "blockchain_anchor"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "anchor_id",
+        "network",
+        "last_error",
+        "retry_count"
+      ],
+      "properties": {
+        "anchor_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "network": {
+          "$ref": "../common/types.v1.schema.json#/$defs/anchor_network"
+        },
+        "last_error": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lỗi cuối."
+        },
+        "retry_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

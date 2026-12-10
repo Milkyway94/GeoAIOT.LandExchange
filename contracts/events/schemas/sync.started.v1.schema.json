@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sync.started v1",
+  "description": "Sự kiện sync.started theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "sync.started"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "sync_job"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "sync_job_id",
+        "endpoint_code",
+        "job_type"
+      ],
+      "properties": {
+        "sync_job_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "endpoint_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã đầu nối (integration_endpoint.code)."
+        },
+        "job_type": {
+          "$ref": "../common/types.v1.schema.json#/$defs/sync_job_type"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

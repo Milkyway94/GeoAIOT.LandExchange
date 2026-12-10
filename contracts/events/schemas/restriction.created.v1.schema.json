@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restriction.created v1",
+  "description": "Sự kiện restriction.created theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "restriction.created"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "parcel_restriction"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "restriction_id",
+        "parcel_id",
+        "restriction_type",
+        "impact",
+        "affected_case_ids"
+      ],
+      "properties": {
+        "restriction_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "parcel_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "restriction_type": {
+          "$ref": "../common/types.v1.schema.json#/$defs/restriction_type"
+        },
+        "impact": {
+          "$ref": "../common/types.v1.schema.json#/$defs/restriction_impact"
+        },
+        "affected_case_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+          },
+          "uniqueItems": true,
+          "description": "Hồ sơ đang mở trên thửa bị tự tạm dừng."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "escrow.disputed v1",
+  "description": "Sự kiện escrow.disputed theo docs/04-api.md mục 4.2. Sàn không phán quyết tranh chấp; sự kiện chỉ báo tiền cọc giữ nguyên tại Kho bạc.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "escrow.disputed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "escrow_deposit"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "escrow_deposit_id",
+        "dispute_note"
+      ],
+      "properties": {
+        "escrow_deposit_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "dispute_note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Ghi chú tranh chấp (escrow_deposit.dispute_note). Văn bản tự do: bên phát không được đưa họ tên, số định danh, số điện thoại vào đây (QT-E3). CẦN CHỐT: EV-03."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

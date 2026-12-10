@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Kiểu dùng chung cho schema sự kiện v1",
+  "description": "Kiểu nguyên thuỷ và enum dùng chung. Mọi enum lấy đúng từ specs/schema.sql (khoá x-source ghi nguồn); kiem-tra-su-kien.py đối chiếu từng giá trị. Không thêm giá trị ở đây trước khi thêm vào schema.sql và chương 03.",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "UUID chữ thường. Khoá chính sinh theo UUID v7 ở tầng ứng dụng (ADR-009 chương 02)."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$",
+      "description": "Mốc thời gian RFC 3339 bắt buộc có múi giờ (Z hoặc ±hh:mm), tương ứng timestamptz. Giờ hiển thị là Asia/Ho_Chi_Minh."
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Ngày, tương ứng cột kiểu date."
+    },
+    "money_vnd": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 999999999999999999,
+      "description": "Số tiền nguyên đơn vị đồng, tương ứng numeric(18,0). Không dùng số thực. Bên tiêu thụ viết bằng JavaScript phải đọc bằng BigInt khi vượt 2^53-1."
+    },
+    "money_vnd_signed": {
+      "type": "integer",
+      "minimum": -999999999999999999,
+      "maximum": 999999999999999999,
+      "description": "Chênh lệch tiền, nguyên đơn vị đồng, có thể âm. Tương ứng numeric(18,0)."
+    },
+    "admin_unit_code": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Mã đơn vị hành chính cấp xã hoặc thành phố (admin_unit.code). Không có cấp huyện."
+    },
+    "case_type": {
+      "type": "string",
+      "enum": [
+        "transfer",
+        "gift",
+        "mortgage",
+        "inheritance",
+        "lease"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE case_type",
+      "description": "Hình thức giao dịch."
+    },
+    "case_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "submitted",
+        "received",
+        "verifying",
+        "pending_leader_approval",
+        "published",
+        "deposit_held",
+        "contract_signing",
+        "registering",
+        "completed",
+        "awaiting_supplement",
+        "suspended",
+        "rejected",
+        "returned",
+        "cancelled"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE case_state",
+      "description": "Trạng thái hồ sơ. rejected (từ chối về nội dung, có quyền khiếu nại 30 ngày) khác returned (trả lại vì quá hạn bổ sung)."
+    },
+    "case_action_code": {
+      "type": "string",
+      "enum": [
+        "submit",
+        "receive",
+        "assign",
+        "approve",
+        "reject",
+        "request_supplement",
+        "fulfil_supplement",
+        "suspend",
+        "resume",
+        "return",
+        "cancel",
+        "publish",
+        "deposit",
+        "notarize",
+        "register",
+        "complete",
+        "leader_approve",
+        "data_edit"
+      ],
+      "x-source": "specs/schema.sql: CONSTRAINT chk_csh_action",
+      "description": "Mã hành động trên lịch sử trạng thái hồ sơ (case_state_history.action_code)."
+    },
+    "assignment_reason": {
+      "type": "string",
+      "enum": [
+        "auto_by_area",
+        "auto_rebalance",
+        "manual",
+        "reassign"
+      ],
+      "x-source": "specs/schema.sql: CONSTRAINT chk_assignment_reason",
+      "description": "Lý do phân công (case_assignment.assignment_reason)."
+    },
+    "risk_flag_code": {
+      "type": "string",
+      "enum": [
+        "low_price",
+        "quick_resale",
+        "land_accumulation",
+        "high_value",
+        "owner_mismatch",
+        "area_mismatch"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE risk_flag_code",
+      "description": "Mã cờ rủi ro."
+    },
+    "risk_severity": {
+      "type": "string",
+      "enum": [
+        "info",
+        "warning",
+        "critical"
+      ],
+      "x-source": "specs/schema.sql: CONSTRAINT chk_risk_severity",
+      "description": "Mức độ cờ rủi ro (case_risk_flag.severity)."
+    },
+    "case_suspend_reason": {
+      "type": "string",
+      "enum": [
+        "dispute",
+        "restriction",
+        "data_mismatch",
+        "court_order",
+        "other"
+      ],
+      "x-source": "docs/04-api.md mục 3.6 POST /api/v1/admin/cases/{id}/suspend",
+      "description": "Lý do tạm dừng hồ sơ. Không có enum hay CHECK trong specs/schema.sql; danh sách lấy từ chương 04."
+    },
+    "parcel_sync_status": {
+      "type": "string",
+      "enum": [
+        "matched",
+        "syncing",
+        "mismatched_owner",
+        "mismatched_area",
+        "mismatched_address",
+        "not_found"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE parcel_sync_status",
+      "description": "Trạng thái đồng bộ thửa đất với iLIS."
+    },
+    "restriction_type": {
+      "type": "string",
+      "enum": [
+        "seizure",
+        "mortgage",
+        "planning_recovery",
+        "court_order",
+        "other"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE restriction_type",
+      "description": "Loại văn bản ngăn chặn, hạn chế quyền."
+    },
+    "restriction_impact": {
+      "type": "string",
+      "enum": [
+        "block_all",
+        "partial_limit",
+        "informational"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE restriction_impact",
+      "description": "Mức ảnh hưởng của văn bản ngăn chặn."
+    },
+    "reconciliation_status": {
+      "type": "string",
+      "enum": [
+        "matched",
+        "unmatched_reference",
+        "amount_mismatch",
+        "missing_in_treasury",
+        "missing_in_platform",
+        "resolved"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE reconciliation_status",
+      "description": "Trạng thái đối soát Kho bạc."
+    },
+    "complaint_type": {
+      "type": "string",
+      "enum": [
+        "feedback",
+        "appeal",
+        "denunciation"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE complaint_type",
+      "description": "Loại phản ánh, kiến nghị, khiếu nại, tố cáo."
+    },
+    "sync_job_type": {
+      "type": "string",
+      "enum": [
+        "ilis_full",
+        "ilis_delta",
+        "treasury_reconcile",
+        "planning_layer",
+        "tax_obligation",
+        "notary_contract",
+        "population_check"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE sync_job_type",
+      "description": "Loại phiên đồng bộ."
+    },
+    "sync_job_status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "partial"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE sync_job_status",
+      "description": "Trạng thái phiên đồng bộ."
+    },
+    "sync_error_code": {
+      "type": "string",
+      "enum": [
+        "e_mismatch_owner",
+        "e_area_diff",
+        "e_addr_unresolved",
+        "e_treasury_ref",
+        "e_cert_not_found",
+        "e_other"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE sync_error_code",
+      "description": "Mã lỗi trong hàng đợi lỗi đồng bộ."
+    },
+    "circuit_state": {
+      "type": "string",
+      "enum": [
+        "closed",
+        "open",
+        "half_open"
+      ],
+      "x-source": "specs/schema.sql: CONSTRAINT chk_endpoint_circuit",
+      "description": "Trạng thái bộ ngắt mạch của đầu nối (integration_endpoint.circuit_state)."
+    },
+    "anchor_network": {
+      "type": "string",
+      "enum": [
+        "local_hash_chain",
+        "besu",
+        "ndachain"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE anchor_network",
+      "description": "Lớp sổ cái. Ba lớp trong một lộ trình, không phải ba phương án."
+    },
+    "actor_kind": {
+      "type": "string",
+      "enum": [
+        "officer",
+        "citizen",
+        "system",
+        "unknown"
+      ],
+      "x-source": "specs/schema.sql: CONSTRAINT chk_audit_actor_kind",
+      "description": "Loại tác nhân, cùng miền giá trị với audit_log.actor_kind."
+    }
+  }
+}

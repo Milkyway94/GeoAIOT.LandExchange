@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "complaint.submitted v1",
+  "description": "Sự kiện complaint.submitted theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "complaint.submitted"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "complaint"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "complaint_id",
+        "complaint_code",
+        "complaint_type",
+        "due_at"
+      ],
+      "properties": {
+        "complaint_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "complaint_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã phản ánh (complaint.complaint_code)."
+        },
+        "complaint_type": {
+          "$ref": "../common/types.v1.schema.json#/$defs/complaint_type"
+        },
+        "due_at": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

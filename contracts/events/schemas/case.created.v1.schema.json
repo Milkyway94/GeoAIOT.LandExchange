@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "case.created v1",
+  "description": "Sự kiện case.created theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "case.created"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "transaction_case"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "case_code",
+        "case_type",
+        "parcel_code",
+        "admin_unit_code"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "case_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã hồ sơ (transaction_case.case_code)."
+        },
+        "case_type": {
+          "$ref": "../common/types.v1.schema.json#/$defs/case_type"
+        },
+        "parcel_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã thửa đất (land_parcel.parcel_code)."
+        },
+        "admin_unit_code": {
+          "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sync.error_queued v1",
+  "description": "Sự kiện sync.error_queued theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "sync.error_queued"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "sync_error_queue"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "sync_error_id",
+        "error_code",
+        "parcel_id",
+        "occurrence_count"
+      ],
+      "properties": {
+        "sync_error_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "error_code": {
+          "$ref": "../common/types.v1.schema.json#/$defs/sync_error_code"
+        },
+        "parcel_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "occurrence_count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

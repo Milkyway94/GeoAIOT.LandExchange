@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "case.rejected v1",
+  "description": "Sự kiện case.rejected theo docs/04-api.md mục 4.2. Từ chối về nội dung. Trả lại vì quá hạn bổ sung (returned) không phát sự kiện này mà phát case.state_changed với to_state = returned.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "case.rejected"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "transaction_case"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "reject_reason_code",
+        "legal_basis",
+        "appeal_deadline_at"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "reject_reason_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã lý do từ chối theo mẫu (reject_reason.code). Không có lý do tự do."
+        },
+        "legal_basis": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Căn cứ pháp lý của lý do từ chối (reject_reason.legal_basis)."
+        },
+        "appeal_deadline_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp",
+          "description": "Hạn khiếu nại 30 ngày."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel.synced v1",
+  "description": "Sự kiện parcel.synced theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "parcel.synced"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "land_parcel"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "parcel_id",
+        "sync_status",
+        "changed_fields"
+      ],
+      "properties": {
+        "parcel_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "sync_status": {
+          "$ref": "../common/types.v1.schema.json#/$defs/parcel_sync_status"
+        },
+        "changed_fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "uniqueItems": true,
+          "description": "Tên các trường đã đổi. Chỉ tên trường, không kèm giá trị (QT-E3)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

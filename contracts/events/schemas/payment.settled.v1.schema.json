@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.settled v1",
+  "description": "Sự kiện payment.settled theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "payment.settled"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "payment_order"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "payment_order_id",
+        "payment_transaction_id",
+        "fee_item_ids",
+        "receipt_no",
+        "settled_at"
+      ],
+      "properties": {
+        "payment_order_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "payment_transaction_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "fee_item_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+          },
+          "uniqueItems": true
+        },
+        "receipt_no": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Số biên lai."
+        },
+        "settled_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

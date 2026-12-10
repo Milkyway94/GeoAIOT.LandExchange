@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.failed v1",
+  "description": "Sự kiện payment.failed theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "payment.failed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "payment_transaction"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "payment_transaction_id",
+        "failure_code"
+      ],
+      "properties": {
+        "payment_transaction_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "failure_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã lỗi (payment_transaction.failure_code)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

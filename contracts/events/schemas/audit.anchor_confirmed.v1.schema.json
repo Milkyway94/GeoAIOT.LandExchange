@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit.anchor_confirmed v1",
+  "description": "Sự kiện audit.anchor_confirmed theo docs/04-api.md mục 4.2. Chỉ phát khi đã có xác nhận thật; không bao giờ mang mã giả.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "audit.anchor_confirmed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "blockchain_anchor"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "anchor_id",
+        "network",
+        "tx_hash",
+        "block_number",
+        "event_count"
+      ],
+      "properties": {
+        "anchor_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "network": {
+          "$ref": "../common/types.v1.schema.json#/$defs/anchor_network"
+        },
+        "tx_hash": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Mã giao dịch trên lớp sổ cái."
+        },
+        "block_number": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Số khối. null với local_hash_chain (chk_anchor_local_no_block)."
+        },
+        "event_count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Số bản ghi trong lô (chk_anchor_event_count)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}
