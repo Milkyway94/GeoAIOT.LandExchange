@@ -60,8 +60,9 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET /api/v1/listings?sort=-published_at&page_size=6
 GET /api/v1/news?category=announcement&page_size=3
-GET /api/v1/market-prices
+GET /api/v1/digitization-coverage
 ```
+Khối "Phạm vi triển khai" (theo ba địa bàn trước sắp xếp và theo phường, xã có tỷ lệ số hoá cao nhất) và ba chỉ số của khối số liệu tổng hợp (thửa đất đã số hoá, phường và xã triển khai, tỷ lệ số hoá) lấy từ `GET /api/v1/digitization-coverage` của `reporting-service`; endpoint này là đề xuất của tài liệu, thêm ở task T1.C2. Mẫu số của tỷ lệ số hoá còn `[CẦN CHỐT]` theo D-07 và `CC-39`: tới khi chốt, tỷ lệ hiển thị dấu gạch, không hiển thị con số minh hoạ của artboard. Chỉ số "giao dịch trên sàn" chưa có nguồn, xem mục 2 của bảng endpoint còn thiếu ở cuối mục này. Trang chủ không gọi `GET /api/v1/market-prices`: artboard `Main.dc.html` không có khối giá giao dịch; giá giao dịch thực tế nằm ở `C-12`.
 Trạng thái rỗng: không có tin rao bán nào thì ẩn khối tin mới, không hiển thị khối trống. Số liệu tổng hợp chưa tính được thì hiển thị dấu gạch, không hiển thị số 0.
 Trạng thái lỗi: API số liệu lỗi thì vẫn dựng trang và ô tra cứu, chỉ khối số liệu báo không tải được kèm nút thử lại. Không để lỗi một khối làm trắng cả trang.
 
@@ -437,12 +438,12 @@ Trạng thái lỗi: không tải được danh sách thì giữ nguyên bộ l�
 
 ### Endpoint màn hình cổng công dân cần nhưng đặc tả chưa có
 
-Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng.
+Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng. Task T1.C2 thêm `GET /api/v1/digitization-coverage` (213 đường dẫn), đóng một phần mục 2; phần còn lại của mục 2 giữ trong bảng.
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
 | 1 | C-01, C-02 | Danh mục phường, xã và danh mục loại đất **ở vùng công khai**. Hiện chỉ có `GET /api/v1/admin/admin-units` và `GET /api/v1/admin/document-types` cho cán bộ | Bộ lọc tra cứu không dựng được danh sách lựa chọn; không thể nhóm phường xã theo địa bàn trước sắp xếp |
-| 2 | C-01 | Số liệu tổng hợp công khai ở trang chủ | Khối số liệu trang chủ không có nguồn; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
+| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint. Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
 | 4 | C-09, C-17, C-18, C-19, C-20 | Danh mục thành phần hồ sơ, cơ quan giải quyết và thời hạn từng bước theo hình thức giao dịch ở vùng công dân | Bước tải giấy tờ không biết cần những giấy gì cho từng hình thức trong năm hình thức (QĐ-3); màn hình chọn hình thức không có nguồn cho ba khối cơ quan giải quyết, giấy tờ chính và số bước |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |

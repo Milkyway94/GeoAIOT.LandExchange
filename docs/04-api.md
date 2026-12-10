@@ -290,6 +290,7 @@ Hai quy tắc đi kèm bảng trên:
 | `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**` | `reporting-service` | Bảng trước T0.7. Bỏ mẫu `admin/statistics` (không có đường dẫn) |
 | `/admin/dashboard`, `/admin/periodic-report-schedules/**` | `reporting-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `reporting-service` sở hữu `periodic_report_schedule` |
 | `/market-prices/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]`: nguồn là ClickHouse do `reporting-service` truy vấn, nhưng theo nghiệp vụ giá có thể thuộc `pricing-service`. Ai trả lời: kiến trúc trưởng dự án |
+| `/digitization-coverage` | `reporting-service` | Đề xuất của tài liệu, thêm ở task T1.C2 cho khối "Phạm vi triển khai" của trang chủ: số liệu tổng hợp theo địa bàn là việc của `reporting-service` (`QT-RP1`), cùng nguồn với khối số hoá của `/admin/dashboard`. Tử số đếm `land_parcel.is_digitized` qua dữ liệu đồng bộ sang kho báo cáo; mẫu số chờ D-07 và `CC-39` (câu hỏi về số liệu, không phải về định tuyến) |
 | `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
 | `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
 | `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
@@ -1935,6 +1936,7 @@ Phản hồi (201):
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
 | GET | `/api/v1/admin/dashboard` | recv, verif, leader | Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị. |
+| GET | `/api/v1/digitization-coverage` | guest | Phạm vi triển khai và tỷ lệ số hoá thửa đất theo địa bàn: toàn thành phố, theo địa bàn trước sắp xếp, theo phường và xã. Đề xuất của tài liệu (T1.C2). |
 | GET | `/api/v1/admin/reports/case-volume` | leader | Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng. |
 | GET | `/api/v1/admin/reports/by-admin-unit` | leader | Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp. |
 | GET | `/api/v1/admin/reports/by-case-type` | leader | Theo loại giao dịch. |
@@ -1966,6 +1968,8 @@ Phản hồi của `GET /api/v1/admin/dashboard` (lược đồ `AdminDashboard`
 | `overdue_case_count` | integer \| null | Hồ sơ đang mở vượt thời hạn bước hiện tại |
 | `digitization` | `DigitizationTotals` \| null | Dòng "Số hoá đất đai" ở chân màn. Mẫu số `[CẦN CHỐT]` theo D-07 và `CC-39`; tới khi chốt, `total_parcel_count` và `digitized_rate_pct` trả `null` |
 | `meta.aggregated_at` | date-time | Mốc tổng hợp (`QT-RP2`), nhãn "Cập nhật: …" |
+
+`GET /api/v1/digitization-coverage` (vùng công khai, lược đồ `DigitizationCoverage`) trả `totals` (số thửa đã số hoá, tổng số thửa, tỷ lệ phần trăm hai chữ số thập phân, số phường và xã triển khai), `by_legacy_province[]` (cùng các chỉ số theo ba địa bàn trước sắp xếp, kèm số phường và số xã) và `by_admin_unit[]` (cùng các chỉ số theo từng phường, xã, kèm chi nhánh Văn phòng Đăng ký đất đai phụ trách, sắp xếp giảm dần theo tỷ lệ). Đây là nguồn của khối "Phạm vi triển khai" và ba chỉ số của khối số liệu trang chủ trên `Main.dc.html`. Số liệu trên artboard (3.218.470 thửa, 55,09%, 64%, 51%, 47%…) là số minh hoạ, không phải dữ liệu nạp sẵn (`P5-17`). `[CẦN CHỐT]` mẫu số của tỷ lệ số hoá theo D-07 và `CC-39`; tới khi chốt, tổng số thửa và tỷ lệ trả `null` ở mọi mức và giao diện hiển thị dấu gạch.
 
 `GET /api/v1/admin/reports/by-admin-unit` nhận `group_by` (`admin_unit` mặc định, `registry_branch`, `legacy_province`), `legacy_province_code`, `registry_branch_id`, `case_type`, `period_from`, `period_to`, phân trang theo trang và `sort` (cho phép `case_count`, `total_value_vnd`; mặc định `-case_count`, dùng cho khối "Top phường/xã"). Mỗi dòng có `admin_unit`, `registry_branch`, `legacy_province_code`, `legacy_province_name`, `ward_count`, `commune_count` (hai trường cuối chỉ khi nhóm theo khu vực đăng ký hoặc địa bàn trước sắp xếp), `case_count`, `total_value_vnd`, `previous_case_count`, `previous_total_value_vnd`. `meta` gồm `PageMeta` cộng `aggregated_at`, `group_by`, `scope_filtered`. `[CẦN CHỐT]` cột "Tăng trưởng" của `Reports.dc.html` tính trên số giao dịch hay trên giá trị — Sở Nông nghiệp và Môi trường.
 

@@ -7337,6 +7337,39 @@ paths:
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /digitization-coverage:
+    get:
+      tags:
+      - reports
+      summary: Phạm vi triển khai và tỷ lệ số hoá thửa đất theo địa bàn, vùng công khai
+      description: |
+        Nguồn của khối "Phạm vi triển khai" và ba trong bốn chỉ số của khối số liệu
+        tổng hợp trên trang chủ C-01 (Main.dc.html): thửa đất đã số hoá, phường và
+        xã triển khai, tỷ lệ số hoá. Đề xuất của tài liệu (task T1.C2), đặt ở
+        reporting-service theo docs/04-api.md mục 1.9.
+
+        Tỷ lệ số hoá cần mẫu số chưa có nguồn: D-07 và CC-39 CẦN CHỐT. Tới khi
+        chốt, total_parcel_count và digitized_rate_pct trả null ở mọi mức.
+        Không cần đăng nhập; chỉ số liệu tổng hợp, không có trường nhận dạng thửa
+        đất hay chủ sử dụng.
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DigitizationCoverage'
+                  meta:
+                    $ref: '#/components/schemas/ReportMeta'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /market-prices:
     get:
       tags:
@@ -12988,6 +13021,84 @@ components:
           maximum: 100
           multipleOf: 0.01
           description: Phần trăm, hai chữ số thập phân; null khi total_parcel_count null
+    DigitizationCoverage:
+      type: object
+      description: |
+        Khối "Phạm vi triển khai" và khối số liệu tổng hợp của trang chủ C-01
+        (Main.dc.html). Vùng công khai: chỉ số liệu tổng hợp theo địa bàn, không
+        có trường nhận dạng thửa đất hay chủ sử dụng. Chỉ số "giao dịch trên sàn"
+        của khối số liệu trang chủ không nằm ở đây (chưa có định nghĩa, docs/07
+        mục 2, bảng endpoint còn thiếu).
+      required:
+      - totals
+      - by_legacy_province
+      - by_admin_unit
+      properties:
+        totals:
+          allOf:
+          - $ref: '#/components/schemas/DigitizationTotals'
+          - type: object
+            required:
+            - admin_unit_count
+            - ward_count
+            - commune_count
+            properties:
+              admin_unit_count:
+                type: integer
+                minimum: 0
+                description: Số phường, xã triển khai (nhãn "phường/xã triển khai"), đếm admin_unit cấp
+                  xã đang hiệu lực
+              ward_count:
+                type: integer
+                minimum: 0
+              commune_count:
+                type: integer
+                minimum: 0
+        by_legacy_province:
+          type: array
+          description: Một dòng cho mỗi địa bàn trước sắp xếp
+          items:
+            allOf:
+            - $ref: '#/components/schemas/DigitizationTotals'
+            - type: object
+              required:
+              - legacy_province_code
+              - legacy_province_name
+              - ward_count
+              - commune_count
+              properties:
+                legacy_province_code:
+                  type: string
+                  description: Cột admin_unit.legacy_province_code. CẦN CHỐT mã chính thức của ba địa
+                    bàn cũ (docs/03).
+                legacy_province_name:
+                  type: string
+                  examples:
+                  - Cần Thơ (cũ)
+                ward_count:
+                  type: integer
+                  minimum: 0
+                commune_count:
+                  type: integer
+                  minimum: 0
+        by_admin_unit:
+          type: array
+          description: Một dòng cho mỗi phường, xã đang hiệu lực, sắp xếp giảm dần theo digitized_rate_pct
+            (null xếp cuối), rồi theo mã đơn vị
+          items:
+            allOf:
+            - $ref: '#/components/schemas/DigitizationTotals'
+            - type: object
+              required:
+              - admin_unit
+              properties:
+                admin_unit:
+                  $ref: '#/components/schemas/AdminUnitRef'
+                registry_branch:
+                  oneOf:
+                  - $ref: '#/components/schemas/RegistryBranchRef'
+                  - type: 'null'
+                  description: Chi nhánh Văn phòng Đăng ký đất đai phụ trách (nhãn "Khu vực I" trên artboard)
     AdminUnitReportRow:
       type: object
       description: |
