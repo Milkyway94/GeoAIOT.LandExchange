@@ -11,6 +11,9 @@ make up                     # dựng, chờ mọi healthcheck (docker compose up
 make ps                     # trạng thái
 make logs S=ilis-mock       # nhật ký một dịch vụ
 make db-reset               # xoá volume PostgreSQL, nạp lại lược đồ db/
+make geo-tile-reload        # nạp lại hàm MVT (infra/geo-tile/sql)
+make gateway-reload         # khởi động lại hai gateway sau khi sửa infra/gateway
+make up COMPOSE_PROJECT=x   # tên dự án Compose khác (chạy song song nhiều worktree; đổi cả cổng trong .env)
 make mocks-test             # test tự động của giả lập iLIS
 make down                   # dừng, giữ volume
 make down-v                 # dừng và xoá volume ("make down -v" là cờ version của make)
@@ -25,12 +28,17 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 | Dịch vụ | Image | Cổng máy chủ → container | Healthcheck |
 |---|---|---|---|
 | `postgres` | `postgis/postgis:16-3.4` | 15432 → 5432 | `pg_isready` |
-| `db-init` (chạy một lần) | `postgis/postgis:16-3.4` | — | thoát 0 sau khi nạp `db/` bằng `db/nap-thu.sh` |
+| `db-init` (chạy một lần) | `postgis/postgis:16-3.4` | — | thoát 0 sau khi nạp `db/` bằng `db/nap-thu.sh` và đặt mật khẩu chín `svc_*` |
+| `geo-tile-init` (chạy một lần) | `postgis/postgis:16-3.4` | — | thoát 0 sau khi nạp `infra/geo-tile` |
+| `dev-seed` (chạy một lần) | `postgis/postgis:16-3.4` | — | thoát 0 sau khi nạp dữ liệu GIẢ LẬP `gia-lap/` |
+| `pg-tileserv` | `pramsey/pg_tileserv@sha256:e390…84be` | 15478 → 7800 | `/health` |
+| `gateway-public` | `apache/apisix:3.14.1-debian` | 15485 → 9080 | `/status` cổng 7085 |
+| `gateway-admin` | `apache/apisix:3.14.1-debian` | 15486 → 9080 | `/status` cổng 7085 |
 | `redis` | `redis:7-alpine` | 15479 → 6379 | `redis-cli ping` |
 | `elasticsearch` | `elasticsearch:8.17.4` | 15492 → 9200 | `_cluster/health` vàng trở lên |
 | `kafka` (KRaft, một broker) | `apache/kafka:3.7.2` | 15494 → 9094 (`localhost:15494`) | `kafka-broker-api-versions.sh` |
 | `kafka-init` (chạy một lần) | `apache/kafka:3.7.2` | — | thoát 0 sau khi tạo topic |
-| `rabbitmq` | `rabbitmq:3.13-management-alpine` | 15472 → 5672, 15473 → 15672 | `rabbitmq-diagnostics check_port_connectivity` |
+| `rabbitmq` | `rabbitmq:4.1-management-alpine` | 15472 → 5672, 15473 → 15672 | `/api/health/checks/port-listener/5672` |
 | `rabbitmq-init` (chạy một lần) | `curlimages/curl:8.11.1` | — | thoát 0 sau khi nạp định nghĩa |
 | `minio` | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | 15400 → 9000, 15401 → 9001 | `mc ready local` |
 | `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 15423 → 8123, 15424 → 9000 | `/ping` |
@@ -40,8 +48,18 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 Trong mạng Compose các service gọi nhau bằng tên dịch vụ (`postgres:5432`, `kafka:9092`,
 `rabbitmq:5672`, `ilis-mock:8080`...).
 
-Không thuộc thư mục này: `pg_tileserv` và gateway (T1.9), realm Keycloak (T2.1), mạng Besu (T5.2,
-không chạy trong cụm của sàn), Prometheus và Grafana (chưa giao task).
+Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9). Không có ở đây: realm
+Keycloak (T2.1), mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium, Prometheus và Grafana.
+
+RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume tạo bởi 3.13: `make down-v`.
+
+## Tài khoản cơ sở dữ liệu
+
+Chín tài khoản `svc_*` do `db/common/migrations/V002__roles.sql` tạo với `PASSWORD NULL`.
+`scripts/db-accounts.sh` (chạy trong `db-init`, mọi lần) đặt mật khẩu từ `SVC_<TÊN>_PG_PASSWORD`
+bằng chuỗi SCRAM băm phía máy khách (`scripts/pg-scram.pl`), như `db/README.md` yêu cầu. Chuỗi kết
+nối mẫu: `SVC_<TÊN>_PG_CONNECTION` (Npgsql) và `SVC_<TÊN>_PG_URL` (pgx) trong `.env.example`.
+Kết nối không đặt biến phiên `app.*` thì chính sách hàng không cho thấy dòng nào.
 
 ## Lược đồ
 
