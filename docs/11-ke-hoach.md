@@ -200,7 +200,7 @@ Chi tiết biện pháp và rủi ro còn lại ở [phân quyền](06-phan-quye
 
 ### M-10 — Tài chính: thanh toán, thuế, tiền cọc, đối soát
 
-**Phạm vi:** adapter `payment_gateway` và webhook; adapter `tax` (bất đồng bộ); adapter `treasury`; khoản phải thu; tiền đặt cọc giữ tại Kho bạc; đối soát 06:00 và 18:00; xử lý lệch khi đối soát và gán thủ công; đề nghị giải ngân và hoàn trả; quy tắc 2 ngày làm việc giải ngân, cảnh báo quá 30 ngày, hoàn trả nguyên vẹn khi giao dịch dừng, giữ nguyên tiền khi tranh chấp; cơ cấu thu ngân sách.
+**Phạm vi:** adapter `payment_gateway` và webhook; adapter `tax` (bất đồng bộ); adapter `treasury`; khoản phải thu; tiền đặt cọc giữ tại Kho bạc; đối soát 06:00 và 18:00; xử lý lệch khi đối soát và gán thủ công; đề nghị giải ngân và hoàn trả; quy tắc 2 ngày làm việc giải ngân, cảnh báo quá 30 ngày, giữ nguyên tiền tại Kho bạc khi hồ sơ tạm dừng hoặc tranh chấp, không tự hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`; xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`), hoàn trả nguyên vẹn khi có lệnh của cán bộ có thẩm quyền; cơ cấu thu ngân sách.
 
 **Phụ thuộc:** M-01, M-08, M-09. Phụ thuộc bên ngoài: tài liệu kết nối của Cổng thanh toán Dịch vụ công quốc gia, Kho bạc Nhà nước và Chi cục Thuế.
 
