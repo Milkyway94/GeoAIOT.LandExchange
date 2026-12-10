@@ -266,8 +266,15 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 0 | 0c | V0 lần 2 | **Không đạt** | `moc-0` | `reports/V0-lan-2.md`: lỗi L1b (ràng buộc 6) — `chk_setting_no_anchor_switch` chỉ xét nhãn `value_type`, chèn lại được `anchor_enabled` khai `string`. L2, L3, L4 đạt |
 | 0 | 0c'' | T0.8b | Đã hợp nhất vào `moc-0` | `m0/T0.8b` | Sửa L1b: `value_type` khớp kiểu thật mọi dòng; danh sách cho phép bốn khoá nhóm sổ cái; `anchor_batch_interval_seconds` > 0. Kết quả V0 lần 3 do điều phối viên ghi |
 | 0 | 0c | V0 lần 3 | **Đạt** | `moc-0` | `reports/V0-lan-3.md`: 8/8 mục và L1b đạt. Ghi nhận G1–G7 không chặn; G1, G2, G6 gom vào task tăng cường CSDL trước V2 |
+| 1 | 1a | T1.1, T1.2, T1.3, T1.4, T1.5 | Đã hợp nhất vào `moc-1` | `m1/T1.1`–`m1/T1.5` | Compose và giả lập iLIS; building blocks .NET và Go; CI; khung web |
+| 1 | 1a' | T1.C2 | Đã hợp nhất vào `moc-1` | `m1/T1.C2` | Sửa hợp đồng từ báo cáo T1.5: lược đồ phản hồi, `category` của `/news`, `/digitization-coverage`, route `/ho-so`, `CC-109`–`CC-118` |
+| 1 | 1a' | T1.C1 | Đã hợp nhất vào `moc-1` | `m1/T1.C1` | Tăng cường CSDL trước V2, như kế hoạch: tài khoản CSDL theo service và `GRANT`, chính sách hàng (RLS), G1, G2, G6 của V0 lần 3; T28–T37 |
+| 1 | 1a'' | T1.C3 | Đang làm | `m1/T1.C3` | Sửa hợp đồng tồn từ báo cáo T1.3, T1.C1, T1.C2: máy trạng thái ch.01/ch.03 (`CC-119`), lỗi gRPC (`contracts/proto/LOI.md`), tách `buf.gen.*.yaml`, RabbitMQ 4.1 và `delivery_limit` |
+| 1 | 1a'' | T1.2b | Đang làm | `m1/T1.2b` | Thư viện theo chính sách hàng (RLS) của T1.C1 |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
+
+*Cập nhật ở T1.C3:* ba gạch đầu dòng đầu (RLS, tài khoản CSDL và `GRANT` theo service, giới hạn chặn ở tầng CSDL) và G1, G2, G6 đã làm ở T1.C1, trước V2 như kế hoạch. Danh sách dưới giữ nguyên để truy vết.
 
 - **Row level security và tách quyền `system_admin` ở tầng CSDL** (CLAUDE.md ràng buộc 9 và 10; chương 06 mục 4 và mục 7.1 lớp 2): `db/` chưa có `CREATE POLICY` nào, chưa có tài khoản CSDL riêng cho từng service. Cần một task `contract-owner` riêng, phải xong **trước khi đóng V2**.
 - Tài khoản CSDL và `GRANT` theo schema cho từng service (`db/README.md` mục "Chưa làm trong T0.3").
