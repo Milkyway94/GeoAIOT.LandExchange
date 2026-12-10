@@ -28,6 +28,7 @@ public static class OutboxModelBuilderExtensions
             b.Property(e => e.ActorId).HasColumnName("actor_id");
             b.Property(e => e.ActorLabel).HasColumnName("actor_label").IsRequired();
             b.Property(e => e.RequestId).HasColumnName("request_id");
+            b.Property(e => e.TraceParent).HasColumnName("traceparent");
             b.Property(e => e.Payload).HasColumnName("payload").HasColumnType("jsonb").IsRequired();
             b.Property(e => e.PublishedAt).HasColumnName("published_at").HasColumnType("timestamp with time zone");
             b.Property(e => e.PublishAttempts).HasColumnName("publish_attempts").HasColumnType("smallint");

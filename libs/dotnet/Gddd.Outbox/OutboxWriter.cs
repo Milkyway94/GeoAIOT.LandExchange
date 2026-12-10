@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 using Gddd.Time;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +14,7 @@ namespace Gddd.Outbox;
 /// <c>Database.BeginTransaction()</c> nếu service mở giao dịch tường minh. Giao dịch huỷ thì sự kiện
 /// cũng không còn.
 /// </summary>
-public static class OutboxWriter
+public static partial class OutboxWriter
 {
     /// <summary>Thêm một sự kiện vào outbox với payload dạng <see cref="JsonObject"/>.</summary>
     /// <param name="dbContext">DbContext của service, đã gọi <see cref="OutboxModelBuilderExtensions.ConfigureOutbox"/>.</param>
@@ -48,6 +50,7 @@ public static class OutboxWriter
             VietnamTime.TruncateToMicroseconds(VietnamTime.ToStorage(occurredAt)),
             actor,
             string.IsNullOrWhiteSpace(requestId) ? null : requestId,
+            CurrentTraceParent(),
             payload.ToJsonString());
         dbContext.Set<OutboxMessage>().Add(message);
         return message;
@@ -70,6 +73,25 @@ public static class OutboxWriter
             ?? throw new ArgumentException("Payload sự kiện phải là đối tượng JSON.", nameof(payload));
         return Enqueue(dbContext, eventName, aggregateId, actor, requestId, occurredAt, node, eventId);
     }
+
+    /// <summary>
+    /// traceparent W3C của <see cref="Activity.Current"/> lúc ghi dòng (docs/03 mục 10.9). Null khi không có
+    /// hoạt động, hoạt động không theo định dạng W3C, hoặc giá trị không khớp <c>chk_outbox_traceparent</c>
+    /// (để một mã truy vết lạ không làm hỏng giao dịch nghiệp vụ).
+    /// </summary>
+    public static string? CurrentTraceParent()
+    {
+        var activity = Activity.Current;
+        if (activity is null || activity.IdFormat != ActivityIdFormat.W3C || activity.Id is not { } id)
+        {
+            return null;
+        }
+
+        return TraceParentPattern().IsMatch(id) ? id : null;
+    }
+
+    [GeneratedRegex("^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex TraceParentPattern();
 
     /// <summary>Định dạng chuẩn của aggregate_id khoá uuid: 36 ký tự chữ thường (EV-06).</summary>
     public static string FormatAggregateId(Guid id) => id.ToString("D");

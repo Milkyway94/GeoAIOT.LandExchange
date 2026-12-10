@@ -10,9 +10,35 @@ using Npgsql;
 namespace Gddd.Outbox.Tests;
 
 [CollectionDefinition(Name)]
-public sealed class PostgresFixtureGroup : ICollectionFixture<PostgresDatabase>
+public sealed class PostgresFixtureGroup : ICollectionFixture<OutboxDatabase>
 {
     public const string Name = "postgres";
+}
+
+/// <summary>
+/// Cơ sở dữ liệu đã nạp db/ cộng chuỗi kết nối bằng svc_transaction: service ghi và phát outbox của
+/// schema transaction bằng tài khoản của chính nó (S I U trên outbox_event, không DELETE). Dọn bảng và
+/// đếm dòng dùng siêu người dùng.
+/// </summary>
+public sealed class OutboxDatabase : IAsyncLifetime
+{
+    private readonly PostgresDatabase _postgres = new();
+
+    /// <summary>Siêu người dùng, chỉ để dọn và kiểm.</summary>
+    public string ConnectionString => _postgres.ConnectionString;
+
+    /// <summary>Tài khoản ứng dụng của transaction-service.</summary>
+    public string SvcTransaction { get; private set; } = string.Empty;
+
+    public string LoadOutput => _postgres.LoadOutput;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _postgres.InitializeAsync();
+        SvcTransaction = await _postgres.ConnectionStringForRoleAsync("svc_transaction");
+    }
+
+    public async ValueTask DisposeAsync() => await _postgres.DisposeAsync();
 }
 
 /// <summary>Bộ phát giả: ghi lại thông điệp, có thể lỗi theo khoá phân vùng.</summary>
@@ -41,7 +67,7 @@ internal sealed class RecordingPublisher : IEventPublisher
 }
 
 [Collection(PostgresFixtureGroup.Name)]
-public sealed class OutboxPostgresTests(PostgresDatabase database)
+public sealed class OutboxPostgresTests(OutboxDatabase database)
 {
     private static readonly DateTimeOffset At = new(2026, 12, 8, 14, 32, 8, 123, TimeSpan.FromHours(7));
 
@@ -64,7 +90,7 @@ public sealed class OutboxPostgresTests(PostgresDatabase database)
     private OutboxRelay<OutboxTestContext> NewRelay(IEventPublisher publisher, int batchSize = 100)
     {
         var services = new ServiceCollection();
-        services.AddDbContext<OutboxTestContext>(o => o.UseNpgsql(database.ConnectionString));
+        services.AddDbContext<OutboxTestContext>(o => o.UseNpgsql(database.SvcTransaction));
         var provider = services.BuildServiceProvider();
         return new OutboxRelay<OutboxTestContext>(
             provider.GetRequiredService<IServiceScopeFactory>(),
@@ -76,7 +102,7 @@ public sealed class OutboxPostgresTests(PostgresDatabase database)
 
     private async Task<Guid> EnqueueCaseEventAsync(Guid caseId, string eventName = "case.state_changed")
     {
-        await using var db = OutboxTestContext.Create(database.ConnectionString);
+        await using var db = OutboxTestContext.Create(database.SvcTransaction);
         var message = OutboxWriter.Enqueue(db, eventName, OutboxWriter.FormatAggregateId(caseId),
             EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-db", At, Samples.CaseStateChangedPayload(caseId));
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -96,7 +122,7 @@ public sealed class OutboxPostgresTests(PostgresDatabase database)
         var ct = TestContext.Current.CancellationToken;
         var caseId = Guid.CreateVersion7();
 
-        await using (var db = OutboxTestContext.Create(database.ConnectionString))
+        await using (var db = OutboxTestContext.Create(database.SvcTransaction))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             OutboxWriter.Enqueue(db, "case.state_changed", OutboxWriter.FormatAggregateId(caseId),
@@ -140,13 +166,54 @@ public sealed class OutboxPostgresTests(PostgresDatabase database)
     }
 
     [Fact]
+    public async Task Traceparent_is_stored_at_write_time_and_relay_sends_the_stored_value()
+    {
+        await ClearOutboxAsync();
+        var ct = TestContext.Current.CancellationToken;
+        const string Original = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+        Guid withTrace;
+        Guid withoutTrace;
+        using (var request = new System.Diagnostics.Activity("yeu-cau-goc").SetParentId(Original).Start())
+        {
+            withTrace = await EnqueueCaseEventAsync(Guid.CreateVersion7());
+            Assert.Equal(request.Id, await StoredTraceParentAsync(withTrace));
+        }
+
+        withoutTrace = await EnqueueCaseEventAsync(Guid.CreateVersion7());
+        var stored = await StoredTraceParentAsync(withTrace);
+        Assert.StartsWith("00-0af7651916cd43dd8448eb211c80319c-", stored, StringComparison.Ordinal);
+        Assert.Null(await StoredTraceParentAsync(withoutTrace));
+
+        // Lúc phát đang có một hoạt động khác: header vẫn là giá trị đã lưu, không phải hoạt động lúc phát.
+        var publisher = new RecordingPublisher();
+        using (new System.Diagnostics.Activity("tac-vu-phat").SetParentId("00-11111111111111111111111111111111-2222222222222222-01").Start())
+        {
+            Assert.Equal(2, await NewRelay(publisher).RelayOnceAsync(ct));
+        }
+
+        var sent = publisher.Sent.ToDictionary(s => s.EventId);
+        Assert.Equal(stored, sent[withTrace].Headers[EventEnvelope.TraceParentHeader]);
+        Assert.False(sent[withoutTrace].Headers.ContainsKey(EventEnvelope.TraceParentHeader));
+    }
+
+    private async Task<string?> StoredTraceParentAsync(Guid id)
+    {
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand("SELECT traceparent FROM transaction.outbox_event WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", id);
+        var value = await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+        return value is DBNull or null ? null : (string)value;
+    }
+
+    [Fact]
     public async Task Rolled_back_transaction_leaves_no_outbox_row_and_no_audit()
     {
         await ClearOutboxAsync();
         var ct = TestContext.Current.CancellationToken;
         var caseId = Guid.CreateVersion7();
 
-        await using (var db = OutboxTestContext.Create(database.ConnectionString))
+        await using (var db = OutboxTestContext.Create(database.SvcTransaction))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             AuditRecorder.Record(db, Samples.ApprovalEntry(caseId, Guid.CreateVersion7()),

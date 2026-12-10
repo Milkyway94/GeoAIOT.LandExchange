@@ -100,16 +100,42 @@ public sealed class OutboxWriterTests
     {
         using var db = NewContext();
         var caseId = Guid.CreateVersion7();
-        var message = OutboxWriter.Enqueue(db, "case.state_changed", "khac-voi-case-id",
-            EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-7", At, Samples.CaseStateChangedPayload(caseId));
+        OutboxMessage message;
+        using (new System.Diagnostics.Activity("yeu-cau").SetParentId("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01").Start())
+        {
+            message = OutboxWriter.Enqueue(db, "case.state_changed", "khac-voi-case-id",
+                EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-7", At, Samples.CaseStateChangedPayload(caseId));
+        }
 
-        var outbound = EventEnvelope.ToOutbound(message, "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        var outbound = EventEnvelope.ToOutbound(message);
 
         Assert.Equal("gddd.domain.case", outbound.Topic);
         Assert.Equal(caseId.ToString("D"), outbound.Key);
         Assert.Equal(message.Id.ToString("D"), outbound.Headers[EventEnvelope.EventIdHeader]);
         Assert.Equal("req-7", outbound.Headers[EventEnvelope.RequestIdHeader]);
-        Assert.True(outbound.Headers.ContainsKey(EventEnvelope.TraceParentHeader));
+        Assert.Equal(message.TraceParent, outbound.Headers[EventEnvelope.TraceParentHeader]);
+        Assert.StartsWith("00-0af7651916cd43dd8448eb211c80319c-", message.TraceParent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void No_activity_or_non_w3c_activity_stores_no_traceparent()
+    {
+        using var db = NewContext();
+        var caseId = Guid.CreateVersion7();
+        var plain = OutboxWriter.Enqueue(db, "case.state_changed", "a",
+            EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-8", At, Samples.CaseStateChangedPayload(caseId));
+        OutboxMessage hierarchical;
+        var activity = new System.Diagnostics.Activity("cu");
+        activity.SetIdFormat(System.Diagnostics.ActivityIdFormat.Hierarchical);
+        using (activity.Start())
+        {
+            hierarchical = OutboxWriter.Enqueue(db, "case.state_changed", "b",
+                EventActor.Officer(Samples.OfficerId, "Cán bộ thử"), "req-9", At, Samples.CaseStateChangedPayload(caseId));
+        }
+
+        Assert.Null(plain.TraceParent);
+        Assert.Null(hierarchical.TraceParent);
+        Assert.False(EventEnvelope.ToOutbound(plain).Headers.ContainsKey(EventEnvelope.TraceParentHeader));
     }
 }
 

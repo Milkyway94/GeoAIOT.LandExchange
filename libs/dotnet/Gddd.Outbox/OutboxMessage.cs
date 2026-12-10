@@ -24,6 +24,7 @@ public sealed class OutboxMessage
         DateTimeOffset occurredAt,
         EventActor actor,
         string? requestId,
+        string? traceParent,
         string payloadJson)
     {
         Id = id;
@@ -36,6 +37,7 @@ public sealed class OutboxMessage
         ActorId = actor.Id;
         ActorLabel = actor.Label;
         RequestId = requestId;
+        TraceParent = traceParent;
         Payload = payloadJson;
     }
 
@@ -68,6 +70,12 @@ public sealed class OutboxMessage
 
     /// <summary>request_id.</summary>
     public string? RequestId { get; private set; }
+
+    /// <summary>
+    /// traceparent: ngữ cảnh truy vết W3C của yêu cầu gốc, ghi lúc ghi dòng (docs/03 mục 10.9); bộ phát
+    /// đặt lại nguyên giá trị này vào header Kafka. Null khi tác vụ nền không có ngữ cảnh.
+    /// </summary>
+    public string? TraceParent { get; private set; }
 
     /// <summary>payload (jsonb), dạng chuỗi JSON.</summary>
     public string Payload { get; private set; }
