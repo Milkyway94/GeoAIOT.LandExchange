@@ -43,6 +43,3 @@ updates:
     directory: "/.github"
     schedule:
       interval: weekly
-    ignore:
-      # requirements-su-kien.txt ghim jsonschema 4.17.3 có lý do; xem chú thích trong tệp.
-      - dependency-name: jsonschema

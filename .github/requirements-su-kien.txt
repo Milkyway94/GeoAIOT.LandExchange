@@ -1,8 +1,5 @@
 # Môi trường riêng cho contracts/events/kiem-tra-su-kien.py.
-# Ghim jsonschema 4.17.3: script dùng jsonschema.RefResolver; từ 4.18 trở đi
-# $ref tương đối (../common/envelope.v1.schema.json) báo "Unresolvable" và
-# script thoát lỗi. Không có jsonschema thì script bỏ qua kiểm metaschema và nạp
-# thử. Gỡ ghim khi contract-owner chuyển script sang thư viện referencing (báo
-# cáo T1.4 mục "Cần sửa hợp đồng"). Dependabot không nâng gói này (xem dependabot.yml).
-jsonschema==4.17.3
+# Script giải $ref bằng thư viện referencing (từ T1.C2), chạy được với jsonschema mới.
+jsonschema==4.26.0
+referencing==0.37.0
 pyyaml==6.0.4

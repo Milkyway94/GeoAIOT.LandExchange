@@ -59,7 +59,7 @@ jobs:
         run: python3 -I kiem-tra-ten.py
       - name: kiem-tra-doi-chieu.py
         run: python3 -I kiem-tra-doi-chieu.py
-      - name: kiem-tra-su-kien.py (môi trường riêng, jsonschema 4.17.3)
+      - name: kiem-tra-su-kien.py (môi trường riêng, jsonschema + referencing)
         run: |
           python -m venv "$RUNNER_TEMP/venv-su-kien"
           "$RUNNER_TEMP/venv-su-kien/bin/python" -m pip install --disable-pip-version-check -q -r .github/requirements-su-kien.txt
