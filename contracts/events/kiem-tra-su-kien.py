@@ -4,7 +4,12 @@
 Chay: python3 -I contracts/events/kiem-tra-su-kien.py
 Thoat 0 khi sach, 1 khi co loi. Chi dung thu vien chuan; neu co san goi
 jsonschema thi kiem them metaschema 2020-12 va nap thu mot ban ghi mau cho
-moi su kien (khong co goi thi bo qua phan nay va bao ro).
+moi su kien (khong co goi thi bo qua phan nay va bao ro). Giai $ref giua cac
+tep bang thu vien referencing (jsonschema >= 4.18, T1.C2); jsonschema.RefResolver
+chi con la duong du phong cho jsonschema < 4.18 khong co referencing.
+Kiem voi jsonschema moi nhat:
+  docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+    "pip install -q jsonschema referencing pyyaml && python -I contracts/events/kiem-tra-su-kien.py"
 
 Cac viec kiem:
   1. Moi su kien o chuong 04 muc 4.2 co dung mot schema trong schemas/, khong thua.
@@ -577,6 +582,32 @@ def sample(node, base, cache, name=""):
     return {}
 
 
+def make_validator_builder(jsonschema, store):
+    """Tra ve (ham dung validator cho mot tep schema, ten co che giai $ref).
+
+    Uu tien referencing (jsonschema >= 4.18): moi tep la mot Resource dang ky theo URI
+    file://<duong dan tuyet doi>; validator bat dau tu {"$ref": <URI tep>} nen $ref tuong
+    doi trong tep giai theo dung vi tri tep. RefResolver da hong tu jsonschema 4.18 nen
+    chi dung khi khong co referencing (jsonschema < 4.18).
+    """
+    from jsonschema import Draft202012Validator
+    try:
+        from referencing import Registry, Resource
+        from referencing.jsonschema import DRAFT202012
+    except ImportError:
+        def build_legacy(sp, sch):
+            resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
+            return Draft202012Validator(sch, resolver=resolver)
+        return build_legacy, "jsonschema.RefResolver (jsonschema < 4.18, không có referencing)"
+    registry = Registry().with_resources(
+        (uri, Resource.from_contents(doc, default_specification=DRAFT202012))
+        for uri, doc in store.items())
+
+    def build(sp, sch):
+        return Draft202012Validator({"$ref": "file://" + sp}, registry=registry)
+    return build, "referencing"
+
+
 def jsonschema_checks(cat_events, cache):
     try:
         import jsonschema
@@ -587,6 +618,7 @@ def jsonschema_checks(cat_events, cache):
     for p, d in cache.items():
         if d is not None:
             store["file://" + p] = d
+    build, how = make_validator_builder(jsonschema, store)
     for p, d in cache.items():
         if d is None:
             continue
@@ -600,8 +632,7 @@ def jsonschema_checks(cat_events, cache):
         sch = cache.get(sp)
         if not sch:
             continue
-        resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
-        v = Draft202012Validator(sch, resolver=resolver)
+        v = build(sp, sch)
         env = cache[os.path.join(HERE, "common", "envelope.v1.schema.json")]
         inst = sample(env, os.path.join(HERE, "common", "envelope.v1.schema.json"), cache)
         inst["event_name"] = n
@@ -621,7 +652,8 @@ def jsonschema_checks(cat_events, cache):
             if v.is_valid(b):
                 err(f"{rel(sp)}: schema chấp nhận bản ghi sai (ca âm)")
         tried += 1
-    return f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện (1 ca dương, 4 ca âm mỗi sự kiện)"
+    return (f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện "
+            f"(1 ca dương, 4 ca âm mỗi sự kiện), giải $ref bằng {how}")
 
 
 if __name__ == "__main__":
