@@ -164,11 +164,8 @@ jobs:
       PGHOST: localhost
       PGUSER: postgres
       PGPASSWORD: dev
-      # Số dòng ERROR kỳ vọng khi chạy specs/kiem-thu-rang-buoc.sql: đếm các câu
-      # "BI CHAN" ở bảng 27 phép thử trong specs/kiem-thu-rang-buoc.md (sau T0.8b)
-      # và đo được khi chạy thật. Chỉ dùng khi tài liệu chưa có dấu máy đọc
-      # <!-- ci:so-loi-ky-vong=N --> (xem .github/scripts/dem-loi-rang-buoc.py).
-      SO_LOI_KY_VONG: "42"
+      # Số dòng ERROR kỳ vọng đọc từ dấu <!-- ci:so-loi-ky-vong=N --> trong
+      # specs/kiem-thu-rang-buoc.md (xem .github/scripts/dem-loi-rang-buoc.py).
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
