@@ -39,6 +39,9 @@ Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dư
 | D-05 | Không có Python ở giai đoạn 1 | Đề xuất, chờ xác nhận |
 | D-06 | `anchor_batch_interval_seconds = 600` | Đề xuất, chờ xác nhận |
 | D-07 | Chưa có kết quả | `[CẦN CHỐT]` — chủ đầu tư |
+| D-08 | Cán bộ đăng nhập Keycloak tự host; công dân chỉ VNeID qua Keycloak làm IdP môi giới (chủ đầu tư chốt 10/12/2026). Thay phần mật khẩu lưu trong CSDL sàn của QĐ-4 | Quyết định |
+
+Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời phạm vi quyền và việc nạp dòng `role`; để sau Mốc 0, giữ `[CẦN CHỐT]` ở chương 03 mục 5.4 và chương 06 mục 1.3.
 
 ## 13.3. Stack và phân công ngôn ngữ (theo bản Technical Design)
 
