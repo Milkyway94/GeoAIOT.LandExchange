@@ -106,9 +106,23 @@ Mục tiêu: mọi subagent về sau có hợp đồng đúng stack để code s
 | Task | Subagent | Sở hữu | Việc | Nghiệm thu |
 |---|---|---|---|---|
 | T0.5 | `contract-owner` | `contracts/proto/` | `.proto` cho mọi lời gọi đồng bộ giữa service: `AnchorService` (theo bản Technical Design mục 9.4), tra thửa, giá tham chiếu, liên kết giấy tờ, kiểm phạm vi dữ liệu. `buf.yaml` | `buf lint` sạch |
-| T0.6 | `contract-owner` | `contracts/openapi/` | Tách `specs/openapi.yaml` thành một tệp cho mỗi service, khớp bảng định tuyến chương 04 mục 1.9 | Mỗi tệp hợp lệ OpenAPI 3.1; tổng đường dẫn bằng 219; không trùng |
+| T0.6 | `contract-owner` | `contracts/openapi/` | Tách `specs/openapi.yaml` thành một tệp cho mỗi service, khớp bảng định tuyến chương 04 mục 1.9 | Mỗi tệp hợp lệ OpenAPI 3.1; tổng đường dẫn bằng 219; không trùng. *Ghi chú: T0.6 nghiệm thu với 219 đường dẫn; sau T0.7 còn 212 vì bỏ 7 đường dẫn `/admin/auth/*` theo D-08 (cán bộ đăng nhập trên trang Keycloak)* |
 
-**Đợt 0c:** `verifier` chạy V0 — nạp lược đồ, `buf lint`, kiểm OpenAPI, hai script đối chiếu, so số enum.
+**Đợt 0b' — sửa hợp đồng sau 0b**
+
+| Task | Subagent | Sở hữu | Việc | Nghiệm thu |
+|---|---|---|---|---|
+| T0.7 | `contract-owner` | `db/`, `specs/`, `contracts/openapi/`, `contracts/events/`, `docs/02`–`07`, `docs/09`, `docs/12`, `docs/13` | Áp D-08 vào lược đồ `identity` (bỏ cột và bảng mật khẩu, mã dự phòng của cán bộ; `chk_officer_credential` buộc `external_id`); `outbox_event` cho mọi service phát sự kiện, ghi `audit_log` qua outbox (mục 13.2); `contracts/openapi/` thành nguồn chuẩn, `specs/openapi.yaml` thành bản gộp sinh tự động; sự kiện nghiệp vụ đi Kafka | Nạp `db/` 0 lỗi; 21 phép thử ràng buộc đạt; 85 enum, 379 giá trị, 100 bảng; OpenAPI 212 đường dẫn, bản gộp khớp; ba script đối chiếu thoát 0 |
+
+**Đợt 0c:** `verifier` chạy V0 — nạp lược đồ, `buf lint`, kiểm OpenAPI, hai script đối chiếu, so số enum. Lần 1 (10/12/2026, `reports/V0.md`): **không đạt**, lỗi L1 (luật cứng 6, khoá cấu hình bật tắt ghi mốc đặt được `false` ở CSDL), L2 (còn ghi `specs/` là nguồn chuẩn, số cũ), L3 (`docs/11` còn mô tả mật khẩu cán bộ lưu trong CSDL sàn), L4 (ghi nhận nhỏ).
+
+**Đợt 0c' — sửa lỗi nghiệm thu V0, rồi chạy lại V0**
+
+| Task | Subagent | Sở hữu | Việc | Nghiệm thu |
+|---|---|---|---|---|
+| T0.8 | `contract-owner` | `db/`, `specs/`, `contracts/openapi/`, `contracts/events/`, `docs/`, `README.md` | L1: bỏ khoá cấu hình bật tắt ghi mốc; trigger CSDL giữ `anchor_immediate` đủ ba loại quyết định pháp lý, chặn xoá dòng `system_setting`, chặn chuyển `is_editable` từ `false` sang `true`. L2: sửa chỗ ghi `specs/` là nguồn chuẩn và số cũ. L3: `docs/11` theo D-08; ranh giới Kafka và RabbitMQ (`ADR-006`). L4: trigger CSDL chặn sửa trực tiếp và xoá `admin_unit` (ràng buộc 2); phép thử không phụ thuộc ngày chạy | Nạp `db/` 0 lỗi; 27 phép thử ràng buộc đạt (thêm T22–T27); lệnh tái hiện L1 ở `reports/V0.md` bị chặn hoặc không áp dụng; `grep` tên khoá cũ trong `db/ docs/ contracts/ specs/ README.md` = 0; ba script đối chiếu và `kiem-tra-enum.py` thoát 0; OpenAPI vẫn 212 đường dẫn |
+
+Sau T0.8, `verifier` chạy lại V0 trên nhánh `moc-0`.
 
 ## 13.7. Mốc 1 — Giai đoạn 1: nền dữ liệu và tra cứu công khai
 
@@ -244,4 +258,15 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 
 | Mốc | Đợt | Task | Trạng thái | Nhánh | Ghi chú |
 |---|---|---|---|---|---|
-| 0 | 0a | T0.1–T0.4 | Chưa bắt đầu | — | Cần kết quả D-01, D-02, D-03 trước T0.2, T0.3 |
+| 0 | 0a | T0.1–T0.4 | Đã hợp nhất vào `moc-0` | `m0/T0.1`–`m0/T0.4` | D-01, D-02, D-03 đã có kết quả (mục 13.2) |
+| 0 | 0b | T0.5, T0.6 | Đã hợp nhất vào `moc-0` | `m0/T0.5`, `m0/T0.6` | T0.6 nghiệm thu với 219 đường dẫn; nay 212 sau T0.7 |
+| 0 | 0b' | T0.7 | Đã hợp nhất vào `moc-0` | `m0/T0.7` | D-08, outbox, nguồn chuẩn `contracts/openapi/` |
+| 0 | 0c | V0 lần 1 | **Không đạt** | `moc-0` | `reports/V0.md`: L1 luật cứng 6, L2, L3, L4 |
+| 0 | 0c' | T0.8 | Đã làm, chờ hợp nhất và chạy lại V0 | `m0/T0.8` | Sửa L1–L4. Kết quả V0 lần 2 do điều phối viên ghi sau khi chạy lại |
+
+Việc còn mở sau Mốc 0, không thuộc T0.8:
+
+- **Row level security và tách quyền `system_admin` ở tầng CSDL** (CLAUDE.md ràng buộc 9 và 10; chương 06 mục 4 và mục 7.1 lớp 2): `db/` chưa có `CREATE POLICY` nào, chưa có tài khoản CSDL riêng cho từng service. Cần một task `contract-owner` riêng, phải xong **trước khi đóng V2**.
+- Tài khoản CSDL và `GRANT` theo schema cho từng service (`db/README.md` mục "Chưa làm trong T0.3").
+- Mục 13.1 còn câu "Chương 02 và chương 10 hiện còn ghi NestJS và Java Spring Boot... chưa sửa", trong khi T0.1 đã sửa và V0 lần 1 xác nhận; cần cập nhật khi điều phối viên ghi kết quả V0 lần 2.
+- `.claude/agents/*.md` còn ghi "hoặc `specs/schema.sql` khi chưa tách"; thư mục này không thuộc hợp đồng, điều phối viên tự sửa.
