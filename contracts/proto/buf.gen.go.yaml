@@ -6,12 +6,14 @@
 # .proto ra dịch vụ bên ngoài để sinh mã. Cần có trên PATH: protoc-gen-go,
 # protoc-gen-go-grpc (libs/go/scripts/gen-proto.sh tự cài bản ghim).
 #
-# go_package_prefix phải khớp libs/go/buf.gen.go.yaml và module trong libs/go/go.mod.
+# go_package_prefix phải khớp module trong libs/go/go.mod.
 # CẦN CHỐT: T0.5-GO-MODULE — tiền tố lấy theo tên gốc cây mã nguồn ở docs/02 mục 7
-# (gddd-cantho); khi đã chốt thì đổi cùng lúc ở cả hai tệp.
+# (gddd-cantho); khi đã chốt thì đổi cùng lúc ở tệp này, libs/go/go.mod và domain
+# ErrorInfo trong LOI.md mục 1.
 #
 # Chạy từ contracts/proto/:  buf generate --template buf.gen.go.yaml
-# libs/go dùng bản riêng libs/go/buf.gen.go.yaml (đích tương đối) qua scripts/gen-proto.sh.
+# libs/go/scripts/gen-proto.sh dùng thẳng tệp này (không có bản sao riêng trong libs/go),
+# đặt thư mục gốc đầu ra bằng -o; đích ../../libs/go/gen/proto tính tương đối với gốc đó.
 version: v2
 managed:
   enabled: true

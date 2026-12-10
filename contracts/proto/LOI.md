@@ -15,7 +15,7 @@ Mọi lỗi nghiệp vụ trả bằng `google.rpc.Status` (gRPC rich error mode
 | Phần | Giá trị |
 |---|---|
 | `code` | Mã gRPC theo bảng mục 3. |
-| `message` | Câu tiếng Việt mặc định của mã (QT-ER2). Không ghép chuỗi cơ sở dữ liệu, không lộ tên bảng, tên cột, dấu vết kỹ thuật. |
+| `message` | Câu tiếng Việt mặc định của mã (QT-ER2), đúng cột "Câu hiển thị" của chương 04 mục 1.5. Không ghép chuỗi cơ sở dữ liệu, không lộ tên bảng, tên cột, dấu vết kỹ thuật. |
 | `details[]` một `google.rpc.ErrorInfo` | Bắt buộc với mọi lỗi mang mã chương 04. |
 | `details[]` một `google.rpc.BadRequest` | Chỉ khi có lỗi theo trường (tương ứng `details` của chương 04 mục 1.4). |
 
@@ -84,18 +84,17 @@ nội bộ không gọi được không phải hệ thống ngoài, nên không 
 `integration-gateway` gặp hệ thống ngoài không phản hồi, nó trả `INTEGRATION_UNAVAILABLE` kèm
 `ErrorInfo`, và mã đi nguyên vẹn theo mục 2 bước 1.
 
-## 5. Hiện trạng hai thư viện (lúc viết, moc-1)
+## 5. Hiện trạng hai thư viện (moc-1, sau task T1.2b)
 
-- `libs/go/apperr` (`grpc.go`, `codes.go`): khớp toàn bộ tệp này; tệp này dựng từ đó.
-- `libs/dotnet/Gddd.Errors` (`GrpcErrors.cs`, `ErrorCatalog.cs`): **lệch**, cần sửa ở
-  `libs/dotnet` (không thuộc thư mục hợp đồng):
-  1. Mang mã bằng trailer riêng (`gddd-error-code`, `gddd-error-reason-bin`, `gddd-request-id`)
-     thay vì `ErrorInfo`/`BadRequest` trong `grpc-status-details-bin`; không đọc được lỗi do
-     service Go trả và ngược lại; không mang lỗi theo trường.
-  2. Suy mã gRPC chỉ từ mã HTTP, nên lệch bảng mục 3 ở chín mã: `CONSENT_REQUIRED`,
-     `CONFLICT_DUPLICATE`, `IDEMPOTENCY_KEY_REUSED`, `PAYMENT_ALREADY_SETTLED`,
-     `LEDGER_CUTOVER_NOT_READY`, `AUTH_PASSWORD_POLICY_VIOLATION`,
-     `SESSION_REVOKE_REASON_REQUIRED`, `CASE_REJECT_REASON_REQUIRED`,
-     `INTEGRATION_NOT_CONNECTED` (503 → `UNAVAILABLE`).
-  3. Ánh xạ `UNAVAILABLE`, `DEADLINE_EXCEEDED` không kèm mã sang `INTEGRATION_UNAVAILABLE`,
-     trái mục 4.
+- `libs/go/apperr` (`grpc.go`, `codes.go`): khớp toàn bộ tệp này; tệp này dựng từ đó (T1.3).
+- `libs/dotnet/Gddd.Errors` (`GrpcErrors.cs`, `ErrorCatalog.cs`): khớp tệp này từ commit
+  `f287f02` (task T1.2b). Mang lỗi bằng `google.rpc.Status` trong `grpc-status-details-bin`
+  với `ErrorInfo` và `BadRequest` như mục 1 (bỏ trailer riêng `gddd-error-code`,
+  `gddd-error-reason-bin`, `gddd-request-id`); mã gRPC theo từng mã như mục 3; lỗi không kèm
+  `ErrorInfo` ánh xạ theo mục 4 (`UNAVAILABLE`, `DEADLINE_EXCEEDED` thành `INTERNAL_ERROR`).
+- Hai thư viện có kiểm thử đọc thẳng bảng mục 3 và mục 4 của tệp này
+  (`libs/go/apperr/grpcmap_test.go`, `libs/dotnet/tests/Gddd.Errors.Tests/GrpcErrorsTests.cs`):
+  sửa bảng ở đây thì kiểm thử của cả hai bên đỏ cho đến khi thư viện theo kịp. Khi sửa bảng,
+  giữ nguyên dạng dòng (cột đầu là HTTP hoặc mã gRPC, mã trong dấu `` ` ``).
+- Câu hiển thị (`message`) của từng mã lấy theo cột "Câu hiển thị" của chương 04 mục 1.5
+  (task T1.C4); lúc viết hai thư viện còn khác câu ở một số mã, xem báo cáo T1.C4.

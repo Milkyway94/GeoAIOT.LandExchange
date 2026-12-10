@@ -115,57 +115,66 @@ Mọi lỗi trả cùng một cấu trúc:
 
 ### 1.5 Bảng mã lỗi
 
-| Mã lỗi | HTTP | Nghĩa | Việc client phải làm |
-|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | Dữ liệu đầu vào không hợp lệ. | Hiện lỗi theo từng trường trong `details`. |
-| `VALIDATION_UNKNOWN_FILTER` | 400 | Tham số lọc không được hỗ trợ. | Sửa truy vấn. |
-| `VALIDATION_SORT_NOT_ALLOWED` | 400 | Không cho sắp xếp theo trường này. | Sửa truy vấn. |
-| `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. |
-| `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. |
-| `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. |
-| — | — | Bảy mã lỗi của luồng đăng nhập cán bộ bằng mật khẩu lưu trong sàn (`AUTH_MFA_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SECOND_FACTOR_INVALID`, `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`, `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_PENDING_TOKEN_EXPIRED`) **đã bỏ theo D-08**: sai mật khẩu, sai yếu tố thứ hai, đổi mật khẩu bắt buộc diễn ra trên trang của Keycloak, không qua API của sàn (mục 2.2). | — |
-| `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. |
-| `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. |
-| `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. |
-| `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. |
-| `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. |
-| `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. |
-| `CASE_TYPE_NOT_ASSIGNED` | 403 | Hình thức giao dịch của hồ sơ nằm ngoài danh sách hình thức được giao cho tài khoản này (chiều giới hạn thứ ba ở [phân quyền](06-phan-quyen.md) mục 1.4). Chỉ áp cho hành động quyết định, không áp cho hành động đọc. | Hiện thông báo kèm đề nghị chuyển cán bộ được giao hình thức đó. Không thử lại. |
-| `PUBLISH_SELF_APPROVAL_FORBIDDEN` | 403 | Người phát hành là chính người soạn bản nháp (`AC-006`). | Chuyển cho người khác phát hành. Không thử lại. |
-| `SESSION_REVOKE_REASON_REQUIRED` | 422 | Buộc đăng xuất phiên của tài khoản khác mà thiếu trường lý do. | Bắt nhập lý do. |
-| `CONSENT_REQUIRED` | 403 | Chưa đồng ý xử lý dữ liệu cá nhân cho mục đích bắt buộc. | Đưa về bước hoàn thiện hồ sơ. |
-| `NOT_FOUND` | 404 | Không tìm thấy đối tượng, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại. | Hiện thông báo. |
-| `CONFLICT_STALE_VERSION` | 409 | `version` gửi lên đã cũ, có người khác vừa sửa. | Tải lại dữ liệu, hiện thay đổi, yêu cầu người dùng xác nhận lại. |
-| `CONFLICT_DUPLICATE` | 409 | Vi phạm ràng buộc duy nhất. | Hiện lỗi, không thử lại. |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu header `Idempotency-Key`. | Sinh khoá rồi gọi lại. |
-| `IDEMPOTENCY_KEY_REUSED` | 409 | Cùng khoá nhưng thân yêu cầu khác lần trước. | Sinh khoá mới. |
-| `CASE_INVALID_TRANSITION` | 422 | Chuyển trạng thái không có trong máy trạng thái. | Tải lại hồ sơ. |
-| `CASE_ARTICLE55_FAILED` | 422 | Còn điều kiện Điều 55 chưa đạt. | Hiện bảng 4 điều kiện kèm lý do. |
-| `CASE_REJECT_REASON_REQUIRED` | 422 | Từ chối hồ sơ mà thiếu mã lý do theo mẫu. | Bắt chọn lý do. |
-| `CASE_SUPPLEMENT_EXPIRED` | 422 | Quá hạn 15 ngày bổ sung hồ sơ. | Hiện thông báo hồ sơ đã bị trả lại. |
-| `CASE_TWO_LEVEL_APPROVAL_REQUIRED` | 422 | Giá trị vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. | Hiện trạng thái chờ lãnh đạo. |
-| `CASE_TYPE_INCOMPATIBLE` | 422 | Thửa đất đang có hồ sơ mở của một hình thức không tương thích với hình thức đang mở thêm, theo `transaction_type_compatibility`. | Hiện mã hồ sơ đang mở, hình thức của nó và `reason`. Gọi `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types` để biết còn mở được hình thức nào. |
-| `CASE_PARTIAL_SCOPE_REQUIRED` | 422 | Cặp hình thức tương thích nhưng `requires_disjoint_area = true`: cả hai hồ sơ phải là hồ sơ một phần. Một trong hai đang là hồ sơ toàn bộ thửa. | Bắt đặt `is_partial = true` và khai phần diện tích cho hồ sơ đang tạo. |
-| `CASE_PARTIAL_SCOPE_UNDEFINED` | 422 | `is_partial = true` mà không xác định được phần nào: thiếu `partial_area_m2` hoặc thiếu `partial_description`. | Bắt nhập đủ hai trường. |
-| `CASE_PARTIAL_AREA_EXCEEDED` | 422 | Tổng diện tích các phần đang bị ràng buộc trên thửa vượt diện tích thửa; hai phần chồng lấn. | Hiện tổng đã bị ràng buộc, diện tích thửa và `reason`. |
-| `CASE_LEASE_TERM_EXCEEDS_LAND_TERM` | 422 | `lease_to` vượt `land_parcel.term_end_date` của thửa có thời hạn. | Hiện thời hạn sử dụng đất còn lại, bắt sửa `lease_to`. |
-| `CASE_INHERITANCE_SHARE_INVALID` | 422 | Tổng phần nhận của các bên vai `heir` không đủ: không bằng 100 khi `share_mode = 'percentage'`, hoặc không bằng diện tích thửa khi `share_mode = 'area'`. | Hiện tổng hiện tại và phần còn thiếu; bắt sửa trước khi gửi. |
-| `CASE_PARTY_ROLE_MISSING` | 422 | Thiếu cặp vai bắt buộc theo hình thức giao dịch tại thời điểm gửi hồ sơ. | Hiện danh sách vai còn thiếu trong `details`. |
-| `CASE_TYPE_DETAIL_MISSING` | 422 | Thiếu bảng chi tiết bắt buộc theo hình thức: `case_mortgage_detail`, `case_lease_detail` hoặc `case_inheritance_detail`. | Đưa về bước khai điều khoản tương ứng. |
-| `COMPATIBILITY_MATRIX_NOT_LOADED` | 500 | Chưa nạp dòng ma trận tương thích cho cặp hình thức đang xét. Đây là lỗi cấu hình của bản triển khai, không phải lỗi của người nộp. | Hiện `request_id` và đề nghị báo đơn vị vận hành. Không thử lại. |
-| `PARCEL_NOT_TRADABLE` | 422 | Thửa đất đang bị hạn chế, đang có hồ sơ, hoặc tạm khoá do lệch dữ liệu. | Hiện `trade_status_reason`. |
-| `PARCEL_DATA_LOCKED` | 422 | Thửa đất tạm khoá vì lệch dữ liệu với VNPT iLIS. | Hiện hướng dẫn gửi yêu cầu đối chiếu. |
-| `RESTRICTION_ACTIVE` | 422 | Có văn bản ngăn chặn đang hiệu lực. | Hiện danh sách văn bản. |
-| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền không khớp khoản phải nộp. | Tải lại khoản phải nộp. |
-| `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. |
-| `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. |
-| `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. |
-| `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. |
-| `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. |
-| `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. |
-| `INTEGRATION_UNAVAILABLE` | 502 | Hệ thống ngoài không phản hồi. | Hiện thông báo tạm thời, cho thử lại. |
-| `INTEGRATION_NOT_CONNECTED` | 503 | Đầu nối chưa kết nối (Toà án nhân dân, Cơ sở dữ liệu quốc gia về doanh nghiệp). | Hiện hướng dẫn xử lý thủ công. |
-| `INTERNAL_ERROR` | 500 | Lỗi không lường trước. | Hiện `request_id` và đề nghị báo lại. |
+Cột **"Câu hiển thị"** là giá trị `message` mặc định của mỗi mã, ánh xạ một-một theo QT-ER2.
+Đây là **đề xuất của tài liệu** (task T1.C4), không phải bản chốt: chọn từ câu đã có trong
+`libs/go/apperr` và `libs/dotnet/Gddd.Errors` để hai thư viện nói cùng một câu; nội dung câu
+chờ Văn phòng Đăng ký đất đai rà khi nghiệm thu giao diện. Quy tắc viết câu: tiếng Việt có dấu,
+không lộ tên bảng, tên cột hay chi tiết kỹ thuật, dùng thuật ngữ thống nhất (thửa đất, hồ sơ,
+cán bộ, công dân, phường xã), không ghi con số còn là tham số cấu hình. Bảng máy đọc được: mỗi
+dòng mã có dạng ``| `MÃ` | HTTP | Nghĩa | Việc client | Câu hiển thị |``, câu không chứa ký tự `|`;
+thư viện kiểm thử đọc thẳng cột cuối, như cách đọc [`contracts/proto/LOI.md`](../contracts/proto/LOI.md).
+
+| Mã lỗi | HTTP | Nghĩa | Việc client phải làm | Câu hiển thị |
+|---|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | Dữ liệu đầu vào không hợp lệ. | Hiện lỗi theo từng trường trong `details`. | Dữ liệu đầu vào không hợp lệ. |
+| `VALIDATION_UNKNOWN_FILTER` | 400 | Tham số lọc không được hỗ trợ. | Sửa truy vấn. | Tham số lọc không được hỗ trợ. |
+| `VALIDATION_SORT_NOT_ALLOWED` | 400 | Không cho sắp xếp theo trường này. | Sửa truy vấn. | Không cho phép sắp xếp theo trường này. |
+| `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. | Con trỏ phân trang không hợp lệ. Vui lòng tải lại từ trang đầu. |
+| `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. | Chưa đăng nhập hoặc phiên đăng nhập đã hết hạn. |
+| `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. | Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại. |
+| — | — | Bảy mã lỗi của luồng đăng nhập cán bộ bằng mật khẩu lưu trong sàn (`AUTH_MFA_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SECOND_FACTOR_INVALID`, `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`, `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_PENDING_TOKEN_EXPIRED`) **đã bỏ theo D-08**: sai mật khẩu, sai yếu tố thứ hai, đổi mật khẩu bắt buộc diễn ra trên trang của Keycloak, không qua API của sàn (mục 2.2). | — | — |
+| `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. | Mật khẩu mới chưa đạt chính sách độ mạnh hoặc trùng mật khẩu đã dùng. |
+| `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. | Thao tác này cần tài khoản định danh điện tử VNeID mức 2. |
+| `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. | Thao tác này cần chữ ký số cá nhân. |
+| `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. | Tài khoản không có quyền thực hiện thao tác này. |
+| `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. |
+| `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. | Địa chỉ mạng không thuộc dải mạng cơ quan được phép. |
+| `CASE_TYPE_NOT_ASSIGNED` | 403 | Hình thức giao dịch của hồ sơ nằm ngoài danh sách hình thức được giao cho tài khoản này (chiều giới hạn thứ ba ở [phân quyền](06-phan-quyen.md) mục 1.4). Chỉ áp cho hành động quyết định, không áp cho hành động đọc. | Hiện thông báo kèm đề nghị chuyển cán bộ được giao hình thức đó. Không thử lại. | Hình thức giao dịch của hồ sơ không thuộc danh sách được giao cho tài khoản này. |
+| `PUBLISH_SELF_APPROVAL_FORBIDDEN` | 403 | Người phát hành là chính người soạn bản nháp (`AC-006`). | Chuyển cho người khác phát hành. Không thử lại. | Người soạn bản nháp không được tự phát hành. |
+| `SESSION_REVOKE_REASON_REQUIRED` | 422 | Buộc đăng xuất phiên của tài khoản khác mà thiếu trường lý do. | Bắt nhập lý do. | Cần nhập lý do buộc đăng xuất. |
+| `CONSENT_REQUIRED` | 403 | Chưa đồng ý xử lý dữ liệu cá nhân cho mục đích bắt buộc. | Đưa về bước hoàn thiện hồ sơ. | Cần đồng ý xử lý dữ liệu cá nhân trước khi tiếp tục. |
+| `NOT_FOUND` | 404 | Không tìm thấy đối tượng, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại. | Hiện thông báo. | Không tìm thấy đối tượng. |
+| `CONFLICT_STALE_VERSION` | 409 | `version` gửi lên đã cũ, có người khác vừa sửa. | Tải lại dữ liệu, hiện thay đổi, yêu cầu người dùng xác nhận lại. | Dữ liệu vừa được người khác cập nhật. Vui lòng tải lại và xác nhận lại. |
+| `CONFLICT_DUPLICATE` | 409 | Vi phạm ràng buộc duy nhất. | Hiện lỗi, không thử lại. | Dữ liệu bị trùng. |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu header `Idempotency-Key`. | Sinh khoá rồi gọi lại. | Thiếu khoá chống gửi trùng của yêu cầu. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Cùng khoá nhưng thân yêu cầu khác lần trước. | Sinh khoá mới. | Khoá chống gửi trùng đã dùng cho một yêu cầu khác. |
+| `CASE_INVALID_TRANSITION` | 422 | Chuyển trạng thái không có trong máy trạng thái. | Tải lại hồ sơ. | Hồ sơ đang ở trạng thái không cho phép thao tác này. |
+| `CASE_ARTICLE55_FAILED` | 422 | Còn điều kiện Điều 55 chưa đạt. | Hiện bảng 4 điều kiện kèm lý do. | Hồ sơ còn điều kiện theo Điều 55 Luật Kinh doanh bất động sản 2023 chưa đạt. |
+| `CASE_REJECT_REASON_REQUIRED` | 422 | Từ chối hồ sơ mà thiếu mã lý do theo mẫu. | Bắt chọn lý do. | Cần chọn lý do từ chối theo mẫu. |
+| `CASE_SUPPLEMENT_EXPIRED` | 422 | Quá hạn 15 ngày bổ sung hồ sơ. | Hiện thông báo hồ sơ đã bị trả lại. | Đã quá hạn bổ sung hồ sơ; hồ sơ đã bị trả lại. |
+| `CASE_TWO_LEVEL_APPROVAL_REQUIRED` | 422 | Giá trị vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. | Hiện trạng thái chờ lãnh đạo. | Giá trị giao dịch vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. |
+| `CASE_TYPE_INCOMPATIBLE` | 422 | Thửa đất đang có hồ sơ mở của một hình thức không tương thích với hình thức đang mở thêm, theo `transaction_type_compatibility`. | Hiện mã hồ sơ đang mở, hình thức của nó và `reason`. Gọi `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types` để biết còn mở được hình thức nào. | Thửa đất đang có hồ sơ mở với hình thức giao dịch không tương thích. |
+| `CASE_PARTIAL_SCOPE_REQUIRED` | 422 | Cặp hình thức tương thích nhưng `requires_disjoint_area = true`: cả hai hồ sơ phải là hồ sơ một phần. Một trong hai đang là hồ sơ toàn bộ thửa. | Bắt đặt `is_partial = true` và khai phần diện tích cho hồ sơ đang tạo. | Cả hai hồ sơ trên thửa đất phải là hồ sơ một phần thửa đất. |
+| `CASE_PARTIAL_SCOPE_UNDEFINED` | 422 | `is_partial = true` mà không xác định được phần nào: thiếu `partial_area_m2` hoặc thiếu `partial_description`. | Bắt nhập đủ hai trường. | Cần nhập đủ diện tích và mô tả phần thửa đất. |
+| `CASE_PARTIAL_AREA_EXCEEDED` | 422 | Tổng diện tích các phần đang bị ràng buộc trên thửa vượt diện tích thửa; hai phần chồng lấn. | Hiện tổng đã bị ràng buộc, diện tích thửa và `reason`. | Tổng diện tích các phần đang giao dịch vượt diện tích thửa đất. |
+| `CASE_LEASE_TERM_EXCEEDS_LAND_TERM` | 422 | `lease_to` vượt `land_parcel.term_end_date` của thửa có thời hạn. | Hiện thời hạn sử dụng đất còn lại, bắt sửa `lease_to`. | Thời hạn cho thuê vượt thời hạn sử dụng đất còn lại. |
+| `CASE_INHERITANCE_SHARE_INVALID` | 422 | Tổng phần nhận của các bên vai `heir` không đủ: không bằng 100 khi `share_mode = 'percentage'`, hoặc không bằng diện tích thửa khi `share_mode = 'area'`. | Hiện tổng hiện tại và phần còn thiếu; bắt sửa trước khi gửi. | Tổng phần nhận thừa kế của các bên chưa đúng. |
+| `CASE_PARTY_ROLE_MISSING` | 422 | Thiếu cặp vai bắt buộc theo hình thức giao dịch tại thời điểm gửi hồ sơ. | Hiện danh sách vai còn thiếu trong `details`. | Hồ sơ còn thiếu bên tham gia bắt buộc theo hình thức giao dịch. |
+| `CASE_TYPE_DETAIL_MISSING` | 422 | Thiếu bảng chi tiết bắt buộc theo hình thức: `case_mortgage_detail`, `case_lease_detail` hoặc `case_inheritance_detail`. | Đưa về bước khai điều khoản tương ứng. | Hồ sơ còn thiếu điều khoản bắt buộc theo hình thức giao dịch. |
+| `COMPATIBILITY_MATRIX_NOT_LOADED` | 500 | Chưa nạp dòng ma trận tương thích cho cặp hình thức đang xét. Đây là lỗi cấu hình của bản triển khai, không phải lỗi của người nộp. | Hiện `request_id` và đề nghị báo đơn vị vận hành. Không thử lại. | Hệ thống chưa sẵn sàng xử lý hình thức giao dịch này. Vui lòng báo đơn vị vận hành kèm mã truy vết. |
+| `PARCEL_NOT_TRADABLE` | 422 | Thửa đất đang bị hạn chế, đang có hồ sơ, hoặc tạm khoá do lệch dữ liệu. | Hiện `trade_status_reason`. | Thửa đất hiện không đủ điều kiện giao dịch. |
+| `PARCEL_DATA_LOCKED` | 422 | Thửa đất tạm khoá vì lệch dữ liệu với VNPT iLIS. | Hiện hướng dẫn gửi yêu cầu đối chiếu. | Thửa đất tạm khoá vì dữ liệu chưa khớp với cơ sở dữ liệu địa chính. |
+| `RESTRICTION_ACTIVE` | 422 | Có văn bản ngăn chặn đang hiệu lực. | Hiện danh sách văn bản. | Thửa đất có văn bản ngăn chặn đang hiệu lực. |
+| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền không khớp khoản phải nộp. | Tải lại khoản phải nộp. | Số tiền không khớp khoản phải nộp. |
+| `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. | Khoản này đã nộp và đã đối soát. |
+| `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. | Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc. |
+| `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. | Kết xuất vượt số bản ghi cho phép, cần lãnh đạo phê duyệt. |
+| `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. | Lớp sổ cái đích chưa đủ điều kiện chuyển đổi. |
+| `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. | Đã quá thời hạn khiếu nại 30 ngày kể từ ngày nhận quyết định. |
+| `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. | Yêu cầu quá nhiều trong thời gian ngắn. Vui lòng thử lại sau. |
+| `INTEGRATION_UNAVAILABLE` | 502 | Hệ thống ngoài không phản hồi. | Hiện thông báo tạm thời, cho thử lại. | Hệ thống liên thông tạm thời không phản hồi. Vui lòng thử lại sau. |
+| `INTEGRATION_NOT_CONNECTED` | 503 | Đầu nối chưa kết nối (Toà án nhân dân, Cơ sở dữ liệu quốc gia về doanh nghiệp). | Hiện hướng dẫn xử lý thủ công. | Hệ thống liên thông chưa kết nối. Vui lòng xử lý thủ công theo hướng dẫn. |
+| `INTERNAL_ERROR` | 500 | Lỗi không lường trước. | Hiện `request_id` và đề nghị báo lại. | Đã có lỗi không lường trước. Vui lòng báo đơn vị vận hành kèm mã truy vết. |
 
 **Nhóm ràng buộc cơ sở dữ liệu.** Chín mã sau được sinh từ trigger và ràng buộc ở cơ sở dữ liệu, không từ kiểm tra ở tầng ứng dụng: `CASE_TYPE_INCOMPATIBLE`, `CASE_PARTIAL_SCOPE_REQUIRED`, `CASE_PARTIAL_SCOPE_UNDEFINED`, `CASE_PARTIAL_AREA_EXCEEDED`, `CASE_LEASE_TERM_EXCEEDS_LAND_TERM`, `CASE_INHERITANCE_SHARE_INVALID`, `CASE_PARTY_ROLE_MISSING`, `CASE_TYPE_DETAIL_MISSING`, `COMPATIBILITY_MATRIX_NOT_LOADED`.
 

@@ -939,27 +939,37 @@ stateDiagram-v2
   submitted --> received: cán bộ tiếp nhận
   submitted --> cancelled: công dân thu hồi [CẦN CHỐT CC-119]
   submitted --> awaiting_supplement: thiếu thành phần hồ sơ
+  submitted --> rejected: không thuộc thẩm quyền
   received --> verifying: phân công cán bộ xác thực
   verifying --> awaiting_supplement: yêu cầu bổ sung
-  verifying --> suspended: tranh chấp hoặc ngăn chặn
   verifying --> rejected: không đủ điều kiện
   verifying --> pending_leader_approval: giá trị vượt ngưỡng
   verifying --> published: duyệt
   pending_leader_approval --> published: lãnh đạo duyệt
-  pending_leader_approval --> rejected: lãnh đạo từ chối
-  awaiting_supplement --> verifying: công dân nộp bổ sung
+  pending_leader_approval --> verifying: lãnh đạo trả lại [CẦN CHỐT CC-120]
+  pending_leader_approval --> rejected: lãnh đạo từ chối [CẦN CHỐT CC-120]
+  awaiting_supplement --> verifying: công dân nộp bổ sung [CẦN CHỐT CC-122]
+  awaiting_supplement --> submitted: nộp bổ sung từ bước tiếp nhận [CẦN CHỐT CC-122]
   awaiting_supplement --> returned: quá 15 ngày không phản hồi
-  suspended --> verifying: đã gỡ ngăn chặn
-  suspended --> rejected: xác định không đủ điều kiện
   published --> deposit_held: bên nhận nộp cọc
-  published --> suspended: phát sinh ngăn chặn
+  published --> contract_signing: thanh toán ngoài sàn
   published --> cancelled: công dân rút trước khi có cọc [CẦN CHỐT CC-119]
   deposit_held --> contract_signing: hai bên đến công chứng
-  deposit_held --> suspended: phát sinh tranh chấp
   deposit_held --> cancelled: rút trước công chứng [CẦN CHỐT CC-30]
   contract_signing --> registering: hợp đồng đã công chứng
-  contract_signing --> suspended: phát sinh tranh chấp
   registering --> completed: cấp Giấy chứng nhận mới
+  registering --> rejected: iLIS từ chối biến động
+  submitted --> suspended: ngăn chặn hoặc tranh chấp
+  received --> suspended: ngăn chặn hoặc tranh chấp
+  verifying --> suspended: ngăn chặn hoặc tranh chấp
+  pending_leader_approval --> suspended: ngăn chặn hoặc tranh chấp
+  awaiting_supplement --> suspended: ngăn chặn hoặc tranh chấp
+  published --> suspended: ngăn chặn hoặc tranh chấp
+  deposit_held --> suspended: ngăn chặn hoặc tranh chấp
+  contract_signing --> suspended: ngăn chặn hoặc tranh chấp
+  registering --> suspended: ngăn chặn hoặc tranh chấp
+  suspended --> verifying: đã gỡ ngăn chặn [CẦN CHỐT CC-121]
+  suspended --> rejected: xác định không đủ điều kiện
   completed --> [*]
   rejected --> [*]
   returned --> [*]
@@ -967,6 +977,14 @@ stateDiagram-v2
 ```
 
 `submitted → awaiting_supplement` (không phải `submitted → returned`): thiếu thành phần hồ sơ khi tiếp nhận là yêu cầu bổ sung. `returned` chỉ có một đường vào là `awaiting_supplement` quá 15 ngày không phản hồi, đúng định nghĩa ở bảng trên và ở [nghiệp vụ](01-nghiep-vu.md) mục 3.1; sửa ở task T1.C3 cho khớp bảng chuyển trạng thái chương 01 mục 3.2.
+
+Đối chiếu với [nghiệp vụ](01-nghiep-vu.md) mục 3.2–3.3 ở task T1.C4: mọi cạnh trong sơ đồ trên hoặc có ở cả hai chương, hoặc gắn mã `CẦN CHỐT`. Bốn cạnh có căn cứ, đã thêm: `submitted → rejected` và `registering → rejected` (định nghĩa `rejected` ở chương 01 mục 3.1 là "bước 2, 3 hoặc 7"; ngoại lệ của bước 2 ở chương 01 mục 1); `published → contract_signing` (thanh toán ngoài sàn, ngoại lệ của bước 5 ở chương 01 mục 1); `→ suspended` từ **mọi** trạng thái mở (định nghĩa hồ sơ mở ở mục 6.14 cộng `BR-030`: mọi hồ sơ đang mở của thửa đất bị ngăn chặn đều tạm dừng). Ba chỗ là lựa chọn nghiệp vụ chưa ai quyết, vẽ cả hai phương án và đánh dấu:
+
+- `[CẦN CHỐT: CC-120]` Lãnh đạo đơn vị ở `pending_leader_approval` được trả lại (`→ verifying`), từ chối trực tiếp (`→ rejected`), hay cả hai.
+- `[CẦN CHỐT: CC-121]` Gỡ tạm dừng về `verifying` (như sơ đồ) hay về trạng thái trước khi tạm dừng (như bảng chương 01 mục 3.2).
+- `[CẦN CHỐT: CC-122]` Nộp bổ sung xong khi yêu cầu bổ sung phát sinh lúc tiếp nhận: quay về `submitted` để tiếp nhận lại, hay đi thẳng `verifying` (bỏ qua `received`).
+
+Ai trả lời cả ba: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md)).
 
 `[CẦN CHỐT: CC-119]` Tập trạng thái công dân được rút hồ sơ: chương này và chương 01 nói khác nhau. Các đường vào `cancelled` đánh dấu trên sơ đồ là chưa chốt; đề xuất của tài liệu cho tới khi có trả lời ở [việc cần chốt](12-viec-can-chot.md) `CC-119`: chỉ mở `draft → cancelled` và `published → cancelled` (hai đường cả hai chương cùng có), tập trạng thái được rút để trong cấu hình. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 

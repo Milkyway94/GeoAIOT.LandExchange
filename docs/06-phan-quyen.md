@@ -343,6 +343,11 @@ WHERE transaction_case.admin_unit_code IN (
 )
 ```
 
+**Lớp 1 với công dân và đường công khai** — **đề xuất của tài liệu** theo hiện thực của `libs/dotnet/Gddd.DataScope` ở task T1.2b, chưa phải bản chốt. Điều kiện lọc ở trên dựa vào địa bàn của cán bộ; công dân và người xem công khai không có địa bàn, nên:
+
+- **Công dân** (`app.actor_kind = citizen`): bộ lọc mặc định của lớp 1 **không trả** bản ghi có dữ liệu địa bàn. Truy vấn của công dân tự lọc theo chủ thể (hồ sơ mình lập hoặc mình là một bên, khiếu nại mình gửi, thửa mình đứng tên) bằng điều kiện tường minh viết trong truy vấn, bỏ qua bộ lọc mặc định có chủ đích; lớp 2 (`RLS-04`, mục 3.3) chặn lại nếu điều kiện đó viết sai. Lớp 1 **không kiểm việc ghi** của công dân vì không biết chủ sở hữu của bản ghi; chính sách hàng `RLS-04` quyết, bị chặn thì trả `DATA_SCOPE_DENIED`.
+- **Đường công khai** (`app.actor_kind = public`, `AC-004`): lớp 1 **chặn mọi thao tác ghi** (`PERMISSION_DENIED`) trước khi tới cơ sở dữ liệu; đọc chỉ qua hai view công khai của lớp 2 (`RLS-05`).
+
 **Lớp 2 — chính sách ở cơ sở dữ liệu.** Bật row level security trên các bảng trên, với chính sách đọc theo biến phiên chứa danh sách `admin_unit_code` được phép. Lớp này là lưới an toàn khi lớp 1 bị bỏ sót, và chặn cả truy cập trực tiếp bằng công cụ quản trị cơ sở dữ liệu. Cách hiện thực (task T1.C1): mục 3.3.
 
 **Lớp 3 — kiểm thử.** Mỗi endpoint đọc dữ liệu nghiệp vụ phải có ít nhất một kiểm thử tự động: cán bộ thuộc địa bàn A gọi tới bản ghi của địa bàn B phải nhận mã lỗi không tìm thấy (không phải mã lỗi không có quyền, để không tiết lộ sự tồn tại của bản ghi).
@@ -373,6 +378,8 @@ app.can_view_case_content  on | off   (role.can_view_case_content)
 ```
 
 Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn với PgBouncer chế độ giao dịch. Thiếu biến thì không thấy dòng nào (đóng mặc định); mảng sai cú pháp thì câu truy vấn lỗi.
+
+**Thư viện đặt biến phiên** — **đề xuất của tài liệu** theo hiện thực task T1.2b (chi tiết ở `../db/README.md` mục "Gddd.DataScope phải đặt biến phiên thế nào"): `ScopedDbContext` gắn interceptor chạy set_config đầu mỗi giao dịch và tự bọc giao dịch quanh câu lệnh chạy ngoài giao dịch tường minh. Với **công dân**, `app.actor_kind = citizen` và `app.actor_id` là mã công dân; các biến phạm vi để rỗng hoặc `off`, quyền đọc ghi do `RLS-04` quyết. Với **đường công khai**, thư viện chạy lệnh SET LOCAL ROLE sang vai trò gddd_public_read trong cùng giao dịch trước khi đặt biến, `app.actor_kind = public`; vai trò này chỉ đọc hai view (`RLS-05`), mọi ghi bị chặn ở cả hai lớp. Lỗi `42501` của cơ sở dữ liệu ánh xạ về mã chương 04, không lộ 500: thông điệp chính sách hàng ("row-level security") thành `DATA_SCOPE_DENIED`, `42501` khác thành `PERMISSION_DENIED`. Việc nhận theo thông điệp đòi cụm giữ tham số lc_messages mặc định ([phi chức năng](10-phi-chuc-nang.md)).
 
 **Quy tắc chính sách** (26 bảng, `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
 

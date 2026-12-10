@@ -305,9 +305,16 @@ Biến thiếu hoặc rỗng: không thấy dòng nào.
 
 ### Gddd.DataScope phải đặt biến phiên thế nào
 
-`libs/dotnet/Gddd.DataScope` hiện lọc ở lớp 1 (bộ lọc truy vấn EF Core) và chưa đặt biến phiên. Để
-lớp 2 khớp, mỗi giao dịch mở trên kết nối của `ScopedDbContext` phải chạy, trước câu truy vấn đầu
-tiên và trong cùng giao dịch (ví dụ một `DbTransactionInterceptor` hoặc `DbConnectionInterceptor`):
+Hiện trạng `libs/dotnet/Gddd.DataScope` (từ task T1.2b; mô tả ở đây là hợp đồng lớp 2 mà thư viện
+phải giữ, phần hiện thực là đề xuất của thư viện):
+
+- **Interceptor đặt biến phiên mỗi giao dịch.** `ScopedDbContext` khoá `OnConfiguring` và luôn gắn
+  hai interceptor: một interceptor giao dịch chạy `set_config` ngay khi EF Core mở hoặc nhận giao dịch
+  (`BeginTransaction`, `UseTransaction`, giao dịch tự mở của `SaveChanges` nhiều câu lệnh), một
+  interceptor câu lệnh **tự bọc giao dịch** quanh câu lệnh chạy ngoài giao dịch tường minh (truy vấn,
+  `SaveChanges` một câu lệnh, `ExecuteUpdate`, SQL thô), vì `set_config(..., true)` chỉ sống trong
+  giao dịch hiện hành. Nhờ vậy `IgnoreQueryFilters()` hay SQL thô vẫn chịu chính sách hàng.
+- Câu lệnh đặt biến, trước câu truy vấn đầu tiên và trong cùng giao dịch:
 
 ```sql
 SELECT set_config('app.actor_kind',            @kind,   true),   -- officer | system | citizen | public
@@ -318,11 +325,27 @@ SELECT set_config('app.actor_kind',            @kind,   true),   -- officer | sy
        set_config('app.can_view_case_content', @content,true);   -- 'on' | 'off'
 ```
 
-Ánh xạ từ `DataScopeContext`: `Kind = Officer` → `officer`, `ServiceAccount` → `system`, `None` →
-không đặt gì (đóng mặc định); `IsCityWide` → `app.city_wide`; `AdminUnitCodes` → `app.admin_unit_codes`;
-`CanViewCaseContent` → `app.can_view_case_content`. Thư viện còn thiếu: mã cán bộ (`actor_id`) và danh
-sách vai trò (`roles`) trong `DataScopeContext`, loại `citizen`, `public`. Câu lệnh không mở giao dịch
-tường minh thì phải tự bọc giao dịch, vì `set_config(..., true)` chỉ sống trong giao dịch hiện hành.
-Đường công khai: `SET LOCAL ROLE gddd_public_read` cùng `app.actor_kind = 'public'`, chỉ đọc hai view.
-Mã lỗi khi chính sách hàng chặn ghi (`42501`, "new row violates row-level security policy") phải
-ánh xạ về lỗi phạm vi dữ liệu của chương 04, không lộ ra 500.
+- Ánh xạ từ `DataScopeContext`: `Kind` `Officer` → `officer`, `ServiceAccount` → `system`, `Citizen`
+  → `citizen`, `Public` → `public`, `None` → không đặt gì, không bọc giao dịch (chính sách hàng trả 0
+  dòng, đóng mặc định); `ActorId` → `app.actor_id`; `RoleCodes` → `app.roles`; `AdminUnitCodes` →
+  `app.admin_unit_codes` (`'{}'` khi toàn thành phố); `IsCityWide` → `app.city_wide`;
+  `CanViewCaseContent` → `app.can_view_case_content`.
+- **Đường công khai** (`Public`): cùng câu lệnh trên, đứng sau `SET LOCAL ROLE gddd_public_read;`
+  trong cùng giao dịch, chỉ đọc được hai view công khai (RLS-05). Chỉ `svc_transaction` và
+  `svc_land_parcel` là thành viên được `SET ROLE` này; service khác nhận `42501`.
+- **Lỗi `42501`** (insufficient_privilege) khi ghi được ánh xạ ở `Gddd.Errors` (`DatabaseErrors`),
+  không lộ 500: thông điệp chứa "row-level security" (chính sách hàng chặn) → `DATA_SCOPE_DENIED`;
+  `42501` khác (thiếu `GRANT`, không được `SET ROLE`) → `PERMISSION_DENIED`. `42501` không có SQLSTATE
+  riêng cho chính sách hàng nên thư viện nhận theo văn bản tiếng Anh của máy chủ: cụm phải giữ
+  `lc_messages` mặc định (xem `docs/10-phi-chuc-nang.md`, yêu cầu về cụm PostgreSQL).
+
+Lớp 1 (bộ lọc truy vấn và kiểm khi `SaveChanges` của `ScopedDbContext`) với hai loại ngữ cảnh không
+có địa bàn — **đề xuất của tài liệu theo hiện thực T1.2b**, `docs/06` mục 3.2:
+
+- **Công dân** (`Citizen`): không có địa bàn để lọc, nên bộ lọc mặc định **không trả** bản ghi có phạm
+  vi (`IAdminUnitScoped`). Truy vấn của công dân phải tự lọc theo chủ thể (công dân lập hồ sơ hoặc là
+  một bên) bằng `IgnoreQueryFilters()` kèm điều kiện tường minh; lớp 2 (RLS-04) vẫn chặn dưới đó.
+  Việc ghi của công dân lớp 1 không kiểm (không biết chủ sở hữu bản ghi), **chính sách hàng RLS-04
+  quyết**; lỗi chặn trả `DATA_SCOPE_DENIED` theo ánh xạ `42501` ở trên.
+- **Đường công khai** (`Public`): lớp 1 **chặn mọi ghi** (`PERMISSION_DENIED`), trước khi tới cơ sở
+  dữ liệu; lớp 2 chặn lần nữa vì `gddd_public_read` không có quyền ghi.
