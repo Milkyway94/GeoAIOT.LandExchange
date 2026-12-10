@@ -496,10 +496,24 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 GET /api/v1/admin/dashboard
 GET /api/v1/admin/reports/by-admin-unit
 GET /api/v1/admin/audit-logs/summary
+GET /api/v1/admin/audit-logs
 GET /api/v1/admin/integrations
 ```
 
 Xem theo địa bàn trước sắp xếp là tham số `legacy_province_code` của `GET /api/v1/admin/reports/by-admin-unit`, không phải một endpoint riêng. Khối trạng thái thành phần hệ thống lấy từ `GET /api/v1/admin/integrations`.
+
+Nguồn từng khối (đề xuất của tài liệu, task T1.C2; trường chi tiết ở [đặc tả API](04-api.md) mục 3.12 và 3.13):
+
+| Khối trên `AdminDashboard.dc.html` | Nguồn |
+|---|---|
+| Bốn thẻ số liệu: giao dịch trong kỳ, chờ xác thực và thời gian xử lý trung bình, người dùng, tổng giá trị | `GET /api/v1/admin/dashboard`, kèm giá trị kỳ trước để giao diện tính mức thay đổi |
+| Dòng "Số hoá đất đai" ở chân màn | `GET /api/v1/admin/dashboard`, khối số hoá; mẫu số `[CẦN CHỐT]` theo D-07 và `CC-39` |
+| Giao dịch theo địa bàn, theo địa bàn trước sáp nhập | `GET /api/v1/admin/reports/by-admin-unit`, nhóm theo địa bàn trước sắp xếp |
+| Top phường, xã | `GET /api/v1/admin/reports/by-admin-unit`, nhóm theo phường, xã, sắp xếp giảm dần theo số giao dịch |
+| Trạng thái hệ thống | `GET /api/v1/admin/integrations` |
+| Hoạt động gần đây | `GET /api/v1/admin/audit-logs` (vài bản ghi mới nhất). `GET /api/v1/admin/audit-logs/summary` chỉ trả bốn số đếm của `A-10` |
+
+`GET /api/v1/admin/dashboard` mở cho cả ba vai trò nghiệp vụ, còn hai endpoint nhật ký kiểm toán chỉ mở cho `unit_leader` và `system_admin`: với cán bộ tiếp nhận và cán bộ xác thực, khối hoạt động gần đây báo không có quyền xem tại chỗ, các khối khác vẫn hiển thị.
 Trạng thái rỗng: cán bộ phụ trách địa bàn chưa có hồ sơ nào trong kỳ thì hiển thị số 0 kèm nhãn kỳ, vì ở đây số 0 là thông tin có nghĩa.
 Trạng thái lỗi: khối trạng thái hệ thống lỗi thì hiển thị "không xác định", không hiển thị "hoạt động". Tuyệt đối không hiển thị số liệu suy đoán khi nguồn lỗi.
 

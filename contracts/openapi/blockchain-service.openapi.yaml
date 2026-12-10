@@ -296,8 +296,19 @@ paths:
       tags:
       - audit
       summary: Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm
+      description: |
+        Bốn thẻ số liệu của A-10 (AuditLog.dc.html). Tính trong phạm vi dữ liệu của
+        cán bộ gọi: unit_leader chỉ đếm bản ghi thuộc phạm vi của mình. Danh sách
+        hoạt động gần đây của A-01 KHÔNG nằm ở đây mà lấy từ /admin/audit-logs.
       security:
       - officerToken: []
+      parameters:
+      - name: day
+        in: query
+        schema:
+          type: string
+          format: date
+        description: Ngày cần đếm theo giờ Asia/Ho_Chi_Minh. Không truyền thì là ngày hiện tại.
       responses:
         '200':
           description: Thành công
@@ -305,9 +316,13 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/AuditLogSummary'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -608,6 +623,60 @@ components:
             trả confirmed chỉ khi lớp primary xác nhận; lớp secondary chưa xác nhận KHÔNG làm kết quả
             thành pending, vì người tra cứu không được biết hệ thống đang ở pha nào. null khi is_valid
             = false.
+    AuditLogSummary:
+      type: object
+      description: |
+        Số liệu một ngày của nhật ký kiểm toán. Mọi số đếm là số nguyên; null
+        nghĩa là chưa tính được, giao diện hiển thị dấu gạch, không hiển thị số 0.
+      required:
+      - day
+      - event_count
+      - failed_login_count
+      - anomaly_alert_count
+      - sensitive_action_count
+      - computed_at
+      properties:
+        day:
+          type: string
+          format: date
+          description: Ngày được đếm, theo giờ Asia/Ho_Chi_Minh
+        event_count:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Số bản ghi audit_log trong ngày (nhãn "Sự kiện hôm nay")
+        failed_login_count:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: |
+            Số lần đăng nhập thất bại trong ngày: category = auth, result = failure.
+            CẦN CHỐT: sau D-08 cán bộ đăng nhập trên Keycloak, nên lần đăng nhập sai
+            của cán bộ chỉ vào audit_log nếu sự kiện đăng nhập của Keycloak được
+            chuyển về sàn; cách chuyển và phạm vi (cán bộ, công dân) chưa chốt. Ai
+            trả lời: kiến trúc trưởng cùng bộ phận an toàn thông tin.
+        anomaly_alert_count:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: |
+            Số cảnh báo bảo mật phát sinh trong ngày (cùng nguồn với
+            /admin/audit-logs/security-alerts; nhãn "Cảnh báo bất thường"). CẦN
+            CHỐT: đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý; chưa có
+            endpoint ghi nhận đã xem một cảnh báo (docs/07 cuối mục 3).
+        sensitive_action_count:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Số bản ghi audit_log trong ngày có is_sensitive = true (nhãn "Thao tác nhạy cảm")
+        computed_at:
+          type: string
+          format: date-time
+          description: Mốc tính số liệu, kèm múi giờ
     AuditLogEntry:
       type: object
       description: Bản ghi bất biến; không có endpoint nào sửa hoặc xoá.
