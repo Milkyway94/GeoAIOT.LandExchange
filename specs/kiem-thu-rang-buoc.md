@@ -2,7 +2,8 @@
 
 Từ task T0.3, nguồn chuẩn của lược đồ là các migration trong `db/`, mỗi service một schema
 PostgreSQL (`db/README.md`). `specs/schema.sql` là bản gộp sinh từ `db/` bằng `db/gop-schema.sh`.
-Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả mười tám phép thử ràng buộc nghiệp vụ.
+Từ task T0.7, `db/` cũng là nguồn chuẩn của mọi enum; `specs/schema.sql` không sửa tay.
+Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả hai mươi mốt phép thử ràng buộc nghiệp vụ.
 
 ## Kết quả đã đạt
 
@@ -10,40 +11,45 @@ Nạp `db/nap-thu.sh` vào một cơ sở dữ liệu trống (tạo từ `templ
 `postgis/postgis:16-3.4`, 0 lỗi. Nạp `specs/schema.sql` vào một cơ sở dữ liệu trống khác cho đúng
 cùng định nghĩa (so từng ràng buộc, chỉ mục, trigger, cột, hàm, enum: 0 dòng khác).
 
-Số đối tượng ngoài extension, cộng mọi schema, so với lược đồ gốc một schema `public` trước T0.3:
+Số đối tượng ngoài extension, cộng mọi schema. Cột "Sau T0.3" là mốc trước T0.7 (đo lại trên cơ sở
+dữ liệu nạp từ commit hợp nhất T0.6); cột "Sau T0.7" đo trên cơ sở dữ liệu trống nạp bằng
+`db/nap-thu.sh`, và cho đúng cùng số khi nạp `specs/schema.sql` (so từng định nghĩa: 2624 dòng, 0 dòng khác).
 
-| Đối tượng | Trước T0.3 | Sau T0.3 | Ghi chú |
-|---|---|---|---|
-| Kiểu enum | 86 | 86 | Tên, giá trị, thứ tự giá trị giữ nguyên |
-| Giá trị enum | 382 | 382 | |
-| Bảng (relkind `r`, `p`, gồm phân vùng) | 94 | 94 | Cộng `spatial_ref_sys` của PostGIS là 95 |
-| Chỉ mục | 303 | 303 | Gồm chỉ mục của khoá chính và UNIQUE |
-| Trigger | 89 | 89 | |
-| Hàm | 9 | 9 | Thân hàm giữ nguyên; năm hàm đọc bảng có thêm `SET search_path` |
-| Ràng buộc CHECK | 208 | 208 | |
-| Khoá chính và UNIQUE | 131 | 131 | |
-| Khoá ngoại | 199 | 102 | 97 khoá ngoại xuyên service đổi thành cột tham chiếu: 89 khai trong lược đồ, 8 là bản sao tự sinh trên phân vùng của `listing_view` và `notification` |
+| Đối tượng | Trước T0.3 | Sau T0.3 | Sau T0.7 | Chênh lệch ở T0.7 |
+|---|---|---|---|---|
+| Kiểu enum | 86 | 86 | 85 | −1: bỏ `officer_session_state` (D-08) |
+| Giá trị enum | 382 | 382 | 379 | −4 giá trị của `officer_session_state`, +1 `keycloak` trong `officer_identity_source` |
+| Bảng (relkind `r`, `p`, gồm phân vùng) | 94 | 94 | 100 | −2 (`officer_password_history`, `officer_recovery_code`), +8 bảng outbox mới: `outbox_event` ở `identity`, `land_parcel`, `pricing`, `document`, `blockchain`, `notification`, `reporting`, cùng `integration_outbox_event` ở `land_parcel`. `transaction.outbox_event` có từ trước, sửa tại chỗ |
+| Chỉ mục | 303 | 303 | 326 | +24 (8 bảng outbox mới × 3: khoá chính, chưa phát, theo aggregate), +4 `uq_audit_source_event` (bảng cha `audit_log` và 3 phân vùng), −5 chỉ mục của hai bảng đã bỏ |
+| Trigger | 89 | 89 | 89 | |
+| Hàm | 9 | 9 | 9 | |
+| Ràng buộc CHECK | 208 | 208 | 237 | +36 (9 bảng outbox × 4 ràng buộc vỏ sự kiện; outbox của `transaction` trước không có), −7: hai ràng buộc tham số mật khẩu của `officer`, hai của mỗi bảng đã bỏ, `chk_os_active` của `officer_session` |
+| Khoá chính và UNIQUE | 131 | 131 | 137 | +8 khoá chính bảng outbox mới, −2 của hai bảng đã bỏ |
+| Khoá ngoại | 199 | 102 | 98 | −4 khoá ngoại của hai bảng đã bỏ |
+
+Cột "Trước T0.3" khoá ngoại là 199 vì 97 khoá ngoại xuyên service đổi thành cột tham chiếu ở T0.3:
+89 khai trong lược đồ, 8 là bản sao tự sinh trên phân vùng của `listing_view` và `notification`.
 
 Dữ liệu nạp sẵn giữ nguyên: 90 mã quyền, 190 dòng gán quyền cho 4 vai trò, 25 cặp trong ma trận
 tương thích hình thức giao dịch, 12 trường trong danh mục dữ liệu cá nhân, 9 mẫu lý do từ chối,
 10 loại giấy tờ, 8 đầu nối, 35 khoá cấu hình hệ thống, 7 loại đất, 1 đơn vị hành chính cấp thành
 phố, 1 ngưỡng chất lượng dữ liệu.
 
-Phân bổ theo schema:
+Phân bổ theo schema sau T0.7:
 
 | Schema | Bảng | Enum | Giá trị enum |
 |---|---|---|---|
 | `common` | 0 | 10 | 58 |
-| `identity` | 22 | 17 | 72 |
-| `land_parcel` | 15 | 13 | 54 |
-| `pricing` | 3 | 1 | 4 |
+| `identity` | 21 | 16 | 69 |
+| `land_parcel` | 17 | 13 | 54 |
+| `pricing` | 4 | 1 | 4 |
 | `shared` | 3 | 3 | 14 |
 | `transaction` | 28 | 20 | 92 |
-| `document` | 6 | 5 | 17 |
-| `blockchain` | 7 | 8 | 36 |
-| `notification` | 6 | 4 | 15 |
-| `reporting` | 4 | 5 | 20 |
-| Cộng | 94 | 86 | 382 |
+| `document` | 7 | 5 | 17 |
+| `blockchain` | 8 | 8 | 36 |
+| `notification` | 7 | 4 | 15 |
+| `reporting` | 5 | 5 | 20 |
+| Cộng | 100 | 85 | 379 |
 
 ## Hai lỗi đã phát hiện khi chạy thật
 
@@ -93,10 +99,11 @@ psql -d sandat -f specs/kiem-thu-rang-buoc.sql
 Lưu ý: lớp giả định nghĩa `geometry` là `text`, nên **không kiểm được gì về không gian**.
 Phần hình học, diện tích, chồng lấn phải kiểm trên môi trường có PostGIS thật.
 
-## Mười tám phép thử và kết quả
+## Hai mươi mốt phép thử và kết quả
 
 T1–T8 là bộ phép thử trước T0.3, chỉ đổi tên bảng sang có tiền tố schema. T9–T11 là ba phép thử tài
-khoản cán bộ trước đây chỉ ghi trong tài liệu này mà chưa có trong tệp SQL, nay đã thêm. T12–T18 là
+khoản cán bộ, viết lại ở T0.7 theo D-08 (cán bộ đăng nhập qua Keycloak, sàn không lưu mật khẩu);
+bản trước kiểm tài khoản `platform_db` có mật khẩu Argon2id. T19–T21 thêm ở T0.7. T12–T18 là
 phép thử ma trận tương thích ở tầng cơ sở dữ liệu theo `ADR-001` hệ quả 2. Dữ liệu dùng trong
 T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`).
 
@@ -110,9 +117,9 @@ T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`).
 | T6. Ghi nhật ký gọi kết nối với `masking_applied = false` | Bị chặn | Đạt: `chk_icl_masked` |
 | T7. Ghi nhật ký gọi kết nối đã che | Thành công | Đạt |
 | T8. Ghi nhật ký có `payload_ref` mà `payload_capture = 'none'` | Bị chặn | Đạt: `chk_icl_payload` |
-| T9. Tạo tài khoản cán bộ `identity_source = 'platform_db'` không có mật khẩu | Bị chặn | Đạt: `chk_officer_credential` |
-| T10. Tạo tài khoản cán bộ thiếu một tham số Argon2id | Bị chặn | Đạt: `chk_officer_password_params` đòi đủ 5 tham số |
-| T11. Tạo tài khoản cán bộ đủ tham số | Thành công, `must_change_password = true` | Đạt |
+| T9. Tạo tài khoản cán bộ nguồn `keycloak` không có `external_id` | Bị chặn | Đạt: `chk_officer_credential` |
+| T10. Tạo tài khoản cán bộ `identity_source = 'platform_db'` (có `external_id`) | Bị chặn (D-08) | Đạt: `chk_officer_credential` |
+| T11. Tạo tài khoản cán bộ nguồn mặc định có `external_id` | Thành công, `identity_source = 'keycloak'`, `mfa_enabled = true` | Đạt |
 | T12. Thửa 1: mở hồ sơ chuyển nhượng | Thành công | Đạt |
 | T13. Thửa 1: mở thêm hồ sơ thế chấp khi chuyển nhượng đang mở | Bị chặn | Đạt: `check_case_type_compatibility` báo "Phải giải chấp trước khi chuyển nhượng" |
 | T14. Thửa 1: hồ sơ tặng cho ở `draft`, rồi chuyển sang `received` | Nháp không chặn thửa; chuyển trạng thái bị chặn | Đạt: chèn nháp thành công, `UPDATE` bị chặn |
@@ -120,6 +127,9 @@ T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`).
 | T16. Thửa 2: thêm cho thuê một phần 50 m², tổng 230 m² vượt 200 m² | Bị chặn (BR-084) | Đạt |
 | T17. Thửa 2: cho thuê toàn thửa khi thế chấp một phần đang mở | Bị chặn | Đạt: cặp này buộc cả hai là hồ sơ một phần |
 | T18. Trigger và chỉ mục gắn ở đâu | Trên `shared.transaction_case` | Đạt: `trg_case_type_compatibility` và `shared.uq_case_exclusive_open` |
+| T19. Tìm cột có tên dạng mật khẩu, bí mật, mã dự phòng, khoá công khai trên các bảng `identity.officer*` | 0 dòng | Đạt: 0 dòng |
+| T20. Quản trị vô hiệu yếu tố thứ hai của người khác không có lãnh đạo xác nhận; rồi có xác nhận | Lần đầu bị chặn, lần sau thành công | Đạt: `chk_osf_reset_confirmed` chặn lần đầu; lần sau ghi được, `credential_ref` trỏ credential giả lập trong Keycloak |
+| T21. Ghi `transaction.outbox_event` và `land_parcel.integration_outbox_event` (`aggregate_id = 'ilis'`, kiểu text); ghi `blockchain.audit_log` hai lần cùng `source_event_id` | Hai outbox ghi được; lần ghi audit thứ hai bị chặn | Đạt: chỉ mục duy nhất `uq_audit_source_event` (trên phân vùng `audit_log_2026m12`) chặn, còn 1 dòng |
 
 Ba điều đáng lưu ý từ kết quả:
 
@@ -131,6 +141,10 @@ Ba điều đáng lưu ý từ kết quả:
   thẳng vào `shared.transaction_case`, không qua tầng ứng dụng nào, vẫn bị chặn. Đây là phép thử mà
   `ADR-001` hệ quả 2 đòi để đổi lấy việc `transaction-service` và `land-parcel-service` dùng chung
   vùng `shared`.
+- **Cơ sở dữ liệu của sàn không còn chỗ chứa mật khẩu cán bộ** (T19), và đặt lại yếu tố thứ hai
+  của người khác không qua được nếu thiếu xác nhận của lãnh đạo khác người thực hiện (T20).
+- **Sự kiện kiểm toán đến lại không sinh hai dòng nhật ký** (T21): bên tiêu thụ ở
+  `blockchain-service` dựa vào chỉ mục duy nhất, không chỉ dựa vào mã nguồn.
 
 ## Còn phải kiểm trên môi trường có PostGIS
 

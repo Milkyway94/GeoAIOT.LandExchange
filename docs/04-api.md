@@ -2,7 +2,7 @@
 
 Chương này trả lời câu hỏi: hệ thống phơi ra những đường dẫn nào, ai được gọi, gửi gì, nhận gì, lỗi nào có thể xảy ra, và quy tắc nghiệp vụ nào gắn với từng thao tác. Người đọc cần: kỹ sư viết backend, kỹ sư viết frontend hai cổng, và kỹ sư làm tích hợp.
 
-Bản OpenAPI 3.1 tương ứng nằm ở `../specs/openapi.yaml`. Tên bảng và trường nhắc trong chương này được định nghĩa ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Phân rã service và ranh giới nằm ở [kiến trúc hệ thống](02-kien-truc.md).
+Bản OpenAPI 3.1 tương ứng: nguồn chuẩn là `../contracts/openapi/` (từ task T0.7), một tệp cho mỗi service cùng `common.yaml`, chia theo bảng định tuyến mục 1.9; `../specs/openapi.yaml` là bản gộp sinh bằng `contracts/openapi/gop-openapi.py`, không sửa tay. Tên bảng và trường nhắc trong chương này được định nghĩa ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Phân rã service và ranh giới nằm ở [kiến trúc hệ thống](02-kien-truc.md).
 
 ---
 
@@ -123,13 +123,7 @@ Mọi lỗi trả cùng một cấu trúc:
 | `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. |
 | `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. |
 | `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. |
-| `AUTH_MFA_REQUIRED` | 401 | Tài khoản cán bộ chưa qua bước xác thực hai lớp. Đồng nghĩa với `AUTH_SECOND_FACTOR_REQUIRED`; giữ cả hai mã vì mã cũ đã dùng ở client. Mã dùng cho thiết kế mới là `AUTH_SECOND_FACTOR_REQUIRED`. | Hiện ô nhập mã yếu tố thứ hai. |
-| `AUTH_INVALID_CREDENTIALS` | 401 | Thông tin đăng nhập không đúng. **Một mã và một thông điệp duy nhất** cho mọi trường hợp bước 1 thất bại: không có tên đăng nhập đó, sai mật khẩu, tài khoản bị khoá, bị tạm ngưng, đã thu hồi, hoặc hết hiệu lực. | Hiện đúng `message` trả về, không suy luận nguyên nhân, không gợi ý tài khoản có tồn tại hay không. |
-| `AUTH_SECOND_FACTOR_REQUIRED` | 401 | Phiên cán bộ **chưa hoàn tất**: đã qua mật khẩu nhưng chưa qua yếu tố thứ hai. Mọi API nghiệp vụ trả mã này. | Đưa về bước nhập yếu tố thứ hai với `pending_token` đang có. |
-| `AUTH_SECOND_FACTOR_INVALID` | 401 | Mã yếu tố thứ hai hoặc mã dự phòng không đúng, đã dùng, hoặc đã hết hiệu lực. | Cho nhập lại. Mỗi lần sai tính vào ngưỡng khoá tài khoản (`AC-035`). |
-| `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED` | 401 | Tài khoản chưa đăng ký yếu tố thứ hai nên phiên không hoàn tất được. | Đưa vào luồng đăng ký yếu tố thứ hai. |
-| `AUTH_PASSWORD_CHANGE_REQUIRED` | 401 | Mật khẩu đang dùng là mật khẩu dùng một lần (`AC-065`) hoặc đã hết chu kỳ buộc đổi (`AC-066`). Phiên chỉ gọi được endpoint đổi mật khẩu. | Đưa vào luồng đổi mật khẩu. |
-| `AUTH_PENDING_TOKEN_EXPIRED` | 401 | Vé phiên chưa hoàn tất đã hết hạn. | Đăng nhập lại từ bước 1. |
+| — | — | Bảy mã lỗi của luồng đăng nhập cán bộ bằng mật khẩu lưu trong sàn (`AUTH_MFA_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SECOND_FACTOR_INVALID`, `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`, `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_PENDING_TOKEN_EXPIRED`) **đã bỏ theo D-08**: sai mật khẩu, sai yếu tố thứ hai, đổi mật khẩu bắt buộc diễn ra trên trang của Keycloak, không qua API của sàn (mục 2.2). | — |
 | `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. |
 | `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. |
 | `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. |
@@ -220,10 +214,7 @@ Giới hạn tần suất **do API Gateway thực thi**, không do service; xem 
 | Tra cứu công khai (`GET /listings`, `/parcels/{code}/public`, `/land-prices`) | 120 yêu cầu mỗi phút cho mỗi IP | Chịu được người dùng thật, chặn thu thập dữ liệu hàng loạt. |
 | Tile bản đồ (`GET /tiles/**`) | 600 yêu cầu mỗi phút cho mỗi IP | Một lần kéo bản đồ sinh nhiều tile. |
 | Đăng nhập VNeID (`POST /auth/vneid/**`) | 10 yêu cầu mỗi phút cho mỗi IP | Chống thử lại hàng loạt. |
-| Đăng nhập cán bộ (`POST /admin/auth/login`) | 5 yêu cầu mỗi 15 phút cho mỗi tên đăng nhập, **và** 20 yêu cầu mỗi 15 phút cho mỗi địa chỉ IP | Hai khoá đếm độc lập: khoá theo tên đăng nhập chặn thử mật khẩu trên một tài khoản, khoá theo IP chặn thử một mật khẩu phổ biến trên nhiều tài khoản (`AC-035`). 5 lần sai liên tiếp thì khoá tài khoản (`officer.account_status = 'locked'`) và ghi cảnh báo bảo mật. Mỗi lần sai cộng thêm độ trễ phản hồi, nhưng độ trễ **giống nhau** cho sai tên đăng nhập và sai mật khẩu. |
-| Yếu tố thứ hai (`POST /admin/auth/mfa`, `POST /admin/auth/recovery-code`) | 5 yêu cầu mỗi 15 phút cho mỗi `pending_token`, và 20 yêu cầu mỗi 15 phút cho mỗi IP | Nhập sai yếu tố thứ hai tính vào cùng ngưỡng khoá tài khoản `AC-035`, không tính riêng. |
-| Đổi mật khẩu (`POST /admin/auth/password`) | 5 yêu cầu mỗi giờ cho mỗi tài khoản | Chặn dò mật khẩu hiện tại qua đường đổi mật khẩu. |
-| Đăng ký yếu tố thứ hai (`POST /admin/auth/second-factor/**`) | 10 yêu cầu mỗi giờ cho mỗi tài khoản | |
+| Đăng nhập cán bộ (trang của realm cán bộ trên Keycloak) | Cấu hình chống dò của Keycloak, không phải giới hạn của API sàn | Theo D-08 sàn không nhận mật khẩu cán bộ. Ngưỡng 5 lần sai liên tiếp (`AC-035`, tính cả yếu tố thứ hai) đặt ở realm cán bộ; gateway cụm quản trị vẫn giới hạn 20 yêu cầu mỗi 15 phút cho mỗi IP tới trang đăng nhập (đề xuất). |
 | Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất chạm tới dữ liệu nhật ký. Chống dò quét: xem mục 3.16. |
 | Tải tệp (`POST /cases/{id}/documents`) | 30 yêu cầu mỗi giờ cho mỗi công dân | |
 | Kết xuất (`POST /admin/exports`) | 10 yêu cầu mỗi giờ cho mỗi cán bộ | |
@@ -266,7 +257,8 @@ Hai cụm gateway tách nhau, không dùng chung một cụm: cụm **công khai
 | Chặn theo IP sau khi dò quét mã xác minh (`QT-VC5`) | Có, thực thi chặn | `blockchain-service` phát tín hiệu và sinh cảnh báo bảo mật |
 | Sinh và truyền `X-Request-Id` khi client không gửi | Có | Dùng lại, không sinh mới |
 | Ghi nhật ký truy cập ở mức yêu cầu: thời điểm, đường dẫn, mã trạng thái, thời gian xử lý, băm của IP, `X-Request-Id` | Có | Không |
-| Ghi `audit_log` nghiệp vụ, ghi mốc lên sổ cái, ghi `integration_call_log` | Không | Service thực hiện hành động |
+| Ghi bản ghi kiểm toán nghiệp vụ (sự kiện `audit.entry_recorded` vào `outbox_event` của chính service, cùng giao dịch với thay đổi nghiệp vụ), ghi `integration_call_log` | Không | Service thực hiện hành động |
+| Ghi `audit_log`, chuỗi băm và mốc lên sổ cái từ sự kiện `audit.entry_recorded` | Không | `blockchain-service` (mục 4.2 QT-E5) |
 | Khoá lạc quan `If-Match` và `ETag`, idempotency theo mục 1.6 | Không | Service sở hữu dữ liệu |
 | Kiểm hợp lệ thân yêu cầu, quy tắc nghiệp vụ, mã lỗi nghiệp vụ ở mục 1.5 | Không | Service sở hữu dữ liệu |
 | Ngắt mạch (circuit breaker) khi gọi hệ thống ngoài | Không | `integration-gateway`, xem [tích hợp](05-tich-hop.md) mục 5.9 |
@@ -278,20 +270,35 @@ Hai quy tắc đi kèm bảng trên:
 | QT-GW1 | Gateway **không** đọc mã quyền và **không** đọc phạm vi dữ liệu. Gateway chỉ trả lời câu hỏi "token này có thật và còn hạn không"; câu hỏi "người này được làm việc này trên bản ghi này không" do service trả lời. Hệ quả: một đường dẫn đã qua gateway vẫn có thể trả `403 PERMISSION_DENIED`, và điều đó là đúng thiết kế. |
 | QT-GW2 | Service **không** tự cài giới hạn tần suất cho lưu lượng đến từ gateway. Bộ đếm Redis ở mục 1.7 là bộ đếm của gateway, một bộ duy nhất cho toàn hệ thống. Ngưỡng riêng trong một service chỉ áp cho lời gọi nội bộ giữa các service, và không trả `429` ra ngoài. |
 
-**Bảng định tuyến.** Nhóm đường dẫn ứng với service xử lý. Đây là bảng cấu hình gateway, không phải một API.
+**Bảng định tuyến.** Nhóm đường dẫn ứng với service xử lý. Đây là bảng cấu hình gateway, không phải một API. Chín service là **theo bản chốt**; việc gán từng nhóm đường dẫn cho service là **đề xuất của tài liệu**, theo nguyên tắc ở [kiến trúc](02-kien-truc.md) mục 3.2: service nào sở hữu bảng dữ liệu thì service đó phục vụ đường dẫn của nhóm dữ liệu ấy. Cột "Nguồn" cho biết dòng nào có từ trước, dòng nào thêm hay sửa ở task T0.7. Bảng này là nguồn mà `contracts/openapi/kiem-tra-openapi.py` đọc để kiểm mỗi đường dẫn nằm đúng tệp service.
 
-| Nhóm đường dẫn | Service |
-|---|---|
-| `/auth/**`, `/admin/auth/**`, `/me/**`, `/authorizations/**`, `/admin/users/**`, `/admin/roles`, `/admin/sessions/**`, `/admin/access-reviews` | `identity-service` |
-| `/parcels/**`, `/admin/parcels/**`, `/restrictions/**`, `/admin/restrictions/**`, `/tiles/**`, `/admin/admin-units/**` | `land-parcel-service` |
-| `/cases/**`, `/admin/cases/**`, `/listings/**`, `/admin/listings/**`, `/admin/verifications/**`, `/complaints/**`, `/admin/complaints/**` | `transaction-service` |
-| `/land-prices/**`, `/admin/land-prices/**`, `/admin/k-coefficients/**` | `pricing-service` |
-| `/verification-codes/{code}`, `/admin/anchors`, `/admin/audit-logs/**` | `blockchain-service` |
-| `/notifications/**`, `/admin/templates/**`, `/admin/news/**`, `/news/**` | `notification-service` |
-| `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**`, `/admin/statistics/**` | `reporting-service` |
-| `/cases/{id}/documents/**`, `/admin/documents/**`, `/admin/document-types` | `document-service` |
-| `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` |
-| `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/retention/**`, `/admin/data-quality/**`, `/admin/transaction-type-compatibility/**` | `identity-service` giữ bảng `permission`; các khoá cấu hình còn lại do service sở hữu nhóm cấu hình đọc qua `settings` nội bộ. `[CẦN CHỐT]` cấu hình tập trung vào một `settings` service riêng hay mỗi service giữ nhóm khoá của mình. Ai trả lời: kiến trúc trưởng dự án. |
+| Nhóm đường dẫn | Service | Nguồn |
+|---|---|---|
+| `/auth/**`, `/me/**`, `/admin/users/**`, `/admin/roles`, `/admin/access-reviews` | `identity-service` | Bảng trước T0.7. Bỏ ba mẫu không khớp đường dẫn nào: nhóm xác thực cán bộ dưới `admin/auth` (bỏ theo D-08, cán bộ đăng nhập trên trang của Keycloak, mục 2.2), `authorizations` (uỷ quyền nằm ở `/me/delegations`), `admin/sessions` (phiên nằm ở `/admin/me/sessions` và `/admin/users/{id}/sessions`) |
+| `/.well-known/jwks.json`, `/admin/me/**`, `/admin/registry-branches`, `/admin/privacy-requests/**` | `identity-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung của T0.6). `identity-service` sở hữu `registry_branch`, `data_subject_request`, phiên cán bộ |
+| `/parcels/**`, `/admin/parcels/**`, `/admin/restrictions/**`, `/tiles/admin-units/**`, `/tiles/planning/**`, `/admin/admin-units/**` | `land-parcel-service` | Bảng trước T0.7. Bỏ mẫu `restrictions` phía công dân (không có đường dẫn). `/tiles/**` tách theo lớp, xem ba dòng đề xuất dưới |
+| `/me/parcels/**`, `/map/**` | `land-parcel-service` | Đề xuất, sửa ở T0.7. Thửa của công dân đọc từ `land_parcel`, `parcel_owner` do `land-parcel-service` sở hữu; trước đây nằm trong `/me/**` của `identity-service`, lệch với bảng sở hữu dữ liệu |
+| `/cases/**`, `/admin/cases/**`, `/listings/**`, `/admin/listings/**`, `/admin/verifications/**`, `/complaints/**`, `/admin/complaints/**` | `transaction-service` | Bảng trước T0.7 |
+| `/payment-orders/**`, `/admin/escrow/**`, `/admin/reconciliations/**`, `/admin/workload/**`, `/transaction-type-compatibility` | `transaction-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `transaction-service` sở hữu `payment_order`, `escrow_deposit`, `treasury_reconciliation`, `case_assignment`, `transaction_type_compatibility` |
+| `/me/receipts/**`, `/me/saved-listings/**`, `/me/parcels/{parcel_code}/allowed-case-types`, `/admin/parcels/{id}/allowed-case-types`, `/tiles/listings/**` | `transaction-service` | Đề xuất, sửa ở T0.7 cho khớp bảng sở hữu dữ liệu: biên lai từ `payment_transaction`, tin đã lưu `saved_listing`, lớp tin rao bán từ `listing`, hình thức được phép tính từ `transaction_type_compatibility` và hồ sơ đang mở; cả năm thuộc `transaction-service`. Trước đây ba nhóm đầu nằm ở `identity-service`, hai nhóm sau ở `land-parcel-service` |
+| `/land-prices/**`, `/admin/land-prices/**`, `/admin/k-coefficients/**` | `pricing-service` | Bảng trước T0.7 |
+| `/tiles/price-zones/**` | `pricing-service` | Đề xuất, sửa ở T0.7: lớp vùng giá đọc `land_price_zone` của `pricing-service`; trước đây gộp trong `/tiles/**` của `land-parcel-service` |
+| `/verification-codes/{code}`, `/admin/anchors` | `blockchain-service` | Bảng trước T0.7 |
+| `/admin/ledger/**` | `blockchain-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung) |
+| `/admin/audit-logs/**` | `blockchain-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi dưới bảng) |
+| `/admin/templates/**`, `/admin/news/**`, `/news/**` | `notification-service` | Bảng trước T0.7. Bỏ mẫu `notifications` (không có đường dẫn) |
+| `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**` | `reporting-service` | Bảng trước T0.7. Bỏ mẫu `admin/statistics` (không có đường dẫn) |
+| `/admin/dashboard`, `/admin/periodic-report-schedules/**` | `reporting-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `reporting-service` sở hữu `periodic_report_schedule` |
+| `/market-prices/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]`: nguồn là ClickHouse do `reporting-service` truy vấn, nhưng theo nghiệp vụ giá có thể thuộc `pricing-service`. Ai trả lời: kiến trúc trưởng dự án |
+| `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
+| `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
+| `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
+| `/admin/data-quality/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (cùng câu hỏi cấu hình). `reporting-service` sở hữu `data_quality_threshold` |
+| `/admin/retention-policies/**`, `/admin/retention-due-items/**` | `document-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (cùng câu hỏi cấu hình). Thay mẫu `admin/retention` của bản trước, mẫu đó không khớp đường dẫn nào. `document-service` sở hữu `retention_policy`, `retention_due_item` |
+
+Đường dẫn của realm cán bộ và realm công dân trên Keycloak (trang đăng nhập, điểm cấp và làm mới token) không phải API của sàn và không có trong bảng: gateway chuyển thẳng tới Keycloak, cụm quản trị áp giới hạn dải IP cho realm cán bộ ([phân quyền](06-phan-quyen.md) mục 5.6).
+
+`[CẦN CHỐT]` Cấu hình tập trung vào một `settings` service riêng hay mỗi service giữ nhóm khoá của mình. Ba dòng cấu hình trong bảng theo đề xuất "mỗi service giữ nhóm của mình" ở [kiến trúc](02-kien-truc.md) mục 3.3; `identity-service` giữ bảng `permission`. Ai trả lời: kiến trúc trưởng dự án.
 
 `[CẦN CHỐT]` `/admin/audit-logs/**` do `blockchain-service` phục vụ hay do một `audit` service riêng. Bảng trên gộp nhật ký kiểm toán vào `blockchain-service` vì hai thứ dùng chung bảng `audit_log` và `blockchain_anchor`, nhưng bản chốt kiến trúc chỉ nêu chín service và không nêu service nhật ký riêng. Ai trả lời: kiến trúc trưởng dự án.
 
@@ -303,22 +310,27 @@ Hai quy tắc đi kèm bảng trên:
 
 Không có đăng ký tài khoản bằng thư điện tử và mật khẩu. Không có luồng KYC riêng. Danh tính lấy từ VNeID mức 2.
 
+**Theo bản chốt D-08** ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): Keycloak tự host đứng giữa làm IdP môi giới, VNeID là nhà cung cấp danh tính duy nhất của realm công dân; realm công dân không có form mật khẩu, không tự đăng ký. Đề xuất của tài liệu: giữ nguyên hai đường dẫn `/api/v1/auth/vneid/authorize-url` và `/api/v1/auth/vneid/callback` làm lớp mỏng của `identity-service` trước Keycloak, để client không đổi khi đổi cấu hình IdP; `code` ở bước callback là mã của realm công dân, không phải mã của VNeID, và sàn không gọi thẳng VNeID.
+
 ```mermaid
 sequenceDiagram
   autonumber
   actor CD as Công dân
   participant WEB as citizen-web
-  participant API as public-api
+  participant API as identity-service
+  participant KC as Keycloak (realm công dân)
   participant VNEID as VNeID (OIDC)
   CD->>WEB: Bấm "Đăng nhập bằng VNeID"
   WEB->>API: GET /api/v1/auth/vneid/authorize-url?redirect_uri=...
-  API-->>WEB: authorize_url + state + code_challenge (PKCE S256)
-  WEB->>VNEID: Chuyển hướng tới authorize_url
+  API-->>WEB: authorize_url của realm công dân + state + code_challenge (PKCE S256) + kc_idp_hint=vneid
+  WEB->>KC: Chuyển hướng tới authorize_url
+  KC->>VNEID: Môi giới sang VNeID (IdP duy nhất của realm)
   CD->>VNEID: Xác thực trên ứng dụng VNeID
-  VNEID-->>WEB: Chuyển hướng về redirect_uri kèm code, state
+  VNEID-->>KC: Mã uỷ quyền VNeID, Keycloak đổi lấy định danh mức 2
+  KC-->>WEB: Chuyển hướng về redirect_uri kèm code của realm, state
   WEB->>API: POST /api/v1/auth/vneid/callback {code, state, code_verifier}
-  API->>VNEID: Đổi code lấy id_token, access_token
-  VNEID-->>API: Thông tin định danh mức 2
+  API->>KC: Đổi code lấy token ở điểm token của realm công dân
+  KC-->>API: access_token, refresh_token, id_token (mang định danh VNeID)
   API->>API: Tạo hoặc cập nhật citizen; không lưu ảnh giấy tờ, không lưu sinh trắc
   API-->>WEB: access_token, refresh_token, trạng thái onboarding
 ```
@@ -329,124 +341,93 @@ Nếu `citizen.onboarding_completed_at` rỗng thì phản hồi có `requires_o
 
 ### 2.2 Luồng đăng nhập cán bộ
 
-Cán bộ đăng nhập cổng quản trị bằng **tài khoản nội bộ do sàn cấp, lưu trong cơ sở dữ liệu của chính sàn**. Quyết định của chủ đầu tư ngày 09/12/2026; thiết kế đầy đủ và các biện pháp bù rủi ro ở [phân quyền](06-phan-quyen.md) mục 5.
+**Theo bản chốt D-08** (chủ đầu tư chốt 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): cán bộ đăng nhập cổng quản trị qua **Keycloak tự host**, realm cán bộ, xác thực hai yếu tố bắt buộc, chỉ từ dải IP mạng cơ quan. Thiết kế đầy đủ ở [phân quyền](06-phan-quyen.md) mục 5. Bản trước của mục này mô tả phương án tài khoản nội bộ lưu mật khẩu trong cơ sở dữ liệu của sàn (QĐ-4) với bảy đường dẫn dưới `/api/v1/admin/auth/`; D-08 thay phương án đó và bảy đường dẫn đã bỏ khỏi đặc tả ở task T0.7.
 
-Hệ quả cho đặc tả API này, ghi rõ để không ai hiểu sai:
-
-| Nội dung | Quy tắc |
-|---|---|
-| QT-A0 | Cổng quản trị **không có** đăng nhập VNeID và **không có** đăng nhập qua Cổng Dịch vụ công quốc gia. Hai đường dẫn cũ `POST /api/v1/admin/auth/vneid/callback` và `POST /api/v1/admin/auth/dvcqg/callback` đã bỏ; gọi tới trả `404`. Cột `officer.vneid_subject_id` giữ lại trong lược đồ để sau chuyển sang cài đặt `CitySsoOfficerIdentityProvider` mà không nạp lại dữ liệu, giai đoạn 1 không có đường API nào dùng cột này để đăng nhập. |
-| QT-A1 | **Cổng công dân giữ nguyên VNeID là cách đăng nhập duy nhất.** Mọi đường dẫn `/api/v1/auth/vneid/**` không đổi. Cổng công dân không có đăng nhập bằng mật khẩu, không có đăng ký tài khoản, không có chức năng quên mật khẩu. |
-| QT-A2 | Toàn bộ nhóm `/api/v1/admin/auth/**` chỉ nhận kết nối từ dải IP mạng cơ quan, kể cả endpoint đăng nhập. Ngoài dải trả `IP_NOT_ALLOWED` và ghi `audit_log` mã `login.ip_blocked`, phân biệt với đăng nhập sai (`AC-033`). |
-| QT-A3 | Tầng API chỉ gọi interface `OfficerIdentityProvider`. Không một endpoint nào trả về mật khẩu, giá trị băm, muối hay tham số băm, kể cả cho quản trị hệ thống, kể cả trong tệp kết xuất. |
-
-#### Hai bước, và khái niệm phiên chưa hoàn tất
-
-```
-POST /api/v1/admin/auth/login
-{ "username": "tranhai", "password": "..." }
-→ 200 {
-    "pending_token": "...",
-    "session_state": "pending_second_factor",
-    "second_factor_method": "totp",
-    "expires_in": 300,
-    "next_actions": ["verify_second_factor"]
-  }
-
-POST /api/v1/admin/auth/mfa
-{ "pending_token": "...", "code": "482913" }
-→ 200 { "access_token": "...", "refresh_token": "...", "session_state": "active", "officer": {...} }
+```mermaid
+sequenceDiagram
+  autonumber
+  actor CB as Cán bộ
+  participant WEB as admin-web
+  participant GW as Gateway cụm quản trị
+  participant KC as Keycloak (realm cán bộ)
+  participant ID as identity-service
+  CB->>WEB: Mở cổng quản trị
+  WEB->>GW: Chuyển hướng tới trang đăng nhập của realm cán bộ (Authorization Code + PKCE)
+  GW->>KC: Chỉ cho qua khi IP thuộc dải mạng cơ quan
+  CB->>KC: Yếu tố thứ nhất, yếu tố thứ hai; đổi mật khẩu tạm hoặc đăng ký yếu tố thứ hai nếu Keycloak buộc
+  KC-->>WEB: code
+  WEB->>KC: Đổi code lấy token
+  KC-->>WEB: access_token, refresh_token (sub, sid, realm role)
+  WEB->>GW: GET /api/v1/admin/me (Bearer)
+  GW->>ID: Đã kiểm chữ ký, iss của realm cán bộ, dải IP
+  ID->>ID: Tìm officer theo external_id = sub; kiểm account_status; mở officer_session theo sid
+  ID-->>WEB: Vai trò, quyền, phạm vi dữ liệu, hình thức được giao
 ```
 
-`pending_token` là vé của một **phiên chưa hoàn tất**. Quy tắc bắt buộc:
+Hệ quả cho đặc tả API này:
 
 | Mã | Quy tắc |
 |---|---|
-| QT-A4 | `pending_token` **không phải** token truy cập: không gửi được ở header `Authorization`, không có `permissions`, không có `scope_units`. Mọi API nghiệp vụ nhận `pending_token` trả `401 AUTH_SECOND_FACTOR_REQUIRED`. |
-| QT-A5 | Với `pending_token`, chỉ bốn đường dẫn gọi được: `POST /admin/auth/mfa`, `POST /admin/auth/recovery-code`, `POST /admin/auth/password` (khi `session_state = 'pending_password_change'`), `POST /admin/auth/second-factor/enroll` và `/enroll/confirm` (khi `session_state = 'pending_second_factor_enrollment'`). Mọi đường dẫn khác trả `401`. |
-| QT-A6 | `pending_token` sống 300 giây, dùng một lần cho mỗi lần đổi trạng thái, không làm mới được. Hết hạn trả `AUTH_PENDING_TOKEN_EXPIRED`, phải đăng nhập lại từ bước 1. |
-| QT-A7 | `session_state` nhận bốn giá trị: `pending_second_factor`, `pending_second_factor_enrollment`, `pending_password_change`, `active`. Chỉ `active` mới gọi được API nghiệp vụ. Thứ tự bắt buộc khi tài khoản mới: đổi mật khẩu, rồi đăng ký yếu tố thứ hai, rồi mới `active` (`AC-065`, mục 5.5 chương 06). |
-| QT-A8 | Phản hồi bước 1 **không bao giờ** tiết lộ tài khoản có tồn tại hay không. Xem mục "Thông điệp lỗi giống nhau" dưới đây. |
-
-#### Thông điệp lỗi giống nhau cho sai tên đăng nhập và sai mật khẩu
-
-Đây là yêu cầu bảo mật, không phải lựa chọn giao diện.
-
-| Mã | Quy tắc |
-|---|---|
-| QT-A9 | `POST /api/v1/admin/auth/login` trả **đúng một** mã lỗi `AUTH_INVALID_CREDENTIALS` với **đúng một** thông điệp cố định cho mọi trường hợp thất bại: không có tên đăng nhập đó, sai mật khẩu, tài khoản `locked`, tài khoản `suspended`, tài khoản đã hết hiệu lực theo `AC-070`, tài khoản đã thu hồi. Thông điệp chốt: `"Tên đăng nhập hoặc mật khẩu không đúng. Nếu nhập sai nhiều lần, tài khoản sẽ bị khoá; liên hệ quản trị hệ thống của đơn vị."` |
-| QT-A10 | Thời gian phản hồi của mọi nhánh thất bại phải như nhau. Khi không có tên đăng nhập đó, server **vẫn** chạy một lần băm Argon2id trên một giá trị giả, để thời gian phản hồi không phân biệt được. Có kiểm thử đo thời gian cho ràng buộc này. |
-| QT-A11 | Phản hồi thất bại không có `details`, không có tên trường, không có số lần sai còn lại, không có thời điểm mở khoá. Một `details` ghi `"field": "username"` là đủ để dò tài khoản. |
-| QT-A12 | Trạng thái thật (`locked`, `suspended`, hết hiệu lực) ghi vào `audit_log` để cán bộ vận hành tra được, và hiện trên màn hình quản trị người dùng. Cán bộ biết nguyên nhân thật qua quản trị hệ thống của đơn vị, không qua phản hồi API. Đánh đổi này đã chọn có ý thức: ưu tiên chống dò tài khoản có quyền duyệt hồ sơ đất đai hơn là tiện lợi khi gỡ lỗi đăng nhập. |
-| QT-A13 | `POST /api/v1/admin/auth/mfa` và `POST /api/v1/admin/auth/recovery-code` cũng chỉ có một mã lỗi `AUTH_SECOND_FACTOR_INVALID` cho mọi trường hợp: mã sai, mã hết hiệu lực thời gian, mã dự phòng đã dùng, mã dự phòng không tồn tại. |
-
-#### Quy tắc phiên
-
-| Mã | Quy tắc |
-|---|---|
-| QT-A14 | 5 lần sai liên tiếp thì đặt `officer.account_status = 'locked'`, ghi `audit_log` mã `login.failed` với `result = 'failure'` và sinh cảnh báo bảo mật. Lần sai yếu tố thứ hai tính vào cùng bộ đếm này. |
-| QT-A15 | Đăng nhập ngoài giờ hành chính hoặc từ địa chỉ IP chưa từng ghi nhận vẫn cho vào nhưng ghi `audit_log` với `result = 'needs_review'` (`AC-036`). |
-| QT-A16 | Không hoạt động quá `officer_session_idle_minutes` (mặc định 30 phút) thì hết phiên. |
+| QT-A0 | Cổng quản trị **không có** đăng nhập VNeID và **không có** đăng nhập qua Cổng Dịch vụ công quốc gia. `officer.vneid_subject_id` giữ trong lược đồ nhưng không đường API nào dùng cột này để đăng nhập. |
+| QT-A1 | **Cổng công dân giữ nguyên VNeID là cách đăng nhập duy nhất**, qua Keycloak làm IdP môi giới (mục 2.1). Cổng công dân không có đăng nhập bằng mật khẩu, không có đăng ký tài khoản, không có chức năng quên mật khẩu. |
+| QT-A2 | Sàn **không có** đường dẫn nào nhận mật khẩu hay mã yếu tố thứ hai của cán bộ. Mọi bước chưa hoàn tất (chưa qua yếu tố thứ hai, chưa đăng ký yếu tố thứ hai, phải đổi mật khẩu) diễn ra trên trang của Keycloak trước khi có token, nên API của sàn không có khái niệm phiên chưa hoàn tất và không có vé tạm. |
+| QT-A3 | Trang đăng nhập và điểm cấp token của realm cán bộ chỉ nhận kết nối từ dải IP mạng cơ quan, chặn ở gateway cụm quản trị đặt trước Keycloak ([phân quyền](06-phan-quyen.md) mục 5.6). Ngoài dải thì gateway trả `IP_NOT_ALLOWED` và ghi nhật ký riêng, phân biệt với đăng nhập sai (`AC-033`). |
+| QT-A8 | Thông điệp lỗi của trang đăng nhập realm cán bộ giống nhau cho sai tên đăng nhập và sai mật khẩu, không tiết lộ tài khoản có tồn tại hay bị khoá ([phân quyền](06-phan-quyen.md) mục 5.4). Đây là cấu hình và giao diện của realm, không phải mã lỗi của API sàn. |
+| QT-A12 | Trạng thái thật của tài khoản (`locked`, `suspended`, hết hiệu lực, `revoked`) nằm ở `officer.account_status`, hiện trên màn hình quản trị người dùng và ghi nhật ký kiểm toán. `identity-service` đồng bộ trạng thái này sang Keycloak (vô hiệu người dùng), và nhận sự kiện khoá do thử sai từ Keycloak. |
+| QT-A14 | Ngưỡng 5 lần sai liên tiếp (`AC-035`) là cấu hình chống dò của realm cán bộ, tính cả lần sai yếu tố thứ hai; khi Keycloak khoá, `identity-service` đặt `officer.account_status = 'locked'`, ghi nhật ký kiểm toán mã `login.failed` và sinh cảnh báo bảo mật. Mở khoá qua `POST /api/v1/admin/users/{id}/unlock`. |
+| QT-A15 | Đăng nhập ngoài giờ hành chính hoặc từ địa chỉ IP chưa từng ghi nhận vẫn cho vào nhưng `officer_session.needs_review = true` và ghi nhật ký với `result = 'needs_review'` (`AC-036`), từ sự kiện đăng nhập của Keycloak. |
+| QT-A16 | Không hoạt động quá `officer_session_idle_minutes` (mặc định 30 phút) thì hết phiên, ở cả sàn và Keycloak. |
 | QT-A17 | Không có đường dẫn nào cho phép tắt yếu tố thứ hai, ở mức tài khoản hay mức hệ thống (`AC-030`). |
-| QT-A18 | Kiểm dải IP ở **mọi** yêu cầu, không chỉ lúc đăng nhập. Phiên đang mở mà IP ra ngoài dải thì khoá phiên ngay, trả `IP_NOT_ALLOWED` và sinh cảnh báo. |
+| QT-A18 | Kiểm dải IP ở **mọi** yêu cầu, không chỉ lúc đăng nhập. Phiên đang mở mà IP ra ngoài dải thì khoá phiên ngay ở cả sàn và Keycloak, trả `IP_NOT_ALLOWED` và sinh cảnh báo. |
+| QT-A19 | Token cán bộ chỉ được chấp nhận khi `sid` của nó chưa bị thu hồi ở `officer_session` (`KC-03`). Thay đổi vai trò, phạm vi, trạng thái tài khoản thu hồi phiên ở cả hai nơi ngay lúc đổi. |
 
 ### 2.3 Cấu trúc token
 
-Token truy cập là JWT ký bằng thuật toán `RS256`, khoá quay vòng, công khai qua JWKS tại `/api/v1/.well-known/jwks.json`.
+**Theo bản chốt D-08:** token do Keycloak cấp, mỗi realm một khoá ký riêng, thuật toán `RS256`, khoá quay vòng. Khoá công khai của hai realm công bố lại tại `/api/v1/.well-known/jwks.json` (đề xuất của tài liệu, để client nội bộ không phải gọi thẳng Keycloak). Gateway và service kiểm `iss` theo cụm định tuyến: token realm công dân không dùng được ở `/api/v1/admin/**` và ngược lại ([phân quyền](06-phan-quyen.md) mục 5.2).
 
-Claim cho công dân:
+Claim cho công dân (ví dụ; tên realm và `aud` là đề xuất):
 
 ```json
 {
-  "iss": "https://sangiaodichdatdai.cantho.gov.vn",
+  "iss": "https://sangiaodichdatdai.cantho.gov.vn/auth/realms/citizens",
   "aud": "gddd-public-api",
-  "sub": "01932b4e-7c10-7a3e-9f21-6c3a8b5d2e40",
-  "typ": "citizen",
+  "sub": "f3b1c2d4-0000-4000-8000-000000000001",
+  "sid": "8b0c3f8e-0000-4000-8000-000000000002",
+  "identity_provider": "vneid",
   "vneid_level": "level_2",
-  "onboarded": true,
-  "has_signature": false,
-  "delegations": ["01932b50-1a2c-7bd1-8e44-9f1c2d3a4b5e"],
-  "sid": "01JF8K2M4QX7V9ZB3N6T5R8W1A",
   "iat": 1765180328,
   "exp": 1765181228
 }
 ```
 
-Claim cho cán bộ:
+`sub` là định danh người dùng trong realm công dân; `identity-service` ánh xạ sang `citizen.id` qua `citizen.vneid_subject_id` lấy từ VNeID. Trạng thái hoàn thiện hồ sơ, chữ ký số, uỷ quyền **không** nằm trong token: service đọc từ cơ sở dữ liệu ở mỗi yêu cầu.
+
+Claim cho cán bộ (ví dụ):
 
 ```json
 {
-  "iss": "https://sangiaodichdatdai.cantho.gov.vn",
+  "iss": "https://quantri.sangiaodichdatdai.cantho.gov.vn/auth/realms/officers",
   "aud": "gddd-admin-api",
-  "sub": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12",
-  "typ": "officer",
-  "roles": ["verification_officer"],
-  "permissions": ["case.view", "case.approve", "case.reject"],
-  "branch_id": "01932b4a-9911-7f6b-a0c3-2d4e6f8a1b35",
-  "scope_kind": "branch",
-  "scope_units": ["92TA", "92NK", "92CK"],
-  "allow_personal_data": true,
-  "assigned_case_types": ["transfer", "gift", "mortgage", "inheritance", "lease"],
-  "mfa": true,
-  "session_state": "active",
-  "sid": "01JF8K2M4QX7V9ZB3N6T5R8W1B",
+  "sub": "5d2e7a10-0000-4000-8000-000000000003",
+  "sid": "c41a9e77-0000-4000-8000-000000000004",
+  "realm_access": { "roles": ["verification_officer"] },
+  "acr": "2fa",
+  "auth_time": 1765180300,
   "iat": 1765180328,
   "exp": 1765182128
 }
 ```
+
+`sub` bằng `officer.external_id`. Token **không** mang mã quyền, phạm vi dữ liệu hay hình thức giao dịch được giao: service đọc `role_permission`, `officer_data_scope`, `officer_assigned_case_type` ở mỗi yêu cầu ([phân quyền](06-phan-quyen.md) mục 5.3). Vai trò trong token chỉ được chấp nhận khi khớp `officer_role` và `sid` chưa bị thu hồi (`KC-02`, `KC-03`). Giao diện lấy danh sách quyền để hiển thị từ `GET /api/v1/admin/me`.
 
 | Thời hạn | Công dân | Cán bộ |
 |---|---|---|
 | `access_token` | 15 phút | 30 phút |
 | `refresh_token` | 30 ngày, quay vòng mỗi lần dùng | 8 giờ, quay vòng mỗi lần dùng |
 
-Làm mới: `POST /api/v1/auth/refresh` với `{ "refresh_token": "..." }`. Token làm mới là dùng một lần; dùng lại token đã dùng thì thu hồi toàn bộ phiên của người đó và trả `AUTH_TOKEN_INVALID` (phát hiện đánh cắp token).
+Đây là cấu hình của từng realm trên Keycloak. Làm mới: `POST /api/v1/auth/refresh` với `{ "refresh_token": "..." }`, `identity-service` chuyển tiếp tới điểm token của realm. Token làm mới dùng một lần; dùng lại token đã dùng thì thu hồi toàn bộ phiên của người đó và trả `AUTH_TOKEN_INVALID` (phát hiện đánh cắp token).
 
-Thu hồi: `POST /api/v1/auth/logout` thu hồi phiên hiện tại; danh sách phiên đã thu hồi lưu trong Redis theo `sid` tới khi `exp` trôi qua.
-
-`scope_units` và `assigned_case_types` trong token chỉ dùng để **hiển thị nhanh** trên giao diện. Việc thực thi phạm vi dữ liệu luôn đọc lại `officer_data_scope` ở tầng truy cập dữ liệu, và việc thực thi giới hạn hình thức giao dịch luôn đọc lại bảng giới hạn theo tài khoản; không tin claim trong token.
-
-`session_state` trong token cán bộ chỉ nhận giá trị `active`: phiên chưa hoàn tất không được cấp token truy cập, chỉ có `pending_token` (mục 2.2). Claim này có mặt để tầng kiểm quyền từ chối ngay một token cũ nếu sau này sinh thêm trạng thái phiên mới, thay vì mặc định cho qua.
+Thu hồi: `POST /api/v1/auth/logout` thu hồi phiên hiện tại ở cả sàn và Keycloak; danh sách phiên đã thu hồi lưu trong Redis theo `sid` tới khi `exp` trôi qua.
 
 ### 2.4 Ma trận vai trò và quyền
 
@@ -474,7 +455,9 @@ Quản trị hệ thống cấu hình được nhưng **không được xem nộ
 
 ## 3. Đặc tả endpoint
 
-Ký hiệu vai trò trong cột "Vai trò": `guest` không cần đăng nhập, `guest/IP` chưa đăng nhập nhưng phải trong dải IP mạng cơ quan, `pending` phiên cán bộ chưa hoàn tất (chỉ có `pending_token`, xem mục 2.2), `citizen` công dân đã đăng nhập VNeID mức 2, `recv` cán bộ tiếp nhận, `verif` cán bộ xác thực, `leader` lãnh đạo đơn vị, `admin` quản trị hệ thống, `stat` cán bộ thống kê (`role_statistics_officer`), `cán bộ` mọi vai trò cán bộ đã đăng nhập đủ hai yếu tố.
+Ký hiệu vai trò trong cột "Vai trò": `guest` không cần đăng nhập, `guest/IP` chưa đăng nhập nhưng phải trong dải IP mạng cơ quan, `citizen` công dân đã đăng nhập VNeID mức 2, `recv` cán bộ tiếp nhận, `verif` cán bộ xác thực, `leader` lãnh đạo đơn vị, `admin` quản trị hệ thống, `stat` cán bộ thống kê (`role_statistics_officer`), `cán bộ` mọi vai trò cán bộ đã đăng nhập đủ hai yếu tố.
+
+Quy ước cho cả mục 3: câu "ghi `audit_log`" trong các bảng quy tắc nghĩa là service xử lý đường dẫn ghi sự kiện `audit.entry_recorded` vào `outbox_event` của chính nó **trong cùng giao dịch** với thay đổi nghiệp vụ, kèm đúng các trường nêu trong quy tắc; `blockchain-service` tiêu thụ và ghi `blockchain.audit_log` cùng chuỗi băm (mục 4.2 QT-E5, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.1). Không service nào ghi thẳng sang schema `blockchain`.
 
 ### 3.1 Định danh và phiên
 
@@ -499,19 +482,12 @@ Ký hiệu vai trò trong cột "Vai trò": `guest` không cần đăng nhập, 
 | POST | `/api/v1/me/privacy-requests` | citizen | Gửi yêu cầu với tư cách chủ thể dữ liệu. Xem mục 3.21. |
 | GET | `/api/v1/.well-known/jwks.json` | guest | Khoá công khai xác minh token. |
 
-Nhóm xác thực cán bộ. Toàn bộ nhóm này chỉ nhận kết nối từ dải IP mạng cơ quan. Vai trò `guest/IP` nghĩa là chưa đăng nhập nhưng phải trong dải IP cơ quan; `pending` nghĩa là chỉ gọi được bằng `pending_token` của một phiên chưa hoàn tất.
+Nhóm tài khoản cán bộ. Theo D-08 đăng nhập, yếu tố thứ hai, đổi mật khẩu của cán bộ diễn ra trên trang của Keycloak (mục 2.2), nên nhóm này không còn đường dẫn đăng nhập. Bảy đường dẫn của bản trước (đăng nhập, xác minh yếu tố thứ hai, mã dự phòng, đổi mật khẩu, ba đường đăng ký yếu tố thứ hai) đã bỏ ở task T0.7. Toàn bộ nhóm chỉ nhận kết nối từ dải IP mạng cơ quan.
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
-| POST | `/api/v1/admin/auth/login` | guest/IP | Bước 1: tên đăng nhập và mật khẩu. Trả `pending_token` của **phiên chưa hoàn tất**, không trả token truy cập. Giới hạn tần suất hai khoá đếm; một mã lỗi duy nhất cho sai tên đăng nhập và sai mật khẩu. |
-| POST | `/api/v1/admin/auth/mfa` | pending | Bước 2: xác minh yếu tố thứ hai. Thành công thì trả token truy cập và `session_state: "active"`. |
-| POST | `/api/v1/admin/auth/recovery-code` | pending | Dùng một mã dự phòng thay yếu tố thứ hai. Mã dùng một lần; dùng xong sinh cảnh báo bảo mật và buộc đăng ký lại yếu tố thứ hai. |
-| POST | `/api/v1/admin/auth/password` | pending, cán bộ | Đổi mật khẩu của chính mình. Gọi được cả khi phiên ở `pending_password_change`. |
-| POST | `/api/v1/admin/auth/second-factor/enroll` | pending, cán bộ | Bắt đầu đăng ký yếu tố thứ hai: trả dữ liệu đăng ký và danh sách mã dự phòng (lần duy nhất hiện mã dự phòng dạng rõ). |
-| POST | `/api/v1/admin/auth/second-factor/enroll/confirm` | pending, cán bộ | Xác nhận đăng ký bằng một mã sinh từ thiết bị vừa đăng ký. |
-| POST | `/api/v1/admin/auth/second-factor/re-enroll` | cán bộ | Đăng ký lại yếu tố thứ hai (đổi điện thoại, đổi thiết bị khoá). Vô hiệu đăng ký cũ và toàn bộ mã dự phòng cũ. |
-| POST | `/api/v1/admin/users/{id}/reset-password` | admin | Quản trị **đặt lại** mật khẩu: sinh mật khẩu dùng một lần thời hạn ngắn, buộc đổi ở lần đăng nhập đầu. Không ai xem được mật khẩu cũ. |
-| POST | `/api/v1/admin/users/{id}/second-factor/reset` | admin | Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị. Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó. |
+| POST | `/api/v1/admin/users/{id}/reset-password` | admin | Quản trị **yêu cầu đặt lại** mật khẩu: `identity-service` gọi API quản trị của Keycloak đặt mật khẩu tạm và buộc đổi ở lần đăng nhập đầu. Không ai xem được mật khẩu cũ. |
+| POST | `/api/v1/admin/users/{id}/second-factor/reset` | admin | Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị. Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó; ghi xác nhận ở sàn trước, rồi mới gọi Keycloak xoá yếu tố cũ. |
 | PUT | `/api/v1/admin/users/{id}/assigned-case-types` | leader | Đặt danh sách hình thức giao dịch được giao cho một tài khoản. |
 | GET | `/api/v1/admin/me` | cán bộ | Thông tin cán bộ, vai trò, quyền, phạm vi dữ liệu, hình thức giao dịch được giao. |
 
@@ -586,114 +562,6 @@ Thân phản hồi (201): bản ghi `delegation` với `status: "pending_verific
 | QT-ID7 | Hệ thống kiểm chữ ký số trên `deed_file`; `signature_status` khác `valid` thì vẫn nhận nhưng `status` giữ `pending_verification` và cán bộ phải xác nhận thủ công. |
 | QT-ID8 | Uỷ quyền chỉ có hiệu lực khi cán bộ xác nhận (`verified_by` không rỗng). Trước đó người được uỷ quyền không thao tác được. |
 
-#### `POST /api/v1/admin/auth/login`
-
-Vai trò: `guest/IP`. Không cần `Idempotency-Key` (thao tác không tạo bản ghi nghiệp vụ).
-
-```json
-{ "username": "tranhai", "password": "..." }
-```
-
-Thân phản hồi (200) — **chưa hoàn tất, chưa gọi được API nghiệp vụ nào**:
-
-```json
-{
-  "data": {
-    "pending_token": "pt_01JF8K2M4QX7V9ZB3N6T5R8W1A",
-    "session_state": "pending_second_factor",
-    "second_factor_method": "totp",
-    "expires_in": 300,
-    "next_actions": ["verify_second_factor"],
-    "password_expires_in_days": 12
-  }
-}
-```
-
-Ba biến thể của `session_state` ở bước 1, và việc client phải làm:
-
-| `session_state` | Khi nào | `next_actions` | Client làm gì |
-|---|---|---|---|
-| `pending_second_factor` | Trường hợp thường | `["verify_second_factor"]` | Hiện ô nhập mã, kèm đường "dùng mã dự phòng". |
-| `pending_password_change` | Mật khẩu dùng một lần (`AC-065`) hoặc đã hết chu kỳ (`AC-066`) | `["change_password"]` | Đưa vào luồng đổi mật khẩu. Sau khi đổi xong mới sang yếu tố thứ hai. |
-| `pending_second_factor_enrollment` | Tài khoản chưa đăng ký yếu tố thứ hai (`AC-069`) | `["enroll_second_factor"]` | Đưa vào luồng đăng ký yếu tố thứ hai. |
-
-| Quy tắc | Nội dung |
-|---|---|
-| QT-AU1 | Phản hồi **không chứa** `officer_id`, `full_name`, `unit_name`, vai trò, quyền hay bất cứ thông tin nào về tài khoản. Những thông tin đó chỉ có sau khi qua yếu tố thứ hai. Để chúng ở bước 1 là biến bước 1 thành một đường dò thông tin cán bộ bằng mật khẩu. |
-| QT-AU2 | `password_expires_in_days` chỉ có khi mật khẩu còn hiệu lực và sắp hết chu kỳ; không có khi đăng nhập thất bại. |
-| QT-AU3 | Mọi thất bại trả `401 AUTH_INVALID_CREDENTIALS` theo QT-A9 đến QT-A12 ở mục 2.2: một mã, một thông điệp, cùng thời gian phản hồi, không `details`. |
-| QT-AU4 | Ghi `audit_log` cho cả thành công và thất bại, `category = 'auth'`. Bản ghi thất bại ghi **nguyên nhân thật** (không có tài khoản, sai mật khẩu, tài khoản bị khoá) dù phản hồi không ghi. Không bao giờ ghi mật khẩu đã nhập vào nhật ký. |
-
-Mã lỗi: `AUTH_INVALID_CREDENTIALS`, `IP_NOT_ALLOWED`, `RATE_LIMITED`, `VALIDATION_FAILED`.
-
-#### `POST /api/v1/admin/auth/mfa`
-
-Vai trò: `pending`.
-
-```json
-{ "pending_token": "pt_01JF8K2M...", "code": "482913" }
-```
-
-Thân phản hồi (200): `OfficerTokenPair` kèm `session_state: "active"`.
-
-| Quy tắc | Nội dung |
-|---|---|
-| QT-AU5 | Chỉ nhận `pending_token` ở `session_state = 'pending_second_factor'`. Vé ở trạng thái khác trả `401` kèm mã tương ứng (`AUTH_PASSWORD_CHANGE_REQUIRED` hoặc `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`). |
-| QT-AU6 | Sai mã trả `401 AUTH_SECOND_FACTOR_INVALID`, một mã cho mọi nguyên nhân (QT-A13). Mỗi lần sai cộng vào bộ đếm khoá tài khoản chung với mật khẩu. |
-| QT-AU7 | Thành công thì băm lại mật khẩu theo tham số Argon2id hiện hành nếu bản ghi đang dùng tham số cũ, ngay trong lần đăng nhập này. Việc này không làm thay đổi phản hồi. |
-| QT-AU8 | Thành công thì tạo một bản ghi phiên kèm thiết bị và địa chỉ IP, hiện ở mục 3.20. |
-
-#### `POST /api/v1/admin/auth/recovery-code`
-
-Vai trò: `pending`. Thân yêu cầu `{ "pending_token": "...", "recovery_code": "..." }`.
-
-| Quy tắc | Nội dung |
-|---|---|
-| QT-AU9 | Mã dự phòng lưu dạng đã băm bằng cùng thuật toán và tham số như mật khẩu; so sánh theo thời gian không đổi. Mỗi mã dùng được một lần. |
-| QT-AU10 | Dùng thành công một mã dự phòng thì: phát sự kiện `security.alert_raised`, đặt tài khoản sang `pending_second_factor_enrollment` ở lần đăng nhập sau, và vô hiệu toàn bộ mã dự phòng còn lại. Phản hồi có `requires_second_factor_re_enrollment: true`. |
-
-#### `POST /api/v1/admin/auth/password`
-
-Vai trò: `pending` (khi `session_state = 'pending_password_change'`) hoặc cán bộ đã đăng nhập.
-
-```json
-{ "current_password": "...", "new_password": "...", "pending_token": null }
-```
-
-| Quy tắc | Nội dung |
-|---|---|
-| QT-AU11 | Luôn bắt nhập `current_password`, kể cả trong luồng buộc đổi lần đầu. Mật khẩu dùng một lần do quản trị đặt chính là `current_password` ở lần đó. |
-| QT-AU12 | Kiểm chính sách ở **phía máy chủ** theo `AC-064`: độ dài tối thiểu, loại ký tự, danh sách mật khẩu phổ biến bị cấm, không chứa tên đăng nhập hoặc họ tên của chính người đó, không trùng lịch sử mật khẩu theo `AC-067`. Không đạt thì trả `422 AUTH_PASSWORD_POLICY_VIOLATION` kèm `details` liệt kê từng điều kiện chưa đạt. |
-| QT-AU13 | `details` chỉ ghi điều kiện chưa đạt, **không** ghi mật khẩu đã nhập, không ghi độ dài đã nhập, không ghi mật khẩu cũ nào bị trùng. |
-| QT-AU14 | Đổi thành công thì thu hồi toàn bộ phiên khác của tài khoản, giữ lại phiên đang gọi. Ghi `audit_log` và thông báo cho chủ tài khoản. |
-| QT-AU15 | `[CẦN CHỐT]` Sáu giá trị cụ thể của chính sách mật khẩu là tham số cấu hình, chưa có số thật. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận an toàn thông tin. Xem [phân quyền](06-phan-quyen.md) mục 5.9. |
-
-#### `POST /api/v1/admin/auth/second-factor/enroll`
-
-Vai trò: `pending` hoặc cán bộ đã đăng nhập. Hai bước: `enroll` rồi `enroll/confirm`.
-
-Thân phản hồi của `enroll` (200):
-
-```json
-{
-  "data": {
-    "enrollment_id": "01932c10-...",
-    "method": "totp",
-    "enrollment_payload": "<dữ liệu đăng ký theo phương án đã chốt>",
-    "recovery_codes": ["...", "..."],
-    "recovery_codes_notice": "Danh sách mã dự phòng chỉ hiện một lần duy nhất. Lưu nơi an toàn; hệ thống không hiện lại được vì chỉ lưu giá trị đã băm.",
-    "expires_in": 600
-  }
-}
-```
-
-| Quy tắc | Nội dung |
-|---|---|
-| QT-AU16 | `recovery_codes` là **lần duy nhất** mã dự phòng xuất hiện dạng rõ trong toàn hệ thống. Không có endpoint nào xem lại, kể cả cho quản trị hệ thống. Cần mã mới thì đăng ký lại. |
-| QT-AU17 | Đăng ký chỉ có hiệu lực sau `enroll/confirm` thành công. Trước đó yếu tố thứ hai cũ (nếu có) vẫn dùng được; không có khoảng thời gian nào tài khoản không có yếu tố thứ hai. |
-| QT-AU18 | `/re-enroll` dùng đúng hai bước này, thêm điều kiện phải qua yếu tố thứ hai hiện tại trước. Thành công thì vô hiệu đăng ký cũ và toàn bộ mã dự phòng cũ. |
-| QT-AU19 | `[CẦN CHỐT]` Yếu tố thứ hai dùng gì: ứng dụng sinh mã theo thời gian, thiết bị khoá vật lý, hay tin nhắn gửi mã. `method` và `enrollment_payload` chỉ khoá hình dạng sau khi chốt. Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Xem [phân quyền](06-phan-quyen.md) mục 5.9. |
-
 #### `POST /api/v1/admin/users/{id}/reset-password`
 
 Vai trò: `admin`. Header `Idempotency-Key` bắt buộc.
@@ -718,11 +586,11 @@ Thân phản hồi (200):
 
 | Quy tắc | Nội dung |
 |---|---|
-| QT-AU20 | Quản trị hệ thống **đặt lại**, không **xem**. Phản hồi chỉ chứa mật khẩu dùng một lần vừa sinh, không bao giờ chứa mật khẩu cũ hay giá trị băm của nó. |
+| QT-AU20 | Quản trị hệ thống **đặt lại**, không **xem**. `identity-service` gọi API quản trị của Keycloak (realm cán bộ) đặt mật khẩu tạm kèm hành động bắt buộc đổi mật khẩu (`AC-065`). Phản hồi chỉ chứa mật khẩu tạm vừa sinh; sàn không giữ mật khẩu cũ hay giá trị băm nào (D-08). |
 | QT-AU21 | `reason` bắt buộc, không rỗng. Ghi `audit_log` kèm người thực hiện, tài khoản bị tác động và `reason`; thông báo cho chủ tài khoản qua kênh đã khai. |
-| QT-AU22 | Đặt lại mật khẩu thu hồi toàn bộ phiên đang mở của tài khoản đó và đặt `session_state` lần đăng nhập sau là `pending_password_change`. |
+| QT-AU22 | Đặt lại mật khẩu thu hồi toàn bộ phiên đang mở của tài khoản đó ở cả sàn và Keycloak; lần đăng nhập sau Keycloak buộc đổi mật khẩu trước khi cấp token. |
 | QT-AU23 | `one_time_password` chỉ trả về **một lần** trong phản hồi này, không lưu dạng rõ ở đâu, không xuất hiện trong nhật ký. |
-| QT-AU24 | Đặt lại mật khẩu **không** đặt lại yếu tố thứ hai. Mất thiết bị yếu tố thứ hai dùng `POST /api/v1/admin/users/{id}/second-factor/reset`, và endpoint đó bắt buộc có xác nhận của lãnh đạo đơn vị, vì đó là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống. |
+| QT-AU24 | Đặt lại mật khẩu **không** đặt lại yếu tố thứ hai. Mất thiết bị yếu tố thứ hai dùng `POST /api/v1/admin/users/{id}/second-factor/reset`, và endpoint đó bắt buộc có xác nhận của lãnh đạo đơn vị (`approved_by_officer_id` khác người thực hiện, ràng buộc `chk_osf_reset_confirmed`), vì đó là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống. `identity-service` chỉ gọi Keycloak xoá yếu tố cũ sau khi đã ghi được xác nhận. |
 
 ### 3.2 Thửa đất
 
@@ -1550,11 +1418,11 @@ Phản hồi (200) khi vượt ngưỡng duyệt hai cấp:
 | QT-AC5 | Còn điều kiện khác `pass` thì trả `CASE_ARTICLE55_FAILED`; muốn kết thúc hồ sơ thì phải dùng `/reject` với mã lý do tương ứng. |
 | QT-AC6 | Trước khi ghi, hệ thống đọc lại trực tiếp VNPT iLIS và `parcel_restriction`; phát sinh ngăn chặn mới thì trả `RESTRICTION_ACTIVE` và tự chuyển hồ sơ sang `suspended`. |
 | QT-AC7 | Bắt buộc chữ ký số cá nhân. Thiếu thì trả `AUTH_SIGNATURE_REQUIRED`. Không chấp nhận xác nhận bằng mật khẩu. |
-| QT-AC8 | Ghi trong một giao dịch cơ sở dữ liệu: `transaction_case`, `verification_check` (`is_preliminary = false`), `case_state_history`, `audit_log` (`anchor_mode = 'immediate'`), `outbox_event`. |
+| QT-AC8 | Ghi trong một giao dịch cơ sở dữ liệu: `transaction_case`, `verification_check` (`is_preliminary = false`), `case_state_history`, `outbox_event` (sự kiện `case.state_changed` và sự kiện `audit.entry_recorded` với `anchor_mode = 'immediate'` cùng `ledger_record`). `blockchain-service` ghi `audit_log` và mốc từ sự kiện kiểm toán; giao dịch nghiệp vụ không ghi chéo schema. |
 | QT-AC9 | Chỉ tạo `listing` khi `transaction_case.publish_listing = true`, nghĩa là chỉ với `case_type = 'transfer'`. Bốn hình thức còn lại duyệt xong sang `published` mà không sinh tin rao bán. |
 | QT-AC10 | Áp giới hạn **hình thức giao dịch được giao** ở chặng 2 của luồng kiểm quyền, ngay sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu. `case_type` của hồ sơ ngoài danh sách được giao cho tài khoản thì trả `403 CASE_TYPE_NOT_ASSIGNED`, kèm `details` ghi `case_type` của hồ sơ. Không ghi danh sách hình thức được giao của tài khoản khác vào phản hồi. Áp cho: `/receive`, `/approve`, `/reject`, `/leader-approve`, và endpoint kết luận từng điều kiện Điều 55. |
 
-Mã lỗi: `PERMISSION_DENIED`, `CASE_TYPE_NOT_ASSIGNED`, `DATA_SCOPE_DENIED`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SIGNATURE_REQUIRED`, `CASE_INVALID_TRANSITION`, `CASE_ARTICLE55_FAILED`, `CASE_TWO_LEVEL_APPROVAL_REQUIRED`, `CASE_TYPE_INCOMPATIBLE`, `RESTRICTION_ACTIVE`, `CONFLICT_STALE_VERSION`, `IDEMPOTENCY_KEY_REQUIRED`, `INTEGRATION_UNAVAILABLE`.
+Mã lỗi: `PERMISSION_DENIED`, `CASE_TYPE_NOT_ASSIGNED`, `DATA_SCOPE_DENIED`, `AUTH_SIGNATURE_REQUIRED`, `CASE_INVALID_TRANSITION`, `CASE_ARTICLE55_FAILED`, `CASE_TWO_LEVEL_APPROVAL_REQUIRED`, `CASE_TYPE_INCOMPATIBLE`, `RESTRICTION_ACTIVE`, `CONFLICT_STALE_VERSION`, `IDEMPOTENCY_KEY_REQUIRED`, `INTEGRATION_UNAVAILABLE`.
 
 #### `POST /api/v1/admin/cases/{id}/reject`
 
@@ -2704,7 +2572,7 @@ Chín nhóm ở mục 3.17 đến 3.25 đã có mã quyền chốt ở [phân qu
 | Tin tức và thông báo chính thức (3.24) | — | Chưa có bảng. |
 | Báo cáo định kỳ (3.25) | `report_export_request` | Đủ cho yêu cầu kết xuất. Bảng kỳ báo cáo chưa có. |
 
-Tương tự với phần xác thực cán bộ ở mục 2.2 và 3.1: bảng `officer` hiện có `password_hash`, `mfa_enabled`, `mfa_secret_enc`, `account_status`, `failed_login_count`, `locked_until`, nhưng **chưa** có cột lưu tham số băm Argon2id theo từng bản ghi, chưa có cột định danh ngoài và nguồn danh tính theo `AC-063`, chưa có bảng lịch sử mật khẩu theo `AC-067`, và chưa có bảng mã dự phòng theo mục 5.5 chương 06.
+Phần xác thực cán bộ ở mục 2.2 và 3.1 đã khớp lược đồ từ task T0.7: theo D-08 bảng `officer` không còn cột mật khẩu hay bí mật yếu tố thứ hai, có `external_id` và `identity_source` (mặc định `keycloak`), hai bảng lịch sử mật khẩu và mã dự phòng đã bỏ, `officer_second_factor` chỉ còn tham chiếu credential và xác nhận của lãnh đạo ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3, 5.12).
 
 `[CẦN CHỐT]` Các bảng còn thiếu phải thêm vào `specs/schema.sql` và chương 03 **trước** khi lập trình, theo quy ước "cần giá trị mới thì thêm vào schema và chương 03 trước rồi mới dùng". Chương này cố ý **không** đặt tên bảng cho phần còn thiếu, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở chương 03. Ai trả lời: người phụ trách chương 03 mô hình dữ liệu.
 
@@ -2727,12 +2595,24 @@ Quy tắc chung cho webhook vào:
 |---|---|
 | QT-W1 | Xác minh chữ ký trước khi đọc nội dung. Chữ ký sai trả 401 và ghi `audit_log` mã `webhook.signature_invalid`. |
 | QT-W2 | Mỗi webhook có trường tham chiếu duy nhất lưu với ràng buộc `UNIQUE`, để lần đến trùng bị bỏ qua về mặt nghiệp vụ. |
-| QT-W3 | Trả 200 nhanh (dưới 1 giây), xử lý nghiệp vụ bất đồng bộ qua RabbitMQ, để hệ thống ngoài không thử lại vô ích. |
+| QT-W3 | Trả 200 nhanh (dưới 1 giây), ghi việc cần xử lý vào outbox trong cùng giao dịch nhận webhook rồi xử lý bất đồng bộ (sự kiện nghiệp vụ qua Kafka, mục 4.2), để hệ thống ngoài không thử lại vô ích. |
 | QT-W4 | Nội dung thô lưu nguyên vào cột `jsonb` để truy vết. |
 
 ### 4.2 Sự kiện nội bộ
 
-Phát qua RabbitMQ `topic exchange` tên `gddd.events`, khoá định tuyến là chính tên sự kiện. Mẫu transactional outbox: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, `worker` đọc và publish.
+**Theo bản chốt** (bảng 13.3 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md), theo bản Technical Design): sự kiện nghiệp vụ giữa các service đi **Kafka**; RabbitMQ chỉ dùng cho tác vụ nền và gửi thông báo. Bản trước của mục này cho sự kiện nghiệp vụ đi RabbitMQ; đã sửa ở task T0.7 (`EV-01`).
+
+Đề xuất của tài liệu về cách hiện thực, hợp đồng máy đọc được ở `../contracts/events/catalog.yaml`:
+
+| Nội dung | Đề xuất |
+|---|---|
+| Topic | Một topic cho mỗi tiền tố tên sự kiện: `gddd.domain.<tiền tố>`, ví dụ `gddd.domain.case`, `gddd.domain.audit`. Không gian tên `gddd.domain.*` tách khỏi topic CDC `gddd.<schema>.<bảng>` của Debezium ([tích hợp](05-tich-hop.md) mục 5.15) |
+| Khoá phân vùng | Theo từng sự kiện ở `catalog.yaml` (`partition_key`), thường là khoá bản ghi gốc, để mọi sự kiện của một hồ sơ hay một thửa giữ đúng thứ tự |
+| Nhóm tiêu thụ | Mỗi service tiêu thụ một nhóm, tên bằng tên service |
+| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`) |
+| Số phân vùng, hệ số nhân bản, thời hạn giữ | `[CẦN CHỐT]` (`EV-02`). Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường |
+
+Mẫu transactional outbox là bắt buộc: service ghi `outbox_event` trong schema của chính nó, trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên Kafka. Bảng `outbox_event` có đủ cột của vỏ chung dưới đây ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.9). `aggregate_id` là chuỗi: `uuid` dạng chuẩn, hoặc khoá text nguyên văn với bản ghi gốc khoá text như `integration_endpoint`.
 
 Vỏ chung của mọi sự kiện:
 
@@ -2789,6 +2669,7 @@ Vỏ chung của mọi sự kiện:
 | `sync.failed` | Phiên đồng bộ lỗi | notification (quản trị hệ thống) | `sync_job_id`, `endpoint_code`, `error_summary` |
 | `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính) | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
 | `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
+| `audit.entry_recorded` | Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động | audit | `category`, `action_code`, `action_label`, `actor_role_code`, `target_type`, `target_id`, `target_label`, `result`, `admin_unit_code`, `client_ip`, `user_agent`, `session_id`, `details`, `is_sensitive`, `anchor_mode`, `ledger_record` |
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |
 | `audit.anchor_failed` | Ghi mốc thất bại sau khi hết số lần thử lại | notification (quản trị hệ thống) | `anchor_id`, `network`, `last_error`, `retry_count` |
 | `audit.ledger_primary_changed` | Lớp sổ cái đang là primary đã đổi (cutover theo lộ trình ở mục 3.13a) | notification (quản trị hệ thống và lãnh đạo đơn vị) | `from_network`, `to_network`, `changed_by`, `effective_at` |
@@ -2800,6 +2681,7 @@ Quy tắc tiêu thụ:
 | Quy tắc | Nội dung |
 |---|---|
 | QT-E1 | Mọi consumer phải chịu được việc nhận trùng cùng `event_id` (xử lý một lần theo `event_id` lưu trong Redis 24 giờ). |
-| QT-E2 | Thất bại sau 5 lần thử lại thì vào dead letter exchange `gddd.dlx`; `integration-gateway` ghi tiếp vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống. |
+| QT-E2 | Thất bại sau 5 lần thử lại thì vào dead letter: sự kiện Kafka sang topic `gddd.domain.dlt.<service tiêu thụ>`, tác vụ RabbitMQ sang exchange `gddd.dlx`. Không bỏ thông điệp. `[CẦN CHỐT]` ai đọc dead letter và hiện ở màn hình nào (`EV-05`): bản trước ghi tiếp vào `sync_error_queue`, nhưng bảng đó chỉ dành cho lỗi đồng bộ có `endpoint_code`. Ai trả lời: kiến trúc trưởng dự án cùng Văn phòng Đăng ký đất đai. |
 | QT-E3 | `payload` không chứa dữ liệu cá nhân dạng rõ: chỉ khoá đại diện và các trường đã che một phần. Consumer cần dữ liệu đầy đủ thì đọc lại từ cơ sở dữ liệu. |
+| QT-E5 | `audit.entry_recorded` là đường **duy nhất** để service khác `blockchain-service` đưa một bản ghi vào `audit_log` (quyết định ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2). Service ghi sự kiện vào `outbox_event` trong cùng giao dịch với hành động; `aggregate_id` là mã bản ghi kiểm toán và thành `audit_log.id`. Với hành động thuộc danh sách bắt buộc ghi mốc ([bảo mật](09-bao-mat.md) mục 9.6), `ledger_record` phải khác `null`; schema chặn `null` khi `category = 'case_decision'`. Không có trường, cờ hay giá trị nào bỏ được việc ghi mốc. |
 | QT-E4 | Thêm trường vào `payload` không tăng `event_version`. Xoá hoặc đổi nghĩa trường thì tăng `event_version` và phát song song hai phiên bản tối thiểu 3 tháng. |

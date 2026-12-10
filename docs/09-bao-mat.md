@@ -298,6 +298,16 @@ Yêu cầu kỹ thuật:
 | Tích hợp | Chạy đồng bộ thủ công; bật hoặc tắt một đầu nối; thay đổi khoá kết nối; bật ghi thân thông điệp tạm thời |
 | Dữ liệu cá nhân | Mọi yêu cầu của chủ thể dữ liệu và kết quả xử lý; mọi lần cấp và rút đồng ý |
 
+### Đường ghi duy nhất
+
+Quyết định ở task T0.7 (người giữ hợp đồng, theo hướng dẫn của điều phối viên dự án): nhật ký kiểm toán nghiệp vụ có **một** đường ghi.
+
+1. Service thực hiện hành động ghi sự kiện kiểm toán audit.entry_recorded vào bảng `outbox_event` của chính nó, **trong cùng giao dịch cơ sở dữ liệu** với thay đổi nghiệp vụ. Hành động rollback thì bản ghi kiểm toán cũng rollback; hành động commit thì bản ghi kiểm toán chắc chắn đã nằm trong outbox.
+2. Publisher của service đẩy sự kiện lên Kafka, topic `gddd.domain.audit`.
+3. `blockchain-service` tiêu thụ, ghi `audit_log` (kèm service nguồn và mã sự kiện nguồn, chỉ mục duy nhất chặn ghi trùng khi sự kiện đến lại), nối `transaction_hash_chain`, và xếp ghi mốc theo `anchor_mode`.
+
+Không service nào khác có quyền trên schema `blockchain`, nên không có đường ghi thẳng vào `audit_log` từ service nghiệp vụ. Không có cờ cấu hình, biến môi trường hay tham số nào bỏ qua bước 1 với thao tác duyệt, từ chối, sửa dữ liệu pháp lý; sự kiện kiểm toán của các thao tác này mang bản ghi cần ghi mốc; với nhóm quyết định hồ sơ (`category = 'case_decision'`) lược đồ sự kiện ở `contracts/events/` từ chối sự kiện thiếu phần này. Kafka hoặc `blockchain-service` không khả dụng thì sự kiện nằm chờ trong outbox, nghiệp vụ vẫn chạy, giao diện hiển thị "đang chờ ghi mốc" (mục 9.6). Hệ quả phải chấp nhận: bản ghi `audit_log` xuất hiện **sau** hành động một khoảng trễ ngắn, không đồng thời như khi ghi cùng giao dịch; màn hình nhật ký phải chịu được độ trễ đó.
+
 ### Ghi những gì
 
 Mỗi bản ghi nhật ký gồm: thời điểm (có múi giờ), mã người thực hiện và tên tại thời điểm đó, vai trò và đơn vị tại thời điểm đó, hành động (enum), loại đối tượng và mã đối tượng, mã phiên, địa chỉ IP, thiết bị, kết quả (`success` / `failure` / `needs_review`), lý do nếu thất bại, và giá trị trước / sau với thao tác sửa dữ liệu.
@@ -318,7 +328,7 @@ Lưu ý nguyên tắc phân quyền đã tuyên bố: quản trị hệ thống 
 
 Bốn lớp, dùng đồng thời:
 
-1. **Chỉ thêm ở tầng ứng dụng.** Không có đường dẫn nào trong code cho phép `UPDATE` hay `DELETE` trên bảng nhật ký. Tài khoản cơ sở dữ liệu của ứng dụng chỉ có quyền `INSERT` và `SELECT` trên bảng này.
+1. **Chỉ thêm ở tầng ứng dụng.** Không có đường dẫn nào trong code cho phép `UPDATE` hay `DELETE` trên bảng nhật ký. Chỉ tài khoản cơ sở dữ liệu của `blockchain-service` có quyền trên bảng này, và chỉ `INSERT`, `SELECT`; tài khoản của tám service còn lại không có quyền nào trên schema `blockchain` (mục "Đường ghi duy nhất" ở trên).
 2. **Chuỗi băm.** Mỗi bản ghi `audit_log` lưu băm của chính nó (`record_hash`). Chuỗi nối liên tục thì nằm ở bảng `transaction_hash_chain` — mỗi bản ghi ở đó lưu băm của bản ghi trước, nên sửa một bản ghi giữa chuỗi làm vỡ toàn bộ phần chuỗi sau nó và phát hiện được bằng tác vụ kiểm tra định kỳ. Đây là lớp 1 của sổ cái, xem mục 9.6 và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.1a.
 3. **Ghi mốc lên sổ cái.** Xem mục 9.6.
 4. **Tách quyền hạ tầng.** Người có quyền quản trị cơ sở dữ liệu không đồng thời là người có quyền quản trị ứng dụng. Mọi truy cập trực tiếp vào cơ sở dữ liệu thực hiện qua máy chủ trung gian có ghi phiên.
@@ -448,7 +458,7 @@ Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạn
 **Sổ cái không khả dụng không được chặn nghiệp vụ.** Đây là nguyên tắc bắt buộc. Lý do: thời hạn xử lý hồ sơ là thời hạn hành chính với công dân; không thể để một hồ sơ quá hạn vì hạ tầng blockchain đang lỗi.
 
 Cơ chế:
-1. Ghi mốc là tác vụ bất đồng bộ qua hàng đợi (RabbitMQ). Hành vi nghiệp vụ hoàn tất ngay khi giao dịch cơ sở dữ liệu cam kết.
+1. Ghi mốc là tác vụ bất đồng bộ: sự kiện kiểm toán đi từ outbox của service nguồn qua Kafka tới `blockchain-service` (mục 9.5 "Đường ghi duy nhất"); bản ghi chờ ghi mốc nằm trong hàng đợi của `blockchain-service`. Bản trước ghi hàng đợi là RabbitMQ; đã sửa ở task T0.7 theo `ADR-006`. Hành vi nghiệp vụ hoàn tất ngay khi giao dịch cơ sở dữ liệu cam kết.
 2. Sổ cái không khả dụng: thông điệp **xếp hàng chờ**, thử lại theo chính sách ở [tích hợp](05-tich-hop.md) mục 5.9 (nhóm `transport`), nhưng **không giới hạn số lần thử** — tác vụ ghi mốc không bao giờ bị bỏ, chỉ hoãn.
 3. Bản ghi quyết định có trạng thái ghi mốc riêng **theo từng lớp**: `blockchain_anchor.status` thuộc enum `anchor_status`, nhận `pending`, `submitted`, `confirmed`, `failed`. Trạng thái này **không** ảnh hưởng trạng thái nghiệp vụ của hồ sơ.
 3a. Giai đoạn 2a có hai lớp, nên **một lớp gián đoạn không làm lớp kia dừng**. Besu gián đoạn: bản ghi secondary ở `pending`, lớp 1 vẫn là primary nên mã xác minh vẫn có và nghiệp vụ không bị ảnh hưởng. Lớp 1 không ghi được là sự cố nặng hơn, vì lớp 1 nằm trong cùng cơ sở dữ liệu với nghiệp vụ. Sau cutover ở Pha 2b thì quan hệ này đảo lại, và đó là một lý do nữa để cutover chỉ thực hiện sau khi `cross_check_status` đã `matched` liên tục qua hết Pha 2a.

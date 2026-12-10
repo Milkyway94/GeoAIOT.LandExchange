@@ -2,7 +2,7 @@
 
 Chương này trả lời câu hỏi: hệ thống lưu những gì, mỗi trường nghĩa là gì, dữ liệu nào là bản sao đọc từ hệ thống khác và dữ liệu nào do sàn sở hữu. Người đọc cần: kỹ sư viết mã, người thiết kế tích hợp, và cán bộ nghiệp vụ kiểm tra tính đúng đắn của mô hình.
 
-DDL chạy được nằm ở `../specs/schema.sql`. Đường dẫn và tham số API nằm ở [đặc tả API](04-api.md). Quyết định kiến trúc liên quan nằm ở [kiến trúc hệ thống](02-kien-truc.md).
+**Nguồn chuẩn của lược đồ và mọi enum là các migration trong `../db/<schema>/migrations/`** (mỗi service một schema, `../db/README.md`). `../specs/schema.sql` là bản gộp sinh tự động bằng `../db/gop-schema.sh`, chỉ để đọc một chỗ và để hai script đối chiếu; không sửa tay. Chương này và `db/` phải khớp; khi lệch thì `db/` đúng và chương này phải sửa. Đường dẫn và tham số API nằm ở [đặc tả API](04-api.md). Quyết định kiến trúc liên quan nằm ở [kiến trúc hệ thống](02-kien-truc.md).
 
 Cột **Nguồn** trong từ điển dữ liệu có đúng ba giá trị:
 
@@ -56,9 +56,7 @@ erDiagram
   admin_unit ||--o{ officer_data_scope : "giới hạn theo"
   registry_branch ||--o{ officer : "thuộc đơn vị"
   officer ||--o{ case_assignment : "được phân công"
-  officer ||--o{ officer_password_history : "lịch sử mật khẩu"
   officer ||--o{ officer_second_factor : "yếu tố thứ hai"
-  officer_second_factor ||--o{ officer_recovery_code : "mã dự phòng"
   officer ||--o{ officer_session : "phiên làm việc"
   officer ||--o{ officer_assigned_case_type : "hình thức được giao"
   officer ||--o{ admin_ip_allowlist : "khai dải IP"
@@ -637,48 +635,33 @@ Bắt buộc định danh điện tử tổ chức từ 01/7/2025 theo Nghị đ
 | `phone` | `text` | không | — | sàn | |
 | `registry_branch_id` | `uuid` FK → `registry_branch.id` | không | — | sàn | Chi nhánh Văn phòng Đăng ký đất đai. Rỗng với cán bộ của Sở hoặc đơn vị khác. |
 | `unit_name` | `text` | có | — | sàn | Tên đơn vị hiển thị, ví dụ `Sở Nông nghiệp và Môi trường`, `CN VPĐKĐĐ khu vực I`. |
-| `vneid_subject_id` | `text` | không | — | VNeID | **Giai đoạn 1 luôn rỗng.** Cán bộ đăng nhập bằng tài khoản nội bộ của sàn, không dùng VNeID; cột giữ lại để sau đổi sang cách xác thực khác qua `OfficerIdentityProvider` mà không phải di trú lược đồ. Xem [tổng quan](00-tong-quan.md) nguyên tắc NT-03. |
-| `external_id` | `text` | không | — | sàn | Định danh của tài khoản ở nguồn danh tính ngoài, theo `AC-063`. **Phải có từ đầu dù giai đoạn 1 chưa dùng**, vì thiếu cột này thì sau không chuyển sang thư mục người dùng của cơ quan được mà không phải nạp lại dữ liệu. `UNIQUE (identity_source, external_id)` khi không rỗng. |
-| `identity_source` | `officer_identity_source` | có | `platform_db` | sàn | Nguồn danh tính, theo `AC-063`. Giai đoạn 1 **luôn** là `platform_db`. `agency_directory` và `city_sso` để dành cho hai cài đặt `OfficerIdentityProvider` chưa dùng. |
-| `password_hash` | `text` | không | — | sàn | Băm Argon2id. Bắt buộc khi `identity_source = 'platform_db'`, tức mọi tài khoản của giai đoạn 1. |
-| `password_algo` | `text` | không | — | sàn | Thuật toán băm của **chính bản ghi này**. Ràng buộc chỉ nhận `argon2id`; cấm SHA-256, SHA-512, MD5 và cấm băm không muối. |
-| `password_params` | `jsonb` | không | — | sàn | Tham số băm của **chính bản ghi này**: `memory_kib`, `iterations`, `parallelism`, `salt_len`, `hash_len`. Lưu theo từng bản ghi để nâng tham số Argon2id về sau mà bản ghi cũ vẫn kiểm được, và khi cán bộ đăng nhập thành công bằng tham số cũ thì hệ thống băm lại theo tham số hiện hành ngay trong lần đó (chương 06 mục 5.4). |
-| `password_set_at` | `timestamptz` | không | — | sàn | Thời điểm đặt mật khẩu hiện tại. |
-| `password_expires_at` | `timestamptz` | không | — | sàn | Hết chu kỳ buộc đổi theo `AC-066`. Hết hạn thì tài khoản vẫn đăng nhập được nhưng chỉ vào được luồng đổi mật khẩu. `[CẦN CHỐT]` chu kỳ cụ thể. |
-| `must_change_password` | `boolean` | có | `true` | sàn | `AC-065`: mật khẩu do quản trị hệ thống đặt là mật khẩu dùng một lần, buộc đổi ngay lần đăng nhập đầu. Mặc định `true` nên tài khoản mới không bao giờ dùng được ngay. |
+| `vneid_subject_id` | `text` | không | — | VNeID | **Giai đoạn 1 luôn rỗng.** Cán bộ đăng nhập qua realm cán bộ của Keycloak, không dùng VNeID (D-08). Cột giữ lại làm chỗ ràng số định danh cá nhân của cán bộ nếu cần thực thi `AC-039`. Xem [tổng quan](00-tong-quan.md) nguyên tắc NT-03. |
+| `external_id` | `text` | không | — | Keycloak | Định danh người dùng trong realm cán bộ của Keycloak (claim `sub` của token), là khoá nối giữa token và bản ghi này (`AC-063`). Kiểu cột cho phép rỗng nhưng `chk_officer_credential` buộc có giá trị với mọi tài khoản. `UNIQUE (identity_source, external_id)` khi không rỗng. |
+| `identity_source` | `officer_identity_source` | có | `keycloak` | sàn | Nguồn danh tính, theo `AC-063`. Theo D-08 mọi tài khoản của giai đoạn 1 là `keycloak`. `platform_db` bị ràng buộc cấm; `agency_directory`, `city_sso` chưa dùng, xem ràng buộc dưới bảng. |
 | `account_valid_to` | `date` | không | — | sàn | `AC-070`: tài khoản cán bộ **có thời hạn**, không vô thời hạn. Đến ngày này mà lãnh đạo đơn vị không gia hạn thì tài khoản tự chuyển `suspended`. |
-| `mfa_enabled` | `boolean` | có | `true` | sàn | Xác thực hai lớp bắt buộc với mọi tài khoản nội bộ. Không cho đặt `false` qua API. |
-| `mfa_secret_enc` | `bytea` | không | — | sàn | Khoá TOTP, mã hoá. |
+| `mfa_enabled` | `boolean` | có | `true` | sàn | Khẳng định xác thực hai yếu tố bắt buộc (`AC-030`); Keycloak thực thi. `CHECK (mfa_enabled = true)`, không cho đặt `false` qua API. |
 | `signing_certificate_serial` | `text` | không | — | sàn | Số sê-ri chứng thư số cá nhân dùng khi duyệt hồ sơ. |
 | `signing_certificate_valid_to` | `date` | không | — | sàn | Ngày hết hạn chứng thư, để cảnh báo trước. |
 | `allowed_ip_cidrs` | `cidr[]` | có | `'{}'` | sàn | Dải IP được phép đăng nhập. Mảng rỗng nghĩa là lấy theo chính sách chung trong `system_setting`. |
 | `ui_preferences` | `jsonb` | có | `'{}'` | sàn | Tuỳ chọn giao diện, trong đó `table_density` nhận `compact`, `default`, `comfortable` (xem mục 9 của [kiến trúc](02-kien-truc.md)). |
-| `account_status` | `account_status` | có | `active` | sàn | `locked` khi 5 lần đăng nhập sai liên tiếp (`AC-035`); `suspended` khi hết hạn theo `account_valid_to` hoặc không đăng nhập quá lâu (`AC-068`); `revoked` khi thu hồi vì chuyển công tác hoặc nghỉ việc (`AC-038`). Thu hồi **không** xoá tài khoản và **không** xoá nhật ký (`AC-072`). |
-| `failed_login_count` | `integer` | có | `0` | sàn | |
-| `locked_until` | `timestamptz` | không | — | sàn | |
-| `last_login_at` | `timestamptz` | không | — | sàn | |
+| `account_status` | `account_status` | có | `active` | sàn | `locked` khi 5 lần đăng nhập sai liên tiếp (`AC-035`; Keycloak đếm, `identity-service` nhận sự kiện khoá và ghi lại); `suspended` khi hết hạn theo `account_valid_to` hoặc không đăng nhập quá lâu (`AC-068`); `revoked` khi thu hồi vì chuyển công tác hoặc nghỉ việc (`AC-038`). Thu hồi **không** xoá tài khoản và **không** xoá nhật ký (`AC-072`). |
+| `last_login_at` | `timestamptz` | không | — | Keycloak | Cập nhật từ sự kiện đăng nhập của Keycloak (`AC-068`). |
 | `last_access_review_at` | `date` | không | — | sàn | Lần rà soát quyền gần nhất. Kỳ rà soát 6 tháng. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-**Ràng buộc `chk_officer_credential`, đã siết theo QĐ-4.** Dạng cũ cho phép một tài khoản cán bộ chỉ có `vneid_subject_id` mà không có mật khẩu. Điều đó trái với quyết định giai đoạn 1 là cán bộ đăng nhập bằng tài khoản nội bộ của sàn, và để lọt một tài khoản không thể xác thực bằng đường nào đang có. Dạng hiện hành:
+**Theo bản chốt D-08** (chủ đầu tư chốt 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): cán bộ đăng nhập qua Keycloak tự host. Bảng này **không có cột mật khẩu, giá trị băm, khoá yếu tố thứ hai hay bộ đếm đăng nhập sai**; những thứ đó nằm trong Keycloak. Bản trước của mục này mô tả phương án tài khoản nội bộ theo QĐ-4 (mật khẩu băm lưu trong cơ sở dữ liệu của sàn); D-08 đã thay phương án đó, các cột tương ứng đã bỏ khỏi `V001` khi lược đồ chưa phát hành (`../db/README.md`).
+
+**Ràng buộc `chk_officer_credential`:**
 
 ```sql
-CHECK (
-  (identity_source = 'platform_db'
-   AND password_hash IS NOT NULL AND password_algo IS NOT NULL
-   AND password_params IS NOT NULL)
-  OR (identity_source <> 'platform_db' AND external_id IS NOT NULL))
+CHECK (identity_source <> 'platform_db' AND external_id IS NOT NULL)
 ```
 
-Hệ quả ở giai đoạn 1: `identity_source` luôn là `platform_db`, nên **mọi tài khoản cán bộ buộc có đủ ba cột mật khẩu**, và `vneid_subject_id` một mình không còn thoả ràng buộc. Hai ràng buộc kèm theo: `chk_officer_password_algo` chỉ nhận `argon2id`, `chk_officer_password_params` buộc đủ năm khoá tham số băm. Giữ nguyên `CHECK (mfa_enabled = true)`.
+Mọi tài khoản cán bộ phải có `external_id`; với nguồn `keycloak` đó là `sub` của người dùng trong realm cán bộ. `platform_db` bị cấm vì sàn không còn giữ mật khẩu, nên không có đường nào xác thực được một tài khoản nguồn đó. Giữ `CHECK (mfa_enabled = true)`.
 
-**Vì sao vẫn giữ cột `vneid_subject_id`.** Ba lý do, không phải một:
+Đề xuất của tài liệu: giữ ba giá trị cũ của `officer_identity_source` thay vì xoá, vì liên kết thư mục người dùng của cơ quan hay đăng nhập một lần của thành phố nay làm **trong Keycloak** ([phân quyền](06-phan-quyen.md) mục 5.3), không đổi nguồn ở sàn. `[CẦN CHỐT]` Bỏ hẳn `platform_db`, `agency_directory`, `city_sso` khỏi enum hay giữ. Ai trả lời: kiến trúc trưởng dự án (mã `T0.7-OFFICER-SOURCE`).
 
-1. `AC-063` yêu cầu tài khoản cán bộ luôn có cột định danh ngoài và cột nguồn danh tính, dù giai đoạn 1 nguồn là chính sàn. Bỏ cột rồi thêm lại sau là một lần nạp lại dữ liệu trên bảng tài khoản của người có quyền duyệt hồ sơ đất đai.
-2. QĐ-4 là quyết định của chủ đầu tư sau khi đơn vị tư vấn đã nêu rủi ro, và `AC-073` ghi nhận công khai rằng chuyển sang `DirectoryOfficerIdentityProvider` sẽ xoá gần hết khoảng trống thu hồi quyền. Nghĩa là phương án đổi nguồn danh tính là hướng đã được tính tới, không phải giả thiết xa.
-3. `vneid_subject_id` và `external_id` không thay thế nhau: `external_id` là định danh ở thư mục cơ quan hoặc ở hệ đăng nhập một lần của thành phố, còn `vneid_subject_id` là định danh pháp lý của con người. Nếu sau này cần ràng số định danh cá nhân của cán bộ với tài khoản để thực thi `AC-039` (chặn hai tài khoản cùng số định danh) thì chỗ ràng là cột này.
-
-Chi tiết chính sách mật khẩu, yếu tố thứ hai và việc thu hồi tài khoản ở [chương phân quyền](06-phan-quyen.md) mục 5 và [chương bảo mật](09-bao-mat.md). Bảng lịch sử mật khẩu, yếu tố thứ hai, mã dự phòng, phiên, hình thức giao dịch được giao và dải IP ở mục 5.11 đến 5.17.
+Chi tiết chính sách mật khẩu, yếu tố thứ hai và việc thu hồi tài khoản ở [chương phân quyền](06-phan-quyen.md) mục 5 và [chương bảo mật](09-bao-mat.md). Bảng yếu tố thứ hai, phiên, hình thức giao dịch được giao và dải IP ở mục 5.12 và 5.14 đến 5.17; mục 5.11 và 5.13 ghi hai bảng đã bỏ theo D-08.
 
 ### 5.4 `role` — Vai trò
 
@@ -799,84 +782,51 @@ Ràng buộc: `CHECK ((citizen_id IS NOT NULL) <> (organization_id IS NOT NULL))
 
 Rút lại đồng ý **không** làm xoá hồ sơ đã nộp: hồ sơ là tài liệu lưu trữ nhà nước. Rút lại chỉ áp dụng cho các mục đích không bắt buộc. Yêu cầu xoá dữ liệu của công dân ghi vào `complaint` loại `feedback` kèm nhãn riêng, không xoá trực tiếp.
 
-### 5.11 `officer_password_history` — Lịch sử mật khẩu cán bộ
+### 5.11 Lịch sử mật khẩu cán bộ — đã bỏ theo D-08
 
-Phục vụ `AC-067`: chặn dùng lại mật khẩu trong một số lần gần nhất. Lưu bằng cùng thuật toán và cùng tham số như mật khẩu đang dùng. **Không có đường nào trong hệ thống đọc lại bảng này**, kể cả cho quản trị hệ thống, kể cả qua API, kể cả trong tệp kết xuất và nhật ký.
-
-| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
-|---|---|---|---|---|---|
-| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
-| `officer_id` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `password_hash` | `text` | có | — | sàn | Băm Argon2id của mật khẩu cũ. |
-| `password_algo` | `text` | có | `argon2id` | sàn | Ràng buộc chỉ nhận `argon2id`. |
-| `password_params` | `jsonb` | có | — | sàn | Tham số đã dùng khi băm bản ghi này: `memory_kib`, `iterations`, `parallelism`, `salt_len`, `hash_len`. Ràng buộc yêu cầu đủ năm khoá. |
-| `set_at` | `timestamptz` | có | `now()` | sàn | Thời điểm mật khẩu này bắt đầu dùng. |
-| `replaced_at` | `timestamptz` | có | `now()` | sàn | Thời điểm bị thay bằng mật khẩu mới. |
-| `set_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Người đặt, nếu là quản trị hệ thống đặt lại. |
-| `set_by_self` | `boolean` | có | `true` | sàn | `false` khi mật khẩu do quản trị hệ thống đặt lại. |
-
-Bảng này **không** bất biến: giữ đúng n bản ghi gần nhất theo chính sách của Sở (`[CẦN CHỐT]` ở [phân quyền](06-phan-quyen.md) mục 5.9), bản cũ hơn bị xoá bởi tác vụ dọn, nên cần `DELETE`.
+Bảng lịch sử mật khẩu của bản trước đã bỏ khỏi lược đồ. `AC-067` (chặn dùng lại mật khẩu gần nhất) nay là chính sách lịch sử mật khẩu của realm cán bộ trong Keycloak ([phân quyền](06-phan-quyen.md) mục 5.4 và 5.7). Cơ sở dữ liệu nghiệp vụ của sàn không giữ giá trị băm mật khẩu nào, kể cả mật khẩu cũ.
 
 ### 5.12 `officer_second_factor` — Yếu tố thứ hai của cán bộ
 
-Xác thực hai yếu tố bắt buộc với mọi tài khoản cán bộ, không trừ tài khoản nào (`AC-030`). Thiết kế cho **nhiều phương án cùng tồn tại** trên một tài khoản, vì [phân quyền](06-phan-quyen.md) mục 5.9 nêu khả năng ứng dụng sinh mã là mặc định và thiết bị khoá vật lý cho tài khoản quản trị và lãnh đạo.
+Xác thực hai yếu tố bắt buộc với mọi tài khoản cán bộ, không trừ tài khoản nào (`AC-030`); Keycloak thực thi (D-08). **Khoá TOTP, khoá công khai của thiết bị và mã dự phòng nằm trong Keycloak, không nằm ở bảng này.** Bảng giữ hai thứ: siêu dữ liệu các yếu tố đã đăng ký, đồng bộ từ sự kiện quản trị của Keycloak để màn hình quản trị người dùng hiển thị được; và dấu vết mỗi lần đặt lại yếu tố thứ hai kèm xác nhận của lãnh đạo đơn vị ([phân quyền](06-phan-quyen.md) mục 5.5). Thiết kế cho nhiều phương án cùng tồn tại trên một tài khoản.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `officer_id` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `method` | `second_factor_method` | có | — | sàn | `totp` ứng dụng sinh mã, `security_key` thiết bị khoá vật lý, `sms` tin nhắn gửi mã. `[CẦN CHỐT]` phương án dùng cho giai đoạn 1. |
-| `status` | `second_factor_status` | có | `pending_enrollment` | sàn | `pending_enrollment` đang đăng ký, `active` đang dùng, `revoked` đã vô hiệu. |
-| `label` | `text` | không | — | sàn | Nhãn thiết bị do cán bộ tự đặt. |
-| `secret_enc` | `bytea` | không | — | sàn | Khoá TOTP, mã hoá ở tầng ứng dụng. Bắt buộc khi `method = 'totp'` và `status <> 'pending_enrollment'`. |
-| `credential_public_key` | `bytea` | không | — | sàn | Khoá công khai của thiết bị khoá vật lý. Bắt buộc khi `method = 'security_key'` và đã đăng ký xong. |
-| `credential_ref` | `text` | không | — | sàn | Mã tham chiếu thiết bị, không chứa dữ liệu cá nhân. |
-| `enrolled_at` | `timestamptz` | không | — | sàn | Bắt buộc khi `status = 'active'`. |
-| `last_used_at` | `timestamptz` | không | — | sàn | |
+| `method` | `second_factor_method` | có | — | Keycloak | `totp` ứng dụng sinh mã, `security_key` thiết bị khoá vật lý, `sms` tin nhắn gửi mã. `[CẦN CHỐT]` phương án dùng cho giai đoạn 1. |
+| `status` | `second_factor_status` | có | `pending_enrollment` | Keycloak | `pending_enrollment` đang đăng ký, `active` đang dùng, `revoked` đã vô hiệu. |
+| `label` | `text` | không | — | Keycloak | Nhãn thiết bị do cán bộ tự đặt. |
+| `credential_ref` | `text` | không | — | Keycloak | Mã credential trong Keycloak. Không chứa khoá, không chứa dữ liệu cá nhân. Bắt buộc khi `status <> 'pending_enrollment'` (`chk_osf_material`). |
+| `enrolled_at` | `timestamptz` | không | — | Keycloak | Bắt buộc khi `status = 'active'`. |
+| `last_used_at` | `timestamptz` | không | — | Keycloak | |
 | `revoked_at` | `timestamptz` | không | — | sàn | |
-| `revoked_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | |
+| `revoked_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Người yêu cầu đặt lại. |
 | `revoke_reason` | `text` | không | — | sàn | Bắt buộc khi `status = 'revoked'`. |
 | `leader_confirmed_by` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo đơn vị xác nhận khi quản trị hệ thống đặt lại yếu tố thứ hai cho người khác. |
 | `leader_confirmed_at` | `timestamptz` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `chk_osf_reset_confirmed` buộc có `leader_confirmed_by` khi người vô hiệu không phải chính chủ tài khoản. Đây là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống nên không để một người làm một mình. Chỉ mục duy nhất một phần `UNIQUE (officer_id, method) WHERE status = 'active'`.
+Ràng buộc `chk_osf_reset_confirmed`: khi người vô hiệu không phải chính chủ tài khoản thì phải có `leader_confirmed_by` và `leader_confirmed_at`, và người xác nhận phải khác người yêu cầu. Đây là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống nên không để một người làm một mình. `identity-service` chỉ gọi Keycloak xoá credential sau khi đã ghi được dòng thoả ràng buộc này. Chỉ mục duy nhất một phần `UNIQUE (officer_id, method) WHERE status = 'active'`.
 
-### 5.13 `officer_recovery_code` — Mã dự phòng dùng một lần
+### 5.13 Mã dự phòng dùng một lần — đã bỏ theo D-08
 
-Cấp khi đăng ký yếu tố thứ hai. Mỗi mã dùng được **một lần**, lưu dạng đã băm bằng cùng thuật toán như mật khẩu. Giá trị rõ chỉ xuất hiện đúng một lần, trong phản hồi của lần đăng ký; không có endpoint nào xem lại.
-
-| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
-|---|---|---|---|---|---|
-| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
-| `officer_id` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `second_factor_id` | `uuid` FK → `officer_second_factor.id` | không | — | sàn | Lần đăng ký đã cấp lô mã này. |
-| `batch_no` | `integer` | có | `1` | sàn | Mỗi lần đăng ký lại cấp một lô mới; lô cũ bị vô hiệu. |
-| `code_hash` | `text` | có | — | sàn | Băm Argon2id của mã. `UNIQUE (officer_id, code_hash)`. |
-| `code_algo` | `text` | có | `argon2id` | sàn | Ràng buộc chỉ nhận `argon2id`. |
-| `code_params` | `jsonb` | có | — | sàn | Tham số băm theo từng bản ghi. |
-| `issued_at` | `timestamptz` | có | `now()` | sàn | |
-| `used_at` | `timestamptz` | không | — | sàn | Rỗng nghĩa là chưa dùng. Dùng một mã phát sinh cảnh báo bảo mật và buộc đăng ký lại yếu tố thứ hai. |
-| `used_session_sid` | `text` | không | — | sàn | Phiên đã dùng mã, để truy vết. |
-| `used_ip_masked` | `text` | không | — | sàn | Địa chỉ IP dạng đã che. |
-| `invalidated_at` | `timestamptz` | không | — | sàn | Bị vô hiệu vì cấp lô mới hoặc vì thu hồi tài khoản. |
-| `invalidate_reason` | `text` | không | — | sàn | |
+Bảng mã dự phòng của bản trước đã bỏ khỏi lược đồ. Nếu dùng mã dự phòng thì đó là mã dự phòng của Keycloak ([phân quyền](06-phan-quyen.md) mục 5.5); sàn không lưu giá trị băm nào của mã.
 
 ### 5.14 `officer_session` — Phiên và thiết bị của cán bộ
 
-Nguồn dữ liệu cho nhóm chức năng 4 ở [đặc tả API](04-api.md) mục 3.20. Bảng này **không lưu giá trị token**: danh tính của phiên là `sid`, danh sách phiên đã thu hồi nằm trong Redis tới khi `exp` trôi qua. Địa chỉ IP chỉ lưu dạng đã che tám bit cuối (`QT-SS6`).
+Nguồn dữ liệu cho nhóm chức năng 4 ở [đặc tả API](04-api.md) mục 3.20. Bảng này **không lưu giá trị token**: danh tính của phiên là `sid`, trùng claim `sid` của phiên Keycloak ([phân quyền](06-phan-quyen.md) `KC-03`); danh sách phiên đã thu hồi nằm trong Redis tới khi `exp` trôi qua. Dòng chỉ được tạo khi sàn nhận token hợp lệ đã qua hai yếu tố; các bước chưa hoàn tất (chờ yếu tố thứ hai, đăng ký yếu tố thứ hai, đổi mật khẩu) diễn ra trên trang của Keycloak trước khi có token, nên bảng không còn cột trạng thái phiên chưa hoàn tất và enum tương ứng đã bỏ theo D-08. Địa chỉ IP chỉ lưu dạng đã che tám bit cuối (`QT-SS6`).
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
-| `sid` | `text` PK | có | — | sàn | Mã phiên dạng ULID, trùng với `audit_log.session_id`. |
+| `sid` | `text` PK | có | — | Keycloak | Mã phiên Keycloak (claim `sid`), trùng với `audit_log.session_id`. |
 | `officer_id` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `session_state` | `officer_session_state` | có | `pending_second_factor` | sàn | Ba giá trị đầu là phiên chưa hoàn tất: chỉ gọi được chính endpoint xác minh yếu tố thứ hai hoặc đổi mật khẩu, không gọi được API nghiệp vụ nào. |
 | `device_label` | `text` | có | — | sàn | Nhãn thiết bị và trình duyệt, ví dụ `Windows 11 — Chrome 142`. |
 | `user_agent_hash` | `bytea` | không | — | sàn | Băm chuỗi trình duyệt để nhận ra thiết bị cũ mà không lưu dấu vết nhận dạng cá nhân. |
 | `client_ip_masked` | `text` | có | — | sàn | Che tám bit cuối. **Không lưu IP dạng rõ.** |
 | `client_ip_in_allowlist` | `boolean` | có | `true` | sàn | `false` thì phiên bị khoá ngay và phát sinh cảnh báo (mục 5.6 chương 06). |
-| `second_factor_method` | `second_factor_method` | không | — | sàn | Phương án đã dùng cho phiên này. |
-| `second_factor_at` | `timestamptz` | không | — | sàn | Bắt buộc khi `session_state = 'active'`. |
+| `second_factor_method` | `second_factor_method` | không | — | Keycloak | Phương án đã dùng cho phiên này, suy từ claim `amr` của token nếu Keycloak cung cấp. |
+| `second_factor_at` | `timestamptz` | có | — | Keycloak | Thời điểm xác thực đủ hai yếu tố (claim `auth_time`). |
 | `started_at` | `timestamptz` | có | `now()` | sàn | |
 | `last_seen_at` | `timestamptz` | có | `now()` | sàn | |
 | `idle_expires_at` | `timestamptz` | có | — | sàn | Hết hạn do không hoạt động. |
@@ -1001,7 +951,7 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`, ghi `transaction_case`, `case_state_history`, `audit_log`, `outbox_event` trong **một** giao dịch cơ sở dữ liệu. Chuyển trạng thái không có trong sơ đồ trên bị từ chối với mã lỗi `CASE_INVALID_TRANSITION`.
+Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`, ghi `transaction_case`, `case_state_history` và `outbox_event` (sự kiện nghiệp vụ cùng sự kiện `audit.entry_recorded` mang bản ghi kiểm toán) trong **một** giao dịch cơ sở dữ liệu. `transaction-service` không ghi thẳng `audit_log`: bảng đó thuộc schema `blockchain`, `blockchain-service` ghi khi tiêu thụ sự kiện (mục 10.1). Chuyển trạng thái không có trong sơ đồ trên bị từ chối với mã lỗi `CASE_INVALID_TRANSITION`.
 
 ### 6.2 `transaction_case` — Hồ sơ giao dịch
 
@@ -1670,7 +1620,15 @@ Công dân không đồng ý kết quả thì được khiếu nại lần hai (
 
 ### 10.1 `audit_log` — Nhật ký kiểm toán
 
-Bảng bất biến, phân vùng theo tháng. Mọi thao tác duyệt, từ chối, sửa dữ liệu pháp lý, kết xuất, thay đổi phân quyền, thay đổi cấu hình đều ghi vào đây **trong cùng giao dịch cơ sở dữ liệu** với hành động nghiệp vụ.
+Bảng bất biến, phân vùng theo tháng, nằm ở schema `blockchain`, **chỉ `blockchain-service` ghi**. Mọi thao tác duyệt, từ chối, sửa dữ liệu pháp lý, kết xuất, thay đổi phân quyền, thay đổi cấu hình đều có một dòng ở đây.
+
+Đường ghi (quyết định ngày 10/12/2026 của người chịu trách nhiệm dự án, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2):
+
+1. Service thực hiện hành động ghi một dòng `outbox_event` có `event_name = 'audit.entry_recorded'` vào schema của chính nó, **trong cùng giao dịch cơ sở dữ liệu** với hành động. Hành động không cam kết thì bản ghi kiểm toán cũng không có; hành động đã cam kết thì bản ghi kiểm toán chắc chắn nằm chờ phát.
+2. Job outbox của service phát sự kiện lên Kafka, topic `gddd.domain.audit` ([đặc tả API](04-api.md) mục 4.2).
+3. `blockchain-service` tiêu thụ, ghi dòng `audit_log` với `id` bằng `aggregate_id` của sự kiện và `source_event_id` bằng `event_id`; nếu sự kiện mang `ledger_record` (loại bắt buộc ghi mốc) thì nối `transaction_hash_chain` trong cùng giao dịch đó.
+
+Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. Kafka hay `blockchain-service` ngừng thì bản ghi kiểm toán nằm chờ trong `outbox_event` của service gốc, nghiệp vụ vẫn chạy; không có cờ hay nhánh nào bỏ được bước phát. Bản ghi kiểm toán của chính `blockchain-service` (ví dụ tra cứu mã xác minh) ghi thẳng vào bảng này.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
@@ -1693,6 +1651,8 @@ Bảng bất biến, phân vùng theo tháng. Mọi thao tác duyệt, từ ch�
 | `user_agent` | `text` | không | — | sàn | |
 | `session_id` | `text` | không | — | sàn | |
 | `request_id` | `text` | không | — | sàn | Mã truy vết yêu cầu, khớp với nhật ký kỹ thuật. |
+| `source_service` | `text` | có | `blockchain-service` | sàn | Service đã thực hiện hành động và phát sự kiện. |
+| `source_event_id` | `uuid` | không | — | sàn | `event_id` của sự kiện `audit.entry_recorded`. `UNIQUE (source_event_id, occurred_at)` nên Kafka giao lại cùng sự kiện không sinh dòng thứ hai (`QT-E1`). Rỗng với bản ghi `blockchain-service` tự ghi. |
 | `details` | `jsonb` | có | `'{}'` | sàn | Chi tiết, với `data_edit` chứa `{field, old_value, new_value}`. Dữ liệu cá nhân trong đây lưu dạng che một phần. |
 | `is_sensitive` | `boolean` | có | `false` | sàn | Thao tác nhạy cảm. Màn hình Nhật ký kiểm toán đếm riêng chỉ số này. |
 | `anchor_mode` | `anchor_mode` | có | `batch` | sàn | `batch` gom lô, `immediate` anchor ngay. |
@@ -1702,7 +1662,7 @@ Bảng bất biến, phân vùng theo tháng. Mọi thao tác duyệt, từ ch�
 
 Phân vùng `PARTITION BY RANGE (occurred_at)`, mỗi tháng một phân vùng, tạo trước 3 tháng bằng job. Giữ tối thiểu `[CẦN CHỐT]` thời hạn lưu nhật ký kiểm toán theo quy định lưu trữ của thành phố — Sở Nông nghiệp và Môi trường và cơ quan lưu trữ trả lời. Không gỡ phân vùng khi chưa có quyết định này.
 
-Trigger `trg_audit_log_immutable` chặn `UPDATE` và `DELETE`. Tài khoản ứng dụng chỉ có quyền `INSERT` và `SELECT`.
+Trigger `trg_audit_log_immutable` chặn `UPDATE` và `DELETE`. Chỉ tài khoản cơ sở dữ liệu của `blockchain-service` có quyền `INSERT`; tài khoản đọc nhật ký chỉ có `SELECT`.
 
 Hệ quả phải biết khi lập trình: vì bảng bất biến, hai cột `anchor_id` và `merkle_proof` **không thể điền sau khi bản ghi đã chèn**, còn ghi mốc là tác vụ bất đồng bộ chạy sau khi giao dịch cơ sở dữ liệu đã cam kết ([bảo mật](09-bao-mat.md) mục 9.6). Thêm vào đó, từ giai đoạn 2a một bản ghi được ghi mốc lên **hai lớp** cùng lúc, nên một cột vô hướng không biểu diễn được. Vì vậy **nguồn chuẩn cho liên kết giữa bản ghi và lô ghi mốc là `anchor_record_link`** (mục 10.2a), không phải hai cột trên.
 
@@ -2012,19 +1972,33 @@ Thông báo chủ đề `supplement` luôn được gửi, không phụ thuộc 
 
 ### 10.9 `outbox_event` — Hộp thư ra cho sự kiện nội bộ
 
+Mỗi service có một bảng `outbox_event` trong schema của mình (`identity`, `land_parcel`, `pricing`, `transaction`, `document`, `blockchain`, `notification`, `reporting`); riêng `integration-gateway` dùng `integration_outbox_event` (mục 10.9a). Service ghi vào đây trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên **Kafka** (`ADR-006`, bảng 13.3). Cột khớp vỏ chung `contracts/events/common/envelope.v1.schema.json`.
+
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
-| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
-| `event_name` | `text` | có | — | sàn | Tên sự kiện, xem danh sách trong [đặc tả API](04-api.md). |
-| `aggregate_type` | `text` | có | — | sàn | `transaction_case`, `land_parcel`, `payment_order`, `escrow_deposit`, `parcel_restriction`, `sync_job`. |
-| `aggregate_id` | `uuid` | có | — | sàn | |
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | Là `event_id` của vỏ sự kiện; bên tiêu thụ khử trùng theo giá trị này. |
+| `event_name` | `text` | có | — | sàn | Tên sự kiện, xem danh sách trong [đặc tả API](04-api.md) mục 4.2. |
+| `event_version` | `smallint` | có | `1` | sàn | Phiên bản schema của `payload` (`QT-E4`). `CHECK (event_version >= 1)`. |
+| `aggregate_type` | `text` | có | — | sàn | Tên bảng của bản ghi gốc, ví dụ `transaction_case`, `land_parcel`, `parcel_restriction`, `audit_log`, `integration_endpoint`. |
+| `aggregate_id` | `text` | có | — | sàn | Khoá của bản ghi gốc. Kiểu `text`, xem dưới bảng. |
+| `occurred_at` | `timestamptz` | có | — | sàn | Thời điểm nghiệp vụ xảy ra. |
+| `actor_kind` | `text` | có | — | sàn | `officer`, `citizen`, `system`, `unknown`, cùng miền giá trị với `audit_log.actor_kind`. |
+| `actor_id` | `uuid` | không | — | sàn | `officer.id` hoặc `citizen.id`; rỗng khi `actor_kind` là `system` hoặc `unknown`. |
+| `actor_label` | `text` | có | — | sàn | Nhãn tác nhân; với công dân chỉ là dạng đã che một phần (`QT-E3`). |
+| `request_id` | `text` | không | — | sàn | `X-Request-Id` của yêu cầu gây ra sự kiện; rỗng khi do tác vụ nền. |
 | `payload` | `jsonb` | có | — | sàn | Nội dung sự kiện. |
-| `published_at` | `timestamptz` | không | — | sàn | Rỗng nghĩa là chưa publish. |
+| `published_at` | `timestamptz` | không | — | sàn | Rỗng nghĩa là chưa phát. |
 | `publish_attempts` | `smallint` | có | `0` | sàn | |
 | `last_error` | `text` | không | — | sàn | |
 | `created_at` | `timestamptz` | có | `now()` | sàn | |
 
-Chỉ mục một phần `(created_at) WHERE published_at IS NULL` để worker quét nhanh.
+**Vì sao `aggregate_id` là `text`** (đề xuất của tài liệu, xử lý `EV-06` ở `contracts/events/catalog.yaml`): phần lớn bản ghi gốc có khoá `uuid`, nhưng `integration_endpoint` (khoá `code`) và `system_setting` (khoá `key`) có khoá `text`. Một kiểu `text` cho mọi service thì một bảng outbox, một job phát và một vỏ sự kiện dùng chung được cho mọi loại bản ghi, không phải thêm cột thứ hai hay quy đổi khoá. `uuid` ghi ở dạng chuẩn 36 ký tự chữ thường. Đổi lại cơ sở dữ liệu không kiểm được định dạng `uuid`; job phát kiểm theo schema sự kiện trước khi phát.
+
+Chỉ mục một phần `(created_at) WHERE published_at IS NULL` để job quét nhanh. Không có cột, cờ hay trạng thái nào cho phép bỏ qua việc phát một dòng.
+
+### 10.9a `integration_outbox_event` — Hộp thư ra của `integration-gateway`
+
+Cùng cột, cùng ràng buộc như `outbox_event` (mục 10.9). Đặt ở schema `land_parcel` cùng sáu bảng tích hợp vì `integration-gateway` chưa có schema riêng (`CẦN CHỐT: T0.3-INTEGRATION-SCHEMA` ở `../db/README.md`); mang tên riêng vì hai service không được dùng chung một hộp thư ra. Nếu sau này có schema `integration` thì bảng chuyển sang đó với tên `outbox_event`.
 
 ### 10.10 `report_export_request` — Yêu cầu kết xuất dữ liệu
 
@@ -2429,7 +2403,7 @@ Phân vùng `PARTITION BY RANGE (occurred_at)`, mỗi tháng một phân vùng, 
 
 ## 11. Toàn bộ enum
 
-Mỗi enum là một `CREATE TYPE ... AS ENUM` trong `../specs/schema.sql`. Giá trị bằng tiếng Anh snake_case, nghĩa bằng tiếng Việt. Thêm giá trị mới dùng `ALTER TYPE ... ADD VALUE`, không bao giờ xoá giá trị đã dùng.
+Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùng nó ở `../db/` (enum dùng chung nằm ở `../db/common/`); `../specs/schema.sql` là bản gộp. Giá trị bằng tiếng Anh snake_case, nghĩa bằng tiếng Việt. Thêm giá trị mới dùng `ALTER TYPE ... ADD VALUE`, không bao giờ xoá giá trị đã dùng.
 
 | Enum | Giá trị | Nghĩa |
 |---|---|---|
@@ -2715,19 +2689,16 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong `../specs/schema.sql`. Giá
 | | `rejected` | Không phê duyệt |
 | | `completed` | Đã kết xuất |
 | | `failed` | Lỗi khi kết xuất |
-| `officer_identity_source` | `platform_db` | Tài khoản và mật khẩu lưu trong cơ sở dữ liệu của chính sàn. **Giai đoạn 1 luôn là giá trị này** |
-| | `agency_directory` | Thư mục người dùng của cơ quan, để dành |
-| | `city_sso` | Hệ đăng nhập một lần của thành phố, để dành |
+| `officer_identity_source` | `keycloak` | Người dùng trong realm cán bộ của Keycloak tự host (D-08). **Mặc định, giai đoạn 1 luôn là giá trị này** |
+| | `platform_db` | Tài khoản và mật khẩu lưu trong cơ sở dữ liệu của sàn (phương án QĐ-4). Bị `chk_officer_credential` cấm sau D-08 |
+| | `agency_directory` | Thư mục người dùng của cơ quan. Không dùng: liên kết thư mục nay làm trong Keycloak |
+| | `city_sso` | Hệ đăng nhập một lần của thành phố. Không dùng: nay là IdP môi giới của Keycloak |
 | `second_factor_method` | `totp` | Ứng dụng sinh mã theo thời gian |
 | | `security_key` | Thiết bị khoá vật lý |
 | | `sms` | Tin nhắn gửi mã |
 | `second_factor_status` | `pending_enrollment` | Đang đăng ký, chưa dùng được |
 | | `active` | Đang dùng |
 | | `revoked` | Đã vô hiệu |
-| `officer_session_state` | `pending_second_factor` | Đã qua mật khẩu, chờ yếu tố thứ hai. Phiên chưa hoàn tất |
-| | `pending_second_factor_enrollment` | Chờ đăng ký yếu tố thứ hai lần đầu. Phiên chưa hoàn tất |
-| | `pending_password_change` | Chờ đổi mật khẩu bắt buộc. Phiên chưa hoàn tất |
-| | `active` | Phiên hoàn tất, gọi được API nghiệp vụ |
 | `officer_session_end_reason` | `logout` | Cán bộ tự đăng xuất |
 | | `revoked_self` | Cán bộ thu hồi phiên của chính mình, không cần lý do |
 | | `revoked_by_other` | Bị người khác buộc đăng xuất, **bắt buộc có lý do** |
@@ -2898,14 +2869,13 @@ Chỉ liệt kê chỉ mục có lý do cụ thể. Chỉ mục trên khoá chí
 | `anchor_record_link` | `(record_type, record_id)` | B-tree | Giải mã xác minh: bản ghi này ghi mốc ở lô nào. |
 | `anchor_record_link` | `(anchor_id)` | B-tree | Danh sách bản ghi trong một lô. |
 | `sync_error_queue` | `(status, endpoint_code, error_code) WHERE status = 'open'` | B-tree một phần | Hàng đợi lỗi trên màn hình Tích hợp hệ thống. |
-| `outbox_event` | `(created_at) WHERE published_at IS NULL` | B-tree một phần | Worker quét sự kiện chưa publish. |
+| `outbox_event`, `integration_outbox_event` | `(created_at) WHERE published_at IS NULL` | B-tree một phần | Job outbox quét sự kiện chưa phát. |
+| `audit_log` | `UNIQUE (source_event_id, occurred_at)` | B-tree duy nhất | Khử trùng khi Kafka giao lại cùng sự kiện `audit.entry_recorded`. |
 | `notification` | `(recipient_citizen_id, created_at DESC) WHERE deleted_at IS NULL` | B-tree một phần | Hộp thông báo của công dân. |
 | `notification` | `(dedup_key)` | B-tree (unique) | Chống gửi trùng. |
 | `officer` | `(identity_source, external_id) WHERE external_id IS NOT NULL` | B-tree (unique, một phần) | Khớp tài khoản với nguồn danh tính ngoài theo `AC-063`. |
 | `officer` | `(account_valid_to) WHERE account_status = 'active' AND account_valid_to IS NOT NULL` | B-tree một phần | Báo cáo tài khoản sắp hết hiệu lực theo `AC-070`. |
-| `officer_password_history` | `(officer_id, set_at DESC)` | B-tree | Lấy n mật khẩu gần nhất để chặn dùng lại. |
 | `officer_second_factor` | `(officer_id, method) WHERE status = 'active'` | B-tree (unique, một phần) | Một phương án hoạt động cho mỗi loại. |
-| `officer_recovery_code` | `(officer_id, batch_no) WHERE used_at IS NULL AND invalidated_at IS NULL` | B-tree một phần | Đếm mã dự phòng còn dùng được. |
 | `officer_session` | `(officer_id, last_seen_at DESC) WHERE ended_at IS NULL` | B-tree một phần | Danh sách phiên đang mở của một tài khoản. |
 | `officer_session` | `(expires_at) WHERE ended_at IS NULL` | B-tree một phần | Tác vụ dọn phiên hết hạn. |
 | `officer_session` | `(officer_id) WHERE needs_review = true` | B-tree một phần | Phiên cần xem xét theo `AC-036`. |
