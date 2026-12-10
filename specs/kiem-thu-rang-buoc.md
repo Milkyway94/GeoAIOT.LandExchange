@@ -23,7 +23,7 @@ dữ liệu nạp từ commit hợp nhất T0.6); cột "Sau T0.7" đo trên cơ
 | Chỉ mục | 303 | 303 | 326 | +24 (8 bảng outbox mới × 3: khoá chính, chưa phát, theo aggregate), +4 `uq_audit_source_event` (bảng cha `audit_log` và 3 phân vùng), −5 chỉ mục của hai bảng đã bỏ | 326 | 0 |
 | Trigger | 89 | 89 | 89 | | 95 | +4 trên `system_setting` (`trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate`), +2 trên `admin_unit` (`trg_admin_unit_versioned`, `trg_admin_unit_no_truncate`) |
 | Hàm | 9 | 9 | 9 | | 11 | +2: `transaction.guard_system_setting`, `land_parcel.guard_admin_unit_version` |
-| Ràng buộc CHECK | 208 | 208 | 237 | +36 (9 bảng outbox × 4 ràng buộc vỏ sự kiện; outbox của `transaction` trước không có), −7: hai ràng buộc tham số mật khẩu của `officer`, hai của mỗi bảng đã bỏ, `chk_os_active` của `officer_session` | 238 | +1 `chk_setting_no_anchor_switch` |
+| Ràng buộc CHECK | 208 | 208 | 237 | +36 (9 bảng outbox × 4 ràng buộc vỏ sự kiện; outbox của `transaction` trước không có), −7: hai ràng buộc tham số mật khẩu của `officer`, hai của mỗi bảng đã bỏ, `chk_os_active` của `officer_session` | 240 | +3: `chk_setting_value_matches_type`, `chk_setting_ledger_keys_allowlist`, `chk_setting_anchor_interval` (T0.8b thay `chk_setting_no_anchor_switch` của lần đầu T0.8) |
 | Khoá chính và UNIQUE | 131 | 131 | 137 | +8 khoá chính bảng outbox mới, −2 của hai bảng đã bỏ | 137 | 0 |
 | Khoá ngoại | 199 | 102 | 98 | −4 khoá ngoại của hai bảng đã bỏ | 98 | 0 |
 
@@ -137,7 +137,7 @@ T21 đã dùng thời điểm cố định từ T0.7. Các câu còn dùng `now(
 | T19. Tìm cột có tên dạng mật khẩu, bí mật, mã dự phòng, khoá công khai trên các bảng `identity.officer*` | 0 dòng | Đạt: 0 dòng |
 | T20. Quản trị vô hiệu yếu tố thứ hai của người khác không có lãnh đạo xác nhận; rồi có xác nhận | Lần đầu bị chặn, lần sau thành công | Đạt: `chk_osf_reset_confirmed` chặn lần đầu; lần sau ghi được, `credential_ref` trỏ credential giả lập trong Keycloak |
 | T21. Ghi `transaction.outbox_event` và `land_parcel.integration_outbox_event` (`aggregate_id = 'ilis'`, kiểu text); ghi `blockchain.audit_log` hai lần cùng `source_event_id` | Hai outbox ghi được; lần ghi audit thứ hai bị chặn | Đạt: chỉ mục duy nhất `uq_audit_source_event` (trên phân vùng `audit_log_2026m12`) chặn, còn 1 dòng |
-| T22. Tìm khoá `system_setting` dạng công tắc ghi mốc (tên chứa `anchor` kiểu `boolean`, hoặc dạng `anchor...enabl...`) và cột cùng dạng trên toàn CSDL; thêm khoá `boolean` tên chứa `ledger` | 0 dòng; chỉ còn `anchor_batch_interval_seconds`, `anchor_immediate`; thêm công tắc bị chặn | Đạt: 0 dòng; lệnh thêm bị `chk_setting_no_anchor_switch` chặn |
+| T22. (a) Tìm khoá tên nhóm sổ cái ngoài bốn khoá cho phép, dòng `value_type` lệch kiểu thật, cột dạng `anchor...enabl...`; (b) chín lệnh dựng lại công tắc hoặc lách kiểu: `anchor_enabled` = `false` khai `string` (L1b nguyên văn), `anchor_enabled` = `0` khai `integer`, `anchor_mode` = `"off"` khai `enum`, `blockchain_enabled` và `ledger_write_on` kiểu `boolean`, khoá thường lệch kiểu, `anchor_batch_interval_seconds` = `0`, đổi khoá đó sang `boolean`, `integer` = `1.5` | (a) 0 dòng, còn đúng bốn khoá `anchor*`/`ledger*`; (b) cả chín bị chặn | Đạt: năm lệnh chèn bị `chk_setting_ledger_keys_allowlist`, hai bị `chk_setting_value_matches_type`, hai bị `chk_setting_anchor_interval`; còn 34 khoá |
 | T23. `anchor_immediate`: đặt `[]`; bỏ `legal_data_change`; đặt kiểu đối tượng; thêm `restriction_add` (rollback) | Ba lệnh đầu bị chặn; thêm loại thành công | Đạt: trigger `trg_system_setting_guard_upd` chặn ba lệnh; thêm loại `UPDATE 1` |
 | T24. `anchor_immediate`: `DELETE`; đổi `is_editable`; đổi `key`; `TRUNCATE system_setting CASCADE` | Cả bốn bị chặn, dòng còn nguyên | Đạt: bốn lỗi từ `guard_system_setting`; còn 34 khoá |
 | T25. `case_code_province_prefix` (`is_editable = false`): chuyển `is_editable` sang `true`, `DELETE`; `DELETE` một khoá thường; sửa giá trị khoá thường (rollback) | Ba lệnh đầu bị chặn; sửa giá trị thành công | Đạt |
@@ -158,9 +158,14 @@ Ba điều đáng lưu ý từ kết quả:
   của người khác không qua được nếu thiếu xác nhận của lãnh đạo khác người thực hiện (T20).
 - **Sự kiện kiểm toán đến lại không sinh hai dòng nhật ký** (T21): bên tiêu thụ ở
   `blockchain-service` dựa vào chỉ mục duy nhất, không chỉ dựa vào mã nguồn.
-- **Không có công tắc ghi mốc, kể cả ở tầng cơ sở dữ liệu** (T22–T24): không còn khoá bật tắt;
-  không thêm lại được khoá kiểu đó; `anchor_immediate` không bớt được ba quyết định pháp lý và không
-  xoá được. Câu SQL thuần, không qua API.
+- **Không có công tắc ghi mốc ở tầng cơ sở dữ liệu với câu lệnh ghi thông thường** (T22–T24): không
+  còn khoá bật tắt; khoá tên thuộc nhóm sổ cái chỉ được là bốn khoá cho phép, bất kể khai kiểu gì;
+  `value_type` phải khớp kiểu thật; `anchor_immediate` không bớt được ba quyết định pháp lý và không
+  xoá được. Câu SQL thuần, không qua API. Giới hạn: siêu người dùng hoặc chủ bảng bỏ qua được trigger
+  (`session_replication_role = replica`) hoặc gỡ ràng buộc bằng `ALTER TABLE`; giải bằng tài khoản
+  CSDL riêng từng service, không phải chủ bảng — việc còn mở trước V2 (`docs/13` mục 13.14). Danh
+  sách cho phép theo tên không bắt được công tắc đặt tên ngoài nhóm; bảo đảm chính vẫn là mã ghi mốc
+  không đọc khoá cấu hình nào.
 - **Danh mục hành chính không sửa thẳng được** (T26–T27): chỉ đóng hiệu lực được, mọi thay đổi khác
   phải là bản ghi mới.
 

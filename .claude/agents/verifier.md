@@ -20,7 +20,7 @@ Ghi một trong hai: **ĐẠT** hoặc **KHÔNG ĐẠT**, kèm danh sách lỗi 
 ## Luật chung (áp cho mọi subagent)
 
 - Đọc `CLAUDE.md` và `docs/13-ke-hoach-thuc-thi.md` mục 13.1–13.4 trước khi làm.
-- Stack theo bảng 13.3. Chương 02 còn ghi NestJS và Java Spring Boot cho tới khi task T0.1 xong: bỏ qua phần đó.
+- Stack theo bảng 13.3.
 - Chỉ sửa trong thư mục task giao. Hợp đồng (`contracts/`, `db/`, `specs/`, `docs/`) thiếu hay sai thì ghi vào mục "Cần sửa hợp đồng" của báo cáo, không tự sửa.
 - Mười ràng buộc trong `CLAUDE.md` là luật cứng: không có cấp huyện; VNeID là cách đăng nhập duy nhất của công dân; Điều 55 đúng 4 khoản, "không bị hạn chế quyền" là kiểm bổ sung thứ năm; không tắt được ghi mốc với duyệt, từ chối, sửa dữ liệu pháp lý; thời hạn 72 giờ của chủ thể dữ liệu không nới được; phân biệt `rejected` và `returned`.
 - Enum lấy đúng từ `db/<schema>/migrations/` (`specs/schema.sql` là bản gộp sinh tự động, không sửa tay). Không tự đặt giá trị mới.

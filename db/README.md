@@ -40,8 +40,16 @@ Vẫn chưa phát hành, nên T0.8 cũng sửa thẳng `V001`:
   hành vi cố định của mã, không phải cấu hình). Thêm hàm `guard_system_setting` và trigger
   `trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate`: không xoá dòng,
   không đổi `key`, dòng `is_editable = false` không chuyển lại `true`, `anchor_immediate` luôn chứa đủ
-  `case_approval`, `case_rejection`, `legal_data_change` và không đổi được `is_editable`. Thêm
-  `chk_setting_no_anchor_switch`: không có khoá `boolean` nào tên chứa `anchor` hoặc `ledger`.
+  `case_approval`, `case_rejection`, `legal_data_change` và không đổi được `is_editable`.
+  Làm lại ở T0.8b (V0 lần 2, lỗi L1b: ràng buộc cũ `chk_setting_no_anchor_switch` chỉ xét nhãn
+  `value_type`, nên `anchor_enabled` khai `string` với giá trị `false` vẫn chèn được). Bỏ ràng buộc đó,
+  thay bằng ba `CHECK`: `chk_setting_value_matches_type` (`value_type` khớp `jsonb_typeof(value)`,
+  `integer` phải nguyên, mọi dòng); `chk_setting_ledger_keys_allowlist` (khoá có tên khớp
+  `anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar` chỉ được là bốn khoá nạp sẵn, đúng
+  `value_type`; khoá mới thuộc nhóm này phải sửa migration); `chk_setting_anchor_interval`
+  (`anchor_batch_interval_seconds` > 0; `CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX` cho cận trên).
+  Giới hạn: siêu người dùng hoặc chủ bảng bỏ qua được trigger (`session_replication_role = replica`)
+  hoặc gỡ ràng buộc; giải bằng tài khoản CSDL riêng từng service, việc mở trước V2.
 - `land_parcel`: hàm `guard_admin_unit_version` và trigger `trg_admin_unit_versioned`,
   `trg_admin_unit_no_truncate` (ràng buộc 2): `admin_unit` không xoá, không sửa trực tiếp; chỉ đóng
   hiệu lực được (`valid_to` một lần, `status` từ `active` sang `merged` hoặc `dissolved`).

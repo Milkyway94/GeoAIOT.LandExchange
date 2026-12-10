@@ -839,10 +839,41 @@ CREATE TABLE system_setting (
   CONSTRAINT chk_setting_ledger_secondary CHECK (
     key <> 'ledger_secondary_network'
     OR value #>> '{}' IN ('none', 'local_hash_chain', 'besu', 'ndachain')),
-  -- Không có khoá bật tắt việc ghi mốc (CLAUDE.md ràng buộc 6): cấm khoá boolean nào
-  -- thuộc nhóm ghi mốc hay sổ cái, để không ai thêm lại một công tắc như vậy.
-  CONSTRAINT chk_setting_no_anchor_switch CHECK (
-    NOT (key ~* '(anchor|ledger)' AND value_type = 'boolean'))
+  -- value_type phải khớp kiểu thật của value (jsonb_typeof), áp cho mọi dòng: không
+  -- khai một nhãn rồi chứa giá trị kiểu khác. integer phải là số nguyên. CASE lồng để
+  -- không ép kiểu số khi value không phải số.
+  CONSTRAINT chk_setting_value_matches_type CHECK (
+    CASE value_type
+      WHEN 'boolean' THEN jsonb_typeof(value) = 'boolean'
+      WHEN 'integer' THEN CASE WHEN jsonb_typeof(value) = 'number'
+                               THEN (value #>> '{}')::numeric % 1 = 0
+                               ELSE false END
+      WHEN 'decimal' THEN jsonb_typeof(value) = 'number'
+      WHEN 'string'  THEN jsonb_typeof(value) = 'string'
+      WHEN 'enum'    THEN jsonb_typeof(value) = 'string'
+      WHEN 'array'   THEN jsonb_typeof(value) = 'array'
+      WHEN 'object'  THEN jsonb_typeof(value) = 'object'
+      ELSE false
+    END),
+  -- Không có khoá bật tắt việc ghi mốc (CLAUDE.md ràng buộc 6). Danh sách CHO PHÉP, không
+  -- phải danh sách cấm: khoá có tên thuộc nhóm ghi mốc, sổ cái chỉ được là một trong bốn
+  -- khoá nạp sẵn dưới đây, mỗi khoá đúng một value_type. Thêm khoá mới thuộc nhóm này phải
+  -- sửa migration (qua duyệt hợp đồng), không INSERT được lúc chạy.
+  CONSTRAINT chk_setting_ledger_keys_allowlist CHECK (
+    key !~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar)'
+    OR (key, value_type) IN (('anchor_batch_interval_seconds', 'integer'),
+                             ('anchor_immediate', 'array'),
+                             ('ledger_primary_network', 'enum'),
+                             ('ledger_secondary_network', 'enum'))),
+  -- Chu kỳ gom lô ghi mốc phải dương. Tài liệu (docs/03 mục 10.6, docs/02) không ghi
+  -- khoảng; min_value 60 và max_value 3600 của dòng nạp sẵn chỉ kiểm ở API (QT-S1).
+  -- CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX — cận trên của anchor_batch_interval_seconds ở tầng
+  -- cơ sở dữ liệu (gắn với D-06). Người trả lời: chủ đầu tư.
+  CONSTRAINT chk_setting_anchor_interval CHECK (
+    key <> 'anchor_batch_interval_seconds'
+    OR CASE WHEN jsonb_typeof(value) = 'number'
+            THEN (value #>> '{}')::numeric > 0
+            ELSE false END)
 );
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON system_setting
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();

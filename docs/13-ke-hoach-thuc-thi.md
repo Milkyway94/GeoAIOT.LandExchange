@@ -262,11 +262,14 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 0 | 0b | T0.5, T0.6 | Đã hợp nhất vào `moc-0` | `m0/T0.5`, `m0/T0.6` | T0.6 nghiệm thu với 219 đường dẫn; nay 212 sau T0.7 |
 | 0 | 0b' | T0.7 | Đã hợp nhất vào `moc-0` | `m0/T0.7` | D-08, outbox, nguồn chuẩn `contracts/openapi/` |
 | 0 | 0c | V0 lần 1 | **Không đạt** | `moc-0` | `reports/V0.md`: L1 luật cứng 6, L2, L3, L4 |
-| 0 | 0c' | T0.8 | Đã làm, chờ hợp nhất và chạy lại V0 | `m0/T0.8` | Sửa L1–L4. Kết quả V0 lần 2 do điều phối viên ghi sau khi chạy lại |
+| 0 | 0c' | T0.8 | Đã hợp nhất vào `moc-0` | `m0/T0.8` | Sửa L1–L4 |
+| 0 | 0c | V0 lần 2 | **Không đạt** | `moc-0` | `reports/V0-lan-2.md`: lỗi L1b (ràng buộc 6) — `chk_setting_no_anchor_switch` chỉ xét nhãn `value_type`, chèn lại được `anchor_enabled` khai `string`. L2, L3, L4 đạt |
+| 0 | 0c'' | T0.8b | Đã làm, chờ hợp nhất và chạy lại V0 | `m0/T0.8b` | Sửa L1b: `value_type` khớp kiểu thật mọi dòng; danh sách cho phép bốn khoá nhóm sổ cái; `anchor_batch_interval_seconds` > 0. Kết quả V0 lần 3 do điều phối viên ghi |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
 - **Row level security và tách quyền `system_admin` ở tầng CSDL** (CLAUDE.md ràng buộc 9 và 10; chương 06 mục 4 và mục 7.1 lớp 2): `db/` chưa có `CREATE POLICY` nào, chưa có tài khoản CSDL riêng cho từng service. Cần một task `contract-owner` riêng, phải xong **trước khi đóng V2**.
 - Tài khoản CSDL và `GRANT` theo schema cho từng service (`db/README.md` mục "Chưa làm trong T0.3").
-- Mục 13.1 còn câu "Chương 02 và chương 10 hiện còn ghi NestJS và Java Spring Boot... chưa sửa", trong khi T0.1 đã sửa và V0 lần 1 xác nhận; cần cập nhật khi điều phối viên ghi kết quả V0 lần 2.
-- `.claude/agents/*.md` còn ghi "hoặc `specs/schema.sql` khi chưa tách"; thư mục này không thuộc hợp đồng, điều phối viên tự sửa.
+- Giới hạn của chặn ở tầng CSDL (ràng buộc 6, ràng buộc 2): siêu người dùng hoặc chủ bảng bỏ qua được trigger bằng `session_replication_role = replica` hoặc gỡ ràng buộc bằng `ALTER TABLE`. Giải bằng tài khoản CSDL riêng từng service, không phải chủ bảng (gạch đầu dòng trên); phải xong trước V2.
+- `CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX`: cận trên của `anchor_batch_interval_seconds` ở tầng CSDL (gắn D-06), chủ đầu tư trả lời.
+- Đã xử lý (ghi lại để khỏi tìm): câu "chương 02 và 10 còn ghi NestJS" ở mục 13.1 và câu "`specs/schema.sql` khi chưa tách" ở `.claude/agents/*.md` đã bỏ (commit `0790593`); câu "Chương 02 còn ghi NestJS ... cho tới khi task T0.1 xong" ở `.claude/agents/*.md` bỏ ở T0.8b.
