@@ -17,8 +17,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// docRow là một dòng mã lỗi của bảng docs/04 mục 1.5: cột HTTP và cột cuối "Câu hiển thị".
+type docRow struct {
+	httpStatus int
+	message    string
+}
+
 // docsTable đọc bảng mã lỗi ở docs/04-api.md mục 1.5 (chỉ đọc, không sửa hợp đồng).
-func docsTable(t *testing.T) map[Code]int {
+// Dòng có dạng | `MÃ` | HTTP | Nghĩa | Việc client | Câu hiển thị |; câu không chứa ký tự |.
+func docsTable(t *testing.T) map[Code]docRow {
 	t.Helper()
 	f, err := os.Open("../../../docs/04-api.md")
 	if err != nil {
@@ -26,7 +33,7 @@ func docsTable(t *testing.T) map[Code]int {
 	}
 	defer func() { _ = f.Close() }()
 	row := regexp.MustCompile("^\\| `([A-Z0-9_]+)` \\| (\\d{3}) \\|")
-	out := map[Code]int{}
+	out := map[Code]docRow{}
 	inSection := false
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
@@ -44,7 +51,8 @@ func docsTable(t *testing.T) map[Code]int {
 		}
 		if m := row.FindStringSubmatch(line); m != nil {
 			n, _ := strconv.Atoi(m[2])
-			out[Code(m[1])] = n
+			cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+			out[Code(m[1])] = docRow{httpStatus: n, message: strings.TrimSpace(cells[len(cells)-1])}
 		}
 	}
 	if len(out) == 0 {
@@ -55,18 +63,37 @@ func docsTable(t *testing.T) map[Code]int {
 
 func TestTableMatchesDocs04(t *testing.T) {
 	docs := docsTable(t)
-	for code, httpStatus := range docs {
+	if len(docs) != 48 {
+		t.Errorf("docs/04 mục 1.5 có %d mã, cần 48", len(docs))
+	}
+	for code, row := range docs {
 		if !code.Known() {
 			t.Errorf("mã %s có ở docs/04 mục 1.5 nhưng thiếu trong apperr", code)
 			continue
 		}
-		if code.HTTPStatus() != httpStatus {
-			t.Errorf("mã %s: HTTP %d, docs/04 ghi %d", code, code.HTTPStatus(), httpStatus)
+		if code.HTTPStatus() != row.httpStatus {
+			t.Errorf("mã %s: HTTP %d, docs/04 ghi %d", code, code.HTTPStatus(), row.httpStatus)
 		}
 	}
 	for _, code := range All() {
 		if _, ok := docs[code]; !ok {
 			t.Errorf("mã %s có trong apperr nhưng không có ở docs/04 mục 1.5", code)
+		}
+	}
+}
+
+// TestMessagesMatchDocs04 so câu hiển thị từng mã với cột cuối "Câu hiển thị" của docs/04 mục 1.5.
+func TestMessagesMatchDocs04(t *testing.T) {
+	for code, row := range docsTable(t) {
+		if !code.Known() {
+			continue
+		}
+		if row.message == "" {
+			t.Errorf("mã %s: docs/04 mục 1.5 không có câu hiển thị", code)
+			continue
+		}
+		if code.Message() != row.message {
+			t.Errorf("mã %s: câu hiển thị %q, docs/04 ghi %q", code, code.Message(), row.message)
 		}
 	}
 }
