@@ -29,8 +29,10 @@ Luật chạy song song (`docs/13` mục 13.4), tóm tắt những điều hay v
 - `contracts/`, `db/`, `specs/`, `docs/` chỉ subagent `contract-owner` được sửa. Subagent
   khác thấy hợp đồng sai thì ghi vào mục "Cần sửa hợp đồng" trong báo cáo, không tự sửa.
 - Mỗi task một worktree, nhánh `m<mốc>/<mã task>`, gọi Agent với `isolation: "worktree"`.
-  **Thư mục hiện chưa phải git repo** — phải `git init` và commit gốc trước khi giao task
-  đầu tiên, nếu không worktree không dựng được.
+  Hợp nhất thử vào nhánh mốc `moc-<n>` (không đặt tên `m<n>` vì trùng tiền tố nhánh task);
+  chỉ hợp nhất nhánh mốc vào `main` khi `verifier` báo đạt. Worktree mới có thể tách từ
+  `main` thay vì nhánh mốc — lời giao việc phải bảo subagent kiểm `git log` và
+  `git reset --hard moc-<n>` nếu thiếu commit cần thiết.
 - Mọi lời gọi hệ thống ngoài (iLIS, VNeID, Kho bạc, Thuế, CA, TSA...) đi qua giả lập trong
   `infra/mocks/`. Gặp `[CẦN CHỐT]` thì dùng mặc định trong tài liệu nếu có và đánh dấu
   `// CẦN CHỐT: <mã>` trong code.
