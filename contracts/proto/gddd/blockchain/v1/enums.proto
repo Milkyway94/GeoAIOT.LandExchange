@@ -1,0 +1,81 @@
+// Enum của blockchain-service.
+//
+// Nguồn chuẩn: db/blockchain/migrations/V001__init.sql. Ánh xạ 1-1 với enum Postgres:
+// giá trị 0 là *_UNSPECIFIED (không có trong Postgres, luôn là lỗi nếu gửi đi), các giá trị
+// còn lại đúng tên và đúng thứ tự trong Postgres, viết hoa, tiền tố là tên enum.
+syntax = "proto3";
+
+package gddd.blockchain.v1;
+
+// Postgres: anchor_mode. Cách gom bản ghi lên sổ cái: theo lô hoặc tức thời.
+// Không có giá trị nào nghĩa là "không ghi mốc".
+enum AnchorMode {
+  ANCHOR_MODE_UNSPECIFIED = 0;
+  ANCHOR_MODE_BATCH = 1;
+  ANCHOR_MODE_IMMEDIATE = 2;
+}
+
+// Postgres: anchor_status. Trạng thái ghi mốc của một lớp sổ cái.
+// PENDING là trạng thái tường minh "đang chờ ghi mốc": bản ghi đã vào hàng đợi bền nhưng
+// lớp sổ cái chưa nhận. Khi PENDING thì không có mã xác minh và không có mã giao dịch.
+enum AnchorStatus {
+  ANCHOR_STATUS_UNSPECIFIED = 0;
+  ANCHOR_STATUS_PENDING = 1;
+  ANCHOR_STATUS_SUBMITTED = 2;
+  ANCHOR_STATUS_CONFIRMED = 3;
+  ANCHOR_STATUS_FAILED = 4;
+}
+
+// Postgres: anchor_network. Ba lớp sổ cái trong một lộ trình (docs/09 mục 9.6, ADR-005),
+// không phải ba phương án để chọn một. Client không được viết cứng một giá trị (QT-LG1).
+enum AnchorNetwork {
+  ANCHOR_NETWORK_UNSPECIFIED = 0;
+  ANCHOR_NETWORK_LOCAL_HASH_CHAIN = 1;
+  ANCHOR_NETWORK_BESU = 2;
+  ANCHOR_NETWORK_NDACHAIN = 3;
+}
+
+// Postgres: anchor_role. Vai trò của một lớp trong một lô ghi mốc.
+enum AnchorRole {
+  ANCHOR_ROLE_UNSPECIFIED = 0;
+  ANCHOR_ROLE_PRIMARY = 1;
+  ANCHOR_ROLE_SECONDARY = 2;
+  ANCHOR_ROLE_ARCHIVE = 3;
+}
+
+// Postgres: anchor_cross_check_status. MISMATCHED là sự cố toàn vẹn (QT-LG4).
+enum AnchorCrossCheckStatus {
+  ANCHOR_CROSS_CHECK_STATUS_UNSPECIFIED = 0;
+  ANCHOR_CROSS_CHECK_STATUS_NOT_APPLICABLE = 1;
+  ANCHOR_CROSS_CHECK_STATUS_PENDING = 2;
+  ANCHOR_CROSS_CHECK_STATUS_MATCHED = 3;
+  ANCHOR_CROSS_CHECK_STATUS_MISMATCHED = 4;
+}
+
+// Postgres: ledger_record_type. Danh sách đóng chín loại bản ghi bắt buộc ghi mốc
+// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc chín loại này.
+enum LedgerRecordType {
+  LEDGER_RECORD_TYPE_UNSPECIFIED = 0;
+  LEDGER_RECORD_TYPE_CASE_APPROVAL = 1;
+  LEDGER_RECORD_TYPE_CASE_REJECTION = 2;
+  LEDGER_RECORD_TYPE_CASE_STEP_CHANGE = 3;
+  LEDGER_RECORD_TYPE_LEGAL_DATA_CHANGE = 4;
+  LEDGER_RECORD_TYPE_RESTRICTION_ADD = 5;
+  LEDGER_RECORD_TYPE_RESTRICTION_REMOVE = 6;
+  LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION = 7;
+  LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION = 8;
+  LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE = 9;
+}
+
+// Postgres: audit_action_category. Dùng cho event_category của tra cứu mã xác minh.
+enum AuditActionCategory {
+  AUDIT_ACTION_CATEGORY_UNSPECIFIED = 0;
+  AUDIT_ACTION_CATEGORY_AUTH = 1;
+  AUDIT_ACTION_CATEGORY_CASE_DECISION = 2;
+  AUDIT_ACTION_CATEGORY_DATA_EDIT = 3;
+  AUDIT_ACTION_CATEGORY_EXPORT = 4;
+  AUDIT_ACTION_CATEGORY_CONFIG_CHANGE = 5;
+  AUDIT_ACTION_CATEGORY_PERMISSION_CHANGE = 6;
+  AUDIT_ACTION_CATEGORY_INTEGRATION = 7;
+  AUDIT_ACTION_CATEGORY_DATA_ACCESS = 8;
+}

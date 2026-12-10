@@ -1,0 +1,193 @@
+// AnchorService — ghi mốc sổ cái và tra trạng thái mốc. Server: blockchain-service.
+//
+// Căn cứ: docs/13 mục 13.6 (T0.5, AnchorService theo bản Technical Design mục 9.4);
+// docs/02 ADR-005, ADR-006 (dòng gRPC và đoạn "Ranh giới bắt buộc với ghi mốc sổ cái");
+// docs/09 mục 9.6; docs/04 mục 3.13a và 3.16; db/blockchain/migrations/V001__init.sql.
+//
+// Ràng buộc cứng (CLAUDE.md ràng buộc 6, QT-LG4b, QT-LG5, AC-054):
+//   1. Không có trường, cờ, giá trị enum hay phương thức nào cho phép bỏ qua ghi mốc.
+//      Gửi anchor_mode = ANCHOR_MODE_UNSPECIFIED hay record_type = *_UNSPECIFIED là lỗi
+//      INVALID_ARGUMENT, không bao giờ được hiểu là "không ghi mốc".
+//   2. Đường ghi mốc chính của thao tác duyệt, từ chối, sửa dữ liệu pháp lý là outbox_event
+//      trong cùng giao dịch nghiệp vụ rồi sự kiện Kafka tới blockchain-service (docs/02 ADR-006).
+//      Thao tác nghiệp vụ không chờ SubmitAnchorRecord thành công; lời gọi lỗi hay quá hạn
+//      thì bản ghi vẫn được ghi mốc qua đường sự kiện.
+//   3. Không trả mã giả. Khi lớp primary chưa xác nhận, verification_code và anchored_at
+//      không được đặt (trường optional vắng mặt), primary_status là PENDING hoặc SUBMITTED
+//      hoặc FAILED. Bên gọi hiển thị "đang chờ ghi mốc".
+//   4. Chỉ gửi mã băm của bản ghi, không bao giờ gửi nội dung hồ sơ, dữ liệu cá nhân,
+//      số tiền hay giấy tờ (QT-LG6).
+//
+// Mã lỗi gRPC dùng chung:
+//   INVALID_ARGUMENT     thiếu trường bắt buộc, enum *_UNSPECIFIED, record_hash khác 32 byte,
+//                        record_id không phải UUID.
+//   ALREADY_EXISTS       cùng (record_type, record_id) đã gửi với record_hash khác.
+//   NOT_FOUND            GetRecordAnchorStatus: bản ghi chưa từng được gửi ghi mốc.
+//   UNAVAILABLE          blockchain-service không nhận được yêu cầu; bên gọi không chặn
+//                        nghiệp vụ vì đường sự kiện vẫn mang bản ghi.
+syntax = "proto3";
+
+package gddd.blockchain.v1;
+
+import "gddd/blockchain/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Ghi mốc và tra trạng thái mốc.
+service AnchorService {
+  // Gửi một bản ghi cần ghi mốc. Idempotent theo (record_type, record_id): gửi lại cùng
+  // record_hash trả trạng thái hiện có, không tạo bản ghi thứ hai; cùng khoá mà khác
+  // record_hash trả ALREADY_EXISTS. Phản hồi trả ngay sau khi bản ghi vào hàng đợi bền,
+  // không chờ lớp sổ cái xác nhận, nên primary_status thường là PENDING.
+  rpc SubmitAnchorRecord(SubmitAnchorRecordRequest) returns (SubmitAnchorRecordResponse);
+
+  // Tra trạng thái mốc của một bản ghi theo (record_type, record_id).
+  rpc GetRecordAnchorStatus(GetRecordAnchorStatusRequest) returns (GetRecordAnchorStatusResponse);
+
+  // Đề xuất: tra trạng thái mốc nhiều bản ghi một lần, cho màn hình danh sách hồ sơ và
+  // danh sách chờ ghi mốc (AC-054). Tối đa 100 khoá mỗi lời gọi; vượt thì INVALID_ARGUMENT.
+  // Khoá chưa từng được gửi ghi mốc không có mặt trong kết quả (không trả NOT_FOUND cả lô).
+  rpc BatchGetRecordAnchorStatus(BatchGetRecordAnchorStatusRequest) returns (BatchGetRecordAnchorStatusResponse);
+
+  // Tra một mã xác minh. Kết quả đúng bốn trường của GET /api/v1/verification-codes/{verification_code}
+  // (docs/04 mục 3.16, QT-VC8): không trả mã hồ sơ, id bản ghi, mã băm, tx_hash hay network.
+  // Mã không tồn tại và mã không được tra cứu cho cùng một kết quả is_valid = false (QT-VC1),
+  // không trả NOT_FOUND. Mã sai định dạng trả INVALID_ARGUMENT (QT-VC2).
+  // Đề xuất: bên gọi nội bộ của phương thức này chưa nêu trong chương 02/04; endpoint công khai
+  // do chính blockchain-service phục vụ. Giữ phương thức để mọi đường tra mã dùng chung một hợp đồng.
+  rpc VerifyVerificationCode(VerifyVerificationCodeRequest) returns (VerifyVerificationCodeResponse);
+}
+
+// Khoá nhận diện một bản ghi được ghi mốc, ứng với anchor_record_link (record_type, record_id).
+message LedgerRecordKey {
+  // Loại bản ghi, bắt buộc khác UNSPECIFIED.
+  LedgerRecordType record_type = 1;
+  // Id bản ghi quyết định trong cơ sở dữ liệu của service gửi (UUID).
+  string record_id = 2;
+}
+
+message SubmitAnchorRecordRequest {
+  // Bản ghi cần ghi mốc.
+  LedgerRecordKey record = 1;
+  // Bảng nguồn của bản ghi, ứng với transaction_hash_chain.source_table,
+  // dạng "<schema>.<bảng>", ví dụ "transaction.case_state_history".
+  string source_table = 2;
+  // SHA-256 của bản tuần tự hoá chuẩn của bản ghi quyết định, đúng 32 byte.
+  bytes record_hash = 3;
+  // Phiên bản cách tuần tự hoá đã dùng để băm (transaction_hash_chain.canonicalization_version).
+  // Bắt buộc >= 1.
+  int32 canonicalization_version = 4;
+  // Gom theo lô hay ghi tức thời. Bắt buộc khác UNSPECIFIED; không có giá trị "bỏ qua".
+  AnchorMode anchor_mode = 5;
+  // Thời điểm quyết định (transaction_hash_chain.occurred_at).
+  google.protobuf.Timestamp occurred_at = 6;
+  // Đề xuất: id cán bộ ra quyết định (identity.officer.id). blockchain-service băm kèm muối
+  // hệ thống thành transaction_hash_chain.decided_by_ref (docs/09 mục 9.6); id dạng rõ không
+  // lên sổ cái. Vắng mặt khi quyết định do hệ thống sinh (ví dụ hết hạn bổ sung).
+  optional string decided_by_officer_id = 7;
+}
+
+message SubmitAnchorRecordResponse {
+  // Trạng thái mốc ngay sau khi nhận. Thường là PENDING.
+  RecordAnchorStatus status = 1;
+}
+
+message GetRecordAnchorStatusRequest {
+  // Bản ghi cần tra.
+  LedgerRecordKey record = 1;
+}
+
+message GetRecordAnchorStatusResponse {
+  // Trạng thái mốc của bản ghi.
+  RecordAnchorStatus status = 1;
+}
+
+message BatchGetRecordAnchorStatusRequest {
+  // Tối đa 100 khoá.
+  repeated LedgerRecordKey records = 1;
+}
+
+message BatchGetRecordAnchorStatusResponse {
+  // Một phần tử cho mỗi khoá đã từng được gửi ghi mốc, không theo thứ tự yêu cầu.
+  repeated RecordAnchorStatus statuses = 1;
+}
+
+// Trạng thái mốc của một bản ghi, gộp mọi lớp sổ cái đã ghi bản ghi đó.
+message RecordAnchorStatus {
+  // Bản ghi.
+  LedgerRecordKey record = 1;
+  // Mã băm đã nhận, 32 byte.
+  bytes record_hash = 2;
+  // Thời điểm blockchain-service nhận bản ghi vào hàng đợi bền.
+  google.protobuf.Timestamp queued_at = 3;
+  // Trạng thái của lớp đang là primary đối với bản ghi này. PENDING khi bản ghi còn trong
+  // hàng đợi, chưa thuộc lô ghi mốc nào (anchors rỗng). Không bao giờ là UNSPECIFIED.
+  AnchorStatus primary_status = 4;
+  // Số thứ tự mắt chuỗi trong transaction_hash_chain.seq. Vắng mặt khi chưa nối vào chuỗi.
+  optional int64 hash_chain_seq = 5;
+  // Mã xác minh hiển thị cho công dân: mã trên lớp đang là primary (docs/09 mục 9.6).
+  // Chỉ có mặt khi primary_status = CONFIRMED. Không bao giờ đặt giá trị tạm hay giá trị giả.
+  // CẦN CHỐT: T0.5-VERIFICATION-CODE — nguồn của mã (xem báo cáo T0.5).
+  optional string verification_code = 6;
+  // Thời điểm lớp primary xác nhận (blockchain_anchor.confirmed_at của bản ghi primary).
+  // Chỉ có mặt khi primary_status = CONFIRMED.
+  optional google.protobuf.Timestamp anchored_at = 7;
+  // Mọi bản ghi blockchain_anchor chứa bản ghi này, gồm cả lớp secondary khi ghi kép (QT-LG4)
+  // và lớp archive. Bên gọi phải xử lý được mảng nhiều phần tử, kể cả khi chỉ có một.
+  repeated LedgerAnchor anchors = 8;
+}
+
+// Một lần ghi mốc trên một lớp, ứng với một dòng blockchain_anchor cộng anchor_record_link.
+message LedgerAnchor {
+  // blockchain_anchor.id.
+  string anchor_id = 1;
+  // blockchain_anchor.anchor_group_id: các lớp của cùng một lô logic dùng chung giá trị này.
+  string anchor_group_id = 2;
+  // blockchain_anchor.anchor_mode.
+  AnchorMode anchor_mode = 3;
+  // blockchain_anchor.network.
+  AnchorNetwork network = 4;
+  // blockchain_anchor.anchor_role tại thời điểm ghi (bản ghi cũ giữ nguyên vai trò, QT-LG4a).
+  AnchorRole anchor_role = 5;
+  // blockchain_anchor.status.
+  AnchorStatus status = 6;
+  // blockchain_anchor.cross_check_status.
+  AnchorCrossCheckStatus cross_check_status = 7;
+  // blockchain_anchor.merkle_root.
+  bytes merkle_root = 8;
+  // blockchain_anchor.event_count.
+  int32 event_count = 9;
+  // anchor_record_link.leaf_index. Vắng mặt khi lô chỉ có một bản ghi.
+  optional int32 leaf_index = 10;
+  // blockchain_anchor.chain_id. Chỉ có ở lớp besu và ndachain.
+  optional string chain_id = 11;
+  // blockchain_anchor.tx_hash. Chỉ có khi lớp đã nhận giao dịch; không bao giờ là giá trị giả.
+  optional string tx_hash = 12;
+  // blockchain_anchor.block_number. Chỉ có ở lớp besu và ndachain, sau khi giao dịch vào khối.
+  optional int64 block_number = 13;
+  // blockchain_anchor.submitted_at.
+  optional google.protobuf.Timestamp submitted_at = 14;
+  // blockchain_anchor.confirmed_at.
+  optional google.protobuf.Timestamp confirmed_at = 15;
+  // blockchain_anchor.retry_count.
+  int32 retry_count = 16;
+}
+
+message VerifyVerificationCodeRequest {
+  // Mã xác minh đầy đủ. Không tìm theo tiền tố, không ký tự thay thế (QT-VC2).
+  string verification_code = 1;
+}
+
+// Đúng bốn trường của docs/04 mục 3.16. Thêm trường ở đây phải qua rà soát an toàn thông tin
+// (QT-VC8), không coi là thay đổi tương thích.
+message VerifyVerificationCodeResponse {
+  // Mã tra được và mốc tương ứng tồn tại.
+  bool is_valid = 1;
+  // Thời điểm ghi mốc. Vắng mặt khi is_valid = false.
+  optional google.protobuf.Timestamp anchored_at = 2;
+  // Loại sự kiện ở mức danh mục. UNSPECIFIED khi is_valid = false.
+  AuditActionCategory event_category = 3;
+  // Trạng thái toàn vẹn hợp nhất trên lớp đang là primary: chỉ nhận PENDING, CONFIRMED,
+  // FAILED (docs/04 mục 3.16). Đề xuất: lớp primary đang SUBMITTED thì trả PENDING.
+  // UNSPECIFIED khi is_valid = false.
+  AnchorStatus integrity_status = 4;
+}

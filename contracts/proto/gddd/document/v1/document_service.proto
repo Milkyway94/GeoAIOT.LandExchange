@@ -1,0 +1,161 @@
+// DocumentService — tra và liên kết giấy tờ của hồ sơ, trạng thái chữ ký số. Server: document-service.
+//
+// Căn cứ: docs/13 mục 13.6 (T0.5: liên kết giấy tờ); docs/02 mục 3.2 dòng document-service ("Không
+// quyết định hồ sơ đủ hay thiếu giấy tờ (việc của transaction-service)"); docs/04 mục 3.5
+// POST /api/v1/cases/{id}/documents và QT-C10..QT-C15b; bảng document.case_document, document_type.
+//
+// Ranh giới: document-service trả danh mục loại giấy tờ và giấy tờ đã nộp; transaction-service tự
+// quyết hồ sơ đủ hay thiếu (QT-C15). Tải tệp không đi qua gRPC: công dân tải qua HTTP tới
+// document-service, tệp đọc lại qua presigned URL; storage_key không bao giờ rời document-service
+// (QT-C11). Giấy tờ nhân thân không nằm trong danh mục: lấy từ VNeID (QT-C13, CLAUDE.md ràng buộc 8).
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, id không phải UUID, case_type UNSPECIFIED);
+// NOT_FOUND (không có giấy tờ); FAILED_PRECONDITION (LinkSupplementDocuments: giấy tờ không thuộc
+// case_id đã cho, hoặc đã gắn với một yêu cầu bổ sung khác).
+syntax = "proto3";
+
+package gddd.document.v1;
+
+import "gddd/common/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Tra và liên kết giấy tờ của hồ sơ.
+service DocumentService {
+  // Giấy tờ của một hồ sơ. Mặc định chỉ bản mới nhất của mỗi loại giấy tờ.
+  rpc ListCaseDocuments(ListCaseDocumentsRequest) returns (ListCaseDocumentsResponse);
+
+  // Một giấy tờ theo id, kèm trạng thái chữ ký số.
+  rpc GetCaseDocument(GetCaseDocumentRequest) returns (GetCaseDocumentResponse);
+
+  // Danh mục loại giấy tờ áp cho một hình thức giao dịch (document_type.applies_to_case_types),
+  // để transaction-service kiểm giấy tờ bắt buộc khi gửi hồ sơ (QT-C13b, QT-C15).
+  rpc ListDocumentTypes(ListDocumentTypesRequest) returns (ListDocumentTypesResponse);
+
+  // Đề xuất: gắn các giấy tờ đã tải của hồ sơ vào một yêu cầu bổ sung khi công dân nộp bổ sung
+  // (case_document.supplement_request_id). Không đổi review_status, không tạo phiên bản mới.
+  // Idempotent: gắn lại đúng cặp đã gắn không lỗi.
+  rpc LinkSupplementDocuments(LinkSupplementDocumentsRequest) returns (LinkSupplementDocumentsResponse);
+}
+
+// Postgres: document_review_status (db/document/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
+// *_UNSPECIFIED, còn lại đúng tên và thứ tự trong Postgres.
+enum DocumentReviewStatus {
+  DOCUMENT_REVIEW_STATUS_UNSPECIFIED = 0;
+  DOCUMENT_REVIEW_STATUS_PENDING = 1;
+  DOCUMENT_REVIEW_STATUS_ACCEPTED = 2;
+  DOCUMENT_REVIEW_STATUS_REJECTED = 3;
+  DOCUMENT_REVIEW_STATUS_RESUBMIT_REQUIRED = 4;
+}
+
+message ListCaseDocumentsRequest {
+  // shared.transaction_case.id.
+  string case_id = 1;
+  // true thì trả cả các phiên bản đã bị thay (QT-C10); false chỉ trả bản mới nhất mỗi loại.
+  bool include_superseded = 2;
+}
+
+message ListCaseDocumentsResponse {
+  // Giấy tờ của hồ sơ.
+  repeated CaseDocument documents = 1;
+}
+
+message GetCaseDocumentRequest {
+  // case_document.id.
+  string document_id = 1;
+}
+
+message GetCaseDocumentResponse {
+  // Giấy tờ.
+  CaseDocument document = 1;
+}
+
+message ListDocumentTypesRequest {
+  // Hình thức giao dịch. Bắt buộc khác UNSPECIFIED.
+  gddd.common.v1.CaseType case_type = 1;
+}
+
+message ListDocumentTypesResponse {
+  // Loại giấy tờ đang dùng (is_active) áp cho hình thức giao dịch, theo sort_order.
+  repeated DocumentType document_types = 1;
+}
+
+message LinkSupplementDocumentsRequest {
+  // shared.transaction_case.id.
+  string case_id = 1;
+  // transaction.supplement_request.id.
+  string supplement_request_id = 2;
+  // case_document.id, mọi phần tử phải thuộc case_id.
+  repeated string document_ids = 3;
+}
+
+message LinkSupplementDocumentsResponse {
+  // Giấy tờ sau khi gắn.
+  repeated CaseDocument documents = 1;
+}
+
+// Giấy tờ của hồ sơ, ứng với bảng document.case_document. Không có storage_key (QT-C11);
+// không có ocr_* vì giai đoạn 1 luôn null (QT-C13a).
+message CaseDocument {
+  // case_document.id.
+  string id = 1;
+  // case_document.case_id.
+  string case_id = 2;
+  // case_document.document_type_code.
+  string document_type_code = 3;
+  // case_document.version_no.
+  int32 version_no = 4;
+  // case_document.supersedes_id.
+  optional string supersedes_id = 5;
+  // case_document.file_name.
+  string file_name = 6;
+  // case_document.mime_type.
+  string mime_type = 7;
+  // case_document.size_bytes.
+  int64 size_bytes = 8;
+  // case_document.sha256, đúng 32 byte.
+  bytes sha256 = 9;
+  // case_document.signature_status. NOT_APPLICABLE khi loại giấy tờ không yêu cầu ký số.
+  gddd.common.v1.DocumentSignatureStatus signature_status = 10;
+  // case_document.review_status.
+  DocumentReviewStatus review_status = 11;
+  // case_document.review_note.
+  optional string review_note = 12;
+  // case_document.reviewed_by (identity.officer.id).
+  optional string reviewed_by = 13;
+  // case_document.reviewed_at.
+  optional google.protobuf.Timestamp reviewed_at = 14;
+  // case_document.supplement_request_id.
+  optional string supplement_request_id = 15;
+  // case_document.uploaded_by_citizen_id.
+  optional string uploaded_by_citizen_id = 16;
+  // case_document.uploaded_by_officer_id.
+  optional string uploaded_by_officer_id = 17;
+  // case_document.uploaded_at.
+  google.protobuf.Timestamp uploaded_at = 18;
+  // case_document.version.
+  int32 version = 19;
+}
+
+// Loại giấy tờ, ứng với bảng document.document_type.
+message DocumentType {
+  // document_type.code.
+  string code = 1;
+  // document_type.name.
+  string name = 2;
+  // document_type.applies_to_case_types.
+  repeated gddd.common.v1.CaseType applies_to_case_types = 3;
+  // document_type.is_required.
+  bool is_required = 4;
+  // document_type.requires_digital_signature.
+  bool requires_digital_signature = 5;
+  // document_type.requires_notarization.
+  bool requires_notarization = 6;
+  // document_type.max_file_size_mb.
+  int32 max_file_size_mb = 7;
+  // document_type.allowed_mime_types.
+  repeated string allowed_mime_types = 8;
+  // document_type.legal_basis.
+  optional string legal_basis = 9;
+  // document_type.sort_order.
+  int32 sort_order = 10;
+}

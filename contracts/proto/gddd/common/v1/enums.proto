@@ -1,0 +1,93 @@
+// Enum dùng chung cho nhiều service.
+//
+// Nguồn chuẩn: db/common/migrations/V001__init.sql (enum mà từ hai schema trở lên dùng).
+// Ánh xạ 1-1 với enum Postgres: giá trị 0 là *_UNSPECIFIED (không có trong Postgres,
+// luôn là lỗi nếu gửi đi), các giá trị còn lại đúng tên và đúng thứ tự trong Postgres,
+// viết hoa, tiền tố là tên enum. Thêm hoặc đổi giá trị phải sửa db/ trước.
+// Kiểm 1-1 bằng contracts/proto/kiem-tra-enum.py.
+syntax = "proto3";
+
+package gddd.common.v1;
+
+// Postgres: case_type.
+enum CaseType {
+  CASE_TYPE_UNSPECIFIED = 0;
+  CASE_TYPE_TRANSFER = 1;
+  CASE_TYPE_GIFT = 2;
+  CASE_TYPE_MORTGAGE = 3;
+  CASE_TYPE_INHERITANCE = 4;
+  CASE_TYPE_LEASE = 5;
+}
+
+// Postgres: case_state. Giữ nguyên theo quyết định D-02 (docs/13 mục 13.2).
+// REJECTED (từ chối về nội dung, công dân có quyền khiếu nại 30 ngày) và
+// RETURNED (trả lại vì quá hạn bổ sung, công dân nộp hồ sơ mới) là hai trạng thái khác nhau.
+enum CaseState {
+  CASE_STATE_UNSPECIFIED = 0;
+  CASE_STATE_DRAFT = 1;
+  CASE_STATE_SUBMITTED = 2;
+  CASE_STATE_RECEIVED = 3;
+  CASE_STATE_VERIFYING = 4;
+  CASE_STATE_PENDING_LEADER_APPROVAL = 5;
+  CASE_STATE_PUBLISHED = 6;
+  CASE_STATE_DEPOSIT_HELD = 7;
+  CASE_STATE_CONTRACT_SIGNING = 8;
+  CASE_STATE_REGISTERING = 9;
+  CASE_STATE_COMPLETED = 10;
+  CASE_STATE_AWAITING_SUPPLEMENT = 11;
+  CASE_STATE_SUSPENDED = 12;
+  CASE_STATE_REJECTED = 13;
+  CASE_STATE_RETURNED = 14;
+  CASE_STATE_CANCELLED = 15;
+}
+
+// Postgres: case_party_role.
+enum CasePartyRole {
+  CASE_PARTY_ROLE_UNSPECIFIED = 0;
+  CASE_PARTY_ROLE_TRANSFEROR = 1;
+  CASE_PARTY_ROLE_TRANSFEREE = 2;
+  CASE_PARTY_ROLE_CO_OWNER = 3;
+  CASE_PARTY_ROLE_DELEGATE = 4;
+  CASE_PARTY_ROLE_NOTARY_OFFICE = 5;
+  CASE_PARTY_ROLE_DONOR = 6;
+  CASE_PARTY_ROLE_DONEE = 7;
+  CASE_PARTY_ROLE_DECEDENT = 8;
+  CASE_PARTY_ROLE_HEIR = 9;
+  CASE_PARTY_ROLE_MORTGAGOR = 10;
+  CASE_PARTY_ROLE_MORTGAGEE = 11;
+  CASE_PARTY_ROLE_LESSOR = 12;
+  CASE_PARTY_ROLE_LESSEE = 13;
+}
+
+// Postgres: land_use_term_type.
+enum LandUseTermType {
+  LAND_USE_TERM_TYPE_UNSPECIFIED = 0;
+  LAND_USE_TERM_TYPE_INDEFINITE = 1;
+  LAND_USE_TERM_TYPE_FIXED_TERM = 2;
+}
+
+// Postgres: party_kind.
+enum PartyKind {
+  PARTY_KIND_UNSPECIFIED = 0;
+  PARTY_KIND_CITIZEN = 1;
+  PARTY_KIND_ORGANIZATION = 2;
+}
+
+// Postgres: verification_condition_code. Đúng 4 khoản Điều 55; "không bị hạn chế quyền"
+// là kiểm bổ sung thứ năm, không phải giá trị của enum này.
+enum VerificationConditionCode {
+  VERIFICATION_CONDITION_CODE_UNSPECIFIED = 0;
+  VERIFICATION_CONDITION_CODE_HAS_CERTIFICATE = 1;
+  VERIFICATION_CONDITION_CODE_NO_DISPUTE = 2;
+  VERIFICATION_CONDITION_CODE_NO_SEIZURE = 3;
+  VERIFICATION_CONDITION_CODE_WITHIN_TERM = 4;
+}
+
+// Postgres: document_signature_status.
+enum DocumentSignatureStatus {
+  DOCUMENT_SIGNATURE_STATUS_UNSPECIFIED = 0;
+  DOCUMENT_SIGNATURE_STATUS_VALID = 1;
+  DOCUMENT_SIGNATURE_STATUS_INVALID = 2;
+  DOCUMENT_SIGNATURE_STATUS_EXPIRED = 3;
+  DOCUMENT_SIGNATURE_STATUS_NOT_APPLICABLE = 4;
+}

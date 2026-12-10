@@ -1,0 +1,151 @@
+// AccessService — vai trò, mã quyền và phạm vi dữ liệu của cán bộ. Server: identity-service.
+//
+// Căn cứ: docs/13 mục 13.6 (T0.5: kiểm phạm vi dữ liệu); docs/02 mục 3.2 dòng identity-service
+// ("Không quyết định quyền trên một hồ sơ cụ thể — chỉ cung cấp vai trò và phạm vi để
+// transaction-service quyết định"); docs/06 mục 2.8 (90 mã quyền), mục 3 (phạm vi dữ liệu,
+// AC-001..AC-005), mục 4 (tách quyền quản trị hệ thống, AC-010..AC-013), mục 5.3, mục 7.1;
+// bảng identity.role, permission, role_permission, officer_role, officer_data_scope,
+// officer_assigned_case_type, registry_branch_coverage.
+//
+// Ranh giới: identity-service trả lời "cán bộ X có mã quyền P và địa bàn Y có nằm trong phạm vi
+// dữ liệu của X không". Service sở hữu bản ghi vẫn phải áp phạm vi ở tầng truy vấn và row level
+// security (docs/06 mục 3.2, CLAUDE.md ràng buộc 10); kết quả gọi ở đây là đầu vào, không thay
+// được điều kiện lọc. Phạm vi đọc từ officer_data_scope ở mỗi lời gọi, không cache quá thời hạn
+// AC-005 cho phép (thay đổi phạm vi có hiệu lực ngay).
+//
+// Vai trò: đúng các dòng trong bảng identity.role (receiving_officer, verification_officer,
+// unit_leader, system_admin theo D-01). Mã quyền: đúng 90 mã nạp trong bảng identity.permission
+// (db/identity/migrations/V001__init.sql). Hai thứ này là dữ liệu, không phải enum Postgres, nên
+// truyền dạng string; mã không có trong bảng permission trả INVALID_ARGUMENT, không bao giờ coi là
+// được phép.
+//
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, id không phải UUID, permission_code không thuộc 90 mã);
+// NOT_FOUND (không có cán bộ).
+syntax = "proto3";
+
+package gddd.identity.v1;
+
+import "gddd/common/v1/enums.proto";
+import "gddd/common/v1/types.proto";
+
+// Vai trò, mã quyền và phạm vi dữ liệu của cán bộ.
+service AccessService {
+  // Toàn bộ ngữ cảnh phân quyền hiện hành của một cán bộ: vai trò, mã quyền, phạm vi dữ liệu,
+  // hình thức giao dịch được giao. Dùng để dựng bộ lọc phạm vi ở tầng truy vấn (chặng 2 và 3,
+  // docs/06 mục 7.1).
+  rpc GetOfficerAccessContext(GetOfficerAccessContextRequest) returns (GetOfficerAccessContextResponse);
+
+  // Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
+  // Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
+  rpc CheckDataScope(CheckDataScopeRequest) returns (CheckDataScopeResponse);
+}
+
+// Postgres: account_status (db/identity/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
+// *_UNSPECIFIED, còn lại đúng tên và thứ tự trong Postgres.
+enum AccountStatus {
+  ACCOUNT_STATUS_UNSPECIFIED = 0;
+  ACCOUNT_STATUS_ACTIVE = 1;
+  ACCOUNT_STATUS_LOCKED = 2;
+  ACCOUNT_STATUS_SUSPENDED = 3;
+  ACCOUNT_STATUS_REVOKED = 4;
+}
+
+message GetOfficerAccessContextRequest {
+  // identity.officer.id.
+  string officer_id = 1;
+}
+
+message GetOfficerAccessContextResponse {
+  // identity.officer.id.
+  string officer_id = 1;
+  // officer.account_status. Khác ACTIVE thì mọi danh sách dưới đây rỗng.
+  AccountStatus account_status = 2;
+  // officer.registry_branch_id.
+  optional string registry_branch_id = 3;
+  // Vai trò đang hiệu lực (officer_role có valid_from <= hôm nay và valid_to trống hoặc sau hôm nay).
+  repeated OfficerRole roles = 4;
+  // Hợp các mã quyền của mọi vai trò đang hiệu lực (role_permission), thuộc 90 mã của bảng permission.
+  repeated string permission_codes = 5;
+  // Các dòng officer_data_scope đang hiệu lực.
+  repeated DataScope data_scopes = 6;
+  // true khi có một dòng phạm vi scope_kind = "city".
+  bool is_city_wide = 7;
+  // Danh sách mã phường, xã đã giải ra từ data_scopes: dòng "admin_unit" lấy admin_unit_code, dòng
+  // "branch" lấy registry_branch_coverage đang hiệu lực của chi nhánh. Rỗng khi is_city_wide = true
+  // (khi đó không lọc theo địa bàn).
+  repeated string effective_admin_unit_codes = 8;
+  // officer_assigned_case_type. Rỗng nghĩa là chưa được giao hình thức nào.
+  repeated gddd.common.v1.CaseType assigned_case_types = 9;
+  // false khi không vai trò nào đang hiệu lực có role.can_view_case_content = true. Quản trị hệ
+  // thống luôn false (CLAUDE.md ràng buộc 9, AC-010, AC-012); service sở hữu dữ liệu vẫn phải chặn
+  // ở tầng truy vấn.
+  bool can_view_case_content = 10;
+}
+
+// Một vai trò đang hiệu lực của cán bộ, ứng với officer_role nối role.
+message OfficerRole {
+  // role.code.
+  string role_code = 1;
+  // role.can_view_case_content.
+  bool can_view_case_content = 2;
+  // role.requires_data_scope.
+  bool requires_data_scope = 3;
+  // officer_role.valid_from.
+  gddd.common.v1.CalendarDate valid_from = 4;
+  // officer_role.valid_to.
+  optional gddd.common.v1.CalendarDate valid_to = 5;
+}
+
+// Một dòng phạm vi dữ liệu, ứng với bảng identity.officer_data_scope.
+message DataScope {
+  // officer_data_scope.id.
+  string id = 1;
+  // officer_data_scope.scope_kind. Cột text có CHECK, nhận đúng một trong:
+  // "city", "branch", "admin_unit", "self".
+  string scope_kind = 2;
+  // officer_data_scope.admin_unit_code. Có khi scope_kind = "admin_unit".
+  optional string admin_unit_code = 3;
+  // officer_data_scope.registry_branch_id. Có khi scope_kind = "branch".
+  optional string registry_branch_id = 4;
+  // officer_data_scope.allow_personal_data. false thì chỉ được số liệu tổng hợp (AC-003).
+  bool allow_personal_data = 5;
+  // officer_data_scope.valid_from.
+  gddd.common.v1.CalendarDate valid_from = 6;
+  // officer_data_scope.valid_to.
+  optional gddd.common.v1.CalendarDate valid_to = 7;
+}
+
+message CheckDataScopeRequest {
+  // identity.officer.id.
+  string officer_id = 1;
+  // Mã quyền ứng với hành động, thuộc 90 mã của bảng permission, ví dụ "case.read".
+  string permission_code = 2;
+  // Mã phường, xã của bản ghi đích.
+  string admin_unit_code = 3;
+  // Các đơn vị ứng viên khi đơn vị hành chính của bản ghi mới là tạm suy từ bản đồ chuyển đổi
+  // (AC-002): cán bộ của bất kỳ đơn vị ứng viên nào cũng thuộc phạm vi. Để trống khi đơn vị đã
+  // xác định. Lược đồ hiện chưa có cột admin_unit_provisional mà AC-002 nêu.
+  repeated string provisional_admin_unit_codes = 4;
+  // Hình thức giao dịch của hồ sơ, cho hành động quyết định phải kiểm officer_assigned_case_type
+  // (docs/06 mục 1.4, chặng 2). UNSPECIFIED khi hành động không gắn với một hình thức giao dịch.
+  gddd.common.v1.CaseType case_type = 5;
+}
+
+message CheckDataScopeResponse {
+  // true chỉ khi has_permission, in_scope và case_type_assigned cùng true, và tài khoản ACTIVE.
+  bool allowed = 1;
+  // Vai trò đang hiệu lực có permission_code (chặng 2). false thì bên gọi trả 403.
+  bool has_permission = 2;
+  // admin_unit_code (hoặc một đơn vị ứng viên) nằm trong phạm vi (chặng 3). false thì bên gọi trả
+  // 404, không trả 403, để không lộ sự tồn tại của bản ghi (docs/06 mục 7.1).
+  bool in_scope = 3;
+  // case_type nằm trong officer_assigned_case_type; luôn true khi yêu cầu có case_type UNSPECIFIED.
+  bool case_type_assigned = 4;
+  // allow_personal_data của dòng phạm vi đã khớp. false thì bên gọi chỉ trả dữ liệu tổng hợp (AC-003).
+  bool allow_personal_data = 5;
+  // officer_data_scope.scope_kind của dòng đã khớp ("city", "branch", "admin_unit", "self").
+  // Vắng mặt khi in_scope = false.
+  optional string matched_scope_kind = 6;
+  // officer.account_status.
+  AccountStatus account_status = 7;
+}

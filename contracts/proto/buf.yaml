@@ -1,0 +1,14 @@
+# Hợp đồng gRPC giữa các service (ADR-006, task T0.5).
+# Chạy từ thư mục contracts/proto/:
+#   buf lint
+#   buf build
+#   buf breaking --against '<nhánh hoặc tệp ảnh trước>'   # CI chặn thay đổi phá tương thích
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE
