@@ -2542,7 +2542,7 @@ Nhóm chức năng 8. Như nhóm biểu mẫu: **soạn và phát hành là hai 
 
 | Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
 |---|---|---|---|---|
-| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. |
+| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. Lọc loại tin bằng tham số `category`, nhận một hoặc nhiều giá trị của enum `news_category` (`policy`, `guide`, `announcement`, `price_notice`). |
 | GET | `/api/v1/news/{slug}` | guest | `news.read_public` | Chi tiết một tin đã phát hành. |
 | GET | `/api/v1/admin/news` | leader, admin | `news.draft` | Danh sách tin kể cả bản nháp và tin đã thu hồi. |
 | POST | `/api/v1/admin/news/drafts` | leader, admin | `news.draft` | Tạo bản nháp tin. |
