@@ -1700,6 +1700,30 @@ paths:
         in: query
         schema:
           type: string
+      - $ref: '#/components/parameters/Bbox'
+      - name: lon
+        in: query
+        description: Kinh độ của điểm tìm; đi cùng lat. Đề xuất (theo hiện thực task T1.6).
+        schema:
+          type: number
+      - name: lat
+        in: query
+        description: Vĩ độ của điểm tìm; đi cùng lon.
+        schema:
+          type: number
+      - name: radius_m
+        in: query
+        description: |
+          Bán kính quanh điểm (lon, lat), mét; không truyền thì tìm thửa chứa điểm. Cận trên
+          là tham số cấu hình của service (đề xuất, task T1.6).
+        schema:
+          type: number
+          exclusiveMinimum: 0
+      - name: within_admin_unit
+        in: query
+        description: Mã phường, xã; chỉ lấy thửa có hình học giao với ranh giới đơn vị này.
+        schema:
+          type: string
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/Sort'
@@ -2152,8 +2176,31 @@ paths:
       - admin-units
       summary: Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng
         ứng viên
+      description: |
+        Tham số theo hiện thực của land-parcel-service (task T1.6), ghi vào hợp đồng ở task
+        T1.C6. Mảng ứng viên nhiều hơn một phần tử thì cán bộ phải chọn (QT-AM2).
       security:
       - officerToken: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Mã hoặc tên đơn vị hành chính cũ, hoặc chuỗi địa chỉ ghi trên giấy tờ.
+        schema:
+          type: string
+          minLength: 1
+      - name: as_of
+        in: query
+        description: Ngày tra danh mục hiện hành, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
+      - name: document_date
+        in: query
+        description: Ngày cấp giấy tờ ghi địa chỉ cũ; dùng kiểm mã cũ có hiệu lực vào ngày đó không.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -2435,7 +2482,33 @@ paths:
       tags:
       - map
       summary: Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị
+      description: |
+        Đề xuất của tài liệu (task T1.C6) cho lược đồ tham số và phản hồi. Nguồn: tên và
+        tâm của admin_unit đang hiệu lực, address_text và parcel_code của view công khai
+        shared.public_land_parcel cùng tâm hình học thửa. Không trả thông tin chủ sử dụng.
+        Trả mảng ứng viên xếp theo mức khớp; mảng rỗng khi không tìm thấy (không trả 404).
       security: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: Địa chỉ, tên phường xã, hoặc mã thửa; tối thiểu 2 ký tự.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+      - name: admin_unit_code
+        in: query
+        description: Giới hạn tìm trong một phường, xã.
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
       responses:
         '200':
           description: Thành công
@@ -2445,7 +2518,11 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GeocodeResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
   /map/parcels/{parcel_code}/planning:
@@ -2453,6 +2530,11 @@ paths:
       tags:
       - map
       summary: Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không
+      description: |
+        Đề xuất của tài liệu (task T1.C6) cho lược đồ phản hồi. Nguồn hiện có là hai cột
+        planning_status, planning_affected_area_m2 của land_parcel (đồng bộ từ VNPT iLIS);
+        db/ chưa có bảng quy hoạch sử dụng đất (CẦN CHỐT: T1.9-PLANNING-LAYER), nên chưa
+        trả được loại quy hoạch, tên dự án hay hình học vùng quy hoạch.
       security: []
       parameters:
       - name: parcel_code
@@ -2469,83 +2551,154 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ParcelPlanning'
         '429':
           $ref: '#/components/responses/RateLimited'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin-units:
+    get:
+      tags:
+      - admin-units
+      summary: Danh mục phường, xã công khai
+      description: |
+        Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
+        docs/07-man-hinh.md mục 2 cho bộ lọc tra cứu. Đường dẫn công khai, không thuộc
+        nhóm /admin/** của cổng quản trị. Nguồn: bảng admin_unit, chỉ cấp ward, commune
+        (không có cấp huyện). Không phân trang: danh mục có 103 đơn vị đang hiệu lực.
+        legacy_province_code cho phép nhóm phường xã theo địa bàn trước sắp xếp.
+      security: []
+      parameters:
+      - name: level
+        in: query
+        schema:
+          type: string
+          enum:
+          - ward
+          - commune
+      - name: legacy_province_code
+        in: query
+        schema:
+          type: string
+      - name: valid_on
+        in: query
+        description: Ngày hiệu lực của danh mục, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminUnitRef'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /land-types:
+    get:
+      tags:
+      - parcels
+      summary: Danh mục loại đất công khai
+      description: |
+        Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
+        docs/07-man-hinh.md mục 2. Nguồn: bảng land_type, chỉ dòng is_active, xếp theo
+        sort_order. Không phân trang.
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LandTypePublic'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /tiles/admin-units/{z}/{x}/{y}.mvt:
     get:
       tags:
       - map
       summary: Lớp ranh giới phường, xã
+      description: |
+        Do pg_tileserv phục vụ qua gateway (ADR-010), hàm geo_tile.admin_units của
+        infra/geo-tile; land-parcel-service sở hữu dữ liệu admin_unit. Chỉ cấp ward,
+        commune: không có cấp huyện. Tham số valid_on chọn phiên bản danh mục hành
+        chính theo ngày (Giấy chứng nhận cấp trước 01/7/2025 ghi địa chỉ cũ).
       security: []
       parameters:
-      - name: z
-        in: path
-        required: true
+      - $ref: '#/components/parameters/TileZ'
+      - $ref: '#/components/parameters/TileX'
+      - $ref: '#/components/parameters/TileY'
+      - name: valid_on
+        in: query
+        description: Ngày hiệu lực của danh mục, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
         schema:
           type: string
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: string
+          format: date
       responses:
         '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+          $ref: '#/components/responses/VectorTile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /tiles/planning/{z}/{x}/{y}.mvt:
     get:
       tags:
       - map
       summary: Lớp quy hoạch sử dụng đất
+      description: |
+        CẦN CHỐT: T1.9-PLANNING-LAYER — db/ chưa có bảng quy hoạch sử dụng đất (chỉ có
+        cột text land_parcel.planning_status), nên lớp này chưa có nguồn dữ liệu. Tới khi
+        chốt, gateway chuyển tới land-parcel-service và service chưa phục vụ.
       security: []
       parameters:
-      - name: z
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/TileZ'
+      - $ref: '#/components/parameters/TileX'
+      - $ref: '#/components/parameters/TileY'
       responses:
         '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+          $ref: '#/components/responses/VectorTile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
-        '404':
-          $ref: '#/components/responses/NotFound'
+  /tiles/parcels/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Lớp hình học thửa đất
+      description: |
+        Đề xuất của tài liệu (task T1.C6), thêm theo hàm geo_tile.parcels của task T1.9.
+        Do pg_tileserv phục vụ qua gateway (ADR-010); land-parcel-service sở hữu dữ liệu
+        land_parcel và parcel_geometry. Thuộc tính chỉ lấy từ view công khai
+        shared.public_land_parcel (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS), không có thông tin
+        chủ sử dụng. Dưới mức thu phóng nhỏ nhất trả tile rỗng, bản đồ dùng
+        /map/clusters (CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM, mặc định 15).
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/TileZ'
+      - $ref: '#/components/parameters/TileX'
+      - $ref: '#/components/parameters/TileY'
+      responses:
+        '200':
+          $ref: '#/components/responses/VectorTile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /me/parcels/{parcel_code}/allowed-case-types:
     get:
       tags:
@@ -2659,31 +2812,58 @@ paths:
       tags:
       - identity
       summary: Lưu tin, đặt tuỳ chọn thông báo
+      description: |
+        PUT là thao tác idempotent tạo hoặc cập nhật bản ghi saved_listing của chính công
+        dân đăng nhập; gọi lại cùng thân yêu cầu cho cùng kết quả. KHÔNG cần If-Match:
+        bảng saved_listing không có cột version và mỗi bản ghi chỉ do một công dân sửa,
+        nên khoá lạc quan không áp dụng (ngoại lệ của docs/04-api.md mục 1.8, đề xuất của
+        task T1.C6). Lưu lại tin đã bỏ lưu thì khôi phục bản ghi. price_at_save_vnd do máy
+        chủ ghi bằng giá tin lúc lưu lần đầu, không nhận từ client.
       parameters:
       - name: listing_id
         in: path
         required: true
         schema:
           type: string
-      - $ref: '#/components/parameters/IfMatch'
+          format: uuid
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                notify_price_change:
+                  type: boolean
+                  default: true
+                notify_delisted:
+                  type: boolean
+                  default: true
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
       responses:
         '200':
-          description: Thành công
+          description: Đã cập nhật bản ghi đang có
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/SavedListing'
+        '201':
+          description: Đã lưu tin lần đầu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SavedListing'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -2692,10 +2872,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
     delete:
       tags:
       - identity
@@ -2706,6 +2882,7 @@ paths:
         required: true
         schema:
           type: string
+          format: uuid
       responses:
         '200':
           description: Thành công
@@ -2729,7 +2906,9 @@ paths:
       summary: Tile vector lớp thửa đất đang rao bán
       description: |
         Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
-        Đọc trên read replica.
+        Đọc trên read replica. Do pg_tileserv phục vụ qua gateway (ADR-010), hàm
+        geo_tile.listings của infra/geo-tile đọc view transaction.public_listing;
+        transaction-service sở hữu dữ liệu listing.
       security: []
       parameters:
       - name: z
@@ -5417,28 +5596,33 @@ paths:
       - listings
       summary: Ghi lượt xem
       description: |
-        Ghi lượt xem. Không lưu địa chỉ IP của khách.
-      security: []
+        Ghi lượt xem vào listing_view. Không lưu địa chỉ IP của khách. Thân yêu cầu không
+        bắt buộc; có thì chỉ nhận trường source (giá trị theo ràng buộc chk_view_source của
+        listing_view). Người đã đăng nhập được ghi kèm citizen_id lấy từ token, không nhận
+        từ thân yêu cầu. Đề xuất của task T1.C6.
+      security:
+      - {}
+      - citizenToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                source:
+                  type: string
+                  enum:
+                  - search
+                  - map
+                  - direct
+                  - saved
       responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+        '204':
+          description: Đã ghi nhận
         '400':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -5473,37 +5657,23 @@ paths:
       tags:
       - map
       summary: Lớp bản đồ giá đất theo vùng
+      description: |
+        Nguồn dữ liệu là land_price_zone.geom của pricing-service. CẦN CHỐT:
+        T1.9-PRICE-ZONE-LAYER — task T1.9 chưa sinh hàm MVT cho lớp này và chưa chốt lớp do
+        pg_tileserv phục vụ (như ba lớp listings, admin-units, parcels) hay do
+        pricing-service tự sinh. Tới khi chốt, gateway chuyển tới pricing-service.
       security: []
       parameters:
-      - name: z
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: '#/components/parameters/TileZ'
+      - $ref: '#/components/parameters/TileX'
+      - $ref: '#/components/parameters/TileY'
       responses:
         '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+          $ref: '#/components/responses/VectorTile'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
-        '404':
-          $ref: '#/components/responses/NotFound'
   /admin/k-coefficients:
     get:
       tags:
@@ -5607,17 +5777,20 @@ paths:
       - land-prices
       summary: Nhập bảng giá kỳ mới
       description: |
-        Nhập bảng giá kỳ mới. Idempotency bắt buộc.
+        Nhập bảng giá kỳ mới. Idempotency bắt buộc. Lược đồ thân yêu cầu theo hiện thực của
+        pricing-service (task T1.8), tên trường lấy từ cột của land_price_zone,
+        land_price_table, k_coefficient (db/pricing); ghi vào hợp đồng ở task T1.C6. Lỗi theo
+        trường gom trong details của VALIDATION_FAILED.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/IssuePricePeriodRequest'
       responses:
         '201':
           description: Thành công
@@ -5627,7 +5800,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/IssuedPricePeriod'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -5644,7 +5817,32 @@ paths:
       description: |
         Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá
         thị trường và không phải kết quả của một mô hình định giá.
+
+        Đề xuất của tài liệu (task T1.C6) cho tham số và lược đồ. Một lần gọi trả giá bốn
+        vị trí của MỘT vùng giá (một đoạn đường) cho MỘT loại đất. Chọn đường: lấy danh sách
+        vùng của phường, xã bằng GET /land-prices/zones rồi truyền zone_code; "tất cả các
+        đường" của một khu vực dùng GET /land-prices/compare. Không xác định được kỳ bảng
+        giá thì trả 404, không trả số không rõ kỳ (docs/07 C-12).
       security: []
+      parameters:
+      - name: zone_code
+        in: query
+        required: true
+        description: Mã vùng giá (land_price_zone.zone_code), duy nhất trong một kỳ (uq_land_price_zone);
+          lấy từ GET /land-prices/zones.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -5657,13 +5855,16 @@ paths:
                     type: object
                     properties:
                       zone:
-                        type: object
+                        $ref: '#/components/schemas/LandPriceZone'
                       land_type:
                         $ref: '#/components/schemas/LandTypeRef'
                       period:
-                        type: object
+                        $ref: '#/components/schemas/LandPricePeriod'
                       k_coefficient:
                         type: number
+                        description: Hệ số K đang áp cho loại đất và địa bàn (numeric(6,4)). Chưa có hệ
+                          số hiệu lực thì trả 422 PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân
+                          K.
                       positions:
                         type: array
                         items:
@@ -5681,6 +5882,14 @@ paths:
                               format: int64
                       notice:
                         type: string
+                  meta:
+                    $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
         '429':
           $ref: '#/components/responses/RateLimited'
   /land-prices/compare:
@@ -5688,7 +5897,33 @@ paths:
       tags:
       - land-prices
       summary: So sánh giá bảng giữa các đường trong cùng khu vực
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
+        phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
       security: []
+      parameters:
+      - name: admin_unit_code
+        in: query
+        required: true
+        description: Mã phường, xã hiện hành.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: position_code
+        in: query
+        description: Vị trí so sánh; không truyền thì dùng position_1 (mặt tiền đường).
+        schema:
+          $ref: '#/components/schemas/LandPricePosition'
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -5698,7 +5933,39 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        zone:
+                          $ref: '#/components/schemas/LandPriceZone'
+                        price_per_m2:
+                          type: integer
+                          format: int64
+                        price_after_k_per_m2:
+                          type:
+                          - integer
+                          - 'null'
+                          format: int64
+                  meta:
+                    allOf:
+                    - $ref: '#/components/schemas/LandPriceMeta'
+                    - type: object
+                      properties:
+                        land_type:
+                          $ref: '#/components/schemas/LandTypeRef'
+                        position_code:
+                          $ref: '#/components/schemas/LandPricePosition'
+                        k_coefficient:
+                          type:
+                          - number
+                          - 'null'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
         '429':
           $ref: '#/components/responses/RateLimited'
   /land-prices/export:
@@ -5724,6 +5991,13 @@ paths:
       tags:
       - land-prices
       summary: Giá tham chiếu nhà nước của một thửa đất
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Giá tham chiếu = giá bảng × hệ số K × diện tích
+        (docs/03 mục 3.6); là giá tham chiếu nhà nước, không phải giá thị trường (QT-P3).
+        CẦN CHỐT: CC-104 — quy tắc và nguồn xác định vùng giá, vị trí của một thửa chưa có;
+        CC-105 — quy tắc làm tròn. Không xác định được vùng, vị trí, dòng giá, hệ số K hoặc
+        quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
+        thiếu; không trả một con số thay thế và không đoán vị trí 1.
       security: []
       parameters:
       - name: parcel_code
@@ -5731,6 +6005,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -5740,18 +6020,42 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ParcelLandPrice'
+                  meta:
+                    $ref: '#/components/schemas/LandPriceMeta'
         '429':
           $ref: '#/components/responses/RateLimited'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /land-prices/zones:
     get:
       tags:
       - land-prices
       summary: Vùng giá trị trong một phường, xã
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
+        xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
       security: []
       parameters:
+      - name: admin_unit_code
+        in: query
+        required: true
+        description: Mã phường, xã hiện hành.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        description: Chỉ lấy vùng có giá cho loại đất này.
+        schema:
+          type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -5765,9 +6069,13 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/LandPriceZone'
                   meta:
-                    $ref: '#/components/schemas/PageMeta'
+                    allOf:
+                    - $ref: '#/components/schemas/PageMeta'
+                    - $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
   /admin/audit-logs:
@@ -6577,6 +6885,24 @@ paths:
             $ref: '#/components/schemas/NewsCategory'
         style: form
         explode: false
+      - name: q
+        in: query
+        description: Tìm theo tiêu đề và tóm tắt của phiên bản đang phát hành. Đề xuất (task T1.C6).
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+      - name: sort
+        in: query
+        description: |
+          Đề xuất (task T1.C6). Tin ghim (is_pinned) luôn đứng đầu. Sắp xếp "theo đơn vị
+          phát hành" trên News.dc.html chưa có cột nguồn, xem CẦN CHỐT: CC-134.
+        schema:
+          type: string
+          enum:
+          - -published_at
+          - published_at
+          default: -published_at
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -6592,7 +6918,9 @@ paths:
                     items:
                       $ref: '#/components/schemas/NewsItem'
                   meta:
-                    $ref: '#/components/schemas/PageMeta'
+                    $ref: '#/components/schemas/NewsListMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
   /news/{slug}:
@@ -6600,6 +6928,11 @@ paths:
       tags:
       - news
       summary: Chi tiết một tin đã phát hành
+      description: |
+        Trả phiên bản đang phát hành kèm version_history. Tin đã thu hồi vẫn mở được bằng
+        đường dẫn cũ, kèm withdrawn_at, withdraw_reason, withdrawn_by (AC-007).
+        Tham số version_no (đề xuất, task T1.C6) mở một phiên bản đã phát hành trước đây,
+        nguồn news_article_version; bản nháp và bản chưa phát hành trả 404.
       security: []
       parameters:
       - name: slug
@@ -6607,6 +6940,11 @@ paths:
         required: true
         schema:
           type: string
+      - name: version_no
+        in: query
+        schema:
+          type: integer
+          minimum: 1
       responses:
         '200':
           description: Thành công
@@ -8378,6 +8716,28 @@ components:
       description: Giá trị version của bản ghi, dùng cho khoá lạc quan.
       schema:
         type: string
+    TileZ:
+      name: z
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 22
+    TileX:
+      name: x
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    TileY:
+      name: y
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
     PeriodFrom:
       name: period_from
       in: query
@@ -8454,6 +8814,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    VectorTile:
+      description: Tile vector (Mapbox Vector Tile). Tile không có đối tượng nào vẫn trả 200 với thân
+        rỗng.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+      content:
+        application/vnd.mapbox-vector-tile:
+          schema:
+            type: string
+            format: binary
     LedgerCutoverNotReady:
       description: |
         409 LEDGER_CUTOVER_NOT_READY — yêu cầu đổi lớp sổ cái primary
@@ -8849,7 +9221,6 @@ components:
       type: object
       required:
       - code
-      - name
       properties:
         code:
           type: string
@@ -8859,6 +9230,11 @@ components:
           type: string
           examples:
           - Đất ở tại đô thị
+          description: |
+            Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+            thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+            CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+            đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
     RegistryBranchRef:
       type: object
       properties:
@@ -9128,7 +9504,13 @@ components:
           type: integer
     PublicParcel:
       type: object
-      description: Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng.
+      description: |
+        Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. Đối chiếu view
+        shared.public_land_parcel (task T1.C6): view có parcel_code, map_sheet_no, parcel_no,
+        admin_unit_code, address_text, land_type_code, area_m2, term_type, planning_status,
+        trade_status. Các trường còn lại không có trong view nên không bắt buộc và chỉ trả khi
+        được chốt là công khai: CẦN CHỐT: T1.C1-PUBLIC-COLUMNS. centroid chờ view hình học
+        công khai (task T1.C5).
       properties:
         parcel_code:
           type: string
@@ -9153,31 +9535,42 @@ components:
           - string
           - 'null'
           format: date
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         certificate_no:
           type:
           - string
           - 'null'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         certificate_issued_date:
           type:
           - string
           - 'null'
           format: date
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         ownership_form:
-          $ref: '#/components/schemas/OwnershipForm'
+          allOf:
+          - $ref: '#/components/schemas/OwnershipForm'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         use_origin:
           type:
           - string
           - 'null'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         planning_status:
           type:
           - string
           - 'null'
         article55:
           type: array
+          description: 'Không lấy từ view thửa đất; kết quả Điều 55 của tin đang rao. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
           items:
             $ref: '#/components/schemas/VerificationCheckPublic'
         centroid:
-          $ref: '#/components/schemas/Point'
+          allOf:
+          - $ref: '#/components/schemas/Point'
+          description: 'Chờ view hình học công khai (task T1.C5). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
+        trade_status:
+          $ref: '#/components/schemas/ParcelTradeStatus'
     AdminParcel:
       allOf:
       - $ref: '#/components/schemas/MyParcel'
@@ -10070,6 +10463,118 @@ components:
           format: int64
         radius_m:
           type: number
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - pending_verification
+          - published
+          - deposited
+          - completed
+          - delisted
+          - expired
+          - restricted
+          - null
+          description: |
+            Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
+            khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
+            chú giải trạng thái trên MapSearch.dc.html.
+        status_counts:
+          type: object
+          description: Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status.
+          additionalProperties:
+            type: integer
+            minimum: 0
+    GeocodeResult:
+      type: object
+      required:
+      - kind
+      - label
+      - point
+      - zoom
+      properties:
+        kind:
+          type: string
+          enum:
+          - admin_unit
+          - parcel
+          - address
+        label:
+          type: string
+          examples:
+          - Phường Tân An
+        admin_unit:
+          oneOf:
+          - $ref: '#/components/schemas/AdminUnitRef'
+          - type: 'null'
+        parcel_code:
+          type:
+          - string
+          - 'null'
+          description: Chỉ có khi kind = parcel
+        point:
+          $ref: '#/components/schemas/Point'
+        zoom:
+          type: integer
+          minimum: 0
+          maximum: 22
+          description: Mức thu phóng đề nghị
+        bbox:
+          type:
+          - string
+          - 'null'
+          description: Khung bao minLon,minLat,maxLon,maxLat khi có hình học
+    ParcelPlanning:
+      type: object
+      required:
+      - parcel_code
+      properties:
+        parcel_code:
+          type: string
+        planning_status:
+          type:
+          - string
+          - 'null'
+          description: Nguyên văn từ VNPT iLIS (cột land_parcel.planning_status); null khi chưa có dữ
+            liệu.
+        planning_affected_area_m2:
+          type:
+          - number
+          - 'null'
+          description: Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân.
+        is_affected:
+          type:
+          - boolean
+          - 'null'
+          description: |
+            Đề xuất: true khi planning_affected_area_m2 > 0, false khi bằng 0, null khi chưa
+            có dữ liệu. null không được hiển thị thành "không vướng quy hoạch".
+    LandTypePublic:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+          examples:
+          - ODT
+        name:
+          type: string
+          examples:
+          - Đất ở tại đô thị
+        group_code:
+          type: string
+          enum:
+          - residential
+          - agricultural
+          - commercial
+          - production
+          - public
+          - other
+        is_tradable:
+          type: boolean
     AdminUnitMapping:
       type: object
       description: |
@@ -10080,20 +10585,52 @@ components:
         ngoại lệ. Tên cấp cũ ghi trên giấy chứng nhận lưu nguyên văn trong chuỗi
         địa chỉ cũ để tra cứu, và KHÔNG trở thành một cấp trong admin_unit_level:
         cấp huyện đã bỏ từ 01/7/2025 theo Nghị quyết 1668/NQ-UBTVQH15.
+
+
+        Đối chiếu db/land_parcel (task T1.C6): bảng admin_unit_mapping có old_unit_code,
+        new_unit_code, is_ambiguous, resolution_hint, effective_date, legal_basis. Các trường
+        legacy_address_text, mapping_version, effective_from, note không phải cột của bảng,
+        confidence là giá trị suy ra từ is_ambiguous: giữ để không phá service đã dựng (task
+        T1.6) nhưng không bắt buộc, CẦN CHỐT: CC-137.
       properties:
         id:
           type: string
           format: uuid
-        legacy_address_text:
+        old_unit_code:
           type: string
+          description: Cột admin_unit_mapping.old_unit_code
+        new_unit_code:
+          type: string
+          description: Cột admin_unit_mapping.new_unit_code
+        is_ambiguous:
+          type: boolean
+          description: Đơn vị cũ tách vào nhiều đơn vị mới; cán bộ phải xác nhận.
+        resolution_hint:
+          type:
+          - string
+          - 'null'
+        effective_date:
+          type: string
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        legacy_address_text:
+          type:
+          - string
+          - 'null'
+          description: 'Không phải cột db. CẦN CHỐT: CC-137'
         legacy_unit_code:
           type:
           - string
           - 'null'
+          description: Trùng nghĩa old_unit_code; giữ cho service đã dựng.
         legacy_province_code:
           type:
           - string
           - 'null'
+          description: Lấy từ admin_unit.legacy_province_code của đơn vị cũ.
         current_unit:
           $ref: '#/components/schemas/AdminUnitRef'
         confidence:
@@ -10102,11 +10639,14 @@ components:
           - exact
           - probable
           - needs_officer_confirmation
+          description: Suy ra từ is_ambiguous, không phải cột db.
         mapping_version:
           type: string
+          description: 'Không phải cột db. CẦN CHỐT: CC-137'
         effective_from:
           type: string
           format: date
+          description: 'Trùng nghĩa effective_date. CẦN CHỐT: CC-137'
         note:
           type:
           - string
@@ -10399,6 +10939,84 @@ components:
           - string
           - 'null'
           format: date-time
+    SupplementaryCheckPublic:
+      type: object
+      description: Bản công khai của SupplementaryCheck, không có người kiểm và ghi chú chứng cứ.
+      properties:
+        check_code:
+          $ref: '#/components/schemas/SupplementaryCheckCode'
+        legal_clause:
+          type: string
+          description: Không viện dẫn khoản nào của Điều 55 (QT-V55-3).
+        result:
+          $ref: '#/components/schemas/VerificationResult'
+        source_reference:
+          type:
+          - string
+          - 'null'
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PublicAnchorRef:
+      type: object
+      required:
+      - status
+      - verification_code
+      - anchored_at
+      description: |
+        Đề xuất (task T1.C6). Mốc ghi trên lớp sổ cái đang là primary, bản cho vùng công
+        khai. Không có mã băm, tx_hash, số khối, chain ID hay tên lớp sổ cái: người xem
+        không được biết hệ thống đang ở pha nào của lộ trình (docs/09-bao-mat.md, phần "Hệ quả cho lập trình: mã xác minh không cố định một mạng").
+        Bản đầy đủ AnchorRef chỉ dùng ở cổng quản trị.
+
+        Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
+        và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
+        mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+      properties:
+        status:
+          $ref: '#/components/schemas/AnchorStatus'
+        verification_code:
+          type:
+          - string
+          - 'null'
+          description: |
+            Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
+            status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
+            cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
+            mốc", không sinh mã.
+        anchored_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thời điểm lớp primary xác nhận lô; null khi chưa xác nhận.
+    SavedListing:
+      type: object
+      properties:
+        listing_id:
+          type: string
+          format: uuid
+        notify_price_change:
+          type: boolean
+        notify_delisted:
+          type: boolean
+        price_at_save_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        note:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     VerificationDataSource:
       type: string
       enum:
@@ -10561,6 +11179,15 @@ components:
             type: array
             items:
               $ref: '#/components/schemas/VerificationCheckPublic'
+          supplementary_checks:
+            type: array
+            description: |
+              Đề xuất (task T1.C6). Kiểm bổ sung thứ năm "không bị hạn chế quyền", NGOÀI Điều
+              55: mảng riêng, không nằm trong article55 và không cộng vào
+              article55_passed_count (QT-V55-2). Mảng rỗng khi chưa kiểm; giao diện không được
+              hiểu mảng rỗng là đạt.
+            items:
+              $ref: '#/components/schemas/SupplementaryCheckPublic'
           case_progress:
             type: object
             properties:
@@ -10571,7 +11198,7 @@ components:
               step_label:
                 type: string
           blockchain_anchor:
-            $ref: '#/components/schemas/AnchorRef'
+            $ref: '#/components/schemas/PublicAnchorRef'
           view_count:
             type: integer
     CaseParty:
@@ -12290,6 +12917,216 @@ components:
       description: |
         Vị trí 1 mặt tiền đường; vị trí 2 hẻm rộng từ 5 m; vị trí 3 hẻm rộng 3 m
         đến dưới 5 m; vị trí 4 hẻm rộng dưới 3 m
+    LandPriceZone:
+      type: object
+      required:
+      - zone_code
+      - name
+      properties:
+        zone_code:
+          type: string
+          examples:
+          - TA-NVC-01
+        name:
+          type: string
+          examples:
+          - Đường Nguyễn Văn Cừ
+        admin_unit:
+          $ref: '#/components/schemas/AdminUnitRef'
+        street_name:
+          type:
+          - string
+          - 'null'
+        segment_desc:
+          type:
+          - string
+          - 'null'
+          description: Mô tả đoạn đường của vùng giá
+    LandPricePeriod:
+      type: object
+      required:
+      - period_name
+      - valid_from
+      properties:
+        period_id:
+          type: string
+          format: uuid
+        period_name:
+          type: string
+          examples:
+          - Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+    LandPriceMeta:
+      type: object
+      description: |
+        Kỳ bảng giá dùng cho phản hồi. Không xác định được kỳ thì endpoint trả 404, không
+        trả số (docs/07 C-12).
+      properties:
+        period:
+          $ref: '#/components/schemas/LandPricePeriod'
+        effective_on:
+          type: string
+          format: date
+          description: Ngày tra đã dùng
+    ParcelLandPrice:
+      type: object
+      required:
+      - parcel_code
+      - zone
+      - position_code
+      - price_per_m2
+      - k_coefficient
+      - price_after_k_per_m2
+      - total_vnd
+      - period
+      properties:
+        parcel_code:
+          type: string
+        admin_unit:
+          $ref: '#/components/schemas/AdminUnitRef'
+        land_type:
+          $ref: '#/components/schemas/LandTypeRef'
+        area_m2:
+          type: number
+        zone:
+          $ref: '#/components/schemas/LandPriceZone'
+        position_code:
+          $ref: '#/components/schemas/LandPricePosition'
+        price_per_m2:
+          type: integer
+          format: int64
+        k_coefficient:
+          type: number
+        price_after_k_per_m2:
+          type: integer
+          format: int64
+        total_vnd:
+          type: integer
+          format: int64
+          description: Giá bảng × K × diện tích, đồng; làm tròn theo CC-105
+        period:
+          $ref: '#/components/schemas/LandPricePeriod'
+    IssuePricePeriodRequest:
+      type: object
+      required:
+      - period_name
+      - valid_from
+      - zones
+      - prices
+      properties:
+        period_name:
+          type: string
+          minLength: 1
+        valid_from:
+          type: string
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+          description: Nghị quyết, quyết định ban hành bảng giá
+        zones:
+          type: array
+          minItems: 1
+          description: Vùng giá trị của kỳ; zone_code không trùng trong một yêu cầu.
+          items:
+            type: object
+            required:
+            - zone_code
+            - name
+            - admin_unit_code
+            properties:
+              zone_code:
+                type: string
+              name:
+                type: string
+              admin_unit_code:
+                type: string
+              street_name:
+                type:
+                - string
+                - 'null'
+              segment_desc:
+                type:
+                - string
+                - 'null'
+        prices:
+          type: array
+          minItems: 1
+          description: Dòng giá; zone_code phải có trong zones của cùng yêu cầu; một vùng, một loại đất,
+            một vị trí chỉ một dòng.
+          items:
+            type: object
+            required:
+            - zone_code
+            - land_type_code
+            - position_code
+            - price_per_m2
+            properties:
+              zone_code:
+                type: string
+              land_type_code:
+                type: string
+              position_code:
+                $ref: '#/components/schemas/LandPricePosition'
+              position_desc:
+                type:
+                - string
+                - 'null'
+              price_per_m2:
+                type: integer
+                format: int64
+                minimum: 1
+                description: Số nguyên đồng trên mét vuông
+        k_coefficients:
+          type: array
+          description: Hệ số K áp dụng từ valid_from của kỳ; không bắt buộc.
+          items:
+            type: object
+            required:
+            - land_type_code
+            - coefficient
+            properties:
+              land_type_code:
+                type: string
+              admin_unit_code:
+                type:
+                - string
+                - 'null'
+                description: null là áp dụng toàn thành phố
+              coefficient:
+                type: number
+                exclusiveMinimum: 0
+                description: numeric(6,4), tối đa bốn chữ số thập phân
+              legal_basis:
+                type:
+                - string
+                - 'null'
+    IssuedPricePeriod:
+      type: object
+      properties:
+        period:
+          allOf:
+          - $ref: '#/components/schemas/LandPricePeriod'
+          - type: object
+            properties:
+              price_row_count:
+                type: integer
+        zone_count:
+          type: integer
+        k_coefficient_count:
+          type: integer
     IntegrityStatus:
       type: string
       enum:
@@ -12824,6 +13661,9 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Toàn văn. CẦN CHỐT: CC-134 — định dạng (văn bản thuần, Markdown hay HTML đã lọc);
+            tới khi chốt client đọc như văn bản thuần và không chèn HTML.
         category:
           $ref: '#/components/schemas/NewsCategory'
         status:
@@ -12846,8 +13686,73 @@ components:
           type:
           - string
           - 'null'
+        withdrawn_by:
+          description: Người quyết định thu hồi (news_article_version.withdrawn_by_officer_id); null khi
+            tin chưa thu hồi.
+          oneOf:
+          - $ref: '#/components/schemas/OfficerRef'
+          - type: 'null'
+        version_no:
+          type:
+          - integer
+          - 'null'
+          description: Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu)
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Ngày hiệu lực của văn bản (C-16 "Hiệu lực từ"), khác ngày phát hành. CẦN CHỐT:
+            CC-134 — db/notification chưa có cột; tới khi chốt trả null, giao diện không lấy
+            ngày phát hành thay cho ngày hiệu lực.
+        issuing_unit_name:
+          type:
+          - string
+          - 'null'
+          description: |
+            Đơn vị phát hành hiển thị trên News.dc.html (ví dụ Văn phòng Đăng ký đất đai).
+            CẦN CHỐT: CC-134 — db/notification chưa có cột; tới khi chốt trả null.
+        pdf_url:
+          type:
+          - string
+          - 'null'
+          description: |
+            Bản PDF tải về (C-16). CẦN CHỐT: CC-134 — lấy từ attachment_keys của phiên bản
+            hay sinh từ body; tới khi chốt trả null và giao diện ẩn nút tải.
+        version_history:
+          type:
+          - array
+          - 'null'
+          description: Chỉ có ở GET /news/{slug}; null ở danh sách. Chỉ các phiên bản đã phát hành.
+          items:
+            type: object
+            properties:
+              version_no:
+                type: integer
+              published_at:
+                type: string
+                format: date-time
+              withdrawn_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
         version:
           type: integer
+    NewsListMeta:
+      allOf:
+      - $ref: '#/components/schemas/PageMeta'
+      - type: object
+        properties:
+          category_counts:
+            type: object
+            description: |
+              Đề xuất (task T1.C6). Số tin đang phát hành theo từng giá trị news_category,
+              tính theo q nhưng bỏ qua tham số category, để dựng số trên chip chuyên mục.
+            additionalProperties:
+              type: integer
+              minimum: 0
     ReportMeta:
       type: object
       required:
