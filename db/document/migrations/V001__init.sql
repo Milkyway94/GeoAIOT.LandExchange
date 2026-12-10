@@ -238,6 +238,38 @@ CREATE UNIQUE INDEX uq_dtv_open_draft
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON document_template_version
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- Hộp thư ra (transactional outbox) của document-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
+
 -- -----------------------------------------------------------------------------
 -- Dữ liệu khởi tạo bắt buộc (chỉ gồm giá trị đã chốt trong tài liệu nghiệp vụ)
 -- -----------------------------------------------------------------------------

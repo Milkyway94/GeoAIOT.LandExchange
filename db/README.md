@@ -6,6 +6,31 @@ Căn cứ: `docs/13-ke-hoach-thuc-thi.md` mục 13.2 kết quả D-02, D-03 và 
 
 `specs/schema.sql` nay là **bản gộp sinh tự động** từ các tệp ở đây (`db/gop-schema.sh`), giữ lại để
 đọc một chỗ và để `kiem-tra-ten.py`, `kiem-tra-doi-chieu.py` đối chiếu. Không sửa tay tệp đó.
+**Enum và lược đồ chuẩn là `db/`**; `docs/03-mo-hinh-du-lieu.md` mô tả và phải khớp `db/`.
+
+## Sửa `V001` trước khi phát hành (task T0.7)
+
+Chưa có bản phát hành nào chạy các migration này, nên T0.7 **sửa thẳng `V001`** thay vì thêm `V002`.
+Từ lần phát hành đầu tiên trở đi, mọi thay đổi phải là tệp `V<n>` mới; không sửa tệp đã phát hành.
+Những gì T0.7 sửa:
+
+- `identity` theo D-08 (cán bộ đăng nhập Keycloak, `docs/13` mục 13.2): enum
+  `officer_identity_source` thêm `keycloak` ở đầu và làm mặc định; `chk_officer_credential` buộc
+  `external_id` (claim `sub`) và cấm `platform_db`; bỏ chín cột mật khẩu, khoá TOTP và đếm đăng nhập
+  sai của `officer` cùng `chk_officer_password_algo`, `chk_officer_password_params`; bỏ hai bảng lịch
+  sử mật khẩu và mã dự phòng; `officer_second_factor` bỏ hai cột chứa khoá, `chk_osf_material` đổi sang
+  buộc `credential_ref` (mã credential trong Keycloak), `chk_osf_reset_confirmed` giữ và buộc người xác
+  nhận khác người đặt lại; bỏ enum trạng thái phiên chưa hoàn tất và cột `officer_session.session_state`
+  (các bước đó diễn ra trong Keycloak trước khi có token), `second_factor_at` thành `NOT NULL`.
+- Mọi schema có service phát sự kiện: thêm `outbox_event` (vỏ sự kiện đủ `event_version`,
+  `occurred_at`, `actor_kind`, `actor_id`, `actor_label`, `request_id`; `aggregate_id` kiểu `text`
+  theo EV-06). `integration-gateway` dùng `land_parcel.integration_outbox_event`. Sự kiện phát lên
+  Kafka, không phải RabbitMQ.
+- `blockchain.audit_log` thêm `source_service`, `source_event_id` và `uq_audit_source_event`: các
+  service khác ghi bản ghi kiểm toán qua outbox (sự kiện `audit.entry_recorded`),
+  `blockchain-service` tiêu thụ và ghi, khử trùng theo `event_id`.
+
+Số đối tượng trước và sau: `specs/kiem-thu-rang-buoc.md`.
 
 ## Cách tách
 
@@ -27,7 +52,7 @@ mục 3.1, cộng hai schema kỹ thuật:
 
 Bảng nào thuộc schema nào: đúng cột "Bảng sở hữu (ghi)" ở `docs/02` mục 3.2 (đề xuất của tài liệu,
 đã áp). Những bảng cột đó chưa nêu được xếp theo bảng cha hoặc theo nghiệp vụ: bảng của phiên, yếu tố
-thứ hai, mã dự phòng, lịch sử mật khẩu, dải IP, hình thức được giao, địa bàn chi nhánh vào `identity`;
+thứ hai, dải IP, hình thức được giao, địa bàn chi nhánh vào `identity`;
 `case_code_sequence` và ba bảng chi tiết hồ sơ vào `transaction`; `document_template_version`,
 `retention_due_item` vào `document`; `integration_verbose_window` cùng chỗ với các bảng tích hợp.
 
@@ -37,7 +62,7 @@ thứ hai, mã dự phòng, lịch sử mật khẩu, dải IP, hình thức đ�
 - **Enum dùng chung**: enum mà bảng hoặc hàm của từ hai schema trở lên dùng (10 enum: `case_type`,
   `case_state`, `case_party_role`, `land_use_term_type`, `party_kind`, `verification_condition_code`,
   `document_signature_status`, `sync_error_code`, `notification_channel`, `publishable_content_status`).
-  Enum chỉ một schema dùng nằm ở schema đó. Tổng vẫn là 86 enum, 382 giá trị, tên và thứ tự giá trị
+  Enum chỉ một schema dùng nằm ở schema đó. Sau T0.3 tổng là 86 enum, 382 giá trị (sau T0.7: 85 enum, 379 giá trị), tên và thứ tự giá trị
   giữ nguyên (D-02).
 - Hai hàm trigger không đọc bảng: `set_updated_at`, `forbid_update_delete`.
 
@@ -68,7 +93,8 @@ Bản Technical Design không cho `integration-gateway` schema riêng trong tám
 (`integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`,
 `integration_call_log` kèm phân vùng) đặt ở schema `land_parcel`, vì phần lớn lỗi đồng bộ là lỗi iLIS
 trên thửa đất và màn hình chất lượng dữ liệu của `land-parcel-service` đọc hàng đợi lỗi. Tài khoản của
-`integration-gateway` chỉ được quyền trên sáu bảng đó, cấp theo bảng. Khoá ngoại giữa sáu bảng này với
+`integration-gateway` chỉ được quyền trên sáu bảng đó và hộp thư ra riêng `integration_outbox_event`
+(thêm ở T0.7), cấp theo bảng. Khoá ngoại giữa sáu bảng này với
 bảng của `land-parcel-service` vẫn coi là xuyên service và đã đổi thành cột tham chiếu.
 
 `CẦN CHỐT: T0.3-INTEGRATION-SCHEMA` — giữ sáu bảng ở `land_parcel`, hay thêm schema `integration` thứ
