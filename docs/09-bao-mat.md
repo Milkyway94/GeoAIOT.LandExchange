@@ -240,6 +240,8 @@ Không mã hoá ở tầng ứng dụng: số thửa, số tờ bản đồ, di�
 
 `[CẦN CHỐT]` Dùng hệ thống quản lý khoá nào (HSM phần cứng, dịch vụ quản lý khoá của hạ tầng thành phố, hay giải pháp mềm), và chu kỳ xoay khoá là bao lâu? Ai trả lời: đơn vị quản lý hạ tầng của Sở Nông nghiệp và Môi trường. Quyết định này ảnh hưởng thiết kế tầng truy cập dữ liệu nên phải chốt sớm.
 
+**Muối bí mật của băm số định danh là bí mật dùng chung giữa ba service** (task T1.C5, từ báo cáo T1.7). Cột `*_hash` theo `ADR-011` băm số định danh kèm một muối bí mật (`pepper`), nạp vào service qua biến môi trường `GDDD_NATIONAL_ID_PEPPER`. `identity-service` (công dân VNeID), `land-parcel-service` (chủ sử dụng trên bản sao) và `integration-gateway` (chủ sử dụng đọc từ iLIS, sự kiện ilis.parcel_snapshot_synced) phải dùng **cùng một giá trị**, nếu không thì không so khớp được chủ sử dụng với công dân. Hệ quả: lộ muối ở một service là lộ cả ba; giá trị không nằm trong mã nguồn, ảnh container hay tệp cấu hình trong kho (mục 9.12); mỗi bản triển khai tỉnh một giá trị. `[CẦN CHỐT]` nguồn bí mật (hệ quản lý khoá nào, cấp cho ba service bằng cách nào) và có xoay vòng không, nạp lại cột `*_hash` thế nào khi đổi. Đề xuất của tài liệu cho tới khi có trả lời: nạp từ Secret của Kubernetes do đơn vị vận hành giữ, không xoay vòng định kỳ, chỉ đổi khi lộ kèm kế hoạch nạp lại. Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường cùng người phụ trách bảo vệ dữ liệu cá nhân ([việc cần chốt](12-viec-can-chot.md) `CC-123`).
+
 ### Quy tắc che dữ liệu khi hiển thị
 
 Nguyên tắc: hiển thị đủ để người có thẩm quyền xác nhận đúng người, không đủ để ghi lại toàn bộ.
@@ -660,6 +662,7 @@ Nhân bản sang tỉnh khác là yêu cầu của hợp đồng, và mỗi tỉ
 | Loại | Yêu cầu |
 |---|---|
 | Khoá mã hoá dữ liệu cá nhân ở mức cột | Mỗi bản triển khai một khoá riêng, trong hệ quản lý khoá của bản triển khai đó |
+| Muối bí mật của băm số định danh (`GDDD_NATIONAL_ID_PEPPER`, mục 9.4) | Mỗi bản triển khai một giá trị; trong một bản triển khai là bí mật dùng chung của `identity-service`, `land-parcel-service`, `integration-gateway` (`CC-123`) |
 | Keycloak: khoá ký token của realm cán bộ và realm công dân, thông tin đăng nhập cơ sở dữ liệu của Keycloak, thông tin client đăng ký với VNeID; và muối dùng cho mã giả danh trong kho phân tích | Riêng theo bản triển khai. Mỗi bản triển khai một Keycloak riêng, không dùng chung realm giữa các tỉnh. Dùng chung nghĩa là một tỉnh bị rò rỉ thì dữ liệu của tỉnh khác cũng bị đe doạ, và token của tỉnh này dùng được ở tỉnh kia |
 | Khoá và thông tin đăng nhập của các đầu nối | Riêng theo bản triển khai, kể cả với các hệ thống quốc gia dùng chung như VNeID và cổng thanh toán: mỗi tỉnh đăng ký và được cấp khoá riêng |
 | Khoá ký và thông tin ghi mốc của cả ba lớp sổ cái: khoá ký bản ghi trên chuỗi băm nội bộ, **khoá validator của node Besu** của bản triển khai, khoá và thông tin kết nối NDAChain | Riêng theo bản triển khai. Mạng Besu của thành phố này và mạng Besu của thành phố khác là **hai mạng riêng biệt**, không dùng chung genesis, không dùng chung danh sách validator, không dùng chung khoá |

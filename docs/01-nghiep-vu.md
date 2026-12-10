@@ -192,7 +192,7 @@ flowchart TD
     S1 -->|"Nộp lại trong hạn"| E
     S1 -->|"Quá 15 ngày không phản hồi"| R2["Trả lại hồ sơ"]
     R --> Q["Công dân khiếu nại trong 30 ngày"]
-    X["Có văn bản ngăn chặn<br/>hoặc tranh chấp"] -.->|"tự tạm dừng mọi<br/>hồ sơ đang mở"| Y["Tạm dừng, hoàn trả cọc<br/>nguyên vẹn nếu đang giữ"]
+    X["Có văn bản ngăn chặn<br/>hoặc tranh chấp"] -.->|"tự tạm dừng mọi<br/>hồ sơ đang mở"| Y["Tạm dừng; tiền cọc nếu có<br/>giữ nguyên tại Kho bạc"]
 ```
 
 ---
@@ -258,7 +258,7 @@ Cột tác dụng phụ dưới đây nhắc hai việc luôn đi kèm mỗi bư
 | `contract_signing` | `registering` | Cán bộ xác thực | Đã có thông báo nghĩa vụ tài chính từ cơ quan thuế | Thông báo công dân các khoản phải nộp và hạn nộp |
 | `registering` | `completed` | Cán bộ xác thực | Hai bên đã hoàn thành nghĩa vụ tài chính; iLIS xác nhận cập nhật biến động và cấp Giấy chứng nhận mới | Đóng hồ sơ; `listing.status = delisted`; cập nhật chủ sử dụng từ iLIS; ghi nhật ký và ghi mốc sổ cái |
 | `registering` | `rejected` | Cán bộ xác thực | iLIS từ chối cập nhật biến động | Bắt buộc `reject_reason_code`; mở quyền khiếu nại 30 ngày |
-| bất kỳ trạng thái mở (`submitted`, `received`, `verifying`, `pending_leader_approval`, `awaiting_supplement`, `published`, `deposit_held`, `contract_signing`, `registering`; theo định nghĩa hồ sơ mở ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.14 và `BR-030`) | `suspended` | Hệ thống | Thửa đất có văn bản ngăn chặn mới, hoặc có tranh chấp đang được thụ lý, hoặc lệch dữ liệu với iLIS | Gỡ tin rao bán; dừng đếm SLA; hoàn trả cọc nguyên vẹn nếu đang giữ; thông báo cán bộ phụ trách; cơ quan phải ra văn bản trả lời công dân trong 3 ngày làm việc |
+| bất kỳ trạng thái mở (`submitted`, `received`, `verifying`, `pending_leader_approval`, `awaiting_supplement`, `published`, `deposit_held`, `contract_signing`, `registering`; theo định nghĩa hồ sơ mở ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.14 và `BR-030`) | `suspended` | Hệ thống | Thửa đất có văn bản ngăn chặn mới, hoặc có tranh chấp đang được thụ lý, hoặc lệch dữ liệu với iLIS | Gỡ tin rao bán; dừng đếm SLA; tiền cọc nếu đang giữ thì **giữ nguyên tại Kho bạc, hệ thống không tự hoàn trả** (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`); xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30`; thông báo cán bộ phụ trách; cơ quan phải ra văn bản trả lời công dân trong 3 ngày làm việc |
 | `suspended` | trạng thái trước đó `[CẦN CHỐT: CC-121]` | Cán bộ xác thực | Căn cứ tạm dừng đã được giải quyết và cán bộ xác nhận gỡ chặn | Bắt buộc ghi căn cứ gỡ; tiếp tục đếm SLA; ghi nhật ký và ghi mốc sổ cái |
 | `suspended` | `rejected` | Cán bộ xác thực | Căn cứ tạm dừng làm hồ sơ không còn đủ điều kiện | Bắt buộc `reject_reason_code` |
 
@@ -268,7 +268,7 @@ Quy tắc chung: không có đường nào ra khỏi `completed`, `rejected`, `r
 
 `[CẦN CHỐT: CC-120]` Ở `pending_leader_approval`, lãnh đạo đơn vị có những lựa chọn nào ngoài duyệt: trả lại cán bộ xác thực (`→ verifying`), từ chối trực tiếp (`→ rejected`), hay cả hai. [Phân quyền](06-phan-quyen.md) mục 2.1 cấp `case.reject` cho `unit_leader`, còn [API](04-api.md) chỉ có `/leader-approve` cho lãnh đạo. Cho tới khi có trả lời, hai sơ đồ ở mục 3.3, 3.5 và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1 cùng vẽ cả hai cạnh, đánh dấu chưa chốt. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-120`).
 
-`[CẦN CHỐT: CC-121]` Gỡ tạm dừng đưa hồ sơ về đâu: bảng trên ghi "trạng thái trước đó", hai sơ đồ chỉ vẽ `suspended → verifying`. Hồ sơ tạm dừng từ `published`, `deposit_held`, `contract_signing` hay `registering` mà quay về `verifying` là xác thực lại từ đầu; quay về trạng thái trước đó thì phải xử lý tiền cọc đã hoàn trả lúc tạm dừng. Đề xuất của tài liệu cho tới khi có trả lời: về trạng thái trước đó (lấy từ `case_state_history`), sơ đồ vẽ đại diện bằng cạnh `suspended → verifying`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-121`).
+`[CẦN CHỐT: CC-121]` Gỡ tạm dừng đưa hồ sơ về đâu: bảng trên ghi "trạng thái trước đó", hai sơ đồ chỉ vẽ `suspended → verifying`. Hồ sơ tạm dừng từ `published`, `deposit_held`, `contract_signing` hay `registering` mà quay về `verifying` là xác thực lại từ đầu. Tiền cọc không hoàn trả lúc tạm dừng (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`), nên câu hỏi còn lại là tiền cọc đang giữ đi tiếp thế nào khi gỡ tạm dừng hoặc khi hồ sơ từ `suspended` chuyển `rejected`, và mốc giữ 30 ngày (`hold_until`) có dừng đếm trong lúc tạm dừng không. Đề xuất của tài liệu cho tới khi có trả lời: về trạng thái trước đó (lấy từ `case_state_history`), sơ đồ vẽ đại diện bằng cạnh `suspended → verifying`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-121`).
 
 `[CẦN CHỐT: CC-122]` Công dân nộp bổ sung xong thì hồ sơ quay về đâu khi yêu cầu bổ sung phát sinh lúc tiếp nhận (`submitted → awaiting_supplement`): đi thẳng `verifying` là bỏ qua bước tiếp nhận và phân công (`received`), trái điều kiện của `received → verifying`. Đề xuất của tài liệu cho tới khi có trả lời: quay về trạng thái nơi yêu cầu phát sinh, tức `submitted` (tiếp nhận lại) hoặc `verifying`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-122`).
 
@@ -566,7 +566,7 @@ Mỗi `parcel_restriction` lưu: `restriction_type`, `document_no`, `issuing_aut
 |---|---|
 | `BR-030` | Khi ghi nhận một `parcel_restriction` mới đang hiệu lực trên một thửa đất, hệ thống tự chuyển mọi `transaction_case` đang mở của thửa đất đó sang `suspended`, không chờ cán bộ phát hiện |
 | `BR-031` | Đồng thời: gỡ tin rao bán về `suspended`, dừng đếm SLA, thông báo cán bộ phụ trách và lãnh đạo khu vực, và tạo việc "ra văn bản trả lời công dân trong 3 ngày làm việc" |
-| `BR-032` | Nếu hồ sơ đang ở `deposit_held`, tiền cọc chuyển sang quy trình hoàn trả nguyên vẹn cho bên đặt cọc (`BR-043`) |
+| `BR-032` | Nếu hồ sơ đang có tiền cọc giữ tại Kho bạc, tiền cọc **giữ nguyên**, hệ thống không tự hoàn trả và không tự sinh lệnh `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`, Văn phòng Đăng ký đất đai thành phố trả lời |
 | `BR-033` | Văn bản hết hiệu lực **không tự gỡ chặn**. Hệ thống chuyển `parcel_restriction.status = expired` và đưa vào danh sách cần rà; cán bộ phải xác nhận gỡ trước khi thửa đất trở lại `tradable` |
 | `BR-034` | Hệ thống cảnh báo trước 30 ngày với các văn bản sắp hết hiệu lực |
 | `BR-035` | Loại `planning_recovery` có thể ở mức hạn chế một phần (`impact = partial_limit`): thửa đất vẫn giao dịch được nhưng hồ sơ phải ghi rõ phần diện tích thuộc quy hoạch (`affected_area_m2`) và cán bộ phải xác nhận riêng |
@@ -618,7 +618,7 @@ Giai đoạn trước khi tiền về và các lệnh về tiền không phải 
 | `BR-040` | Số tiền cọc do hai bên thoả thuận. Hệ thống không ấn định mức cọc `[CẦN CHỐT]` — có áp mức cọc tối thiểu hoặc tối đa theo tỷ lệ giá trị giao dịch không. Ai trả lời: Sở Nông nghiệp và Môi trường |
 | `BR-041` | Ký hợp đồng công chứng thành công: sinh lệnh giải ngân cho bên chuyển nhượng, thực hiện trong 2 ngày làm việc |
 | `BR-042` | Quá 30 ngày giữ mà chưa ký hợp đồng: chuyển `overdue`, hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý. Hệ thống **không tự** giải ngân cũng **không tự** hoàn trả |
-| `BR-043` | Giao dịch bị dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn cho bên đặt cọc, không trừ phí |
+| `BR-043` | Hồ sơ chuyển `suspended` vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS): tiền cọc giữ nguyên tại Kho bạc, hệ thống không tự hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`; thay quy tắc cũ "giao dịch bị dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn"). Khi có lệnh hoàn trả theo kết quả `CC-121`, `CC-30` thì hoàn trả nguyên vẹn cho bên đặt cọc, không trừ phí |
 | `BR-044` | Hai bên không thống nhất về tiền cọc: chuyển `disputed`. Tiền giữ nguyên tại Kho bạc đến khi có thoả thuận giữa hai bên hoặc phán quyết của cơ quan có thẩm quyền. Sàn không phán quyết |
 | `BR-045` | Ra khỏi `disputed` chỉ bằng hai đường: văn bản thoả thuận của hai bên có công chứng, hoặc bản án, quyết định của toà án. Cả hai đường đều do cán bộ ghi nhận kèm tệp văn bản và ký số |
 | `BR-046` | Giao dịch nộp tiền không khớp mã hồ sơ: vào hàng đợi `e_treasury_ref`, cán bộ gán thủ công, ghi nhật ký kiểm toán |

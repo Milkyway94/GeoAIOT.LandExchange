@@ -43,6 +43,13 @@ Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dư
 | D-07 | Chưa có kết quả | `[CẦN CHỐT]` — chủ đầu tư |
 | D-08 | Cán bộ đăng nhập Keycloak tự host; công dân chỉ VNeID qua Keycloak làm IdP môi giới (chủ đầu tư chốt 10/12/2026). Thay phần mật khẩu lưu trong CSDL sàn của QĐ-4 | Quyết định |
 
+**Quyết định của người điều hành dự án trong Mốc 1** (không phải bản chốt của chủ đầu tư; ghi ở task T1.C5):
+
+| Mã | Ngày | Quyết định | Căn cứ | Loại |
+|---|---|---|---|---|
+| `QD-COC-01` | 10/12/2026 | Khi hồ sơ chuyển `suspended` vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS), hệ thống **không tự hoàn trả cọc**: tiền giữ nguyên tại Kho bạc, không tự sinh `escrow_movement` loại `refund_out`. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` (Văn phòng Đăng ký đất đai chốt). Thay quy tắc cũ "giao dịch dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn" ở chương 01 (`BR-032`, `BR-043`, bảng mục 3.2), chương 03 mục 8.4, chương 05 mục 5.5 và 5.10, chương 02 mục 5 (`QT-13`). Chương 04 mục 3 (`/suspend`) và chương 11 còn câu cũ, chờ task có quyền sửa | CLAUDE.md ràng buộc 5: sàn không phán quyết tranh chấp, tiền cọc tranh chấp giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà | Quyết định của người điều hành dự án. Quy tắc cũ ở chương 05 mục 5.5 ghi "giữ đúng thiết kế"; nếu đó là quyết định của chủ đầu tư thì chủ đầu tư xác nhận lại qua `CC-121` |
+| `QD-AOT-01` | 10/12/2026 | Tạm thời các service .NET publish runtime thường (JIT, image `aspnet:10.0`, chạy non-root), không NativeAOT; thư viện dùng chung và tầng Domain, Application vẫn bật phân tích AOT | Bản phát hành NativeAOT của `pricing-service` (T1.8) không biên dịch được vì EF Core 10, Npgsql.EntityFrameworkCore.PostgreSQL, Confluent.Kafka còn cảnh báo cắt tỉa và AOT (lỗi nguyên văn ở `CC-126`) | Quyết định tạm của người điều hành dự án, **chờ chủ đầu tư quyết lại** (`CC-126`). Bảng 13.3 vẫn ghi NativeAOT theo bản Technical Design |
+
 Ghi `audit_log` khi tách lược đồ (quyết định 10/12/2026, người chịu trách nhiệm dự án): service nghiệp vụ ghi bản ghi kiểm toán vào `outbox_event` **trong cùng giao dịch** với hành động; `blockchain-service` tiêu thụ sự kiện và ghi `blockchain.audit_log` cùng chuỗi băm. Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. Task sửa hợp đồng sau đợt 0b cập nhật NT-4 chương 02, `ADR-009`, chương 03 và 09 theo quyết định này.
 
 Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời phạm vi quyền và việc nạp dòng `role`; để sau Mốc 0, giữ `[CẦN CHỐT]` ở chương 03 mục 5.4 và chương 06 mục 1.3.
@@ -269,8 +276,15 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1a | T1.1, T1.2, T1.3, T1.4, T1.5 | Đã hợp nhất vào `moc-1` | `m1/T1.1`–`m1/T1.5` | Compose và giả lập iLIS; building blocks .NET và Go; CI; khung web |
 | 1 | 1a' | T1.C2 | Đã hợp nhất vào `moc-1` | `m1/T1.C2` | Sửa hợp đồng từ báo cáo T1.5: lược đồ phản hồi, `category` của `/news`, `/digitization-coverage`, route `/ho-so`, `CC-109`–`CC-118` |
 | 1 | 1a' | T1.C1 | Đã hợp nhất vào `moc-1` | `m1/T1.C1` | Tăng cường CSDL trước V2, như kế hoạch: tài khoản CSDL theo service và `GRANT`, chính sách hàng (RLS), G1, G2, G6 của V0 lần 3; T28–T37 |
-| 1 | 1a'' | T1.C3 | Đang làm | `m1/T1.C3` | Sửa hợp đồng tồn từ báo cáo T1.3, T1.C1, T1.C2: máy trạng thái ch.01/ch.03 (`CC-119`), lỗi gRPC (`contracts/proto/LOI.md`), tách `buf.gen.*.yaml`, RabbitMQ 4.1 và `delivery_limit` |
-| 1 | 1a'' | T1.2b | Đang làm | `m1/T1.2b` | Thư viện theo chính sách hàng (RLS) của T1.C1 |
+| 1 | 1a'' | T1.C3 | Đã hợp nhất vào `moc-1` | `m1/T1.C3` | Sửa hợp đồng tồn từ báo cáo T1.3, T1.C1, T1.C2: máy trạng thái ch.01/ch.03 (`CC-119`), lỗi gRPC (`contracts/proto/LOI.md`), tách `buf.gen.*.yaml`, RabbitMQ 4.1 và `delivery_limit` |
+| 1 | 1a'' | T1.2b | Đã hợp nhất vào `moc-1` | `m1/T1.2b` | Thư viện theo chính sách hàng (RLS) của T1.C1 |
+| 1 | 1a''' | T1.C4 | Đã hợp nhất vào `moc-1` | `m1/T1.C4` | Máy trạng thái ch.01/ch.03 (`CC-120`–`CC-122`), câu hiển thị mã lỗi ch.04 mục 1.5, hiện trạng `Gddd.DataScope` |
+| 1 | 1a''' | T1.2c | Đã hợp nhất vào `moc-1` | `m1/T1.2c` | Câu hiển thị 48 mã lỗi trong hai thư viện theo ch.04 mục 1.5 |
+| 1 | 1b | T1.7, T1.9, T1.10 | Đã hợp nhất vào `moc-1` | `m1/T1.7`, `m1/T1.9`, `m1/T1.10` | Đầu nối iLIS và `IlisService`; pg_tileserv và APISIX; tám màn công khai |
+| 1 | 1b | T1.6 | Đã hợp nhất vào `moc-1` | `m1/T1.6` | `land-parcel-service`; việc hợp đồng chuyển T1.C5 (`CC-127`) và T1.C6 |
+| 1 | 1b | T1.8 | Đang làm | `m1/T1.8` | `pricing-service` (`QD-AOT-01`, `CC-126`) |
+| 1 | 1b' | T1.C5 | Đang làm | `m1/T1.C5` | Hợp đồng từ báo cáo T1.7, T1.9: view công khai hình học, `gddd_cdc`, `sync_error_queue.ilis_parcel_id`, biên nhận webhook, `ilis.parcel_snapshot_synced`, lỗi `IlisService`; `QD-COC-01`, `QD-AOT-01`; `CC-123`–`CC-127` |
+| 1 | 1b' | T1.C6 | Đang làm | `m1/T1.C6` | Chương 04, `contracts/openapi/` (song song T1.C5) |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
