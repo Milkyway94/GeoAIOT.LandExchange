@@ -37,24 +37,30 @@ Luật chạy song song (`docs/13` mục 13.4), tóm tắt những điều hay v
 
 ## Lệnh kiểm tra hiện có
 
-Chưa có build hay test của mã nguồn. Ba thứ kiểm tra được bây giờ:
+Chưa có build hay test của mã nguồn. Kiểm hợp đồng (mọi lệnh thoát 0 khi sạch, chạy lại
+sau mỗi lượt sửa `docs/`, `db/`, `specs/`, `contracts/`):
 
 ```bash
-python3 -I kiem-tra-ten.py        # tên bảng, cột, enum trong các chương khớp schema.sql
-python3 -I kiem-tra-doi-chieu.py  # bảng/enum ch.03, mã quyền ch.06–07, đường dẫn API ch.07 khớp specs/
+python3 -I kiem-tra-ten.py                    # tên bảng, cột, enum trong các chương khớp schema.sql
+python3 -I kiem-tra-doi-chieu.py              # bảng/enum ch.03, mã quyền ch.06–07, đường dẫn API ch.07
+python3 -I contracts/events/kiem-tra-su-kien.py   # schema sự kiện khớp ch.04 mục 4.2 và catalog
+python3 -I contracts/proto/kiem-tra-enum.py   # enum .proto khớp 1-1 enum Postgres trong db/
+docker run --rm -v "$PWD/contracts/proto:/workspace" -w /workspace bufbuild/buf lint
+docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+  "pip install -q openapi-spec-validator pyyaml && python -I contracts/openapi/kiem-tra-openapi.py"
 ```
 
-Cả hai thoát mã 0 khi sạch, chạy lại sau mỗi lượt sửa `docs/` hoặc `specs/`. **Hai script
-đang gán cứng `BASE = "/home/claude/devkit"`** nên chạy ở đây sẽ lỗi `FileNotFoundError`;
-phải sửa `BASE` thành thư mục gốc repo trước.
+Sau khi sửa nguồn chuẩn, sinh lại bản gộp: `bash db/gop-schema.sh` (→ `specs/schema.sql`) và
+`python3 contracts/openapi/gop-openapi.py` (→ `specs/openapi.yaml`). Không sửa tay hai bản gộp.
 
-Nạp lược đồ và chạy kiểm thử ràng buộc (PostgreSQL 16 + PostGIS); mọi thay đổi
-`schema.sql` phải nạp thật lên CSDL trống, phân tích cú pháp không đủ:
+Nạp lược đồ và chạy kiểm thử ràng buộc trên PostgreSQL 16 + PostGIS thật (máy không có
+`psql`, dùng Docker); mọi thay đổi `db/` phải nạp thật lên CSDL trống, phân tích cú pháp không đủ:
 
 ```bash
-createdb sandat
-psql -d sandat -v ON_ERROR_STOP=1 -f specs/schema.sql
-psql -d sandat -f specs/kiem-thu-rang-buoc.sql
+docker run -d --name sandat-pg -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=sandat postgis/postgis:16-3.4
+PSQL="docker exec -i sandat-pg psql -U postgres -d sandat" bash db/nap-thu.sh
+docker exec -i sandat-pg psql -X -U postgres -d sandat < specs/kiem-thu-rang-buoc.sql
+docker rm -f sandat-pg
 ```
 
 Không có PostGIS thì dùng `specs/postgis-shim-kiem-thu.sql` theo `specs/kiem-thu-rang-buoc.md`

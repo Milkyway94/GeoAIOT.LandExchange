@@ -92,7 +92,7 @@ ALLOW = {
  "besu_no_disable":"ma quy tac ch05",
  # ten job / worker / su kien / cau hinh ky thuat
  "case_supplement_expiry":"ten job", "restriction_applied":"ten job",
- "anchor_immediate":"ten danh sach cau hinh", "state_changed":"ten su kien",
+ "anchor_immediate":"ten danh sach cau hinh", "state_changed":"ten su kien", "entry_recorded":"ten su kien",
  "snake_case":"quy uoc dat ten", "import":"quy tac lint",
  "gen_random_uuid":"ham PostgreSQL", "pgp_sym_encrypt":"ham pgcrypto",
  "pg_tileserv":"thanh phan ha tang",
