@@ -15,7 +15,10 @@ Cac viec kiem:
   5. Enum trong common/types khop dung specs/schema.sql (CREATE TYPE hoac CHECK).
   6. Khong co kieu number (tien la so nguyen dong), truong *_vnd dung kieu tien,
      ten truong snake_case, khong co ten truong du lieu ca nhan tho.
-  7. catalog.yaml khop tep schema va chuong 04; rabbitmq.yaml khop catalog.
+  7. catalog.yaml khop tep schema va chuong 04; su kien nghiep vu di Kafka (topic
+     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ);
+     rabbitmq.yaml chi con tac vu nen va gui thong bao, moi queue co dead letter,
+     khong queue nao gan ten su kien nghiep vu (T0.7, EV-01).
 """
 import json
 import os
@@ -392,10 +395,10 @@ def main():
                 err(f"{where}: {s} không thuộc chín service")
         if not e.get("producers"):
             err(f"{where}: thiếu producers")
-        if e.get("rabbitmq_routing_key") != n:
-            err(f"{where}: rabbitmq_routing_key phải bằng tên sự kiện (chương 04 mục 4.2)")
-        if e.get("kafka_topic") != "gddd.events." + n.split(".")[0]:
-            err(f"{where}: kafka_topic không theo mẫu gddd.events.<tiền tố>")
+        if "rabbitmq_routing_key" in e:
+            err(f"{where}: sự kiện nghiệp vụ không đi RabbitMQ, bỏ rabbitmq_routing_key (EV-01)")
+        if e.get("kafka_topic") != "gddd.domain." + n.split(".")[0]:
+            err(f"{where}: kafka_topic không theo mẫu gddd.domain.<tiền tố>")
 
         sch = cache.get(sp)
         if not sch:
@@ -436,13 +439,30 @@ def main():
         else:
             err(f"{where}: partition_key phải dạng envelope.<trường> hoặc payload.<trường>")
 
-    # rabbitmq.yaml
+    # transport: Kafka cho su kien nghiep vu
+    tr = catalog.get("transport") or {}
+    kt = tr.get("kafka") or {}
+    if tr.get("default") != "kafka" or kt.get("active") is not True:
+        err("catalog.transport: sự kiện nghiệp vụ phải đi Kafka (default = kafka, kafka.active = true)")
+    if kt.get("topic_pattern") != "gddd.domain.<tiền tố tên sự kiện>":
+        err("catalog.transport.kafka.topic_pattern phải là gddd.domain.<tiền tố tên sự kiện>")
+    if not kt.get("dead_letter_topic_pattern"):
+        err("catalog.transport.kafka thiếu dead_letter_topic_pattern (QT-E2)")
+    for key in ("partitions", "replication_factor", "retention"):
+        if kt.get(key) is not None:
+            err(f"catalog.transport.kafka.{key} phải để null tới khi EV-02 có kết quả")
+    kpol = tr.get("consumer_policy") or {}
+    if kpol.get("max_retries") != 5 or kpol.get("dedup_key") != "event_id" or kpol.get("dedup_ttl_hours") != 24:
+        err("catalog.transport.consumer_policy phải khớp QT-E1 (event_id, 24 giờ) và QT-E2 (5 lần)")
+
+    # rabbitmq.yaml: chi tac vu nen va gui thong bao
     exchanges = {x.get("name"): x for x in rabbit.get("exchanges") or []}
-    rt = (catalog.get("transport") or {}).get("rabbitmq") or {}
-    for k in ("exchange", "dead_letter_exchange"):
+    rt = tr.get("rabbitmq") or {}
+    if rt.get("business_events") is not False:
+        err("catalog.transport.rabbitmq.business_events phải là false (EV-01)")
+    for k in ("task_exchange", "dead_letter_exchange"):
         if rt.get(k) not in exchanges:
             err(f"catalog.transport.rabbitmq.{k} = {rt.get(k)} không khai báo trong rabbitmq.yaml")
-    bound = {}
     qnames = set()
     for qd in rabbit.get("queues") or []:
         qn = qd.get("name")
@@ -456,17 +476,13 @@ def main():
             err(f"rabbitmq.yaml: queue {qn} dead_letter_exchange chưa khai báo {dlx}")
         if qd.get("consumer") not in services:
             err(f"rabbitmq.yaml: queue {qn} có consumer ngoài chín service")
-        if qd.get("exchange") == rt.get("exchange"):
-            if dlx != rt.get("dead_letter_exchange"):
-                err(f"rabbitmq.yaml: queue {qn} phải dead letter về {rt.get('dead_letter_exchange')} (QT-E2)")
-            for b in qd.get("bindings") or []:
-                if b not in cat_events:
-                    err(f"rabbitmq.yaml: queue {qn} gắn khoá {b} không có trong catalog")
-                bound.setdefault(b, set()).add(qd.get("consumer"))
-    for n, e in cat_events.items():
-        want, got = set(e.get("consumers") or []), bound.get(n, set())
-        if want != got:
-            err(f"rabbitmq.yaml: {n} được gắn cho {sorted(got)}, catalog nêu {sorted(want)}")
+        if qd.get("exchange") == rt.get("task_exchange") and dlx != rt.get("dead_letter_exchange"):
+            err(f"rabbitmq.yaml: queue {qn} phải dead letter về {rt.get('dead_letter_exchange')} (QT-E2)")
+        for b in qd.get("bindings") or []:
+            if b in cat_events:
+                err(f"rabbitmq.yaml: queue {qn} gắn sự kiện nghiệp vụ {b}; sự kiện đi Kafka (EV-01)")
+    if not any(qd.get("exchange") == rt.get("dead_letter_exchange") for qd in rabbit.get("queues") or []):
+        err("rabbitmq.yaml: không có queue nào đọc dead letter exchange")
     policy = rabbit.get("consumer_policy") or {}
     if policy.get("max_retries") != 5 or policy.get("dedup_key") != "event_id" or policy.get("dedup_ttl_hours") != 24:
         err("rabbitmq.yaml consumer_policy phải khớp QT-E1 (event_id, 24 giờ) và QT-E2 (5 lần)")
@@ -537,9 +553,15 @@ def sample(node, base, cache, name=""):
             return "case.created"
         if node.get("pattern") == "^[a-z][a-z0-9_]*$":
             return "land_parcel"
+        if node.get("pattern") == "^[0-9a-f]{64}$":
+            return "0" * 64
+        if name == "action_code":
+            return "case.approve"
         return "giá_trị_mẫu"
     if t == "integer":
         return node.get("minimum", 0)
+    if t == "boolean":
+        return False
     if t == "array":
         return [sample(node.get("items", {}), base, cache, name) for _ in range(node.get("minItems", 0))]
     if t == "object" or "properties" in node:
@@ -578,6 +600,7 @@ def jsonschema_checks(cat_events, cache):
         inst["event_name"] = n
         inst["event_version"] = e["version"]
         inst["aggregate_type"] = e["aggregate_type"]
+        inst["aggregate_id"] = SAMPLE_BY_DEF["uuid"]
         inst["actor"] = {"kind": "system", "id": None, "label": "Hệ thống"}
         inst["request_id"] = None
         inst["payload"] = sample(sch["properties"]["payload"], sp, cache)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Vỏ chung của mọi sự kiện nội bộ, phiên bản 1",
-  "description": "Theo docs/04-api.md mục 4.2 (vỏ chung) và bảng outbox_event (specs/schema.sql mục 10.9). Tên trường giữ đúng chương 04: event_name, event_version (không dùng event_type, version). Schema chặt cho bên phát; bên tiêu thụ phải bỏ qua trường lạ theo QT-E4.",
+  "description": "Theo docs/04-api.md mục 4.2 (vỏ chung) và bảng outbox_event của từng service (docs/03 mục 10.9). Tên trường giữ đúng chương 04: event_name, event_version (không dùng event_type, version). Schema chặt cho bên phát; bên tiêu thụ phải bỏ qua trường lạ theo QT-E4.",
   "type": "object",
   "required": [
     "event_id",
@@ -22,7 +22,7 @@
     "event_name": {
       "type": "string",
       "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$",
-      "description": "Tên sự kiện, bằng outbox_event.event_name, đồng thời là khoá định tuyến RabbitMQ (chương 04 mục 4.2)."
+      "description": "Tên sự kiện, bằng outbox_event.event_name. Tiền tố trước dấu chấm chọn topic Kafka gddd.domain.<tiền tố> (chương 04 mục 4.2)."
     },
     "event_version": {
       "type": "integer",
@@ -39,12 +39,13 @@
       "description": "Tên bảng của bản ghi gốc, bằng outbox_event.aggregate_type."
     },
     "aggregate_id": {
-      "$ref": "../common/types.v1.schema.json#/$defs/uuid",
-      "description": "Khoá chính bản ghi gốc, bằng outbox_event.aggregate_id."
+      "type": "string",
+      "minLength": 1,
+      "description": "Khoá bản ghi gốc, bằng outbox_event.aggregate_id (kiểu text, EV-06): uuid ở dạng chuẩn chữ thường, hoặc khoá text nguyên văn với bản ghi gốc khoá text (integration_endpoint.code, system_setting.key)."
     },
     "actor": {
       "type": "object",
-      "description": "Ai gây ra sự kiện. Theo QT-E3, khi kind = citizen thì label chỉ chứa dạng đã che một phần, không chứa họ tên đầy đủ.",
+      "description": "Ai gây ra sự kiện, bằng outbox_event.actor_kind, actor_id, actor_label. Theo QT-E3, khi kind = citizen thì label chỉ chứa dạng đã che một phần, không chứa họ tên đầy đủ.",
       "required": [
         "kind",
         "id",

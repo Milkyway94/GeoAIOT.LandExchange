@@ -1,5 +1,5 @@
 # Danh mục sự kiện nội bộ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
-# Nguồn: docs/04-api.md mục 4.2 (42 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
+# Nguồn: docs/04-api.md mục 4.2 (43 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
 # Kiểm bằng: python3 -I contracts/events/kiem-tra-su-kien.py
 #
 # Quy ước đánh dấu nguồn của từng giá trị:
@@ -14,40 +14,52 @@
 catalog_version: 1
 
 transport:
-  # CẦN CHỐT: EV-01. Chương 04 mục 4.2, chương 02 ADR-006 và chương 05 mục 5.15 nói sự kiện
-  # nghiệp vụ đi RabbitMQ (exchange gddd.events) và "một sự kiện nghiệp vụ không đi qua Kafka";
-  # bảng 13.3 chương 13 (theo bản Technical Design) ghi Kafka 3.7 cho "sự kiện". Hợp đồng này
-  # không tự chọn: đường mặc định là RabbitMQ theo chương 04; topic Kafka khai báo sẵn ở dạng
-  # đề xuất, active: false, chưa được phát cho tới khi EV-01 có kết quả.
-  default: "rabbitmq"
-  default_status: "theo_chuong_04"
-  decision: "can_chot"
+  # Sự kiện nghiệp vụ đi Kafka: bảng 13.3 chương 13 (theo bản Technical Design) thắng chương 04/05,
+  # quyết định ghi ở T0.7 (Mốc 0, đợt 0b'). RabbitMQ chỉ còn cho tác vụ nền và gửi thông báo
+  # (rabbitmq.yaml). EV-01 đã có kết quả, xem khối quyet_dinh cuối tệp.
+  default: "kafka"
+  default_status: "theo_ban_chot"
+  decision: "quyet_dinh"
   decision_code: "EV-01"
-  rabbitmq:
-    status: "theo_chuong_04"
-    exchange: "gddd.events"
-    routing_key: "event_name"
-    dead_letter_exchange: "gddd.dlx"
-    declared_in: "rabbitmq.yaml"
   kafka:
-    status: "de_xuat"
-    active: false
-    topic_pattern: "gddd.events.<tiền tố tên sự kiện>"
-    # Một topic cho mỗi tiền tố để mọi sự kiện của cùng một bản ghi gốc nằm cùng phân vùng,
-    # giữ thứ tự. Tách khỏi không gian tên CDC gddd.<schema>.<table> ở chương 05 mục 5.15.
+    status: "theo_ban_chot"   # Kafka 3.7 cho sự kiện: bảng 13.3
+    active: true
+    topic_pattern: "gddd.domain.<tiền tố tên sự kiện>"
+    topic_pattern_status: "de_xuat"
+    # Một topic cho mỗi tiền tố để mọi sự kiện của cùng một bản ghi gốc nằm cùng phân vùng, giữ
+    # thứ tự. Không gian tên gddd.domain.* tách khỏi CDC gddd.<schema>.<bảng> ở chương 05 mục
+    # 5.15 (không schema nào tên domain) và khỏi tên exchange RabbitMQ cũ của T0.4.
     value_format: "json"
     message_key: "partition_key của từng sự kiện, dạng chuỗi"
+    consumer_group_pattern: "<tên service tiêu thụ>"   # đề xuất: mỗi service tiêu thụ một nhóm
+    dead_letter_topic_pattern: "gddd.domain.dlt.<tên service tiêu thụ>"   # đề xuất, QT-E2
+    dead_letter_status: "de_xuat"
     partitions: null        # CẦN CHỐT: EV-02
     replication_factor: null  # CẦN CHỐT: EV-02
     retention: null         # CẦN CHỐT: EV-02
+  consumer_policy:
+    # QT-E1: khử trùng theo event_id lưu Redis 24 giờ. QT-E2: thất bại sau 5 lần thử lại thì
+    # chuyển sang topic dead letter của service tiêu thụ.
+    dedup_key: "event_id"
+    dedup_store: "redis"
+    dedup_ttl_hours: 24
+    max_retries: 5
+    retry_backoff: null   # CẦN CHỐT: EV-04
+    status: "theo_chuong_04"
+  rabbitmq:
+    status: "theo_ban_chot"   # bảng 13.3: tác vụ nền, gửi thông báo
+    business_events: false
+    task_exchange: "gddd.tasks"
+    dead_letter_exchange: "gddd.dlx"
+    declared_in: "rabbitmq.yaml"
 
 envelope:
   schema: "common/envelope.v1.schema.json"
   status: "theo_chuong_04"
   fields: [event_id, event_name, event_version, occurred_at, aggregate_type, aggregate_id, actor, request_id, payload]
-  # Ánh xạ sang outbox_event (specs/schema.sql mục 10.9): event_id = id, event_name = event_name,
-  # aggregate_type, aggregate_id, payload giữ tên. event_version, occurred_at, actor, request_id
-  # không có cột trong outbox_event — xem báo cáo T0.4 mục Cần sửa hợp đồng.
+  # Ánh xạ sang outbox_event (docs/03 mục 10.9, có ở mọi schema từ T0.7): event_id = id;
+  # event_name, event_version, occurred_at, aggregate_type, aggregate_id, request_id, payload giữ
+  # tên; actor = (actor_kind, actor_id, actor_label). aggregate_id kiểu text (EV-06).
   # Mã truy vết là request_id (X-Request-Id, chương 04 mục 1.8); service phát ghi ở producers.
 
 services: [identity-service, land-parcel-service, transaction-service, pricing-service, blockchain-service, notification-service, reporting-service, document-service, integration-gateway]
@@ -63,8 +75,7 @@ events:
     consumers_doc: "audit"
     consumers: [blockchain-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.created"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.submitted"
@@ -77,8 +88,7 @@ events:
     consumers_doc: "notification, case (SLA), audit, reporting"
     consumers: [notification-service, transaction-service, blockchain-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.submitted"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.state_changed"
@@ -91,8 +101,7 @@ events:
     consumers_doc: "notification, reporting, audit, listing"
     consumers: [notification-service, reporting-service, blockchain-service, transaction-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.state_changed"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.assigned"
@@ -105,8 +114,7 @@ events:
     consumers_doc: "notification, reporting"
     consumers: [notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.assigned"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.sla_breached"
@@ -119,8 +127,7 @@ events:
     consumers_doc: "notification (cán bộ phụ trách và lãnh đạo khu vực), reporting"
     consumers: [notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.sla_breached"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.supplement_requested"
@@ -133,8 +140,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.supplement_requested"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.supplement_expired"
@@ -147,8 +153,7 @@ events:
     consumers_doc: "notification, case"
     consumers: [notification-service, transaction-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.supplement_expired"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.suspended"
@@ -161,8 +166,7 @@ events:
     consumers_doc: "notification, payment (xử lý tiền cọc)"
     consumers: [notification-service, transaction-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.suspended"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.rejected"
@@ -175,8 +179,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.rejected"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.risk_flagged"
@@ -189,8 +192,7 @@ events:
     consumers_doc: "notification (cán bộ), reporting"
     consumers: [notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.risk_flagged"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "case.completed"
@@ -203,8 +205,7 @@ events:
     consumers_doc: "notification, reporting, listing"
     consumers: [notification-service, reporting-service, transaction-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "case.completed"
-    kafka_topic: "gddd.events.case"
+    kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
   - name: "listing.published"
@@ -217,8 +218,7 @@ events:
     consumers_doc: "reporting"
     consumers: [reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "listing.published"
-    kafka_topic: "gddd.events.listing"
+    kafka_topic: "gddd.domain.listing"
     partition_key: "payload.listing_id"
     partition_key_status: "de_xuat"
   - name: "listing.price_changed"
@@ -231,8 +231,7 @@ events:
     consumers_doc: "notification (người đã lưu tin)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "listing.price_changed"
-    kafka_topic: "gddd.events.listing"
+    kafka_topic: "gddd.domain.listing"
     partition_key: "payload.listing_id"
     partition_key_status: "de_xuat"
   - name: "listing.delisted"
@@ -245,8 +244,7 @@ events:
     consumers_doc: "notification (người đã lưu tin)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "listing.delisted"
-    kafka_topic: "gddd.events.listing"
+    kafka_topic: "gddd.domain.listing"
     partition_key: "payload.listing_id"
     partition_key_status: "de_xuat"
   - name: "parcel.synced"
@@ -259,8 +257,7 @@ events:
     consumers_doc: "—"
     consumers: []
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "parcel.synced"
-    kafka_topic: "gddd.events.parcel"
+    kafka_topic: "gddd.domain.parcel"
     partition_key: "payload.parcel_id"
     partition_key_status: "de_xuat"
   - name: "parcel.locked"
@@ -273,8 +270,7 @@ events:
     consumers_doc: "notification (cán bộ), case"
     consumers: [notification-service, transaction-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "parcel.locked"
-    kafka_topic: "gddd.events.parcel"
+    kafka_topic: "gddd.domain.parcel"
     partition_key: "payload.parcel_id"
     partition_key_status: "de_xuat"
   - name: "parcel.unlocked"
@@ -287,8 +283,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "parcel.unlocked"
-    kafka_topic: "gddd.events.parcel"
+    kafka_topic: "gddd.domain.parcel"
     partition_key: "payload.parcel_id"
     partition_key_status: "de_xuat"
   - name: "restriction.created"
@@ -301,8 +296,7 @@ events:
     consumers_doc: "case (tự tạm dừng hồ sơ), notification, audit"
     consumers: [transaction-service, notification-service, blockchain-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "restriction.created"
-    kafka_topic: "gddd.events.restriction"
+    kafka_topic: "gddd.domain.restriction"
     partition_key: "payload.restriction_id"
     partition_key_status: "de_xuat"
   - name: "restriction.expiring"
@@ -315,8 +309,7 @@ events:
     consumers_doc: "notification (cán bộ)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "restriction.expiring"
-    kafka_topic: "gddd.events.restriction"
+    kafka_topic: "gddd.domain.restriction"
     partition_key: "payload.restriction_id"
     partition_key_status: "de_xuat"
   - name: "restriction.released"
@@ -329,8 +322,7 @@ events:
     consumers_doc: "case, notification"
     consumers: [transaction-service, notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "restriction.released"
-    kafka_topic: "gddd.events.restriction"
+    kafka_topic: "gddd.domain.restriction"
     partition_key: "payload.restriction_id"
     partition_key_status: "de_xuat"
   - name: "payment.order_created"
@@ -343,8 +335,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "payment.order_created"
-    kafka_topic: "gddd.events.payment"
+    kafka_topic: "gddd.domain.payment"
     partition_key: "payload.payment_order_id"
     partition_key_status: "de_xuat"
   - name: "payment.settled"
@@ -357,8 +348,7 @@ events:
     consumers_doc: "case (kiểm đủ nghĩa vụ hai bên), notification, reporting"
     consumers: [transaction-service, notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "payment.settled"
-    kafka_topic: "gddd.events.payment"
+    kafka_topic: "gddd.domain.payment"
     partition_key: "payload.payment_order_id"
     partition_key_status: "de_xuat"
   - name: "payment.failed"
@@ -371,8 +361,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "payment.failed"
-    kafka_topic: "gddd.events.payment"
+    kafka_topic: "gddd.domain.payment"
     partition_key: "payload.payment_transaction_id"
     partition_key_status: "de_xuat"
   - name: "payment.reconciliation_mismatch"
@@ -385,8 +374,7 @@ events:
     consumers_doc: "notification (lãnh đạo), audit"
     consumers: [notification-service, blockchain-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "payment.reconciliation_mismatch"
-    kafka_topic: "gddd.events.payment"
+    kafka_topic: "gddd.domain.payment"
     partition_key: "payload.reconciliation_id"
     partition_key_status: "de_xuat"
   - name: "escrow.deposited"
@@ -399,8 +387,7 @@ events:
     consumers_doc: "case, notification"
     consumers: [transaction-service, notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "escrow.deposited"
-    kafka_topic: "gddd.events.escrow"
+    kafka_topic: "gddd.domain.escrow"
     partition_key: "payload.escrow_deposit_id"
     partition_key_status: "de_xuat"
   - name: "escrow.overdue"
@@ -413,8 +400,7 @@ events:
     consumers_doc: "notification (cán bộ và hai bên)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "escrow.overdue"
-    kafka_topic: "gddd.events.escrow"
+    kafka_topic: "gddd.domain.escrow"
     partition_key: "payload.escrow_deposit_id"
     partition_key_status: "de_xuat"
   - name: "escrow.released"
@@ -427,8 +413,7 @@ events:
     consumers_doc: "notification, reporting"
     consumers: [notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "escrow.released"
-    kafka_topic: "gddd.events.escrow"
+    kafka_topic: "gddd.domain.escrow"
     partition_key: "payload.escrow_deposit_id"
     partition_key_status: "de_xuat"
   - name: "escrow.refunded"
@@ -441,8 +426,7 @@ events:
     consumers_doc: "notification, reporting"
     consumers: [notification-service, reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "escrow.refunded"
-    kafka_topic: "gddd.events.escrow"
+    kafka_topic: "gddd.domain.escrow"
     partition_key: "payload.escrow_deposit_id"
     partition_key_status: "de_xuat"
   - name: "escrow.disputed"
@@ -455,8 +439,7 @@ events:
     consumers_doc: "notification"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "escrow.disputed"
-    kafka_topic: "gddd.events.escrow"
+    kafka_topic: "gddd.domain.escrow"
     partition_key: "payload.escrow_deposit_id"
     partition_key_status: "de_xuat"
   - name: "complaint.submitted"
@@ -469,8 +452,7 @@ events:
     consumers_doc: "notification (đơn vị được chuyển)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "complaint.submitted"
-    kafka_topic: "gddd.events.complaint"
+    kafka_topic: "gddd.domain.complaint"
     partition_key: "payload.complaint_id"
     partition_key_status: "de_xuat"
   - name: "complaint.answered"
@@ -483,8 +465,7 @@ events:
     consumers_doc: "notification (công dân)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "complaint.answered"
-    kafka_topic: "gddd.events.complaint"
+    kafka_topic: "gddd.domain.complaint"
     partition_key: "payload.complaint_id"
     partition_key_status: "de_xuat"
   - name: "complaint.due_soon"
@@ -497,8 +478,7 @@ events:
     consumers_doc: "notification (cán bộ, lãnh đạo)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "complaint.due_soon"
-    kafka_topic: "gddd.events.complaint"
+    kafka_topic: "gddd.domain.complaint"
     partition_key: "payload.complaint_id"
     partition_key_status: "de_xuat"
   - name: "sync.started"
@@ -511,8 +491,7 @@ events:
     consumers_doc: "—"
     consumers: []
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "sync.started"
-    kafka_topic: "gddd.events.sync"
+    kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_job_id"
     partition_key_status: "de_xuat"
   - name: "sync.completed"
@@ -525,8 +504,7 @@ events:
     consumers_doc: "reporting"
     consumers: [reporting-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "sync.completed"
-    kafka_topic: "gddd.events.sync"
+    kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_job_id"
     partition_key_status: "de_xuat"
   - name: "sync.failed"
@@ -539,8 +517,7 @@ events:
     consumers_doc: "notification (quản trị hệ thống)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "sync.failed"
-    kafka_topic: "gddd.events.sync"
+    kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_job_id"
     partition_key_status: "de_xuat"
   - name: "sync.error_queued"
@@ -553,8 +530,7 @@ events:
     consumers_doc: "notification (cán bộ địa chính)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "sync.error_queued"
-    kafka_topic: "gddd.events.sync"
+    kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_error_id"
     partition_key_status: "de_xuat"
   - name: "integration.degraded"
@@ -567,9 +543,21 @@ events:
     consumers_doc: "notification (quản trị hệ thống)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "integration.degraded"
-    kafka_topic: "gddd.events.integration"
+    kafka_topic: "gddd.domain.integration"
     partition_key: "payload.endpoint_code"
+    partition_key_status: "de_xuat"
+  - name: "audit.entry_recorded"
+    version: 1
+    schema: "schemas/audit.entry_recorded.v1.schema.json"
+    aggregate_type: "audit_log"
+    emitted_when: "Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động"
+    producers: [identity-service, land-parcel-service, transaction-service, pricing-service, notification-service, reporting-service, document-service, integration-gateway]
+    producers_status: "theo_ban_chot"   # quyết định ghi audit_log qua outbox, docs/13 mục 13.2
+    consumers_doc: "audit"
+    consumers: [blockchain-service]
+    consumers_status: "theo_ban_chot"
+    kafka_topic: "gddd.domain.audit"
+    partition_key: "envelope.aggregate_id"
     partition_key_status: "de_xuat"
   - name: "audit.anchor_confirmed"
     version: 1
@@ -581,8 +569,7 @@ events:
     consumers_doc: "—"
     consumers: []
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "audit.anchor_confirmed"
-    kafka_topic: "gddd.events.audit"
+    kafka_topic: "gddd.domain.audit"
     partition_key: "payload.anchor_id"
     partition_key_status: "de_xuat"
   - name: "audit.anchor_failed"
@@ -595,8 +582,7 @@ events:
     consumers_doc: "notification (quản trị hệ thống)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "audit.anchor_failed"
-    kafka_topic: "gddd.events.audit"
+    kafka_topic: "gddd.domain.audit"
     partition_key: "payload.anchor_id"
     partition_key_status: "de_xuat"
   - name: "audit.ledger_primary_changed"
@@ -609,8 +595,7 @@ events:
     consumers_doc: "notification (quản trị hệ thống và lãnh đạo đơn vị)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "audit.ledger_primary_changed"
-    kafka_topic: "gddd.events.audit"
+    kafka_topic: "gddd.domain.audit"
     partition_key: "envelope.aggregate_id"
     partition_key_status: "de_xuat"
   - name: "security.alert_raised"
@@ -623,8 +608,7 @@ events:
     consumers_doc: "notification (lãnh đạo, quản trị hệ thống)"
     consumers: [notification-service]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "security.alert_raised"
-    kafka_topic: "gddd.events.security"
+    kafka_topic: "gddd.domain.security"
     partition_key: "payload.alert_code"
     partition_key_status: "de_xuat"
   - name: "setting.changed"
@@ -637,8 +621,7 @@ events:
     consumers_doc: "audit, các service đọc lại cấu hình"
     consumers: [blockchain-service, identity-service, land-parcel-service, transaction-service, pricing-service, notification-service, reporting-service, document-service, integration-gateway]
     consumers_status: "de_xuat"
-    rabbitmq_routing_key: "setting.changed"
-    kafka_topic: "gddd.events.setting"
+    kafka_topic: "gddd.domain.setting"
     partition_key: "payload.setting_key"
     partition_key_status: "de_xuat"
 
@@ -653,10 +636,15 @@ consumer_mapping:
   "reporting": [reporting-service]
   "các service đọc lại cấu hình": [identity-service, land-parcel-service, transaction-service, pricing-service, blockchain-service, notification-service, reporting-service, document-service, integration-gateway]
 
-can_chot:
+quyet_dinh:
   - code: "EV-01"
-    question: "Sự kiện nghiệp vụ đi RabbitMQ (chương 04 mục 4.2, ADR-006, chương 05 mục 5.15) hay Kafka (bảng 13.3)?"
-    who: "Chủ đầu tư, kiến trúc trưởng"
+    result: "Sự kiện nghiệp vụ đi Kafka; RabbitMQ chỉ cho tác vụ nền và gửi thông báo."
+    basis: "Bảng 13.3 chương 13 theo bản Technical Design thắng chương 04/05; áp ở T0.7"
+  - code: "EV-06"
+    result: "outbox_event.aggregate_id kiểu text ở mọi schema; vỏ sự kiện aggregate_id là chuỗi."
+    basis: "Đề xuất của tài liệu (docs/03 mục 10.9): một kiểu cho bản ghi gốc khoá uuid và khoá text"
+
+can_chot:
   - code: "EV-02"
     question: "Số phân vùng, hệ số nhân bản và thời hạn giữ của topic Kafka sự kiện; trùng câu hỏi cụm Kafka dùng chung ở ADR-006."
     who: "Đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường"
@@ -664,14 +652,11 @@ can_chot:
     question: "Trường có thể chứa dữ liệu cá nhân mà chương 04 yêu cầu: security.alert_raised (actor_label, client_ip), escrow.disputed (dispute_note), complaint.answered (conclusion), actor.label khi kind = citizen. Có che hay bỏ không, theo QT-E3?"
     who: "Bộ phận an toàn thông tin, người phụ trách bảo vệ dữ liệu cá nhân"
   - code: "EV-04"
-    question: "Giãn cách giữa 5 lần thử lại của bên tiêu thụ RabbitMQ (QT-E2 chỉ nêu số lần)."
+    question: "Giãn cách giữa 5 lần thử lại của bên tiêu thụ, cả Kafka và RabbitMQ (QT-E2 chỉ nêu số lần)."
     who: "Kiến trúc trưởng"
   - code: "EV-05"
-    question: "QT-E2 ghi thông điệp ở gddd.dlx vào sync_error_queue, nhưng bảng này bắt buộc endpoint_code và chương 05 mục 5.9 chỉ cho lỗi data_conflict vào đó."
+    question: "Ai đọc topic dead letter gddd.domain.dlt.<service> và hàng đợi gddd.tasks.dlq, hiện ở màn hình nào? QT-E2 cũ ghi vào sync_error_queue, nhưng bảng này bắt buộc endpoint_code và chương 05 mục 5.9 chỉ cho lỗi data_conflict vào đó."
     who: "Kiến trúc trưởng, Văn phòng Đăng ký đất đai"
-  - code: "EV-06"
-    question: "integration.degraded: integration_endpoint có khoá chính text, outbox_event.aggregate_id là uuid NOT NULL."
-    who: "Kiến trúc trưởng"
   - code: "EV-07"
     question: "Service phát setting.changed và audit.ledger_primary_changed: chương 04 mục 1.9 chưa gán /admin/settings/** cho một service duy nhất."
     who: "Kiến trúc trưởng"

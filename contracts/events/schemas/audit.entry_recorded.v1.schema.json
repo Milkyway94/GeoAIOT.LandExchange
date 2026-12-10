@@ -1,0 +1,231 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit.entry_recorded v1",
+  "description": "Sự kiện audit.entry_recorded theo docs/04-api.md mục 4.2: mang một bản ghi kiểm toán từ service thực hiện hành động tới blockchain-service, theo quyết định ghi audit_log qua outbox (docs/13 mục 13.2). Service ghi sự kiện vào outbox_event trong cùng giao dịch với hành động; blockchain-service ghi blockchain.audit_log (id = aggregate_id, source_event_id = event_id) và, khi có ledger_record, nối transaction_hash_chain. Không có trường nào bỏ được việc ghi mốc.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "audit.entry_recorded"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "audit_log"
+    },
+    "aggregate_id": {
+      "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+      "description": "Mã bản ghi kiểm toán do service phát sinh (UUID v7); blockchain-service dùng làm audit_log.id."
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "category",
+        "action_code",
+        "action_label",
+        "actor_role_code",
+        "target_type",
+        "target_id",
+        "target_label",
+        "result",
+        "admin_unit_code",
+        "client_ip",
+        "user_agent",
+        "session_id",
+        "details",
+        "is_sensitive",
+        "anchor_mode",
+        "ledger_record"
+      ],
+      "properties": {
+        "category": {
+          "$ref": "../common/types.v1.schema.json#/$defs/audit_action_category"
+        },
+        "action_code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+          "description": "Mã hành động, ví dụ case.approve, restriction.create (audit_log.action_code)."
+        },
+        "action_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nhãn tiếng Việt hiển thị (audit_log.action_label)."
+        },
+        "actor_role_code": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Vai trò lúc thao tác (audit_log.actor_role_code)."
+        },
+        "target_type": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Loại đối tượng (audit_log.target_type)."
+        },
+        "target_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Khoá đối tượng (audit_log.target_id)."
+        },
+        "target_label": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Nhãn đối tượng, ví dụ mã hồ sơ (audit_log.target_label)."
+        },
+        "result": {
+          "$ref": "../common/types.v1.schema.json#/$defs/audit_result"
+        },
+        "admin_unit_code": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Địa bàn liên quan, để lọc nhật ký theo phạm vi dữ liệu."
+        },
+        "client_ip": {
+          "oneOf": [
+            {
+              "type": "string",
+              "anyOf": [
+                {
+                  "format": "ipv4"
+                },
+                {
+                  "format": "ipv6"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Địa chỉ IP nguồn (audit_log.client_ip). Là dữ liệu cá nhân. CẦN CHỐT: EV-03."
+        },
+        "user_agent": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Chuỗi trình duyệt (audit_log.user_agent)."
+        },
+        "session_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "sid của phiên (audit_log.session_id)."
+        },
+        "details": {
+          "type": "object",
+          "description": "Chi tiết (audit_log.details). Dữ liệu cá nhân trong đây ở dạng che một phần (QT-E3)."
+        },
+        "is_sensitive": {
+          "type": "boolean",
+          "description": "Thao tác nhạy cảm (audit_log.is_sensitive)."
+        },
+        "anchor_mode": {
+          "$ref": "../common/types.v1.schema.json#/$defs/anchor_mode"
+        },
+        "ledger_record": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "record_type",
+                "record_id",
+                "source_table",
+                "record_hash"
+              ],
+              "properties": {
+                "record_type": {
+                  "$ref": "../common/types.v1.schema.json#/$defs/ledger_record_type"
+                },
+                "record_id": {
+                  "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+                  "description": "Khoá bản ghi nguồn được ghi mốc (transaction_hash_chain.record_id)."
+                },
+                "source_table": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$",
+                  "description": "Bảng của bản ghi nguồn, ví dụ case_state_history, parcel_restriction."
+                },
+                "record_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "description": "sha256 dạng hex của bản tuần tự hoá chuẩn của bản ghi nguồn, do service sở hữu bản ghi tính (transaction_hash_chain.record_hash)."
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bản ghi phải ghi mốc lên sổ cái. Bắt buộc khác null với mọi hành động thuộc danh sách bắt buộc ghi mốc (docs/09-bao-mat.md mục 9.6); schema chặn null khi category = case_decision. null chỉ với hành động không thuộc danh sách đó."
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "category": {
+            "const": "case_decision"
+          }
+        },
+        "required": [
+          "category"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ledger_record": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "unevaluatedProperties": false
+}
