@@ -247,7 +247,7 @@ Ràng buộc: `CHECK (valid_to IS NULL OR valid_to > valid_from)`. Chỉ mục d
 
 Không sửa trực tiếp, không xoá (CLAUDE.md ràng buộc 2), chặn ở tầng cơ sở dữ liệu bằng hàm `guard_admin_unit_version` và trigger `trg_admin_unit_versioned` (`UPDATE`, `DELETE`), `trg_admin_unit_no_truncate`. Đổi tên, mã, cấp, đơn vị cha, ranh giới là tạo bản ghi mới (`previous_code`, `admin_unit_mapping`) rồi đóng hiệu lực bản ghi cũ. Cột được `UPDATE` chỉ là cột vòng đời của việc đóng hiệu lực: `valid_to` đặt một lần từ `NULL` (không mở lại, không dời ngày); `status` chỉ đi từ `active` sang `merged` hoặc `dissolved`; cộng `updated_at`, `version`. Phép thử: `specs/kiem-thu-rang-buoc.sql` T26–T27.
 
-`[CẦN CHỐT]` (`CC-105`, `T0.8-ADMIN-UNIT-GEOMETRY`) Chỉnh `centroid`, `boundary` hoặc `short_code` mà không có thay đổi pháp lý (đo lại ranh giới, nạp bổ sung) có phải tạo phiên bản mới không? Lược đồ hiện chặn (đề xuất của tài liệu: coi như sửa dữ liệu danh mục, phải tạo phiên bản). Ai trả lời: Văn phòng Đăng ký đất đai.
+`[CẦN CHỐT]` (`CC-107`, `T0.8-ADMIN-UNIT-GEOMETRY`) Chỉnh `centroid`, `boundary` hoặc `short_code` mà không có thay đổi pháp lý (đo lại ranh giới, nạp bổ sung) có phải tạo phiên bản mới không? Lược đồ hiện chặn (đề xuất của tài liệu: coi như sửa dữ liệu danh mục, phải tạo phiên bản). Ai trả lời: Văn phòng Đăng ký đất đai.
 
 Truy vấn địa chỉ trên Giấy chứng nhận cấp trước 01/7/2025: tìm `admin_unit` theo tên cũ với điều kiện `valid_from <= ngày_cấp_GCN AND (valid_to IS NULL OR valid_to > ngày_cấp_GCN)`, rồi đi theo `admin_unit_mapping` để ra đơn vị hiện hành.
 

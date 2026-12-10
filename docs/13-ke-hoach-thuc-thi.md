@@ -13,7 +13,7 @@ Chương này trả lời câu hỏi: Claude Code chia việc xây dựng hệ t
 | Đặc tả API công khai và quản trị | `contracts/openapi/` (từ task T0.7), cùng chương 04 | `specs/openapi.yaml` là bản gộp sinh bằng `contracts/openapi/gop-openapi.py`, không sửa tay; `contracts/openapi/kiem-tra-openapi.py` kiểm hai bên khớp |
 | Giao diện | 58 artboard trong `design/`, chương 08 | Hệ thiết kế chuẩn, không dùng bản `CTLAND` |
 
-**Chương 02 và chương 10 hiện còn ghi NestJS và Java Spring Boot. Đó là sai, chưa sửa.** Task `T0.1` sửa. Cho tới khi `T0.1` xong, mọi subagent lấy stack theo bảng 13.3, không theo chương 02.
+Chương 02, chương 10 và `README.md` đã đổi stack theo bảng 13.3 ở task `T0.1` (hợp nhất vào nhánh `moc-0`). Gặp chỗ nào còn nói khác bảng 13.3 thì bảng 13.3 thắng.
 
 ## 13.2. Quyết định phải có trước khi đóng Mốc 0
 

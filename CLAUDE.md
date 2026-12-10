@@ -22,8 +22,8 @@ hợp nhất. Đọc mục 13.1–13.4 trước khi giao bất kỳ task nào.
 **Stack chuẩn là bản "Thiết kế Kiến trúc & Technical Design" của chủ đầu tư** (chốt
 10/12/2026): service nghiệp vụ .NET 10, service hạ tầng Go, gọi nội bộ bằng gRPC,
 Elasticsearch 8, Keycloak tự host cho cán bộ, công dân chỉ VNeID. Bảng đầy đủ ở
-`docs/13` mục 13.3. **Chương 02, 10 và `README.md` còn ghi NestJS và Java Spring Boot — sai,
-chờ task T0.1 sửa.** Gặp chỗ hai bên nói khác thì theo `docs/13`.
+`docs/13` mục 13.3 (chương 02, 10 và `README.md` đã đổi theo ở task T0.1). Gặp chỗ hai bên
+nói khác thì theo `docs/13`.
 
 Luật chạy song song (`docs/13` mục 13.4), tóm tắt những điều hay vi phạm:
 - `contracts/`, `db/`, `specs/`, `docs/` chỉ subagent `contract-owner` được sửa. Subagent

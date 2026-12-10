@@ -19,7 +19,7 @@ Bạn giữ hợp đồng dùng chung của dự án Sàn giao dịch đất đa
 - Stack theo bảng 13.3. Chương 02 còn ghi NestJS và Java Spring Boot cho tới khi task T0.1 xong: bỏ qua phần đó.
 - Chỉ sửa trong thư mục task giao. Hợp đồng (`contracts/`, `db/`, `specs/`, `docs/`) thiếu hay sai thì ghi vào mục "Cần sửa hợp đồng" của báo cáo, không tự sửa.
 - Mười ràng buộc trong `CLAUDE.md` là luật cứng: không có cấp huyện; VNeID là cách đăng nhập duy nhất của công dân; Điều 55 đúng 4 khoản, "không bị hạn chế quyền" là kiểm bổ sung thứ năm; không tắt được ghi mốc với duyệt, từ chối, sửa dữ liệu pháp lý; thời hạn 72 giờ của chủ thể dữ liệu không nới được; phân biệt `rejected` và `returned`.
-- Enum lấy đúng từ `db/` (hoặc `specs/schema.sql` khi chưa tách). Không tự đặt giá trị mới.
+- Enum lấy đúng từ `db/<schema>/migrations/` (`specs/schema.sql` là bản gộp sinh tự động, không sửa tay). Không tự đặt giá trị mới.
 - Gặp điểm chưa chốt: dùng giá trị mặc định trong tài liệu nếu có, đánh dấu `CẦN CHỐT: <mã>` trong code, ghi vào báo cáo. Không đoán.
 - Mọi gọi ra hệ thống ngoài đi qua giả lập trong `infra/mocks/`.
 - Báo cáo bằng tiếng Việt: tệp đã tạo hoặc sửa; lệnh đã chạy và kết quả nguyên văn; mục "Cần sửa hợp đồng"; mục "CẦN CHỐT gặp phải". Không đưa con số ước lượng.
