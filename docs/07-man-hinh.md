@@ -51,6 +51,23 @@ Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu 
 | C-21 | `VerifyCode.dc.html` | Tra cứu mã xác minh | `/tra-cuu-ma-xac-minh` | Công khai, không cần đăng nhập | — (không có mã quyền, xem [phân quyền](06-phan-quyen.md) mục 2.7) |
 | C-22 | `News.dc.html` | Tin tức và thông báo | `/tin-tuc`, `/tin-tuc/:slug` | Công khai | `news.read_public` |
 
+### Tám bước hiển thị và bảy bước nghiệp vụ
+
+Trang chủ (`C-01`, dòng "8 bước hoàn tất giao dịch"), `C-10`, `C-17` và hai màn quản trị `A-02`, `A-03` hiển thị tiến trình hồ sơ thành **8 bước**, còn [nghiệp vụ](01-nghiep-vu.md) mục 1 mô tả **quy trình 7 bước**. Hai cách đếm là của cùng một quy trình; số bước nghiệp vụ không đổi. Bảng dưới đây chép từ [nghiệp vụ](01-nghiep-vu.md) mục 1, gốc ánh xạ bước hiển thị và `case_state` là [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1; giao diện tính bước hiển thị từ `case_state` (và `step_no`) trả về trong phản hồi, không tự suy luận.
+
+| Bước hiển thị | Nhãn trên `Main`, `CaseDetail`, `TransactionCases` | Nhãn trên `CitizenCaseDetail`, `TransactionTypeSelect` | Bước nghiệp vụ ([nghiệp vụ](01-nghiep-vu.md) mục 1) | `case_state` khi hồ sơ đang ở bước hiển thị đó |
+|---|---|---|---|---|
+| 1 | Nháp | Lập hồ sơ | Bước 1 — phần khai | `draft` |
+| 2 | Gửi duyệt | Cơ quan tiếp nhận | Cuối bước 1 (ký số và gửi) và bước 2 — tiếp nhận | `submitted`, `received` |
+| 3 | Xác thực PL | Xác thực pháp lý | Bước 3 | `verifying`, `pending_leader_approval` |
+| 4 | Đăng sàn | Công bố trên sàn, công bố tin rao bán | Bước 4 | `published` |
+| 5 | Đặt cọc | Đặt cọc, đặt cọc qua sàn | Bước 5 | `deposit_held` |
+| 6 | Ký hợp đồng | Công chứng hợp đồng | Bước 6 | `contract_signing` |
+| 7 | Đăng bộ | Nộp thuế và đăng bộ | Bước 7 — phần nộp nghĩa vụ tài chính, đăng bộ | `registering` |
+| 8 | Hoàn tất | Nhận GCN mới | Bước 7 — kết quả | `completed` |
+
+`awaiting_supplement`, `suspended` hiển thị tại bước nơi hồ sơ đang dừng kèm nhãn trạng thái; `rejected`, `returned`, `cancelled` hiển thị tại bước nơi hồ sơ đóng, mỗi trạng thái một nhãn riêng. Bốn hình thức không phải chuyển nhượng không có bước 4 và bước 5; giao diện đánh số lại thành 6 bước như `TransactionTypeSelect.dc.html`. Chọn bộ nhãn nào cho cổng nào là `CC-118` ở [việc cần chốt](12-viec-can-chot.md); tới khi chốt, mỗi màn dùng đúng bộ nhãn trên artboard của nó.
+
 ### Chi tiết từng màn hình
 
 **C-01 — Trang chủ (`/`)**
