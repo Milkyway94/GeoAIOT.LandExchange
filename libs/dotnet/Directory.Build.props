@@ -1,0 +1,34 @@
+<Project>
+  <!-- Cấu hình build dùng chung cho building blocks .NET (task T1.2, docs/13 mục 13.3). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Deterministic>true</Deterministic>
+    <Authors>Gddd</Authors>
+    <IsTestProject Condition="$(MSBuildProjectName.EndsWith('.Tests'))">true</IsTestProject>
+  </PropertyGroup>
+
+  <!-- Gói thư viện: phải tương thích NativeAOT và trimming (bảng 13.3). -->
+  <PropertyGroup Condition="'$(IsTestProject)' != 'true'">
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(IsTestProject)' == 'true'">
+    <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <!-- dotnet test chạy bằng VSTest (xunit.runner.visualstudio), để lệnh `dotnet test libs/dotnet` chạy được từ gốc kho. -->
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <!-- Tên phương thức kiểm thử viết theo câu mô tả có dấu gạch dưới; kiểm thử không cần ConfigureAwait. -->
+    <NoWarn>$(NoWarn);CA1707;CA1515;CA1861;CA2007;CA1849;CA2234;CA1848</NoWarn>
+  </PropertyGroup>
+</Project>
