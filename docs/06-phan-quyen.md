@@ -8,6 +8,10 @@ Tên vai trò, tên trường và tên enum lấy từ [chương tổng quan](00
 
 ## 1. Danh sách vai trò
 
+**Theo bản chốt** (D-01, kết quả ghi ngày 10/12/2026 ở [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2): hệ thống dùng bộ vai trò của bộ tài liệu này — bốn vai trò cán bộ `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin`, cùng công dân, người đại diện tổ chức và cán bộ thống kê — và bộ **90 mã quyền** ở mục 2.8. **Không dùng** các vai trò Broker, ProvinceAdmin, Auditor của bản Technical Design. Các vai trò Citizen, LandOfficer, SystemAdmin của bản Technical Design không phải tên dùng trong mã nguồn; tên dùng là tên ở mục 1.1 đến 1.3 và trong bảng `role` của `../specs/schema.sql`.
+
+D-01 chốt bộ vai trò, không trả lời câu hỏi chi tiết về cán bộ thống kê ở mục 1.3: vai trò đó vẫn chưa có dòng trong bảng `role` và chưa có dòng gán quyền, xem mục 2.8.
+
 ### 1.1 Bốn vai trò cán bộ
 
 | Vai trò | Mã | Đơn vị | Việc chính |
@@ -37,11 +41,11 @@ Người được uỷ quyền không phải một vai trò riêng. Người đ�
 Quy tắc với `service_account`:
 
 - Mỗi tiến trình nền có một tài khoản dịch vụ riêng, phạm vi quyền hẹp nhất đủ làm việc của nó. Không dùng một tài khoản dịch vụ chung cho mọi tiến trình.
-- Không đăng nhập qua giao diện được; chỉ xác thực bằng khoá dịch vụ, có thời hạn và quay vòng được.
+- Không đăng nhập qua giao diện được; chỉ xác thực bằng khoá dịch vụ, có thời hạn và quay vòng được. Đề xuất của tài liệu: mỗi tài khoản dịch vụ là một client riêng trong realm cán bộ của Keycloak, lấy token bằng luồng client credentials (mục 5.3).
 - Mọi hành động của tài khoản dịch vụ ghi nhật ký kiểm toán với `actor_role_code = service_account` và tên tiến trình, để phân biệt với hành động của người.
 - Tài khoản dịch vụ **không được** thực hiện các hành vi mà nghiệp vụ yêu cầu ký số của người: duyệt, từ chối, sửa dữ liệu pháp lý, gỡ chặn, ra lệnh giải ngân.
 
-`[CẦN CHỐT]` Màn hình `UserManagement.dc.html` thể hiện bốn cột vai trò: Quản trị viên, Cán bộ xác thực, Cán bộ thống kê, Công dân — không có Cán bộ tiếp nhận và Lãnh đạo đơn vị, nhưng lại có Cán bộ thống kê (đơn vị Chi cục Thống kê, phạm vi toàn thành phố, chỉ số liệu tổng hợp, không xem được thông tin cá nhân chủ sử dụng). Câu hỏi: hệ thống có bao nhiêu vai trò cán bộ chính thức, và Cán bộ thống kê là vai trò thứ năm hay là một cấu hình phạm vi dữ liệu của vai trò khác. Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai thành phố. Trong khi chờ, tài liệu này giữ bốn vai trò cán bộ theo yêu cầu đã chốt và mô tả Cán bộ thống kê (`statistics_officer`) như một vai trò dự kiến ở mục 2, cột riêng.
+`[CẦN CHỐT]` Màn hình `UserManagement.dc.html` thể hiện bốn cột vai trò: Quản trị viên, Cán bộ xác thực, Cán bộ thống kê, Công dân — không có Cán bộ tiếp nhận và Lãnh đạo đơn vị, nhưng lại có Cán bộ thống kê (đơn vị Chi cục Thống kê, phạm vi toàn thành phố, chỉ số liệu tổng hợp, không xem được thông tin cá nhân chủ sử dụng). Câu hỏi: hệ thống có bao nhiêu vai trò cán bộ chính thức, và Cán bộ thống kê là vai trò thứ năm hay là một cấu hình phạm vi dữ liệu của vai trò khác. Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai thành phố. Trong khi chờ, tài liệu này giữ bốn vai trò cán bộ theo bản chốt D-01 và mô tả Cán bộ thống kê (`statistics_officer`) như một vai trò dự kiến ở mục 2, cột riêng. D-01 đã đưa cán bộ thống kê vào bộ vai trò nhưng không chốt phạm vi quyền và đơn vị của vai trò này, nên câu hỏi ở đây vẫn mở.
 
 ### 1.4 Vai trò và năm hình thức giao dịch
 
@@ -247,14 +251,14 @@ Quy tắc kèm theo nhóm chức năng mới:
 
 Trước đợt này có **hai** bộ mã quyền trong bộ tài liệu: bộ chi tiết ở các ma trận từ mục 2.1 đến 2.7 của chương này, và một bộ gọn hơn nạp sẵn trong `../specs/schema.sql` gồm 28 mã, dạng case.view, case.receive, listing.manage, parcel.edit, audit.view, setting.manage. Khoảng 120 chỗ lệch nhau. Sáu mã vừa nêu viết không có dấu nháy vì chúng **đã bị bỏ**, không còn là định danh của hệ thống. Sinh mã từ chương này sẽ kiểm một mã, còn migration nạp một mã khác, nên lỗi chỉ phát ra lúc chạy chứ không phát ra lúc dịch.
 
-**Bộ chốt là bộ của chương này.** Lý do, theo thứ tự quan trọng:
+**Bộ dùng là bộ của chương này, theo bản chốt D-01** ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2, ghi ngày 10/12/2026). Lý do tài liệu đã nêu khi đề xuất bộ này, trước khi có D-01, theo thứ tự quan trọng:
 
 1. **Bộ gọn không diễn đạt được phân biệt phạm vi mà chương này đã quy định.** Mục 2.7 và `QT-SS1` ở [đặc tả API](04-api.md) mục 3.20 quy định cán bộ xem phiên của **chính mình** là một quyền khác với xem phiên của **người khác**, và hai quyền này **không suy ra lẫn nhau**. Bộ gọn chỉ có một mã xem phiên nên không có cách nào kiểm được phân biệt đó ngoài việc viết điều kiện rẽ nhánh trong mã nghiệp vụ, tức là đưa một quy tắc phân quyền ra khỏi tầng phân quyền. Cùng lý do với `audit.read` và `audit.read_own`.
 2. **Bộ gọn thiếu toàn bộ 29 mã của chín nhóm chức năng** ở mục 2.7, là chín nhóm đã thuộc phạm vi hợp đồng.
 3. **Bộ gọn gộp soạn với phát hành.** Hai mã đã bỏ là listing.manage và setting.manage, mỗi mã là quyền "quản lý" một đối tượng. Gộp như vậy thì `AC-006` (người soạn không tự phát hành) không diễn đạt được bằng mã quyền, trong khi đó là một trong những ràng buộc kiểm soát nội bộ chặt nhất của hệ thống.
 4. **Bộ chi tiết đã là bộ mà hai tệp khác dùng.** [Đặc tả API](04-api.md) mục 3.17 đến 3.25 và `../specs/openapi.yaml` đều ghi mã theo bộ này. Chọn bộ gọn sẽ phải sửa ba tệp thay vì một.
 
-Cái mất của lựa chọn này: bộ chốt có 90 mã thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
+Cái mất của lựa chọn này: bộ này có 90 mã thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
 
 #### Quy tắc đặt mã
 
@@ -386,133 +390,156 @@ Có trường hợp phải cho quản trị hệ thống xem dữ liệu nghiệ
 
 ## 5. Xác thực cán bộ và chính sách bảo mật tài khoản
 
-### 5.1 Quyết định đã chốt
+### 5.1 Quyết định của chủ đầu tư
 
-Cán bộ đăng nhập cổng quản trị bằng **tài khoản nội bộ do sàn cấp, lưu trong cơ sở dữ liệu của chính sàn**. Không dùng VNeID cho cán bộ. Không liên kết thư mục người dùng của cơ quan ở giai đoạn 1. Sàn tự lưu và tự quản lý mật khẩu cán bộ.
+**Theo bản chốt** (D-08, chủ đầu tư chốt ngày 10/12/2026, xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 và bảng stack ở mục 13.3):
 
-Đây là quyết định của chủ đầu tư ngày 09/12/2026. Đơn vị tư vấn đã nêu rủi ro của phương án này và chủ đầu tư vẫn chọn phương án này. Phần dưới đây là thiết kế theo đúng quyết định đó, kèm các biện pháp bù rủi ro bắt buộc. Rủi ro còn lại sau khi áp dụng đủ biện pháp bù được nêu thẳng ở mục 5.8 và ở [chương bảo mật](09-bao-mat.md) mục 9.1 và 9.2.
+| Bên | Cách đăng nhập theo bản chốt |
+|---|---|
+| Cán bộ | Đăng nhập cổng quản trị qua **Keycloak tự host**, realm riêng cho cán bộ, **xác thực hai yếu tố bắt buộc**, **giới hạn dải IP** mạng cơ quan. Không dùng VNeID cho cán bộ |
+| Công dân, người đại diện tổ chức | **Chỉ đăng nhập bằng VNeID.** Keycloak đứng giữa làm IdP môi giới: realm công dân không có form mật khẩu, không có đăng ký bằng thư điện tử, không có OTP SMS làm yếu tố chính |
 
-Hệ quả cần ghi rõ cho người lập trình: cơ sở dữ liệu của sàn **có** bảng chứa mật khẩu đã băm của cán bộ. Đây là điểm khác với bên dân, nơi nguyên tắc "không có bảng mật khẩu" vẫn giữ nguyên tuyệt đối.
+Quyết định này **thay** phần "mật khẩu cán bộ lưu trong cơ sở dữ liệu của chính sàn" của quyết định ngày 09/12/2026 (QĐ-4). D-08 nhắc lại ba điểm đã có ở QĐ-4: cán bộ không dùng VNeID, hai yếu tố bắt buộc, giới hạn dải IP. Các biện pháp bù ở mục 5.5 đến 5.8 là đề xuất của tài liệu, giữ lại từ thiết kế theo QĐ-4 và chuyển nơi thực thi sang Keycloak khi phù hợp. Phần thay đổi: **cơ sở dữ liệu nghiệp vụ của sàn không còn chứa mật khẩu, giá trị băm mật khẩu, khoá yếu tố thứ hai hay mã dự phòng của cán bộ.** Những thứ đó nằm trong Keycloak và cơ sở dữ liệu riêng của Keycloak.
 
-Màn hình `Login.dc.html` hiện có bốn đường đăng nhập. Chốt lại: cổng quản trị chỉ còn **một** đường là tên đăng nhập cùng mật khẩu cùng yếu tố thứ hai. Đường "VNeID" và đường "Cổng Dịch vụ công quốc gia" **bỏ khỏi cổng quản trị**. Chữ ký số và USB Token không phải đường đăng nhập mà là công cụ ký khi duyệt hồ sơ (`AC-031`), phải thể hiện đúng như vậy trên giao diện.
+Hệ quả cho người lập trình:
 
-### 5.2 Hai cổng, hai cách xác thực khác nhau
+- Không service nào trong chín service tự kiểm mật khẩu hay mã yếu tố thứ hai của cán bộ. Service chỉ nhận token do Keycloak cấp và xác minh token đó.
+- Lược đồ hiện hành (`../specs/schema.sql` mục 4.5 và 4.11 đến 4.13) còn mang các cột và bảng của cơ chế cũ, và ràng buộc chk_officer_credential còn buộc mọi tài khoản `platform_db` có mật khẩu đã băm. Lược đồ chưa được sửa theo D-08; cho tới khi sửa, phần mô tả ở chương này là ý định, còn lược đồ là thứ đang nạp. Danh sách điểm phải sửa ở mục 5.10.
+
+Màn hình `Login.dc.html` hiện có bốn đường đăng nhập. Theo bản chốt, cổng quản trị chỉ còn **một** đường là đăng nhập qua realm cán bộ của Keycloak, trên trang của Keycloak. Dùng tên đăng nhập và mật khẩu làm yếu tố thứ nhất là đề xuất của tài liệu; D-08 chốt Keycloak và hai yếu tố, không chốt yếu tố thứ nhất. Đường "VNeID" và đường "Cổng Dịch vụ công quốc gia" **bỏ khỏi cổng quản trị**. Chữ ký số và USB Token không phải đường đăng nhập mà là công cụ ký khi duyệt hồ sơ (`AC-031`), phải thể hiện đúng như vậy trên giao diện.
+
+### 5.2 Hai cổng, hai realm, hai cách xác thực
 
 | | Cổng công dân | Cổng quản trị |
 |---|---|---|
 | Ai dùng | `citizen`, `organization_rep` | Bốn vai trò cán bộ |
-| Cách xác thực | **Chỉ VNeID mức 2.** Không có đăng nhập bằng mật khẩu, không có đăng ký tài khoản, không có chức năng quên mật khẩu, không có xác nhận thư điện tử | Tài khoản nội bộ của sàn: tên đăng nhập, mật khẩu, và yếu tố thứ hai bắt buộc |
-| Nguồn danh tính | Cơ sở dữ liệu quốc gia về dân cư, qua VNeID. Sàn không sửa được dữ liệu định danh | Quyết định phân công của cơ quan, do quản trị hệ thống nhập vào sàn |
-| Mạng truy cập | Internet | Chỉ dải IP mạng cơ quan đã khai báo |
+| Realm Keycloak | Realm công dân. Tên realm đề xuất: `citizens` | Realm cán bộ. Tên realm đề xuất: `officers` |
+| Cách xác thực | **Chỉ VNeID mức 2**, Keycloak môi giới sang VNeID. Realm tắt đăng nhập bằng mật khẩu, tắt tự đăng ký, tắt quên mật khẩu, tắt xác nhận thư điện tử. Không có yếu tố OTP SMS làm yếu tố chính | Tài khoản trong realm cán bộ: tên đăng nhập, mật khẩu, và yếu tố thứ hai bắt buộc. Realm tắt tự đăng ký |
+| Nguồn danh tính | Cơ sở dữ liệu quốc gia về dân cư, qua VNeID. Sàn và Keycloak không sửa được dữ liệu định danh | Quyết định phân công của cơ quan, do quản trị hệ thống nhập vào sàn qua `identity-service` |
+| Mạng truy cập | Internet | Chỉ dải IP mạng cơ quan đã khai báo, kể cả các trang đăng nhập của realm cán bộ |
+
+Hai realm là hai miền tách biệt hoàn toàn: khoá ký token riêng, phiên riêng, chính sách riêng. Token cấp ở realm công dân **không** dùng được ở bất kỳ đường dẫn `/api/v1/admin/**` nào, và ngược lại. API Gateway kiểm bên phát hành (`iss`) của token theo cụm định tuyến, không chỉ kiểm chữ ký.
 
 Vì sao hai cổng khác nhau, phải giải thích được khi nghiệm thu:
 
-- Phía công dân, danh tính là **danh tính pháp lý của một con người** và đã có một nguồn duy nhất do nhà nước cấp. Sàn tự cấp tài khoản cho công dân sẽ tạo ra một hệ định danh thứ hai không ai công nhận, và kéo theo nghĩa vụ làm xác minh nhân thân mà sàn không có thẩm quyền làm.
+- Phía công dân, danh tính là **danh tính pháp lý của một con người** và đã có một nguồn duy nhất do nhà nước cấp. Sàn tự cấp tài khoản cho công dân sẽ tạo ra một hệ định danh thứ hai không ai công nhận, và kéo theo nghĩa vụ làm xác minh nhân thân mà sàn không có thẩm quyền làm. Keycloak ở realm công dân chỉ là bộ môi giới, không phải nơi giữ danh tính.
 - Phía cán bộ, thứ cần xác thực không phải "người này là ai" mà **"người này có đang được cơ quan phân công việc đó hay không"**. Thông tin đó nằm ở quyết định hành chính của cơ quan, không nằm ở VNeID. VNeID xác minh được danh tính nhưng không nói được một người còn làm ở chi nhánh nào, nên dù dùng VNeID cho cán bộ thì vẫn phải có một bảng phân công trong sàn.
 - Khác biệt về rủi ro: tài khoản công dân chỉ đọc và sửa dữ liệu của chính người đó; tài khoản cán bộ duyệt được hồ sơ của người khác. Mức bảo vệ không thể như nhau, nên cách xác thực cũng không như nhau.
 
 Tuyên bố "VNeID là cách đăng nhập duy nhất" trong các chương khác **chỉ áp dụng cho bên dân**, không áp dụng cho cán bộ. Chỗ nào còn viết chung cho cả hệ thống là viết sai.
 
-### 5.3 Interface `OfficerIdentityProvider`
+### 5.3 Keycloak xác thực và cấp vai trò; sàn thực thi phân quyền
 
-Phần xác thực cán bộ đặt sau một interface để đổi được nguồn danh tính mà không sửa nghiệp vụ. Tên interface: `OfficerIdentityProvider`.
+**Ranh giới theo bản chốt:** Keycloak là nơi xác thực. **Phân quyền thực thi trong sàn.** Phần dưới đây là cách chia việc tài liệu đề xuất để giữ đúng ranh giới đó và giữ ràng buộc 9 và 10 trong `CLAUDE.md`.
 
-Interface khai báo trong `packages/contracts`, ba cài đặt đặt trong `modules/identity/src/infrastructure/identity-provider/`. Chọn cài đặt bằng một giá trị cấu hình của bản triển khai, không bằng điều kiện rẽ nhánh rải trong mã nghiệp vụ.
-
-| Cài đặt | Dùng khi | Trạng thái |
+| Việc | Keycloak làm | Sàn làm (`identity-service` và service sở hữu dữ liệu) |
 |---|---|---|
-| `DbOfficerIdentityProvider` | Tài khoản và mật khẩu lưu trong cơ sở dữ liệu của sàn | **Chọn cho giai đoạn 1** |
-| `DirectoryOfficerIdentityProvider` | Liên kết thư mục người dùng của cơ quan (LDAP hoặc giao thức tương đương): sàn không giữ mật khẩu, xác minh bằng cách hỏi thư mục | Để dành, phải khai báo interface đủ để cài được mà không sửa nghiệp vụ |
-| `CitySsoOfficerIdentityProvider` | Hệ thống đăng nhập một lần của thành phố (OpenID Connect hoặc SAML) | Để dành, như trên |
+| Xác minh mật khẩu, yếu tố thứ hai, khoá tài khoản khi thử sai | Có | Không |
+| Cấp token có chữ ký, thời hạn phiên Keycloak | Có | Không |
+| Ghi vai trò vào token (realm role) | Có, theo ánh xạ ở bảng dưới | Quyết định ai có vai trò nào, xem quy tắc `KC-02` |
+| Ánh xạ vai trò sang 90 mã quyền | **Không** | Có, bằng bảng `role_permission`, kiểm ở chặng 2 mục 7.1 |
+| Phạm vi dữ liệu theo đơn vị hành chính (`officer_data_scope`) | **Không** | Có, ở tầng truy vấn và row level security, chặng 3 mục 7.1 |
+| Giới hạn hình thức giao dịch được giao (`officer_assigned_case_type`) | **Không** | Có, chặng 2 mục 7.1 |
+| Tách quyền quản trị hệ thống khỏi nội dung hồ sơ (mục 4) | **Không** | Có, ở tầng truy vấn và ở tài khoản cơ sở dữ liệu riêng (`AC-010`, `AC-011`) |
+| Trạng thái tài khoản theo nghiệp vụ: hết hiệu lực, tạm ngưng do không hoạt động, thu hồi | Nhận lệnh vô hiệu tài khoản từ `identity-service` | Quyết định và ghi nhật ký kiểm toán |
+| Giới hạn dải IP | Không dựa vào Keycloak | Có, ở gateway và lớp ứng dụng, mục 5.6 |
 
-Interface chỉ gồm các phép toán sau. Danh sách này là ranh giới: thêm phép toán nào vào đây thì phải cài được trên cả ba nguồn.
+Vì sao phạm vi dữ liệu và tách quyền quản trị **không** đẩy xuống Keycloak:
 
-| Phép toán | Trả về | Ghi chú |
-|---|---|---|
-| `authenticate(username, secret)` | Danh tính cán bộ, hoặc lý do thất bại theo enum chung | Enum lý do thất bại dùng chung cho ba cài đặt: sai thông tin đăng nhập, tài khoản bị khoá, tài khoản đã thu hồi, phải đổi mật khẩu, nguồn danh tính không khả dụng |
-| `getIdentity(externalId)` | Danh tính cán bộ | Để nạp lại ngữ cảnh khi phiên còn hiệu lực |
-| `changeSecret(externalId, oldSecret, newSecret)` | Kết quả | Cài đặt thư mục và SSO trả về "không hỗ trợ, đổi ở hệ thống nguồn" |
-| `supportsSecretManagement()` | Đúng hoặc sai | Giao diện ẩn các chức năng về mật khẩu khi trả về sai |
-| `getSecondFactorCapability(externalId)` | Yếu tố thứ hai mà nguồn đó cung cấp, nếu có | Cho phép trường hợp SSO đã làm xác thực hai yếu tố ở phía nó |
+1. **`AC-005` đòi thay đổi phạm vi có hiệu lực ngay.** Token đã cấp mang giá trị tại lúc cấp; nếu phạm vi nằm trong token thì một cán bộ vừa bị thu hẹp địa bàn vẫn đọc được địa bàn cũ tới khi token hết hạn. Phạm vi đọc từ `officer_data_scope` ở mỗi yêu cầu thì không có khoảng trống đó.
+2. **Ràng buộc 10 trong `CLAUDE.md` đòi thực thi ở tầng truy vấn.** Một thuộc tính trong token chỉ là đầu vào; điều kiện lọc và chính sách row level security mới là nơi thực thi. Đưa danh sách phường, xã vào token cũng làm token phình theo số đơn vị hành chính và lộ phạm vi phân công ra phía trình duyệt.
+3. **Ràng buộc 9 trong `CLAUDE.md` không được phụ thuộc vào cấu hình của một hệ thống khác.** Người quản trị Keycloak gán nhầm một vai trò là chuyện xảy ra được; tầng truy vấn vẫn phải chặn `system_admin` đọc nội dung hồ sơ dù token nói gì.
 
-Những thứ **không** thuộc interface này, phải nằm ngoài nó vì luôn là việc của sàn dù nguồn danh tính là gì:
+#### Ánh xạ vai trò sang Keycloak
 
-| Nằm ngoài interface | Vì sao |
-|---|---|
-| Vai trò, quyền, phạm vi dữ liệu, giới hạn hình thức giao dịch | Là dữ liệu nghiệp vụ của sàn, không có ở thư mục cơ quan |
-| Phiên, thời hạn phiên, danh sách thiết bị, đăng xuất từ xa | Sàn quản lý phiên của chính mình trong mọi phương án |
-| Giới hạn dải IP, nhật ký kiểm toán, cảnh báo bảo mật | Biện pháp của sàn, không phụ thuộc nguồn danh tính |
-| Ký số khi duyệt hồ sơ | Độc lập hoàn toàn với đăng nhập, xem `AC-031` |
-| Yếu tố thứ hai do sàn tự quản | Chỉ bỏ khi nguồn danh tính đã làm xác thực hai yếu tố và chứng minh được điều đó |
+Tên vai trò giữ đúng như `../specs/schema.sql` bảng `role` và chương này mục 1. Không đổi tên, không thêm vai trò của bản Technical Design (xem quyết định D-01 ở đầu mục 1).
 
-Ràng buộc thực thi, phải có kiểm thử cố định:
+| Vai trò của sàn | Realm | Hình thức trong Keycloak | Ghi chú |
+|---|---|---|---|
+| `receiving_officer` | Cán bộ | Realm role cùng tên | |
+| `verification_officer` | Cán bộ | Realm role cùng tên | |
+| `unit_leader` | Cán bộ | Realm role cùng tên | |
+| `system_admin` | Cán bộ | Realm role cùng tên | `AC-012` chặn giữ đồng thời với vai trò nghiệp vụ; kiểm ở `identity-service` khi gán, không trông vào Keycloak |
+| `statistics_officer` | Cán bộ | **Chưa tạo** | Vai trò này chưa có dòng trong bảng `role` và chưa có dòng gán quyền (mục 2.8). Chỉ tạo realm role khi bảng `role` có dòng tương ứng |
+| `citizen`, `organization_rep` | Công dân | Không có realm role nghiệp vụ | Bên dân nhận diện bằng `actor_kind = 'citizen'` và `citizen.represented_organization_id`, như mục 1.2. Token realm công dân chỉ mang định danh, không mang vai trò |
+| `service_account` | Cán bộ | Client riêng cho từng tiến trình nền, cấp token bằng luồng client credentials (đề xuất) | Không có realm role nghiệp vụ. Quy tắc ở mục 1.3 giữ nguyên |
+
+Đề xuất của tài liệu về nhóm (group) Keycloak: **không dùng group để biểu diễn đơn vị hành chính hay chi nhánh.** Nếu đơn vị vận hành muốn dùng group để gom tài khoản cho dễ quản lý, group không được mang thuộc tính nào mà sàn đọc để lọc dữ liệu.
+
+#### Quy tắc
 
 | Mã | Quy tắc |
 |---|---|
-| `AC-060` | Không một tệp nào ngoài `modules/identity/src/infrastructure/identity-provider/` được tham chiếu tới bảng mật khẩu cán bộ hay tới thuật toán băm mật khẩu. Kiểm bằng quy tắc `import` trong tích hợp liên tục, như cách làm ở [chương kiến trúc](02-kien-truc.md) mục 7 |
-| `AC-061` | Tầng nghiệp vụ và tầng API chỉ biết tới danh tính cán bộ đã xác thực, không biết mật khẩu đến từ đâu. Đổi cài đặt `OfficerIdentityProvider` không được làm thay đổi bất kỳ tệp nào trong `src/domain` hay `src/application` của các module nghiệp vụ |
-| `AC-062` | Mỗi cài đặt có một bộ kiểm thử hợp đồng chung chạy trên cả ba, kể cả hai cài đặt chưa dùng. Cài đặt nào không qua được bộ kiểm thử đó thì interface đang bị rò chi tiết của một nguồn cụ thể |
-| `AC-063` | Tài khoản cán bộ trong sàn luôn có cột định danh ngoài (`officer.external_id`) và cột nguồn danh tính (`officer.identity_source`, giai đoạn 1 luôn là `platform_db`), dù giai đoạn 1 nguồn là chính sàn. Thiếu hai cột này thì sau không chuyển sang thư mục cơ quan được mà không phải nạp lại dữ liệu. Ràng buộc kiểm thông tin đăng nhập trên bảng `officer` đã siết theo QĐ-4: tài khoản có `identity_source = 'platform_db'` **buộc** có mật khẩu đã băm kèm tham số băm, nên `vneid_subject_id` một mình không còn đủ (xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3) |
+| `KC-01` | Service xác minh token bằng khoá công khai của realm (JWKS), kiểm `iss`, `aud`, thời hạn, và kiểm realm đúng với cụm định tuyến. Gateway kiểm trước, service kiểm lại; gateway không đọc mã quyền, theo `QT-GW1` ở [API](04-api.md) mục 1.9 |
+| `KC-02` | Đề xuất của tài liệu: **nguồn chuẩn của việc gán vai trò là `officer_role` trong sàn.** Gán và thu hồi vai trò chỉ đi qua `identity-service` (quyền `user.scope.assign`), được kiểm `AC-012` và ghi nhật ký theo `AC-059`, rồi `identity-service` đẩy sang Keycloak qua API quản trị của Keycloak. Không gán vai trò nghiệp vụ trực tiếp trên bảng điều khiển của Keycloak. Một tác vụ đối soát định kỳ so realm role trong Keycloak với `officer_role`; lệch là cảnh báo bảo mật, không tự sửa theo chiều nào |
+| `KC-03` | Chặng 2 lấy vai trò từ token nhưng chỉ chấp nhận khi phiên (`officer_session.sid` trùng `sid` của Keycloak) chưa bị thu hồi. Mọi thay đổi vai trò, phạm vi hay trạng thái tài khoản thu hồi phiên ở cả Keycloak và sàn ngay lúc đổi, với `end_reason = 'permission_changed'` hoặc `'account_revoked'`. Như vậy `AC-005` giữ được mà không phải chờ token hết hạn |
+| `KC-04` | Chỉ `identity-service` giữ thông tin client có quyền gọi API quản trị của Keycloak. Không service nào khác gọi API quản trị của Keycloak, và không service nào đọc cơ sở dữ liệu của Keycloak. Kiểm bằng quy tắc phụ thuộc trong tích hợp liên tục |
+| `KC-05` | Người quản trị hạ tầng Keycloak (realm quản trị gốc của Keycloak) **không** phải vai trò `system_admin` của sàn và không được giữ vai trò nghiệp vụ nào. Tài khoản quản trị gốc chỉ dùng cho việc hạ tầng, có hai yếu tố, chỉ truy cập từ vùng quản trị hạ tầng. Mọi sự kiện quản trị của Keycloak (đổi người dùng, đổi vai trò, đổi luồng xác thực, đổi chính sách) phải bật ghi và chuyển vào nhật ký kiểm toán của sàn, vì người giữ quyền này đặt lại được mật khẩu và yếu tố thứ hai của bất kỳ cán bộ nào |
+| `AC-063` | Tài khoản cán bộ trong sàn luôn có cột định danh ngoài (`officer.external_id`) và cột nguồn danh tính (`officer.identity_source`). Theo D-08, `external_id` giữ định danh người dùng của Keycloak (giá trị `sub` của token realm cán bộ), là khoá nối giữa token và bản ghi `officer`. Enum `officer_identity_source` hiện chưa có giá trị cho Keycloak, và ràng buộc chk_officer_credential đang buộc tài khoản `platform_db` có mật khẩu đã băm; cả hai phải sửa ở lược đồ, xem mục 5.10. Không sinh mã ghi một giá trị nguồn danh tính chưa có trong lược đồ |
 
-### 5.4 Mật khẩu
+Đường đổi nguồn danh tính về sau: nếu cơ quan muốn liên kết thư mục người dùng (LDAP hoặc tương đương) hay hệ thống đăng nhập một lần của thành phố, việc đó làm **trong Keycloak** (liên kết thư mục người dùng, hoặc thêm một IdP môi giới cho realm cán bộ), không sửa service nào. Đây là đề xuất của tài liệu thay cho interface `OfficerIdentityProvider` với ba cài đặt ở bản trước của mục này: interface đó được thiết kế khi sàn tự kiểm mật khẩu, và không còn cần khi Keycloak đã đứng ở ranh giới xác thực.
+
+### 5.4 Mật khẩu cán bộ: nằm trong Keycloak, không nằm trong cơ sở dữ liệu nghiệp vụ
 
 | Nội dung | Yêu cầu |
 |---|---|
-| Thuật toán băm | **Argon2id**, không dùng hàm băm thông thường. Cấm SHA-256, SHA-512, MD5, và cấm băm nhiều lần bằng các hàm đó. Cấm cả băm không có muối |
-| Tham số chi phí | Mỗi bản ghi mật khẩu lưu kèm tham số đã dùng, để nâng tham số về sau mà không phải đặt lại mật khẩu toàn bộ. Nơi lưu: `officer.password_algo` và `officer.password_params`, cùng hai cột tương ứng trong `officer_password_history`. Năm tham số phải có: phiên bản thuật toán, bộ nhớ, số vòng, số luồng, độ dài muối và độ dài kết quả; tên khoá cụ thể ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3. Ràng buộc cơ sở dữ liệu chỉ nhận `argon2id` và buộc đủ các khoá tham số. Khi cán bộ đăng nhập thành công bằng tham số cũ, hệ thống băm lại theo tham số hiện hành ngay trong lần đó |
-| Tham số khởi điểm đề xuất | Bộ nhớ 64 MiB, số vòng 3, số luồng 1, muối 16 byte, kết quả 32 byte. Đây là mức theo hướng dẫn hiện hành cho Argon2id, cần đo lại trên máy chủ thật: chuẩn chọn tham số là thời gian băm một lần khoảng 0,5 đến 1 giây trên cấu hình máy chủ vận hành |
-| Muối và khoá phụ | Muối riêng cho từng bản ghi, sinh bằng bộ sinh số giả ngẫu nhiên an toàn. Thêm một khoá phụ dùng chung lưu **ngoài cơ sở dữ liệu**, trong hệ quản lý khoá, để bản sao cơ sở dữ liệu một mình không đủ để thử mật khẩu ngoại tuyến |
-| Không ai xem được | Không có đường nào trong hệ thống trả về mật khẩu hay giá trị băm của nó, kể cả cho quản trị hệ thống, kể cả qua API, kể cả trong tệp kết xuất và nhật ký. Hai bảng chứa giá trị băm là `officer` và `officer_password_history`, và theo `AC-060` chỉ `modules/identity/src/infrastructure/identity-provider/` được tham chiếu tới chúng. Quản trị hệ thống chỉ **đặt lại** mật khẩu, không xem được mật khẩu. Mỗi lần đặt lại ghi nhật ký kiểm toán và thông báo cho chủ tài khoản |
-| Cấm trong nhật ký và log | Mật khẩu, giá trị băm, muối, mã xác thực một lần không bao giờ xuất hiện trong bất kỳ loại log nào. Xem quy tắc ghi log ở [chương bảo mật](09-bao-mat.md) mục 9.4 |
-| So sánh | So sánh bằng hàm so sánh theo thời gian không đổi của thư viện Argon2id, không so sánh chuỗi thông thường |
-| Thông điệp lỗi | Sai tên đăng nhập và sai mật khẩu trả về cùng một thông điệp và cùng một thời gian phản hồi, để không dò được tên đăng nhập có tồn tại hay không |
+| Nơi lưu | Trong Keycloak, ở cơ sở dữ liệu riêng của Keycloak. Đề xuất của tài liệu: cơ sở dữ liệu này đặt trong vùng dữ liệu (xem [bảo mật](09-bao-mat.md) mục 9.8), tách khỏi tám lược đồ nghiệp vụ, có tài khoản truy cập riêng mà không service nghiệp vụ nào được cấp. **Không có cột mật khẩu nào trong cơ sở dữ liệu nghiệp vụ của sàn** |
+| Thuật toán băm | Cấu hình trong chính sách mật khẩu của realm cán bộ. Đề xuất của tài liệu: chọn Argon2 trong chính sách mật khẩu của realm, nếu bản Keycloak triển khai hỗ trợ; nếu không thì dùng thuật toán mặc định của bản đó và ghi rõ trong hồ sơ cấp độ. Cấm cấu hình thuật toán băm thông thường (SHA-256, SHA-512, MD5 không có hàm dẫn xuất khoá). Tham số chi phí đo trên máy chủ thật |
+| Khoá phụ ngoài cơ sở dữ liệu | Bản trước của mục này yêu cầu một khoá phụ dùng chung lưu ngoài cơ sở dữ liệu. Keycloak không có cơ chế này sẵn; tài liệu **không** đề xuất tự viết phần mở rộng băm cho Keycloak. Rủi ro còn lại ghi ở [bảo mật](09-bao-mat.md) mục 9.2 |
+| Chính sách độ mạnh | Đặt trong chính sách mật khẩu của realm cán bộ: độ dài tối thiểu, loại ký tự, không chứa tên đăng nhập, không trùng mật khẩu cũ, danh sách mật khẩu bị cấm. Giá trị cụ thể vẫn `[CẦN CHỐT]` ở mục 5.9 |
+| Không ai xem được | Không có đường nào trong sàn trả về mật khẩu hay giá trị băm của nó, vì sàn không giữ. Quản trị hệ thống chỉ **yêu cầu đặt lại** qua `identity-service`; `identity-service` gọi Keycloak đặt mật khẩu tạm và buộc đổi ở lần đăng nhập sau. Mỗi lần đặt lại ghi nhật ký kiểm toán và thông báo cho chủ tài khoản |
+| Cấm trong nhật ký và log | Mật khẩu, giá trị băm, mã xác thực một lần, token không bao giờ xuất hiện trong bất kỳ loại log nào, kể cả log của Keycloak. Xem quy tắc ghi log ở [chương bảo mật](09-bao-mat.md) mục 9.4 |
+| Thông điệp lỗi | Trang đăng nhập của realm cán bộ trả cùng một thông điệp cho sai tên đăng nhập và sai mật khẩu |
+| Đường dự phòng | Đề xuất của tài liệu: **không** giữ đường đăng nhập dự phòng bằng mật khẩu lưu trong cơ sở dữ liệu nghiệp vụ của sàn. Đường dự phòng như vậy dựng lại đúng tài sản mà D-08 đã bỏ đi. Keycloak không khả dụng thì cán bộ không đăng nhập được; xem `[CẦN CHỐT]` ở mục 5.9 |
 
 ### 5.5 Xác thực hai yếu tố
 
 | Nội dung | Yêu cầu |
 |---|---|
-| Bắt buộc | **Mọi** tài khoản cán bộ, không trừ tài khoản nào, kể cả tài khoản quản trị hệ thống và tài khoản dùng để nghiệm thu. Không có cấu hình tắt ở mức tài khoản: ràng buộc `CHECK (mfa_enabled = true)` trên bảng `officer` chặn ngay ở cơ sở dữ liệu. Yếu tố đã đăng ký lưu ở `officer_second_factor`, một tài khoản được có nhiều phương án cùng hoạt động |
-| Mật khẩu không được là yếu tố duy nhất | Đăng nhập chỉ hoàn tất khi qua cả hai yếu tố. Trước khi qua yếu tố thứ hai, phiên ở trạng thái chưa hoàn tất và **không** gọi được bất kỳ API nghiệp vụ nào, chỉ gọi được chính endpoint xác minh yếu tố thứ hai |
-| Lần đầu | Tài khoản mới chưa đăng ký yếu tố thứ hai thì lần đăng nhập đầu bắt buộc đi qua luồng đổi mật khẩu rồi đăng ký yếu tố thứ hai, trước khi vào được bất kỳ màn hình nghiệp vụ nào |
-| Mã dự phòng | Có danh sách mã dùng một lần cấp khi đăng ký, mỗi mã dùng được một lần, lưu dạng đã băm trong `officer_recovery_code` bằng cùng thuật toán và cùng tham số như mật khẩu. Giá trị rõ chỉ xuất hiện đúng một lần, trong phản hồi của lần đăng ký. Dùng một mã dự phòng phát sinh cảnh báo bảo mật và buộc đăng ký lại yếu tố thứ hai sau đó |
-| Giới hạn thử | Nhập sai yếu tố thứ hai cũng tính vào ngưỡng khoá tài khoản ở `AC-035`, không được tính riêng, nếu không thì chỉ cần vượt được mật khẩu là có số lần thử mã không giới hạn |
-| Khôi phục | Mất thiết bị chứa yếu tố thứ hai thì quản trị hệ thống đặt lại, nhưng phải có xác nhận của lãnh đạo đơn vị của người đó, vì đây là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống. Thực thi bằng một ràng buộc trên `officer_second_factor`: vô hiệu một yếu tố của người khác mà không có `leader_confirmed_by` thì cơ sở dữ liệu từ chối |
+| Bắt buộc | **Mọi** tài khoản trong realm cán bộ, không trừ tài khoản nào, kể cả tài khoản quản trị hệ thống và tài khoản dùng để nghiệm thu. Luồng xác thực của realm cán bộ đặt yếu tố thứ hai là bắt buộc, không có nhánh điều kiện nào bỏ qua được. Ràng buộc `CHECK (mfa_enabled = true)` trên bảng `officer` giữ nguyên như một khẳng định: sàn không có tài khoản cán bộ nào được miễn |
+| Mật khẩu không được là yếu tố duy nhất | Keycloak chỉ cấp token khi đã qua cả hai yếu tố. Mọi trạng thái chưa hoàn tất (chưa qua yếu tố thứ hai, chưa đăng ký yếu tố thứ hai, phải đổi mật khẩu) diễn ra trên trang của Keycloak, trước khi có token, nên không có token nào gọi được API nghiệp vụ trong các trạng thái đó |
+| Lần đầu | Tài khoản mới được Keycloak buộc đổi mật khẩu tạm rồi đăng ký yếu tố thứ hai (hành động bắt buộc của Keycloak) trước khi cấp token đầu tiên |
+| Mã dự phòng | Nếu dùng, là mã dự phòng của Keycloak, giá trị rõ chỉ hiện một lần. Dùng một mã dự phòng phát sinh cảnh báo bảo mật và buộc đăng ký lại yếu tố thứ hai. Nếu bản Keycloak triển khai không hỗ trợ mã dự phòng ở mức chính thức thì không dùng, và khôi phục đi theo dòng "Khôi phục" dưới đây |
+| Giới hạn thử | Nhập sai yếu tố thứ hai cũng tính vào ngưỡng khoá tài khoản ở `AC-035`. Phải có kiểm thử chứng minh cấu hình chống dò của realm cán bộ đếm cả lần sai yếu tố thứ hai, không chỉ đọc cấu hình |
+| Khôi phục | Mất thiết bị chứa yếu tố thứ hai thì quản trị hệ thống yêu cầu đặt lại qua `identity-service`, và `identity-service` chỉ gọi Keycloak xoá yếu tố cũ sau khi đã có xác nhận của lãnh đạo đơn vị của người đó. Không đặt lại yếu tố thứ hai trên bảng điều khiển của Keycloak (`KC-02`, `KC-05`). Ràng buộc cơ sở dữ liệu ghi nhận xác nhận của lãnh đạo hiện nằm trên `officer_second_factor`, xem mục 5.10 |
 
 ### 5.6 Giới hạn dải IP mạng cơ quan
 
 | Nội dung | Yêu cầu |
 |---|---|
-| Phạm vi áp dụng | Toàn bộ cổng quản trị: cả giao diện quản trị và mọi đường dẫn `/api/v1/admin/**`, cả màn hình đăng nhập. Không có endpoint quản trị nào nằm ngoài giới hạn này, và không service nào trong chín service được phơi trực tiếp ra ngoài cụm gateway quản trị |
-| Chặn ở hai lớp | Lớp **API Gateway** của cụm quản trị (Kong hoặc Apache APISIX, xem [API](04-api.md) mục 1.9), và lớp ứng dụng khi kiểm phiên (chặng 1 ở mục 7.1). Một lớp bị cấu hình sai thì lớp còn lại vẫn chặn. Đây là ngoại lệ có chủ ý của nguyên tắc "không đặc tả trùng": giới hạn dải IP là biện pháp chặn, không phải logic nghiệp vụ, nên hai lớp là cố ý. Mọi việc khác thì gateway và service không làm trùng nhau |
-| Áp cả trong phiên | Kiểm địa chỉ IP ở mọi yêu cầu, không chỉ lúc đăng nhập. Phiên đang mở mà địa chỉ IP ra ngoài dải cho phép thì khoá phiên ngay và phát sinh cảnh báo: `officer_session.client_ip_in_allowlist` chuyển `false`, phiên kết thúc với `end_reason = 'ip_out_of_range'` |
+| Phạm vi áp dụng | Toàn bộ cổng quản trị: giao diện quản trị, mọi đường dẫn `/api/v1/admin/**`, **và mọi đường dẫn của realm cán bộ trên Keycloak** (trang đăng nhập, điểm cấp token, điểm làm mới token). Không có endpoint quản trị nào nằm ngoài giới hạn này, và không service nào trong chín service được phơi trực tiếp ra ngoài cụm gateway quản trị |
+| Chặn ở hai lớp | Lớp **API Gateway** của cụm quản trị (Kong hoặc Apache APISIX, xem [API](04-api.md) mục 1.9), đặt cả trước Keycloak với các đường dẫn của realm cán bộ; và lớp ứng dụng khi kiểm phiên (chặng 1 ở mục 7.1). Một lớp bị cấu hình sai thì lớp còn lại vẫn chặn. Đây là ngoại lệ có chủ ý của nguyên tắc "không đặc tả trùng": giới hạn dải IP là biện pháp chặn, không phải logic nghiệp vụ. Không dựa vào Keycloak để chặn IP |
+| Áp cả trong phiên | Kiểm địa chỉ IP ở mọi yêu cầu, không chỉ lúc đăng nhập. Phiên đang mở mà địa chỉ IP ra ngoài dải cho phép thì khoá phiên ngay ở cả sàn và Keycloak, phát sinh cảnh báo: `officer_session.client_ip_in_allowlist` chuyển `false`, phiên kết thúc với `end_reason = 'ip_out_of_range'` |
 | Danh sách dải IP | Là dữ liệu cấu hình theo bản triển khai, không viết cứng. Nguồn chuẩn cho lớp ứng dụng là bảng `admin_ip_allowlist`, lịch sử thay đổi ở bảng bất biến `admin_ip_allowlist_history`; khoá `system_setting` `officer_ip_allowlist` giữ cho lớp chặn ở mạng lúc dựng bản triển khai, và `officer.allowed_ip_cidrs` chỉ thu hẹp thêm cho một tài khoản. Mọi thay đổi cần hai người xác nhận — ràng buộc buộc người phê duyệt khác người đề nghị — ghi nhật ký kiểm toán và phát sinh cảnh báo bảo mật, vì mở rộng dải IP là cách đơn giản nhất để vô hiệu hoá biện pháp này |
 | Nhật ký | Mỗi lần từ chối vì ngoài dải IP ghi một bản ghi nhật ký riêng, phân biệt với đăng nhập sai mật khẩu, và đưa vào chỉ số giám sát ở [chương phi chức năng](10-phi-chuc-nang.md) mục 10.6 |
 | Hệ quả vận hành phải nói rõ | Cán bộ không làm việc được từ nhà hay từ thiết bị cá nhân ngoài mạng cơ quan. Nếu có điểm tiếp nhận cấp xã dùng đường Internet thường thì cán bộ ở đó không vào được hệ thống, và phải có giải pháp thay thế trước khi triển khai, xem [chương bảo mật](09-bao-mat.md) mục 9.8 |
 
 ### 5.7 Chính sách tài khoản cán bộ
 
-| Mã | Chính sách | Chi tiết bắt buộc |
-|---|---|---|
-| `AC-030` | Xác thực hai yếu tố cho mọi tài khoản nội bộ | Bắt buộc, không tài khoản nào được miễn. Chi tiết ở mục 5.5. Mật khẩu một mình không bao giờ đủ để vào hệ thống |
-| `AC-031` | Ký số cá nhân khi duyệt hồ sơ | Dùng chữ ký số cá nhân, không dùng mật khẩu thay thế. Áp dụng cho: duyệt, từ chối, kết luận điều kiện Điều 55, gỡ chặn, sửa dữ liệu pháp lý, ra lệnh giải ngân và hoàn trả. Việc đăng nhập bằng mật khẩu **không** làm giảm yêu cầu này: đăng nhập là để vào hệ thống, ký số là để chịu trách nhiệm về một quyết định |
-| `AC-032` | Phê duyệt trước khi kết xuất hàng loạt | Trên 500 bản ghi phải có phê duyệt của lãnh đạo đơn vị. Số bản ghi tính trên kết quả thực tế, không trên tham số yêu cầu |
-| `AC-033` | Giới hạn dải IP nội bộ | Chi tiết ở mục 5.6 |
-| `AC-034` | Rà soát quyền định kỳ | Chu kỳ 6 tháng. Kỳ gần nhất ghi nhận trên hệ thống là 15/09/2026, kỳ tiếp theo 15/03/2027. Hệ thống hiển thị số tài khoản chưa được rà soát và cho mở đợt rà soát. Đợt rà soát phải đối chiếu danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế của đơn vị, không chỉ rà soát vai trò |
-| `AC-035` | Tự khoá sau đăng nhập sai liên tiếp | Khoá tài khoản sau 5 lần sai liên tiếp, tính cả lần sai mật khẩu và lần sai yếu tố thứ hai, phát sinh cảnh báo bảo mật kèm tài khoản và địa chỉ IP. Mở khoá là thao tác của quản trị hệ thống, ghi nhật ký. Ngoài ra áp giới hạn tần suất theo địa chỉ IP và theo tên đăng nhập, và tăng dần độ trễ phản hồi sau mỗi lần sai, để chống thử mật khẩu phổ biến trên nhiều tài khoản cùng lúc |
-| `AC-036` | Cảnh báo đăng nhập ngoài giờ hành chính và từ địa chỉ IP lạ | Không chặn tự động, nhưng gắn nhãn "cần xem xét" và đưa vào danh sách cảnh báo bảo mật |
-| `AC-037` | Cảnh báo kết xuất bất thường | Vượt ngưỡng số bản ghi kết xuất trong một phiên làm việc thì phát sinh cảnh báo `[CẦN CHỐT]` — ngưỡng cụ thể cho cảnh báo kết xuất bất thường trong một phiên. Màn hình `AuditLog.dc.html` nêu một ví dụ 2.400 bản ghi trong một phiên nhưng không nêu ngưỡng. Ai trả lời: bộ phận an toàn thông tin của Sở |
-| `AC-038` | Thu hồi quyền khi cán bộ chuyển công tác hoặc nghỉ việc | Chi tiết ở mục 5.8 |
-| `AC-039` | Không dùng tài khoản dùng chung | Mỗi cán bộ một tài khoản, gắn với một số định danh cá nhân. Hệ thống chặn hai tài khoản cán bộ cùng số định danh đang hoạt động |
-| `AC-064` | Độ mạnh mật khẩu | Độ dài tối thiểu, yêu cầu về loại ký tự, và danh sách mật khẩu bị cấm là tham số cấu hình, kiểm ở **phía máy chủ** chứ không chỉ ở giao diện. Bắt buộc có: chặn mật khẩu nằm trong danh sách mật khẩu phổ biến, chặn mật khẩu chứa tên đăng nhập hoặc họ tên của chính người đó, chặn trùng với mật khẩu cũ trong một số lần gần nhất. Giá trị cụ thể ở mục 5.9 |
-| `AC-065` | Buộc đổi mật khẩu lần đầu | Mật khẩu do quản trị hệ thống đặt khi tạo tài khoản hoặc khi đặt lại là mật khẩu dùng một lần, có thời hạn ngắn, và buộc đổi ngay trong lần đăng nhập đầu. Cột `officer.must_change_password` mặc định `true` nên tài khoản mới không bao giờ dùng được ngay. Trước khi đổi, phiên ở trạng thái `pending_password_change` và không gọi được API nghiệp vụ nào |
-| `AC-066` | Đổi mật khẩu định kỳ | Có chu kỳ buộc đổi, lưu ở `officer.password_expires_at`, kèm nhắc trước khi hết hạn. Hết hạn thì tài khoản vẫn đăng nhập được nhưng chỉ vào được luồng đổi mật khẩu. Lưu ý khi chốt chu kỳ: buộc đổi quá dày làm cán bộ chọn mật khẩu dễ đoán theo quy luật, nên chu kỳ phải đi kèm `AC-064` và `AC-030` mới có tác dụng. Giá trị cụ thể ở mục 5.9 |
-| `AC-067` | Lịch sử mật khẩu | Bảng `officer_password_history` lưu giá trị băm của một số mật khẩu gần nhất để chặn dùng lại. Lưu bằng cùng thuật toán và tham số như mật khẩu đang dùng, và cũng không ai xem được |
-| `AC-068` | Tài khoản không hoạt động | Tài khoản không đăng nhập trong một khoảng thời gian thì tự chuyển sang `account_status = 'suspended'`, phải có xác nhận của lãnh đạo đơn vị mới mở lại. Mục đích: giảm số tài khoản còn sống mà không ai dùng, vì đó là tài khoản không ai để ý khi bị chiếm |
-| `AC-069` | Không có tài khoản mặc định | Hệ thống không được cài sẵn tài khoản nào có mật khẩu mặc định, kể cả tài khoản quản trị đầu tiên. Tài khoản quản trị đầu tiên tạo bằng một thao tác khởi tạo có ghi nhật ký, đặt mật khẩu dùng một lần, và buộc đổi cùng đăng ký yếu tố thứ hai ngay lần đăng nhập đầu. Bộ kiểm thử phải có một bài kiểm chứng rằng cơ sở dữ liệu sau khi khởi tạo không chứa tài khoản nào dùng được bằng mật khẩu đã biết |
+Cột "Thực thi ở" là đề xuất của tài liệu về nơi đặt từng chính sách sau D-08.
+
+| Mã | Chính sách | Chi tiết bắt buộc | Thực thi ở |
+|---|---|---|---|
+| `AC-030` | Xác thực hai yếu tố cho mọi tài khoản cán bộ | Bắt buộc, không tài khoản nào được miễn. Chi tiết ở mục 5.5. Mật khẩu một mình không bao giờ đủ để vào hệ thống | Luồng xác thực realm cán bộ |
+| `AC-031` | Ký số cá nhân khi duyệt hồ sơ | Dùng chữ ký số cá nhân, không dùng mật khẩu thay thế. Áp dụng cho: duyệt, từ chối, kết luận điều kiện Điều 55, gỡ chặn, sửa dữ liệu pháp lý, ra lệnh giải ngân và hoàn trả. Việc đăng nhập qua Keycloak **không** làm giảm yêu cầu này: đăng nhập là để vào hệ thống, ký số là để chịu trách nhiệm về một quyết định | Service sở hữu dữ liệu, chặng 4 |
+| `AC-032` | Phê duyệt trước khi kết xuất hàng loạt | Trên 500 bản ghi phải có phê duyệt của lãnh đạo đơn vị. Số bản ghi tính trên kết quả thực tế, không trên tham số yêu cầu | `reporting-service` |
+| `AC-033` | Giới hạn dải IP nội bộ | Chi tiết ở mục 5.6 | Gateway và lớp ứng dụng |
+| `AC-034` | Rà soát quyền định kỳ | Chu kỳ 6 tháng. Kỳ gần nhất ghi nhận trên hệ thống là 15/09/2026, kỳ tiếp theo 15/03/2027. Hệ thống hiển thị số tài khoản chưa được rà soát và cho mở đợt rà soát. Đợt rà soát phải đối chiếu danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế của đơn vị, không chỉ rà soát vai trò. Đợt rà soát đối chiếu thêm realm role trong Keycloak với `officer_role` (`KC-02`) | `identity-service` |
+| `AC-035` | Tự khoá sau đăng nhập sai liên tiếp | Khoá tài khoản sau 5 lần sai liên tiếp, tính cả lần sai mật khẩu và lần sai yếu tố thứ hai, phát sinh cảnh báo bảo mật kèm tài khoản và địa chỉ IP. Mở khoá là thao tác của quản trị hệ thống qua `identity-service`, ghi nhật ký. Ngoài ra áp giới hạn tần suất theo địa chỉ IP ở gateway trước Keycloak | Cấu hình chống dò của realm cán bộ, cộng gateway |
+| `AC-036` | Cảnh báo đăng nhập ngoài giờ hành chính và từ địa chỉ IP lạ | Không chặn tự động, nhưng gắn nhãn "cần xem xét" và đưa vào danh sách cảnh báo bảo mật | `identity-service`, từ sự kiện đăng nhập của Keycloak |
+| `AC-037` | Cảnh báo kết xuất bất thường | Vượt ngưỡng số bản ghi kết xuất trong một phiên làm việc thì phát sinh cảnh báo `[CẦN CHỐT]` — ngưỡng cụ thể cho cảnh báo kết xuất bất thường trong một phiên. Màn hình `AuditLog.dc.html` nêu một ví dụ 2.400 bản ghi trong một phiên nhưng không nêu ngưỡng. Ai trả lời: bộ phận an toàn thông tin của Sở | `reporting-service` |
+| `AC-038` | Thu hồi quyền khi cán bộ chuyển công tác hoặc nghỉ việc | Chi tiết ở mục 5.8 | `identity-service`, rồi Keycloak |
+| `AC-039` | Không dùng tài khoản dùng chung | Mỗi cán bộ một tài khoản, gắn với một số định danh cá nhân. Hệ thống chặn hai tài khoản cán bộ cùng số định danh đang hoạt động | `identity-service` |
+| `AC-064` | Độ mạnh mật khẩu | Độ dài tối thiểu, yêu cầu về loại ký tự, và danh sách mật khẩu bị cấm là tham số của chính sách mật khẩu realm cán bộ, kiểm ở **phía máy chủ** Keycloak chứ không chỉ ở giao diện. Bắt buộc có: chặn mật khẩu phổ biến, chặn mật khẩu chứa tên đăng nhập, chặn trùng với mật khẩu cũ trong một số lần gần nhất. Chặn mật khẩu chứa họ tên của chính người đó: đề xuất kiểm bằng danh sách cấm hoặc phần mở rộng chính sách; nếu bản Keycloak triển khai không làm được thì ghi rõ là chưa đáp ứng. Giá trị cụ thể ở mục 5.9 | Chính sách mật khẩu realm cán bộ |
+| `AC-065` | Buộc đổi mật khẩu lần đầu | Mật khẩu đặt khi tạo tài khoản hoặc khi đặt lại là mật khẩu tạm, buộc đổi ngay trong lần đăng nhập đầu bằng hành động bắt buộc của Keycloak. Trước khi đổi, Keycloak không cấp token | Keycloak |
+| `AC-066` | Đổi mật khẩu định kỳ | Có chu kỳ buộc đổi trong chính sách mật khẩu realm, kèm nhắc trước khi hết hạn. Lưu ý khi chốt chu kỳ: buộc đổi quá dày làm cán bộ chọn mật khẩu dễ đoán theo quy luật, nên chu kỳ phải đi kèm `AC-064` và `AC-030` mới có tác dụng. Giá trị cụ thể ở mục 5.9 | Chính sách mật khẩu realm cán bộ |
+| `AC-067` | Lịch sử mật khẩu | Chặn dùng lại một số mật khẩu gần nhất bằng chính sách lịch sử mật khẩu của realm. Không ai xem được lịch sử đó | Chính sách mật khẩu realm cán bộ |
+| `AC-068` | Tài khoản không hoạt động | Tài khoản không đăng nhập trong một khoảng thời gian thì tự chuyển sang `account_status = 'suspended'` và bị vô hiệu trong Keycloak, phải có xác nhận của lãnh đạo đơn vị mới mở lại. `officer.last_login_at` cập nhật từ sự kiện đăng nhập của Keycloak | `identity-service`, rồi Keycloak |
+| `AC-069` | Không có tài khoản mặc định | Không có tài khoản nào có mật khẩu mặc định, kể cả trong Keycloak. Tài khoản quản trị khởi tạo của Keycloak dùng cho việc dựng hệ thống phải xoá hoặc vô hiệu sau khi tạo tài khoản quản trị hạ tầng có tên người (`KC-05`). Tài khoản `system_admin` đầu tiên của sàn tạo bằng một thao tác khởi tạo có ghi nhật ký, mật khẩu tạm, buộc đổi và đăng ký yếu tố thứ hai ngay lần đăng nhập đầu. Bộ kiểm thử phải có bài kiểm chứng rằng sau khi khởi tạo không có tài khoản nào, ở cả hai realm và ở realm quản trị gốc, dùng được bằng mật khẩu đã biết | Keycloak và quy trình khởi tạo |
 
 ### 5.8 Thu hồi quyền khi cán bộ chuyển công tác hoặc nghỉ việc
 
-**Đây là một quy trình hành chính, phải có người thực hiện. Hệ thống không tự biết một cán bộ đã nghỉ việc.** Đây là điểm yếu của phương án tài khoản nội bộ và phải nói rõ với chủ đầu tư, không được viết như thể hệ thống tự xử lý.
+**Đây là một quy trình hành chính, phải có người thực hiện. Hệ thống không tự biết một cán bộ đã nghỉ việc.** Keycloak không thay đổi điều này: tài khoản trong realm cán bộ vẫn do sàn tạo, không liên kết với thư mục nhân sự của cơ quan. Phải nói rõ với chủ đầu tư, không được viết như thể hệ thống tự xử lý.
 
 Quy trình bắt buộc:
 
@@ -521,22 +548,22 @@ Quy trình bắt buộc:
 | 1 | Có quyết định điều động, chuyển công tác, nghỉ việc, hoặc nghỉ hưu | Cơ quan ra quyết định |
 | 2 | Thông báo cho quản trị hệ thống kèm số và ngày quyết định, trong cùng ngày quyết định có hiệu lực | Bộ phận tổ chức nhân sự của đơn vị |
 | 3 | Phân công lại toàn bộ hồ sơ mà cán bộ đó đang giữ, **trước khi** khoá tài khoản. Không để hồ sơ không có người xử lý, vì thời hạn hành chính với công dân vẫn đang đếm | Lãnh đạo đơn vị |
-| 4 | Đặt `officer.account_status = 'revoked'`, thu hồi toàn bộ vai trò và phạm vi dữ liệu, thu hồi mọi phiên đang mở trong `officer_session` với `end_reason = 'account_revoked'`, vô hiệu yếu tố thứ hai trong `officer_second_factor`, vô hiệu mã dự phòng còn lại trong `officer_recovery_code` | Quản trị hệ thống |
+| 4 | Qua `identity-service`: đặt `officer.account_status = 'revoked'`, thu hồi toàn bộ vai trò và phạm vi dữ liệu, thu hồi mọi phiên đang mở trong `officer_session` với `end_reason = 'account_revoked'`; `identity-service` vô hiệu người dùng trong realm cán bộ, đăng xuất mọi phiên Keycloak và xoá các yếu tố thứ hai đã đăng ký | Quản trị hệ thống |
 | 5 | Ghi nhật ký kiểm toán kèm số và ngày quyết định làm căn cứ | Hệ thống, tự động theo thao tác bước 4 |
-| 6 | Đối chiếu trong đợt rà soát quyền 6 tháng: so danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế | Quản trị hệ thống và lãnh đạo đơn vị |
+| 6 | Đối chiếu trong đợt rà soát quyền 6 tháng: so danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế, và so trạng thái tài khoản trong sàn với trạng thái người dùng trong Keycloak | Quản trị hệ thống và lãnh đạo đơn vị |
 
 Biện pháp bù vì quy trình này phụ thuộc con người:
 
 | Mã | Biện pháp |
 |---|---|
-| `AC-070` | Tài khoản cán bộ **có thời hạn**, không vô thời hạn. Mỗi tài khoản có ngày hết hiệu lực ở `officer.account_valid_to`, mặc định theo chu kỳ rà soát quyền; đến ngày đó mà lãnh đạo đơn vị không gia hạn thì tài khoản tự tạm ngưng. Đây là cách biến một việc dễ bị quên (thu hồi) thành một việc phải làm chủ động (gia hạn) |
+| `AC-070` | Tài khoản cán bộ **có thời hạn**, không vô thời hạn. Mỗi tài khoản có ngày hết hiệu lực ở `officer.account_valid_to`, mặc định theo chu kỳ rà soát quyền; đến ngày đó mà lãnh đạo đơn vị không gia hạn thì tài khoản tự tạm ngưng ở sàn và bị vô hiệu trong Keycloak. Đây là cách biến một việc dễ bị quên (thu hồi) thành một việc phải làm chủ động (gia hạn) |
 | `AC-071` | Hệ thống có báo cáo "tài khoản còn hoạt động theo đơn vị", kết xuất được để bộ phận tổ chức nhân sự đối chiếu, và báo cáo "tài khoản không đăng nhập trên n ngày" theo `AC-068` |
-| `AC-072` | Khoá tài khoản **không** xoá tài khoản và không xoá nhật ký. Dấu vết của mọi hành động người đó đã làm giữ nguyên, vì nhật ký kiểm toán là chứng cứ cho quyết định hành chính |
-| `AC-073` | Rủi ro còn lại, ghi nhận công khai: trong khoảng từ lúc một cán bộ thực tế không còn thẩm quyền đến lúc có người khoá tài khoản, tài khoản đó vẫn duyệt được hồ sơ nếu truy cập từ mạng cơ quan. Nếu liên kết thư mục người dùng của cơ quan (cài đặt `DirectoryOfficerIdentityProvider`) thì khoảng trống này gần như biến mất, vì tài khoản bị vô hiệu ở thư mục là mất quyền ngay. Đây là đánh đổi chủ đầu tư đã chọn và đã biết; xem [chương bảo mật](09-bao-mat.md) mục 9.2 |
+| `AC-072` | Khoá tài khoản **không** xoá tài khoản và không xoá nhật ký, ở cả sàn và Keycloak (người dùng Keycloak bị vô hiệu, không bị xoá). Dấu vết của mọi hành động người đó đã làm giữ nguyên, vì nhật ký kiểm toán là chứng cứ cho quyết định hành chính |
+| `AC-073` | Rủi ro còn lại, ghi nhận công khai: trong khoảng từ lúc một cán bộ thực tế không còn thẩm quyền đến lúc có người khoá tài khoản, tài khoản đó vẫn duyệt được hồ sơ nếu truy cập từ mạng cơ quan. Đề xuất của tài liệu để thu hẹp khoảng trống: liên kết realm cán bộ của Keycloak với thư mục người dùng của cơ quan khi cơ quan có thư mục đó; khi ấy tài khoản bị vô hiệu ở thư mục là mất quyền đăng nhập ngay, và việc này không sửa service nào (mục 5.3). Xem [chương bảo mật](09-bao-mat.md) mục 9.2 |
 
-### 5.9 Hai điểm phải chốt trước khi lập trình phần xác thực
+### 5.9 Điểm phải chốt trước khi lập trình phần xác thực
 
-`[CẦN CHỐT]` **Chính sách mật khẩu cụ thể của Sở.** Cần đủ sáu giá trị: độ dài tối thiểu; yêu cầu về loại ký tự (hoặc chính sách chỉ yêu cầu độ dài, không yêu cầu loại ký tự); số lần sai liên tiếp trước khi khoá (tài liệu đang dùng 5 theo `AC-035`); chu kỳ buộc đổi mật khẩu theo `AC-066`; số mật khẩu gần nhất không được dùng lại theo `AC-067`; và số ngày không đăng nhập thì tạm ngưng tài khoản theo `AC-068`. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận an toàn thông tin, theo quy chế an toàn thông tin của Sở nếu đã ban hành. Tài liệu này không đặt số thay, vì đây là chính sách của cơ quan chứ không phải tham số kỹ thuật, và vì chính sách của Sở có thể đã ràng buộc bởi quy chế cấp trên.
+`[CẦN CHỐT]` **Chính sách mật khẩu cụ thể của Sở.** Cần đủ sáu giá trị: độ dài tối thiểu; yêu cầu về loại ký tự (hoặc chính sách chỉ yêu cầu độ dài, không yêu cầu loại ký tự); số lần sai liên tiếp trước khi khoá (tài liệu đang dùng 5 theo `AC-035`); chu kỳ buộc đổi mật khẩu theo `AC-066`; số mật khẩu gần nhất không được dùng lại theo `AC-067`; và số ngày không đăng nhập thì tạm ngưng tài khoản theo `AC-068`. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận an toàn thông tin, theo quy chế an toàn thông tin của Sở nếu đã ban hành. Tài liệu này không đặt số thay, vì đây là chính sách của cơ quan chứ không phải tham số kỹ thuật. Sau D-08, các giá trị này nạp vào chính sách mật khẩu và cấu hình chống dò của realm cán bộ.
 
 `[CẦN CHỐT]` **Yếu tố thứ hai dùng gì**: ứng dụng sinh mã trên điện thoại theo chuẩn thời gian (TOTP), thiết bị khoá vật lý (FIDO2 hoặc WebAuthn), hay tin nhắn gửi mã? Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Những điểm cần cân nhắc khi chốt, nêu để người quyết định có đủ thông tin:
 
@@ -544,9 +571,25 @@ Biện pháp bù vì quy trình này phụ thuộc con người:
 |---|---|---|
 | Ứng dụng sinh mã (TOTP) | Không chi phí thiết bị, không phụ thuộc mạng di động, hoạt động ở nơi không có tín hiệu | Cán bộ phải dùng điện thoại cá nhân, hoặc cơ quan phải cấp thiết bị. Đổi điện thoại là một lần đăng ký lại |
 | Thiết bị khoá vật lý | Mức bảo vệ cao nhất, chống được việc lừa lấy mã | Chi phí thiết bị cho toàn bộ cán bộ, phải có quy trình cấp, thu hồi, xử lý khi mất |
-| Tin nhắn gửi mã | Cán bộ không phải cài gì, dễ triển khai nhất | Yếu nhất trong ba phương án: mã đi qua mạng di động, có rủi ro bị chuyển hướng tin nhắn; phụ thuộc vùng phủ sóng và dịch vụ gửi tin nhắn; có chi phí theo lượt gửi |
+| Tin nhắn gửi mã | Cán bộ không phải cài gì, dễ triển khai nhất | Yếu nhất trong ba phương án: mã đi qua mạng di động, có rủi ro bị chuyển hướng tin nhắn; phụ thuộc vùng phủ sóng và dịch vụ gửi tin nhắn; có chi phí theo lượt gửi. Keycloak cũng không có sẵn yếu tố này, phải thêm phần mở rộng |
 
-Phải chốt trước khi lập trình phần xác thực, và không được để công cụ sinh mã tự chọn. Thiết kế phải cho phép nhiều phương án cùng tồn tại (ví dụ ứng dụng sinh mã là mặc định, thiết bị khoá vật lý cho tài khoản quản trị và lãnh đạo), nên `OfficerIdentityProvider` và phần quản lý yếu tố thứ hai tách nhau như ở mục 5.3.
+Phải chốt trước khi lập trình phần xác thực, và không được để công cụ sinh mã tự chọn. Luồng xác thực realm cán bộ phải cho phép nhiều phương án cùng tồn tại (ví dụ ứng dụng sinh mã là mặc định, thiết bị khoá vật lý cho tài khoản quản trị và lãnh đạo). Lưu ý: tin nhắn gửi mã ở đây chỉ là phương án cho **cán bộ**; với công dân, OTP SMS không bao giờ là yếu tố chính.
+
+`[CẦN CHỐT]` **Khi Keycloak không khả dụng.** Theo đề xuất ở mục 5.4, không có đường đăng nhập dự phòng bằng mật khẩu trong cơ sở dữ liệu nghiệp vụ, nên Keycloak ngừng là toàn bộ cán bộ ngừng đăng nhập (phiên đã mở vẫn chạy tới khi token hết hạn). Câu hỏi: mức sẵn sàng yêu cầu cho Keycloak (chạy cụm nhiều nút hay một nút), và có cần quy trình truy cập khẩn cấp có giám sát khi Keycloak ngừng hay chấp nhận ngừng xử lý hồ sơ trong thời gian đó? Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Thời hạn hành chính với công dân vẫn đếm trong lúc ngừng, nên câu trả lời ảnh hưởng tới nghĩa vụ của cơ quan.
+
+### 5.10 Điểm lược đồ và đặc tả API chưa khớp D-08
+
+Chương này không sửa lược đồ hay đặc tả API. Các điểm dưới đây chờ sửa ở `../specs/schema.sql`, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.3 và 5.11 đến 5.13, [API](04-api.md) và `../specs/openapi.yaml`. Đề xuất của tài liệu, chờ người giữ hợp đồng sửa:
+
+| Điểm | Hiện trạng | Đề xuất |
+|---|---|---|
+| Enum `officer_identity_source` | Ba giá trị `platform_db`, `agency_directory`, `city_sso`; không có giá trị nào nghĩa là Keycloak | Thêm một giá trị cho Keycloak và đặt làm mặc định của `officer.identity_source` |
+| Ràng buộc chk_officer_credential | Buộc tài khoản `platform_db` có `password_hash`, `password_algo`, `password_params` | Buộc tài khoản nguồn Keycloak có `external_id` và **không** có ba cột mật khẩu |
+| Cột mật khẩu trên `officer` | `password_hash`, `password_algo`, `password_params`, `password_set_at`, `password_expires_at`, `must_change_password`, `mfa_secret_enc`, `failed_login_count`, `locked_until`; ràng buộc chk_officer_password_algo, chk_officer_password_params | Bỏ, hoặc giữ nhưng có ràng buộc buộc rỗng với tài khoản nguồn Keycloak |
+| Bảng `officer_password_history`, `officer_recovery_code` | Lưu giá trị băm trong cơ sở dữ liệu nghiệp vụ | Bỏ; chức năng chuyển sang Keycloak |
+| Bảng `officer_second_factor` | Lưu khoá TOTP và khoá công khai của thiết bị; mang ràng buộc chk_osf_reset_confirmed về xác nhận của lãnh đạo | Bỏ phần khoá; giữ lại phần ghi nhận yêu cầu đặt lại yếu tố thứ hai và xác nhận của lãnh đạo (mục 5.5), hoặc chuyển sang một bảng yêu cầu riêng |
+| Enum `officer_session_state` | Ba giá trị trạng thái chưa hoàn tất | Sau D-08 các trạng thái đó diễn ra trong Keycloak trước khi có token; xem lại có còn dùng ở sàn không |
+| Endpoint xác thực cán bộ trong `../specs/openapi.yaml` | Đăng nhập, xác minh yếu tố thứ hai, mã dự phòng, đổi mật khẩu, đăng ký yếu tố thứ hai dưới `/admin/auth/**` | Bỏ các endpoint do Keycloak đảm nhận; giữ endpoint đặt lại mật khẩu và đặt lại yếu tố thứ hai của quản trị (gọi sang Keycloak) |
 
 ---
 
@@ -601,7 +644,7 @@ Mọi yêu cầu tới API nghiệp vụ **đi qua API Gateway trước** (Kong 
 
 ```mermaid
 flowchart LR
-    A["Yêu cầu vào<br/>qua API Gateway"] --> B["1. Xác thực<br/>phiên hợp lệ, chưa hết hạn,<br/>hai yếu tố đã qua,<br/>IP trong dải cho phép"]
+    A["Yêu cầu vào<br/>qua API Gateway"] --> B["1. Xác thực<br/>token Keycloak hợp lệ,<br/>phiên chưa thu hồi,<br/>IP trong dải cho phép"]
     B --> C["2. Vai trò và quyền<br/>vai trò có mã quyền tương ứng<br/>với hành động không"]
     C --> D["3. Phạm vi dữ liệu<br/>bản ghi có thuộc admin_unit_code<br/>được phép không"]
     D --> E["4. Trạng thái hồ sơ<br/>hành động có hợp lệ với<br/>trạng thái hiện tại không"]
@@ -614,7 +657,7 @@ flowchart LR
 
 | Chặng | Kiểm gì | Kiểm ở đâu | Mã lỗi khi thất bại |
 |---|---|---|---|
-| 1. Xác thực | Phiên hợp lệ và chưa hết hạn; với tài khoản cán bộ thì đã qua cả hai yếu tố (phiên chưa hoàn tất yếu tố thứ hai bị chặn ở đây), địa chỉ IP thuộc dải cho phép, tài khoản không bị khoá, không tạm ngưng, không quá hạn hiệu lực và không đang bị buộc đổi mật khẩu | Chia hai phần, không làm trùng: **API Gateway** kiểm chữ ký và thời hạn của token, và kiểm dải IP của cụm quản trị; **`identity-service`** kiểm trạng thái phiên và trạng thái tài khoản. Việc xác minh thông tin đăng nhập nằm sau `OfficerIdentityProvider`, xem mục 5.3. Gateway **không** đọc mã quyền và **không** đọc phạm vi dữ liệu, xem [API](04-api.md) mục 1.9 quy tắc `QT-GW1` | 401 |
+| 1. Xác thực | Token do Keycloak cấp, đúng realm của cụm định tuyến, chữ ký hợp lệ và chưa hết hạn; phiên chưa bị thu hồi; với tài khoản cán bộ thì địa chỉ IP thuộc dải cho phép, tài khoản không bị khoá, không tạm ngưng, không quá hạn hiệu lực. Hai yếu tố và buộc đổi mật khẩu đã được Keycloak kiểm trước khi cấp token, xem mục 5.5 | Chia hai phần, không làm trùng: **API Gateway** kiểm chữ ký, bên phát hành và thời hạn của token theo khoá công khai của realm, và kiểm dải IP của cụm quản trị; **`identity-service`** kiểm trạng thái phiên và trạng thái tài khoản. Việc xác minh thông tin đăng nhập là của Keycloak, xem mục 5.3. Gateway **không** đọc mã quyền và **không** đọc phạm vi dữ liệu, xem [API](04-api.md) mục 1.9 quy tắc `QT-GW1` | 401 |
 | 2. Vai trò và quyền | Vai trò hiện tại có mã quyền ứng với hành động, theo ma trận ở mục 2. Với các hành động quyết định, kiểm thêm giới hạn hình thức giao dịch được giao, xem mục 1.4 | **Trong service sở hữu dữ liệu**, không ở gateway. Khai báo trên từng endpoint, kiểm bằng guard chung; không viết điều kiện phân quyền rải rác trong hàm nghiệp vụ. Hệ quả: một đường dẫn đã qua gateway vẫn có thể trả 403, và đó là đúng thiết kế | 403 |
 | 3. Phạm vi dữ liệu | Bản ghi đích thuộc phạm vi dữ liệu của người dùng; với bên dân thì bản ghi thuộc chính mình hoặc thuộc uỷ quyền còn hiệu lực | Tầng truy cập dữ liệu, bằng điều kiện lọc tự thêm; thêm chính sách row level security ở cơ sở dữ liệu làm lưới an toàn | 404, cố ý không dùng 403 để không tiết lộ sự tồn tại của bản ghi |
 | 4. Trạng thái hồ sơ | Hành động có nằm trong bảng chuyển trạng thái của [chương nghiệp vụ](01-nghiep-vu.md) mục 3.2 với trạng thái hiện tại không | Tầng nghiệp vụ, trong cùng giao dịch cơ sở dữ liệu với việc ghi thay đổi | 409 |
@@ -630,8 +673,8 @@ flowchart LR
 | `AC-054` | Ghi mốc lên sổ cái là tác vụ bất đồng bộ có hàng đợi bền và cơ chế thử lại, trên lớp nào đang là primary cũng vậy. Nếu ghi mốc chưa thành công, bản ghi phải nằm trong danh sách chờ ghi mốc và hiển thị được cho lãnh đạo; không được âm thầm bỏ qua, và giao diện không được hiển thị "đã ghi mốc" |
 | `AC-055` | Mọi endpoint kết xuất phải đếm số bản ghi của kết quả trước khi sinh tệp, và chuyển sang luồng chờ phê duyệt nếu vượt 500 |
 | `AC-056` | Mọi lần đọc dữ liệu cá nhân của công dân bởi cán bộ đều ghi nhật ký kiểm toán ở mức bản ghi, không chỉ ghi lần đăng nhập |
-| `AC-058` | Endpoint xác thực cán bộ (đăng nhập, xác minh yếu tố thứ hai, đổi mật khẩu, đặt lại mật khẩu) không đi qua bốn chặng trên vì chưa có phiên, nhưng phải có bộ kiểm soát riêng: giới hạn tần suất theo địa chỉ IP và theo tên đăng nhập, kiểm dải IP mạng cơ quan trước khi xử lý thông tin đăng nhập, và ghi nhật ký kiểm toán mọi lần thành công cũng như thất bại |
-| `AC-059` | Mọi thay đổi trên tài khoản cán bộ (tạo, khoá, mở khoá, đặt lại mật khẩu, đổi vai trò, đổi phạm vi dữ liệu, đổi giới hạn hình thức giao dịch, đăng ký lại yếu tố thứ hai) ghi nhật ký kiểm toán ở mức bản ghi kèm người thực hiện và căn cứ. Không có đường nào sửa trực tiếp bảng tài khoản cán bộ mà không đi qua đường này |
+| `AC-058` | Các đường dẫn xác thực của realm cán bộ trên Keycloak (đăng nhập, xác minh yếu tố thứ hai, đổi mật khẩu, cấp và làm mới token) không đi qua bốn chặng trên vì chưa có phiên, nhưng phải có bộ kiểm soát riêng: giới hạn tần suất theo địa chỉ IP ở gateway trước Keycloak, chống dò theo tài khoản ở Keycloak, kiểm dải IP mạng cơ quan trước khi Keycloak xử lý thông tin đăng nhập, và ghi nhật ký kiểm toán mọi lần thành công cũng như thất bại từ sự kiện đăng nhập của Keycloak |
+| `AC-059` | Mọi thay đổi trên tài khoản cán bộ (tạo, khoá, mở khoá, đặt lại mật khẩu, đổi vai trò, đổi phạm vi dữ liệu, đổi giới hạn hình thức giao dịch, đăng ký lại yếu tố thứ hai) ghi nhật ký kiểm toán ở mức bản ghi kèm người thực hiện và căn cứ. Không có đường nào sửa trực tiếp bảng tài khoản cán bộ, hay sửa người dùng và vai trò trong realm cán bộ của Keycloak, mà không đi qua đường này (`KC-02`, `KC-05`) |
 | `AC-057` | Danh sách quyền của một vai trò là dữ liệu cấu hình, không viết cứng trong mã nguồn; nhưng bảng ánh xạ vai trò và quyền phải có bộ kiểm thử cố định cho các ràng buộc tách biệt quyền ở mục 4 |
 
 Tham chiếu tên endpoint cụ thể: xem [chương đặc tả API](04-api.md) và [chương màn hình](07-man-hinh.md).
