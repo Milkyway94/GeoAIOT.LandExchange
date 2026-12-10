@@ -490,11 +490,20 @@ def main():
             err(f"rabbitmq.yaml: queue {qn} có consumer ngoài chín service")
         if qd.get("exchange") == rt.get("task_exchange") and dlx != rt.get("dead_letter_exchange"):
             err(f"rabbitmq.yaml: queue {qn} phải dead letter về {rt.get('dead_letter_exchange')} (QT-E2)")
+        # T1.C3: khai tuong minh, khong dua vao mac dinh 20 lan giao lai cua quorum queue (4.x)
+        if qd.get("queue_type") != "quorum" or not isinstance(qd.get("delivery_limit"), int):
+            err(f"rabbitmq.yaml: queue {qn} phải khai queue_type quorum và delivery_limit số nguyên")
+        elif dlx is None and qd.get("delivery_limit") != -1:
+            err(f"rabbitmq.yaml: queue {qn} không có dead letter nên delivery_limit phải là -1 (QT-E2 không bỏ thông điệp)")
+        elif dlx is not None and qd.get("delivery_limit") != (rabbit.get("consumer_policy") or {}).get("delivery_limit"):
+            err(f"rabbitmq.yaml: queue {qn} delivery_limit lệch consumer_policy.delivery_limit")
         for b in qd.get("bindings") or []:
             if b in cat_events:
                 err(f"rabbitmq.yaml: queue {qn} gắn sự kiện nghiệp vụ {b}; sự kiện đi Kafka (EV-01)")
     if not any(qd.get("exchange") == rt.get("dead_letter_exchange") for qd in rabbit.get("queues") or []):
         err("rabbitmq.yaml: không có queue nào đọc dead letter exchange")
+    if not (rabbit.get("broker") or {}).get("min_version"):
+        err("rabbitmq.yaml: thiếu broker.min_version")
     policy = rabbit.get("consumer_policy") or {}
     if policy.get("max_retries") != 5 or policy.get("dedup_key") != "event_id" or policy.get("dedup_ttl_hours") != 24:
         err("rabbitmq.yaml consumer_policy phải khớp QT-E1 (event_id, 24 giờ) và QT-E2 (5 lần)")

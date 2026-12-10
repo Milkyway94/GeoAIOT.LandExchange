@@ -4,6 +4,14 @@
 # Sự kiện nghiệp vụ đi Kafka (catalog.yaml, transport.kafka); không exchange hay queue nào ở đây
 # nhận sự kiện nghiệp vụ. Exchange sự kiện nghiệp vụ của bản T0.4 đã bỏ (EV-01, T0.7).
 
+broker:
+  # Đề xuất (T1.C3): bảng 13.3 không ghi phiên bản RabbitMQ. Chọn dòng 4.1 vì kiểm thử tích hợp
+  # của libs/go/rabbitmq (T1.3) đã chạy trên rabbitmq:4.1, và vì hành vi x-delivery-limit dưới đây
+  # là của RabbitMQ 4.x (từ 4.0 quorum queue mặc định giới hạn 20 lần giao lại, nhận -1 để bỏ giới
+  # hạn). infra/compose đang ghim 3.13: platform-infra nâng lên 4.1.
+  min_version: "4.1"
+  status: "de_xuat"
+
 exchanges:
   - name: "gddd.tasks"
     type: "direct"
@@ -27,6 +35,7 @@ consumer_policy:
   # x-delivery-limit = 5: lần giao đầu cộng 5 lần giao lại, quá số đó thì vào gddd.dlx.
   delivery_limit: 5
   status: "theo_chuong_04"  # số lần và khoá khử trùng; cách hiện thực bằng quorum queue là đề xuất
+  # Mỗi queue khai queue_type và delivery_limit tường minh, không dựa vào mặc định của broker.
 
 queues:
   - name: "notification.dispatch.zalo"
@@ -34,6 +43,8 @@ queues:
     exchange: "gddd.tasks"
     durable: true
     dead_letter_exchange: "gddd.dlx"
+    queue_type: "quorum"
+    delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["zalo"]
     message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
@@ -42,6 +53,8 @@ queues:
     exchange: "gddd.tasks"
     durable: true
     dead_letter_exchange: "gddd.dlx"
+    queue_type: "quorum"
+    delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["sms"]
     message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
@@ -50,6 +63,8 @@ queues:
     exchange: "gddd.tasks"
     durable: true
     dead_letter_exchange: "gddd.dlx"
+    queue_type: "quorum"
+    delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["email"]
     message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
@@ -58,6 +73,8 @@ queues:
     exchange: "gddd.tasks"
     durable: true
     dead_letter_exchange: "gddd.dlx"
+    queue_type: "quorum"
+    delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["in_app"]
     message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
@@ -66,5 +83,11 @@ queues:
     exchange: "gddd.dlx"
     durable: true
     dead_letter_exchange: null
+    queue_type: "quorum"
+    # Đề xuất (T1.C3): -1 = không giới hạn số lần giao lại. Queue này là điểm cuối, không có dead
+    # letter tiếp; nếu để mặc định 20 của quorum queue (RabbitMQ 4.0 trở lên), bên đọc trả lại
+    # (nack/requeue) quá 20 lần thì broker BỎ thông điệp, trái QT-E2 "không bỏ thông điệp".
+    # Hệ quả: thông điệp chỉ rời queue khi bên đọc ack; giám sát độ dài queue (docs/10).
+    delivery_limit: -1
     status: "de_xuat"   # QT-E2; ai đọc và hiện ở đâu — CẦN CHỐT: EV-05
     bindings: ["#"]
