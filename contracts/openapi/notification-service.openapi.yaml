@@ -1,0 +1,723 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API notification-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do notification-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: templates
+  description: Biểu mẫu và mẫu thông báo
+- name: news
+  description: Tin tức và thông báo chính thức
+paths:
+  /admin/news:
+    get:
+      tags:
+      - news
+      summary: Danh sách tin kể cả bản nháp và tin đã thu hồi
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NewsItem'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/news/drafts:
+    post:
+      tags:
+      - news
+      summary: Tạo bản nháp tin
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NewsItem'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/news/drafts/{id}:
+    patch:
+      tags:
+      - news
+      summary: Sửa bản nháp
+      description: |
+        Sửa bản nháp. Header If-Match bắt buộc.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsItem'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NewsItem'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/news/drafts/{id}/publish:
+    post:
+      tags:
+      - news
+      summary: Phát hành bản nháp tin, endpoint riêng và quyền riêng
+      description: |
+        **Phát hành** bản nháp. Endpoint riêng, quyền riêng.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/news/{id}/withdraw:
+    post:
+      tags:
+      - news
+      summary: Thu hồi hoặc gỡ tin đã phát hành
+      description: |
+        Thu hồi hoặc gỡ tin đã phát hành. Bắt buộc nêu lý do.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/WithdrawRequest
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/templates:
+    get:
+      tags:
+      - templates
+      summary: Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ContentTemplate'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/templates/{code}:
+    get:
+      tags:
+      - templates
+      summary: 'Chi tiết một biểu mẫu: phiên bản đang phát hành, bản nháp đang mở, lịch sử phiên bản'
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContentTemplate'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/templates/{code}/drafts:
+    post:
+      tags:
+      - templates
+      summary: Tạo bản nháp phiên bản mới
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/templates/{code}/drafts/{draft_id}:
+    patch:
+      tags:
+      - templates
+      summary: Sửa bản nháp
+      description: |
+        Sửa bản nháp. Header If-Match bắt buộc.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draft_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/templates/{code}/drafts/{draft_id}/preview:
+    post:
+      tags:
+      - templates
+      summary: Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draft_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/templates/{code}/drafts/{draft_id}/publish:
+    post:
+      tags:
+      - templates
+      summary: Phát hành bản nháp thành phiên bản mới, endpoint riêng và quyền riêng
+      description: |
+        **Phát hành** bản nháp thành phiên bản mới. Endpoint riêng, quyền riêng.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: draft_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/templates/{code}/versions/{version_no}/withdraw:
+    post:
+      tags:
+      - templates
+      summary: Thu hồi một phiên bản đã phát hành
+      description: |
+        Thu hồi một phiên bản đã phát hành. Bắt buộc nêu lý do.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: version_no
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/WithdrawRequest
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /news:
+    get:
+      tags:
+      - news
+      summary: Tin đã phát hành
+      description: |
+        Tin đã phát hành. Phân trang theo trang.
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NewsItem'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /news/{slug}:
+    get:
+      tags:
+      - news
+      summary: Chi tiết một tin đã phát hành
+      security: []
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NewsItem'
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    PublishableContentStatus:
+      type: string
+      enum:
+      - draft
+      - published
+      - withdrawn
+    ContentTemplate:
+      type: object
+      description: |
+        Một biểu mẫu hoặc mẫu thông báo. Soạn (template.draft) và phát hành
+        (template.publish) là hai quyền và hai endpoint khác nhau; người soạn
+        không tự phát hành được (AC-006).
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - administrative_form
+          - notification_template
+        published_version_no:
+          type:
+          - integer
+          - 'null'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        drafted_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        published_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        open_draft_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            Mỗi biểu mẫu có tối đa MỘT bản nháp đang mở. Tạo bản nháp thứ hai trả
+            409 CONFLICT_DUPLICATE kèm draft_id của bản đang mở.
+        status:
+          $ref: '#/components/schemas/PublishableContentStatus'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentTemplateVersion'
+          description: Lịch sử phiên bản, chỉ trả ở endpoint chi tiết
+        version:
+          type: integer
+    ContentTemplateVersion:
+      type: object
+      description: |
+        Phiên bản đã phát hành KHÔNG sửa trực tiếp: sửa nghĩa là tạo bản nháp
+        phiên bản mới rồi phát hành lại, bản cũ giữ trong lịch sử (AC-007). Văn
+        bản sinh từ biểu mẫu ghi lại cả template_code và version_no, không chỉ
+        template_code, để tái lập được văn bản đã phát ra.
+      properties:
+        version_no:
+          type: integer
+        body:
+          type: string
+        placeholders:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/PublishableContentStatus'
+        drafted_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        drafted_at:
+          type: string
+          format: date-time
+        published_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdraw_reason:
+          type:
+          - string
+          - 'null'
+    PublishRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Phát hành là endpoint riêng và quyền riêng. KHÔNG có tham số publish trên
+        endpoint soạn, vì một cờ như vậy gộp lại hai quyền mà thiết kế vừa tách ra.
+        Hệ thống chặn người phát hành là chính người soạn bản nháp đó, kể cả khi
+        tài khoản có cả hai quyền: trả 403 PUBLISH_SELF_APPROVAL_FORBIDDEN, so
+        khớp theo created_by của bản nháp chứ không theo vai trò.
+      properties:
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        publish_note:
+          type:
+          - string
+          - 'null'
+    NewsItem:
+      type: object
+      description: |
+        Tin tức hoặc thông báo chính thức. Soạn (news.draft) và phát hành
+        (news.publish) tách endpoint và tách quyền; người phát hành không được là
+        người soạn (AC-006). Quản trị hệ thống soạn được nhưng không phát hành
+        được (AC-008).
+
+        Phản hồi vùng công khai KHÔNG chứa mã hồ sơ, tên công dân hay số định
+        danh: tin tức là nội dung chính sách và hướng dẫn, không phải thông báo về
+        một hồ sơ cụ thể. Thông báo về một hồ sơ đi qua notification.
+
+        Thu hồi tin KHÔNG xoá bản ghi: chuyển sang trạng thái đã thu hồi, giữ
+        nguyên nội dung và lịch sử, vì tin đã phát hành trên cổng của cơ quan nhà
+        nước là một văn bản đã công bố.
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        body:
+          type:
+          - string
+          - 'null'
+        category:
+          type: string
+          enum:
+          - policy
+          - guide
+          - announcement
+          - price_notice
+        status:
+          $ref: '#/components/schemas/PublishableContentStatus'
+        drafted_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        published_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        withdraw_reason:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer

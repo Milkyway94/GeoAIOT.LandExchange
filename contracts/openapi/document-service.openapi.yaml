@@ -1,0 +1,396 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API document-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do document-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: cases-citizen
+  description: Hồ sơ giao dịch, phía công dân
+- name: settings
+  description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
+- name: retention
+  description: Thời hạn lưu trữ và xác nhận tiêu huỷ
+paths:
+  /cases/{id}/documents:
+    post:
+      tags:
+      - cases-citizen
+      summary: Tải giấy tờ kèm theo hồ sơ
+      description: |
+        Tải lại cùng loại giấy tờ tạo phiên bản tiếp theo, không ghi đè.
+        Giấy tờ nhân thân không nằm trong danh mục bắt buộc vì hệ thống lấy từ VNeID.
+        Tệp không bao giờ trả về bằng khoá lưu trữ; dùng presigned URL thời hạn ngắn.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - document_type_code
+              - file
+              properties:
+                document_type_code:
+                  type: string
+                  examples:
+                  - certificate_scan
+                file:
+                  type: string
+                  format: binary
+                supplement_request_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Đã tải lên
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/CaseDocument
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/document-types:
+    get:
+      tags:
+      - settings
+      summary: Danh mục loại giấy tờ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/retention-due-items:
+    get:
+      tags:
+      - retention
+      summary: Danh sách tài liệu đã đến hạn, nhóm theo loại và theo đơn vị
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RetentionDueItem'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/retention-due-items/{id}/confirm-destruction:
+    post:
+      tags:
+      - retention
+      summary: Xác nhận tiêu huỷ một mục đã đến hạn
+      description: |
+        Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DestructionConfirmRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/retention-policies:
+    get:
+      tags:
+      - retention
+      summary: Danh mục thời hạn lưu trữ theo nhóm tài liệu
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RetentionPolicy'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/retention-policies/{code}:
+    get:
+      tags:
+      - retention
+      summary: Chi tiết một dòng danh mục kèm căn cứ pháp lý
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionPolicy'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    put:
+      tags:
+      - retention
+      summary: Sửa danh mục
+      description: |
+        Sửa danh mục. Căn cứ pháp lý không được để rỗng.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetentionPolicy'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RetentionPolicy'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/documents/{doc_id}:
+    delete:
+      tags:
+      - cases-citizen
+      summary: Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: doc_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  schemas:
+    RetentionPolicy:
+      type: object
+      description: |
+        Một dòng danh mục thời hạn lưu trữ. Sửa danh mục chỉ áp cho mục phát sinh
+        SAU effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính.
+
+        CẦN CHỐT thời hạn cụ thể cho từng nhóm tài liệu, theo quy định lưu trữ của
+        ngành tài nguyên và môi trường. Ai trả lời: Sở Nông nghiệp và Môi trường,
+        bộ phận hành chính và lưu trữ.
+      properties:
+        code:
+          type: string
+        document_group:
+          type: string
+        retention_months:
+          type:
+          - integer
+          - 'null'
+        is_permanent:
+          type: boolean
+        legal_basis:
+          type: string
+          minLength: 1
+          description: Không được để rỗng
+        effective_from:
+          type: string
+          format: date
+        version:
+          type: integer
+    RetentionDueItem:
+      type: object
+      description: |
+        Một mục đã đến hạn lưu trữ. Hệ thống KHÔNG BAO GIỜ tự tiêu huỷ: đến hạn
+        thì đưa vào danh sách chờ và chờ xác nhận của lãnh đạo đơn vị. Không có
+        tác vụ định kỳ nào xoá dữ liệu nghiệp vụ.
+
+        Tiêu huỷ KHÔNG xoá audit_log và KHÔNG xoá case_state_history: nhật ký
+        kiểm toán là chứng cứ cho quyết định hành chính và là bảng bất biến
+        (AC-072). Tiêu huỷ chỉ áp cho tệp đính kèm và dữ liệu đã hết thời hạn lưu.
+      properties:
+        id:
+          type: string
+          format: uuid
+        policy_code:
+          type: string
+        document_group:
+          type: string
+        object_label:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        retention_expired_at:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - due
+          - confirmed
+          - destroyed
+          - on_hold
+        confirmed_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        decision_document_no:
+          type:
+          - string
+          - 'null'
+        destroyed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    DestructionConfirmRequest:
+      type: object
+      required:
+      - reason
+      - decision_document_no
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        decision_document_no:
+          type: string
+          minLength: 1
+          description: Số văn bản quyết định tiêu huỷ

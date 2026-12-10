@@ -1,0 +1,4713 @@
+# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
+# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
+# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+
+openapi: 3.1.0
+info:
+  title: Sàn giao dịch đất đai thành phố Cần Thơ — API transaction-service
+  version: 1.0.0
+  description: |
+    Đường dẫn công khai và quản trị do transaction-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
+    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+  contact:
+    name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
+  license:
+    name: Dùng nội bộ cơ quan nhà nước
+    identifier: LicenseRef-GovInternal
+servers:
+- url: https://sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng công dân, môi trường vận hành
+- url: https://quantri.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Cổng quản trị, chỉ truy cập từ mạng cơ quan
+- url: https://staging.sangiaodichdatdai.cantho.gov.vn/api/v1
+  description: Môi trường kiểm thử nghiệp vụ
+security:
+- citizenToken: []
+tags:
+- name: listings
+  description: Tin rao bán và tra cứu
+- name: cases-citizen
+  description: Hồ sơ giao dịch, phía công dân
+- name: cases-officer
+  description: Hồ sơ giao dịch, phía cán bộ
+- name: verification
+  description: Xác thực pháp lý theo Điều 55 Luật Kinh doanh bất động sản 2023
+- name: finance
+  description: Phí, thuế, đặt cọc, đối soát Kho bạc
+- name: complaints
+  description: Phản ánh, kiến nghị, khiếu nại, tố cáo
+- name: settings
+  description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
+paths:
+  /listings:
+    get:
+      tags:
+      - listings
+      summary: Tra cứu tin rao bán
+      description: Không cần đăng nhập. Phản hồi không chứa thông tin cá nhân chủ sử dụng.
+      security: []
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: admin_unit_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: legacy_province_code
+        in: query
+        description: Lọc theo địa bàn trước sắp xếp đơn vị hành chính
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: price_min
+        in: query
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: price_max
+        in: query
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: area_min
+        in: query
+        schema:
+          type: number
+          minimum: 0
+      - name: area_max
+        in: query
+        schema:
+          type: number
+          minimum: 0
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ListingStatus
+        style: form
+        explode: false
+      - name: article55_passed_only
+        in: query
+        schema:
+          type: boolean
+      - $ref: common.yaml#/components/parameters/Bbox
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      - $ref: common.yaml#/components/parameters/Sort
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/ListingSummary
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /listings/{id}:
+    get:
+      tags:
+      - listings
+      summary: Chi tiết tin rao bán
+      description: |
+        Kèm trạng thái 4 điều kiện Điều 55 và bản ghi ghi mốc trên lớp sổ cái đang
+        là primary.
+        Không có khoảng giá do mô hình định giá sinh ra: khối định giá tự động
+        đã tách sang giai đoạn sau.
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ListingDetail'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /cases:
+    get:
+      tags:
+      - cases-citizen
+      summary: Hồ sơ giao dịch của công dân
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseState
+        style: form
+        explode: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CitizenCaseSummary'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+    post:
+      tags:
+      - cases-citizen
+      summary: Tạo hồ sơ giao dịch nháp
+      description: |
+        case_type nhận đủ NĂM giá trị, cả năm đều thuộc giai đoạn 1.
+
+        Thửa đất phải có trade_status khác locked, restricted và not_digitized.
+        trade_status = in_case KHÔNG còn tự động chặn: chỉ nói thửa đang có hồ sơ
+        mở, còn mở được hình thức nào thì do ma trận tương thích quyết định.
+
+        Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
+        hiệu lực có submit_case trong scope_actions.
+
+        MỘT THỬA ĐẤT ĐƯỢC CÓ NHIỀU HỒ SƠ MỞ ĐỒNG THỜI, theo ma trận tương thích
+        transaction_type_compatibility. Quy tắc cũ "một thửa một hồ sơ mở" đã bỏ;
+        trường hợp này không còn trả CONFLICT_DUPLICATE nữa mà trả 422
+        CASE_TYPE_INCOMPATIBLE kèm error.reason nguyên văn từ cơ sở dữ liệu.
+
+        Ràng buộc thực thi ở CƠ SỞ DỮ LIỆU, không chỉ ở tầng ứng dụng: hai hồ sơ
+        nộp đồng thời ở hai phiên khác nhau là trường hợp có thật và kiểm ở tầng
+        ứng dụng theo kiểu đọc rồi ghi sẽ để lọt.
+
+        Mã hồ sơ sinh ngay khi tạo nháp, không chờ tới lúc gửi.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - parcel_code
+              - case_type
+              properties:
+                parcel_code:
+                  type: string
+                  examples:
+                  - 032-TA-2025
+                case_type:
+                  $ref: common.yaml#/components/schemas/CaseType
+                is_partial:
+                  type: boolean
+                  default: false
+                  description: |
+                    Thế chấp hoặc cho thuê một phần thửa đất. Giai đoạn 1 chỉ
+                    mortgage và lease được đặt true. Đặt true thì partial_area_m2
+                    và partial_description bắt buộc.
+                partial_area_m2:
+                  type:
+                  - number
+                  - 'null'
+                  exclusiveMinimum: 0
+                  multipleOf: 0.01
+                partial_description:
+                  type:
+                  - string
+                  - 'null'
+                acting_via_delegation_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CitizenCaseDetail'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /cases/{id}:
+    get:
+      tags:
+      - cases-citizen
+      summary: Chi tiết hồ sơ của công dân
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CitizenCaseDetail'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    patch:
+      tags:
+      - cases-citizen
+      summary: Cập nhật hồ sơ nháp
+      description: |
+        Chỉ khi state = draft. Hệ thống đối chiếu giá khai với bảng giá đất nhân
+        hệ số K và gắn cờ rủi ro nếu khai giá thấp hơn ngưỡng cho phép.
+        Bên nhận chuyển nhượng xác định bằng số định danh; công dân không phải
+        tải ảnh giấy tờ nhân thân vì hệ thống lấy từ VNeID.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CasePatchRequest'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CasePriceAssessment'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /cases/{id}/precheck:
+    post:
+      tags:
+      - cases-citizen
+      - verification
+      summary: Tiền kiểm 4 điều kiện Điều 55
+      description: |
+        Kết quả là sơ bộ, ghi với is_preliminary = true. Cán bộ xác thực lại
+        chính thức ở bước 3. Khi không tra cứu được nguồn (ví dụ Toà án nhân dân
+        chưa liên thông) thì trả manual_check, không trả pass.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationSummary'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /cases/{id}/submit:
+    post:
+      tags:
+      - cases-citizen
+      summary: Ký số và gửi hồ sơ
+      description: |
+        Chạy lại tiền kiểm Điều 55 và đọc trực tiếp VNPT iLIS tại thời điểm gửi.
+        Phân công tự động theo địa bàn phường, xã nơi có đất. Thời hạn tính theo
+        lịch ngày làm việc.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - signature
+              - confirm_declaration
+              properties:
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
+                confirm_declaration:
+                  type: boolean
+                  const: true
+      responses:
+        '200':
+          description: Đã gửi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseSubmitResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /cases/{id}/supplements/{sup_id}/fulfil:
+    post:
+      tags:
+      - cases-citizen
+      summary: Nộp hồ sơ bổ sung
+      description: Hạn 15 ngày kể từ ngày yêu cầu; quá hạn hồ sơ bị trả lại.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: sup_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupplementRequest'
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/fees:
+    get:
+      tags:
+      - finance
+      summary: Các khoản phải nộp của hồ sơ
+      description: |
+        Số tiền thuế và lệ phí do Chi cục Thuế xác định; sàn không tự tính lại.
+        Hồ sơ chỉ chuyển bước khi cả hai bên hoàn thành nghĩa vụ tài chính.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseFees'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /payment-orders:
+    post:
+      tags:
+      - finance
+      summary: Tạo đơn nộp tiền
+      description: |
+        Mọi hình thức đều nộp vào tài khoản Kho bạc Nhà nước; sàn không giữ tiền.
+        Nội dung chuyển khoản do server sinh, phải ghi đúng để đối soát tự khớp
+        mã hồ sơ.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - case_id
+              - fee_item_ids
+              - method
+              properties:
+                case_id:
+                  type: string
+                  format: uuid
+                fee_item_ids:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    format: uuid
+                method:
+                  $ref: '#/components/schemas/PaymentMethod'
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentOrder'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /payment-orders/{id}/transactions:
+    post:
+      tags:
+      - finance
+      summary: Khởi tạo lần nộp tiền
+      description: |
+        Trạng thái giao dịch chỉ chuyển một chiều; succeeded là trạng thái cuối.
+        Webhook của cổng thanh toán không phải căn cứ cuối cùng: khoản chỉ sang
+        trạng thái đã thu sau khi đối soát Kho bạc khớp.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - channel_name
+              properties:
+                channel_name:
+                  type: string
+                  enum:
+                  - atm_card
+                  - internet_banking
+                  - qr_code
+                  - e_wallet
+                  - bank_counter
+                  - treasury_counter
+                return_url:
+                  type: string
+                  format: uri
+      responses:
+        '201':
+          description: Đã khởi tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentTransaction'
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/escrow:
+    get:
+      tags:
+      - finance
+      summary: Trạng thái tiền đặt cọc của hồ sơ
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+    post:
+      tags:
+      - finance
+      summary: Nộp tiền đặt cọc
+      description: |
+        Tiền giữ tại tài khoản Kho bạc Nhà nước trong 30 ngày. Sàn không có
+        quyền rút tiền. Tiền cọc tranh chấp giữ nguyên tại Kho bạc đến khi hai
+        bên thoả thuận hoặc có phán quyết của toà.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount_vnd
+              - method
+              properties:
+                amount_vnd:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                method:
+                  $ref: '#/components/schemas/PaymentMethod'
+      responses:
+        '201':
+          description: Đã tạo khoản cọc
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /complaints:
+    post:
+      tags:
+      - complaints
+      summary: Gửi phản ánh, kiến nghị, khiếu nại hoặc tố cáo
+      description: |
+        Thời hạn trả lời theo loại: phản ánh và kiến nghị 15 ngày, khiếu nại
+        30 ngày, tố cáo 30 ngày. Khiếu nại phải gửi trong 30 ngày kể từ ngày
+        nhận quyết định hành chính. Danh tính người tố cáo được bảo vệ.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComplaintCreateRequest'
+      responses:
+        '201':
+          description: Đã gửi, cấp giấy biên nhận có mã tra cứu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Complaint'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+    get:
+      tags:
+      - complaints
+      summary: Văn bản công dân đã gửi, kèm hạn trả lời
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Complaint'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/cases:
+    get:
+      tags:
+      - cases-officer
+      summary: Danh sách hồ sơ giao dịch
+      description: |
+        Luôn áp bộ lọc phạm vi dữ liệu theo đơn vị hành chính phụ trách.
+        Vai trò quản trị hệ thống không được gọi vì không được xem nội dung
+        hồ sơ nghiệp vụ.
+      security:
+      - officerToken: []
+      parameters:
+      - name: state
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseState
+        style: form
+        explode: false
+      - name: step_no
+        in: query
+        schema:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 8
+        style: form
+        explode: false
+      - name: case_type
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseType
+        style: form
+        explode: false
+      - name: admin_unit_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: registry_branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: officer_id
+        in: query
+        description: UUID cán bộ, hoặc giá trị đặc biệt unassigned
+        schema:
+          type: string
+      - name: sla_breached
+        in: query
+        schema:
+          type: boolean
+      - name: has_risk_flag
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskFlagCode'
+        style: form
+        explode: false
+      - name: submitted_from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: submitted_to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: value_min
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: value_max
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: q
+        in: query
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      - $ref: common.yaml#/components/parameters/Sort
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfficerCaseSummary'
+                  meta:
+                    $ref: '#/components/schemas/CaseListMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/cases/{id}:
+    get:
+      tags:
+      - cases-officer
+      summary: Chi tiết hồ sơ giao dịch, phía cán bộ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerCaseDetail'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/cases/{id}/receive:
+    post:
+      tags:
+      - cases-officer
+      summary: Tiếp nhận hồ sơ (bước 2)
+      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Đã tiếp nhận
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseStateResult'
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /admin/cases/{id}/assign:
+    post:
+      tags:
+      - cases-officer
+      summary: Phân công hoặc chuyển cán bộ khác
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - officer_id
+              - role_code
+              properties:
+                officer_id:
+                  type: string
+                  format: uuid
+                role_code:
+                  type: string
+                  examples:
+                  - verification_officer
+                assignment_reason:
+                  type: string
+                  enum:
+                  - auto_by_area
+                  - auto_rebalance
+                  - manual
+                  - reassign
+                  default: manual
+                note:
+                  type: string
+      responses:
+        '200':
+          description: Đã phân công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseAssignment'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/approve:
+    post:
+      tags:
+      - cases-officer
+      - verification
+      summary: Duyệt hồ sơ và chuyển bước
+      description: |
+        Bắt buộc gửi kết quả cho đủ các điều kiện Điều 55 đang áp dụng và bắt
+        buộc ký số cá nhân. Hệ thống đọc lại trực tiếp VNPT iLIS và văn bản ngăn
+        chặn trước khi ghi. Giá trị vượt ngưỡng duyệt hai cấp thì chuyển sang
+        chờ lãnh đạo đơn vị duyệt thêm thay vì công bố ngay.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseApproveRequest'
+      responses:
+        '200':
+          description: Đã duyệt, hoặc chuyển chờ lãnh đạo duyệt
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseApproveResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /admin/cases/{id}/reject:
+    post:
+      tags:
+      - cases-officer
+      summary: Từ chối hồ sơ
+      description: |
+        Bắt buộc chọn lý do theo mẫu chuẩn; hệ thống tự điền căn cứ pháp lý vào
+        quyết định. Không có cách từ chối bằng lý do tự do. Công dân có quyền
+        khiếu nại trong 30 ngày kể từ ngày nhận quyết định.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reject_reason_code
+              - signature
+              properties:
+                reject_reason_code:
+                  type: string
+                  examples:
+                  - under_dispute
+                reason_text:
+                  type: string
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
+      responses:
+        '200':
+          description: Đã từ chối
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseRejectResult'
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /admin/cases/{id}/request-supplement:
+    post:
+      tags:
+      - cases-officer
+      summary: Yêu cầu công dân bổ sung hồ sơ
+      description: |
+        Đặt hạn phản hồi 15 ngày và tạm dừng đếm thời hạn xử lý. Quá hạn không
+        phản hồi thì hồ sơ bị trả lại.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - requested_document_types
+              - reason_text
+              properties:
+                requested_document_types:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                reason_text:
+                  type: string
+                  minLength: 10
+      responses:
+        '201':
+          description: Đã tạo yêu cầu bổ sung
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SupplementRequest'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/suspend:
+    post:
+      tags:
+      - cases-officer
+      summary: Tạm dừng hồ sơ
+      description: |
+        Dùng khi có tranh chấp, có văn bản ngăn chặn, hoặc lệch dữ liệu với
+        VNPT iLIS. Dừng đếm thời hạn xử lý. Sàn không phán quyết tranh chấp dân sự.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason_code
+              - reason_text
+              properties:
+                reason_code:
+                  type: string
+                  enum:
+                  - dispute
+                  - restriction
+                  - data_mismatch
+                  - court_order
+                  - other
+                reason_text:
+                  type: string
+                  minLength: 10
+                related_restriction_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: Đã tạm dừng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseStateResult'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/leader-approve:
+    post:
+      tags:
+      - cases-officer
+      summary: Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị
+      description: Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - decision
+              - signature
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - approve
+                  - reject
+                reject_reason_code:
+                  type: string
+                note:
+                  type: string
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
+      responses:
+        '200':
+          description: Đã quyết định
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseStateResult'
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /admin/verifications:
+    get:
+      tags:
+      - verification
+      summary: Hàng chờ xác thực pháp lý của cán bộ đăng nhập
+      security:
+      - officerToken: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - pending
+          - done
+          - all
+          default: pending
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VerificationQueueItem'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/cases/{id}/verification:
+    get:
+      tags:
+      - verification
+      summary: Bảng 4 điều kiện Điều 55 của hồ sơ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationDetail'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/cases/{id}/verification/refresh:
+    post:
+      tags:
+      - verification
+      summary: Đọc lại trực tiếp các nguồn và cập nhật kết quả tự kiểm
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationDetail'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+        '503':
+          $ref: '#/components/responses/IntegrationNotConnected'
+  /admin/cases/{id}/verification/{condition_code}:
+    patch:
+      tags:
+      - verification
+      summary: Ghi kết quả chính thức cho một điều kiện Điều 55
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: condition_code
+        in: path
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/VerificationConditionCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - result
+              - data_source
+              properties:
+                result:
+                  $ref: common.yaml#/components/schemas/VerificationResult
+                data_source:
+                  $ref: '#/components/schemas/VerificationDataSource'
+                source_reference:
+                  type: string
+                evidence_note:
+                  type: string
+                related_restriction_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationCheck'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/escrow:
+    get:
+      tags:
+      - finance
+      summary: Tiền đặt cọc đang giữ, đã giải ngân, đã hoàn trả
+      security:
+      - officerToken: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/EscrowStatus'
+        style: form
+        explode: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EscrowDeposit'
+                  meta:
+                    $ref: '#/components/schemas/EscrowListMeta'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/escrow/{id}/movements:
+    post:
+      tags:
+      - finance
+      summary: Ghi nhận biến động tiền đặt cọc
+      description: |
+        Sàn không ra lệnh chuyển tiền; endpoint này ghi nhận biến động đã xảy ra
+        ở Kho bạc Nhà nước, nên mã giao dịch Kho bạc là bắt buộc và duy nhất.
+        Khoản cọc đang tranh chấp thì giữ nguyên tại Kho bạc.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - movement_type
+              - amount_vnd
+              - treasury_ref
+              - occurred_at
+              properties:
+                movement_type:
+                  $ref: '#/components/schemas/EscrowMovementType'
+                amount_vnd:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                treasury_ref:
+                  type: string
+                occurred_at:
+                  type: string
+                  format: date-time
+                legal_basis:
+                  type: string
+                note:
+                  type: string
+      responses:
+        '201':
+          description: Đã ghi nhận
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowMovement'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/reconciliations:
+    get:
+      tags:
+      - finance
+      summary: Kết quả đối soát Kho bạc
+      description: Chạy 06:00 và 18:00 hằng ngày. Khi lệch, hệ thống không tự sửa số tiền.
+      security:
+      - officerToken: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReconciliationStatus'
+        style: form
+        explode: false
+      - name: reconciled_from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: reconciled_to
+        in: query
+        schema:
+          type: string
+          format: date
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TreasuryReconciliation'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reconciliations/{id}/resolve:
+    post:
+      tags:
+      - finance
+      summary: Gán thủ công giao dịch lệch khi đối soát
+      description: |
+        Không tự sửa số tiền. Với lệch số tiền, cán bộ chỉ ghi nhận và chuyển cơ
+        quan thuế xử lý; sàn không có thẩm quyền điều chỉnh số thu ngân sách.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - resolution_action
+              - resolution_note
+              properties:
+                resolution_action:
+                  type: string
+                  enum:
+                  - manual_assign
+                  - no_action
+                  - confirm_external
+                  - confirm_platform
+                payment_transaction_id:
+                  type: string
+                  format: uuid
+                case_id:
+                  type: string
+                  format: uuid
+                resolution_note:
+                  type: string
+                  minLength: 10
+      responses:
+        '200':
+          description: Đã xử lý
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TreasuryReconciliation'
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/settings/{key}:
+    put:
+      tags:
+      - settings
+      summary: Cập nhật một khoá cấu hình
+      description: |
+        Khoá có is_editable = false (ví dụ anchor_enabled) không sửa được: không
+        thể tắt ghi mốc với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Quy tắc
+        này không đổi theo lớp sổ cái: đổi lớp primary được, tắt ghi mốc thì không,
+        trên cả ba lớp.
+
+        Khoá ledger_primary_network chọn lớp sổ cái đang là primary; miền giá trị là
+        ba giá trị của AnchorNetwork, is_editable = true và
+        requires_leader_approval = true. Đổi khoá này là một lần cutover: lớp đích
+        phải healthy, phải có pending_count = 0, và lớp đang là primary chuyển sang
+        anchor_role = archive chứ không ngừng ghi. Không đạt thì trả LEDGER_CUTOVER_NOT_READY
+        (409). Xem docs/04-api.md mục 3.15 quy tắc QT-S2a và QT-S2b.
+        Mọi thay đổi ghi lịch sử và nhật ký kiểm toán kèm người thực hiện.
+      security:
+      - officerToken: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          examples:
+          - two_level_approval_vnd
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - value
+              - change_note
+              properties:
+                value: {}
+                change_note:
+                  type: string
+                  minLength: 10
+      responses:
+        '200':
+          description: Đã cập nhật
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemSetting'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: '#/components/responses/LedgerCutoverNotReady'
+    get:
+      tags:
+      - settings
+      summary: Một khoá cấu hình kèm giới hạn giá trị
+      security:
+      - officerToken: []
+      parameters:
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /transaction-type-compatibility:
+    get:
+      tags:
+      - cases-citizen
+      summary: Ma trận tương thích giữa các hình thức giao dịch
+      description: |
+        Dữ liệu tra cứu để giao diện hiện trước khi công dân chọn hình thức. Nguồn
+        là bảng transaction_type_compatibility, đủ 25 cặp có thứ tự. Cache CDN 1
+        giờ. Ma trận đối xứng.
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TransactionTypeCompatibility'
+                  meta:
+                    $ref: '#/components/schemas/CompatibilityMatrixMeta'
+  /admin/transaction-type-compatibility:
+    get:
+      tags:
+      - cases-officer
+      summary: Ma trận tương thích kèm căn cứ và người duyệt
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TransactionTypeCompatibility'
+                  meta:
+                    $ref: '#/components/schemas/CompatibilityMatrixMeta'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/transaction-type-compatibility/{type_a}/{type_b}:
+    put:
+      tags:
+      - cases-officer
+      summary: Cập nhật một ô ma trận tương thích
+      description: |
+        Ghi CẢ HAI ô đối xứng trong một giao dịch cơ sở dữ liệu: ô (A, B) và ô
+        (B, A). Bắt buộc có approved_by_label và approved_at, không cho sửa ma
+        trận mà không ghi ai duyệt. Mỗi lần sửa ghi audit_log với category =
+        config_change.
+      security:
+      - officerToken: []
+      parameters:
+      - name: type_a
+        in: path
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      - name: type_b
+        in: path
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - is_compatible
+              - reason
+              - approved_by_label
+              - approved_at
+              additionalProperties: false
+              properties:
+                is_compatible:
+                  type: boolean
+                requires_disjoint_area:
+                  type: boolean
+                  default: false
+                reason:
+                  type: string
+                  minLength: 1
+                legal_basis:
+                  type:
+                  - string
+                  - 'null'
+                approved_by_label:
+                  type: string
+                  minLength: 1
+                approved_at:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Đã cập nhật cả hai ô đối xứng
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    minItems: 2
+                    maxItems: 2
+                    items:
+                      $ref: '#/components/schemas/TransactionTypeCompatibility'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/mortgage-detail:
+    put:
+      tags:
+      - cases-citizen
+      summary: Khai điều khoản thế chấp
+      description: Chỉ khi state = draft và case_type = mortgage.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseMortgageDetail'
+      responses:
+        '200':
+          description: Đã ghi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseMortgageDetail'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /cases/{id}/lease-detail:
+    put:
+      tags:
+      - cases-citizen
+      summary: Khai điều khoản cho thuê
+      description: |
+        Chỉ khi state = draft và case_type = lease. lease_to vượt
+        land_parcel.term_end_date của thửa có thời hạn thì trả 422
+        CASE_LEASE_TERM_EXCEEDS_LAND_TERM kèm error.reason nguyên văn.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseLeaseDetail'
+      responses:
+        '200':
+          description: Đã ghi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseLeaseDetail'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /cases/{id}/inheritance-detail:
+    put:
+      tags:
+      - cases-citizen
+      summary: Khai căn cứ thừa kế
+      description: |
+        Chỉ khi state = draft và case_type = inheritance. Người nhận và tỷ lệ phần
+        nhận khai ở PATCH /cases/{id} với các dòng vai heir, không khai ở đây.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseInheritanceDetail'
+      responses:
+        '200':
+          description: Đã ghi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseInheritanceDetail'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+  /admin/cases/bulk-assign:
+    post:
+      tags:
+      - cases-officer
+      summary: Phân công hàng loạt
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/summary:
+    get:
+      tags:
+      - cases-officer
+      summary: Phân bố hồ sơ theo bước, số quá hạn, số chờ bổ sung, số chưa phân công
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/cases/{id}/history:
+    get:
+      tags:
+      - cases-officer
+      summary: Lịch sử trạng thái và quyết định đầy đủ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaseTimelineEntry'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/cases/{id}/notes:
+    post:
+      tags:
+      - cases-officer
+      summary: Ghi chú nội bộ hoặc trao đổi với công dân
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/resume:
+    post:
+      tags:
+      - cases-officer
+      summary: Tiếp tục xử lý sau khi đã gỡ ngăn chặn
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/risk-flags:
+    get:
+      tags:
+      - cases-officer
+      summary: Cờ rủi ro của hồ sơ
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/cases/{id}/risk-flags/{flag_id}/review:
+    post:
+      tags:
+      - cases-officer
+      summary: Ghi kết luận rà soát cờ rủi ro
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: flag_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/complaints:
+    get:
+      tags:
+      - complaints
+      summary: Danh sách theo đơn vị, lọc theo loại và hạn
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Complaint'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/complaints/{id}/assign:
+    post:
+      tags:
+      - complaints
+      summary: Chuyển đơn vị giải trình
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/complaints/{id}/responses:
+    post:
+      tags:
+      - complaints
+      summary: Trả lời bằng văn bản, bắt buộc nêu căn cứ pháp lý
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/escrow/summary:
+    get:
+      tags:
+      - finance
+      summary: Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/listings:
+    get:
+      tags:
+      - listings
+      summary: Danh sách tin trong phạm vi phụ trách
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/ListingSummary
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/listings/{id}:
+    patch:
+      tags:
+      - listings
+      summary: Sửa tiêu đề, mô tả, ảnh
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListingDetail'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ListingDetail'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/listings/{id}/delist:
+    post:
+      tags:
+      - listings
+      summary: Gỡ tin, bắt buộc nêu lý do
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: common.yaml#/components/schemas/WithdrawRequest
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/reconciliations/run:
+    post:
+      tags:
+      - finance
+      summary: Chạy đối soát Kho bạc ngay
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/reject-reasons:
+    get:
+      tags:
+      - settings
+      summary: Mẫu lý do từ chối kèm căn cứ pháp lý
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/reject-reasons/{code}:
+    put:
+      tags:
+      - settings
+      summary: Cập nhật mẫu lý do
+      description: |
+        Cập nhật mẫu lý do. Căn cứ pháp lý không được để rỗng.
+      security:
+      - officerToken: []
+      parameters:
+      - name: code
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/settings:
+    get:
+      tags:
+      - settings
+      summary: Toàn bộ cấu hình, nhóm theo group_code
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemSetting'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/settings/history:
+    get:
+      tags:
+      - settings
+      summary: Lịch sử thay đổi cấu hình
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/workload:
+    get:
+      tags:
+      - cases-officer
+      summary: Khối lượng công việc theo cán bộ và thời gian xử lý trung bình theo bước
+      security:
+      - officerToken: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /admin/workload/rebalance:
+    post:
+      tags:
+      - cases-officer
+      summary: Cân đối lại tải giữa cán bộ cùng khu vực
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/cancel:
+    post:
+      tags:
+      - cases-citizen
+      summary: Thu hồi hồ sơ khi còn ở draft hoặc submitted
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /cases/{id}/fee-estimate:
+    get:
+      tags:
+      - cases-citizen
+      summary: Phí và thuế tạm tính theo giá vừa khai
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseFees'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /cases/{id}/supplements:
+    get:
+      tags:
+      - cases-citizen
+      summary: Yêu cầu bổ sung đang mở, kèm hạn 15 ngày
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupplementRequest'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /cases/{id}/timeline:
+    get:
+      tags:
+      - cases-citizen
+      summary: Nhật ký xử lý, chỉ mục hiển thị cho công dân
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaseTimelineEntry'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /complaints/{id}:
+    get:
+      tags:
+      - complaints
+      summary: Chi tiết, kèm văn bản trả lời
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Complaint'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /complaints/{id}/appeal:
+    post:
+      tags:
+      - complaints
+      summary: Khiếu nại lần hai khi không đồng ý kết quả
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /listings/{id}/similar:
+    get:
+      tags:
+      - listings
+      summary: Tin tương đồng cùng phường, xã và loại đất
+      description: |
+        Tin tương đồng cùng phường, xã và loại đất. Lọc theo điều kiện cố định
+        (cùng admin_unit_code, cùng land_type_code, diện tích lệch không quá 30%),
+        xếp theo published_at giảm dần. **Không** phải gợi ý tìm kiếm bằng mô
+        hình: khối gợi ý tìm kiếm đã tách sang giai đoạn sau.
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/ListingSummary
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /listings/{id}/views:
+    post:
+      tags:
+      - listings
+      summary: Ghi lượt xem
+      description: |
+        Ghi lượt xem. Không lưu địa chỉ IP của khách.
+      security: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /payment-orders/{id}:
+    get:
+      tags:
+      - finance
+      summary: Chi tiết đơn nộp, kèm nội dung chuyển khoản
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PaymentOrder'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+components:
+  securitySchemes:
+    citizenToken:
+      $ref: common.yaml#/components/securitySchemes/citizenToken
+    officerToken:
+      $ref: common.yaml#/components/securitySchemes/officerToken
+  responses:
+    LedgerCutoverNotReady:
+      description: |
+        409 LEDGER_CUTOVER_NOT_READY — yêu cầu đổi lớp sổ cái primary
+        (ledger_primary_network) không đạt điều kiện cutover: lớp đích chưa
+        healthy, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối (ndachain ở
+        role = null). Client hiện trạng thái từng lớp từ
+        GET /admin/ledger/status; không thử lại tự động.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    ForbiddenDecision:
+      description: |
+        Bốn mã có thể trả cho một hành động quyết định trên hồ sơ:
+        PERMISSION_DENIED thiếu quyền theo hành động;
+        CASE_TYPE_NOT_ASSIGNED hình thức giao dịch của hồ sơ nằm ngoài danh sách
+        hình thức được giao cho tài khoản này (chặng 2 của luồng kiểm quyền, ngay
+        sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu);
+        DATA_SCOPE_DENIED hồ sơ ngoài địa bàn phụ trách;
+        AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    DbConstraintViolation:
+      description: |
+        422 — một trigger hoặc ràng buộc ở cơ sở dữ liệu chặn thao tác. Thân phản
+        hồi BẮT BUỘC có error.reason chứa nguyên văn lý do từ cơ sở dữ liệu.
+        Chín mã thuộc nhóm này: CASE_TYPE_INCOMPATIBLE,
+        CASE_PARTIAL_SCOPE_REQUIRED, CASE_PARTIAL_SCOPE_UNDEFINED,
+        CASE_PARTIAL_AREA_EXCEEDED, CASE_LEASE_TERM_EXCEEDS_LAND_TERM,
+        CASE_INHERITANCE_SHARE_INVALID, CASE_PARTY_ROLE_MISSING,
+        CASE_TYPE_DETAIL_MISSING, COMPATIBILITY_MATRIX_NOT_LOADED.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    IntegrationUnavailable:
+      description: Hệ thống ngoài không phản hồi
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    IntegrationNotConnected:
+      description: |
+        Đầu nối chưa kết nối. Hiện áp dụng với Toà án nhân dân và Cơ sở dữ liệu
+        quốc gia về doanh nghiệp; phải xử lý thủ công.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+  schemas:
+    CasePartyRole:
+      type: string
+      enum:
+      - transferor
+      - transferee
+      - co_owner
+      - delegate
+      - notary_office
+      - donor
+      - donee
+      - decedent
+      - heir
+      - mortgagor
+      - mortgagee
+      - lessor
+      - lessee
+      description: |
+        Enum case_party_role trong specs/schema.sql.
+
+        Năm hình thức giao dịch dùng chung bảng case_party, mỗi hình thức có cặp
+        vai riêng. transfer dùng transferor và transferee; gift dùng donor và
+        donee; inheritance dùng decedent và heir (nhiều dòng); mortgage dùng
+        mortgagor và mortgagee; lease dùng lessor và lessee. Ba vai co_owner,
+        delegate, notary_office dùng cho mọi hình thức.
+    InheritanceBasis:
+      type: string
+      enum:
+      - will
+      - law
+      description: Enum inheritance_basis. Căn cứ thừa kế theo di chúc; theo pháp luật.
+    LeaseRentCycle:
+      type: string
+      enum:
+      - monthly
+      - quarterly
+      - yearly
+      - lump_sum
+      description: Enum lease_rent_cycle. Kỳ trả tiền thuê.
+    SupplementaryCheckCode:
+      type: string
+      enum:
+      - no_right_restriction
+      description: Kiểm bổ sung NGOÀI Điều 55. no_right_restriction là kiểm "không bị hạn chế quyền" (quy
+        hoạch thu hồi đất, hành lang bảo vệ công trình), căn cứ Luật Đất đai 2024, không phải một khoản
+        nào của Điều 55.
+    SupplementaryCheck:
+      type: object
+      description: Một kiểm bổ sung, trả trong mảng riêng supplementary_checks. Mảng này KHÔNG nằm trong
+        conditions và KHÔNG cộng vào passed_count (QT-V55-2).
+      properties:
+        check_code:
+          $ref: '#/components/schemas/SupplementaryCheckCode'
+        legal_clause:
+          type: string
+          examples:
+          - Luật Đất đai 2024; không thuộc Điều 55 Luật Kinh doanh bất động sản 2023
+          description: Không được viện dẫn khoản nào của Điều 55. Gán kiểm bổ sung vào "Khoản 4 Điều 55"
+            là lỗi đã mắc trong bộ tài liệu, không được lặp (QT-V55-3).
+        result:
+          $ref: common.yaml#/components/schemas/VerificationResult
+        data_source:
+          $ref: '#/components/schemas/VerificationDataSource'
+        source_reference:
+          type:
+          - string
+          - 'null'
+        evidence_note:
+          type:
+          - string
+          - 'null'
+        checked_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    VerificationDataSource:
+      type: string
+      enum:
+      - ilis
+      - national_population_db
+      - ward_committee
+      - enforcement_agency
+      - court
+      - planning_db
+      - officer_manual
+    RiskFlagCode:
+      type: string
+      enum:
+      - low_price
+      - quick_resale
+      - land_accumulation
+      - high_value
+      - owner_mismatch
+      - area_mismatch
+    FeeType:
+      type: string
+      enum:
+      - personal_income_tax
+      - registration_fee
+      - appraisal_fee
+      - change_registration_fee
+      - notary_fee
+      - other
+    FeeStatus:
+      type: string
+      enum:
+      - unpaid
+      - pending_settlement
+      - paid
+      - waived
+      - cancelled
+    FeePayerRole:
+      type: string
+      enum:
+      - transferor
+      - transferee
+    PaymentMethod:
+      type: string
+      enum:
+      - online_gateway
+      - bank_transfer
+      - counter
+      description: |
+        Thanh toán trực tuyến qua Cổng thanh toán Dịch vụ công quốc gia; chuyển
+        khoản theo mã hồ sơ; nộp trực tiếp tại quầy. Mọi hình thức đều nộp vào
+        tài khoản Kho bạc Nhà nước.
+    PaymentOrderStatus:
+      type: string
+      enum:
+      - created
+      - pending
+      - partially_paid
+      - paid
+      - expired
+      - cancelled
+    PaymentTxnStatus:
+      type: string
+      enum:
+      - created
+      - pending
+      - succeeded
+      - failed
+      - expired
+      - refunded
+    EscrowStatus:
+      type: string
+      enum:
+      - holding
+      - released
+      - refunded
+      - overdue
+      - disputed
+    EscrowMovementType:
+      type: string
+      enum:
+      - deposit_in
+      - release_out
+      - refund_out
+      - adjustment
+    ReconciliationStatus:
+      type: string
+      enum:
+      - matched
+      - unmatched_reference
+      - amount_mismatch
+      - missing_in_treasury
+      - missing_in_platform
+      - resolved
+    ComplaintType:
+      type: string
+      enum:
+      - feedback
+      - appeal
+      - denunciation
+      description: Phản ánh và kiến nghị; khiếu nại; tố cáo
+    ComplaintStatus:
+      type: string
+      enum:
+      - draft
+      - submitted
+      - processing
+      - answered
+      - closed
+      - rejected
+    SupplementStatus:
+      type: string
+      enum:
+      - open
+      - fulfilled
+      - expired
+      - cancelled
+    ListingDetail:
+      allOf:
+      - $ref: common.yaml#/components/schemas/ListingSummary
+      - type: object
+        properties:
+          description:
+            type:
+            - string
+            - 'null'
+          parcel:
+            $ref: common.yaml#/components/schemas/PublicParcel
+          media:
+            type: array
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                media_type:
+                  type: string
+                  enum:
+                  - image
+                  - document
+                  - floor_plan
+                url:
+                  type: string
+                thumbnail_url:
+                  type:
+                  - string
+                  - 'null'
+                caption:
+                  type:
+                  - string
+                  - 'null'
+                is_cover:
+                  type: boolean
+          contact_phone_masked:
+            type:
+            - string
+            - 'null'
+            description: Chỉ trả khi công dân chọn hiển thị số điện thoại trên tin đăng
+          article55:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/VerificationCheckPublic
+          case_progress:
+            type: object
+            properties:
+              state:
+                $ref: common.yaml#/components/schemas/CaseState
+              step_no:
+                type: integer
+              step_label:
+                type: string
+          blockchain_anchor:
+            $ref: common.yaml#/components/schemas/AnchorRef
+          view_count:
+            type: integer
+    CaseParty:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/CasePartyRole'
+        party_kind:
+          $ref: common.yaml#/components/schemas/PartyKind
+        full_name:
+          type: string
+        national_id_masked:
+          type:
+          - string
+          - 'null'
+        residence_admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        phone_masked:
+          type:
+          - string
+          - 'null'
+        vneid_verified:
+          type: boolean
+        vneid_verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        owner_match_status:
+          type: string
+          enum:
+          - pending
+          - matched
+          - name_mismatch
+          - not_owner
+        share_pct:
+          type:
+          - number
+          - 'null'
+          exclusiveMinimum: 0
+          maximum: 100
+          multipleOf: 0.0001
+          description: |
+            Tỷ lệ phần nhận. Dùng cho thừa kế nhiều người nhận và tặng cho một
+            phần. Tổng các dòng vai heir phải bằng đúng 100 khi
+            case_inheritance_detail.share_mode = percentage (BR-081).
+        share_area_m2:
+          type:
+          - number
+          - 'null'
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+          description: |
+            Phần nhận tính bằng diện tích, khi các bên chia theo diện tích thay vì
+            theo tỷ lệ. Tổng các dòng vai heir phải bằng land_parcel.area_m2 khi
+            share_mode = area. Loại trừ nhau với share_pct trên cùng một hồ sơ.
+        relation_to_subject:
+          type:
+          - string
+          - 'null'
+          description: |
+            Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét
+            miễn thuế. CẦN CHỐT danh mục giá trị; giai đoạn này nhận chuỗi tự do
+            và không dùng để tính thuế tự động. Ai trả lời: Chi cục Thuế khu vực.
+        signed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    VerificationCheck:
+      allOf:
+      - $ref: common.yaml#/components/schemas/VerificationCheckPublic
+      - type: object
+        properties:
+          id:
+            type: string
+            format: uuid
+          is_preliminary:
+            type: boolean
+            description: true là tiền kiểm tự động lúc công dân khai; false là kết quả chính thức của
+              cán bộ
+          data_source:
+            $ref: '#/components/schemas/VerificationDataSource'
+          evidence_note:
+            type:
+            - string
+            - 'null'
+          related_restriction_id:
+            type:
+            - string
+            - 'null'
+            format: uuid
+          checked_by:
+            $ref: common.yaml#/components/schemas/OfficerRef
+          checked_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          version:
+            type: integer
+    VerificationSummary:
+      type: object
+      properties:
+        passed_count:
+          type: integer
+          minimum: 0
+          maximum: 4
+          description: Số điều kiện Điều 55 đã đạt. Không tính kiểm bổ sung (QT-V55-1, QT-V55-2).
+        total_count:
+          type: integer
+          const: 4
+          description: Luôn bằng 4, không bao giờ bằng 5 (QT-V55-1).
+        is_preliminary:
+          type: boolean
+        checked_at:
+          type: string
+          format: date-time
+        conditions:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/VerificationCheck'
+        supplementary_checks:
+          type: array
+          description: Kiểm bổ sung ngoài Điều 55, mảng riêng, không cộng vào passed_count (QT-V55-2).
+          items:
+            $ref: '#/components/schemas/SupplementaryCheck'
+        notice:
+          type: string
+    VerificationDetail:
+      allOf:
+      - $ref: '#/components/schemas/VerificationSummary'
+      - type: object
+        properties:
+          case_code:
+            type: string
+          active_restrictions:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/ParcelRestriction
+          restrictions_last_checked_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+          ilis_read_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+            description: Thời điểm đọc trực tiếp VNPT iLIS, khác với thời điểm đồng bộ theo lịch
+    VerificationQueueItem:
+      type: object
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        area_m2:
+          type: number
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        submitted_at:
+          type: string
+          format: date-time
+        current_step_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sla_breached:
+          type: boolean
+        article55_passed_count:
+          type: integer
+        submitter_name:
+          type: string
+    CaseRiskFlag:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        flag_code:
+          $ref: '#/components/schemas/RiskFlagCode'
+        severity:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+        message:
+          type: string
+        detected_value:
+          type: object
+          additionalProperties: true
+        threshold_value:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum:
+          - open
+          - reviewed
+          - dismissed
+        detected_at:
+          type: string
+          format: date-time
+    SupplementRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        requested_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        requested_document_types:
+          type: array
+          items:
+            type: string
+        reason_text:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+        due_at:
+          type: string
+          format: date-time
+          description: Hạn 15 ngày; quá hạn không phản hồi thì hồ sơ bị trả lại
+        status:
+          $ref: '#/components/schemas/SupplementStatus'
+        fulfilled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sla_paused:
+          type: boolean
+        case_state:
+          $ref: common.yaml#/components/schemas/CaseState
+        version:
+          type: integer
+    CaseTimelineEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        from_state:
+          type:
+          - string
+          - 'null'
+        to_state:
+          $ref: common.yaml#/components/schemas/CaseState
+        action_code:
+          type: string
+        actor_kind:
+          type: string
+          enum:
+          - citizen
+          - officer
+          - system
+        actor_label:
+          type: string
+        actor_role_code:
+          type:
+          - string
+          - 'null'
+        reason_text:
+          type:
+          - string
+          - 'null'
+        reject_reason:
+          type:
+          - object
+          - 'null'
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+            legal_basis:
+              type: string
+        changed_fields:
+          type:
+          - array
+          - 'null'
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              old_value: {}
+              new_value: {}
+        is_internal_note:
+          type: boolean
+        occurred_at:
+          type: string
+          format: date-time
+    CitizenCaseSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        case_type:
+          $ref: common.yaml#/components/schemas/CaseType
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        step_no:
+          type: integer
+          minimum: 1
+          maximum: 8
+        step_label:
+          type: string
+        parcel_code:
+          type: string
+        address_display:
+          type: string
+        declared_price_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        is_partial:
+          type: boolean
+          description: |
+            Thế chấp hoặc cho thuê một phần thửa đất. Giai đoạn 1 chỉ mortgage và
+            lease được đặt true.
+        partial_area_m2:
+          type:
+          - number
+          - 'null'
+          multipleOf: 0.01
+        partial_description:
+          type:
+          - string
+          - 'null'
+        citizen_action_required:
+          type: boolean
+        citizen_action_label:
+          type:
+          - string
+          - 'null'
+        action_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        submitted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    CitizenCaseDetail:
+      allOf:
+      - $ref: '#/components/schemas/CitizenCaseSummary'
+      - type: object
+        properties:
+          parcel:
+            $ref: common.yaml#/components/schemas/MyParcel
+          parties:
+            type: array
+            items:
+              $ref: '#/components/schemas/CaseParty'
+          documents:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/CaseDocument
+          article55:
+            type: array
+            items:
+              $ref: '#/components/schemas/VerificationCheck'
+          open_supplement:
+            $ref: '#/components/schemas/SupplementRequest'
+          fees:
+            $ref: '#/components/schemas/CaseFees'
+          escrow:
+            $ref: '#/components/schemas/EscrowDeposit'
+          timeline:
+            type: array
+            items:
+              $ref: '#/components/schemas/CaseTimelineEntry'
+          price_assessment:
+            $ref: '#/components/schemas/CasePriceAssessment'
+          mortgage_detail:
+            oneOf:
+            - $ref: '#/components/schemas/CaseMortgageDetail'
+            - type: 'null'
+            description: Chỉ có với case_type = mortgage
+          lease_detail:
+            oneOf:
+            - $ref: '#/components/schemas/CaseLeaseDetail'
+            - type: 'null'
+            description: Chỉ có với case_type = lease
+          inheritance_detail:
+            oneOf:
+            - $ref: '#/components/schemas/CaseInheritanceDetail'
+            - type: 'null'
+            description: Chỉ có với case_type = inheritance
+          notary_organization_name:
+            type:
+            - string
+            - 'null'
+          current_step_due_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    CasePatchRequest:
+      type: object
+      description: |
+        Đổi case_type trên hồ sơ nháp chạy lại toàn bộ phép kiểm tương thích với
+        các hồ sơ đang mở trên thửa; không tương thích thì trả 422
+        CASE_TYPE_INCOMPATIBLE.
+
+        Gửi vai không thuộc cặp hợp lệ của case_type hiện tại trả
+        VALIDATION_FAILED. Cặp vai bắt buộc theo hình thức: transfer dùng
+        transferor và transferee; gift dùng donor và donee; inheritance dùng
+        decedent và heir; mortgage dùng mortgagor và mortgagee; lease dùng lessor
+        và lessee.
+      properties:
+        case_type:
+          $ref: common.yaml#/components/schemas/CaseType
+        is_partial:
+          type: boolean
+          description: |
+            Đặt true thì partial_area_m2 và partial_description bắt buộc, thiếu
+            trả 422 CASE_PARTIAL_SCOPE_UNDEFINED. Giai đoạn 1 chỉ mortgage và
+            lease được đặt true.
+        partial_area_m2:
+          type:
+          - number
+          - 'null'
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+        partial_description:
+          type:
+          - string
+          - 'null'
+        declared_price_vnd:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        payment_mode:
+          type: string
+          enum:
+          - through_platform
+          - direct_transfer
+          - other_agreement
+          description: Qua sàn thì tiền đặt cọc được giữ ở tài khoản Kho bạc Nhà nước
+        publish_listing:
+          type: boolean
+        allow_price_publication:
+          type: boolean
+        show_phone_on_listing:
+          type: boolean
+        parties:
+          type: array
+          items:
+            type: object
+            required:
+            - role
+            - party_kind
+            properties:
+              role:
+                $ref: '#/components/schemas/CasePartyRole'
+              party_kind:
+                $ref: common.yaml#/components/schemas/PartyKind
+              national_id:
+                type: string
+                description: Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư; không phải nộp ảnh giấy
+                  tờ
+              tax_code:
+                type: string
+              share_pct:
+                type:
+                - number
+                - 'null'
+                exclusiveMinimum: 0
+                maximum: 100
+                multipleOf: 0.0001
+              share_area_m2:
+                type:
+                - number
+                - 'null'
+                exclusiveMinimum: 0
+                multipleOf: 0.01
+              relation_to_subject:
+                type:
+                - string
+                - 'null'
+    CasePriceAssessment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        declared_price_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        declared_price_per_m2:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        reference_price_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        price_deviation_pct:
+          type:
+          - number
+          - 'null'
+        price_assessment:
+          type: string
+          enum:
+          - above_table
+          - near_table
+          - below_table
+        price_message:
+          type: string
+        risk_flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseRiskFlag'
+        version:
+          type: integer
+    CaseSubmitResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        step_no:
+          type: integer
+        submitted_at:
+          type: string
+          format: date-time
+        current_step_due_at:
+          type: string
+          format: date-time
+        assigned_branch:
+          $ref: common.yaml#/components/schemas/RegistryBranchRef
+        expected_timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              step_no:
+                type: integer
+              name:
+                type: string
+              working_days:
+                type: integer
+        version:
+          type: integer
+    OfficerCaseSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        case_type:
+          $ref: common.yaml#/components/schemas/CaseType
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        step_no:
+          type: integer
+        parcel:
+          type: object
+          properties:
+            parcel_code:
+              type: string
+            area_m2:
+              type: number
+            admin_unit:
+              $ref: common.yaml#/components/schemas/AdminUnitRef
+        declared_price_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        price_deviation_pct:
+          type:
+          - number
+          - 'null'
+        risk_flags:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseRiskFlag'
+        assigned_officer:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        submitted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        current_step_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sla_breached:
+          type: boolean
+        sla_breach_days:
+          type:
+          - integer
+          - 'null'
+        version:
+          type: integer
+    OfficerCaseDetail:
+      allOf:
+      - $ref: '#/components/schemas/OfficerCaseSummary'
+      - type: object
+        properties:
+          parcel_detail:
+            $ref: common.yaml#/components/schemas/AdminParcelDetail
+          parties:
+            type: array
+            items:
+              $ref: '#/components/schemas/CaseParty'
+          documents:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/CaseDocument
+          article55:
+            type: array
+            items:
+              $ref: '#/components/schemas/VerificationCheck'
+          active_restrictions:
+            type: array
+            items:
+              $ref: common.yaml#/components/schemas/ParcelRestriction
+          fees:
+            $ref: '#/components/schemas/CaseFees'
+          escrow:
+            $ref: '#/components/schemas/EscrowDeposit'
+          history:
+            type: array
+            items:
+              $ref: '#/components/schemas/CaseTimelineEntry'
+          assignment:
+            $ref: '#/components/schemas/CaseAssignment'
+          requires_two_level_approval:
+            type: boolean
+          leader_approved_by:
+            $ref: common.yaml#/components/schemas/OfficerRef
+          blockchain_anchor:
+            $ref: common.yaml#/components/schemas/AnchorRef
+          sla:
+            type: object
+            properties:
+              step_limit_working_days:
+                type: integer
+              elapsed_working_days:
+                type: integer
+              paused_seconds:
+                type: integer
+                format: int64
+              total_elapsed_days:
+                type: integer
+    CaseAssignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        officer:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        role_code:
+          type: string
+        assignment_reason:
+          type: string
+          enum:
+          - auto_by_area
+          - auto_rebalance
+          - manual
+          - reassign
+        assigned_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        assigned_at:
+          type: string
+          format: date-time
+        officer_open_case_count:
+          type: integer
+        officer_breached_case_count:
+          type: integer
+    CaseApproveRequest:
+      type: object
+      required:
+      - verification_results
+      - signature
+      properties:
+        verification_results:
+          type: array
+          minItems: 1
+          description: Phải gửi kết quả cho đủ các điều kiện Điều 55 đang áp dụng
+          items:
+            type: object
+            required:
+            - condition_code
+            - result
+            - data_source
+            properties:
+              condition_code:
+                $ref: common.yaml#/components/schemas/VerificationConditionCode
+              result:
+                $ref: common.yaml#/components/schemas/VerificationResult
+              data_source:
+                $ref: '#/components/schemas/VerificationDataSource'
+              source_reference:
+                type: string
+              evidence_note:
+                type: string
+        supplementary_check_results:
+          type: array
+          description: Kết quả kiểm bổ sung NGOÀI Điều 55. Mảng riêng, không gộp vào verification_results
+            và không cộng vào passed_count (QT-V55-2).
+          items:
+            type: object
+            required:
+            - check_code
+            - result
+            - data_source
+            properties:
+              check_code:
+                $ref: '#/components/schemas/SupplementaryCheckCode'
+              result:
+                $ref: common.yaml#/components/schemas/VerificationResult
+              data_source:
+                $ref: '#/components/schemas/VerificationDataSource'
+              source_reference:
+                type: string
+              evidence_note:
+                type: string
+        note:
+          type: string
+        signature:
+          $ref: common.yaml#/components/schemas/Signature
+    CaseApproveResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        step_no:
+          type: integer
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        listing_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        current_step_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        requires_two_level_approval:
+          type: boolean
+        threshold_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        message:
+          type:
+          - string
+          - 'null'
+        audit_log_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+    CaseRejectResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        rejected_at:
+          type: string
+          format: date-time
+        reject_reason:
+          type: object
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+            legal_basis:
+              type: string
+              description: Chốt tại thời điểm quyết định, sao từ mẫu lý do từ chối
+        appeal:
+          type: object
+          properties:
+            is_appealable:
+              type: boolean
+            appeal_days:
+              type: integer
+              examples:
+              - 30
+            appeal_deadline_at:
+              type: string
+              format: date-time
+        decision_document_url:
+          type: string
+        version:
+          type: integer
+    CaseStateResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        step_no:
+          type: integer
+        current_step_due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        sla_paused:
+          type: boolean
+        audit_log_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        version:
+          type: integer
+    CaseListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          facets:
+            type: object
+            properties:
+              by_state:
+                type: object
+                additionalProperties:
+                  type: integer
+              sla_breached:
+                type: integer
+              awaiting_supplement:
+                type: integer
+              suspended:
+                type: integer
+              has_risk_flag:
+                type: integer
+              unassigned:
+                type: integer
+    CaseMortgageDetail:
+      type: object
+      required:
+      - mortgagee_party_id
+      - credit_institution_name
+      - secured_amount_vnd
+      - term_from
+      description: |
+        Điều khoản hợp đồng thế chấp, bảng case_mortgage_detail. Một dòng cho một
+        hồ sơ case_type = mortgage. Bên nhận thế chấp là một dòng case_party vai
+        mortgagee, không lưu trùng ở đây.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        case_id:
+          type: string
+          format: uuid
+          readOnly: true
+        mortgagee_party_id:
+          type: string
+          format: uuid
+          description: Phải trỏ tới một dòng case_party của chính hồ sơ này, vai mortgagee
+        credit_institution_name:
+          type: string
+          description: |
+            Tên tổ chức tín dụng chốt tại thời điểm nộp hồ sơ, không đổi khi tổ
+            chức đổi tên về sau.
+        credit_institution_code:
+          type:
+          - string
+          - 'null'
+        secured_amount_vnd:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+          description: Số nguyên đơn vị đồng
+        term_from:
+          type: string
+          format: date
+        term_to:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Rỗng khi hợp đồng ghi thời hạn theo nghĩa vụ được bảo đảm; khi đó
+            term_note bắt buộc không rỗng. Khác rỗng thì phải lớn hơn term_from.
+        term_note:
+          type:
+          - string
+          - 'null'
+        registration_no:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+          description: Số đăng ký thế chấp do cơ quan đăng ký đất đai cấp ở bước 7
+        registered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          readOnly: true
+        release_document_no:
+          type:
+          - string
+          - 'null'
+          readOnly: true
+        released_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          readOnly: true
+        version:
+          type: integer
+          readOnly: true
+    CaseLeaseDetail:
+      type: object
+      required:
+      - lessee_party_id
+      - lease_from
+      - lease_to
+      - rent_amount_vnd
+      - rent_cycle
+      description: |
+        Điều khoản hợp đồng thuê quyền sử dụng đất, bảng case_lease_detail. Một
+        dòng cho một hồ sơ case_type = lease.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        case_id:
+          type: string
+          format: uuid
+          readOnly: true
+        lessee_party_id:
+          type: string
+          format: uuid
+          description: Phải trỏ tới một dòng case_party của chính hồ sơ này, vai lessee
+        lease_from:
+          type: string
+          format: date
+        lease_to:
+          type: string
+          format: date
+          description: |
+            Phải lớn hơn lease_from, và KHÔNG được vượt land_parcel.term_end_date
+            khi thửa có term_type = fixed_term (BR-082). Vượt thì trả 422
+            CASE_LEASE_TERM_EXCEEDS_LAND_TERM kèm error.reason nguyên văn từ cơ sở
+            dữ liệu.
+        rent_amount_vnd:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+          description: Số nguyên đơn vị đồng. Với rent_cycle = lump_sum là tổng tiền thuê cả kỳ.
+        rent_cycle:
+          $ref: '#/components/schemas/LeaseRentCycle'
+        rent_note:
+          type:
+          - string
+          - 'null'
+        sublease_allowed:
+          type: boolean
+          default: false
+        land_term_end_date:
+          type:
+          - string
+          - 'null'
+          format: date
+          readOnly: true
+          description: Thời hạn sử dụng đất của thửa, trả về để giao diện chỉ đúng mốc giới hạn
+        version:
+          type: integer
+          readOnly: true
+    CaseInheritanceDetail:
+      type: object
+      required:
+      - decedent_party_id
+      - basis
+      - share_mode
+      description: |
+        Căn cứ thừa kế, bảng case_inheritance_detail. Một dòng cho một hồ sơ
+        case_type = inheritance. Người nhận và tỷ lệ phần nhận KHÔNG nằm ở đây mà
+        ở các dòng case_party vai heir.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        case_id:
+          type: string
+          format: uuid
+          readOnly: true
+        decedent_party_id:
+          type: string
+          format: uuid
+          description: Phải trỏ tới một dòng case_party của chính hồ sơ này, vai decedent
+        basis:
+          $ref: '#/components/schemas/InheritanceBasis'
+        will_document_no:
+          type:
+          - string
+          - 'null'
+          description: Bắt buộc không rỗng khi basis = will
+        will_notary_organization:
+          type:
+          - string
+          - 'null'
+        declaration_document_no:
+          type:
+          - string
+          - 'null'
+        declaration_notarized_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        share_mode:
+          type: string
+          enum:
+          - percentage
+          - area
+          default: percentage
+          description: |
+            percentage: chia theo tỷ lệ, dùng case_party.share_pct, tổng phải bằng
+            100. area: chia theo diện tích, dùng case_party.share_area_m2, tổng
+            phải bằng diện tích thửa. Không đủ thì trả 422
+            CASE_INHERITANCE_SHARE_INVALID ở bước gửi hồ sơ.
+        heir_share_total:
+          type:
+          - number
+          - 'null'
+          readOnly: true
+          description: Tổng phần nhận hiện tại của các dòng vai heir, để giao diện hiện phần còn thiếu
+        version:
+          type: integer
+          readOnly: true
+    TransactionTypeCompatibility:
+      type: object
+      required:
+      - type_a
+      - type_b
+      - is_compatible
+      - requires_disjoint_area
+      - reason
+      description: |
+        Một ô của ma trận tương thích 5x5, bảng transaction_type_compatibility.
+        Thay quy tắc cũ "một thửa một hồ sơ mở". Ma trận đối xứng: ô (A, B) luôn
+        bằng ô (B, A), nạp đủ 25 cặp có thứ tự.
+
+        CẦN CHỐT toàn bộ ma trận cần Văn phòng Đăng ký đất đai thành phố duyệt
+        trước khi nạp. Bốn ô do tài liệu suy ra chưa được xác nhận: transfer với
+        lease, mortgage với mortgage, lease với lease khi cho thuê toàn bộ thửa,
+        và cách xác định hai phần diện tích có chồng lấn hay không khi phần cho
+        thuê chỉ mô tả bằng lời.
+      properties:
+        type_a:
+          $ref: common.yaml#/components/schemas/CaseType
+        type_b:
+          $ref: common.yaml#/components/schemas/CaseType
+        is_compatible:
+          type: boolean
+        requires_disjoint_area:
+          type: boolean
+          default: false
+          description: |
+            true: cả hai hồ sơ phải là hồ sơ một phần và hai phần diện tích không
+            chồng lấn. Chỉ đặt được true khi is_compatible = true.
+        reason:
+          type: string
+          minLength: 1
+          description: |
+            Lý do do cơ quan nhập, lưu không dấu để trùng khớp với thông điệp
+            trigger. Trả nguyên văn trong error.reason khi cặp bị chặn.
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        approved_by_label:
+          type:
+          - string
+          - 'null'
+          description: 'Bắt buộc khi cập nhật qua PUT: không cho sửa ma trận mà không ghi ai duyệt.'
+        approved_at:
+          type:
+          - string
+          - 'null'
+          format: date
+        version:
+          type: integer
+          readOnly: true
+    CompatibilityMatrixMeta:
+      type: object
+      properties:
+        total_items:
+          type: integer
+        loaded_pairs:
+          type: integer
+          description: |
+            Nhỏ hơn 25 nghĩa là ma trận chưa nạp đủ. Khi đó thao tác chạm vào cặp
+            còn thiếu trả 500 COMPATIBILITY_MATRIX_NOT_LOADED, không mặc định cho
+            qua và cũng không mặc định chặn hết.
+        matrix_is_symmetric:
+          type: boolean
+          description: false nghĩa là hai ô đối xứng đang lệch; là lỗi dữ liệu, giám sát phải bắt
+    FeeItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        fee_type:
+          $ref: '#/components/schemas/FeeType'
+        name:
+          type: string
+        rate_desc:
+          type:
+          - string
+          - 'null'
+        budget_sub_item:
+          type:
+          - string
+          - 'null'
+          description: Tiểu mục mục lục ngân sách để Kho bạc hạch toán đúng
+        amount_vnd:
+          type: integer
+          format: int64
+        payer_role:
+          $ref: '#/components/schemas/FeePayerRole'
+        payer_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/FeeStatus'
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        receipt_no:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    CaseFees:
+      type: object
+      description: |
+        Số tiền thuế và lệ phí do Chi cục Thuế xác định; sàn không tự tính lại.
+        Công dân không đồng ý thì gửi kiến nghị, thời hạn trả lời 15 ngày.
+      properties:
+        case_code:
+          type: string
+        tax_notice:
+          type:
+          - object
+          - 'null'
+          properties:
+            tax_notice_no:
+              type: string
+            determined_at:
+              type: string
+              format: date-time
+            determined_by:
+              type: string
+              enum:
+              - tax_office
+              - platform_schedule
+              - officer_manual
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeItem'
+        totals:
+          type: object
+          properties:
+            my_payable_vnd:
+              type: integer
+              format: int64
+            my_paid_vnd:
+              type: integer
+              format: int64
+            other_party_payable_vnd:
+              type: integer
+              format: int64
+            all_parties_total_vnd:
+              type: integer
+              format: int64
+        notice:
+          type: string
+    PaymentOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_code:
+          type: string
+          examples:
+          - DN-2026-004871
+        case_id:
+          type: string
+          format: uuid
+        total_amount_vnd:
+          type: integer
+          format: int64
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        status:
+          $ref: '#/components/schemas/PaymentOrderStatus'
+        transfer_memo:
+          type:
+          - string
+          - 'null'
+          description: Nội dung chuyển khoản phải ghi đúng để đối soát tự khớp mã hồ sơ
+        beneficiary_name:
+          type: string
+          examples:
+          - Kho bạc Nhà nước TP Cần Thơ
+        beneficiary_account:
+          type: string
+        gateway_redirect_url:
+          type:
+          - string
+          - 'null'
+        expires_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        paid_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    PaymentTransaction:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        payment_order_id:
+          type: string
+          format: uuid
+        receipt_no:
+          type:
+          - string
+          - 'null'
+          examples:
+          - BL-2026-04871
+        amount_vnd:
+          type: integer
+          format: int64
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        channel_name:
+          type:
+          - string
+          - 'null'
+        status:
+          $ref: '#/components/schemas/PaymentTxnStatus'
+        provider_txn_ref:
+          type:
+          - string
+          - 'null'
+        gateway_redirect_url:
+          type:
+          - string
+          - 'null'
+        receipt_download_url:
+          type:
+          - string
+          - 'null'
+        initiated_at:
+          type: string
+          format: date-time
+        settled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thời điểm tiền vào tài khoản Kho bạc theo đối soát
+        failure_code:
+          type:
+          - string
+          - 'null'
+        failure_message:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    EscrowDeposit:
+      type: object
+      description: |
+        Tiền giữ tại tài khoản Kho bạc Nhà nước. Sàn không có quyền rút tiền.
+        Hợp đồng công chứng xong thì giải ngân cho bên bán trong 2 ngày làm việc.
+        Quá 30 ngày chưa ký thì cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
+        Giao dịch bị dừng do tranh chấp hoặc ngăn chặn thì hoàn trả nguyên vẹn.
+        Hai bên không thống nhất thì tiền giữ nguyên tại Kho bạc đến khi có thoả
+        thuận hoặc phán quyết của toà; sàn không phán quyết.
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        depositor_name:
+          type: string
+        amount_vnd:
+          type: integer
+          format: int64
+        treasury_account_masked:
+          type: string
+          examples:
+          - •••• 4417
+        status:
+          $ref: '#/components/schemas/EscrowStatus'
+        deposited_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        hold_until:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        released_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        refunded_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        dispute_opened_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        dispute_note:
+          type:
+          - string
+          - 'null'
+        resolution_basis:
+          type:
+          - string
+          - 'null'
+        movements:
+          type: array
+          items:
+            $ref: '#/components/schemas/EscrowMovement'
+        version:
+          type: integer
+    EscrowMovement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        movement_type:
+          $ref: '#/components/schemas/EscrowMovementType'
+        amount_vnd:
+          type: integer
+          format: int64
+        treasury_ref:
+          type: string
+          description: Mã giao dịch của Kho bạc; bắt buộc và duy nhất
+        occurred_at:
+          type: string
+          format: date-time
+        ordered_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        note:
+          type:
+          - string
+          - 'null'
+    EscrowListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          holding_total_vnd:
+            type: integer
+            format: int64
+          holding_count:
+            type: integer
+          pending_reconciliation_count:
+            type: integer
+          mismatch_count:
+            type: integer
+          treasury_account_masked:
+            type: string
+          last_reconciled_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
+    TreasuryReconciliation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reconciled_at:
+          type: string
+          format: date-time
+        treasury_ref:
+          type:
+          - string
+          - 'null'
+        treasury_amount_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        treasury_memo:
+          type:
+          - string
+          - 'null'
+        treasury_value_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        payment_transaction_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        case_code:
+          type:
+          - string
+          - 'null'
+        platform_amount_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        status:
+          $ref: '#/components/schemas/ReconciliationStatus'
+        difference_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        resolved_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolution_note:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    ComplaintCreateRequest:
+      type: object
+      required:
+      - complaint_type
+      - title
+      - content
+      - declaration_confirmed
+      properties:
+        complaint_type:
+          $ref: '#/components/schemas/ComplaintType'
+        case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        title:
+          type: string
+          minLength: 5
+        content:
+          type: string
+          minLength: 20
+        declaration_confirmed:
+          type: boolean
+          const: true
+          description: Công dân cam đoan nội dung trình bày là đúng sự thật
+    Complaint:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        complaint_code:
+          type: string
+          examples:
+          - KN-2026-00112
+        complaint_type:
+          $ref: '#/components/schemas/ComplaintType'
+        case_code:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/ComplaintStatus'
+        receipt_no:
+          type:
+          - string
+          - 'null'
+          description: Giấy biên nhận cấp ngay khi gửi, có mã tra cứu
+        submitted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        due_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: 15 ngày với phản ánh và kiến nghị; 30 ngày với khiếu nại và tố cáo
+        assigned_unit:
+          type:
+          - string
+          - 'null'
+        appeal_round:
+          type: integer
+          enum:
+          - 1
+          - 2
+        answered_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        responses:
+          type: array
+          items:
+            type: object
+            properties:
+              response_no:
+                type:
+                - string
+                - 'null'
+              content:
+                type: string
+              legal_basis:
+                type: string
+              conclusion:
+                type: string
+                enum:
+                - upheld
+                - partially_accepted
+                - accepted
+                - transferred
+                - not_eligible
+              responded_by_unit:
+                type: string
+              responded_at:
+                type: string
+                format: date-time
+              document_url:
+                type:
+                - string
+                - 'null'
+        version:
+          type: integer
+    SystemSetting:
+      type: object
+      properties:
+        key:
+          type: string
+        value: {}
+        value_type:
+          type: string
+          enum:
+          - integer
+          - decimal
+          - boolean
+          - string
+          - array
+          - object
+        group_code:
+          type: string
+          enum:
+          - sla
+          - control_threshold
+          - automation
+          - admin_catalog
+          - land_price
+          - template
+          - notification
+          - security
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        unit:
+          type:
+          - string
+          - 'null'
+        min_value:
+          type:
+          - number
+          - 'null'
+        max_value:
+          type:
+          - number
+          - 'null'
+        requires_leader_approval:
+          type: boolean
+        is_editable:
+          type: boolean
+          description: false với khoá không cho tắt, ví dụ anchor_enabled (ghi mốc lên sổ cái). Không
+            có khoá nào tắt được ghi mốc trên cả ba lớp.
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
