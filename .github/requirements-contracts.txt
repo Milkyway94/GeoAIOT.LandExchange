@@ -1,0 +1,6 @@
+# Gói Python cho job kiểm hợp đồng (.github/workflows/contracts.yml).
+# Ghim phiên bản; Dependabot (hệ pip) đề xuất nâng.
+# jsonschema đi kèm openapi-spec-validator (bản >= 4.18); kiem-tra-su-kien.py chạy
+# ở môi trường riêng, xem requirements-su-kien.txt.
+openapi-spec-validator==0.9.0
+pyyaml==6.0.4

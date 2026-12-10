@@ -1,0 +1,84 @@
+# Lint, typecheck, test, build cho web/ (React 18 + Next.js 14, docs/13 bảng 13.3).
+# Chưa có web/package.json thì các bước sau bước kiểm đều bỏ qua, không lỗi.
+# Quy ước cho web/: package.json khai "packageManager": "pnpm@<phiên bản>" (pnpm/action-setup
+# đọc từ đây), có pnpm-lock.yaml, và có bốn script lint, typecheck, test, build.
+name: web
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "contracts/openapi/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - ".github/workflows/web.yml"
+  push:
+    branches: [main, "moc-*"]
+    paths:
+      - "web/**"
+      - "contracts/openapi/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - "package.json"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  web:
+    name: web/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Có web/package.json
+        id: co
+        working-directory: .
+        run: |
+          if [[ -f web/package.json ]]; then
+            echo "co_ma=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Chưa có web/package.json, bỏ qua."
+            echo "co_ma=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.co.outputs.co_ma == 'true'
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.co.outputs.co_ma == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: "**/pnpm-lock.yaml"
+      - name: pnpm install --frozen-lockfile
+        if: steps.co.outputs.co_ma == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: lint
+        if: steps.co.outputs.co_ma == 'true'
+        run: pnpm run lint
+      - name: typecheck
+        if: steps.co.outputs.co_ma == 'true'
+        run: pnpm run typecheck
+      - name: test
+        if: steps.co.outputs.co_ma == 'true'
+        run: pnpm run test
+      - name: build
+        if: steps.co.outputs.co_ma == 'true'
+        run: pnpm run build
