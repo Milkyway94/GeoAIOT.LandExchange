@@ -180,6 +180,8 @@ Quy tắc bắt buộc cho chín mã này:
 | QT-ER3 | Tầng API ánh xạ `SQLSTATE` và chuỗi lý do sang `code`. Không nhận ra được thì trả `INTERNAL_ERROR` kèm `reason` nguyên văn, **không** trả một mã trong chín mã trên cho chắc. |
 | QT-ER4 | Mỗi lần trả một trong chín mã này ghi nhật ký kỹ thuật kèm `request_id` và `reason`. Không ghi vào `audit_log`: đây là thao tác bị chặn, không phải quyết định hành chính. |
 
+**Lỗi qua gRPC nội bộ.** Khi một service trả lỗi cho service khác qua gRPC, mã ở bảng trên đi trong `google.rpc.ErrorInfo.reason` (domain `gddd-cantho`), `reason` của nhóm ràng buộc cơ sở dữ liệu đi trong `ErrorInfo.metadata["db_reason"]`, lỗi theo trường đi trong `google.rpc.BadRequest`; mã gRPC chọn theo ngữ nghĩa chuẩn của gRPC. Quy ước và bảng ánh xạ đầy đủ ở [`contracts/proto/LOI.md`](../contracts/proto/LOI.md). Đây là **đề xuất của tài liệu** (task T1.C3), bản Technical Design không quy định; `CẦN CHỐT: T0.5-GO-MODULE` cho tên domain.
+
 ### 1.6 Idempotency
 
 Bắt buộc header `Idempotency-Key` (chuỗi UUID v4 hoặc ULID, tối đa 64 ký tự) cho:
