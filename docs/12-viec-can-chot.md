@@ -26,7 +26,7 @@ Cách đọc: Phần 1 là những việc không có câu trả lời thì khôn
 
 Tổng cộng 101 mục: 38 mục chặn lập trình, 36 mục cần chốt trước nghiệm thu, 27 mục quyết sau được. Mã số 07 đã được xử lý trong đợt này nên để trống, không đánh lại số để mã các mục khác giữ nguyên. Mã mục `CC-nn` đã được đánh lại trong đợt cập nhật này, nên **mã trong biên bản họp trước ngày 09/12/2026 không còn khớp**; khi trích dẫn mã cũ phải nói rõ là theo bản trước.
 
-Mốc 0 (10/12/2026) thêm năm mục chặn lập trình `CC-103` đến `CC-107` ở Phần 1, phát sinh khi viết hợp đồng gRPC (T0.5) và khi chặn sửa danh mục hành chính ở CSDL (T0.8). Năm mục này **chưa tính** vào các con số ở đoạn trên và bảng Phần 4; người trả lời ghi ở từng dòng.
+Mốc 0 (10/12/2026) thêm sáu mục chặn lập trình `CC-103` đến `CC-108` ở Phần 1, phát sinh khi viết hợp đồng gRPC (T0.5) và khi chặn sửa danh mục hành chính ở CSDL (T0.8, T0.8b). Sáu mục này **chưa tính** vào các con số ở đoạn trên và bảng Phần 4; người trả lời ghi ở từng dòng.
 
 ---
 
@@ -79,6 +79,7 @@ Các mục dưới đây xếp theo nhóm việc: xác thực và phân quyền,
 | `CC-105` | Giá tham chiếu = giá bảng × hệ số K × diện tích làm tròn về đồng nguyên theo quy tắc nào (làm tròn thường, lên, xuống; ở bước nào)? (`CẦN CHỐT: T0.5-PRICE-ROUNDING`) | Sở Nông nghiệp và Môi trường, có ý kiến cơ quan thuế | `pricing-service`, so sánh giá khai với giá tham chiếu | [04](04-api.md) |
 | `CC-106` | Lời gọi gRPC nội bộ giữa các service xác thực bằng mTLS hay token tài khoản dịch vụ, và có truyền ngữ cảnh người dùng cuối (cán bộ, công dân) sang service được gọi không? (`CẦN CHỐT: T0.5-INTERNAL-AUTH`) | Kiến trúc trưởng cùng bộ phận an toàn thông tin | `libs/dotnet`, `libs/go` (T1.2, T1.3), mọi service gọi gRPC | [02](02-kien-truc.md), [09](09-bao-mat.md) |
 | `CC-107` | Chỉnh `centroid`, `boundary` (đo lại ranh giới) hoặc `short_code` của một đơn vị hành chính mà không có thay đổi pháp lý có phải tạo phiên bản mới của `admin_unit` không? Lược đồ hiện chặn mọi `UPDATE` trừ việc đóng hiệu lực (đề xuất của tài liệu, task T0.8; `CẦN CHỐT: T0.8-ADMIN-UNIT-GEOMETRY`). | Văn phòng Đăng ký đất đai thành phố | Nạp ranh giới phường, xã; lớp bản đồ ranh giới; `land-parcel-service` | [03](03-mo-hinh-du-lieu.md) |
+| `CC-108` | Cận trên của `anchor_batch_interval_seconds` (chu kỳ gom Merkle, gắn với D-06) ở tầng CSDL là bao nhiêu? Lược đồ hiện chỉ chặn ≤ 0; khoảng 60–3600 giây của dòng nạp sẵn chỉ kiểm ở API (`CẦN CHỐT: T0.8-ANCHOR-INTERVAL-MAX`). | Chủ đầu tư | Ràng buộc `chk_setting_anchor_interval` | [03](03-mo-hinh-du-lieu.md), [09](09-bao-mat.md) |
 
 ---
 
