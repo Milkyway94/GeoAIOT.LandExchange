@@ -1,0 +1,12 @@
+/* A-01 — phần riêng của màn tổng quan; khung chung nằm ở layout/admin.css. */
+.a-health {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.a-health-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
