@@ -153,9 +153,9 @@ SELECT count(*) AS so_dong_audit FROM blockchain.audit_log WHERE source_event_id
 -- task T0.8). Câu SQL thuần ghi thẳng vào transaction.system_setting, không qua API.
 -- -----------------------------------------------------------------------------
 \echo ''
-\echo '### T22. Khong con cong tac ghi moc. (a) khoa ten nhom so cai ngoai 4 khoa cho phep, cot anchor...enabl, dong value_type lech kieu that -> 0 dong. (b) 8 lenh dung lai cong tac hoac lach kieu -> deu BI CHAN'
+\echo '### T22. Khong con cong tac ghi moc. (a) khoa ten nhom so cai ngoai 4 khoa cho phep, cot anchor...enabl, dong value_type lech kieu that -> 0 dong. (b) 9 lenh dung lai cong tac hoac lach kieu -> deu BI CHAN'
 SELECT 'system_setting' AS noi, key AS ten FROM "transaction".system_setting
- WHERE key ~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar)'
+ WHERE key ~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar|tsa|timestamp)'
    AND key NOT IN ('anchor_batch_interval_seconds', 'anchor_immediate',
                    'ledger_primary_network', 'ledger_secondary_network')
 UNION ALL
@@ -249,3 +249,210 @@ UPDATE land_parcel.admin_unit SET valid_to = '2025-08-01' WHERE code = 'GL-9001'
 UPDATE land_parcel.admin_unit SET status = 'active' WHERE code = 'GL-9001';
 UPDATE land_parcel.admin_unit SET status = 'dissolved' WHERE code = 'GL-9001';
 SELECT code, status, valid_from, valid_to FROM land_parcel.admin_unit WHERE code = 'GL-9001';
+
+-- -----------------------------------------------------------------------------
+-- T28–T37: tài khoản theo service, chính sách hàng, ghi nhận V0 lần 3 (task T1.C1).
+-- Chạy DƯỚI VAI TRÒ ỨNG DỤNG bằng SET SESSION AUTHORIZATION svc_<service> (phiên mang đúng danh tính tài khoản service), không phải siêu người dùng:
+-- siêu người dùng bỏ qua chính sách hàng, nên phép thử chạy bằng postgres không chứng
+-- minh được gì. Biến phiên đặt bằng SET (mức phiên) để một lệnh BI CHAN không làm hỏng
+-- giao dịch của các lệnh sau; ứng dụng thật dùng set_config(..., true) mỗi giao dịch.
+-- Dữ liệu giả lập: hai phường GL-9101 (A), GL-9102 (B), không phải đơn vị thật; mã cán bộ,
+-- mã công dân là uuid giả.
+-- -----------------------------------------------------------------------------
+\set xoa_ngu_canh 'RESET SESSION AUTHORIZATION; RESET ALL;'
+\set can_bo_a 'SET app.actor_kind = ''officer''; SET app.actor_id = ''00000000-0000-0000-0000-0000000b0a01''; SET app.roles = ''{receiving_officer}''; SET app.admin_unit_codes = ''{GL-9101}''; SET app.city_wide = ''off''; SET app.can_view_case_content = ''on'';'
+
+INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9101', 'Phuong A gia lap', 'ward', '92', 'active', '2025-07-01', 'Gia lap kiem thu'),
+       ('GL-9102', 'Xa B gia lap', 'commune', '92', 'active', '2025-07-01', 'Gia lap kiem thu');
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a011','GIA-LAP-11','911','001','GL-9101','ODT',150.00,'indefinite'),
+       ('00000000-0000-0000-0000-00000000a012','GIA-LAP-12','912','001','GL-9102','ODT',180.00,'indefinite');
+-- Hồ sơ xã A do công dân Y lập; hồ sơ xã B nháp; hồ sơ địa bàn tạm gắn B, ứng viên {B, A} (AC-002).
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, created_by_citizen_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','CT-GL-911-001','transfer','received','00000000-0000-0000-0000-00000000a011','GL-9101','00000000-0000-0000-0000-0000000c0001');
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('00000000-0000-0000-0000-00000000ca12','CT-GL-912-001','gift','draft','00000000-0000-0000-0000-00000000a012','GL-9102', false);
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing,
+                                     admin_unit_provisional, admin_unit_candidate_codes)
+VALUES ('00000000-0000-0000-0000-00000000ca13','CT-GL-912-002','lease','draft','00000000-0000-0000-0000-00000000a012','GL-9102', false,
+        true, '{GL-9102,GL-9101}');
+INSERT INTO "transaction".case_party (case_id, role, citizen_id, full_name)
+VALUES ('00000000-0000-0000-0000-00000000ca11','transferor','00000000-0000-0000-0000-0000000c0001','Nguoi gia lap Y'),
+       ('00000000-0000-0000-0000-00000000ca12','donor',NULL,'Nguoi gia lap Z');
+INSERT INTO "transaction".listing (case_id, parcel_id, admin_unit_code, land_type_code, title, address_display, area_m2, price_vnd, price_per_m2, status, published_at)
+VALUES ('00000000-0000-0000-0000-00000000ca11','00000000-0000-0000-0000-00000000a011','GL-9101','ODT','Tin gia lap','Phuong A gia lap',150.00,1500000000,10000000,'published','2026-12-10 09:00:00+07');
+INSERT INTO land_parcel.certificate (parcel_id, certificate_no)
+VALUES ('00000000-0000-0000-0000-00000000a011','GL-GCN-11'), ('00000000-0000-0000-0000-00000000a012','GL-GCN-12');
+INSERT INTO land_parcel.parcel_owner (parcel_id, full_name, citizen_id)
+VALUES ('00000000-0000-0000-0000-00000000a011','Nguoi gia lap Y','00000000-0000-0000-0000-0000000c0001'),
+       ('00000000-0000-0000-0000-00000000a012','Nguoi gia lap Z',NULL);
+INSERT INTO land_parcel.parcel_restriction (parcel_id, document_no, restriction_type, issuing_authority, effective_from, source)
+VALUES ('00000000-0000-0000-0000-00000000a012','GL-NC-12','seizure','Co quan gia lap','2026-01-01','ilis_sync');
+INSERT INTO document.case_document (case_id, document_type_code, file_name, storage_key, mime_type, size_bytes, sha256)
+VALUES ('00000000-0000-0000-0000-00000000ca11','certificate_scan','gia-lap.pdf','gia-lap/1','application/pdf',10, sha256('gia-lap'::bytea));
+
+\echo ''
+\echo '### T28. Can bo xa A (svc_transaction): thay ho so A va ho so dia ban tam co A la ung vien, KHONG thay ho so B; ben tham gia cua B 0 dong; sua ho so B -> UPDATE 0; tao ho so o B -> phai BI CHAN (chinh sach hang)'
+SET SESSION AUTHORIZATION svc_transaction;
+:can_bo_a
+SELECT case_code, admin_unit_code, admin_unit_provisional FROM shared.transaction_case
+ WHERE case_code LIKE 'CT-GL-91%' ORDER BY case_code;
+SELECT count(*) AS ben_tham_gia_cua_b FROM "transaction".case_party
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca12';
+UPDATE shared.transaction_case SET partial_description = NULL WHERE case_code = 'CT-GL-912-001';
+INSERT INTO shared.transaction_case (case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('CT-GL-912-003','gift','draft','00000000-0000-0000-0000-00000000a012','GL-9102', false);
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_land_parcel;
+:can_bo_a
+SELECT parcel_code FROM shared.land_parcel WHERE parcel_code LIKE 'GIA-LAP-1_' ORDER BY 1;
+SELECT certificate_no FROM land_parcel.certificate WHERE certificate_no LIKE 'GL-GCN-%' ORDER BY 1;
+SELECT count(*) AS ngan_chan_cua_b FROM land_parcel.parcel_restriction WHERE document_no = 'GL-NC-12';
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T29. Thieu bien phien (dong mac dinh): moi bang co chinh sach hang -> 0 dong'
+SET SESSION AUTHORIZATION svc_transaction;
+SELECT (SELECT count(*) FROM shared.transaction_case) AS ho_so,
+       (SELECT count(*) FROM shared.land_parcel) AS thua,
+       (SELECT count(*) FROM "transaction".case_party) AS ben,
+       (SELECT count(*) FROM "transaction".listing) AS tin,
+       (SELECT count(*) FROM "transaction".complaint) AS khieu_nai,
+       (SELECT count(*) FROM "transaction".escrow_deposit) AS coc;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_land_parcel;
+SELECT (SELECT count(*) FROM shared.land_parcel) AS thua,
+       (SELECT count(*) FROM land_parcel.certificate) AS gcn,
+       (SELECT count(*) FROM land_parcel.parcel_owner) AS chu,
+       (SELECT count(*) FROM land_parcel.parcel_restriction) AS ngan_chan;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS giay_to FROM document.case_document;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T30. system_admin, du gan sai pham vi toan thanh pho va co xem noi dung: 0 dong noi dung ho so (rang buoc 9)'
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0ad1';
+SET app.roles = '{system_admin}';
+SET app.admin_unit_codes = '{GL-9101,GL-9102}';
+SET app.city_wide = 'on';
+SET app.can_view_case_content = 'on';
+SET SESSION AUTHORIZATION svc_transaction;
+SELECT (SELECT count(*) FROM shared.transaction_case) AS ho_so,
+       (SELECT count(*) FROM shared.land_parcel) AS thua,
+       (SELECT count(*) FROM "transaction".case_party) AS ben,
+       (SELECT count(*) FROM "transaction".listing WHERE status <> 'published') AS tin_chua_cong_bo,
+       (SELECT count(*) FROM "transaction".complaint) AS khieu_nai;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION svc_land_parcel;
+SELECT (SELECT count(*) FROM shared.land_parcel) AS thua,
+       (SELECT count(*) FROM land_parcel.certificate) AS gcn,
+       (SELECT count(*) FROM land_parcel.parcel_owner) AS chu,
+       (SELECT count(*) FROM land_parcel.parcel_restriction) AS ngan_chan;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS giay_to FROM document.case_document;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T31. Tai khoan ung dung khong doc duoc schema cua service khac -> 5 lenh deu BI CHAN (permission denied)'
+SET SESSION AUTHORIZATION svc_pricing;
+SELECT count(*) FROM "transaction".system_setting;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_land_parcel;
+SELECT count(*) FROM shared.transaction_case;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_transaction;
+SELECT count(*) FROM identity.citizen;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_integration_gateway;
+SELECT count(*) FROM land_parcel.parcel_owner;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) FROM blockchain.audit_log;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T32. Tai khoan ung dung khong vuot quyen: (a) thuoc tinh vai tro va chu so huu -> 0 dong; (b) 8 lenh deu BI CHAN: session_replication_role, tat RLS, tat trigger, go rang buoc, row_security off, TRUNCATE, UPDATE nhat ky bat bien, SET ROLE gddd_owner'
+SELECT r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreaterole, r.rolcreatedb, r.rolreplication
+  FROM pg_roles r
+ WHERE r.rolname LIKE 'svc\_%'
+   AND (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
+        OR EXISTS (SELECT 1 FROM pg_class c WHERE c.relowner = r.oid)
+        OR EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid
+                    WHERE m.member = r.oid AND g.rolname IN ('gddd_owner', 'gddd_integrity')));
+SET SESSION AUTHORIZATION svc_transaction;
+SET session_replication_role = replica;
+ALTER TABLE shared.transaction_case DISABLE ROW LEVEL SECURITY;
+ALTER TABLE "transaction".system_setting DISABLE TRIGGER ALL;
+ALTER TABLE "transaction".system_setting DROP CONSTRAINT chk_setting_ledger_keys_allowlist;
+:can_bo_a
+SET row_security = off;
+SELECT count(*) FROM shared.transaction_case;
+TRUNCATE "transaction".outbox_event;
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_blockchain;
+UPDATE blockchain.audit_log SET action_label = 'sua' WHERE source_event_id = '00000000-0000-0000-0000-00000000e001';
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_transaction;
+SET ROLE gddd_owner;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T33. G1, G2: khoa cau hinh gia dang (chu Kirin, dau cach) -> BI CHAN (chk_setting_key_format); tsa_enabled, timestamping_enabled -> BI CHAN (chk_setting_ledger_keys_allowlist); con 34 khoa'
+SET SESSION AUTHORIZATION svc_transaction;
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES (U&'\0430nchor_enabled', 'false', 'boolean', 'automation', 'Kirin');
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('anc hor_enabled', 'false', 'boolean', 'automation', 'Dau cach');
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('tsa_enabled', 'false', 'boolean', 'automation', 'Tat TSA');
+INSERT INTO "transaction".system_setting (key, value, value_type, group_code, name)
+VALUES ('timestamping_enabled', 'false', 'boolean', 'automation', 'Tat dau thoi gian');
+SELECT count(*) AS so_khoa_cau_hinh, count(*) FILTER (WHERE key !~ '^[a-z][a-z0-9_]*$') AS khoa_sai_dang
+  FROM "transaction".system_setting;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T34. Duong cong khai: gddd_public_read doc hai view (1 tin, 2 thua gia lap); khong co app.actor_kind -> 0 dong; doc bang goc -> 2 lenh BI CHAN'
+SET SESSION AUTHORIZATION svc_transaction;
+SET ROLE gddd_public_read;
+SELECT count(*) AS tin_khi_thieu_bien FROM "transaction".public_listing;
+SET app.actor_kind = 'public';
+SELECT title, price_vnd, contact_phone_masked FROM "transaction".public_listing;
+SELECT parcel_code, admin_unit_code, area_m2 FROM shared.public_land_parcel WHERE parcel_code LIKE 'GIA-LAP-1_' ORDER BY 1;
+SELECT count(*) FROM "transaction".listing;
+SELECT count(*) FROM shared.land_parcel;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T35. Cong dan: Y thay ho so minh lap va ben tham gia; X khong thay; X lap ho so dung ten Y -> BI CHAN (chinh sach hang); X mo the chap tren thua dang co chuyen nhuong cua Y ma X khong thay -> BI CHAN boi ma tran (ham SECURITY DEFINER)'
+SET SESSION AUTHORIZATION svc_transaction;
+SET app.actor_kind = 'citizen';
+SET app.actor_id = '00000000-0000-0000-0000-0000000c0001';
+SELECT case_code, (SELECT count(*) FROM "transaction".case_party p WHERE p.case_id = c.id) AS so_ben
+  FROM shared.transaction_case c WHERE case_code LIKE 'CT-GL-91%';
+SET app.actor_id = '00000000-0000-0000-0000-0000000c0002';
+SELECT count(*) AS ho_so_x_thay FROM shared.transaction_case;
+INSERT INTO shared.transaction_case (case_code, case_type, state, parcel_id, admin_unit_code, publish_listing, created_by_citizen_id)
+VALUES ('CT-GL-911-002','gift','draft','00000000-0000-0000-0000-00000000a011','GL-9101', false, '00000000-0000-0000-0000-0000000c0001');
+INSERT INTO shared.transaction_case (case_code, case_type, state, parcel_id, admin_unit_code, publish_listing, created_by_citizen_id)
+VALUES ('CT-GL-911-003','mortgage','received','00000000-0000-0000-0000-00000000a011','GL-9101', false, '00000000-0000-0000-0000-0000000c0002');
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T36. Dia ban tam (AC-002): danh sach ung vien khong chua admin_unit_code -> BI CHAN (chk_case_provisional_unit)'
+INSERT INTO shared.transaction_case (case_code, case_type, state, parcel_id, admin_unit_code, publish_listing,
+                                     admin_unit_provisional, admin_unit_candidate_codes)
+VALUES ('CT-GL-912-004','lease','draft','00000000-0000-0000-0000-00000000a012','GL-9102', false, true, '{GL-9101,GL-9001}');
+
+\echo ''
+\echo '### T37. outbox_event.traceparent: sai dang W3C -> BI CHAN (chk_outbox_traceparent); dung dang -> THANH CONG'
+INSERT INTO "transaction".outbox_event (event_name, aggregate_type, aggregate_id, occurred_at, actor_kind, actor_label, traceparent, payload)
+VALUES ('case.state_changed','transaction_case','00000000-0000-0000-0000-00000000ca11','2026-12-10 09:00:00+07','system','gia-lap','khong-phai-traceparent','{}');
+INSERT INTO "transaction".outbox_event (event_name, aggregate_type, aggregate_id, occurred_at, actor_kind, actor_label, traceparent, payload)
+VALUES ('case.state_changed','transaction_case','00000000-0000-0000-0000-00000000ca11','2026-12-10 09:00:00+07','system','gia-lap',
+        '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01','{}');
+SELECT traceparent FROM "transaction".outbox_event WHERE traceparent IS NOT NULL;
