@@ -135,6 +135,12 @@ $$;
 --   gddd_public_read  NOLOGIN. Chỉ SELECT trên hai view công khai (shared.public_land_parcel,
 --                     transaction.public_listing). Service phục vụ đường công khai
 --                     SET LOCAL ROLE sang vai trò này trước câu truy vấn công khai.
+--   gddd_cdc          NOLOGIN khi nạp, REPLICATION, BYPASSRLS (task T1.C5). Tài khoản của
+--                     Debezium (CDC sang Kafka, docs/05 mục 5.15). Thuộc tính vai trò
+--                     (REPLICATION, BYPASSRLS) KHÔNG thừa hưởng qua thành viên, nên Debezium
+--                     phải đăng nhập bằng chính gddd_cdc: lúc triển khai hạ tầng chuyển
+--                     LOGIN và đặt mật khẩu SCRAM (cách làm như svc_*, db/README.md). Quyền
+--                     đọc bảng và publication ở common/migrations/V003__cdc.sql.
 --   svc_<service>     LOGIN, chín vai trò ứng dụng, một cho mỗi service. NOSUPERUSER,
 --                     NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION, không là chủ
 --                     bảng nào, không là thành viên của gddd_owner hay gddd_integrity.
@@ -174,6 +180,21 @@ $$;
 ALTER ROLE gddd_owner       NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 ALTER ROLE gddd_integrity   NOLOGIN NOSUPERUSER BYPASSRLS   NOCREATEDB NOCREATEROLE NOREPLICATION;
 ALTER ROLE gddd_public_read NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+-- Debezium (T1.C5). Tạo NOLOGIN; câu ALTER dưới KHÔNG đặt LOGIN/NOLOGIN để chạy lại tệp này
+-- không tắt đăng nhập mà hạ tầng đã mở. BYPASSRLS cần cho lần chụp đầu (snapshot): câu SELECT
+-- của lần chụp chịu chính sách hàng như mọi câu đọc khác (26 bảng FORCE ROW LEVEL SECURITY),
+-- không đặt biến phiên app.* thì đọc ra 0 dòng và bản sao ClickHouse thiếu dữ liệu mà không
+-- báo lỗi. Đọc WAL logic (pgoutput) không chịu chính sách hàng. Giới hạn bù lại: chỉ SELECT
+-- đúng danh sách bảng trong V003__cdc.sql, không quyền ghi, không là thành viên vai trò nào.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gddd_cdc') THEN
+    CREATE ROLE gddd_cdc NOLOGIN PASSWORD NULL;
+  END IF;
+END;
+$$;
+ALTER ROLE gddd_cdc NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE REPLICATION NOINHERIT;
 
 -- Chủ schema cần quyền CREATE trên cơ sở dữ liệu để công cụ di trú chạy được
 -- CREATE SCHEMA IF NOT EXISTS ở đầu mỗi tệp khi đã SET ROLE gddd_owner.
@@ -5454,6 +5475,193 @@ GRANT SELECT, INSERT, UPDATE ON report_export_request, periodic_report_schedule,
   TO svc_reporting;
 
 CALL common.transfer_schema_ownership('reporting');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V004__public_geo.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V004__public_geo.sql
+--
+-- Hai view công khai cho hình học (task T1.C5, từ báo cáo T1.9): pg_tileserv và mọi đường
+-- công khai đọc hình học qua đây dưới vai trò gddd_public_read, không cần quyền đọc cột
+-- trên bảng gốc land_parcel.parcel_geometry, land_parcel.admin_unit nữa (ADR-010; docs/06
+-- AC-004; CLAUDE.md ràng buộc 1, 2).
+--
+--   public_parcel_geometry   hình học của đúng những thửa view shared.public_land_parcel
+--                            cho thấy. Chỉ parcel_id, geom, centroid; thuộc tính công khai
+--                            lấy từ shared.public_land_parcel (cùng danh sách cột, cùng mã
+--                            CẦN CHỐT: T1.C1-PUBLIC-COLUMNS). Không có geom_3405,
+--                            computed_area_m2, source_srid, synced_at.
+--   public_admin_unit        ranh giới phường, xã MỌI phiên bản (valid_from, valid_to), để
+--                            tra được địa chỉ ghi trên Giấy chứng nhận cấp trước 01/7/2025.
+--                            Người đọc tự lọc theo ngày hiệu lực. Chỉ cấp city, ward,
+--                            commune (enum admin_unit_level không có cấp huyện).
+--
+-- View chạy bằng quyền chủ view (gddd_owner). shared.land_parcel bật FORCE ROW LEVEL
+-- SECURITY nên chủ view cũng chịu chính sách: public_parcel_geometry chỉ ra dòng khi phiên
+-- đặt app.actor_kind = public hoặc citizen (chính sách p_land_parcel_public), giống
+-- shared.public_land_parcel. admin_unit không có chính sách hàng (danh mục công khai).
+-- security_barrier: điều kiện của người gọi không chạy trước điều kiện của view.
+--
+-- Phụ thuộc: land_parcel V001, V002, V003; shared V002 (view public_land_parcel).
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+CREATE VIEW public_parcel_geometry WITH (security_barrier = true) AS
+  SELECT g.parcel_id, g.geom, g.centroid
+    FROM shared.public_land_parcel p
+    JOIN parcel_geometry g ON g.parcel_id = p.id;
+COMMENT ON VIEW public_parcel_geometry IS
+  'Hình học thửa công khai (chỉ thửa có trong shared.public_land_parcel); đọc dưới vai trò gddd_public_read.';
+
+CREATE VIEW public_admin_unit WITH (security_barrier = true) AS
+  SELECT code, name, level, parent_code, status, valid_from, valid_to, centroid, boundary
+    FROM admin_unit;
+COMMENT ON VIEW public_admin_unit IS
+  'Ranh giới đơn vị hành chính mọi phiên bản (valid_from, valid_to); đọc dưới vai trò gddd_public_read.';
+
+GRANT USAGE ON SCHEMA land_parcel TO gddd_public_read;
+GRANT SELECT ON public_parcel_geometry, public_admin_unit TO gddd_public_read;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V005__integration_sync.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V005__integration_sync.sql
+--
+-- Bảng của integration-gateway (đặt ở schema land_parcel, CẦN CHỐT:
+-- T0.3-INTEGRATION-SCHEMA). Task T1.C5, từ báo cáo T1.7:
+--
+-- 1. sync_error_queue.ilis_parcel_id: mã thửa phía iLIS. Lỗi đồng bộ của thửa CHƯA có bản
+--    sao trên sàn (parcel_id rỗng) trước đây gộp chung một bản ghi theo uq_sync_error_target
+--    (mọi parcel_id rỗng COALESCE về cùng một giá trị), nên lệch của hai thửa khác nhau bị
+--    đếm thành một. Chỉ mục duy nhất thêm ilis_parcel_id. integration-gateway ghi cột này cho
+--    mọi lỗi của đầu nối ilis khi biết mã thửa phía iLIS, kể cả khi đã có parcel_id, để khoá
+--    gộp ổn định. Mệnh đề ON CONFLICT của service phải liệt kê đúng năm biểu thức dưới.
+-- 2. integration_webhook_receipt: biên nhận webhook vào (docs/04 mục 4.1 QT-W2, QT-W4;
+--    docs/09 mục 9.11). UNIQUE (endpoint_code, webhook_ref) để lần đến trùng bị bỏ qua về
+--    mặt nghiệp vụ; nội dung lưu jsonb ĐÃ CHE trước khi ghi (masking_applied = true), không
+--    lưu dữ liệu cá nhân nguyên bản, cùng nguyên tắc với integration_call_log. Chỉ lưu
+--    webhook đã xác minh (QT-W1: xác minh sai trả 401, ghi audit_log, không lưu nội dung).
+--    CẦN CHỐT: T1.C5-INTEGRATION-PAYLOAD-STORE (docs/12 CC-124) — thời hạn giữ nội dung
+--    payload_masked; cùng mục với vùng lưu riêng của integration_verbose_window.
+--
+-- Phụ thuộc: land_parcel V001, V003.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+-- 1. sync_error_queue ----------------------------------------------------------
+ALTER TABLE sync_error_queue
+  ADD COLUMN ilis_parcel_id text,
+  ADD CONSTRAINT chk_seq_ilis_parcel_id CHECK (ilis_parcel_id IS NULL OR btrim(ilis_parcel_id) <> '');
+COMMENT ON COLUMN sync_error_queue.ilis_parcel_id IS
+  'Mã thửa phía iLIS (đầu nối ilis). Phân biệt lỗi của các thửa chưa có bản sao trên sàn.';
+
+DROP INDEX uq_sync_error_target;
+-- Gom các lần lặp cùng loại lỗi trên cùng đối tượng thành một bản ghi; thửa chưa có trên sàn
+-- phân biệt bằng ilis_parcel_id.
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''));
+
+-- 2. integration_webhook_receipt --------------------------------------------------
+CREATE TABLE integration_webhook_receipt (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint_code     text NOT NULL REFERENCES integration_endpoint(code),
+  webhook_ref       text NOT NULL,
+  received_at       timestamptz NOT NULL DEFAULT now(),
+  payload_masked    jsonb NOT NULL,
+  masking_applied   boolean NOT NULL DEFAULT true,
+  request_id        text,
+  processed_at      timestamptz,
+  process_error     text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_iwr_ref CHECK (btrim(webhook_ref) <> ''),
+  CONSTRAINT chk_iwr_masking CHECK (masking_applied = true)
+);
+CREATE UNIQUE INDEX uq_webhook_receipt_ref ON integration_webhook_receipt (endpoint_code, webhook_ref);
+CREATE INDEX idx_webhook_receipt_pending ON integration_webhook_receipt (received_at)
+  WHERE processed_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON integration_webhook_receipt
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+COMMENT ON TABLE integration_webhook_receipt IS
+  'Biên nhận webhook vào đã xác minh (QT-W2, QT-W4). Nội dung đã che trước khi ghi.';
+COMMENT ON COLUMN integration_webhook_receipt.webhook_ref IS
+  'Tham chiếu duy nhất do hệ thống gửi cấp (mã giao dịch, mã thông báo). iLIS chưa có tài liệu: CẦN CHỐT CC-08.';
+
+GRANT SELECT, INSERT, UPDATE ON integration_webhook_receipt TO svc_integration_gateway;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V003__cdc.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V003__cdc.sql
+--
+-- Quyền đọc và publication cho Debezium (CDC sang Kafka; task T1.C5). Căn cứ: docs/02
+-- ADR-004 (theo bản chốt: Debezium đọc WAL → Kafka → Data Lake → ClickHouse); docs/05 mục
+-- 5.15 (pgoutput, bốn quy tắc cdc_*); docs/03 mục 14.1–14.2 (bảng nguồn của ClickHouse).
+--
+-- PHẢI CHẠY BẰNG SIÊU NGƯỜI DÙNG, sau mọi tệp V<n>__access.sql (cần đủ bảng và chủ sở hữu
+-- gddd_owner). Chạy lại không lỗi.
+--
+-- Danh sách bảng là ĐỀ XUẤT của tài liệu: đúng các bảng nguồn docs/03 mục 14.1–14.2 nêu tên,
+-- trừ bảng có số định danh hoặc dữ liệu nhân thân nguyên bản (quy tắc cdc_no_pii_topics:
+-- citizen, case_party, parcel_owner...) và mọi outbox_event (docs/05 mục 5.15: theo dõi
+-- outbox bằng CDC là phát sự kiện hai lần). audit_log, blockchain_anchor chưa đưa vào (quy
+-- tắc cdc_audit_read_only cho phép nhưng chưa có bảng ClickHouse nào đọc).
+-- CẦN CHỐT: T1.C5-CDC-TABLES — danh sách bảng theo dõi bằng CDC. Người trả lời: kiến trúc
+-- trưởng cùng người phụ trách bảo vệ dữ liệu cá nhân (docs/12 CC-125).
+--
+-- Thêm bảng: thêm vào CẢ câu GRANT lẫn câu publication dưới đây, trong một migration mới.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+GRANT USAGE ON SCHEMA land_parcel, shared, "transaction", identity TO gddd_cdc;
+
+GRANT SELECT ON
+  shared.land_parcel, shared.transaction_case,
+  land_parcel.admin_unit, land_parcel.admin_unit_mapping, land_parcel.land_type,
+  land_parcel.parcel_restriction,
+  identity.registry_branch_coverage,
+  "transaction".case_state_history, "transaction".verification_check,
+  "transaction".case_risk_flag, "transaction".case_assignment, "transaction".listing,
+  "transaction".fee_item, "transaction".payment_transaction,
+  "transaction".escrow_deposit, "transaction".escrow_movement
+  TO gddd_cdc;
+
+-- Debezium cấu hình publication.name = gddd_cdc_publication và publication.autocreate.mode =
+-- disabled: gddd_cdc không là chủ bảng nên không tự tạo được publication.
+DO $$
+DECLARE
+  tables text := 'shared.land_parcel, shared.transaction_case, '
+    'land_parcel.admin_unit, land_parcel.admin_unit_mapping, land_parcel.land_type, '
+    'land_parcel.parcel_restriction, identity.registry_branch_coverage, '
+    '"transaction".case_state_history, "transaction".verification_check, '
+    '"transaction".case_risk_flag, "transaction".case_assignment, "transaction".listing, '
+    '"transaction".fee_item, "transaction".payment_transaction, '
+    '"transaction".escrow_deposit, "transaction".escrow_movement';
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'gddd_cdc_publication') THEN
+    EXECUTE 'ALTER PUBLICATION gddd_cdc_publication SET TABLE ' || tables;
+  ELSE
+    -- wal_level = logical là cấu hình của cụm (docs/10); thiếu thì PostgreSQL chỉ cảnh báo.
+    EXECUTE 'CREATE PUBLICATION gddd_cdc_publication FOR TABLE ' || tables;
+  END IF;
+END;
+$$;
+ALTER PUBLICATION gddd_cdc_publication OWNER TO gddd_owner;
 
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem

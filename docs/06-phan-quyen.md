@@ -400,7 +400,8 @@ svc_notification, svc_reporting, svc_document, svc_integration_gateway
                     chín tài khoản ứng dụng: LOGIN, không chủ bảng, không SUPERUSER, không BYPASSRLS
 gddd_owner          chủ mọi schema và bảng, không đăng nhập; công cụ di trú SET ROLE sang
 gddd_integrity      chủ các hàm SECURITY DEFINER kiểm ràng buộc liên dòng, BYPASSRLS, không đăng nhập
-gddd_public_read    chỉ SELECT trên shared.public_land_parcel, transaction.public_listing
+gddd_public_read    chỉ SELECT trên shared.public_land_parcel, transaction.public_listing,
+                    land_parcel.public_parcel_geometry, land_parcel.public_admin_unit (T1.C5)
 ```
 
 `[CẦN CHỐT]` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch; tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.

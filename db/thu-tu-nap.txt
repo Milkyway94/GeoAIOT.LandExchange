@@ -25,3 +25,8 @@ document/migrations/V002__access.sql
 blockchain/migrations/V002__access.sql
 notification/migrations/V002__access.sql
 reporting/migrations/V002__access.sql
+# Sau T1.C1: view công khai cho hình học (T1.C5, cần shared V002), bảng tích hợp (T1.C5).
+land_parcel/migrations/V004__public_geo.sql
+land_parcel/migrations/V005__integration_sync.sql
+# Debezium: quyền đọc và publication (T1.C5); chạy bằng siêu người dùng, sau mọi bảng.
+common/migrations/V003__cdc.sql

@@ -65,9 +65,9 @@ mục 3.1, cộng hai schema kỹ thuật:
 
 | Schema | Service sở hữu | Tệp |
 |---|---|---|
-| `common` | không service nào; nền dùng chung, không có bảng | `common/migrations/V001__init.sql`, `V002__roles.sql` |
+| `common` | không service nào; nền dùng chung, không có bảng | `common/migrations/V001__init.sql`, `V002__roles.sql`, `V003__cdc.sql` |
 | `identity` | `identity-service` | `identity/migrations/V001__init.sql`, `V002__access.sql` |
-| `land_parcel` | `land-parcel-service` (và sáu bảng của `integration-gateway`, xem dưới) | `land_parcel/migrations/V001__init.sql`, `V002__parcel.sql`, `V003__access.sql` |
+| `land_parcel` | `land-parcel-service` (và bảy bảng của `integration-gateway`, xem dưới) | `land_parcel/migrations/V001__init.sql`, `V002__parcel.sql`, `V003__access.sql`, `V004__public_geo.sql`, `V005__integration_sync.sql` |
 | `pricing` | `pricing-service` | `pricing/migrations/V001__init.sql`, `V002__access.sql` |
 | `shared` | vùng dùng chung `transaction-service` + `land-parcel-service` | `shared/migrations/V001__init.sql`, `V002__access.sql` |
 | `transaction` | `transaction-service` | `transaction/migrations/V001__init.sql`, `V002__access.sql` |
@@ -115,9 +115,10 @@ Mọi thay đổi chạm `shared` phải phát hành đồng thời hai service.
 
 ### Bảng của `integration-gateway`
 
-Bản Technical Design không cho `integration-gateway` schema riêng trong tám schema. Sáu bảng của nó
+Bản Technical Design không cho `integration-gateway` schema riêng trong tám schema. Bảy bảng của nó
 (`integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`,
-`integration_call_log` kèm phân vùng) đặt ở schema `land_parcel`, vì phần lớn lỗi đồng bộ là lỗi iLIS
+`integration_call_log` kèm phân vùng, `integration_webhook_receipt` thêm ở T1.C5; đếm cả phân vùng cha
+là sáu bảng ở T0.3) đặt ở schema `land_parcel`, vì phần lớn lỗi đồng bộ là lỗi iLIS
 trên thửa đất và màn hình chất lượng dữ liệu của `land-parcel-service` đọc hàng đợi lỗi. Tài khoản của
 `integration-gateway` chỉ được quyền trên sáu bảng đó và hộp thư ra riêng `integration_outbox_event`
 (thêm ở T0.7), cấp theo bảng. Khoá ngoại giữa sáu bảng này với
@@ -172,6 +173,8 @@ common V001 → common V002 (vai trò) → identity V001 → land_parcel V001 �
             → notification V001 → reporting V001
             → identity V002 → land_parcel V003 → pricing V002 → shared V002 → transaction V002
             → document V002 → blockchain V002 → notification V002 → reporting V002   (quyền, T1.C1)
+            → land_parcel V004 (view công khai hình học) → land_parcel V005 (bảng tích hợp)
+            → common V003 (Debezium)                                                  (T1.C5)
 ```
 
 Chín tệp `V<n>__access.sql` nạp sau khi mọi bảng đã có, vì chính sách hàng của schema này đọc bảng
@@ -232,7 +235,8 @@ của mình, ngoại lệ vùng `shared`); `docs/06` mục 3.2 lớp 2, mục 3.
 |---|---|---|---|
 | `gddd_owner` | không | không SUPERUSER, không BYPASSRLS | Chủ mọi schema, bảng, view, hàm (trừ dòng dưới). Có `CREATE` trên cơ sở dữ liệu |
 | `gddd_integrity` | không | **BYPASSRLS**, không SUPERUSER | Chủ năm hàm `SECURITY DEFINER`: `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total`, `is_case_party`. Chỉ `SELECT` đúng bảng hàm đọc, `UPDATE (version)` trên `shared.land_parcel` để khoá dòng `FOR UPDATE` |
-| `gddd_public_read` | không | không SUPERUSER, không BYPASSRLS | Chỉ `SELECT` trên `shared.public_land_parcel`, `transaction.public_listing` |
+| `gddd_public_read` | không | không SUPERUSER, không BYPASSRLS | Chỉ `SELECT` trên `shared.public_land_parcel`, `transaction.public_listing`, `land_parcel.public_parcel_geometry`, `land_parcel.public_admin_unit` (hai view sau thêm ở T1.C5) |
+| `gddd_cdc` | không khi nạp; hạ tầng mở `LOGIN` lúc triển khai | **REPLICATION**, **BYPASSRLS**, không SUPERUSER, `NOINHERIT`, không là thành viên vai trò nào | Debezium (T1.C5). Chỉ `SELECT` trên 16 bảng của publication `gddd_cdc_publication` (`common/migrations/V003__cdc.sql`), không quyền ghi |
 | `svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway` | có, `PASSWORD NULL` | NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION | Một tài khoản cho mỗi service. Không là chủ đối tượng nào, không là thành viên của `gddd_owner` hay `gddd_integrity` |
 
 `svc_transaction`, `svc_land_parcel` là thành viên của `gddd_public_read` với `INHERIT FALSE, SET TRUE`:
@@ -251,7 +255,7 @@ S = `SELECT`, I = `INSERT`, U = `UPDATE`, D = `DELETE`. Không ai được `TRUN
 |---|---|---|
 | `svc_identity` | `identity` | S I U mọi bảng; S I trên `admin_ip_allowlist_history`, `data_subject_request_action` (bất biến); D trên `role_permission`, `officer_data_scope`, `officer_assigned_case_type`, `registry_branch_coverage` |
 | `svc_land_parcel` | `land_parcel`, `shared` | S I U trên `admin_unit`, `admin_unit_mapping`, `land_type`, `parcel_geometry`, `certificate`, `parcel_owner`, `parcel_restriction`, `outbox_event`, `shared.land_parcel`; S trên `sync_error_queue` (màn hình chất lượng dữ liệu) |
-| `svc_integration_gateway` | `land_parcel` | S I U trên `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`, `integration_outbox_event`; S I trên `integration_call_log` |
+| `svc_integration_gateway` | `land_parcel` | S I U trên `integration_endpoint`, `sync_job`, `sync_error_queue`, `integration_verbose_window`, `integration_outbox_event`, `integration_webhook_receipt`; S I trên `integration_call_log` |
 | `svc_transaction` | `transaction`, `shared` | S I U mọi bảng của `transaction` trừ dưới; S I trên `case_state_history`, `escrow_movement`, `system_setting_history` (bất biến), `listing_view`; D chỉ trên `case_party`; S I U trên `shared.transaction_case`, `shared.transaction_type_compatibility`; S trên `shared.land_parcel` |
 | `svc_pricing` | `pricing` | S I U mọi bảng |
 | `svc_document` | `document` | S I U mọi bảng |
@@ -280,9 +284,10 @@ chính sách hàng hay không, trong tệp của chính nó.
 - Migration sau đó chạy bằng một tài khoản đăng nhập riêng của công cụ di trú, là thành viên của
   `gddd_owner`, đầu mỗi tệp `SET ROLE gddd_owner;` để đối tượng mới thuộc `gddd_owner`. Tài khoản ứng
   dụng không bao giờ chạy migration.
-- Debezium (CDC sang ClickHouse) cần tài khoản riêng có `REPLICATION`, và `BYPASSRLS` cho lần chụp đầu
-  (câu `SELECT` của lần chụp chịu chính sách hàng). Chưa tạo ở đây: thuộc hạ tầng, xem "Cần sửa hợp
-  đồng" của báo cáo T1.C1.
+- Debezium (CDC sang ClickHouse): vai trò `gddd_cdc` (T1.C5, mục "Thay đổi ở T1.C5" dưới). Thuộc tính
+  `REPLICATION`, `BYPASSRLS` **không thừa hưởng qua thành viên**, nên Debezium phải đăng nhập bằng chính
+  `gddd_cdc`: lúc triển khai, hạ tầng chạy `ALTER ROLE gddd_cdc LOGIN PASSWORD '<chuỗi SCRAM>'` như với
+  `svc_*`. `V002__roles.sql` chạy lại không tắt `LOGIN` đã mở.
 - Vai trò là đối tượng của cả cụm: mọi cơ sở dữ liệu trên cùng cụm dùng chung chín tên `svc_*`.
 
 ### Chính sách hàng
@@ -349,3 +354,37 @@ có địa bàn — **đề xuất của tài liệu theo hiện thực T1.2b**,
   quyết**; lỗi chặn trả `DATA_SCOPE_DENIED` theo ánh xạ `42501` ở trên.
 - **Đường công khai** (`Public`): lớp 1 **chặn mọi ghi** (`PERMISSION_DENIED`), trước khi tới cơ sở
   dữ liệu; lớp 2 chặn lần nữa vì `gddd_public_read` không có quyền ghi.
+
+## Thay đổi ở T1.C5 (từ báo cáo T1.6, T1.7, T1.9)
+
+Ba tệp mới, nạp sau chín tệp quyền (`db/thu-tu-nap.txt`); phép thử T38–T40 ở `specs/kiem-thu-rang-buoc.sql`.
+
+- `land_parcel/migrations/V004__public_geo.sql`: view `public_parcel_geometry` (`parcel_id`, `geom`,
+  `centroid` của đúng các thửa `shared.public_land_parcel` cho thấy; cùng mã `CẦN CHỐT:
+  T1.C1-PUBLIC-COLUMNS`) và `public_admin_unit` (ranh giới mọi phiên bản kèm `valid_from`, `valid_to`;
+  ràng buộc 1, 2), `GRANT SELECT` cho `gddd_public_read`. Thay hai quyền đọc cột mà `infra/geo-tile`
+  (T1.9) đang tự cấp cho `geo_tile_owner` trên `parcel_geometry`, `admin_unit`; hàm MVT nên đọc qua hai
+  view này và bỏ hai câu `GRANT SELECT (...)` đó (việc của `platform-infra`).
+- `land_parcel/migrations/V005__integration_sync.sql`: `sync_error_queue.ilis_parcel_id` và
+  `uq_sync_error_target` thêm `COALESCE(ilis_parcel_id, '')`: lỗi của hai thửa chưa có trên sàn không còn
+  gộp làm một. **Phá tương thích với `integration-gateway` hiện tại**: mệnh đề `ON CONFLICT` của
+  `QueueError` phải liệt kê thêm biểu thức thứ năm, nếu không PostgreSQL báo không có ràng buộc khớp.
+  Bảng `integration_webhook_receipt` (QT-W2, QT-W4): `UNIQUE (endpoint_code, webhook_ref)`, nội dung jsonb
+  đã che, `CHECK (masking_applied = true)`. Nơi lưu nội dung của `integration_verbose_window` chưa tạo:
+  `CẦN CHỐT: T1.C5-INTEGRATION-PAYLOAD-STORE` (`docs/12` `CC-124`).
+- `common/migrations/V003__cdc.sql`: quyền đọc và publication `gddd_cdc_publication` cho 16 bảng nguồn
+  `docs/03` mục 14.1–14.2 nêu tên, trừ bảng có dữ liệu nhân thân nguyên bản và `outbox_event`
+  (`CẦN CHỐT: T1.C5-CDC-TABLES`, `CC-125`). Debezium cấu hình `publication.autocreate.mode = disabled`.
+  Nạp trên cụm `wal_level` khác `logical` thì PostgreSQL chỉ cảnh báo, không lỗi.
+- **`sync_error_queue.locked_parcel` do `integration-gateway` đặt** khi nhận `parcel.locked`
+  (`contracts/events/catalog.yaml`); `svc_land_parcel` giữ quyền chỉ đọc bảng này, đúng ranh giới
+  dữ liệu (bảng thuộc `integration-gateway`). Luồng: `integration-gateway` phát `sync.error_queued` →
+  `land-parcel-service` đặt `land_parcel.trade_status = 'locked'`, phát `parcel.locked` →
+  `integration-gateway` đặt `locked_parcel = true`.
+- **Không thêm bảng inbox khử trùng sự kiện.** `docs/04` QT-E1 quy định khử trùng theo `event_id` lưu
+  Redis 24 giờ, không yêu cầu lưu bền trong PostgreSQL; bên tiêu thụ phải idempotent theo dữ liệu (ví dụ
+  đặt khoá thửa đã khoá là không đổi gì). Muốn khử trùng bền thì sửa QT-E1 trước (task sửa chương 04).
+
+Đếm đối tượng (cơ sở dữ liệu trống sau `db/nap-thu.sh`, mười schema của sàn): trước T1.C5 100 bảng (kể cả
+phân vùng), 2 view, 308 chỉ mục, 486 ràng buộc, 95 trigger, 35 chính sách hàng, 85 enum, 12 vai trò
+`gddd_*`/`svc_*`, 0 publication. Sau T1.C5: xem `specs/kiem-thu-rang-buoc.md`.
