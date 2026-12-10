@@ -8,6 +8,7 @@ gddd.domain.audit
 gddd.domain.case
 gddd.domain.complaint
 gddd.domain.escrow
+gddd.domain.ilis
 gddd.domain.integration
 gddd.domain.listing
 gddd.domain.parcel
