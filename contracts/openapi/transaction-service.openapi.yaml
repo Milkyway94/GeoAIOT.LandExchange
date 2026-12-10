@@ -1,16 +1,15 @@
-# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
-# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
-# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
-# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+# Nguồn chuẩn của đặc tả API từ task T0.7 (tách ở T0.6). specs/openapi.yaml là bản gộp sinh
+# bằng contracts/openapi/gop-openapi.py; kiểm bằng contracts/openapi/kiem-tra-openapi.py.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9.
 
 openapi: 3.1.0
 info:
   title: Sàn giao dịch đất đai thành phố Cần Thơ — API transaction-service
   version: 1.0.0
   description: |
-    Đường dẫn công khai và quản trị do transaction-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Đường dẫn công khai và quản trị do transaction-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
-    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+    Định tuyến: docs/04-api.md mục 1.9.
   contact:
     name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
   license:
@@ -26,21 +25,293 @@ servers:
 security:
 - citizenToken: []
 tags:
-- name: listings
-  description: Tin rao bán và tra cứu
+- name: identity
+  description: Định danh, phiên, uỷ quyền, đồng ý xử lý dữ liệu cá nhân
 - name: cases-citizen
   description: Hồ sơ giao dịch, phía công dân
+- name: settings
+  description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
+- name: map
+  description: Bản đồ, tile vector, cụm gom thửa
 - name: cases-officer
   description: Hồ sơ giao dịch, phía cán bộ
+- name: listings
+  description: Tin rao bán và tra cứu
 - name: verification
   description: Xác thực pháp lý theo Điều 55 Luật Kinh doanh bất động sản 2023
 - name: finance
   description: Phí, thuế, đặt cọc, đối soát Kho bạc
 - name: complaints
   description: Phản ánh, kiến nghị, khiếu nại, tố cáo
-- name: settings
-  description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
 paths:
+  /me/parcels/{parcel_code}/allowed-case-types:
+    get:
+      tags:
+      - cases-citizen
+      summary: Hình thức giao dịch còn mở được trên một thửa đất
+      description: |
+        Giao diện gọi endpoint này TRƯỚC khi hiện danh sách hình thức giao dịch,
+        để không cho công dân đi hết một luồng khai rồi mới bị chặn ở bước gửi.
+
+        Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
+        trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AllowedCaseTypes'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/receipts:
+    get:
+      tags:
+      - identity
+      summary: Biên lai điện tử, lưu vĩnh viễn
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/receipts/{id}/download:
+    get:
+      tags:
+      - identity
+      summary: Tải biên lai PDF qua presigned URL
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /me/saved-listings:
+    get:
+      tags:
+      - identity
+      summary: Tin đã lưu
+      parameters:
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ListingSummary'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+  /me/saved-listings/{listing_id}:
+    put:
+      tags:
+      - identity
+      summary: Lưu tin, đặt tuỳ chọn thông báo
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+    delete:
+      tags:
+      - identity
+      summary: Bỏ lưu
+      parameters:
+      - name: listing_id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /tiles/listings/{z}/{x}/{y}.mvt:
+    get:
+      tags:
+      - map
+      summary: Tile vector lớp thửa đất đang rao bán
+      description: |
+        Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
+        Đọc trên read replica.
+      security: []
+      parameters:
+      - name: z
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 22
+      - name: x
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: y
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      - name: land_type_code
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+        style: form
+        explode: false
+      - name: price_min
+        in: query
+        schema:
+          type: integer
+          format: int64
+      - name: price_max
+        in: query
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Tile vector
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                examples:
+                - public, max-age=300
+          content:
+            application/vnd.mapbox-vector-tile:
+              schema:
+                type: string
+                format: binary
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /admin/parcels/{id}/allowed-case-types:
+    get:
+      tags:
+      - cases-officer
+      summary: Hình thức giao dịch còn mở được trên một thửa đất, phía cán bộ
+      description: |
+        Như bản của công dân nhưng kèm mã hồ sơ đang mở và phần diện tích đã bị
+        ràng buộc. Là hành động đọc nên KHÔNG áp giới hạn hình thức giao dịch được
+        giao.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AllowedCaseTypes'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /listings:
     get:
       tags:
@@ -101,7 +372,7 @@ paths:
         schema:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/ListingStatus
+            $ref: '#/components/schemas/ListingStatus'
         style: form
         explode: false
       - name: article55_passed_only
@@ -123,7 +394,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: common.yaml#/components/schemas/ListingSummary
+                      $ref: '#/components/schemas/ListingSummary'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '400':
@@ -2140,7 +2411,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: common.yaml#/components/schemas/ListingSummary
+                      $ref: '#/components/schemas/ListingSummary'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -2630,7 +2901,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: common.yaml#/components/schemas/ListingSummary
+                      $ref: '#/components/schemas/ListingSummary'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '429':
@@ -2753,6 +3024,170 @@ components:
           schema:
             $ref: common.yaml#/components/schemas/ErrorEnvelope
   schemas:
+    ListingStatus:
+      type: string
+      enum:
+      - pending_verification
+      - published
+      - deposited
+      - completed
+      - delisted
+      - expired
+      - restricted
+    ListingSummary:
+      type: object
+      required:
+      - id
+      - case_code
+      - title
+      - area_m2
+      - price_vnd
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+          examples:
+          - CT-NK-025-148
+        title:
+          type: string
+        address_display:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        area_m2:
+          type: number
+        price_vnd:
+          type: integer
+          format: int64
+        price_per_m2:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/ListingStatus'
+        article55_passed_count:
+          type: integer
+          minimum: 0
+          maximum: 4
+        verified_by_agency:
+          type:
+          - string
+          - 'null'
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        map_sheet_no:
+          type:
+          - string
+          - 'null'
+        parcel_no:
+          type:
+          - string
+          - 'null'
+        certificate_no:
+          type:
+          - string
+          - 'null'
+        term_type:
+          $ref: common.yaml#/components/schemas/LandUseTermType
+        cover_image_url:
+          type:
+          - string
+          - 'null'
+        published_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        centroid:
+          $ref: common.yaml#/components/schemas/Point
+    AllowedCaseTypes:
+      type: object
+      description: |
+        Hình thức giao dịch nào còn mở được trên một thửa đất. Kết quả là GỢI Ý
+        HIỂN THỊ, không phải phán quyết: phán quyết cuối là trigger ở cơ sở dữ
+        liệu tại thời điểm tạo hoặc gửi hồ sơ, vì giữa hai lần gọi có thể có người
+        khác vừa mở hồ sơ.
+      properties:
+        parcel_code:
+          type: string
+        area_m2:
+          type: number
+          multipleOf: 0.01
+        trade_status:
+          $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        committed_partial_area_m2:
+          type: number
+          multipleOf: 0.01
+        remaining_partial_area_m2:
+          type: number
+          multipleOf: 0.01
+          description: area_m2 trừ tổng partial_area_m2 của các hồ sơ một phần đang mở
+        open_cases:
+          type: array
+          items:
+            type: object
+            properties:
+              case_code:
+                type: string
+              case_type:
+                $ref: common.yaml#/components/schemas/CaseType
+              state:
+                $ref: common.yaml#/components/schemas/CaseState
+              is_partial:
+                type: boolean
+              partial_area_m2:
+                type:
+                - number
+                - 'null'
+                multipleOf: 0.01
+              partial_description:
+                type:
+                - string
+                - 'null'
+        allowed:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: |
+            Luôn đủ NĂM dòng, một dòng cho mỗi giá trị case_type, kể cả dòng không
+            mở được. Giao diện hiện cả năm kèm lý do, không ẩn đi.
+          items:
+            type: object
+            required:
+            - case_type
+            - allowed
+            properties:
+              case_type:
+                $ref: common.yaml#/components/schemas/CaseType
+              allowed:
+                type: boolean
+              requires_partial:
+                type: boolean
+              max_partial_area_m2:
+                type:
+                - number
+                - 'null'
+                multipleOf: 0.01
+              reason:
+                type:
+                - string
+                - 'null'
+                description: Nguyên văn từ transaction_type_compatibility.reason của cặp bị chặn
+              blocking_case_code:
+                type:
+                - string
+                - 'null'
+                description: |
+                  Chỉ hiện với hồ sơ của chính công dân này hoặc hồ sơ mà công dân
+                  là một bên tham gia. Với hồ sơ của người khác trên cùng thửa thì
+                  null, nhưng reason vẫn hiện.
     CasePartyRole:
       type: string
       enum:
@@ -2948,7 +3383,7 @@ components:
       - cancelled
     ListingDetail:
       allOf:
-      - $ref: common.yaml#/components/schemas/ListingSummary
+      - $ref: '#/components/schemas/ListingSummary'
       - type: object
         properties:
           description:

@@ -1,9 +1,9 @@
-# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
-# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
-# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
-# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
-# Tệp này: thành phần dùng ở từ hai service trở lên, và mọi securitySchemes.
-# Không chứa đường dẫn. Tệp service tham chiếu bằng $ref 'common.yaml#/components/...'.
+# Thành phần dùng chung của bộ OpenAPI tách theo service: thành phần dùng ở từ hai service
+# trở lên, và mọi securitySchemes. Không chứa đường dẫn. Tệp service tham chiếu bằng
+# $ref 'common.yaml#/components/...'.
+# Nguồn chuẩn của đặc tả API từ task T0.7 (tách ở T0.6). specs/openapi.yaml là bản gộp sinh
+# bằng contracts/openapi/gop-openapi.py; kiểm bằng contracts/openapi/kiem-tra-openapi.py.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9.
 
 openapi: 3.1.0
 info:
@@ -17,8 +17,9 @@ info:
     - Danh tính công dân và tổ chức lấy từ VNeID mức 2. Không có đăng ký tài khoản
       bằng thư điện tử và mật khẩu, không có luồng KYC riêng. Quy tắc này chỉ áp
       cho cổng công dân.
-    - Cán bộ đăng nhập cổng quản trị bằng tài khoản nội bộ lưu trong cơ sở dữ liệu
-      của chính sàn, bắt buộc xác thực hai yếu tố, chỉ từ dải IP mạng cơ quan.
+    - Cán bộ đăng nhập cổng quản trị qua Keycloak tự host, realm cán bộ (D-08), bắt
+      buộc xác thực hai yếu tố, chỉ từ dải IP mạng cơ quan. Sàn không giữ mật khẩu
+      cán bộ. Công dân đăng nhập VNeID qua Keycloak làm IdP môi giới.
       Cổng quản trị không có đăng nhập VNeID và không có đăng nhập qua Cổng Dịch
       vụ công quốc gia.
     - Giai đoạn 1 làm cả năm hình thức giao dịch: chuyển nhượng, tặng cho, thừa kế,
@@ -62,18 +63,18 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        Token truy cập của công dân, cấp sau khi đăng nhập bằng VNeID mức 2.
-        Thời hạn 15 phút; làm mới bằng refresh_token thời hạn 30 ngày, quay vòng
-        mỗi lần dùng. Claim typ = citizen, vneid_level = level_2.
+        Token truy cập của công dân, do realm công dân của Keycloak cấp sau khi đăng nhập VNeID
+        mức 2 qua Keycloak làm IdP môi giới (D-08). Thời hạn 15 phút; làm mới bằng refresh_token
+        thời hạn 30 ngày, quay vòng mỗi lần dùng.
     officerToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
       description: |
-        Token truy cập của cán bộ, cấp sau khi qua xác thực hai lớp. Thời hạn
-        30 phút. Claim typ = officer kèm roles, permissions, scope_kind,
-        scope_units, allow_personal_data. Phạm vi dữ liệu luôn được thực thi lại
-        ở tầng truy cập dữ liệu, không tin claim trong token.
+        Token truy cập của cán bộ, do realm cán bộ của Keycloak cấp sau khi qua đủ hai yếu tố
+        (D-08). Thời hạn 30 phút. Mang sub (bằng officer.external_id), sid, realm role. Mã quyền
+        và phạm vi dữ liệu không đọc từ token: service đọc từ role_permission và officer_data_scope
+        ở mỗi yêu cầu (chương 06 mục 5.3).
     webhookSignature:
       type: apiKey
       in: header
@@ -165,13 +166,13 @@ components:
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     Unauthorized:
       description: Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     Forbidden:
       description: |
         Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
@@ -180,36 +181,35 @@ components:
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     NotFound:
       description: Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     Conflict:
       description: Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     UnprocessableEntity:
       description: Vi phạm quy tắc nghiệp vụ
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     OfficerUnauthorized:
       description: |
-        Chưa đăng nhập, token hết hạn, hoặc phiên cán bộ CHƯA HOÀN TẤT.
-        Bốn mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID,
-        AUTH_SECOND_FACTOR_REQUIRED (phiên đã qua mật khẩu nhưng chưa qua yếu tố
-        thứ hai, chỉ có pending_token), AUTH_PASSWORD_CHANGE_REQUIRED (phiên chỉ
-        gọi được endpoint đổi mật khẩu).
+        Chưa đăng nhập hoặc token hết hạn, không hợp lệ, sai realm, hay phiên đã bị thu hồi.
+        Hai mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID. Theo D-08 mọi bước chưa hoàn tất
+        của đăng nhập cán bộ (yếu tố thứ hai, đổi mật khẩu bắt buộc) diễn ra trên trang của
+        Keycloak trước khi có token, nên API của sàn không có phiên chưa hoàn tất.
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
     RateLimited:
       description: Vượt giới hạn tần suất
       headers:
@@ -219,7 +219,7 @@ components:
       content:
         application/json:
           schema:
-            $ref: common.yaml#/components/schemas/ErrorEnvelope
+            $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
     CaseType:
       type: string
@@ -366,16 +366,6 @@ components:
       - block_all
       - partial_limit
       - informational
-    ListingStatus:
-      type: string
-      enum:
-      - pending_verification
-      - published
-      - deposited
-      - completed
-      - delisted
-      - expired
-      - restricted
     DocumentSignatureStatus:
       type: string
       enum:
@@ -644,7 +634,7 @@ components:
           examples:
           - QĐ 412/QĐ-CTHADS
         restriction_type:
-          $ref: common.yaml#/components/schemas/RestrictionType
+          $ref: '#/components/schemas/RestrictionType'
         issuing_authority:
           type: string
           examples:
@@ -655,7 +645,7 @@ components:
             parcel_code:
               type: string
             admin_unit:
-              $ref: common.yaml#/components/schemas/AdminUnitRef
+              $ref: '#/components/schemas/AdminUnitRef'
         issued_date:
           type:
           - string
@@ -676,9 +666,9 @@ components:
           examples:
           - Đến khi có bản án
         status:
-          $ref: common.yaml#/components/schemas/RestrictionStatus
+          $ref: '#/components/schemas/RestrictionStatus'
         impact:
-          $ref: common.yaml#/components/schemas/RestrictionImpact
+          $ref: '#/components/schemas/RestrictionImpact'
         affected_area_m2:
           type:
           - number
@@ -686,13 +676,13 @@ components:
         affects_condition:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/VerificationConditionCode
+            $ref: '#/components/schemas/VerificationConditionCode'
         source:
-          $ref: common.yaml#/components/schemas/RestrictionSource
+          $ref: '#/components/schemas/RestrictionSource'
         entered_by:
-          $ref: common.yaml#/components/schemas/OfficerRef
+          $ref: '#/components/schemas/OfficerRef'
         released_by:
-          $ref: common.yaml#/components/schemas/OfficerRef
+          $ref: '#/components/schemas/OfficerRef'
         released_at:
           type:
           - string
@@ -729,7 +719,7 @@ components:
           - string
           - 'null'
         status:
-          $ref: common.yaml#/components/schemas/CertificateStatus
+          $ref: '#/components/schemas/CertificateStatus'
         issued_address_text:
           type:
           - string
@@ -738,13 +728,13 @@ components:
             Địa chỉ đúng như ghi trên Giấy chứng nhận, giữ nguyên văn. Giấy chứng
             nhận cấp trước 01/7/2025 ghi theo đơn vị hành chính trước sắp xếp.
         issued_admin_unit:
-          $ref: common.yaml#/components/schemas/AdminUnitRef
+          $ref: '#/components/schemas/AdminUnitRef'
         area_m2:
           type:
           - number
           - 'null'
         term_type:
-          $ref: common.yaml#/components/schemas/LandUseTermType
+          $ref: '#/components/schemas/LandUseTermType'
         term_end_date:
           type:
           - string
@@ -792,22 +782,22 @@ components:
           - string
           - 'null'
         admin_unit:
-          $ref: common.yaml#/components/schemas/AdminUnitRef
+          $ref: '#/components/schemas/AdminUnitRef'
         land_type:
-          $ref: common.yaml#/components/schemas/LandTypeRef
+          $ref: '#/components/schemas/LandTypeRef'
         area_m2:
           type: number
         term_type:
-          $ref: common.yaml#/components/schemas/LandUseTermType
+          $ref: '#/components/schemas/LandUseTermType'
         term_end_date:
           type:
           - string
           - 'null'
           format: date
         certificate:
-          $ref: common.yaml#/components/schemas/Certificate
+          $ref: '#/components/schemas/Certificate'
         trade_status:
-          $ref: common.yaml#/components/schemas/ParcelTradeStatus
+          $ref: '#/components/schemas/ParcelTradeStatus'
         trade_status_reason:
           type:
           - string
@@ -815,7 +805,7 @@ components:
         restrictions:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/ParcelRestriction
+            $ref: '#/components/schemas/ParcelRestriction'
         planning_status:
           type:
           - string
@@ -825,7 +815,7 @@ components:
           - number
           - 'null'
         reference_price:
-          $ref: common.yaml#/components/schemas/ReferencePrice
+          $ref: '#/components/schemas/ReferencePrice'
         open_case:
           type:
           - object
@@ -837,13 +827,13 @@ components:
             case_code:
               type: string
             state:
-              $ref: common.yaml#/components/schemas/CaseState
+              $ref: '#/components/schemas/CaseState'
             step_no:
               type: integer
             citizen_action_required:
               type: boolean
         sync_status:
-          $ref: common.yaml#/components/schemas/ParcelSyncStatus
+          $ref: '#/components/schemas/ParcelSyncStatus'
         synced_at:
           type:
           - string
@@ -866,13 +856,13 @@ components:
           - string
           - 'null'
         admin_unit:
-          $ref: common.yaml#/components/schemas/AdminUnitRef
+          $ref: '#/components/schemas/AdminUnitRef'
         land_type:
-          $ref: common.yaml#/components/schemas/LandTypeRef
+          $ref: '#/components/schemas/LandTypeRef'
         area_m2:
           type: number
         term_type:
-          $ref: common.yaml#/components/schemas/LandUseTermType
+          $ref: '#/components/schemas/LandUseTermType'
         term_end_date:
           type:
           - string
@@ -888,7 +878,7 @@ components:
           - 'null'
           format: date
         ownership_form:
-          $ref: common.yaml#/components/schemas/OwnershipForm
+          $ref: '#/components/schemas/OwnershipForm'
         use_origin:
           type:
           - string
@@ -900,12 +890,12 @@ components:
         article55:
           type: array
           items:
-            $ref: common.yaml#/components/schemas/VerificationCheckPublic
+            $ref: '#/components/schemas/VerificationCheckPublic'
         centroid:
-          $ref: common.yaml#/components/schemas/Point
+          $ref: '#/components/schemas/Point'
     AdminParcel:
       allOf:
-      - $ref: common.yaml#/components/schemas/MyParcel
+      - $ref: '#/components/schemas/MyParcel'
       - type: object
         properties:
           owners:
@@ -920,7 +910,7 @@ components:
                   - string
                   - 'null'
                 owner_kind:
-                  $ref: common.yaml#/components/schemas/PartyKind
+                  $ref: '#/components/schemas/PartyKind'
                 share_ratio:
                   type:
                   - number
@@ -944,16 +934,16 @@ components:
             - string
             - 'null'
           legacy_admin_unit:
-            $ref: common.yaml#/components/schemas/AdminUnitRef
+            $ref: '#/components/schemas/AdminUnitRef'
     AdminParcelDetail:
       allOf:
-      - $ref: common.yaml#/components/schemas/AdminParcel
+      - $ref: '#/components/schemas/AdminParcel'
       - type: object
         properties:
           certificates:
             type: array
             items:
-              $ref: common.yaml#/components/schemas/Certificate
+              $ref: '#/components/schemas/Certificate'
           case_history:
             type: array
             items:
@@ -962,9 +952,9 @@ components:
                 case_code:
                   type: string
                 case_type:
-                  $ref: common.yaml#/components/schemas/CaseType
+                  $ref: '#/components/schemas/CaseType'
                 state:
-                  $ref: common.yaml#/components/schemas/CaseState
+                  $ref: '#/components/schemas/CaseState'
                 declared_price_vnd:
                   type:
                   - integer
@@ -982,7 +972,7 @@ components:
               type: object
               properties:
                 admin_unit:
-                  $ref: common.yaml#/components/schemas/AdminUnitRef
+                  $ref: '#/components/schemas/AdminUnitRef'
                 resolution_hint:
                   type:
                   - string
@@ -994,79 +984,6 @@ components:
           type: number
         lat:
           type: number
-    ListingSummary:
-      type: object
-      required:
-      - id
-      - case_code
-      - title
-      - area_m2
-      - price_vnd
-      - status
-      properties:
-        id:
-          type: string
-          format: uuid
-        case_code:
-          type: string
-          examples:
-          - CT-NK-025-148
-        title:
-          type: string
-        address_display:
-          type: string
-        admin_unit:
-          $ref: common.yaml#/components/schemas/AdminUnitRef
-        land_type:
-          $ref: common.yaml#/components/schemas/LandTypeRef
-        area_m2:
-          type: number
-        price_vnd:
-          type: integer
-          format: int64
-        price_per_m2:
-          type: integer
-          format: int64
-        status:
-          $ref: common.yaml#/components/schemas/ListingStatus
-        article55_passed_count:
-          type: integer
-          minimum: 0
-          maximum: 4
-        verified_by_agency:
-          type:
-          - string
-          - 'null'
-        verified_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        map_sheet_no:
-          type:
-          - string
-          - 'null'
-        parcel_no:
-          type:
-          - string
-          - 'null'
-        certificate_no:
-          type:
-          - string
-          - 'null'
-        term_type:
-          $ref: common.yaml#/components/schemas/LandUseTermType
-        cover_image_url:
-          type:
-          - string
-          - 'null'
-        published_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        centroid:
-          $ref: common.yaml#/components/schemas/Point
     CaseDocument:
       type: object
       properties:
@@ -1091,7 +1008,7 @@ components:
         mime_type:
           type: string
         signature_status:
-          $ref: common.yaml#/components/schemas/DocumentSignatureStatus
+          $ref: '#/components/schemas/DocumentSignatureStatus'
         ocr_confidence:
           type:
           - number
@@ -1103,7 +1020,7 @@ components:
             docs/03-mo-hinh-du-lieu.md. Client không hiện, không lọc theo, và
             không dùng trường này để quyết định điều gì.
         review_status:
-          $ref: common.yaml#/components/schemas/DocumentReviewStatus
+          $ref: '#/components/schemas/DocumentReviewStatus'
         review_note:
           type:
           - string
@@ -1123,96 +1040,15 @@ components:
       type: object
       properties:
         condition_code:
-          $ref: common.yaml#/components/schemas/VerificationConditionCode
+          $ref: '#/components/schemas/VerificationConditionCode'
         legal_clause:
           type: string
         result:
-          $ref: common.yaml#/components/schemas/VerificationResult
+          $ref: '#/components/schemas/VerificationResult'
         source_reference:
           type:
           - string
           - 'null'
-    AllowedCaseTypes:
-      type: object
-      description: |
-        Hình thức giao dịch nào còn mở được trên một thửa đất. Kết quả là GỢI Ý
-        HIỂN THỊ, không phải phán quyết: phán quyết cuối là trigger ở cơ sở dữ
-        liệu tại thời điểm tạo hoặc gửi hồ sơ, vì giữa hai lần gọi có thể có người
-        khác vừa mở hồ sơ.
-      properties:
-        parcel_code:
-          type: string
-        area_m2:
-          type: number
-          multipleOf: 0.01
-        trade_status:
-          $ref: common.yaml#/components/schemas/ParcelTradeStatus
-        committed_partial_area_m2:
-          type: number
-          multipleOf: 0.01
-        remaining_partial_area_m2:
-          type: number
-          multipleOf: 0.01
-          description: area_m2 trừ tổng partial_area_m2 của các hồ sơ một phần đang mở
-        open_cases:
-          type: array
-          items:
-            type: object
-            properties:
-              case_code:
-                type: string
-              case_type:
-                $ref: common.yaml#/components/schemas/CaseType
-              state:
-                $ref: common.yaml#/components/schemas/CaseState
-              is_partial:
-                type: boolean
-              partial_area_m2:
-                type:
-                - number
-                - 'null'
-                multipleOf: 0.01
-              partial_description:
-                type:
-                - string
-                - 'null'
-        allowed:
-          type: array
-          minItems: 5
-          maxItems: 5
-          description: |
-            Luôn đủ NĂM dòng, một dòng cho mỗi giá trị case_type, kể cả dòng không
-            mở được. Giao diện hiện cả năm kèm lý do, không ẩn đi.
-          items:
-            type: object
-            required:
-            - case_type
-            - allowed
-            properties:
-              case_type:
-                $ref: common.yaml#/components/schemas/CaseType
-              allowed:
-                type: boolean
-              requires_partial:
-                type: boolean
-              max_partial_area_m2:
-                type:
-                - number
-                - 'null'
-                multipleOf: 0.01
-              reason:
-                type:
-                - string
-                - 'null'
-                description: Nguyên văn từ transaction_type_compatibility.reason của cặp bị chặn
-              blocking_case_code:
-                type:
-                - string
-                - 'null'
-                description: |
-                  Chỉ hiện với hồ sơ của chính công dân này hoặc hồ sơ mà công dân
-                  là một bên tham gia. Với hồ sơ của người khác trên cùng thửa thì
-                  null, nhưng reason vẫn hiện.
     WithdrawRequest:
       type: object
       required:
@@ -1258,9 +1094,9 @@ components:
           - batch
           - immediate
         network:
-          $ref: common.yaml#/components/schemas/AnchorNetwork
+          $ref: '#/components/schemas/AnchorNetwork'
         anchor_role:
-          $ref: common.yaml#/components/schemas/AnchorRole
+          $ref: '#/components/schemas/AnchorRole'
         merkle_root:
           type:
           - string
@@ -1290,9 +1126,9 @@ components:
           - integer
           - 'null'
         status:
-          $ref: common.yaml#/components/schemas/AnchorStatus
+          $ref: '#/components/schemas/AnchorStatus'
         cross_check_status:
-          $ref: common.yaml#/components/schemas/AnchorCrossCheckStatus
+          $ref: '#/components/schemas/AnchorCrossCheckStatus'
         cross_checked_at:
           type:
           - string

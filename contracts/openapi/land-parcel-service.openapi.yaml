@@ -1,16 +1,15 @@
-# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
-# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
-# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
-# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+# Nguồn chuẩn của đặc tả API từ task T0.7 (tách ở T0.6). specs/openapi.yaml là bản gộp sinh
+# bằng contracts/openapi/gop-openapi.py; kiểm bằng contracts/openapi/kiem-tra-openapi.py.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9.
 
 openapi: 3.1.0
 info:
   title: Sàn giao dịch đất đai thành phố Cần Thơ — API land-parcel-service
   version: 1.0.0
   description: |
-    Đường dẫn công khai và quản trị do land-parcel-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Đường dẫn công khai và quản trị do land-parcel-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
-    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+    Định tuyến: docs/04-api.md mục 1.9.
   contact:
     name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
   license:
@@ -26,17 +25,110 @@ servers:
 security:
 - citizenToken: []
 tags:
+- name: identity
+  description: Định danh, phiên, uỷ quyền, đồng ý xử lý dữ liệu cá nhân
 - name: parcels
   description: Thửa đất, Giấy chứng nhận, chủ sử dụng
 - name: map
   description: Bản đồ, tile vector, cụm gom thửa
-- name: cases-officer
-  description: Hồ sơ giao dịch, phía cán bộ
 - name: restrictions
   description: Ngăn chặn và hạn chế quyền
 - name: admin-units
   description: Danh mục hành chính theo phiên bản và bản đồ chuyển đổi địa chỉ
 paths:
+  /me/parcels:
+    get:
+      tags:
+      - parcels
+      summary: Thửa đất công dân đang đứng tên
+      description: |
+        Lấy từ hệ thống đăng ký đất đai VNPT iLIS. Chỉ hiện thửa đã số hoá và
+        khớp số định danh của công dân. Mọi trường nguồn iLIS là chỉ đọc.
+      parameters:
+      - name: trade_status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/ParcelTradeStatus
+        style: form
+        explode: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: common.yaml#/components/schemas/MyParcel
+                  meta:
+                    $ref: '#/components/schemas/PageMetaWithParcelSummary'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /me/parcels/reconcile-request:
+    post:
+      tags:
+      - identity
+      summary: Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
+                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /me/parcels/{parcel_code}:
+    get:
+      tags:
+      - identity
+      summary: Chi tiết một thửa của mình, kèm điều kiện giao dịch và văn bản ngăn chặn
+      parameters:
+      - name: parcel_code
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: common.yaml#/components/schemas/MyParcel
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /parcels/{parcel_code}:
     get:
       tags:
@@ -299,69 +391,6 @@ paths:
                         type: integer
         '400':
           $ref: common.yaml#/components/responses/ValidationError
-  /tiles/listings/{z}/{x}/{y}.mvt:
-    get:
-      tags:
-      - map
-      summary: Tile vector lớp thửa đất đang rao bán
-      description: |
-        Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
-        Đọc trên read replica.
-      security: []
-      parameters:
-      - name: z
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 0
-          maximum: 22
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 0
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 0
-      - name: land_type_code
-        in: query
-        schema:
-          type: array
-          items:
-            type: string
-        style: form
-        explode: false
-      - name: price_min
-        in: query
-        schema:
-          type: integer
-          format: int64
-      - name: price_max
-        in: query
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: Tile vector
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                examples:
-                - public, max-age=300
-          content:
-            application/vnd.mapbox-vector-tile:
-              schema:
-                type: string
-                format: binary
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
   /admin/restrictions:
     get:
       tags:
@@ -507,35 +536,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
-  /admin/parcels/{id}/allowed-case-types:
-    get:
-      tags:
-      - cases-officer
-      summary: Hình thức giao dịch còn mở được trên một thửa đất, phía cán bộ
-      description: |
-        Như bản của công dân nhưng kèm mã hồ sơ đang mở và phần diện tích đã bị
-        ràng buộc. Là hành động đọc nên KHÔNG áp giới hạn hình thức giao dịch được
-        giao.
-      security:
-      - officerToken: []
-      parameters:
-      - $ref: common.yaml#/components/parameters/IdPath
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: common.yaml#/components/schemas/AllowedCaseTypes
-        '401':
-          $ref: common.yaml#/components/responses/OfficerUnauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
   /admin/admin-units:
     get:
       tags:
@@ -1060,42 +1060,6 @@ paths:
           $ref: common.yaml#/components/responses/RateLimited
         '404':
           $ref: common.yaml#/components/responses/NotFound
-  /tiles/price-zones/{z}/{x}/{y}.mvt:
-    get:
-      tags:
-      - map
-      summary: Lớp bản đồ giá đất theo vùng
-      security: []
-      parameters:
-      - name: z
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
 components:
   securitySchemes:
     citizenToken:
@@ -1103,6 +1067,27 @@ components:
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
   schemas:
+    PageMetaWithParcelSummary:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          summary:
+            type: object
+            properties:
+              tradable:
+                type: integer
+              restricted:
+                type: integer
+              in_case:
+                type: integer
+              locked:
+                type: integer
+          ilis_synced_at:
+            type:
+            - string
+            - 'null'
+            format: date-time
     RestrictionCreateRequest:
       type: object
       required:

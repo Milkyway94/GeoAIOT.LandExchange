@@ -1,16 +1,15 @@
-# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
-# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
-# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
-# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+# Nguồn chuẩn của đặc tả API từ task T0.7 (tách ở T0.6). specs/openapi.yaml là bản gộp sinh
+# bằng contracts/openapi/gop-openapi.py; kiểm bằng contracts/openapi/kiem-tra-openapi.py.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9.
 
 openapi: 3.1.0
 info:
   title: Sàn giao dịch đất đai thành phố Cần Thơ — API notification-service
   version: 1.0.0
   description: |
-    Đường dẫn công khai và quản trị do notification-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Đường dẫn công khai và quản trị do notification-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
-    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+    Định tuyến: docs/04-api.md mục 1.9.
   contact:
     name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
   license:
