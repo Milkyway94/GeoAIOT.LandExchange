@@ -1,0 +1,13 @@
+{
+  "root": true,
+  "extends": ["next/core-web-vitals", "next/typescript"],
+  "ignorePatterns": [
+    "src/api/generated/**",
+    "public/mockServiceWorker.js",
+    "scripts/**",
+    "next-env.d.ts"
+  ],
+  "rules": {
+    "no-console": ["error", { "allow": ["warn", "error"] }]
+  }
+}

@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.next-citizen/
+.next-admin/
+out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo

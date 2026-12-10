@@ -1,0 +1,65 @@
+// Chuẩn hoá lỗi theo ErrorEnvelope (contracts/openapi/common.yaml).
+import type { components } from "./generated/transaction-service";
+
+type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
+
+export type ApiErrorKind = "unauthorized" | "forbidden" | "not_found" | "rate_limited" | "server" | "network";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+  readonly kind: ApiErrorKind;
+  readonly requestId: string | undefined;
+
+  constructor(status: number, message: string, code?: string, requestId?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+    this.kind = kindOf(status);
+  }
+}
+
+function kindOf(status: number): ApiErrorKind {
+  if (status === 0) return "network";
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not_found";
+  if (status === 429) return "rate_limited";
+  return "server";
+}
+
+function isEnvelope(value: unknown): value is ErrorEnvelope {
+  if (typeof value !== "object" || value === null || !("error" in value)) return false;
+  const inner = (value as { error: unknown }).error;
+  return typeof inner === "object" && inner !== null && "message" in inner;
+}
+
+const FALLBACK_MESSAGE = "Máy chủ chưa trả về dữ liệu. Vui lòng thử lại sau ít phút.";
+
+interface FetchResult<T> {
+  data?: T;
+  error?: unknown;
+  response: Response;
+}
+
+/** Lấy data hoặc ném ApiError có message tiếng Việt từ máy chủ (không chứa dấu vết kỹ thuật). */
+export async function unwrap<T>(call: Promise<FetchResult<T>>): Promise<T> {
+  let result: FetchResult<T>;
+  try {
+    result = await call;
+  } catch {
+    throw new ApiError(0, "Không kết nối được máy chủ. Kiểm tra kết nối mạng rồi thử lại.");
+  }
+  if (result.response.ok && result.data !== undefined) return result.data;
+  const body = result.error;
+  if (isEnvelope(body)) {
+    throw new ApiError(result.response.status, body.error.message, body.error.code, body.error.request_id);
+  }
+  throw new ApiError(result.response.status, FALLBACK_MESSAGE);
+}
+
+export function errorMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : FALLBACK_MESSAGE;
+}

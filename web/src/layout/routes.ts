@@ -1,0 +1,154 @@
+// Route và điều hướng theo docs/07 (mục 2, 3, 5, 6.1). Đường dẫn giao diện tiếng Việt không dấu.
+
+export type OfficerRole = "receiving_officer" | "verification_officer" | "unit_leader" | "system_admin";
+
+export interface ScreenInfo {
+  /** Mã màn hình trong docs/07, ví dụ "C-02". */
+  code: string;
+  title: string;
+  artboard: string;
+}
+
+export interface CitizenNavItem {
+  href: string;
+  label: string;
+  /** Dùng cho thanh tab dưới trên điện thoại (5 tab, 8.5). */
+  mobileLabel?: string;
+}
+
+/** Thanh ngang 6 mục của cổng công dân (docs/07 mục 2). */
+export const CITIZEN_NAV: readonly CitizenNavItem[] = [
+  { href: "/", label: "Trang chủ", mobileLabel: "Trang chủ" },
+  { href: "/tra-cuu", label: "Tra cứu", mobileLabel: "Tra cứu" },
+  { href: "/ban-do", label: "Bản đồ" },
+  { href: "/thua-dat-cua-toi", label: "Thửa đất của tôi", mobileLabel: "Thửa đất" },
+  // CẦN CHỐT: NAV-HOSO — docs/07 không có route danh sách "Hồ sơ của tôi"; tạm trỏ về /tong-quan (C-07).
+  { href: "/tong-quan", label: "Hồ sơ của tôi", mobileLabel: "Hồ sơ" },
+  { href: "/huong-dan", label: "Hướng dẫn" },
+];
+
+/** Thanh tab dưới 5 tab trên điện thoại: Trang chủ, Tra cứu, Thửa đất, Hồ sơ, Tài khoản (8.5). */
+export const CITIZEN_TABS: readonly { href: string; label: string }[] = [
+  ...CITIZEN_NAV.filter((n) => n.mobileLabel).map((n) => ({ href: n.href, label: n.mobileLabel as string })),
+  { href: "/tai-khoan", label: "Tài khoản" },
+];
+
+/** Route cổng công dân yêu cầu phiên đăng nhập (docs/07 mục 5.1, quy tắc chặn). */
+export const CITIZEN_PROTECTED_PREFIXES: readonly string[] = [
+  "/tong-quan",
+  "/thua-dat-cua-toi",
+  "/ho-so",
+  "/phan-anh",
+  "/tai-khoan",
+  "/hoan-thien-ho-so",
+];
+
+/** Mục điều hướng đang chọn; "/admin" và "/" chỉ khớp chính nó. */
+export function isActive(pathname: string, href: string): boolean {
+  if (href === "/" || href === "/admin") return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function isCitizenProtected(pathname: string): boolean {
+  return CITIZEN_PROTECTED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/** Màn công khai của cổng công dân chưa dựng trong khung — hiển thị trạng thái "chưa dựng". */
+export const CITIZEN_PUBLIC_SCREENS: Readonly<Record<string, ScreenInfo>> = {
+  "tra-cuu": { code: "C-02", title: "Tra cứu tin rao bán", artboard: "Search.dc.html" },
+  "ban-do": { code: "C-03", title: "Bản đồ đất đai", artboard: "MapSearch.dc.html" },
+  "gia-dat": { code: "C-12", title: "Tra giá đất", artboard: "LandPriceLookup.dc.html" },
+  "huong-dan": { code: "C-13", title: "Hướng dẫn và thủ tục", artboard: "Guide.dc.html" },
+  "dieu-khoan": { code: "C-16", title: "Điều khoản và chính sách", artboard: "Legal.dc.html" },
+  "tra-cuu-ma-xac-minh": { code: "C-21", title: "Tra cứu mã xác minh", artboard: "VerifyCode.dc.html" },
+  "tin-tuc": { code: "C-22", title: "Tin tức và thông báo", artboard: "News.dc.html" },
+};
+
+/** Màn cần đăng nhập của cổng công dân chưa dựng trong khung. */
+export const CITIZEN_PRIVATE_SCREENS: Readonly<Record<string, ScreenInfo>> = {
+  "tong-quan": { code: "C-07", title: "Bảng điều khiển công dân", artboard: "CitizenDashboard.dc.html" },
+  "thua-dat-cua-toi": { code: "C-08", title: "Thửa đất của tôi", artboard: "MyParcels.dc.html" },
+  "phan-anh": { code: "C-14", title: "Phản ánh, kiến nghị, khiếu nại", artboard: "Complaints.dc.html" },
+  "tai-khoan": { code: "C-15", title: "Tài khoản", artboard: "Account.dc.html" },
+  "ho-so/chon-hinh-thuc": {
+    code: "C-17",
+    title: "Chọn hình thức giao dịch",
+    artboard: "TransactionTypeSelect.dc.html",
+  },
+};
+
+export type AdminIcon =
+  | "dashboard"
+  | "cases"
+  | "verify"
+  | "restrict"
+  | "parcel"
+  | "finance"
+  | "users"
+  | "reports"
+  | "audit"
+  | "integrations"
+  | "settings";
+
+export interface AdminNavItem extends ScreenInfo {
+  href: string;
+  /** Nhãn trên thanh dọc theo AdminDashboard.dc.html. */
+  label: string;
+  icon: AdminIcon;
+  /** Vai trò vào được theo docs/07 mục 3 (cột "Vai trò vào được"). */
+  roles: readonly OfficerRole[];
+}
+
+const ALL_OFFICERS: readonly OfficerRole[] = [
+  "receiving_officer",
+  "verification_officer",
+  "unit_leader",
+  "system_admin",
+];
+
+/**
+ * Thanh dọc cổng quản trị: 11 mục kể cả Cài đặt (docs/07 mục 3, 8.7).
+ * Ẩn mục theo vai trò chỉ là thể hiện; quyền thực thi ở backend (8.6 F7).
+ */
+export const ADMIN_NAV: readonly AdminNavItem[] = [
+  { href: "/admin", label: "Tổng quan", icon: "dashboard", code: "A-01", title: "Tổng quan hệ thống", artboard: "AdminDashboard.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/ho-so", label: "Hồ sơ giao dịch", icon: "cases", code: "A-02", title: "Danh sách hồ sơ giao dịch", artboard: "TransactionCases.dc.html", roles: ["receiving_officer", "verification_officer", "unit_leader"] },
+  { href: "/admin/xac-thuc", label: "Xác thực pháp lý", icon: "verify", code: "A-04", title: "Xác thực pháp lý", artboard: "OfficerVerify.dc.html", roles: ["verification_officer", "unit_leader"] },
+  { href: "/admin/ngan-chan", label: "Ngăn chặn & hạn chế", icon: "restrict", code: "A-05", title: "Ngăn chặn và hạn chế quyền", artboard: "Restrictions.dc.html", roles: ["verification_officer", "unit_leader"] },
+  { href: "/admin/thua-dat", label: "Thửa đất & GCN", icon: "parcel", code: "A-06", title: "Quản lý thửa đất và hồ sơ pháp lý", artboard: "LandParcelManagement.dc.html", roles: ["verification_officer", "unit_leader"] },
+  { href: "/admin/tai-chinh", label: "Tài chính & đặt cọc", icon: "finance", code: "A-07", title: "Tài chính và đặt cọc", artboard: "Escrow.dc.html", roles: ["verification_officer", "unit_leader"] },
+  { href: "/admin/nguoi-dung", label: "Người dùng", icon: "users", code: "A-08", title: "Người dùng và phân quyền", artboard: "UserManagement.dc.html", roles: ["system_admin", "unit_leader"] },
+  { href: "/admin/bao-cao", label: "Báo cáo & thống kê", icon: "reports", code: "A-09", title: "Báo cáo và thống kê", artboard: "Reports.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/nhat-ky", label: "Nhật ký kiểm toán", icon: "audit", code: "A-10", title: "Nhật ký kiểm toán và bảo mật", artboard: "AuditLog.dc.html", roles: ["unit_leader", "system_admin"] },
+  { href: "/admin/tich-hop", label: "Tích hợp hệ thống", icon: "integrations", code: "A-11", title: "Tích hợp hệ thống", artboard: "Integrations.dc.html", roles: ["system_admin", "unit_leader"] },
+  { href: "/admin/cai-dat", label: "Cài đặt", icon: "settings", code: "A-12", title: "Cài đặt hệ thống", artboard: "Settings.dc.html", roles: ["system_admin"] },
+];
+
+/** Chín màn con A-13..A-21 không chiếm mục trên thanh dọc (docs/07 mục 3). */
+export const ADMIN_SUB_SCREENS: readonly (ScreenInfo & { href: string; roles: readonly OfficerRole[] })[] = [
+  { href: "/admin/ban-do-dia-chi", code: "A-13", title: "Bản đồ chuyển đổi địa chỉ hành chính", artboard: "AddressMapping.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/nhat-ky-ket-noi", code: "A-14", title: "Nhật ký gọi kết nối", artboard: "ApiCallLog.dc.html", roles: ["unit_leader", "system_admin"] },
+  { href: "/admin/bieu-mau", code: "A-15", title: "Biểu mẫu và mẫu thông báo", artboard: "FormTemplates.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/phien-dang-nhap", code: "A-16", title: "Phiên và thiết bị của cán bộ", artboard: "OfficerSessions.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/yeu-cau-du-lieu", code: "A-17", title: "Yêu cầu của chủ thể dữ liệu", artboard: "DataSubjectRequests.dc.html", roles: ["verification_officer", "unit_leader", "system_admin"] },
+  { href: "/admin/thoi-han-luu-tru", code: "A-18", title: "Thời hạn lưu trữ dữ liệu", artboard: "RetentionPolicy.dc.html", roles: ["verification_officer", "unit_leader", "system_admin"] },
+  { href: "/admin/chat-luong-du-lieu", code: "A-19", title: "Chất lượng dữ liệu địa chính", artboard: "DataQuality.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/bao-cao-dinh-ky", code: "A-20", title: "Báo cáo định kỳ theo biểu mẫu", artboard: "PeriodicReports.dc.html", roles: ALL_OFFICERS },
+  { href: "/admin/tin-tuc", code: "A-21", title: "Quản lý tin tức và thông báo", artboard: "NewsAdmin.dc.html", roles: ["unit_leader", "system_admin"] },
+];
+
+export const OFFICER_ROLE_LABEL: Record<OfficerRole, string> = {
+  receiving_officer: "Cán bộ tiếp nhận",
+  verification_officer: "Cán bộ xác thực",
+  unit_leader: "Lãnh đạo đơn vị",
+  system_admin: "Quản trị hệ thống",
+};
+
+export function canAccess(roles: readonly string[], allowed: readonly OfficerRole[]): boolean {
+  return roles.some((r) => (allowed as readonly string[]).includes(r));
+}
+
+/** Tìm màn quản trị theo đường dẫn (mục trên thanh dọc hoặc màn con). */
+export function findAdminScreen(pathname: string) {
+  return [...ADMIN_NAV, ...ADMIN_SUB_SCREENS].find((s) => s.href === pathname);
+}
