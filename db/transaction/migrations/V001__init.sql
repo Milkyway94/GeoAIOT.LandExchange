@@ -838,10 +838,63 @@ CREATE TABLE system_setting (
     OR value #>> '{}' IN ('local_hash_chain', 'besu', 'ndachain')),
   CONSTRAINT chk_setting_ledger_secondary CHECK (
     key <> 'ledger_secondary_network'
-    OR value #>> '{}' IN ('none', 'local_hash_chain', 'besu', 'ndachain'))
+    OR value #>> '{}' IN ('none', 'local_hash_chain', 'besu', 'ndachain')),
+  -- Không có khoá bật tắt việc ghi mốc (CLAUDE.md ràng buộc 6): cấm khoá boolean nào
+  -- thuộc nhóm ghi mốc hay sổ cái, để không ai thêm lại một công tắc như vậy.
+  CONSTRAINT chk_setting_no_anchor_switch CHECK (
+    NOT (key ~* '(anchor|ledger)' AND value_type = 'boolean'))
 );
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON system_setting
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Bảo vệ cấu hình ở tầng cơ sở dữ liệu, không chỉ ở API (QT-S2; CLAUDE.md ràng buộc 6;
+-- docs/03 mục 2.4 "không xoá" và mục 10.6):
+--   - không xoá dòng nào (DELETE, TRUNCATE); khoá hết dùng thì để nguyên;
+--   - không đổi key của dòng đã có (đổi key tương đương xoá dòng cũ);
+--   - dòng is_editable = false không được chuyển sang true;
+--   - khoá anchor_immediate: không đổi is_editable, giá trị luôn là mảng chứa đủ ba
+--     loại case_approval, case_rejection, legal_data_change (chỉ được thêm loại).
+-- Một hàm, trigger tách theo INSERT, UPDATE, DELETE, TRUNCATE (quy ước db/README.md).
+CREATE OR REPLACE FUNCTION guard_system_setting() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+    RAISE EXCEPTION
+      'system_setting: khong duoc xoa khoa cau hinh (%)', TG_OP
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.key IS DISTINCT FROM OLD.key THEN
+      RAISE EXCEPTION 'system_setting %: khong duoc doi key', OLD.key
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.is_editable = false AND NEW.is_editable = true THEN
+      RAISE EXCEPTION 'system_setting %: is_editable = false khong chuyen lai thanh true', OLD.key
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.key = 'anchor_immediate' AND NEW.is_editable IS DISTINCT FROM OLD.is_editable THEN
+      RAISE EXCEPTION 'system_setting anchor_immediate: khong duoc doi is_editable'
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+  END IF;
+  IF NEW.key = 'anchor_immediate'
+     AND NOT (jsonb_typeof(NEW.value) = 'array'
+              AND NEW.value @> '["case_approval", "case_rejection", "legal_data_change"]'::jsonb) THEN
+    RAISE EXCEPTION
+      'system_setting anchor_immediate phai chua du case_approval, case_rejection, legal_data_change: chi duoc them loai, khong duoc bot (CLAUDE.md rang buoc 6)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_system_setting_guard_ins BEFORE INSERT ON system_setting
+  FOR EACH ROW EXECUTE FUNCTION guard_system_setting();
+CREATE TRIGGER trg_system_setting_guard_upd BEFORE UPDATE ON system_setting
+  FOR EACH ROW EXECUTE FUNCTION guard_system_setting();
+CREATE TRIGGER trg_system_setting_guard_del BEFORE DELETE ON system_setting
+  FOR EACH ROW EXECUTE FUNCTION guard_system_setting();
+CREATE TRIGGER trg_system_setting_no_truncate BEFORE TRUNCATE ON system_setting
+  FOR EACH STATEMENT EXECUTE FUNCTION guard_system_setting();
 
 -- 10.7 Lịch sử thay đổi cấu hình. Chỉ INSERT.
 CREATE TABLE system_setting_history (
@@ -1013,12 +1066,11 @@ INSERT INTO system_setting (key, value, value_type, group_code, name, descriptio
    NULL, NULL, NULL, false, true),
   ('auto_rebalance_load', 'true', 'boolean', 'automation',
    'Tự cân đối tải giữa cán bộ cùng khu vực', NULL, NULL, NULL, NULL, false, true),
-  ('anchor_enabled', 'true', 'boolean', 'automation',
-   'Tự ghi mốc xử lý lên sổ cái',
-   'Không thể tắt với thao tác duyệt, từ chối và sửa dữ liệu pháp lý',
-   NULL, NULL, NULL, false, false),
+  -- Không có khoá bật tắt việc ghi mốc (CLAUDE.md ràng buộc 6): ghi mốc thao tác duyệt,
+  -- từ chối và sửa dữ liệu pháp lý là hành vi cố định của mã, không phải cấu hình.
   -- Loại bản ghi ghi mốc ngay, không chờ lô (lớp tức thời, ADR-005). Giá trị là tập con
-  -- của enum ledger_record_type. Chỉ được thêm loại, không được bớt ba quyết định pháp lý.
+  -- của enum ledger_record_type. Chỉ được thêm loại, không được bớt ba quyết định pháp lý:
+  -- trigger trg_system_setting_guard_* chặn ở tầng cơ sở dữ liệu.
   ('anchor_immediate', '["case_approval","case_rejection","legal_data_change"]', 'array', 'automation',
    'Loại bản ghi ghi mốc ngay, không chờ lô',
    'Quyết định duyệt, từ chối và sửa dữ liệu pháp lý ghi riêng một giao dịch lên sổ cái',
@@ -1026,7 +1078,7 @@ INSERT INTO system_setting (key, value, value_type, group_code, name, descriptio
   -- Hai khoá dưới đây chọn LỚP sổ cái, không bật tắt việc ghi mốc. Đổi lớp là việc
   -- hợp lệ khi chuyển pha (Phase 2a bật ghi kép, Phase 2b cutover sang Besu,
   -- Phase 3+ sang NDAChain), nên is_editable = true, nhưng cần lãnh đạo phê duyệt.
-  -- Không có khoá nào tắt được việc ghi mốc: anchor_enabled có is_editable = false.
+  -- Không có khoá nào tắt được việc ghi mốc.
   ('ledger_primary_network', '"local_hash_chain"', 'enum', 'automation',
    'Lớp sổ cái primary của pha hiện tại',
    'Nhận local_hash_chain, besu hoặc ndachain. Mã xác minh hiển thị cho công dân là mã trên lớp này',

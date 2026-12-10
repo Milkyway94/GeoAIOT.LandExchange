@@ -3,7 +3,7 @@
 Từ task T0.3, nguồn chuẩn của lược đồ là các migration trong `db/`, mỗi service một schema
 PostgreSQL (`db/README.md`). `specs/schema.sql` là bản gộp sinh từ `db/` bằng `db/gop-schema.sh`.
 Từ task T0.7, `db/` cũng là nguồn chuẩn của mọi enum; `specs/schema.sql` không sửa tay.
-Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả hai mươi mốt phép thử ràng buộc nghiệp vụ.
+Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả hai mươi bảy phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8).
 
 ## Kết quả đã đạt
 
@@ -15,24 +15,24 @@ Số đối tượng ngoài extension, cộng mọi schema. Cột "Sau T0.3" là
 dữ liệu nạp từ commit hợp nhất T0.6); cột "Sau T0.7" đo trên cơ sở dữ liệu trống nạp bằng
 `db/nap-thu.sh`, và cho đúng cùng số khi nạp `specs/schema.sql` (so từng định nghĩa: 2624 dòng, 0 dòng khác).
 
-| Đối tượng | Trước T0.3 | Sau T0.3 | Sau T0.7 | Chênh lệch ở T0.7 |
-|---|---|---|---|---|
-| Kiểu enum | 86 | 86 | 85 | −1: bỏ `officer_session_state` (D-08) |
-| Giá trị enum | 382 | 382 | 379 | −4 giá trị của `officer_session_state`, +1 `keycloak` trong `officer_identity_source` |
-| Bảng (relkind `r`, `p`, gồm phân vùng) | 94 | 94 | 100 | −2 (`officer_password_history`, `officer_recovery_code`), +8 bảng outbox mới: `outbox_event` ở `identity`, `land_parcel`, `pricing`, `document`, `blockchain`, `notification`, `reporting`, cùng `integration_outbox_event` ở `land_parcel`. `transaction.outbox_event` có từ trước, sửa tại chỗ |
-| Chỉ mục | 303 | 303 | 326 | +24 (8 bảng outbox mới × 3: khoá chính, chưa phát, theo aggregate), +4 `uq_audit_source_event` (bảng cha `audit_log` và 3 phân vùng), −5 chỉ mục của hai bảng đã bỏ |
-| Trigger | 89 | 89 | 89 | |
-| Hàm | 9 | 9 | 9 | |
-| Ràng buộc CHECK | 208 | 208 | 237 | +36 (9 bảng outbox × 4 ràng buộc vỏ sự kiện; outbox của `transaction` trước không có), −7: hai ràng buộc tham số mật khẩu của `officer`, hai của mỗi bảng đã bỏ, `chk_os_active` của `officer_session` |
-| Khoá chính và UNIQUE | 131 | 131 | 137 | +8 khoá chính bảng outbox mới, −2 của hai bảng đã bỏ |
-| Khoá ngoại | 199 | 102 | 98 | −4 khoá ngoại của hai bảng đã bỏ |
+| Đối tượng | Trước T0.3 | Sau T0.3 | Sau T0.7 | Chênh lệch ở T0.7 | Sau T0.8 | Chênh lệch ở T0.8 |
+|---|---|---|---|---|---|---|
+| Kiểu enum | 86 | 86 | 85 | −1: bỏ `officer_session_state` (D-08) | 85 | 0 |
+| Giá trị enum | 382 | 382 | 379 | −4 giá trị của `officer_session_state`, +1 `keycloak` trong `officer_identity_source` | 379 | 0 |
+| Bảng (relkind `r`, `p`, gồm phân vùng) | 94 | 94 | 100 | −2 (`officer_password_history`, `officer_recovery_code`), +8 bảng outbox mới: `outbox_event` ở `identity`, `land_parcel`, `pricing`, `document`, `blockchain`, `notification`, `reporting`, cùng `integration_outbox_event` ở `land_parcel`. `transaction.outbox_event` có từ trước, sửa tại chỗ | 100 | 0 |
+| Chỉ mục | 303 | 303 | 326 | +24 (8 bảng outbox mới × 3: khoá chính, chưa phát, theo aggregate), +4 `uq_audit_source_event` (bảng cha `audit_log` và 3 phân vùng), −5 chỉ mục của hai bảng đã bỏ | 326 | 0 |
+| Trigger | 89 | 89 | 89 | | 95 | +4 trên `system_setting` (`trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate`), +2 trên `admin_unit` (`trg_admin_unit_versioned`, `trg_admin_unit_no_truncate`) |
+| Hàm | 9 | 9 | 9 | | 11 | +2: `transaction.guard_system_setting`, `land_parcel.guard_admin_unit_version` |
+| Ràng buộc CHECK | 208 | 208 | 237 | +36 (9 bảng outbox × 4 ràng buộc vỏ sự kiện; outbox của `transaction` trước không có), −7: hai ràng buộc tham số mật khẩu của `officer`, hai của mỗi bảng đã bỏ, `chk_os_active` của `officer_session` | 238 | +1 `chk_setting_no_anchor_switch` |
+| Khoá chính và UNIQUE | 131 | 131 | 137 | +8 khoá chính bảng outbox mới, −2 của hai bảng đã bỏ | 137 | 0 |
+| Khoá ngoại | 199 | 102 | 98 | −4 khoá ngoại của hai bảng đã bỏ | 98 | 0 |
 
 Cột "Trước T0.3" khoá ngoại là 199 vì 97 khoá ngoại xuyên service đổi thành cột tham chiếu ở T0.3:
 89 khai trong lược đồ, 8 là bản sao tự sinh trên phân vùng của `listing_view` và `notification`.
 
 Dữ liệu nạp sẵn giữ nguyên: 90 mã quyền, 190 dòng gán quyền cho 4 vai trò, 25 cặp trong ma trận
 tương thích hình thức giao dịch, 12 trường trong danh mục dữ liệu cá nhân, 9 mẫu lý do từ chối,
-10 loại giấy tờ, 8 đầu nối, 35 khoá cấu hình hệ thống, 7 loại đất, 1 đơn vị hành chính cấp thành
+10 loại giấy tờ, 8 đầu nối, 34 khoá cấu hình hệ thống (35 trước T0.8; bỏ khoá bật tắt ghi mốc theo ràng buộc 6), 7 loại đất, 1 đơn vị hành chính cấp thành
 phố, 1 ngưỡng chất lượng dữ liệu.
 
 Phân bổ theo schema sau T0.7:
@@ -99,13 +99,20 @@ psql -d sandat -f specs/kiem-thu-rang-buoc.sql
 Lưu ý: lớp giả định nghĩa `geometry` là `text`, nên **không kiểm được gì về không gian**.
 Phần hình học, diện tích, chồng lấn phải kiểm trên môi trường có PostGIS thật.
 
-## Hai mươi mốt phép thử và kết quả
+## Hai mươi bảy phép thử và kết quả
 
 T1–T8 là bộ phép thử trước T0.3, chỉ đổi tên bảng sang có tiền tố schema. T9–T11 là ba phép thử tài
 khoản cán bộ, viết lại ở T0.7 theo D-08 (cán bộ đăng nhập qua Keycloak, sàn không lưu mật khẩu);
 bản trước kiểm tài khoản `platform_db` có mật khẩu Argon2id. T19–T21 thêm ở T0.7. T12–T18 là
 phép thử ma trận tương thích ở tầng cơ sở dữ liệu theo `ADR-001` hệ quả 2. Dữ liệu dùng trong
-T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`).
+T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`). T22–T27 thêm ở T0.8 (ràng buộc 6 và 2);
+đơn vị `GL-9001` ở T26–T27 là bản ghi giả lập.
+
+Không phụ thuộc ngày chạy (T0.8): mọi câu ghi vào bảng phân vùng dùng thời điểm cố định 10/12/2026
+09:00 giờ Việt Nam, nằm trong phân vùng `2026m12` có sẵn trong migration. T6–T8 trước đây để
+`occurred_at` mặc định `now()` nên sẽ lỗi vì thiếu phân vùng sau 28/02/2027; nay ghi rõ thời điểm.
+T21 đã dùng thời điểm cố định từ T0.7. Các câu còn dùng `now()` chỉ ghi vào bảng không phân vùng
+(`data_subject_request`, `officer_second_factor`, `integration_outbox_event`).
 
 | Phép thử | Kỳ vọng | Kết quả |
 |---|---|---|
@@ -130,6 +137,12 @@ T12–T18 là dữ liệu giả lập (thửa `GIA-LAP-01`, `GIA-LAP-02`).
 | T19. Tìm cột có tên dạng mật khẩu, bí mật, mã dự phòng, khoá công khai trên các bảng `identity.officer*` | 0 dòng | Đạt: 0 dòng |
 | T20. Quản trị vô hiệu yếu tố thứ hai của người khác không có lãnh đạo xác nhận; rồi có xác nhận | Lần đầu bị chặn, lần sau thành công | Đạt: `chk_osf_reset_confirmed` chặn lần đầu; lần sau ghi được, `credential_ref` trỏ credential giả lập trong Keycloak |
 | T21. Ghi `transaction.outbox_event` và `land_parcel.integration_outbox_event` (`aggregate_id = 'ilis'`, kiểu text); ghi `blockchain.audit_log` hai lần cùng `source_event_id` | Hai outbox ghi được; lần ghi audit thứ hai bị chặn | Đạt: chỉ mục duy nhất `uq_audit_source_event` (trên phân vùng `audit_log_2026m12`) chặn, còn 1 dòng |
+| T22. Tìm khoá `system_setting` dạng công tắc ghi mốc (tên chứa `anchor` kiểu `boolean`, hoặc dạng `anchor...enabl...`) và cột cùng dạng trên toàn CSDL; thêm khoá `boolean` tên chứa `ledger` | 0 dòng; chỉ còn `anchor_batch_interval_seconds`, `anchor_immediate`; thêm công tắc bị chặn | Đạt: 0 dòng; lệnh thêm bị `chk_setting_no_anchor_switch` chặn |
+| T23. `anchor_immediate`: đặt `[]`; bỏ `legal_data_change`; đặt kiểu đối tượng; thêm `restriction_add` (rollback) | Ba lệnh đầu bị chặn; thêm loại thành công | Đạt: trigger `trg_system_setting_guard_upd` chặn ba lệnh; thêm loại `UPDATE 1` |
+| T24. `anchor_immediate`: `DELETE`; đổi `is_editable`; đổi `key`; `TRUNCATE system_setting CASCADE` | Cả bốn bị chặn, dòng còn nguyên | Đạt: bốn lỗi từ `guard_system_setting`; còn 34 khoá |
+| T25. `case_code_province_prefix` (`is_editable = false`): chuyển `is_editable` sang `true`, `DELETE`; `DELETE` một khoá thường; sửa giá trị khoá thường (rollback) | Ba lệnh đầu bị chặn; sửa giá trị thành công | Đạt |
+| T26. `admin_unit` `GL-9001`: sửa tên, cấp, đơn vị cha, ranh giới; `DELETE`; `TRUNCATE admin_unit CASCADE` | Cả sáu bị chặn | Đạt: trigger `trg_admin_unit_versioned` và `trg_admin_unit_no_truncate` |
+| T27. `admin_unit` `GL-9001`: đóng hiệu lực (`status = merged`, `valid_to`); mở lại `valid_to`; dời `valid_to`; quay về `active`; `merged` sang `dissolved` | Lệnh đầu thành công; bốn lệnh sau bị chặn | Đạt: còn `merged`, `valid_to = 2025-07-01` |
 
 Ba điều đáng lưu ý từ kết quả:
 
@@ -145,6 +158,11 @@ Ba điều đáng lưu ý từ kết quả:
   của người khác không qua được nếu thiếu xác nhận của lãnh đạo khác người thực hiện (T20).
 - **Sự kiện kiểm toán đến lại không sinh hai dòng nhật ký** (T21): bên tiêu thụ ở
   `blockchain-service` dựa vào chỉ mục duy nhất, không chỉ dựa vào mã nguồn.
+- **Không có công tắc ghi mốc, kể cả ở tầng cơ sở dữ liệu** (T22–T24): không còn khoá bật tắt;
+  không thêm lại được khoá kiểu đó; `anchor_immediate` không bớt được ba quyết định pháp lý và không
+  xoá được. Câu SQL thuần, không qua API.
+- **Danh mục hành chính không sửa thẳng được** (T26–T27): chỉ đóng hiệu lực được, mọi thay đổi khác
+  phải là bản ghi mới.
 
 ## Còn phải kiểm trên môi trường có PostGIS
 
