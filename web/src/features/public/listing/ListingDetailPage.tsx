@@ -176,7 +176,7 @@ export function ListingDetailPage({ id }: { id: string }) {
         <span aria-hidden="true">›</span>
         <Link href="/tra-cuu">Tra cứu</Link>
         <span aria-hidden="true">›</span>
-        <span aria-current="page" className="mono">
+        <span aria-current="page" className={query.data?.data?.case_code ? "mono" : undefined}>
           {query.data?.data?.case_code ?? "Chi tiết tin"}
         </span>
       </nav>

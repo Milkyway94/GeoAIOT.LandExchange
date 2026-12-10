@@ -72,6 +72,7 @@
 .s-results__sort-label {
   font-size: var(--fs-13);
   color: var(--tx2);
+  white-space: nowrap;
 }
 
 .s-results__foot {
@@ -219,6 +220,9 @@
   }
   .s-search {
     flex-direction: column;
+  }
+  .s-search__input {
+    flex: none;
   }
   .s-layout {
     grid-template-columns: minmax(0, 1fr);
