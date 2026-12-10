@@ -1,0 +1,8 @@
+# Ngữ cảnh build là gốc kho; chỉ giữ phần land-parcel-service cần.
+*
+!libs/dotnet/
+!contracts/proto/
+!services/land-parcel/
+**/bin/
+**/obj/
+**/TestResults/

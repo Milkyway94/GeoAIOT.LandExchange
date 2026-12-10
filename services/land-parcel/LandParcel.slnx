@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LandParcel.Domain/LandParcel.Domain.csproj" />
+    <Project Path="src/LandParcel.Application/LandParcel.Application.csproj" />
+    <Project Path="src/LandParcel.Infrastructure/LandParcel.Infrastructure.csproj" />
+    <Project Path="src/LandParcel.Api/LandParcel.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LandParcel.UnitTests/LandParcel.UnitTests.csproj" />
+    <Project Path="tests/LandParcel.IntegrationTests/LandParcel.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

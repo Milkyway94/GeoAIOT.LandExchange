@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh và truy vấn (CQRS) của land-parcel-service. -->
+  <PropertyGroup>
+    <RootNamespace>LandParcel.Application</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../LandParcel.Domain/LandParcel.Domain.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Outbox/Gddd.Outbox.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LandParcel.UnitTests" />
+    <InternalsVisibleTo Include="LandParcel.IntegrationTests" />
+  </ItemGroup>
+</Project>
