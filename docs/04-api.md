@@ -290,6 +290,7 @@ Hai quy tắc đi kèm bảng trên:
 | `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**` | `reporting-service` | Bảng trước T0.7. Bỏ mẫu `admin/statistics` (không có đường dẫn) |
 | `/admin/dashboard`, `/admin/periodic-report-schedules/**` | `reporting-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `reporting-service` sở hữu `periodic_report_schedule` |
 | `/market-prices/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]`: nguồn là ClickHouse do `reporting-service` truy vấn, nhưng theo nghiệp vụ giá có thể thuộc `pricing-service`. Ai trả lời: kiến trúc trưởng dự án |
+| `/digitization-coverage` | `reporting-service` | Đề xuất của tài liệu, thêm ở task T1.C2 cho khối "Phạm vi triển khai" của trang chủ: số liệu tổng hợp theo địa bàn là việc của `reporting-service` (`QT-RP1`), cùng nguồn với khối số hoá của `/admin/dashboard`. Tử số đếm `land_parcel.is_digitized` qua dữ liệu đồng bộ sang kho báo cáo; mẫu số chờ D-07 và `CC-39` (câu hỏi về số liệu, không phải về định tuyến) |
 | `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
 | `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
 | `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
@@ -1862,6 +1863,21 @@ Quy tắc: không tự sửa số tiền. Với `amount_mismatch`, cán bộ ch�
 
 `GET /api/v1/market-prices` chỉ trả số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố giá, **không kèm thông tin cá nhân**. Nguồn là bảng `fact_published_price` trong ClickHouse.
 
+Tham số và phản hồi của `GET /api/v1/market-prices` (lược đồ `MarketPriceSummary` ở `contracts/openapi/reporting-service.openapi.yaml`, thêm ở task T1.C2 theo khối "Giá giao dịch thực tế đã công bố" của `LandPriceLookup.dc.html`; đây là đề xuất của tài liệu, không phải bản chốt):
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `admin_unit_code`, `land_type_code` (tham số) | string | Lọc theo phường, xã hiện hành và loại đất; không truyền thì tính toàn thành phố |
+| `period_from`, `period_to` (tham số) | date | Kỳ tính, theo quy ước mục 1.3. `[CẦN CHỐT]` kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh |
+| `recent_limit` (tham số) | integer 0–50 | Số giao dịch đã công bố gần nhất trả kèm; mặc định 0 là không trả |
+| `transaction_count` | integer | Số giao dịch đã công bố trong phạm vi lọc |
+| `min_price_per_m2_vnd`, `median_price_per_m2_vnd`, `max_price_per_m2_vnd` | integer \| null | Đơn giá thấp nhất, trung vị, cao nhất, đồng trên mét vuông; null khi không có giao dịch |
+| `monthly_medians[]` | `month` (`YYYY-MM`), `median_price_per_m2_vnd` | Trung vị theo tháng |
+| `recent_transactions[]` | `completed_month`, `land_type`, `area_m2`, `price_per_m2_vnd` | Thời điểm chỉ ở mức tháng |
+| `meta.aggregated_at` | date-time | Mốc tổng hợp (`QT-RP2`) |
+
+Mức chênh giữa giá giao dịch và giá bảng (dòng "cao hơn giá bảng khoảng 9%" trên artboard) do giao diện tính từ phản hồi này và `GET /api/v1/land-prices`, không có trường riêng. `[CẦN CHỐT]` Số giao dịch tối thiểu trong một phạm vi lọc để được công bố mức giá, để không suy ra được giá của một giao dịch cụ thể khi phạm vi chỉ có một hai giao dịch. Ai trả lời: bộ phận an toàn thông tin cùng phòng giá đất của Sở Nông nghiệp và Môi trường.
+
 ### 3.11 Phản ánh, kiến nghị, khiếu nại
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
@@ -1920,6 +1936,7 @@ Phản hồi (201):
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
 | GET | `/api/v1/admin/dashboard` | recv, verif, leader | Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị. |
+| GET | `/api/v1/digitization-coverage` | guest | Phạm vi triển khai và tỷ lệ số hoá thửa đất theo địa bàn: toàn thành phố, theo địa bàn trước sắp xếp, theo phường và xã. Đề xuất của tài liệu (T1.C2). |
 | GET | `/api/v1/admin/reports/case-volume` | leader | Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng. |
 | GET | `/api/v1/admin/reports/by-admin-unit` | leader | Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp. |
 | GET | `/api/v1/admin/reports/by-case-type` | leader | Theo loại giao dịch. |
@@ -1939,6 +1956,23 @@ Phản hồi (201):
 | QT-RP4 | Mỗi lần tải tệp kết xuất ghi `audit_log` mã `report.download` với `is_sensitive = true` khi `includes_personal_data = true`. |
 | QT-RP5 | Cán bộ có `officer_data_scope.allow_personal_data = false` chỉ nhận số liệu tổng hợp; endpoint lọc bỏ mọi trường nhận dạng, không chỉ ẩn trên giao diện. |
 
+Phản hồi của `GET /api/v1/admin/dashboard` (lược đồ `AdminDashboard`) và `GET /api/v1/admin/reports/by-admin-unit` (lược đồ `AdminUnitReportRow`). Trường lấy theo `AdminDashboard.dc.html`, `Reports.dc.html` và [màn hình](07-man-hinh.md) `A-01`, `A-09`; thêm ở task T1.C2, là đề xuất của tài liệu. Giá trị `null` nghĩa là chưa tính được hoặc chưa chốt định nghĩa: giao diện hiển thị dấu gạch, không hiển thị số 0. Mức thay đổi so với kỳ trước do giao diện tính từ cặp giá trị kỳ này và kỳ trước; API không trả phần trăm thay đổi.
+
+| Trường của `AdminDashboard` | Kiểu | Ý nghĩa |
+|---|---|---|
+| `case_count`, `previous_case_count` | integer \| null | Số hồ sơ trong kỳ và kỳ liền trước cùng độ dài, đếm theo `submitted_at`. `[CẦN CHỐT]` có tính hồ sơ đã thu hồi, bị từ chối, bị trả lại hay không — Văn phòng Đăng ký đất đai thành phố |
+| `awaiting_verification_count` | integer \| null | Nhãn "Chờ xác thực". `[CẦN CHỐT]` tập `case_state` được tính — Văn phòng Đăng ký đất đai thành phố |
+| `avg_processing_days` | number \| null, một chữ số thập phân | Nhãn "TB: … ngày". `[CẦN CHỐT]` đo ở bước nào, ngày làm việc hay ngày lịch — Văn phòng Đăng ký đất đai thành phố |
+| `user_count`, `new_user_count` | integer \| null | Nhãn "Người dùng" và số mới trong kỳ. `[CẦN CHỐT]` có gồm cán bộ hay không — Sở Nông nghiệp và Môi trường |
+| `total_value_vnd`, `previous_total_value_vnd` | integer \| null | Tổng giá trị, số nguyên đồng; giao diện quy đổi sang tỷ đồng. `[CẦN CHỐT]` giá khai hay giá trên hợp đồng đã công chứng |
+| `overdue_case_count` | integer \| null | Hồ sơ đang mở vượt thời hạn bước hiện tại |
+| `digitization` | `DigitizationTotals` \| null | Dòng "Số hoá đất đai" ở chân màn. Mẫu số `[CẦN CHỐT]` theo D-07 và `CC-39`; tới khi chốt, `total_parcel_count` và `digitized_rate_pct` trả `null` |
+| `meta.aggregated_at` | date-time | Mốc tổng hợp (`QT-RP2`), nhãn "Cập nhật: …" |
+
+`GET /api/v1/digitization-coverage` (vùng công khai, lược đồ `DigitizationCoverage`) trả `totals` (số thửa đã số hoá, tổng số thửa, tỷ lệ phần trăm hai chữ số thập phân, số phường và xã triển khai), `by_legacy_province[]` (cùng các chỉ số theo ba địa bàn trước sắp xếp, kèm số phường và số xã) và `by_admin_unit[]` (cùng các chỉ số theo từng phường, xã, kèm chi nhánh Văn phòng Đăng ký đất đai phụ trách, sắp xếp giảm dần theo tỷ lệ). Đây là nguồn của khối "Phạm vi triển khai" và ba chỉ số của khối số liệu trang chủ trên `Main.dc.html`. Số liệu trên artboard (3.218.470 thửa, 55,09%, 64%, 51%, 47%…) là số minh hoạ, không phải dữ liệu nạp sẵn (`P5-17`). `[CẦN CHỐT]` mẫu số của tỷ lệ số hoá theo D-07 và `CC-39`; tới khi chốt, tổng số thửa và tỷ lệ trả `null` ở mọi mức và giao diện hiển thị dấu gạch.
+
+`GET /api/v1/admin/reports/by-admin-unit` nhận `group_by` (`admin_unit` mặc định, `registry_branch`, `legacy_province`), `legacy_province_code`, `registry_branch_id`, `case_type`, `period_from`, `period_to`, phân trang theo trang và `sort` (cho phép `case_count`, `total_value_vnd`; mặc định `-case_count`, dùng cho khối "Top phường/xã"). Mỗi dòng có `admin_unit`, `registry_branch`, `legacy_province_code`, `legacy_province_name`, `ward_count`, `commune_count` (hai trường cuối chỉ khi nhóm theo khu vực đăng ký hoặc địa bàn trước sắp xếp), `case_count`, `total_value_vnd`, `previous_case_count`, `previous_total_value_vnd`. `meta` gồm `PageMeta` cộng `aggregated_at`, `group_by`, `scope_filtered`. `[CẦN CHỐT]` cột "Tăng trưởng" của `Reports.dc.html` tính trên số giao dịch hay trên giá trị — Sở Nông nghiệp và Môi trường.
+
 ### 3.13 Nhật ký kiểm toán
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
@@ -1950,6 +1984,8 @@ Phản hồi (201):
 | GET | `/api/v1/admin/anchors` | leader, admin | Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái. |
 | GET | `/api/v1/admin/ledger/status` | leader, admin | Lớp sổ cái nào đang là primary và lớp nào đang ghi kép, trạng thái từng lớp, số bản ghi còn chờ ghi mốc. Quyền đọc: `audit.read`. |
 | POST | `/api/v1/admin/audit-logs/export` | leader | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất. |
+
+`GET /api/v1/admin/audit-logs/summary` nhận tham số `day` (ngày theo giờ `Asia/Ho_Chi_Minh`, mặc định ngày hiện tại) và trả lược đồ `AuditLogSummary`, thêm ở task T1.C2 theo bốn thẻ của `AuditLog.dc.html` (đề xuất của tài liệu): `day`, `event_count` (số bản ghi `audit_log` trong ngày), `failed_login_count` (`category = auth`, `result = failure`), `anomaly_alert_count` (cảnh báo bảo mật phát sinh trong ngày), `sensitive_action_count` (`is_sensitive = true`), `computed_at`. Số liệu tính trong phạm vi dữ liệu của người gọi. Hai điểm `[CẦN CHỐT]`: sau D-08 lần đăng nhập sai của cán bộ xảy ra trên Keycloak, nên chỉ vào `audit_log` nếu sự kiện đăng nhập của Keycloak được chuyển về sàn — cách chuyển chưa chốt (kiến trúc trưởng cùng bộ phận an toàn thông tin); và `anomaly_alert_count` đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý (cùng người trả lời). Danh sách hoạt động gần đây của `A-01` lấy từ `GET /api/v1/admin/audit-logs`, không nằm trong phản hồi này.
 
 `GET /api/v1/admin/audit-logs/{id}/proof` phản hồi. Một bản ghi có thể đã được ghi mốc trên **nhiều lớp sổ cái** cùng lúc, nên `anchors` là một mảng, mỗi phần tử một lớp; các phần tử của cùng một lô logic dùng chung `anchor_group_id` và phải có **cùng `merkle_root`**. Nguồn dữ liệu: bảng `anchor_record_link` cùng `blockchain_anchor`:
 
@@ -2510,7 +2546,7 @@ Nhóm chức năng 8. Như nhóm biểu mẫu: **soạn và phát hành là hai 
 
 | Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
 |---|---|---|---|---|
-| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. |
+| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. Lọc loại tin bằng tham số `category`, nhận một hoặc nhiều giá trị của enum `news_category` (`policy`, `guide`, `announcement`, `price_notice`). |
 | GET | `/api/v1/news/{slug}` | guest | `news.read_public` | Chi tiết một tin đã phát hành. |
 | GET | `/api/v1/admin/news` | leader, admin | `news.draft` | Danh sách tin kể cả bản nháp và tin đã thu hồi. |
 | POST | `/api/v1/admin/news/drafts` | leader, admin | `news.draft` | Tạo bản nháp tin. |
@@ -2609,7 +2645,7 @@ Quy tắc chung cho webhook vào:
 | Topic | Một topic cho mỗi tiền tố tên sự kiện: `gddd.domain.<tiền tố>`, ví dụ `gddd.domain.case`, `gddd.domain.audit`. Không gian tên `gddd.domain.*` tách khỏi topic CDC `gddd.<schema>.<bảng>` của Debezium ([tích hợp](05-tich-hop.md) mục 5.15) |
 | Khoá phân vùng | Theo từng sự kiện ở `catalog.yaml` (`partition_key`), thường là khoá bản ghi gốc, để mọi sự kiện của một hồ sơ hay một thửa giữ đúng thứ tự |
 | Nhóm tiêu thụ | Mỗi service tiêu thụ một nhóm, tên bằng tên service |
-| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`) |
+| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`). Tên service giữ nguyên văn, kể cả hậu tố `-service`, ví dụ `gddd.domain.dlt.notification-service` (đề xuất của tài liệu, ghi ở `contracts/events/catalog.yaml`) |
 | Số phân vùng, hệ số nhân bản, thời hạn giữ | `[CẦN CHỐT]` (`EV-02`). Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường |
 
 Mẫu transactional outbox là bắt buộc: service ghi `outbox_event` trong schema của chính nó, trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên Kafka. Bảng `outbox_event` có đủ cột của vỏ chung dưới đây ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.9). `aggregate_id` là chuỗi: `uuid` dạng chuẩn, hoặc khoá text nguyên văn với bản ghi gốc khoá text như `integration_endpoint`.

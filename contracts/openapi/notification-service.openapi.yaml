@@ -498,9 +498,19 @@ paths:
       - news
       summary: Tin đã phát hành
       description: |
-        Tin đã phát hành. Phân trang theo trang.
+        Tin đã phát hành. Phân trang theo trang. Lọc theo loại tin bằng category,
+        nhận một hoặc nhiều giá trị của enum news_category (db/notification),
+        ví dụ category=announcement ở trang chủ C-01.
       security: []
       parameters:
+      - name: category
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsCategory'
+        style: form
+        explode: false
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -552,6 +562,20 @@ components:
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
   schemas:
+    NewsCategory:
+      type: string
+      enum:
+      - policy
+      - guide
+      - announcement
+      - price_notice
+      description: |
+        Enum news_category của db/notification/migrations (cột news_article.category):
+        chính sách và văn bản mới; hướng dẫn; thông báo chính thức; thông báo về
+        bảng giá đất. CẦN CHỐT: artboard News.dc.html có bốn thẻ "Thông báo của cơ
+        quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá" — thẻ "Thông tin đấu
+        giá" không có giá trị enum tương ứng và price_notice không có thẻ (xem
+        docs/12-viec-can-chot.md, CC-117).
     PublishableContentStatus:
       type: string
       enum:
@@ -692,12 +716,7 @@ components:
           - string
           - 'null'
         category:
-          type: string
-          enum:
-          - policy
-          - guide
-          - announcement
-          - price_notice
+          $ref: '#/components/schemas/NewsCategory'
         status:
           $ref: '#/components/schemas/PublishableContentStatus'
         drafted_by:

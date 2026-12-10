@@ -34,6 +34,13 @@ transport:
     consumer_group_pattern: "<tên service tiêu thụ>"   # đề xuất: mỗi service tiêu thụ một nhóm
     dead_letter_topic_pattern: "gddd.domain.dlt.<tên service tiêu thụ>"   # đề xuất, QT-E2
     dead_letter_status: "de_xuat"
+    # Quy ước tên (đề xuất, T1.C2): <tên service tiêu thụ> lấy NGUYÊN VĂN một phần tử của danh sách
+    # services ở dưới, giữ hậu tố -service, không rút gọn: gddd.domain.dlt.notification-service,
+    # gddd.domain.dlt.blockchain-service; riêng integration-gateway không có hậu tố nên là
+    # gddd.domain.dlt.integration-gateway. infra/compose/kafka/topics.txt (T1.1) đã sinh đủ chín
+    # topic theo đúng dạng này. Một topic dead letter cho mỗi service tiêu thụ, không theo tiền tố
+    # sự kiện.
+    dead_letter_topic_examples: ["gddd.domain.dlt.notification-service", "gddd.domain.dlt.integration-gateway"]
     partitions: null        # CẦN CHỐT: EV-02
     replication_factor: null  # CẦN CHỐT: EV-02
     retention: null         # CẦN CHỐT: EV-02

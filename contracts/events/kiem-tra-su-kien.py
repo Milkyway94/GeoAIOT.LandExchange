@@ -4,7 +4,12 @@
 Chay: python3 -I contracts/events/kiem-tra-su-kien.py
 Thoat 0 khi sach, 1 khi co loi. Chi dung thu vien chuan; neu co san goi
 jsonschema thi kiem them metaschema 2020-12 va nap thu mot ban ghi mau cho
-moi su kien (khong co goi thi bo qua phan nay va bao ro).
+moi su kien (khong co goi thi bo qua phan nay va bao ro). Giai $ref giua cac
+tep bang thu vien referencing (jsonschema >= 4.18, T1.C2); jsonschema.RefResolver
+chi con la duong du phong cho jsonschema < 4.18 khong co referencing.
+Kiem voi jsonschema moi nhat:
+  docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+    "pip install -q jsonschema referencing pyyaml && python -I contracts/events/kiem-tra-su-kien.py"
 
 Cac viec kiem:
   1. Moi su kien o chuong 04 muc 4.2 co dung mot schema trong schemas/, khong thua.
@@ -16,7 +21,8 @@ Cac viec kiem:
   6. Khong co kieu number (tien la so nguyen dong), truong *_vnd dung kieu tien,
      ten truong snake_case, khong co ten truong du lieu ca nhan tho.
   7. catalog.yaml khop tep schema va chuong 04; su kien nghiep vu di Kafka (topic
-     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ);
+     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ;
+     dead letter gddd.domain.dlt.<ten service nguyen van, giu hau to -service>);
      rabbitmq.yaml chi con tac vu nen va gui thong bao, moi queue co dead letter,
      khong queue nao gan ten su kien nghiep vu (T0.7, EV-01).
 """
@@ -446,8 +452,14 @@ def main():
         err("catalog.transport: sự kiện nghiệp vụ phải đi Kafka (default = kafka, kafka.active = true)")
     if kt.get("topic_pattern") != "gddd.domain.<tiền tố tên sự kiện>":
         err("catalog.transport.kafka.topic_pattern phải là gddd.domain.<tiền tố tên sự kiện>")
-    if not kt.get("dead_letter_topic_pattern"):
-        err("catalog.transport.kafka thiếu dead_letter_topic_pattern (QT-E2)")
+    if kt.get("dead_letter_topic_pattern") != "gddd.domain.dlt.<tên service tiêu thụ>":
+        err("catalog.transport.kafka.dead_letter_topic_pattern phải là gddd.domain.dlt.<tên service tiêu thụ> (QT-E2)")
+    # Quy uoc ten (T1.C2): ten service giu nguyen van trong danh sach services, ke ca hau to -service.
+    for ex in kt.get("dead_letter_topic_examples") or []:
+        if not (isinstance(ex, str) and ex.startswith("gddd.domain.dlt.")
+                and ex[len("gddd.domain.dlt."):] in services):
+            err(f"catalog.transport.kafka.dead_letter_topic_examples: {ex!r} không phải "
+                "gddd.domain.dlt.<tên nguyên văn trong services>")
     for key in ("partitions", "replication_factor", "retention"):
         if kt.get(key) is not None:
             err(f"catalog.transport.kafka.{key} phải để null tới khi EV-02 có kết quả")
@@ -570,6 +582,32 @@ def sample(node, base, cache, name=""):
     return {}
 
 
+def make_validator_builder(jsonschema, store):
+    """Tra ve (ham dung validator cho mot tep schema, ten co che giai $ref).
+
+    Uu tien referencing (jsonschema >= 4.18): moi tep la mot Resource dang ky theo URI
+    file://<duong dan tuyet doi>; validator bat dau tu {"$ref": <URI tep>} nen $ref tuong
+    doi trong tep giai theo dung vi tri tep. RefResolver da hong tu jsonschema 4.18 nen
+    chi dung khi khong co referencing (jsonschema < 4.18).
+    """
+    from jsonschema import Draft202012Validator
+    try:
+        from referencing import Registry, Resource
+        from referencing.jsonschema import DRAFT202012
+    except ImportError:
+        def build_legacy(sp, sch):
+            resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
+            return Draft202012Validator(sch, resolver=resolver)
+        return build_legacy, "jsonschema.RefResolver (jsonschema < 4.18, không có referencing)"
+    registry = Registry().with_resources(
+        (uri, Resource.from_contents(doc, default_specification=DRAFT202012))
+        for uri, doc in store.items())
+
+    def build(sp, sch):
+        return Draft202012Validator({"$ref": "file://" + sp}, registry=registry)
+    return build, "referencing"
+
+
 def jsonschema_checks(cat_events, cache):
     try:
         import jsonschema
@@ -580,6 +618,7 @@ def jsonschema_checks(cat_events, cache):
     for p, d in cache.items():
         if d is not None:
             store["file://" + p] = d
+    build, how = make_validator_builder(jsonschema, store)
     for p, d in cache.items():
         if d is None:
             continue
@@ -593,8 +632,7 @@ def jsonschema_checks(cat_events, cache):
         sch = cache.get(sp)
         if not sch:
             continue
-        resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
-        v = Draft202012Validator(sch, resolver=resolver)
+        v = build(sp, sch)
         env = cache[os.path.join(HERE, "common", "envelope.v1.schema.json")]
         inst = sample(env, os.path.join(HERE, "common", "envelope.v1.schema.json"), cache)
         inst["event_name"] = n
@@ -614,7 +652,8 @@ def jsonschema_checks(cat_events, cache):
             if v.is_valid(b):
                 err(f"{rel(sp)}: schema chấp nhận bản ghi sai (ca âm)")
         tried += 1
-    return f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện (1 ca dương, 4 ca âm mỗi sự kiện)"
+    return (f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện "
+            f"(1 ca dương, 4 ca âm mỗi sự kiện), giải $ref bằng {how}")
 
 
 if __name__ == "__main__":

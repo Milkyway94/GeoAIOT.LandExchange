@@ -10,7 +10,20 @@ Khái niệm và tên gọi dùng trong file này lấy từ [chương tổng qu
 
 Giai đoạn 1 làm cả **năm hình thức giao dịch**: chuyển nhượng (`transfer`), tặng cho (`gift`), thừa kế (`inheritance`), thế chấp (`mortgage`), cho thuê (`lease`). Bảy bước dưới đây mô tả hình thức **chuyển nhượng**, là hình thức đi đủ cả bảy bước và được dùng làm đường tham chiếu. Bốn hình thức còn lại dùng chung bộ bước và chung tập trạng thái, nhưng bỏ một số bước: bảng so sánh ở cuối mục này nói rõ hình thức nào qua bước nào. Trường phân biệt là `transaction_case.case_type`.
 
-Bảy bước dưới đây là quy trình nghiệp vụ chính thức. Lưu ý về cách đánh số: giao diện công dân (`CitizenCaseDetail.dc.html`) và giao diện quản trị (`CaseDetail.dc.html`, `TransactionCases.dc.html`) hiển thị 8 mốc, vì tách bước 1 thành "lập hồ sơ" và "gửi duyệt" rồi thêm mốc "hoàn tất". Số bước nghiệp vụ dùng trong mã nguồn là 7, trường `transaction_case.step_no` nhận giá trị 1 đến 7; mốc hiển thị là việc của tầng giao diện.
+Bảy bước dưới đây là quy trình nghiệp vụ chính thức. Lưu ý về cách đánh số: trang chủ (`Main.dc.html`, dòng "8 bước hoàn tất giao dịch"), giao diện công dân (`CitizenCaseDetail.dc.html`, `TransactionTypeSelect.dc.html`) và giao diện quản trị (`CaseDetail.dc.html`, `TransactionCases.dc.html`) hiển thị **8 bước**. Đây là hai cách đếm của **cùng một quy trình**, không phải hai quy trình: phần khai của bước 1 thành bước hiển thị 1; việc gửi (cuối bước 1) cùng bước 2 tiếp nhận thành bước hiển thị 2; bước 3 đến bước 7 giữ số; trạng thái hoàn tất của bước 7 thành bước hiển thị 8. Số bước nghiệp vụ vẫn là **7**; bảng ánh xạ chính thức giữa bước hiển thị và `case_state` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1, trường `transaction_case.step_no` lưu **bước hiển thị** 1 đến 8 theo bảng đó. Bảng dưới đây ghép thêm cột bước nghiệp vụ.
+
+| Bước hiển thị | Nhãn trên `Main`, `CaseDetail`, `TransactionCases` | Nhãn trên `CitizenCaseDetail`, `TransactionTypeSelect` | Bước nghiệp vụ (mục này) | `case_state` khi hồ sơ đang ở bước hiển thị đó |
+|---|---|---|---|---|
+| 1 | Nháp | Lập hồ sơ | Bước 1 — phần khai | `draft` |
+| 2 | Gửi duyệt | Cơ quan tiếp nhận | Cuối bước 1 (ký số và gửi) và bước 2 — tiếp nhận | `submitted`, `received` |
+| 3 | Xác thực PL | Xác thực pháp lý | Bước 3 | `verifying`, `pending_leader_approval` |
+| 4 | Đăng sàn | Công bố trên sàn, công bố tin rao bán | Bước 4 | `published` |
+| 5 | Đặt cọc | Đặt cọc, đặt cọc qua sàn | Bước 5 | `deposit_held` |
+| 6 | Ký hợp đồng | Công chứng hợp đồng | Bước 6 | `contract_signing` |
+| 7 | Đăng bộ | Nộp thuế và đăng bộ | Bước 7 — phần nộp nghĩa vụ tài chính, đăng bộ | `registering` |
+| 8 | Hoàn tất | Nhận GCN mới | Bước 7 — kết quả | `completed` |
+
+Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supplement` (bước nghiệp vụ 2 hoặc 3, hiển thị tại bước 2 hoặc 3 kèm nhãn chờ bổ sung), `suspended` (tại bước đang dừng), và ba trạng thái đóng `rejected`, `returned`, `cancelled` (tại bước nơi hồ sơ đóng, kèm nhãn riêng; không gộp `rejected` với `returned`). Bốn hình thức không phải chuyển nhượng bỏ bước 4 và bước 5 (mục 3.5); `TransactionTypeSelect.dc.html` đánh số lại thành 6 bước cho các hình thức này, đó là việc của giao diện, `step_no` và số bước nghiệp vụ không đổi. Hai bộ nhãn khác nhau cho cùng một bước hiển thị là việc phải chốt ở `CC-118` ([việc cần chốt](12-viec-can-chot.md)); bảng ánh xạ trên không phụ thuộc kết quả của mục đó.
 
 ### Bước 1 — Công dân khai và gửi hồ sơ
 
