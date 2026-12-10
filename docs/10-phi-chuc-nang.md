@@ -424,6 +424,14 @@ Những chỉ số này phản ánh công việc chứ không phản ánh máy, 
 
 `[CẦN CHỐT]` Có đội trực kỹ thuật ngoài giờ hành chính không, và liên hệ như thế nào? Ai trả lời: Sở Nông nghiệp và Môi trường. Nếu không có đội trực ngoài giờ, mức SLA 99,9% cho cổng quản trị không khả thi và phải điều chỉnh mục 10.3.
 
+### Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi
+
+**Đề xuất của tài liệu** (task T1.C4, theo hiện thực `libs/dotnet/Gddd.Errors` ở task T1.2b), chưa phải bản chốt: cụm PostgreSQL nghiệp vụ giữ tham số lc_messages ở giá trị mặc định (`C` hoặc một locale tiếng Anh), không đổi sang tiếng Việt hay ngôn ngữ khác.
+
+Lý do: khi chính sách hàng (lớp 2 phạm vi dữ liệu, [phân quyền](06-phan-quyen.md) mục 3.3) chặn một thao tác ghi, PostgreSQL trả SQLSTATE `42501` (insufficient_privilege), cùng mã với lỗi thiếu `GRANT`; không có SQLSTATE riêng cho chính sách hàng. Thư viện phân biệt hai trường hợp bằng thông điệp tiếng Anh của máy chủ có chứa "row-level security": có thì trả `DATA_SCOPE_DENIED`, không thì trả `PERMISSION_DENIED` ([API](04-api.md) mục 1.5).
+
+Hệ quả nếu đổi tham số lc_messages: lỗi chính sách hàng rơi về `PERMISSION_DENIED`. Vẫn là HTTP 403 và thao tác vẫn bị chặn, nên không mở lỗ hổng; chỉ mất phân biệt "ngoài địa bàn" với "thiếu quyền" trên giao diện và trong nhật ký kỹ thuật. Kiểm khi nghiệm thu bản triển khai: câu lệnh SHOW lc_messages trên mỗi cụm.
+
 ## 10.7. Khả năng dùng được
 
 ### Trình duyệt và thiết bị
@@ -543,3 +551,4 @@ Yêu cầu với bộ dữ liệu này:
 | Ngày | Thay đổi | Căn cứ |
 |---|---|---|
 | 10/12/2026 | Cập nhật các chỗ nhắc stack theo bản Technical Design của chủ đầu tư (xác nhận 10/12/2026): vai trò của Kafka và RabbitMQ ở bảng dự phòng; thêm Elasticsearch 8 và Keycloak tự host vào bảng dự phòng, RPO và RTO, sao lưu, giám sát; chỉ số đăng nhập cán bộ lấy từ Keycloak | [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3; [kiến trúc](02-kien-truc.md) `ADR-006`, `ADR-015`, `ADR-016`; task `T0.1` |
+| 10/12/2026 | Thêm mục "Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi" (giữ tham số lc_messages mặc định), đề xuất của tài liệu | Hiện thực `libs/dotnet/Gddd.Errors` task `T1.2b`; task `T1.C4` |
