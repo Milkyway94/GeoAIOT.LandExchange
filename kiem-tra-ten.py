@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Kiem tra tinh nhat quan ten bang / ten cot / ten enum giua bo tai lieu
-va nguon chuan specs/schema.sql."""
+va nguon chuan specs/schema.sql. Tu T1.C7 nhan them ten view (CREATE VIEW trong
+schema.sql), ten vai tro CSDL (CREATE ROLE trong db/) va nguyen ten su kien trong
+contracts/events/catalog.yaml la dinh danh hop le trong backtick."""
 import re, os, sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -53,12 +55,39 @@ for m in re.finditer(r"IN\s*\(([^)]*)\)", src):
 for m in re.finditer(r"DEFAULT\s*'\{([a-z_0-9,]+)\}'", src):
     seeded |= set(m.group(1).split(","))
 
-CANON = tables | enum_names | enum_vals | cols | seeded
+# View trong luoc do (T1.C7): CREATE [OR REPLACE] [MATERIALIZED] VIEW [IF NOT EXISTS] [schema.]ten
+views = set(re.findall(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+    r"(?:[a-z_0-9]+\.)?([a-z_0-9]+)", src, re.I))
+
+# Vai tro CSDL tao trong db/ (T1.C7): CREATE ROLE <ten> viet thang, va vong
+# FOREACH x IN ARRAY ARRAY['a', ...] LOOP ... CREATE ROLE %I ... END LOOP
+roles = set()
+for d, _, fs in os.walk(os.path.join(BASE, "db")):
+    for fn in fs:
+        if not fn.endswith(".sql"):
+            continue
+        sql = open(os.path.join(d, fn), encoding="utf-8").read()
+        roles |= set(re.findall(r"CREATE\s+ROLE\s+([a-z_][a-z_0-9]*)", sql))
+        for arr, body in re.findall(
+                r"FOREACH\s+\w+\s+IN\s+ARRAY\s+ARRAY\s*\[([^\]]*)\]\s*LOOP(.*?)END\s+LOOP",
+                sql, re.S | re.I):
+            if re.search(r"CREATE\s+ROLE\s+%I", body):
+                roles |= set(re.findall(r"'([a-z_][a-z_0-9]*)'", arr))
+
+# Ten su kien trong contracts/events/catalog.yaml (T1.C7): chi nhan nguyen ten
+# <tien to>.<ten>, khong nhan rieng tung phan, de ten bia van bi bat.
+CATALOG = os.path.join(BASE, "contracts/events/catalog.yaml")
+events = set(re.findall(r'^\s*-\s*name:\s*"?([a-z_]+\.[a-z_]+)"?\s*$',
+                        open(CATALOG, encoding="utf-8").read(), re.M))
+
+CANON = tables | enum_names | enum_vals | cols | seeded | views | roles
 
 print("=== DANH SACH CHUAN TU specs/schema.sql ===")
 print("Bang (ke ca phan vung):", len(tables))
 print("Enum:", len(enum_names), "| gia tri enum:", len(enum_vals))
 print("Ten cot:", len(cols), "| gia tri nap san:", len(seeded))
+print("View:", len(views), "| vai tro CSDL:", len(roles), "| ten su kien (catalog.yaml):", len(events))
 print("Tong dinh danh chuan:", len(CANON))
 print()
 
@@ -157,6 +186,8 @@ for f in FILES:
     for i, line in enumerate(open(os.path.join(BASE, f)).read().split("\n"), 1):
         for m in re.findall(r"`([^`\n]+)`", line):
             for tok in re.split(r"[^A-Za-z0-9_.]+", m):
+                if tok in events:
+                    continue
                 for piece in tok.split("."):
                     if SNAKE.match(piece) and piece not in CANON:
                         unknown.setdefault(piece, []).append(i)

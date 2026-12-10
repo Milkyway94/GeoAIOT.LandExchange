@@ -1529,7 +1529,7 @@ Vai trò: `verif`.
 }
 ```
 
-`reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng do tranh chấp hoặc ngăn chặn thì tiền cọc (nếu đã có) chuyển sang hoàn trả nguyên vẹn, trừ khi hai bên tranh chấp về chính tiền cọc: khi đó `escrow_deposit.status = 'disputed'` và tiền giữ nguyên tại Kho bạc.
+`reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng vì bất kỳ lý do nào thì tiền cọc (nếu đã có) giữ nguyên tại Kho bạc: hệ thống không tự hoàn trả và không tự sinh `escrow_movement` loại `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Hai bên tranh chấp về chính tiền cọc thì `escrow_deposit.status = 'disputed'`. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`, Văn phòng Đăng ký đất đai thành phố trả lời.
 
 ### 3.7 Xác thực pháp lý
 
@@ -1830,7 +1830,7 @@ Vai trò: `leader`. Header: `Idempotency-Key`.
 | QT-F9 | `treasury_ref` bắt buộc và duy nhất: không có mã giao dịch Kho bạc thì không được ghi biến động. Bảng chỉ `INSERT`. |
 | QT-F10 | Sàn không ra lệnh chuyển tiền; endpoint này **ghi nhận** biến động đã xảy ra ở Kho bạc. |
 | QT-F11 | `escrow_deposit.status = 'disputed'` thì trả `ESCROW_DISPUTED`: tiền giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà. Sàn không phán quyết tranh chấp. |
-| QT-F12 | `release_out` chỉ cho phép khi hồ sơ đã có `notarized_at`. `refund_out` chỉ cho phép khi hồ sơ ở `suspended`, `rejected`, `returned` hoặc `cancelled`. |
+| QT-F12 | `release_out` chỉ cho phép khi hồ sơ đã có `notarized_at`. `refund_out` chỉ cho phép khi hồ sơ ở `suspended`, `rejected`, `returned` hoặc `cancelled`, và chỉ theo lệnh của cán bộ có thẩm quyền; hồ sơ chuyển `suspended` không tự sinh `refund_out` (`QD-COC-01`), tiền cọc của hồ sơ tạm dừng xử lý theo `CC-121`, `CC-30` `[CẦN CHỐT]`. |
 
 #### `POST /api/v1/admin/reconciliations/{id}/resolve`
 
@@ -2726,7 +2726,7 @@ Vỏ chung của mọi sự kiện:
 | `listing.price_changed` | Đổi giá rao | notification (người đã lưu tin) | `listing_id`, `old_price_vnd`, `new_price_vnd` |
 | `listing.delisted` | Gỡ tin | notification (người đã lưu tin) | `listing_id`, `delist_reason` |
 | `parcel.synced` | Đồng bộ xong một thửa | — | `parcel_id`, `sync_status`, `changed_fields` |
-| `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case | `parcel_id`, `sync_status`, `sync_error_id` |
+| `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case, integration-gateway | `parcel_id`, `sync_status`, `sync_error_id` |
 | `parcel.unlocked` | Mở lại sau khi xử lý lệch | notification | `parcel_id`, `resolved_by` |
 | `restriction.created` | Ghi nhận văn bản ngăn chặn | case (tự tạm dừng hồ sơ), notification, audit | `restriction_id`, `parcel_id`, `restriction_type`, `impact`, `affected_case_ids` |
 | `restriction.expiring` | Sắp hết hiệu lực trong 30 ngày | notification (cán bộ) | `restriction_id`, `effective_to` |
@@ -2746,7 +2746,8 @@ Vỏ chung của mọi sự kiện:
 | `sync.started` | Bắt đầu phiên đồng bộ | — | `sync_job_id`, `endpoint_code`, `job_type` |
 | `sync.completed` | Kết thúc phiên đồng bộ | reporting | `sync_job_id`, `status`, `records_read`, `records_error` |
 | `sync.failed` | Phiên đồng bộ lỗi | notification (quản trị hệ thống) | `sync_job_id`, `endpoint_code`, `error_summary` |
-| `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính) | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
+| `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính), land-parcel | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
+| `ilis.parcel_snapshot_synced` | Lấy về ảnh dữ liệu của một thửa từ iLIS | land-parcel (cập nhật bản sao đọc) | `ilis_parcel_id`, `parcel_id`, `sync_job_id`, `source_updated_at`, `fetched_at`, `parcel`, `certificates`, `land_users`, `restrictions` |
 | `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
 | `audit.entry_recorded` | Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động | audit | `category`, `action_code`, `action_label`, `actor_role_code`, `target_type`, `target_id`, `target_label`, `result`, `admin_unit_code`, `client_ip`, `user_agent`, `session_id`, `details`, `is_sensitive`, `anchor_mode`, `ledger_record` |
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |

@@ -282,9 +282,13 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1a''' | T1.2c | Đã hợp nhất vào `moc-1` | `m1/T1.2c` | Câu hiển thị 48 mã lỗi trong hai thư viện theo ch.04 mục 1.5 |
 | 1 | 1b | T1.7, T1.9, T1.10 | Đã hợp nhất vào `moc-1` | `m1/T1.7`, `m1/T1.9`, `m1/T1.10` | Đầu nối iLIS và `IlisService`; pg_tileserv và APISIX; tám màn công khai |
 | 1 | 1b | T1.6 | Đã hợp nhất vào `moc-1` | `m1/T1.6` | `land-parcel-service`; việc hợp đồng chuyển T1.C5 (`CC-127`) và T1.C6 |
-| 1 | 1b | T1.8 | Đang làm | `m1/T1.8` | `pricing-service` (`QD-AOT-01`, `CC-126`) |
-| 1 | 1b' | T1.C5 | Đang làm | `m1/T1.C5` | Hợp đồng từ báo cáo T1.7, T1.9: view công khai hình học, `gddd_cdc`, `sync_error_queue.ilis_parcel_id`, biên nhận webhook, `ilis.parcel_snapshot_synced`, lỗi `IlisService`; `QD-COC-01`, `QD-AOT-01`; `CC-123`–`CC-127` |
-| 1 | 1b' | T1.C6 | Đang làm | `m1/T1.C6` | Chương 04, `contracts/openapi/` (song song T1.C5) |
+| 1 | 1b | T1.8 | Đã hợp nhất vào `moc-1` | `m1/T1.8` | `pricing-service` (`QD-AOT-01`, `CC-126`) |
+| 1 | 1b' | T1.C5 | Đã hợp nhất vào `moc-1` | `m1/T1.C5` | Hợp đồng từ báo cáo T1.7, T1.9: view công khai hình học, `gddd_cdc`, `sync_error_queue.ilis_parcel_id`, biên nhận webhook, `ilis.parcel_snapshot_synced`, lỗi `IlisService`; `QD-COC-01`, `QD-AOT-01`; `CC-123`–`CC-127` |
+| 1 | 1b' | T1.C6 | Đã hợp nhất vào `moc-1` | `m1/T1.C6` | Chương 04, `contracts/openapi/` (song song T1.C5) |
+| 1 | 1b' | T1.2d | Đã hợp nhất vào `moc-1` | `m1/T1.2d` | Mã lỗi `PRICE_REFERENCE_UNAVAILABLE` trong hai thư viện |
+| 1 | 1b'' | T1.6b, T1.7b, T1.8b, T1.9b | Đang làm | `m1/T1.6b`, `m1/T1.7b`, `m1/T1.8b`, `m1/T1.9b` | Theo hợp đồng sau T1.C5, T1.C6 |
+| 1 | 1b'' | T1.C7 | Đang làm | `m1/T1.C7` | Dọn hợp đồng sau T1.C5: dòng `ilis.parcel_snapshot_synced` ở ch.04 mục 4.2, câu tiền cọc khi tạm dừng ở ch.04 và ch.11 theo `QD-COC-01`, `kiem-tra-ten.py` nhận view, vai trò CSDL, tên sự kiện |
+| 1 | 1c | V1 | Chưa làm | `moc-1` | Sau khi đợt 1b'' hợp nhất |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
