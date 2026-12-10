@@ -131,15 +131,19 @@ CREATE TYPE consent_purpose AS ENUM (
   'case_processing', 'case_notification', 'policy_newsletter', 'price_publication', 'analytics');
 CREATE TYPE consent_status AS ENUM ('granted', 'withdrawn');
 
--- Xác thực cán bộ (QĐ-4 ngày 09/12/2026). Nguồn danh tính đặt sau interface
--- OfficerIdentityProvider (chương 06 mục 5.3); giai đoạn 1 chỉ dùng platform_db.
-CREATE TYPE officer_identity_source AS ENUM ('platform_db', 'agency_directory', 'city_sso');
+-- Xác thực cán bộ theo D-08 (chủ đầu tư chốt 10/12/2026, docs/13 mục 13.2): cán bộ
+-- đăng nhập qua Keycloak tự host, realm cán bộ. Sàn không giữ mật khẩu, khoá yếu tố
+-- thứ hai hay mã dự phòng. 'keycloak' là giá trị mặc định và là giá trị duy nhất
+-- dùng được ở giai đoạn 1. Ba giá trị còn lại giữ từ thiết kế theo QĐ-4:
+-- 'platform_db' bị chk_officer_credential cấm (không còn cột mật khẩu);
+-- 'agency_directory', 'city_sso' chưa dùng, vì liên kết thư mục hay SSO thành phố nay
+-- làm trong Keycloak (docs/06 mục 5.3). CẦN CHỐT: T0.7-OFFICER-SOURCE (bỏ hẳn ba giá trị).
+CREATE TYPE officer_identity_source AS ENUM ('keycloak', 'platform_db', 'agency_directory', 'city_sso');
 CREATE TYPE second_factor_method AS ENUM ('totp', 'security_key', 'sms');
 CREATE TYPE second_factor_status AS ENUM ('pending_enrollment', 'active', 'revoked');
--- Ba giá trị đầu là phiên chưa hoàn tất: chưa gọi được API nghiệp vụ nào.
-CREATE TYPE officer_session_state AS ENUM (
-  'pending_second_factor', 'pending_second_factor_enrollment',
-  'pending_password_change', 'active');
+-- Enum officer_session_state (phiên chưa hoàn tất) đã bỏ theo D-08: các bước chưa
+-- hoàn tất (chờ yếu tố thứ hai, đăng ký yếu tố thứ hai, đổi mật khẩu) diễn ra trên
+-- trang của Keycloak trước khi có token; sàn chỉ thấy phiên khi đã có token hợp lệ.
 CREATE TYPE officer_session_end_reason AS ENUM (
   'logout', 'revoked_self', 'revoked_by_other', 'idle_timeout', 'absolute_timeout',
   'ip_out_of_range', 'permission_changed', 'account_revoked');
@@ -334,7 +338,8 @@ CREATE TABLE permission (
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON permission
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- 4.5 Cán bộ. Xác thực hai lớp bắt buộc; duyệt hồ sơ phải ký số cá nhân.
+-- 4.5 Cán bộ. Xác thực hai lớp bắt buộc (thực thi ở realm cán bộ của Keycloak);
+-- duyệt hồ sơ phải ký số cá nhân. Không có cột mật khẩu nào (D-08).
 CREATE TABLE officer (
   id                              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   username                        text NOT NULL UNIQUE,
@@ -345,50 +350,31 @@ CREATE TABLE officer (
   unit_name                       text NOT NULL,
   vneid_subject_id                text,
   external_id                     text,
-  identity_source                 officer_identity_source NOT NULL DEFAULT 'platform_db',
-  password_hash                   text,
-  password_algo                   text,
-  password_params                 jsonb,
-  password_set_at                 timestamptz,
-  password_expires_at             timestamptz,
-  must_change_password            boolean NOT NULL DEFAULT true,
+  identity_source                 officer_identity_source NOT NULL DEFAULT 'keycloak',
   account_valid_to                date,
   mfa_enabled                     boolean NOT NULL DEFAULT true,
-  mfa_secret_enc                  bytea,
   signing_certificate_serial      text,
   signing_certificate_valid_to    date,
   allowed_ip_cidrs                cidr[] NOT NULL DEFAULT '{}',
   ui_preferences                  jsonb NOT NULL DEFAULT '{}'::jsonb,
   account_status                  account_status NOT NULL DEFAULT 'active',
-  failed_login_count              integer NOT NULL DEFAULT 0,
-  locked_until                    timestamptz,
   last_login_at                   timestamptz,
   last_access_review_at           date,
   created_at                      timestamptz NOT NULL DEFAULT now(),
   updated_at                      timestamptz NOT NULL DEFAULT now(),
   version                         integer NOT NULL DEFAULT 1,
-  -- QĐ-4: giai đoạn 1 cán bộ đăng nhập bằng tài khoản nội bộ của sàn, nên mọi
-  -- tài khoản có identity_source = 'platform_db' BẮT BUỘC có mật khẩu đã băm kèm
-  -- tham số băm của chính bản ghi đó. vneid_subject_id một mình KHÔNG còn đủ để
-  -- thoả ràng buộc này. Hai nhánh sau để dành cho DirectoryOfficerIdentityProvider
-  -- và CitySsoOfficerIdentityProvider: khi đó sàn không giữ mật khẩu và định danh
-  -- nằm ở external_id (AC-063).
+  -- D-08: mọi tài khoản cán bộ có external_id. Với nguồn 'keycloak', external_id là
+  -- định danh người dùng của Keycloak (claim sub của token realm cán bộ), khoá nối
+  -- giữa token và bản ghi officer (AC-063). 'platform_db' bị cấm vì sàn không còn
+  -- giữ mật khẩu: không còn đường nào xác thực được một tài khoản nguồn đó.
   CONSTRAINT chk_officer_credential CHECK (
-    (identity_source = 'platform_db'
-     AND password_hash IS NOT NULL AND password_algo IS NOT NULL
-     AND password_params IS NOT NULL)
-    OR (identity_source <> 'platform_db' AND external_id IS NOT NULL)),
-  CONSTRAINT chk_officer_password_algo CHECK (
-    password_algo IS NULL OR password_algo = 'argon2id'),
-  -- Mỗi bản ghi mật khẩu lưu kèm tham số đã dùng, để nâng tham số về sau mà không
-  -- phải đặt lại mật khẩu toàn bộ (chương 06 mục 5.4).
-  CONSTRAINT chk_officer_password_params CHECK (
-    password_params IS NULL
-    OR (password_params ? 'memory_kib' AND password_params ? 'iterations'
-        AND password_params ? 'parallelism' AND password_params ? 'salt_len'
-        AND password_params ? 'hash_len')),
+    identity_source <> 'platform_db' AND external_id IS NOT NULL),
+  -- Khẳng định, không phải cấu hình: không tài khoản cán bộ nào được miễn yếu tố
+  -- thứ hai (AC-030). Keycloak thực thi; cột này để sàn không có bản ghi nói khác.
   CONSTRAINT chk_officer_mfa CHECK (mfa_enabled = true)
 );
+COMMENT ON COLUMN officer.external_id IS
+  'Nguon keycloak: claim sub cua token realm can bo. Bat buoc (chk_officer_credential).';
 COMMENT ON COLUMN officer.ui_preferences IS 'Tuỳ chọn giao diện; table_density nhận compact, default, comfortable.';
 CREATE UNIQUE INDEX uq_officer_vneid
   ON officer (vneid_subject_id) WHERE vneid_subject_id IS NOT NULL;
@@ -512,40 +498,21 @@ CREATE INDEX idx_delegation_principal ON delegation (principal_citizen_id, statu
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON delegation
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- 4.11 Lịch sử mật khẩu cán bộ (AC-067). Chặn dùng lại mật khẩu trong n lần gần
--- nhất. Lưu cùng thuật toán và cùng tham số như mật khẩu đang dùng; không có
--- đường nào trong hệ thống đọc lại giá trị này, kể cả cho quản trị hệ thống.
-CREATE TABLE officer_password_history (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  officer_id          uuid NOT NULL REFERENCES officer(id),
-  password_hash       text NOT NULL,
-  password_algo       text NOT NULL DEFAULT 'argon2id',
-  password_params     jsonb NOT NULL,
-  set_at              timestamptz NOT NULL DEFAULT now(),
-  replaced_at         timestamptz NOT NULL DEFAULT now(),
-  set_by_officer_id   uuid REFERENCES officer(id),
-  set_by_self         boolean NOT NULL DEFAULT true,
-  CONSTRAINT chk_oph_algo CHECK (password_algo = 'argon2id'),
-  CONSTRAINT chk_oph_params CHECK (
-    password_params ? 'memory_kib' AND password_params ? 'iterations'
-    AND password_params ? 'parallelism' AND password_params ? 'salt_len'
-    AND password_params ? 'hash_len')
-);
-COMMENT ON TABLE officer_password_history IS
-  'Lich su mat khau da bam de chan dung lai. Khong co endpoint nao doc bang nay.';
-CREATE INDEX idx_oph_officer ON officer_password_history (officer_id, set_at DESC);
+-- 4.11 (đã bỏ theo D-08) Lịch sử mật khẩu cán bộ: chặn dùng lại mật khẩu (AC-067)
+-- nay là chính sách lịch sử mật khẩu của realm cán bộ trong Keycloak.
 
--- 4.12 Yếu tố thứ hai đã đăng ký của cán bộ (chương 06 mục 5.5). Bắt buộc với
--- mọi tài khoản, không có cấu hình tắt ở mức tài khoản. Một tài khoản được có
--- nhiều phương án cùng hoạt động (ví dụ ứng dụng sinh mã và thiết bị khoá vật lý).
+-- 4.12 Yếu tố thứ hai đã đăng ký của cán bộ (chương 06 mục 5.5). Theo D-08, khoá
+-- TOTP, khoá công khai thiết bị và mã dự phòng nằm trong Keycloak, không nằm ở đây.
+-- Bảng này giữ: (1) siêu dữ liệu các yếu tố đã đăng ký, đồng bộ từ sự kiện quản trị
+-- của Keycloak, credential_ref là mã credential trong Keycloak; (2) dấu vết đặt lại
+-- yếu tố thứ hai kèm xác nhận của lãnh đạo đơn vị. identity-service chỉ gọi Keycloak
+-- xoá credential sau khi đã ghi được dòng thoả chk_osf_reset_confirmed.
 CREATE TABLE officer_second_factor (
   id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   officer_id              uuid NOT NULL REFERENCES officer(id),
   method                  second_factor_method NOT NULL,
   status                  second_factor_status NOT NULL DEFAULT 'pending_enrollment',
   label                   text,
-  secret_enc              bytea,
-  credential_public_key   bytea,
   credential_ref          text,
   enrolled_at             timestamptz,
   last_used_at            timestamptz,
@@ -557,67 +524,45 @@ CREATE TABLE officer_second_factor (
   created_at              timestamptz NOT NULL DEFAULT now(),
   updated_at              timestamptz NOT NULL DEFAULT now(),
   version                 integer NOT NULL DEFAULT 1,
+  -- Yếu tố đã đăng ký xong phải trỏ được tới credential trong Keycloak.
   CONSTRAINT chk_osf_material CHECK (
-    status = 'pending_enrollment'
-    OR (method = 'totp' AND secret_enc IS NOT NULL)
-    OR (method = 'security_key' AND credential_public_key IS NOT NULL)
-    OR method = 'sms'),
+    status = 'pending_enrollment' OR credential_ref IS NOT NULL),
   CONSTRAINT chk_osf_enrolled CHECK (status <> 'active' OR enrolled_at IS NOT NULL),
   CONSTRAINT chk_osf_revoke CHECK (
     status <> 'revoked' OR (revoked_at IS NOT NULL AND revoke_reason IS NOT NULL)),
   -- Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị phải có xác nhận của lãnh đạo
   -- đơn vị: đây là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống.
+  -- Lãnh đạo xác nhận phải khác người đặt lại.
   CONSTRAINT chk_osf_reset_confirmed CHECK (
     revoked_by_officer_id IS NULL
     OR revoked_by_officer_id = officer_id
-    OR leader_confirmed_by IS NOT NULL)
+    OR (leader_confirmed_by IS NOT NULL AND leader_confirmed_at IS NOT NULL
+        AND leader_confirmed_by <> revoked_by_officer_id))
 );
-COMMENT ON COLUMN officer_second_factor.secret_enc IS
-  'Khoa TOTP, ma hoa o tang ung dung; khong bao gio tra ve qua API.';
+COMMENT ON COLUMN officer_second_factor.credential_ref IS
+  'Ma credential trong Keycloak. Khong chua khoa, khong chua du lieu ca nhan.';
 CREATE UNIQUE INDEX uq_osf_active_method
   ON officer_second_factor (officer_id, method) WHERE status = 'active';
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer_second_factor
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- 4.13 Mã dự phòng dùng một lần (chương 06 mục 5.5). Cấp khi đăng ký yếu tố thứ
--- hai, lưu dạng đã băm, mỗi mã dùng được một lần. Dùng một mã phát sinh cảnh báo
--- bảo mật và buộc đăng ký lại yếu tố thứ hai sau đó.
-CREATE TABLE officer_recovery_code (
-  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  officer_id          uuid NOT NULL REFERENCES officer(id),
-  second_factor_id    uuid REFERENCES officer_second_factor(id),
-  batch_no            integer NOT NULL DEFAULT 1,
-  code_hash           text NOT NULL,
-  code_algo           text NOT NULL DEFAULT 'argon2id',
-  code_params         jsonb NOT NULL,
-  issued_at           timestamptz NOT NULL DEFAULT now(),
-  used_at             timestamptz,
-  used_session_sid    text,
-  used_ip_masked      text,
-  invalidated_at      timestamptz,
-  invalidate_reason   text,
-  CONSTRAINT chk_orc_algo CHECK (code_algo = 'argon2id'),
-  CONSTRAINT chk_orc_single_use CHECK (used_at IS NULL OR invalidated_at IS NULL)
-);
-COMMENT ON TABLE officer_recovery_code IS
-  'Ma du phong dung mot lan. Gia tri ro chi xuat hien dung mot lan luc cap.';
-CREATE UNIQUE INDEX uq_orc_hash ON officer_recovery_code (officer_id, code_hash);
-CREATE INDEX idx_orc_unused ON officer_recovery_code (officer_id, batch_no)
-  WHERE used_at IS NULL AND invalidated_at IS NULL;
+-- 4.13 (đã bỏ theo D-08) Mã dự phòng dùng một lần: nếu dùng thì là mã dự phòng của
+-- Keycloak; sàn không lưu giá trị băm nào của mã.
 
 -- 4.14 Phiên và thiết bị của cán bộ (chương 04 mục 3.20). Bảng này **không** lưu
--- giá trị token: danh tính của phiên là sid, danh sách phiên đã thu hồi nằm ở
--- Redis tới khi exp trôi qua. Địa chỉ IP chỉ lưu dạng đã che tám bit cuối.
+-- giá trị token: danh tính của phiên là sid, trùng claim sid của phiên Keycloak
+-- (docs/06 KC-03); danh sách phiên đã thu hồi nằm ở Redis tới khi exp trôi qua.
+-- Dòng chỉ được tạo khi sàn nhận token hợp lệ đã qua hai yếu tố, nên không còn trạng
+-- thái phiên chưa hoàn tất (D-08). Địa chỉ IP chỉ lưu dạng đã che tám bit cuối.
 CREATE TABLE officer_session (
   sid                     text PRIMARY KEY,
   officer_id              uuid NOT NULL REFERENCES officer(id),
-  session_state           officer_session_state NOT NULL DEFAULT 'pending_second_factor',
   device_label            text NOT NULL,
   user_agent_hash         bytea,
   client_ip_masked        text NOT NULL,
   client_ip_in_allowlist  boolean NOT NULL DEFAULT true,
   second_factor_method    second_factor_method,
-  second_factor_at        timestamptz,
+  second_factor_at        timestamptz NOT NULL,
   started_at              timestamptz NOT NULL DEFAULT now(),
   last_seen_at            timestamptz NOT NULL DEFAULT now(),
   idle_expires_at         timestamptz NOT NULL,
@@ -638,7 +583,6 @@ CREATE TABLE officer_session (
     end_reason IS DISTINCT FROM 'revoked_by_other'
     OR (revoked_by_officer_id IS NOT NULL
         AND revoke_reason IS NOT NULL AND btrim(revoke_reason) <> '')),
-  CONSTRAINT chk_os_active CHECK (session_state <> 'active' OR second_factor_at IS NOT NULL),
   CONSTRAINT chk_os_expiry CHECK (expires_at > started_at AND idle_expires_at <= expires_at)
 );
 COMMENT ON TABLE officer_session IS
@@ -829,6 +773,38 @@ COMMENT ON TABLE personal_data_field_catalog IS
 CREATE UNIQUE INDEX uq_pdfc_field ON personal_data_field_catalog (table_name, column_name);
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON personal_data_field_catalog
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Hộp thư ra (transactional outbox) của identity-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
 
 -- -----------------------------------------------------------------------------
 -- Dữ liệu khởi tạo bắt buộc (chỉ gồm giá trị đã chốt trong tài liệu nghiệp vụ)
@@ -1565,6 +1541,72 @@ CREATE INDEX idx_icl_trace ON integration_call_log (trace_id);
 CREATE INDEX idx_icl_payload_expiry ON integration_call_log (payload_expires_at)
   WHERE payload_ref IS NOT NULL;
 
+-- Hộp thư ra (transactional outbox) của land-parcel-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
+
+-- Hộp thư ra (transactional outbox) của integration-gateway. Đặt ở schema land_parcel
+-- cùng sáu bảng tích hợp (CẦN CHỐT: T0.3-INTEGRATION-SCHEMA), tên riêng vì hai service
+-- không dùng chung một hộp thư ra. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE integration_outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_ioutbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_ioutbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_ioutbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_ioutbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_ioutbox_unpublished ON integration_outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_ioutbox_aggregate ON integration_outbox_event (aggregate_type, aggregate_id);
+
 -- -----------------------------------------------------------------------------
 -- Dữ liệu khởi tạo bắt buộc (chỉ gồm giá trị đã chốt trong tài liệu nghiệp vụ)
 -- -----------------------------------------------------------------------------
@@ -1715,6 +1757,38 @@ CREATE UNIQUE INDEX uq_k_coefficient
   ON k_coefficient (land_type_code, COALESCE(admin_unit_code, ''), valid_from);
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON k_coefficient
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Hộp thư ra (transactional outbox) của pricing-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
 
 -- >>>>>>>>>>>>>>>>>>>> nguồn: db/shared/migrations/V001__init.sql
 
@@ -3153,18 +3227,34 @@ CREATE TRIGGER trg_setting_history_immutable
   BEFORE UPDATE OR DELETE ON system_setting_history
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
 
--- 10.9 Hộp thư ra cho sự kiện nội bộ (transactional outbox).
--- Service ghi vào đây trong cùng giao dịch nghiệp vụ; worker đọc và publish lên RabbitMQ.
+-- 10.9 Hộp thư ra (transactional outbox) của transaction-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
 CREATE TABLE outbox_event (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
   aggregate_type    text NOT NULL,
-  aggregate_id      uuid NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
-  created_at        timestamptz NOT NULL DEFAULT now()
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
 );
 CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
 CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
@@ -3577,6 +3667,38 @@ CREATE UNIQUE INDEX uq_dtv_open_draft
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON document_template_version
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- Hộp thư ra (transactional outbox) của document-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
+
 -- -----------------------------------------------------------------------------
 -- Dữ liệu khởi tạo bắt buộc (chỉ gồm giá trị đã chốt trong tài liệu nghiệp vụ)
 -- -----------------------------------------------------------------------------
@@ -3852,7 +3974,12 @@ CREATE TRIGGER trg_arl_immutable
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
 
 -- 10.1 Nhật ký kiểm toán. Bất biến, phân vùng theo tháng.
--- Ghi trong cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ.
+-- Một audit_log cho toàn hệ thống, chỉ blockchain-service ghi (quyết định 10/12/2026,
+-- docs/13 mục 13.2). Service khác ghi bản ghi kiểm toán vào outbox_event của mình
+-- trong cùng giao dịch với hành động nghiệp vụ, phát sự kiện audit.entry_recorded;
+-- blockchain-service tiêu thụ, ghi dòng ở đây và, nếu sự kiện mang ledger_record
+-- (loại bắt buộc ghi mốc), nối transaction_hash_chain trong cùng một giao dịch. Không cấp quyền ghi chéo schema. source_event_id khử trùng
+-- khi nhận lại cùng sự kiện (QT-E1); rỗng với bản ghi blockchain-service tự ghi.
 -- actor_officer_id và anchor_id không đặt khoá ngoài để bảng vẫn ghi được khi
 -- tài khoản không tồn tại (đăng nhập thất bại) hoặc khi anchor chưa xong.
 --
@@ -3882,6 +4009,8 @@ CREATE TABLE audit_log (
   user_agent        text,
   session_id        text,
   request_id        text,
+  source_service    text NOT NULL DEFAULT 'blockchain-service',
+  source_event_id   uuid,
   details           jsonb NOT NULL DEFAULT '{}'::jsonb,
   is_sensitive      boolean NOT NULL DEFAULT false,
   anchor_mode       anchor_mode NOT NULL DEFAULT 'batch',
@@ -3909,9 +4038,45 @@ CREATE INDEX idx_audit_target ON audit_log (target_type, target_id, occurred_at 
 -- transaction_hash_chain đối chiếu với anchor_record_link, không lấy từ chỉ mục này.
 CREATE INDEX idx_audit_unanchored ON audit_log (occurred_at) WHERE anchor_id IS NULL;
 CREATE INDEX idx_audit_details ON audit_log USING GIN (details);
+-- Một sự kiện audit.entry_recorded sinh đúng một dòng, dù Kafka giao lại bao nhiêu lần.
+-- occurred_at lấy từ vỏ sự kiện nên lần giao lại có cùng giá trị.
+CREATE UNIQUE INDEX uq_audit_source_event ON audit_log (source_event_id, occurred_at);
 CREATE TRIGGER trg_audit_log_immutable
   BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- Hộp thư ra (transactional outbox) của blockchain-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (audit.anchor_confirmed, audit.anchor_failed, security.alert_raised).
+-- Bản ghi kiểm toán của chính blockchain-service ghi thẳng vào audit_log, không qua
+-- đây. Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
 
 -- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V001__init.sql
 
@@ -4079,6 +4244,38 @@ CREATE INDEX idx_cpl_content ON content_publication_log (content_kind, content_r
 CREATE TRIGGER trg_cpl_immutable
   BEFORE UPDATE OR DELETE ON content_publication_log
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- Hộp thư ra (transactional outbox) của notification-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
 
 -- >>>>>>>>>>>>>>>>>>>> nguồn: db/reporting/migrations/V001__init.sql
 
@@ -4257,6 +4454,38 @@ CREATE TABLE data_quality_threshold (
 );
 CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON data_quality_threshold
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Hộp thư ra (transactional outbox) của reporting-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (sự kiện nghiệp vụ, kể cả sự kiện audit.entry_recorded mang bản ghi
+-- kiểm toán cho blockchain-service, docs/13 mục 13.2). Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
 
 -- -----------------------------------------------------------------------------
 -- Dữ liệu khởi tạo bắt buộc (chỉ gồm giá trị đã chốt trong tài liệu nghiệp vụ)

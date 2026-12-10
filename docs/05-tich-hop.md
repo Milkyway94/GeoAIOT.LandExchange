@@ -376,7 +376,7 @@ Với năm tích hợp kỹ thuật ở mục 5.15 đến 5.19, mức ưu tiên 
 
 ## 5.15. CDC: Debezium sang Kafka
 
-**Mục đích.** Đưa thay đổi dữ liệu từ PostgreSQL (OLTP) sang Kafka để các thành phần khác tiêu thụ, mà **không** bắt service nghiệp vụ phải ghi hai nơi. Ba bên tiêu thụ: ETL nạp vào ClickHouse phục vụ báo cáo và thống kê; `blockchain-service` lấy sự kiện cần ghi mốc; `notification-service` lấy sự kiện cần gửi thông báo.
+**Mục đích.** Đưa thay đổi dữ liệu từ PostgreSQL (OLTP) sang Kafka để các thành phần khác tiêu thụ, mà **không** bắt service nghiệp vụ phải ghi hai nơi. Bên tiêu thụ CDC là ETL nạp vào Data Lake rồi ClickHouse phục vụ báo cáo và thống kê. `blockchain-service` và `notification-service` **không** lấy việc từ CDC: hai service này nhận sự kiện nghiệp vụ do service nguồn phát qua `outbox_event` lên topic `gddd.domain.*` (xem đoạn "Quan hệ với sự kiện nghiệp vụ" cuối mục), vì sự kiện nghiệp vụ mang người quyết định và căn cứ, còn dòng thay đổi dữ liệu thì không.
 
 **Cơ chế.** Debezium đọc **WAL logic** của PostgreSQL qua slot nhân bản logic, không đọc bảng, không gắn trigger, nên không thêm tải ghi lên đường nghiệp vụ. Mỗi bảng được theo dõi ứng với một topic Kafka.
 
@@ -384,7 +384,7 @@ Với năm tích hợp kỹ thuật ở mục 5.15 đến 5.19, mức ưu tiên 
 |---|---|
 | Plugin giải mã | `pgoutput` (có sẵn trong PostgreSQL, không cần cài thêm) |
 | Mức `REPLICA IDENTITY` | `FULL` với bảng cần biết giá trị **trước** khi sửa (`land_parcel`, `transaction_case`, `system_setting`); `DEFAULT` với các bảng còn lại |
-| Đặt tên topic | `gddd.<schema>.<table>` |
+| Đặt tên topic | `gddd.<schema>.<table>`, ví dụ `gddd.shared.transaction_case`. Tiền tố `gddd.domain.` dành riêng cho sự kiện nghiệp vụ, không có schema nào tên `domain` |
 | Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án |
 | Thứ tự | Bảo đảm trong một phân vùng. Khoá phân vùng là khoá chính của bảng, nên mọi thay đổi của **cùng một bản ghi** luôn đúng thứ tự. Không có bảo đảm thứ tự giữa hai bảng khác nhau |
 | Ngữ nghĩa phân phát | **At-least-once**. Mọi bên tiêu thụ phải idempotent theo cặp (`table`, `pk`, `lsn`) |
@@ -398,7 +398,15 @@ Bốn quy tắc bắt buộc, vì CDC đọc thẳng dữ liệu gốc nên sai 
 | `cdc_slot_monitoring` | Slot nhân bản logic không được tiêu thụ sẽ làm WAL dồn lại và **làm đầy ổ đĩa máy chủ cơ sở dữ liệu**. Bắt buộc giám sát độ trễ slot — so vị trí WAL đã được slot xác nhận với vị trí WAL hiện tại của máy chủ, đọc từ khung nhìn hệ thống của PostgreSQL về slot nhân bản — với ngưỡng cảnh báo `[CẦN CHỐT: bao nhiêu byte hoặc bao nhiêu phút?]`. Ai trả lời: đơn vị vận hành hạ tầng, căn cứ dung lượng ổ đĩa thực tế. Đây là rủi ro làm sập cơ sở dữ liệu, không phải một chỉ số để theo dõi cho biết. |
 | `cdc_not_a_source` | Kafka **không** là nguồn dữ liệu gốc của bất kỳ thứ gì. Mất topic thì khởi tạo lại từ snapshot của PostgreSQL. Không có nghiệp vụ nào chỉ tồn tại trong Kafka. |
 
-**Quan hệ với RabbitMQ.** Hệ thống dùng cả hai, cho hai việc khác nhau, không thay thế nhau: RabbitMQ chuyển **lệnh và sự kiện nghiệp vụ** giữa các service (xem [API](04-api.md) mục 4.2, có dead letter exchange `gddd.dlx`); Kafka chuyển **dòng thay đổi dữ liệu** từ CDC và các dòng dữ liệu lớn cần phát lại được. Một sự kiện nghiệp vụ không đi qua Kafka, và một thay đổi dữ liệu không đi qua RabbitMQ.
+**Quan hệ với sự kiện nghiệp vụ và RabbitMQ.** Theo bản chốt (bản Technical Design, [kiến trúc](02-kien-truc.md) `ADR-006`), Kafka mang **cả** dòng thay đổi dữ liệu từ CDC **và** sự kiện nghiệp vụ giữa các service; RabbitMQ chỉ mang tác vụ nền và gửi thông báo. Bản trước của đoạn này ghi RabbitMQ chuyển sự kiện nghiệp vụ; đã sửa ở task T0.7. Hai luồng trên Kafka tách bạch (đề xuất của tài liệu, hợp đồng ở `contracts/events/`):
+
+| Luồng | Ai ghi | Topic | Dùng cho |
+|---|---|---|---|
+| Dòng thay đổi dữ liệu | Debezium đọc WAL | `gddd.<schema>.<table>` | ETL sang Data Lake và ClickHouse. Không service nghiệp vụ nào ra quyết định dựa trên luồng này |
+| Sự kiện nghiệp vụ | Service nguồn, qua `outbox_event` trong cùng giao dịch nghiệp vụ | `gddd.domain.<tiền tố>`, dead letter `gddd.domain.dlt.<service>` | Service khác phản ứng; `blockchain-service` ghi `audit_log` và mốc từ sự kiện kiểm toán audit.entry_recorded ([API](04-api.md) mục 4.2 QT-E5) |
+| Tác vụ gửi thông báo | `notification-service` và service nguồn | RabbitMQ `gddd.tasks`, dead letter `gddd.dlx` | Gửi Zalo, SMS, Email, trong ứng dụng; thử lại theo từng thông điệp |
+
+Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publisher của chính service đọc bảng đó và đẩy lên topic `gddd.domain.*`, nên theo dõi thêm bằng CDC là phát một sự kiện hai lần.
 
 ## 5.16. Ký số PKI qua tổ chức chứng thực được công nhận
 

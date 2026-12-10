@@ -243,7 +243,12 @@ CREATE TRIGGER trg_arl_immutable
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
 
 -- 10.1 Nhật ký kiểm toán. Bất biến, phân vùng theo tháng.
--- Ghi trong cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ.
+-- Một audit_log cho toàn hệ thống, chỉ blockchain-service ghi (quyết định 10/12/2026,
+-- docs/13 mục 13.2). Service khác ghi bản ghi kiểm toán vào outbox_event của mình
+-- trong cùng giao dịch với hành động nghiệp vụ, phát sự kiện audit.entry_recorded;
+-- blockchain-service tiêu thụ, ghi dòng ở đây và, nếu sự kiện mang ledger_record
+-- (loại bắt buộc ghi mốc), nối transaction_hash_chain trong cùng một giao dịch. Không cấp quyền ghi chéo schema. source_event_id khử trùng
+-- khi nhận lại cùng sự kiện (QT-E1); rỗng với bản ghi blockchain-service tự ghi.
 -- actor_officer_id và anchor_id không đặt khoá ngoài để bảng vẫn ghi được khi
 -- tài khoản không tồn tại (đăng nhập thất bại) hoặc khi anchor chưa xong.
 --
@@ -273,6 +278,8 @@ CREATE TABLE audit_log (
   user_agent        text,
   session_id        text,
   request_id        text,
+  source_service    text NOT NULL DEFAULT 'blockchain-service',
+  source_event_id   uuid,
   details           jsonb NOT NULL DEFAULT '{}'::jsonb,
   is_sensitive      boolean NOT NULL DEFAULT false,
   anchor_mode       anchor_mode NOT NULL DEFAULT 'batch',
@@ -300,6 +307,42 @@ CREATE INDEX idx_audit_target ON audit_log (target_type, target_id, occurred_at 
 -- transaction_hash_chain đối chiếu với anchor_record_link, không lấy từ chỉ mục này.
 CREATE INDEX idx_audit_unanchored ON audit_log (occurred_at) WHERE anchor_id IS NULL;
 CREATE INDEX idx_audit_details ON audit_log USING GIN (details);
+-- Một sự kiện audit.entry_recorded sinh đúng một dòng, dù Kafka giao lại bao nhiêu lần.
+-- occurred_at lấy từ vỏ sự kiện nên lần giao lại có cùng giá trị.
+CREATE UNIQUE INDEX uq_audit_source_event ON audit_log (source_event_id, occurred_at);
 CREATE TRIGGER trg_audit_log_immutable
   BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- Hộp thư ra (transactional outbox) của blockchain-service. Service ghi vào đây trong
+-- cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ; một job của chính service đọc
+-- và phát lên Kafka (audit.anchor_confirmed, audit.anchor_failed, security.alert_raised).
+-- Bản ghi kiểm toán của chính blockchain-service ghi thẳng vào audit_log, không qua
+-- đây. Cột khớp vỏ chung
+-- contracts/events/common/envelope.v1.schema.json: id = event_id; actor_kind,
+-- actor_id, actor_label = actor. aggregate_id là text (EV-06): uuid ghi ở dạng chuẩn
+-- 36 ký tự, bản ghi gốc khoá text (integration_endpoint.code, system_setting.key) ghi
+-- nguyên khoá. Không có cột, cờ hay trạng thái nào bỏ qua việc phát.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  event_version     smallint NOT NULL DEFAULT 1,
+  aggregate_type    text NOT NULL,
+  aggregate_id      text NOT NULL,
+  occurred_at       timestamptz NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_id          uuid,
+  actor_label       text NOT NULL,
+  request_id        text,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
+  CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
+  CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);

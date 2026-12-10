@@ -1,26 +1,23 @@
-# Khai báo RabbitMQ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
+# Khai báo RabbitMQ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4, sửa ở T0.7).
 # Cùng quy ước đánh dấu nguồn và cùng tập con YAML như catalog.yaml.
-# Bảng 13.3: RabbitMQ cho tác vụ nền và gửi thông báo. Chương 04 mục 4.2 và ADR-006: RabbitMQ
-# chở cả sự kiện nghiệp vụ (exchange gddd.events), mỗi bên tiêu thụ một queue bền, dead letter gddd.dlx.
+# Theo bảng 13.3 chương 13 (bản Technical Design): RabbitMQ chỉ cho TÁC VỤ NỀN và GỬI THÔNG BÁO.
+# Sự kiện nghiệp vụ đi Kafka (catalog.yaml, transport.kafka); không exchange hay queue nào ở đây
+# nhận sự kiện nghiệp vụ. Exchange sự kiện nghiệp vụ của bản T0.4 đã bỏ (EV-01, T0.7).
 
 exchanges:
-  - name: "gddd.events"
-    type: "topic"
+  - name: "gddd.tasks"
+    type: "direct"
     durable: true
-    status: "theo_chuong_04"
-    routing_key: "event_name của vỏ sự kiện"
+    status: "theo_ban_chot"   # bảng 13.3: tác vụ nền, gửi thông báo; tên và kiểu là đề xuất
+    purpose: "Tác vụ nền gửi thông báo theo kênh"
   - name: "gddd.dlx"
     type: "topic"            # đề xuất: topic để giữ khoá định tuyến gốc khi vào dead letter
     durable: true
     status: "theo_chuong_04"   # tên theo QT-E2; kiểu exchange là đề xuất
-  - name: "gddd.tasks"
-    type: "direct"
-    durable: true
-    status: "de_xuat"
-    purpose: "Tác vụ nền gửi thông báo theo kênh (bảng 13.3)"
+    purpose: "Dead letter của tác vụ trên gddd.tasks"
 
 consumer_policy:
-  # QT-E1: khử trùng theo event_id lưu Redis 24 giờ. QT-E2: thất bại sau 5 lần thử lại vào gddd.dlx.
+  # QT-E1: khử trùng theo mã thông điệp lưu Redis 24 giờ. QT-E2: thất bại sau 5 lần thử lại vào gddd.dlx.
   dedup_key: "event_id"
   dedup_store: "redis"
   dedup_ttl_hours: 24
@@ -32,76 +29,6 @@ consumer_policy:
   status: "theo_chuong_04"  # số lần và khoá khử trùng; cách hiện thực bằng quorum queue là đề xuất
 
 queues:
-  - name: "identity-service.events"
-    consumer: "identity-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [setting.changed]
-  - name: "land-parcel-service.events"
-    consumer: "land-parcel-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [setting.changed]
-  - name: "transaction-service.events"
-    consumer: "transaction-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [case.submitted, case.state_changed, case.supplement_expired, case.suspended, case.completed, parcel.locked, restriction.created, restriction.released, payment.settled, escrow.deposited, setting.changed]
-  - name: "pricing-service.events"
-    consumer: "pricing-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [setting.changed]
-  - name: "blockchain-service.events"
-    consumer: "blockchain-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [case.created, case.submitted, case.state_changed, restriction.created, payment.reconciliation_mismatch, setting.changed]
-  - name: "notification-service.events"
-    consumer: "notification-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [case.submitted, case.state_changed, case.assigned, case.sla_breached, case.supplement_requested, case.supplement_expired, case.suspended, case.rejected, case.risk_flagged, case.completed, listing.price_changed, listing.delisted, parcel.locked, parcel.unlocked, restriction.created, restriction.expiring, restriction.released, payment.order_created, payment.settled, payment.failed, payment.reconciliation_mismatch, escrow.deposited, escrow.overdue, escrow.released, escrow.refunded, escrow.disputed, complaint.submitted, complaint.answered, complaint.due_soon, sync.failed, sync.error_queued, integration.degraded, audit.anchor_failed, audit.ledger_primary_changed, security.alert_raised, setting.changed]
-  - name: "reporting-service.events"
-    consumer: "reporting-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [case.submitted, case.state_changed, case.assigned, case.sla_breached, case.risk_flagged, case.completed, listing.published, payment.settled, escrow.released, escrow.refunded, sync.completed, setting.changed]
-  - name: "document-service.events"
-    consumer: "document-service"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [setting.changed]
-  - name: "integration-gateway.events"
-    consumer: "integration-gateway"
-    exchange: "gddd.events"
-    durable: true
-    dead_letter_exchange: "gddd.dlx"
-    status: "de_xuat"   # tên queue là đề xuất; một queue bền mỗi bên tiêu thụ theo ADR-006
-    bindings: [setting.changed]
-  - name: "gddd.dlq"
-    consumer: "integration-gateway"
-    exchange: "gddd.dlx"
-    durable: true
-    dead_letter_exchange: null
-    status: "theo_chuong_04"   # QT-E2; ghi tiếp vào sync_error_queue — CẦN CHỐT: EV-05
-    bindings: ["#"]
   - name: "notification.dispatch.zalo"
     consumer: "notification-service"
     exchange: "gddd.tasks"
@@ -134,3 +61,10 @@ queues:
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["in_app"]
     message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
+  - name: "gddd.tasks.dlq"
+    consumer: "notification-service"
+    exchange: "gddd.dlx"
+    durable: true
+    dead_letter_exchange: null
+    status: "de_xuat"   # QT-E2; ai đọc và hiện ở đâu — CẦN CHỐT: EV-05
+    bindings: ["#"]

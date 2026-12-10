@@ -45,20 +45,18 @@ VALUES ('ilis','get_parcel','/api/parcel/***','ok',120,'tr-3','outbound', true, 
 SELECT trace_id, masking_applied, payload_capture FROM land_parcel.integration_call_log ORDER BY trace_id;
 
 \echo ''
-\echo '### T9. Tai khoan can bo platform_db khong co mat khau -> phai BI CHAN (chk_officer_credential)'
-INSERT INTO identity.officer (username, full_name, email, unit_name, identity_source)
-VALUES ('cb-9001','Tran Thi B','cb9001@example.invalid','Chi nhanh khu vuc I','platform_db');
+\echo '### T9. Tai khoan can bo nguon keycloak khong co external_id (sub) -> phai BI CHAN (chk_officer_credential)'
+INSERT INTO identity.officer (username, full_name, email, unit_name)
+VALUES ('cb-9001','Tran Thi B','cb9001@example.invalid','Chi nhanh khu vuc I');
 \echo ''
-\echo '### T10. Thieu mot tham so Argon2id (hash_len) -> phai BI CHAN (chk_officer_password_params)'
-INSERT INTO identity.officer (username, full_name, email, unit_name, identity_source, password_hash, password_algo, password_params)
-VALUES ('cb-9002','Le Van C','cb9002@example.invalid','Chi nhanh khu vuc I','platform_db','$argon2id$gia-lap','argon2id',
-        '{"memory_kib":65536,"iterations":3,"parallelism":4,"salt_len":16}');
+\echo '### T10. Tai khoan can bo nguon platform_db (mat khau trong CSDL san) -> phai BI CHAN (chk_officer_credential, D-08)'
+INSERT INTO identity.officer (username, full_name, email, unit_name, identity_source, external_id)
+VALUES ('cb-9002','Le Van C','cb9002@example.invalid','Chi nhanh khu vuc I','platform_db','gia-lap-sub-9002');
 \echo ''
-\echo '### T11. Du nam tham so Argon2id -> phai THANH CONG, must_change_password = true'
-INSERT INTO identity.officer (username, full_name, email, unit_name, identity_source, password_hash, password_algo, password_params)
-VALUES ('cb-9003','Pham Thi D','cb9003@example.invalid','Chi nhanh khu vuc I','platform_db','$argon2id$gia-lap','argon2id',
-        '{"memory_kib":65536,"iterations":3,"parallelism":4,"salt_len":16,"hash_len":32}');
-SELECT username, identity_source, must_change_password FROM identity.officer WHERE username LIKE 'cb-90%' ORDER BY username;
+\echo '### T11. Tai khoan nguon mac dinh co external_id -> phai THANH CONG, identity_source = keycloak, mfa_enabled = true'
+INSERT INTO identity.officer (username, full_name, email, unit_name, external_id)
+VALUES ('cb-9003','Pham Thi D','cb9003@example.invalid','Chi nhanh khu vuc I','gia-lap-sub-9003');
+SELECT username, identity_source, external_id, mfa_enabled FROM identity.officer WHERE username LIKE 'cb-90%' ORDER BY username;
 
 -- -----------------------------------------------------------------------------
 -- T12–T18: ma trận tương thích 25 cặp chặn ở TẦNG CƠ SỞ DỮ LIỆU (ADR-001 hệ quả 2).
@@ -108,3 +106,41 @@ SELECT c.relnamespace::regnamespace, c.relname, i.indexrelid::regclass::text
  WHERE i.indexrelid::regclass::text LIKE '%uq_case_exclusive_open';
 SELECT case_code, case_type, state, is_partial, partial_area_m2
   FROM shared.transaction_case WHERE case_code LIKE 'CT-GL-901-%' ORDER BY case_code;
+
+-- -----------------------------------------------------------------------------
+-- T19–T21: D-08 (Keycloak) và ghi nhật ký kiểm toán qua outbox (docs/13 mục 13.2).
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T19. Khong con cot hay bang nao giu mat khau, khoa yeu to thu hai, ma du phong cua can bo -> phai ra 0 dong'
+SELECT table_schema, table_name, column_name FROM information_schema.columns
+ WHERE table_schema = 'identity' AND table_name LIKE 'officer%'
+   AND (column_name ~ '(password|secret|public_key|recovery|code_hash|failed_login|locked_until)'
+        OR table_name IN ('officer_password_history', 'officer_recovery_code'));
+\echo ''
+\echo '### T20. Quan tri dat lai yeu to thu hai cua nguoi khac khong co xac nhan cua lanh dao -> phai BI CHAN (chk_osf_reset_confirmed); co xac nhan -> THANH CONG'
+INSERT INTO identity.officer (username, full_name, email, unit_name, external_id)
+VALUES ('cb-9004','Vo Van E','cb9004@example.invalid','So Nong nghiep va Moi truong','gia-lap-sub-9004'),
+       ('cb-9005','Dang Thi G','cb9005@example.invalid','Chi nhanh khu vuc I','gia-lap-sub-9005');
+INSERT INTO identity.officer_second_factor (officer_id, method, status, credential_ref, enrolled_at, revoked_at, revoked_by_officer_id, revoke_reason)
+SELECT o.id, 'totp', 'revoked', 'kc-cred-gia-lap-1', now(), now(), a.id, 'Mat thiet bi'
+  FROM identity.officer o, identity.officer a WHERE o.username = 'cb-9003' AND a.username = 'cb-9004';
+INSERT INTO identity.officer_second_factor (officer_id, method, status, credential_ref, enrolled_at, revoked_at, revoked_by_officer_id, revoke_reason, leader_confirmed_by, leader_confirmed_at)
+SELECT o.id, 'totp', 'revoked', 'kc-cred-gia-lap-2', now(), now(), a.id, 'Mat thiet bi', l.id, now()
+  FROM identity.officer o, identity.officer a, identity.officer l
+ WHERE o.username = 'cb-9003' AND a.username = 'cb-9004' AND l.username = 'cb-9005';
+SELECT credential_ref, status, leader_confirmed_by IS NOT NULL AS co_xac_nhan FROM identity.officer_second_factor ORDER BY credential_ref;
+\echo ''
+\echo '### T21. outbox_event mang vo su kien; blockchain.audit_log nhan trung cung su kien -> lan hai phai BI CHAN (uq_audit_source_event)'
+INSERT INTO "transaction".outbox_event (id, event_name, aggregate_type, aggregate_id, occurred_at, actor_kind, actor_id, actor_label, request_id, payload)
+VALUES ('00000000-0000-0000-0000-00000000e001','audit.entry_recorded','audit_log','00000000-0000-0000-0000-00000000f001',
+        '2026-12-10 09:00:00+07','officer','00000000-0000-0000-0000-00000000c001','Can bo gia lap','req-gia-lap-1','{}');
+INSERT INTO land_parcel.integration_outbox_event (event_name, aggregate_type, aggregate_id, occurred_at, actor_kind, actor_label, payload)
+VALUES ('integration.degraded','integration_endpoint','ilis', now(), 'system', 'integration-gateway', '{}');
+INSERT INTO blockchain.audit_log (id, occurred_at, category, action_code, action_label, actor_kind, actor_label, source_service, source_event_id, record_hash)
+VALUES ('00000000-0000-0000-0000-00000000f001','2026-12-10 09:00:00+07','case_decision','case.approve','Duyet ho so gia lap','officer','Can bo gia lap',
+        'transaction-service','00000000-0000-0000-0000-00000000e001', sha256('gia-lap'::bytea));
+INSERT INTO blockchain.audit_log (id, occurred_at, category, action_code, action_label, actor_kind, actor_label, source_service, source_event_id, record_hash)
+VALUES ('00000000-0000-0000-0000-00000000f002','2026-12-10 09:00:00+07','case_decision','case.approve','Duyet ho so gia lap','officer','Can bo gia lap',
+        'transaction-service','00000000-0000-0000-0000-00000000e001', sha256('gia-lap'::bytea));
+SELECT aggregate_type, aggregate_id, actor_kind FROM land_parcel.integration_outbox_event;
+SELECT count(*) AS so_dong_audit FROM blockchain.audit_log WHERE source_event_id = '00000000-0000-0000-0000-00000000e001';

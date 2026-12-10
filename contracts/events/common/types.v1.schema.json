@@ -270,6 +270,56 @@
       ],
       "x-source": "specs/schema.sql: CONSTRAINT chk_audit_actor_kind",
       "description": "Loại tác nhân, cùng miền giá trị với audit_log.actor_kind."
+    },
+    "audit_action_category": {
+      "type": "string",
+      "enum": [
+        "auth",
+        "case_decision",
+        "data_edit",
+        "export",
+        "config_change",
+        "permission_change",
+        "integration",
+        "data_access"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE audit_action_category",
+      "description": "Nhóm hành động của bản ghi kiểm toán (audit_log.category)."
+    },
+    "audit_result": {
+      "type": "string",
+      "enum": [
+        "success",
+        "failure",
+        "needs_review"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE audit_result",
+      "description": "Kết quả hành động (audit_log.result)."
+    },
+    "anchor_mode": {
+      "type": "string",
+      "enum": [
+        "batch",
+        "immediate"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE anchor_mode",
+      "description": "batch gom lô Merkle, immediate ghi mốc ngay (audit_log.anchor_mode)."
+    },
+    "ledger_record_type": {
+      "type": "string",
+      "enum": [
+        "case_approval",
+        "case_rejection",
+        "case_step_change",
+        "legal_data_change",
+        "restriction_add",
+        "restriction_remove",
+        "sync_error_resolution",
+        "retention_destruction",
+        "periodic_report_finalize"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE ledger_record_type",
+      "description": "Loại bản ghi bắt buộc ghi mốc. Danh sách đóng theo docs/09-bao-mat.md mục 9.6; không có giá trị nào nghĩa là bỏ ghi mốc."
     }
   }
 }

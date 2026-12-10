@@ -114,7 +114,7 @@ Trạng thái rỗng: tin đã gỡ hoặc đã hết hạn thì hiển thị tr
 Trạng thái lỗi: không tra được mốc chuỗi khối thì hiển thị mã xác minh kèm ghi chú chưa đối chiếu được, không ẩn khối đi. Không bao giờ hiển thị điều kiện `manual_check` thành đã đạt.
 
 **C-05 — Đăng nhập (`/dang-nhap`)**
-Mục đích: đăng nhập bằng VNeID.
+Mục đích: đăng nhập bằng VNeID. Theo bản chốt D-08, Keycloak tự host làm IdP môi giới: nút đăng nhập chuyển sang realm công dân của Keycloak, realm này chuyển thẳng sang VNeID, công dân không thấy form nào của Keycloak ([API](04-api.md) mục 2.1).
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
@@ -124,7 +124,7 @@ POST /api/v1/auth/refresh
 POST /api/v1/auth/logout
 ```
 Trạng thái lỗi: VNeID không phản hồi thì nêu rõ đây là lỗi của hệ thống định danh, kèm thời điểm thử lại, và không gợi ý cách đăng nhập khác. Mức định danh thấp hơn mức 2 thì chặn và hướng dẫn nâng mức trên ứng dụng VNeID. Không có đường "quên mật khẩu", không có đường đăng ký bằng email.
-Xem `[CẦN CHỐT]` ở [chương phân quyền](06-phan-quyen.md) mục 5 về việc thiết kế màn hình này còn ba đường đăng nhập khác chưa được chốt bỏ.
+Artboard `Login.dc.html` còn vẽ bốn đường đăng nhập. Theo bản chốt D-08 ([phân quyền](06-phan-quyen.md) mục 5.1): cổng công dân chỉ có đường VNeID; đường VNeID và đường Cổng Dịch vụ công quốc gia bỏ khỏi cổng quản trị; cán bộ đăng nhập trên trang của realm cán bộ trên Keycloak, không qua màn hình nào của sàn và không qua đường dẫn API nào của sàn; chữ ký số và USB Token là công cụ ký, không phải đường đăng nhập. Khi dựng màn hình, chỉ dựng đường VNeID.
 
 **C-06 — Hoàn thiện hồ sơ lần đầu (`/hoan-thien-ho-so`)**
 Mục đích: ba bước — xác thực VNeID (đã xong), khai liên hệ và tư cách tham gia (cá nhân, người đại diện tổ chức, người được uỷ quyền), xác nhận điều khoản và đồng ý xử lý dữ liệu cá nhân.
@@ -849,7 +849,7 @@ Trạng thái rỗng: nhóm mẫu được chọn chưa có mẫu nào thì nêu
 Trạng thái lỗi: không có danh mục biểu mẫu hành chính bắt buộc của Sở nên cột số hiệu văn bản ban hành phải để trống kèm nhãn chờ Sở cung cấp, và màn hình phải nói rõ mã mẫu đang hiển thị là mã nội bộ của sàn, không phải số hiệu biểu mẫu — xem `[CẦN CHỐT]` ở [kế hoạch](11-ke-hoach.md). Phát hành thất bại thì bản nháp giữ nguyên, không mất nội dung. Hai mẫu tham khảo không bắt buộc phải được gắn nhãn rõ, vì sàn không phải một bên trong hợp đồng và không ban hành mẫu hợp đồng.
 
 **A-16 — Phiên và thiết bị của cán bộ (`/admin/phien-dang-nhap`)**
-Mục đích: số liệu phiên đang hoạt động, số cán bộ đang đăng nhập, số lần đăng nhập thất bại trong kỳ, số tài khoản đang bị khoá; danh sách cảnh báo đăng nhập cần xử lý; bảng phiên đang hoạt động với cán bộ, đơn vị, địa chỉ IP kèm nhãn trong hay ngoài dải cho phép, thiết bị, thời điểm đăng nhập và hoạt động cuối, nút buộc đăng xuất; dải IP được phép; chính sách phiên; khối rủi ro còn lại của phương án tài khoản nội bộ (QĐ-4).
+Mục đích: số liệu phiên đang hoạt động, số cán bộ đang đăng nhập, số lần đăng nhập thất bại trong kỳ, số tài khoản đang bị khoá; danh sách cảnh báo đăng nhập cần xử lý; bảng phiên đang hoạt động với cán bộ, đơn vị, địa chỉ IP kèm nhãn trong hay ngoài dải cho phép, thiết bị, thời điểm đăng nhập và hoạt động cuối, nút buộc đăng xuất; dải IP được phép; chính sách phiên; khối rủi ro còn lại của phương án đăng nhập cán bộ qua Keycloak (D-08). Phiên ở đây là `officer_session` của sàn, khoá theo `sid` của Keycloak; buộc đăng xuất thu hồi ở cả sàn và Keycloak.
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
@@ -868,7 +868,7 @@ PUT  /api/v1/admin/settings/{key}
 
 Xem phiên của **chính mình** và xem phiên của **tài khoản khác** là hai mã quyền khác nhau và không suy ra lẫn nhau (`PM-2`): phần của chính mình dùng `/admin/me/sessions`, phần của người khác dùng `/admin/users/{id}/sessions`. Chính sách phiên (thời hạn phiên, tự đăng xuất khi không hoạt động, số phiên đồng thời, ngưỡng khoá tài khoản, thời gian khoá) và dải IP cho phép là các khoá cấu hình nhóm bảo mật, đọc và sửa qua `/admin/settings`. Cổng công dân không áp giới hạn dải IP và không có đăng nhập mật khẩu. Bảng phiên đang hoạt động của **toàn bộ** tài khoản cán bộ và lệnh buộc đăng xuất toàn hệ thống chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 3.
 Trạng thái rỗng: không có cảnh báo đăng nhập nào thì nêu rõ, không ẩn khối, vì việc không có cảnh báo là thông tin có giá trị.
-Trạng thái lỗi: một tài khoản đăng nhập từ hai dải mạng khác nhau thì hệ thống **không tự đóng phiên**, phải để quản trị quyết định và hiển thị rõ cả hai phiên. Phiên cấp cho địa chỉ ngoài dải cho phép phải hiển thị nhãn ngoài dải kèm phiếu đề nghị mở tạm và thời hạn của phiếu; phiếu hết hiệu lực mà phiên còn sống là một phát hiện phải xử lý. Tài khoản bị khoá tự động thì nút mở khoá phải buộc xác minh với cán bộ trước. Lệnh buộc đăng xuất toàn hệ thống phải có lý do và ghi nhật ký kèm người thực hiện. Màn hình phải nêu thẳng hai rủi ro còn lại của QĐ-4: rò rỉ cơ sở dữ liệu là rò rỉ tài khoản của người có quyền duyệt hồ sơ đất đai, và việc thu hồi quyền phụ thuộc quy trình hành chính chứ không tự động theo nhân sự.
+Trạng thái lỗi: một tài khoản đăng nhập từ hai dải mạng khác nhau thì hệ thống **không tự đóng phiên**, phải để quản trị quyết định và hiển thị rõ cả hai phiên. Phiên cấp cho địa chỉ ngoài dải cho phép phải hiển thị nhãn ngoài dải kèm phiếu đề nghị mở tạm và thời hạn của phiếu; phiếu hết hiệu lực mà phiên còn sống là một phát hiện phải xử lý. Tài khoản bị khoá tự động thì nút mở khoá phải buộc xác minh với cán bộ trước. Lệnh buộc đăng xuất toàn hệ thống phải có lý do và ghi nhật ký kèm người thực hiện. Màn hình phải nêu thẳng hai rủi ro còn lại của D-08 ([việc cần chốt](12-viec-can-chot.md) mục `P5-21`): Keycloak là điểm phụ thuộc chung, Keycloak ngừng thì không cán bộ nào đăng nhập mới được; và việc thu hồi quyền phụ thuộc quy trình hành chính chứ không tự động theo nhân sự. Số lần đăng nhập thất bại và tài khoản bị khoá lấy từ sự kiện của Keycloak.
 
 **A-17 — Yêu cầu của chủ thể dữ liệu (`/admin/yeu-cau-du-lieu`)**
 Mục đích: bốn loại yêu cầu theo Nghị định 13/2023/NĐ-CP — xem dữ liệu, kết xuất bản sao, rút lại đồng ý, yêu cầu xoá. Số liệu từng loại kèm số quá hạn; danh sách yêu cầu với mã yêu cầu, công dân, loại, ngày nhận, hạn trả lời, trạng thái, cán bộ xử lý; khối xác định phạm vi xoá tách rõ phần xoá được và phần không xoá được kèm căn cứ từng nhóm; khối thời hạn trả lời.

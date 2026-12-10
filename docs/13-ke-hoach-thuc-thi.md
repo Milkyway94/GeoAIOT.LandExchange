@@ -8,7 +8,9 @@ Chương này trả lời câu hỏi: Claude Code chia việc xây dựng hệ t
 |---|---|---|
 | Techstack, phân rã service, ngôn ngữ từng service, giao tiếp nội bộ | Tài liệu **"Thiết kế Kiến trúc & Technical Design — Sàn giao dịch Đất đai"** của chủ đầu tư (bản 05/12/2026, claude.ai/artifact/7rcdsCuHFPzyhm2885hPMo) | Chủ đầu tư xác nhận ngày 10/12/2026. Thắng mọi chỗ khác trong bộ tài liệu này khi nói khác |
 | Sổ cái ba lớp, lộ trình hybrid | Chương 09 mục 9.6, `ADR-005` | Khớp bản Technical Design mục 1.3 và 9.4 |
-| Nghiệp vụ, pháp lý, enum, ràng buộc dữ liệu | Chương 01, 03, `specs/schema.sql` | Mốc 0 tách lược đồ theo service nhưng giữ nguyên mọi enum và ràng buộc |
+| Nghiệp vụ, pháp lý | Chương 01, 03 | |
+| Enum, bảng, ràng buộc dữ liệu | `db/<schema>/migrations/` (từ task T0.7), cùng chương 03 | `specs/schema.sql` là bản gộp sinh bằng `db/gop-schema.sh`, không sửa tay. Mốc 0 tách lược đồ theo service nhưng giữ nguyên mọi enum và ràng buộc |
+| Đặc tả API công khai và quản trị | `contracts/openapi/` (từ task T0.7), cùng chương 04 | `specs/openapi.yaml` là bản gộp sinh bằng `contracts/openapi/gop-openapi.py`, không sửa tay; `contracts/openapi/kiem-tra-openapi.py` kiểm hai bên khớp |
 | Giao diện | 58 artboard trong `design/`, chương 08 | Hệ thiết kế chuẩn, không dùng bản `CTLAND` |
 
 **Chương 02 và chương 10 hiện còn ghi NestJS và Java Spring Boot. Đó là sai, chưa sửa.** Task `T0.1` sửa. Cho tới khi `T0.1` xong, mọi subagent lấy stack theo bảng 13.3, không theo chương 02.

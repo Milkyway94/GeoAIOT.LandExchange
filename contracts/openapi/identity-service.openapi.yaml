@@ -1,16 +1,15 @@
-# Tách từ specs/openapi.yaml ở task T0.6 (Mốc 0, đợt 0b). Không sửa nội dung so với bản gốc:
-# contracts/openapi/kiem-tra-openapi.py so từng path item và thành phần với specs/openapi.yaml.
-# Gán service theo bảng định tuyến docs/04-api.md mục 1.9; phần bảng chưa gán theo
-# dinh-tuyen-bo-sung.yaml (đề xuất của tài liệu, có mã CẦN CHỐT).
+# Nguồn chuẩn của đặc tả API từ task T0.7 (tách ở T0.6). specs/openapi.yaml là bản gộp sinh
+# bằng contracts/openapi/gop-openapi.py; kiểm bằng contracts/openapi/kiem-tra-openapi.py.
+# Gán service theo bảng định tuyến docs/04-api.md mục 1.9.
 
 openapi: 3.1.0
 info:
   title: Sàn giao dịch đất đai thành phố Cần Thơ — API identity-service
   version: 1.0.0
   description: |
-    Đường dẫn công khai và quản trị do identity-service phục vụ, tách từ specs/openapi.yaml (T0.6).
+    Đường dẫn công khai và quản trị do identity-service phục vụ. Nguồn chuẩn (T0.7); bản gộp specs/openapi.yaml.
     Nguyên tắc chung của đặc tả: info.description của common.yaml và docs/04-api.md.
-    Định tuyến: docs/04-api.md mục 1.9; nhóm bảng 1.9 chưa gán xem dinh-tuyen-bo-sung.yaml.
+    Định tuyến: docs/04-api.md mục 1.9.
   contact:
     name: Sở Nông nghiệp và Môi trường thành phố Cần Thơ
   license:
@@ -28,14 +27,10 @@ security:
 tags:
 - name: identity
   description: Định danh, phiên, uỷ quyền, đồng ý xử lý dữ liệu cá nhân
-- name: parcels
-  description: Thửa đất, Giấy chứng nhận, chủ sử dụng
-- name: cases-citizen
-  description: Hồ sơ giao dịch, phía công dân
 - name: settings
   description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
 - name: officer-auth
-  description: Xác thực cán bộ bằng tài khoản nội bộ, yếu tố thứ hai, phiên và thiết bị
+  description: 'Tài khoản cán bộ: đặt lại mật khẩu và yếu tố thứ hai qua Keycloak, phiên và thiết bị'
 - name: privacy
   description: Yêu cầu của chủ thể dữ liệu theo Nghị định 13/2023/NĐ-CP
 paths:
@@ -45,8 +40,9 @@ paths:
       - identity
       summary: Lấy địa chỉ chuyển hướng tới VNeID
       description: |
-        Trả về địa chỉ chuyển hướng kèm state và code_challenge theo PKCE S256.
-        Đây là cách đăng nhập duy nhất cho công dân.
+        Trả về địa chỉ chuyển hướng tới điểm uỷ quyền của realm công dân trên Keycloak, kèm
+        state, code_challenge theo PKCE S256 và kc_idp_hint trỏ VNeID, nên công dân đi thẳng
+        sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08).
       security: []
       parameters:
       - name: redirect_uri
@@ -87,7 +83,7 @@ paths:
     post:
       tags:
       - identity
-      summary: Đổi mã uỷ quyền VNeID lấy token
+      summary: Đổi mã uỷ quyền lấy token sau khi đăng nhập VNeID qua Keycloak
       security: []
       requestBody:
         required: true
@@ -120,12 +116,22 @@ paths:
           $ref: common.yaml#/components/responses/Unauthorized
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+      description: |
+        Theo D-08: Keycloak là IdP môi giới, VNeID là nhà cung cấp danh tính duy nhất của realm
+        công dân. code là mã uỷ quyền do realm công dân của Keycloak cấp (luồng Authorization
+        Code + PKCE, chuyển thẳng sang VNeID bằng kc_idp_hint), không phải mã của VNeID.
+        identity-service đổi code lấy token ở điểm token của realm công dân, đọc định danh mức 2
+        từ token, tạo hoặc cập nhật citizen, rồi trả token do Keycloak cấp. Sàn không gọi thẳng
+        VNeID và không có form mật khẩu nào cho công dân.
   /auth/refresh:
     post:
       tags:
       - identity
       summary: Làm mới token
-      description: Token làm mới là dùng một lần; dùng lại token đã dùng thì thu hồi toàn bộ phiên.
+      description: |
+        Làm mới token ở realm đã cấp (công dân hoặc cán bộ); identity-service chuyển tiếp tới điểm
+        token của Keycloak. Token làm mới dùng một lần; dùng lại token đã dùng thì thu hồi toàn
+        bộ phiên (cấu hình xoay vòng refresh token của realm).
       security: []
       requestBody:
         required: true
@@ -278,451 +284,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
-  /me/parcels:
-    get:
-      tags:
-      - parcels
-      summary: Thửa đất công dân đang đứng tên
-      description: |
-        Lấy từ hệ thống đăng ký đất đai VNPT iLIS. Chỉ hiện thửa đã số hoá và
-        khớp số định danh của công dân. Mọi trường nguồn iLIS là chỉ đọc.
-      parameters:
-      - name: trade_status
-        in: query
-        schema:
-          type: array
-          items:
-            $ref: common.yaml#/components/schemas/ParcelTradeStatus
-        style: form
-        explode: false
-      - $ref: common.yaml#/components/parameters/Page
-      - $ref: common.yaml#/components/parameters/PageSize
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: common.yaml#/components/schemas/MyParcel
-                  meta:
-                    $ref: '#/components/schemas/PageMetaWithParcelSummary'
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-  /admin/auth/login:
-    post:
-      tags:
-      - officer-auth
-      summary: Đăng nhập cán bộ, bước 1 — tên đăng nhập và mật khẩu
-      description: |
-        Cán bộ đăng nhập bằng tài khoản nội bộ lưu trong cơ sở dữ liệu của chính
-        sàn. Cổng quản trị KHÔNG có đăng nhập VNeID và KHÔNG có đăng nhập qua
-        Cổng Dịch vụ công quốc gia; hai đường dẫn cũ đã bỏ.
-
-        Chỉ nhận kết nối từ dải IP mạng cơ quan, kể cả endpoint này.
-
-        Thành công thì trả pending_token của một PHIÊN CHƯA HOÀN TẤT: không phải
-        token truy cập, không gửi được ở header Authorization, không gọi được bất
-        kỳ API nghiệp vụ nào. Chỉ bốn đường dẫn chấp nhận pending_token:
-        /admin/auth/mfa, /admin/auth/recovery-code, /admin/auth/password,
-        /admin/auth/second-factor/enroll và /enroll/confirm.
-
-        Giới hạn tần suất hai khoá đếm độc lập: 5 yêu cầu mỗi 15 phút cho mỗi tên
-        đăng nhập, và 20 yêu cầu mỗi 15 phút cho mỗi địa chỉ IP. 5 lần sai liên
-        tiếp thì khoá tài khoản (AC-035).
-
-        Mọi trường hợp thất bại trả CÙNG MỘT mã lỗi AUTH_INVALID_CREDENTIALS với
-        CÙNG MỘT thông điệp và cùng thời gian phản hồi: không có tên đăng nhập đó,
-        sai mật khẩu, tài khoản bị khoá, bị tạm ngưng, đã thu hồi, hết hiệu lực.
-        Khi không có tên đăng nhập đó, server vẫn chạy một lần băm Argon2id trên
-        giá trị giả để thời gian phản hồi không phân biệt được. Phản hồi thất bại
-        không có details và không nêu số lần sai còn lại.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - username
-              - password
-              additionalProperties: false
-              properties:
-                username:
-                  type: string
-                  maxLength: 64
-                password:
-                  type: string
-                  format: password
-      responses:
-        '200':
-          description: Phiên chưa hoàn tất, chưa gọi được API nghiệp vụ
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/PendingOfficerSession'
-        '400':
-          $ref: common.yaml#/components/responses/ValidationError
-        '401':
-          description: |
-            AUTH_INVALID_CREDENTIALS. Một mã và một thông điệp duy nhất cho mọi
-            nguyên nhân, để không dò được tên đăng nhập có tồn tại hay không.
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '403':
-          description: IP_NOT_ALLOWED — địa chỉ IP không thuộc dải mạng cơ quan
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/mfa:
-    post:
-      tags:
-      - officer-auth
-      summary: Đăng nhập cán bộ, bước 2 — xác minh yếu tố thứ hai
-      description: |
-        Chỉ nhận pending_token ở session_state = pending_second_factor. Thành công
-        thì trả token truy cập và session_state = active.
-
-        Sai mã trả một mã lỗi duy nhất AUTH_SECOND_FACTOR_INVALID cho mọi nguyên
-        nhân: mã sai, mã hết hiệu lực thời gian, mã đã dùng. Mỗi lần sai cộng vào
-        cùng bộ đếm khoá tài khoản với mật khẩu, không tính riêng.
-
-        Không có đường dẫn nào cho phép tắt yếu tố thứ hai (AC-030).
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - pending_token
-              - code
-              additionalProperties: false
-              properties:
-                pending_token:
-                  type: string
-                code:
-                  type: string
-                  minLength: 6
-                  maxLength: 128
-      responses:
-        '200':
-          description: Đăng nhập hoàn tất
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/OfficerTokenPair'
-        '401':
-          description: |
-            AUTH_SECOND_FACTOR_INVALID, AUTH_PENDING_TOKEN_EXPIRED,
-            AUTH_PASSWORD_CHANGE_REQUIRED hoặc
-            AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '403':
-          description: IP_NOT_ALLOWED
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/recovery-code:
-    post:
-      tags:
-      - officer-auth
-      summary: Dùng mã dự phòng thay yếu tố thứ hai
-      description: |
-        Mã dự phòng lưu dạng đã băm bằng cùng thuật toán và tham số như mật khẩu,
-        so sánh theo thời gian không đổi, mỗi mã dùng được một lần.
-
-        Dùng thành công một mã dự phòng thì sinh cảnh báo bảo mật, vô hiệu toàn bộ
-        mã dự phòng còn lại, và buộc đăng ký lại yếu tố thứ hai sau đó.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - pending_token
-              - recovery_code
-              additionalProperties: false
-              properties:
-                pending_token:
-                  type: string
-                recovery_code:
-                  type: string
-      responses:
-        '200':
-          description: Đăng nhập hoàn tất, bắt buộc đăng ký lại yếu tố thứ hai
-          content:
-            application/json:
-              schema:
-                allOf:
-                - type: object
-                  properties:
-                    data:
-                      $ref: '#/components/schemas/OfficerTokenPair'
-                - type: object
-                  properties:
-                    meta:
-                      type: object
-                      properties:
-                        requires_second_factor_re_enrollment:
-                          type: boolean
-                          const: true
-                        remaining_recovery_codes:
-                          type: integer
-                          const: 0
-        '401':
-          description: AUTH_SECOND_FACTOR_INVALID hoặc AUTH_PENDING_TOKEN_EXPIRED
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/password:
-    post:
-      tags:
-      - officer-auth
-      summary: Đổi mật khẩu của chính mình
-      description: |
-        Gọi được bằng pending_token khi session_state = pending_password_change
-        (mật khẩu dùng một lần theo AC-065, hoặc đã hết chu kỳ theo AC-066), hoặc
-        bằng token truy cập khi đã đăng nhập.
-
-        Luôn bắt nhập current_password, kể cả trong luồng buộc đổi lần đầu.
-
-        Kiểm chính sách ở phía máy chủ theo AC-064 và AC-067. Không đạt thì trả
-        422 AUTH_PASSWORD_POLICY_VIOLATION, details chỉ liệt kê điều kiện chưa
-        đạt và không bao giờ chứa mật khẩu đã nhập hay mật khẩu cũ bị trùng.
-
-        Không có đường nào trong hệ thống trả về mật khẩu hay giá trị băm của nó.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - current_password
-              - new_password
-              additionalProperties: false
-              properties:
-                current_password:
-                  type: string
-                  format: password
-                new_password:
-                  type: string
-                  format: password
-                pending_token:
-                  type:
-                  - string
-                  - 'null'
-                  description: Bắt buộc khi gọi từ phiên chưa hoàn tất; để null khi đã đăng nhập
-      responses:
-        '200':
-          description: |
-            Đổi thành công. Thu hồi toàn bộ phiên khác của tài khoản, giữ phiên
-            đang gọi. Ghi audit_log và thông báo cho chủ tài khoản.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      changed_at:
-                        type: string
-                        format: date-time
-                      next_change_due_at:
-                        type:
-                        - string
-                        - 'null'
-                        format: date-time
-                      other_sessions_revoked:
-                        type: integer
-                      session_state:
-                        $ref: '#/components/schemas/OfficerSessionState'
-        '401':
-          description: AUTH_INVALID_CREDENTIALS hoặc AUTH_PENDING_TOKEN_EXPIRED
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '422':
-          description: AUTH_PASSWORD_POLICY_VIOLATION
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/second-factor/enroll:
-    post:
-      tags:
-      - officer-auth
-      summary: Bắt đầu đăng ký yếu tố thứ hai
-      description: |
-        Trả dữ liệu đăng ký và danh sách mã dự phòng. Đây là LẦN DUY NHẤT mã dự
-        phòng xuất hiện dạng rõ trong toàn hệ thống: không có endpoint nào xem
-        lại, kể cả cho quản trị hệ thống, vì chỉ lưu giá trị đã băm.
-
-        Đăng ký chỉ có hiệu lực sau khi gọi /enroll/confirm thành công. Trước đó
-        yếu tố thứ hai cũ, nếu có, vẫn dùng được.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                pending_token:
-                  type:
-                  - string
-                  - 'null'
-                method:
-                  $ref: '#/components/schemas/SecondFactorMethod'
-      responses:
-        '200':
-          description: Đã sinh dữ liệu đăng ký
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/SecondFactorEnrollment'
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/second-factor/enroll/confirm:
-    post:
-      tags:
-      - officer-auth
-      summary: Xác nhận đăng ký yếu tố thứ hai
-      description: |
-        Xác nhận bằng một mã sinh từ thiết bị vừa đăng ký. Thành công thì đăng ký
-        có hiệu lực và phiên chuyển sang active nếu đang ở
-        pending_second_factor_enrollment.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - enrollment_id
-              - code
-              additionalProperties: false
-              properties:
-                enrollment_id:
-                  type: string
-                  format: uuid
-                code:
-                  type: string
-                pending_token:
-                  type:
-                  - string
-                  - 'null'
-      responses:
-        '200':
-          description: Đăng ký có hiệu lực
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    oneOf:
-                    - $ref: '#/components/schemas/OfficerTokenPair'
-                    - type: object
-                      properties:
-                        enrolled_at:
-                          type: string
-                          format: date-time
-                        method:
-                          $ref: '#/components/schemas/SecondFactorMethod'
-        '401':
-          description: AUTH_SECOND_FACTOR_INVALID
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /admin/auth/second-factor/re-enroll:
-    post:
-      tags:
-      - officer-auth
-      summary: Đăng ký lại yếu tố thứ hai
-      description: |
-        Dùng khi cán bộ đổi điện thoại hoặc đổi thiết bị khoá. Phải qua yếu tố thứ
-        hai hiện tại trước. Thành công thì vô hiệu đăng ký cũ và toàn bộ mã dự
-        phòng cũ, rồi đi lại hai bước /enroll và /enroll/confirm.
-      security:
-      - officerToken: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-              - current_code
-              additionalProperties: false
-              properties:
-                current_code:
-                  type: string
-                  description: Mã sinh từ yếu tố thứ hai đang dùng
-                method:
-                  $ref: '#/components/schemas/SecondFactorMethod'
-      responses:
-        '200':
-          description: Đã vô hiệu đăng ký cũ, trả dữ liệu đăng ký mới
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: '#/components/schemas/SecondFactorEnrollment'
-        '401':
-          description: AUTH_SECOND_FACTOR_INVALID hoặc AUTH_SECOND_FACTOR_REQUIRED
-          content:
-            application/json:
-              schema:
-                $ref: common.yaml#/components/schemas/ErrorEnvelope
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
   /admin/me:
     get:
       tags:
@@ -730,8 +291,8 @@ paths:
       summary: Thông tin cán bộ đang đăng nhập
       description: |
         Vai trò, quyền, phạm vi dữ liệu và danh sách hình thức giao dịch được giao.
-        Phiên chưa qua yếu tố thứ hai gọi endpoint này trả 401
-        AUTH_SECOND_FACTOR_REQUIRED.
+        Quyền và phạm vi đọc từ role_permission, officer_data_scope của sàn, không từ token
+        Keycloak (D-08, chương 06 mục 5.3).
       security:
       - officerToken: []
       responses:
@@ -964,14 +525,16 @@ paths:
     post:
       tags:
       - officer-auth
-      summary: Quản trị đặt lại mật khẩu cán bộ
+      summary: Quản trị yêu cầu đặt lại mật khẩu cán bộ trong Keycloak
       description: |
-        Quản trị hệ thống ĐẶT LẠI, không XEM. Phản hồi chỉ chứa mật khẩu dùng một
-        lần vừa sinh, không bao giờ chứa mật khẩu cũ hay giá trị băm của nó, và
-        giá trị này chỉ trả về một lần, không lưu dạng rõ ở đâu.
+        Theo D-08 mật khẩu cán bộ nằm trong Keycloak, không nằm trong cơ sở dữ liệu của sàn.
+        identity-service gọi API quản trị của Keycloak (realm cán bộ) đặt một mật khẩu tạm và
+        hành động bắt buộc đổi mật khẩu ở lần đăng nhập sau (AC-065). Quản trị hệ thống ĐẶT LẠI,
+        không XEM: phản hồi chỉ chứa mật khẩu tạm vừa sinh, trả về một lần, không lưu dạng rõ ở
+        đâu, không có mật khẩu cũ.
 
-        Bắt buộc trường reason. Thu hồi toàn bộ phiên đang mở của tài khoản và đặt
-        session_state lần đăng nhập sau là pending_password_change.
+        Bắt buộc trường reason. Thu hồi toàn bộ phiên đang mở của tài khoản ở cả sàn và Keycloak.
+        Ghi nhật ký kiểm toán và thông báo cho chủ tài khoản.
 
         KHÔNG đặt lại yếu tố thứ hai. Mất thiết bị yếu tố thứ hai dùng
         /admin/users/{id}/second-factor/reset.
@@ -1017,10 +580,13 @@ paths:
       - officer-auth
       summary: Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị
       description: |
-        Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó: trường
-        approved_by_officer_id không được rỗng và phải khác người thực hiện. Đây
-        là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống, nên ghi
-        audit_log với is_sensitive = true và sinh cảnh báo bảo mật.
+        Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó: trường approved_by_officer_id không
+        được rỗng và phải khác người thực hiện (ràng buộc chk_osf_reset_confirmed). identity-service
+        ghi xác nhận vào officer_second_factor trước, rồi mới gọi API quản trị của Keycloak xoá
+        credential yếu tố thứ hai và đặt hành động bắt buộc đăng ký lại. Không đặt lại trên bảng
+        điều khiển của Keycloak (chương 06 KC-02, KC-05). Đây là đường đi vòng quanh biện pháp bảo
+        vệ mạnh nhất của hệ thống, nên ghi nhật ký kiểm toán với is_sensitive = true và sinh cảnh
+        báo bảo mật.
       security:
       - officerToken: []
       parameters:
@@ -1045,7 +611,7 @@ paths:
                   format: uuid
       responses:
         '200':
-          description: Đã đặt lại, lần đăng nhập sau buộc đăng ký lại yếu tố thứ hai
+          description: Đã đặt lại; lần đăng nhập sau Keycloak buộc đăng ký lại yếu tố thứ hai
           content:
             application/json:
               schema:
@@ -1059,10 +625,9 @@ paths:
                         format: uuid
                       sessions_revoked:
                         type: integer
-                      recovery_codes_invalidated:
+                      credentials_removed:
                         type: integer
-                      next_session_state:
-                        $ref: '#/components/schemas/OfficerSessionState'
+                        description: Số credential yếu tố thứ hai đã xoá trong Keycloak.
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1140,39 +705,6 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '409':
           $ref: common.yaml#/components/responses/Conflict
-  /me/parcels/{parcel_code}/allowed-case-types:
-    get:
-      tags:
-      - cases-citizen
-      summary: Hình thức giao dịch còn mở được trên một thửa đất
-      description: |
-        Giao diện gọi endpoint này TRƯỚC khi hiện danh sách hình thức giao dịch,
-        để không cho công dân đi hết một luồng khai rồi mới bị chặn ở bước gửi.
-
-        Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
-        trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
-      parameters:
-      - name: parcel_code
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: common.yaml#/components/schemas/AllowedCaseTypes
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
   /.well-known/jwks.json:
     get:
       tags:
@@ -1191,6 +723,10 @@ paths:
                     type: object
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+      description: |
+        Khoá công khai xác minh token. Theo D-08 token do Keycloak ký; điểm này trả JWKS của hai
+        realm (công dân, cán bộ) để client nội bộ không phải gọi thẳng Keycloak. Gateway và
+        service kiểm iss theo realm (chương 06 mục 5.2).
   /admin/access-reviews:
     post:
       tags:
@@ -1652,6 +1188,9 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+      description: |
+        Thu hồi phiên hiện tại ở cả sàn (officer_session hoặc danh sách thu hồi theo sid) và
+        Keycloak (đăng xuất phiên của realm).
   /me/contact:
     patch:
       tags:
@@ -1814,64 +1353,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
-  /me/parcels/reconcile-request:
-    post:
-      tags:
-      - identity
-      summary: Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-        '400':
-          $ref: common.yaml#/components/responses/ValidationError
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
-  /me/parcels/{parcel_code}:
-    get:
-      tags:
-      - identity
-      summary: Chi tiết một thửa của mình, kèm điều kiện giao dịch và văn bản ngăn chặn
-      parameters:
-      - name: parcel_code
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    $ref: common.yaml#/components/schemas/MyParcel
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
   /me/privacy-requests:
     get:
       tags:
@@ -1956,149 +1437,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
-  /me/receipts:
-    get:
-      tags:
-      - identity
-      summary: Biên lai điện tử, lưu vĩnh viễn
-      parameters:
-      - $ref: common.yaml#/components/parameters/Page
-      - $ref: common.yaml#/components/parameters/PageSize
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: object
-                  meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-  /me/receipts/{id}/download:
-    get:
-      tags:
-      - identity
-      summary: Tải biên lai PDF qua presigned URL
-      parameters:
-      - $ref: common.yaml#/components/parameters/IdPath
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
-  /me/saved-listings:
-    get:
-      tags:
-      - identity
-      summary: Tin đã lưu
-      parameters:
-      - $ref: common.yaml#/components/parameters/Page
-      - $ref: common.yaml#/components/parameters/PageSize
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: common.yaml#/components/schemas/ListingSummary
-                  meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-  /me/saved-listings/{listing_id}:
-    put:
-      tags:
-      - identity
-      summary: Lưu tin, đặt tuỳ chọn thông báo
-      parameters:
-      - name: listing_id
-        in: path
-        required: true
-        schema:
-          type: string
-      - $ref: common.yaml#/components/parameters/IfMatch
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-        '400':
-          $ref: common.yaml#/components/responses/ValidationError
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
-        '409':
-          $ref: common.yaml#/components/responses/Conflict
-        '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
-    delete:
-      tags:
-      - identity
-      summary: Bỏ lưu
-      parameters:
-      - name: listing_id
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
 components:
   securitySchemes:
     citizenToken:
@@ -2106,17 +1444,6 @@ components:
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
   schemas:
-    OfficerSessionState:
-      type: string
-      enum:
-      - pending_second_factor
-      - pending_second_factor_enrollment
-      - pending_password_change
-      - active
-      description: |
-        Trạng thái phiên cán bộ. Ba giá trị đầu là phiên CHƯA HOÀN TẤT: chỉ có
-        pending_token, không có token truy cập, không gọi được API nghiệp vụ nào.
-        Chỉ active mới gọi được API nghiệp vụ.
     SecondFactorMethod:
       type: string
       enum:
@@ -2198,153 +1525,6 @@ components:
           description: Chưa hoàn thiện hồ sơ thì mọi thao tác nghiệp vụ bị chặn
         citizen:
           $ref: '#/components/schemas/Citizen'
-    OfficerTokenPair:
-      type: object
-      required:
-      - access_token
-      - refresh_token
-      - token_type
-      - expires_in
-      properties:
-        access_token:
-          type: string
-        refresh_token:
-          type: string
-        token_type:
-          type: string
-          const: Bearer
-        expires_in:
-          type: integer
-          examples:
-          - 1800
-        officer:
-          type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-            full_name:
-              type: string
-            unit_name:
-              type: string
-            registry_branch:
-              $ref: common.yaml#/components/schemas/RegistryBranchRef
-            roles:
-              type: array
-              items:
-                type: string
-            permissions:
-              type: array
-              items:
-                type: string
-            scope_kind:
-              type: string
-              enum:
-              - city
-              - branch
-              - admin_unit
-              - self
-            scope_units:
-              type: array
-              items:
-                type: string
-            allow_personal_data:
-              type: boolean
-            can_view_case_content:
-              type: boolean
-            signing_certificate_valid_to:
-              type:
-              - string
-              - 'null'
-              format: date
-            assigned_case_types:
-              type: array
-              items:
-                $ref: common.yaml#/components/schemas/CaseType
-              description: |
-                Hình thức giao dịch được giao, chỉ dùng để hiển thị nhanh trên
-                giao diện. Thực thi luôn đọc lại bảng giới hạn theo tài khoản,
-                không tin claim trong token.
-        session_state:
-          allOf:
-          - $ref: '#/components/schemas/OfficerSessionState'
-          description: |
-            Chỉ nhận giá trị active: phiên chưa hoàn tất không được cấp token
-            truy cập, chỉ có pending_token.
-    PendingOfficerSession:
-      type: object
-      required:
-      - pending_token
-      - session_state
-      - expires_in
-      - next_actions
-      additionalProperties: false
-      description: |
-        Vé của một PHIÊN CHƯA HOÀN TẤT. Không phải token truy cập: không gửi được
-        ở header Authorization, không có permissions, không có scope_units.
-
-        Lược đồ này CỐ Ý không chứa officer_id, full_name, unit_name, vai trò hay
-        quyền. Để những thông tin đó ở bước 1 là biến bước 1 thành một đường dò
-        thông tin cán bộ chỉ bằng mật khẩu.
-      properties:
-        pending_token:
-          type: string
-          description: |
-            Sống 300 giây, dùng một lần cho mỗi lần đổi trạng thái, không làm mới
-            được. Hết hạn trả AUTH_PENDING_TOKEN_EXPIRED.
-        session_state:
-          $ref: '#/components/schemas/OfficerSessionState'
-        second_factor_method:
-          $ref: '#/components/schemas/SecondFactorMethod'
-        expires_in:
-          type: integer
-          examples:
-          - 300
-        next_actions:
-          type: array
-          minItems: 1
-          items:
-            type: string
-            enum:
-            - verify_second_factor
-            - change_password
-            - enroll_second_factor
-        password_expires_in_days:
-          type:
-          - integer
-          - 'null'
-          description: Chỉ có khi mật khẩu còn hiệu lực và sắp hết chu kỳ buộc đổi
-    SecondFactorEnrollment:
-      type: object
-      required:
-      - enrollment_id
-      - method
-      - expires_in
-      properties:
-        enrollment_id:
-          type: string
-          format: uuid
-        method:
-          $ref: '#/components/schemas/SecondFactorMethod'
-        enrollment_payload:
-          type: string
-          description: |
-            Dữ liệu đăng ký theo phương án đã chốt. Hình dạng cụ thể chỉ khoá sau
-            khi chốt yếu tố thứ hai dùng gì (chương 06 mục 5.9).
-        recovery_codes:
-          type: array
-          items:
-            type: string
-          description: |
-            LẦN DUY NHẤT mã dự phòng xuất hiện dạng rõ trong toàn hệ thống. Lưu
-            dạng đã băm; không có endpoint nào xem lại, kể cả cho quản trị hệ
-            thống. Cần mã mới thì đăng ký lại.
-        recovery_codes_notice:
-          type: string
-        expires_in:
-          type: integer
-          examples:
-          - 600
     OfficerSession:
       type: object
       description: |
@@ -2431,12 +1611,10 @@ components:
           - suspended
           - revoked
           description: |
-            Khop enum account_status trong specs/schema.sql. revoked danh cho tai
-            khoan can bo da thu hoi khi chuyen cong tac hoac nghi viec (AC-038);
-            thu hoi KHONG xoa tai khoan va KHONG xoa nhat ky (AC-072). Moi truong
-            hop dang nhap that bai van tra cung mot ma loi
-            AUTH_INVALID_CREDENTIALS, nen gia tri nay chi xuat hien o
-            /admin/me va /admin/users cua phien da hoan tat.
+            Khop enum account_status trong db/identity. revoked danh cho tai khoan can bo da thu hoi
+            khi chuyen cong tac hoac nghi viec (AC-038); thu hoi KHONG xoa tai khoan va KHONG xoa
+            nhat ky (AC-072). Dang nhap that bai do trang cua Keycloak bao, khong qua API cua san
+            (D-08), nen gia tri nay chi xuat hien o /admin/me va /admin/users.
         roles:
           type: array
           items:
@@ -2466,20 +1644,9 @@ components:
             $ref: common.yaml#/components/schemas/CaseType
         second_factor_enrolled:
           type: boolean
+          description: Theo officer_second_factor, dong bo tu Keycloak (D-08).
         second_factor_method:
           $ref: '#/components/schemas/SecondFactorMethod'
-        remaining_recovery_codes:
-          type: integer
-        password_changed_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        password_next_change_due_at:
-          type:
-          - string
-          - 'null'
-          format: date-time
         account_valid_to:
           type:
           - string
@@ -2496,8 +1663,6 @@ components:
           - string
           - 'null'
           format: date-time
-        session_state:
-          $ref: '#/components/schemas/OfficerSessionState'
     Citizen:
       type: object
       description: |
@@ -2673,27 +1838,6 @@ components:
           - string
           - 'null'
           format: date-time
-    PageMetaWithParcelSummary:
-      allOf:
-      - $ref: common.yaml#/components/schemas/PageMeta
-      - type: object
-        properties:
-          summary:
-            type: object
-            properties:
-              tradable:
-                type: integer
-              restricted:
-                type: integer
-              in_case:
-                type: integer
-              locked:
-                type: integer
-          ilis_synced_at:
-            type:
-            - string
-            - 'null'
-            format: date-time
     PrivacyRequest:
       type: object
       description: |
