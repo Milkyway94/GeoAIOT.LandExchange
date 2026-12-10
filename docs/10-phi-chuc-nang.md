@@ -179,7 +179,7 @@ Cấu hình dưới đây là **số của bản chốt của chủ đầu tư**
 Ba điều phải nói rõ khi lập dự toán:
 
 1. Con số 500–1.000 USD/tháng là **chi phí hạ tầng**, không bao gồm nhân sự vận hành. Mỗi cơ quan vận hành validator cần đội kỹ thuật hoặc hợp đồng thuê ngoài; đó là khoản chi phí thường xuyên riêng.
-2. Khoản này **cộng thêm** vào dự toán hạ tầng của sàn, không thay thế khoản nào. Phần hạ tầng của sàn ở giai đoạn này còn tăng thêm so với phương án monolith vì kiến trúc microservices có chín service, hai thực thể API Gateway, cụm Kafka và Data Lake (xem [kiến trúc](02-kien-truc.md) mục 6.1).
+2. Khoản này **cộng thêm** vào dự toán hạ tầng của sàn, không thay thế khoản nào. Phần hạ tầng của sàn ở giai đoạn này còn tăng thêm so với phương án monolith vì kiến trúc microservices có chín service, hai thực thể API Gateway, cụm Kafka, Data Lake, cùng Elasticsearch và Keycloak mà bản Technical Design đưa vào stack (xem [kiến trúc](02-kien-truc.md) mục 6.1).
 3. Dung lượng 500 GB SSD mỗi node là dung lượng bản chốt nêu, **chưa được kiểm chứng bằng số liệu tải thật**. Mức tăng dữ liệu của một node Besu phụ thuộc số giao dịch mỗi ngày; chính sách ghi mốc theo lô 10 phút cộng ghi mốc tức thời ở `ADR-005` quyết định số đó. `[CẦN CHỐT]` số sự kiện cần ghi mốc mỗi ngày ở quy mô vận hành thật, để kiểm lại dung lượng node và thời điểm phải mở rộng ổ đĩa. Ai trả lời: Văn phòng Đăng ký đất đai TP Cần Thơ cung cấp số hồ sơ mỗi năm; từ đó tính được số sự kiện.
 
 `[CẦN CHỐT]` Bốn cơ quan vận hành validator dùng hạ tầng cho thuê hay máy ảo trong trung tâm dữ liệu của thành phố, và cơ quan nào chịu khoản chi phí đó. Đây là câu hỏi dự toán và hành chính, không phải kỹ thuật. Ai trả lời: chủ đầu tư, UBND thành phố Cần Thơ.
@@ -216,11 +216,13 @@ Hệ quả cho việc chọn mức SLA: không cần theo đuổi 99,99% cho c�
 | PostgreSQL | Một bản chính và tối thiểu một bản dự phòng đồng bộ (streaming replication), có cơ chế chuyển đổi khi lỗi. Bản dự phòng đặt ở khu vực hạ tầng khác với bản chính |
 | ClickHouse | Dữ liệu phân tích dựng lại được từ PostgreSQL, nên mức dự phòng thấp hơn. Mất ClickHouse làm mất báo cáo tạm thời, không mất dữ liệu nghiệp vụ |
 | Redis | Dữ liệu trong Redis là bộ nhớ đệm, dựng lại được. Không lưu dữ liệu duy nhất ở Redis. Mất Redis làm hệ thống chậm, không làm sai |
-| RabbitMQ | Hàng đợi bền (durable), thông điệp bền, có bản sao. Mất thông điệp ghi mốc sổ cái hoặc thông điệp đồng bộ là mất dữ liệu nghiệp vụ, nên đây là thành phần cần dự phòng thật |
+| RabbitMQ | Hàng đợi bền (durable), thông điệp bền, có bản sao. Theo bản Technical Design, RabbitMQ mang tác vụ nền và gửi thông báo (xem [kiến trúc](02-kien-truc.md) `ADR-006`). Mất thông điệp đồng bộ hay thông báo là mất việc phải làm, nên đây là thành phần cần dự phòng thật |
 | Hệ thống lưu trữ đối tượng | Nhân bản tối thiểu 3 bản. Tệp giấy tờ của hồ sơ không dựng lại được |
 | Dịch vụ bản đồ | Ô ảnh dựng trước lưu ở lưu trữ đối tượng, phục vụ qua mạng phân phối nội dung hoặc bộ nhớ đệm. Mất dịch vụ dựng ô ảnh không làm mất bản đồ đã dựng |
-| Kafka và Debezium | Cụm nhiều node, thông điệp bền. Mất Kafka làm dừng đường nạp phân tích (CDC sang Data Lake và ClickHouse), không làm mất dữ liệu nghiệp vụ vì nguồn sự thật vẫn ở PostgreSQL. Khi Kafka trở lại, Debezium đọc tiếp từ vị trí đã ghi nhận trong WAL |
+| Kafka và Debezium | Cụm nhiều node, thông điệp bền, có bản sao. Theo bản Technical Design, Kafka mang cả sự kiện nghiệp vụ giữa các service (gồm sự kiện dẫn tới ghi mốc sổ cái) lẫn CDC (xem [kiến trúc](02-kien-truc.md) `ADR-006`). Mất Kafka làm chậm việc đồng bộ giữa các service, ghi mốc sổ cái và đường nạp phân tích, nhưng không làm mất dữ liệu nghiệp vụ: sự kiện nằm chờ trong `outbox_event` của từng service và nguồn sự thật vẫn ở PostgreSQL. Khi Kafka trở lại, outbox phát tiếp và Debezium đọc tiếp từ vị trí đã ghi nhận trong WAL |
 | Data Lake | Dữ liệu trong Data Lake dựng lại được từ PostgreSQL bằng cách chạy lại CDC toàn bộ. Mức dự phòng thấp hơn PostgreSQL |
+| Elasticsearch 8 | Theo bản Technical Design, dùng làm chỉ mục tìm kiếm (xem [kiến trúc](02-kien-truc.md) `ADR-016`). Đề xuất: cụm tối thiểu 3 node để chịu mất 1 node. Chỉ mục dựng lại được từ PostgreSQL, nên mất Elasticsearch làm mất chức năng tìm kiếm tạm thời, không mất dữ liệu nghiệp vụ |
+| Keycloak | Theo bản Technical Design, Keycloak tự host là nơi đăng nhập của cán bộ và nơi môi giới đăng nhập VNeID của công dân (xem [kiến trúc](02-kien-truc.md) `ADR-015`). Mất Keycloak là không ai đăng nhập mới được, nên đề xuất tối thiểu 2 bản chạy đồng thời và cơ sở dữ liệu của Keycloak có cùng mức dự phòng với PostgreSQL nghiệp vụ |
 | Mạng sổ cái Besu | **4 validator, đồng thuận IBFT 2.0: cần ít nhất 3 node online để đạt đồng thuận, tức chịu lỗi 1 node.** Mất 2 node là mạng dừng ghi. Boot node không tham gia đồng thuận nên mất boot node không làm dừng ghi, chỉ làm node mới không tìm được mạng |
 | Local Hash Store | Nằm trong PostgreSQL nên theo mức dự phòng của PostgreSQL. Từ Phase 2b là sổ cái dự phòng, vẫn phải ghi và vẫn phải sao lưu |
 
@@ -249,7 +251,9 @@ Hai nghĩa vụ vận hành node phải có người chịu trách nhiệm trư�
 | Bộ nhớ đệm Redis | Không áp dụng | Ngay (tự dựng lại) |
 | Sổ cái: bản ghi ghi mốc | 0 (không mất) — `blockchain_anchor` và `audit_log` nằm trong PostgreSQL, ghi mốc là bất đồng bộ nên bản ghi chờ không mất khi mạng sổ cái gián đoạn | Bằng thời gian khôi phục của mạng sổ cái; hàng đợi ghi mốc chạy tiếp sau khi mạng trở lại |
 | Dữ liệu trên mạng Besu | Không áp dụng theo nghĩa thông thường: dữ liệu nằm trên 4 node độc lập, và mỗi mốc đều dựng lại được từ `audit_log` nếu cần ghi lại | `[CẦN CHỐT]` thời gian khôi phục một validator, theo quy chế vận hành giữa bốn cơ quan. Ai trả lời: chủ đầu tư |
-| Kafka và Data Lake | 24 giờ — dựng lại được bằng chạy lại CDC từ PostgreSQL | 8 giờ |
+| Kafka và Data Lake | 24 giờ — dựng lại được bằng chạy lại CDC từ PostgreSQL; sự kiện nghiệp vụ chưa phát vẫn nằm trong `outbox_event` | 8 giờ |
+| Chỉ mục Elasticsearch | Không áp dụng — dựng lại được từ PostgreSQL | `[CẦN CHỐT]` theo thời gian dựng lại chỉ mục đo được trên dữ liệu thật |
+| Tài khoản cán bộ trong Keycloak | 0 (không mất) — cơ sở dữ liệu của Keycloak sao lưu cùng mức PostgreSQL nghiệp vụ | 1 giờ, vì không đăng nhập được là không xử lý được hồ sơ |
 
 `[CẦN CHỐT]` RPO và RTO chính thức. Ai trả lời: Sở Nông nghiệp và Môi trường. Lưu ý điểm thuận lợi: tiền không nằm ở sàn (giữ tại Kho bạc) và dữ liệu địa chính gốc nằm ở iLIS, nên thiệt hại dữ liệu khi có sự cố thấp hơn một hệ thống tự giữ cả hai.
 
@@ -268,8 +272,9 @@ Thông báo trước: tối thiểu 48 giờ với bảo trì theo kế hoạch,
 | PostgreSQL (nghiệp vụ, nhật ký kiểm toán) | Sao lưu đầy đủ + nhật ký ghi trước liên tục, cho phép khôi phục về một thời điểm bất kỳ (point-in-time recovery) | Đầy đủ: hằng ngày. Nhật ký ghi trước: liên tục | Hai nơi: hạ tầng chính và một nơi tách biệt về địa lý | `[CẦN CHỐT]` đề xuất: bản ngày giữ 30 ngày, bản tuần giữ 12 tuần, bản tháng giữ 24 tháng |
 | Tệp giấy tờ (lưu trữ đối tượng) | Nhân bản và bật chế độ lưu phiên bản; thêm bản sao sang nơi tách biệt | Liên tục (nhân bản) + đồng bộ sang nơi dự phòng hằng ngày | Hai nơi | Theo thời hạn lưu trữ hồ sơ, xem mục 10.5 |
 | ClickHouse | Sao lưu đầy đủ | Hằng tuần | Một nơi | 4 tuần. Dữ liệu dựng lại được nên không cần giữ lâu |
+| Cơ sở dữ liệu của Keycloak (tài khoản cán bộ, cấu hình realm đang chạy) | Như PostgreSQL nghiệp vụ; cấu hình realm còn lưu dạng mã trong `infra/keycloak/` | Như PostgreSQL nghiệp vụ | Hai nơi | Như PostgreSQL nghiệp vụ |
 | Cấu hình hệ thống (thời hạn, ngưỡng, quy tắc, danh mục, bảng giá đất, biểu mẫu) | Sao lưu cùng PostgreSQL, và lưu lịch sử thay đổi trong hệ thống | Cùng PostgreSQL | Cùng PostgreSQL | Cùng PostgreSQL |
-| Cấu hình hạ tầng (khai báo Kubernetes, ArgoCD) | Lưu trong kho mã nguồn, tái lập được từ mã | Theo mỗi lần thay đổi | Kho mã nguồn | Toàn bộ lịch sử |
+| Cấu hình hạ tầng (Helm chart, ArgoCD, realm Keycloak dạng mã) | Lưu trong kho mã nguồn (`infra/`), tái lập được từ mã | Theo mỗi lần thay đổi | Kho mã nguồn | Toàn bộ lịch sử |
 | Khoá mã hoá và khoá kết nối đối tác | Sao lưu riêng, theo quy trình của hệ thống quản lý khoá; **không** sao lưu cùng cơ sở dữ liệu | `[CẦN CHỐT]` theo quy trình quản lý khoá | Nơi lưu riêng, có kiểm soát truy cập nghiêm hơn dữ liệu | Theo quy trình quản lý khoá |
 | Dữ liệu sổ cái | Sổ cái tự có cơ chế bản sao giữa các nút; thêm sao lưu nguội của trạng thái sổ cái | Hằng tuần | Hai nơi | 24 tháng |
 
@@ -334,10 +339,10 @@ Bộ công cụ dưới đây là **quyết định của chủ đầu tư** (b�
 
 | Việc | Công cụ theo bản chốt | Phạm vi dùng trong hệ thống |
 |---|---|---|
-| Thu thập và lưu chỉ số | **Prometheus** | Chỉ số của chín service, hai thực thể API Gateway, PostgreSQL, Redis, RabbitMQ, Kafka, ClickHouse, và node Besu qua bộ xuất chỉ số của Besu |
+| Thu thập và lưu chỉ số | **Prometheus** | Chỉ số của chín service (sáu service .NET và ba service Go theo bản Technical Design), hai thực thể API Gateway, Keycloak, PostgreSQL, Redis, Elasticsearch, RabbitMQ, Kafka, ClickHouse, và node Besu qua bộ xuất chỉ số của Besu |
 | Hiển thị và cảnh báo | **Grafana** | Bảng điều khiển theo nhóm chỉ số ở các mục dưới; mỗi cảnh báo phải có người nhận xác định |
 | Thu thập nhật ký kỹ thuật | **Loki** hoặc **ELK** | Nhật ký ứng dụng và hạ tầng. **Tách hoàn toàn** khỏi `audit_log` nghiệp vụ: nhật ký kỹ thuật xoá được theo thời hạn lưu, nhật ký kiểm toán thì không |
-| Truy vết phân tán | **Jaeger** hoặc **OpenTelemetry** | Bắt buộc có từ đầu vì kiến trúc microservices: một thao tác duyệt hồ sơ đi qua nhiều service, không có truy vết thì không tìm được chặng chậm |
+| Truy vết phân tán | **Jaeger** hoặc **OpenTelemetry** | Bắt buộc có từ đầu vì kiến trúc microservices: một thao tác duyệt hồ sơ đi qua nhiều service qua gRPC và Kafka, không có truy vết thì không tìm được chặng chậm. Mã truy vết phải đi qua cả lời gọi gRPC lẫn tiêu đề thông điệp Kafka và RabbitMQ |
 
 `[CẦN CHỐT]` Chọn Loki hay ELK, và chọn Jaeger hay OpenTelemetry. Bản chốt nêu hai lựa chọn mỗi bên và chưa chọn; [kiến trúc](02-kien-truc.md) mục 8.2 có đề xuất của tài liệu này kèm lý do. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng.
 
@@ -365,7 +370,7 @@ Nguyên tắc kèm theo, bắt buộc: **mỗi yêu cầu của người dùng c
 
 ### Chỉ số đăng nhập và tài khoản cán bộ
 
-Nhóm chỉ số riêng, bắt buộc có kể từ khi cán bộ đăng nhập bằng tài khoản nội bộ của sàn (xem [bảo mật](09-bao-mat.md) mục 9.2). Đây là nhóm chỉ số phát hiện việc tài khoản cán bộ bị thử hoặc đã bị chiếm, nên cảnh báo gửi cho quản trị hệ thống và đầu mối an toàn thông tin, không gửi cho cán bộ nghiệp vụ.
+Nhóm chỉ số riêng, bắt buộc có kể từ khi cán bộ đăng nhập bằng tài khoản trong realm cán bộ của Keycloak tự host theo bản Technical Design (xem [kiến trúc](02-kien-truc.md) `ADR-015` và [bảo mật](09-bao-mat.md) mục 9.2). Nguồn số liệu là sự kiện đăng nhập và sự kiện quản trị của Keycloak, đưa vào Prometheus. Đây là nhóm chỉ số phát hiện việc tài khoản cán bộ bị thử hoặc đã bị chiếm, nên cảnh báo gửi cho quản trị hệ thống và đầu mối an toàn thông tin, không gửi cho cán bộ nghiệp vụ.
 
 | Chỉ số | Ý nghĩa | Ngưỡng cảnh báo đề xuất |
 |---|---|---|
@@ -482,7 +487,7 @@ Yêu cầu nền: **không có giá trị riêng của Cần Thơ nào viết c�
 | 12 | **Múi giờ, định dạng số và tiền** | Giờ Việt Nam; dấu phẩy thập phân, dấu chấm phân nhóm nghìn; đơn vị đồng | Giống nhau giữa các tỉnh, nhưng vẫn khai báo ở tầng cấu hình chứ không viết cứng |
 | 13 | **Danh mục giấy tờ theo từng hình thức giao dịch** | Năm hình thức: chuyển nhượng, thế chấp, tặng cho, thừa kế, cho thuê; mỗi hình thức một danh mục giấy tờ và một bảng chuyển trạng thái riêng | Hình thức giao dịch do luật quy định nên giống nhau giữa các tỉnh, nhưng danh mục giấy tờ cụ thể và biểu mẫu kèm theo do tỉnh ban hành. Danh mục phải là dữ liệu, không phải mã nguồn: thêm hoặc bớt một thành phần hồ sơ không được phải phát hành phiên bản mới |
 | 14 | **Ma trận tương thích giữa các hồ sơ mở trên cùng một thửa đất** | Cặp hình thức nào mở được cùng lúc, cặp nào không, theo quyết định nghiệp vụ và chờ Văn phòng Đăng ký đất đai duyệt | Nguyên tắc pháp lý giống nhau, nhưng cách vận dụng ở từng tỉnh có thể khác (ví dụ chấp nhận cho thuê một phần thửa đang thế chấp hay không). Ma trận là dữ liệu cấu hình, nhưng việc **thực thi** nó ở cơ sở dữ liệu là mã nguồn dùng chung. Xem [nghiệp vụ](01-nghiep-vu.md) và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) |
-| 15 | **Dải IP mạng cơ quan và chính sách tài khoản cán bộ** | Dải IP của 28 chi nhánh và các điểm tiếp nhận tại 103 phường, xã; chính sách mật khẩu và phương án yếu tố thứ hai của Sở | Mỗi tỉnh có hạ tầng mạng khác và quy chế an toàn thông tin khác. Dải IP, độ dài mật khẩu tối thiểu, số lần sai trước khi khoá, chu kỳ đổi mật khẩu, số ngày không hoạt động thì tạm ngưng, thời hạn hiệu lực của tài khoản — tất cả là cấu hình. Phương án yếu tố thứ hai cũng là cấu hình, vì có tỉnh cấp được thiết bị khoá vật lý và có tỉnh không. Xem [phân quyền](06-phan-quyen.md) mục 5 |
+| 15 | **Dải IP mạng cơ quan và chính sách tài khoản cán bộ** | Dải IP của 28 chi nhánh và các điểm tiếp nhận tại 103 phường, xã; chính sách mật khẩu và phương án yếu tố thứ hai của Sở, khai báo trong realm cán bộ của Keycloak theo bản triển khai | Mỗi tỉnh có hạ tầng mạng khác và quy chế an toàn thông tin khác. Dải IP, độ dài mật khẩu tối thiểu, số lần sai trước khi khoá, chu kỳ đổi mật khẩu, số ngày không hoạt động thì tạm ngưng, thời hạn hiệu lực của tài khoản — tất cả là cấu hình. Phương án yếu tố thứ hai cũng là cấu hình, vì có tỉnh cấp được thiết bị khoá vật lý và có tỉnh không. Xem [phân quyền](06-phan-quyen.md) mục 5 |
 | 16 | **Khoá mã hoá, khoá kết nối và mọi bí mật khác** | Khoá của bản triển khai Cần Thơ, nằm trong hệ quản lý khoá của bản đó | **Tách riêng tuyệt đối theo từng bản triển khai, không dùng chung giữa các tỉnh.** Không khoá nào nằm trong mã nguồn hay trong ảnh container. Danh sách đầy đủ ở [bảo mật](09-bao-mat.md) mục 9.12 |
 | 17 | **Danh mục thời hạn lưu trữ tài liệu** | Theo danh mục thời hạn bảo quản tài liệu của Sở, hiện `[CẦN CHỐT]`, xem mục 10.5 | Mỗi tỉnh áp dụng danh mục thời hạn bảo quản của mình. Thời hạn là dữ liệu trong `retention_policy`, và hành động khi hết hạn (chuyển lưu trữ, chờ xét, tiêu huỷ) cũng là dữ liệu. Không viết cứng số năm ở đâu trong mã nguồn |
 | 18 | **Cấu hình ghi mốc sổ cái** | Chọn cài đặt sổ cái theo pha của bản triển khai (Local Hash Store, mạng Besu riêng, hoặc NDAChain từ Phase 3); địa chỉ RPC và chain ID; địa chỉ smart contract; chu kỳ gom lô 10 phút; danh sách loại sự kiện ghi mốc ngay | Mỗi bản triển khai có mạng sổ cái riêng và khoá riêng; không bản nào ghi mốc lên sổ cái của bản khác. Lớp sổ cái đặt sau interface theo pattern Adapter/Strategy ở `ADR-005`, nên đổi cài đặt là đổi cấu hình, không sửa nghiệp vụ. Chu kỳ gom lô và danh sách sự kiện ghi mốc ngay là cấu hình |
@@ -532,3 +537,9 @@ Yêu cầu với bộ dữ liệu này:
 | `NB-10` | Có tài liệu triển khai cho tỉnh mới, đủ để một đội khác làm được | Tài liệu gồm: 12 bước ở mục 6.4, danh sách 18 điểm phải nạp, mẫu tệp nạp danh mục, và danh sách câu hỏi phải hỏi tỉnh tiếp nhận. Kiểm bằng cách để một người chưa tham gia dự án làm theo tài liệu |
 
 `[CẦN CHỐT]` Địa phương thứ hai dùng cho bộ dữ liệu kiểm thử là một tỉnh giả lập hoàn toàn, hay mô phỏng theo một tỉnh cụ thể mà chủ đầu tư đã nhắm tới? Ai trả lời: chủ đầu tư. Nếu đã có tỉnh cụ thể thì bộ dữ liệu nên mô phỏng theo cơ cấu hành chính thật của tỉnh đó, vì như vậy vừa kiểm được khả năng nhân bản vừa chuẩn bị sẵn cho lần triển khai thật; nếu chưa có thì bộ dữ liệu giả lập phải cố ý khác Cần Thơ ở đủ các điểm nêu tại mục 10.8.3.
+
+## Lịch sử thay đổi
+
+| Ngày | Thay đổi | Căn cứ |
+|---|---|---|
+| 10/12/2026 | Cập nhật các chỗ nhắc stack theo bản Technical Design của chủ đầu tư (xác nhận 10/12/2026): vai trò của Kafka và RabbitMQ ở bảng dự phòng; thêm Elasticsearch 8 và Keycloak tự host vào bảng dự phòng, RPO và RTO, sao lưu, giám sát; chỉ số đăng nhập cán bộ lấy từ Keycloak | [Kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.1 và 13.3; [kiến trúc](02-kien-truc.md) `ADR-006`, `ADR-015`, `ADR-016`; task `T0.1` |

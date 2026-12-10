@@ -36,11 +36,26 @@ design/
   UI_DESIGN_GUIDELINES.md     Yêu cầu thiết kế gốc của chủ đầu tư
 ```
 
-## Kiến trúc và sổ cái — theo bản chốt của chủ đầu tư
+## Kiến trúc, stack và sổ cái — quyết định của chủ đầu tư
 
-Hai điểm dưới đây là **quyết định của chủ đầu tư**, không phải đề xuất của bộ tài liệu. Khi một chương nói khác, chương đó sai.
+Ba điểm dưới đây (kiến trúc, stack, sổ cái) là **quyết định của chủ đầu tư**, không phải đề xuất của bộ tài liệu. Khi một chương nói khác, chương đó sai.
 
-**Kiến trúc: microservices gồm chín service.** `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `blockchain-service`, `notification-service`, `reporting-service`, `document-service`, `integration-gateway`. Mọi lời gọi từ ngoài vào đi qua API Gateway (Kong hoặc Apache APISIX); mỗi service có đường phát hành riêng. Các tầng: Next.js cho web và React Native hoặc Flutter cho ứng dụng di động ở tầng trình bày; NestJS/TypeScript, Go, Java Spring Boot ở tầng ứng dụng; RabbitMQ và Apache Kafka ở tầng tích hợp; Data Lake, ClickHouse, PostgreSQL và Redis ở tầng dữ liệu; Kubernetes, ArgoCD, GitHub Actions ở tầng hạ tầng. Chi tiết và phần nào là đề xuất của tài liệu: `docs/02-kien-truc.md`.
+**Kiến trúc: microservices gồm chín service.** `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `blockchain-service`, `notification-service`, `reporting-service`, `document-service`, `integration-gateway`. Mọi lời gọi từ ngoài vào đi qua API Gateway (Kong hoặc Apache APISIX); mỗi service có đường phát hành riêng.
+
+**Stack: theo bản "Thiết kế Kiến trúc & Technical Design" của chủ đầu tư**, xác nhận 10/12/2026 (nguồn chuẩn ở `docs/13-ke-hoach-thuc-thi.md` mục 13.1, bảng đầy đủ ở mục 13.3):
+
+| Thành phần | Công nghệ | Thư mục |
+|---|---|---|
+| Sáu service nghiệp vụ: `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service` | .NET 10, C# 14, NativeAOT, EF Core 10, CQRS | `services/<tên>/` |
+| Ba service hạ tầng: `blockchain-service`, `notification-service`, `integration-gateway` | Go; go-ethereum cho adapter Besu là đề xuất D-04, chờ xác nhận | `services-go/<tên>/` |
+| Gọi đồng bộ giữa service | gRPC, `.proto` dùng chung | `contracts/proto/` |
+| Sự kiện và hàng đợi | Apache Kafka 3.7 (sự kiện, CDC Debezium); RabbitMQ (tác vụ nền, gửi thông báo) | `contracts/events/` |
+| Dữ liệu | PostgreSQL 16 + PostGIS + Patroni, Redis 7, Elasticsearch 8, MinIO, ClickHouse 24 | `db/<schema>/migrations/` |
+| Xác thực | Keycloak tự host cho cán bộ; công dân chỉ đăng nhập VNeID, Keycloak làm IdP môi giới, không có form mật khẩu | `infra/keycloak/` |
+| Web, di động | React 18 + Next.js 14; React Native | `web/`, `mobile/` |
+| Triển khai | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor | `infra/helm/`, `infra/argocd/`, `.github/` |
+
+Các điểm bản Technical Design và bộ tài liệu còn khác nhau, cùng kết quả đã quyết và đề xuất chờ xác nhận, ở `docs/13-ke-hoach-thuc-thi.md` mục 13.2. Chi tiết kiến trúc, ADR và phần nào là đề xuất của tài liệu: `docs/02-kien-truc.md`.
 
 **Sổ cái: ba lớp trong một lộ trình**, không phải ba phương án để chọn một.
 
@@ -65,7 +80,7 @@ claude
 Sau đó giao việc theo module, ví dụ:
 
 ```
-Đọc docs/00-tong-quan.md và docs/02-kien-truc.md, rồi dựng khung monorepo cho
+Đọc docs/00-tong-quan.md, docs/02-kien-truc.md và docs/13-ke-hoach-thuc-thi.md, rồi dựng khung monorepo cho
 chín service và API Gateway theo cấu trúc trong chương kiến trúc. Chưa viết
 nghiệp vụ.
 ```
