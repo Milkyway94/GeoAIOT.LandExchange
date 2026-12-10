@@ -22,7 +22,7 @@ Hồ sơ thiết kế còn một artboard rỗng do người dùng tự tạo (`
 
 ## 2. Cổng công dân (22 màn hình)
 
-Thanh điều hướng 6 mục: Trang chủ, Tra cứu, Bản đồ, Thửa đất của tôi, Hồ sơ của tôi, Hướng dẫn. Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng.
+Thanh điều hướng 6 mục: Trang chủ (`/`), Tra cứu (`/tra-cuu`), Bản đồ (`/ban-do`), Thửa đất của tôi (`/thua-dat-cua-toi`), Hồ sơ của tôi (`/ho-so`), Hướng dẫn (`/huong-dan`). Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng. Route `/ho-so` của mục thứ năm là đề xuất của tài liệu (task T1.C2), xem `C-07` bên dưới.
 
 Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu mã xác minh (`C-21`) cũng không chiếm mục trên thanh điều hướng: vào từ trang chủ và từ chân trang. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
 
@@ -34,7 +34,7 @@ Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu 
 | C-04 | `PropertyDetail.dc.html` | Chi tiết thửa đất và tin rao bán | `/tin/:listing_code` | Công khai | `listing.read_public`, `parcel.read` |
 | C-05 | `Login.dc.html` | Đăng nhập | `/dang-nhap` | Công khai | — (trang công khai, không kiểm quyền) |
 | C-06 | `Onboarding.dc.html` | Hoàn thiện hồ sơ lần đầu | `/hoan-thien-ho-so` | `citizen`, `organization_rep` chưa hoàn thiện | `account.identity.read`, `account.contact.update`, `authorization.manage` |
-| C-07 | `CitizenDashboard.dc.html` | Bảng điều khiển công dân | `/tong-quan` | `citizen`, `organization_rep` | `case.list` |
+| C-07 | `CitizenDashboard.dc.html` | Bảng điều khiển công dân; danh sách Hồ sơ của tôi | `/tong-quan`, `/ho-so` | `citizen`, `organization_rep` | `case.list` |
 | C-08 | `MyParcels.dc.html` | Thửa đất của tôi | `/thua-dat-cua-toi` | `citizen`, `organization_rep` | `parcel.read` |
 | C-09 | `SubmitTransaction.dc.html` | Nộp hồ sơ chuyển nhượng và tặng cho | `/ho-so/tao` | `citizen`, `organization_rep` | `case.create` |
 | C-10 | `CitizenCaseDetail.dc.html` | Chi tiết hồ sơ của tôi | `/ho-so/:case_code` | `citizen`, `organization_rep` (chủ hồ sơ hoặc được uỷ quyền) | `case.read`, `case.document.download`, `case.withdraw` |
@@ -157,6 +157,18 @@ GET /api/v1/me/privacy-requests
 Số hồ sơ theo nhóm trạng thái lấy từ `meta` của `GET /api/v1/cases`. Việc cần làm có hạn hiện nay suy ra từ ba nguồn: yêu cầu bổ sung trong `GET /api/v1/cases/{id}/supplements`, hạn trả lời khiếu nại trong `GET /api/v1/complaints`, hạn 72 giờ trong `GET /api/v1/me/privacy-requests`. Xem `[CẦN CHỐT]` ở cuối mục 2 về khối thông báo và khối việc cần làm.
 Trạng thái rỗng: người dùng mới chưa có hồ sơ thì thay bảng hồ sơ bằng khối chỉ dẫn ba bước đầu tiên, kèm nút nộp hồ sơ và nút tra cứu.
 Trạng thái lỗi: lỗi từng khối hiển thị độc lập; khối việc cần làm lỗi thì phải báo rõ, vì việc cần làm có thời hạn và người dân có thể mất quyền nếu không biết.
+
+**C-07 — Danh sách Hồ sơ của tôi (`/ho-so`)** — đề xuất của tài liệu, task T1.C2
+Mục đích: đích của mục "Hồ sơ của tôi" trên thanh điều hướng và của liên kết "Xem tất cả" ở khối giao dịch gần đây trên `CitizenDashboard.dc.html`; cũng là trang cha trong đường dẫn phân cấp "Hồ sơ của tôi / mã hồ sơ" của `CitizenCaseDetail.dc.html`. Không có artboard riêng: trang dùng lại bảng giao dịch gần đây của `CitizenDashboard.dc.html` (mã hồ sơ, thửa đất, địa chỉ, giá, trạng thái) ở dạng đầy đủ, có phân trang và bộ lọc nhóm trạng thái, mỗi dòng dẫn sang `C-10`. Việc có cần vẽ artboard riêng hay không là `CC-116` ở [việc cần chốt](12-viec-can-chot.md).
+API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
+
+```http
+GET /api/v1/cases
+```
+
+Không thêm endpoint mới: `GET /api/v1/cases` của `transaction-service` đã là danh sách hồ sơ của chính người đăng nhập, lọc theo `state`, phân trang theo trang, kèm việc cần làm và hạn. Cột trạng thái và bước hiện tại hiển thị theo bảng ánh xạ bước hiển thị ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1.
+Trạng thái rỗng: chưa có hồ sơ nào thì nêu rõ và đưa nút sang `/ho-so/chon-hinh-thuc`; bộ lọc không cho kết quả thì nêu bộ lọc đang áp, kèm nút xoá bộ lọc.
+Trạng thái lỗi: giữ nguyên bộ lọc và báo lỗi tại vùng danh sách, không làm trắng trang.
 
 **C-08 — Thửa đất của tôi (`/thua-dat-cua-toi`)**
 Mục đích: danh sách thửa đất đứng tên, lấy từ VNPT iLIS, kèm trạng thái khả năng giao dịch và lý do khi chưa giao dịch được, giá tham chiếu nhà nước, nút nộp hồ sơ.
@@ -1042,6 +1054,7 @@ flowchart TD
     LOGIN["/dang-nhap Đăng nhập VNeID"]
     ONBOARD["/hoan-thien-ho-so Hoàn thiện hồ sơ"]
     DASH["/tong-quan Bảng điều khiển"]
+    CASES["/ho-so Hồ sơ của tôi"]
     PARCELS["/thua-dat-cua-toi Thửa đất của tôi"]
     TYPESEL["/ho-so/chon-hinh-thuc Chọn hình thức giao dịch"]
     SUBMIT["/ho-so/tao Nộp chuyển nhượng, tặng cho"]
@@ -1072,6 +1085,8 @@ flowchart TD
     ONBOARD --> DASH
     LOGIN --> DASH
     DASH --> PARCELS
+    DASH --> CASES
+    CASES --> CASE
     DASH --> CASE
     DASH --> ACCOUNT
     DASH --> TYPESEL
@@ -1094,7 +1109,7 @@ flowchart TD
 
 Luồng nộp hồ sơ: không vào trực tiếp màn hình khai hồ sơ. Công dân luôn qua `/ho-so/chon-hinh-thuc` trước, rồi rẽ sang một trong năm hình thức giao dịch trên bốn màn hình nộp — chuyển nhượng và tặng cho dùng chung `/ho-so/tao`, ba hình thức còn lại có màn hình riêng. Lý do đặt bước 0: năm hình thức khác nhau về số bước, danh mục giấy tờ và cơ quan giải quyết, nên chọn sai hình thức là khai lại từ đầu.
 
-Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Hai route `/tin-tuc` và `/tra-cuu-ma-xac-minh` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
+Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so` và `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Hai route `/tin-tuc` và `/tra-cuu-ma-xac-minh` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
 
 ### 5.2 Cổng quản trị
 
