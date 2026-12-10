@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "case.sla_breached v1",
+  "description": "Sự kiện case.sla_breached theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "case.sla_breached"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "transaction_case"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "case_code",
+        "step_no",
+        "due_at",
+        "breach_days"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "case_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã hồ sơ."
+        },
+        "step_no": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "due_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        },
+        "breach_days": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Số ngày vượt hạn của bước hiện tại."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

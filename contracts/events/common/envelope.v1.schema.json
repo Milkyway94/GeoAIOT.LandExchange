@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vỏ chung của mọi sự kiện nội bộ, phiên bản 1",
+  "description": "Theo docs/04-api.md mục 4.2 (vỏ chung) và bảng outbox_event (specs/schema.sql mục 10.9). Tên trường giữ đúng chương 04: event_name, event_version (không dùng event_type, version). Schema chặt cho bên phát; bên tiêu thụ phải bỏ qua trường lạ theo QT-E4.",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_name",
+    "event_version",
+    "occurred_at",
+    "aggregate_type",
+    "aggregate_id",
+    "actor",
+    "request_id",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+      "description": "Mã sự kiện, bằng outbox_event.id. Bên tiêu thụ khử trùng theo trường này (QT-E1)."
+    },
+    "event_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$",
+      "description": "Tên sự kiện, bằng outbox_event.event_name, đồng thời là khoá định tuyến RabbitMQ (chương 04 mục 4.2)."
+    },
+    "event_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Phiên bản schema của payload. Tăng khi xoá hoặc đổi nghĩa trường (QT-E4)."
+    },
+    "occurred_at": {
+      "$ref": "../common/types.v1.schema.json#/$defs/timestamp",
+      "description": "Thời điểm nghiệp vụ xảy ra, có múi giờ."
+    },
+    "aggregate_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "Tên bảng của bản ghi gốc, bằng outbox_event.aggregate_type."
+    },
+    "aggregate_id": {
+      "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+      "description": "Khoá chính bản ghi gốc, bằng outbox_event.aggregate_id."
+    },
+    "actor": {
+      "type": "object",
+      "description": "Ai gây ra sự kiện. Theo QT-E3, khi kind = citizen thì label chỉ chứa dạng đã che một phần, không chứa họ tên đầy đủ.",
+      "required": [
+        "kind",
+        "id",
+        "label"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "../common/types.v1.schema.json#/$defs/actor_kind"
+        },
+        "id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "officer.id hoặc citizen.id; null khi kind là system hoặc unknown."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nhãn hiển thị của tác nhân."
+        }
+      }
+    },
+    "request_id": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Giá trị X-Request-Id của yêu cầu gây ra sự kiện (chương 04 mục 1.8), dùng làm mã truy vết. null khi sự kiện do tác vụ nền sinh ra."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Nội dung riêng của từng sự kiện; schema của sự kiện ràng buộc chi tiết."
+    }
+  },
+  "additionalProperties": false
+}

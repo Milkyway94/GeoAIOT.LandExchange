@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "listing.delisted v1",
+  "description": "Sự kiện listing.delisted theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "listing.delisted"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "listing"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "listing_id",
+        "delist_reason"
+      ],
+      "properties": {
+        "listing_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "delist_reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lý do gỡ tin (listing.delist_reason)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

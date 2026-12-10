@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "listing.published v1",
+  "description": "Sự kiện listing.published theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "listing.published"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "listing"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "listing_id",
+        "case_id",
+        "price_vnd",
+        "admin_unit_code"
+      ],
+      "properties": {
+        "listing_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "price_vnd": {
+          "allOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+            }
+          ],
+          "minimum": 1,
+          "description": "Giá rao, nguyên đồng (chk_listing_price: > 0)."
+        },
+        "admin_unit_code": {
+          "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

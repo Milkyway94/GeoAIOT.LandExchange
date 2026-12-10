@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel.locked v1",
+  "description": "Sự kiện parcel.locked theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "parcel.locked"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "land_parcel"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "parcel_id",
+        "sync_status",
+        "sync_error_id"
+      ],
+      "properties": {
+        "parcel_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "sync_status": {
+          "$ref": "../common/types.v1.schema.json#/$defs/parcel_sync_status"
+        },
+        "sync_error_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

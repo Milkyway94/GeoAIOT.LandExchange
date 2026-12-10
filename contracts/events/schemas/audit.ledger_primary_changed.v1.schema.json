@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "audit.ledger_primary_changed v1",
+  "description": "Sự kiện audit.ledger_primary_changed theo docs/04-api.md mục 4.2. Cutover lớp sổ cái primary theo chương 04 mục 3.13a và QT-S2a.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "audit.ledger_primary_changed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "system_setting_history"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "from_network",
+        "to_network",
+        "changed_by",
+        "effective_at"
+      ],
+      "properties": {
+        "from_network": {
+          "$ref": "../common/types.v1.schema.json#/$defs/anchor_network"
+        },
+        "to_network": {
+          "$ref": "../common/types.v1.schema.json#/$defs/anchor_network"
+        },
+        "changed_by": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "officer.id của người đổi."
+        },
+        "effective_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

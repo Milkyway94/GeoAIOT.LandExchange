@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restriction.expiring v1",
+  "description": "Sự kiện restriction.expiring theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "restriction.expiring"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "parcel_restriction"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "restriction_id",
+        "effective_to"
+      ],
+      "properties": {
+        "restriction_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "effective_to": {
+          "$ref": "../common/types.v1.schema.json#/$defs/date",
+          "description": "parcel_restriction.effective_to (kiểu date)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "escrow.deposited v1",
+  "description": "Sự kiện escrow.deposited theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "escrow.deposited"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "escrow_deposit"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "escrow_deposit_id",
+        "case_id",
+        "amount_vnd",
+        "hold_until"
+      ],
+      "properties": {
+        "escrow_deposit_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "amount_vnd": {
+          "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+        },
+        "hold_until": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

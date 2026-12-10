@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "complaint.answered v1",
+  "description": "Sự kiện complaint.answered theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "complaint.answered"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "complaint"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "complaint_id",
+        "conclusion"
+      ],
+      "properties": {
+        "complaint_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "conclusion": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Kết luận trả lời (complaint_response.conclusion). Văn bản tự do, có thể chứa dữ liệu cá nhân. CẦN CHỐT: EV-03."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

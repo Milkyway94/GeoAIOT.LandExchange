@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "integration.degraded v1",
+  "description": "Sự kiện integration.degraded theo docs/04-api.md mục 4.2. CẦN CHỐT: EV-06 — integration_endpoint có khoá chính text (code) trong khi outbox_event.aggregate_id là uuid NOT NULL.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "integration.degraded"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "integration_endpoint"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "endpoint_code",
+        "avg_latency_ms",
+        "circuit_state"
+      ],
+      "properties": {
+        "endpoint_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã đầu nối (integration_endpoint.code)."
+        },
+        "avg_latency_ms": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Độ trễ trung bình, mili giây."
+        },
+        "circuit_state": {
+          "$ref": "../common/types.v1.schema.json#/$defs/circuit_state"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

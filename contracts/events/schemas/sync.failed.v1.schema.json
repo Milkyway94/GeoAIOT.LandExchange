@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sync.failed v1",
+  "description": "Sự kiện sync.failed theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "sync.failed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "sync_job"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "sync_job_id",
+        "endpoint_code",
+        "error_summary"
+      ],
+      "properties": {
+        "sync_job_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "endpoint_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã đầu nối."
+        },
+        "error_summary": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tóm tắt lỗi (sync_job.error_summary)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

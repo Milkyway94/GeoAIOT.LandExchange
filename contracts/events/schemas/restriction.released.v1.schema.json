@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "restriction.released v1",
+  "description": "Sự kiện restriction.released theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "restriction.released"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "parcel_restriction"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "restriction_id",
+        "parcel_id",
+        "released_by"
+      ],
+      "properties": {
+        "restriction_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "parcel_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "released_by": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "officer.id."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

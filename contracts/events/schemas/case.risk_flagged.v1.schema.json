@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "case.risk_flagged v1",
+  "description": "Sự kiện case.risk_flagged theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "case.risk_flagged"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "transaction_case"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "case_id",
+        "flag_code",
+        "severity",
+        "detected_value",
+        "threshold_value"
+      ],
+      "properties": {
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "flag_code": {
+          "$ref": "../common/types.v1.schema.json#/$defs/risk_flag_code"
+        },
+        "severity": {
+          "$ref": "../common/types.v1.schema.json#/$defs/risk_severity"
+        },
+        "detected_value": {
+          "type": "object",
+          "description": "Giá trị phát hiện (case_risk_flag.detected_value)."
+        },
+        "threshold_value": {
+          "type": "object",
+          "description": "Ngưỡng so sánh (case_risk_flag.threshold_value)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

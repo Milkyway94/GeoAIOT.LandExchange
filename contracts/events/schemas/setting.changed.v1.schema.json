@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "setting.changed v1",
+  "description": "Sự kiện setting.changed theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "setting.changed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "system_setting_history"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "setting_key",
+        "old_value",
+        "new_value",
+        "changed_by_officer_id"
+      ],
+      "properties": {
+        "setting_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Khoá cấu hình (system_setting.key)."
+        },
+        "old_value": {
+          "description": "Giá trị cũ (jsonb), null khi khoá mới."
+        },
+        "new_value": {
+          "description": "Giá trị mới (jsonb)."
+        },
+        "changed_by_officer_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

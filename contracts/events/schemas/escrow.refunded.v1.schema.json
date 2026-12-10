@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "escrow.refunded v1",
+  "description": "Sự kiện escrow.refunded theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "escrow.refunded"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "escrow_deposit"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "escrow_deposit_id",
+        "treasury_ref",
+        "amount_vnd"
+      ],
+      "properties": {
+        "escrow_deposit_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "treasury_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã tham chiếu Kho bạc (QT-12)."
+        },
+        "amount_vnd": {
+          "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

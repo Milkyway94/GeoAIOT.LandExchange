@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "security.alert_raised v1",
+  "description": "Sự kiện security.alert_raised theo docs/04-api.md mục 4.2.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "security.alert_raised"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "audit_log"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "alert_code",
+        "actor_label",
+        "client_ip",
+        "details"
+      ],
+      "properties": {
+        "alert_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã cảnh báo, ví dụ verification_code_scanning (QT-VC5). Chưa có danh mục mã trong specs/schema.sql."
+        },
+        "actor_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nhãn tác nhân (audit_log.actor_label). CẦN CHỐT: EV-03."
+        },
+        "client_ip": {
+          "type": "string",
+          "anyOf": [
+            {
+              "format": "ipv4"
+            },
+            {
+              "format": "ipv6"
+            }
+          ],
+          "description": "Địa chỉ IP nguồn. Là dữ liệu cá nhân; chương 04 yêu cầu. CẦN CHỐT: EV-03."
+        },
+        "details": {
+          "type": "object",
+          "description": "Chi tiết cảnh báo."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}
