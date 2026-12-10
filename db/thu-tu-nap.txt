@@ -1,0 +1,14 @@
+# Thứ tự nạp migration vào một cơ sở dữ liệu trống. Mỗi dòng một tệp, đường dẫn
+# tính từ thư mục db/. Dòng bắt đầu bằng # là chú thích.
+# db/nap-thu.sh và db/gop-schema.sh đều đọc tệp này; đổi thứ tự thì đổi ở đây.
+common/migrations/V001__init.sql
+identity/migrations/V001__init.sql
+land_parcel/migrations/V001__init.sql
+pricing/migrations/V001__init.sql
+shared/migrations/V001__init.sql
+land_parcel/migrations/V002__parcel.sql
+transaction/migrations/V001__init.sql
+document/migrations/V001__init.sql
+blockchain/migrations/V001__init.sql
+notification/migrations/V001__init.sql
+reporting/migrations/V001__init.sql

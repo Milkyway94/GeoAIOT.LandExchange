@@ -1,0 +1,90 @@
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/pricing/migrations/V001__init.sql
+--
+-- Schema pricing, sở hữu: pricing-service.
+-- Vùng giá trị, bảng giá đất, hệ số K. Phụ thuộc: common.
+-- Quy ước chung (search_path, cột tham chiếu thay khoá ngoại): db/README.md.
+-- =============================================================================
+
+CREATE SCHEMA IF NOT EXISTS pricing;
+SET search_path TO pricing, common, public;
+
+-- -----------------------------------------------------------------------------
+-- Enum chỉ schema này dùng
+-- -----------------------------------------------------------------------------
+
+CREATE TYPE land_price_position AS ENUM ('position_1', 'position_2', 'position_3', 'position_4');
+
+-- -----------------------------------------------------------------------------
+-- Bảng, chỉ mục, trigger
+-- -----------------------------------------------------------------------------
+
+-- 3.4 Vùng giá trị. Bảng giá hiện hành có 486 vùng.
+CREATE TABLE land_price_zone (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  zone_code         text NOT NULL,
+  name              text NOT NULL,
+  admin_unit_code   text NOT NULL,  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
+  street_name       text,
+  segment_desc      text,
+  geom              geometry(MultiPolygon, 4326),
+  price_period_id   uuid NOT NULL,
+  is_active         boolean NOT NULL DEFAULT true,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_land_price_zone UNIQUE (zone_code, price_period_id)
+);
+COMMENT ON TABLE land_price_zone IS 'Vùng giá trị của bảng giá đất, dùng cho lớp bản đồ giá theo vùng.';
+CREATE INDEX idx_lpz_admin_unit ON land_price_zone (admin_unit_code);
+CREATE INDEX idx_lpz_geom ON land_price_zone USING GIST (geom);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_price_zone
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.5 Bảng giá đất. Kỳ hiện hành áp dụng từ 01/01/2026.
+-- Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá thị trường.
+CREATE TABLE land_price_table (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  period_id         uuid NOT NULL,
+  period_name       text NOT NULL,
+  zone_id           uuid NOT NULL REFERENCES land_price_zone(id),
+  land_type_code    text NOT NULL,  -- tham chiếu land_parcel.land_type(code), đồng bộ qua sự kiện, không khoá ngoại
+  position_code     land_price_position NOT NULL,
+  position_desc     text,
+  price_per_m2      numeric(18,0) NOT NULL,
+  valid_from        date NOT NULL,
+  valid_to          date,
+  legal_basis       text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_land_price_table UNIQUE (zone_id, land_type_code, position_code, valid_from),
+  CONSTRAINT chk_land_price_positive CHECK (price_per_m2 > 0),
+  CONSTRAINT chk_land_price_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+COMMENT ON COLUMN land_price_table.price_per_m2 IS 'Giá bảng, đồng trên mét vuông.';
+CREATE INDEX idx_lpt_lookup ON land_price_table (zone_id, land_type_code, valid_from DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_price_table
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.6 Hệ số điều chỉnh giá đất. Hiện hành: đất ở tại đô thị 1,15; đất nông nghiệp 1,00.
+CREATE TABLE k_coefficient (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  land_type_code    text NOT NULL,  -- tham chiếu land_parcel.land_type(code), đồng bộ qua sự kiện, không khoá ngoại
+  admin_unit_code   text,  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
+  coefficient       numeric(6,4) NOT NULL,
+  valid_from        date NOT NULL,
+  valid_to          date,
+  legal_basis       text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_k_positive CHECK (coefficient > 0),
+  CONSTRAINT chk_k_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+COMMENT ON COLUMN k_coefficient.admin_unit_code IS 'NULL nghĩa là áp dụng toàn thành phố.';
+CREATE UNIQUE INDEX uq_k_coefficient
+  ON k_coefficient (land_type_code, COALESCE(admin_unit_code, ''), valid_from);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON k_coefficient
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
