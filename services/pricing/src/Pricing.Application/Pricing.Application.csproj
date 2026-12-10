@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh và truy vấn (CQRS) của pricing-service; cổng ra (port) cho hạ tầng hiện thực. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Pricing.Application</RootNamespace>
+    <AssemblyName>Gddd.Pricing.Application</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Pricing.Domain/Pricing.Domain.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pricing.Unit.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    pricing-service: REST theo contracts/openapi/pricing-service.openapi.yaml, gRPC PricingService theo
+    contracts/proto/gddd/pricing/v1. NativeAOT: xem PublishAot dưới và báo cáo T1.8.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Pricing.Api</RootNamespace>
+    <AssemblyName>Gddd.Pricing.Api</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UserSecretsId>gddd-pricing-service</UserSecretsId>
+    <!-- Minimal API sinh sẵn bộ xử lý yêu cầu lúc biên dịch (không phản chiếu). -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+    <!--
+      NativeAOT chưa bật: EF Core 10 (PricingDbContext) mang RequiresUnreferencedCode/RequiresDynamicCode và chỉ
+      chạy NativeAOT với mô hình biên dịch sẵn và truy vấn biên dịch sẵn (thử nghiệm). Không che cảnh báo đó ở
+      điểm vào; ứng dụng là gốc của cây gọi nên tắt phân tích AOT ở riêng dự án này. Kết quả thử
+      `dotnet publish -p:PublishAot=true` ghi ở báo cáo T1.8. Thư viện (Domain, Application) vẫn phân tích AOT.
+    -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Pricing.Infrastructure/Pricing.Infrastructure.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pricing.Integration.Tests" />
+  </ItemGroup>
+</Project>

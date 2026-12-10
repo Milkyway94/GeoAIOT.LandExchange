@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    pricing-service (task T1.8). Dùng chung cấu hình build của building blocks .NET (libs/dotnet,
+    bảng 13.3: .NET 10, C# 14, cảnh báo là lỗi, phân tích AOT và trimming), không chép lại.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)../../libs/dotnet/Directory.Build.props" />
+
+  <PropertyGroup>
+    <GdddLibsDir>$(MSBuildThisFileDirectory)../../libs/dotnet/</GdddLibsDir>
+    <!-- Ràng buộc cấu hình sinh sẵn lúc biên dịch (không phản chiếu), cần cho NativeAOT. -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+  </PropertyGroup>
+</Project>

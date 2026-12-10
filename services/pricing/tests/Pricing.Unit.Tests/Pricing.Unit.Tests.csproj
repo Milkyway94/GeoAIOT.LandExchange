@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Pricing.Application/Pricing.Application.csproj" />
+    <ProjectReference Include="../../src/Pricing.Infrastructure/Pricing.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

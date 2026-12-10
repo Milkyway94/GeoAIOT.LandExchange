@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    EF Core 10 ánh xạ vào schema pricing (db/pricing/migrations; không sinh migration), outbox và ghi kiểm
+    toán (libs/dotnet Gddd.Outbox), client gRPC LandParcelService và AccessService (contracts/proto).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Pricing.Infrastructure</RootNamespace>
+    <AssemblyName>Gddd.Pricing.Infrastructure</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Pricing.Application/Pricing.Application.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+  </ItemGroup>
+</Project>
