@@ -1,0 +1,3986 @@
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ
+-- Lược đồ cơ sở dữ liệu PostgreSQL 16 + PostGIS 3.4
+-- Khớp với docs/03-mo-hinh-du-lieu.md
+--
+-- Thứ tự thực thi: extension -> enum -> hàm dùng chung -> bảng danh mục ->
+-- bảng nghiệp vụ -> chỉ mục -> trigger -> dữ liệu khởi tạo bắt buộc.
+--
+-- Quy ước: tên bảng, tên trường tiếng Anh snake_case; mô tả tiếng Việt.
+-- Khoá chính uuid sinh theo UUID v7 ở tầng ứng dụng; gen_random_uuid() chỉ là
+-- mặc định dự phòng cho bản ghi do job nền hoặc câu SQL thủ công tạo.
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 0. Extension
+-- -----------------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS postgis;     -- dữ liệu không gian: thửa đất, ranh giới, vùng giá
+CREATE EXTENSION IF NOT EXISTS pgcrypto;    -- mã hoá mức cột dữ liệu cá nhân, gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS pg_trgm;     -- tra cứu địa chỉ theo chuỗi gần đúng
+CREATE EXTENSION IF NOT EXISTS btree_gin;   -- chỉ mục GIN trên jsonb details của audit_log
+
+-- -----------------------------------------------------------------------------
+-- 1. Enum
+-- -----------------------------------------------------------------------------
+
+-- Đơn vị hành chính: cấp huyện đã bỏ từ 01/7/2025 theo Nghị quyết 1668/NQ-UBTVQH15,
+-- nên chỉ còn ba cấp giá trị: thành phố, phường, xã.
+CREATE TYPE admin_unit_level AS ENUM ('city', 'ward', 'commune');
+CREATE TYPE admin_unit_status AS ENUM ('active', 'merged', 'dissolved');
+
+CREATE TYPE land_use_term_type AS ENUM ('indefinite', 'fixed_term');
+CREATE TYPE land_price_position AS ENUM ('position_1', 'position_2', 'position_3', 'position_4');
+CREATE TYPE ownership_form AS ENUM ('sole', 'joint_household', 'co_owned');
+CREATE TYPE certificate_status AS ENUM ('issued', 'processing', 'not_issued', 'revoked', 'replaced');
+
+CREATE TYPE parcel_sync_status AS ENUM (
+  'matched', 'syncing', 'mismatched_owner', 'mismatched_area', 'mismatched_address', 'not_found');
+CREATE TYPE parcel_trade_status AS ENUM (
+  'tradable', 'restricted', 'in_case', 'locked', 'not_digitized');
+
+CREATE TYPE restriction_type AS ENUM (
+  'seizure', 'mortgage', 'planning_recovery', 'court_order', 'other');
+CREATE TYPE restriction_status AS ENUM (
+  'active', 'expiring', 'expired', 'released', 'pending_review');
+CREATE TYPE restriction_source AS ENUM (
+  'ilis_sync', 'enforcement_agency', 'planning_db', 'court_manual', 'bank_manual', 'officer_manual');
+CREATE TYPE restriction_impact AS ENUM ('block_all', 'partial_limit', 'informational');
+
+CREATE TYPE party_kind AS ENUM ('citizen', 'organization');
+CREATE TYPE identity_level AS ENUM ('level_1', 'level_2');
+-- revoked danh cho tai khoan can bo da thu hoi khi chuyen cong tac hoac nghi viec
+-- (AC-038). Khoa tai khoan khong xoa tai khoan va khong xoa nhat ky (AC-072).
+CREATE TYPE account_status AS ENUM ('active', 'locked', 'suspended', 'revoked');
+CREATE TYPE delegation_status AS ENUM ('pending_verification', 'active', 'expired', 'revoked');
+CREATE TYPE consent_purpose AS ENUM (
+  'case_processing', 'case_notification', 'policy_newsletter', 'price_publication', 'analytics');
+CREATE TYPE consent_status AS ENUM ('granted', 'withdrawn');
+
+CREATE TYPE case_type AS ENUM ('transfer', 'gift', 'mortgage', 'inheritance', 'lease');
+CREATE TYPE case_state AS ENUM (
+  'draft', 'submitted', 'received', 'verifying', 'pending_leader_approval',
+  'published', 'deposit_held', 'contract_signing', 'registering', 'completed',
+  'awaiting_supplement', 'suspended', 'rejected', 'returned', 'cancelled');
+-- Vai các bên tham gia hồ sơ. Năm hình thức giao dịch dùng chung bảng case_party,
+-- mỗi hình thức có cặp vai riêng; co_owner, delegate, notary_office dùng cho mọi hình thức.
+CREATE TYPE case_party_role AS ENUM (
+  'transferor', 'transferee', 'co_owner', 'delegate', 'notary_office',
+  'donor', 'donee', 'decedent', 'heir',
+  'mortgagor', 'mortgagee', 'lessor', 'lessee');
+
+-- Căn cứ thừa kế: theo di chúc hoặc theo pháp luật.
+CREATE TYPE inheritance_basis AS ENUM ('will', 'law');
+-- Kỳ trả tiền thuê.
+CREATE TYPE lease_rent_cycle AS ENUM ('monthly', 'quarterly', 'yearly', 'lump_sum');
+
+-- Bốn điều kiện tại Điều 55 Luật Kinh doanh bất động sản 2023
+CREATE TYPE verification_condition_code AS ENUM (
+  'has_certificate', 'no_dispute', 'no_seizure', 'within_term');
+CREATE TYPE verification_result AS ENUM ('pass', 'fail', 'pending', 'manual_check');
+CREATE TYPE verification_data_source AS ENUM (
+  'ilis', 'national_population_db', 'ward_committee', 'enforcement_agency',
+  'court', 'planning_db', 'officer_manual');
+
+CREATE TYPE document_signature_status AS ENUM ('valid', 'invalid', 'expired', 'not_applicable');
+CREATE TYPE document_review_status AS ENUM ('pending', 'accepted', 'rejected', 'resubmit_required');
+CREATE TYPE supplement_status AS ENUM ('open', 'fulfilled', 'expired', 'cancelled');
+
+CREATE TYPE risk_flag_code AS ENUM (
+  'low_price', 'quick_resale', 'land_accumulation', 'high_value',
+  'owner_mismatch', 'area_mismatch');
+CREATE TYPE risk_flag_status AS ENUM ('open', 'reviewed', 'dismissed');
+
+CREATE TYPE listing_status AS ENUM (
+  'pending_verification', 'published', 'deposited', 'completed',
+  'delisted', 'expired', 'restricted');
+CREATE TYPE listing_media_type AS ENUM ('image', 'document', 'floor_plan');
+
+CREATE TYPE fee_type AS ENUM (
+  'personal_income_tax', 'registration_fee', 'appraisal_fee',
+  'change_registration_fee', 'notary_fee', 'other');
+CREATE TYPE fee_payer_role AS ENUM ('transferor', 'transferee');
+CREATE TYPE fee_status AS ENUM ('unpaid', 'pending_settlement', 'paid', 'waived', 'cancelled');
+
+CREATE TYPE payment_method AS ENUM ('online_gateway', 'bank_transfer', 'counter');
+CREATE TYPE payment_order_status AS ENUM (
+  'created', 'pending', 'partially_paid', 'paid', 'expired', 'cancelled');
+CREATE TYPE payment_txn_status AS ENUM (
+  'created', 'pending', 'succeeded', 'failed', 'expired', 'refunded');
+
+CREATE TYPE escrow_status AS ENUM ('holding', 'released', 'refunded', 'overdue', 'disputed');
+CREATE TYPE escrow_movement_type AS ENUM ('deposit_in', 'release_out', 'refund_out', 'adjustment');
+CREATE TYPE reconciliation_status AS ENUM (
+  'matched', 'unmatched_reference', 'amount_mismatch',
+  'missing_in_treasury', 'missing_in_platform', 'resolved');
+
+CREATE TYPE complaint_type AS ENUM ('feedback', 'appeal', 'denunciation');
+CREATE TYPE complaint_status AS ENUM (
+  'draft', 'submitted', 'processing', 'answered', 'closed', 'rejected');
+
+CREATE TYPE audit_action_category AS ENUM (
+  'auth', 'case_decision', 'data_edit', 'export',
+  'config_change', 'permission_change', 'integration', 'data_access');
+CREATE TYPE audit_result AS ENUM ('success', 'failure', 'needs_review');
+
+CREATE TYPE anchor_mode AS ENUM ('batch', 'immediate');
+CREATE TYPE anchor_status AS ENUM ('pending', 'submitted', 'confirmed', 'failed');
+
+-- Sổ cái ghi mốc có ba lớp theo một lộ trình, không phải hai lớp (QĐ-7, xem
+-- docs/09-bao-mat.md mục 9.6):
+--   local_hash_chain  lớp 1, chuỗi băm nội bộ trong PostgreSQL (transaction_hash_chain),
+--                     primary ở Phase 1 và Phase 2a, backup từ Phase 2b;
+--   besu              lớp 2, mạng Hyperledger Besu riêng cấp tỉnh, 4 validator, IBFT 2.0,
+--                     secondary ở Phase 2a, primary từ Phase 2b, archive từ Phase 3+;
+--   ndachain          lớp 3, blockchain quốc gia, primary từ Phase 3+.
+-- Mặc định là local_hash_chain vì đó là lớp primary của pha hiện tại.
+CREATE TYPE anchor_network AS ENUM ('local_hash_chain', 'besu', 'ndachain');
+
+-- Vai trò của một lớp trong một lô ghi mốc. Giai đoạn 2a ghi kép (dual-write):
+-- cùng một anchor_group_id có một bản ghi primary và một bản ghi secondary.
+CREATE TYPE anchor_role AS ENUM ('primary', 'secondary', 'archive');
+
+-- Kết quả đối chiếu giữa lớp secondary và lớp primary của cùng một lô ghi mốc.
+-- not_applicable dùng cho bản ghi primary và archive: không có gì để đối chiếu.
+CREATE TYPE anchor_cross_check_status AS ENUM (
+  'not_applicable', 'pending', 'matched', 'mismatched');
+
+-- Loại bản ghi được ghi lên sổ cái. Danh sách đóng, đúng bằng danh sách hành vi
+-- bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có cấu hình nào tắt được
+-- việc ghi mốc các loại này.
+CREATE TYPE ledger_record_type AS ENUM (
+  'case_approval', 'case_rejection', 'case_step_change', 'legal_data_change',
+  'restriction_add', 'restriction_remove', 'sync_error_resolution',
+  'retention_destruction', 'periodic_report_finalize');
+
+CREATE TYPE integration_status AS ENUM ('healthy', 'degraded', 'down', 'not_connected');
+CREATE TYPE sync_job_type AS ENUM (
+  'ilis_full', 'ilis_delta', 'treasury_reconcile', 'planning_layer',
+  'tax_obligation', 'notary_contract', 'population_check');
+CREATE TYPE sync_job_status AS ENUM ('queued', 'running', 'succeeded', 'failed', 'partial');
+CREATE TYPE sync_error_code AS ENUM (
+  'e_mismatch_owner', 'e_area_diff', 'e_addr_unresolved',
+  'e_treasury_ref', 'e_cert_not_found', 'e_other');
+CREATE TYPE sync_error_status AS ENUM ('open', 'investigating', 'resolved', 'ignored');
+
+CREATE TYPE notification_channel AS ENUM ('zalo', 'sms', 'email', 'in_app');
+CREATE TYPE notification_status AS ENUM ('queued', 'sent', 'delivered', 'failed', 'read');
+
+CREATE TYPE export_request_status AS ENUM (
+  'pending_approval', 'approved', 'rejected', 'completed', 'failed');
+
+-- Xác thực cán bộ (QĐ-4 ngày 09/12/2026). Nguồn danh tính đặt sau interface
+-- OfficerIdentityProvider (chương 06 mục 5.3); giai đoạn 1 chỉ dùng platform_db.
+CREATE TYPE officer_identity_source AS ENUM ('platform_db', 'agency_directory', 'city_sso');
+CREATE TYPE second_factor_method AS ENUM ('totp', 'security_key', 'sms');
+CREATE TYPE second_factor_status AS ENUM ('pending_enrollment', 'active', 'revoked');
+-- Ba giá trị đầu là phiên chưa hoàn tất: chưa gọi được API nghiệp vụ nào.
+CREATE TYPE officer_session_state AS ENUM (
+  'pending_second_factor', 'pending_second_factor_enrollment',
+  'pending_password_change', 'active');
+CREATE TYPE officer_session_end_reason AS ENUM (
+  'logout', 'revoked_self', 'revoked_by_other', 'idle_timeout', 'absolute_timeout',
+  'ip_out_of_range', 'permission_changed', 'account_revoked');
+
+-- Yêu cầu của chủ thể dữ liệu theo Nghị định 13/2023/NĐ-CP.
+CREATE TYPE data_subject_request_type AS ENUM (
+  'access', 'export', 'correction', 'deletion', 'restriction', 'objection',
+  'consent_withdrawal');
+CREATE TYPE data_subject_request_status AS ENUM (
+  'submitted', 'assigned', 'processing', 'answered', 'refused', 'overdue');
+-- Căn cứ thời hạn 72 giờ của từng bản ghi. Không có giá trị nào khác.
+CREATE TYPE data_subject_request_due_basis AS ENUM (
+  'khoan_5_dieu_16_nd_13_2023', 'khoan_6_dieu_9_nd_13_2023');
+CREATE TYPE data_subject_request_action_code AS ENUM (
+  'received', 'assigned', 'reassigned', 'personal_data_viewed', 'copy_generated',
+  'answered', 'refused', 'reminder_sent', 'overdue_flagged');
+
+-- Danh mục trường dữ liệu cá nhân kèm mục đích.
+CREATE TYPE personal_data_category AS ENUM ('basic', 'sensitive');
+CREATE TYPE personal_data_processing_basis AS ENUM (
+  'consent', 'legal_obligation', 'public_task', 'contract_performance', 'vital_interest');
+CREATE TYPE personal_data_storage_form AS ENUM ('plain', 'encrypted', 'not_stored');
+
+-- Thời hạn lưu trữ. Hệ thống không bao giờ tự tiêu huỷ: đến hạn thì chờ xác nhận.
+CREATE TYPE retention_start_event AS ENUM (
+  'case_completed', 'decision_issued', 'fiscal_year_end', 'record_created');
+CREATE TYPE retention_expiry_action AS ENUM ('archive', 'review', 'destroy');
+CREATE TYPE retention_due_status AS ENUM ('due', 'confirmed', 'destroyed', 'on_hold');
+
+-- Biểu mẫu, mẫu thông báo và tin tức. Soạn và phát hành là hai hành vi khác nhau.
+CREATE TYPE document_template_kind AS ENUM ('administrative_form', 'notification_template');
+CREATE TYPE publishable_content_status AS ENUM ('draft', 'published', 'withdrawn');
+CREATE TYPE news_category AS ENUM ('policy', 'guide', 'announcement', 'price_notice');
+CREATE TYPE content_kind AS ENUM ('news_article', 'document_template');
+CREATE TYPE content_publication_action AS ENUM (
+  'draft_created', 'draft_updated', 'published', 'withdrawn');
+
+-- Báo cáo định kỳ: có hạn nộp, có người lập, có người chốt.
+CREATE TYPE report_frequency AS ENUM ('monthly', 'quarterly', 'semiannual', 'annual');
+CREATE TYPE periodic_report_status AS ENUM (
+  'not_started', 'preparing', 'finalized', 'overdue', 'adjusted');
+
+-- Ngưỡng gắn cờ lệch dữ liệu giữa bản sao của sàn và VNPT iLIS.
+CREATE TYPE data_quality_value_type AS ENUM ('integer', 'decimal', 'percent');
+CREATE TYPE data_quality_severity AS ENUM ('low', 'medium', 'high');
+
+-- Nhật ký từng lần gọi kết nối. Mặc định không lưu nội dung thông điệp.
+CREATE TYPE integration_call_direction AS ENUM ('outbound', 'inbound');
+CREATE TYPE integration_payload_capture AS ENUM ('none', 'verbose_window');
+
+-- -----------------------------------------------------------------------------
+-- 2. Hàm và trigger dùng chung
+-- -----------------------------------------------------------------------------
+
+-- Tự cập nhật updated_at trên mọi bảng nghiệp vụ
+CREATE OR REPLACE FUNCTION set_updated_at() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+-- Chặn UPDATE và DELETE trên các bảng bất biến (nhật ký kiểm toán, lịch sử quyết định)
+CREATE OR REPLACE FUNCTION forbid_update_delete() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Bang % la bat bien: khong cho phep UPDATE hoac DELETE', TG_TABLE_NAME
+    USING ERRCODE = 'restrict_violation';
+END;
+$$;
+
+-- Thời hạn trả lời yêu cầu của chủ thể dữ liệu là 72 giờ liên tục, là thời hạn
+-- luật định theo khoản 5 Điều 16 và khoản 6 Điều 9 Nghị định 13/2023/NĐ-CP,
+-- không phải tham số của hệ thống. Hai hàm dưới đây đặt thời hạn ở tầng cơ sở
+-- dữ liệu để không ai đổi được bằng cấu hình hay bằng câu lệnh ghi trực tiếp.
+CREATE OR REPLACE FUNCTION set_data_subject_request_deadline() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.deadline_hours := 72;
+  NEW.deadline_counts_calendar_hours := true;
+  NEW.due_at := NEW.received_at + interval '72 hours';
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION forbid_data_subject_deadline_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.received_at <> OLD.received_at
+     OR NEW.due_at <> OLD.due_at
+     OR NEW.deadline_hours <> OLD.deadline_hours
+     OR NEW.deadline_counts_calendar_hours <> OLD.deadline_counts_calendar_hours THEN
+    RAISE EXCEPTION
+      'Thoi han 72 gio theo khoan 5 Dieu 16 va khoan 6 Dieu 9 Nghi dinh 13/2023/ND-CP: khong duoc sua'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 3. Nhóm danh mục
+-- -----------------------------------------------------------------------------
+
+-- 3.1 Đơn vị hành chính, lưu theo phiên bản.
+-- Từ 01/7/2025 Cần Thơ còn 103 đơn vị cấp xã: 31 phường và 72 xã.
+-- Bản ghi của đơn vị đã hết hiệu lực được giữ lại để tra địa chỉ cũ ghi trên
+-- Giấy chứng nhận cấp trước 01/7/2025.
+CREATE TABLE admin_unit (
+  code                  text PRIMARY KEY,
+  name                  text NOT NULL,
+  short_code            text,
+  level                 admin_unit_level NOT NULL,
+  parent_code           text REFERENCES admin_unit(code),
+  status                admin_unit_status NOT NULL DEFAULT 'active',
+  valid_from            date NOT NULL,
+  valid_to              date,
+  previous_code         text REFERENCES admin_unit(code),
+  legal_basis           text,
+  legacy_province_code  text,
+  centroid              geometry(Point, 4326),
+  boundary              geometry(MultiPolygon, 4326),
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_admin_unit_validity CHECK (valid_to IS NULL OR valid_to > valid_from),
+  CONSTRAINT chk_admin_unit_short_code CHECK (short_code IS NULL OR short_code ~ '^[A-Z]{2}$')
+);
+COMMENT ON TABLE  admin_unit IS 'Đơn vị hành chính lưu theo phiên bản. Cấp huyện đã bỏ từ 01/7/2025.';
+COMMENT ON COLUMN admin_unit.short_code IS 'Mã viết tắt 2 chữ cái dùng trong mã hồ sơ, ví dụ NK, TA.';
+COMMENT ON COLUMN admin_unit.previous_code IS 'Đơn vị tiền nhiệm khi quan hệ một đối một; nhiều đối nhiều dùng admin_unit_mapping.';
+COMMENT ON COLUMN admin_unit.legacy_province_code IS 'Địa bàn trước sắp xếp: Cần Thơ cũ, Hậu Giang cũ, Sóc Trăng cũ.';
+
+CREATE UNIQUE INDEX uq_admin_unit_short_code_active
+  ON admin_unit (short_code) WHERE status = 'active' AND short_code IS NOT NULL;
+CREATE INDEX idx_admin_unit_status_level ON admin_unit (status, level);
+CREATE INDEX idx_admin_unit_previous ON admin_unit (previous_code);
+CREATE INDEX idx_admin_unit_boundary ON admin_unit USING GIST (boundary);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON admin_unit
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.2 Ánh xạ đơn vị hành chính cũ sang đơn vị hiện hành.
+-- Một đơn vị cũ có thể tách vào nhiều đơn vị mới: khi đó is_ambiguous = true và
+-- cán bộ địa chính phải chọn đơn vị đúng cho từng thửa đất.
+CREATE TABLE admin_unit_mapping (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  old_unit_code     text NOT NULL REFERENCES admin_unit(code),
+  new_unit_code     text NOT NULL REFERENCES admin_unit(code),
+  is_ambiguous      boolean NOT NULL DEFAULT false,
+  resolution_hint   text,
+  effective_date    date NOT NULL,
+  legal_basis       text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_admin_unit_mapping UNIQUE (old_unit_code, new_unit_code),
+  CONSTRAINT chk_admin_unit_mapping_distinct CHECK (old_unit_code <> new_unit_code)
+);
+COMMENT ON TABLE admin_unit_mapping IS 'Bản đồ chuyển đổi địa chỉ sau sắp xếp đơn vị hành chính.';
+
+CREATE INDEX idx_aum_old ON admin_unit_mapping (old_unit_code);
+CREATE INDEX idx_aum_new ON admin_unit_mapping (new_unit_code);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON admin_unit_mapping
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.3 Loại đất theo Luật Đất đai 2024
+CREATE TABLE land_type (
+  code               text PRIMARY KEY,
+  name               text NOT NULL,
+  group_code         text NOT NULL,
+  default_term_type  land_use_term_type NOT NULL,
+  is_tradable        boolean NOT NULL DEFAULT true,
+  sort_order         integer NOT NULL DEFAULT 0,
+  is_active          boolean NOT NULL DEFAULT true,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now(),
+  version            integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_land_type_group CHECK (group_code IN
+    ('residential', 'agricultural', 'commercial', 'production', 'public', 'other'))
+);
+COMMENT ON TABLE land_type IS 'Danh mục loại đất, ví dụ ODT đất ở tại đô thị.';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_type
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.4 Vùng giá trị. Bảng giá hiện hành có 486 vùng.
+CREATE TABLE land_price_zone (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  zone_code         text NOT NULL,
+  name              text NOT NULL,
+  admin_unit_code   text NOT NULL REFERENCES admin_unit(code),
+  street_name       text,
+  segment_desc      text,
+  geom              geometry(MultiPolygon, 4326),
+  price_period_id   uuid NOT NULL,
+  is_active         boolean NOT NULL DEFAULT true,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_land_price_zone UNIQUE (zone_code, price_period_id)
+);
+COMMENT ON TABLE land_price_zone IS 'Vùng giá trị của bảng giá đất, dùng cho lớp bản đồ giá theo vùng.';
+CREATE INDEX idx_lpz_admin_unit ON land_price_zone (admin_unit_code);
+CREATE INDEX idx_lpz_geom ON land_price_zone USING GIST (geom);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_price_zone
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.5 Bảng giá đất. Kỳ hiện hành áp dụng từ 01/01/2026.
+-- Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá thị trường.
+CREATE TABLE land_price_table (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  period_id         uuid NOT NULL,
+  period_name       text NOT NULL,
+  zone_id           uuid NOT NULL REFERENCES land_price_zone(id),
+  land_type_code    text NOT NULL REFERENCES land_type(code),
+  position_code     land_price_position NOT NULL,
+  position_desc     text,
+  price_per_m2      numeric(18,0) NOT NULL,
+  valid_from        date NOT NULL,
+  valid_to          date,
+  legal_basis       text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_land_price_table UNIQUE (zone_id, land_type_code, position_code, valid_from),
+  CONSTRAINT chk_land_price_positive CHECK (price_per_m2 > 0),
+  CONSTRAINT chk_land_price_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+COMMENT ON COLUMN land_price_table.price_per_m2 IS 'Giá bảng, đồng trên mét vuông.';
+CREATE INDEX idx_lpt_lookup ON land_price_table (zone_id, land_type_code, valid_from DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_price_table
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.6 Hệ số điều chỉnh giá đất. Hiện hành: đất ở tại đô thị 1,15; đất nông nghiệp 1,00.
+CREATE TABLE k_coefficient (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  land_type_code    text NOT NULL REFERENCES land_type(code),
+  admin_unit_code   text REFERENCES admin_unit(code),
+  coefficient       numeric(6,4) NOT NULL,
+  valid_from        date NOT NULL,
+  valid_to          date,
+  legal_basis       text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_k_positive CHECK (coefficient > 0),
+  CONSTRAINT chk_k_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+COMMENT ON COLUMN k_coefficient.admin_unit_code IS 'NULL nghĩa là áp dụng toàn thành phố.';
+CREATE UNIQUE INDEX uq_k_coefficient
+  ON k_coefficient (land_type_code, COALESCE(admin_unit_code, ''), valid_from);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON k_coefficient
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.7 Chi nhánh Văn phòng Đăng ký đất đai. Bản triển khai Cần Thơ có 28 chi nhánh
+-- theo khu vực I đến XXVIII, nhưng số lượng là dữ liệu của từng tỉnh, không phải
+-- ràng buộc của lược đồ: ràng buộc chỉ kiểm region_no là số dương.
+CREATE TABLE registry_branch (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  branch_code   text NOT NULL UNIQUE,
+  name          text NOT NULL,
+  region_no     integer NOT NULL,
+  address       text,
+  phone         text,
+  email         text,
+  is_active     boolean NOT NULL DEFAULT true,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  version       integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_region_no CHECK (region_no >= 1)
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON registry_branch
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.8 Địa bàn chi nhánh phụ trách, dùng để phân công hồ sơ tự động.
+CREATE TABLE registry_branch_coverage (
+  branch_id         uuid NOT NULL REFERENCES registry_branch(id),
+  admin_unit_code   text NOT NULL REFERENCES admin_unit(code),
+  valid_from        date NOT NULL,
+  valid_to          date,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (branch_id, admin_unit_code),
+  CONSTRAINT chk_rbc_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+-- Mỗi phường, xã đang hiệu lực thuộc đúng một chi nhánh tại một thời điểm
+CREATE UNIQUE INDEX uq_rbc_current_unit
+  ON registry_branch_coverage (admin_unit_code) WHERE valid_to IS NULL;
+
+-- 3.9 Loại giấy tờ. Giấy tờ nhân thân không nằm ở đây vì lấy từ VNeID,
+-- công dân không phải nộp. Văn bản uỷ quyền công chứng là giấy tờ duy nhất
+-- sàn yêu cầu nộp ngoài hồ sơ nghiệp vụ.
+CREATE TABLE document_type (
+  code                        text PRIMARY KEY,
+  name                        text NOT NULL,
+  applies_to_case_types       case_type[] NOT NULL DEFAULT '{}',
+  is_required                 boolean NOT NULL DEFAULT true,
+  requires_digital_signature  boolean NOT NULL DEFAULT false,
+  requires_notarization       boolean NOT NULL DEFAULT false,
+  max_file_size_mb            integer NOT NULL DEFAULT 10,
+  allowed_mime_types          text[] NOT NULL DEFAULT '{application/pdf,image/jpeg,image/png}',
+  ocr_enabled                 boolean NOT NULL DEFAULT false,
+  legal_basis                 text,
+  sort_order                  integer NOT NULL DEFAULT 0,
+  is_active                   boolean NOT NULL DEFAULT true,
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  version                     integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_doc_type_size CHECK (max_file_size_mb BETWEEN 1 AND 100)
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON document_type
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.10 Mẫu lý do từ chối. Căn cứ pháp lý là bắt buộc; công dân có quyền khiếu nại 30 ngày.
+CREATE TABLE reject_reason (
+  code                text PRIMARY KEY,
+  name                text NOT NULL,
+  description         text NOT NULL,
+  legal_basis         text NOT NULL,
+  related_condition   verification_condition_code,
+  is_appealable       boolean NOT NULL DEFAULT true,
+  appeal_days         integer NOT NULL DEFAULT 30,
+  remediation_hint    text,
+  sort_order          integer NOT NULL DEFAULT 0,
+  is_active           boolean NOT NULL DEFAULT true,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  version             integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_reject_legal_basis CHECK (length(btrim(legal_basis)) > 0),
+  CONSTRAINT chk_reject_appeal_days CHECK (appeal_days > 0)
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON reject_reason
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 3.11 Ma trận tương thích giữa các hình thức giao dịch trên cùng một thửa đất.
+-- Thay quy tắc cũ "một thửa một hồ sơ mở". Bảng là dữ liệu cấu hình do Văn phòng
+-- Đăng ký đất đai duyệt; trigger ở mục 6 đọc bảng này để chặn ở mức cơ sở dữ liệu.
+-- Bảng phải đối xứng: nạp đủ cả 25 cặp có thứ tự, ô (A,B) bằng ô (B,A).
+CREATE TABLE transaction_type_compatibility (
+  type_a                  case_type NOT NULL,
+  type_b                  case_type NOT NULL,
+  is_compatible           boolean NOT NULL,
+  requires_disjoint_area  boolean NOT NULL DEFAULT false,
+  reason                  text NOT NULL,
+  legal_basis             text,
+  approved_by_label       text,
+  approved_at             date,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (type_a, type_b),
+  CONSTRAINT chk_ttc_reason CHECK (length(btrim(reason)) > 0),
+  CONSTRAINT chk_ttc_disjoint CHECK (is_compatible = true OR requires_disjoint_area = false)
+);
+COMMENT ON TABLE transaction_type_compatibility IS 'Ma trận 5x5: hai hình thức nào mở được cùng lúc trên một thửa đất.';
+COMMENT ON COLUMN transaction_type_compatibility.requires_disjoint_area IS 'true: cả hai hồ sơ phải là hồ sơ một phần và hai phần diện tích không chồng lấn.';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON transaction_type_compatibility
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- 4. Nhóm người dùng, vai trò, uỷ quyền
+--    Thứ tự tạo: nhóm này trước nhóm thửa đất vì thửa đất tham chiếu officer.
+-- -----------------------------------------------------------------------------
+
+-- 4.1 Tổ chức. Định danh tổ chức trên VNeID bắt buộc từ 01/7/2025.
+-- Đầu nối Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối nên hiện phải
+-- kiểm tra thủ công giấy đăng ký kinh doanh.
+CREATE TABLE organization (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vneid_org_id                  text,
+  name                          text NOT NULL,
+  tax_code_enc                  bytea NOT NULL,
+  tax_code_hash                 bytea NOT NULL,
+  tax_code_masked               text NOT NULL,
+  org_identity_level            identity_level NOT NULL DEFAULT 'level_2',
+  business_registry_verified    boolean NOT NULL DEFAULT false,
+  business_registry_checked_at  timestamptz,
+  manual_verification_doc_key   text,
+  address_text                  text,
+  account_status                account_status NOT NULL DEFAULT 'active',
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  version                       integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_organization_tax_hash UNIQUE (tax_code_hash)
+);
+CREATE UNIQUE INDEX uq_organization_vneid
+  ON organization (vneid_org_id) WHERE vneid_org_id IS NOT NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON organization
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.2 Công dân. Không có mật khẩu, không có luồng đăng ký: danh tính lấy từ
+-- VNeID mức 2. Số định danh, điện thoại, thư điện tử lưu mã hoá kèm cột băm
+-- để tra cứu và cột che một phần để hiển thị.
+CREATE TABLE citizen (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  vneid_subject_id              text NOT NULL UNIQUE,
+  full_name                     text NOT NULL,
+  national_id_enc               bytea NOT NULL,
+  national_id_hash              bytea NOT NULL UNIQUE,
+  national_id_masked            text NOT NULL,
+  date_of_birth_enc             bytea,
+  residence_admin_unit_code     text REFERENCES admin_unit(code),
+  identity_level                identity_level NOT NULL DEFAULT 'level_2',
+  phone_enc                     bytea,
+  phone_hash                    bytea,
+  phone_masked                  text,
+  email_enc                     bytea,
+  email_hash                    bytea,
+  notification_channels         notification_channel[] NOT NULL DEFAULT '{in_app}',
+  notification_topics           text[] NOT NULL DEFAULT '{case_state,supplement,financial}',
+  has_personal_signature        boolean NOT NULL DEFAULT false,
+  represented_organization_id   uuid REFERENCES organization(id),
+  onboarding_completed_at       timestamptz,
+  account_status                account_status NOT NULL DEFAULT 'active',
+  last_login_at                 timestamptz,
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  version                       integer NOT NULL DEFAULT 1,
+  -- Thông báo yêu cầu bổ sung hồ sơ không được tắt vì có thời hạn phản hồi 15 ngày
+  CONSTRAINT chk_citizen_supplement_topic CHECK (notification_topics @> ARRAY['supplement'])
+);
+COMMENT ON TABLE citizen IS 'Công dân. Danh tính từ VNeID mức 2, sàn không làm KYC, không lưu ảnh giấy tờ.';
+CREATE INDEX idx_citizen_phone_hash ON citizen (phone_hash);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON citizen
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.3 Vai trò cán bộ. Quản trị hệ thống cấu hình được nhưng không xem nội dung
+-- hồ sơ nghiệp vụ (can_view_case_content = false).
+CREATE TABLE role (
+  code                    text PRIMARY KEY,
+  name                    text NOT NULL,
+  description             text,
+  can_view_case_content   boolean NOT NULL DEFAULT true,
+  requires_data_scope     boolean NOT NULL DEFAULT true,
+  is_system               boolean NOT NULL DEFAULT true,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON role
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.4 Quyền theo hành động, dạng <đối tượng>.<hành động>
+CREATE TABLE permission (
+  code          text PRIMARY KEY,
+  name          text NOT NULL,
+  module        text NOT NULL,
+  is_sensitive  boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  version       integer NOT NULL DEFAULT 1,
+  -- Tên module trùng tên dịch vụ ở docs/02-kien-truc.md mục 4: content cho tin tức
+  -- và biểu mẫu, privacy cho yêu cầu của chủ thể dữ liệu.
+  CONSTRAINT chk_permission_module CHECK (module IN
+    ('identity', 'parcel', 'listing', 'case', 'payment', 'audit', 'reporting',
+     'settings', 'content', 'privacy'))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON permission
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.5 Cán bộ. Xác thực hai lớp bắt buộc; duyệt hồ sơ phải ký số cá nhân.
+CREATE TABLE officer (
+  id                              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  username                        text NOT NULL UNIQUE,
+  full_name                       text NOT NULL,
+  email                           text NOT NULL UNIQUE,
+  phone                           text,
+  registry_branch_id              uuid REFERENCES registry_branch(id),
+  unit_name                       text NOT NULL,
+  vneid_subject_id                text,
+  external_id                     text,
+  identity_source                 officer_identity_source NOT NULL DEFAULT 'platform_db',
+  password_hash                   text,
+  password_algo                   text,
+  password_params                 jsonb,
+  password_set_at                 timestamptz,
+  password_expires_at             timestamptz,
+  must_change_password            boolean NOT NULL DEFAULT true,
+  account_valid_to                date,
+  mfa_enabled                     boolean NOT NULL DEFAULT true,
+  mfa_secret_enc                  bytea,
+  signing_certificate_serial      text,
+  signing_certificate_valid_to    date,
+  allowed_ip_cidrs                cidr[] NOT NULL DEFAULT '{}',
+  ui_preferences                  jsonb NOT NULL DEFAULT '{}'::jsonb,
+  account_status                  account_status NOT NULL DEFAULT 'active',
+  failed_login_count              integer NOT NULL DEFAULT 0,
+  locked_until                    timestamptz,
+  last_login_at                   timestamptz,
+  last_access_review_at           date,
+  created_at                      timestamptz NOT NULL DEFAULT now(),
+  updated_at                      timestamptz NOT NULL DEFAULT now(),
+  version                         integer NOT NULL DEFAULT 1,
+  -- QĐ-4: giai đoạn 1 cán bộ đăng nhập bằng tài khoản nội bộ của sàn, nên mọi
+  -- tài khoản có identity_source = 'platform_db' BẮT BUỘC có mật khẩu đã băm kèm
+  -- tham số băm của chính bản ghi đó. vneid_subject_id một mình KHÔNG còn đủ để
+  -- thoả ràng buộc này. Hai nhánh sau để dành cho DirectoryOfficerIdentityProvider
+  -- và CitySsoOfficerIdentityProvider: khi đó sàn không giữ mật khẩu và định danh
+  -- nằm ở external_id (AC-063).
+  CONSTRAINT chk_officer_credential CHECK (
+    (identity_source = 'platform_db'
+     AND password_hash IS NOT NULL AND password_algo IS NOT NULL
+     AND password_params IS NOT NULL)
+    OR (identity_source <> 'platform_db' AND external_id IS NOT NULL)),
+  CONSTRAINT chk_officer_password_algo CHECK (
+    password_algo IS NULL OR password_algo = 'argon2id'),
+  -- Mỗi bản ghi mật khẩu lưu kèm tham số đã dùng, để nâng tham số về sau mà không
+  -- phải đặt lại mật khẩu toàn bộ (chương 06 mục 5.4).
+  CONSTRAINT chk_officer_password_params CHECK (
+    password_params IS NULL
+    OR (password_params ? 'memory_kib' AND password_params ? 'iterations'
+        AND password_params ? 'parallelism' AND password_params ? 'salt_len'
+        AND password_params ? 'hash_len')),
+  CONSTRAINT chk_officer_mfa CHECK (mfa_enabled = true)
+);
+COMMENT ON COLUMN officer.ui_preferences IS 'Tuỳ chọn giao diện; table_density nhận compact, default, comfortable.';
+CREATE UNIQUE INDEX uq_officer_vneid
+  ON officer (vneid_subject_id) WHERE vneid_subject_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_officer_external
+  ON officer (identity_source, external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX idx_officer_expiring ON officer (account_valid_to)
+  WHERE account_status = 'active' AND account_valid_to IS NOT NULL;
+CREATE INDEX idx_officer_branch_status ON officer (registry_branch_id, account_status);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.6 Gán quyền cho vai trò
+CREATE TABLE role_permission (
+  role_code        text NOT NULL REFERENCES role(code),
+  permission_code  text NOT NULL REFERENCES permission(code),
+  granted_at       timestamptz NOT NULL DEFAULT now(),
+  granted_by       uuid REFERENCES officer(id),
+  PRIMARY KEY (role_code, permission_code)
+);
+
+-- 4.7 Gán vai trò cho cán bộ
+CREATE TABLE officer_role (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id    uuid NOT NULL REFERENCES officer(id),
+  role_code     text NOT NULL REFERENCES role(code),
+  valid_from    date NOT NULL DEFAULT CURRENT_DATE,
+  valid_to      date,
+  assigned_by   uuid REFERENCES officer(id),
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  version       integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_officer_role_validity CHECK (valid_to IS NULL OR valid_to > valid_from)
+);
+CREATE UNIQUE INDEX uq_officer_role_current
+  ON officer_role (officer_id, role_code) WHERE valid_to IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer_role
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.8 Phạm vi dữ liệu theo đơn vị hành chính. Bắt buộc: không giới hạn thì một
+-- cán bộ xem được dữ liệu đất đai của toàn thành phố.
+CREATE TABLE officer_data_scope (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id            uuid NOT NULL REFERENCES officer(id),
+  scope_kind            text NOT NULL,
+  admin_unit_code       text REFERENCES admin_unit(code),
+  registry_branch_id    uuid REFERENCES registry_branch(id),
+  allow_personal_data   boolean NOT NULL DEFAULT true,
+  valid_from            date NOT NULL DEFAULT CURRENT_DATE,
+  valid_to              date,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_scope_kind CHECK (scope_kind IN ('city', 'branch', 'admin_unit', 'self')),
+  CONSTRAINT chk_scope_target CHECK (
+    (scope_kind = 'admin_unit' AND admin_unit_code IS NOT NULL)
+    OR (scope_kind = 'branch' AND registry_branch_id IS NOT NULL)
+    OR scope_kind IN ('city', 'self'))
+);
+CREATE INDEX idx_ods_officer_current
+  ON officer_data_scope (officer_id) WHERE valid_to IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer_data_scope
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.9 Đồng ý xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.
+-- Rút lại đồng ý không làm xoá hồ sơ đã nộp: hồ sơ là tài liệu lưu trữ nhà nước.
+CREATE TABLE consent (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  citizen_id        uuid REFERENCES citizen(id),
+  organization_id   uuid REFERENCES organization(id),
+  purpose           consent_purpose NOT NULL,
+  purpose_text      text NOT NULL,
+  is_mandatory      boolean NOT NULL DEFAULT false,
+  policy_version    text NOT NULL,
+  status            consent_status NOT NULL DEFAULT 'granted',
+  granted_at        timestamptz NOT NULL DEFAULT now(),
+  withdrawn_at      timestamptz,
+  withdraw_reason   text,
+  source_ip         inet,
+  user_agent        text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_consent_subject CHECK
+    ((citizen_id IS NOT NULL) <> (organization_id IS NOT NULL)),
+  CONSTRAINT chk_consent_withdrawn CHECK
+    (status = 'granted' OR withdrawn_at IS NOT NULL)
+);
+CREATE INDEX idx_consent_citizen ON consent (citizen_id, purpose, status);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON consent
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.10 Uỷ quyền. Phải có văn bản công chứng; không bao giờ uỷ quyền việc ký
+-- hợp đồng vì ký hợp đồng cần chữ ký số cá nhân của chính chủ.
+-- Khoá ngoài scope_parcel_id được thêm sau khi tạo bảng land_parcel.
+CREATE TABLE delegation (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  principal_citizen_id      uuid NOT NULL REFERENCES citizen(id),
+  agent_citizen_id          uuid NOT NULL REFERENCES citizen(id),
+  relationship              text,
+  scope_parcel_id           uuid,
+  scope_actions             text[] NOT NULL DEFAULT '{submit_case,upload_document,pay_fee}',
+  deed_document_key         text NOT NULL,
+  deed_notary_org           text,
+  deed_signature_status     document_signature_status NOT NULL DEFAULT 'not_applicable',
+  valid_from                date NOT NULL,
+  valid_to                  date NOT NULL,
+  status                    delegation_status NOT NULL DEFAULT 'pending_verification',
+  verified_by               uuid REFERENCES officer(id),
+  revoked_at                timestamptz,
+  revoke_reason             text,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_delegation_parties CHECK (principal_citizen_id <> agent_citizen_id),
+  CONSTRAINT chk_delegation_validity CHECK (valid_to > valid_from),
+  CONSTRAINT chk_delegation_no_sign CHECK (NOT ('sign_contract' = ANY (scope_actions)))
+);
+CREATE INDEX idx_delegation_agent ON delegation (agent_citizen_id, status);
+CREATE INDEX idx_delegation_principal ON delegation (principal_citizen_id, status);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON delegation
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.11 Lịch sử mật khẩu cán bộ (AC-067). Chặn dùng lại mật khẩu trong n lần gần
+-- nhất. Lưu cùng thuật toán và cùng tham số như mật khẩu đang dùng; không có
+-- đường nào trong hệ thống đọc lại giá trị này, kể cả cho quản trị hệ thống.
+CREATE TABLE officer_password_history (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id          uuid NOT NULL REFERENCES officer(id),
+  password_hash       text NOT NULL,
+  password_algo       text NOT NULL DEFAULT 'argon2id',
+  password_params     jsonb NOT NULL,
+  set_at              timestamptz NOT NULL DEFAULT now(),
+  replaced_at         timestamptz NOT NULL DEFAULT now(),
+  set_by_officer_id   uuid REFERENCES officer(id),
+  set_by_self         boolean NOT NULL DEFAULT true,
+  CONSTRAINT chk_oph_algo CHECK (password_algo = 'argon2id'),
+  CONSTRAINT chk_oph_params CHECK (
+    password_params ? 'memory_kib' AND password_params ? 'iterations'
+    AND password_params ? 'parallelism' AND password_params ? 'salt_len'
+    AND password_params ? 'hash_len')
+);
+COMMENT ON TABLE officer_password_history IS
+  'Lich su mat khau da bam de chan dung lai. Khong co endpoint nao doc bang nay.';
+CREATE INDEX idx_oph_officer ON officer_password_history (officer_id, set_at DESC);
+
+-- 4.12 Yếu tố thứ hai đã đăng ký của cán bộ (chương 06 mục 5.5). Bắt buộc với
+-- mọi tài khoản, không có cấu hình tắt ở mức tài khoản. Một tài khoản được có
+-- nhiều phương án cùng hoạt động (ví dụ ứng dụng sinh mã và thiết bị khoá vật lý).
+CREATE TABLE officer_second_factor (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id              uuid NOT NULL REFERENCES officer(id),
+  method                  second_factor_method NOT NULL,
+  status                  second_factor_status NOT NULL DEFAULT 'pending_enrollment',
+  label                   text,
+  secret_enc              bytea,
+  credential_public_key   bytea,
+  credential_ref          text,
+  enrolled_at             timestamptz,
+  last_used_at            timestamptz,
+  revoked_at              timestamptz,
+  revoked_by_officer_id   uuid REFERENCES officer(id),
+  revoke_reason           text,
+  leader_confirmed_by     uuid REFERENCES officer(id),
+  leader_confirmed_at     timestamptz,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_osf_material CHECK (
+    status = 'pending_enrollment'
+    OR (method = 'totp' AND secret_enc IS NOT NULL)
+    OR (method = 'security_key' AND credential_public_key IS NOT NULL)
+    OR method = 'sms'),
+  CONSTRAINT chk_osf_enrolled CHECK (status <> 'active' OR enrolled_at IS NOT NULL),
+  CONSTRAINT chk_osf_revoke CHECK (
+    status <> 'revoked' OR (revoked_at IS NOT NULL AND revoke_reason IS NOT NULL)),
+  -- Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị phải có xác nhận của lãnh đạo
+  -- đơn vị: đây là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống.
+  CONSTRAINT chk_osf_reset_confirmed CHECK (
+    revoked_by_officer_id IS NULL
+    OR revoked_by_officer_id = officer_id
+    OR leader_confirmed_by IS NOT NULL)
+);
+COMMENT ON COLUMN officer_second_factor.secret_enc IS
+  'Khoa TOTP, ma hoa o tang ung dung; khong bao gio tra ve qua API.';
+CREATE UNIQUE INDEX uq_osf_active_method
+  ON officer_second_factor (officer_id, method) WHERE status = 'active';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer_second_factor
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.13 Mã dự phòng dùng một lần (chương 06 mục 5.5). Cấp khi đăng ký yếu tố thứ
+-- hai, lưu dạng đã băm, mỗi mã dùng được một lần. Dùng một mã phát sinh cảnh báo
+-- bảo mật và buộc đăng ký lại yếu tố thứ hai sau đó.
+CREATE TABLE officer_recovery_code (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id          uuid NOT NULL REFERENCES officer(id),
+  second_factor_id    uuid REFERENCES officer_second_factor(id),
+  batch_no            integer NOT NULL DEFAULT 1,
+  code_hash           text NOT NULL,
+  code_algo           text NOT NULL DEFAULT 'argon2id',
+  code_params         jsonb NOT NULL,
+  issued_at           timestamptz NOT NULL DEFAULT now(),
+  used_at             timestamptz,
+  used_session_sid    text,
+  used_ip_masked      text,
+  invalidated_at      timestamptz,
+  invalidate_reason   text,
+  CONSTRAINT chk_orc_algo CHECK (code_algo = 'argon2id'),
+  CONSTRAINT chk_orc_single_use CHECK (used_at IS NULL OR invalidated_at IS NULL)
+);
+COMMENT ON TABLE officer_recovery_code IS
+  'Ma du phong dung mot lan. Gia tri ro chi xuat hien dung mot lan luc cap.';
+CREATE UNIQUE INDEX uq_orc_hash ON officer_recovery_code (officer_id, code_hash);
+CREATE INDEX idx_orc_unused ON officer_recovery_code (officer_id, batch_no)
+  WHERE used_at IS NULL AND invalidated_at IS NULL;
+
+-- 4.14 Phiên và thiết bị của cán bộ (chương 04 mục 3.20). Bảng này **không** lưu
+-- giá trị token: danh tính của phiên là sid, danh sách phiên đã thu hồi nằm ở
+-- Redis tới khi exp trôi qua. Địa chỉ IP chỉ lưu dạng đã che tám bit cuối.
+CREATE TABLE officer_session (
+  sid                     text PRIMARY KEY,
+  officer_id              uuid NOT NULL REFERENCES officer(id),
+  session_state           officer_session_state NOT NULL DEFAULT 'pending_second_factor',
+  device_label            text NOT NULL,
+  user_agent_hash         bytea,
+  client_ip_masked        text NOT NULL,
+  client_ip_in_allowlist  boolean NOT NULL DEFAULT true,
+  second_factor_method    second_factor_method,
+  second_factor_at        timestamptz,
+  started_at              timestamptz NOT NULL DEFAULT now(),
+  last_seen_at            timestamptz NOT NULL DEFAULT now(),
+  idle_expires_at         timestamptz NOT NULL,
+  expires_at              timestamptz NOT NULL,
+  needs_review            boolean NOT NULL DEFAULT false,
+  ended_at                timestamptz,
+  end_reason              officer_session_end_reason,
+  revoked_by_officer_id   uuid REFERENCES officer(id),
+  revoke_reason           text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_os_end CHECK (
+    (ended_at IS NULL AND end_reason IS NULL)
+    OR (ended_at IS NOT NULL AND end_reason IS NOT NULL)),
+  -- Buộc đăng xuất phiên của người khác bắt buộc có lý do viết bằng câu (QT-SS2).
+  CONSTRAINT chk_os_revoke_reason CHECK (
+    end_reason IS DISTINCT FROM 'revoked_by_other'
+    OR (revoked_by_officer_id IS NOT NULL
+        AND revoke_reason IS NOT NULL AND btrim(revoke_reason) <> '')),
+  CONSTRAINT chk_os_active CHECK (session_state <> 'active' OR second_factor_at IS NOT NULL),
+  CONSTRAINT chk_os_expiry CHECK (expires_at > started_at AND idle_expires_at <= expires_at)
+);
+COMMENT ON TABLE officer_session IS
+  'Phien can bo. Khong luu token, khong luu noi dung cong viec dang lam.';
+COMMENT ON COLUMN officer_session.client_ip_masked IS
+  'IP da che tam bit cuoi, vi du 10.80.12.***. Khong luu IP dang ro.';
+CREATE INDEX idx_os_officer_open ON officer_session (officer_id, last_seen_at DESC)
+  WHERE ended_at IS NULL;
+CREATE INDEX idx_os_expiry ON officer_session (expires_at) WHERE ended_at IS NULL;
+CREATE INDEX idx_os_needs_review ON officer_session (officer_id) WHERE needs_review = true;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON officer_session
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.15 Hình thức giao dịch được giao cho từng tài khoản (chương 06 mục 1.4).
+-- Chiều giới hạn thứ ba, độc lập với vai trò và với phạm vi dữ liệu. Lãnh đạo
+-- đơn vị đặt, không phải quản trị hệ thống. Mặc định khi tạo tài khoản là đủ
+-- năm hình thức, nạp bằng năm dòng ở tầng ứng dụng.
+CREATE TABLE officer_assigned_case_type (
+  officer_id      uuid NOT NULL REFERENCES officer(id),
+  case_type       case_type NOT NULL,
+  assigned_by     uuid REFERENCES officer(id),
+  assigned_at     timestamptz NOT NULL DEFAULT now(),
+  note            text,
+  PRIMARY KEY (officer_id, case_type)
+);
+COMMENT ON TABLE officer_assigned_case_type IS
+  'Chi ap cho hanh dong quyet dinh; hanh dong doc khong ap gioi han nay.';
+
+-- 4.16 Dải IP mạng cơ quan được vào cổng quản trị (chương 06 mục 5.6). Là dữ
+-- liệu cấu hình theo bản triển khai, không viết cứng. Mọi thay đổi cần hai người
+-- xác nhận, vì mở rộng dải IP là cách đơn giản nhất để vô hiệu hoá biện pháp này.
+-- Khoá system_setting officer_ip_allowlist giữ nguyên cho lớp chặn ở mạng
+-- (ingress) lúc dựng bản triển khai; bảng này là nguồn chuẩn cho lớp ứng dụng và
+-- là nơi duy nhất có lịch sử thay đổi theo từng dải.
+CREATE TABLE admin_ip_allowlist (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  cidr_range                cidr NOT NULL,
+  label                     text NOT NULL,
+  is_active                 boolean NOT NULL DEFAULT true,
+  requested_by_officer_id   uuid NOT NULL REFERENCES officer(id),
+  approved_by_officer_id    uuid NOT NULL REFERENCES officer(id),
+  effective_from            timestamptz NOT NULL DEFAULT now(),
+  effective_to              timestamptz,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_aia_two_person CHECK (approved_by_officer_id <> requested_by_officer_id),
+  CONSTRAINT chk_aia_validity CHECK (effective_to IS NULL OR effective_to > effective_from)
+);
+CREATE UNIQUE INDEX uq_aia_active_range ON admin_ip_allowlist (cidr_range) WHERE is_active = true;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON admin_ip_allowlist
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 4.17 Lịch sử thay đổi dải IP. Bất biến: chỉ INSERT và SELECT.
+CREATE TABLE admin_ip_allowlist_history (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  allowlist_id              uuid NOT NULL,
+  change_action             text NOT NULL,
+  cidr_range_before         cidr,
+  cidr_range_after          cidr,
+  is_active_before          boolean,
+  is_active_after           boolean,
+  reason                    text NOT NULL,
+  changed_by_officer_id     uuid NOT NULL REFERENCES officer(id),
+  approved_by_officer_id    uuid NOT NULL REFERENCES officer(id),
+  changed_at                timestamptz NOT NULL DEFAULT now(),
+  audit_log_id              uuid,
+  CONSTRAINT chk_aiah_action CHECK (
+    change_action IN ('add', 'update', 'deactivate', 'reactivate')),
+  CONSTRAINT chk_aiah_reason CHECK (btrim(reason) <> ''),
+  CONSTRAINT chk_aiah_two_person CHECK (approved_by_officer_id <> changed_by_officer_id)
+);
+CREATE INDEX idx_aiah_range ON admin_ip_allowlist_history (allowlist_id, changed_at DESC);
+CREATE TRIGGER trg_aiah_immutable
+  BEFORE UPDATE OR DELETE ON admin_ip_allowlist_history
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- -----------------------------------------------------------------------------
+-- 5. Nhóm thửa đất
+--    Toàn bộ nhóm này là bản sao đọc từ VNPT iLIS, trừ các cột trạng thái do
+--    sàn tính ra. Sàn không ghi về iLIS; khi lệch dữ liệu thì tạm khoá giao dịch
+--    thửa đất (trade_status = 'locked'), không tự ghi đè.
+-- -----------------------------------------------------------------------------
+
+-- 5.1 Thửa đất
+CREATE TABLE land_parcel (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parcel_code                   text NOT NULL UNIQUE,
+  ilis_parcel_id                text,
+  map_sheet_no                  text NOT NULL,
+  parcel_no                     text NOT NULL,
+  admin_unit_code               text NOT NULL REFERENCES admin_unit(code),
+  address_text                  text,
+  legacy_address_text           text,
+  legacy_admin_unit_code        text REFERENCES admin_unit(code),
+  address_resolution_status     text NOT NULL DEFAULT 'pending',
+  address_confirmed_by          uuid REFERENCES officer(id),
+  address_confirmed_at          timestamptz,
+  land_type_code                text NOT NULL REFERENCES land_type(code),
+  area_m2                       numeric(14,2) NOT NULL,
+  area_m2_cadastral             numeric(14,2),
+  ownership_form                ownership_form,
+  use_origin                    text,
+  term_type                     land_use_term_type NOT NULL,
+  term_end_date                 date,
+  planning_status               text,
+  planning_affected_area_m2     numeric(14,2),
+  trade_status                  parcel_trade_status NOT NULL DEFAULT 'not_digitized',
+  trade_status_reason           text,
+  sync_status                   parcel_sync_status NOT NULL DEFAULT 'syncing',
+  synced_at                     timestamptz,
+  is_digitized                  boolean NOT NULL DEFAULT false,
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  version                       integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_land_parcel_location UNIQUE (map_sheet_no, parcel_no, admin_unit_code),
+  CONSTRAINT chk_parcel_area CHECK (area_m2 > 0),
+  CONSTRAINT chk_parcel_term CHECK (term_type = 'indefinite' OR term_end_date IS NOT NULL),
+  CONSTRAINT chk_parcel_addr_status CHECK (address_resolution_status IN
+    ('pending', 'auto_matched', 'needs_manual', 'unresolved', 'confirmed'))
+);
+COMMENT ON COLUMN land_parcel.admin_unit_code IS 'Phường, xã hiện hành; sàn xác định qua admin_unit_mapping.';
+COMMENT ON COLUMN land_parcel.legacy_address_text IS 'Địa chỉ theo đơn vị hành chính cũ như ghi trên Giấy chứng nhận cấp trước 01/7/2025.';
+COMMENT ON COLUMN land_parcel.trade_status IS 'Sàn tính ra, không sao từ iLIS.';
+
+CREATE UNIQUE INDEX uq_land_parcel_ilis
+  ON land_parcel (ilis_parcel_id) WHERE ilis_parcel_id IS NOT NULL;
+CREATE INDEX idx_parcel_filter ON land_parcel (admin_unit_code, land_type_code, trade_status);
+CREATE INDEX idx_parcel_sync_problem ON land_parcel (sync_status) WHERE sync_status <> 'matched';
+CREATE INDEX idx_parcel_addr_pending ON land_parcel (address_resolution_status)
+  WHERE address_resolution_status <> 'confirmed';
+CREATE INDEX idx_parcel_address_trgm ON land_parcel USING GIN (address_text gin_trgm_ops);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON land_parcel
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+ALTER TABLE delegation
+  ADD CONSTRAINT fk_delegation_parcel
+  FOREIGN KEY (scope_parcel_id) REFERENCES land_parcel(id);
+
+-- 5.2 Hình học thửa đất. Tách bảng vì hình học nặng và được geo-tile đọc trên replica.
+CREATE TABLE parcel_geometry (
+  parcel_id           uuid PRIMARY KEY REFERENCES land_parcel(id) ON DELETE CASCADE,
+  geom                geometry(MultiPolygon, 4326) NOT NULL,
+  geom_3405           geometry(MultiPolygon, 3405),
+  centroid            geometry(Point, 4326),
+  computed_area_m2    numeric(14,2),
+  source_srid         integer,
+  synced_at           timestamptz,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  version             integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_parcel_geom_valid CHECK (ST_IsValid(geom))
+);
+COMMENT ON COLUMN parcel_geometry.geom_3405 IS 'Bản chiếu VN-2000 dùng để tính diện tích và khoảng cách.';
+CREATE INDEX idx_parcel_geom ON parcel_geometry USING GIST (geom);
+CREATE INDEX idx_parcel_centroid ON parcel_geometry USING GIST (centroid);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON parcel_geometry
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 5.3 Giấy chứng nhận quyền sử dụng đất
+CREATE TABLE certificate (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parcel_id                 uuid NOT NULL REFERENCES land_parcel(id),
+  certificate_no            text NOT NULL,
+  issued_date               date,
+  issued_by                 text,
+  status                    certificate_status NOT NULL DEFAULT 'issued',
+  issued_address_text       text,
+  issued_admin_unit_code    text REFERENCES admin_unit(code),
+  area_m2                   numeric(14,2),
+  term_type                 land_use_term_type,
+  term_end_date             date,
+  replaced_by_id            uuid REFERENCES certificate(id),
+  ilis_certificate_id       text,
+  synced_at                 timestamptz,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_certificate_no_parcel UNIQUE (certificate_no, parcel_id)
+);
+COMMENT ON COLUMN certificate.issued_address_text IS 'Địa chỉ đúng như ghi trên Giấy chứng nhận, giữ nguyên văn, không chuẩn hoá.';
+CREATE INDEX idx_certificate_parcel ON certificate (parcel_id, status);
+CREATE INDEX idx_certificate_no ON certificate (certificate_no);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON certificate
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 5.4 Chủ sử dụng thửa đất
+CREATE TABLE parcel_owner (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parcel_id             uuid NOT NULL REFERENCES land_parcel(id),
+  certificate_id        uuid REFERENCES certificate(id),
+  owner_kind            party_kind NOT NULL DEFAULT 'citizen',
+  full_name             text NOT NULL,
+  national_id_enc       bytea,
+  national_id_hash      bytea,
+  national_id_masked    text,
+  tax_code_enc          bytea,
+  citizen_id            uuid REFERENCES citizen(id),
+  organization_id       uuid REFERENCES organization(id),
+  share_ratio           numeric(6,4),
+  is_primary            boolean NOT NULL DEFAULT true,
+  valid_from            date,
+  valid_to              date,
+  match_status          text NOT NULL DEFAULT 'matched',
+  synced_at             timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_owner_match_status CHECK (match_status IN
+    ('matched', 'name_mismatch', 'not_in_population_db')),
+  CONSTRAINT chk_owner_share CHECK (share_ratio IS NULL OR (share_ratio > 0 AND share_ratio <= 1))
+);
+CREATE INDEX idx_owner_nid_current
+  ON parcel_owner (national_id_hash) WHERE valid_to IS NULL;
+CREATE INDEX idx_owner_citizen_current
+  ON parcel_owner (citizen_id) WHERE valid_to IS NULL;
+CREATE INDEX idx_owner_parcel ON parcel_owner (parcel_id, is_primary);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON parcel_owner
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 5.5 Văn bản ngăn chặn và hạn chế quyền.
+-- Căn cứ xác định điều kiện 3 và 4 theo Điều 55. Nguồn Toà án nhân dân chưa
+-- liên thông nên phải nhập tay kèm bản scan văn bản giấy.
+-- Hết hiệu lực KHÔNG tự gỡ chặn: cán bộ phải xác nhận (released_by).
+CREATE TABLE parcel_restriction (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  parcel_id               uuid NOT NULL REFERENCES land_parcel(id),
+  document_no             text NOT NULL,
+  restriction_type        restriction_type NOT NULL,
+  issuing_authority       text NOT NULL,
+  issued_date             date,
+  effective_from          date NOT NULL,
+  effective_to            date,
+  effective_to_note       text,
+  status                  restriction_status NOT NULL DEFAULT 'active',
+  impact                  restriction_impact NOT NULL DEFAULT 'block_all',
+  affected_area_m2        numeric(14,2),
+  affects_condition       verification_condition_code[] NOT NULL DEFAULT '{}',
+  source                  restriction_source NOT NULL,
+  entered_by              uuid REFERENCES officer(id),
+  scanned_document_key    text,
+  released_by             uuid REFERENCES officer(id),
+  released_at             timestamptz,
+  release_note            text,
+  last_checked_at         timestamptz,
+  synced_at               timestamptz,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_restriction_doc_parcel UNIQUE (document_no, parcel_id),
+  CONSTRAINT chk_restriction_effective CHECK (effective_to IS NULL OR effective_to >= effective_from),
+  CONSTRAINT chk_restriction_manual_entry CHECK (
+    source NOT IN ('court_manual', 'bank_manual', 'officer_manual')
+    OR (entered_by IS NOT NULL AND scanned_document_key IS NOT NULL)),
+  CONSTRAINT chk_restriction_released CHECK (
+    status <> 'released' OR (released_by IS NOT NULL AND released_at IS NOT NULL)),
+  CONSTRAINT chk_restriction_partial CHECK (
+    impact <> 'partial_limit' OR affected_area_m2 IS NOT NULL)
+);
+CREATE INDEX idx_restriction_active
+  ON parcel_restriction (parcel_id, status) WHERE status = 'active';
+CREATE INDEX idx_restriction_expiring
+  ON parcel_restriction (effective_to) WHERE status IN ('active', 'expiring');
+CREATE INDEX idx_restriction_type_authority
+  ON parcel_restriction (restriction_type, issuing_authority);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON parcel_restriction
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- 6. Nhóm hồ sơ giao dịch
+-- -----------------------------------------------------------------------------
+
+-- 6.0 Bộ đếm sinh mã hồ sơ. Lấy số bằng UPDATE ... RETURNING trong cùng giao
+-- dịch với việc tạo hồ sơ để không nhảy số khi rollback.
+CREATE TABLE case_code_sequence (
+  admin_unit_code   text NOT NULL REFERENCES admin_unit(code),
+  map_sheet_no      text NOT NULL,
+  next_value        integer NOT NULL DEFAULT 1,
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (admin_unit_code, map_sheet_no),
+  CONSTRAINT chk_case_seq_positive CHECK (next_value > 0)
+);
+
+-- 6.1 Hồ sơ giao dịch. Mã hồ sơ dạng CT-NK-025-148:
+-- CT tiền tố tỉnh (system_setting.case_code_province_prefix, bản Cần Thơ là CT),
+-- NK mã viết tắt phường xã, 025 số tờ bản đồ, 148 số thứ tự.
+-- Ràng buộc chỉ kiểm hình dạng hai chữ cái, không viết cứng CT, để nhân bản được
+-- sang tỉnh khác mà không phải sửa lược đồ.
+CREATE TABLE transaction_case (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_code                     text NOT NULL UNIQUE,
+  case_type                     case_type NOT NULL,
+  state                         case_state NOT NULL DEFAULT 'draft',
+  step_no                       smallint NOT NULL DEFAULT 1,
+  parcel_id                     uuid NOT NULL REFERENCES land_parcel(id),
+  admin_unit_code               text NOT NULL REFERENCES admin_unit(code),
+  registry_branch_id            uuid REFERENCES registry_branch(id),
+  declared_price_vnd            numeric(18,0),
+  declared_price_per_m2         numeric(18,0),
+  reference_price_vnd           numeric(18,0),
+  reference_price_period_id     uuid,
+  price_deviation_pct           numeric(7,2),
+  payment_mode                  text,
+  publish_listing               boolean NOT NULL DEFAULT true,
+  allow_price_publication       boolean NOT NULL DEFAULT false,
+  show_phone_on_listing         boolean NOT NULL DEFAULT false,
+  submitted_at                  timestamptz,
+  received_at                   timestamptz,
+  verified_at                   timestamptz,
+  published_at                  timestamptz,
+  completed_at                  timestamptz,
+  rejected_at                   timestamptz,
+  current_step_due_at           timestamptz,
+  sla_paused_seconds            bigint NOT NULL DEFAULT 0,
+  sla_breached                  boolean NOT NULL DEFAULT false,
+  sla_breach_days               integer,
+  total_elapsed_days            integer,
+  requires_two_level_approval   boolean NOT NULL DEFAULT false,
+  leader_approved_by            uuid REFERENCES officer(id),
+  leader_approved_at            timestamptz,
+  notary_organization_name      text,
+  notarized_contract_no         text,
+  notarized_at                  timestamptz,
+  new_certificate_id            uuid REFERENCES certificate(id),
+  is_partial                    boolean NOT NULL DEFAULT false,
+  partial_area_m2               numeric(14,2),
+  partial_description           text,
+  created_by_citizen_id         uuid REFERENCES citizen(id),
+  created_via_delegation_id     uuid REFERENCES delegation(id),
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  version                       integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_case_code_format CHECK (case_code ~ '^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$'),
+  CONSTRAINT chk_case_step CHECK (step_no BETWEEN 1 AND 8),
+  CONSTRAINT chk_case_price CHECK (declared_price_vnd IS NULL OR declared_price_vnd > 0),
+  CONSTRAINT chk_case_draft_not_submitted CHECK (state <> 'draft' OR submitted_at IS NULL),
+  CONSTRAINT chk_case_rejected_at CHECK (state <> 'rejected' OR rejected_at IS NOT NULL),
+  CONSTRAINT chk_case_payment_mode CHECK (payment_mode IS NULL OR payment_mode IN
+    ('through_platform', 'direct_transfer', 'other_agreement')),
+  -- Hồ sơ một phần phải xác định được phần nào: diện tích và mô tả vị trí (BR-083)
+  CONSTRAINT chk_case_partial CHECK (
+    is_partial = false
+    OR (partial_area_m2 IS NOT NULL AND partial_area_m2 > 0
+        AND partial_description IS NOT NULL AND length(btrim(partial_description)) > 0)),
+  -- Giai đoạn 1 chỉ thế chấp và cho thuê có hồ sơ một phần
+  CONSTRAINT chk_case_partial_type CHECK (
+    is_partial = false OR case_type IN ('mortgage', 'lease')),
+  -- Bỏ bước đặt cọc và bỏ bước công bố tin với bốn hình thức ngoài chuyển nhượng (BR-088)
+  CONSTRAINT chk_case_publish_listing CHECK (
+    publish_listing = false OR case_type = 'transfer')
+);
+COMMENT ON COLUMN transaction_case.reference_price_vnd IS 'Giá bảng nhân hệ số K nhân diện tích, chốt tại thời điểm nộp.';
+COMMENT ON COLUMN transaction_case.sla_paused_seconds IS 'Thời gian ở awaiting_supplement và suspended, không tính vào thời hạn xử lý.';
+COMMENT ON COLUMN transaction_case.is_partial IS 'Thế chấp hoặc cho thuê một phần thửa đất. Trigger tương thích đọc cột này nên để ở đây, không để trong bảng chi tiết.';
+COMMENT ON COLUMN transaction_case.case_type IS 'Hình thức giao dịch. Cả năm giá trị đều thuộc giai đoạn 1; đường đi qua các trạng thái khác nhau theo giá trị này.';
+
+CREATE INDEX idx_case_state_due ON transaction_case (state, current_step_due_at);
+CREATE INDEX idx_case_unit_state ON transaction_case (admin_unit_code, state);
+CREATE INDEX idx_case_branch_state ON transaction_case (registry_branch_id, state);
+CREATE INDEX idx_case_parcel_history ON transaction_case (parcel_id, created_at DESC);
+CREATE INDEX idx_case_citizen ON transaction_case (created_by_citizen_id, created_at DESC);
+CREATE INDEX idx_case_sla_breached ON transaction_case (sla_breached, state) WHERE sla_breached = true;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON transaction_case
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.2 Các bên tham gia hồ sơ. Giấy tờ nhân thân lấy từ VNeID, công dân không phải nộp.
+CREATE TABLE case_party (
+  id                            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                       uuid NOT NULL REFERENCES transaction_case(id),
+  role                          case_party_role NOT NULL,
+  party_kind                    party_kind NOT NULL DEFAULT 'citizen',
+  citizen_id                    uuid REFERENCES citizen(id),
+  organization_id               uuid REFERENCES organization(id),
+  full_name                     text NOT NULL,
+  national_id_enc               bytea,
+  national_id_hash              bytea,
+  national_id_masked            text,
+  residence_admin_unit_code     text REFERENCES admin_unit(code),
+  phone_masked                  text,
+  vneid_verified                boolean NOT NULL DEFAULT false,
+  vneid_verified_at             timestamptz,
+  vneid_session_ref             text,
+  owner_match_status            text NOT NULL DEFAULT 'pending',
+  marital_status_note           text,
+  share_pct                     numeric(7,4),
+  share_area_m2                 numeric(14,2),
+  relation_to_subject           text,
+  delegation_id                 uuid REFERENCES delegation(id),
+  signed_at                     timestamptz,
+  created_at                    timestamptz NOT NULL DEFAULT now(),
+  updated_at                    timestamptz NOT NULL DEFAULT now(),
+  version                       integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_party_owner_match CHECK (owner_match_status IN
+    ('pending', 'matched', 'name_mismatch', 'not_owner')),
+  CONSTRAINT chk_party_identity CHECK (
+    party_kind = 'organization' OR citizen_id IS NOT NULL OR full_name IS NOT NULL),
+  CONSTRAINT chk_party_share_pct CHECK (
+    share_pct IS NULL OR (share_pct > 0 AND share_pct <= 100)),
+  CONSTRAINT chk_party_share_area CHECK (share_area_m2 IS NULL OR share_area_m2 > 0)
+);
+COMMENT ON COLUMN case_party.share_pct IS 'Tỷ lệ phần nhận, dùng cho thừa kế nhiều người nhận và tặng cho một phần. Tổng các dòng vai heir phải bằng 100 (BR-081).';
+COMMENT ON COLUMN case_party.share_area_m2 IS 'Phần nhận tính bằng diện tích, khi các bên chia theo diện tích thay vì theo tỷ lệ.';
+COMMENT ON COLUMN case_party.relation_to_subject IS 'Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét miễn thuế. Danh mục quan hệ chờ cơ quan thuế chốt.';
+COMMENT ON COLUMN case_party.vneid_session_ref IS 'Mã phiên xác thực VNeID; không lưu dữ liệu sinh trắc.';
+CREATE UNIQUE INDEX uq_case_party
+  ON case_party (case_id, role, COALESCE(citizen_id, '00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX idx_case_party_case ON case_party (case_id, role);
+-- Phục vụ cờ rủi ro gom đất: đếm số thửa một cá nhân nhận chuyển nhượng trong 12 tháng
+CREATE INDEX idx_case_party_nid_role ON case_party (national_id_hash, role, created_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_party
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.11 Điều khoản thế chấp. Một dòng cho một hồ sơ case_type = 'mortgage'.
+-- Tách bảng riêng thay vì nhồi cột vào transaction_case: các cột này chỉ có nghĩa
+-- với một hình thức, để chung sẽ là cột rỗng trên phần lớn số dòng và không đặt
+-- được NOT NULL ở đâu cả.
+CREATE TABLE case_mortgage_detail (
+  id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                     uuid NOT NULL UNIQUE REFERENCES transaction_case(id),
+  mortgagee_party_id          uuid NOT NULL REFERENCES case_party(id),
+  credit_institution_name     text NOT NULL,
+  credit_institution_code     text,
+  secured_amount_vnd          numeric(18,0) NOT NULL,
+  term_from                   date NOT NULL,
+  term_to                     date,
+  term_note                   text,
+  registration_no             text,
+  registered_at               timestamptz,
+  release_document_no         text,
+  released_at                 timestamptz,
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  version                     integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_mortgage_amount CHECK (secured_amount_vnd > 0),
+  CONSTRAINT chk_mortgage_term CHECK (term_to IS NULL OR term_to > term_from)
+);
+COMMENT ON TABLE case_mortgage_detail IS 'Điều khoản hợp đồng thế chấp. Bên nhận thế chấp là một dòng case_party vai mortgagee, không lưu trùng ở đây.';
+COMMENT ON COLUMN case_mortgage_detail.credit_institution_name IS 'Tên tổ chức tín dụng chốt tại thời điểm nộp hồ sơ, không đổi khi tổ chức đổi tên về sau.';
+COMMENT ON COLUMN case_mortgage_detail.term_to IS 'Rỗng khi hợp đồng ghi thời hạn theo nghĩa vụ được bảo đảm; khi đó ghi rõ ở term_note.';
+COMMENT ON COLUMN case_mortgage_detail.registration_no IS 'Số đăng ký thế chấp do cơ quan đăng ký đất đai cấp ở bước 7.';
+CREATE INDEX idx_mortgage_party ON case_mortgage_detail (mortgagee_party_id);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_mortgage_detail
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.12 Điều khoản cho thuê. Một dòng cho một hồ sơ case_type = 'lease'.
+CREATE TABLE case_lease_detail (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                 uuid NOT NULL UNIQUE REFERENCES transaction_case(id),
+  lessee_party_id         uuid NOT NULL REFERENCES case_party(id),
+  lease_from              date NOT NULL,
+  lease_to                date NOT NULL,
+  rent_amount_vnd         numeric(18,0) NOT NULL,
+  rent_cycle              lease_rent_cycle NOT NULL,
+  rent_note               text,
+  sublease_allowed        boolean NOT NULL DEFAULT false,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_lease_period CHECK (lease_to > lease_from),
+  CONSTRAINT chk_lease_rent CHECK (rent_amount_vnd > 0)
+);
+COMMENT ON TABLE case_lease_detail IS 'Điều khoản hợp đồng thuê quyền sử dụng đất.';
+COMMENT ON COLUMN case_lease_detail.lease_to IS 'Không được vượt land_parcel.term_end_date khi thửa có thời hạn (BR-082), kiểm bằng trigger trg_lease_within_parcel_term.';
+CREATE INDEX idx_lease_party ON case_lease_detail (lessee_party_id);
+CREATE INDEX idx_lease_expiry ON case_lease_detail (lease_to);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_lease_detail
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.13 Căn cứ thừa kế. Một dòng cho một hồ sơ case_type = 'inheritance'.
+-- Người nhận và tỷ lệ phần nhận nằm ở case_party (nhiều dòng vai heir).
+CREATE TABLE case_inheritance_detail (
+  id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                     uuid NOT NULL UNIQUE REFERENCES transaction_case(id),
+  decedent_party_id           uuid NOT NULL REFERENCES case_party(id),
+  basis                       inheritance_basis NOT NULL,
+  will_document_no            text,
+  will_notary_organization    text,
+  declaration_document_no     text,
+  declaration_notarized_at    timestamptz,
+  share_mode                  text NOT NULL DEFAULT 'percentage',
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  version                     integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_inheritance_will CHECK (basis <> 'will' OR will_document_no IS NOT NULL),
+  CONSTRAINT chk_inheritance_share_mode CHECK (share_mode IN ('percentage', 'area'))
+);
+COMMENT ON TABLE case_inheritance_detail IS 'Căn cứ thừa kế: theo di chúc hoặc theo pháp luật.';
+COMMENT ON COLUMN case_inheritance_detail.share_mode IS 'percentage: chia theo tỷ lệ, dùng case_party.share_pct. area: chia theo diện tích, dùng case_party.share_area_m2.';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_inheritance_detail
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.14 Thực thi ma trận tương thích ở mức cơ sở dữ liệu.
+--
+-- Vì sao không dùng EXCLUDE constraint: điều kiện tương thích là một bảng tra do
+-- cơ quan duyệt (transaction_type_compatibility), không phải một toán tử so sánh
+-- trên cùng một bảng, nên EXCLUDE không biểu diễn được.
+-- Vì sao vẫn có thêm một chỉ mục duy nhất một phần: trigger đọc bảng tra nên đúng
+-- với mọi cấu hình, nhưng chỉ mục cho một bảo đảm cứng mà tranh chấp đồng thời
+-- không phá được, cho nhóm hình thức loại trừ lẫn nhau. Nếu cơ quan đổi ma trận
+-- cho bốn hình thức trong nhóm này thì phải di trú lại chỉ mục, không chỉ sửa bảng.
+--
+-- Hồ sơ "mở" ở đây là hồ sơ không ở draft và không ở trạng thái đóng. Hồ sơ nháp
+-- không chặn thửa đất, nếu không một bản nháp bỏ quên sẽ khoá thửa vô thời hạn.
+CREATE UNIQUE INDEX uq_case_exclusive_open
+  ON transaction_case (parcel_id)
+  WHERE case_type IN ('transfer', 'gift', 'inheritance', 'mortgage')
+    AND state NOT IN ('draft', 'completed', 'rejected', 'returned', 'cancelled');
+
+CREATE OR REPLACE FUNCTION check_case_type_compatibility() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  other         record;
+  compat        record;
+  parcel_area   numeric(14,2);
+  committed_area numeric(14,2);
+BEGIN
+  IF NEW.state IN ('draft', 'completed', 'rejected', 'returned', 'cancelled') THEN
+    RETURN NEW;
+  END IF;
+
+  -- Khoá dòng thửa đất để hai hồ sơ nộp đồng thời không cùng vượt qua phép kiểm
+  SELECT area_m2 INTO parcel_area FROM land_parcel WHERE id = NEW.parcel_id FOR UPDATE;
+
+  FOR other IN
+    SELECT id, case_code, case_type, is_partial, partial_area_m2
+    FROM transaction_case
+    WHERE parcel_id = NEW.parcel_id
+      AND id <> NEW.id
+      AND state NOT IN ('draft', 'completed', 'rejected', 'returned', 'cancelled')
+  LOOP
+    SELECT * INTO compat FROM transaction_type_compatibility
+      WHERE type_a = NEW.case_type AND type_b = other.case_type;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Chua nap ma tran tuong thich cho cap hinh thuc % va %',
+        NEW.case_type, other.case_type
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+
+    IF compat.is_compatible = false THEN
+      RAISE EXCEPTION 'Thua dat dang co ho so % hinh thuc %, khong mo duoc ho so hinh thuc %: %',
+        other.case_code, other.case_type, NEW.case_type, compat.reason
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+
+    IF compat.requires_disjoint_area
+       AND (NEW.is_partial = false OR other.is_partial = false) THEN
+      RAISE EXCEPTION 'Hai ho so cung ton tai tren thua dat nay phai la ho so mot phan: % va %',
+        other.case_code, NEW.case_code
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+  END LOOP;
+
+  -- Tổng diện tích các phần đang bị ràng buộc không vượt diện tích thửa (BR-084)
+  SELECT COALESCE(sum(partial_area_m2), 0) INTO committed_area
+  FROM transaction_case
+  WHERE parcel_id = NEW.parcel_id
+    AND id <> NEW.id
+    AND is_partial = true
+    AND state NOT IN ('draft', 'completed', 'rejected', 'returned', 'cancelled');
+
+  IF NEW.is_partial = true
+     AND committed_area + NEW.partial_area_m2 > parcel_area THEN
+    RAISE EXCEPTION 'Tong dien tich cac phan dang bi rang buoc (%) vuot dien tich thua (%)',
+      committed_area + NEW.partial_area_m2, parcel_area
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_case_type_compatibility
+  BEFORE INSERT OR UPDATE OF state, case_type, parcel_id, is_partial, partial_area_m2
+  ON transaction_case
+  FOR EACH ROW EXECUTE FUNCTION check_case_type_compatibility();
+
+-- Thời hạn thuê phải nằm trong thời hạn sử dụng đất còn lại (BR-082).
+-- Không đặt được thành CHECK vì phải đọc bảng khác.
+CREATE OR REPLACE FUNCTION check_lease_within_parcel_term() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  p record;
+BEGIN
+  SELECT lp.term_type, lp.term_end_date INTO p
+  FROM transaction_case tc JOIN land_parcel lp ON lp.id = tc.parcel_id
+  WHERE tc.id = NEW.case_id;
+
+  IF p.term_type = 'fixed_term' AND NEW.lease_to > p.term_end_date THEN
+    RAISE EXCEPTION 'Thoi han thue den % vuot thoi han su dung dat den %',
+      NEW.lease_to, p.term_end_date
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_lease_within_parcel_term
+  BEFORE INSERT OR UPDATE OF lease_to ON case_lease_detail
+  FOR EACH ROW EXECUTE FUNCTION check_lease_within_parcel_term();
+
+-- Tổng tỷ lệ phần nhận của những người nhận thừa kế phải bằng đúng 100% (BR-081).
+-- Kiểm ở mức câu lệnh, không ở mức dòng, vì chỉ đủ 100% sau khi đã chèn hết các dòng.
+CREATE OR REPLACE FUNCTION check_heir_share_total() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN
+    SELECT tc.id, tc.case_code, cid.share_mode,
+           COALESCE(sum(cp.share_pct), 0)    AS total_pct,
+           COALESCE(sum(cp.share_area_m2), 0) AS total_area,
+           lp.area_m2
+    FROM transaction_case tc
+    JOIN case_inheritance_detail cid ON cid.case_id = tc.id
+    JOIN land_parcel lp ON lp.id = tc.parcel_id
+    LEFT JOIN case_party cp ON cp.case_id = tc.id AND cp.role = 'heir'
+    WHERE tc.case_type = 'inheritance'
+      AND tc.state NOT IN ('draft', 'rejected', 'returned', 'cancelled')
+      AND tc.id IN (SELECT case_id FROM new_rows)
+    GROUP BY tc.id, tc.case_code, cid.share_mode, lp.area_m2
+  LOOP
+    IF r.share_mode = 'percentage' AND r.total_pct <> 100 THEN
+      RAISE EXCEPTION 'Ho so thua ke %: tong ty le phan nhan la %, phai bang 100',
+        r.case_code, r.total_pct
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF r.share_mode = 'area' AND r.total_area <> r.area_m2 THEN
+      RAISE EXCEPTION 'Ho so thua ke %: tong dien tich phan nhan la %, phai bang dien tich thua %',
+        r.case_code, r.total_area, r.area_m2
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+  END LOOP;
+  RETURN NULL;
+END;
+$$;
+
+-- Kiểm tính đủ của hồ sơ tại thời điểm gửi: cặp vai bắt buộc theo hình thức, bảng
+-- chi tiết tương ứng đã có, và tổng phần nhận của thừa kế đã đủ (BR-081, BR-087).
+-- Trigger trên case_party chỉ chạy khi có thay đổi bên tham gia, nên lần kiểm ở
+-- bước gửi hồ sơ phải nằm ở đây.
+CREATE OR REPLACE FUNCTION check_case_submit_requirements() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  required_roles  case_party_role[];
+  r               case_party_role;
+  total_pct       numeric;
+  heir_count      integer;
+BEGIN
+  required_roles := CASE NEW.case_type
+    WHEN 'transfer'    THEN ARRAY['transferor', 'transferee']::case_party_role[]
+    WHEN 'gift'        THEN ARRAY['donor', 'donee']::case_party_role[]
+    WHEN 'inheritance' THEN ARRAY['decedent', 'heir']::case_party_role[]
+    WHEN 'mortgage'    THEN ARRAY['mortgagor', 'mortgagee']::case_party_role[]
+    WHEN 'lease'       THEN ARRAY['lessor', 'lessee']::case_party_role[]
+  END;
+
+  FOREACH r IN ARRAY required_roles LOOP
+    IF NOT EXISTS (SELECT 1 FROM case_party WHERE case_id = NEW.id AND role = r) THEN
+      RAISE EXCEPTION 'Ho so hinh thuc % thieu ben tham gia vai %', NEW.case_type, r
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+  END LOOP;
+
+  IF NEW.case_type = 'mortgage'
+     AND NOT EXISTS (SELECT 1 FROM case_mortgage_detail WHERE case_id = NEW.id) THEN
+    RAISE EXCEPTION 'Ho so the chap thieu dieu khoan the chap (case_mortgage_detail)'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+
+  IF NEW.case_type = 'lease'
+     AND NOT EXISTS (SELECT 1 FROM case_lease_detail WHERE case_id = NEW.id) THEN
+    RAISE EXCEPTION 'Ho so cho thue thieu dieu khoan cho thue (case_lease_detail)'
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+
+  IF NEW.case_type = 'inheritance' THEN
+    IF NOT EXISTS (SELECT 1 FROM case_inheritance_detail WHERE case_id = NEW.id) THEN
+      RAISE EXCEPTION 'Ho so thua ke thieu can cu thua ke (case_inheritance_detail)'
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    SELECT count(*), COALESCE(sum(share_pct), 0) INTO heir_count, total_pct
+      FROM case_party WHERE case_id = NEW.id AND role = 'heir';
+    IF (SELECT share_mode FROM case_inheritance_detail WHERE case_id = NEW.id) = 'percentage'
+       AND total_pct <> 100 THEN
+      RAISE EXCEPTION 'Ho so thua ke co % nguoi nhan, tong ty le phan nhan la %, phai bang 100',
+        heir_count, total_pct
+        USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_case_submit_requirements
+  BEFORE UPDATE OF state ON transaction_case
+  FOR EACH ROW
+  WHEN (OLD.state = 'draft' AND NEW.state = 'submitted')
+  EXECUTE FUNCTION check_case_submit_requirements();
+
+-- PostgreSQL không cho khai bảng chuyển tiếp (REFERENCING) trên trigger có nhiều hơn
+-- một sự kiện, nên phải tách thành ba trigger riêng. Phải có cả nhánh DELETE: xoá bớt
+-- một người nhận cũng làm tổng phần nhận khác 100%.
+CREATE TRIGGER trg_heir_share_total_ins
+  AFTER INSERT ON case_party
+  REFERENCING NEW TABLE AS new_rows
+  FOR EACH STATEMENT EXECUTE FUNCTION check_heir_share_total();
+
+CREATE TRIGGER trg_heir_share_total_upd
+  AFTER UPDATE ON case_party
+  REFERENCING NEW TABLE AS new_rows
+  FOR EACH STATEMENT EXECUTE FUNCTION check_heir_share_total();
+
+CREATE TRIGGER trg_heir_share_total_del
+  AFTER DELETE ON case_party
+  REFERENCING OLD TABLE AS new_rows
+  FOR EACH STATEMENT EXECUTE FUNCTION check_heir_share_total();
+
+-- 6.3 Yêu cầu bổ sung hồ sơ. Hạn 15 ngày, quá hạn thì hồ sơ bị trả lại.
+-- Thời gian chờ bổ sung không tính vào thời hạn xử lý.
+CREATE TABLE supplement_request (
+  id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                     uuid NOT NULL REFERENCES transaction_case(id),
+  requested_by                uuid NOT NULL REFERENCES officer(id),
+  requested_document_types    text[] NOT NULL,
+  reason_text                 text NOT NULL,
+  requested_at                timestamptz NOT NULL DEFAULT now(),
+  due_at                      timestamptz NOT NULL,
+  status                      supplement_status NOT NULL DEFAULT 'open',
+  fulfilled_at                timestamptz,
+  reminder_sent_count         smallint NOT NULL DEFAULT 0,
+  last_reminder_at            timestamptz,
+  sla_pause_started_at        timestamptz,
+  sla_pause_seconds           bigint,
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  version                     integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_supplement_due CHECK (due_at > requested_at),
+  CONSTRAINT chk_supplement_types CHECK (array_length(requested_document_types, 1) >= 1)
+);
+CREATE INDEX idx_supplement_open_due ON supplement_request (due_at) WHERE status = 'open';
+CREATE INDEX idx_supplement_case ON supplement_request (case_id, status);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON supplement_request
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.4 Giấy tờ kèm theo hồ sơ. version_no là phiên bản tài liệu nghiệp vụ (v1, v2),
+-- khác với cột version dùng cho khoá lạc quan.
+CREATE TABLE case_document (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL REFERENCES transaction_case(id),
+  document_type_code        text NOT NULL REFERENCES document_type(code),
+  version_no                integer NOT NULL DEFAULT 1,
+  supersedes_id             uuid REFERENCES case_document(id),
+  file_name                 text NOT NULL,
+  storage_key               text NOT NULL,
+  mime_type                 text NOT NULL,
+  size_bytes                bigint NOT NULL,
+  sha256                    bytea NOT NULL,
+  signature_status          document_signature_status NOT NULL DEFAULT 'not_applicable',
+  signature_info            jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ocr_confidence            numeric(5,2),
+  ocr_extracted             jsonb,
+  review_status             document_review_status NOT NULL DEFAULT 'pending',
+  review_note               text,
+  reviewed_by               uuid REFERENCES officer(id),
+  reviewed_at               timestamptz,
+  supplement_request_id     uuid REFERENCES supplement_request(id),
+  uploaded_by_citizen_id    uuid REFERENCES citizen(id),
+  uploaded_by_officer_id    uuid REFERENCES officer(id),
+  uploaded_at               timestamptz NOT NULL DEFAULT now(),
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_case_document_version UNIQUE (case_id, document_type_code, version_no),
+  CONSTRAINT chk_doc_size CHECK (size_bytes > 0),
+  CONSTRAINT chk_doc_ocr CHECK (ocr_confidence IS NULL OR (ocr_confidence >= 0 AND ocr_confidence <= 100))
+);
+COMMENT ON COLUMN case_document.storage_key IS 'Khoá đối tượng trên MinIO; không trả về client, client dùng presigned URL.';
+CREATE INDEX idx_case_doc_latest ON case_document (case_id, document_type_code, version_no DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_document
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.5 Lịch sử trạng thái và quyết định. Bảng bất biến: chỉ INSERT và SELECT.
+-- Duyệt và từ chối bắt buộc có chữ ký số cá nhân (signature_id).
+CREATE TABLE case_state_history (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL REFERENCES transaction_case(id),
+  from_state                case_state,
+  to_state                  case_state NOT NULL,
+  action_code               text NOT NULL,
+  actor_kind                text NOT NULL,
+  actor_officer_id          uuid REFERENCES officer(id),
+  actor_citizen_id          uuid REFERENCES citizen(id),
+  actor_role_code           text REFERENCES role(code),
+  reject_reason_code        text REFERENCES reject_reason(code),
+  reason_text               text,
+  legal_basis_snapshot      text,
+  signature_id              text,
+  signed_document_key       text,
+  changed_fields            jsonb,
+  is_internal_note          boolean NOT NULL DEFAULT false,
+  visible_to_citizen        boolean NOT NULL DEFAULT true,
+  client_ip                 inet,
+  occurred_at               timestamptz NOT NULL DEFAULT now(),
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_csh_actor_kind CHECK (actor_kind IN ('citizen', 'officer', 'system')),
+  CONSTRAINT chk_csh_action CHECK (action_code IN
+    ('submit', 'receive', 'assign', 'approve', 'reject', 'request_supplement',
+     'fulfil_supplement', 'suspend', 'resume', 'return', 'cancel', 'publish',
+     'deposit', 'notarize', 'register', 'complete', 'leader_approve', 'data_edit')),
+  CONSTRAINT chk_csh_reject_reason CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL),
+  CONSTRAINT chk_csh_signature CHECK (action_code NOT IN ('approve', 'reject') OR signature_id IS NOT NULL),
+  CONSTRAINT chk_csh_officer CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)
+);
+COMMENT ON TABLE case_state_history IS 'Bản ghi gốc của mọi quyết định trên hồ sơ. Bất biến.';
+CREATE INDEX idx_csh_case ON case_state_history (case_id, occurred_at DESC);
+CREATE INDEX idx_csh_officer ON case_state_history (actor_officer_id, occurred_at DESC);
+CREATE TRIGGER trg_case_state_history_immutable
+  BEFORE UPDATE OR DELETE ON case_state_history
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 6.6 Phân công cán bộ. Tự phân công theo địa bàn; tự cân đối tải khi một cán bộ
+-- vượt ngưỡng officer_case_load_limit.
+CREATE TABLE case_assignment (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id             uuid NOT NULL REFERENCES transaction_case(id),
+  officer_id          uuid NOT NULL REFERENCES officer(id),
+  role_code           text NOT NULL REFERENCES role(code),
+  assignment_reason   text NOT NULL DEFAULT 'auto_by_area',
+  assigned_by         uuid REFERENCES officer(id),
+  assigned_at         timestamptz NOT NULL DEFAULT now(),
+  released_at         timestamptz,
+  note                text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  version             integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_assignment_reason CHECK (assignment_reason IN
+    ('auto_by_area', 'auto_rebalance', 'manual', 'reassign'))
+);
+CREATE UNIQUE INDEX uq_assignment_active
+  ON case_assignment (case_id, role_code) WHERE released_at IS NULL;
+CREATE INDEX idx_assignment_officer_active
+  ON case_assignment (officer_id) WHERE released_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_assignment
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.7 Kiểm 4 điều kiện Điều 55 Luật Kinh doanh bất động sản 2023. Mỗi điều kiện
+-- một dòng. is_preliminary = true là tiền kiểm tự động lúc công dân khai;
+-- false là kết quả chính thức do cán bộ xác thực ghi.
+CREATE TABLE verification_check (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL REFERENCES transaction_case(id),
+  condition_code            verification_condition_code NOT NULL,
+  legal_clause              text NOT NULL,
+  result                    verification_result NOT NULL DEFAULT 'pending',
+  is_preliminary            boolean NOT NULL DEFAULT true,
+  data_source               verification_data_source NOT NULL,
+  source_reference          text,
+  source_snapshot           jsonb,
+  evidence_note             text,
+  related_restriction_id    uuid REFERENCES parcel_restriction(id),
+  checked_by                uuid REFERENCES officer(id),
+  checked_at                timestamptz,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_verification_check UNIQUE (case_id, condition_code, is_preliminary),
+  CONSTRAINT chk_verification_official CHECK (is_preliminary = true OR checked_by IS NOT NULL)
+);
+COMMENT ON COLUMN verification_check.source_snapshot IS 'Ảnh dữ liệu đọc trực tiếp tại thời điểm kiểm, để chứng minh cán bộ quyết định trên dữ liệu nào.';
+CREATE INDEX idx_verification_case ON verification_check (case_id, condition_code);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON verification_check
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 6.8 Cờ rủi ro sinh tự động theo ngưỡng kiểm soát trong system_setting
+CREATE TABLE case_risk_flag (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id         uuid NOT NULL REFERENCES transaction_case(id),
+  flag_code       risk_flag_code NOT NULL,
+  severity        text NOT NULL DEFAULT 'warning',
+  detected_value  jsonb NOT NULL DEFAULT '{}'::jsonb,
+  threshold_value jsonb NOT NULL DEFAULT '{}'::jsonb,
+  message         text NOT NULL,
+  status          risk_flag_status NOT NULL DEFAULT 'open',
+  reviewed_by     uuid REFERENCES officer(id),
+  reviewed_at     timestamptz,
+  review_note     text,
+  detected_at     timestamptz NOT NULL DEFAULT now(),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  version         integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_risk_flag UNIQUE (case_id, flag_code),
+  CONSTRAINT chk_risk_severity CHECK (severity IN ('info', 'warning', 'critical')),
+  CONSTRAINT chk_risk_dismissed CHECK (status <> 'dismissed' OR review_note IS NOT NULL)
+);
+CREATE INDEX idx_risk_open ON case_risk_flag (status, flag_code) WHERE status = 'open';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON case_risk_flag
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- 7. Nhóm tin rao bán. Tin chỉ sinh ra từ hồ sơ giao dịch ở bước công bố.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE listing (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL UNIQUE REFERENCES transaction_case(id),
+  parcel_id                 uuid NOT NULL REFERENCES land_parcel(id),
+  admin_unit_code           text NOT NULL REFERENCES admin_unit(code),
+  land_type_code            text NOT NULL REFERENCES land_type(code),
+  title                     text NOT NULL,
+  description               text,
+  address_display           text NOT NULL,
+  area_m2                   numeric(14,2) NOT NULL,
+  price_vnd                 numeric(18,0) NOT NULL,
+  price_per_m2              numeric(18,0) NOT NULL,
+  status                    listing_status NOT NULL DEFAULT 'pending_verification',
+  article55_passed_count    smallint NOT NULL DEFAULT 0,
+  verified_by_agency        text,
+  verified_at               timestamptz,
+  show_contact_phone        boolean NOT NULL DEFAULT false,
+  contact_phone_masked      text,
+  view_count                integer NOT NULL DEFAULT 0,
+  saved_count               integer NOT NULL DEFAULT 0,
+  published_at              timestamptz,
+  expires_at                timestamptz,
+  delisted_at               timestamptz,
+  delist_reason             text,
+  deleted_at                timestamptz,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_listing_price CHECK (price_vnd > 0 AND price_per_m2 > 0),
+  CONSTRAINT chk_listing_article55 CHECK (article55_passed_count BETWEEN 0 AND 4)
+);
+CREATE INDEX idx_listing_search ON listing (status, admin_unit_code, land_type_code)
+  WHERE deleted_at IS NULL;
+CREATE INDEX idx_listing_price ON listing (status, price_vnd)
+  WHERE deleted_at IS NULL AND status = 'published';
+CREATE INDEX idx_listing_recent ON listing (published_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX idx_listing_address_trgm ON listing USING GIN (address_display gin_trgm_ops);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON listing
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Ảnh tin rao bán không được chứa ảnh Giấy chứng nhận hay giấy tờ nhân thân;
+-- quy tắc này kiểm ở tầng ứng dụng khi tải lên.
+CREATE TABLE listing_media (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  listing_id      uuid NOT NULL REFERENCES listing(id),
+  media_type      listing_media_type NOT NULL DEFAULT 'image',
+  storage_key     text NOT NULL,
+  thumbnail_key   text,
+  caption         text,
+  sort_order      integer NOT NULL DEFAULT 0,
+  is_cover        boolean NOT NULL DEFAULT false,
+  size_bytes      bigint NOT NULL,
+  mime_type       text NOT NULL,
+  deleted_at      timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  version         integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_media_size CHECK (size_bytes > 0)
+);
+CREATE UNIQUE INDEX uq_listing_cover
+  ON listing_media (listing_id) WHERE is_cover = true AND deleted_at IS NULL;
+CREATE INDEX idx_listing_media ON listing_media (listing_id, sort_order)
+  WHERE deleted_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON listing_media
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Lượt xem tin, phân vùng theo tháng, giữ 24 tháng.
+-- Không lưu địa chỉ IP của người xem không đăng nhập.
+CREATE TABLE listing_view (
+  id              uuid NOT NULL DEFAULT gen_random_uuid(),
+  listing_id      uuid NOT NULL REFERENCES listing(id),
+  citizen_id      uuid REFERENCES citizen(id),
+  session_hash    bytea,
+  source          text,
+  viewed_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id, viewed_at),
+  CONSTRAINT chk_view_source CHECK (source IS NULL OR source IN ('search', 'map', 'direct', 'saved'))
+) PARTITION BY RANGE (viewed_at);
+
+CREATE TABLE listing_view_2026m12 PARTITION OF listing_view
+  FOR VALUES FROM ('2026-12-01 00:00:00+07') TO ('2027-01-01 00:00:00+07');
+CREATE TABLE listing_view_2027m01 PARTITION OF listing_view
+  FOR VALUES FROM ('2027-01-01 00:00:00+07') TO ('2027-02-01 00:00:00+07');
+CREATE INDEX idx_listing_view_listing ON listing_view (listing_id, viewed_at DESC);
+
+CREATE TABLE saved_listing (
+  citizen_id            uuid NOT NULL REFERENCES citizen(id),
+  listing_id            uuid NOT NULL REFERENCES listing(id),
+  notify_price_change   boolean NOT NULL DEFAULT true,
+  notify_delisted       boolean NOT NULL DEFAULT true,
+  price_at_save_vnd     numeric(18,0),
+  note                  text,
+  deleted_at            timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (citizen_id, listing_id)
+);
+CREATE INDEX idx_saved_listing_citizen ON saved_listing (citizen_id) WHERE deleted_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON saved_listing
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- 8. Nhóm tài chính
+--    Sàn không giữ tiền. Các bảng này ghi nhận trạng thái nghĩa vụ và biến động
+--    đã xảy ra ở tài khoản Kho bạc Nhà nước, không phải sổ quỹ của sàn.
+-- -----------------------------------------------------------------------------
+
+-- 8.1 Đơn nộp tiền (tạo trước fee_item vì fee_item tham chiếu tới đơn)
+CREATE TABLE payment_order (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code            text NOT NULL UNIQUE,
+  case_id               uuid NOT NULL REFERENCES transaction_case(id),
+  payer_party_id        uuid NOT NULL,
+  payer_citizen_id      uuid REFERENCES citizen(id),
+  total_amount_vnd      numeric(18,0) NOT NULL,
+  method                payment_method NOT NULL,
+  status                payment_order_status NOT NULL DEFAULT 'created',
+  transfer_memo         text,
+  beneficiary_name      text NOT NULL,
+  beneficiary_account   text NOT NULL,
+  idempotency_key       text NOT NULL UNIQUE,
+  expires_at            timestamptz,
+  paid_at               timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_order_amount CHECK (total_amount_vnd > 0),
+  CONSTRAINT fk_order_party FOREIGN KEY (payer_party_id) REFERENCES case_party(id)
+);
+COMMENT ON COLUMN payment_order.transfer_memo IS 'Nội dung chuyển khoản phải ghi để đối soát tự động khớp mã hồ sơ.';
+CREATE INDEX idx_order_case ON payment_order (case_id, status);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON payment_order
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8.2 Khoản phải nộp. Số tiền thuế và lệ phí do Chi cục Thuế xác định;
+-- sàn không tự tính lại.
+CREATE TABLE fee_item (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id             uuid NOT NULL REFERENCES transaction_case(id),
+  fee_type            fee_type NOT NULL,
+  name                text NOT NULL,
+  rate_desc           text,
+  budget_sub_item     text,
+  amount_vnd          numeric(18,0) NOT NULL,
+  payer_role          fee_payer_role NOT NULL,
+  payer_party_id      uuid NOT NULL REFERENCES case_party(id),
+  status              fee_status NOT NULL DEFAULT 'unpaid',
+  determined_by       text,
+  determined_at       timestamptz,
+  tax_notice_no       text,
+  due_at              timestamptz,
+  payment_order_id    uuid REFERENCES payment_order(id),
+  paid_at             timestamptz,
+  waive_reason        text,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  version             integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_fee_item UNIQUE (case_id, fee_type, payer_role),
+  CONSTRAINT chk_fee_amount CHECK (amount_vnd >= 0),
+  CONSTRAINT chk_fee_waived CHECK (status <> 'waived' OR waive_reason IS NOT NULL),
+  CONSTRAINT chk_fee_determined_by CHECK (determined_by IS NULL OR determined_by IN
+    ('tax_office', 'platform_schedule', 'officer_manual'))
+);
+COMMENT ON COLUMN fee_item.budget_sub_item IS 'Tiểu mục mục lục ngân sách để Kho bạc hạch toán đúng.';
+CREATE INDEX idx_fee_case_status ON fee_item (case_id, status);
+CREATE INDEX idx_fee_unpaid_due ON fee_item (status, due_at) WHERE status = 'unpaid';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON fee_item
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8.3 Lần nộp tiền. Trạng thái chỉ chuyển một chiều; succeeded là trạng thái cuối.
+-- Webhook đến sau khi đã succeeded được lưu vào raw_callback và bỏ qua về nghiệp vụ.
+CREATE TABLE payment_transaction (
+  id                          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_order_id            uuid NOT NULL REFERENCES payment_order(id),
+  receipt_no                  text,
+  amount_vnd                  numeric(18,0) NOT NULL,
+  method                      payment_method NOT NULL,
+  channel_name                text,
+  status                      payment_txn_status NOT NULL DEFAULT 'created',
+  provider_code               text,
+  provider_txn_ref            text,
+  idempotency_key             text NOT NULL UNIQUE,
+  raw_callback                jsonb,
+  callback_signature_valid    boolean,
+  receipt_document_key        text,
+  initiated_at                timestamptz NOT NULL DEFAULT now(),
+  settled_at                  timestamptz,
+  failure_code                text,
+  failure_message             text,
+  created_at                  timestamptz NOT NULL DEFAULT now(),
+  updated_at                  timestamptz NOT NULL DEFAULT now(),
+  version                     integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_txn_amount CHECK (amount_vnd > 0),
+  CONSTRAINT chk_txn_channel CHECK (channel_name IS NULL OR channel_name IN
+    ('atm_card', 'internet_banking', 'qr_code', 'e_wallet', 'bank_counter', 'treasury_counter'))
+);
+CREATE UNIQUE INDEX uq_txn_provider_ref
+  ON payment_transaction (provider_txn_ref) WHERE provider_txn_ref IS NOT NULL;
+CREATE UNIQUE INDEX uq_txn_receipt_no
+  ON payment_transaction (receipt_no) WHERE receipt_no IS NOT NULL;
+CREATE INDEX idx_txn_status ON payment_transaction (status, initiated_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON payment_transaction
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8.4 Tiền đặt cọc giữ tại tài khoản Kho bạc Nhà nước. Giữ 30 ngày.
+-- Tiền cọc tranh chấp giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc
+-- có phán quyết của toà; sàn không phán quyết.
+CREATE TABLE escrow_deposit (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL UNIQUE REFERENCES transaction_case(id),
+  depositor_party_id        uuid NOT NULL REFERENCES case_party(id),
+  amount_vnd                numeric(18,0) NOT NULL,
+  treasury_account          text NOT NULL,
+  treasury_account_masked   text NOT NULL,
+  status                    escrow_status NOT NULL DEFAULT 'holding',
+  deposited_at              timestamptz,
+  hold_until                timestamptz,
+  released_at               timestamptz,
+  refunded_at               timestamptz,
+  dispute_opened_at         timestamptz,
+  dispute_note              text,
+  resolution_basis          text,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_escrow_amount CHECK (amount_vnd > 0),
+  CONSTRAINT chk_escrow_disputed CHECK (status <> 'disputed' OR dispute_opened_at IS NOT NULL)
+);
+CREATE INDEX idx_escrow_holding ON escrow_deposit (status, hold_until) WHERE status = 'holding';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON escrow_deposit
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8.6 Đối soát Kho bạc, chạy 06:00 và 18:00 hằng ngày.
+-- Khi lệch thì không tự sửa số tiền; tạo bản ghi trong sync_error_queue.
+-- (tạo trước escrow_movement vì escrow_movement tham chiếu tới đối soát)
+CREATE TABLE treasury_reconciliation (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sync_job_id               uuid,
+  reconciled_at             timestamptz NOT NULL DEFAULT now(),
+  treasury_ref              text,
+  treasury_amount_vnd       numeric(18,0),
+  treasury_memo             text,
+  treasury_value_date       date,
+  payment_transaction_id    uuid REFERENCES payment_transaction(id),
+  case_id                   uuid REFERENCES transaction_case(id),
+  platform_amount_vnd       numeric(18,0),
+  status                    reconciliation_status NOT NULL,
+  difference_vnd            numeric(18,0),
+  resolved_by               uuid REFERENCES officer(id),
+  resolved_at               timestamptz,
+  resolution_note           text,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_recon_resolved CHECK (
+    status <> 'resolved' OR (resolved_by IS NOT NULL AND resolution_note IS NOT NULL))
+);
+CREATE INDEX idx_recon_problem ON treasury_reconciliation (status, reconciled_at DESC)
+  WHERE status <> 'matched';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON treasury_reconciliation
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 8.5 Biến động tiền cọc. Chỉ INSERT: mỗi bản ghi phải có mã giao dịch Kho bạc.
+-- Sàn không có quyền rút tiền; bảng này chỉ ghi nhận biến động đã xảy ra.
+CREATE TABLE escrow_movement (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  escrow_deposit_id       uuid NOT NULL REFERENCES escrow_deposit(id),
+  movement_type           escrow_movement_type NOT NULL,
+  amount_vnd              numeric(18,0) NOT NULL,
+  treasury_ref            text NOT NULL UNIQUE,
+  occurred_at             timestamptz NOT NULL,
+  ordered_by_officer_id   uuid REFERENCES officer(id),
+  legal_basis             text,
+  reconciliation_id       uuid REFERENCES treasury_reconciliation(id),
+  note                    text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_movement_amount CHECK (amount_vnd > 0),
+  CONSTRAINT chk_movement_order CHECK (
+    movement_type NOT IN ('release_out', 'refund_out') OR ordered_by_officer_id IS NOT NULL)
+);
+CREATE INDEX idx_movement_deposit ON escrow_movement (escrow_deposit_id, occurred_at);
+CREATE TRIGGER trg_escrow_movement_immutable
+  BEFORE UPDATE OR DELETE ON escrow_movement
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- -----------------------------------------------------------------------------
+-- 9. Nhóm phản ánh, kiến nghị, khiếu nại, tố cáo
+--    Thời hạn trả lời: phản ánh và kiến nghị 15 ngày; khiếu nại 30 ngày;
+--    tố cáo 30 ngày. Danh tính người tố cáo được bảo vệ.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE complaint (
+  id                                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_code                        text NOT NULL UNIQUE,
+  complaint_type                        complaint_type NOT NULL,
+  case_id                               uuid REFERENCES transaction_case(id),
+  reporter_citizen_id                   uuid NOT NULL REFERENCES citizen(id),
+  reporter_phone_enc                    bytea,
+  is_identity_protected                 boolean NOT NULL DEFAULT false,
+  title                                 text NOT NULL,
+  content                               text NOT NULL,
+  declaration_confirmed                 boolean NOT NULL DEFAULT false,
+  status                                complaint_status NOT NULL DEFAULT 'draft',
+  submitted_at                          timestamptz,
+  due_at                                timestamptz,
+  assigned_unit                         text,
+  assigned_officer_id                   uuid REFERENCES officer(id),
+  receipt_no                            text,
+  appeal_round                          smallint NOT NULL DEFAULT 1,
+  related_decision_state_history_id     uuid REFERENCES case_state_history(id),
+  appeal_deadline_at                    timestamptz,
+  answered_at                           timestamptz,
+  closed_at                             timestamptz,
+  attachment_keys                       text[] NOT NULL DEFAULT '{}',
+  created_at                            timestamptz NOT NULL DEFAULT now(),
+  updated_at                            timestamptz NOT NULL DEFAULT now(),
+  version                               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_complaint_code CHECK (complaint_code ~ '^(PA|KN|TC)-[0-9]{4}-[0-9]{5}$'),
+  CONSTRAINT chk_complaint_declaration CHECK (status = 'draft' OR declaration_confirmed = true),
+  CONSTRAINT chk_complaint_protected CHECK (
+    complaint_type <> 'denunciation' OR is_identity_protected = true),
+  CONSTRAINT chk_complaint_round CHECK (appeal_round IN (1, 2))
+);
+CREATE INDEX idx_complaint_due ON complaint (status, due_at)
+  WHERE status IN ('submitted', 'processing');
+CREATE INDEX idx_complaint_reporter ON complaint (reporter_citizen_id, created_at DESC);
+CREATE INDEX idx_complaint_case ON complaint (case_id);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON complaint
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE TABLE complaint_response (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  complaint_id              uuid NOT NULL REFERENCES complaint(id),
+  response_no               text,
+  content                   text NOT NULL,
+  legal_basis               text NOT NULL,
+  conclusion                text NOT NULL,
+  document_key              text,
+  responded_by_officer_id   uuid NOT NULL REFERENCES officer(id),
+  responded_by_unit         text NOT NULL,
+  signature_id              text,
+  responded_at              timestamptz NOT NULL DEFAULT now(),
+  is_final                  boolean NOT NULL DEFAULT true,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_response_legal_basis CHECK (length(btrim(legal_basis)) > 0),
+  CONSTRAINT chk_response_conclusion CHECK (conclusion IN
+    ('upheld', 'partially_accepted', 'accepted', 'transferred', 'not_eligible'))
+);
+CREATE INDEX idx_response_complaint ON complaint_response (complaint_id, responded_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON complaint_response
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- -----------------------------------------------------------------------------
+-- 10. Nhóm hệ thống
+-- -----------------------------------------------------------------------------
+
+-- 10.3 Đầu nối hệ thống ngoài: 8 đầu nối, trong đó Toà án nhân dân và
+-- Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối.
+CREATE TABLE integration_endpoint (
+  code                  text PRIMARY KEY,
+  name                  text NOT NULL,
+  owner_agency          text NOT NULL,
+  purpose               text NOT NULL,
+  status                integration_status NOT NULL DEFAULT 'not_connected',
+  base_url              text,
+  auth_method           text,
+  sync_mode             text NOT NULL DEFAULT 'manual_entry',
+  sync_schedule_cron    text,
+  avg_latency_ms        integer,
+  latency_warning_ms    integer NOT NULL DEFAULT 1000,
+  last_sync_at          timestamptz,
+  last_success_at       timestamptz,
+  pending_error_count   integer NOT NULL DEFAULT 0,
+  call_count_24h        integer NOT NULL DEFAULT 0,
+  success_rate_24h      numeric(5,2),
+  circuit_state         text NOT NULL DEFAULT 'closed',
+  risk_note             text,
+  is_active             boolean NOT NULL DEFAULT true,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_endpoint_sync_mode CHECK (sync_mode IN ('realtime', 'scheduled', 'manual_entry')),
+  CONSTRAINT chk_endpoint_circuit CHECK (circuit_state IN ('closed', 'open', 'half_open')),
+  CONSTRAINT chk_endpoint_auth CHECK (auth_method IS NULL OR auth_method IN
+    ('mtls', 'oauth2_client_credentials', 'api_key_signed', 'manual_entry'))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON integration_endpoint
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.4 Phiên đồng bộ
+CREATE TABLE sync_job (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint_code     text NOT NULL REFERENCES integration_endpoint(code),
+  job_type          sync_job_type NOT NULL,
+  trigger_kind      text NOT NULL DEFAULT 'schedule',
+  triggered_by      uuid REFERENCES officer(id),
+  status            sync_job_status NOT NULL DEFAULT 'queued',
+  started_at        timestamptz,
+  finished_at       timestamptz,
+  records_read      integer NOT NULL DEFAULT 0,
+  records_matched   integer NOT NULL DEFAULT 0,
+  records_updated   integer NOT NULL DEFAULT 0,
+  records_error     integer NOT NULL DEFAULT 0,
+  cursor_from       text,
+  cursor_to         text,
+  error_summary     text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_sync_trigger_kind CHECK (trigger_kind IN ('schedule', 'manual', 'event')),
+  CONSTRAINT chk_sync_manual_actor CHECK (trigger_kind <> 'manual' OR triggered_by IS NOT NULL)
+);
+CREATE INDEX idx_sync_job_endpoint ON sync_job (endpoint_code, created_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON sync_job
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+ALTER TABLE treasury_reconciliation
+  ADD CONSTRAINT fk_recon_sync_job FOREIGN KEY (sync_job_id) REFERENCES sync_job(id);
+
+-- 10.5 Hàng đợi lỗi đồng bộ. Hệ thống không tự ghi đè dữ liệu gốc: cán bộ địa
+-- chính quyết định cách xử lý, và thửa đất bị tạm khoá giao dịch trong lúc chờ.
+CREATE TABLE sync_error_queue (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint_code             text NOT NULL REFERENCES integration_endpoint(code),
+  sync_job_id               uuid REFERENCES sync_job(id),
+  error_code                sync_error_code NOT NULL,
+  error_message             text NOT NULL,
+  parcel_id                 uuid REFERENCES land_parcel(id),
+  case_id                   uuid REFERENCES transaction_case(id),
+  payment_transaction_id    uuid REFERENCES payment_transaction(id),
+  platform_value            jsonb,
+  external_value            jsonb,
+  occurrence_count          integer NOT NULL DEFAULT 1,
+  first_seen_at             timestamptz NOT NULL DEFAULT now(),
+  last_seen_at              timestamptz NOT NULL DEFAULT now(),
+  status                    sync_error_status NOT NULL DEFAULT 'open',
+  resolution_action         text,
+  resolved_by               uuid REFERENCES officer(id),
+  resolved_at               timestamptz,
+  resolution_note           text,
+  locked_parcel             boolean NOT NULL DEFAULT false,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_seq_resolution CHECK (
+    status NOT IN ('resolved', 'ignored') OR resolution_note IS NOT NULL),
+  CONSTRAINT chk_seq_action CHECK (resolution_action IS NULL OR resolution_action IN
+    ('confirm_external', 'confirm_platform', 'select_admin_unit', 'manual_assign', 'no_action'))
+);
+-- Gom các lần lặp cùng loại lỗi trên cùng đối tượng thành một bản ghi
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid));
+CREATE INDEX idx_sync_error_open ON sync_error_queue (status, endpoint_code, error_code)
+  WHERE status = 'open';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON sync_error_queue
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.6 Cấu hình hệ thống
+CREATE TABLE system_setting (
+  key                       text PRIMARY KEY,
+  value                     jsonb NOT NULL,
+  value_type                text NOT NULL,
+  group_code                text NOT NULL,
+  name                      text NOT NULL,
+  description               text,
+  unit                      text,
+  min_value                 numeric,
+  max_value                 numeric,
+  requires_leader_approval  boolean NOT NULL DEFAULT false,
+  is_editable               boolean NOT NULL DEFAULT true,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_setting_value_type CHECK (value_type IN
+    ('integer', 'decimal', 'boolean', 'string', 'array', 'object', 'enum')),
+  CONSTRAINT chk_setting_group CHECK (group_code IN
+    ('sla', 'control_threshold', 'automation', 'admin_catalog',
+     'land_price', 'template', 'notification', 'security')),
+  -- Khoá chọn lớp sổ cái primary và secondary chỉ nhận đúng giá trị của enum
+  -- anchor_network, kiểm ở tầng cơ sở dữ liệu để cấu hình không lệch khỏi lược đồ.
+  -- ledger_secondary_network nhận thêm 'none' cho pha không ghi kép.
+  CONSTRAINT chk_setting_ledger_primary CHECK (
+    key <> 'ledger_primary_network'
+    OR value #>> '{}' IN ('local_hash_chain', 'besu', 'ndachain')),
+  CONSTRAINT chk_setting_ledger_secondary CHECK (
+    key <> 'ledger_secondary_network'
+    OR value #>> '{}' IN ('none', 'local_hash_chain', 'besu', 'ndachain'))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON system_setting
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.7 Lịch sử thay đổi cấu hình. Chỉ INSERT.
+CREATE TABLE system_setting_history (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  setting_key               text NOT NULL REFERENCES system_setting(key),
+  old_value                 jsonb,
+  new_value                 jsonb NOT NULL,
+  change_note               text,
+  changed_by_officer_id     uuid REFERENCES officer(id),
+  changed_by_label          text NOT NULL,
+  approved_by_officer_id    uuid REFERENCES officer(id),
+  effective_from            timestamptz NOT NULL DEFAULT now(),
+  audit_log_id              uuid,
+  created_at                timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_setting_history ON system_setting_history (setting_key, effective_from DESC);
+CREATE TRIGGER trg_setting_history_immutable
+  BEFORE UPDATE OR DELETE ON system_setting_history
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.1a Chuỗi băm nội bộ — lớp 1 của sổ cái (QĐ-7, docs/09-bao-mat.md mục 9.6).
+-- Đây là sổ cái primary của Phase 1 và Phase 2a, rồi thành backup từ Phase 2b.
+-- Mỗi bản ghi chứa băm của bản ghi trước, nên sửa một bản ghi giữa chuỗi làm vỡ
+-- toàn bộ phần chuỗi sau nó. Bảng bất biến: chỉ INSERT.
+--
+-- Bảo đảm chống sửa gồm bốn thứ, dùng đồng thời:
+--   1. trigger trg_thc_immutable chặn UPDATE và DELETE;
+--   2. trigger trg_thc_chain_link tự tính prev_chain_hash và chain_hash, ứng dụng
+--      không đặt được hai giá trị này;
+--   3. UNIQUE (prev_chain_hash) chặn chuỗi phân nhánh (hai bản ghi cùng nhận một
+--      bản ghi trước);
+--   4. WAL của PostgreSQL và tác vụ cron kiểm toàn vẹn định kỳ chạy lại toàn chuỗi.
+-- Kết quả kiểm toàn vẹn của cron KHÔNG ghi lại vào bảng này (bảng bất biến), mà ghi
+-- vào nhật ký giám sát.
+CREATE TABLE transaction_hash_chain (
+  id                       uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  seq                      bigint GENERATED ALWAYS AS IDENTITY,
+  record_type              ledger_record_type NOT NULL,
+  record_id                uuid NOT NULL,
+  source_table             text NOT NULL,
+  record_hash              bytea NOT NULL,
+  prev_chain_hash          bytea NOT NULL,
+  chain_hash               bytea NOT NULL,
+  canonicalization_version smallint NOT NULL DEFAULT 1,
+  decided_by_ref           text,
+  occurred_at              timestamptz NOT NULL,
+  pki_signature            bytea,
+  pki_signature_info       jsonb,
+  tsa_token                bytea,
+  tsa_authority            text,
+  tsa_timestamp            timestamptz,
+  created_at               timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_thc_seq         UNIQUE (seq),
+  CONSTRAINT uq_thc_chain_hash  UNIQUE (chain_hash),
+  CONSTRAINT uq_thc_prev_hash   UNIQUE (prev_chain_hash),
+  CONSTRAINT chk_thc_record_hash CHECK (octet_length(record_hash) = 32),
+  CONSTRAINT chk_thc_prev_hash   CHECK (octet_length(prev_chain_hash) = 32),
+  CONSTRAINT chk_thc_chain_hash  CHECK (octet_length(chain_hash) = 32),
+  -- RFC 3161: có dấu thời gian thì phải biết tổ chức cấp và thời điểm trên dấu.
+  CONSTRAINT chk_thc_tsa CHECK (
+    tsa_token IS NULL
+    OR (tsa_authority IS NOT NULL AND tsa_timestamp IS NOT NULL))
+);
+COMMENT ON TABLE transaction_hash_chain IS
+  'Lớp 1 của sổ cái: chuỗi băm nội bộ trong PostgreSQL. Bất biến, chỉ INSERT.';
+COMMENT ON COLUMN transaction_hash_chain.record_hash IS
+  'sha256 của bản tuần tự hoá chuẩn của bản ghi nguồn. Là lá của cây Merkle khi gom lô.';
+COMMENT ON COLUMN transaction_hash_chain.prev_chain_hash IS
+  'chain_hash của bản ghi liền trước. Bản ghi đầu chuỗi dùng 32 byte 0x00.';
+COMMENT ON COLUMN transaction_hash_chain.chain_hash IS
+  'sha256(prev_chain_hash || record_hash || int8send(seq)). Trigger tính, ứng dụng không đặt.';
+COMMENT ON COLUMN transaction_hash_chain.decided_by_ref IS
+  'Mã người quyết định dạng không nhận dạng được từ bên ngoài: băm của officer.id kèm muối hệ thống.';
+
+CREATE INDEX idx_thc_record    ON transaction_hash_chain (record_type, record_id);
+CREATE INDEX idx_thc_occurred  ON transaction_hash_chain (occurred_at DESC);
+CREATE INDEX idx_thc_seq_desc  ON transaction_hash_chain (seq DESC);
+
+-- Tự nối chuỗi. Khoá khuyến nghị theo giao dịch để hai lần ghi đồng thời không cùng
+-- nhận một bản ghi trước; UNIQUE (prev_chain_hash) là lớp chặn cuối cùng.
+CREATE OR REPLACE FUNCTION enforce_hash_chain_link() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  last_chain_hash bytea;
+BEGIN
+  PERFORM pg_advisory_xact_lock(761001);
+  SELECT chain_hash INTO last_chain_hash
+    FROM transaction_hash_chain
+    ORDER BY seq DESC
+    LIMIT 1;
+  NEW.prev_chain_hash := COALESCE(last_chain_hash,
+    '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
+  NEW.chain_hash := sha256(NEW.prev_chain_hash || NEW.record_hash || int8send(NEW.seq));
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_thc_chain_link
+  BEFORE INSERT ON transaction_hash_chain
+  FOR EACH ROW EXECUTE FUNCTION enforce_hash_chain_link();
+
+CREATE TRIGGER trg_thc_immutable
+  BEFORE UPDATE OR DELETE ON transaction_hash_chain
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.2 Ghi mốc lên sổ cái. Một bản ghi là một lô ghi mốc TRÊN MỘT LỚP.
+-- Cùng một lô logic ghi lên nhiều lớp thì có nhiều bản ghi cùng anchor_group_id,
+-- khác network, khác anchor_role. Đó là cách biểu diễn dual-write của Phase 2a:
+-- local_hash_chain là primary, besu là secondary, đối chiếu bằng cross_check_status.
+-- Cutover ở Phase 2b chỉ là đổi anchor_role và khoá cấu hình ledger_primary_network,
+-- không phải sửa lược đồ.
+-- Hành động nghiệp vụ không chờ anchor thành công.
+CREATE TABLE blockchain_anchor (
+  id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  anchor_group_id    uuid NOT NULL DEFAULT gen_random_uuid(),
+  anchor_mode        anchor_mode NOT NULL,
+  network            anchor_network NOT NULL DEFAULT 'local_hash_chain',
+  anchor_role        anchor_role NOT NULL DEFAULT 'primary',
+  merkle_root        bytea NOT NULL,
+  event_count        integer NOT NULL,
+  window_from        timestamptz,
+  window_to          timestamptz,
+  chain_id           text,
+  tx_hash            text,
+  block_number       bigint,
+  status             anchor_status NOT NULL DEFAULT 'pending',
+  cross_check_status anchor_cross_check_status NOT NULL DEFAULT 'not_applicable',
+  cross_checked_at   timestamptz,
+  cross_check_note   text,
+  submitted_at       timestamptz,
+  confirmed_at       timestamptz,
+  retry_count        smallint NOT NULL DEFAULT 0,
+  last_error         text,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now(),
+  version            integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_anchor_event_count CHECK (event_count > 0),
+  -- Chuỗi băm nội bộ không có số khối và không có chain ID: hai cột đó chỉ thuộc
+  -- hai lớp EVM (besu, ndachain).
+  CONSTRAINT chk_anchor_local_no_block CHECK (
+    network <> 'local_hash_chain' OR (block_number IS NULL AND chain_id IS NULL)),
+  -- Chỉ bản ghi secondary mới có gì để đối chiếu với lớp primary.
+  CONSTRAINT chk_anchor_cross_check CHECK (
+    anchor_role = 'secondary' OR cross_check_status = 'not_applicable'),
+  CONSTRAINT chk_anchor_cross_checked_at CHECK (
+    cross_check_status IN ('not_applicable', 'pending') OR cross_checked_at IS NOT NULL)
+);
+COMMENT ON TABLE blockchain_anchor IS
+  'Một lô ghi mốc trên một lớp sổ cái. Ba lớp: local_hash_chain, besu, ndachain.';
+COMMENT ON COLUMN blockchain_anchor.anchor_group_id IS
+  'Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này.';
+COMMENT ON COLUMN blockchain_anchor.anchor_role IS
+  'Vai trò của lớp trong lô: primary là sổ cái đối chiếu của pha hiện tại.';
+COMMENT ON COLUMN blockchain_anchor.chain_id IS
+  'Chain ID của mạng EVM. Phase 3+ migrate Besu sang NDAChain chỉ đổi RPC endpoint và chain ID.';
+
+-- Mã giao dịch chỉ duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network.
+CREATE UNIQUE INDEX uq_anchor_tx_hash ON blockchain_anchor (network, tx_hash)
+  WHERE tx_hash IS NOT NULL;
+-- Một lô logic có nhiều nhất một bản ghi trên mỗi lớp.
+CREATE UNIQUE INDEX uq_anchor_group_network ON blockchain_anchor (anchor_group_id, network);
+-- Một lô logic có đúng một lớp primary. Đây là ràng buộc giữ cho "mã xác minh của
+-- công dân" luôn giải được về một lớp duy nhất ở pha hiện tại.
+CREATE UNIQUE INDEX uq_anchor_group_primary ON blockchain_anchor (anchor_group_id)
+  WHERE anchor_role = 'primary';
+CREATE INDEX idx_anchor_pending ON blockchain_anchor (status, created_at)
+  WHERE status <> 'confirmed';
+CREATE INDEX idx_anchor_cross_check ON blockchain_anchor (cross_check_status, created_at)
+  WHERE cross_check_status IN ('pending', 'mismatched');
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON blockchain_anchor
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.2a Liên kết bản ghi nguồn với lô ghi mốc.
+-- Cần một bảng riêng vì audit_log là bảng bất biến: trigger trg_audit_log_immutable
+-- chặn UPDATE, nên hai cột audit_log.anchor_id và audit_log.merkle_proof chỉ đặt được
+-- tại thời điểm INSERT. Ghi mốc là tác vụ bất đồng bộ sau commit, và dual-write cần
+-- một bản ghi trỏ tới NHIỀU lô (một lô cho mỗi lớp), nên một cột vô hướng không đủ.
+-- Bảng này là nguồn chuẩn để trả lời: bản ghi X đã ghi mốc ở lô nào, trên lớp nào.
+-- Bảng bất biến: chỉ INSERT.
+CREATE TABLE anchor_record_link (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  anchor_id      uuid NOT NULL REFERENCES blockchain_anchor(id),
+  record_type    ledger_record_type NOT NULL,
+  record_id      uuid NOT NULL,
+  record_hash    bytea NOT NULL,
+  hash_chain_seq bigint REFERENCES transaction_hash_chain(seq),
+  leaf_index     integer,
+  merkle_proof   jsonb,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_arl_anchor_record UNIQUE (anchor_id, record_type, record_id),
+  CONSTRAINT chk_arl_record_hash CHECK (octet_length(record_hash) = 32),
+  CONSTRAINT chk_arl_leaf_index CHECK (leaf_index IS NULL OR leaf_index >= 0)
+);
+COMMENT ON TABLE anchor_record_link IS
+  'Bản ghi nguồn thuộc lô ghi mốc nào, trên lớp nào. Một bản ghi có một dòng cho mỗi lớp.';
+COMMENT ON COLUMN anchor_record_link.hash_chain_seq IS
+  'Vị trí trong chuỗi băm nội bộ, để đối chiếu được ba lớp với nhau.';
+
+CREATE INDEX idx_arl_record ON anchor_record_link (record_type, record_id);
+CREATE INDEX idx_arl_anchor ON anchor_record_link (anchor_id);
+
+CREATE TRIGGER trg_arl_immutable
+  BEFORE UPDATE OR DELETE ON anchor_record_link
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.1 Nhật ký kiểm toán. Bất biến, phân vùng theo tháng.
+-- Ghi trong cùng giao dịch cơ sở dữ liệu với hành động nghiệp vụ.
+-- actor_officer_id và anchor_id không đặt khoá ngoài để bảng vẫn ghi được khi
+-- tài khoản không tồn tại (đăng nhập thất bại) hoặc khi anchor chưa xong.
+--
+-- Lưu ý khi lập trình: bảng này bất biến, nên anchor_id và merkle_proof chỉ đặt
+-- được tại thời điểm INSERT, tức chỉ dùng được với anchor_mode = 'immediate', khi
+-- bản ghi blockchain_anchor đã tạo trước ở trạng thái pending. Với anchor_mode =
+-- 'batch' hai cột này để rỗng và liên kết nằm ở anchor_record_link (mục 10.2a).
+-- anchor_record_link là nguồn chuẩn cho câu hỏi "bản ghi này đã ghi mốc ở đâu",
+-- vì chỉ nó biểu diễn được một bản ghi ghi lên nhiều lớp (dual-write Phase 2a).
+CREATE TABLE audit_log (
+  id                uuid NOT NULL DEFAULT gen_random_uuid(),
+  occurred_at       timestamptz NOT NULL DEFAULT now(),
+  category          audit_action_category NOT NULL,
+  action_code       text NOT NULL,
+  action_label      text NOT NULL,
+  actor_kind        text NOT NULL,
+  actor_officer_id  uuid,
+  actor_citizen_id  uuid,
+  actor_label       text NOT NULL,
+  actor_role_code   text,
+  target_type       text,
+  target_id         uuid,
+  target_label      text,
+  result            audit_result NOT NULL DEFAULT 'success',
+  admin_unit_code   text,
+  client_ip         inet,
+  user_agent        text,
+  session_id        text,
+  request_id        text,
+  details           jsonb NOT NULL DEFAULT '{}'::jsonb,
+  is_sensitive      boolean NOT NULL DEFAULT false,
+  anchor_mode       anchor_mode NOT NULL DEFAULT 'batch',
+  anchor_id         uuid,
+  merkle_proof      jsonb,
+  record_hash       bytea NOT NULL,
+  PRIMARY KEY (id, occurred_at),
+  CONSTRAINT chk_audit_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown'))
+) PARTITION BY RANGE (occurred_at);
+COMMENT ON TABLE audit_log IS 'Nhật ký kiểm toán bất biến. Không có cấu hình tắt.';
+COMMENT ON COLUMN audit_log.details IS 'Chi tiết sự kiện; dữ liệu cá nhân trong đây lưu dạng che một phần.';
+
+CREATE TABLE audit_log_2026m12 PARTITION OF audit_log
+  FOR VALUES FROM ('2026-12-01 00:00:00+07') TO ('2027-01-01 00:00:00+07');
+CREATE TABLE audit_log_2027m01 PARTITION OF audit_log
+  FOR VALUES FROM ('2027-01-01 00:00:00+07') TO ('2027-02-01 00:00:00+07');
+CREATE TABLE audit_log_2027m02 PARTITION OF audit_log
+  FOR VALUES FROM ('2027-02-01 00:00:00+07') TO ('2027-03-01 00:00:00+07');
+
+CREATE INDEX idx_audit_occurred ON audit_log (occurred_at DESC);
+CREATE INDEX idx_audit_officer ON audit_log (actor_officer_id, occurred_at DESC);
+CREATE INDEX idx_audit_action ON audit_log (category, action_code, occurred_at DESC);
+CREATE INDEX idx_audit_target ON audit_log (target_type, target_id, occurred_at DESC);
+-- Hàng chờ ghi mốc của riêng nhánh immediate. Hàng chờ của nhánh batch lấy từ
+-- transaction_hash_chain đối chiếu với anchor_record_link, không lấy từ chỉ mục này.
+CREATE INDEX idx_audit_unanchored ON audit_log (occurred_at) WHERE anchor_id IS NULL;
+CREATE INDEX idx_audit_details ON audit_log USING GIN (details);
+CREATE TRIGGER trg_audit_log_immutable
+  BEFORE UPDATE OR DELETE ON audit_log
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.8 Thông báo. Chủ đề supplement luôn được gửi vì có thời hạn phản hồi 15 ngày.
+CREATE TABLE notification (
+  id                      uuid NOT NULL DEFAULT gen_random_uuid(),
+  recipient_kind          text NOT NULL,
+  recipient_citizen_id    uuid REFERENCES citizen(id),
+  recipient_officer_id    uuid REFERENCES officer(id),
+  template_code           text NOT NULL,
+  channel                 notification_channel NOT NULL,
+  topic                   text NOT NULL,
+  title                   text NOT NULL,
+  body                    text NOT NULL,
+  case_id                 uuid REFERENCES transaction_case(id),
+  deep_link               text,
+  status                  notification_status NOT NULL DEFAULT 'queued',
+  dedup_key               text NOT NULL,
+  sent_at                 timestamptz,
+  delivered_at            timestamptz,
+  read_at                 timestamptz,
+  failure_message         text,
+  retry_count             smallint NOT NULL DEFAULT 0,
+  deleted_at              timestamptz,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  PRIMARY KEY (id, created_at),
+  CONSTRAINT chk_notif_recipient_kind CHECK (recipient_kind IN ('citizen', 'officer')),
+  CONSTRAINT chk_notif_recipient CHECK (
+    (recipient_citizen_id IS NOT NULL) <> (recipient_officer_id IS NOT NULL)),
+  CONSTRAINT chk_notif_topic CHECK (topic IN
+    ('case_state', 'supplement', 'financial', 'area_news'))
+) PARTITION BY RANGE (created_at);
+
+CREATE TABLE notification_2026m12 PARTITION OF notification
+  FOR VALUES FROM ('2026-12-01 00:00:00+07') TO ('2027-01-01 00:00:00+07');
+CREATE TABLE notification_2027m01 PARTITION OF notification
+  FOR VALUES FROM ('2027-01-01 00:00:00+07') TO ('2027-02-01 00:00:00+07');
+
+CREATE UNIQUE INDEX uq_notification_dedup ON notification (dedup_key, created_at);
+CREATE INDEX idx_notification_citizen ON notification (recipient_citizen_id, created_at DESC)
+  WHERE deleted_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON notification
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.9 Hộp thư ra cho sự kiện nội bộ (transactional outbox).
+-- Service ghi vào đây trong cùng giao dịch nghiệp vụ; worker đọc và publish lên RabbitMQ.
+CREATE TABLE outbox_event (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  event_name        text NOT NULL,
+  aggregate_type    text NOT NULL,
+  aggregate_id      uuid NOT NULL,
+  payload           jsonb NOT NULL,
+  published_at      timestamptz,
+  publish_attempts  smallint NOT NULL DEFAULT 0,
+  last_error        text,
+  created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_outbox_unpublished ON outbox_event (created_at) WHERE published_at IS NULL;
+CREATE INDEX idx_outbox_aggregate ON outbox_event (aggregate_type, aggregate_id);
+
+-- 10.10 Yêu cầu kết xuất dữ liệu. Vượt 500 bản ghi cần lãnh đạo phê duyệt.
+CREATE TABLE report_export_request (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  export_code               text NOT NULL UNIQUE,
+  requested_by              uuid NOT NULL REFERENCES officer(id),
+  report_code               text NOT NULL,
+  filters                   jsonb NOT NULL DEFAULT '{}'::jsonb,
+  format                    text NOT NULL,
+  estimated_record_count    integer,
+  includes_personal_data    boolean NOT NULL DEFAULT false,
+  status                    export_request_status NOT NULL DEFAULT 'pending_approval',
+  approved_by               uuid REFERENCES officer(id),
+  approved_at               timestamptz,
+  reject_note               text,
+  file_key                  text,
+  actual_record_count       integer,
+  download_count            smallint NOT NULL DEFAULT 0,
+  expires_at                timestamptz,
+  completed_at              timestamptz,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_export_format CHECK (format IN ('xlsx', 'pdf', 'csv')),
+  CONSTRAINT chk_export_approved CHECK (status <> 'approved' OR approved_by IS NOT NULL),
+  CONSTRAINT chk_export_report_code CHECK (report_code IN
+    ('case_volume', 'case_by_admin_unit', 'case_by_type', 'article55_pass_rate',
+     'revenue_by_fee_type', 'escrow_balance', 'audit_trail'))
+);
+CREATE INDEX idx_export_status ON report_export_request (status, created_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON report_export_request
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.11 Yêu cầu của chủ thể dữ liệu theo Nghị định 13/2023/NĐ-CP (chương 04
+-- mục 3.21). Thời hạn trả lời là 72 giờ liên tục, là thời hạn luật định theo
+-- khoản 5 Điều 16 với yêu cầu xoá dữ liệu và khoản 6 Điều 9 với yêu cầu hạn chế
+-- xử lý. Không phải ngày làm việc, không trừ ngày nghỉ, không trừ ngày lễ.
+-- Không có khoá system_setting nào đặt được giá trị này: due_at do trigger tính,
+-- và mọi lần sửa ba cột thời hạn đều bị chặn ở cơ sở dữ liệu.
+CREATE TABLE data_subject_request (
+  id                              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_code                    text NOT NULL UNIQUE,
+  citizen_id                      uuid REFERENCES citizen(id),
+  organization_id                 uuid REFERENCES organization(id),
+  request_type                    data_subject_request_type NOT NULL,
+  status                          data_subject_request_status NOT NULL DEFAULT 'submitted',
+  subject_scope                   text NOT NULL,
+  request_text                    text NOT NULL,
+  related_case_id                 uuid REFERENCES transaction_case(id),
+  admin_unit_code                 text REFERENCES admin_unit(code),
+  received_at                     timestamptz NOT NULL DEFAULT now(),
+  due_at                          timestamptz NOT NULL,
+  due_basis                       data_subject_request_due_basis NOT NULL,
+  deadline_hours                  smallint NOT NULL DEFAULT 72,
+  deadline_counts_calendar_hours  boolean NOT NULL DEFAULT true,
+  reminder_sent_at                timestamptz,
+  assigned_officer_id             uuid REFERENCES officer(id),
+  assigned_by_officer_id          uuid REFERENCES officer(id),
+  assigned_at                     timestamptz,
+  answered_at                     timestamptz,
+  answered_by_officer_id          uuid REFERENCES officer(id),
+  response_text                   text,
+  response_document_key           text,
+  refusal_legal_basis             text,
+  created_at                      timestamptz NOT NULL DEFAULT now(),
+  updated_at                      timestamptz NOT NULL DEFAULT now(),
+  version                         integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_dsr_subject CHECK (citizen_id IS NOT NULL OR organization_id IS NOT NULL),
+  CONSTRAINT chk_dsr_deadline_hours CHECK (deadline_hours = 72),
+  CONSTRAINT chk_dsr_calendar_hours CHECK (deadline_counts_calendar_hours = true),
+  CONSTRAINT chk_dsr_due_at CHECK (due_at = received_at + interval '72 hours'),
+  CONSTRAINT chk_dsr_answered CHECK (
+    status <> 'answered' OR (answered_at IS NOT NULL AND response_text IS NOT NULL)),
+  CONSTRAINT chk_dsr_refused CHECK (
+    status <> 'refused'
+    OR (answered_at IS NOT NULL
+        AND refusal_legal_basis IS NOT NULL AND btrim(refusal_legal_basis) <> ''))
+);
+COMMENT ON COLUMN data_subject_request.deadline_hours IS
+  'Luon 72. Thoi han luat dinh, khong phai tham so cau hinh.';
+COMMENT ON COLUMN data_subject_request.due_at IS
+  'received_at cong dung 72 gio lien tuc. Khong co endpoint nao gia han.';
+CREATE INDEX idx_dsr_due ON data_subject_request (due_at)
+  WHERE status NOT IN ('answered', 'refused');
+CREATE INDEX idx_dsr_subject ON data_subject_request (citizen_id, received_at DESC);
+CREATE INDEX idx_dsr_assigned ON data_subject_request (assigned_officer_id, status);
+CREATE TRIGGER trg_dsr_set_deadline BEFORE INSERT ON data_subject_request
+  FOR EACH ROW EXECUTE FUNCTION set_data_subject_request_deadline();
+CREATE TRIGGER trg_dsr_forbid_deadline_change BEFORE UPDATE ON data_subject_request
+  FOR EACH ROW EXECUTE FUNCTION forbid_data_subject_deadline_change();
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON data_subject_request
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.12 Các lần xử lý một yêu cầu của chủ thể dữ liệu. Bất biến: chỉ INSERT và
+-- SELECT. Mỗi lượt cán bộ xem dữ liệu cá nhân của một chủ thể ghi một dòng ở
+-- mức bản ghi (AC-009, chương 09 mục 9.11), không chỉ ghi "đã mở màn hình".
+CREATE TABLE data_subject_request_action (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_id          uuid NOT NULL REFERENCES data_subject_request(id),
+  action_code         data_subject_request_action_code NOT NULL,
+  occurred_at         timestamptz NOT NULL DEFAULT now(),
+  officer_id          uuid REFERENCES officer(id),
+  officer_label       text,
+  note                text,
+  audit_log_id        uuid,
+  CONSTRAINT chk_dsra_officer CHECK (
+    action_code = 'received' OR officer_id IS NOT NULL OR action_code IN
+      ('reminder_sent', 'overdue_flagged'))
+);
+CREATE INDEX idx_dsra_request ON data_subject_request_action (request_id, occurred_at);
+CREATE TRIGGER trg_dsra_immutable
+  BEFORE UPDATE OR DELETE ON data_subject_request_action
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.13 Danh mục trường dữ liệu cá nhân kèm mục đích xử lý. Phục vụ màn hình
+-- "Dữ liệu của tôi" ở cổng công dân và phục vụ việc chứng minh cơ sở pháp lý của
+-- từng trường khi kiểm tra tuân thủ Nghị định 13/2023/NĐ-CP.
+CREATE TABLE personal_data_field_catalog (
+  code                  text PRIMARY KEY,
+  table_name            text NOT NULL,
+  column_name           text NOT NULL,
+  display_name          text NOT NULL,
+  data_category         personal_data_category NOT NULL DEFAULT 'basic',
+  processing_basis      personal_data_processing_basis NOT NULL,
+  purpose_text          text NOT NULL,
+  legal_basis           text NOT NULL,
+  storage_form          personal_data_storage_form NOT NULL DEFAULT 'plain',
+  masking_rule          text,
+  retention_policy_code text,
+  shown_to_subject      boolean NOT NULL DEFAULT true,
+  withdrawable          boolean NOT NULL DEFAULT false,
+  source_system         text NOT NULL DEFAULT 'platform',
+  sort_order            integer NOT NULL DEFAULT 0,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_pdfc_purpose CHECK (btrim(purpose_text) <> '' AND btrim(legal_basis) <> ''),
+  CONSTRAINT chk_pdfc_source CHECK (source_system IN ('platform', 'vneid', 'ilis', 'tax', 'treasury')),
+  CONSTRAINT chk_pdfc_withdrawable CHECK (
+    withdrawable = false OR processing_basis = 'consent')
+);
+COMMENT ON TABLE personal_data_field_catalog IS
+  'Rut lai dong y chi ap cho truong co processing_basis = consent.';
+CREATE UNIQUE INDEX uq_pdfc_field ON personal_data_field_catalog (table_name, column_name);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON personal_data_field_catalog
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.14 Danh mục thời hạn lưu trữ theo nhóm tài liệu (chương 04 mục 3.22).
+-- Căn cứ pháp lý không được để rỗng. Sửa danh mục chỉ áp cho mục phát sinh sau
+-- effective_from; mục đang trong thời hạn giữ nguyên thời hạn đã tính.
+CREATE TABLE retention_policy (
+  code                text PRIMARY KEY,
+  name                text NOT NULL,
+  document_group      text NOT NULL,
+  retention_months    integer,
+  is_permanent        boolean NOT NULL DEFAULT false,
+  start_event         retention_start_event NOT NULL DEFAULT 'case_completed',
+  action_on_expiry    retention_expiry_action NOT NULL DEFAULT 'review',
+  legal_basis         text NOT NULL,
+  effective_from      date NOT NULL DEFAULT CURRENT_DATE,
+  effective_to        date,
+  updated_by          uuid REFERENCES officer(id),
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  version             integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_rp_legal_basis CHECK (btrim(legal_basis) <> ''),
+  CONSTRAINT chk_rp_months CHECK (
+    (is_permanent = true AND retention_months IS NULL)
+    OR (is_permanent = false AND retention_months IS NOT NULL AND retention_months > 0)),
+  -- Tài liệu lưu vĩnh viễn không bao giờ chuyển sang hành động tiêu huỷ.
+  CONSTRAINT chk_rp_permanent_action CHECK (
+    is_permanent = false OR action_on_expiry = 'archive'),
+  CONSTRAINT chk_rp_validity CHECK (effective_to IS NULL OR effective_to > effective_from)
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON retention_policy
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.15 Danh sách tài liệu đã đến hạn lưu trữ. Hệ thống không bao giờ tự tiêu
+-- huỷ: đến hạn thì đưa vào bảng này và chờ xác nhận của lãnh đạo đơn vị
+-- (retention.destroy.confirm). Không có tác vụ định kỳ nào xoá dữ liệu nghiệp vụ.
+-- Tiêu huỷ không áp cho audit_log và case_state_history (AC-072).
+CREATE TABLE retention_due_item (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  policy_code             text NOT NULL REFERENCES retention_policy(code),
+  target_type             text NOT NULL,
+  target_id               uuid NOT NULL,
+  target_label            text NOT NULL,
+  admin_unit_code         text REFERENCES admin_unit(code),
+  registry_branch_id      uuid REFERENCES registry_branch(id),
+  retention_started_at    date NOT NULL,
+  retention_expired_at    date NOT NULL,
+  status                  retention_due_status NOT NULL DEFAULT 'due',
+  legal_hold              boolean NOT NULL DEFAULT false,
+  legal_hold_reason       text,
+  legal_hold_set_by       uuid REFERENCES officer(id),
+  legal_hold_set_at       timestamptz,
+  legal_hold_released_by  uuid REFERENCES officer(id),
+  legal_hold_released_at  timestamptz,
+  confirmed_by_officer_id uuid REFERENCES officer(id),
+  confirmed_at            timestamptz,
+  decision_document_no    text,
+  destruction_reason      text,
+  destroyed_at            timestamptz,
+  anchor_id               uuid,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_rdi_target_type CHECK (target_type IN
+    ('case_document', 'listing_media', 'complaint_document', 'export_file',
+     'integration_payload', 'notification')),
+  CONSTRAINT chk_rdi_expiry CHECK (retention_expired_at >= retention_started_at),
+  -- Xác nhận tiêu huỷ bắt buộc có số văn bản quyết định và lý do (QT-RT2).
+  CONSTRAINT chk_rdi_confirm CHECK (
+    status NOT IN ('confirmed', 'destroyed')
+    OR (confirmed_by_officer_id IS NOT NULL AND confirmed_at IS NOT NULL
+        AND decision_document_no IS NOT NULL AND btrim(decision_document_no) <> ''
+        AND destruction_reason IS NOT NULL AND btrim(destruction_reason) <> '')),
+  CONSTRAINT chk_rdi_destroyed CHECK (status <> 'destroyed' OR destroyed_at IS NOT NULL),
+  -- Cờ giữ lại vì lý do pháp lý có mức ưu tiên cao hơn mọi chính sách thời hạn.
+  CONSTRAINT chk_rdi_legal_hold CHECK (
+    legal_hold = false
+    OR (status = 'on_hold' AND legal_hold_reason IS NOT NULL
+        AND btrim(legal_hold_reason) <> '' AND legal_hold_set_by IS NOT NULL))
+);
+COMMENT ON COLUMN retention_due_item.anchor_id IS
+  'Lo ghi moc cua quyet dinh tieu huy (QT-RT4), tren lop primary cua pha hien tai. Khong dat khoa ngoai de khong chan ghi khi anchor chua xong. Day du cac lop xem anchor_record_link.';
+CREATE UNIQUE INDEX uq_rdi_target ON retention_due_item (target_type, target_id, policy_code);
+CREATE INDEX idx_rdi_pending ON retention_due_item (retention_expired_at, admin_unit_code)
+  WHERE status = 'due';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON retention_due_item
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.16 Biểu mẫu và mẫu thông báo (chương 04 mục 3.19). Bản ghi này là đầu mục;
+-- nội dung nằm ở document_template_version. Danh sách biến thay thế được phép là
+-- cố định trong mã nguồn, không lưu ở đây (chương 09 mục 9.11).
+CREATE TABLE document_template (
+  code                  text PRIMARY KEY,
+  name                  text NOT NULL,
+  kind                  document_template_kind NOT NULL,
+  description           text,
+  status                publishable_content_status NOT NULL DEFAULT 'draft',
+  published_version_no  integer,
+  published_at          timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_dt_published CHECK (
+    status <> 'published' OR (published_version_no IS NOT NULL AND published_at IS NOT NULL))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON document_template
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.17 Phiên bản biểu mẫu. Người soạn không tự phát hành được: hai cột người
+-- soạn và người phát hành tách rời, và ràng buộc chk_dtv_no_self_publish chặn
+-- hai cột bằng nhau kể cả khi tài khoản có cả hai quyền (AC-006, QT-TP2).
+-- Phiên bản đã phát hành không sửa trực tiếp: tạo bản nháp phiên bản mới (AC-007).
+CREATE TABLE document_template_version (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  template_code           text NOT NULL REFERENCES document_template(code),
+  version_no              integer NOT NULL,
+  body                    text NOT NULL,
+  placeholders            text[] NOT NULL DEFAULT '{}',
+  sample_data             jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status                  publishable_content_status NOT NULL DEFAULT 'draft',
+  change_note             text,
+  drafted_by_officer_id   uuid NOT NULL REFERENCES officer(id),
+  drafted_at              timestamptz NOT NULL DEFAULT now(),
+  published_by_officer_id uuid REFERENCES officer(id),
+  published_at            timestamptz,
+  effective_from          timestamptz,
+  withdrawn_by_officer_id uuid REFERENCES officer(id),
+  withdrawn_at            timestamptz,
+  withdraw_reason         text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_dtv_version UNIQUE (template_code, version_no),
+  CONSTRAINT chk_dtv_no_self_publish CHECK (
+    published_by_officer_id IS NULL
+    OR published_by_officer_id <> drafted_by_officer_id),
+  CONSTRAINT chk_dtv_published CHECK (
+    status <> 'published'
+    OR (published_by_officer_id IS NOT NULL AND published_at IS NOT NULL)),
+  CONSTRAINT chk_dtv_withdrawn CHECK (
+    status <> 'withdrawn'
+    OR (withdrawn_by_officer_id IS NOT NULL AND withdrawn_at IS NOT NULL
+        AND withdraw_reason IS NOT NULL AND btrim(withdraw_reason) <> ''))
+);
+-- Mỗi biểu mẫu có tối đa một bản nháp đang mở (QT-TP6).
+CREATE UNIQUE INDEX uq_dtv_open_draft
+  ON document_template_version (template_code) WHERE status = 'draft';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON document_template_version
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.18 Tin tức và thông báo chính thức (chương 04 mục 3.24). Vùng công khai của
+-- bảng này không chứa mã hồ sơ, tên công dân hay số định danh: tin tức là nội
+-- dung chính sách và hướng dẫn. Thông báo về một hồ sơ đi qua notification.
+CREATE TABLE news_article (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug                  text NOT NULL UNIQUE,
+  category              news_category NOT NULL,
+  status                publishable_content_status NOT NULL DEFAULT 'draft',
+  current_version_no    integer,
+  published_version_no  integer,
+  published_at          timestamptz,
+  withdrawn_at          timestamptz,
+  is_pinned             boolean NOT NULL DEFAULT false,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_na_published CHECK (
+    status <> 'published' OR (published_version_no IS NOT NULL AND published_at IS NOT NULL)),
+  -- Thu hồi tin không xoá bản ghi: giữ nguyên nội dung và lịch sử (QT-NW7).
+  CONSTRAINT chk_na_withdrawn CHECK (status <> 'withdrawn' OR withdrawn_at IS NOT NULL)
+);
+COMMENT ON TABLE news_article IS
+  'Tin da phat hanh tren cong co quan nha nuoc la van ban da cong bo: khong xoa.';
+CREATE INDEX idx_na_published ON news_article (category, published_at DESC)
+  WHERE status = 'published';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON news_article
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.19 Phiên bản tin. Cùng quy tắc tách người soạn và người phát hành như biểu
+-- mẫu: chk_nav_no_self_publish chặn người phát hành là chính người soạn bản nháp
+-- đó (AC-006). Quản trị hệ thống soạn được nhưng không phát hành được (AC-008),
+-- điều này thực thi bằng mã quyền news.publish, không bằng ràng buộc bảng.
+CREATE TABLE news_article_version (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  article_id              uuid NOT NULL REFERENCES news_article(id),
+  version_no              integer NOT NULL,
+  title                   text NOT NULL,
+  summary                 text NOT NULL,
+  body                    text NOT NULL,
+  attachment_keys         text[] NOT NULL DEFAULT '{}',
+  status                  publishable_content_status NOT NULL DEFAULT 'draft',
+  drafted_by_officer_id   uuid NOT NULL REFERENCES officer(id),
+  drafted_at              timestamptz NOT NULL DEFAULT now(),
+  published_by_officer_id uuid REFERENCES officer(id),
+  published_at            timestamptz,
+  withdrawn_by_officer_id uuid REFERENCES officer(id),
+  withdrawn_at            timestamptz,
+  withdraw_reason         text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_nav_version UNIQUE (article_id, version_no),
+  CONSTRAINT chk_nav_no_self_publish CHECK (
+    published_by_officer_id IS NULL
+    OR published_by_officer_id <> drafted_by_officer_id),
+  CONSTRAINT chk_nav_published CHECK (
+    status <> 'published'
+    OR (published_by_officer_id IS NOT NULL AND published_at IS NOT NULL)),
+  CONSTRAINT chk_nav_withdrawn CHECK (
+    status <> 'withdrawn'
+    OR (withdrawn_by_officer_id IS NOT NULL AND withdrawn_at IS NOT NULL
+        AND withdraw_reason IS NOT NULL AND btrim(withdraw_reason) <> ''))
+);
+CREATE UNIQUE INDEX uq_nav_open_draft
+  ON news_article_version (article_id) WHERE status = 'draft';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON news_article_version
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.20 Nhật ký phát hành nội dung. Bất biến: chỉ INSERT và SELECT. Mỗi lần phát
+-- hành hoặc thu hồi ghi cả hai người: người soạn và người phát hành (AC-007,
+-- QT-TP5, QT-NW5).
+CREATE TABLE content_publication_log (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  content_kind            content_kind NOT NULL,
+  content_ref             text NOT NULL,
+  content_version_no      integer NOT NULL,
+  action                  content_publication_action NOT NULL,
+  drafted_by_officer_id   uuid REFERENCES officer(id),
+  published_by_officer_id uuid REFERENCES officer(id),
+  acted_by_officer_id     uuid NOT NULL REFERENCES officer(id),
+  acted_at                timestamptz NOT NULL DEFAULT now(),
+  reason                  text,
+  audit_log_id            uuid,
+  CONSTRAINT chk_cpl_publish_pair CHECK (
+    action <> 'published'
+    OR (drafted_by_officer_id IS NOT NULL AND published_by_officer_id IS NOT NULL
+        AND drafted_by_officer_id <> published_by_officer_id)),
+  CONSTRAINT chk_cpl_withdraw_reason CHECK (
+    action <> 'withdrawn' OR (reason IS NOT NULL AND btrim(reason) <> ''))
+);
+CREATE INDEX idx_cpl_content ON content_publication_log (content_kind, content_ref, acted_at DESC);
+CREATE TRIGGER trg_cpl_immutable
+  BEFORE UPDATE OR DELETE ON content_publication_log
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- 10.21 Cấu hình kỳ báo cáo định kỳ và thời hạn nộp (chương 04 mục 3.25).
+-- [CẦN CHỐT] danh sách kỳ phải nộp, biểu mẫu từng kỳ, nơi nhận và thời hạn nộp:
+-- Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai thành phố trả lời.
+-- Vì vậy bảng này không có dữ liệu khởi tạo ở mục 12.
+CREATE TABLE periodic_report_schedule (
+  code                  text PRIMARY KEY,
+  name                  text NOT NULL,
+  frequency             report_frequency NOT NULL,
+  due_offset_days       integer NOT NULL,
+  reminder_before_days  integer NOT NULL DEFAULT 3,
+  recipient_label       text NOT NULL,
+  template_code         text REFERENCES document_template(code),
+  scope_kind            text NOT NULL DEFAULT 'city',
+  requires_signature    boolean NOT NULL DEFAULT true,
+  is_active             boolean NOT NULL DEFAULT true,
+  legal_basis           text,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_prs_offset CHECK (due_offset_days >= 0 AND due_offset_days <= 180),
+  CONSTRAINT chk_prs_reminder CHECK (reminder_before_days >= 0),
+  CONSTRAINT chk_prs_scope CHECK (scope_kind IN ('city', 'branch', 'admin_unit'))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON periodic_report_schedule
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.22 Kỳ báo cáo định kỳ. Người lập không tự chốt kỳ: chk_pr_no_self_finalize
+-- chặn hai cột bằng nhau (QT-PP1). Số liệu chốt tại thời điểm finalize và lưu
+-- thành bản ghi trong figures, không tính lại mỗi lần đọc (QT-PP4). Kỳ đã chốt
+-- không sửa được; sửa nghĩa là lập bản điều chỉnh trỏ về kỳ cũ qua adjusts_report_id.
+CREATE TABLE periodic_report (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  schedule_code           text NOT NULL REFERENCES periodic_report_schedule(code),
+  period_label            text NOT NULL,
+  period_from             date NOT NULL,
+  period_to               date NOT NULL,
+  due_at                  timestamptz NOT NULL,
+  status                  periodic_report_status NOT NULL DEFAULT 'not_started',
+  admin_unit_code         text REFERENCES admin_unit(code),
+  registry_branch_id      uuid REFERENCES registry_branch(id),
+  figures                 jsonb NOT NULL DEFAULT '{}'::jsonb,
+  figures_frozen_at       timestamptz,
+  prepared_by_officer_id  uuid REFERENCES officer(id),
+  prepared_at             timestamptz,
+  finalized_by_officer_id uuid REFERENCES officer(id),
+  finalized_at            timestamptz,
+  signature_info          jsonb,
+  signed_document_key     text,
+  adjusts_report_id       uuid REFERENCES periodic_report(id),
+  adjust_reason           text,
+  anchor_id               uuid,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_pr_period CHECK (period_to >= period_from),
+  CONSTRAINT chk_pr_no_self_finalize CHECK (
+    finalized_by_officer_id IS NULL
+    OR prepared_by_officer_id IS NULL
+    OR finalized_by_officer_id <> prepared_by_officer_id),
+  -- Chốt kỳ bắt buộc có chữ ký số cá nhân và số liệu đã đóng băng (AC-031, QT-PP2).
+  CONSTRAINT chk_pr_finalized CHECK (
+    status NOT IN ('finalized', 'adjusted')
+    OR (finalized_by_officer_id IS NOT NULL AND finalized_at IS NOT NULL
+        AND figures_frozen_at IS NOT NULL AND signature_info IS NOT NULL)),
+  CONSTRAINT chk_pr_adjust CHECK (
+    adjusts_report_id IS NULL
+    OR (adjust_reason IS NOT NULL AND btrim(adjust_reason) <> ''))
+);
+COMMENT ON COLUMN periodic_report.figures IS
+  'So lieu da chot tai thoi diem finalize. Khong tinh lai moi lan doc.';
+COMMENT ON COLUMN periodic_report.anchor_id IS
+  'Lo ghi moc cua ky bao cao da chot (QT-PP6), tren lop primary cua pha hien tai. Khong dat khoa ngoai. Day du cac lop xem anchor_record_link.';
+-- Một kỳ gốc cho mỗi cặp lịch và phạm vi; bản điều chỉnh không tính vào ràng buộc.
+CREATE UNIQUE INDEX uq_pr_period ON periodic_report (
+  schedule_code,
+  period_label,
+  COALESCE(registry_branch_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(admin_unit_code, '-'))
+  WHERE adjusts_report_id IS NULL;
+CREATE INDEX idx_pr_due ON periodic_report (due_at)
+  WHERE status IN ('not_started', 'preparing', 'overdue');
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON periodic_report
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.23 Ngưỡng gắn cờ lệch dữ liệu giữa bản sao của sàn và VNPT iLIS (chương 04
+-- mục 3.23). Đổi ngưỡng không đánh giá lại bản ghi lệch đã mở: ngưỡng áp cho lần
+-- đối chiếu sau, vì vậy có effective_from (QT-DQ5).
+CREATE TABLE data_quality_threshold (
+  code              text PRIMARY KEY,
+  name              text NOT NULL,
+  value_type        data_quality_value_type NOT NULL,
+  value             numeric(14,4) NOT NULL,
+  min_value         numeric(14,4),
+  max_value         numeric(14,4),
+  severity          data_quality_severity NOT NULL DEFAULT 'medium',
+  flag_error_code   sync_error_code NOT NULL,
+  blocks_transaction  boolean NOT NULL DEFAULT true,
+  is_active         boolean NOT NULL DEFAULT true,
+  basis_note        text,
+  effective_from    timestamptz NOT NULL DEFAULT now(),
+  updated_by        uuid REFERENCES officer(id),
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_dqt_bounds CHECK (
+    (min_value IS NULL OR value >= min_value)
+    AND (max_value IS NULL OR value <= max_value))
+);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON data_quality_threshold
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.24 Cửa sổ bật ghi tạm nội dung thông điệp để gỡ lỗi (QT-IL2, QT-IL3).
+-- Tối đa 60 phút, luôn có expires_at, tự tắt khi hết hạn. Không có cách bật vô
+-- thời hạn. Người phê duyệt phải khác người thực hiện.
+CREATE TABLE integration_verbose_window (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint_code           text NOT NULL REFERENCES integration_endpoint(code),
+  enabled_by_officer_id   uuid NOT NULL REFERENCES officer(id),
+  approved_by_officer_id  uuid NOT NULL REFERENCES officer(id),
+  reason                  text NOT NULL,
+  duration_minutes        smallint NOT NULL,
+  started_at              timestamptz NOT NULL DEFAULT now(),
+  expires_at              timestamptz NOT NULL,
+  disabled_at             timestamptz,
+  disabled_by_officer_id  uuid REFERENCES officer(id),
+  payload_retention_days  smallint NOT NULL DEFAULT 7,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_ivw_duration CHECK (duration_minutes BETWEEN 1 AND 60),
+  CONSTRAINT chk_ivw_reason CHECK (btrim(reason) <> ''),
+  CONSTRAINT chk_ivw_two_person CHECK (approved_by_officer_id <> enabled_by_officer_id),
+  CONSTRAINT chk_ivw_expiry CHECK (expires_at > started_at),
+  CONSTRAINT chk_ivw_retention CHECK (payload_retention_days = 7)
+);
+CREATE UNIQUE INDEX uq_ivw_open ON integration_verbose_window (endpoint_code)
+  WHERE disabled_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON integration_verbose_window
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.25 Nhật ký từng lần gọi kết nối tới hệ thống ngoài (chương 04 mục 3.18).
+-- Phân vùng theo tháng như audit_log vì đây là bảng tăng nhanh thứ hai.
+-- **Tuyệt đối không lưu dữ liệu cá nhân nguyên bản** (chương 09 mục 9.11): bảng
+-- chỉ lưu siêu dữ liệu lời gọi, và đường dẫn lưu ở dạng đã che trước khi ghi,
+-- không ghi rồi che khi hiển thị. Nội dung thông điệp không bao giờ nằm trong
+-- bảng này: khi đang bật cửa sổ gỡ lỗi thì nội dung lưu ở vùng riêng và bảng chỉ
+-- giữ khoá tham chiếu payload_ref cùng thời điểm tự xoá.
+CREATE TABLE integration_call_log (
+  id                    uuid NOT NULL DEFAULT gen_random_uuid(),
+  occurred_at           timestamptz NOT NULL DEFAULT now(),
+  endpoint_code         text NOT NULL,
+  operation             text NOT NULL,
+  direction             integration_call_direction NOT NULL DEFAULT 'outbound',
+  http_method           text,
+  request_path_masked   text NOT NULL,
+  http_status           integer,
+  result_code           text NOT NULL,
+  error_class           text,
+  latency_ms            integer NOT NULL,
+  retry_count           smallint NOT NULL DEFAULT 0,
+  record_count          integer,
+  trace_id              text NOT NULL,
+  request_id            text,
+  correlated_sync_job_id  uuid,
+  masking_applied       boolean NOT NULL DEFAULT true,
+  payload_capture       integration_payload_capture NOT NULL DEFAULT 'none',
+  verbose_window_id     uuid,
+  payload_ref           text,
+  payload_expires_at    timestamptz,
+  PRIMARY KEY (id, occurred_at),
+  CONSTRAINT chk_icl_masked CHECK (masking_applied = true),
+  CONSTRAINT chk_icl_latency CHECK (latency_ms >= 0),
+  CONSTRAINT chk_icl_error_class CHECK (error_class IS NULL OR error_class IN
+    ('timeout', 'unavailable', 'auth', 'rate_limit', 'data_conflict', 'bad_request', 'other')),
+  -- Mặc định không có nội dung thông điệp; có payload_ref thì phải thuộc một cửa
+  -- sổ gỡ lỗi và phải có thời điểm tự xoá (QT-IL1, QT-IL4).
+  CONSTRAINT chk_icl_payload CHECK (
+    (payload_capture = 'none' AND payload_ref IS NULL AND verbose_window_id IS NULL
+     AND payload_expires_at IS NULL)
+    OR (payload_capture = 'verbose_window' AND payload_ref IS NOT NULL
+        AND verbose_window_id IS NOT NULL AND payload_expires_at IS NOT NULL))
+) PARTITION BY RANGE (occurred_at);
+COMMENT ON TABLE integration_call_log IS
+  'Sieu du lieu loi goi ket noi. Khong chua du lieu ca nhan nguyen ban.';
+COMMENT ON COLUMN integration_call_log.request_path_masked IS
+  'Duong dan da che truoc khi ghi: so dinh danh, so Giay chung nhan, so dien thoai.';
+COMMENT ON COLUMN integration_call_log.payload_ref IS
+  'Khoa tro toi vung luu rieng cua cua so go loi. Noi dung khong nam trong bang nay.';
+
+CREATE TABLE integration_call_log_2026m12 PARTITION OF integration_call_log
+  FOR VALUES FROM ('2026-12-01 00:00:00+07') TO ('2027-01-01 00:00:00+07');
+CREATE TABLE integration_call_log_2027m01 PARTITION OF integration_call_log
+  FOR VALUES FROM ('2027-01-01 00:00:00+07') TO ('2027-02-01 00:00:00+07');
+CREATE TABLE integration_call_log_2027m02 PARTITION OF integration_call_log
+  FOR VALUES FROM ('2027-02-01 00:00:00+07') TO ('2027-03-01 00:00:00+07');
+
+CREATE INDEX idx_icl_occurred ON integration_call_log (occurred_at DESC);
+CREATE INDEX idx_icl_endpoint ON integration_call_log (endpoint_code, occurred_at DESC);
+CREATE INDEX idx_icl_result ON integration_call_log (endpoint_code, result_code, occurred_at DESC);
+CREATE INDEX idx_icl_trace ON integration_call_log (trace_id);
+CREATE INDEX idx_icl_payload_expiry ON integration_call_log (payload_expires_at)
+  WHERE payload_ref IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- 11. Bật REPLICA IDENTITY FULL cho các bảng nguồn CDC đẩy sang ClickHouse
+-- -----------------------------------------------------------------------------
+ALTER TABLE transaction_case     REPLICA IDENTITY FULL;
+ALTER TABLE case_state_history   REPLICA IDENTITY FULL;
+ALTER TABLE fee_item             REPLICA IDENTITY FULL;
+ALTER TABLE payment_transaction  REPLICA IDENTITY FULL;
+ALTER TABLE escrow_deposit       REPLICA IDENTITY FULL;
+ALTER TABLE escrow_movement      REPLICA IDENTITY FULL;
+ALTER TABLE listing              REPLICA IDENTITY FULL;
+ALTER TABLE verification_check   REPLICA IDENTITY FULL;
+ALTER TABLE case_risk_flag       REPLICA IDENTITY FULL;
+ALTER TABLE parcel_restriction   REPLICA IDENTITY FULL;
+
+-- -----------------------------------------------------------------------------
+-- 12. Dữ liệu khởi tạo bắt buộc
+--     Chỉ gồm những giá trị đã chốt trong tài liệu nghiệp vụ.
+--     Danh mục 103 phường, xã; 28 chi nhánh; 486 vùng giá trị và bảng giá đất
+--     được nạp bằng tệp dữ liệu riêng, không viết tay ở đây.
+-- -----------------------------------------------------------------------------
+
+-- 12.1 Đơn vị hành chính cấp thành phố (phiên bản sau 01/7/2025)
+INSERT INTO admin_unit (code, name, level, status, valid_from, legal_basis) VALUES
+  ('92', 'Thành phố Cần Thơ', 'city', 'active', '2025-07-01', 'Nghị quyết 1668/NQ-UBTVQH15');
+
+-- 12.2 Loại đất
+INSERT INTO land_type (code, name, group_code, default_term_type, sort_order) VALUES
+  ('ODT', 'Đất ở tại đô thị',            'residential',  'indefinite', 1),
+  ('ONT', 'Đất ở tại nông thôn',         'residential',  'indefinite', 2),
+  ('TMD', 'Đất thương mại, dịch vụ',     'commercial',   'fixed_term', 3),
+  ('SKC', 'Đất sản xuất, kinh doanh',    'production',   'fixed_term', 4),
+  ('CLN', 'Đất trồng cây lâu năm',       'agricultural', 'fixed_term', 5),
+  ('LUA', 'Đất trồng lúa',               'agricultural', 'fixed_term', 6),
+  ('NNP', 'Đất nông nghiệp khác',        'agricultural', 'fixed_term', 7);
+
+-- 12.3 Vai trò cán bộ
+INSERT INTO role (code, name, description, can_view_case_content, requires_data_scope) VALUES
+  ('receiving_officer',   'Cán bộ tiếp nhận',
+   'Tiếp nhận hồ sơ tại Ủy ban nhân dân cấp xã, thời hạn 1 ngày làm việc', true,  true),
+  ('verification_officer','Cán bộ xác thực',
+   'Kiểm 4 điều kiện Điều 55 tại chi nhánh Văn phòng Đăng ký đất đai, thời hạn 3 ngày làm việc', true, true),
+  ('unit_leader',         'Lãnh đạo đơn vị',
+   'Duyệt hồ sơ vượt ngưỡng giá trị và phê duyệt kết xuất dữ liệu', true, true),
+  ('system_admin',        'Quản trị hệ thống',
+   'Cấu hình hệ thống và phân quyền; không được xem nội dung hồ sơ nghiệp vụ', false, false);
+
+-- 12.4 Quyền theo hành động.
+--      Bộ mã quyền chuẩn duy nhất của hệ thống, khớp một đối một với
+--      docs/06-phan-quyen.md mục 2.1 đến 2.8. Dạng mã: <đối tượng>.<hành động>,
+--      có mức phạm vi trong chính mã khi cần phân biệt (read_own khác read_any,
+--      draft khác publish). Sinh guard và policy từ chương 06 phải tìm thấy đúng
+--      mã ở đây, nếu không thì lỗi chỉ phát ra lúc chạy.
+--      Mã quyền chỉ của bên dân (case.create, case.withdraw, payment.submit,
+--      complaint.create, authorization.manage) không có dòng nào ở mục 12.5 vì
+--      bảng role chỉ chứa bốn vai trò cán bộ; quyền của công dân kiểm theo quyền
+--      sở hữu bản ghi và theo uỷ quyền, xem chương 06 mục 7.1.
+INSERT INTO permission (code, name, module, is_sensitive) VALUES
+  -- Hồ sơ giao dịch (chương 06 mục 2.1)
+  ('case.list',                   'Xem danh sách hồ sơ',                      'case',      false),
+  ('case.read',                   'Xem chi tiết hồ sơ',                       'case',      false),
+  ('case.create',                 'Tạo và gửi hồ sơ',                         'case',      false),
+  ('case.withdraw',               'Rút hồ sơ',                                'case',      false),
+  ('case.intake',                 'Tiếp nhận hồ sơ (bước 2)',                 'case',      true),
+  ('case.verify.claim',           'Nhận việc xác thực (bước 3)',              'case',      false),
+  ('case.eligibility.decide',     'Kết luận điều kiện Điều 55',               'case',      true),
+  ('case.approve',                'Duyệt hồ sơ',                              'case',      true),
+  ('case.approve.dual',           'Duyệt hồ sơ vượt ngưỡng giá trị',          'case',      true),
+  ('case.reject',                 'Từ chối hồ sơ',                            'case',      true),
+  ('case.request_supplement',     'Yêu cầu bổ sung hồ sơ',                    'case',      true),
+  ('case.reassign',               'Chuyển cán bộ khác',                       'case',      false),
+  ('case.bulk_assign',            'Phân công hàng loạt, cân đối tải',         'case',      false),
+  ('case.internal_note',          'Ghi chú nội bộ',                           'case',      false),
+  ('case.suspend',                'Tạm dừng và gỡ tạm dừng hồ sơ',            'case',      true),
+  ('case.document.download',      'Tải giấy tờ đính kèm của hồ sơ',           'case',      true),
+  ('case.print',                  'In hồ sơ',                                 'case',      false),
+  ('complaint.create',             'Gửi phản ánh, khiếu nại, tố cáo',          'case',      false),
+  ('complaint.handle',             'Xử lý phản ánh, khiếu nại, tố cáo',        'case',      true),
+  ('complaint.view_protected',    'Xem danh tính người tố cáo',               'case',      true),
+  -- Thửa đất, ngăn chặn, tin rao bán (mục 2.2)
+  ('parcel.read',                 'Xem thửa đất và Giấy chứng nhận',          'parcel',    false),
+  ('parcel.legal.update',         'Sửa dữ liệu pháp lý thửa đất',             'parcel',    true),
+  ('parcel.admin_unit.resolve',   'Xác nhận đơn vị hành chính cho địa chỉ cũ','parcel',    true),
+  ('parcel.sync.trigger',         'Chạy đồng bộ iLIS thủ công',               'parcel',    false),
+  ('parcel.sync.resolve',         'Xử lý hàng đợi lỗi đồng bộ',               'parcel',    true),
+  ('restriction.create',          'Ghi nhận văn bản ngăn chặn',               'parcel',    true),
+  ('restriction.release',         'Xác nhận gỡ chặn',                         'parcel',    true),
+  ('listing.read_public',         'Xem tin rao bán công khai',                'listing',   false),
+  ('listing.delist',              'Gỡ tin rao bán',                           'listing',   true),
+  -- Tài chính (mục 2.3)
+  ('escrow.read',                 'Xem tiền cọc đang giữ',                    'payment',   false),
+  ('escrow.release_order',        'Ra lệnh giải ngân cọc',                    'payment',   true),
+  ('escrow.refund_order',         'Ra lệnh hoàn trả cọc',                     'payment',   true),
+  ('escrow.manual_match',         'Gán thủ công giao dịch nộp tiền lệch',     'payment',   true),
+  ('treasury.reconcile.run',      'Chạy đối soát Kho bạc',                    'payment',   false),
+  ('treasury.reconcile.read',     'Xem bảng đối soát',                        'payment',   false),
+  ('payment.submit',              'Nộp nghĩa vụ tài chính',                   'payment',   false),
+  -- Báo cáo, kết xuất (mục 2.4 và mục 2.7 nhóm báo cáo định kỳ)
+  ('report.read',                 'Xem báo cáo thống kê',                     'reporting', false),
+  ('export.small',                'Kết xuất tới 500 bản ghi',                 'reporting', false),
+  ('export.large',                'Kết xuất trên 500 bản ghi',                'reporting', true),
+  ('export.approve',              'Phê duyệt yêu cầu kết xuất lớn',           'reporting', true),
+  ('periodic_report.read',        'Xem kỳ báo cáo định kỳ',                   'reporting', false),
+  ('periodic_report.prepare',     'Lập và chỉnh số liệu một kỳ',              'reporting', false),
+  ('periodic_report.finalize',    'Chốt kỳ và ký phát hành báo cáo',          'reporting', true),
+  ('periodic_report.schedule.update', 'Cấu hình kỳ và thời hạn nộp',          'reporting', true),
+  -- Nhật ký kiểm toán và cảnh báo bảo mật (mục 2.4)
+  ('audit.read',                  'Xem nhật ký kiểm toán',                    'audit',     true),
+  ('audit.export',                'Kết xuất nhật ký kiểm toán',               'audit',     true),
+  ('audit.read_own',              'Xem nhật ký của chính mình',               'audit',     false),
+  ('security.alert.read',         'Xem cảnh báo bảo mật',                     'audit',     false),
+  -- Tài khoản, phiên, uỷ quyền (mục 2.5, 2.6 và mục 2.7 nhóm phiên)
+  ('user.list',                   'Xem danh sách người dùng',                 'identity',  false),
+  ('user.manage',                 'Tạo, sửa, khoá tài khoản cán bộ',          'identity',  true),
+  ('user.scope.assign',           'Gán vai trò và phạm vi dữ liệu',           'identity',  true),
+  ('user.review.open',            'Mở đợt rà soát quyền định kỳ',             'identity',  false),
+  ('account.identity.read',       'Xem thông tin định danh của mình',         'identity',  false),
+  ('account.contact.update',      'Sửa thông tin liên hệ của mình',           'identity',  false),
+  ('authorization.manage',        'Quản lý uỷ quyền của mình',                'identity',  false),
+  ('session.read_own',            'Xem phiên và thiết bị của chính mình',     'identity',  false),
+  ('session.revoke_own',          'Đăng xuất từ xa phiên của chính mình',     'identity',  false),
+  ('session.read_any',            'Xem phiên của tài khoản cán bộ khác',      'identity',  true),
+  ('session.revoke_any',          'Buộc đăng xuất phiên của tài khoản khác',  'identity',  true),
+  -- Cấu hình hệ thống (mục 2.5)
+  ('config.business_rule',        'Cấu hình SLA và ngưỡng kiểm soát',         'settings',  true),
+  ('config.automation',           'Cấu hình quy tắc tự động',                 'settings',  true),
+  ('config.admin_unit',           'Nhập phiên bản danh mục hành chính mới',   'settings',  true),
+  ('config.land_price',           'Nhập bảng giá đất kỳ mới',                 'settings',  true),
+  ('config.template',             'Cấu hình biểu mẫu và văn bản',             'settings',  true),
+  ('config.integration',          'Cấu hình đầu nối và lịch đồng bộ',         'settings',  true),
+  -- Bản đồ chuyển đổi địa chỉ (mục 2.7 nhóm 1)
+  ('admin_unit_mapping.read',     'Xem bản đồ chuyển đổi địa chỉ',            'settings',  false),
+  ('admin_unit_mapping.update',   'Thêm, sửa một dòng ánh xạ địa chỉ',        'settings',  true),
+  ('admin_unit_mapping.import',   'Nhập phiên bản bản đồ chuyển đổi theo lô', 'settings',  true),
+  -- Nhật ký gọi kết nối (mục 2.7 nhóm 2)
+  ('integration.log.read',        'Xem nhật ký gọi kết nối',                  'settings',  false),
+  ('integration.log.verbose_enable', 'Bật ghi tạm nội dung thông điệp',       'settings',  true),
+  ('integration.log.export',      'Kết xuất nhật ký gọi kết nối',             'settings',  true),
+  -- Thời hạn lưu trữ (mục 2.7 nhóm 6)
+  ('retention.read',              'Xem danh mục thời hạn và tài liệu đến hạn','settings',  false),
+  ('retention.policy.update',     'Sửa danh mục thời hạn lưu trữ',            'settings',  true),
+  ('retention.destroy.confirm',   'Xác nhận tiêu huỷ tài liệu đến hạn',       'settings',  true),
+  -- Chất lượng dữ liệu (mục 2.7 nhóm 7)
+  ('data_quality.read',           'Xem màn hình chất lượng dữ liệu',          'settings',  false),
+  ('data_quality.resolve',        'Xử lý một bản ghi lệch dữ liệu',           'settings',  true),
+  ('data_quality.threshold.update','Cấu hình ngưỡng gắn cờ lệch dữ liệu',     'settings',  true),
+  -- Biểu mẫu và tin tức (mục 2.7 nhóm 3 và nhóm 8). Soạn tách khỏi phát hành.
+  ('template.read',               'Xem biểu mẫu và mẫu thông báo',            'content',   false),
+  ('template.draft',              'Soạn và sửa bản nháp biểu mẫu',            'content',   false),
+  ('template.publish',            'Phát hành phiên bản biểu mẫu',             'content',   true),
+  ('news.read_public',            'Xem tin đã phát hành',                     'content',   false),
+  ('news.draft',                  'Soạn và sửa bản nháp tin',                 'content',   false),
+  ('news.publish',                'Phát hành, thu hồi, gỡ tin',               'content',   true),
+  -- Dữ liệu cá nhân của bên dân và yêu cầu của chủ thể dữ liệu (mục 2.6 và 2.7 nhóm 5)
+  ('privacy.data.read',           'Xem dữ liệu hệ thống đang lưu về mình',    'privacy',   false),
+  ('privacy.data.export',         'Yêu cầu bản sao dữ liệu của mình',         'privacy',   true),
+  ('privacy.consent.withdraw',    'Rút lại sự đồng ý không bắt buộc',         'privacy',   false),
+  ('privacy.data.erase_request',  'Gửi yêu cầu xoá dữ liệu',                  'privacy',   false),
+  ('privacy.request.list',        'Xem danh sách yêu cầu của chủ thể dữ liệu','privacy',   true),
+  ('privacy.request.handle',      'Xử lý và trả lời một yêu cầu',             'privacy',   true),
+  ('privacy.request.refuse',      'Từ chối yêu cầu xoá vì diện lưu trữ',      'privacy',   true);
+
+-- 12.5 Gán quyền cho vai trò.
+--      Dẫn trực tiếp từ bốn ma trận quyền ở docs/06-phan-quyen.md mục 2.1 đến 2.7.
+--      Ô "Có", "Phạm vi", "Duyệt" đều thành một dòng ở đây; phạm vi địa bàn và
+--      bước phê duyệt kiểm ở chặng sau, không kiểm bằng sự có mặt của dòng này.
+--      Ô "Không" không có dòng. Vai trò thứ năm statistics_officer chưa chốt nên
+--      chưa có dòng nào (xem docs/03-mo-hinh-du-lieu.md mục 5.4).
+INSERT INTO role_permission (role_code, permission_code) VALUES
+  -- receiving_officer: Cán bộ tiếp nhận cấp xã: tiếp nhận, từ chối, yêu cầu bổ sung trong địa bàn
+  ('receiving_officer', 'case.list'),
+  ('receiving_officer', 'case.read'),
+  ('receiving_officer', 'case.intake'),
+  ('receiving_officer', 'case.reject'),
+  ('receiving_officer', 'case.request_supplement'),
+  ('receiving_officer', 'case.internal_note'),
+  ('receiving_officer', 'case.document.download'),
+  ('receiving_officer', 'case.print'),
+  ('receiving_officer', 'parcel.read'),
+  ('receiving_officer', 'listing.read_public'),
+  ('receiving_officer', 'report.read'),
+  ('receiving_officer', 'export.small'),
+  ('receiving_officer', 'export.large'),
+  ('receiving_officer', 'audit.read_own'),
+  ('receiving_officer', 'account.identity.read'),
+  ('receiving_officer', 'account.contact.update'),
+  ('receiving_officer', 'privacy.data.read'),
+  ('receiving_officer', 'privacy.data.export'),
+  ('receiving_officer', 'privacy.consent.withdraw'),
+  ('receiving_officer', 'privacy.data.erase_request'),
+  ('receiving_officer', 'complaint.handle'),
+  ('receiving_officer', 'admin_unit_mapping.read'),
+  ('receiving_officer', 'data_quality.read'),
+  ('receiving_officer', 'session.read_own'),
+  ('receiving_officer', 'session.revoke_own'),
+  ('receiving_officer', 'periodic_report.read'),
+  ('receiving_officer', 'template.read'),
+  ('receiving_officer', 'news.read_public'),
+  -- verification_officer: Cán bộ xác thực: kiểm điều kiện Điều 55, duyệt, sửa dữ liệu pháp lý
+  ('verification_officer', 'case.list'),
+  ('verification_officer', 'case.read'),
+  ('verification_officer', 'case.verify.claim'),
+  ('verification_officer', 'case.eligibility.decide'),
+  ('verification_officer', 'case.approve'),
+  ('verification_officer', 'case.reject'),
+  ('verification_officer', 'case.request_supplement'),
+  ('verification_officer', 'case.reassign'),
+  ('verification_officer', 'case.internal_note'),
+  ('verification_officer', 'case.suspend'),
+  ('verification_officer', 'case.document.download'),
+  ('verification_officer', 'case.print'),
+  ('verification_officer', 'parcel.read'),
+  ('verification_officer', 'parcel.legal.update'),
+  ('verification_officer', 'parcel.admin_unit.resolve'),
+  ('verification_officer', 'parcel.sync.trigger'),
+  ('verification_officer', 'parcel.sync.resolve'),
+  ('verification_officer', 'restriction.create'),
+  ('verification_officer', 'restriction.release'),
+  ('verification_officer', 'listing.read_public'),
+  ('verification_officer', 'listing.delist'),
+  ('verification_officer', 'escrow.read'),
+  ('verification_officer', 'escrow.release_order'),
+  ('verification_officer', 'escrow.refund_order'),
+  ('verification_officer', 'escrow.manual_match'),
+  ('verification_officer', 'treasury.reconcile.read'),
+  ('verification_officer', 'report.read'),
+  ('verification_officer', 'export.small'),
+  ('verification_officer', 'export.large'),
+  ('verification_officer', 'audit.read_own'),
+  ('verification_officer', 'account.identity.read'),
+  ('verification_officer', 'account.contact.update'),
+  ('verification_officer', 'privacy.data.read'),
+  ('verification_officer', 'privacy.data.export'),
+  ('verification_officer', 'privacy.consent.withdraw'),
+  ('verification_officer', 'privacy.data.erase_request'),
+  ('verification_officer', 'complaint.handle'),
+  ('verification_officer', 'admin_unit_mapping.read'),
+  ('verification_officer', 'admin_unit_mapping.update'),
+  ('verification_officer', 'template.read'),
+  ('verification_officer', 'session.read_own'),
+  ('verification_officer', 'session.revoke_own'),
+  ('verification_officer', 'privacy.request.handle'),
+  ('verification_officer', 'retention.read'),
+  ('verification_officer', 'data_quality.read'),
+  ('verification_officer', 'data_quality.resolve'),
+  ('verification_officer', 'news.read_public'),
+  ('verification_officer', 'periodic_report.read'),
+  ('verification_officer', 'periodic_report.prepare'),
+  -- unit_leader: Lãnh đạo đơn vị: duyệt cấp hai, phê duyệt kết xuất, phát hành nội dung
+  ('unit_leader', 'case.list'),
+  ('unit_leader', 'case.read'),
+  ('unit_leader', 'case.intake'),
+  ('unit_leader', 'case.verify.claim'),
+  ('unit_leader', 'case.eligibility.decide'),
+  ('unit_leader', 'case.approve'),
+  ('unit_leader', 'case.approve.dual'),
+  ('unit_leader', 'case.reject'),
+  ('unit_leader', 'case.request_supplement'),
+  ('unit_leader', 'case.reassign'),
+  ('unit_leader', 'case.bulk_assign'),
+  ('unit_leader', 'case.internal_note'),
+  ('unit_leader', 'case.suspend'),
+  ('unit_leader', 'case.document.download'),
+  ('unit_leader', 'case.print'),
+  ('unit_leader', 'parcel.read'),
+  ('unit_leader', 'parcel.legal.update'),
+  ('unit_leader', 'parcel.admin_unit.resolve'),
+  ('unit_leader', 'parcel.sync.trigger'),
+  ('unit_leader', 'parcel.sync.resolve'),
+  ('unit_leader', 'restriction.create'),
+  ('unit_leader', 'restriction.release'),
+  ('unit_leader', 'listing.read_public'),
+  ('unit_leader', 'listing.delist'),
+  ('unit_leader', 'escrow.read'),
+  ('unit_leader', 'escrow.release_order'),
+  ('unit_leader', 'escrow.refund_order'),
+  ('unit_leader', 'escrow.manual_match'),
+  ('unit_leader', 'treasury.reconcile.run'),
+  ('unit_leader', 'treasury.reconcile.read'),
+  ('unit_leader', 'report.read'),
+  ('unit_leader', 'export.small'),
+  ('unit_leader', 'export.large'),
+  ('unit_leader', 'export.approve'),
+  ('unit_leader', 'audit.read'),
+  ('unit_leader', 'audit.export'),
+  ('unit_leader', 'audit.read_own'),
+  ('unit_leader', 'security.alert.read'),
+  ('unit_leader', 'user.list'),
+  ('unit_leader', 'account.identity.read'),
+  ('unit_leader', 'account.contact.update'),
+  ('unit_leader', 'privacy.data.read'),
+  ('unit_leader', 'privacy.data.export'),
+  ('unit_leader', 'privacy.consent.withdraw'),
+  ('unit_leader', 'privacy.data.erase_request'),
+  ('unit_leader', 'complaint.handle'),
+  ('unit_leader', 'complaint.view_protected'),
+  ('unit_leader', 'admin_unit_mapping.read'),
+  ('unit_leader', 'admin_unit_mapping.update'),
+  ('unit_leader', 'integration.log.read'),
+  ('unit_leader', 'integration.log.verbose_enable'),
+  ('unit_leader', 'integration.log.export'),
+  ('unit_leader', 'template.read'),
+  ('unit_leader', 'template.publish'),
+  ('unit_leader', 'session.read_own'),
+  ('unit_leader', 'session.revoke_own'),
+  ('unit_leader', 'session.read_any'),
+  ('unit_leader', 'session.revoke_any'),
+  ('unit_leader', 'privacy.request.list'),
+  ('unit_leader', 'privacy.request.handle'),
+  ('unit_leader', 'privacy.request.refuse'),
+  ('unit_leader', 'retention.read'),
+  ('unit_leader', 'retention.destroy.confirm'),
+  ('unit_leader', 'data_quality.read'),
+  ('unit_leader', 'data_quality.resolve'),
+  ('unit_leader', 'news.read_public'),
+  ('unit_leader', 'news.draft'),
+  ('unit_leader', 'news.publish'),
+  ('unit_leader', 'periodic_report.read'),
+  ('unit_leader', 'periodic_report.prepare'),
+  ('unit_leader', 'periodic_report.finalize'),
+  -- system_admin: Quản trị hệ thống: cấu hình và phân quyền, không xem nội dung hồ sơ
+  ('system_admin', 'parcel.sync.trigger'),
+  ('system_admin', 'listing.read_public'),
+  ('system_admin', 'treasury.reconcile.run'),
+  ('system_admin', 'audit.read'),
+  ('system_admin', 'audit.export'),
+  ('system_admin', 'audit.read_own'),
+  ('system_admin', 'security.alert.read'),
+  ('system_admin', 'user.list'),
+  ('system_admin', 'user.manage'),
+  ('system_admin', 'user.scope.assign'),
+  ('system_admin', 'user.review.open'),
+  ('system_admin', 'config.business_rule'),
+  ('system_admin', 'config.automation'),
+  ('system_admin', 'config.admin_unit'),
+  ('system_admin', 'config.land_price'),
+  ('system_admin', 'config.template'),
+  ('system_admin', 'config.integration'),
+  ('system_admin', 'account.identity.read'),
+  ('system_admin', 'account.contact.update'),
+  ('system_admin', 'privacy.data.read'),
+  ('system_admin', 'privacy.data.export'),
+  ('system_admin', 'privacy.consent.withdraw'),
+  ('system_admin', 'privacy.data.erase_request'),
+  ('system_admin', 'admin_unit_mapping.read'),
+  ('system_admin', 'admin_unit_mapping.import'),
+  ('system_admin', 'integration.log.read'),
+  ('system_admin', 'integration.log.verbose_enable'),
+  ('system_admin', 'integration.log.export'),
+  ('system_admin', 'template.read'),
+  ('system_admin', 'template.draft'),
+  ('system_admin', 'session.read_own'),
+  ('system_admin', 'session.revoke_own'),
+  ('system_admin', 'session.read_any'),
+  ('system_admin', 'session.revoke_any'),
+  ('system_admin', 'retention.read'),
+  ('system_admin', 'retention.policy.update'),
+  ('system_admin', 'data_quality.read'),
+  ('system_admin', 'data_quality.threshold.update'),
+  ('system_admin', 'news.read_public'),
+  ('system_admin', 'news.draft'),
+  ('system_admin', 'periodic_report.read'),
+  ('system_admin', 'periodic_report.schedule.update');
+
+-- 12.6 Mẫu lý do từ chối. Căn cứ pháp lý bắt buộc.
+INSERT INTO reject_reason (code, name, description, legal_basis, related_condition, sort_order) VALUES
+  ('no_certificate', 'Chưa có Giấy chứng nhận quyền sử dụng đất',
+   'Thửa đất chưa được cấp Giấy chứng nhận quyền sử dụng đất nên chưa đủ điều kiện đưa vào giao dịch',
+   'Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023', 'has_certificate', 1),
+  ('under_dispute', 'Đất đang có tranh chấp',
+   'Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý',
+   'Khoản 2 Điều 55 Luật Kinh doanh bất động sản 2023', 'no_dispute', 2),
+  ('seized_for_enforcement', 'Quyền sử dụng đất bị kê biên',
+   'Quyền sử dụng đất đang bị kê biên hoặc bị áp dụng biện pháp khác để bảo đảm thi hành án',
+   'Khoản 3 Điều 55 Luật Kinh doanh bất động sản 2023', 'no_seizure', 3),
+  ('term_expired', 'Hết thời hạn sử dụng đất',
+   'Thời hạn sử dụng đất đã hết, cần làm thủ tục gia hạn trước khi giao dịch',
+   'Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023', 'within_term', 4),
+  ('restricted_by_planning', 'Bị hạn chế quyền do quy hoạch',
+   'Thửa đất thuộc quy hoạch thu hồi hoặc hành lang công trình nên quyền chuyển nhượng bị hạn chế',
+   'Luật Đất đai 2024. Kiểm bổ sung thứ năm, không thuộc Điều 55 Luật Kinh doanh bất động sản 2023', NULL, 5),
+  ('owner_mismatch', 'Người nộp không phải chủ sử dụng đất',
+   'Thông tin người nộp không khớp chủ sử dụng trên Giấy chứng nhận và Cơ sở dữ liệu quốc gia về dân cư',
+   'Luật Đất đai 2024', NULL, 6),
+  ('document_invalid', 'Giấy tờ kèm theo không hợp lệ',
+   'Giấy tờ kèm theo không đúng mẫu, hết hiệu lực hoặc chữ ký số không hợp lệ',
+   'Luật Đất đai 2024; quy định về thủ tục hành chính lĩnh vực đất đai', NULL, 7),
+  ('supplement_expired', 'Quá hạn bổ sung hồ sơ',
+   'Quá 15 ngày kể từ ngày yêu cầu mà không nhận được hồ sơ bổ sung',
+   'Quy định về thủ tục hành chính lĩnh vực đất đai', NULL, 8),
+  ('price_declaration_invalid', 'Khai giá không đúng quy định',
+   'Giá khai báo không phù hợp quy định về xác định giá chuyển nhượng phục vụ tính thuế',
+   'Luật Đất đai 2024; quy định về quản lý thuế', NULL, 9);
+
+-- 12.7 Loại giấy tờ. Giấy tờ nhân thân không có trong danh mục này vì lấy từ VNeID.
+INSERT INTO document_type (code, name, applies_to_case_types, is_required,
+                           requires_digital_signature, requires_notarization, ocr_enabled, sort_order) VALUES
+  ('certificate_scan', 'Giấy chứng nhận quyền sử dụng đất (bản scan)',
+   '{}', true, false, false, true, 1),
+  ('change_registration_form', 'Đơn đề nghị đăng ký biến động',
+   '{}', true, true, false, false, 2),
+  ('cadastral_extract', 'Trích lục bản đồ địa chính',
+   '{}', true, true, false, false, 3),
+  ('marital_status_cert', 'Giấy xác nhận tình trạng hôn nhân',
+   '{transfer,gift}', true, true, false, true, 4),
+  ('delegation_deed', 'Văn bản uỷ quyền đã công chứng',
+   '{}', false, true, true, false, 5),
+  ('notarized_contract', 'Hợp đồng đã công chứng',
+   '{transfer,gift,mortgage,lease}', false, true, true, false, 6),
+  ('mortgage_release', 'Văn bản giải chấp',
+   '{transfer,gift}', false, true, false, false, 7),
+  ('inheritance_document', 'Văn bản phân chia di sản thừa kế',
+   '{inheritance}', true, true, true, false, 8),
+  ('death_certificate', 'Giấy chứng tử của người để lại di sản',
+   '{inheritance}', true, false, false, false, 9),
+  ('partial_area_sketch', 'Bản vẽ hoặc trích đo phần diện tích thế chấp, cho thuê',
+   '{mortgage,lease}', false, false, false, false, 10);
+-- Danh mục thành phần hồ sơ đầy đủ của tặng cho, thừa kế, thế chấp, cho thuê là dữ
+-- liệu nạp theo danh mục thủ tục hành chính đã công bố của tỉnh, không viết ở đây.
+-- Xem [CẦN CHỐT] tại docs/01-nghiep-vu.md mục 1.
+-- partial_area_sketch là bắt buộc trên thực tế khi hồ sơ là hồ sơ một phần (BR-083);
+-- is_required để false vì cột này áp theo hình thức, chưa áp theo điều kiện.
+
+-- 12.8 Tám đầu nối hệ thống ngoài
+INSERT INTO integration_endpoint (code, name, owner_agency, purpose, status, sync_mode,
+                                  sync_schedule_cron, auth_method, risk_note) VALUES
+  ('ilis', 'VNPT iLIS', 'Văn phòng Đăng ký đất đai TP Cần Thơ',
+   'Hệ thống đăng ký đất đai, nguồn dữ liệu gốc về hồ sơ địa chính',
+   'not_connected', 'scheduled', '0 2 * * *', 'mtls',
+   'Sàn không ghi đè iLIS. Khi lệch dữ liệu thì tạm khoá giao dịch thửa đất.'),
+  ('vneid', 'VNeID và Cơ sở dữ liệu quốc gia về dân cư', 'Bộ Công an',
+   'Định danh và xác thực công dân, tổ chức ở mức 2',
+   'not_connected', 'realtime', NULL, 'oauth2_client_credentials',
+   'Sàn chỉ nhận kết quả xác thực, không lưu ảnh giấy tờ hay dữ liệu sinh trắc.'),
+  ('payment_gateway', 'Cổng thanh toán Dịch vụ công quốc gia', 'Văn phòng Chính phủ',
+   'Thanh toán trực tuyến nghĩa vụ tài chính và tiền đặt cọc',
+   'not_connected', 'realtime', NULL, 'api_key_signed',
+   'Webhook có thể đến trùng hoặc đến muộn; nguồn sự thật cuối cùng là đối soát Kho bạc.'),
+  ('treasury', 'Kho bạc Nhà nước', 'Kho bạc Nhà nước TP Cần Thơ',
+   'Đối soát thu ngân sách và tài khoản tạm giữ tiền đặt cọc',
+   'not_connected', 'scheduled', '0 6,18 * * *', 'mtls',
+   'Sàn không có quyền rút tiền. Giải ngân và hoàn trả đều do Kho bạc thực hiện.'),
+  ('tax', 'Chi cục Thuế', 'Chi cục Thuế khu vực',
+   'Xác định nghĩa vụ tài chính: thuế thu nhập cá nhân và lệ phí trước bạ',
+   'not_connected', 'scheduled', NULL, 'mtls',
+   'Sàn không tự tính lại số tiền do cơ quan thuế xác định.'),
+  ('notary', 'Tổ chức công chứng', 'Sở Tư pháp',
+   'Liên thông hợp đồng công chứng',
+   'not_connected', 'scheduled', NULL, 'api_key_signed', NULL),
+  ('court', 'Toà án nhân dân', 'Toà án nhân dân TP Cần Thơ',
+   'Văn bản ngăn chặn, quyết định áp dụng biện pháp khẩn cấp tạm thời, bản án',
+   'not_connected', 'manual_entry', NULL, 'manual_entry',
+   'Chưa liên thông, đang nhập tay. Rủi ro lớn nhất: quyết định có thể đến sau khi hồ sơ đã sang bước công chứng.'),
+  ('business_registry', 'Cơ sở dữ liệu quốc gia về doanh nghiệp', 'Bộ Tài chính',
+   'Xác thực tổ chức tham gia giao dịch',
+   'not_connected', 'manual_entry', NULL, 'manual_entry',
+   'Chưa kết nối. Hiện phải kiểm tra thủ công giấy đăng ký kinh doanh.');
+
+-- 12.9 Cấu hình hệ thống bắt buộc
+INSERT INTO system_setting (key, value, value_type, group_code, name, description, unit,
+                            min_value, max_value, requires_leader_approval, is_editable) VALUES
+  ('sla_step2_receive_days', '1', 'integer', 'sla',
+   'Thời hạn tiếp nhận hồ sơ', 'Từ lúc công dân gửi đến khi cơ quan tiếp nhận',
+   'ngày làm việc', 1, 10, false, true),
+  ('sla_step3_verify_days', '3', 'integer', 'sla',
+   'Thời hạn xác thực pháp lý', 'Kiểm 4 điều kiện Điều 55 và giấy tờ kèm theo',
+   'ngày làm việc', 1, 30, false, true),
+  ('sla_step4_publish_days', '1', 'integer', 'sla',
+   'Thời hạn công bố trên sàn', 'Đăng tin sau khi đã xác thực',
+   'ngày làm việc', 1, 10, false, true),
+  ('sla_step7_register_days', '10', 'integer', 'sla',
+   'Thời hạn đăng bộ, sang tên', 'Cập nhật biến động và cấp Giấy chứng nhận mới',
+   'ngày làm việc', 1, 60, false, true),
+  ('supplement_response_days', '15', 'integer', 'sla',
+   'Thời hạn công dân bổ sung hồ sơ', 'Quá hạn không phản hồi thì hồ sơ bị trả lại',
+   'ngày', 1, 60, false, true),
+  ('escrow_hold_days', '30', 'integer', 'sla',
+   'Thời hạn giữ tiền đặt cọc', 'Quá hạn chưa ký hợp đồng thì hệ thống cảnh báo',
+   'ngày', 1, 180, false, true),
+  ('complaint_feedback_days', '15', 'integer', 'sla',
+   'Thời hạn trả lời phản ánh, kiến nghị', NULL, 'ngày', 1, 60, false, true),
+  ('complaint_appeal_days', '30', 'integer', 'sla',
+   'Thời hạn trả lời khiếu nại', NULL, 'ngày', 1, 90, false, true),
+  ('complaint_denunciation_days', '30', 'integer', 'sla',
+   'Thời hạn trả lời tố cáo', NULL, 'ngày', 1, 90, false, true),
+  ('appeal_window_days', '30', 'integer', 'sla',
+   'Thời hạn công dân khiếu nại', 'Tính từ ngày nhận quyết định hành chính',
+   'ngày', 1, 90, false, true),
+  ('working_calendar', '{"weekend":[6,7],"holidays":[]}', 'object', 'sla',
+   'Lịch ngày làm việc', 'Dùng để tính thời hạn theo ngày làm việc',
+   NULL, NULL, NULL, false, true),
+  ('privacy_request_reminder_hours', '12', 'integer', 'sla',
+   'Mốc nhắc trước hạn trả lời yêu cầu của chủ thể dữ liệu',
+   'Tham số DUY NHẤT của nhóm thời hạn 72 giờ. Mốc nhắc không làm thay đổi due_at. Thời hạn 72 giờ là thời hạn luật định, không có khoá cấu hình nào đặt được.',
+   'giờ', 1, 48, false, true),
+  ('two_level_approval_vnd', '10000000000', 'integer', 'control_threshold',
+   'Giá trị cần duyệt hai cấp', 'Giao dịch vượt ngưỡng phải có lãnh đạo đơn vị duyệt thêm',
+   'đồng', 0, NULL, true, true),
+  ('price_underreport_pct', '10', 'decimal', 'control_threshold',
+   'Cảnh báo khai giá thấp', 'Giá khai thấp hơn bảng giá quá tỷ lệ này thì gắn cờ rủi ro',
+   '%', 0, 100, true, true),
+  ('quick_resale_months', '6', 'integer', 'control_threshold',
+   'Cảnh báo sang tay nhanh', 'Cùng thửa đất giao dịch lại trong thời gian ngắn hơn mốc này',
+   'tháng', 1, 60, true, true),
+  ('land_accumulation_parcels_12m', '5', 'integer', 'control_threshold',
+   'Cảnh báo gom nhiều thửa', 'Một cá nhân nhận chuyển nhượng vượt số thửa này trong 12 tháng',
+   'thửa', 1, 100, true, true),
+  ('export_approval_records', '500', 'integer', 'control_threshold',
+   'Duyệt trước khi kết xuất', 'Kết xuất vượt số bản ghi này cần lãnh đạo phê duyệt',
+   'bản ghi', 1, NULL, true, true),
+  ('officer_case_load_limit', '120', 'integer', 'control_threshold',
+   'Ngưỡng tải của một cán bộ', 'Vượt mốc này thì tự cân đối sang cán bộ ít việc hơn',
+   'hồ sơ', 1, 1000, false, true),
+  ('article55_enabled_conditions',
+   '["has_certificate","no_dispute","no_seizure","within_term"]', 'array', 'automation',
+   'Điều kiện Điều 55 đang áp dụng', 'Bật hoặc tắt điều kiện khi hệ thống tự kiểm hồ sơ',
+   NULL, NULL, NULL, true, true),
+  ('block_submit_when_article55_failed', 'true', 'boolean', 'automation',
+   'Chặn hồ sơ không đủ điều kiện ngay từ bước nộp',
+   'Giảm số hồ sơ bị trả về sau', NULL, NULL, NULL, true, true),
+  ('auto_suspend_on_restriction', 'true', 'boolean', 'automation',
+   'Tự tạm dừng hồ sơ khi thửa đất bị ngăn chặn',
+   'Khi có văn bản kê biên, thế chấp hoặc quy hoạch mới ảnh hưởng tới thửa đất',
+   NULL, NULL, NULL, true, true),
+  ('auto_assign_by_area', 'true', 'boolean', 'automation',
+   'Tự phân công cán bộ theo địa bàn',
+   'Hồ sơ được giao cho chi nhánh phụ trách phường, xã nơi có đất',
+   NULL, NULL, NULL, false, true),
+  ('auto_rebalance_load', 'true', 'boolean', 'automation',
+   'Tự cân đối tải giữa cán bộ cùng khu vực', NULL, NULL, NULL, NULL, false, true),
+  ('anchor_enabled', 'true', 'boolean', 'automation',
+   'Tự ghi mốc xử lý lên sổ cái',
+   'Không thể tắt với thao tác duyệt, từ chối và sửa dữ liệu pháp lý',
+   NULL, NULL, NULL, false, false),
+  -- Loại bản ghi ghi mốc ngay, không chờ lô (lớp tức thời, ADR-005). Giá trị là tập con
+  -- của enum ledger_record_type. Chỉ được thêm loại, không được bớt ba quyết định pháp lý.
+  ('anchor_immediate', '["case_approval","case_rejection","legal_data_change"]', 'array', 'automation',
+   'Loại bản ghi ghi mốc ngay, không chờ lô',
+   'Quyết định duyệt, từ chối và sửa dữ liệu pháp lý ghi riêng một giao dịch lên sổ cái',
+   NULL, NULL, NULL, true, true),
+  -- Hai khoá dưới đây chọn LỚP sổ cái, không bật tắt việc ghi mốc. Đổi lớp là việc
+  -- hợp lệ khi chuyển pha (Phase 2a bật ghi kép, Phase 2b cutover sang Besu,
+  -- Phase 3+ sang NDAChain), nên is_editable = true, nhưng cần lãnh đạo phê duyệt.
+  -- Không có khoá nào tắt được việc ghi mốc: anchor_enabled có is_editable = false.
+  ('ledger_primary_network', '"local_hash_chain"', 'enum', 'automation',
+   'Lớp sổ cái primary của pha hiện tại',
+   'Nhận local_hash_chain, besu hoặc ndachain. Mã xác minh hiển thị cho công dân là mã trên lớp này',
+   NULL, NULL, NULL, true, true),
+  ('ledger_secondary_network', '"none"', 'enum', 'automation',
+   'Lớp sổ cái secondary khi ghi kép',
+   'none là không ghi kép. Phase 2a đặt besu để ghi kép local primary và Besu secondary',
+   NULL, NULL, NULL, true, true),
+  ('anchor_batch_interval_seconds', '600', 'integer', 'automation',
+   'Chu kỳ gom lô ghi mốc', NULL, 'giây', 60, 3600, false, true),
+  ('admin_catalog_version', '"NQ-1668-2025-07-01"', 'string', 'admin_catalog',
+   'Phiên bản danh mục hành chính',
+   'Nghị quyết 1668/NQ-UBTVQH15, hiệu lực 01/7/2025, 103 phường và xã',
+   NULL, NULL, NULL, true, true),
+  ('officer_ip_allowlist', '[]', 'array', 'security',
+   'Dải IP được đăng nhập cổng quản trị', 'Chỉ cho đăng nhập từ mạng cơ quan',
+   NULL, NULL, NULL, true, true),
+  ('officer_session_idle_minutes', '30', 'integer', 'security',
+   'Thời gian hết phiên khi không hoạt động', NULL, 'phút', 5, 480, false, true),
+  ('access_review_months', '6', 'integer', 'security',
+   'Kỳ rà soát quyền định kỳ', NULL, 'tháng', 1, 24, false, true),
+  -- Ba khoá dưới đây là tham số của địa phương triển khai, phải đổi khi nhân bản
+  -- sang tỉnh khác. Không được viết cứng ở bất kỳ chỗ nào trong mã nguồn.
+  ('province_code', '"92"', 'string', 'admin_catalog',
+   'Mã địa bàn triển khai', 'Mã đơn vị hành chính cấp tỉnh của bản triển khai này',
+   NULL, NULL, NULL, true, true),
+  ('province_name', '"Thành phố Cần Thơ"', 'string', 'admin_catalog',
+   'Tên địa bàn triển khai', 'Dùng trong tiêu đề, biểu mẫu và văn bản kết xuất',
+   NULL, NULL, NULL, true, true),
+  ('case_code_province_prefix', '"CT"', 'string', 'admin_catalog',
+   'Tiền tố mã hồ sơ', 'Hai chữ cái đầu của mã hồ sơ, theo địa bàn triển khai',
+   NULL, NULL, NULL, true, false);
+
+-- 12.10 Ma trận tương thích giữa các hình thức giao dịch trên cùng một thửa đất.
+-- Nạp đủ 25 cặp có thứ tự để trigger không bao giờ gặp cặp thiếu. Bảng đối xứng.
+-- approved_by_label và approved_at còn rỗng: ma trận đang chờ Văn phòng Đăng ký
+-- đất đai duyệt, xem [CẦN CHỐT] tại docs/01-nghiep-vu.md mục 3.4.
+INSERT INTO transaction_type_compatibility (type_a, type_b, is_compatible,
+                                            requires_disjoint_area, reason) VALUES
+  ('transfer', 'transfer', false, false,
+   'Hai hồ sơ chuyển nhượng cùng thửa thì không xác định được bên chuyển nhượng hợp pháp ở thời điểm đăng bộ'),
+  ('transfer', 'gift', false, false, 'Tặng cho loại trừ mọi hình thức khác'),
+  ('transfer', 'inheritance', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('transfer', 'mortgage', false, false, 'Phải giải chấp trước khi chuyển nhượng'),
+  ('transfer', 'lease', false, false,
+   'Hai hồ sơ cùng làm biến động trên một thửa, thứ tự đăng bộ không xác định'),
+  ('gift', 'transfer', false, false, 'Tặng cho loại trừ mọi hình thức khác'),
+  ('gift', 'gift', false, false, 'Một thửa chỉ tặng cho một lần tại một thời điểm'),
+  ('gift', 'inheritance', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('gift', 'mortgage', false, false, 'Phải giải chấp trước khi tặng cho'),
+  ('gift', 'lease', false, false, 'Tặng cho loại trừ mọi hình thức khác'),
+  ('inheritance', 'transfer', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('inheritance', 'gift', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('inheritance', 'inheritance', false, false,
+   'Di sản của một người để lại chỉ phân chia một lần'),
+  ('inheritance', 'mortgage', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('inheritance', 'lease', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('mortgage', 'transfer', false, false, 'Phải giải chấp trước khi chuyển nhượng'),
+  ('mortgage', 'gift', false, false, 'Phải giải chấp trước khi tặng cho'),
+  ('mortgage', 'inheritance', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('mortgage', 'mortgage', false, false,
+   'Giai đoạn 1 chưa mô hình hoá thứ tự ưu tiên giữa nhiều bên nhận thế chấp'),
+  ('mortgage', 'lease', true, true,
+   'Thế chấp một phần và cho thuê một phần, hai phần diện tích không chồng lấn'),
+  ('lease', 'transfer', false, false,
+   'Hai hồ sơ cùng làm biến động trên một thửa, thứ tự đăng bộ không xác định'),
+  ('lease', 'gift', false, false, 'Tặng cho loại trừ mọi hình thức khác'),
+  ('lease', 'inheritance', false, false, 'Thừa kế loại trừ mọi hình thức khác'),
+  ('lease', 'mortgage', true, true,
+   'Thế chấp một phần và cho thuê một phần, hai phần diện tích không chồng lấn'),
+  ('lease', 'lease', true, true,
+   'Nhiều hợp đồng thuê trên các phần diện tích khác nhau, các phần không chồng lấn');
+
+-- 12.11 Danh mục trường dữ liệu cá nhân kèm mục đích xử lý.
+--       Dẫn từ docs/03-mo-hinh-du-lieu.md mục 2.6 và docs/09-bao-mat.md mục 9.4.
+--       retention_policy_code để rỗng vì thời hạn lưu trữ từng nhóm tài liệu còn
+--       [CẦN CHỐT] (Sở Nông nghiệp và Môi trường, bộ phận hành chính và lưu trữ).
+INSERT INTO personal_data_field_catalog
+  (code, table_name, column_name, display_name, data_category, processing_basis,
+   purpose_text, legal_basis, storage_form, masking_rule, shown_to_subject,
+   withdrawable, source_system, sort_order) VALUES
+  ('citizen_national_id', 'citizen', 'national_id_enc', 'Số định danh cá nhân',
+   'basic', 'legal_obligation',
+   'Khớp công dân với chủ sử dụng trên hồ sơ địa chính và xác định đúng người trong hồ sơ giao dịch',
+   'Luật Đất đai 2024 và Luật Kinh doanh bất động sản 2023 về chủ thể giao dịch',
+   'encrypted', 'Hiện 4 chữ số đầu và 3 chữ số cuối', true, false, 'vneid', 1),
+  ('citizen_full_name', 'citizen', 'full_name', 'Họ và tên',
+   'basic', 'legal_obligation',
+   'Ghi tên các bên trên hồ sơ và văn bản hành chính',
+   'Luật Đất đai 2024 về thành phần hồ sơ',
+   'plain', NULL, true, false, 'vneid', 2),
+  ('citizen_date_of_birth', 'citizen', 'date_of_birth_enc', 'Ngày sinh',
+   'basic', 'legal_obligation',
+   'Phân biệt người trùng họ tên khi khớp chủ sử dụng',
+   'Luật Đất đai 2024 về thành phần hồ sơ',
+   'encrypted', 'Chỉ hiện năm', true, false, 'vneid', 3),
+  ('citizen_phone', 'citizen', 'phone_enc', 'Số điện thoại',
+   'basic', 'consent',
+   'Gửi thông báo về tiến trình hồ sơ và yêu cầu bổ sung',
+   'Khoản 1 Điều 11 Nghị định 13/2023/NĐ-CP',
+   'encrypted', 'Hiện 4 số cuối', true, true, 'platform', 4),
+  ('citizen_email', 'citizen', 'email_enc', 'Thư điện tử',
+   'basic', 'consent',
+   'Gửi thông báo và biên lai điện tử',
+   'Khoản 1 Điều 11 Nghị định 13/2023/NĐ-CP',
+   'encrypted', 'Hiện 2 ký tự đầu và toàn bộ miền', true, true, 'platform', 5),
+  ('citizen_residence_unit', 'citizen', 'residence_admin_unit_code', 'Nơi thường trú',
+   'basic', 'legal_obligation',
+   'Xác định thẩm quyền xử lý theo địa bàn',
+   'Luật Đất đai 2024 về thẩm quyền đăng ký đất đai',
+   'plain', 'Chỉ hiện đến mức phường, xã', true, false, 'vneid', 6),
+  ('case_party_national_id', 'case_party', 'national_id_enc',
+   'Số định danh của bên tham gia hồ sơ',
+   'basic', 'legal_obligation',
+   'Xác định các bên trong hồ sơ giao dịch và kiểm điều kiện Điều 55',
+   'Điều 55 Luật Kinh doanh bất động sản 2023',
+   'encrypted', 'Hiện 4 chữ số đầu và 3 chữ số cuối', true, false, 'platform', 7),
+  ('parcel_owner_national_id', 'parcel_owner', 'national_id_enc',
+   'Số định danh của chủ sử dụng thửa đất',
+   'basic', 'legal_obligation',
+   'Khớp thửa đất với công dân đang đứng tên, bản sao đọc từ hồ sơ địa chính',
+   'Luật Đất đai 2024 về hồ sơ địa chính',
+   'encrypted', 'Hiện 4 chữ số đầu và 3 chữ số cuối', true, false, 'ilis', 8),
+  ('organization_tax_code', 'organization', 'tax_code_enc', 'Mã số thuế tổ chức',
+   'basic', 'legal_obligation',
+   'Xác định tổ chức tham gia giao dịch và nghĩa vụ tài chính',
+   'Luật Quản lý thuế 2019 về mã số thuế',
+   'encrypted', 'Hiện 4 ký tự đầu và 4 ký tự cuối', true, false, 'vneid', 9),
+  ('complaint_reporter_phone', 'complaint', 'reporter_phone_enc',
+   'Số điện thoại người gửi tố cáo',
+   'sensitive', 'legal_obligation',
+   'Liên hệ xác minh nội dung tố cáo; danh tính được bảo vệ',
+   'Luật Tố cáo 2018 về bảo vệ người tố cáo',
+   'encrypted', 'Hiện 4 số cuối', false, false, 'platform', 10),
+  ('delegation_content', 'delegation', 'scope_actions', 'Phạm vi và quan hệ uỷ quyền',
+   'sensitive', 'contract_performance',
+   'Xác định phạm vi người được uỷ quyền thay mặt công dân',
+   'Bộ luật Dân sự 2015 về uỷ quyền',
+   'plain', NULL, true, false, 'platform', 11),
+  ('case_document_content', 'case_document', 'file_key', 'Nội dung tệp giấy tờ đã nộp',
+   'sensitive', 'legal_obligation',
+   'Thành phần hồ sơ bắt buộc của thủ tục hành chính',
+   'Luật Đất đai 2024 về thành phần hồ sơ',
+   'encrypted', 'Chỉ truy cập qua liên kết có thời hạn ngắn', true, false, 'platform', 12);
+
+-- 12.12 Ngưỡng gắn cờ lệch dữ liệu.
+--       Chỉ nạp ngưỡng đã có căn cứ trong tài liệu: mức lệch diện tích 0,5% đã
+--       chốt ở nghĩa của sync_error_code e_area_diff. Các ngưỡng còn lại
+--       [CẦN CHỐT] — Văn phòng Đăng ký đất đai thành phố trả lời mức lệch nào
+--       đủ để tạm khoá giao dịch thửa đất với từng loại lệch.
+INSERT INTO data_quality_threshold
+  (code, name, value_type, value, min_value, max_value, severity, flag_error_code,
+   blocks_transaction, basis_note) VALUES
+  ('area_diff_pct', 'Mức lệch diện tích giữa trích lục bản đồ và Giấy chứng nhận',
+   'percent', 0.5, 0.1, 5.0, 'high', 'e_area_diff', true,
+   'Theo nghĩa của sync_error_code e_area_diff trong lược đồ chuẩn');
+
+-- =============================================================================
+-- Hết lược đồ.
+-- Việc còn phải làm bằng tệp dữ liệu riêng, không viết tay trong tệp này:
+--   - 103 đơn vị hành chính cấp xã (31 phường, 72 xã) và các bản ghi lịch sử
+--     của đơn vị hành chính trước 01/7/2025, kèm admin_unit_mapping.
+--   - 28 chi nhánh Văn phòng Đăng ký đất đai và địa bàn phụ trách.
+--   - 486 vùng giá trị, bảng giá đất kỳ áp dụng từ 01/01/2026, hệ số K
+--     (đất ở tại đô thị 1,15; đất nông nghiệp 1,00).
+--   - Phân vùng audit_log, integration_call_log, listing_view, notification cho
+--     các tháng tiếp theo, do job partition_maintenance tạo trước 3 tháng.
+--   - Danh mục thời hạn lưu trữ retention_policy theo quy định lưu trữ của ngành
+--     tài nguyên và môi trường, và cấu hình kỳ báo cáo periodic_report_schedule:
+--     cả hai còn [CẦN CHỐT], không đặt số thay trong tệp này.
+--   - Dải IP mạng cơ quan nạp vào admin_ip_allowlist khi dựng bản triển khai;
+--     không có dòng nào sẵn ở đây vì mọi dòng cần hai người xác nhận.
+--   - Ngưỡng gắn cờ lệch dữ liệu còn lại trong data_quality_threshold.
+--   - Thành phần hồ sơ của tặng cho, thừa kế, thế chấp, cho thuê nạp vào
+--     document_type theo danh mục thủ tục hành chính của tỉnh.
+--
+-- Dữ liệu theo tỉnh phải nạp lại khi nhân bản sang địa phương khác (QĐ-1):
+--   admin_unit và admin_unit_mapping, registry_branch và registry_branch_coverage,
+--   land_price_zone, land_price_table, k_coefficient, document_type,
+--   transaction_type_compatibility, và ba khoá system_setting nhóm admin_catalog
+--   (province_code, province_name, case_code_province_prefix) cùng officer_ip_allowlist,
+--   và admin_ip_allowlist, retention_policy, periodic_report_schedule.
+--   Lược đồ không chứa giả định cứng nào về số đơn vị hành chính, số chi nhánh hay
+--   tiền tố mã hồ sơ.
+-- =============================================================================

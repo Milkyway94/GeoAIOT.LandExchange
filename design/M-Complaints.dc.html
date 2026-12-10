@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Phản ánh và khiếu nại — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 -2px 12px rgba(0,0,0,.08)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3);
+--sh3:0 -2px 12px rgba(0,0,0,.4)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:10px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}
+.mono{font-family:'SF Mono',Consolas,monospace}
+.bd{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:7px;font-size:13px;font-weight:600}
+.bd-ok{background:var(--okl);color:var(--ok)}
+.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}
+.bd-e{background:var(--errl);color:var(--err)}
+.lb{font-size:13px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:15px;color:var(--tx);font-weight:500}
+.sec{font-size:17px;font-weight:600;color:var(--tx)}
+/* touch targets min 44px */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:10px;font-size:16px;font-weight:600;cursor:pointer}
+.btn-p{background:var(--pri);color:#fff}
+[data-theme="dark"] .btn-p{color:#0f172a}
+.btn-s{background:var(--sf);border:1px solid var(--bd);color:var(--tx2)}
+.scrollx{scrollbar-width:none;-ms-overflow-style:none}
+.scrollx::-webkit-scrollbar{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:20px;font-size:14px;font-weight:500;border:1px solid var(--bd);background:var(--sf);color:var(--tx2);white-space:nowrap}
+.chip.on{background:var(--pril);border-color:var(--pri);color:var(--pri);font-weight:600}
+input[type=text],select{width:100%;border:1px solid var(--bd);border-radius:10px;padding:14px 15px;font-size:16px;color:var(--tx);background:var(--sf);font-family:inherit}
+/* bottom tab — Material-style active indicator pill */
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:4px 0;cursor:pointer;color:var(--tx3);transition:color .18s}
+.tab:hover{color:var(--tx2)}
+.tabi{width:54px;height:30px;border-radius:16px;display:flex;align-items:center;justify-content:center;position:relative;transition:background .18s}
+.tab.on{color:var(--pri)}
+.tab.on .tabi{background:var(--pril)}
+.tab span{font-size:12px;font-weight:500;letter-spacing:-.01em;line-height:1;white-space:nowrap}
+.tab.on span{font-weight:700}
+.tabb{position:absolute;top:0;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--err);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--sf);box-sizing:content-box}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":390,"height":2560}}' style="width:390px;min-height:2560px;background:var(--bg);overflow:hidden;position:relative;padding-bottom:94px">
+
+<!-- APP BAR -->
+<div style="position:sticky;top:0;z-index:20;background:var(--sf);border-bottom:1px solid var(--bd);height:56px;display:flex;align-items:center;gap:12px;padding:0 14px">
+<div style="width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--tx2)" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg></div><div style="flex:1;min-width:0">
+<div style="font-size:17px;font-weight:700;color:var(--tx);line-height:1.25">Phản ánh và khiếu nại</div>
+</div><div id="thm-toggle" style="width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;margin-left:auto"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--tx2)" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+
+
+<div style="padding:16px 14px 0">
+
+<!-- type picker -->
+<div style="margin-bottom:6px">
+<div class="sec" style="font-size:16px;margin-bottom:4px">Nội dung bạn muốn gửi</div>
+<div style="font-size:13px;color:var(--tx3);line-height:1.55;margin-bottom:13px">Chọn đúng loại để văn bản được chuyển tới đúng bộ phận và áp đúng thời hạn trả lời theo quy định.</div>
+<div style="display:flex;gap:12px;padding:14px 15px;border-radius:10px;border:1.5px solid var(--pri);background:var(--pril);cursor:pointer;min-height:56px;margin-bottom:10px">
+<div style="width:22px;height:22px;border-radius:50%;border:2px solid var(--pri);display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">
+<div style="width:11px;height:11px;border-radius:50%;background:var(--pri)"></div></div><div style="flex:1;min-width:0">
+<div style="font-size:15px;font-weight:600;color:var(--tx);line-height:1.35">Phản ánh, kiến nghị</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.5;margin-top:3px">Góp ý về dịch vụ, thủ tục chậm</div>
+<div style="display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:4px 9px;border-radius:7px;background:var(--infol)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2.2" style="flex-shrink:0"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--info)">Trả lời trong 15 ngày</span>
+</div>
+</div>
+</div><div style="display:flex;gap:12px;padding:14px 15px;border-radius:10px;border:1px solid var(--bd);background:var(--sf);cursor:pointer;min-height:56px;margin-bottom:10px">
+<div style="width:22px;height:22px;border-radius:50%;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;background:var(--sf)"></div><div style="flex:1;min-width:0">
+<div style="font-size:15px;font-weight:600;color:var(--tx);line-height:1.35">Khiếu nại</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.5;margin-top:3px">Không đồng ý với quyết định hành chính</div>
+<div style="display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:4px 9px;border-radius:7px;background:var(--infol)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2.2" style="flex-shrink:0"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--info)">Trả lời trong 30 ngày</span>
+</div>
+</div>
+</div><div style="display:flex;gap:12px;padding:14px 15px;border-radius:10px;border:1px solid var(--bd);background:var(--sf);cursor:pointer;min-height:56px;margin-bottom:10px">
+<div style="width:22px;height:22px;border-radius:50%;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;background:var(--sf)"></div><div style="flex:1;min-width:0">
+<div style="font-size:15px;font-weight:600;color:var(--tx);line-height:1.35">Tố cáo</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.5;margin-top:3px">Tố cáo hành vi vi phạm của cán bộ</div>
+<div style="display:inline-flex;align-items:center;gap:6px;margin-top:9px;padding:4px 9px;border-radius:7px;background:var(--infol)">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2.2" style="flex-shrink:0"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--info)">Trả lời trong 30 ngày</span>
+</div>
+</div>
+</div>
+</div>
+
+<!-- how to choose -->
+<div class="cd" style="padding:15px;margin:6px 0 18px">
+<div class="sec" style="font-size:15px;margin-bottom:9px">Khi nào dùng loại nào</div>
+<div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:3px">Phản ánh, kiến nghị</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Góp ý về cách phục vụ, thủ tục rườm rà, xử lý chậm. Không nhằm thay đổi một quyết định cụ thể.</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:3px">Khiếu nại</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Khi bạn cho rằng một quyết định hành chính xâm phạm quyền lợi của mình, ví dụ hồ sơ bị từ chối. Phải gửi trong 30 ngày kể từ ngày nhận quyết định.</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:3px">Tố cáo</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Khi phát hiện cán bộ có hành vi vi phạm pháp luật. Danh tính người tố cáo được bảo vệ theo quy định.</div>
+</div>
+</div>
+
+<!-- form -->
+<div style="margin-bottom:16px">
+<div style="font-size:14px;font-weight:600;color:var(--tx2);margin-bottom:7px">Liên quan đến hồ sơ nào</div>
+<select><option>CT-NK-025-148 — Chuyển nhượng, Phường Tân An</option><option>CT-BT-012-056 — Chuyển nhượng, Phường Bình Thủy</option><option>Không liên quan hồ sơ cụ thể</option></select></div><div style="margin-bottom:16px">
+<div style="font-size:14px;font-weight:600;color:var(--tx2);margin-bottom:7px">Tiêu đề</div>
+<input type="text" placeholder="Nêu ngắn gọn sự việc"></div><div style="margin-bottom:16px">
+<div style="font-size:14px;font-weight:600;color:var(--tx2);margin-bottom:7px">Nội dung chi tiết</div>
+<textarea rows="5" placeholder="Trình bày sự việc: thời gian, cơ quan, cán bộ liên quan, đề nghị của bạn" style="width:100%;border:1px solid var(--bd);border-radius:10px;padding:14px 15px;font-size:16px;color:var(--tx);background:var(--sf);font-family:inherit;line-height:1.6;resize:none"></textarea><div style="font-size:13px;color:var(--tx3);line-height:1.5;margin-top:6px">Nêu càng cụ thể thì cơ quan càng xử lý nhanh. Tránh thông tin không liên quan tới sự việc.</div></div><div style="margin-bottom:16px">
+<div style="font-size:14px;font-weight:600;color:var(--tx2);margin-bottom:7px">Tài liệu kèm theo</div>
+<div style="border:1.5px dashed var(--bd);border-radius:10px;padding:20px 15px;text-align:center;background:var(--bg);cursor:pointer">
+<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+<div style="font-size:14px;font-weight:600;color:var(--pri)">Chọn tệp từ thiết bị</div>
+<div style="font-size:13px;color:var(--tx3);line-height:1.5;margin-top:4px">Ảnh hoặc PDF, tối đa 10 MB mỗi tệp</div>
+</div></div>
+
+<!-- declaration -->
+<div style="display:flex;gap:12px;padding:14px 15px;border:1px solid var(--bd);border-radius:10px;background:var(--sf);margin-bottom:16px;cursor:pointer;min-height:56px">
+<div style="width:22px;height:22px;border-radius:5px;background:var(--pri);border:2px solid var(--pri);display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+</div>
+<div style="flex:1;min-width:0;font-size:14px;color:var(--tx2);line-height:1.6">Tôi cam đoan nội dung trình bày là đúng sự thật và chịu trách nhiệm trước pháp luật về nội dung đã gửi.</div>
+</div>
+
+<div class="btn btn-p" style="margin-bottom:10px">Gửi đi</div>
+<div class="btn btn-s" style="margin-bottom:22px">Lưu nháp</div>
+
+<!-- rights -->
+<div class="cd" style="padding:15px;margin-bottom:22px">
+<div class="sec" style="font-size:15px;margin-bottom:11px">Quyền của bạn</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:14px;color:var(--tx2);line-height:1.6">
+<div>Được nhận giấy biên nhận ngay khi gửi, có mã tra cứu.</div>
+<div>Được trả lời bằng văn bản trong thời hạn, nêu rõ căn cứ pháp lý.</div>
+<div>Nếu không đồng ý kết quả, được khiếu nại lần hai hoặc khởi kiện hành chính ra toà.</div>
+</div>
+</div>
+
+<!-- sent list -->
+<div style="display:flex;align-items:center;gap:9px;margin-bottom:12px">
+<div class="sec" style="font-size:16px;flex:1">Văn bản bạn đã gửi</div>
+<span class="bd" style="background:var(--bg);color:var(--tx3);padding:4px 9px">2</span>
+</div>
+<div class="cd" style="padding:15px;margin-bottom:12px">
+<div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">
+<span class="tn mono" style="font-size:13px;font-weight:700;color:var(--pri)">PA-2026-00847</span>
+<span class="bd bd-i" style="padding:4px 9px">Phản ánh</span>
+<span class="bd bd-w" style="padding:4px 9px;margin-left:auto">Đang xử lý</span>
+</div>
+<div style="font-size:15px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:11px">Hồ sơ CT-NK-025-148 quá hạn xác thực pháp lý 6 ngày</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:11px 0;border-top:1px solid var(--bd2);border-bottom:1px solid var(--bd2);margin-bottom:11px">
+<div><div style="font-size:13px;color:var(--tx3);margin-bottom:2px">Gửi ngày</div><div class="tn" style="font-size:14px;font-weight:600;color:var(--tx)">08/12/2026</div></div>
+<div><div style="font-size:13px;color:var(--tx3);margin-bottom:2px">Hạn trả lời</div><div class="tn" style="font-size:14px;font-weight:600;color:var(--tx)">23/12/2026</div></div>
+</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Cơ quan đã tiếp nhận và chuyển Chi nhánh Văn phòng Đăng ký đất đai khu vực I giải trình.</div>
+</div><div class="cd" style="padding:15px;margin-bottom:12px">
+<div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">
+<span class="tn mono" style="font-size:13px;font-weight:700;color:var(--pri)">KN-2026-00112</span>
+<span class="bd bd-i" style="padding:4px 9px">Kiến nghị</span>
+<span class="bd bd-ok" style="padding:4px 9px;margin-left:auto">Đã trả lời</span>
+</div>
+<div style="font-size:15px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:11px">Đề nghị xem xét lại số thuế thu nhập cá nhân tạm tính</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:11px 0;border-top:1px solid var(--bd2);border-bottom:1px solid var(--bd2);margin-bottom:11px">
+<div><div style="font-size:13px;color:var(--tx3);margin-bottom:2px">Gửi ngày</div><div class="tn" style="font-size:14px;font-weight:600;color:var(--tx)">02/12/2026</div></div>
+<div><div style="font-size:13px;color:var(--tx3);margin-bottom:2px">Hạn trả lời</div><div class="tn" style="font-size:14px;font-weight:600;color:var(--tx)">17/12/2026</div></div>
+</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Chi cục Thuế đã rà soát và giữ nguyên mức tính. Văn bản trả lời đính kèm ngày 06/12/2026.</div>
+</div>
+
+<!-- other channels -->
+<div class="cd" style="padding:15px;margin-bottom:6px">
+<div class="sec" style="font-size:15px;margin-bottom:11px">Kênh khác</div>
+<div style="display:flex;align-items:center;gap:11px;padding-bottom:12px;border-bottom:1px solid var(--bd2);margin-bottom:12px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.5 2.1L8.1 9.5a16 16 0 0 0 6 6l1.1-1.1a2 2 0 0 1 2.1-.5c.8.3 1.7.5 2.6.6a2 2 0 0 1 1.7 2z"/></svg>
+<div class="tn" style="flex:1;min-width:0;font-size:15px;font-weight:600;color:var(--tx)">Tổng đài 1022 nhánh 4</div>
+</div>
+<div style="display:flex;gap:11px;margin-bottom:12px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--tx2)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M3 21h18"/><path d="M5 21V9.5l7-4.5 7 4.5V21"/><line x1="9.5" y1="13" x2="9.5" y2="17"/><line x1="14.5" y1="13" x2="14.5" y2="17"/></svg>
+<div style="flex:1;min-width:0;font-size:13px;color:var(--tx2);line-height:1.6">Tiếp công dân trực tiếp tại Sở Nông nghiệp và Môi trường, số 02 Lý Tự Trọng, Phường Ninh Kiều — sáng thứ Ba và thứ Năm hằng tuần.</div>
+</div>
+<div style="display:flex;align-items:center;gap:11px;padding-top:12px;border-top:1px solid var(--bd2);cursor:pointer;min-height:44px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18z"/></svg>
+<div style="flex:1;min-width:0;font-size:15px;font-weight:500;color:var(--tx)">Cổng Dịch vụ công quốc gia</div>
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><polyline points="9 18 15 12 9 6"/></svg>
+</div>
+</div>
+
+</div>
+
+
+<!-- BOTTOM TAB BAR -->
+<div style="position:absolute;bottom:0;left:0;right:0;z-index:20;background:var(--sf);border-top:1px solid var(--bd2)">
+<div style="display:flex;padding:7px 2px 5px">
+<div class="tab"><div class="tabi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg></div><span>Trang chủ</span></div>
+<div class="tab"><div class="tabi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.8" y2="16.8"/></svg></div><span>Tra cứu</span></div>
+<div class="tab"><div class="tabi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5"/><path d="M15 6.5V20"/></svg></div><span>Thửa đất</span></div>
+<div class="tab"><div class="tabi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg><div class="tabb">1</div></div><span>Hồ sơ</span></div>
+<div class="tab on"><div class="tabi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5a6.5 6.5 0 0 1 11 0"/></svg></div><span>Tài khoản</span></div>
+</div>
+<div style="height:24px;display:flex;align-items:flex-start;justify-content:center"><div style="width:106px;height:4px;border-radius:2px;background:var(--bd)"></div></div>
+</div>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

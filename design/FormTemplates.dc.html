@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Biểu mẫu và mẫu thông báo — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1860}}' style="width:1440px;min-height:1860px;background:var(--bg);overflow:hidden;display:flex">
+
+<aside style="width:258px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:19px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:12px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:11px;flex:1;display:flex;flex-direction:column;gap:2px"><div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div></nav>
+<div style="padding:11px 15px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:12px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="min-height:60px;padding:12px 30px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--bd);background:var(--sf)"><div><div style="font-size:18px;font-weight:600;color:var(--tx)">Biểu mẫu và mẫu thông báo</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Mẫu lưu theo phiên bản · văn bản đã gửi luôn tra lại đúng bản đã dùng</div></div><div style="display:flex;gap:9px;flex-shrink:0"><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Lịch sử phiên bản</a><a class="bp" style="display:inline-flex;align-items:center;gap:6px;padding:0 17px;height:36px;background:var(--pri);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>Thêm mẫu mới</a></div></div>
+<div style="padding:22px 30px">
+<div style="display:flex;gap:26px;border-bottom:1px solid var(--bd);margin-bottom:22px;overflow-x:auto">
+<div class="tb on">Tất cả mẫu</div>
+<div class="tb">Biểu mẫu hành chính</div>
+<div class="tb">Mẫu thông báo gửi công dân</div>
+<div class="tb">Bản nháp</div>
+<div class="tb">Đã ngừng áp dụng</div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start">
+<div>
+
+<div class="cd" style="overflow:hidden;margin-bottom:20px">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Biểu mẫu hành chính</div><div style="flex-shrink:0"><span class="bd bd-i">8 mẫu</span></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Tên mẫu và mã mẫu</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Loại</th><th style="text-align:center;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Phiên bản</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Hiệu lực từ</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Người sửa cuối</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Trạng thái</th><th style="text-align:right;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap"></th>
+</tr></thead>
+<tbody>
+<tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Đơn đăng ký biến động quyền sử dụng đất</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_change_registration</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Đơn</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v2.1</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Tờ khai đăng ký thế chấp quyền sử dụng đất</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_mortgage_registration</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tờ khai</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.2</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Trần Hải</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Tờ khai đăng ký cho thuê quyền sử dụng đất</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_lease_registration</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tờ khai</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Trần Hải</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Tờ khai thuế thu nhập từ chuyển nhượng bất động sản</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_transfer_income_tax</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tờ khai</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.3</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Lê Thị Thu</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Giấy uỷ quyền thực hiện giao dịch</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_power_of_attorney</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Đơn</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.1</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15/11/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Hợp đồng chuyển nhượng — mẫu tham khảo</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_transfer_contract_ref</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Mẫu tham khảo</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Không bắt buộc</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Văn bản phân chia di sản thừa kế — mẫu tham khảo</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_inheritance_division_ref</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Mẫu tham khảo</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15/11/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Trần Hải</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Không bắt buộc</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Biên bản huỷ dữ liệu hết thời hạn lưu</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">form_data_destruction_record</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Biên bản</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v0.3</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">—</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Bản nháp</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr>
+</tbody>
+</table>
+<div style="padding:12px 20px;border-top:1px solid var(--bd);font-size:12px;color:var(--tx3);line-height:1.6">
+Sàn không phải một bên trong hợp đồng. Hai mẫu tham khảo chỉ để công dân tải về dùng, không bắt buộc và không được coi là văn bản do cơ quan ban hành.
+</div>
+</div>
+
+<div class="cd" style="overflow:hidden;margin-bottom:20px">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Mẫu thông báo gửi công dân</div><div style="flex-shrink:0"><span class="bd bd-i">7 mẫu</span></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Tên mẫu và mã mẫu</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Loại</th><th style="text-align:center;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Phiên bản</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Hiệu lực từ</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Người sửa cuối</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Trạng thái</th><th style="text-align:right;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap"></th>
+</tr></thead>
+<tbody>
+<tr class="tr" style="background:var(--accl);">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="display:flex;align-items:center;gap:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2.2" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo từ chối hồ sơ kèm căn cứ pháp lý</div></div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_case_rejected</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Thư điện tử · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v3.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/12/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo trả lại hồ sơ do quá hạn bổ sung</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_case_returned</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.4</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/12/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo tiếp nhận hồ sơ</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_case_received</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v2.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Trần Hải</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo yêu cầu bổ sung giấy tờ</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_case_supplement_required</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Thư điện tử · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v2.2</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15/11/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Lê Thị Thu</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo nghĩa vụ tài chính phải nộp</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_tax_obligation</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Thư điện tử</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.6</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Lê Thị Thu</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo hoàn tất đăng bộ, cấp Giấy chứng nhận mới</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_registration_completed</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Tin nhắn · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.2</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/10/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Trần Hải</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr><tr class="tr" style="">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px;font-weight:600;color:var(--tx)">Thông báo kết quả xử lý yêu cầu của chủ thể dữ liệu</div>
+<div class="mono" style="font-size:12px;color:var(--tx3);margin-top:2px">tpl_data_subject_response</div>
+</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">Thư điện tử · Trong ứng dụng</td>
+<td class="tn mono" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx);text-align:center">v1.0</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">01/12/2026</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">Phạm An</td>
+<td style="padding:12px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đang áp dụng</span></td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a></td>
+</tr>
+</tbody>
+</table>
+<div style="padding:12px 20px;border-top:1px solid var(--bd);font-size:12px;color:var(--tx3);line-height:1.6">
+Hai mẫu <span class="mono">tpl_case_rejected</span> và <span class="mono">tpl_case_returned</span> tách riêng vì hai trạng thái khác nhau: từ chối về nội dung thì công dân được khiếu nại, còn trả lại vì quá hạn bổ sung thì nộp hồ sơ mới.
+</div>
+</div>
+
+<div class="cd" style="padding:22px 24px;border-left:3px solid var(--acc)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:5px">
+<div class="sec">Xem trước — <span class="mono" style="font-weight:600">tpl_case_rejected</span> v3.0</div>
+<span class="bd bd-ok">Đang áp dụng từ 01/12/2026</span>
+</div>
+<p style="margin:0 0 15px;font-size:13px;color:var(--tx2);line-height:1.6">Cán bộ <strong style="color:var(--tx)">chọn lý do từ chối theo mẫu chuẩn</strong>, không nhập tự do. Căn cứ pháp lý đi kèm lý do, hệ thống tự điền vào biến thay thế.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+
+<div>
+<div class="lb" style="margin-bottom:8px">Nội dung mẫu</div>
+<div style="padding:17px 19px;background:var(--bg);border:1px solid var(--bd);border-radius:8px;font-size:13px;color:var(--tx);line-height:1.85">
+Kính gửi ông/bà <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{ho_ten}}</span>,<br><br>
+Hồ sơ <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{ma_ho_so}}</span> đối với thửa đất <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{ma_thua_dat}}</span> tại <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{phuong_xa}}</span> đã được xem xét và <strong>không đủ điều kiện</strong> tiếp tục xử lý.<br><br>
+Lý do: <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{ly_do_tu_choi}}</span><br>
+Căn cứ: <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{can_cu_phap_ly}}</span><br><br>
+Ông/bà có quyền khiếu nại trong <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{so_ngay_khieu_nai}}</span> ngày kể từ ngày nhận thông báo này.<br><br>
+<span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{don_vi_xu_ly}}</span><br>
+Cán bộ xử lý: <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{can_bo_xu_ly}}</span> · <span class="mono" style="background:var(--pril);color:var(--pri);padding:1px 5px;border-radius:4px;font-weight:600">{{ngay_ban_hanh}}</span>
+</div>
+</div>
+
+<div>
+<div class="lb" style="margin-bottom:8px">Biến thay thế</div>
+<div class="cd" style="padding:4px 15px 12px">
+<div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{ho_ten}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Họ tên người nộp hồ sơ, lấy từ bản ghi đã xác thực qua VNeID</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{ma_ho_so}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Mã hồ sơ giao dịch, ví dụ GD-2026-1247</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{ma_thua_dat}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Mã thửa đất theo tờ bản đồ và số thửa</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{phuong_xa}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Phường, xã hiện hành nơi có đất</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{ly_do_tu_choi}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Chọn từ danh mục lý do chuẩn, không nhập tự do</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{can_cu_phap_ly}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Tự điền theo lý do đã chọn, cán bộ không sửa được</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{so_ngay_khieu_nai}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Lấy từ cấu hình quy tắc nghiệp vụ</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{don_vi_xu_ly}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Chi nhánh VPĐKĐĐ phụ trách địa bàn</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{can_bo_xu_ly}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Cán bộ ra quyết định từ chối</span>
+</div><div style="display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--bd2)">
+<span class="mono" style="font-size:12px;color:var(--pri);font-weight:600;white-space:nowrap;flex-shrink:0">{{ngay_ban_hanh}}</span>
+<span style="font-size:12px;color:var(--tx2);line-height:1.5">Thời điểm hệ thống ghi nhận quyết định</span>
+</div>
+</div>
+</div>
+
+</div>
+
+<div style="margin-top:18px">
+<div class="lb" style="margin-bottom:8px">Danh mục lý do từ chối chuẩn và căn cứ đi kèm</div>
+<div class="cd" style="padding:4px 18px 14px">
+<div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Thửa đất không có Giấy chứng nhận quyền sử dụng đất</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px">Điều 55 Luật Kinh doanh bất động sản 2023</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Quyền sử dụng đất đang có tranh chấp</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px">Điều 55 Luật Kinh doanh bất động sản 2023</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Quyền sử dụng đất đang bị kê biên để bảo đảm thi hành án</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px">Điều 55 Luật Kinh doanh bất động sản 2023</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Không còn trong thời hạn sử dụng đất</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px">Điều 55 Luật Kinh doanh bất động sản 2023</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Thửa đất đang bị hạn chế quyền theo văn bản của cơ quan có thẩm quyền</div>
+<div style="font-size:12px;color:var(--warn);margin-top:3px">Kiểm bổ sung ngoài Điều 55 — nêu rõ số, ngày văn bản ngăn chặn trong thông báo</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Giấy tờ đính kèm không đủ hoặc không hợp lệ sau khi đã yêu cầu bổ sung</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px">Ghi rõ tên từng giấy tờ thiếu</div>
+</div><div style="padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;color:var(--tx);line-height:1.5">Hình thức giao dịch không mở được cùng lúc với hồ sơ đang mở trên thửa đất</div>
+<div style="font-size:12px;color:var(--warn);margin-top:3px">Theo ma trận tương thích giữa các hình thức giao dịch — chờ VPĐKĐĐ duyệt</div>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+
+<!-- sidebar -->
+<div style="display:flex;flex-direction:column;gap:16px">
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--pri)">
+<div class="sec" style="margin-bottom:11px">Mẫu lưu theo phiên bản</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Sửa mẫu không ghi đè bản cũ. Hệ thống tạo <strong style="color:var(--tx)">phiên bản mới</strong> và đặt ngày hiệu lực.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Mỗi văn bản đã gửi lưu <strong style="color:var(--tx)">mã mẫu và số phiên bản</strong> đã dùng, kèm toàn văn sau khi điền biến.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Khi công dân khiếu nại, cán bộ mở đúng <strong style="color:var(--tx)">bản đã gửi</strong>, không phải bản mẫu hiện tại.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Thao tác sửa mẫu vào <strong style="color:var(--tx)">nhật ký kiểm toán</strong> kèm nội dung trước và sau.</div></div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Phiên bản của mẫu từ chối</div>
+<div style="display:flex;flex-direction:column;gap:13px;font-size:12px;color:var(--tx2);line-height:1.55">
+<div style="display:flex;gap:11px"><span class="bd bd-ok" style="flex-shrink:0;height:22px">v3.0</span><div><div style="color:var(--tx);font-weight:600">Từ 01/12/2026 · Phạm An</div>Thêm bảy lý do chuẩn, khoá ô nhập tự do</div></div>
+<div style="display:flex;gap:11px"><span class="bd" style="flex-shrink:0;height:22px;background:var(--bg2);color:var(--tx3)">v2.0</span><div><div style="color:var(--tx);font-weight:600">01/10/2026 – 30/11/2026 · Trần Hải</div>Thêm biến căn cứ pháp lý</div></div>
+<div style="display:flex;gap:11px"><span class="bd" style="flex-shrink:0;height:22px;background:var(--bg2);color:var(--tx3)">v1.0</span><div><div style="color:var(--tx);font-weight:600">Đến 30/9/2026 · Phạm An</div>Lý do nhập tự do — đã ngừng</div></div>
+</div>
+<div style="margin-top:13px;padding:11px 13px;background:var(--pril);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+<span class="tn">412</span> thông báo từ chối đã gửi theo v2.0 vẫn tra lại đúng bản v2.0.
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Kênh gửi</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:13px;color:var(--tx2)">
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Trong ứng dụng</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">7 mẫu</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Tin nhắn</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">6 mẫu</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Thư điện tử</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">4 mẫu</span></div>
+</div>
+<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx3);line-height:1.6">
+Thông báo trong ứng dụng là kênh bắt buộc và luôn lưu. Tin nhắn và thư điện tử chỉ là kênh nhắc, không chứa nội dung giấy tờ và không chứa số định danh.
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--warn)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
+<div class="sec">Chưa có danh mục của Sở</div>
+<span class="bd bd-w" style="white-space:nowrap">Chờ Sở</span>
+</div>
+<div style="font-size:12px;color:var(--tx2);line-height:1.7">
+Danh mục biểu mẫu hành chính bắt buộc kèm số hiệu văn bản ban hành chưa được cung cấp. Tên mẫu đang hiển thị theo nội dung nghiệp vụ; mã mẫu là mã nội bộ của sàn, không phải số hiệu biểu mẫu.
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

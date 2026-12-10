@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Nộp hồ sơ giao dịch — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);
+--ft-bg:#111827;--ft-tx:#CBD5E1;--ft-tx2:#94A3B8;--ft-bd:#1e293b
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2);
+--ft-bg:#0a0f1c;--ft-tx:#94a3b8;--ft-tx2:#64748b;--ft-bd:#1e293b
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri);box-shadow:var(--sh1)}
+.tg .s{display:none}.tg .m{display:block}
+[data-theme="dark"] .tg .s{display:block}[data-theme="dark"] .tg .m{display:none}
+.bd{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:6px;font-size:12px;font-weight:600}
+.bd-ok{background:var(--okl);color:var(--ok)}
+.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}
+.mono{font-family:'SF Mono',Consolas,monospace}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:5px}
+.sec{font-size:16px;font-weight:600;color:var(--tx)}
+input[type=text],select{width:100%;border:1px solid var(--bd);border-radius:7px;padding:11px 13px;font-size:14px;color:var(--tx);background:var(--sf);font-family:inherit}
+input[type=text]:focus{outline:none;border-color:var(--pri);box-shadow:0 0 0 3px var(--pril)}
+/* wizard rail */
+.wz{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:7px;transition:all .15s}
+.wz-d{background:var(--okl);cursor:pointer}
+.wz-c{background:var(--pril);box-shadow:0 0 0 1px var(--pri) inset}
+.wz-p{background:transparent}
+.wn{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.wn-d{background:var(--ok);color:#fff}
+.wn-c{background:var(--pri);color:#fff}
+.wn-p{background:var(--bd);color:var(--tx3)}
+/* radio card */
+.rc{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border:1px solid var(--bd);border-radius:8px;cursor:pointer;transition:all .15s}
+.rc:hover{border-color:var(--pri)}
+.rc.on{border-color:var(--pri);background:var(--pril);box-shadow:0 0 0 1px var(--pri)}
+.ro{width:19px;height:19px;border-radius:50%;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;position:relative}
+.rc.on .ro{border-color:var(--pri)}
+.rc.on .ro::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--pri)}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.cb svg{display:none}.cb.on svg{display:block}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1500}}' style="width:1440px;min-height:1500px;background:var(--bg);overflow:hidden">
+
+<!-- HEADER -->
+<header style="background:var(--sf);border-bottom:1px solid var(--bd);padding:0 48px;height:66px;display:flex;align-items:center;gap:20px">
+<div style="display:flex;align-items:center;gap:13px;flex-shrink:0">
+<div style="width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.3">
+<div style="font-size:14px;font-weight:700;color:var(--tx);letter-spacing:-0.01em">Sàn giao dịch đất đai TP. Cần Thơ</div>
+<div style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</div>
+</div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto">
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Trang chủ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Thửa đất của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hồ sơ của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hướng dẫn</a>
+</nav>
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div class="tg" id="thm-toggle"><svg class="m" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><svg class="s" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></div>
+<div style="display:flex;align-items:center;gap:9px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center">NV</div>
+<span style="font-size:13px;font-weight:500;color:var(--tx)">Nguyễn Văn A</span>
+</div>
+</div>
+</header>
+
+<div style="max-width:1200px;margin:0 auto;padding:30px 48px 48px">
+
+<div style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx3);margin-bottom:14px">
+<a class="nl" style="cursor:pointer">Thửa đất của tôi</a><span>/</span><span class="tn mono" style="color:var(--tx2);font-weight:600">032-TA-2025</span><span>/</span><span style="color:var(--tx2);font-weight:600">Nộp hồ sơ giao dịch</span>
+</div>
+<h1 style="margin:0 0 24px;font-size:24px;font-weight:700;color:var(--tx);letter-spacing:-0.02em">Nộp hồ sơ giao dịch</h1>
+
+<div style="display:grid;grid-template-columns:258px 1fr 320px;gap:24px;align-items:start">
+
+<!-- ═══ WIZARD RAIL ═══ -->
+<div class="cd" style="padding:14px">
+<div style="display:flex;flex-direction:column;gap:3px">
+<div class="wz wz-d"><div class="wn wn-d"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div><div><div style="font-size:13px;font-weight:600;color:var(--tx)">Chọn thửa đất</div><div class="tn mono" style="font-size:12px;color:var(--ok)">032-TA-2025</div></div></div>
+<div class="wz wz-c"><div class="wn wn-c">2</div><div><div style="font-size:13px;font-weight:600;color:var(--pri)">Thông tin giao dịch</div><div style="font-size:12px;color:var(--tx3)">Đang khai</div></div></div>
+<div class="wz wz-p"><div class="wn wn-p">3</div><div><div style="font-size:13px;font-weight:500;color:var(--tx3)">Giấy tờ kèm theo</div></div></div>
+<div class="wz wz-p"><div class="wn wn-p">4</div><div><div style="font-size:13px;font-weight:500;color:var(--tx3)">Xem lại & phí</div></div></div>
+<div class="wz wz-p"><div class="wn wn-p">5</div><div><div style="font-size:13px;font-weight:500;color:var(--tx3)">Ký số và gửi</div></div></div>
+</div>
+<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx3);line-height:1.6">
+Hồ sơ được lưu nháp tự động. Bạn có thể thoát và quay lại hoàn thiện sau.
+</div>
+</div>
+
+<!-- ═══ MAIN FORM ═══ -->
+<div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+
+<!-- Selected parcel recap -->
+<div class="cd" style="padding:18px 20px;display:flex;align-items:center;gap:16px;background:var(--pril);border-color:var(--pri)">
+<div style="width:40px;height:40px;border-radius:9px;background:var(--sf);display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:var(--sh1)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg></div>
+<div style="flex:1">
+<div style="display:flex;align-items:center;gap:10px"><span class="tn mono" style="font-size:15px;font-weight:700;color:var(--pri)">032-TA-2025</span><span class="bd bd-ok">Đủ điều kiện</span></div>
+<div style="font-size:13px;color:var(--tx2);margin-top:2px">Số 88 Nguyễn Văn Cừ, Phường Tân An · 420,0 m² · Đất ở tại đô thị · GCN CT 031204</div>
+</div>
+<a class="nl" style="font-size:13px;color:var(--pri);font-weight:600;cursor:pointer;flex-shrink:0">Đổi thửa</a>
+</div>
+
+<!-- Transaction type -->
+<div class="cd" style="padding:22px 24px">
+<div class="sec" style="margin-bottom:6px">Hình thức giao dịch</div>
+<p style="margin:0 0 16px;font-size:13px;color:var(--tx3);line-height:1.55">Mỗi hình thức có thành phần hồ sơ và nghĩa vụ thuế khác nhau.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:11px">
+<div class="rc on"><div class="ro"></div><div><div style="font-size:14px;font-weight:600;color:var(--tx)">Chuyển nhượng</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Bán cho người khác</div></div></div>
+<div class="rc"><div class="ro"></div><div><div style="font-size:14px;font-weight:600;color:var(--tx)">Tặng cho</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Cho, biếu không lấy tiền</div></div></div>
+<div class="rc"><div class="ro"></div><div><div style="font-size:14px;font-weight:600;color:var(--tx)">Thế chấp</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Vay vốn ngân hàng</div></div></div>
+<div class="rc"><div class="ro"></div><div><div style="font-size:14px;font-weight:600;color:var(--tx)">Cho thuê</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Cho thuê quyền sử dụng</div></div></div>
+</div>
+</div>
+
+<!-- Price -->
+<div class="cd" style="padding:22px 24px">
+<div class="sec" style="margin-bottom:16px">Giá và điều kiện</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px">
+<div>
+<div class="lb">Giá đề nghị (đồng) <span style="color:var(--err)">*</span></div>
+<input type="text" value="3.950.000.000">
+<div class="tn" style="font-size:12px;color:var(--tx2);margin-top:6px">9,40 triệu/m²</div>
+</div>
+<div>
+<div class="lb">Hình thức thanh toán</div>
+<select><option>Chuyển khoản qua sàn (khuyến nghị)</option><option>Chuyển khoản trực tiếp</option><option>Thỏa thuận khác</option></select>
+<div style="font-size:12px;color:var(--tx2);margin-top:6px">Qua sàn thì tiền đặt cọc được giữ ở tài khoản kho bạc</div>
+</div>
+</div>
+
+<!-- Price comparison — the key feature -->
+<div style="padding:16px 18px;background:var(--okl);border-radius:8px;border-left:3px solid var(--ok)">
+<div style="display:flex;align-items:center;gap:9px;margin-bottom:12px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+<span style="font-size:14px;font-weight:600;color:var(--tx)">Giá của bạn hợp lệ so với bảng giá đất</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:12px">
+<div><div class="lb">Giá bạn khai</div><div class="tn" style="font-size:16px;font-weight:700;color:var(--tx)">3,95 tỷ</div></div>
+<div><div class="lb">Bảng giá × hệ số K</div><div class="tn" style="font-size:16px;font-weight:700;color:var(--tx2)">3,53 tỷ</div></div>
+<div><div class="lb">Chênh lệch</div><div class="tn" style="font-size:16px;font-weight:700;color:var(--ok)">+11,9%</div></div>
+</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6">Giá khai thấp hơn bảng giá đất sẽ bị cơ quan thuế ấn định lại và hồ sơ có thể bị trả. Giá bạn khai cao hơn nên không gặp vấn đề này.</div>
+</div>
+</div>
+
+<!-- Auto self-check Điều 55 — the key feature -->
+<div class="cd" style="padding:22px 24px">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+<div class="sec">Hệ thống đã tự kiểm tra điều kiện pháp lý</div>
+<span class="bd bd-ok">Đạt</span>
+</div>
+<p style="margin:0 0 16px;font-size:13px;color:var(--tx3);line-height:1.55">Bốn khoản tại Điều 55 Luật Kinh doanh bất động sản 2023, cộng một kiểm bổ sung do sàn tự thêm. Kiểm ngay lúc này để bạn không mất thời gian chờ rồi bị trả hồ sơ.</p>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
+<div style="font-size:13px;font-weight:600;color:var(--tx2)">Bốn khoản của Điều 55</div>
+<span class="bd bd-ok">4/4 đạt</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;align-items:flex-start;gap:11px;padding:12px 14px;background:var(--okl);border-radius:7px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--tx)">1. Có Giấy chứng nhận quyền sử dụng đất</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">GCN CT 031204 đứng tên bạn — đối chiếu khớp hệ thống đăng ký đất đai</div></div>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:12px 14px;background:var(--okl);border-radius:7px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--tx)">2. Đất không có tranh chấp đang được cơ quan có thẩm quyền thụ lý</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Không có đơn tranh chấp, khiếu nại nào đang được thụ lý đối với thửa đất này</div></div>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:12px 14px;background:var(--okl);border-radius:7px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--tx)">3. Quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Không có văn bản ngăn chặn từ Toà án hoặc cơ quan thi hành án</div></div>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:12px 14px;background:var(--okl);border-radius:7px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--tx)">4. Trong thời hạn sử dụng đất</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Thời hạn sử dụng lâu dài, còn hiệu lực tại thời điểm nộp hồ sơ</div></div>
+</div>
+</div>
+<div style="margin-top:20px;padding-top:18px;border-top:1px solid var(--bd)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+<div>
+<div style="font-size:13px;font-weight:600;color:var(--tx2)">Kiểm bổ sung — không thuộc Điều 55</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px">Sàn tự thêm để chặn sớm hồ sơ sẽ bị trả</div>
+</div>
+<span class="bd bd-ok">Đạt</span>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:12px 14px;background:var(--okl);border-radius:7px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:14px;font-weight:600;color:var(--tx)">5. Không bị hạn chế quyền</div><div style="font-size:12px;color:var(--tx2);margin-top:2px">Không đang thế chấp, không thuộc quy hoạch thu hồi đất, không có quyết định hạn chế quyền của cơ quan có thẩm quyền</div></div>
+</div>
+</div>
+<div style="margin-top:16px;padding:12px 14px;background:var(--bg);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+Kết quả kiểm tra này là sơ bộ theo dữ liệu hiện có. Cán bộ sẽ xác thực lại chính thức ở bước 3 của quy trình, và kiểm tra thêm giấy tờ nhân thân, tình trạng hôn nhân.
+</div>
+</div>
+
+<!-- Listing visibility -->
+<div class="cd" style="padding:22px 24px">
+<div class="sec" style="margin-bottom:16px">Công khai tin trên sàn</div>
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:flex-start;gap:11px">
+<div class="cb on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div style="font-size:14px;color:var(--tx);line-height:1.55">Đăng tin công khai để người mua tìm thấy <span style="color:var(--tx3);font-size:13px">— bỏ chọn nếu bạn đã có người mua</span></div>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px">
+<div class="cb on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div style="font-size:14px;color:var(--tx);line-height:1.55">Cho phép công bố giá giao dịch sau khi hoàn tất <span style="color:var(--tx3);font-size:13px">— góp phần minh bạch giá đất, không kèm thông tin cá nhân</span></div>
+</div>
+<div style="display:flex;align-items:flex-start;gap:11px">
+<div class="cb"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.55">Hiển thị số điện thoại của tôi trên tin đăng</div>
+</div>
+</div>
+</div>
+
+<!-- Nav buttons -->
+<div style="display:flex;align-items:center;gap:12px">
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 26px;height:46px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Tiếp tục — Giấy tờ kèm theo<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 20px;height:44px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Quay lại</a>
+<a class="nl" style="font-size:13px;color:var(--tx3);cursor:pointer;margin-left:auto">Lưu nháp và thoát</a>
+</div>
+
+</div>
+
+<!-- ═══ SIDEBAR ═══ -->
+<div style="display:flex;flex-direction:column;gap:16px">
+
+<!-- Fee preview -->
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:5px">Phí và thuế tạm tính</div>
+<p style="margin:0 0 15px;font-size:12px;color:var(--tx3);line-height:1.55">Theo giá bạn vừa khai. Bạn chỉ nộp khi hồ sơ tới bước đăng bộ.</p>
+<table style="width:100%;border-collapse:collapse">
+<tbody>
+<tr><td style="padding:9px 0;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">Thuế TNCN <span style="color:var(--tx3)">(2%)</span></td><td class="tn" style="padding:9px 0;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">79.000.000</td></tr>
+<tr><td style="padding:9px 0;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">Phí thẩm định</td><td class="tn" style="padding:9px 0;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">500.000</td></tr>
+<tr><td style="padding:9px 0;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">Phí đăng ký biến động</td><td class="tn" style="padding:9px 0;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">350.000</td></tr>
+<tr><td style="padding:11px 0;font-size:13px;color:var(--tx);border-top:2px solid var(--bd);font-weight:700">Phần bạn nộp</td><td class="tn" style="padding:11px 0;font-size:16px;text-align:right;border-top:2px solid var(--bd);font-weight:700;color:var(--pri)">79.850.000</td></tr>
+</tbody>
+</table>
+<div style="margin-top:12px;padding:11px 13px;background:var(--bg);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+Lệ phí trước bạ 0,5% <span class="tn">(19.750.000 đ)</span> do bên nhận chuyển nhượng nộp.
+</div>
+</div>
+
+<!-- Expected timeline -->
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:14px">Thời gian dự kiến</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:13px">
+<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:var(--tx2)">Cơ quan tiếp nhận</span><span class="tn" style="font-weight:600;white-space:nowrap">1 ngày</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:var(--tx2)">Xác thực pháp lý</span><span class="tn" style="font-weight:600;white-space:nowrap">3 ngày</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:var(--tx2)">Công chứng hợp đồng</span><span class="tn" style="font-weight:600;white-space:nowrap">7 ngày</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span style="color:var(--tx2)">Nộp thuế & đăng bộ</span><span class="tn" style="font-weight:600;white-space:nowrap">10 ngày</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px;padding-top:10px;border-top:1px solid var(--bd2)"><span style="color:var(--tx);font-weight:700">Tổng toàn trình</span><span class="tn" style="font-weight:700;color:var(--pri);white-space:nowrap">khoảng 30 ngày</span></div>
+</div>
+<div style="margin-top:13px;font-size:12px;color:var(--tx3);line-height:1.6">Chưa tính thời gian bạn tìm được người mua và thời gian hai bên thương lượng.</div>
+</div>
+
+<!-- Market reference -->
+<div class="cd" style="padding:20px">
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--acc)" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+<span style="font-size:15px;font-weight:600;color:var(--tx)">Giá khu vực tham khảo</span>
+</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7;margin-bottom:12px">
+12 giao dịch đất ở tại <strong style="color:var(--tx)">phường Tân An</strong> đã hoàn tất trong 6 tháng qua:
+</div>
+<div style="display:flex;flex-direction:column;gap:9px;font-size:13px">
+<div style="display:flex;justify-content:space-between"><span style="color:var(--tx2)">Thấp nhất</span><span class="tn" style="font-weight:600">7,80 tr/m²</span></div>
+<div style="display:flex;justify-content:space-between"><span style="color:var(--tx2)">Trung vị</span><span class="tn" style="font-weight:700;color:var(--pri)">9,15 tr/m²</span></div>
+<div style="display:flex;justify-content:space-between"><span style="color:var(--tx2)">Cao nhất</span><span class="tn" style="font-weight:600">11,20 tr/m²</span></div>
+</div>
+<div style="margin-top:13px;padding:11px 13px;background:var(--accl);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+Giá bạn khai <span class="tn" style="font-weight:700;color:var(--tx)">9,40 tr/m²</span> — nhỉnh hơn trung vị khu vực một chút.
+</div>
+<a class="nl" style="display:inline-block;margin-top:12px;font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Xem dữ liệu giá đầy đủ →</a>
+</div>
+
+<!-- Help -->
+<div class="cd" style="padding:20px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:9px">Cần giúp đỡ?</div>
+<p style="margin:0 0 12px;font-size:13px;color:var(--tx2);line-height:1.6">Bạn có thể đến Trung tâm Phục vụ hành chính công phường/xã để được cán bộ hỗ trợ khai hồ sơ trực tiếp.</p>
+<div style="font-size:13px;color:var(--tx2)">Tổng đài: <span class="tn" style="font-weight:700;color:var(--tx)">1022</span> <span style="color:var(--tx3)">(nhánh 4)</span></div>
+</div>
+
+</div>
+</div>
+
+</div>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

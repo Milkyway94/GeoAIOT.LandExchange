@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Chọn hình thức giao dịch — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+
+.sec{font-size:16px;font-weight:600;color:var(--tx)}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:14px;color:var(--tx);font-weight:500}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.cb svg{display:none}.cb.on svg{display:block}
+input[type=text],input[type=search],input[type=email],select,textarea{border:1px solid var(--bd);border-radius:7px;padding:10px 13px;font-size:14px;color:var(--tx);background:var(--sf);font-family:inherit;width:100%}
+.tb{padding:11px 3px;font-size:14px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+
+.rc{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;border:1px solid var(--bd);border-radius:8px;cursor:pointer;transition:all .15s}
+.rc:hover{border-color:var(--pri)}
+.rc.on{border-color:var(--pri);background:var(--pril);box-shadow:0 0 0 1px var(--pri)}
+.rc.off{opacity:.65;cursor:default}
+.ro{width:19px;height:19px;border-radius:50%;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;position:relative}
+.rc.on .ro{border-color:var(--pri)}
+.rc.on .ro::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--pri)}
+.wz{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:7px}
+.wz-d{background:var(--okl)}
+.wz-c{background:var(--pril);box-shadow:0 0 0 1px var(--pri) inset}
+.wz-p{background:transparent}
+.wn{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0}
+.wn-d{background:var(--ok);color:#fff}
+.wn-c{background:var(--pri);color:#fff}
+.wn-p{background:var(--bd);color:var(--tx3)}
+.mx{width:100%;border-collapse:collapse}
+.mx th{padding:10px 12px;font-size:12px;font-weight:600;color:var(--tx3);text-align:center;border:1px solid var(--bd2);background:var(--bg)}
+.mx th.rh{text-align:left;min-width:132px}
+.mx td{padding:10px 12px;font-size:12px;text-align:center;border:1px solid var(--bd2)}
+.mx td.rh{text-align:left;font-size:13px;font-weight:600;color:var(--tx);background:var(--bg)}
+.pt{width:100%;border-collapse:collapse}
+.pt th{padding:10px 12px;font-size:12px;font-weight:600;color:var(--tx3);text-align:left;border-bottom:1px solid var(--bd)}
+.pt td{padding:12px;font-size:13px;color:var(--tx);border-top:1px solid var(--bd2);vertical-align:top}
+.chip{display:inline-block;padding:4px 10px;border-radius:20px;background:var(--bg);font-size:12px;color:var(--tx2);font-weight:500;margin:0 6px 6px 0}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":4050}}' style="width:1440px;min-height:4050px;background:var(--bg);overflow:hidden">
+
+<header style="background:var(--sf);border-bottom:1px solid var(--bd);padding:0 48px;height:66px;display:flex;align-items:center;gap:20px">
+<div style="display:flex;align-items:center;gap:13px;flex-shrink:0">
+<div style="width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.3">
+<div style="font-size:14px;font-weight:700;color:var(--tx);letter-spacing:-0.01em">Sàn giao dịch đất đai TP. Cần Thơ</div>
+<div style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</div>
+</div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto"><a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Trang chủ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Thửa đất của tôi</a>
+<a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Hồ sơ của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hướng dẫn</a></nav>
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div class="tg" id="thm-toggle" style="width:36px;height:36px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+<div style="display:flex;align-items:center;gap:9px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center">NV</div>
+<span style="font-size:13px;font-weight:500;color:var(--tx)">Nguyễn Văn A</span></div>
+</div>
+</header>
+
+<div style="max-width:1200px;margin:0 auto;padding:32px 48px 48px">
+<h1 style="margin:0 0 7px;font-size:25px;font-weight:700;color:var(--tx);letter-spacing:-0.02em">Chọn hình thức giao dịch</h1>
+<p style="margin:0 0 26px;font-size:14px;color:var(--tx2);line-height:1.6;max-width:760px">Giai đoạn 1 của sàn nhận cả năm hình thức giao dịch quyền sử dụng đất. Mỗi hình thức có số bước, giấy tờ và cơ quan giải quyết khác nhau. Chọn đúng hình thức trước khi khai hồ sơ để không phải khai lại.</p>
+
+<div class="cd" style="padding:18px 22px;margin-bottom:20px">
+<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+<div style="flex:1;min-width:0">
+<div class="lb">Thửa đất bạn chọn để giao dịch</div>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+<span class="tn mono" style="font-size:16px;font-weight:700;color:var(--pri)">032-TA-2025</span>
+<span class="bd bd-ok">Đủ điều kiện giao dịch</span>
+</div>
+<div style="font-size:13px;color:var(--tx2);margin-top:4px">Số 88 Nguyễn Văn Cừ, Phường Tân An · 420,0 m² · Đất ở tại đô thị · GCN CT 031204 · thời hạn lâu dài</div>
+</div>
+<select style="width:300px;flex-shrink:0;font-size:13px">
+<option>032-TA-2025 — Phường Tân An (đang chọn)</option>
+<option>148-TA-2026 — Phường Tân An (đang có hồ sơ xử lý)</option>
+<option>205-PD-2019 — Xã Phong Điền (đang thế chấp)</option>
+<option>091-OM-2025 — Phường Ô Môn (vướng quy hoạch)</option>
+</select>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 320px;gap:24px;align-items:start">
+<div>
+<div class="cd" style="padding:22px 24px;margin-bottom:16px;box-shadow:0 0 0 1px var(--pri);border-color:var(--pri)">
+<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:16px">
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px">
+<span style="font-size:17px;font-weight:700;color:var(--tx)">Chuyển nhượng</span>
+<span class="bd bd-ok">Thửa 032-TA-2025 đủ điều kiện</span>
+</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.65">Bán quyền sử dụng đất cho người khác và sang tên trên Giấy chứng nhận.</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:18px">
+<div>
+<div class="lb">Cơ quan giải quyết</div>
+<div style="font-size:13px;color:var(--tx);line-height:1.6">UBND cấp xã (Phường Tân An) tiếp nhận · Văn phòng Đăng ký đất đai khu vực I xác thực và đăng ký biến động</div>
+</div>
+<div>
+<div class="lb">Giấy tờ chính cần có</div>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tx);line-height:1.6"><li style="margin-bottom:5px">Giấy chứng nhận quyền sử dụng đất (bản chính)</li><li style="margin-bottom:5px">Giấy tờ về tình trạng hôn nhân</li><li style="margin-bottom:5px">Văn bản uỷ quyền có công chứng, nếu uỷ quyền</li></ul>
+</div>
+</div>
+<div style="margin-bottom:16px">
+<div class="lb">Các bước sẽ phải qua — 8 bước</div>
+<div><span class="chip">1. Lập hồ sơ</span><span class="chip">2. Cơ quan tiếp nhận</span><span class="chip">3. Xác thực pháp lý</span><span class="chip">4. Công bố tin rao bán</span><span class="chip">5. Đặt cọc qua sàn</span><span class="chip">6. Công chứng hợp đồng</span><span class="chip">7. Nộp thuế và đăng bộ</span><span class="chip">8. Nhận GCN mới</span></div>
+</div>
+<div style="padding:13px 15px;background:var(--okl);border-radius:7px;display:flex;align-items:flex-start;gap:11px;margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx);line-height:1.55">Thửa 032-TA-2025 không có hồ sơ nào đang mở nên mở được hình thức này.</div><div style="font-size:12px;color:var(--tx2);margin-top:6px;line-height:1.6">Hai thửa khác của bạn chưa mở được: <strong style="color:var(--tx)">205-PD-2019</strong> đang thế chấp tại Agribank chi nhánh Cần Thơ (đăng ký 14/05/2024), phải giải chấp trước khi chuyển nhượng; <strong style="color:var(--tx)">148-TA-2026</strong> đã có hồ sơ chuyển nhượng CT-NK-025-148 đang xử lý, một thửa không mở hai hồ sơ chuyển nhượng.</div></div></div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 20px;height:42px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Khai hồ sơ chuyển nhượng<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a></div><div class="cd" style="padding:22px 24px;margin-bottom:16px">
+<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:16px">
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px">
+<span style="font-size:17px;font-weight:700;color:var(--tx)">Thế chấp</span>
+<span class="bd bd-ok">Thửa 032-TA-2025 đủ điều kiện</span>
+</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.65">Dùng quyền sử dụng đất làm tài sản bảo đảm để vay vốn tại tổ chức tín dụng. Quyền sử dụng đất vẫn thuộc về bạn.</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:18px">
+<div>
+<div class="lb">Cơ quan giải quyết</div>
+<div style="font-size:13px;color:var(--tx);line-height:1.6">UBND cấp xã (Phường Tân An) tiếp nhận · Văn phòng Đăng ký đất đai khu vực I đăng ký biện pháp bảo đảm</div>
+</div>
+<div>
+<div class="lb">Giấy tờ chính cần có</div>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tx);line-height:1.6"><li style="margin-bottom:5px">Giấy chứng nhận quyền sử dụng đất (bản chính)</li><li style="margin-bottom:5px">Hợp đồng thế chấp ký với tổ chức tín dụng</li><li style="margin-bottom:5px">Giấy tờ về tình trạng hôn nhân</li></ul>
+</div>
+</div>
+<div style="margin-bottom:16px">
+<div class="lb">Các bước sẽ phải qua — 6 bước</div>
+<div><span class="chip">1. Lập hồ sơ</span><span class="chip">2. Cơ quan tiếp nhận</span><span class="chip">3. Xác thực pháp lý</span><span class="chip">4. Ký hợp đồng thế chấp</span><span class="chip">5. Đăng ký biện pháp bảo đảm</span><span class="chip">6. Nhận kết quả</span></div>
+</div>
+<div style="padding:13px 15px;background:var(--okl);border-radius:7px;display:flex;align-items:flex-start;gap:11px;margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx);line-height:1.55">Mở được. Hình thức này <strong style="color:var(--tx)">không có bước đặt cọc và không có bước công bố tin rao bán</strong> vì không chuyển quyền sử dụng đất cho ai.</div><div style="font-size:12px;color:var(--tx2);margin-top:6px;line-height:1.6">Thế chấp một phần thửa thì phần còn lại vẫn cho thuê được — xem ma trận tương thích bên dưới.</div></div></div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 20px;height:42px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Khai hồ sơ thế chấp<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a></div><div class="cd" style="padding:22px 24px;margin-bottom:16px">
+<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:16px">
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px">
+<span style="font-size:17px;font-weight:700;color:var(--tx)">Tặng cho</span>
+<span class="bd bd-ok">Thửa 032-TA-2025 đủ điều kiện</span>
+</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.65">Chuyển quyền sử dụng đất cho người khác mà không nhận tiền.</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:18px">
+<div>
+<div class="lb">Cơ quan giải quyết</div>
+<div style="font-size:13px;color:var(--tx);line-height:1.6">UBND cấp xã (Phường Tân An) tiếp nhận · Văn phòng Đăng ký đất đai khu vực I xác thực và đăng ký biến động</div>
+</div>
+<div>
+<div class="lb">Giấy tờ chính cần có</div>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tx);line-height:1.6"><li style="margin-bottom:5px">Giấy chứng nhận quyền sử dụng đất (bản chính)</li><li style="margin-bottom:5px">Giấy tờ chứng minh quan hệ với người được tặng, nếu thuộc diện miễn thuế</li><li style="margin-bottom:5px">Giấy tờ về tình trạng hôn nhân</li></ul>
+</div>
+</div>
+<div style="margin-bottom:16px">
+<div class="lb">Các bước sẽ phải qua — 6 bước</div>
+<div><span class="chip">1. Lập hồ sơ</span><span class="chip">2. Cơ quan tiếp nhận</span><span class="chip">3. Xác thực pháp lý</span><span class="chip">4. Công chứng hợp đồng tặng cho</span><span class="chip">5. Nộp thuế và đăng bộ</span><span class="chip">6. Nhận GCN mới</span></div>
+</div>
+<div style="padding:13px 15px;background:var(--okl);border-radius:7px;display:flex;align-items:flex-start;gap:11px;margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx);line-height:1.55">Mở được, nhưng khi hồ sơ tặng cho đã mở thì <strong style="color:var(--tx)">không mở thêm hình thức nào khác trên cùng thửa</strong> cho tới khi hồ sơ kết thúc.</div></div></div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 20px;height:42px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Khai hồ sơ tặng cho<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a></div><div class="cd" style="padding:22px 24px;margin-bottom:16px">
+<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:16px">
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px">
+<span style="font-size:17px;font-weight:700;color:var(--tx)">Thừa kế</span>
+<span class="bd bd-e">Thửa 032-TA-2025 chưa đủ điều kiện</span>
+</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.65">Đăng ký quyền sử dụng đất cho người nhận di sản sau khi người sử dụng đất qua đời. Có thể có nhiều người nhận trên cùng một thửa.</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:18px">
+<div>
+<div class="lb">Cơ quan giải quyết</div>
+<div style="font-size:13px;color:var(--tx);line-height:1.6">UBND cấp xã nơi có đất tiếp nhận · Văn phòng Đăng ký đất đai khu vực I xác thực và đăng ký biến động</div>
+</div>
+<div>
+<div class="lb">Giấy tờ chính cần có</div>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tx);line-height:1.6"><li style="margin-bottom:5px">Di chúc hoặc văn bản phân chia di sản đã công chứng</li><li style="margin-bottom:5px">Giấy chứng tử của người để lại di sản</li><li style="margin-bottom:5px">Giấy chứng nhận quyền sử dụng đất (bản chính)</li></ul>
+</div>
+</div>
+<div style="margin-bottom:16px">
+<div class="lb">Các bước sẽ phải qua — 6 bước</div>
+<div><span class="chip">1. Lập hồ sơ</span><span class="chip">2. Cơ quan tiếp nhận</span><span class="chip">3. Xác thực pháp lý</span><span class="chip">4. Thẩm định phần được nhận</span><span class="chip">5. Nộp thuế và đăng bộ</span><span class="chip">6. Nhận GCN mới</span></div>
+</div>
+<div style="padding:13px 15px;background:var(--errl);border-radius:7px;display:flex;align-items:flex-start;gap:11px;margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx);line-height:1.55">Không áp dụng cho thửa 032-TA-2025 vì bạn đang là người sử dụng đất của thửa này.</div><div style="font-size:12px;color:var(--tx2);margin-top:6px;line-height:1.6">Hình thức này do người nhận di sản khai. Nếu bạn đang nhận thừa kế một thửa khác, hãy chọn thửa đó trong mục Thửa đất của tôi. Hồ sơ thừa kế <strong style="color:var(--tx)">không mở cùng lúc với bất kỳ hình thức nào khác</strong> trên cùng thửa.</div></div></div>
+<span style="display:inline-flex;align-items:center;padding:0 20px;height:42px;border:1px solid var(--bd);border-radius:8px;font-size:14px;font-weight:600;color:var(--tx3);background:var(--bg2)">Chưa mở được hình thức này</span></div><div class="cd" style="padding:22px 24px;margin-bottom:16px">
+<div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:16px">
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px">
+<span style="font-size:17px;font-weight:700;color:var(--tx)">Cho thuê</span>
+<span class="bd bd-ok">Thửa 032-TA-2025 đủ điều kiện</span>
+</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.65">Cho tổ chức hoặc cá nhân khác thuê quyền sử dụng đất trong một thời hạn, có thể cho thuê toàn bộ hoặc từng phần thửa.</div>
+</div>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:18px">
+<div>
+<div class="lb">Cơ quan giải quyết</div>
+<div style="font-size:13px;color:var(--tx);line-height:1.6">UBND cấp xã nơi có đất tiếp nhận · Văn phòng Đăng ký đất đai khu vực I đăng ký cho thuê</div>
+</div>
+<div>
+<div class="lb">Giấy tờ chính cần có</div>
+<ul style="margin:0;padding-left:18px;font-size:13px;color:var(--tx);line-height:1.6"><li style="margin-bottom:5px">Giấy chứng nhận quyền sử dụng đất (bản sao)</li><li style="margin-bottom:5px">Hợp đồng thuê quyền sử dụng đất</li><li style="margin-bottom:5px">Sơ đồ phần đất cho thuê, nếu cho thuê một phần</li></ul>
+</div>
+</div>
+<div style="margin-bottom:16px">
+<div class="lb">Các bước sẽ phải qua — 6 bước</div>
+<div><span class="chip">1. Lập hồ sơ</span><span class="chip">2. Cơ quan tiếp nhận</span><span class="chip">3. Xác thực pháp lý</span><span class="chip">4. Ký hợp đồng thuê</span><span class="chip">5. Đăng ký cho thuê</span><span class="chip">6. Nhận kết quả</span></div>
+</div>
+<div style="padding:13px 15px;background:var(--okl);border-radius:7px;display:flex;align-items:flex-start;gap:11px;margin-bottom:16px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx);line-height:1.55">Mở được. Hình thức này <strong style="color:var(--tx)">không có bước đặt cọc và không có bước công bố tin rao bán</strong>.</div><div style="font-size:12px;color:var(--tx2);margin-top:6px;line-height:1.6">Trên một thửa có thể mở nhiều hợp đồng thuê, miễn là các phần đất không chồng lấn nhau về diện tích và thời gian.</div></div></div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 20px;height:42px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Khai hồ sơ cho thuê<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a></div>
+<div class="cd" style="padding:22px 24px">
+<div class="sec" style="margin-bottom:6px">Ma trận tương thích giữa các hình thức trên cùng một thửa đất</div>
+<p style="margin:0 0 18px;font-size:13px;color:var(--tx3);line-height:1.65">Một thửa đất được có nhiều hồ sơ mở cùng lúc, nhưng chỉ với những cặp hình thức tương thích. Hệ thống kiểm ràng buộc này ngay khi bạn bấm gửi hồ sơ.</p>
+<table class="mx"><thead><tr><th class="rh">Hồ sơ đang mở ↓ &nbsp; Hồ sơ muốn mở →</th><th>Chuyển nhượng</th><th>Thế chấp</th><th>Tặng cho</th><th>Thừa kế</th><th>Cho thuê</th></tr></thead><tbody><tr><td class="rh">Chuyển nhượng</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--warnl);color:var(--warn);font-weight:600">Chờ duyệt</td></tr><tr><td class="rh">Thế chấp</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--warnl);color:var(--warn);font-weight:600">Chờ duyệt</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--okl);color:var(--ok);font-weight:700">Được</td></tr><tr><td class="rh">Tặng cho</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td></tr><tr><td class="rh">Thừa kế</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td></tr><tr><td class="rh">Cho thuê</td><td style="background:var(--warnl);color:var(--warn);font-weight:600">Chờ duyệt</td><td style="background:var(--okl);color:var(--ok);font-weight:700">Được</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--errl);color:var(--err);font-weight:700">Không</td><td style="background:var(--okl);color:var(--ok);font-weight:700">Được</td></tr></tbody></table>
+<div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:14px">
+<div style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--tx2)"><span style="width:12px;height:12px;border-radius:3px;background:var(--okl);border:1px solid var(--ok)"></span>Mở được cùng lúc</div>
+<div style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--tx2)"><span style="width:12px;height:12px;border-radius:3px;background:var(--errl);border:1px solid var(--err)"></span>Không mở được cùng lúc</div>
+<div style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--tx2)"><span style="width:12px;height:12px;border-radius:3px;background:var(--warnl);border:1px solid var(--warn)"></span>Chờ Văn phòng Đăng ký đất đai duyệt quy tắc</div>
+</div>
+<div style="margin-top:18px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--okl);border-left:3px solid var(--ok);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65"><strong style="color:var(--tx)">Thế chấp một phần và cho thuê một phần cùng lúc:</strong> được, với điều kiện hai phần đất không chồng lấn. Ví dụ thế chấp 180 m² phía trong và cho thuê 240 m² mặt tiền.</div></div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--okl);border-left:3px solid var(--ok);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65"><strong style="color:var(--tx)">Nhiều hợp đồng thuê trên các phần khác nhau:</strong> được. Hệ thống kiểm chồng lấn cả diện tích và khoảng thời gian thuê.</div></div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--errl);border-left:3px solid var(--err);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65"><strong style="color:var(--tx)">Chuyển nhượng và thế chấp cùng lúc:</strong> không. Phải giải chấp xong rồi mới mở hồ sơ chuyển nhượng, vì bên nhận thế chấp đang giữ quyền trên tài sản bảo đảm.</div></div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--errl);border-left:3px solid var(--err);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65"><strong style="color:var(--tx)">Hai hồ sơ chuyển nhượng trên cùng một thửa:</strong> không, kể cả khi hai hồ sơ nhắm tới hai người mua khác nhau.</div></div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--errl);border-left:3px solid var(--err);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65"><strong style="color:var(--tx)">Thừa kế hoặc tặng cho đồng thời với bất kỳ hình thức nào khác:</strong> không, vì cả hai hình thức này làm thay đổi chủ thể sử dụng đất của toàn bộ thửa.</div></div>
+<div style="display:flex;align-items:flex-start;gap:11px;padding:13px 15px;background:var(--warnl);border-left:3px solid var(--warn);border-radius:7px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2.3" style="flex-shrink:0;margin-top:1px"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><div style="font-size:13px;color:var(--tx2);line-height:1.65">Hai cặp còn lại — <strong style="color:var(--tx)">hai hồ sơ thế chấp trên hai phần khác nhau</strong> và <strong style="color:var(--tx)">chuyển nhượng đồng thời với cho thuê</strong> — đang chờ Văn phòng Đăng ký đất đai thành phố duyệt quy tắc. Trong thời gian chờ, hệ thống tạm chặn và chuyển cán bộ xét riêng.</div></div>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Giấy tờ bạn không phải nộp</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--tx2);line-height:1.6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><div>Thẻ Căn cước, hộ chiếu và ảnh giấy tờ nhân thân — hệ thống lấy kết quả xác thực từ VNeID mức 2.</div></div>
+<div style="display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--tx2);line-height:1.6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><div>Thông tin thửa đất, số Giấy chứng nhận, diện tích, loại đất — lấy từ hồ sơ địa chính do VNPT iLIS quản lý.</div></div>
+<div style="display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--tx2);line-height:1.6"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><div>Thông tin quy hoạch, ngăn chặn, kê biên liên quan tới thửa đất.</div></div>
+</div>
+<div style="margin-top:14px;padding:12px 14px;background:var(--bg);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.65">Chỉ những giấy tờ chưa có trong cơ sở dữ liệu của cơ quan nhà nước mới phải nộp: hợp đồng, di chúc, văn bản uỷ quyền, giấy chứng tử.</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Thời hạn từng bước</div>
+<p style="margin:0 0 12px;font-size:13px;color:var(--tx2);line-height:1.65">Mức thời hạn hệ thống đang áp dụng, tính theo ngày làm việc.</p>
+<div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--bd2)">
+<span style="font-size:13px;color:var(--tx2)">Cơ quan tiếp nhận</span>
+<span style="font-size:13px;color:var(--tx);font-weight:600;text-align:right">1 ngày</span>
+</div><div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--bd2)">
+<span style="font-size:13px;color:var(--tx2)">Xác thực pháp lý</span>
+<span style="font-size:13px;color:var(--tx);font-weight:600;text-align:right">3 ngày</span>
+</div><div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--bd2)">
+<span style="font-size:13px;color:var(--tx2)">Công bố tin rao bán</span>
+<span style="font-size:13px;color:var(--tx);font-weight:600;text-align:right">1 ngày</span>
+</div><div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--bd2)">
+<span style="font-size:13px;color:var(--tx2)">Đăng ký biến động, đăng bộ</span>
+<span style="font-size:13px;color:var(--tx);font-weight:600;text-align:right">10 ngày</span>
+</div><div style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--bd2)">
+<span style="font-size:13px;color:var(--tx2)">Thời hạn bạn bổ sung hồ sơ</span>
+<span style="font-size:13px;color:var(--tx);font-weight:600;text-align:right">15 ngày</span>
+</div>
+<div style="margin-top:13px;font-size:12px;color:var(--tx3);line-height:1.65">Toàn trình của hình thức chuyển nhượng khoảng 30 ngày. Thời hạn toàn trình của bốn hình thức còn lại chờ Sở Nông nghiệp và Môi trường ban hành quy trình nội bộ, nên sàn chỉ hiển thị thời hạn từng bước.</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Thửa đất khác của bạn</div>
+<div style="display:flex;flex-direction:column;gap:11px">
+<div style="padding:12px 14px;background:var(--bg);border-radius:7px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="tn mono" style="font-size:13px;font-weight:700;color:var(--tx)">148-TA-2026</span><span class="bd bd-i">Đang xử lý</span></div>
+<div style="font-size:12px;color:var(--tx2);margin-top:5px;line-height:1.6">Hồ sơ chuyển nhượng CT-NK-025-148 ở bước xác thực pháp lý. Không mở thêm hình thức nào khác.</div>
+</div>
+<div style="padding:12px 14px;background:var(--bg);border-radius:7px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="tn mono" style="font-size:13px;font-weight:700;color:var(--tx)">205-PD-2019</span><span class="bd bd-w">Đang thế chấp</span></div>
+<div style="font-size:12px;color:var(--tx2);margin-top:5px;line-height:1.6">Chỉ mở được cho thuê trên phần đất chưa nằm trong phạm vi thế chấp.</div>
+</div>
+<div style="padding:12px 14px;background:var(--bg);border-radius:7px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="tn mono" style="font-size:13px;font-weight:700;color:var(--tx)">091-OM-2025</span><span class="bd bd-w">Vướng quy hoạch</span></div>
+<div style="font-size:12px;color:var(--tx2);margin-top:5px;line-height:1.6">Thuộc quy hoạch thu hồi đất, chưa mở được hình thức nào.</div>
+</div>
+</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Cần giúp đỡ?</div>
+<p style="margin:0 0 12px;font-size:13px;color:var(--tx2);line-height:1.65">Bạn có thể đến Trung tâm Phục vụ hành chính công phường, xã nơi có đất để cán bộ hỗ trợ khai hồ sơ trực tiếp.</p>
+<div style="font-size:13px;color:var(--tx2)">Tổng đài: <span class="tn" style="font-weight:700;color:var(--tx)">1022</span> <span style="color:var(--tx3)">(nhánh 4)</span></div></div>
+</div>
+</div>
+
+</div>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

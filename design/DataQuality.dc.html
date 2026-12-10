@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Chất lượng dữ liệu — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1620}}' style="width:1440px;min-height:1620px;background:var(--bg);overflow:hidden;display:flex">
+
+<aside style="width:258px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:19px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:12px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:11px;flex:1;display:flex;flex-direction:column;gap:2px"><div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div></nav>
+<div style="padding:11px 15px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:12px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="min-height:60px;padding:12px 30px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--bd);background:var(--sf)"><div><div style="font-size:18px;font-weight:600;color:var(--tx)">Chất lượng dữ liệu địa chính</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Sàn chỉ báo lệch để cán bộ xử lý trên VNPT iLIS · sàn không sửa dữ liệu địa chính</div></div><div style="display:flex;gap:9px;flex-shrink:0"><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Kết xuất danh sách lỗi</a><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Lịch sử tác vụ</a><a class="bp" style="display:inline-flex;align-items:center;gap:6px;padding:0 17px;height:36px;background:var(--pri);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Chạy kiểm tra ngay</a></div></div>
+<div style="padding:22px 30px">
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px">
+<div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Thửa đủ thông tin bắt buộc</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--ok)">96,4%</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">1.238.112 trên 1.284.600 thửa</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Thửa thiếu hình học</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--err)">4.812</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">không có ranh giới trên bản đồ</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Lệch diện tích với GCN</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--warn)">1.236</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">lệch trên 0,5%</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Địa chỉ chưa ánh xạ được</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--err)">19.318</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">địa chỉ cũ trên GCN trước 01/7/2025</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start">
+<div>
+
+<div class="cd" style="overflow:hidden;margin-bottom:20px">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Loại lỗi dữ liệu địa chính</div><div style="flex-shrink:0"><div style="display:flex;gap:9px"><select><option>Mọi mức ảnh hưởng</option><option>Chặn giao dịch</option><option>Cảnh báo</option><option>Chỉ ghi nhận</option></select></div></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Loại lỗi</th><th style="text-align:right;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Bản ghi</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Mức ảnh hưởng</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Cách xử lý</th><th style="text-align:right;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap"></th>
+</tr></thead>
+<tbody>
+<tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu hình học thửa đất</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Thửa có trong sổ nhưng không có ranh giới trên bản đồ địa chính số</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">4.812</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chặn giao dịch</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Chi nhánh cập nhật bản đồ địa chính trên iLIS, sàn đọc lại sau đồng bộ</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu tờ bản đồ hoặc số thửa</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Không đủ cấu phần để định danh thửa đất</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">2.190</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chặn giao dịch</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Cán bộ địa chính bổ sung từ hồ sơ gốc</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu thời hạn sử dụng đất</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Không kiểm tra được điều kiện giao dịch theo Điều 55 Luật Kinh doanh bất động sản 2023</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">1.508</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chặn giao dịch</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Tra hồ sơ gốc; nếu là đất sử dụng lâu dài thì ghi rõ, không để trống</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Trùng số thửa trong cùng tờ bản đồ</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Hai bản ghi cùng tờ, cùng số thửa — nghi do gộp dữ liệu ba địa bàn</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">96</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chặn giao dịch</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Chi nhánh xác định bản ghi nào đúng, sàn khoá cả hai cho đến khi có kết luận</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Địa chỉ cũ chưa ánh xạ được</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Địa chỉ trên GCN cấp trước 01/7/2025 không xác định được phường, xã hiện hành</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">19.318</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Cảnh báo</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Xử lý ở màn Bản đồ chuyển đổi địa chỉ</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Lệch diện tích bản đồ và GCN</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Diện tích tính từ ranh giới lệch trên 0,5% so với diện tích ghi trên Giấy chứng nhận</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">1.236</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Cảnh báo</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Cảnh báo cho cán bộ khi mở hồ sơ; đo đạc lại thuộc thẩm quyền chi nhánh</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu số định danh chủ sử dụng</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Bản ghi chủ sử dụng chỉ có họ tên, không có số định danh để đối chiếu VNeID</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">7.420</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Cảnh báo</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Công dân xác thực VNeID khi nộp hồ sơ; cán bộ đối chiếu giấy tờ gốc</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu mục đích sử dụng đất</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Không xác định được nhóm đất để hiển thị và áp hệ số giá</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">864</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Cảnh báo</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Bổ sung từ hồ sơ gốc</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Ranh giới thửa không khép kín</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Chuỗi toạ độ không tạo thành vùng kín, không tính được diện tích từ bản đồ</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">318</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Chỉ ghi nhận</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Ghi vào phiếu đề nghị hiệu chỉnh gửi chi nhánh theo địa bàn</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Thiếu số vào sổ cấp Giấy chứng nhận</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:3px;line-height:1.5">Không ảnh hưởng điều kiện giao dịch, nhưng thiếu khi lập báo cáo định kỳ</div>
+</td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;font-weight:600;text-align:right;color:var(--tx);white-space:nowrap">2.640</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Chỉ ghi nhận</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">Bổ sung dần theo đợt đồng bộ, không chặn hồ sơ</td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Xem danh sách</a>
+</td>
+</tr>
+</tbody>
+</table>
+<div style="padding:12px 20px;border-top:1px solid var(--bd);font-size:12px;color:var(--tx3);line-height:1.6">
+Ba mức ảnh hưởng: <strong style="color:var(--tx2)">chặn giao dịch</strong> — không cho nộp hồ sơ mới trên thửa đó; <strong style="color:var(--tx2)">cảnh báo</strong> — vẫn nộp được, cán bộ thấy cảnh báo khi xác thực; <strong style="color:var(--tx2)">chỉ ghi nhận</strong> — đưa vào báo cáo chất lượng dữ liệu, không hiển thị cho công dân.
+</div>
+</div>
+
+<div class="cd" style="overflow:hidden">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Tác vụ kiểm tra định kỳ</div><div style="flex-shrink:0"><span class="bd bd-ok">5 tác vụ đang chạy</span></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Tác vụ</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Tần suất</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Lần chạy cuối</th><th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Kết quả</th>
+</tr></thead>
+<tbody>
+<tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);font-weight:500">Rà soát thông tin bắt buộc của thửa đất</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">hằng ngày 03:00</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">09/12 03:00</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--warn);line-height:1.5">46.488 thửa thiếu ít nhất một thông tin bắt buộc</td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);font-weight:500">Đối chiếu diện tích bản đồ với GCN</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">22:00 thứ Sáu</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">05/12 22:00</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--warn);line-height:1.5">1.236 thửa lệch trên 0,5% · tăng 42 thửa so với kỳ trước</td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);font-weight:500">Kiểm tra trùng số thửa trong tờ bản đồ</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">hằng ngày 03:30</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">09/12 03:30</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--err);line-height:1.5">96 trường hợp · toàn bộ đã khoá giao dịch</td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);font-weight:500">Kiểm tra ranh giới thửa khép kín</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">23:00 thứ Sáu</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">05/12 23:10</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.5">318 thửa không khép kín · đã lập phiếu đề nghị hiệu chỉnh</td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);font-weight:500">Rà soát địa chỉ chưa ánh xạ được</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">hằng ngày 04:00</td>
+<td class="tn" style="padding:12px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">09/12 04:00</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--ok);line-height:1.5">19.318 bản ghi · giảm 1.842 bản ghi trong bảy ngày</td>
+</tr>
+</tbody>
+</table>
+<div style="padding:15px 20px;border-top:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+<div style="font-size:12px;color:var(--tx3);line-height:1.6">Lần chạy tới: <strong style="color:var(--tx2)">10/12/2026 03:00</strong> · Kết quả mọi lần chạy được lưu để theo dõi xu hướng theo tháng</div>
+<a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Xem biểu đồ theo tháng</a>
+</div>
+</div>
+
+</div>
+
+<!-- sidebar -->
+<div style="display:flex;flex-direction:column;gap:16px">
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--pri)">
+<div class="sec" style="margin-bottom:11px">Phạm vi trách nhiệm</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>VNPT iLIS là <strong style="color:var(--tx)">nguồn dữ liệu gốc</strong> về hồ sơ địa chính. Sàn không ghi đè và không sửa.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Sàn chỉ <strong style="color:var(--tx)">báo lệch</strong> và lập phiếu đề nghị hiệu chỉnh gửi chi nhánh phụ trách địa bàn.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Cán bộ sửa dữ liệu <strong style="color:var(--tx)">trên iLIS</strong>; sàn đọc lại ở đợt đồng bộ tiếp theo và tự đóng lỗi.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Khi lệch dữ liệu, thửa đất bị <strong style="color:var(--tx)">tạm khoá giao dịch</strong> cho đến khi cán bộ xác minh.</div></div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--err)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:5px">
+<div class="sec">Lỗi đồng bộ theo dõi ở màn khác</div>
+<span class="bd bd-e">23</span>
+</div>
+<p style="margin:0 0 4px;font-size:12px;color:var(--tx3);line-height:1.6">Bốn mã lỗi đồng bộ nằm ở hàng đợi của màn Tích hợp hệ thống. Màn này không lặp lại việc xử lý đó.</p>
+<div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<span class="tn mono" style="font-size:12px;color:var(--err);font-weight:700;flex-shrink:0;width:160px">E-MISMATCH-OWNER</span>
+<span style="flex:1;min-width:0;font-size:12px;color:var(--tx2);line-height:1.5">Tên chủ sử dụng khác hồ sơ địa chính</span>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">11</span>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<span class="tn mono" style="font-size:12px;color:var(--err);font-weight:700;flex-shrink:0;width:160px">E-AREA-DIFF</span>
+<span style="flex:1;min-width:0;font-size:12px;color:var(--tx2);line-height:1.5">Lệch diện tích trên 0,5%</span>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">7</span>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<span class="tn mono" style="font-size:12px;color:var(--err);font-weight:700;flex-shrink:0;width:160px">E-ADDR-UNRESOLVED</span>
+<span style="flex:1;min-width:0;font-size:12px;color:var(--tx2);line-height:1.5">Địa chỉ cũ tách vào nhiều đơn vị mới</span>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">5</span>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<span class="tn mono" style="font-size:12px;color:var(--err);font-weight:700;flex-shrink:0;width:160px">E-TREASURY-REF</span>
+<span style="flex:1;min-width:0;font-size:12px;color:var(--tx2);line-height:1.5">Nộp tiền không khớp mã hồ sơ</span>
+<span class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">4</span>
+</div>
+<a class="nl" style="display:inline-block;margin-top:12px;font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Mở hàng đợi lỗi đồng bộ →</a>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Thông tin bắt buộc của một thửa</div>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--tx2)">
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Tờ bản đồ và số thửa</span><span class="tn" style="font-weight:600;color:var(--ok);white-space:nowrap">99,8%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Phường, xã hiện hành</span><span class="tn" style="font-weight:600;color:var(--warn);white-space:nowrap">98,5%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Diện tích</span><span class="tn" style="font-weight:600;color:var(--ok);white-space:nowrap">99,9%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Mục đích sử dụng đất</span><span class="tn" style="font-weight:600;color:var(--ok);white-space:nowrap">99,9%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Thời hạn sử dụng đất</span><span class="tn" style="font-weight:600;color:var(--ok);white-space:nowrap">99,9%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Hình học ranh giới</span><span class="tn" style="font-weight:600;color:var(--warn);white-space:nowrap">99,6%</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Số định danh chủ sử dụng</span><span class="tn" style="font-weight:600;color:var(--warn);white-space:nowrap">99,4%</span></div>
+</div>
+<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx3);line-height:1.6">
+Thửa đủ thông tin là thửa có đủ bảy mục trên. Thiếu một mục cũng tính là chưa đủ.
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Địa bàn cần ưu tiên</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:12px;color:var(--tx2);line-height:1.6">
+<div><div style="color:var(--tx);font-weight:600;margin-bottom:2px">Chi nhánh khu vực IV</div>1.284 thửa thiếu hình học · 42 bản ghi địa chỉ chờ xác định theo tờ bản đồ</div>
+<div><div style="color:var(--tx);font-weight:600;margin-bottom:2px">Chi nhánh khu vực XIX</div>906 thửa thiếu hình học · dữ liệu nhận từ địa bàn hợp nhất chưa số hoá xong</div>
+<div><div style="color:var(--tx);font-weight:600;margin-bottom:2px">Chi nhánh khu vực XXV</div>74 trường hợp trùng số thửa — nhiều nhất trong 28 chi nhánh</div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

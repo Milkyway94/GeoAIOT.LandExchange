@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Tin tức và thông báo — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+
+.sec{font-size:16px;font-weight:600;color:var(--tx)}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:14px;color:var(--tx);font-weight:500}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.cb svg{display:none}.cb.on svg{display:block}
+input[type=text],input[type=search],input[type=email],select,textarea{border:1px solid var(--bd);border-radius:7px;padding:10px 13px;font-size:14px;color:var(--tx);background:var(--sf);font-family:inherit;width:100%}
+.tb{padding:11px 3px;font-size:14px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+
+.chip{display:inline-flex;align-items:center;gap:6px;padding:8px 15px;border-radius:20px;border:1px solid var(--bd);background:var(--sf);font-size:13px;font-weight:600;color:var(--tx2);cursor:pointer;transition:all .15s}
+.chip:hover{border-color:var(--pri);color:var(--pri)}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.nw{display:flex;gap:18px;padding:20px 0;border-top:1px solid var(--bd2);cursor:pointer;transition:all .15s}
+.nw:hover{background:var(--pri15)}
+.kt{display:inline-block;padding:3px 9px;border-radius:5px;font-size:12px;font-weight:600;letter-spacing:.01em}
+.kt-a{background:var(--pril);color:var(--pri)}
+.kt-b{background:var(--accl);color:var(--acc)}
+.kt-c{background:var(--infol);color:var(--info)}
+.kt-d{background:var(--warnl);color:var(--warn)}
+.vf{display:flex;gap:18px;padding:13px 0;border-top:1px solid var(--bd2)}
+.vf .k{width:180px;flex-shrink:0;font-size:13px;color:var(--tx3)}
+.vf .v{flex:1;min-width:0;font-size:14px;color:var(--tx);font-weight:500;word-break:break-all;line-height:1.5}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":2400}}' style="width:1440px;min-height:2400px;background:var(--bg);overflow:hidden">
+
+<header style="background:var(--sf);border-bottom:1px solid var(--bd);padding:0 48px;height:66px;display:flex;align-items:center;gap:20px">
+<div style="display:flex;align-items:center;gap:13px;flex-shrink:0">
+<div style="width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.3">
+<div style="font-size:14px;font-weight:700;color:var(--tx);letter-spacing:-0.01em">Sàn giao dịch đất đai TP. Cần Thơ</div>
+<div style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</div>
+</div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto"><a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Trang chủ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Thửa đất của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hồ sơ của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hướng dẫn</a></nav>
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div class="tg" id="thm-toggle" style="width:36px;height:36px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 16px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Đăng nhập</a>
+</div>
+</header>
+
+<div style="max-width:1200px;margin:0 auto;padding:32px 48px 48px">
+<h1 style="margin:0 0 7px;font-size:25px;font-weight:700;color:var(--tx);letter-spacing:-0.02em">Tin tức và thông báo</h1>
+<p style="margin:0 0 26px;font-size:14px;color:var(--tx2);line-height:1.6;max-width:760px">Thông báo của cơ quan, văn bản mới, hướng dẫn và thông tin đấu giá quyền sử dụng đất trên địa bàn thành phố Cần Thơ. Trang công khai, không cần đăng nhập.</p>
+
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px">
+<div class="chip on">Tất cả <span style="opacity:.75">9</span></div>
+<div class="chip">Thông báo của cơ quan <span style="color:var(--tx3)">3</span></div>
+<div class="chip">Văn bản mới <span style="color:var(--tx3)">2</span></div>
+<div class="chip">Hướng dẫn <span style="color:var(--tx3)">2</span></div>
+<div class="chip">Thông tin đấu giá <span style="color:var(--tx3)">2</span></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 320px;gap:26px;align-items:start">
+<div>
+
+<div class="cd" style="padding:28px 30px;margin-bottom:22px;border-color:var(--pri);background:var(--pril)">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+<span class="bd bd-i">Tin nổi bật</span>
+<span class="kt kt-a">Thông báo của cơ quan</span>
+<span class="tn" style="font-size:12px;color:var(--tx3)">01/12/2026</span>
+<span style="font-size:12px;color:var(--tx3)">· Sở Nông nghiệp và Môi trường</span>
+</div>
+<div style="font-size:22px;font-weight:700;color:var(--tx);line-height:1.4;letter-spacing:-0.01em;margin-bottom:12px">Triển khai Sàn giao dịch đất đai điện tử theo Luật Đất đai 2024</div>
+<div style="font-size:14px;color:var(--tx2);line-height:1.8;margin-bottom:18px">
+Sàn giao dịch đất đai thành phố Cần Thơ do Sở Nông nghiệp và Môi trường vận hành, là kênh dịch vụ công để công dân nộp hồ sơ giao dịch quyền sử dụng đất, tra cứu thông tin thửa đất và theo dõi tiến độ xử lý. Dữ liệu hồ sơ địa chính lấy từ hệ thống VNPT iLIS, sàn không ghi đè dữ liệu gốc. Sàn không phải một bên trong hợp đồng, không bảo lãnh giao dịch và không phán quyết tranh chấp dân sự giữa các bên. Phạm vi triển khai là 103 đơn vị cấp xã của thành phố, gồm 31 phường và 72 xã.
+</div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:8px;padding:0 22px;height:44px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Đọc toàn văn<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></a>
+</div>
+
+<div class="cd" style="padding:8px 26px 24px">
+<div style="padding:18px 0 4px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+<div class="sec">Tin tức và thông báo khác</div>
+<select style="font-size:13px;width:190px"><option>Mới nhất trước</option><option>Cũ nhất trước</option><option>Theo đơn vị phát hành</option></select>
+</div>
+<div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">05</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">12/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-d">Thông tin đấu giá</span>
+<span style="font-size:12px;color:var(--tx3)">Trung tâm Phát triển quỹ đất thành phố</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Thông báo đấu giá quyền sử dụng đất 12 thửa tại Phường Ninh Kiều</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Mười hai thửa đất ở tại đô thị thuộc khu dân cư Hoà Bình được đưa ra đấu giá. Hồ sơ tham gia nhận tại Trung tâm Phục vụ hành chính công phường và trên cổng sàn. Giá khởi điểm tính theo bảng giá đất đang áp dụng, nhân hệ số điều chỉnh của khu vực.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">28</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-a">Thông báo của cơ quan</span>
+<span style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Sàn nhận hồ sơ cả năm hình thức giao dịch quyền sử dụng đất</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Từ khi vận hành, sàn nhận hồ sơ chuyển nhượng, thế chấp, tặng cho, thừa kế và cho thuê. Mỗi hình thức có số bước, danh mục giấy tờ và cơ quan giải quyết riêng; hồ sơ thế chấp và cho thuê không đi qua bước đặt cọc và bước công bố tin rao bán.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">25</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-c">Hướng dẫn</span>
+<span style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Hướng dẫn đăng ký tài khoản và xác thực qua VNeID</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Công dân đăng nhập sàn bằng tài khoản định danh điện tử VNeID mức 2, sàn không cấp tài khoản mật khẩu riêng. Hướng dẫn nêu cách nâng cấp VNeID lên mức 2 và danh sách điểm hỗ trợ trực tiếp tại 103 phường, xã.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">20</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-c">Hướng dẫn</span>
+<span style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Hướng dẫn tra cứu mã xác minh mốc xử lý hồ sơ</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Mỗi mốc xử lý hồ sơ được ghi lên sổ cái điện tử do nhiều cơ quan cùng vận hành và xác nhận, và có một mã xác minh in trên biên nhận. Bất kỳ ai cũng tra cứu được mã này để kiểm tra mốc có thật hay không, không cần đăng nhập. Nội dung hồ sơ không đưa lên sổ cái, chỉ ghi một mã rút gọn để đối chiếu.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">18</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-b">Văn bản mới</span>
+<span style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Điều kiện giao dịch bất động sản qua sàn theo Nghị định 101/2024/NĐ-CP</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Văn bản nêu các điều kiện để quyền sử dụng đất được đưa vào giao dịch, trong đó có bốn khoản tại Điều 55 Luật Kinh doanh bất động sản 2023. Sàn kiểm sẵn bốn khoản này ngay khi công dân khai hồ sơ, cộng một kiểm bổ sung về hạn chế quyền.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">12</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-d">Thông tin đấu giá</span>
+<span style="font-size:12px;color:var(--tx3)">Trung tâm Phát triển quỹ đất thành phố</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Thông báo đấu giá quyền sử dụng đất 4 thửa tại Phường Cái Răng</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Bốn thửa đất thương mại dịch vụ tại khu vực Hưng Phú được đưa ra đấu giá. Thời gian nhận hồ sơ và tổ chức phiên đấu giá ghi trong thông báo đính kèm.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">10</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-a">Thông báo của cơ quan</span>
+<span style="font-size:12px;color:var(--tx3)">Văn phòng Đăng ký đất đai thành phố</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Cập nhật tiến độ số hoá dữ liệu đất đai quý IV năm 2026</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Tiến độ số hoá hồ sơ địa chính đạt 64% địa bàn Cần Thơ cũ, 51% địa bàn Sóc Trăng cũ và 47% địa bàn Hậu Giang cũ. Thửa đất chưa số hoá vẫn giao dịch được nhưng phải nộp hồ sơ trực tiếp tại cơ quan.</div>
+</div>
+</div><div class="nw">
+<div style="width:92px;flex-shrink:0;text-align:center;padding-top:2px">
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri);line-height:1.1">03</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:2px">11/2026</div>
+</div>
+<div style="flex:1;min-width:0">
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+<span class="kt kt-b">Văn bản mới</span>
+<span style="font-size:12px;color:var(--tx3)">UBND thành phố Cần Thơ</span>
+</div>
+<div style="font-size:16px;font-weight:600;color:var(--tx);line-height:1.45;margin-bottom:6px">Bảng giá đất áp dụng trên địa bàn thành phố Cần Thơ</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">Bảng giá đất và hệ số điều chỉnh được công bố theo từng phường, xã. Giá công dân khai trong hồ sơ thấp hơn bảng giá sẽ bị cơ quan thuế ấn định lại, nên sàn hiển thị so sánh ngay khi khai giá.</div>
+</div>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:20px;border-top:1px solid var(--bd)">
+<div style="font-size:13px;color:var(--tx3)">Đang xem 9 trên 9 tin</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 18px;height:38px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Xem tin của năm 2025</a>
+</div>
+</div>
+
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Văn bản pháp luật liên quan</div>
+<div style="display:flex;flex-direction:column;gap:0">
+<a class="nl" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd2);cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span style="font-size:13px;color:var(--tx);font-weight:500;line-height:1.55">Luật Đất đai 2024 (số 31/2024/QH15)</span></a>
+<a class="nl" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd2);cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span style="font-size:13px;color:var(--tx);font-weight:500;line-height:1.55">Luật Kinh doanh bất động sản 2023 — Điều 55</span></a>
+<a class="nl" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd2);cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span style="font-size:13px;color:var(--tx);font-weight:500;line-height:1.55">Nghị định 101/2024/NĐ-CP</span></a>
+<a class="nl" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--bd2);cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span style="font-size:13px;color:var(--tx);font-weight:500;line-height:1.55">Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân</span></a>
+<a class="nl" style="display:flex;align-items:flex-start;gap:10px;padding:12px 0;cursor:pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2" style="flex-shrink:0;margin-top:2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+<span style="font-size:13px;color:var(--tx);font-weight:500;line-height:1.55">Nghị quyết 1668/NQ-UBTVQH15 về sắp xếp đơn vị hành chính</span></a>
+</div>
+<div style="margin-top:13px;font-size:12px;color:var(--tx3);line-height:1.65">Toàn văn các văn bản xem tại mục Hướng dẫn, phần Căn cứ pháp lý.</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Đăng ký nhận thông báo</div>
+<p style="margin:0 0 14px;font-size:13px;color:var(--tx2);line-height:1.7">Nhận tin về văn bản mới, thông báo đấu giá và thay đổi quy trình qua email hoặc Zalo. Đăng ký không cần đăng nhập, bỏ nhận lúc nào cũng được.</p>
+<div style="margin-bottom:12px">
+<div class="lb">Email hoặc số điện thoại</div>
+<input type="text" value="">
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+<div style="display:flex;align-items:flex-start;gap:10px">
+<div class="cb on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<span style="font-size:13px;color:var(--tx);line-height:1.55">Thông báo của cơ quan và văn bản mới</span>
+</div>
+<div style="display:flex;align-items:flex-start;gap:10px">
+<div class="cb"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<span style="font-size:13px;color:var(--tx2);line-height:1.55">Thông tin đấu giá quyền sử dụng đất</span>
+</div>
+<div style="display:flex;align-items:flex-start;gap:10px">
+<div class="cb"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5"><polyline points="20 6 9 17 4 12"/></svg></div>
+<span style="font-size:13px;color:var(--tx2);line-height:1.55">Chỉ tin liên quan tới phường, xã tôi chọn</span>
+</div>
+</div>
+<a class="bp" style="display:flex;align-items:center;justify-content:center;height:42px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Đăng ký</a>
+<div style="margin-top:12px;font-size:12px;color:var(--tx3);line-height:1.65">Địa chỉ của bạn chỉ dùng để gửi thông báo đã chọn, theo Nghị định 13/2023/NĐ-CP.</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Nguyên tắc tin trên cổng</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:13px;color:var(--tx2);line-height:1.65">
+<div style="display:flex;align-items:flex-start;gap:9px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.5" style="flex-shrink:0;margin-top:1px"><polyline points="20 6 9 17 4 12"/></svg><div>Mọi tin trên trang này là thông báo chính thức, có người duyệt trước khi phát hành và ghi rõ đơn vị phát hành.</div></div>
+<div style="display:flex;align-items:flex-start;gap:9px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2.2" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg><div>Tin đã phát hành không bị xoá. Nếu nội dung không còn đúng, cơ quan thu hồi tin và ghi rõ lý do, bản cũ vẫn xem được.</div></div>
+</div></div>
+<div class="cd" style="padding:20px">
+<div style="font-size:15px;font-weight:600;color:var(--tx);margin-bottom:12px">Liên hệ</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.75">
+<div style="font-weight:600;color:var(--tx)">Sở Nông nghiệp và Môi trường</div>
+<div>Số 02 Lý Tự Trọng, Phường Ninh Kiều</div>
+<div>Tổng đài <span class="tn" style="font-weight:700;color:var(--tx)">1022</span> nhánh 4</div>
+</div></div>
+</div>
+</div>
+
+</div>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

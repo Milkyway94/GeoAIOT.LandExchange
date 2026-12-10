@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Báo cáo & Thống kê — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);
+--ft-bg:#111827;--ft-tx:#CBD5E1;--ft-tx2:#94A3B8;--ft-bd:#1e293b
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2);
+--ft-bg:#0a0f1c;--ft-tx:#94a3b8;--ft-tx2:#64748b;--ft-bd:#1e293b
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri);box-shadow:var(--sh1)}
+.tg .s{display:none}.tg .m{display:block}
+[data-theme="dark"] .tg .s{display:block}[data-theme="dark"] .tg .m{display:none}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.bd-ok{background:var(--okl);color:var(--ok)}
+.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}
+.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+[data-theme="dark"] .pb i{background:linear-gradient(90deg,var(--pri),#14b8a6)}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+select,input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.bar{display:flex;align-items:flex-end;gap:10px;height:160px}
+.bar .col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%}
+.bar .col i{width:100%;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--pri),var(--prih))}
+[data-theme="dark"] .bar .col i{background:linear-gradient(180deg,var(--pri),#0e7490)}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1100}}' style="width:1440px;min-height:1100px;background:var(--bg);overflow:hidden;display:flex">
+
+<!-- SIDEBAR -->
+<aside style="width:260px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:11px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:12px;flex:1;display:flex;flex-direction:column;gap:2px">
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div>
+</nav>
+<div style="padding:12px 16px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:11px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg class="m" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><svg class="s" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></div>
+</div>
+</aside>
+
+<!-- MAIN -->
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="height:60px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--bd);background:var(--sf)">
+<div style="font-size:18px;font-weight:600;color:var(--tx)">Báo cáo & Thống kê</div>
+<div style="display:flex;gap:10px">
+<a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 16px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Xuất Excel</a>
+<a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 16px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Xuất PDF</a>
+</div>
+</div>
+
+<div style="padding:24px 32px">
+
+<!-- Filter bar -->
+<div class="cd" style="padding:16px 20px;margin-bottom:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--tx3);font-weight:600">Từ ngày</span><input type="date" value="2026-11-01"></div>
+<div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--tx3);font-weight:600">Đến ngày</span><input type="date" value="2026-12-08"></div>
+<select><option>Tất cả địa bàn (103 phường/xã)</option><option>── Khu vực đăng ký ──</option><option>Khu vực I — Ninh Kiều, Cái Khế, Tân An</option><option>Khu vực II — Bình Thủy, Long Tuyền, An Bình</option><option>Khu vực V — Sóc Trăng, Phú Lợi, Mỹ Xuyên</option><option>Khu vực X — Châu Thành, Đại Thành</option><option>── Địa bàn trước sáp nhập ──</option><option>Cần Thơ (cũ)</option><option>Sóc Trăng (cũ)</option><option>Hậu Giang (cũ)</option></select>
+<select><option>Tất cả loại giao dịch</option><option>Chuyển nhượng</option><option>Tặng cho</option><option>Thế chấp</option><option>Thừa kế</option></select>
+<a class="bp" style="display:inline-flex;align-items:center;padding:0 20px;height:36px;background:var(--pri);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Áp dụng</a>
+<a class="nl" style="font-size:12px;color:var(--tx3);cursor:pointer;margin-left:auto">Đặt lại bộ lọc</a>
+</div>
+
+<!-- KPI row -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px">
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Tổng giao dịch (kỳ)</div>
+<div class="tn" style="font-size:26px;font-weight:700;color:var(--tx)">2,916</div>
+<div style="font-size:12px;color:var(--ok);font-weight:600;margin-top:6px">+9.2% so với kỳ trước</div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Tổng giá trị (tỷ đồng)</div>
+<div class="tn" style="font-size:26px;font-weight:700;color:var(--pri)">6,284.1</div>
+<div style="font-size:12px;color:var(--ok);font-weight:600;margin-top:6px">+6.8% so với kỳ trước</div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">TG xử lý trung bình</div>
+<div class="tn" style="font-size:26px;font-weight:700;color:var(--tx)">1.8 <span style="font-size:14px;font-weight:500;color:var(--tx3)">ngày</span></div>
+<div style="font-size:12px;color:var(--ok);font-weight:600;margin-top:6px">Nhanh hơn 0.3 ngày</div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Tỷ lệ số hóa thửa đất</div>
+<div class="tn" style="font-size:26px;font-weight:700;color:var(--tx)">55,09%</div>
+<div class="pb" style="margin-top:8px"><i style="width:55%"></i></div>
+</div>
+</div>
+
+<!-- Trend chart -->
+<div class="cd" style="padding:20px;margin-bottom:20px">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+<div style="font-size:14px;font-weight:600;color:var(--tx)">Xu hướng giao dịch 12 tháng gần nhất</div>
+<div class="bd bd-i">Số lượng giao dịch</div>
+</div>
+<div class="bar">
+<div class="col"><i style="height:52%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T1</span></div>
+<div class="col"><i style="height:58%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T2</span></div>
+<div class="col"><i style="height:49%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T3</span></div>
+<div class="col"><i style="height:64%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T4</span></div>
+<div class="col"><i style="height:61%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T5</span></div>
+<div class="col"><i style="height:68%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T6</span></div>
+<div class="col"><i style="height:71%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T7</span></div>
+<div class="col"><i style="height:66%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T8</span></div>
+<div class="col"><i style="height:74%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T9</span></div>
+<div class="col"><i style="height:79%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T10</span></div>
+<div class="col"><i style="height:85%"></i><span class="tn" style="font-size:10px;color:var(--tx3)">T11</span></div>
+<div class="col"><i style="height:100%;background:linear-gradient(180deg,var(--acc),#9a7336)"></i><span class="tn" style="font-size:10px;color:var(--acc);font-weight:700">T12</span></div>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<!-- Locality rollup + ward breakdown -->
+<div>
+<!-- Rollup by former locality -->
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px">
+<div class="cd" style="padding:14px 16px">
+<div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Cần Thơ (cũ)</div>
+<div class="tn" style="font-size:19px;font-weight:700;color:var(--tx)">1,284 <span style="font-size:11px;font-weight:500;color:var(--tx3)">GD</span></div>
+<div class="tn" style="font-size:11px;color:var(--tx2);margin-top:2px">3,047.6 tỷ · 16 phường, 15 xã</div>
+</div>
+<div class="cd" style="padding:14px 16px">
+<div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Sóc Trăng (cũ)</div>
+<div class="tn" style="font-size:19px;font-weight:700;color:var(--tx)">942 <span style="font-size:11px;font-weight:500;color:var(--tx3)">GD</span></div>
+<div class="tn" style="font-size:11px;color:var(--tx2);margin-top:2px">1,884.2 tỷ · 8 phường, 35 xã</div>
+</div>
+<div class="cd" style="padding:14px 16px">
+<div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">Hậu Giang (cũ)</div>
+<div class="tn" style="font-size:19px;font-weight:700;color:var(--tx)">690 <span style="font-size:11px;font-weight:500;color:var(--tx3)">GD</span></div>
+<div class="tn" style="font-size:11px;color:var(--tx2);margin-top:2px">1,352.3 tỷ · 7 phường, 22 xã</div>
+</div>
+</div>
+
+<!-- Ward-level table -->
+<div class="cd" style="overflow:hidden">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between">
+<div style="font-size:14px;font-weight:600;color:var(--tx)">Top phường/xã theo số giao dịch</div>
+<a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Xem cả 103 đơn vị →</a>
+</div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)"><th style="text-align:left;padding:8px 20px;font-size:11px;color:var(--tx3);text-transform:uppercase">Phường/xã</th><th style="text-align:right;padding:8px 20px;font-size:11px;color:var(--tx3);text-transform:uppercase">Số GD</th><th style="text-align:right;padding:8px 20px;font-size:11px;color:var(--tx3);text-transform:uppercase">Giá trị (tỷ)</th><th style="text-align:right;padding:8px 20px;font-size:11px;color:var(--tx3);text-transform:uppercase">Tăng trưởng</th></tr></thead>
+<tbody>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Ninh Kiều</div><div style="font-size:11px;color:var(--tx3)">Khu vực I · Cần Thơ (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">318</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">968.2</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+11.2%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Sóc Trăng</div><div style="font-size:11px;color:var(--tx3)">Khu vực V · Sóc Trăng (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">244</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">512.6</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+14.8%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Cái Khế</div><div style="font-size:11px;color:var(--tx3)">Khu vực I · Cần Thơ (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">201</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">604.9</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+8.3%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Vị Thanh</div><div style="font-size:11px;color:var(--tx3)">Khu vực VIII · Hậu Giang (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">186</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">389.4</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+12.1%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Cái Răng</div><div style="font-size:11px;color:var(--tx3)">Khu vực III · Cần Thơ (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">174</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">498.7</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+7.5%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Bình Thủy</div><div style="font-size:11px;color:var(--tx3)">Khu vực II · Cần Thơ (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">152</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">341.9</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+4.1%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Ngã Bảy</div><div style="font-size:11px;color:var(--tx3)">Khu vực IX · Hậu Giang (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">118</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">236.8</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--err);font-weight:600">-1.8%</span></td></tr>
+<tr class="tr"><td style="padding:10px 20px;border-top:1px solid var(--bd2)"><div style="font-size:13px">Phường Mỹ Xuyên</div><div style="font-size:11px;color:var(--tx3)">Khu vực VI · Sóc Trăng (cũ)</div></td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">104</td><td class="tn" style="padding:10px 20px;font-size:13px;text-align:right;border-top:1px solid var(--bd2)">198.3</td><td style="padding:10px 20px;text-align:right;border-top:1px solid var(--bd2)"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+5.6%</span></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+<!-- Transaction type breakdown -->
+<div class="cd" style="padding:20px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:16px">Thống kê theo loại giao dịch</div>
+<div style="display:flex;flex-direction:column;gap:14px">
+<div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span>Chuyển nhượng quyền SDĐ</span><span class="tn" style="font-weight:600">1,844 GD · 4,102.6 tỷ</span></div><div class="pb"><i style="width:68%"></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span>Thế chấp</span><span class="tn" style="font-weight:600">547 GD · 1,186.4 tỷ</span></div><div class="pb"><i style="width:36%"></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span>Tặng cho</span><span class="tn" style="font-weight:600">350 GD · 648.2 tỷ</span></div><div class="pb"><i style="width:22%"></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px"><span>Thừa kế</span><span class="tn" style="font-weight:600">175 GD · 346.9 tỷ</span></div><div class="pb"><i style="width:12%"></i></div></div>
+</div>
+<div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:10px">Tỷ lệ hồ sơ đạt đủ 4 khoản Điều 55</div>
+<div style="display:flex;align-items:center;gap:12px">
+<div class="pb" style="flex:1"><i style="width:94.3%;background:linear-gradient(90deg,var(--ok),#0d9488)"></i></div>
+<span class="tn" style="font-size:13px;font-weight:700;color:var(--ok)">94.3%</span>
+</div>
+<div style="font-size:11px;color:var(--tx3);margin-top:6px">166 hồ sơ bị từ chối do không đạt một trong 4 khoản — không tính hồ sơ dừng vì kiểm bổ sung</div>
+</div>
+</div>
+</div>
+
+<div style="margin-top:20px;font-size:11px;color:var(--tx3);text-align:center">
+Báo cáo tổng hợp tự động từ hệ thống lúc 08/12/2026 14:40 · Căn cứ Điều 55 Luật Kinh doanh Bất động sản 2023 · Dữ liệu đồng bộ VNPT iLIS
+</div>
+
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

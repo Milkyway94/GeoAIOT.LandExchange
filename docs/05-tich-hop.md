@@ -1,0 +1,531 @@
+# 05. Tích hợp hệ thống
+
+Chương này trả lời câu hỏi: sàn trao đổi dữ liệu gì với hệ thống nào, theo giao thức nào, vào lúc nào, và khi đồng bộ thất bại thì ai xử lý ra sao. Người đọc chính là lập trình viên viết lớp đầu nối (integration adapter) và cán bộ vận hành xử lý hàng đợi lỗi; kiến trúc tổng thể xem [kiến trúc](02-kien-truc.md), chi tiết trường xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md), hợp đồng API nội bộ của sàn xem [API](04-api.md).
+
+Phạm vi gồm hai phần. **Phần một: 8 đầu nối với hệ thống của cơ quan bên ngoài** (mục 5.1 đến 5.14), trong đó 6 đã kết nối và 2 chưa kết nối (Toà án nhân dân, CSDL quốc gia về doanh nghiệp). **Phần hai: 5 tích hợp kỹ thuật** (mục 5.15 đến 5.19) không phải đầu nối với một cơ quan nghiệp vụ nhưng vẫn là hệ thống bên thứ ba mà sàn phải nối vào: CDC Debezium sang Kafka, ký số PKI qua tổ chức cung cấp dịch vụ chứng thực chữ ký số được công nhận, dấu thời gian TSA theo RFC 3161, eKYC qua thẻ Căn cước công dân gắn chip, và sổ cái ba lớp trong đó có mạng Hyperledger Besu riêng cấp thành phố.
+
+`[CẦN CHỐT]` Năm tích hợp kỹ thuật ở phần hai có trở thành bản ghi trong bảng `integration_endpoint` (và do đó hiện trên màn hình Tích hợp hệ thống cùng 8 đầu nối) hay theo dõi bằng cơ chế giám sát hạ tầng riêng? Câu trả lời quyết định miền giá trị của `integration_endpoint.code` và số đầu nối hiển thị trên màn hình `A-11`. Ai trả lời: kiến trúc trưởng dự án cùng đơn vị vận hành hạ tầng. Trong lúc chưa có kết luận, tài liệu **vẫn ghi tổng số đầu nối là 8** và không thêm mã nào vào enum.
+
+## 5.1. Tổng quan 8 đầu nối
+
+| Mã đầu nối | Hệ thống đối tác | Cơ quan chủ quản | Trạng thái | Chiều | Tần suất |
+|---|---|---|---|---|---|
+| `ilis` | VNPT iLIS | Sở Nông nghiệp và Môi trường TP Cần Thơ (hệ thống do VNPT cung cấp) | Đã kết nối | Đọc từ iLIS; ghi trả biến động sau đăng bộ | Toàn bộ 02:00 hằng ngày; thay đổi mỗi 2 giờ |
+| `vneid` | VNeID / CSDL quốc gia về dân cư | Bộ Công an | Đã kết nối | Đọc danh tính; không ghi | Realtime theo yêu cầu |
+| `payment_gateway` | Cổng thanh toán Dịch vụ công quốc gia | Văn phòng Chính phủ | Đã kết nối | Gửi yêu cầu thu; nhận kết quả | Realtime + webhook |
+| `treasury` | Kho bạc Nhà nước TP Cần Thơ | Bộ Tài chính | Đã kết nối | Nhận sao kê, đối soát; gửi đề nghị giải ngân/hoàn trả | Đối soát 06:00 và 18:00 |
+| `tax` | Chi cục Thuế | Bộ Tài chính | Đã kết nối, đang chậm | Gửi dữ liệu tính nghĩa vụ; nhận thông báo thuế | Theo hồ sơ (đồng bộ theo yêu cầu) |
+| `notary` | Tổ chức công chứng (liên thông) | Sở Tư pháp | Đã kết nối | Gửi hồ sơ đủ điều kiện; nhận hợp đồng đã công chứng | Theo hồ sơ (đồng bộ theo yêu cầu) |
+| `court` | Toà án nhân dân | Toà án nhân dân | **Chưa kết nối — nhập tay** | Dự kiến nhận văn bản ngăn chặn, bản án | Chưa có |
+| `business_registry` | CSDL quốc gia về doanh nghiệp | Bộ Tài chính (Cục Quản lý đăng ký kinh doanh) | **Chưa kết nối** | Dự kiến đọc để xác thực tổ chức | Chưa có |
+
+Ngoài 8 đầu nối trên, màn hình Ngăn chặn và hạn chế quyền còn thể hiện hai luồng dữ liệu nữa: văn bản kê biên của **Cơ quan Thi hành án dân sự** (nhận tự động qua trục liên thông) và **lớp quy hoạch** (nhận từ CSDL quy hoạch, 22:00 thứ Sáu).
+
+`[CẦN CHỐT]` Hai luồng Thi hành án dân sự và CSDL quy hoạch là đầu nối độc lập thứ 9, thứ 10, hay là kênh dữ liệu đi qua `ilis` / trục LGSP của thành phố? Ai trả lời: Sở Nông nghiệp và Môi trường (đơn vị ký thoả thuận kết nối) cùng đơn vị quản trị trục LGSP TP Cần Thơ. Câu trả lời quyết định số bản ghi trong bảng `integration_endpoint` và việc có cần hợp đồng kết nối riêng hay không.
+
+### Ngưỡng cảnh báo độ trễ
+
+Ngưỡng cảnh báo hiện hành áp dụng chung cho mọi đầu nối: **1.000 ms**. Vượt ngưỡng thì đầu nối chuyển trạng thái `degraded` (nhãn "Chậm") nhưng vẫn phục vụ; hệ thống gửi cảnh báo cho quản trị hệ thống chứ không chặn nghiệp vụ.
+
+Quy tắc đo: độ trễ tính theo phần trăm vị thứ 95 (p95) của thời gian phản hồi trong cửa sổ 15 phút, đo ở phía sàn, kể cả thời gian chờ hàng đợi của đối tác.
+
+Trạng thái đầu nối (enum `integration_status`, **đúng bốn giá trị** theo `../specs/schema.sql`): `healthy` (p95 dưới ngưỡng, tỷ lệ lỗi dưới 1%), `degraded` (p95 vượt ngưỡng, hoặc tỷ lệ lỗi từ 1% trở lên, hoặc mất kết nối dưới 15 phút), `down` (mất kết nối trên 15 phút), `not_connected` (chưa có đầu nối). Enum **không có** giá trị `failing`; mức "tỷ lệ lỗi trên 5%" trước đây gán cho `failing` nay thuộc `degraded` kèm cảnh báo mức cao.
+
+`[CẦN CHỐT]` Ngưỡng 1.000 ms có nên khác nhau theo đầu nối? Thực tế đo được cho thấy Chi cục Thuế ở mức 1.840 ms và Kho bạc 620 ms, nên một ngưỡng chung sẽ báo động liên tục với đầu nối thuế. Ai trả lời: Sở Nông nghiệp và Môi trường thống nhất với từng đơn vị đối tác trong thoả thuận mức dịch vụ (SLA kỹ thuật).
+
+## 5.2. `ilis` — VNPT iLIS
+
+**Hệ thống đối tác:** VNPT iLIS (https://ilis.vnpt.vn/), hệ thống đăng ký đất đai đang vận hành tại TP Cần Thơ. Nghiệp vụ trực tiếp: Văn phòng Đăng ký đất đai và 28 chi nhánh khu vực I–XXVIII. Thành phố dùng iLIS, không dùng VBDLIS.
+
+**Trạng thái:** đã kết nối, ổn định, độ trễ đo được 280 ms.
+
+**Mục đích tích hợp:** iLIS là **nguồn dữ liệu gốc** về hồ sơ địa chính. Sàn lấy dữ liệu thửa đất, Giấy chứng nhận, chủ sử dụng và tình trạng hạn chế quyền từ iLIS để (a) hiển thị "Thửa đất của tôi" cho công dân, (b) kiểm 4 điều kiện Điều 55 Luật Kinh doanh bất động sản 2023 ở bước xác thực pháp lý, (c) dựng lớp thửa trên bản đồ.
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung | Ghi chú |
+|---|---|---|
+| iLIS → sàn | `parcel` (số tờ bản đồ, số thửa, diện tích, loại đất, mục đích sử dụng, thời hạn sử dụng), hình học thửa, `certificate` (số Giấy chứng nhận, ngày cấp, cơ quan cấp), `land_user` (chủ sử dụng), `restriction` (thế chấp, kê biên, hạn chế quyền) | Chỉ đọc. Sàn không ghi đè. |
+| sàn → iLIS | Kết quả đăng bộ ở bước 7: biến động chuyển nhượng, chủ sử dụng mới, số Giấy chứng nhận mới | Chỉ sau khi hồ sơ hoàn tất bước 7 và cán bộ ký số |
+
+`[CẦN CHỐT]` Chiều ghi trả biến động vào iLIS có được phép qua API, hay bắt buộc cán bộ nhập trên iLIS rồi sàn chỉ đọc lại? Ai trả lời: Văn phòng Đăng ký đất đai TP Cần Thơ cùng VNPT (đơn vị vận hành iLIS). Nếu không được phép ghi, bước 7 phải có nhiệm vụ "đối chiếu lại iLIS sau khi cán bộ cập nhật" và thời hạn 10 ngày làm việc phải tính thêm thao tác tay này.
+
+**Giao thức và xác thực:** `[CẦN CHỐT]` Chưa có tài liệu API của VNPT iLIS trong bộ tài liệu hiện tại. Cần VNPT cung cấp: danh mục API, phương thức xác thực (OAuth 2.0 client credentials, chứng thư TLS hai chiều, hay API key), định dạng (REST/JSON hay SOAP/XML), giới hạn tần suất gọi, cơ chế phân trang và cơ chế lấy bản ghi thay đổi (change data capture hay truy vấn theo `updated_at`). **Không được tự đặt ra endpoint của iLIS trong code.** Ai trả lời: VNPT, qua đề nghị của Sở Nông nghiệp và Môi trường.
+
+Giả định để thiết kế trước (phải xác nhận lại): lớp đầu nối `ilis` đặt sau một interface nội bộ duy nhất, mọi khác biệt về giao thức xử lý trong adapter, phần nghiệp vụ không phụ thuộc hình dạng API của iLIS.
+
+**Chiều đồng bộ và tần suất:**
+
+| Tác vụ | Mã `sync_job.job_type` | Lịch | Nội dung |
+|---|---|---|---|
+| Đồng bộ toàn bộ | `ilis_full` | 02:00 hằng ngày | Đối chiếu toàn bộ danh mục thửa đất thuộc 103 phường, xã |
+| Đồng bộ thay đổi | `ilis_delta` | Mỗi 2 giờ | Bản ghi có biến động từ lần đồng bộ trước |
+| Tra cứu theo yêu cầu | không sinh `sync_job` | Theo thao tác của cán bộ hoặc công dân | Khi cần dữ liệu mới nhất của một thửa cụ thể; adapter gọi trực tiếp, không phải tác vụ đồng bộ theo lô |
+| Đồng bộ văn bản thế chấp | `ilis_delta` | Theo `ilis_delta` | Đăng ký thế chấp ngân hàng, đi cùng tác vụ đồng bộ thay đổi |
+
+**Xử lý lỗi:** xem mục 5.9 (phân loại chung) và 5.10 (hàng đợi lỗi). Riêng với `ilis`, lệch dữ liệu không phải lỗi kỹ thuật mà là lỗi nghiệp vụ, phải vào `sync_error_queue` và **tạm khoá giao dịch thửa đất**, không retry.
+
+## 5.3. `vneid` — VNeID / CSDL quốc gia về dân cư
+
+**Hệ thống đối tác:** nền tảng định danh và xác thực điện tử VNeID, dữ liệu từ CSDL quốc gia về dân cư. **Cơ quan chủ quản:** Bộ Công an.
+
+**Trạng thái:** đã kết nối, ổn định, độ trễ đo được 190 ms.
+
+**Mục đích tích hợp:** VNeID là **cách đăng nhập duy nhất** của công dân trên sàn. Sàn không cấp tài khoản email/mật khẩu, không có luồng KYC riêng. Danh tính lấy từ VNeID mức 2. Căn cứ: từ 01/7/2024 cổng dịch vụ công chỉ cho đăng nhập bằng định danh điện tử; Nghị định 69/2024/NĐ-CP bắt buộc với tổ chức từ 01/7/2025.
+
+Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch do hệ thống tự lấy từ VNeID, công dân không phải nộp. Giấy tờ duy nhất sàn yêu cầu nộp là văn bản uỷ quyền có công chứng, vì nội dung uỷ quyền không có trong cơ sở dữ liệu quốc gia.
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung |
+|---|---|
+| VNeID → sàn | Họ và tên, số định danh cá nhân, ngày sinh, nơi thường trú, mức định danh |
+| sàn → VNeID | Không ghi. Sai sót dữ liệu định danh công dân sửa trên ứng dụng VNeID, sàn không được phép sửa. |
+
+**Giao thức và xác thực:** dự kiến OpenID Connect / OAuth 2.0 (authorization code flow kèm PKCE) cho đăng nhập, và API tra cứu thông tin dân cư cho đối chiếu. `[CẦN CHỐT]` Cần văn bản đồng ý kết nối của Trung tâm Dữ liệu quốc gia về dân cư (Bộ Công an) và tài liệu kỹ thuật: danh mục `scope` được cấp, cách cấp `client_id`/`client_secret`, có yêu cầu TLS hai chiều hay không, trường dữ liệu nào được trả về cho một sàn giao dịch đất đai (có được tra cứu công dân khác không, hay chỉ tra cứu chính người đang đăng nhập). Ai trả lời: Bộ Công an, qua hồ sơ đề nghị kết nối của Sở Nông nghiệp và Môi trường.
+
+Điểm phải chốt sớm vì ảnh hưởng nghiệp vụ: bước nộp hồ sơ cần xác thực **bên nhận chuyển nhượng**, người này có thể chưa đăng nhập sàn. Nếu sàn không được tra cứu công dân khác, bên nhận buộc phải tự đăng nhập xác nhận, và luồng nộp hồ sơ ở bước 1 phải thiết kế theo kiểu hai bên cùng xác nhận.
+
+**Tần suất:** realtime theo yêu cầu, không có đồng bộ theo lô. Không cache dữ liệu định danh lâu hơn thời gian phiên, trừ trường đã gắn vào hồ sơ đã nộp (lúc đó là dữ liệu của hồ sơ, không phải bản sao danh mục).
+
+## 5.4. `payment_gateway` — Cổng thanh toán Dịch vụ công quốc gia
+
+**Hệ thống đối tác:** Cổng thanh toán của Cổng Dịch vụ công quốc gia. **Cơ quan chủ quản:** Văn phòng Chính phủ.
+
+**Trạng thái:** đã kết nối, ổn định, độ trễ đo được 410 ms.
+
+**Mục đích tích hợp:** thu phí thẩm định hồ sơ, phí đăng ký biến động, lệ phí trước bạ, thuế thu nhập cá nhân và tiền đặt cọc. Sàn không giữ tiền; tiền vào tài khoản của Kho bạc Nhà nước.
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung |
+|---|---|
+| sàn → cổng | Yêu cầu thanh toán: mã hồ sơ, khoản thu, số tiền, nội dung chuyển khoản chuẩn, thời hạn hiệu lực của yêu cầu |
+| cổng → sàn | Kết quả thanh toán (thành công, thất bại, huỷ), mã giao dịch của cổng, thời điểm, phương thức |
+
+**Giao thức và xác thực:** dự kiến REST/JSON có chữ ký trên dữ liệu (message signing) để chống sửa nội dung, kèm webhook nhận kết quả. `[CẦN CHỐT]` Cần tài liệu đặc tả kết nối của Văn phòng Chính phủ: thuật toán và khoá ký, định dạng chữ ký, danh sách IP gửi webhook để đưa vào allowlist, cách xác thực webhook, chính sách idempotency key, quy trình xoay khoá. Ai trả lời: Văn phòng Chính phủ (đơn vị vận hành Cổng Dịch vụ công quốc gia).
+
+**Nguyên tắc bắt buộc với webhook thanh toán:**
+- Mọi webhook phải idempotent theo `payment_transaction.idempotency_key`. Nhận lại cùng một thông báo không được tạo hai bản ghi thu.
+- Kết quả từ webhook là **tạm tin**. Khoản thu chỉ chuyển `fee_status = paid` sau khi bản ghi `treasury_reconciliation` khớp với sao kê Kho bạc (`reconciliation_status = matched`, mục 5.5).
+- Không bao giờ tin tham số trả về trên URL chuyển hướng của trình duyệt để xác nhận đã thu tiền.
+
+**Tần suất:** realtime (gọi khi công dân bấm thanh toán) và webhook khi có kết quả.
+
+## 5.5. `treasury` — Kho bạc Nhà nước
+
+**Hệ thống đối tác:** Kho bạc Nhà nước TP Cần Thơ. **Cơ quan chủ quản:** Bộ Tài chính.
+
+**Trạng thái:** đã kết nối, ổn định, độ trễ đo được 620 ms. Hiện có 4 bản ghi lỗi chờ xử lý.
+
+**Mục đích tích hợp:** đối soát số tiền thực vào tài khoản Kho bạc với khoản phải thu trên sàn, và đề nghị giải ngân hoặc hoàn trả tiền đặt cọc. Sàn không có quyền rút tiền; giải ngân hoặc hoàn trả đều phải có lệnh của Kho bạc căn cứ trạng thái hồ sơ trên hệ thống.
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung |
+|---|---|
+| Kho bạc → sàn | Sao kê giao dịch nộp tiền: số tiền, thời điểm, nội dung chuyển khoản, mã giao dịch Kho bạc |
+| sàn → Kho bạc | Đề nghị giải ngân cho bên bán khi hợp đồng đã công chứng; đề nghị hoàn trả khi giao dịch dừng; danh sách khoản phải thu để đối chiếu |
+
+**Giao thức và xác thực:** `[CẦN CHỐT]` Chưa có tài liệu API. Cần biết đối soát thực hiện qua API, qua tệp sao kê (SFTP, định dạng gì), hay qua trục liên thông; đề nghị giải ngân có cần ký số của lãnh đạo đơn vị trên văn bản điện tử hay không. Ai trả lời: Kho bạc Nhà nước TP Cần Thơ. Đây là đầu nối có dòng tiền nên không được giả định; nếu đối soát là tệp thì toàn bộ thiết kế `sync_job` cho đầu nối này khác hẳn so với API.
+
+**Chiều đồng bộ và tần suất:**
+
+| Tác vụ | Mã `sync_job.job_type` | Lịch |
+|---|---|---|
+| Đối soát thu | `treasury_reconcile` | 06:00 và 18:00 hằng ngày |
+| Đề nghị giải ngân | không sinh `sync_job`; ghi `escrow_movement` loại `release_out` | Theo hồ sơ, sau khi hợp đồng công chứng được ghi nhận |
+| Đề nghị hoàn trả | không sinh `sync_job`; ghi `escrow_movement` loại `refund_out` | Theo hồ sơ, khi giao dịch dừng hoặc quá hạn giữ cọc |
+
+**Quy tắc tiền đặt cọc (giữ đúng thiết kế, không được viết khác):**
+- Ký hợp đồng thành công: giải ngân cho bên bán trong 2 ngày làm việc.
+- Quá 30 ngày chưa ký: hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
+- Giao dịch dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn cho bên đặt cọc.
+- Hai bên tranh chấp về tiền cọc: tiền **giữ nguyên tại Kho bạc** đến khi có thoả thuận giữa các bên hoặc phán quyết của cơ quan có thẩm quyền. Sàn không phán quyết.
+
+## 5.6. `tax` — Chi cục Thuế
+
+**Hệ thống đối tác:** hệ thống quản lý thuế của Chi cục Thuế trên địa bàn. **Cơ quan chủ quản:** Bộ Tài chính.
+
+**Trạng thái:** đã kết nối nhưng **chậm** — độ trễ đo được 1.840 ms, vượt ngưỡng cảnh báo 1.000 ms.
+
+**Mục đích tích hợp:** xác định nghĩa vụ tài chính của giao dịch: thuế thu nhập cá nhân 2% giá chuyển nhượng, lệ phí trước bạ 0,5%. Sàn gửi dữ liệu giao dịch, nhận lại thông báo nghĩa vụ để công dân nộp qua `payment_gateway`.
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung |
+|---|---|
+| sàn → thuế | Mã hồ sơ, thông tin thửa đất, giá khai, giá theo bảng giá đất và hệ số K, bên chuyển nhượng, bên nhận, loại giao dịch |
+| thuế → sàn | Thông báo nghĩa vụ tài chính: từng khoản, số tiền, thời hạn nộp, mã thông báo; trạng thái miễn giảm nếu có |
+
+**Giao thức và xác thực:** `[CẦN CHỐT]` Chưa có tài liệu API. Cần biết: sàn gửi tờ khai điện tử hay chỉ gửi dữ liệu để cơ quan thuế tự tính; thời gian phản hồi cam kết; có kênh bất đồng bộ (gửi rồi nhận kết quả sau) hay không. Ai trả lời: Chi cục Thuế, qua Sở Nông nghiệp và Môi trường.
+
+**Thiết kế bắt buộc do đầu nối đang chậm:** gọi `tax` phải là tác vụ **bất đồng bộ** qua hàng đợi, không gọi đồng bộ trong vòng đời một yêu cầu HTTP của công dân. Màn hình thanh toán hiển thị trạng thái "đang chờ cơ quan thuế xác định nghĩa vụ" chứ không treo chờ. Hạn xử lý hồ sơ không đếm thời gian chờ ngoài hệ thống — cách tính dừng đồng hồ xem [nghiệp vụ](01-nghiep-vu.md).
+
+Về khai giá thấp: giá khai thấp hơn bảng giá quá 10% thì sàn gắn cờ rủi ro và chuyển cảnh báo kèm hồ sơ sang cơ quan thuế. Sàn không tự ấn định lại giá tính thuế.
+
+## 5.7. `notary` — Tổ chức công chứng
+
+**Hệ thống đối tác:** hệ thống liên thông của các tổ chức công chứng trên địa bàn (phòng công chứng, văn phòng công chứng). **Cơ quan chủ quản:** Sở Tư pháp.
+
+**Trạng thái:** đã kết nối, ổn định, độ trễ đo được 350 ms.
+
+**Mục đích tích hợp:** liên thông bước 6 (công chứng hợp đồng). Sàn chuyển hồ sơ đã xác thực sang tổ chức công chứng, nhận lại hợp đồng đã công chứng để chuyển sang bước 7 (đăng bộ).
+
+**Dữ liệu đi hai chiều:**
+
+| Chiều | Nội dung |
+|---|---|
+| sàn → công chứng | Mã hồ sơ, dữ liệu thửa đất và Giấy chứng nhận, hai bên giao dịch, giá, kết quả kiểm 4 điều kiện Điều 55, trạng thái ngăn chặn tại thời điểm chuyển, văn bản uỷ quyền nếu có |
+| công chứng → sàn | Số hợp đồng công chứng, ngày công chứng, tổ chức công chứng, tệp hợp đồng có chữ ký số, kết quả (đã công chứng / từ chối công chứng kèm lý do) |
+
+**Giao thức và xác thực:** `[CẦN CHỐT]` Chưa có tài liệu API. Cần biết: liên thông qua một hệ thống công chứng tập trung của Sở Tư pháp hay qua từng tổ chức công chứng; danh sách tổ chức được kết nối; định dạng và tiêu chuẩn chữ ký số trên tệp hợp đồng (PAdES, XAdES hay CAdES); cách kiểm tra chuỗi chứng thư và dấu thời gian. Ai trả lời: Sở Tư pháp TP Cần Thơ.
+
+**Điểm kiểm soát bắt buộc trước khi chuyển sang công chứng:** kiểm lại tình trạng ngăn chặn của thửa đất ngay trước khi gửi (xem mục 5.12 về rủi ro Toà án).
+
+## 5.8. Hai đầu nối chưa kết nối
+
+### `court` — Toà án nhân dân
+
+**Trạng thái:** chưa kết nối. Văn bản ngăn chặn và bản án đang được **nhập tay** từ văn bản giấy. Hiện có 48 văn bản nguồn Toà án nhập thủ công, so với 142 văn bản từ Thi hành án dân sự (tự động qua trục liên thông), 908 văn bản đăng ký thế chấp (tự động từ iLIS) và 186 văn bản lớp quy hoạch (tự động từ CSDL quy hoạch).
+
+**Mục đích tích hợp khi nối được:** nhận quyết định áp dụng biện pháp khẩn cấp tạm thời, quyết định thụ lý vụ án tranh chấp đất đai, bản án và quyết định có hiệu lực. Ba trong bốn điều kiện tại Điều 55 phụ thuộc nguồn này: không có tranh chấp đang được thụ lý (khoản 2), không bị kê biên hoặc áp dụng biện pháp khác để bảo đảm thi hành án (khoản 3), và hạn chế quyền theo bản án (khoản 4).
+
+**Dữ liệu đi hai chiều (dự kiến):** Toà án → sàn: số văn bản, loại văn bản, toà ban hành, thửa đất hoặc chủ thể bị áp dụng, hiệu lực từ/đến, nội dung hạn chế. Sàn → Toà án: không ghi.
+
+**Giao thức:** `[CẦN CHỐT]` Chưa có đường kết nối, chưa có tài liệu. Cần: Toà án nhân dân xác nhận có kênh trao đổi điện tử cho văn bản ngăn chặn hay không, và nếu có thì qua trục nào. Ai trả lời: Toà án nhân dân TP Cần Thơ và Toà án nhân dân cấp cao, với sự đề nghị của UBND TP Cần Thơ. Đây là rủi ro lớn nhất của hệ thống — phân tích và biện pháp giảm thiểu ở mục 5.12.
+
+### `business_registry` — CSDL quốc gia về doanh nghiệp
+
+**Trạng thái:** chưa kết nối. Việc xác thực tổ chức tham gia giao dịch hiện phải kiểm tra thủ công giấy đăng ký kinh doanh.
+
+**Mục đích tích hợp khi nối được:** xác thực tư cách pháp nhân của tổ chức mua hoặc bán quyền sử dụng đất: mã số doanh nghiệp, tên, trạng thái hoạt động, người đại diện theo pháp luật, ngành nghề nếu cần.
+
+**Dữ liệu đi hai chiều (dự kiến):** CSDL doanh nghiệp → sàn: thông tin doanh nghiệp theo mã số doanh nghiệp. Sàn → CSDL doanh nghiệp: không ghi.
+
+**Giao thức:** `[CẦN CHỐT]` Chưa có tài liệu API và chưa có văn bản cho phép kết nối. Ai trả lời: Cục Quản lý đăng ký kinh doanh (Bộ Tài chính). Lưu ý nghiệp vụ liên quan: Nghị định 69/2024/NĐ-CP bắt buộc định danh điện tử với tổ chức từ 01/7/2025, nên người đại diện tổ chức vẫn đăng nhập bằng VNeID; `business_registry` chỉ bù phần thông tin pháp nhân mà VNeID không có.
+
+**Biện pháp trong lúc chưa nối:** cán bộ tiếp nhận kiểm tra giấy đăng ký kinh doanh bản điện tử do tổ chức nộp, ghi kết quả kiểm tra vào hồ sơ kèm người kiểm tra, và đánh dấu nguồn dữ liệu là `manual_entry` để sau này đối chiếu lại khi đầu nối hoạt động.
+
+## 5.9. Phân loại lỗi, số lần thử lại và điều kiện đưa vào hàng đợi
+
+Mọi đầu nối dùng chung bảng phân loại sau. Đây là phân loại ở tầng adapter để quyết định có thử lại hay không; lược đồ chuẩn không có cột cho nó. Chỉ nhóm `data_conflict` được ghi thành bản ghi `sync_error_queue`, với `error_code` lấy từ enum `sync_error_code`; bốn nhóm lỗi kỹ thuật chỉ đi vào cảnh báo của quản trị hệ thống. Các nhóm phân loại:
+
+| Nhóm lỗi | Nguyên nhân điển hình | Có retry | Chính sách thử lại (đề xuất) | Sau khi hết lần thử |
+|---|---|---|---|---|
+| `transport` | Timeout, mất kết nối, HTTP 5xx, lỗi DNS | Có | 5 lần, giãn cách tăng dần: 30 giây, 2 phút, 8 phút, 30 phút, 2 giờ, kèm nhiễu ngẫu nhiên (jitter) 0–20% | Chuyển `integration_endpoint` sang `degraded` kèm cảnh báo mức cao cho quản trị hệ thống (enum không có giá trị `failing`). Không đưa vào hàng đợi cán bộ nghiệp vụ |
+| `rate_limit` | HTTP 429, đối tác giới hạn tần suất | Có | 5 lần, giãn cách theo header `Retry-After` nếu đối tác trả về, mặc định 5 phút, 15 phút, 30 phút, 1 giờ, 2 giờ | Hoãn tác vụ sang chu kỳ đồng bộ sau, cảnh báo quản trị hệ thống |
+| `auth` | HTTP 401, 403, chứng thư hết hạn, khoá bị thu hồi | Không | Không thử lại (thử lại chỉ làm đối tác khoá tài khoản) | Cảnh báo ngay cho quản trị hệ thống, mức `critical` |
+| `contract` | Sai lược đồ dữ liệu, trường bắt buộc thiếu, đối tác đổi phiên bản API | Không | Không thử lại | Cảnh báo quản trị hệ thống và dừng `sync_job` liên quan để tránh ghi dữ liệu sai hàng loạt |
+| `data_conflict` | Lệch dữ liệu giữa sàn và nguồn gốc, không xác định được đơn vị hành chính, tiền nộp không khớp mã hồ sơ | Không | Không thử lại. Thử lại không giải quyết được vì dữ liệu hai bên thực sự khác nhau | **Đưa vào `sync_error_queue` chờ cán bộ quyết định**, trạng thái `open` |
+| `not_connected` | Đầu nối chưa có (Toà án, CSDL doanh nghiệp) | Không áp dụng | Không | Nghiệp vụ chuyển sang luồng nhập tay, xem mục 5.8 và 5.12 |
+
+Nguyên tắc tách biệt: hàng đợi lỗi hiển thị cho cán bộ nghiệp vụ **chỉ chứa** lỗi `data_conflict`. Lỗi kỹ thuật (`transport`, `rate_limit`, `auth`, `contract`) đi vào kênh cảnh báo của quản trị hệ thống. Cán bộ địa chính không phải xem lỗi timeout.
+
+`[CẦN CHỐT]` Số lần thử lại và giãn cách trên là đề xuất theo thông lệ, chưa đối chiếu giới hạn tần suất của từng đối tác. Phải điều chỉnh sau khi có tài liệu API. Ai trả lời: từng đơn vị đối tác, trong thoả thuận kết nối.
+
+## 5.10. Hàng đợi lỗi đồng bộ
+
+Hàng đợi lỗi chứa bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý. **Hệ thống không tự ghi đè dữ liệu gốc.** Bốn loại lỗi đã thiết kế:
+
+### `e_mismatch_owner` — Lệch tên chủ sử dụng
+
+**Đầu nối:** `ilis`. Thực tế hiện có 11 bản ghi, phát sinh lần đầu 02/12/2026.
+
+**Nguyên nhân:** tên chủ sử dụng trên sàn khác với hồ sơ địa chính, nghi do thay đổi sau thừa kế chưa được cập nhật vào iLIS. Nguyên nhân khác có thể gặp: trùng tên khác số định danh, sai chính tả dấu tiếng Việt, đổi tên theo hộ tịch, hoặc chuyển nhượng trước đây chưa đăng bộ.
+
+**Dữ liệu cần để quyết định:** bản ghi chủ sử dụng trên iLIS (họ tên, số định danh, năm sinh) đặt cạnh dữ liệu từ VNeID của người đang yêu cầu giao dịch; lịch sử biến động của thửa đất trên iLIS; văn bản thừa kế hoặc văn bản khai nhận di sản nếu có; Giấy chứng nhận đang giữ.
+
+**Hành động cán bộ được phép:** (a) xác nhận là cùng một người, ghi căn cứ và mở lại giao dịch cho thửa đất; (b) xác nhận là người khác, giữ khoá giao dịch và yêu cầu công dân làm thủ tục đăng ký biến động trên iLIS trước; (c) yêu cầu công dân bổ sung giấy tờ (thời hạn 15 ngày); (d) chuyển cho cán bộ hoặc chi nhánh khác nếu không thuộc địa bàn. Cán bộ **không được** sửa tên chủ sử dụng trong dữ liệu gốc từ sàn.
+
+**Hệ quả lên hồ sơ đang mở:** mọi hồ sơ đang mở trên thửa đất bị **tạm dừng**, đồng hồ thời hạn xử lý dừng đếm. Nếu hồ sơ đã sang bước 5 (đặt cọc), tiền giữ nguyên tại Kho bạc; nếu kết luận là người khác thì hồ sơ dừng và tiền hoàn trả nguyên vẹn cho bên đặt cọc.
+
+### `e_area_diff` — Lệch diện tích quá 0,5%
+
+**Đầu nối:** `ilis`. Thực tế hiện có 7 bản ghi, phát sinh lần đầu 28/11/2026.
+
+**Nguyên nhân:** diện tích lệch quá 0,5% giữa trích lục bản đồ và Giấy chứng nhận. Thường do đo đạc lại sau khi có bản đồ địa chính mới, hoặc Giấy chứng nhận cấp theo số liệu đo cũ.
+
+**Dữ liệu cần để quyết định:** diện tích trên Giấy chứng nhận; diện tích theo trích lục bản đồ hiện hành; diện tích tính từ hình học thửa; ngày đo đạc của từng nguồn; biên bản đo đạc nếu có; diện tích các thửa liền kề để loại trừ khả năng sai ranh.
+
+**Hành động cán bộ được phép:** (a) ghi nhận lệch trong giới hạn sai số đo đạc, chấp nhận giá trị trên Giấy chứng nhận làm cơ sở giao dịch, ghi rõ căn cứ; (b) kết luận cần đo đạc lại, giữ khoá giao dịch và chuyển sang thủ tục chỉnh lý; (c) yêu cầu bổ sung trích lục mới. Cán bộ **không được** ghi diện tích mới vào dữ liệu gốc từ sàn.
+
+**Hệ quả lên hồ sơ đang mở:** thửa đất bị tạm khoá giao dịch. Nếu hồ sơ đã có giá khai theo đơn giá trên mét vuông, lệch diện tích làm thay đổi giá trị giao dịch và nghĩa vụ tài chính, nên hồ sơ phải quay lại bước xác thực pháp lý sau khi chốt diện tích, không đi tiếp sang công chứng.
+
+`[CẦN CHỐT]` Ngưỡng 0,5% là ngưỡng gắn cờ do thiết kế đặt ra. Sai số đo đạc cho phép theo quy định kỹ thuật đo đạc địa chính phụ thuộc tỷ lệ bản đồ và loại đất, nên ngưỡng một con số duy nhất có thể không đúng. Ai trả lời: Văn phòng Đăng ký đất đai TP Cần Thơ, phòng kỹ thuật đo đạc.
+
+### `e_addr_unresolved` — Địa chỉ cũ không xác định được phường, xã mới
+
+**Đầu nối:** `ilis`. Thực tế hiện có 5 bản ghi, phát sinh lần đầu 15/11/2026.
+
+**Nguyên nhân:** địa chỉ cũ trên Giấy chứng nhận tách vào nhiều đơn vị hành chính mới sau sắp xếp theo Nghị quyết 1668/NQ-UBTVQH15 (hiệu lực 01/7/2025, **bỏ cấp huyện**, còn 103 đơn vị hành chính cấp xã gồm 31 phường và 72 xã), nên hệ thống không tự xác định được phường, xã hiện nay của thửa đất.
+
+**Dữ liệu cần để quyết định:** địa chỉ nguyên văn trên Giấy chứng nhận; danh mục hành chính phiên bản trước 01/7/2025 và phiên bản hiện hành; bản đồ chuyển đổi địa chỉ; hình học thửa đất đặt trên ranh giới hành chính mới; danh sách các đơn vị hành chính mới mà địa chỉ cũ có thể thuộc về.
+
+**Hành động cán bộ được phép:** (a) chọn đơn vị hành chính hiện hành cho thửa đất, căn cứ vị trí hình học; (b) nếu không có hình học, yêu cầu trích lục bản đồ; (c) ghi bổ sung vào bản đồ chuyển đổi địa chỉ để các thửa tương tự sau này tự giải quyết được. Không được sửa địa chỉ in trên Giấy chứng nhận; sàn lưu địa chỉ theo phiên bản để tra được địa chỉ cũ.
+
+**Hệ quả lên hồ sơ đang mở:** chưa xác định được phường, xã thì chưa xác định được chi nhánh Văn phòng Đăng ký đất đai phụ trách, nên quy tắc tự phân công cán bộ theo địa bàn không chạy được. Hồ sơ nằm ở trạng thái chờ phân công, đồng hồ thời hạn dừng đếm, và phải có cán bộ Văn phòng Đăng ký đất đai thành phố xử lý thủ công.
+
+### `e_treasury_ref` — Tiền nộp Kho bạc ghi sai nội dung chuyển khoản
+
+**Đầu nối:** `treasury`. Thực tế hiện có 4 bản ghi, phát sinh lần đầu 06/12/2026. Theo màn hình Tài chính và đặt cọc: 3 trường hợp người nộp ghi sai nội dung chuyển khoản nên không khớp được mã hồ sơ, 1 trường hợp số tiền thiếu 50.000 đồng.
+
+**Nguyên nhân:** người nộp tự chuyển khoản và ghi nội dung không đúng mã hồ sơ, hoặc số tiền nộp lệch so với khoản phải thu.
+
+**Dữ liệu cần để quyết định:** dòng sao kê Kho bạc (số tiền, thời điểm, nội dung chuyển khoản, người nộp); danh sách khoản phải thu đang chờ cùng số tiền hoặc gần đúng số tiền; hồ sơ của người nộp theo số định danh; chênh lệch số tiền.
+
+**Hành động cán bộ được phép:** (a) gán thủ công dòng sao kê vào một khoản phải thu cụ thể, ghi căn cứ gán; (b) với trường hợp thiếu tiền, yêu cầu công dân nộp bổ sung phần chênh lệch, giữ khoản thu ở trạng thái `partially_paid`; (c) với trường hợp nộp thừa hoặc không xác định được chủ, lập đề nghị hoàn trả về Kho bạc. Cán bộ **không được** tự đánh dấu khoản thu là đã thu khi chưa có dòng sao kê đối ứng.
+
+**Hệ quả lên hồ sơ đang mở:** hồ sơ chưa có khoản thu đối soát được thì không đi tiếp sang bước sau; với tiền đặt cọc, mốc 30 ngày giữ cọc tính từ thời điểm tiền thực vào tài khoản Kho bạc theo sao kê, không tính từ thời điểm công dân bấm thanh toán.
+
+### Vòng đời một bản ghi hàng đợi lỗi
+
+```mermaid
+stateDiagram-v2
+    [*] --> detected: sync_job phát hiện data_conflict
+    detected --> pending_officer: ghi sync_error_queue, tạm khoá thửa đất
+    pending_officer --> under_review: cán bộ nhận xử lý
+    under_review --> pending_officer: chuyển cán bộ khác
+    under_review --> waiting_citizen: yêu cầu công dân bổ sung (15 ngày)
+    waiting_citizen --> under_review: công dân đã bổ sung
+    waiting_citizen --> rejected: quá 15 ngày không phản hồi
+    under_review --> resolved_accept: xác nhận dữ liệu sàn đúng, mở lại giao dịch
+    under_review --> resolved_source: chấp nhận dữ liệu nguồn gốc, hồ sơ quay lại bước xác thực
+    under_review --> escalated: chuyển lãnh đạo đơn vị
+    escalated --> resolved_accept
+    escalated --> resolved_source
+    resolved_accept --> [*]
+    resolved_source --> [*]
+    rejected --> [*]
+```
+
+Mọi chuyển trạng thái ghi nhật ký kiểm toán kèm người quyết định và căn cứ. Xem [phân quyền](06-phan-quyen.md) để biết vai trò nào được thực hiện hành động nào.
+
+## 5.11. Nguyên tắc xử lý xung đột dữ liệu
+
+Ba nguyên tắc sau là tuyên bố thiết kế, code phải thực thi được, không được diễn giải khác:
+
+1. **Hồ sơ địa chính trên VNPT iLIS là nguồn dữ liệu gốc. Sàn không ghi đè.** Bảng dữ liệu thửa đất trên sàn là bản sao đọc (read model) của iLIS. Không có đường dẫn nào trong code cho phép cán bộ sửa trực tiếp giá trị đã đồng bộ từ iLIS. Cán bộ chỉ được ghi **phán quyết về sự lệch** (một bản ghi riêng trong `sync_error_queue` và nhật ký kiểm toán), không sửa giá trị gốc.
+2. **Khi lệch dữ liệu, thửa đất bị tạm khoá giao dịch** cho đến khi cán bộ xác minh. Khoá đặt ở mức thửa đất (`land_parcel.trade_status = 'locked'` kèm lý do ở `trade_status_reason` và tham chiếu bản ghi lỗi qua `sync_error_queue.locked_parcel`), không ở mức hồ sơ, vì một thửa có thể liên quan nhiều hồ sơ. Khoá làm dừng việc tạo hồ sơ mới và tạm dừng hồ sơ đang mở.
+3. **Mọi quyết định xử lý lỗi ghi vào nhật ký kiểm toán kèm người quyết định**, và ghi mốc lên **lớp sổ cái đang là primary của pha hiện tại** theo cơ chế ở mục 5.19 và [bảo mật](09-bao-mat.md). Không thể tắt tính năng ghi này, trên cả ba lớp.
+
+Nguyên tắc bổ sung để code xử lý được trường hợp cụ thể:
+
+4. **Thời điểm dữ liệu quyết định cách xử lý.** Mỗi bản ghi đồng bộ lưu `source_updated_at` (thời điểm đối tác cập nhật) và `synced_at` (thời điểm sàn lấy về). Khi so sánh, luôn so theo `source_updated_at`. Nếu đối tác không trả về trường này, ghi `[CẦN CHỐT]` trong adapter chứ không suy đoán.
+5. **Hết hiệu lực không tự gỡ chặn.** Văn bản ngăn chặn hết hiệu lực không làm thửa đất tự mở lại giao dịch; cán bộ phải xác nhận trước. Hiện có 46 văn bản hết hiệu lực trong 30 ngày tới cần rà soát.
+6. **Văn bản ngăn chặn mới làm tạm dừng mọi hồ sơ đang mở liên quan**, tự động, không chờ cán bộ phát hiện.
+
+## 5.12. Rủi ro đầu nối Toà án chưa kết nối
+
+Đây là rủi ro lớn nhất của hệ thống, cần nói thẳng trong tài liệu để chủ đầu tư biết và quyết định.
+
+**Bản chất rủi ro.** Điều kiện tại khoản 2 và khoản 3 Điều 55 (không có tranh chấp đang được cơ quan có thẩm quyền thụ lý; không bị kê biên hoặc áp dụng biện pháp khác để bảo đảm thi hành án) phụ thuộc vào văn bản của Toà án. Đầu nối Toà án chưa có, 48 văn bản nguồn này đang nhập tay từ bản giấy. Quyết định áp dụng biện pháp khẩn cấp tạm thời có hiệu lực ngay khi ban hành, nhưng đường đi của nó tới sàn là đường giấy, mất thời gian không kiểm soát được.
+
+**Hệ quả xấu nhất có thể xảy ra.** Hồ sơ được xác thực đủ điều kiện ở bước 3 vào thời điểm T. Toà án ban hành quyết định ngăn chặn tại T+1. Văn bản giấy đến Văn phòng Đăng ký đất đai tại T+5. Trong khoảng T+1 đến T+5, hồ sơ có thể đã qua bước 4 (công bố), bước 5 (đặt cọc) và sang bước 6 (công chứng). Kết quả: hợp đồng được công chứng trên một thửa đất đang bị ngăn chặn, tiền cọc đã nộp, và việc xử lý sau đó rơi vào tranh chấp dân sự mà sàn không có thẩm quyền phán quyết. Hệ thống sẽ bị xem là nguyên nhân, dù nguyên nhân thật là thiếu đường kết nối.
+
+Thời hạn các bước làm khoảng hở này rất dễ xảy ra: bước 3 có 3 ngày làm việc, bước 4 có 1 ngày làm việc, nên từ lúc xác thực đến lúc công bố chỉ cách nhau một ngày; từ công bố đến công chứng phụ thuộc hai bên, có thể chỉ vài ngày.
+
+**Biện pháp giảm thiểu trong lúc chưa nối được đầu nối.** Những biện pháp sau phải được cài vào hệ thống, không phải khuyến nghị quy trình thủ công:
+
+| Mã biện pháp | Nội dung | Vị trí trong luồng |
+|---|---|---|
+| `recheck_before_notary` | Kiểm lại toàn bộ bản ghi ngăn chặn của thửa đất **ngay trước khi gửi hồ sơ sang tổ chức công chứng**. Kết quả kiểm lại lưu thành bản ghi có thời điểm, hiển thị trên hồ sơ và gửi kèm sang tổ chức công chứng. Nếu có ngăn chặn mới, chặn bước 6 và tạm dừng hồ sơ. | Trước bước 6 |
+| `recheck_before_registration` | Kiểm lại lần hai **ngay trước bước đăng bộ, sang tên**. Đây là chốt cuối trước khi phát sinh thay đổi trên hồ sơ địa chính. | Trước bước 7 |
+| `manual_entry_two_person` | Nhập tay văn bản Toà án theo nguyên tắc hai người: cán bộ thứ nhất nhập, cán bộ thứ hai đối chiếu với bản giấy và xác nhận. Văn bản chỉ có hiệu lực chặn trên hệ thống sau xác nhận của người thứ hai. Cả hai người được ghi vào nhật ký kiểm toán. Bản scan văn bản giấy lưu kèm. | Màn hình Ngăn chặn và hạn chế quyền |
+| `court_source_flag` | Mọi bản ghi ngăn chặn nguồn Toà án gắn `data_source = manual_entry` và hiển thị rõ "nhập tay từ văn bản giấy" trên giao diện cán bộ, để cán bộ biết dữ liệu này không có bảo đảm cập nhật theo thời gian thực. | Toàn hệ thống |
+| `court_freshness_warning` | Trên màn hình xác thực pháp lý, cạnh khoản 2 và khoản 3 Điều 55, hiển thị thời điểm cập nhật gần nhất của dữ liệu nguồn Toà án. Nếu quá `[CẦN CHỐT: bao nhiêu ngày?]` thì gắn cảnh báo "dữ liệu Toà án có thể chưa cập nhật". | Bước 3 |
+| `notary_disclaimer` | Hồ sơ gửi sang tổ chức công chứng kèm ghi chú: kết quả kiểm khoản 2 và khoản 3 Điều 55 dựa trên dữ liệu nhập tay, cập nhật lần cuối lúc nào. Tổ chức công chứng vẫn phải thực hiện nghĩa vụ kiểm tra của mình. | Bước 6 |
+| `periodic_court_request` | Tác vụ định kỳ nhắc Văn phòng Đăng ký đất đai gửi văn bản đề nghị Toà án cung cấp danh sách vụ án và quyết định ngăn chặn liên quan đất đai trên địa bàn, chu kỳ `[CẦN CHỐT: tuần hay tháng?]`. Hệ thống theo dõi đã gửi, đã nhận. | Tác vụ định kỳ |
+
+**Điều hệ thống không thể làm.** Không có biện pháp kỹ thuật nào loại bỏ được rủi ro này. Các biện pháp trên thu hẹp khoảng hở từ "toàn bộ thời gian từ bước 3 đến bước 7" xuống "khoảng thời gian giữa lần kiểm lại cuối cùng và thời điểm công chứng". Đóng hẳn khoảng hở chỉ có một cách: kết nối điện tử với Toà án nhân dân.
+
+**Khuyến nghị.** Đưa việc đề nghị kết nối với Toà án nhân dân vào văn bản trình UBND TP Cần Thơ ngay từ giai đoạn đầu dự án, vì thủ tục liên ngành mất thời gian dài hơn thời gian phát triển phần mềm. Đồng thời ghi rõ trong Điều khoản sử dụng rằng kết quả đối chiếu của sàn không thay thế trách nhiệm kiểm tra của người đăng tin và của tổ chức công chứng, phù hợp với nội dung đã nêu tại Điều 3 và Điều 4 của Điều khoản sử dụng.
+
+`[CẦN CHỐT]` Trong lúc chưa nối Toà án, có cần bổ sung một bước xác nhận bằng văn bản của Văn phòng Đăng ký đất đai về tình trạng ngăn chặn trước khi công chứng không? Ai trả lời: Sở Nông nghiệp và Môi trường cùng Sở Tư pháp. Việc này làm tăng thời gian xử lý nhưng chuyển một phần rủi ro pháp lý khỏi hệ thống.
+
+## 5.13. Mô hình dữ liệu tích hợp (khái niệm)
+
+Ba thực thể chính. Chi tiết trường, kiểu dữ liệu, chỉ mục và ràng buộc xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md).
+
+| Thực thể | Vai trò | Nội dung khái niệm |
+|---|---|---|
+| `integration_endpoint` | Danh mục đầu nối, một bản ghi cho mỗi đầu nối trong 8 đầu nối | Mã đầu nối, tên hệ thống đối tác, cơ quan chủ quản, trạng thái (`integration_status`), địa chỉ cơ sở theo môi trường, phương thức xác thực, ngưỡng cảnh báo độ trễ, thời điểm đồng bộ cuối, người phụ trách kỹ thuật phía đối tác |
+| `sync_job` | Một lần chạy đồng bộ | Loại tác vụ (`job_type`), đầu nối, cách kích hoạt (`trigger_kind`: theo lịch / theo sự kiện / chạy thủ công), thời điểm bắt đầu và kết thúc, kết quả, số bản ghi đọc, số bản ghi cập nhật, số bản ghi lỗi, người kích hoạt nếu chạy thủ công, con trỏ đồng bộ (`cursor_from`, `cursor_to`) để lần sau lấy tiếp |
+| `sync_error_queue` | Một bản ghi lỗi `data_conflict` chờ cán bộ | Mã lỗi (`error_code` thuộc enum `sync_error_code`: `e_mismatch_owner`, `e_area_diff`, `e_addr_unresolved`, `e_treasury_ref`, `e_cert_not_found`, `e_other`), đầu nối, `sync_job` phát sinh, đối tượng liên quan (thửa đất, hồ sơ, khoản thu), dữ liệu phía sàn và dữ liệu phía nguồn để cán bộ đối chiếu, trạng thái, cán bộ được phân công, hành động đã chọn, căn cứ, thời điểm phát sinh lần đầu và lần gần nhất, số bản ghi gộp nhóm |
+
+Cần thêm hai bảng phục vụ vận hành, chi tiết cũng ở chương mô hình dữ liệu: `integration_call_log` (nhật ký gọi API, phục vụ nút "Nhật ký gọi API" trên màn hình Tích hợp hệ thống — lưu ý quy tắc không ghi dữ liệu cá nhân nguyên bản vào log, xem [bảo mật](09-bao-mat.md)) và `admin_unit_mapping` (bản đồ chuyển đổi địa chỉ cũ sang 103 phường, xã, phục vụ `e_addr_unresolved`).
+
+Thao tác "Chạy đồng bộ thủ công" trên màn hình Tích hợp hệ thống tạo một `sync_job` với `trigger_kind = manual` và `triggered_by` là người bấm; đây là thao tác phải ghi nhật ký kiểm toán.
+
+## 5.14. Môi trường thử nghiệm và cách giả lập đối tác
+
+Vấn đề thực tế: phần lớn 8 đối tác chưa chắc có môi trường thử nghiệm (sandbox) cho sàn, và không thể phát triển bằng cách gọi vào hệ thống thật.
+
+**Khuyến nghị: hai lớp.**
+
+Lớp 1 — **giả lập (mock) do đội tự viết**, dùng cho phát triển hằng ngày và kiểm thử tự động. Mỗi đầu nối có một dịch vụ giả lập chạy trong môi trường phát triển, trả về dữ liệu theo đúng lược đồ đã thống nhất, có thể cấu hình để trả lỗi (timeout, 500, 401, dữ liệu lệch) nhằm kiểm thử đường xử lý lỗi ở mục 5.9. Dịch vụ giả lập phải:
+- Dùng **bộ dữ liệu giả lập**, không dùng dữ liệu địa chính thật và không dùng dữ liệu dân cư thật. Xem [kế hoạch](11-ke-hoach.md) mục chiến lược kiểm thử.
+- Sinh được đủ bốn loại lỗi hàng đợi để kiểm thử giao diện và quyền của cán bộ.
+- Có bộ dữ liệu bao gồm địa chỉ cũ trước 01/7/2025 tách vào nhiều phường, xã mới, để kiểm thử `e_addr_unresolved`.
+
+Lớp 2 — **môi trường thử nghiệm của đối tác**, dùng cho kiểm thử tích hợp trước khi nghiệm thu từng đầu nối. Phải xin trong văn bản đề nghị kết nối, cùng lúc với xin tài liệu API, chứ không xin sau.
+
+**Mức ưu tiên có môi trường thử nghiệm thật:** `vneid` và `payment_gateway` cao nhất, vì liên quan đăng nhập và dòng tiền, giả lập không đủ để tin. `treasury` cao vì có dòng tiền. `ilis` cao vì là nguồn dữ liệu gốc. `tax` và `notary` trung bình. `court` và `business_registry` chưa đặt ra vì chưa có đầu nối.
+
+Với năm tích hợp kỹ thuật ở mục 5.15 đến 5.19, mức ưu tiên khác: **TSA và ký số PKI cao nhất** vì không có chúng thì không có hành động nghiệp vụ nào ký được, nên phải có chứng thư và tài khoản TSA của môi trường kiểm thử ngay từ đầu; **Besu testnet** tự dựng được nên không phụ thuộc đối tác; **eKYC qua thẻ chip** cần thiết bị đọc thật nên không giả lập đủ; **Debezium và Kafka** tự dựng hoàn toàn.
+
+## 5.15. CDC: Debezium sang Kafka
+
+**Mục đích.** Đưa thay đổi dữ liệu từ PostgreSQL (OLTP) sang Kafka để các thành phần khác tiêu thụ, mà **không** bắt service nghiệp vụ phải ghi hai nơi. Ba bên tiêu thụ: ETL nạp vào ClickHouse phục vụ báo cáo và thống kê; `blockchain-service` lấy sự kiện cần ghi mốc; `notification-service` lấy sự kiện cần gửi thông báo.
+
+**Cơ chế.** Debezium đọc **WAL logic** của PostgreSQL qua slot nhân bản logic, không đọc bảng, không gắn trigger, nên không thêm tải ghi lên đường nghiệp vụ. Mỗi bảng được theo dõi ứng với một topic Kafka.
+
+| Nội dung | Quy tắc |
+|---|---|
+| Plugin giải mã | `pgoutput` (có sẵn trong PostgreSQL, không cần cài thêm) |
+| Mức `REPLICA IDENTITY` | `FULL` với bảng cần biết giá trị **trước** khi sửa (`land_parcel`, `transaction_case`, `system_setting`); `DEFAULT` với các bảng còn lại |
+| Đặt tên topic | `gddd.<schema>.<table>` |
+| Định dạng thông điệp | JSON kèm lược đồ, hoặc Avro qua Schema Registry. `[CẦN CHỐT]` chọn JSON hay Avro — Avro chặt lược đồ hơn nhưng thêm một thành phần phải vận hành. Ai trả lời: kiến trúc trưởng dự án |
+| Thứ tự | Bảo đảm trong một phân vùng. Khoá phân vùng là khoá chính của bảng, nên mọi thay đổi của **cùng một bản ghi** luôn đúng thứ tự. Không có bảo đảm thứ tự giữa hai bảng khác nhau |
+| Ngữ nghĩa phân phát | **At-least-once**. Mọi bên tiêu thụ phải idempotent theo cặp (`table`, `pk`, `lsn`) |
+
+Bốn quy tắc bắt buộc, vì CDC đọc thẳng dữ liệu gốc nên sai một chỗ là lộ dữ liệu hoặc mất dữ liệu:
+
+| Mã | Quy tắc |
+|---|---|
+| `cdc_no_pii_topics` | **Không theo dõi** bảng chứa dữ liệu nhân thân nguyên bản bằng CDC: `citizen`, `case_party` và mọi bảng có số định danh. Dữ liệu các bảng này đi sang ClickHouse qua ETL đã khử định danh, không qua Kafka. Lý do: topic Kafka lưu lại theo thời hạn giữ và được nhiều bên đọc, nên đưa số định danh vào topic là nhân bản dữ liệu cá nhân ra ngoài phạm vi mục đích đã khai báo theo NĐ 13/2023. |
+| `cdc_audit_read_only` | `audit_log` và `blockchain_anchor` theo dõi được nhưng **chỉ chiều đọc**: không có đường nào từ Kafka ghi trở lại hai bảng này. Trigger cơ sở dữ liệu đã chặn `UPDATE` và `DELETE`; quy tắc này chặn thêm ở tầng kiến trúc. |
+| `cdc_slot_monitoring` | Slot nhân bản logic không được tiêu thụ sẽ làm WAL dồn lại và **làm đầy ổ đĩa máy chủ cơ sở dữ liệu**. Bắt buộc giám sát độ trễ slot — so vị trí WAL đã được slot xác nhận với vị trí WAL hiện tại của máy chủ, đọc từ khung nhìn hệ thống của PostgreSQL về slot nhân bản — với ngưỡng cảnh báo `[CẦN CHỐT: bao nhiêu byte hoặc bao nhiêu phút?]`. Ai trả lời: đơn vị vận hành hạ tầng, căn cứ dung lượng ổ đĩa thực tế. Đây là rủi ro làm sập cơ sở dữ liệu, không phải một chỉ số để theo dõi cho biết. |
+| `cdc_not_a_source` | Kafka **không** là nguồn dữ liệu gốc của bất kỳ thứ gì. Mất topic thì khởi tạo lại từ snapshot của PostgreSQL. Không có nghiệp vụ nào chỉ tồn tại trong Kafka. |
+
+**Quan hệ với RabbitMQ.** Hệ thống dùng cả hai, cho hai việc khác nhau, không thay thế nhau: RabbitMQ chuyển **lệnh và sự kiện nghiệp vụ** giữa các service (xem [API](04-api.md) mục 4.2, có dead letter exchange `gddd.dlx`); Kafka chuyển **dòng thay đổi dữ liệu** từ CDC và các dòng dữ liệu lớn cần phát lại được. Một sự kiện nghiệp vụ không đi qua Kafka, và một thay đổi dữ liệu không đi qua RabbitMQ.
+
+## 5.16. Ký số PKI qua tổ chức chứng thực được công nhận
+
+**Căn cứ pháp lý.** **Nghị định 130/2018/NĐ-CP** quy định chi tiết thi hành Luật Giao dịch điện tử về chữ ký số và dịch vụ chứng thực chữ ký số. Chữ ký số của cán bộ và của tổ chức trên văn bản điện tử của sàn phải do **tổ chức cung cấp dịch vụ chứng thực chữ ký số công cộng được công nhận** cấp.
+
+**Nhà cung cấp dự kiến:** VNPT-CA, Viettel-CA, BKAV-CA. Hệ thống **không** gắn chặt vào một nhà cung cấp: lớp ký số đặt sau một interface, chọn nhà cung cấp là cấu hình.
+
+| Nội dung | Quy tắc |
+|---|---|
+| Đối tượng phải ký | Mọi quyết định duyệt, từ chối, sửa dữ liệu pháp lý; văn bản do cơ quan phát hành; dữ liệu trả về iLIS sau đăng bộ. Xem [phân quyền](06-phan-quyen.md) và [API](04-api.md) mục 1.5 mã `AUTH_SIGNATURE_REQUIRED` |
+| Hình thức ký | `[CẦN CHỐT]` ký bằng USB token tại máy cán bộ, ký từ xa (remote signing) qua dịch vụ của nhà cung cấp, hay cả hai. Ký từ xa bỏ được việc phát và quản lý token vật lý cho hàng trăm cán bộ ở 28 chi nhánh, nhưng đưa khoá bí mật ra ngoài phạm vi quản lý của cơ quan. Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin |
+| Định dạng chữ ký trên tệp | **PAdES** với tệp PDF (văn bản phát hành, biên nhận, thông báo); **XAdES** với dữ liệu XML trao đổi với hệ thống ngoài. Không dùng chữ ký nội tại riêng của sàn trên tệp phát hành ra ngoài |
+| Kiểm chứng thư | Kiểm đủ: chuỗi chứng thư tới chứng thư gốc của nhà cung cấp, thời hạn hiệu lực, **trạng thái thu hồi qua OCSP** (có CRL làm phương án dự phòng khi OCSP không phản hồi), và mục đích sử dụng khoá |
+| Lưu bằng chứng | Lưu **toàn bộ** chuỗi chứng thư, phản hồi OCSP và dấu thời gian cùng với chữ ký, không chỉ lưu giá trị chữ ký. Lý do: chứng thư hết hạn sau vài năm, nhưng văn bản phải kiểm chứng được sau nhiều năm |
+| Ghi nhật ký | Mỗi lần ký ghi `audit_log` kèm `certificate_serial` và người ký; **không** ghi nội dung khoá, không ghi mã PIN |
+
+**Quan hệ với đầu nối công chứng.** Mục 5.7 đã có `[CẦN CHỐT]` về tiêu chuẩn chữ ký số trên tệp hợp đồng công chứng (PAdES, XAdES hay CAdES) và cách kiểm chuỗi chứng thư. Hai câu hỏi đó và mục này cùng một việc: đặt một lớp kiểm chữ ký dùng chung, không viết riêng cho từng đầu nối.
+
+## 5.17. Dấu thời gian TSA theo RFC 3161
+
+**Mục đích.** Chống chối bỏ về **thời điểm**. Chữ ký số chứng minh ai ký, không chứng minh ký lúc nào: đồng hồ máy chủ sửa được, và người ký có thể lùi ngày. Dấu thời gian do một bên thứ ba cấp mới làm thời điểm thành bằng chứng.
+
+**Tiêu chuẩn: RFC 3161** (Time-Stamp Protocol). Luồng: sàn tính mã băm của dữ liệu cần đóng dấu, gửi `TimeStampReq` tới máy chủ TSA, nhận `TimeStampResp` chứa `TimeStampToken` đã được TSA ký. **Dữ liệu không bao giờ gửi đi, chỉ gửi mã băm** — đây là tính chất của giao thức và cũng là yêu cầu bảo mật của hệ thống.
+
+| Nội dung | Quy tắc |
+|---|---|
+| Thuật toán băm trong yêu cầu | SHA-256 hoặc mạnh hơn. Không dùng SHA-1 |
+| `nonce` | Bắt buộc có, sinh ngẫu nhiên an toàn, và **phải kiểm khớp** trong phản hồi. Bỏ kiểm `nonce` là mở đường phát lại một token cũ |
+| `certReq` | Đặt `true` để TSA trả kèm chứng thư của chính nó, phục vụ kiểm chứng sau này |
+| Kiểm phản hồi | Kiểm đủ bốn điều: `status` thành công, `nonce` khớp, mã băm trong token khớp mã băm đã gửi, chữ ký của TSA hợp lệ và chứng thư TSA còn hiệu lực tại thời điểm trong token |
+| Đối tượng phải đóng dấu | Mọi chữ ký số ở mục 5.16; mỗi mắt của chuỗi băm nội bộ `transaction_hash_chain` (mục 5.19); mỗi lô `blockchain_anchor` trước khi gửi lên chuỗi khối |
+| Lưu token | Lưu `TimeStampToken` nguyên dạng nhị phân cùng bản ghi. Không lưu lại thành một mốc thời gian rồi bỏ token: bỏ token là bỏ bằng chứng |
+| TSA không phản hồi | Hành động nghiệp vụ **không bị chặn**. Bản ghi vào hàng đợi chờ đóng dấu, có thử lại, và hiện số tồn trên màn hình Tích hợp hệ thống — cùng cơ chế với hàng đợi ghi mốc ở mục 5.19 |
+
+`[CẦN CHỐT]` Dùng TSA của nhà cung cấp nào. Các tổ chức chứng thực chữ ký số công cộng ở mục 5.16 đều có dịch vụ cấp dấu thời gian, nhưng chưa có thoả thuận, chưa biết hạn mức số lần cấp dấu mỗi ngày và chưa biết giá. Ai trả lời: Sở Nông nghiệp và Môi trường, trong cùng hợp đồng dịch vụ chứng thực chữ ký số. Đây là câu hỏi phải trả lời trước Phase 1 vì chuỗi băm nội bộ đã cần dấu thời gian ngay.
+
+`[CẦN CHỐT]` Hạn mức cấp dấu thời gian mỗi ngày so với số hành động cần đóng dấu. Chưa có số liệu dự báo khối lượng giao dịch nên chưa tính được; nếu hạn mức thấp thì phải gộp lô (đóng dấu một `merkle_root` cho nhiều bản ghi) thay vì đóng dấu từng bản ghi. Ai trả lời: Sở Nông nghiệp và Môi trường cùng nhà cung cấp.
+
+## 5.18. eKYC qua thẻ Căn cước công dân gắn chip
+
+**Vị trí trong hệ thống.** Đây **không** phải một cách đăng nhập thứ hai. **VNeID là cách đăng nhập duy nhất của công dân**, cổng công dân không có mật khẩu, và giấy tờ nhân thân lấy từ VNeID nên công dân không phải nộp. eKYC qua thẻ chip chỉ dùng cho **đối chiếu tại quầy**: khi công dân đến trực tiếp Văn phòng Đăng ký đất đai hoặc một trong 28 chi nhánh, cán bộ cần xác nhận người đứng trước mặt đúng là chủ thể của hồ sơ.
+
+**Cơ chế.** Đọc chip trên thẻ Căn cước công dân qua **NFC** bằng đầu đọc nối với máy của cán bộ, hoặc bằng điện thoại có NFC. Luồng: đọc vùng dữ liệu trên chip, xác thực thẻ thật bằng cơ chế xác thực của chip (chống thẻ giả và chống sao chép), đối chiếu ảnh chân dung trên chip với ảnh chụp tại quầy, rồi đối chiếu số định danh với hồ sơ.
+
+| Nội dung | Quy tắc |
+|---|---|
+| Dữ liệu đọc ra | **Chỉ dùng để đối chiếu tại thời điểm đó.** Không lưu lại vùng dữ liệu đọc từ chip, không lưu ảnh chân dung đọc từ chip, không lưu ảnh chụp tại quầy |
+| Kết quả lưu lại | Đúng một bản ghi: đã đối chiếu hay chưa, thời điểm, cán bộ thực hiện, phương thức (đọc chip qua NFC), và kết quả. Ghi vào `audit_log` với `is_sensitive = true`. `[CẦN CHỐT]` mã phương thức đối chiếu chưa có trong enum nào của `../specs/schema.sql`; phải thêm ở tệp đó và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) trước khi lập trình. Ai trả lời: kiến trúc trưởng dự án |
+| Không có cho công dân tự làm | Không có luồng eKYC nào trên cổng công dân. Công dân tự định danh bằng VNeID, không bằng thẻ chip |
+| Không thay VNeID | Đối chiếu bằng thẻ chip **không** tạo ra phiên đăng nhập và **không** thay thế mức định danh VNeID của hồ sơ |
+| Thiết bị | Đầu đọc NFC là thiết bị của cơ quan, không phải thiết bị cá nhân của cán bộ |
+
+`[CẦN CHỐT]` Khoá và quyền truy cập cần thiết để xác thực thẻ thật và đọc vùng dữ liệu trên chip Căn cước công dân do Bộ Công an quản lý; sàn có được cấp hay phải đi qua một dịch vụ trung gian của Bộ Công an? Ai trả lời: Bộ Công an (Cục Cảnh sát quản lý hành chính về trật tự xã hội), qua Sở Nông nghiệp và Môi trường. Chưa có câu trả lời thì mục này chưa lập trình được, và việc đối chiếu tại quầy vẫn làm bằng cách xem thẻ bằng mắt.
+
+`[CẦN CHỐT]` Đối chiếu tại quầy bằng thẻ chip là **bắt buộc** với hình thức giao dịch nào, hay là tuỳ cán bộ? Thừa kế và tặng cho có rủi ro mạo danh cao hơn chuyển nhượng. Ai trả lời: Văn phòng Đăng ký đất đai thành phố Cần Thơ.
+
+## 5.19. Sổ cái ba lớp và mạng Hyperledger Besu riêng
+
+Mục này đặc tả **đầu nối kỹ thuật** tới từng lớp sổ cái. Kiến trúc sổ cái và căn cứ lựa chọn nằm ở [kiến trúc](02-kien-truc.md); cơ chế toàn vẹn và nhật ký nằm ở [bảo mật](09-bao-mat.md); hợp đồng API nằm ở [API](04-api.md) mục 3.13 và 3.13a; lộ trình triển khai nằm ở [kế hoạch](11-ke-hoach.md).
+
+Sổ cái có **ba lớp theo một lộ trình**, không phải ba phương án thay thế nhau. `blockchain-service` đặt sau pattern **Adapter/Strategy**: một interface ghi mốc và xác minh, ba implementation; đổi lớp primary là đổi cấu hình, không sửa service nào khác.
+
+| Giá trị `network` | Lớp | Vai trò theo lộ trình | Trạng thái đầu nối |
+|---|---|---|---|
+| `local_hash_chain` | Chuỗi băm nội bộ trong PostgreSQL | `primary` ở Phase 1 và Phase 2a; `archive` từ Phase 2b, **vẫn ghi** | Trong hệ thống, không phải đầu nối ngoài |
+| `besu` | Mạng Hyperledger Besu riêng cấp thành phố | Testnet ở Phase 1; secondary ở Phase 2a; **primary từ Phase 2b** | Tự dựng, không phụ thuộc đối tác |
+| `ndachain` | NDAChain, sổ cái quốc gia | Đích đến ở **Phase 3+** | **Chưa kết nối**, chưa có tài liệu kỹ thuật |
+
+### Lớp `local_hash_chain`
+
+Không có giao thức mạng: bảng `transaction_hash_chain` trong chính PostgreSQL của sàn, mỗi bản ghi chứa mã băm của bản ghi trước, cộng WAL và tác vụ định kỳ kiểm toàn vẹn toàn chuỗi. Mỗi mắt chuỗi đóng dấu thời gian TSA theo mục 5.17. Không có `tx_hash`, không có `block_number`.
+
+**Điểm yếu phải nói rõ:** đơn vị vận hành sàn vừa giữ dữ liệu vừa giữ chuỗi băm, nên lớp này **không** tạo ra sự tin cậy phân tán giữa các cơ quan. Nó chứng minh dữ liệu chưa bị sửa **nếu** chuỗi băm và dấu thời gian TSA không bị can thiệp cùng lúc. Đây là lý do lộ trình không dừng ở Phase 1.
+
+### Lớp `besu` — giao thức và cấu hình
+
+**Giao thức: JSON-RPC chuẩn Ethereum** trên HTTP, và WebSocket cho nhận sự kiện. Đây là lý do chọn Besu: NDAChain cũng dùng kiến trúc tương thích EVM, smart contract Solidity và JSON-RPC chuẩn Ethereum, nên smart contract viết cho Besu deploy lại lên NDAChain ở Phase 3+ với thay đổi tối thiểu.
+
+| Nội dung | Giá trị |
+|---|---|
+| Đồng thuận | **IBFT 2.0** |
+| Số validator | **4** validator, cộng **1 boot node** làm discovery và monitoring, **không tham gia đồng thuận** |
+| Chịu lỗi | 4 validator cần ít nhất **3 node online** để đạt đồng thuận; chịu lỗi 1 node |
+| Cấu hình mỗi validator | 4 vCPU, 16 GB RAM, 500 GB SSD, Ubuntu 22.04, Besu v24.x |
+| Smart contract | Solidity |
+| Phương thức JSON-RPC dùng tới | `eth_sendRawTransaction` (gửi giao dịch ghi mốc), `eth_getTransactionReceipt` (lấy `block_number` và trạng thái), phương thức gọi hợp đồng ở chế độ chỉ đọc (đọc `merkle_root` đã ghi, không tốn gas), `eth_blockNumber` (theo dõi độ sâu khối), `net_peerCount` và `ibft_getValidatorsByBlockNumber` (giám sát sức khoẻ mạng) |
+| Xác thực tới node | `[CẦN CHỐT]` RPC endpoint của validator 1 phơi ra cho sàn theo cơ chế nào: mạng riêng cộng danh sách IP cho phép, hay TLS hai chiều, hay cả hai. Ai trả lời: đơn vị vận hành hạ tầng cùng cơ quan vận hành validator 1 |
+| Quản lý khoá ký giao dịch | Khoá của tài khoản mà sàn dùng để gửi giao dịch ghi mốc lưu trong hệ quản lý khoá, **không** lưu trong tệp cấu hình và **không** lưu trong biến môi trường của container |
+
+**Quy tắc đầu nối:**
+
+| Mã | Quy tắc |
+|---|---|
+| `besu_hash_only` | Chỉ gửi **mã băm** lên chuỗi. Không có dữ liệu cá nhân, không có giá, không có số Giấy chứng nhận, không có toạ độ nào đi lên chuỗi khối. Dữ liệu trên chuỗi riêng vẫn là dữ liệu **không xoá được**, nên đưa dữ liệu cá nhân lên là vi phạm không sửa được theo NĐ 13/2023 |
+| `besu_async` | Hành động nghiệp vụ **không chờ** giao dịch vào khối. Bản ghi `blockchain_anchor` ở `status = 'pending'`, chuyển `submitted` khi đã gửi, `confirmed` khi đạt độ sâu khối tối thiểu |
+| `besu_finality_depth` | `[CẦN CHỐT]` Số khối tối thiểu để coi là đã hoàn tất. IBFT 2.0 có tính hoàn tất ngay (immediate finality) nên về lý thuyết là 1 khối, nhưng cần xác nhận cấu hình thực tế trước khi đặt trong mã. Ai trả lời: đơn vị vận hành mạng Besu |
+| `besu_retry` | Lỗi mạng và lỗi node thì thử lại với giãn cách tăng dần, tối đa `[CẦN CHỐT: bao nhiêu lần?]` lần, rồi vào hàng đợi chờ. Lỗi smart contract từ chối (revert) thì **không** thử lại: đó là lỗi dữ liệu hoặc lỗi hợp đồng, phải sinh cảnh báo cho quản trị hệ thống |
+| `besu_consensus_alarm` | Giám sát số validator online. Xuống dưới 3 thì mạng **không đạt đồng thuận**: sinh cảnh báo mức cao, và bản ghi ghi mốc dồn vào hàng đợi. Không được âm thầm bỏ qua và không được hiển thị "đã ghi mốc" |
+| `besu_no_disable` | Không có cấu hình nào tắt việc ghi mốc. Lớp primary gián đoạn thì bản ghi vào hàng đợi, không bỏ ghi |
+
+**Rủi ro của mạng Besu riêng — phải giữ trong tài liệu, không được lược bỏ:**
+
+| Nhóm | Nội dung |
+|---|---|
+| Vận hành | Mỗi cơ quan vận hành một validator cần đội kỹ thuật riêng hoặc hợp đồng thuê ngoài. Mỗi validator cần quản lý khoá, nâng cấp phiên bản và giám sát |
+| Chi phí | 4 đến 5 máy ảo. Khoảng 100 đến 200 USD mỗi tháng cho một node nếu dùng cloud, tổng hạ tầng khoảng 500 đến 1.000 USD mỗi tháng, **chưa tính nhân sự** |
+| Hành chính | Cần văn bản chỉ đạo của UBND thành phố Cần Thơ để các cơ quan tham gia vận hành node, và cần ban hành quy chế vận hành chung |
+| Hội tụ với quốc gia | Khi NDAChain sẵn sàng, Bộ Công an có thể yêu cầu dùng NDAChain theo Chỉ thị 05/CT-TTg. Mạng riêng lúc đó phải **hội tụ**, không tồn tại song song |
+
+`[CẦN CHỐT]` Bốn cơ quan vận hành validator theo bộ máy hành chính hiện tại. Tài liệu kiến trúc gốc nêu bốn cơ quan theo tên **trước** sắp xếp đơn vị hành chính (hiệu lực 01/7/2025), nên danh sách phải cập nhật: vai trò tương ứng là cơ quan quản lý nhà nước về đất đai, cơ quan đăng ký đất đai, cơ quan kiểm soát chính sách của chính quyền thành phố, và cơ quan thuế; đơn vị vận hành sàn giữ boot node. Số validator là 4 và đồng thuận là IBFT 2.0 **đã chốt**, chỉ danh sách cơ quan là chưa. Ai trả lời: UBND thành phố Cần Thơ, trên cơ sở đề nghị của Sở Nông nghiệp và Môi trường.
+
+### Lớp `ndachain`
+
+**Chưa kết nối.** Chưa có tài liệu kỹ thuật, nên chưa đặc tả được đầu nối. Lớp này có mặt trong enum `anchor_network` và trong phản hồi `GET /api/v1/admin/ledger/status` ở `role = null`, `status = 'not_connected'`, nhưng **không có luồng ghi** trong giai đoạn 1.
+
+Kế hoạch chuyển ở Phase 3+, theo thứ tự: deploy lại smart contract lên NDAChain (đổi địa chỉ hợp đồng và cấu hình gas), export cây Merkle từ Besu rồi verify và replay lên NDAChain, tầng ứng dụng chỉ đổi RPC endpoint và chain ID. Mạng Besu giữ lại làm **archive node** lưu lịch sử, không tắt.
+
+`[CẦN CHỐT]` Giao diện kỹ thuật của NDAChain: giao thức, cách xác thực, cách lấy `tx_hash` và `block_number`, hạn mức giao dịch mỗi ngày, và có cần một bước xác thực riêng không. Ai trả lời: đơn vị quản lý NDAChain, qua Sở Nông nghiệp và Môi trường.
+
+### Cutover giữa các lớp
+
+Đổi lớp là thao tác cấu hình qua **hai khoá**: `ledger_primary_network` (ba giá trị) và `ledger_secondary_network` (ba giá trị cộng `none` nghĩa là không ghi kép). Cả hai cần lãnh đạo phê duyệt, và cutover chỉ thực hiện được khi lớp đích đang `healthy` và không còn bản ghi chờ ghi mốc. Lớp đang là primary **chuyển sang `anchor_role = 'archive'`, vẫn ghi, không ngừng**. Mã quyền là `config.automation`, không có mã riêng. Chi tiết quy tắc ở [API](04-api.md) mục 3.15 (`QT-S2a` đến `QT-S2d`); màn hình ở [màn hình](07-man-hinh.md) `A-12`.
+
+**Cutover không sửa lược đồ.** Nó chỉ đổi `anchor_role` của các bản ghi mới và đổi hai khoá cấu hình trên. Bản ghi cũ giữ nguyên `anchor_role` của thời điểm ghi: đó là dữ liệu lịch sử, không được cập nhật lại.
+
+Ở Phase 2a hệ thống **dual-write**: một hành động nghiệp vụ sinh hai bản ghi `blockchain_anchor` cùng `anchor_group_id` và cùng `merkle_root`, khác `network` và khác `anchor_role` — `local_hash_chain` là `primary`, `besu` là `secondary`. Mục đích của pha này là **kiểm chứng tính đúng đắn**: hai lớp phải ra cùng `merkle_root` cho cùng dữ liệu, ghi kết quả vào `cross_check_status`. Giá trị `mismatched` là **lỗi phải dừng cutover**, không phải một sai số chấp nhận được.
+
+`[CẦN CHỐT]` Từng đối tác có môi trường thử nghiệm không, thủ tục xin như thế nào, mất bao lâu? Ai trả lời: Sở Nông nghiệp và Môi trường tổng hợp từ các đơn vị đối tác. Đây là đầu vào bắt buộc để lập tiến độ ở [kế hoạch](11-ke-hoach.md); nếu một đối tác không có môi trường thử nghiệm, việc kiểm thử tích hợp đầu nối đó phải lùi tới khi có đường kết nối thật, và tiến độ phải tính theo đó.
+
+**Nguyên tắc chuyển môi trường:** địa chỉ, khoá và chứng thư của từng đầu nối là cấu hình theo môi trường trong `integration_endpoint`, không viết cứng trong code. Không dùng chung khoá giữa môi trường thử nghiệm và môi trường thật. Khi đổi môi trường, không được tự chuyển dữ liệu từ môi trường thật xuống môi trường thử nghiệm mà chưa khử nhận dạng.

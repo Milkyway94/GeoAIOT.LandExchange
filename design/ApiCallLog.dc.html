@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Nhật ký gọi kết nối — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1540}}' style="width:1440px;min-height:1540px;background:var(--bg);overflow:hidden;display:flex">
+
+<aside style="width:258px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:19px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:12px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:11px;flex:1;display:flex;flex-direction:column;gap:2px"><div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div></nav>
+<div style="padding:11px 15px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:12px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="min-height:60px;padding:12px 30px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--bd);background:var(--sf)"><div><div style="font-size:18px;font-weight:600;color:var(--tx)">Nhật ký gọi kết nối</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Lượt gọi giữa sàn và tám hệ thống bên ngoài · chỉ lưu mã tham chiếu, không lưu dữ liệu cá nhân nguyên bản</div></div><div style="display:flex;gap:9px;flex-shrink:0"><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Kết xuất theo bộ lọc</a><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Trạng thái đầu nối</a></div></div>
+<div style="padding:22px 30px">
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:18px">
+<div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Lượt gọi 24 giờ</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--tx)">184.206</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">trung bình 128 lượt mỗi phút · cao điểm 310 lượt mỗi phút</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Tỷ lệ thành công</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--ok)">99,82%</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">332 lượt lỗi trong 24 giờ</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Độ trễ p95</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--warn)">980 ms</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">ngưỡng cảnh báo 1.000 ms</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Lượt bị từ chối</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--err)">112</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">mã 403 và 429 · chủ yếu từ Chi cục Thuế</div></div>
+</div>
+
+<div class="cd" style="padding:14px 18px;margin-bottom:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+<select style="min-width:220px"><option>Tất cả tám đầu nối</option><option>VNPT iLIS</option><option>VNeID / CSDL dân cư</option><option>Cổng thanh toán DVC quốc gia</option><option>Kho bạc Nhà nước</option><option>Chi cục Thuế</option><option>Tổ chức công chứng</option><option>Toà án nhân dân</option><option>CSDL quốc gia về doanh nghiệp</option></select>
+<input type="date" value="2026-12-09">
+<span style="font-size:13px;color:var(--tx3)">đến</span>
+<input type="date" value="2026-12-09">
+<select><option>Mọi mã kết quả</option><option>200 — thành công</option><option>400 — dữ liệu gửi không hợp lệ</option><option>403 — bị từ chối quyền</option><option>404 — không tìm thấy</option><option>409 — xung đột dữ liệu</option><option>429 — vượt hạn mức gọi</option><option>500 — lỗi hệ thống đối tác</option><option>504 — quá thời gian chờ</option></select>
+<input type="search" placeholder="Mã hồ sơ hoặc mã thửa" style="flex:1;min-width:200px">
+<a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Lọc</a>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start">
+<div>
+
+<div class="cd" style="overflow:hidden">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Lượt gọi gần nhất</div><div style="flex-shrink:0"><span class="bd bd-i">09/12/2026 · 14:00 – 15:30</span></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Thời điểm</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Đầu nối</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Thao tác</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Hồ sơ liên quan</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Mã kết quả</th><th style="text-align:right;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Độ trễ</th><th style="text-align:right;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Thử lại</th>
+</tr></thead>
+<tbody>
+<tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:28:41</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNeID / CSDL dân cư</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /identity_verify</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1247</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">186 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:28:12</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNPT iLIS</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /land_parcels/{id}</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1247</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">274 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:26:55</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Cổng thanh toán DVC quốc gia</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /payment_status</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1198</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">402 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:24:08</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Chi cục Thuế</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /tax_obligations</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1198</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">504</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">30.000 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;font-weight:700;color:var(--warn)">2</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:23:30</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Tổ chức công chứng</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /notarized_contracts</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1165</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">338 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:21:47</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNPT iLIS</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /certificate_extracts</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1165</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">296 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:19:02</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNPT iLIS</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /change_records</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1095</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">409</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">512 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;font-weight:700;color:var(--warn)">1</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:17:36</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Chi cục Thuế</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /tax_obligations</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1130</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">429</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">88 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;font-weight:700;color:var(--warn)">3</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:15:11</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Kho bạc Nhà nước</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /treasury_reconcile</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span style="font-size:12px;color:var(--tx3)">—</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">648 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:12:54</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNeID / CSDL dân cư</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /identity_verify</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1130</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">204 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:10:19</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNPT iLIS</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /land_parcels/{id}</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span style="font-size:12px;color:var(--tx3)">—</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">404</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">238 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:08:43</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">CSDL quốc gia về doanh nghiệp</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /organization_verify</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1095</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">403</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">—</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:06:27</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Cổng thanh toán DVC quốc gia</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">POST /payment_orders</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1247</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">456 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:03:58</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">Toà án nhân dân</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /court_notices</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span style="font-size:12px;color:var(--tx3)">—</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">403</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">—</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr><tr class="tr">
+<td class="tn mono" style="padding:11px 20px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);white-space:nowrap">15:01:12</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);white-space:nowrap">VNPT iLIS</td>
+<td class="mono" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2)">GET /land_parcels/{id}</td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="tn mono" style="font-size:12px;color:var(--pri)">GD-2026-1198</span></td>
+<td style="padding:11px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">200</span></td>
+<td class="tn" style="padding:11px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;white-space:nowrap">268 ms</td>
+<td style="padding:11px 20px;border-top:1px solid var(--bd2);text-align:right"><span class="tn" style="font-size:13px;color:var(--tx3)">0</span></td>
+</tr>
+</tbody>
+</table>
+<div style="padding:13px 20px;border-top:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px">
+<div style="font-size:12px;color:var(--tx3)">Hiển thị 15 trong <span class="tn">184.206</span> lượt gọi 24 giờ qua</div>
+<div style="display:flex;gap:7px">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;cursor:pointer">Trước</a>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;cursor:pointer">Sau</a>
+</div>
+</div>
+</div>
+
+<div class="cd" style="padding:22px 24px;margin-top:20px">
+<div class="sec" style="margin-bottom:6px">Hai đầu nối trả mã 403</div>
+<p style="margin:0 0 14px;font-size:13px;color:var(--tx2);line-height:1.6">Toà án nhân dân và CSDL quốc gia về doanh nghiệp chưa được cấp quyền truy cập. Lượt gọi vẫn được ghi nhật ký để chứng minh sàn đã cố gắng tra cứu tự động trước khi chuyển sang nhập tay.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+<div style="padding:14px 16px;background:var(--errl);border-radius:8px">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:4px">Toà án nhân dân</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);line-height:1.7">68 lượt gọi 24 giờ · 100% trả 403<br>Văn bản ngăn chặn đang nhập tay</div>
+</div>
+<div style="padding:14px 16px;background:var(--errl);border-radius:8px">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:4px">CSDL quốc gia về doanh nghiệp</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);line-height:1.7">44 lượt gọi 24 giờ · 100% trả 403<br>Xác thực tổ chức đang kiểm tra thủ công</div>
+</div>
+</div>
+</div>
+
+</div>
+
+<!-- sidebar -->
+<div style="display:flex;flex-direction:column;gap:16px">
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:4px">Lượt gọi theo đầu nối</div>
+<p style="margin:0 0 4px;font-size:12px;color:var(--tx3)">24 giờ qua · tỷ lệ thành công ở cột phải</p>
+<div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">VNeID / CSDL dân cư</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">72.480 lượt · p95 320 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">99,97%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">VNPT iLIS</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">61.206 lượt · p95 540 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">99,91%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">Cổng thanh toán DVC quốc gia</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">28.914 lượt · p95 760 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">99,88%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">Chi cục Thuế</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">12.640 lượt · p95 4.180 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">97,10%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">Tổ chức công chứng</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">6.108 lượt · p95 690 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">99,84%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">Kho bạc Nhà nước</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">2.746 lượt · p95 1.240 ms</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">99,78%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">Toà án nhân dân</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">68 lượt · p95 —</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">0%</div>
+</div><div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;color:var(--tx);font-weight:500">CSDL quốc gia về doanh nghiệp</div>
+<div class="tn" style="font-size:12px;color:var(--tx3);margin-top:1px">44 lượt · p95 —</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">0%</div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--pri)">
+<div class="sec" style="margin-bottom:11px">Dữ liệu ghi trong nhật ký</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Nhật ký <strong style="color:var(--tx)">không chứa dữ liệu cá nhân nguyên bản</strong>: không số định danh, không họ tên, không số điện thoại, không nội dung giấy tờ.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Chỉ lưu <strong style="color:var(--tx)">mã tham chiếu</strong>: mã hồ sơ, mã thửa đất, mã lượt gọi, mã cán bộ. Muốn xem nội dung phải mở đúng hồ sơ và việc mở đó cũng được ghi nhật ký.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Thân bản gọi và thân bản trả <strong style="color:var(--tx)">không được lưu</strong>. Khi cần điều tra sự cố, bật ghi tạm có thời hạn cho một đầu nối, do quản trị hệ thống bật và có ghi nhật ký.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Nhật ký là bảng <strong style="color:var(--tx)">chỉ ghi thêm</strong>, không sửa và không xoá từng bản ghi.</div></div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--warn)">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px">
+<div class="sec">Thời hạn lưu</div>
+<span class="bd bd-w" style="white-space:nowrap">Chờ Sở xác định</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Nhật ký gọi kết nối</span><span style="color:var(--tx3)">—</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Bản ghi lỗi đồng bộ</span><span style="color:var(--tx3)">—</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Số liệu tổng hợp theo ngày</span><span style="color:var(--tx3)">—</span></div>
+</div>
+<div style="margin-top:12px;padding:11px 13px;background:var(--warnl);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+Thời hạn lưu cụ thể chưa có. Sở Nông nghiệp và Môi trường xác định theo danh mục hồ sơ lưu trữ của Sở. Hiện hệ thống giữ toàn bộ nhật ký, chưa bật tác vụ huỷ theo thời hạn.
+</div>
+<a class="nl" style="display:inline-block;margin-top:11px;font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Mở màn Thời hạn lưu trữ →</a>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Hạn mức gọi</div>
+<div style="display:flex;flex-direction:column;gap:11px;font-size:13px;color:var(--tx2)">
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Chi cục Thuế</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">600 lượt / giờ</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>VNPT iLIS</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">theo hợp đồng kỹ thuật</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Số lần thử lại tối đa</span><span class="tn" style="font-weight:600;color:var(--tx)">3</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Giãn cách thử lại</span><span class="tn" style="font-weight:600;color:var(--tx);white-space:nowrap">30 s · 2 phút · 10 phút</span></div>
+</div>
+<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx3);line-height:1.6">
+Hết ba lần thử lại, bản ghi chuyển vào hàng đợi lỗi ở màn Tích hợp hệ thống để cán bộ quyết định cách xử lý.
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

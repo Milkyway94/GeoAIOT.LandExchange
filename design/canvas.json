@@ -1,0 +1,711 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "OfficerVerify.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Xác thực pháp lý",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "AdminDashboard.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Dashboard Quản trị",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "TransactionCases.dc.html": {
+      "expand": "fill",
+      "h": 1200,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Hồ sơ giao dịch",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "CaseDetail.dc.html": {
+      "expand": "fill",
+      "h": 1800,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Chi tiết hồ sơ giao dịch",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "LandParcelManagement.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Thửa đất & GCN",
+      "w": 1440,
+      "x": 0,
+      "y": 1100
+    },
+    "UserManagement.dc.html": {
+      "expand": "fill",
+      "h": 1900,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Người dùng & phân quyền",
+      "w": 1440,
+      "x": 1520,
+      "y": 1100
+    },
+    "Reports.dc.html": {
+      "expand": "fill",
+      "h": 1300,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Báo cáo & thống kê",
+      "w": 1440,
+      "x": 0,
+      "y": 2300
+    },
+    "AuditLog.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Nhật ký kiểm toán",
+      "w": 1440,
+      "x": 1520,
+      "y": 2300
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 3000,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Trang chủ",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Search.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Tìm kiếm BĐS",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "PropertyDetail.dc.html": {
+      "expand": "fill",
+      "h": 2000,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Chi tiết BĐS",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "CitizenDashboard.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Dashboard Công dân",
+      "w": 1440,
+      "x": 0,
+      "y": 3180
+    },
+    "Login.dc.html": {
+      "expand": "fill",
+      "h": 800,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Đăng nhập",
+      "w": 1440,
+      "x": 1520,
+      "y": 3180
+    },
+    "Onboarding.dc.html": {
+      "expand": "fill",
+      "h": 1200,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Hoàn tất hồ sơ (sau VNeID)",
+      "w": 1440,
+      "x": 3040,
+      "y": 3180
+    },
+    "CitizenCaseDetail.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Chi tiết hồ sơ (công dân)",
+      "w": 1440,
+      "x": 4560,
+      "y": 3180
+    },
+    "MyParcels.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Thửa đất của tôi",
+      "w": 1440,
+      "x": 0,
+      "y": 4700
+    },
+    "SubmitTransaction.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Nộp hồ sơ giao dịch",
+      "w": 1440,
+      "x": 1520,
+      "y": 4700
+    },
+    "LandPriceLookup.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Tra cứu giá đất & quy hoạch",
+      "w": 1440,
+      "x": 3040,
+      "y": 4700
+    },
+    "Payment.dc.html": {
+      "expand": "fill",
+      "h": 1902,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Nộp nghĩa vụ tài chính",
+      "w": 1461,
+      "x": 4560,
+      "y": 4700
+    },
+    "M-Search.dc.html": {
+      "expand": "fill",
+      "h": 1300,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Tra cứu (mobile)",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "M-MyParcels.dc.html": {
+      "expand": "fill",
+      "h": 1690,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Thửa đất của tôi (mobile)",
+      "w": 390,
+      "x": 0,
+      "y": 2300
+    },
+    "M-SubmitTransaction.dc.html": {
+      "expand": "fill",
+      "h": 1630,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Nộp hồ sơ (mobile)",
+      "w": 390,
+      "x": 470,
+      "y": 2300
+    },
+    "M-CitizenCaseDetail.dc.html": {
+      "expand": "fill",
+      "h": 2140,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Chi tiết hồ sơ (mobile)",
+      "w": 390,
+      "x": 940,
+      "y": 2300
+    },
+    "Artboard-w923.dc.html": {
+      "h": 600,
+      "handmade": true,
+      "page": "page-vzasin",
+      "title": "Artboard 1",
+      "w": 800,
+      "x": 0,
+      "y": 0
+    },
+    "M-Main.dc.html": {
+      "expand": "fill",
+      "h": 1600,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Trang chủ (mobile)",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "M-Login.dc.html": {
+      "expand": "fill",
+      "h": 1120,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Đăng nhập (mobile)",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "M-PropertyDetail.dc.html": {
+      "expand": "fill",
+      "h": 1620,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Chi tiết thửa đất (mobile)",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "M-CitizenDashboard.dc.html": {
+      "expand": "fill",
+      "h": 1270,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Hồ sơ của tôi (mobile)",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    "M-Payment.dc.html": {
+      "expand": "fill",
+      "h": 1860,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Nộp nghĩa vụ tài chính (mobile)",
+      "w": 390,
+      "x": 1410,
+      "y": 2300
+    },
+    "M-LandPriceLookup.dc.html": {
+      "expand": "fill",
+      "h": 1980,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Tra cứu giá đất (mobile)",
+      "w": 390,
+      "x": 1880,
+      "y": 2300
+    },
+    "Restrictions.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Ngăn chặn & hạn chế quyền",
+      "w": 1440,
+      "x": 3040,
+      "y": 1100
+    },
+    "Escrow.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Tài chính & đặt cọc",
+      "w": 1440,
+      "x": 4560,
+      "y": 1100
+    },
+    "MapSearch.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Bản đồ đất đai",
+      "w": 1440,
+      "x": 0,
+      "y": 6200
+    },
+    "Guide.dc.html": {
+      "expand": "fill",
+      "h": 1750,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Hướng dẫn & thủ tục",
+      "w": 1440,
+      "x": 1520,
+      "y": 6200
+    },
+    "Complaints.dc.html": {
+      "expand": "fill",
+      "h": 1700,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Phản ánh & khiếu nại",
+      "w": 1440,
+      "x": 3040,
+      "y": 6200
+    },
+    "Account.dc.html": {
+      "expand": "fill",
+      "h": 2050,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Tài khoản",
+      "w": 1440,
+      "x": 4560,
+      "y": 6200
+    },
+    "Legal.dc.html": {
+      "expand": "fill",
+      "h": 1700,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Điều khoản & chính sách",
+      "w": 1440,
+      "x": 6080,
+      "y": 6200
+    },
+    "Integrations.dc.html": {
+      "expand": "fill",
+      "h": 1420,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Tích hợp hệ thống",
+      "w": 1440,
+      "x": 3040,
+      "y": 2300
+    },
+    "Settings.dc.html": {
+      "expand": "fill",
+      "h": 1420,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Cài đặt hệ thống",
+      "w": 1440,
+      "x": 4560,
+      "y": 2300
+    },
+    "M-MapSearch.dc.html": {
+      "expand": "fill",
+      "h": 840,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Bản đồ đất đai (mobile)",
+      "w": 390,
+      "x": 0,
+      "y": 4700
+    },
+    "M-Guide.dc.html": {
+      "expand": "fill",
+      "h": 2460,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Hướng dẫn & thủ tục (mobile)",
+      "w": 390,
+      "x": 470,
+      "y": 4700
+    },
+    "M-Complaints.dc.html": {
+      "expand": "fill",
+      "h": 2560,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Phản ánh & khiếu nại (mobile)",
+      "w": 390,
+      "x": 940,
+      "y": 4700
+    },
+    "M-Account.dc.html": {
+      "expand": "fill",
+      "h": 2180,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Tài khoản (mobile)",
+      "w": 390,
+      "x": 1410,
+      "y": 4700
+    },
+    "M-Legal.dc.html": {
+      "expand": "fill",
+      "h": 2240,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "Điều khoản & chính sách (mobile)",
+      "w": 390,
+      "x": 1880,
+      "y": 4700
+    },
+    "AddressMapping.dc.html": {
+      "expand": "fill",
+      "h": 1560,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Bản đồ chuyển đổi địa chỉ",
+      "w": 1440,
+      "x": 0,
+      "y": 3800
+    },
+    "ApiCallLog.dc.html": {
+      "expand": "fill",
+      "h": 1540,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Nhật ký gọi kết nối",
+      "w": 1440,
+      "x": 1520,
+      "y": 3800
+    },
+    "FormTemplates.dc.html": {
+      "expand": "fill",
+      "h": 1860,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Biểu mẫu & mẫu thông báo",
+      "w": 1440,
+      "x": 3040,
+      "y": 3800
+    },
+    "OfficerSessions.dc.html": {
+      "expand": "fill",
+      "h": 1620,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Phiên & thiết bị cán bộ",
+      "w": 1440,
+      "x": 4560,
+      "y": 3800
+    },
+    "DataSubjectRequests.dc.html": {
+      "expand": "fill",
+      "h": 1680,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Yêu cầu chủ thể dữ liệu",
+      "w": 1440,
+      "x": 6080,
+      "y": 3800
+    },
+    "RetentionPolicy.dc.html": {
+      "expand": "fill",
+      "h": 1380,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Thời hạn lưu trữ",
+      "w": 1440,
+      "x": 0,
+      "y": 5400
+    },
+    "DataQuality.dc.html": {
+      "expand": "fill",
+      "h": 1620,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Chất lượng dữ liệu",
+      "w": 1440,
+      "x": 1520,
+      "y": 5400
+    },
+    "PeriodicReports.dc.html": {
+      "expand": "fill",
+      "h": 1700,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Báo cáo định kỳ",
+      "w": 1440,
+      "x": 3040,
+      "y": 5400
+    },
+    "NewsAdmin.dc.html": {
+      "expand": "fill",
+      "h": 1680,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Quản lý tin tức",
+      "w": 1440,
+      "x": 4560,
+      "y": 5400
+    },
+    "TransactionTypeSelect.dc.html": {
+      "expand": "fill",
+      "h": 4050,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Chọn hình thức giao dịch",
+      "w": 1440,
+      "x": 0,
+      "y": 8400
+    },
+    "SubmitMortgage.dc.html": {
+      "expand": "fill",
+      "h": 2450,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Nộp hồ sơ thế chấp",
+      "w": 1440,
+      "x": 1520,
+      "y": 8400
+    },
+    "SubmitInheritance.dc.html": {
+      "expand": "fill",
+      "h": 2650,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Nộp hồ sơ thừa kế",
+      "w": 1440,
+      "x": 3040,
+      "y": 8400
+    },
+    "SubmitLease.dc.html": {
+      "expand": "fill",
+      "h": 3300,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Nộp hồ sơ cho thuê",
+      "w": 1440,
+      "x": 4560,
+      "y": 8400
+    },
+    "VerifyCode.dc.html": {
+      "expand": "fill",
+      "h": 2750,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Tra cứu mã xác minh",
+      "w": 1440,
+      "x": 6080,
+      "y": 8400
+    },
+    "News.dc.html": {
+      "expand": "fill",
+      "h": 2400,
+      "is_interactive": true,
+      "page": "public",
+      "title": "Tin tức & thông báo",
+      "w": 1440,
+      "x": 7600,
+      "y": 8400
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-05T08:06:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 4600,
+      "text": "Cổng Công Dân",
+      "w": 240,
+      "x": 0,
+      "y": -160
+    },
+    "t2": {
+      "kind": "title1",
+      "maxW": 4600,
+      "page": "admin",
+      "text": "Cổng Quản Trị",
+      "w": 240,
+      "x": 0,
+      "y": -160
+    },
+    "t3": {
+      "kind": "title1",
+      "maxW": 2000,
+      "page": "mobile",
+      "text": "Bản Điện Thoại",
+      "w": 240,
+      "x": 0,
+      "y": -160
+    }
+  },
+  "order": [
+    "OfficerVerify.dc.html",
+    "AdminDashboard.dc.html",
+    "TransactionCases.dc.html",
+    "CaseDetail.dc.html",
+    "LandParcelManagement.dc.html",
+    "UserManagement.dc.html",
+    "Reports.dc.html",
+    "AuditLog.dc.html",
+    "Artboard-w923.dc.html",
+    "Main.dc.html",
+    "Search.dc.html",
+    "PropertyDetail.dc.html",
+    "CitizenDashboard.dc.html",
+    "CitizenCaseDetail.dc.html",
+    "Login.dc.html",
+    "Onboarding.dc.html",
+    "MyParcels.dc.html",
+    "SubmitTransaction.dc.html",
+    "LandPriceLookup.dc.html",
+    "Payment.dc.html",
+    "M-Search.dc.html",
+    "M-MyParcels.dc.html",
+    "M-SubmitTransaction.dc.html",
+    "M-CitizenCaseDetail.dc.html",
+    "M-Main.dc.html",
+    "M-Login.dc.html",
+    "M-PropertyDetail.dc.html",
+    "M-CitizenDashboard.dc.html",
+    "M-Payment.dc.html",
+    "M-LandPriceLookup.dc.html",
+    "Restrictions.dc.html",
+    "Escrow.dc.html",
+    "MapSearch.dc.html",
+    "Guide.dc.html",
+    "Complaints.dc.html",
+    "Account.dc.html",
+    "Legal.dc.html",
+    "Integrations.dc.html",
+    "Settings.dc.html",
+    "M-MapSearch.dc.html",
+    "M-Guide.dc.html",
+    "M-Complaints.dc.html",
+    "M-Account.dc.html",
+    "M-Legal.dc.html",
+    "AddressMapping.dc.html",
+    "ApiCallLog.dc.html",
+    "FormTemplates.dc.html",
+    "OfficerSessions.dc.html",
+    "DataSubjectRequests.dc.html",
+    "RetentionPolicy.dc.html",
+    "DataQuality.dc.html",
+    "PeriodicReports.dc.html",
+    "NewsAdmin.dc.html",
+    "TransactionTypeSelect.dc.html",
+    "SubmitMortgage.dc.html",
+    "SubmitInheritance.dc.html",
+    "SubmitLease.dc.html",
+    "VerifyCode.dc.html",
+    "News.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "public",
+      "name": "Cổng công dân"
+    },
+    {
+      "id": "admin",
+      "name": "Cổng quản trị"
+    },
+    {
+      "id": "mobile",
+      "name": "Bản điện thoại"
+    },
+    {
+      "id": "page-vzasin",
+      "name": "Page 3"
+    }
+  ],
+  "title": "Sàn Giao Dịch Đất Đai Cần Thơ — UI Design"
+}

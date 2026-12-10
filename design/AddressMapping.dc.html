@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Bản đồ chuyển đổi địa chỉ — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1560}}' style="width:1440px;min-height:1560px;background:var(--bg);overflow:hidden;display:flex">
+
+<aside style="width:258px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:19px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:12px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:11px;flex:1;display:flex;flex-direction:column;gap:2px"><div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div></nav>
+<div style="padding:11px 15px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:12px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="min-height:60px;padding:12px 30px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--bd);background:var(--sf)"><div><div style="font-size:18px;font-weight:600;color:var(--tx)">Bản đồ chuyển đổi địa chỉ hành chính</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Tra địa chỉ trên Giấy chứng nhận cấp trước 01/7/2025 ra phường, xã hiện hành</div></div><div style="display:flex;gap:9px;flex-shrink:0"><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>Lịch sử phiên bản danh mục</a><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Tải bảng ánh xạ</a><a class="bp" style="display:inline-flex;align-items:center;gap:6px;padding:0 17px;height:36px;background:var(--pri);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Xử lý 47 ca một–nhiều</a></div></div>
+<div style="padding:22px 30px">
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px">
+<div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Bản ghi địa chỉ cũ</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--tx)">318.472</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">địa chỉ ghi trên GCN cấp trước 01/7/2025</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Đã khớp tự động</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--ok)">299.154</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">93,9% — khớp theo tên và mã đơn vị cũ</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Cần cán bộ xử lý</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--err)">19.318</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">không xác định được bằng tên địa chỉ</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Đơn vị cũ tách nhiều nơi</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--warn)">47</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">phải xác định theo tờ bản đồ và số thửa</div></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 360px;gap:20px;align-items:start">
+<div>
+
+<div class="cd" style="overflow:hidden;margin-bottom:20px">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px"><div class="sec">Bảng ánh xạ đơn vị hành chính</div><div style="flex-shrink:0"><div style="display:flex;gap:9px"><select><option>Ba địa bàn hợp nhất</option><option>TP Cần Thơ (cũ)</option><option>Tỉnh Hậu Giang (cũ)</option><option>Tỉnh Sóc Trăng (cũ)</option></select><select><option>Mọi trạng thái</option><option>Chờ xử lý</option><option>Cán bộ xác nhận</option><option>Tự động</option></select></div></div></div>
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Đơn vị hành chính cũ</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Phường, xã hiện hành</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Kiểu ánh xạ</th><th style="text-align:right;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Bản ghi</th><th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap">Trạng thái</th><th style="text-align:right;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600;white-space:nowrap"></th>
+</tr></thead>
+<tbody>
+<tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường Tân An</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–916</span> · quận Ninh Kiều (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Ninh Kiều</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">14.206</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường An Nghiệp</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–916</span> · quận Ninh Kiều (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Ninh Kiều</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">6.842</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường Cái Khế</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–916</span> · quận Ninh Kiều (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Cái Khế</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">một–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">9.518</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Xã Mỹ Khánh</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–926</span> · huyện Phong Điền (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Xã Phong Điền <span style="color:var(--tx3)">(một phần)</span><br>Phường Long Tuyền <span style="color:var(--tx3)">(một phần)</span></td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-w">một–nhiều</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">1.702</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chờ xử lý</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Xã Nhơn Ái</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–926</span> · huyện Phong Điền (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Xã Phong Điền</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">3.914</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Cán bộ xác nhận</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường Thới Long</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">92–917</span> · quận Ô Môn (cũ), TP Cần Thơ (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Ô Môn</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">5.260</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường V</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">93–930</span> · TP Vị Thanh (cũ), tỉnh Hậu Giang (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Vị Thanh</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">4.088</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Xã Hoả Lựu</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">93–930</span> · TP Vị Thanh (cũ), tỉnh Hậu Giang (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Vị Thanh</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">2.374</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Cán bộ xác nhận</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường 2</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">94–941</span> · TP Sóc Trăng (cũ), tỉnh Sóc Trăng (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Sóc Trăng</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">7.130</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Xã Đại Tâm</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">94–947</span> · huyện Mỹ Xuyên (cũ), tỉnh Sóc Trăng (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Xã Đại Tâm</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">một–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">3.642</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Tự động</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr><tr class="tr">
+<td style="padding:13px 20px;border-top:1px solid var(--bd2)">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường 1</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px"><span class="tn mono">94–950</span> · thị xã Vĩnh Châu (cũ), tỉnh Sóc Trăng (cũ)</div>
+</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;color:var(--tx);line-height:1.5">Phường Vĩnh Châu</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-i">nhiều–một</span></td>
+<td class="tn" style="padding:13px 14px;border-top:1px solid var(--bd2);font-size:13px;text-align:right;color:var(--tx2)">2.916</td>
+<td style="padding:13px 14px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Chờ xử lý</span></td>
+<td style="padding:13px 20px;border-top:1px solid var(--bd2);text-align:right"><a class="nl" style="font-size:12px;color:var(--pri);font-weight:600;cursor:pointer;white-space:nowrap">Xem</a></td>
+</tr>
+</tbody>
+</table>
+<div style="padding:13px 20px;border-top:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:14px">
+<div style="font-size:12px;color:var(--tx3)">Hiển thị 11 trong <span class="tn">266</span> bản ánh xạ cấp xã</div>
+<div style="display:flex;gap:7px">
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;cursor:pointer">Trước</a>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 12px;height:30px;border-radius:6px;font-size:12px;cursor:pointer">Sau</a>
+</div>
+</div>
+</div>
+
+<div class="cd" style="padding:22px 24px;border-left:3px solid var(--warn);margin-bottom:20px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:6px">
+<div class="sec">Ca ánh xạ một–nhiều — Xã Mỹ Khánh (cũ)</div>
+<span class="bd bd-w">1.702 bản ghi</span>
+</div>
+<p style="margin:0 0 4px;font-size:13px;color:var(--tx2);line-height:1.6">Địa bàn xã cũ tách vào hai đơn vị hiện hành. Không thể xác định bằng tên địa chỉ ghi trên Giấy chứng nhận, phải xác định theo <strong style="color:var(--tx)">tờ bản đồ và số thửa</strong>.</p>
+<div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Xã Phong Điền</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px">Tờ bản đồ 01–09 · toàn bộ số thửa</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">1.284 bản ghi</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:32px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0">Gán theo tờ bản đồ</a>
+</div><div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--tx)">Phường Long Tuyền</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px">Tờ bản đồ 10–14 · số thửa 001–420</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">376 bản ghi</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:32px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0">Gán theo tờ bản đồ</a>
+</div><div style="display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--bd2)">
+<div style="flex:1;min-width:0">
+<div style="font-size:13px;font-weight:600;color:var(--err)">Chưa xác định được</div>
+<div style="font-size:12px;color:var(--tx3);margin-top:2px">Tờ bản đồ 12 · số thửa 421–518 · ranh giới mới cắt qua tờ bản đồ</div>
+</div>
+<div class="tn" style="font-size:13px;font-weight:600;color:var(--tx);white-space:nowrap">42 bản ghi</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:32px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0">Chuyển chi nhánh xác định</a>
+</div>
+<div style="margin-top:14px;padding:12px 14px;background:var(--warnl);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+42 bản ghi nằm trên phần bản đồ bị ranh giới mới cắt qua. Chi nhánh VPĐKĐĐ khu vực IV xác định từng thửa trên bản đồ địa chính; sàn không tự gán và không sửa bản ghi địa chính.
+</div>
+</div>
+
+<div class="cd" style="padding:22px 24px">
+<div class="sec" style="margin-bottom:14px">Ba địa bàn hợp nhất từ 01/7/2025</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+<div style="padding:15px 17px;background:var(--bg);border-radius:8px">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:7px">TP Cần Thơ (cũ)</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);line-height:1.8">83 đơn vị cấp xã cũ<br>176.240 bản ghi địa chỉ</div>
+</div>
+<div style="padding:15px 17px;background:var(--bg);border-radius:8px">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:7px">Tỉnh Hậu Giang (cũ)</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);line-height:1.8">75 đơn vị cấp xã cũ<br>58.106 bản ghi địa chỉ</div>
+</div>
+<div style="padding:15px 17px;background:var(--bg);border-radius:8px">
+<div style="font-size:13px;font-weight:600;color:var(--tx);margin-bottom:7px">Tỉnh Sóc Trăng (cũ)</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);line-height:1.8">108 đơn vị cấp xã cũ<br>84.126 bản ghi địa chỉ</div>
+</div>
+</div>
+<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx3);line-height:1.6">
+Mã đơn vị cũ hiển thị theo cặp mã tỉnh – mã đơn vị cấp trên. Mã cấp xã cũ đang được đối chiếu với danh mục đơn vị hành chính phiên bản trước 01/7/2025 do Sở cung cấp, chưa gắn vào bản ghi ánh xạ.
+</div>
+</div>
+
+</div>
+
+<!-- sidebar -->
+<div style="display:flex;flex-direction:column;gap:16px">
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:12px">Căn cứ áp dụng</div>
+<div style="padding:13px 15px;background:var(--pril);border-radius:8px;margin-bottom:13px">
+<div style="font-size:12px;color:var(--pri);opacity:.8;margin-bottom:3px">Phiên bản danh mục đang áp dụng</div>
+<div style="font-size:14px;font-weight:700;color:var(--pri)">NQ 1668/NQ-UBTVQH15</div>
+<div class="tn" style="font-size:12px;color:var(--tx2);margin-top:3px">Hiệu lực 01/7/2025 · bỏ cấp trung gian</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:13px;color:var(--tx2)">
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Phường</span><span class="tn" style="font-weight:600;color:var(--tx)">31</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Xã</span><span class="tn" style="font-weight:600;color:var(--tx)">72</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Tổng đơn vị cấp xã</span><span class="tn" style="font-weight:600;color:var(--tx)">103</span></div>
+<div style="display:flex;justify-content:space-between;gap:10px"><span>Đơn vị cấp xã cũ</span><span class="tn" style="font-weight:600;color:var(--tx)">266</span></div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px;border-left:3px solid var(--pri)">
+<div class="sec" style="margin-bottom:11px">Nguyên tắc lưu theo phiên bản</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Không sửa bản ghi đơn vị hành chính. Mỗi bản ghi có <strong style="color:var(--tx)">hiệu lực từ</strong> và <strong style="color:var(--tx)">hiệu lực đến</strong>; đơn vị cũ được giữ lại để tra cứu.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Giấy chứng nhận đã cấp giữ <strong style="color:var(--tx)">nguyên văn địa chỉ gốc</strong>. Sàn chỉ gắn thêm ánh xạ sang đơn vị hiện hành, không in lại địa chỉ mới trên bản sao giấy tờ.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Mọi thao tác gán và xác nhận ánh xạ đều vào <strong style="color:var(--tx)">nhật ký kiểm toán</strong> kèm cán bộ thực hiện.</div></div><div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2.2" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div>Khi tra cứu, hệ thống đọc ánh xạ theo <strong style="color:var(--tx)">ngày cấp Giấy chứng nhận</strong>, không theo ngày tra cứu.</div></div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Cách hệ thống khớp địa chỉ</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div><div style="font-weight:600;color:var(--tx);margin-bottom:2px">1. Khớp theo mã đơn vị cũ</div>Áp dụng khi bản ghi địa chính còn lưu mã đơn vị. Chính xác nhất.</div>
+<div><div style="font-weight:600;color:var(--tx);margin-bottom:2px">2. Khớp theo tên đầy đủ</div>Gồm cả tên đơn vị cấp trên cũ để phân biệt các đơn vị trùng tên giữa ba địa bàn.</div>
+<div><div style="font-weight:600;color:var(--tx);margin-bottom:2px">3. Xác định theo tờ bản đồ và số thửa</div>Bắt buộc với ca một–nhiều. Cán bộ địa chính quyết định, hệ thống không đoán.</div>
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:11px">Trỏ sang màn khác</div>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:12px;line-height:1.6">
+<div><a class="nl" style="color:var(--pri);font-weight:600;cursor:pointer">Tích hợp hệ thống — hàng đợi lỗi đồng bộ →</a><div style="color:var(--tx3);margin-top:2px">Mã <span class="mono">E-ADDR-UNRESOLVED</span> sinh từ đúng nhóm bản ghi này.</div></div>
+<div><a class="nl" style="color:var(--pri);font-weight:600;cursor:pointer">Chất lượng dữ liệu địa chính →</a><div style="color:var(--tx3);margin-top:2px">Theo dõi tỷ lệ thửa đất đủ thông tin bắt buộc.</div></div>
+<div><a class="nl" style="color:var(--pri);font-weight:600;cursor:pointer">Cài đặt — danh mục hành chính →</a><div style="color:var(--tx3);margin-top:2px">Phiên bản danh mục đang áp dụng cho toàn hệ thống.</div></div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Tài chính & đặt cọc — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1500}}' style="width:1440px;min-height:1500px;background:var(--bg);overflow:hidden;display:flex">
+
+<aside style="width:258px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:19px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:12px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:11px;flex:1;display:flex;flex-direction:column;gap:2px"><div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div></nav>
+<div style="padding:11px 15px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:12px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="min-height:60px;padding:12px 30px;display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--bd);background:var(--sf)"><div><div style="font-size:18px;font-weight:600;color:var(--tx)">Tài chính & đặt cọc</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Tiền đặt cọc giữ tại tài khoản Kho bạc Nhà nước · sàn không giữ tiền</div></div><div style="display:flex;gap:9px;flex-shrink:0"><a class="bs" style="display:inline-flex;align-items:center;gap:6px;padding:0 15px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Xuất đối soát</a><a class="bp" style="display:inline-flex;align-items:center;gap:6px;padding:0 17px;height:36px;background:var(--pri);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>Chạy đối soát kho bạc</a></div></div>
+<div style="padding:22px 30px">
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px">
+<div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Tiền đặt cọc đang giữ</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--pri)">18,4 tỷ</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">241 giao dịch ở bước 5</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Thu ngân sách tháng 12</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--ok)">42,8 tỷ</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">thuế, lệ phí, phí</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Chờ đối soát</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--warn)">86</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">giao dịch nộp 1–2 ngày qua</div></div><div class="cd" style="padding:18px 20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em">Lệch khi đối soát</div>
+<div class="tn" style="font-size:25px;font-weight:700;color:var(--err)">4</div><div style="font-size:12px;color:var(--tx3);margin-top:5px">cần cán bộ xử lý</div></div>
+</div>
+
+<div style="display:flex;gap:24px;border-bottom:1px solid var(--bd);margin-bottom:18px">
+<div class="tb on">Tiền đặt cọc</div>
+<div class="tb">Thu ngân sách</div>
+<div class="tb">Đối soát kho bạc</div>
+<div class="tb">Hoàn trả</div>
+</div>
+
+<!-- mismatch alert -->
+<div class="cd" style="padding:15px 18px;margin-bottom:18px;border-left:3px solid var(--err);display:flex;align-items:center;gap:14px">
+<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.2" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+<div style="flex:1">
+<div style="font-size:14px;font-weight:700;color:var(--tx);margin-bottom:3px">4 giao dịch lệch khi đối soát với Kho bạc</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.55">3 trường hợp người nộp ghi sai nội dung chuyển khoản nên không khớp được mã hồ sơ · 1 trường hợp số tiền thiếu 50.000 đ</div>
+</div>
+<a class="bp" style="display:inline-flex;align-items:center;padding:0 16px;height:36px;background:var(--err);color:#fff;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0">Xử lý</a>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start">
+<div>
+<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+<input type="search" placeholder="Mã hồ sơ, tên người nộp, số tham chiếu..." style="flex:1;min-width:230px">
+<select><option>Tất cả trạng thái</option><option>Đang giữ</option><option>Đã giải ngân</option><option>Đã hoàn trả</option><option>Quá hạn giữ</option></select>
+<input type="date" value="2026-12-01">
+</div>
+
+<div class="cd" style="overflow:hidden">
+<table style="width:100%;border-collapse:collapse">
+<thead><tr style="background:var(--bg)">
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600">Mã hồ sơ</th>
+<th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600">Bên đặt cọc</th>
+<th style="text-align:right;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600">Số tiền (đ)</th>
+<th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600">Ngày nộp</th>
+<th style="text-align:left;padding:10px 14px;font-size:12px;color:var(--tx3);font-weight:600">Giữ đến</th>
+<th style="text-align:left;padding:10px 20px;font-size:12px;color:var(--tx3);font-weight:600">Trạng thái</th>
+</tr></thead>
+<tbody>
+<tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div class="tn mono" style="font-size:12px;color:var(--pri);font-weight:600">CT-NK-025-149</div></td>
+<td style="padding:12px 14px;font-size:13px;border-top:1px solid var(--bd2)">Trần Thị Mai</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">320.000.000</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">05/12/2026</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">04/01/2027</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Đang giữ</span></td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div class="tn mono" style="font-size:12px;color:var(--pri);font-weight:600">CT-CR-003-061</div></td>
+<td style="padding:12px 14px;font-size:13px;border-top:1px solid var(--bd2)">Lê Hoàng Nam</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">150.000.000</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">01/12/2026</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">31/12/2026</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><span class="bd bd-i">Đang giữ</span></td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div class="tn mono" style="font-size:12px;color:var(--pri);font-weight:600">CT-ST-012-088</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Hợp đồng đã công chứng 06/12</div></td>
+<td style="padding:12px 14px;font-size:13px;border-top:1px solid var(--bd2)">Nguyễn Thị Hoa</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">190.000.000</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">28/11/2026</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">28/12/2026</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><span class="bd bd-ok">Đã giải ngân</span></td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div class="tn mono" style="font-size:12px;color:var(--pri);font-weight:600">CT-PD-002-034</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Giao dịch dừng do tranh chấp</div></td>
+<td style="padding:12px 14px;font-size:13px;border-top:1px solid var(--bd2)">Võ Minh Tuấn</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">210.000.000</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">15/11/2026</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">—</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><span class="bd bd-w">Chờ hoàn trả</span></td>
+</tr><tr class="tr">
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><div class="tn mono" style="font-size:12px;color:var(--pri);font-weight:600">CT-VT-008-215</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Hai bên chưa ký hợp đồng sau 30 ngày</div></td>
+<td style="padding:12px 14px;font-size:13px;border-top:1px solid var(--bd2)">Phạm Văn Đức</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;text-align:right;border-top:1px solid var(--bd2);font-weight:600">84.000.000</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">22/11/2026</td>
+<td class="tn" style="padding:12px 14px;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd2)">22/12/2026</td>
+<td style="padding:12px 20px;border-top:1px solid var(--bd2)"><span class="bd bd-e">Quá hạn giữ</span></td>
+</tr>
+</tbody>
+</table>
+<div style="padding:12px 20px;border-top:1px solid var(--bd);font-size:12px;color:var(--tx3)">Hiển thị 5 / 241 giao dịch đang ở bước đặt cọc</div>
+</div>
+
+<div class="cd" style="margin-top:18px;padding:20px 22px">
+<div class="sec" style="margin-bottom:5px">Thu ngân sách tháng 12/2026</div>
+<p style="margin:0 0 16px;font-size:12px;color:var(--tx3)">Số đã vào tài khoản Kho bạc, đã đối soát</p>
+<div style="margin-bottom:15px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px">
+<div><span style="font-size:13px;color:var(--tx);font-weight:500">Thuế thu nhập cá nhân</span><span style="font-size:12px;color:var(--tx3);margin-left:7px">2% chuyển nhượng</span></div>
+<span class="tn" style="font-size:14px;font-weight:700;color:var(--pri)">28,4 tỷ</span>
+</div>
+<div class="pb"><i style="width:100%"></i></div>
+</div><div style="margin-bottom:15px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px">
+<div><span style="font-size:13px;color:var(--tx);font-weight:500">Lệ phí trước bạ</span><span style="font-size:12px;color:var(--tx3);margin-left:7px">0,5%</span></div>
+<span class="tn" style="font-size:14px;font-weight:700;color:var(--pri)">10,8 tỷ</span>
+</div>
+<div class="pb"><i style="width:38%"></i></div>
+</div><div style="margin-bottom:15px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px">
+<div><span style="font-size:13px;color:var(--tx);font-weight:500">Phí đăng ký biến động</span><span style="font-size:12px;color:var(--tx3);margin-left:7px"></span></div>
+<span class="tn" style="font-size:14px;font-weight:700;color:var(--pri)">2,1 tỷ</span>
+</div>
+<div class="pb"><i style="width:8%"></i></div>
+</div><div style="margin-bottom:15px">
+<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px">
+<div><span style="font-size:13px;color:var(--tx);font-weight:500">Phí thẩm định hồ sơ</span><span style="font-size:12px;color:var(--tx3);margin-left:7px"></span></div>
+<span class="tn" style="font-size:14px;font-weight:700;color:var(--pri)">1,5 tỷ</span>
+</div>
+<div class="pb"><i style="width:6%"></i></div>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding-top:14px;border-top:2px solid var(--bd);margin-top:4px">
+<span style="font-size:14px;font-weight:700;color:var(--tx)">Tổng thu</span>
+<span class="tn" style="font-size:19px;font-weight:700;color:var(--ok)">42,8 tỷ đồng</span>
+</div>
+</div>
+</div>
+
+<!-- sidebar -->
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:12px">Tài khoản tạm giữ</div>
+<div style="padding:14px;background:var(--pril);border-radius:8px;margin-bottom:13px">
+<div class="lb" style="color:var(--pri);opacity:.8">Số dư đang giữ</div>
+<div class="tn" style="font-size:22px;font-weight:700;color:var(--pri)">18.412.000.000</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div><span class="lb" style="margin:0">Đơn vị thụ hưởng</span><div style="color:var(--tx);font-weight:600">Kho bạc Nhà nước TP. Cần Thơ</div></div>
+<div><span class="lb" style="margin:0">Số tài khoản</span><div class="tn mono" style="color:var(--tx);font-weight:600">7111.0000.xxxx</div></div>
+<div><span class="lb" style="margin:0">Đối soát tự động</span><div style="color:var(--tx);font-weight:600">Hằng ngày 06:00 và 18:00</div></div>
+</div>
+<div style="margin-top:13px;padding-top:13px;border-top:1px solid var(--bd2);font-size:12px;color:var(--tx2);line-height:1.6">
+Sàn không có quyền rút tiền. Giải ngân hoặc hoàn trả đều phải có lệnh của Kho bạc căn cứ trạng thái hồ sơ trên hệ thống.
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:12px">Quy tắc xử lý tiền cọc</div>
+<div style="display:flex;flex-direction:column;gap:12px;font-size:13px;color:var(--tx2);line-height:1.6">
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.3" style="flex-shrink:0;margin-top:2px"><polyline points="20 6 9 17 4 12"/></svg><div><strong style="color:var(--tx)">Ký hợp đồng thành công</strong> — giải ngân cho bên bán trong 2 ngày làm việc.</div></div>
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2.3" style="flex-shrink:0;margin-top:2px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><div><strong style="color:var(--tx)">Quá 30 ngày chưa ký</strong> — hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.</div></div>
+<div style="display:flex;gap:10px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.3" style="flex-shrink:0;margin-top:2px"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div><strong style="color:var(--tx)">Giao dịch bị dừng</strong> do tranh chấp hoặc ngăn chặn — hoàn trả nguyên vẹn cho bên đặt cọc.</div></div>
+</div>
+<div style="margin-top:14px;padding:11px 13px;background:var(--warnl);border-radius:7px;font-size:12px;color:var(--tx2);line-height:1.6">
+Sàn không phán quyết tranh chấp về tiền cọc giữa hai bên. Trường hợp các bên không thống nhất, tiền giữ nguyên tại Kho bạc cho đến khi có thỏa thuận hoặc phán quyết của toà.
+</div>
+</div>
+
+<div class="cd" style="padding:18px 20px">
+<div class="sec" style="margin-bottom:12px">Đối soát gần nhất</div>
+<div style="display:flex;align-items:center;gap:11px;margin-bottom:12px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.4" style="flex-shrink:0"><polyline points="20 6 9 17 4 12"/></svg>
+<div style="flex:1"><div style="font-size:13px;font-weight:600;color:var(--tx)">08/12/2026 06:00</div><div style="font-size:12px;color:var(--tx3);margin-top:1px">1.842 giao dịch khớp</div></div>
+</div>
+<div style="display:flex;align-items:center;gap:11px">
+<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--err)" stroke-width="2.4" style="flex-shrink:0"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+<div style="flex:1"><div style="font-size:13px;font-weight:600;color:var(--err)">4 giao dịch lệch</div><div style="font-size:12px;color:var(--tx3);margin-top:1px">chờ cán bộ xử lý</div></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

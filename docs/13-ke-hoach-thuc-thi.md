@@ -1,0 +1,240 @@
+# 13. Kế hoạch thực thi bằng subagent
+
+Chương này trả lời câu hỏi: Claude Code chia việc xây dựng hệ thống thành những task nào, task nào chạy song song được, giao cho subagent nào, và mỗi mốc kết thúc khi nào. Người đọc là phiên Claude Code điều phối (gọi là **điều phối viên**) và kiến trúc trưởng duyệt kế hoạch. Chương này chỉ chia việc; nội dung nghiệp vụ, dữ liệu, API nằm ở các chương 01–12.
+
+## 13.1. Nguồn chuẩn và thứ tự ưu tiên
+
+| Chủ đề | Nguồn chuẩn | Ghi chú |
+|---|---|---|
+| Techstack, phân rã service, ngôn ngữ từng service, giao tiếp nội bộ | Tài liệu **"Thiết kế Kiến trúc & Technical Design — Sàn giao dịch Đất đai"** của chủ đầu tư (bản 05/12/2026, claude.ai/artifact/7rcdsCuHFPzyhm2885hPMo) | Chủ đầu tư xác nhận ngày 10/12/2026. Thắng mọi chỗ khác trong bộ tài liệu này khi nói khác |
+| Sổ cái ba lớp, lộ trình hybrid | Chương 09 mục 9.6, `ADR-005` | Khớp bản Technical Design mục 1.3 và 9.4 |
+| Nghiệp vụ, pháp lý, enum, ràng buộc dữ liệu | Chương 01, 03, `specs/schema.sql` | Mốc 0 tách lược đồ theo service nhưng giữ nguyên mọi enum và ràng buộc |
+| Giao diện | 58 artboard trong `design/`, chương 08 | Hệ thiết kế chuẩn, không dùng bản `CTLAND` |
+
+**Chương 02 và chương 10 hiện còn ghi NestJS và Java Spring Boot. Đó là sai, chưa sửa.** Task `T0.1` sửa. Cho tới khi `T0.1` xong, mọi subagent lấy stack theo bảng 13.3, không theo chương 02.
+
+## 13.2. Quyết định phải có trước khi đóng Mốc 0
+
+Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dưới đây. Subagent **không được tự chọn**. Điều phối viên hỏi chủ đầu tư, ghi kết quả vào bảng này, rồi mới giao `T0.2`, `T0.3`.
+
+| Mã | Điểm khác | Technical Design | Bộ tài liệu | Ảnh hưởng tới task |
+|---|---|---|---|---|
+| D-01 | Vai trò | 6 vai trò: Citizen, Broker, LandOfficer, ProvinceAdmin, SystemAdmin, Auditor | 4 vai trò cán bộ (`receiving_officer`, `verification_officer`, `unit_leader`, `system_admin`) + công dân, đại diện tổ chức, cán bộ thống kê; 90 mã quyền | T0.2, T0.3, T2.1, T2.2 |
+| D-02 | Máy trạng thái hồ sơ | 8 trạng thái Draft → Submitted → LegalVerified → Published → Reserved → Contracted → Registered → Completed | Enum trong `schema.sql`, có `verifying`, `awaiting_supplement`, `contract_signing`, phân biệt `rejected` và `returned` | T0.3, T2.6 |
+| D-03 | Cách tách cơ sở dữ liệu | Database-per-service tuyệt đối | `ADR-001`: `transaction` và `land_parcel` dùng chung lược đồ để giữ ma trận tương thích 25 cặp ở tầng CSDL | T0.3, T2.6, T2.7 |
+| D-04 | Thư viện Besu | Mục 2.3 ghi `BesuAdapter` dùng Web3j (Java), nhưng blockchain-service viết bằng Go và mục 1.3 ghi go-ethereum | — | T5.3. Đề xuất: go-ethereum |
+| D-05 | Pricing "+ Python" (mô hình ML) | Có | QĐ-2: AI ngoài phạm vi giai đoạn 1, chỉ hiện "đang phát triển" | T1.8. Đề xuất: không có Python ở giai đoạn 1 |
+| D-06 | Chu kỳ gom Merkle | Mỗi 100 khối | Mỗi 10 phút (`anchor_batch_interval_seconds = 600`) | T2.3 |
+| D-07 | Số liệu số hoá | 59% (704 nghìn / 1,19 triệu thửa) | 55,09% (3.218.470 / 5.842.160) | Dữ liệu mẫu, màn hình tổng quan. Có thể là số trước và sau hợp nhất ba tỉnh |
+| D-08 | Keycloak và VNeID | Keycloak là IdP | Công dân chỉ đăng nhập VNeID; cán bộ dùng Keycloak tự host (chủ đầu tư chốt 10/12/2026) | T2.1: realm công dân chỉ có VNeID làm IdP môi giới, không có form mật khẩu |
+
+**Kết quả đã có (ghi ngày 10/12/2026, người chịu trách nhiệm dự án trả lời thay chủ đầu tư):**
+
+| Mã | Kết quả | Loại |
+|---|---|---|
+| D-01 | Theo bộ tài liệu: 4 vai trò cán bộ (`receiving_officer`, `verification_officer`, `unit_leader`, `system_admin`) + công dân, đại diện tổ chức, cán bộ thống kê; 90 mã quyền. Không dùng Broker, ProvinceAdmin, Auditor của bản Technical Design | Quyết định |
+| D-02 | Theo bộ tài liệu: giữ nguyên enum `case_state` và bảng chuyển trạng thái chương 01 mục 3.2. Tám trạng thái của bản Technical Design không đưa vào CSDL | Quyết định |
+| D-03 | Theo `ADR-001`: `transaction` và `land_parcel` dùng chung lược đồ để giữ ma trận tương thích ở tầng CSDL; các service còn lại database-per-service | Quyết định |
+| D-04 | go-ethereum | Đề xuất, chờ xác nhận |
+| D-05 | Không có Python ở giai đoạn 1 | Đề xuất, chờ xác nhận |
+| D-06 | `anchor_batch_interval_seconds = 600` | Đề xuất, chờ xác nhận |
+| D-07 | Chưa có kết quả | `[CẦN CHỐT]` — chủ đầu tư |
+
+## 13.3. Stack và phân công ngôn ngữ (theo bản Technical Design)
+
+| Thành phần | Công nghệ | Thư mục |
+|---|---|---|
+| `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `reporting-service`, `document-service` | .NET 10, C# 14, NativeAOT, EF Core 10, CQRS | `services/<tên>/` |
+| `blockchain-service`, `notification-service`, `integration-gateway` | Go, go-ethereum | `services-go/<tên>/` |
+| Giao tiếp nội bộ | gRPC, `.proto` dùng chung | `contracts/proto/` |
+| Sự kiện | Kafka 3.7 (sự kiện, CDC Debezium); RabbitMQ (tác vụ nền, gửi thông báo) | `contracts/events/` |
+| API công khai | Kong hoặc APISIX, OpenAPI tách theo service | `contracts/openapi/`, `infra/gateway/` |
+| Dữ liệu | PostgreSQL 16 + PostGIS + Patroni, Redis 7, Elasticsearch 8, MinIO, ClickHouse 24 | `db/<schema>/migrations/` |
+| Xác thực | Keycloak tự host; VNeID là IdP môi giới cho công dân | `infra/keycloak/` |
+| Web | React 18 + Next.js 14 | `web/` |
+| Di động | React Native | `mobile/` |
+| Sổ cái | Lớp 1 PostgreSQL; lớp 2 Besu IBFT 2.0 + Solidity; lớp 3 NDAChain | `contracts/solidity/`, `infra/besu/` |
+| Triển khai | Kubernetes, Helm, ArgoCD, GitHub Actions, Harbor | `infra/helm/`, `infra/argocd/`, `.github/` |
+
+## 13.4. Luật chạy song song
+
+1. **Một đường dẫn, một chủ.** Mỗi task ghi rõ thư mục nó sở hữu. Hai task cùng đợt không bao giờ sở hữu chung một đường dẫn. Task chỉ sửa trong thư mục của mình.
+2. **Hợp đồng chỉ một chủ.** `contracts/`, `db/`, `specs/`, `docs/` chỉ subagent `contract-owner` được sửa. Subagent khác thấy hợp đồng thiếu hay sai thì dừng, ghi vào báo cáo mục "Cần sửa hợp đồng", không tự sửa.
+3. **Mỗi task một worktree, một nhánh** `m<mốc>/<mã task>`. Điều phối viên gọi Agent với `isolation: "worktree"`.
+4. **Một service, một subagent trong một đợt.** Nhiều việc trong cùng service thì xếp nối tiếp trong cùng task hoặc sang đợt sau.
+5. **Đợt kết thúc bằng `verifier`.** Chỉ hợp nhất các nhánh vào nhánh mốc khi `verifier` báo đạt. Không đạt thì giao lại đúng task lỗi, không chạy lại cả đợt.
+6. **Gọi ra ngoài luôn qua giả lập.** iLIS, VNeID, Cổng DVCQG, Kho bạc, Thuế, công chứng, CA, TSA, Zalo, SMS: mỗi thứ có server giả lập trong `infra/mocks/` dựng đúng theo chương 05. Không gọi hệ thống thật.
+7. **Báo cáo bằng số đo, không ước lượng.** Mỗi báo cáo dán lệnh và kết quả lệnh (build, test, lint, đếm).
+8. **Không tự quyết điểm chưa chốt.** Gặp `[CẦN CHỐT]` hay điểm trong bảng 13.2 chưa có kết quả thì dùng giá trị mặc định ghi trong tài liệu nếu có, đánh dấu `// CẦN CHỐT: <mã>` trong code, và ghi vào báo cáo.
+
+## 13.5. Subagent
+
+Định nghĩa nằm ở `.claude/agents/`.
+
+| Subagent | Làm gì | Được sửa |
+|---|---|---|
+| `contract-owner` | Tài liệu, lược đồ, migration, `.proto`, OpenAPI, schema sự kiện, Solidity | `docs/`, `specs/`, `contracts/`, `db/` |
+| `dotnet-service` | Một service .NET 10 | `services/<tên>/` của task |
+| `go-service` | Một service Go | `services-go/<tên>/` của task |
+| `web-frontend` | Màn hình Next.js theo artboard | `web/` (phần task giao) |
+| `mobile-app` | Ứng dụng React Native | `mobile/` |
+| `platform-infra` | Compose, giả lập, gateway, Keycloak, Helm, ArgoCD, CI, Besu | `infra/`, `.github/`, `libs/` |
+| `verifier` | Chạy build, test, đối chiếu hợp đồng, nghiệm thu đợt | Chỉ `reports/` |
+
+## 13.6. Mốc 0 — Hợp đồng và đồng bộ tài liệu
+
+Mục tiêu: mọi subagent về sau có hợp đồng đúng stack để code song song mà không đụng nhau. Không có code service ở mốc này.
+
+**Đợt 0a — song song**
+
+| Task | Subagent | Sở hữu | Việc | Nghiệm thu |
+|---|---|---|---|---|
+| T0.1 | `contract-owner` | `docs/02-kien-truc.md`, `docs/10-phi-chuc-nang.md`, `README.md` | Đổi stack theo bảng 13.3: bảng service và ngôn ngữ, cây mã nguồn mục 7, mục 8 stack, `ADR-006` thêm gRPC cho gọi đồng bộ giữa service, thêm Elasticsearch và Keycloak. Giữ cách tách "bản chốt" và "đề xuất" | `grep -c "NestJS\|Spring Boot"` = 0 ngoài phần lịch sử thay đổi |
+| T0.2 | `contract-owner` | `docs/06-phan-quyen.md`, `docs/09-bao-mat.md` | Đổi xác thực cán bộ sang Keycloak tự host (realm cán bộ, 2FA, dải IP); công dân vẫn chỉ VNeID qua Keycloak làm môi giới; áp kết quả D-01 vào ma trận quyền | Hai chương không còn nhắc Argon2id lưu trong CSDL sàn như cơ chế chính; `kiem-tra-ten.py` = 0 |
+| T0.3 | `contract-owner` | `db/`, `specs/schema.sql` | Tách `schema.sql` thành 8 schema theo bản Technical Design mục 3.1 (`identity`, `land_parcel`, `transaction`, `pricing`, `blockchain`, `document`, `notification`, `reporting`), mỗi schema một thư mục migration `V001__init.sql`. Khoá ngoại xuyên schema đổi thành cột tham chiếu + đồng bộ qua sự kiện, trừ chỗ D-03 cho phép. Giữ nguyên mọi enum, CHECK, trigger | Nạp đủ 8 migration trên PostgreSQL 16 + PostGIS thật, 0 lỗi; `specs/kiem-thu-rang-buoc.sql` vẫn đạt; số enum và giá trị enum không đổi |
+| T0.4 | `contract-owner` | `contracts/events/` | Schema JSON cho mọi sự kiện ở chương 04 mục sự kiện: topic Kafka, khoá phân vùng, phiên bản; hàng đợi RabbitMQ và dead letter | Mỗi sự kiện ở chương 04 có đúng một schema; kiểm bằng script |
+
+**Đợt 0b — sau 0a**
+
+| Task | Subagent | Sở hữu | Việc | Nghiệm thu |
+|---|---|---|---|---|
+| T0.5 | `contract-owner` | `contracts/proto/` | `.proto` cho mọi lời gọi đồng bộ giữa service: `AnchorService` (theo bản Technical Design mục 9.4), tra thửa, giá tham chiếu, liên kết giấy tờ, kiểm phạm vi dữ liệu. `buf.yaml` | `buf lint` sạch |
+| T0.6 | `contract-owner` | `contracts/openapi/` | Tách `specs/openapi.yaml` thành một tệp cho mỗi service, khớp bảng định tuyến chương 04 mục 1.9 | Mỗi tệp hợp lệ OpenAPI 3.1; tổng đường dẫn bằng 219; không trùng |
+
+**Đợt 0c:** `verifier` chạy V0 — nạp lược đồ, `buf lint`, kiểm OpenAPI, hai script đối chiếu, so số enum.
+
+## 13.7. Mốc 1 — Giai đoạn 1: nền dữ liệu và tra cứu công khai
+
+Module chương 11: M-01, M-02, M-05, M-07, một phần M-17.
+
+**Đợt 1a — song song (nền)**
+
+| Task | Subagent | Sở hữu | Việc |
+|---|---|---|---|
+| T1.1 | `platform-infra` | `infra/compose/`, `infra/mocks/ilis/`, `Makefile` | Docker Compose đủ hạ tầng bảng 13.3 cho máy phát triển; giả lập iLIS theo chương 05 |
+| T1.2 | `platform-infra` | `libs/dotnet/` | Building blocks .NET: outbox, mã lỗi chương 04 mục 1.5, bộ lọc phạm vi dữ liệu, OpenTelemetry, client gRPC sinh từ `contracts/proto` |
+| T1.3 | `platform-infra` | `libs/go/` | Building blocks Go: cấu hình, log, OpenTelemetry, Kafka, RabbitMQ, server gRPC |
+| T1.4 | `platform-infra` | `.github/` | CI: build và test .NET, Go, web; `buf breaking`; nạp migration trên PostgreSQL thật |
+| T1.5 | `web-frontend` | `web/` (khung, `web/src/design/`) | Khung Next.js 14; token và class từ chương 08; bố cục cổng công dân và cổng quản trị; client sinh từ OpenAPI; giả lập API bằng MSW |
+
+**Đợt 1b — song song (nghiệp vụ), sau 1a**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T1.6 | `dotnet-service` | `services/land-parcel/` | Danh mục hành chính theo phiên bản (103 phường xã, chuyển đổi địa chỉ cũ); mô hình đọc thửa đất; truy vấn PostGIS; đánh chỉ mục Elasticsearch | — |
+| T1.7 | `go-service` | `services-go/integration-gateway/` | Adapter iLIS, đồng bộ theo lô và theo sự kiện, đẩy Kafka; mã lỗi đồng bộ dạng `e_addr_unresolved` | — |
+| T1.8 | `dotnet-service` | `services/pricing/` | Bảng giá đất và hệ số K theo kỳ, giá tham chiếu một thửa. Không có mô hình ML (D-05) | — |
+| T1.9 | `platform-infra` | `infra/geo-tile/`, `infra/gateway/` | pg_tileserv và hàm MVT cho lớp thửa, ranh giới 103 phường xã, quy hoạch; cấu hình gateway cho tuyến công khai và giới hạn tần suất | — |
+| T1.10 | `web-frontend` | `web/src/app/(public)/` | Trang công khai | Main, Search, MapSearch, LandPriceLookup, PropertyDetail, Guide, Legal, News |
+
+**Đợt 1c:** `verifier` chạy V1 — `make up`, nạp dữ liệu mẫu, kiểm tiêu chí Giai đoạn 1 ở chương 11 mục 11.4, so từng màn với artboard.
+
+## 13.8. Mốc 2 — Giai đoạn 2: giao dịch đầu-cuối đến bước công bố
+
+Module: M-03, M-04, M-06, M-08, M-09, M-12.
+
+**Đợt 2a — song song**
+
+| Task | Subagent | Sở hữu | Việc |
+|---|---|---|---|
+| T2.1 | `platform-infra` | `infra/keycloak/`, `infra/mocks/vneid/` | Realm dạng mã: realm công dân chỉ có VNeID làm IdP môi giới (không form mật khẩu); realm cán bộ có 2FA, giới hạn dải IP; vai trò theo D-01 |
+| T2.2 | `dotnet-service` | `services/identity/` | Hồ sơ công dân, 90 mã quyền và gán quyền, phạm vi dữ liệu, phiên, vòng đời tài khoản cán bộ, nhật ký đăng nhập |
+| T2.3 | `go-service` | `services-go/blockchain/` | Lớp 1: `transaction_hash_chain`, gom Merkle (D-06), `anchor_record_link`, TSA RFC 3161 qua giả lập, `AnchorService` gRPC, API tra cứu mã xác minh đúng 4 trường. Interface Adapter đủ ba lớp, lớp Besu và NDAChain để trống |
+| T2.4 | `go-service` | `services-go/notification/` | Mẫu thông báo theo phiên bản, kênh Zalo, SMS, email, trong ứng dụng qua giả lập; tiêu thụ RabbitMQ |
+| T2.5 | `dotnet-service` | `services/document/` | Tải lên MinIO, băm, phiên bản tệp, ký số PAdES và kiểm chứng thư qua CA giả lập |
+
+**Đợt 2b — song song, sau 2a**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T2.6 | `dotnet-service` | `services/transaction/` | Hồ sơ chuyển nhượng; máy trạng thái theo D-02; 4 điều kiện Điều 55 và kiểm bổ sung thứ năm tách riêng; ma trận tương thích 25 cặp; bổ sung, trả lại, từ chối; SLA; phân công; outbox; gọi land-parcel, pricing, document, blockchain qua gRPC | — |
+| T2.7 | `dotnet-service` | `services/land-parcel/` | Ngăn chặn và hạn chế quyền (M-06) | — |
+| T2.8 | `web-frontend` | `web/src/app/(citizen)/` | Cổng công dân | Login, Onboarding, CitizenDashboard, MyParcels, SubmitTransaction, CitizenCaseDetail, VerifyCode, Account |
+| T2.9 | `web-frontend` | `web/src/app/(admin)/` | Cổng cán bộ | AdminDashboard, TransactionCases, CaseDetail, OfficerVerify, Restrictions, LandParcelManagement, AuditLog, UserManagement |
+
+**Đợt 2c:** `verifier` chạy V2 — luồng đầu-cuối nộp, tiếp nhận, xác thực, công bố; kiểm luật không tắt được ghi mốc; mã xác minh tra được; `system_admin` không đọc được hồ sơ (`AC-010`).
+
+## 13.9. Mốc 3 — Giai đoạn 3: dòng tiền và đủ 7 bước
+
+Module: M-10, M-11, M-15, M-19.
+
+**Đợt 3a — song song**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T3.1 | `go-service` | `services-go/integration-gateway/` | Adapter Cổng thanh toán DVCQG, Kho bạc, Thuế, công chứng; giả lập trong `infra/mocks/` | — |
+| T3.2 | `dotnet-service` | `services/transaction/` | Phí, lệ phí, thuế, tiền đặt cọc, đối soát Kho bạc; bước công chứng và đăng bộ | — |
+| T3.3 | `web-frontend` | `web/src/app/(citizen)/payment/`, `web/src/app/(admin)/integrations/` | Thanh toán, tích hợp | Payment, Escrow, Integrations, ApiCallLog |
+
+**Đợt 3b — song song, sau 3a**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T3.4 | `dotnet-service` | `services/transaction/` | Bốn hình thức còn lại: thế chấp, tặng cho, thừa kế (tổng phần nhận 100%), cho thuê | — |
+| T3.5 | `web-frontend` | `web/src/app/(citizen)/submit/` | Nộp hồ sơ bốn hình thức | TransactionTypeSelect, SubmitMortgage, SubmitInheritance, SubmitLease |
+
+**Đợt 3c:** `verifier` chạy V3 — đủ 7 bước cho cả 5 hình thức; đối soát khớp; thừa kế lệch 100% bị chặn ở CSDL.
+
+## 13.10. Mốc 4 — Giai đoạn 4: vận hành, báo cáo, bản điện thoại
+
+Module: M-13, M-14, M-16, phần còn lại M-17, M-18, M-20, M-21, M-22.
+
+**Đợt 4a — song song**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T4.1 | `dotnet-service` | `services/reporting/`, `infra/etl/` | Debezium → Kafka → MinIO → dbt → ClickHouse; báo cáo tổng hợp và định kỳ; kết xuất | — |
+| T4.2 | `dotnet-service` | `services/identity/` | Yêu cầu của chủ thể dữ liệu (72 giờ liên tục, không nới được), đồng ý, phiên cán bộ | — |
+| T4.3 | `dotnet-service` | `services/document/` | Chính sách lưu trữ, tiêu huỷ có xác nhận; biểu mẫu soạn và phát hành tách người | — |
+| T4.4 | `go-service` | `services-go/notification/` | Tin tức soạn và phát hành tách người | — |
+| T4.5 | `dotnet-service` | `services/transaction/` | Cấu hình hệ thống (`system_setting`), phản ánh, kiến nghị, khiếu nại, tố cáo (bảo vệ danh tính) | — |
+| T4.6 | `mobile-app` | `mobile/` | Ứng dụng React Native, 15 màn | Mọi `M-*` |
+
+**Đợt 4b — song song, sau 4a**
+
+| Task | Subagent | Sở hữu | Việc | Màn hình |
+|---|---|---|---|---|
+| T4.7 | `web-frontend` | `web/src/app/(admin)/` phần quản trị | Màn quản trị còn lại | Settings, Reports, PeriodicReports, DataQuality, AddressMapping, NewsAdmin, FormTemplates, RetentionPolicy, DataSubjectRequests, OfficerSessions, Complaints |
+| T4.8 | `platform-infra` | `infra/helm/`, `infra/argocd/` | Helm chart cho mọi service, ArgoCD cho ba môi trường, giá trị riêng theo bản triển khai (M-22) | — |
+
+**Đợt 4c:** `verifier` chạy V4 — tiêu chí nghiệm thu chương 11 mục 11.6; dựng bản triển khai thứ hai bằng bộ dữ liệu địa phương khác (M-22).
+
+## 13.11. Nhánh song song — sổ cái Besu (M-23)
+
+Chạy song song với Mốc 3 và 4, theo lộ trình hybrid ở chương 11 mục 11.4a. Không chặn Mốc 1–4.
+
+| Task | Subagent | Sở hữu | Việc | Sau |
+|---|---|---|---|---|
+| T5.1 | `contract-owner` | `contracts/solidity/` | Hợp đồng ghi mốc (chỉ ghi gốc Merkle và mã băm), kiểm thử | T0.5 |
+| T5.2 | `platform-infra` | `infra/besu/` | Mạng thử 4 validator IBFT 2.0 + 1 boot node; quản lý khoá validator | T1.1 |
+| T5.3 | `go-service` | `services-go/blockchain/` | Adapter Besu bằng go-ethereum (D-04); ghi kép lớp 1 primary và Besu secondary; đối chiếu `cross_check_status` | T2.3, T5.1, T5.2 |
+| T5.4 | `contract-owner` | `docs/runbooks/` | Quy trình cutover sang Besu và quy trình di trú sang NDAChain | T5.3 |
+
+Đợt cuối nhánh: `verifier` kiểm ghi kép đúng một lớp primary mỗi lô, cutover chỉ đổi cấu hình, không sửa lược đồ.
+
+## 13.12. Cách điều phối viên chạy một đợt
+
+1. Đọc bảng của đợt. Kiểm mọi task phụ thuộc đã hợp nhất.
+2. Gọi Agent cho mọi task của đợt **trong cùng một lượt**, mỗi lời gọi có `subagent_type` theo bảng, `isolation: "worktree"`, và lời giao việc theo mẫu 13.13.
+3. Đọc báo cáo. Kiểm lại bằng lệnh những con số báo cáo đưa ra; không tin con số chưa kiểm.
+4. Gom các mục "Cần sửa hợp đồng" và giao một task cho `contract-owner` nếu có.
+5. Gọi `verifier` trên nhánh mốc sau khi hợp nhất thử. Đạt thì hợp nhất thật; không đạt thì giao lại task lỗi.
+6. Cập nhật bảng trạng thái 13.14.
+
+## 13.13. Mẫu giao việc
+
+```
+Task <mã> — <tên ngắn>. Mốc <n>, đợt <x>.
+Sở hữu (chỉ sửa trong đây): <đường dẫn>
+Đọc trước: CLAUDE.md; docs/13 mục 13.1–13.4; <các mục tài liệu liên quan>; <artboard nếu có>
+Hợp đồng dùng (không sửa): <contracts/..., db/...>
+Việc: <danh sách việc>
+Nghiệm thu: <lệnh phải chạy và kết quả phải đạt>
+Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa hợp đồng", mục "CẦN CHỐT gặp phải".
+```
+
+## 13.14. Bảng trạng thái
+
+| Mốc | Đợt | Task | Trạng thái | Nhánh | Ghi chú |
+|---|---|---|---|---|---|
+| 0 | 0a | T0.1–T0.4 | Chưa bắt đầu | — | Cần kết quả D-01, D-02, D-03 trước T0.2, T0.3 |

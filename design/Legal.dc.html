@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Điều khoản và chính sách — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+
+.sec{font-size:16px;font-weight:600;color:var(--tx)}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:14px;color:var(--tx);font-weight:500}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.cb svg{display:none}.cb.on svg{display:block}
+input[type=text],input[type=search],input[type=email],select,textarea{border:1px solid var(--bd);border-radius:7px;padding:10px 13px;font-size:14px;color:var(--tx);background:var(--sf);font-family:inherit;width:100%}
+.tb{padding:11px 3px;font-size:14px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1700}}' style="width:1440px;min-height:1700px;background:var(--bg);overflow:hidden">
+
+<header style="background:var(--sf);border-bottom:1px solid var(--bd);padding:0 48px;height:66px;display:flex;align-items:center;gap:20px">
+<div style="display:flex;align-items:center;gap:13px;flex-shrink:0">
+<div style="width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.3">
+<div style="font-size:14px;font-weight:700;color:var(--tx);letter-spacing:-0.01em">Sàn giao dịch đất đai TP. Cần Thơ</div>
+<div style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</div>
+</div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto"><a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Trang chủ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Thửa đất của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hồ sơ của tôi</a>
+<a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Hướng dẫn</a></nav>
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div class="tg" id="thm-toggle" style="width:36px;height:36px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 16px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Đăng nhập</a>
+</div>
+</header>
+
+<div style="max-width:1200px;margin:0 auto;padding:32px 48px 48px">
+<h1 style="margin:0 0 7px;font-size:25px;font-weight:700;color:var(--tx);letter-spacing:-0.02em">Điều khoản và chính sách</h1>
+<p style="margin:0 0 26px;font-size:14px;color:var(--tx2);line-height:1.6;max-width:760px">Điều khoản sử dụng sàn, chính sách bảo mật và thông báo xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.</p>
+
+<div style="display:flex;gap:26px;border-bottom:1px solid var(--bd);margin-bottom:26px">
+<div class="tb on">Điều khoản sử dụng</div>
+<div class="tb">Chính sách bảo mật</div>
+<div class="tb">Xử lý dữ liệu cá nhân</div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 290px;gap:28px;align-items:start">
+<div class="cd" style="padding:30px 34px">
+<div style="padding-bottom:18px;border-bottom:1px solid var(--bd2);margin-bottom:24px">
+<div style="font-size:13px;color:var(--tx3);line-height:1.7">
+<div>Hiệu lực từ: <strong style="color:var(--tx)">01/01/2026</strong></div>
+<div>Đơn vị vận hành: Sở Nông nghiệp và Môi trường thành phố Cần Thơ</div>
+</div>
+</div>
+<div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">1. Phạm vi áp dụng</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Điều khoản này áp dụng cho mọi tổ chức, cá nhân truy cập và sử dụng Sàn giao dịch đất đai thành phố Cần Thơ, bao gồm cả người chỉ tra cứu thông tin mà không đăng nhập.</p><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Sàn là kênh cung cấp dịch vụ công do cơ quan nhà nước vận hành, không phải sàn môi giới thương mại. Sàn không thu hoa hồng, không đại diện cho bên mua hoặc bên bán trong giao dịch.</p></div><div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">2. Tài khoản và xác thực</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Người dùng đăng nhập bằng tài khoản định danh điện tử VNeID theo quy định về định danh và xác thực điện tử. Sàn không cấp tài khoản riêng cho công dân.</p><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Người dùng chịu trách nhiệm về mọi hoạt động thực hiện dưới tài khoản của mình, trừ trường hợp chứng minh được tài khoản bị chiếm đoạt và đã thông báo kịp thời.</p></div><div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">3. Trách nhiệm về thông tin đăng tải</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Người đăng tin chịu trách nhiệm trước pháp luật về tính chính xác của thông tin thửa đất, giá và điều kiện giao dịch mà mình khai báo.</p><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Sàn thực hiện đối chiếu thông tin với hồ sơ địa chính và các điều kiện tại Điều 55 Luật Kinh doanh bất động sản 2023 trước khi công bố. Việc đối chiếu này không thay thế trách nhiệm của người đăng tin, và không phải là cam kết của cơ quan nhà nước về chất lượng hay giá trị của bất động sản.</p></div><div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">4. Giới hạn trách nhiệm của đơn vị vận hành</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Sàn không phải là một bên trong hợp đồng giữa người mua và người bán, không bảo lãnh cho giao dịch và không giải quyết tranh chấp dân sự giữa các bên.</p><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Tiền đặt cọc nộp qua sàn được giữ tại tài khoản của Kho bạc Nhà nước. Việc giải ngân hoặc hoàn trả thực hiện theo trạng thái hồ sơ. Trường hợp các bên tranh chấp về tiền đặt cọc, tiền được giữ nguyên cho đến khi có thỏa thuận giữa các bên hoặc phán quyết của cơ quan có thẩm quyền.</p></div><div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">5. Hành vi bị nghiêm cấm</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Khai báo sai lệch thông tin thửa đất, giá giao dịch nhằm trốn tránh nghĩa vụ tài chính; đăng tin về thửa đất không thuộc quyền sử dụng của mình; sử dụng dữ liệu thu thập từ sàn để thực hiện hành vi trái pháp luật.</p><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Tài khoản vi phạm có thể bị tạm khoá hoặc khoá vĩnh viễn, đồng thời hồ sơ được chuyển cơ quan có thẩm quyền xử lý theo quy định.</p></div><div style="margin-bottom:26px">
+<div style="font-size:15px;font-weight:700;color:var(--tx);margin-bottom:9px">6. Thay đổi điều khoản</div><p style="margin:0 0 11px;font-size:14px;color:var(--tx2);line-height:1.75">Khi điều khoản được sửa đổi, sàn thông báo trước ít nhất 15 ngày qua kênh thông báo mà người dùng đã đăng ký. Nội dung thay đổi không áp dụng hồi tố với các hồ sơ đã nộp trước ngày có hiệu lực.</p></div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:16px">
+<div class="cd" style="padding:20px">
+<div class="sec" style="font-size:15px;margin-bottom:12px">Mục lục</div>
+<div style="display:flex;flex-direction:column;gap:10px;font-size:13px">
+<a class="nl" style="color:var(--pri);font-weight:600;cursor:pointer">1. Phạm vi áp dụng</a>
+<a class="nl" style="color:var(--tx2);cursor:pointer">2. Tài khoản và xác thực</a>
+<a class="nl" style="color:var(--tx2);cursor:pointer">3. Trách nhiệm về thông tin</a>
+<a class="nl" style="color:var(--tx2);cursor:pointer">4. Giới hạn trách nhiệm</a>
+<a class="nl" style="color:var(--tx2);cursor:pointer">5. Hành vi bị nghiêm cấm</a>
+<a class="nl" style="color:var(--tx2);cursor:pointer">6. Thay đổi điều khoản</a>
+</div>
+</div>
+<div class="cd" style="padding:20px">
+<div class="sec" style="font-size:15px;margin-bottom:11px">Phiên bản</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">
+<div>Bản hiện hành: <strong style="color:var(--tx)">v1.0</strong></div>
+<div>Áp dụng từ 01/01/2026</div>
+</div>
+<a class="bs" style="display:flex;align-items:center;justify-content:center;gap:7px;margin-top:13px;height:38px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Tải bản PDF</a>
+</div>
+<div class="cd" style="padding:20px">
+<div class="sec" style="font-size:15px;margin-bottom:11px">Liên hệ</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.7">
+<div style="font-weight:600;color:var(--tx)">Sở Nông nghiệp và Môi trường</div>
+<div>Số 02 Lý Tự Trọng, Phường Ninh Kiều</div>
+<div>Tổng đài 1022 nhánh 4</div>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

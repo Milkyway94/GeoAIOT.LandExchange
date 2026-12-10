@@ -1,0 +1,7 @@
+*:Zone.Identifier
+.claude/settings.local.json
+.env
+.env.*
+node_modules/
+bin/
+obj/

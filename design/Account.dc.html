@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Tài khoản — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2)
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.bs{border:1px solid var(--bd);background:var(--sf);color:var(--tx2);transition:all .2s}.bs:hover{border-color:var(--pri);color:var(--pri)}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri)}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em}
+.bd-ok{background:var(--okl);color:var(--ok)}.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}.mono{font-family:'SF Mono',Consolas,monospace}
+.tr{transition:all .15s}.tr:hover{background:var(--pril)!important}
+.sn{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:13px;color:var(--tx);font-weight:500}
+.sec{font-size:14px;font-weight:600;color:var(--tx)}
+.tb{padding:10px 3px;font-size:13px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+select,input[type=text],input[type=search],input[type=date]{border:1px solid var(--bd);border-radius:6px;padding:8px 12px;font-size:13px;color:var(--tx);background:var(--sf);font-family:inherit}
+.sw{width:34px;height:19px;border-radius:10px;position:relative;cursor:pointer;flex-shrink:0}
+.sw.on{background:var(--ok)}.sw.off{background:var(--bd)}
+.sw i{position:absolute;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on i{right:2px}.sw.off i{left:2px}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}
+.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+
+.sec{font-size:16px;font-weight:600;color:var(--tx)}
+.lb{font-size:12px;color:var(--tx3);margin-bottom:4px}
+.vl{font-size:14px;color:var(--tx);font-weight:500}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--bd);flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.cb svg{display:none}.cb.on svg{display:block}
+input[type=text],input[type=search],input[type=email],select,textarea{border:1px solid var(--bd);border-radius:7px;padding:10px 13px;font-size:14px;color:var(--tx);background:var(--sf);font-family:inherit;width:100%}
+.tb{padding:11px 3px;font-size:14px;font-weight:600;color:var(--tx3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tb.on{color:var(--pri);border-color:var(--pri)}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":2050}}' style="width:1440px;min-height:2050px;background:var(--bg);overflow:hidden">
+
+<header style="background:var(--sf);border-bottom:1px solid var(--bd);padding:0 48px;height:66px;display:flex;align-items:center;gap:20px">
+<div style="display:flex;align-items:center;gap:13px;flex-shrink:0">
+<div style="width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.3">
+<div style="font-size:14px;font-weight:700;color:var(--tx);letter-spacing:-0.01em">Sàn giao dịch đất đai TP. Cần Thơ</div>
+<div style="font-size:12px;color:var(--tx3)">Sở Nông nghiệp và Môi trường</div>
+</div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto"><a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Trang chủ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Thửa đất của tôi</a>
+<a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Hồ sơ của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hướng dẫn</a></nav>
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div class="tg" id="thm-toggle" style="width:36px;height:36px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></div>
+<div style="display:flex;align-items:center;gap:9px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center">NV</div>
+<span style="font-size:13px;font-weight:500;color:var(--tx)">Nguyễn Văn A</span></div>
+</div>
+</header>
+
+<div style="max-width:1200px;margin:0 auto;padding:32px 48px 48px">
+<h1 style="margin:0 0 7px;font-size:25px;font-weight:700;color:var(--tx);letter-spacing:-0.02em">Tài khoản</h1>
+<p style="margin:0 0 26px;font-size:14px;color:var(--tx2);line-height:1.6;max-width:760px">Thông tin định danh, dữ liệu cá nhân, uỷ quyền và các tin bạn đang theo dõi.</p>
+
+<div style="display:grid;grid-template-columns:230px 1fr;gap:26px;align-items:start">
+<!-- section rail -->
+<div class="cd" style="padding:10px">
+<div style="display:flex;flex-direction:column;gap:2px">
+<div class="sn on">Thông tin tài khoản</div>
+<div class="sn">Dữ liệu của tôi</div>
+<div class="sn">Thông báo</div>
+<div class="sn">Tin đã lưu</div>
+<div class="sn">Uỷ quyền</div>
+<div class="sn">Bảo mật</div>
+</div>
+</div>
+
+<div>
+<div class="cd" style="padding:22px 24px;margin-bottom:18px">
+<div class="sec" style="margin-bottom:4px">Thông tin định danh</div>
+<p style="margin:0 0 6px;font-size:13px;color:var(--tx3);line-height:1.6">Lấy từ Cơ sở dữ liệu quốc gia về dân cư qua VNeID. Sai sót thì sửa trên ứng dụng VNeID, sàn không được phép sửa.</p>
+<div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Họ và tên</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Nguyễn Văn A</div>
+<span style="font-size:13px;color:var(--tx3)">Từ VNeID</span>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Số định danh cá nhân</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="tn mono">0920•••••417</span></div>
+<span style="font-size:13px;color:var(--tx3)">Từ VNeID</span>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Ngày sinh</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="tn">••/••/1985</span></div>
+<span style="font-size:13px;color:var(--tx3)">Từ VNeID</span>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Nơi thường trú</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Phường Tân An, TP. Cần Thơ</div>
+<span style="font-size:13px;color:var(--tx3)">Từ VNeID</span>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Mức định danh</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2" style="flex-shrink:0"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span class="bd bd-ok">VNeID mức 2</span></div>
+<span style="font-size:13px;color:var(--tx3)">Từ VNeID</span>
+</div></div><div class="cd" style="padding:22px 24px;margin-bottom:18px">
+<div class="sec" style="margin-bottom:4px">Thông tin liên hệ</div>
+<p style="margin:0 0 6px;font-size:13px;color:var(--tx3);line-height:1.6">Bạn tự khai, dùng để nhận thông báo về hồ sơ.</p>
+<div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Số điện thoại</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500"><span class="tn">0939 123 321</span></div>
+<a class="nl" style="font-size:13px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Email</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500">nguyenvana@email.com</div>
+<a class="nl" style="font-size:13px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a>
+</div><div style="display:flex;align-items:center;gap:16px;padding:15px 0;border-top:1px solid var(--bd2)">
+<div style="width:210px;flex-shrink:0;font-size:13px;color:var(--tx3)">Kênh nhận thông báo</div>
+<div style="flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tx);font-weight:500">Zalo, SMS</div>
+<a class="nl" style="font-size:13px;color:var(--pri);font-weight:600;cursor:pointer">Sửa</a>
+</div></div><div class="cd" style="padding:22px 24px;margin-bottom:18px">
+<div class="sec" style="margin-bottom:4px">Dữ liệu của tôi</div>
+<p style="margin:0 0 6px;font-size:13px;color:var(--tx3);line-height:1.6">Quyền của bạn với dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.</p>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+<div style="padding:15px;border:1px solid var(--bd);border-radius:8px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:4px">Xem dữ liệu đang lưu</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.55;margin-bottom:11px">Danh sách đầy đủ thông tin sàn đang giữ về bạn và mục đích sử dụng</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Xem chi tiết</a>
+</div>
+<div style="padding:15px;border:1px solid var(--bd);border-radius:8px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:4px">Tải bản sao dữ liệu</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.55;margin-bottom:11px">Kết xuất toàn bộ dữ liệu của bạn dưới dạng tệp đọc được</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Yêu cầu kết xuất</a>
+</div>
+<div style="padding:15px;border:1px solid var(--bd);border-radius:8px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:4px">Rút lại sự đồng ý</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.55;margin-bottom:11px">Dừng việc xử lý dữ liệu cho mục đích không bắt buộc</div>
+<a class="bs" style="display:inline-flex;align-items:center;padding:0 14px;height:36px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Quản lý đồng ý</a>
+</div>
+<div style="padding:15px;border:1px solid var(--err);border-radius:8px">
+<div style="font-size:14px;font-weight:600;color:var(--err);margin-bottom:4px">Yêu cầu xoá dữ liệu</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.55;margin-bottom:11px">Xoá thông tin không thuộc diện phải lưu trữ theo luật</div>
+<a style="display:inline-flex;align-items:center;padding:0 14px;height:36px;border:1px solid var(--err);color:var(--err);background:var(--sf);border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Gửi yêu cầu</a>
+</div>
+</div>
+<div style="margin-top:16px;padding:13px 15px;background:var(--bg);border-radius:8px;font-size:13px;color:var(--tx2);line-height:1.65">
+Hồ sơ giao dịch đã nộp thuộc diện cơ quan có nghĩa vụ lưu trữ theo quy định lưu trữ nhà nước, nên không xoá được kể cả khi bạn rút lại sự đồng ý. Việc rút lại chỉ áp dụng cho các mục đích không bắt buộc như nhận tin về chính sách, quy hoạch.
+</div></div><div class="cd" style="padding:22px 24px;margin-bottom:18px">
+<div class="sec" style="margin-bottom:4px">Uỷ quyền</div>
+<p style="margin:0 0 6px;font-size:13px;color:var(--tx3);line-height:1.6">Người được bạn uỷ quyền thực hiện giao dịch thay, và những người đã uỷ quyền cho bạn.</p>
+<div style="margin-top:14px;padding:14px 16px;background:var(--bg);border-radius:8px;display:flex;align-items:center;gap:14px">
+<div style="width:38px;height:38px;border-radius:50%;background:var(--bg2);color:var(--tx2);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">NT</div>
+<div style="flex:1;min-width:0">
+<div style="font-size:14px;font-weight:600;color:var(--tx)">Nguyễn Thị Lan — con gái</div>
+<div style="font-size:13px;color:var(--tx2);margin-top:2px">Uỷ quyền thực hiện thủ tục với thửa 205-PD-2019 · hiệu lực đến 30/06/2027</div>
+</div>
+<span class="bd bd-ok" style="flex-shrink:0">Đang hiệu lực</span>
+</div>
+<a class="bs" style="display:inline-flex;align-items:center;gap:7px;margin-top:13px;padding:0 16px;height:38px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">Thêm uỷ quyền mới</a>
+<div style="margin-top:12px;font-size:13px;color:var(--tx3);line-height:1.6">Uỷ quyền phải có văn bản công chứng. Đây là giấy tờ duy nhất sàn yêu cầu nộp, vì nội dung uỷ quyền không có trong cơ sở dữ liệu quốc gia.</div></div><div class="cd" style="padding:22px 24px;margin-bottom:18px">
+<div class="sec" style="margin-bottom:4px">Tin đã lưu</div>
+<p style="margin:0 0 6px;font-size:13px;color:var(--tx3);line-height:1.6">7 thửa đất bạn đang theo dõi. Sàn sẽ báo khi giá thay đổi hoặc tin bị gỡ.</p>
+<div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+<div style="display:flex;align-items:center;gap:14px;padding:13px 15px;background:var(--bg);border-radius:8px">
+<div style="width:54px;height:42px;border-radius:6px;background:var(--bg2);flex-shrink:0;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--tx)">Đất ở khu dân cư Hưng Phú</div><div style="font-size:13px;color:var(--tx2);margin-top:2px">Phường Cái Răng · 845 m²</div></div>
+<div class="tn" style="font-size:15px;font-weight:700;color:var(--pri);flex-shrink:0">1,65 tỷ</div>
+</div>
+<div style="display:flex;align-items:center;gap:14px;padding:13px 15px;background:var(--bg);border-radius:8px">
+<div style="width:54px;height:42px;border-radius:6px;background:var(--bg2);flex-shrink:0;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></div>
+<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--tx)">Đất trồng cây lâu năm ven sông</div><div style="font-size:13px;color:var(--tx2);margin-top:2px">Xã Phong Điền · 5.200 m²</div></div>
+<div style="text-align:right;flex-shrink:0"><div class="tn" style="font-size:15px;font-weight:700;color:var(--pri)">2,10 tỷ</div><div class="tn" style="font-size:12px;color:var(--ok);font-weight:600">giảm 100 tr</div></div>
+</div>
+</div>
+<a class="nl" style="display:inline-block;margin-top:13px;font-size:13px;color:var(--pri);font-weight:600;cursor:pointer">Xem cả 7 tin →</a></div></div>
+</div>
+
+</div>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

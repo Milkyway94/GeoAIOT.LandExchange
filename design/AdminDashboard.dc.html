@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Dashboard Quản trị — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);
+--ft-bg:#111827;--ft-tx:#CBD5E1;--ft-tx2:#94A3B8;--ft-bd:#1e293b
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2);
+--ft-bg:#0a0f1c;--ft-tx:#94a3b8;--ft-tx2:#64748b;--ft-bd:#1e293b
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri);box-shadow:var(--sh1)}
+.tg .s{display:none}.tg .m{display:block}
+[data-theme="dark"] .tg .s{display:block}[data-theme="dark"] .tg .m{display:none}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.bd-ok{background:var(--okl);color:var(--ok)}
+.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}
+.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+[data-theme="dark"] .pb i{background:linear-gradient(90deg,var(--pri),#14b8a6)}
+.sn{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:6px;font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;transition:all .15s}
+.sn:hover{background:var(--pri15);color:var(--tx)}
+.sn.on{background:var(--pril);color:var(--pri);font-weight:600}
+/* ── Trạng thái "đang phát triển" — thành phần dùng chung (QĐ-2) ── */
+.bd-n{background:var(--bg2);color:var(--tx3);border:1px solid var(--bd2)}
+.bd-n i{display:block;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor}
+.wip{background:var(--bg);border:1px dashed var(--bd2);border-radius:8px;box-shadow:none;cursor:default;pointer-events:none}
+.wip-in{display:inline-flex;align-items:center;gap:8px;cursor:default;pointer-events:none}
+.wip *,.wip-in *{cursor:default}
+.wip-ic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--tx3);opacity:.55}
+.wip-ti{font-size:14px;font-weight:600;color:var(--tx3)}
+.wip-tx{font-size:13px;color:var(--tx3);line-height:1.6}
+.wip-sc{font-size:12px;color:var(--tx3);line-height:1.5}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":1000}}' style="width:1440px;min-height:1000px;background:var(--bg);overflow:hidden;display:flex">
+
+<!-- SIDEBAR -->
+<aside style="width:260px;background:var(--sf);border-right:1px solid var(--bd);display:flex;flex-direction:column;flex-shrink:0">
+<div style="padding:20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--bd)">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg></div>
+<div style="line-height:1.25"><div style="font-size:14px;font-weight:600;color:var(--tx)">Cổng quản trị</div><div style="font-size:11px;color:var(--tx3)">Sở NN&MT</div></div>
+</div>
+<nav style="padding:12px;flex:1;display:flex;flex-direction:column;gap:2px">
+<div class="sn on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>Tổng quan</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>Hồ sơ giao dịch</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Xác thực pháp lý</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Ngăn chặn & hạn chế</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M3 9h6"/></svg>Thửa đất & GCN</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>Tài chính & đặt cọc</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Người dùng</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>Báo cáo & thống kê</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/></svg>Nhật ký kiểm toán</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>Tích hợp hệ thống</div>
+<div class="sn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Cài đặt</div>
+</nav>
+<div style="padding:12px 16px;border-top:1px solid var(--bd);display:flex;align-items:center;gap:10px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700">PA</div>
+<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;color:var(--tx)">Phạm An</div><div style="font-size:11px;color:var(--tx3)">Quản trị viên</div></div>
+<div class="tg" id="thm-toggle" style="width:28px;height:28px"><svg class="m" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><svg class="s" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></div>
+</div>
+</aside>
+
+<!-- MAIN -->
+<main style="flex:1;min-width:0;overflow-y:auto">
+<div style="height:60px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--bd);background:var(--sf)">
+<div style="font-size:18px;font-weight:600;color:var(--tx)">Tổng quan hệ thống</div>
+<div style="font-size:13px;color:var(--tx3)">Cập nhật: 08/12/2026 13:00</div>
+</div>
+
+<div style="padding:24px 32px">
+
+<!-- Stats row -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px">
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">GD tháng 12 (đến 08/12)</div>
+<div class="tn" style="font-size:28px;font-weight:700;color:var(--tx)">684</div>
+<div style="display:flex;align-items:center;gap:4px;margin-top:6px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+12.4%</span><span style="font-size:11px;color:var(--tx3)">vs T11</span></div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Chờ xác thực</div>
+<div class="tn" style="font-size:28px;font-weight:700;color:var(--warn)">112</div>
+<div style="display:flex;align-items:center;gap:4px;margin-top:6px"><span style="font-size:12px;color:var(--warn);font-weight:600">TB: 2.1 ngày</span><span style="font-size:11px;color:var(--tx3)">thời gian xử lý</span></div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Người dùng</div>
+<div class="tn" style="font-size:28px;font-weight:700;color:var(--tx)">11,640</div>
+<div style="display:flex;align-items:center;gap:4px;margin-top:6px"><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+512</span><span style="font-size:11px;color:var(--tx3)">trong tháng</span></div>
+</div>
+<div class="cd" style="padding:20px">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Tổng giá trị (tỷ)</div>
+<div class="tn" style="font-size:28px;font-weight:700;color:var(--pri)">1,486.5</div>
+<div style="display:flex;align-items:center;gap:4px;margin-top:6px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/></svg><span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">+8.7%</span><span style="font-size:11px;color:var(--tx3)">vs T11</span></div>
+</div>
+</div>
+
+<!-- Charts row -->
+<div style="display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-bottom:24px">
+<!-- Chart placeholder -->
+<div class="cd" style="padding:20px">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+<div style="font-size:14px;font-weight:600;color:var(--tx)">Giao dịch theo địa bàn</div>
+<select style="border:1px solid var(--bd);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--tx2);background:var(--sf);font-family:inherit"><option>30 ngày qua</option><option>Tháng 12/2026</option><option>Quý IV/2026</option></select>
+</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px">Theo địa bàn trước sáp nhập</div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Cần Thơ (cũ) — 31 phường/xã</span><span class="tn" style="font-weight:600">1,284</span></div><div class="pb"><i style="width:100%";background:linear-gradient(90deg,var(--pri),var(--prih))></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Sóc Trăng (cũ) — 43 phường/xã</span><span class="tn" style="font-weight:600">942</span></div><div class="pb"><i style="width:73%"></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Hậu Giang (cũ) — 29 phường/xã</span><span class="tn" style="font-weight:600">690</span></div><div class="pb"><i style="width:54%"></i></div></div>
+<div style="font-size:11px;color:var(--tx3);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 2px">Top phường/xã</div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Phường Ninh Kiều</span><span class="tn" style="font-weight:600">318</span></div><div class="pb"><i style="width:100%";background:linear-gradient(90deg,var(--acc),#9a7336)></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Phường Sóc Trăng</span><span class="tn" style="font-weight:600">244</span></div><div class="pb"><i style="width:77%";background:linear-gradient(90deg,var(--acc),#9a7336)></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Phường Cái Khế</span><span class="tn" style="font-weight:600">201</span></div><div class="pb"><i style="width:63%";background:linear-gradient(90deg,var(--acc),#9a7336)></i></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><span style="color:var(--tx2)">Phường Vị Thanh</span><span class="tn" style="font-weight:600">186</span></div><div class="pb"><i style="width:58%";background:linear-gradient(90deg,var(--acc),#9a7336)></i></div></div></div>
+</div>
+
+<!-- System health -->
+<div class="cd" style="padding:20px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:16px">Trạng thái hệ thống</div>
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></div><span style="font-size:13px;font-weight:500">API Gateway</span></div>
+<span style="font-size:12px;color:var(--ok);font-weight:600">Hoạt động</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></div><span style="font-size:13px;font-weight:500">Sổ cái Besu (primary) — IBFT 2.0</span></div>
+<span class="tn" style="font-size:12px;color:var(--ok);font-weight:600">4/4 validator</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></div><span style="font-size:13px;font-weight:500">Chuỗi băm nội bộ (bản lưu)</span></div>
+<span style="font-size:12px;color:var(--ok);font-weight:600">Không có hàng đợi</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;border:1.5px solid var(--tx3)"></div><span style="font-size:13px;font-weight:500;color:var(--tx3)">NDAChain (Phase 3+)</span></div>
+<span style="font-size:12px;color:var(--tx3);font-weight:600">Chưa kết nối — CC-10</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;background:var(--ok)"></div><span style="font-size:13px;font-weight:500">VNPT iLIS</span></div>
+<span style="font-size:12px;color:var(--ok);font-weight:600">Kết nối</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--bg);border-radius:6px">
+<div style="display:flex;align-items:center;gap:8px"><div style="width:8px;height:8px;border-radius:50%;background:var(--warn)"></div><span style="font-size:13px;font-weight:500">Database</span></div>
+<span class="tn" style="font-size:12px;color:var(--warn);font-weight:600">CPU 68%</span>
+</div>
+<!-- Khối AI — đang phát triển (QĐ-2) -->
+<div class="wip" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:6px">
+<div style="display:flex;align-items:flex-start;gap:8px;min-width:0">
+<div style="width:8px;height:8px;border-radius:50%;border:1.5px solid var(--tx3);margin-top:5px;flex-shrink:0"></div>
+<div style="min-width:0">
+<div style="font-size:13px;font-weight:500;color:var(--tx3)">Khối AI — định giá, xác thực hồ sơ, gợi ý tìm kiếm</div>
+<div class="wip-sc" style="margin-top:2px">Ngoài phạm vi giai đoạn 1.</div>
+</div>
+</div>
+<span class="bd bd-n"><i></i>Đang phát triển</span>
+</div>
+</div>
+<div style="margin-top:12px;font-size:11px;color:var(--tx3)">
+Số hóa đất đai: 3.218.470 / 5.842.160 thửa (55,09%)
+</div>
+<div class="pb" style="margin-top:6px"><i style="width:55%"></i></div>
+</div>
+</div>
+
+<!-- Activity feed -->
+<div class="cd" style="overflow:hidden">
+<div style="padding:16px 20px;border-bottom:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)">Hoạt động gần đây</div>
+<div style="display:flex;flex-direction:column">
+<div style="padding:12px 20px;border-bottom:1px solid var(--bd2);display:flex;align-items:center;gap:12px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--okl);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div style="flex:1"><span style="font-size:13px"><strong>Trần Hải</strong> duyệt hồ sơ <span class="tn" style="color:var(--pri);font-weight:600">CT-NK-010-032</span></span><div style="font-size:11px;color:var(--tx3)">12 phút trước</div></div>
+</div>
+<div style="padding:12px 20px;border-bottom:1px solid var(--bd2);display:flex;align-items:center;gap:12px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--infol);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+<div style="flex:1"><span style="font-size:13px"><strong>Nguyễn Văn A</strong> tạo hồ sơ giao dịch mới</span><div style="font-size:11px;color:var(--tx3)">45 phút trước</div></div>
+</div>
+<div style="padding:12px 20px;border-bottom:1px solid var(--bd2);display:flex;align-items:center;gap:12px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--warnl);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+<div style="flex:1"><span style="font-size:13px">Cảnh báo: <strong>DB CPU</strong> vượt ngưỡng 65%</span><div style="font-size:11px;color:var(--tx3)">1 giờ trước</div></div>
+</div>
+<div style="padding:12px 20px;display:flex;align-items:center;gap:12px">
+<div style="width:32px;height:32px;border-radius:50%;background:var(--pril);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 0 0-8 0v2"/></svg></div>
+<div style="flex:1"><span style="font-size:13px">Đã ghi mốc <span class="tn" style="font-weight:600">142</span> bản ghi lên sổ cái Besu</span><div style="font-size:11px;color:var(--tx3)">2 giờ trước</div></div>
+</div>
+</div>
+</div>
+
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

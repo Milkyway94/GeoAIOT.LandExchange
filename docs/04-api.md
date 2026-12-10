@@ -1,0 +1,2805 @@
+# Chương 04 — Đặc tả API
+
+Chương này trả lời câu hỏi: hệ thống phơi ra những đường dẫn nào, ai được gọi, gửi gì, nhận gì, lỗi nào có thể xảy ra, và quy tắc nghiệp vụ nào gắn với từng thao tác. Người đọc cần: kỹ sư viết backend, kỹ sư viết frontend hai cổng, và kỹ sư làm tích hợp.
+
+Bản OpenAPI 3.1 tương ứng nằm ở `../specs/openapi.yaml`. Tên bảng và trường nhắc trong chương này được định nghĩa ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md). Phân rã service và ranh giới nằm ở [kiến trúc hệ thống](02-kien-truc.md).
+
+---
+
+## 1. Quy ước chung
+
+### 1.1 Tiền tố và phiên bản
+
+| Nội dung | Quy tắc |
+|---|---|
+| Tiền tố | `/api/v1` cho mọi đường dẫn. |
+| Điểm vào | **Mọi API công khai đi qua API Gateway (Kong hoặc Apache APISIX)** đặt trước chín service. Không service nào phơi trực tiếp ra ngoài. Phân chia việc của gateway và việc của service: mục 1.9. |
+| Cổng công dân | Cụm gateway công khai phục vụ `/api/v1/**` không có tiền tố `admin`. |
+| Cổng quản trị | Cụm gateway quản trị phục vụ `/api/v1/admin/**`, chỉ nhận lưu lượng từ dải IP mạng cơ quan. Đường dẫn `admin` không bao giờ được khai báo trên cụm công khai. |
+| Phiên bản | Chỉ tăng số phiên bản khi có thay đổi phá vỡ tương thích. Thêm trường vào phản hồi, thêm giá trị enum mới ở cuối, thêm tham số lọc không bắt buộc đều **không** phá vỡ tương thích và không tăng phiên bản. |
+| Vòng đời phiên bản cũ | Khi `/api/v2` ra, `/api/v1` còn được phục vụ tối thiểu 12 tháng và trả header `Deprecation` kèm ngày ngừng. |
+| Định dạng | `application/json; charset=utf-8`. Tải tệp dùng `multipart/form-data`. Tệp kết xuất trả qua presigned URL, không trả nhị phân trực tiếp. |
+| Mã hoá ký tự | UTF-8. Không chuyển dấu tiếng Việt sang dạng không dấu ở bất kỳ đâu. |
+
+### 1.2 Phân trang
+
+Dùng phân trang theo con trỏ (cursor) cho danh sách có thể rất dài và phân trang theo trang (offset) cho danh sách có hiển thị số trang trên giao diện.
+
+**Theo trang** (mặc định, dùng cho danh sách hồ sơ, tin rao bán, thửa đất, nhật ký):
+
+```
+GET /api/v1/listings?page=1&page_size=20&sort=-published_at
+```
+
+| Tham số | Kiểu | Mặc định | Giới hạn |
+|---|---|---|---|
+| `page` | integer | `1` | từ 1 |
+| `page_size` | integer | `20` | tối đa 100 |
+| `sort` | string | theo từng endpoint | Tên trường, tiền tố `-` là giảm dần. Nhiều trường ngăn bằng dấu phẩy: `sort=-price_vnd,area_m2`. Chỉ cho sắp xếp theo trường có chỉ mục; trường khác trả lỗi `VALIDATION_SORT_NOT_ALLOWED`. |
+
+Phản hồi:
+
+```json
+{
+  "data": [],
+  "meta": {
+    "page": 1,
+    "page_size": 20,
+    "total_items": 247,
+    "total_pages": 13,
+    "sort": "-published_at"
+  }
+}
+```
+
+**Theo con trỏ** (dùng cho `audit_log`, `listing_view` và mọi bảng phân vùng theo tháng):
+
+```
+GET /api/v1/admin/audit-logs?cursor=eyJvIjoiMjAyNi0xMi0wOFQxNDozMjowOFoiLCJpIjoiMDE5..."&limit=50
+```
+
+```json
+{
+  "data": [],
+  "meta": {
+    "limit": 50,
+    "next_cursor": "eyJvIjoiMjAyNi0xMi0wOFQxMjowNTozM1oiLCJpIjoiMDE5..."
+  }
+}
+```
+
+`next_cursor` là base64url của `{"o": occurred_at, "i": id}`. Rỗng nghĩa là hết dữ liệu. Không cho client tự dựng con trỏ; con trỏ không hợp lệ trả `VALIDATION_INVALID_CURSOR`.
+
+### 1.3 Lọc
+
+| Dạng | Cú pháp | Ví dụ |
+|---|---|---|
+| Bằng | `field=value` | `state=verifying` |
+| Trong tập | `field=v1,v2` | `state=verifying,published` |
+| Khoảng số | `field_min`, `field_max` | `price_min=1000000000&price_max=3000000000` |
+| Khoảng ngày | `field_from`, `field_to` | `submitted_from=2026-11-01&submitted_to=2026-12-08` |
+| Tìm chuỗi | `q` | `q=Trần Hưng Đạo` |
+| Khung nhìn bản đồ | `bbox=minLon,minLat,maxLon,maxLat` | `bbox=105.74,10.02,105.79,10.06` |
+| Cờ boolean | `field=true` hoặc `false` | `sla_breached=true` |
+
+Tham số lọc không được hỗ trợ bị **bỏ qua im lặng** là sai; API trả `VALIDATION_UNKNOWN_FILTER` kèm tên tham số, để không có trường hợp cán bộ tin rằng mình đã lọc mà thực ra chưa.
+
+### 1.4 Định dạng lỗi
+
+Mọi lỗi trả cùng một cấu trúc:
+
+```json
+{
+  "error": {
+    "code": "CASE_INVALID_TRANSITION",
+    "message": "Hồ sơ đang ở trạng thái 'suspended' nên không thể duyệt.",
+    "details": [
+      { "field": "state", "issue": "current_state_not_allowed", "value": "suspended" }
+    ],
+    "request_id": "01JF8K2M4QX7V9ZB3N6T5R8W1A",
+    "occurred_at": "2026-12-08T14:32:08+07:00",
+    "doc_url": "/api/v1/errors/CASE_INVALID_TRANSITION"
+  }
+}
+```
+
+| Trường | Bắt buộc | Nghĩa |
+|---|---|---|
+| `code` | có | Mã lỗi theo bảng dưới. Client phân nhánh theo mã này, không theo `message`. |
+| `message` | có | Câu tiếng Việt hiển thị được cho người dùng. Không chứa tên bảng, tên cột, dấu vết kỹ thuật. |
+| `details` | không | Mảng lỗi chi tiết theo trường, dùng cho lỗi xác thực dữ liệu đầu vào. |
+| `request_id` | có | Mã truy vết, khớp `audit_log.request_id` và nhật ký kỹ thuật. Nêu mã này khi báo lỗi cho đơn vị vận hành. |
+| `occurred_at` | có | Thời điểm, có múi giờ. |
+| `doc_url` | không | Đường dẫn tới mô tả mã lỗi. |
+| `reason` | không | **Nguyên văn lý do do cơ sở dữ liệu trả về** khi một trigger hoặc ràng buộc ở cơ sở dữ liệu chặn thao tác. Bắt buộc có với mọi mã lỗi trong nhóm "ràng buộc cơ sở dữ liệu" ở mục 1.5. Chuỗi này là chuỗi kỹ thuật, không dấu, dùng để cán bộ vận hành đối chiếu với thông điệp trigger; giao diện hiện trong khối "chi tiết kỹ thuật" thu gọn, không dùng thay `message`. |
+
+### 1.5 Bảng mã lỗi
+
+| Mã lỗi | HTTP | Nghĩa | Việc client phải làm |
+|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | Dữ liệu đầu vào không hợp lệ. | Hiện lỗi theo từng trường trong `details`. |
+| `VALIDATION_UNKNOWN_FILTER` | 400 | Tham số lọc không được hỗ trợ. | Sửa truy vấn. |
+| `VALIDATION_SORT_NOT_ALLOWED` | 400 | Không cho sắp xếp theo trường này. | Sửa truy vấn. |
+| `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. |
+| `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. |
+| `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. |
+| `AUTH_MFA_REQUIRED` | 401 | Tài khoản cán bộ chưa qua bước xác thực hai lớp. Đồng nghĩa với `AUTH_SECOND_FACTOR_REQUIRED`; giữ cả hai mã vì mã cũ đã dùng ở client. Mã dùng cho thiết kế mới là `AUTH_SECOND_FACTOR_REQUIRED`. | Hiện ô nhập mã yếu tố thứ hai. |
+| `AUTH_INVALID_CREDENTIALS` | 401 | Thông tin đăng nhập không đúng. **Một mã và một thông điệp duy nhất** cho mọi trường hợp bước 1 thất bại: không có tên đăng nhập đó, sai mật khẩu, tài khoản bị khoá, bị tạm ngưng, đã thu hồi, hoặc hết hiệu lực. | Hiện đúng `message` trả về, không suy luận nguyên nhân, không gợi ý tài khoản có tồn tại hay không. |
+| `AUTH_SECOND_FACTOR_REQUIRED` | 401 | Phiên cán bộ **chưa hoàn tất**: đã qua mật khẩu nhưng chưa qua yếu tố thứ hai. Mọi API nghiệp vụ trả mã này. | Đưa về bước nhập yếu tố thứ hai với `pending_token` đang có. |
+| `AUTH_SECOND_FACTOR_INVALID` | 401 | Mã yếu tố thứ hai hoặc mã dự phòng không đúng, đã dùng, hoặc đã hết hiệu lực. | Cho nhập lại. Mỗi lần sai tính vào ngưỡng khoá tài khoản (`AC-035`). |
+| `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED` | 401 | Tài khoản chưa đăng ký yếu tố thứ hai nên phiên không hoàn tất được. | Đưa vào luồng đăng ký yếu tố thứ hai. |
+| `AUTH_PASSWORD_CHANGE_REQUIRED` | 401 | Mật khẩu đang dùng là mật khẩu dùng một lần (`AC-065`) hoặc đã hết chu kỳ buộc đổi (`AC-066`). Phiên chỉ gọi được endpoint đổi mật khẩu. | Đưa vào luồng đổi mật khẩu. |
+| `AUTH_PENDING_TOKEN_EXPIRED` | 401 | Vé phiên chưa hoàn tất đã hết hạn. | Đăng nhập lại từ bước 1. |
+| `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. |
+| `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. |
+| `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. |
+| `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. |
+| `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. |
+| `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. |
+| `CASE_TYPE_NOT_ASSIGNED` | 403 | Hình thức giao dịch của hồ sơ nằm ngoài danh sách hình thức được giao cho tài khoản này (chiều giới hạn thứ ba ở [phân quyền](06-phan-quyen.md) mục 1.4). Chỉ áp cho hành động quyết định, không áp cho hành động đọc. | Hiện thông báo kèm đề nghị chuyển cán bộ được giao hình thức đó. Không thử lại. |
+| `PUBLISH_SELF_APPROVAL_FORBIDDEN` | 403 | Người phát hành là chính người soạn bản nháp (`AC-006`). | Chuyển cho người khác phát hành. Không thử lại. |
+| `SESSION_REVOKE_REASON_REQUIRED` | 422 | Buộc đăng xuất phiên của tài khoản khác mà thiếu trường lý do. | Bắt nhập lý do. |
+| `CONSENT_REQUIRED` | 403 | Chưa đồng ý xử lý dữ liệu cá nhân cho mục đích bắt buộc. | Đưa về bước hoàn thiện hồ sơ. |
+| `NOT_FOUND` | 404 | Không tìm thấy đối tượng, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại. | Hiện thông báo. |
+| `CONFLICT_STALE_VERSION` | 409 | `version` gửi lên đã cũ, có người khác vừa sửa. | Tải lại dữ liệu, hiện thay đổi, yêu cầu người dùng xác nhận lại. |
+| `CONFLICT_DUPLICATE` | 409 | Vi phạm ràng buộc duy nhất. | Hiện lỗi, không thử lại. |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu header `Idempotency-Key`. | Sinh khoá rồi gọi lại. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Cùng khoá nhưng thân yêu cầu khác lần trước. | Sinh khoá mới. |
+| `CASE_INVALID_TRANSITION` | 422 | Chuyển trạng thái không có trong máy trạng thái. | Tải lại hồ sơ. |
+| `CASE_ARTICLE55_FAILED` | 422 | Còn điều kiện Điều 55 chưa đạt. | Hiện bảng 4 điều kiện kèm lý do. |
+| `CASE_REJECT_REASON_REQUIRED` | 422 | Từ chối hồ sơ mà thiếu mã lý do theo mẫu. | Bắt chọn lý do. |
+| `CASE_SUPPLEMENT_EXPIRED` | 422 | Quá hạn 15 ngày bổ sung hồ sơ. | Hiện thông báo hồ sơ đã bị trả lại. |
+| `CASE_TWO_LEVEL_APPROVAL_REQUIRED` | 422 | Giá trị vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. | Hiện trạng thái chờ lãnh đạo. |
+| `CASE_TYPE_INCOMPATIBLE` | 422 | Thửa đất đang có hồ sơ mở của một hình thức không tương thích với hình thức đang mở thêm, theo `transaction_type_compatibility`. | Hiện mã hồ sơ đang mở, hình thức của nó và `reason`. Gọi `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types` để biết còn mở được hình thức nào. |
+| `CASE_PARTIAL_SCOPE_REQUIRED` | 422 | Cặp hình thức tương thích nhưng `requires_disjoint_area = true`: cả hai hồ sơ phải là hồ sơ một phần. Một trong hai đang là hồ sơ toàn bộ thửa. | Bắt đặt `is_partial = true` và khai phần diện tích cho hồ sơ đang tạo. |
+| `CASE_PARTIAL_SCOPE_UNDEFINED` | 422 | `is_partial = true` mà không xác định được phần nào: thiếu `partial_area_m2` hoặc thiếu `partial_description`. | Bắt nhập đủ hai trường. |
+| `CASE_PARTIAL_AREA_EXCEEDED` | 422 | Tổng diện tích các phần đang bị ràng buộc trên thửa vượt diện tích thửa; hai phần chồng lấn. | Hiện tổng đã bị ràng buộc, diện tích thửa và `reason`. |
+| `CASE_LEASE_TERM_EXCEEDS_LAND_TERM` | 422 | `lease_to` vượt `land_parcel.term_end_date` của thửa có thời hạn. | Hiện thời hạn sử dụng đất còn lại, bắt sửa `lease_to`. |
+| `CASE_INHERITANCE_SHARE_INVALID` | 422 | Tổng phần nhận của các bên vai `heir` không đủ: không bằng 100 khi `share_mode = 'percentage'`, hoặc không bằng diện tích thửa khi `share_mode = 'area'`. | Hiện tổng hiện tại và phần còn thiếu; bắt sửa trước khi gửi. |
+| `CASE_PARTY_ROLE_MISSING` | 422 | Thiếu cặp vai bắt buộc theo hình thức giao dịch tại thời điểm gửi hồ sơ. | Hiện danh sách vai còn thiếu trong `details`. |
+| `CASE_TYPE_DETAIL_MISSING` | 422 | Thiếu bảng chi tiết bắt buộc theo hình thức: `case_mortgage_detail`, `case_lease_detail` hoặc `case_inheritance_detail`. | Đưa về bước khai điều khoản tương ứng. |
+| `COMPATIBILITY_MATRIX_NOT_LOADED` | 500 | Chưa nạp dòng ma trận tương thích cho cặp hình thức đang xét. Đây là lỗi cấu hình của bản triển khai, không phải lỗi của người nộp. | Hiện `request_id` và đề nghị báo đơn vị vận hành. Không thử lại. |
+| `PARCEL_NOT_TRADABLE` | 422 | Thửa đất đang bị hạn chế, đang có hồ sơ, hoặc tạm khoá do lệch dữ liệu. | Hiện `trade_status_reason`. |
+| `PARCEL_DATA_LOCKED` | 422 | Thửa đất tạm khoá vì lệch dữ liệu với VNPT iLIS. | Hiện hướng dẫn gửi yêu cầu đối chiếu. |
+| `RESTRICTION_ACTIVE` | 422 | Có văn bản ngăn chặn đang hiệu lực. | Hiện danh sách văn bản. |
+| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền không khớp khoản phải nộp. | Tải lại khoản phải nộp. |
+| `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. |
+| `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. |
+| `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. |
+| `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. |
+| `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. |
+| `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. |
+| `INTEGRATION_UNAVAILABLE` | 502 | Hệ thống ngoài không phản hồi. | Hiện thông báo tạm thời, cho thử lại. |
+| `INTEGRATION_NOT_CONNECTED` | 503 | Đầu nối chưa kết nối (Toà án nhân dân, Cơ sở dữ liệu quốc gia về doanh nghiệp). | Hiện hướng dẫn xử lý thủ công. |
+| `INTERNAL_ERROR` | 500 | Lỗi không lường trước. | Hiện `request_id` và đề nghị báo lại. |
+
+**Nhóm ràng buộc cơ sở dữ liệu.** Chín mã sau được sinh từ trigger và ràng buộc ở cơ sở dữ liệu, không từ kiểm tra ở tầng ứng dụng: `CASE_TYPE_INCOMPATIBLE`, `CASE_PARTIAL_SCOPE_REQUIRED`, `CASE_PARTIAL_SCOPE_UNDEFINED`, `CASE_PARTIAL_AREA_EXCEEDED`, `CASE_LEASE_TERM_EXCEEDS_LAND_TERM`, `CASE_INHERITANCE_SHARE_INVALID`, `CASE_PARTY_ROLE_MISSING`, `CASE_TYPE_DETAIL_MISSING`, `COMPATIBILITY_MATRIX_NOT_LOADED`.
+
+Tầng ứng dụng **vẫn kiểm trước** để giao diện báo lỗi sớm, nhưng phán quyết cuối là ở cơ sở dữ liệu: hai hồ sơ nộp đồng thời ở hai phiên khác nhau là trường hợp có thật và kiểm ở tầng ứng dụng theo kiểu đọc rồi ghi sẽ để lọt (xem [nghiệp vụ](01-nghiep-vu.md) mục 3.4).
+
+Quy tắc bắt buộc cho chín mã này:
+
+| Mã | Quy tắc |
+|---|---|
+| QT-ER1 | Phản hồi **bắt buộc** có trường `reason` chứa **nguyên văn** chuỗi lý do do cơ sở dữ liệu trả về. Không được tóm lược, không được dịch lại, không được bỏ. Nguồn: thông điệp của `RAISE EXCEPTION` trong trigger, hoặc cột `transaction_type_compatibility.reason` khi cặp hình thức bị chặn. |
+| QT-ER2 | `message` là câu tiếng Việt có dấu do tầng API viết cho người dùng, ánh xạ một-một từ `code`. Không ghép chuỗi cơ sở dữ liệu vào `message`, vì chuỗi đó không dấu và chứa tên bảng, tên cột. |
+| QT-ER3 | Tầng API ánh xạ `SQLSTATE` và chuỗi lý do sang `code`. Không nhận ra được thì trả `INTERNAL_ERROR` kèm `reason` nguyên văn, **không** trả một mã trong chín mã trên cho chắc. |
+| QT-ER4 | Mỗi lần trả một trong chín mã này ghi nhật ký kỹ thuật kèm `request_id` và `reason`. Không ghi vào `audit_log`: đây là thao tác bị chặn, không phải quyết định hành chính. |
+
+### 1.6 Idempotency
+
+Bắt buộc header `Idempotency-Key` (chuỗi UUID v4 hoặc ULID, tối đa 64 ký tự) cho:
+
+| Đường dẫn | Lý do |
+|---|---|
+| `POST /api/v1/cases` | Tránh tạo hai hồ sơ nháp khi mạng chậm, người dùng bấm hai lần. |
+| `POST /api/v1/cases/{id}/submit` | Gửi hồ sơ là mốc bắt đầu đếm thời hạn, không được lặp. |
+| `POST /api/v1/payment-orders` | Tránh hai đơn nộp cho cùng khoản. |
+| `POST /api/v1/payment-orders/{id}/transactions` | Tránh nộp tiền hai lần. |
+| `POST /api/v1/admin/cases/{id}/approve` và `/reject` | Quyết định pháp lý, không được lặp. |
+| `POST /api/v1/admin/restrictions` | Tránh ghi trùng văn bản ngăn chặn. |
+| `POST /api/v1/admin/escrow/{id}/movements` | Biến động tiền, không được lặp. |
+| `POST /api/v1/complaints` | Tránh gửi trùng văn bản. |
+
+Hành vi: lưu khoá cùng băm của thân yêu cầu trong 24 giờ.
+
+| Tình huống | Kết quả |
+|---|---|
+| Khoá mới | Xử lý bình thường, trả 201. |
+| Cùng khoá, cùng thân yêu cầu, lần trước đã thành công | Trả 200 kèm đúng thân phản hồi lần đầu, header `Idempotent-Replay: true`. Không tạo bản ghi mới. |
+| Cùng khoá, cùng thân yêu cầu, lần trước đang xử lý | Trả 409 `CONFLICT_DUPLICATE` kèm `Retry-After: 2`. |
+| Cùng khoá, thân yêu cầu khác | Trả 409 `IDEMPOTENCY_KEY_REUSED`. |
+| Thiếu khoá | Trả 400 `IDEMPOTENCY_KEY_REQUIRED`. |
+
+### 1.7 Giới hạn tần suất
+
+Giới hạn tần suất **do API Gateway thực thi**, không do service; xem mục 1.9 quy tắc `QT-GW2`. Đếm theo cửa sổ trượt trong Redis. Khoá đếm: với người đã đăng nhập là `citizen_id` hoặc `officer_id`; với khách là băm của địa chỉ IP.
+
+| Nhóm đường dẫn | Giới hạn | Lý do |
+|---|---|---|
+| Tra cứu công khai (`GET /listings`, `/parcels/{code}/public`, `/land-prices`) | 120 yêu cầu mỗi phút cho mỗi IP | Chịu được người dùng thật, chặn thu thập dữ liệu hàng loạt. |
+| Tile bản đồ (`GET /tiles/**`) | 600 yêu cầu mỗi phút cho mỗi IP | Một lần kéo bản đồ sinh nhiều tile. |
+| Đăng nhập VNeID (`POST /auth/vneid/**`) | 10 yêu cầu mỗi phút cho mỗi IP | Chống thử lại hàng loạt. |
+| Đăng nhập cán bộ (`POST /admin/auth/login`) | 5 yêu cầu mỗi 15 phút cho mỗi tên đăng nhập, **và** 20 yêu cầu mỗi 15 phút cho mỗi địa chỉ IP | Hai khoá đếm độc lập: khoá theo tên đăng nhập chặn thử mật khẩu trên một tài khoản, khoá theo IP chặn thử một mật khẩu phổ biến trên nhiều tài khoản (`AC-035`). 5 lần sai liên tiếp thì khoá tài khoản (`officer.account_status = 'locked'`) và ghi cảnh báo bảo mật. Mỗi lần sai cộng thêm độ trễ phản hồi, nhưng độ trễ **giống nhau** cho sai tên đăng nhập và sai mật khẩu. |
+| Yếu tố thứ hai (`POST /admin/auth/mfa`, `POST /admin/auth/recovery-code`) | 5 yêu cầu mỗi 15 phút cho mỗi `pending_token`, và 20 yêu cầu mỗi 15 phút cho mỗi IP | Nhập sai yếu tố thứ hai tính vào cùng ngưỡng khoá tài khoản `AC-035`, không tính riêng. |
+| Đổi mật khẩu (`POST /admin/auth/password`) | 5 yêu cầu mỗi giờ cho mỗi tài khoản | Chặn dò mật khẩu hiện tại qua đường đổi mật khẩu. |
+| Đăng ký yếu tố thứ hai (`POST /admin/auth/second-factor/**`) | 10 yêu cầu mỗi giờ cho mỗi tài khoản | |
+| Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất chạm tới dữ liệu nhật ký. Chống dò quét: xem mục 3.16. |
+| Tải tệp (`POST /cases/{id}/documents`) | 30 yêu cầu mỗi giờ cho mỗi công dân | |
+| Kết xuất (`POST /admin/exports`) | 10 yêu cầu mỗi giờ cho mỗi cán bộ | |
+| Mặc định cho mọi đường dẫn đã đăng nhập | 300 yêu cầu mỗi phút | |
+
+Khi vượt: HTTP 429, `RATE_LIMITED`, header `Retry-After` (giây) và `X-RateLimit-Remaining`.
+
+### 1.8 Header chung
+
+| Header | Hướng | Nghĩa |
+|---|---|---|
+| `Authorization: Bearer <token>` | gửi | Token truy cập. |
+| `Idempotency-Key` | gửi | Theo mục 1.6. |
+| `If-Match: "<version>"` | gửi | Khoá lạc quan cho `PATCH` và `PUT`. Thiếu thì trả `VALIDATION_FAILED`. |
+| `X-Request-Id` | gửi, nhận | Mã truy vết. Client tự sinh thì server dùng lại; không có thì server sinh. |
+| `ETag: "<version>"` | nhận | Giá trị `version` của bản ghi. |
+| `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After` | nhận | Giới hạn tần suất. |
+| `Idempotent-Replay: true` | nhận | Phản hồi là bản phát lại của lần gọi trước. |
+| `Deprecation`, `Sunset` | nhận | Phiên bản API sắp ngừng. |
+
+### 1.9 API Gateway: việc của gateway và việc của service
+
+Kiến trúc hệ thống là **microservices** gồm chín service (xem [kiến trúc](02-kien-truc.md)): `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `blockchain-service`, `notification-service`, `reporting-service`, `document-service`, `integration-gateway`. **Mọi API công khai của sàn đều đi qua một API Gateway đặt trước chín service đó**; không có service nào được phơi trực tiếp ra ngoài, kể cả trong mạng cơ quan.
+
+Nền tảng gateway: **Kong hoặc Apache APISIX**. `[CẦN CHỐT]` Chọn Kong hay Apache APISIX. Hai nền tảng tương đương về bốn chức năng mà đặc tả này cần (xác thực, giới hạn tần suất, định tuyến, ghi nhật ký), nên quyết định phụ thuộc năng lực vận hành của đơn vị quản trị hạ tầng và điều kiện giấy phép, không phụ thuộc đặc tả API. Ai trả lời: đơn vị vận hành hạ tầng cùng Sở Nông nghiệp và Môi trường, trước khi khởi công hạ tầng. Đặc tả API không phụ thuộc lựa chọn này: mọi quy tắc dưới đây viết theo chức năng, không theo tên sản phẩm.
+
+Hai cụm gateway tách nhau, không dùng chung một cụm: cụm **công khai** phục vụ `/api/v1/**` không có tiền tố `admin`, cụm **quản trị** phục vụ `/api/v1/admin/**` và chỉ nhận lưu lượng từ dải IP mạng cơ quan (mục 2.2). Đường dẫn `admin` không bao giờ được khai báo trên cụm công khai; đây là cấu hình định tuyến, không phải một điều kiện kiểm trong mã nghiệp vụ.
+
+**Phân chia trách nhiệm.** Mỗi dòng dưới đây chỉ được cài ở đúng một phía. Cài cả hai phía là đặc tả trùng, và là nguyên nhân của lỗi khó truy: hai lớp đếm hai bộ đếm khác nhau, hai lớp từ chối với hai dạng lỗi khác nhau.
+
+| Việc | Do gateway lo | Do service lo |
+|---|---|---|
+| Kết thúc TLS, chứng thư máy chủ, HSTS | Có | Không |
+| Định tuyến đường dẫn tới service (bảng ở dưới) | Có | Không |
+| Kiểm chữ ký và thời hạn của token truy cập, từ chối token hỏng hoặc hết hạn bằng `401 UNAUTHENTICATED` | Có | Không |
+| Phát hành, làm mới, thu hồi token; luồng VNeID; luồng đăng nhập cán bộ và yếu tố thứ hai | Không | `identity-service` (mục 2.1, 2.2) |
+| Kiểm **mã quyền** và **phạm vi dữ liệu** của người gọi trên từng bản ghi | Không | Service sở hữu dữ liệu, theo [phân quyền](06-phan-quyen.md) mục 7.1 |
+| Giới hạn tần suất theo bảng ở mục 1.7, sinh `429 RATE_LIMITED` kèm `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` | Có | Không |
+| Giới hạn dải IP cho cụm quản trị | Có | Không |
+| Chặn theo IP sau khi dò quét mã xác minh (`QT-VC5`) | Có, thực thi chặn | `blockchain-service` phát tín hiệu và sinh cảnh báo bảo mật |
+| Sinh và truyền `X-Request-Id` khi client không gửi | Có | Dùng lại, không sinh mới |
+| Ghi nhật ký truy cập ở mức yêu cầu: thời điểm, đường dẫn, mã trạng thái, thời gian xử lý, băm của IP, `X-Request-Id` | Có | Không |
+| Ghi `audit_log` nghiệp vụ, ghi mốc lên sổ cái, ghi `integration_call_log` | Không | Service thực hiện hành động |
+| Khoá lạc quan `If-Match` và `ETag`, idempotency theo mục 1.6 | Không | Service sở hữu dữ liệu |
+| Kiểm hợp lệ thân yêu cầu, quy tắc nghiệp vụ, mã lỗi nghiệp vụ ở mục 1.5 | Không | Service sở hữu dữ liệu |
+| Ngắt mạch (circuit breaker) khi gọi hệ thống ngoài | Không | `integration-gateway`, xem [tích hợp](05-tich-hop.md) mục 5.9 |
+
+Hai quy tắc đi kèm bảng trên:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-GW1 | Gateway **không** đọc mã quyền và **không** đọc phạm vi dữ liệu. Gateway chỉ trả lời câu hỏi "token này có thật và còn hạn không"; câu hỏi "người này được làm việc này trên bản ghi này không" do service trả lời. Hệ quả: một đường dẫn đã qua gateway vẫn có thể trả `403 PERMISSION_DENIED`, và điều đó là đúng thiết kế. |
+| QT-GW2 | Service **không** tự cài giới hạn tần suất cho lưu lượng đến từ gateway. Bộ đếm Redis ở mục 1.7 là bộ đếm của gateway, một bộ duy nhất cho toàn hệ thống. Ngưỡng riêng trong một service chỉ áp cho lời gọi nội bộ giữa các service, và không trả `429` ra ngoài. |
+
+**Bảng định tuyến.** Nhóm đường dẫn ứng với service xử lý. Đây là bảng cấu hình gateway, không phải một API.
+
+| Nhóm đường dẫn | Service |
+|---|---|
+| `/auth/**`, `/admin/auth/**`, `/me/**`, `/authorizations/**`, `/admin/users/**`, `/admin/roles`, `/admin/sessions/**`, `/admin/access-reviews` | `identity-service` |
+| `/parcels/**`, `/admin/parcels/**`, `/restrictions/**`, `/admin/restrictions/**`, `/tiles/**`, `/admin/admin-units/**` | `land-parcel-service` |
+| `/cases/**`, `/admin/cases/**`, `/listings/**`, `/admin/listings/**`, `/admin/verifications/**`, `/complaints/**`, `/admin/complaints/**` | `transaction-service` |
+| `/land-prices/**`, `/admin/land-prices/**`, `/admin/k-coefficients/**` | `pricing-service` |
+| `/verification-codes/{code}`, `/admin/anchors`, `/admin/audit-logs/**` | `blockchain-service` |
+| `/notifications/**`, `/admin/templates/**`, `/admin/news/**`, `/news/**` | `notification-service` |
+| `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**`, `/admin/statistics/**` | `reporting-service` |
+| `/cases/{id}/documents/**`, `/admin/documents/**`, `/admin/document-types` | `document-service` |
+| `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` |
+| `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/retention/**`, `/admin/data-quality/**`, `/admin/transaction-type-compatibility/**` | `identity-service` giữ bảng `permission`; các khoá cấu hình còn lại do service sở hữu nhóm cấu hình đọc qua `settings` nội bộ. `[CẦN CHỐT]` cấu hình tập trung vào một `settings` service riêng hay mỗi service giữ nhóm khoá của mình. Ai trả lời: kiến trúc trưởng dự án. |
+
+`[CẦN CHỐT]` `/admin/audit-logs/**` do `blockchain-service` phục vụ hay do một `audit` service riêng. Bảng trên gộp nhật ký kiểm toán vào `blockchain-service` vì hai thứ dùng chung bảng `audit_log` và `blockchain_anchor`, nhưng bản chốt kiến trúc chỉ nêu chín service và không nêu service nhật ký riêng. Ai trả lời: kiến trúc trưởng dự án.
+
+---
+
+## 2. Xác thực và phân quyền
+
+### 2.1 Luồng VNeID cho công dân
+
+Không có đăng ký tài khoản bằng thư điện tử và mật khẩu. Không có luồng KYC riêng. Danh tính lấy từ VNeID mức 2.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor CD as Công dân
+  participant WEB as citizen-web
+  participant API as public-api
+  participant VNEID as VNeID (OIDC)
+  CD->>WEB: Bấm "Đăng nhập bằng VNeID"
+  WEB->>API: GET /api/v1/auth/vneid/authorize-url?redirect_uri=...
+  API-->>WEB: authorize_url + state + code_challenge (PKCE S256)
+  WEB->>VNEID: Chuyển hướng tới authorize_url
+  CD->>VNEID: Xác thực trên ứng dụng VNeID
+  VNEID-->>WEB: Chuyển hướng về redirect_uri kèm code, state
+  WEB->>API: POST /api/v1/auth/vneid/callback {code, state, code_verifier}
+  API->>VNEID: Đổi code lấy id_token, access_token
+  VNEID-->>API: Thông tin định danh mức 2
+  API->>API: Tạo hoặc cập nhật citizen; không lưu ảnh giấy tờ, không lưu sinh trắc
+  API-->>WEB: access_token, refresh_token, trạng thái onboarding
+```
+
+Nếu `citizen.onboarding_completed_at` rỗng thì phản hồi có `requires_onboarding: true` và client đưa người dùng sang bước hoàn thiện hồ sơ (liên hệ và đồng ý xử lý dữ liệu). Trước khi hoàn thiện, công dân vẫn tra cứu được nhưng mọi `POST` nghiệp vụ trả `CONSENT_REQUIRED`.
+
+`[CẦN CHỐT]` VNeID cung cấp giao thức nào cho hệ thống của tỉnh: OpenID Connect chuẩn, hay giao diện riêng của Bộ Công an? Có hỗ trợ PKCE không? Có trả `acr` hoặc trường tương đương để biết mức định danh không? Ai trả lời: đơn vị quản trị kết nối VNeID của thành phố, qua Sở Nông nghiệp và Môi trường.
+
+### 2.2 Luồng đăng nhập cán bộ
+
+Cán bộ đăng nhập cổng quản trị bằng **tài khoản nội bộ do sàn cấp, lưu trong cơ sở dữ liệu của chính sàn**. Quyết định của chủ đầu tư ngày 09/12/2026; thiết kế đầy đủ và các biện pháp bù rủi ro ở [phân quyền](06-phan-quyen.md) mục 5.
+
+Hệ quả cho đặc tả API này, ghi rõ để không ai hiểu sai:
+
+| Nội dung | Quy tắc |
+|---|---|
+| QT-A0 | Cổng quản trị **không có** đăng nhập VNeID và **không có** đăng nhập qua Cổng Dịch vụ công quốc gia. Hai đường dẫn cũ `POST /api/v1/admin/auth/vneid/callback` và `POST /api/v1/admin/auth/dvcqg/callback` đã bỏ; gọi tới trả `404`. Cột `officer.vneid_subject_id` giữ lại trong lược đồ để sau chuyển sang cài đặt `CitySsoOfficerIdentityProvider` mà không nạp lại dữ liệu, giai đoạn 1 không có đường API nào dùng cột này để đăng nhập. |
+| QT-A1 | **Cổng công dân giữ nguyên VNeID là cách đăng nhập duy nhất.** Mọi đường dẫn `/api/v1/auth/vneid/**` không đổi. Cổng công dân không có đăng nhập bằng mật khẩu, không có đăng ký tài khoản, không có chức năng quên mật khẩu. |
+| QT-A2 | Toàn bộ nhóm `/api/v1/admin/auth/**` chỉ nhận kết nối từ dải IP mạng cơ quan, kể cả endpoint đăng nhập. Ngoài dải trả `IP_NOT_ALLOWED` và ghi `audit_log` mã `login.ip_blocked`, phân biệt với đăng nhập sai (`AC-033`). |
+| QT-A3 | Tầng API chỉ gọi interface `OfficerIdentityProvider`. Không một endpoint nào trả về mật khẩu, giá trị băm, muối hay tham số băm, kể cả cho quản trị hệ thống, kể cả trong tệp kết xuất. |
+
+#### Hai bước, và khái niệm phiên chưa hoàn tất
+
+```
+POST /api/v1/admin/auth/login
+{ "username": "tranhai", "password": "..." }
+→ 200 {
+    "pending_token": "...",
+    "session_state": "pending_second_factor",
+    "second_factor_method": "totp",
+    "expires_in": 300,
+    "next_actions": ["verify_second_factor"]
+  }
+
+POST /api/v1/admin/auth/mfa
+{ "pending_token": "...", "code": "482913" }
+→ 200 { "access_token": "...", "refresh_token": "...", "session_state": "active", "officer": {...} }
+```
+
+`pending_token` là vé của một **phiên chưa hoàn tất**. Quy tắc bắt buộc:
+
+| Mã | Quy tắc |
+|---|---|
+| QT-A4 | `pending_token` **không phải** token truy cập: không gửi được ở header `Authorization`, không có `permissions`, không có `scope_units`. Mọi API nghiệp vụ nhận `pending_token` trả `401 AUTH_SECOND_FACTOR_REQUIRED`. |
+| QT-A5 | Với `pending_token`, chỉ bốn đường dẫn gọi được: `POST /admin/auth/mfa`, `POST /admin/auth/recovery-code`, `POST /admin/auth/password` (khi `session_state = 'pending_password_change'`), `POST /admin/auth/second-factor/enroll` và `/enroll/confirm` (khi `session_state = 'pending_second_factor_enrollment'`). Mọi đường dẫn khác trả `401`. |
+| QT-A6 | `pending_token` sống 300 giây, dùng một lần cho mỗi lần đổi trạng thái, không làm mới được. Hết hạn trả `AUTH_PENDING_TOKEN_EXPIRED`, phải đăng nhập lại từ bước 1. |
+| QT-A7 | `session_state` nhận bốn giá trị: `pending_second_factor`, `pending_second_factor_enrollment`, `pending_password_change`, `active`. Chỉ `active` mới gọi được API nghiệp vụ. Thứ tự bắt buộc khi tài khoản mới: đổi mật khẩu, rồi đăng ký yếu tố thứ hai, rồi mới `active` (`AC-065`, mục 5.5 chương 06). |
+| QT-A8 | Phản hồi bước 1 **không bao giờ** tiết lộ tài khoản có tồn tại hay không. Xem mục "Thông điệp lỗi giống nhau" dưới đây. |
+
+#### Thông điệp lỗi giống nhau cho sai tên đăng nhập và sai mật khẩu
+
+Đây là yêu cầu bảo mật, không phải lựa chọn giao diện.
+
+| Mã | Quy tắc |
+|---|---|
+| QT-A9 | `POST /api/v1/admin/auth/login` trả **đúng một** mã lỗi `AUTH_INVALID_CREDENTIALS` với **đúng một** thông điệp cố định cho mọi trường hợp thất bại: không có tên đăng nhập đó, sai mật khẩu, tài khoản `locked`, tài khoản `suspended`, tài khoản đã hết hiệu lực theo `AC-070`, tài khoản đã thu hồi. Thông điệp chốt: `"Tên đăng nhập hoặc mật khẩu không đúng. Nếu nhập sai nhiều lần, tài khoản sẽ bị khoá; liên hệ quản trị hệ thống của đơn vị."` |
+| QT-A10 | Thời gian phản hồi của mọi nhánh thất bại phải như nhau. Khi không có tên đăng nhập đó, server **vẫn** chạy một lần băm Argon2id trên một giá trị giả, để thời gian phản hồi không phân biệt được. Có kiểm thử đo thời gian cho ràng buộc này. |
+| QT-A11 | Phản hồi thất bại không có `details`, không có tên trường, không có số lần sai còn lại, không có thời điểm mở khoá. Một `details` ghi `"field": "username"` là đủ để dò tài khoản. |
+| QT-A12 | Trạng thái thật (`locked`, `suspended`, hết hiệu lực) ghi vào `audit_log` để cán bộ vận hành tra được, và hiện trên màn hình quản trị người dùng. Cán bộ biết nguyên nhân thật qua quản trị hệ thống của đơn vị, không qua phản hồi API. Đánh đổi này đã chọn có ý thức: ưu tiên chống dò tài khoản có quyền duyệt hồ sơ đất đai hơn là tiện lợi khi gỡ lỗi đăng nhập. |
+| QT-A13 | `POST /api/v1/admin/auth/mfa` và `POST /api/v1/admin/auth/recovery-code` cũng chỉ có một mã lỗi `AUTH_SECOND_FACTOR_INVALID` cho mọi trường hợp: mã sai, mã hết hiệu lực thời gian, mã dự phòng đã dùng, mã dự phòng không tồn tại. |
+
+#### Quy tắc phiên
+
+| Mã | Quy tắc |
+|---|---|
+| QT-A14 | 5 lần sai liên tiếp thì đặt `officer.account_status = 'locked'`, ghi `audit_log` mã `login.failed` với `result = 'failure'` và sinh cảnh báo bảo mật. Lần sai yếu tố thứ hai tính vào cùng bộ đếm này. |
+| QT-A15 | Đăng nhập ngoài giờ hành chính hoặc từ địa chỉ IP chưa từng ghi nhận vẫn cho vào nhưng ghi `audit_log` với `result = 'needs_review'` (`AC-036`). |
+| QT-A16 | Không hoạt động quá `officer_session_idle_minutes` (mặc định 30 phút) thì hết phiên. |
+| QT-A17 | Không có đường dẫn nào cho phép tắt yếu tố thứ hai, ở mức tài khoản hay mức hệ thống (`AC-030`). |
+| QT-A18 | Kiểm dải IP ở **mọi** yêu cầu, không chỉ lúc đăng nhập. Phiên đang mở mà IP ra ngoài dải thì khoá phiên ngay, trả `IP_NOT_ALLOWED` và sinh cảnh báo. |
+
+### 2.3 Cấu trúc token
+
+Token truy cập là JWT ký bằng thuật toán `RS256`, khoá quay vòng, công khai qua JWKS tại `/api/v1/.well-known/jwks.json`.
+
+Claim cho công dân:
+
+```json
+{
+  "iss": "https://sangiaodichdatdai.cantho.gov.vn",
+  "aud": "gddd-public-api",
+  "sub": "01932b4e-7c10-7a3e-9f21-6c3a8b5d2e40",
+  "typ": "citizen",
+  "vneid_level": "level_2",
+  "onboarded": true,
+  "has_signature": false,
+  "delegations": ["01932b50-1a2c-7bd1-8e44-9f1c2d3a4b5e"],
+  "sid": "01JF8K2M4QX7V9ZB3N6T5R8W1A",
+  "iat": 1765180328,
+  "exp": 1765181228
+}
+```
+
+Claim cho cán bộ:
+
+```json
+{
+  "iss": "https://sangiaodichdatdai.cantho.gov.vn",
+  "aud": "gddd-admin-api",
+  "sub": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12",
+  "typ": "officer",
+  "roles": ["verification_officer"],
+  "permissions": ["case.view", "case.approve", "case.reject"],
+  "branch_id": "01932b4a-9911-7f6b-a0c3-2d4e6f8a1b35",
+  "scope_kind": "branch",
+  "scope_units": ["92TA", "92NK", "92CK"],
+  "allow_personal_data": true,
+  "assigned_case_types": ["transfer", "gift", "mortgage", "inheritance", "lease"],
+  "mfa": true,
+  "session_state": "active",
+  "sid": "01JF8K2M4QX7V9ZB3N6T5R8W1B",
+  "iat": 1765180328,
+  "exp": 1765182128
+}
+```
+
+| Thời hạn | Công dân | Cán bộ |
+|---|---|---|
+| `access_token` | 15 phút | 30 phút |
+| `refresh_token` | 30 ngày, quay vòng mỗi lần dùng | 8 giờ, quay vòng mỗi lần dùng |
+
+Làm mới: `POST /api/v1/auth/refresh` với `{ "refresh_token": "..." }`. Token làm mới là dùng một lần; dùng lại token đã dùng thì thu hồi toàn bộ phiên của người đó và trả `AUTH_TOKEN_INVALID` (phát hiện đánh cắp token).
+
+Thu hồi: `POST /api/v1/auth/logout` thu hồi phiên hiện tại; danh sách phiên đã thu hồi lưu trong Redis theo `sid` tới khi `exp` trôi qua.
+
+`scope_units` và `assigned_case_types` trong token chỉ dùng để **hiển thị nhanh** trên giao diện. Việc thực thi phạm vi dữ liệu luôn đọc lại `officer_data_scope` ở tầng truy cập dữ liệu, và việc thực thi giới hạn hình thức giao dịch luôn đọc lại bảng giới hạn theo tài khoản; không tin claim trong token.
+
+`session_state` trong token cán bộ chỉ nhận giá trị `active`: phiên chưa hoàn tất không được cấp token truy cập, chỉ có `pending_token` (mục 2.2). Claim này có mặt để tầng kiểm quyền từ chối ngay một token cũ nếu sau này sinh thêm trạng thái phiên mới, thay vì mặc định cho qua.
+
+### 2.4 Ma trận vai trò và quyền
+
+Lấy từ `role_permission` (xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 12 của `../specs/schema.sql`). Tóm tắt:
+
+| Hành động | Cán bộ tiếp nhận | Cán bộ xác thực | Lãnh đạo đơn vị | Quản trị hệ thống | Công dân |
+|---|---|---|---|---|---|
+| Xem hồ sơ giao dịch | Có | Có | Có | Không | Chỉ hồ sơ của mình |
+| Tiếp nhận hồ sơ | Có | Không | Không | Không | Không |
+| Duyệt, từ chối hồ sơ | Không | Có | Không | Không | Không |
+| Duyệt cấp hai vượt ngưỡng | Không | Không | Có | Không | Không |
+| Sửa dữ liệu thửa đất | Không | Có | Không | Không | Không |
+| Ghi nhận văn bản ngăn chặn | Không | Có | Không | Không | Không |
+| Xác nhận gỡ chặn | Không | Không | Có | Không | Không |
+| Xử lý lệch đối soát Kho bạc | Không | Không | Có | Không | Không |
+| Kết xuất báo cáo | Không | Không | Có | Không | Không |
+| Phê duyệt kết xuất vượt ngưỡng | Không | Không | Có | Không | Không |
+| Xem nhật ký kiểm toán | Không | Không | Có | Có | Không |
+| Quản lý người dùng và phân quyền | Không | Không | Không | Có | Không |
+| Thay đổi cấu hình hệ thống | Không | Không | Không | Có | Không |
+
+Quản trị hệ thống cấu hình được nhưng **không được xem nội dung hồ sơ nghiệp vụ** (`role.can_view_case_content = false`). Mọi endpoint trả dữ liệu hồ sơ đều kiểm cờ này, không chỉ kiểm quyền theo hành động.
+
+---
+
+## 3. Đặc tả endpoint
+
+Ký hiệu vai trò trong cột "Vai trò": `guest` không cần đăng nhập, `guest/IP` chưa đăng nhập nhưng phải trong dải IP mạng cơ quan, `pending` phiên cán bộ chưa hoàn tất (chỉ có `pending_token`, xem mục 2.2), `citizen` công dân đã đăng nhập VNeID mức 2, `recv` cán bộ tiếp nhận, `verif` cán bộ xác thực, `leader` lãnh đạo đơn vị, `admin` quản trị hệ thống, `stat` cán bộ thống kê (`role_statistics_officer`), `cán bộ` mọi vai trò cán bộ đã đăng nhập đủ hai yếu tố.
+
+### 3.1 Định danh và phiên
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/auth/vneid/authorize-url` | guest | Lấy địa chỉ chuyển hướng tới VNeID kèm `state` và `code_challenge`. |
+| POST | `/api/v1/auth/vneid/callback` | guest | Đổi mã uỷ quyền lấy token. |
+| POST | `/api/v1/auth/refresh` | citizen, cán bộ | Làm mới token. |
+| POST | `/api/v1/auth/logout` | citizen, cán bộ | Thu hồi phiên hiện tại. |
+| GET | `/api/v1/me` | citizen | Thông tin tài khoản của chính mình. |
+| POST | `/api/v1/me/onboarding` | citizen | Hoàn thiện hồ sơ: liên hệ, kênh thông báo, đồng ý xử lý dữ liệu. |
+| PATCH | `/api/v1/me/contact` | citizen | Cập nhật số điện thoại, thư điện tử, kênh nhận thông báo. |
+| GET | `/api/v1/me/consents` | citizen | Danh sách đồng ý đang có và lịch sử rút lại. |
+| POST | `/api/v1/me/consents` | citizen | Cấp đồng ý cho một mục đích. |
+| DELETE | `/api/v1/me/consents/{purpose}` | citizen | Rút lại đồng ý cho mục đích không bắt buộc. |
+| GET | `/api/v1/me/data-export` | citizen | Yêu cầu kết xuất bản sao dữ liệu cá nhân. |
+| POST | `/api/v1/me/deletion-request` | citizen | Gửi yêu cầu xoá dữ liệu không thuộc diện lưu trữ bắt buộc. |
+| GET | `/api/v1/me/delegations` | citizen | Uỷ quyền do mình cấp và uỷ quyền mình được nhận. |
+| POST | `/api/v1/me/delegations` | citizen | Tạo uỷ quyền, kèm văn bản công chứng. |
+| DELETE | `/api/v1/me/delegations/{id}` | citizen | Thu hồi uỷ quyền. |
+| GET | `/api/v1/me/privacy-requests` | citizen | Yêu cầu của chính mình với tư cách chủ thể dữ liệu, kèm hạn trả lời 72 giờ. Xem mục 3.21. |
+| POST | `/api/v1/me/privacy-requests` | citizen | Gửi yêu cầu với tư cách chủ thể dữ liệu. Xem mục 3.21. |
+| GET | `/api/v1/.well-known/jwks.json` | guest | Khoá công khai xác minh token. |
+
+Nhóm xác thực cán bộ. Toàn bộ nhóm này chỉ nhận kết nối từ dải IP mạng cơ quan. Vai trò `guest/IP` nghĩa là chưa đăng nhập nhưng phải trong dải IP cơ quan; `pending` nghĩa là chỉ gọi được bằng `pending_token` của một phiên chưa hoàn tất.
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| POST | `/api/v1/admin/auth/login` | guest/IP | Bước 1: tên đăng nhập và mật khẩu. Trả `pending_token` của **phiên chưa hoàn tất**, không trả token truy cập. Giới hạn tần suất hai khoá đếm; một mã lỗi duy nhất cho sai tên đăng nhập và sai mật khẩu. |
+| POST | `/api/v1/admin/auth/mfa` | pending | Bước 2: xác minh yếu tố thứ hai. Thành công thì trả token truy cập và `session_state: "active"`. |
+| POST | `/api/v1/admin/auth/recovery-code` | pending | Dùng một mã dự phòng thay yếu tố thứ hai. Mã dùng một lần; dùng xong sinh cảnh báo bảo mật và buộc đăng ký lại yếu tố thứ hai. |
+| POST | `/api/v1/admin/auth/password` | pending, cán bộ | Đổi mật khẩu của chính mình. Gọi được cả khi phiên ở `pending_password_change`. |
+| POST | `/api/v1/admin/auth/second-factor/enroll` | pending, cán bộ | Bắt đầu đăng ký yếu tố thứ hai: trả dữ liệu đăng ký và danh sách mã dự phòng (lần duy nhất hiện mã dự phòng dạng rõ). |
+| POST | `/api/v1/admin/auth/second-factor/enroll/confirm` | pending, cán bộ | Xác nhận đăng ký bằng một mã sinh từ thiết bị vừa đăng ký. |
+| POST | `/api/v1/admin/auth/second-factor/re-enroll` | cán bộ | Đăng ký lại yếu tố thứ hai (đổi điện thoại, đổi thiết bị khoá). Vô hiệu đăng ký cũ và toàn bộ mã dự phòng cũ. |
+| POST | `/api/v1/admin/users/{id}/reset-password` | admin | Quản trị **đặt lại** mật khẩu: sinh mật khẩu dùng một lần thời hạn ngắn, buộc đổi ở lần đăng nhập đầu. Không ai xem được mật khẩu cũ. |
+| POST | `/api/v1/admin/users/{id}/second-factor/reset` | admin | Đặt lại yếu tố thứ hai khi cán bộ mất thiết bị. Bắt buộc có xác nhận của lãnh đạo đơn vị của người đó. |
+| PUT | `/api/v1/admin/users/{id}/assigned-case-types` | leader | Đặt danh sách hình thức giao dịch được giao cho một tài khoản. |
+| GET | `/api/v1/admin/me` | cán bộ | Thông tin cán bộ, vai trò, quyền, phạm vi dữ liệu, hình thức giao dịch được giao. |
+
+#### `POST /api/v1/me/onboarding`
+
+Vai trò: `citizen`. Idempotency: không bắt buộc (thao tác đặt giá trị, gọi lại cho kết quả như nhau).
+
+Thân yêu cầu:
+
+```json
+{
+  "phone": "0939123321",
+  "email": "nguyenvana@email.com",
+  "notification_channels": ["zalo", "sms"],
+  "notification_topics": ["case_state", "supplement", "financial"],
+  "acting_as": "individual",
+  "organization_id": null,
+  "consents": [
+    { "purpose": "case_processing", "granted": true, "policy_version": "2026.1" },
+    { "purpose": "case_notification", "granted": true, "policy_version": "2026.1" },
+    { "purpose": "policy_newsletter", "granted": false, "policy_version": "2026.1" }
+  ],
+  "accepted_terms_version": "2026.1"
+}
+```
+
+Thân phản hồi (200):
+
+```json
+{
+  "data": {
+    "citizen_id": "01932b4e-7c10-7a3e-9f21-6c3a8b5d2e40",
+    "full_name": "Nguyễn Văn A",
+    "national_id_masked": "0920•••••417",
+    "residence_admin_unit": { "code": "92TA", "name": "Phường Tân An" },
+    "identity_level": "level_2",
+    "has_personal_signature": false,
+    "onboarding_completed_at": "2026-12-08T09:14:02+07:00",
+    "version": 2
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-ID1 | Trường `full_name`, `national_id_*`, `date_of_birth`, `residence_admin_unit`, `identity_level` là chỉ đọc, lấy từ VNeID. Gửi lên bị bỏ qua và trả `details` ghi rõ. Sai sót thì công dân sửa trên ứng dụng VNeID. |
+| QT-ID2 | `case_processing` là mục đích bắt buộc: `granted: false` thì trả `VALIDATION_FAILED`. |
+| QT-ID3 | `notification_topics` luôn chứa `supplement`; gửi thiếu thì hệ thống tự thêm. |
+| QT-ID4 | `acting_as` nhận `individual`, `organization_representative`, `delegate`. Với `organization_representative` thì `organization_id` phải là tổ chức lấy từ tài khoản định danh tổ chức trên VNeID của chính người này. |
+| QT-ID5 | Ký hợp đồng chuyển nhượng cần chữ ký số cá nhân; `has_personal_signature = false` thì vẫn nộp hồ sơ được nhưng không ký hợp đồng được. |
+
+Mã lỗi có thể trả: `AUTH_REQUIRED`, `AUTH_IDENTITY_LEVEL_INSUFFICIENT`, `VALIDATION_FAILED`.
+
+#### `POST /api/v1/me/delegations`
+
+Vai trò: `citizen`. `multipart/form-data` vì kèm văn bản công chứng.
+
+| Phần | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|
+| `agent_national_id` | string | có | Số định danh người được uỷ quyền. Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư. |
+| `relationship` | string | không | Quan hệ tự khai. |
+| `scope_parcel_code` | string | không | Giới hạn theo một thửa đất. |
+| `scope_actions` | string[] | có | Tập con của `submit_case`, `upload_document`, `pay_fee`. |
+| `valid_from`, `valid_to` | date | có | Uỷ quyền phải có thời hạn. |
+| `deed_file` | file | có | Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng. |
+
+Thân phản hồi (201): bản ghi `delegation` với `status: "pending_verification"`.
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-ID6 | `sign_contract` không bao giờ được uỷ quyền; gửi lên trả `VALIDATION_FAILED`. |
+| QT-ID7 | Hệ thống kiểm chữ ký số trên `deed_file`; `signature_status` khác `valid` thì vẫn nhận nhưng `status` giữ `pending_verification` và cán bộ phải xác nhận thủ công. |
+| QT-ID8 | Uỷ quyền chỉ có hiệu lực khi cán bộ xác nhận (`verified_by` không rỗng). Trước đó người được uỷ quyền không thao tác được. |
+
+#### `POST /api/v1/admin/auth/login`
+
+Vai trò: `guest/IP`. Không cần `Idempotency-Key` (thao tác không tạo bản ghi nghiệp vụ).
+
+```json
+{ "username": "tranhai", "password": "..." }
+```
+
+Thân phản hồi (200) — **chưa hoàn tất, chưa gọi được API nghiệp vụ nào**:
+
+```json
+{
+  "data": {
+    "pending_token": "pt_01JF8K2M4QX7V9ZB3N6T5R8W1A",
+    "session_state": "pending_second_factor",
+    "second_factor_method": "totp",
+    "expires_in": 300,
+    "next_actions": ["verify_second_factor"],
+    "password_expires_in_days": 12
+  }
+}
+```
+
+Ba biến thể của `session_state` ở bước 1, và việc client phải làm:
+
+| `session_state` | Khi nào | `next_actions` | Client làm gì |
+|---|---|---|---|
+| `pending_second_factor` | Trường hợp thường | `["verify_second_factor"]` | Hiện ô nhập mã, kèm đường "dùng mã dự phòng". |
+| `pending_password_change` | Mật khẩu dùng một lần (`AC-065`) hoặc đã hết chu kỳ (`AC-066`) | `["change_password"]` | Đưa vào luồng đổi mật khẩu. Sau khi đổi xong mới sang yếu tố thứ hai. |
+| `pending_second_factor_enrollment` | Tài khoản chưa đăng ký yếu tố thứ hai (`AC-069`) | `["enroll_second_factor"]` | Đưa vào luồng đăng ký yếu tố thứ hai. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU1 | Phản hồi **không chứa** `officer_id`, `full_name`, `unit_name`, vai trò, quyền hay bất cứ thông tin nào về tài khoản. Những thông tin đó chỉ có sau khi qua yếu tố thứ hai. Để chúng ở bước 1 là biến bước 1 thành một đường dò thông tin cán bộ bằng mật khẩu. |
+| QT-AU2 | `password_expires_in_days` chỉ có khi mật khẩu còn hiệu lực và sắp hết chu kỳ; không có khi đăng nhập thất bại. |
+| QT-AU3 | Mọi thất bại trả `401 AUTH_INVALID_CREDENTIALS` theo QT-A9 đến QT-A12 ở mục 2.2: một mã, một thông điệp, cùng thời gian phản hồi, không `details`. |
+| QT-AU4 | Ghi `audit_log` cho cả thành công và thất bại, `category = 'auth'`. Bản ghi thất bại ghi **nguyên nhân thật** (không có tài khoản, sai mật khẩu, tài khoản bị khoá) dù phản hồi không ghi. Không bao giờ ghi mật khẩu đã nhập vào nhật ký. |
+
+Mã lỗi: `AUTH_INVALID_CREDENTIALS`, `IP_NOT_ALLOWED`, `RATE_LIMITED`, `VALIDATION_FAILED`.
+
+#### `POST /api/v1/admin/auth/mfa`
+
+Vai trò: `pending`.
+
+```json
+{ "pending_token": "pt_01JF8K2M...", "code": "482913" }
+```
+
+Thân phản hồi (200): `OfficerTokenPair` kèm `session_state: "active"`.
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU5 | Chỉ nhận `pending_token` ở `session_state = 'pending_second_factor'`. Vé ở trạng thái khác trả `401` kèm mã tương ứng (`AUTH_PASSWORD_CHANGE_REQUIRED` hoặc `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`). |
+| QT-AU6 | Sai mã trả `401 AUTH_SECOND_FACTOR_INVALID`, một mã cho mọi nguyên nhân (QT-A13). Mỗi lần sai cộng vào bộ đếm khoá tài khoản chung với mật khẩu. |
+| QT-AU7 | Thành công thì băm lại mật khẩu theo tham số Argon2id hiện hành nếu bản ghi đang dùng tham số cũ, ngay trong lần đăng nhập này. Việc này không làm thay đổi phản hồi. |
+| QT-AU8 | Thành công thì tạo một bản ghi phiên kèm thiết bị và địa chỉ IP, hiện ở mục 3.20. |
+
+#### `POST /api/v1/admin/auth/recovery-code`
+
+Vai trò: `pending`. Thân yêu cầu `{ "pending_token": "...", "recovery_code": "..." }`.
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU9 | Mã dự phòng lưu dạng đã băm bằng cùng thuật toán và tham số như mật khẩu; so sánh theo thời gian không đổi. Mỗi mã dùng được một lần. |
+| QT-AU10 | Dùng thành công một mã dự phòng thì: phát sự kiện `security.alert_raised`, đặt tài khoản sang `pending_second_factor_enrollment` ở lần đăng nhập sau, và vô hiệu toàn bộ mã dự phòng còn lại. Phản hồi có `requires_second_factor_re_enrollment: true`. |
+
+#### `POST /api/v1/admin/auth/password`
+
+Vai trò: `pending` (khi `session_state = 'pending_password_change'`) hoặc cán bộ đã đăng nhập.
+
+```json
+{ "current_password": "...", "new_password": "...", "pending_token": null }
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU11 | Luôn bắt nhập `current_password`, kể cả trong luồng buộc đổi lần đầu. Mật khẩu dùng một lần do quản trị đặt chính là `current_password` ở lần đó. |
+| QT-AU12 | Kiểm chính sách ở **phía máy chủ** theo `AC-064`: độ dài tối thiểu, loại ký tự, danh sách mật khẩu phổ biến bị cấm, không chứa tên đăng nhập hoặc họ tên của chính người đó, không trùng lịch sử mật khẩu theo `AC-067`. Không đạt thì trả `422 AUTH_PASSWORD_POLICY_VIOLATION` kèm `details` liệt kê từng điều kiện chưa đạt. |
+| QT-AU13 | `details` chỉ ghi điều kiện chưa đạt, **không** ghi mật khẩu đã nhập, không ghi độ dài đã nhập, không ghi mật khẩu cũ nào bị trùng. |
+| QT-AU14 | Đổi thành công thì thu hồi toàn bộ phiên khác của tài khoản, giữ lại phiên đang gọi. Ghi `audit_log` và thông báo cho chủ tài khoản. |
+| QT-AU15 | `[CẦN CHỐT]` Sáu giá trị cụ thể của chính sách mật khẩu là tham số cấu hình, chưa có số thật. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận an toàn thông tin. Xem [phân quyền](06-phan-quyen.md) mục 5.9. |
+
+#### `POST /api/v1/admin/auth/second-factor/enroll`
+
+Vai trò: `pending` hoặc cán bộ đã đăng nhập. Hai bước: `enroll` rồi `enroll/confirm`.
+
+Thân phản hồi của `enroll` (200):
+
+```json
+{
+  "data": {
+    "enrollment_id": "01932c10-...",
+    "method": "totp",
+    "enrollment_payload": "<dữ liệu đăng ký theo phương án đã chốt>",
+    "recovery_codes": ["...", "..."],
+    "recovery_codes_notice": "Danh sách mã dự phòng chỉ hiện một lần duy nhất. Lưu nơi an toàn; hệ thống không hiện lại được vì chỉ lưu giá trị đã băm.",
+    "expires_in": 600
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU16 | `recovery_codes` là **lần duy nhất** mã dự phòng xuất hiện dạng rõ trong toàn hệ thống. Không có endpoint nào xem lại, kể cả cho quản trị hệ thống. Cần mã mới thì đăng ký lại. |
+| QT-AU17 | Đăng ký chỉ có hiệu lực sau `enroll/confirm` thành công. Trước đó yếu tố thứ hai cũ (nếu có) vẫn dùng được; không có khoảng thời gian nào tài khoản không có yếu tố thứ hai. |
+| QT-AU18 | `/re-enroll` dùng đúng hai bước này, thêm điều kiện phải qua yếu tố thứ hai hiện tại trước. Thành công thì vô hiệu đăng ký cũ và toàn bộ mã dự phòng cũ. |
+| QT-AU19 | `[CẦN CHỐT]` Yếu tố thứ hai dùng gì: ứng dụng sinh mã theo thời gian, thiết bị khoá vật lý, hay tin nhắn gửi mã. `method` và `enrollment_payload` chỉ khoá hình dạng sau khi chốt. Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Xem [phân quyền](06-phan-quyen.md) mục 5.9. |
+
+#### `POST /api/v1/admin/users/{id}/reset-password`
+
+Vai trò: `admin`. Header `Idempotency-Key` bắt buộc.
+
+```json
+{ "reason": "Cán bộ báo mất mật khẩu, đã xác minh qua lãnh đạo chi nhánh khu vực I." }
+```
+
+Thân phản hồi (200):
+
+```json
+{
+  "data": {
+    "officer_id": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12",
+    "one_time_password": "...",
+    "one_time_password_expires_at": "2026-12-09T17:00:00+07:00",
+    "must_change_on_first_login": true,
+    "sessions_revoked": 2
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AU20 | Quản trị hệ thống **đặt lại**, không **xem**. Phản hồi chỉ chứa mật khẩu dùng một lần vừa sinh, không bao giờ chứa mật khẩu cũ hay giá trị băm của nó. |
+| QT-AU21 | `reason` bắt buộc, không rỗng. Ghi `audit_log` kèm người thực hiện, tài khoản bị tác động và `reason`; thông báo cho chủ tài khoản qua kênh đã khai. |
+| QT-AU22 | Đặt lại mật khẩu thu hồi toàn bộ phiên đang mở của tài khoản đó và đặt `session_state` lần đăng nhập sau là `pending_password_change`. |
+| QT-AU23 | `one_time_password` chỉ trả về **một lần** trong phản hồi này, không lưu dạng rõ ở đâu, không xuất hiện trong nhật ký. |
+| QT-AU24 | Đặt lại mật khẩu **không** đặt lại yếu tố thứ hai. Mất thiết bị yếu tố thứ hai dùng `POST /api/v1/admin/users/{id}/second-factor/reset`, và endpoint đó bắt buộc có xác nhận của lãnh đạo đơn vị, vì đó là đường đi vòng quanh biện pháp bảo vệ mạnh nhất của hệ thống. |
+
+### 3.2 Thửa đất
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/parcels/{parcel_code}` | guest | Thông tin công khai của thửa đất đang có tin rao bán. Không trả thông tin cá nhân chủ sử dụng. |
+| GET | `/api/v1/me/parcels` | citizen | Thửa đất công dân đang đứng tên, lấy từ VNPT iLIS. |
+| GET | `/api/v1/me/parcels/{parcel_code}` | citizen | Chi tiết một thửa của mình, kèm điều kiện giao dịch và văn bản ngăn chặn. |
+| POST | `/api/v1/me/parcels/reconcile-request` | citizen | Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình. |
+| GET | `/api/v1/admin/parcels` | recv, verif, leader | Danh sách thửa đất trong phạm vi phụ trách. |
+| GET | `/api/v1/admin/parcels/{id}` | recv, verif, leader | Chi tiết thửa đất kèm Giấy chứng nhận, chủ sử dụng, ngăn chặn, lịch sử giao dịch. |
+| PATCH | `/api/v1/admin/parcels/{id}` | verif | Sửa dữ liệu thửa đất. Bắt buộc ký số và nêu lý do. |
+| POST | `/api/v1/admin/parcels/{id}/confirm-admin-unit` | verif | Xác nhận đơn vị hành chính đúng cho thửa có địa chỉ cũ tách vào nhiều đơn vị mới. |
+| POST | `/api/v1/admin/parcels/{id}/resync` | verif, leader | Đồng bộ lại một thửa từ VNPT iLIS. |
+| GET | `/api/v1/admin/parcels/address-resolution` | verif, leader | Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính. |
+| GET | `/api/v1/me/parcels/{parcel_code}/allowed-case-types` | citizen | Hình thức giao dịch nào còn mở được trên thửa này, theo ma trận tương thích và các hồ sơ đang mở. Xem mục 3.5. |
+| GET | `/api/v1/admin/parcels/{id}/allowed-case-types` | recv, verif, leader | Như trên, phía cán bộ, kèm mã hồ sơ đang mở và phần diện tích đã bị ràng buộc. |
+| GET | `/api/v1/transaction-type-compatibility` | guest | Ma trận tương thích 5x5 dạng dữ liệu tra cứu, để giao diện hiện trước khi công dân chọn hình thức. Xem mục 3.5. |
+| GET | `/api/v1/admin/transaction-type-compatibility` | admin, leader, verif | Ma trận kèm căn cứ pháp lý, người duyệt và thời điểm duyệt. |
+| PUT | `/api/v1/admin/transaction-type-compatibility/{type_a}/{type_b}` | admin | Cập nhật một ô ma trận sau khi Văn phòng Đăng ký đất đai duyệt. Ghi cả hai ô đối xứng trong một giao dịch. |
+
+#### `GET /api/v1/me/parcels`
+
+Vai trò: `citizen`.
+
+Tham số: `trade_status` (lọc), `page`, `page_size`.
+
+Thân phản hồi (200):
+
+```json
+{
+  "data": [
+    {
+      "id": "01932b60-4411-7a0c-9d22-3e5f7a9b1c44",
+      "parcel_code": "032-TA-2025",
+      "map_sheet_no": "12",
+      "parcel_no": "032",
+      "address_text": "Số 88 Nguyễn Văn Cừ, Phường Tân An",
+      "admin_unit": { "code": "92TA", "name": "Phường Tân An" },
+      "land_type": { "code": "ODT", "name": "Đất ở tại đô thị" },
+      "area_m2": 420.00,
+      "term_type": "indefinite",
+      "term_end_date": null,
+      "certificate": { "certificate_no": "CT 031204", "issued_date": "2025-04-18", "status": "issued" },
+      "trade_status": "tradable",
+      "trade_status_reason": null,
+      "restrictions": [],
+      "reference_price": {
+        "price_per_m2": 8400000,
+        "k_coefficient": 1.1500,
+        "total_vnd": 4057200000,
+        "price_period_name": "Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026"
+      },
+      "open_case": null,
+      "sync_status": "matched",
+      "synced_at": "2026-12-08T14:00:00+07:00",
+      "version": 7
+    },
+    {
+      "id": "01932b60-55a2-7bd4-8e11-0f2a3b4c5d66",
+      "parcel_code": "205-PD-2019",
+      "address_text": "Ấp Nhơn Lộc, Xã Phong Điền",
+      "admin_unit": { "code": "92PD", "name": "Xã Phong Điền" },
+      "land_type": { "code": "CLN", "name": "Đất trồng cây lâu năm" },
+      "area_m2": 5200.00,
+      "term_type": "fixed_term",
+      "term_end_date": "2043-10-31",
+      "certificate": { "certificate_no": "CT 018455", "issued_date": "2019-06-02", "status": "issued" },
+      "trade_status": "restricted",
+      "trade_status_reason": "Đang thế chấp tại ngân hàng. Cần giải chấp trước khi chuyển nhượng.",
+      "restrictions": [
+        {
+          "id": "01932b61-1122-7c33-a044-5b6c7d8e9f00",
+          "document_no": "HĐ 2024/TC-AGR",
+          "restriction_type": "mortgage",
+          "issuing_authority": "Agribank chi nhánh Cần Thơ",
+          "effective_from": "2024-05-14",
+          "effective_to": "2029-05-14",
+          "status": "active",
+          "impact": "block_all"
+        }
+      ],
+      "sync_status": "matched",
+      "synced_at": "2026-12-08T14:00:00+07:00",
+      "version": 3
+    }
+  ],
+  "meta": { "page": 1, "page_size": 20, "total_items": 4, "total_pages": 1,
+            "summary": { "tradable": 2, "restricted": 1, "in_case": 1, "locked": 0 },
+            "ilis_synced_at": "2026-12-08T14:00:00+07:00" }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-P1 | Tìm thửa theo `parcel_owner.national_id_hash` của công dân, chỉ bản ghi `valid_to IS NULL`. Danh sách chỉ hiện thửa đã số hoá và khớp số định danh. |
+| QT-P2 | Mọi trường có nguồn `iLIS` là chỉ đọc. Không có endpoint nào cho công dân hay cán bộ sửa trực tiếp dữ liệu gốc. |
+| QT-P3 | `reference_price` tính từ bảng giá đang hiệu lực nhân hệ số K, là **giá tham chiếu nhà nước**, không phải giá thị trường. |
+| QT-P4 | `sync_status` khác `matched` thì `trade_status` là `locked` và thửa không nộp được hồ sơ. |
+
+#### `PATCH /api/v1/admin/parcels/{id}`
+
+Vai trò: `verif`. Header: `If-Match: "<version>"`. Bắt buộc chữ ký số.
+
+```json
+{
+  "area_m2": 312.40,
+  "reason_text": "Hiệu chỉnh diện tích theo trích lục bản đồ địa chính",
+  "signature": { "signature_id": "sig-01JF8K...", "certificate_serial": "54:A1:...:9F" }
+}
+```
+
+Phản hồi 200 trả bản ghi mới kèm `version` tăng. Hệ thống ghi `case_state_history` (nếu thửa đang có hồ sơ mở, `action_code = 'data_edit'`, `changed_fields` chứa giá trị cũ và mới) và ghi `audit_log` với `category = 'data_edit'`, `anchor_mode = 'immediate'`.
+
+Chỉ cho sửa các trường: `area_m2`, `area_m2_cadastral`, `address_text`, `land_type_code`, `term_end_date`, `planning_status`, `planning_affected_area_m2`. Gửi trường khác trả `VALIDATION_FAILED`.
+
+Mã lỗi: `PERMISSION_DENIED`, `DATA_SCOPE_DENIED`, `AUTH_SIGNATURE_REQUIRED`, `CONFLICT_STALE_VERSION`, `PARCEL_DATA_LOCKED`, `VALIDATION_FAILED`.
+
+### 3.3 Tin rao bán và tra cứu
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/listings` | guest | Tra cứu tin rao bán. |
+| GET | `/api/v1/listings/{id}` | guest | Chi tiết tin, kèm trạng thái 4 điều kiện Điều 55 và bản ghi ghi mốc trên sổ cái đang là primary. |
+| GET | `/api/v1/listings/{id}/similar` | guest | Tin tương đồng cùng phường, xã và loại đất. Lọc theo điều kiện cố định (cùng `admin_unit_code`, cùng `land_type_code`, diện tích lệch không quá 30%), xếp theo `published_at` giảm dần. **Không** phải gợi ý tìm kiếm bằng mô hình: khối gợi ý tìm kiếm đã ngoài phạm vi giai đoạn 1. |
+| POST | `/api/v1/listings/{id}/views` | guest | Ghi lượt xem. Không lưu địa chỉ IP của khách. |
+| GET | `/api/v1/me/saved-listings` | citizen | Tin đã lưu. |
+| PUT | `/api/v1/me/saved-listings/{listing_id}` | citizen | Lưu tin, đặt tuỳ chọn thông báo. |
+| DELETE | `/api/v1/me/saved-listings/{listing_id}` | citizen | Bỏ lưu. |
+| GET | `/api/v1/admin/listings` | verif, leader | Danh sách tin trong phạm vi phụ trách. |
+| PATCH | `/api/v1/admin/listings/{id}` | verif | Sửa tiêu đề, mô tả, ảnh. |
+| POST | `/api/v1/admin/listings/{id}/delist` | verif | Gỡ tin, bắt buộc nêu lý do. |
+
+#### `GET /api/v1/listings`
+
+Vai trò: `guest`.
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `q` | string | Tìm theo địa chỉ, tên đường, mã thửa. |
+| `admin_unit_code` | string[] | Mã phường, xã. Nhiều giá trị ngăn bằng dấu phẩy. |
+| `legacy_province_code` | string | Lọc theo địa bàn trước sắp xếp đơn vị hành chính. |
+| `land_type_code` | string[] | Loại đất. |
+| `price_min`, `price_max` | integer | Khoảng giá, đồng. |
+| `area_min`, `area_max` | number | Khoảng diện tích, mét vuông. |
+| `status` | string[] | Mặc định `published`. |
+| `article55_passed_only` | boolean | Chỉ tin đã đạt đủ 4 điều kiện. |
+| `bbox` | string | Khung nhìn bản đồ. |
+| `sort` | string | `-published_at` (mặc định), `price_vnd`, `-price_vnd`, `-area_m2`. |
+
+Thân phản hồi (200):
+
+```json
+{
+  "data": [
+    {
+      "id": "01932b70-1001-7a2b-8c3d-4e5f60718293",
+      "case_code": "CT-NK-025-148",
+      "title": "Đất ở đô thị mặt tiền Trần Hưng Đạo",
+      "address_display": "Số 15 Trần Hưng Đạo, Phường Tân An",
+      "admin_unit": { "code": "92TA", "name": "Phường Tân An" },
+      "land_type": { "code": "ODT", "name": "Đất ở tại đô thị" },
+      "area_m2": 312.40,
+      "price_vnd": 2850000000,
+      "price_per_m2": 9123559,
+      "status": "published",
+      "article55_passed_count": 4,
+      "verified_by_agency": "Sở Nông nghiệp và Môi trường",
+      "verified_at": "2026-12-06T00:00:00+07:00",
+      "map_sheet_no": "42",
+      "parcel_no": "148",
+      "certificate_no": "CT 024781",
+      "term_type": "indefinite",
+      "cover_image_url": "https://.../thumb/01932b70.jpg",
+      "published_at": "2026-12-06T08:30:00+07:00",
+      "centroid": { "lon": 105.7654, "lat": 10.0318 }
+    }
+  ],
+  "meta": { "page": 1, "page_size": 20, "total_items": 247, "total_pages": 13,
+            "sort": "-published_at" }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-L1 | Không cần đăng nhập. Phản hồi không chứa thông tin cá nhân chủ sử dụng. |
+| QT-L2 | Số điện thoại liên hệ chỉ trả khi `listing.show_contact_phone = true`, và luôn ở dạng che một phần. |
+| QT-L3 | Phản hồi được cache ở CDN 60 giây theo khoá gồm toàn bộ tham số truy vấn. |
+| QT-L4 | `price_per_m2` do server tính, không nhận từ client. |
+
+### 3.4 Bản đồ
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/tiles/listings/{z}/{x}/{y}.mvt` | guest | Lớp thửa đất đang rao bán. Nhận tham số lọc giống `/listings`. |
+| GET | `/api/v1/tiles/admin-units/{z}/{x}/{y}.mvt` | guest | Lớp ranh giới phường, xã. |
+| GET | `/api/v1/tiles/planning/{z}/{x}/{y}.mvt` | guest | Lớp quy hoạch sử dụng đất. |
+| GET | `/api/v1/tiles/price-zones/{z}/{x}/{y}.mvt` | guest | Lớp bản đồ giá đất theo vùng. |
+| GET | `/api/v1/map/clusters` | guest | Cụm gom thửa ở mức thu nhỏ. Trả tâm cụm, số thửa, khoảng giá. |
+| GET | `/api/v1/map/geocode` | guest | Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị. |
+| GET | `/api/v1/map/parcels/{parcel_code}/planning` | guest | Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không. |
+
+`GET /api/v1/map/clusters` phản hồi:
+
+```json
+{
+  "data": [
+    { "lon": 105.7721, "lat": 10.0344, "parcel_count": 12,
+      "price_min_vnd": 950000000, "price_max_vnd": 4200000000, "radius_m": 480 }
+  ],
+  "meta": { "zoom": 13, "bbox": "105.74,10.02,105.79,10.06", "total_in_viewport": 34 }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-M1 | Tile trả `Content-Type: application/vnd.mapbox-vector-tile`, `Cache-Control: public, max-age=300` cho lớp tin rao bán và `max-age=86400` cho lớp ranh giới. |
+| QT-M2 | Khoá cache tile gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau. |
+| QT-M3 | Mức thu phóng nhỏ hơn 12 không trả hình học từng thửa, chỉ trả cụm, để không đẩy hàng nghìn hình học về trình duyệt. |
+| QT-M4 | `geo-tile` đọc trên read replica, không đọc trên primary. |
+
+### 3.5 Hồ sơ giao dịch — phía công dân
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/cases` | citizen | Hồ sơ của mình, kèm việc cần làm và hạn. |
+| POST | `/api/v1/cases` | citizen | Tạo hồ sơ nháp cho một thửa đất. Idempotency bắt buộc. |
+| GET | `/api/v1/cases/{id}` | citizen | Chi tiết hồ sơ: 7 bước, việc cần làm, giấy tờ, nhật ký. |
+| PATCH | `/api/v1/cases/{id}` | citizen | Cập nhật hồ sơ nháp: hình thức giao dịch, phạm vi một phần, giá, các bên, tuỳ chọn công bố. |
+| PUT | `/api/v1/cases/{id}/mortgage-detail` | citizen | Khai điều khoản thế chấp. Chỉ với `case_type = 'mortgage'`. |
+| PUT | `/api/v1/cases/{id}/lease-detail` | citizen | Khai điều khoản cho thuê. Chỉ với `case_type = 'lease'`. |
+| PUT | `/api/v1/cases/{id}/inheritance-detail` | citizen | Khai căn cứ thừa kế. Chỉ với `case_type = 'inheritance'`. |
+| POST | `/api/v1/cases/{id}/precheck` | citizen | Tiền kiểm 4 điều kiện Điều 55 và đối chiếu giá khai. |
+| POST | `/api/v1/cases/{id}/documents` | citizen | Tải giấy tờ kèm theo. |
+| DELETE | `/api/v1/cases/{id}/documents/{doc_id}` | citizen | Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp. |
+| GET | `/api/v1/cases/{id}/fee-estimate` | citizen | Phí và thuế tạm tính theo giá vừa khai. |
+| POST | `/api/v1/cases/{id}/submit` | citizen | Ký số và gửi hồ sơ. Idempotency bắt buộc. |
+| POST | `/api/v1/cases/{id}/cancel` | citizen | Thu hồi hồ sơ khi còn ở `draft` hoặc `submitted`. |
+| GET | `/api/v1/cases/{id}/supplements` | citizen | Yêu cầu bổ sung đang mở, kèm hạn 15 ngày. |
+| POST | `/api/v1/cases/{id}/supplements/{sup_id}/fulfil` | citizen | Nộp hồ sơ bổ sung. |
+| GET | `/api/v1/cases/{id}/timeline` | citizen | Nhật ký xử lý, chỉ mục hiển thị cho công dân. |
+
+#### `POST /api/v1/cases`
+
+Vai trò: `citizen`. Header: `Idempotency-Key` bắt buộc.
+
+```json
+{
+  "parcel_code": "032-TA-2025",
+  "case_type": "transfer",
+  "is_partial": false,
+  "partial_area_m2": null,
+  "partial_description": null,
+  "acting_via_delegation_id": null
+}
+```
+
+`case_type` nhận đủ **năm** giá trị của enum `case_type`, cả năm đều thuộc giai đoạn 1:
+
+| Giá trị | Nghĩa | Có bước đặt cọc | Có tin rao bán | Bảng chi tiết bắt buộc |
+|---|---|---|---|---|
+| `transfer` | Chuyển nhượng | Có | Có, khi `publish_listing = true` | Không |
+| `gift` | Tặng cho | Không | Không | Không |
+| `inheritance` | Thừa kế | Không | Không | `case_inheritance_detail` |
+| `mortgage` | Thế chấp | Không | Không | `case_mortgage_detail` |
+| `lease` | Cho thuê | Không | Không | `case_lease_detail` |
+
+Đường đi qua các trạng thái khác nhau theo `case_type`: xem [nghiệp vụ](01-nghiep-vu.md) mục 3.5. Client **không** được giả định mọi hồ sơ đều đi qua `deposit_held`.
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932b80-2002-7b3c-9d4e-5f60718293a4",
+    "case_code": "CT-TA-012-033",
+    "case_type": "transfer",
+    "state": "draft",
+    "step_no": 1,
+    "parcel": {
+      "parcel_code": "032-TA-2025",
+      "address_text": "Số 88 Nguyễn Văn Cừ, Phường Tân An",
+      "area_m2": 420.00,
+      "land_type": { "code": "ODT", "name": "Đất ở tại đô thị" },
+      "certificate_no": "CT 031204"
+    },
+    "is_partial": false,
+    "partial_area_m2": null,
+    "partial_description": null,
+    "created_at": "2026-12-08T09:12:00+07:00",
+    "version": 1
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-C1 | Thửa đất phải có `trade_status` khác `locked`, `restricted` và `not_digitized`; nếu không trả `PARCEL_NOT_TRADABLE` kèm `trade_status_reason`. `trade_status = 'in_case'` **không** còn tự động chặn: chỉ nói thửa đang có hồ sơ mở, còn mở được hình thức nào thì do ma trận tương thích quyết định. |
+| QT-C2 | Công dân phải là chủ sử dụng đang đứng tên (`parcel_owner.national_id_hash` khớp), hoặc là người được uỷ quyền đang hiệu lực có `submit_case` trong `scope_actions`. |
+| QT-C3 | **Một thửa đất được có nhiều hồ sơ mở đồng thời, theo ma trận tương thích** (`transaction_type_compatibility`, xem [nghiệp vụ](01-nghiep-vu.md) mục 3.4). Cặp không tương thích trả `422 CASE_TYPE_INCOMPATIBLE` kèm `reason` nguyên văn từ cơ sở dữ liệu và `case_code` của hồ sơ đang mở. Quy tắc cũ "một thửa một hồ sơ mở" đã bỏ; không trả `CONFLICT_DUPLICATE` cho trường hợp này nữa. |
+| QT-C3a | Cặp tương thích có `requires_disjoint_area = true` thì cả hai hồ sơ phải là hồ sơ một phần: thiếu thì trả `422 CASE_PARTIAL_SCOPE_REQUIRED`. |
+| QT-C3b | `is_partial = true` bắt buộc kèm `partial_area_m2` lớn hơn 0 và `partial_description` không rỗng; thiếu thì trả `422 CASE_PARTIAL_SCOPE_UNDEFINED`. Giai đoạn 1 chỉ `mortgage` và `lease` cho phép `is_partial = true`; hình thức khác trả `VALIDATION_FAILED`. |
+| QT-C3c | Tổng `partial_area_m2` của các hồ sơ một phần đang mở trên thửa không được vượt `land_parcel.area_m2`; vượt thì trả `422 CASE_PARTIAL_AREA_EXCEEDED`. |
+| QT-C4 | `case_code` sinh ngay khi tạo nháp, không chờ tới lúc gửi, để công dân có mã tra cứu. |
+| QT-C5 | Hồ sơ nháp tự lưu; không có trạng thái trung gian nào khác giữa `draft` và `submitted`. |
+
+Mã lỗi: `AUTH_REQUIRED`, `AUTH_IDENTITY_LEVEL_INSUFFICIENT`, `CONSENT_REQUIRED`, `PARCEL_NOT_TRADABLE`, `PARCEL_DATA_LOCKED`, `PERMISSION_DENIED`, `CONFLICT_DUPLICATE`, `IDEMPOTENCY_KEY_REQUIRED`.
+
+#### `PATCH /api/v1/cases/{id}`
+
+Vai trò: `citizen`. Chỉ khi `state = 'draft'`. Header `If-Match` bắt buộc.
+
+```json
+{
+  "case_type": "transfer",
+  "is_partial": false,
+  "partial_area_m2": null,
+  "partial_description": null,
+  "declared_price_vnd": 3950000000,
+  "payment_mode": "through_platform",
+  "publish_listing": true,
+  "allow_price_publication": true,
+  "show_phone_on_listing": false,
+  "parties": [
+    { "role": "transferee", "party_kind": "citizen", "national_id": "0920xxxxx882",
+      "share_pct": null, "share_area_m2": null, "relation_to_subject": null }
+  ]
+}
+```
+
+Ví dụ hồ sơ thừa kế chia cho ba người nhận theo tỷ lệ:
+
+```json
+{
+  "case_type": "inheritance",
+  "parties": [
+    { "role": "decedent", "party_kind": "citizen", "national_id": "0920xxxxx100" },
+    { "role": "heir", "party_kind": "citizen", "national_id": "0920xxxxx201",
+      "share_pct": 50.0000, "relation_to_subject": "con" },
+    { "role": "heir", "party_kind": "citizen", "national_id": "0920xxxxx202",
+      "share_pct": 25.0000, "relation_to_subject": "con" },
+    { "role": "heir", "party_kind": "citizen", "national_id": "0920xxxxx203",
+      "share_pct": 25.0000, "relation_to_subject": "con" }
+  ]
+}
+```
+
+Ba trường mới trên hồ sơ và ba trường mới trên bên tham gia:
+
+| Trường | Nơi | Kiểu | Quy tắc |
+|---|---|---|---|
+| `is_partial` | hồ sơ | boolean | Thế chấp hoặc cho thuê **một phần** thửa đất. Mặc định `false`. Giai đoạn 1 chỉ `mortgage` và `lease` được đặt `true`. |
+| `partial_area_m2` | hồ sơ | number, 2 chữ số thập phân | Diện tích phần bị ràng buộc, mét vuông. Bắt buộc và lớn hơn 0 khi `is_partial = true`. |
+| `partial_description` | hồ sơ | string | Mô tả vị trí phần đó bằng lời. Bắt buộc và không rỗng khi `is_partial = true`. |
+| `share_pct` | bên tham gia | number, 4 chữ số thập phân | Tỷ lệ phần nhận, lớn hơn 0 và không quá 100. Dùng cho thừa kế nhiều người nhận và tặng cho một phần. Tổng các dòng vai `heir` phải bằng đúng 100 khi `share_mode = 'percentage'`. |
+| `share_area_m2` | bên tham gia | number, 2 chữ số thập phân | Phần nhận tính bằng diện tích, khi các bên chia theo diện tích thay vì theo tỷ lệ. Tổng các dòng vai `heir` phải bằng `land_parcel.area_m2` khi `share_mode = 'area'`. |
+| `relation_to_subject` | bên tham gia | string | Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét miễn thuế. `[CẦN CHỐT]` Danh mục giá trị của trường này chờ cơ quan thuế chốt; giai đoạn này nhận chuỗi tự do và không dùng để tính thuế tự động. Ai trả lời: Chi cục Thuế khu vực. |
+
+Vai của bên tham gia theo hình thức giao dịch, lấy từ enum `case_party_role`:
+
+| `case_type` | Cặp vai bắt buộc | Vai dùng thêm được |
+|---|---|---|
+| `transfer` | `transferor`, `transferee` | `co_owner`, `delegate`, `notary_office` |
+| `gift` | `donor`, `donee` | `co_owner`, `delegate`, `notary_office` |
+| `inheritance` | `decedent`, `heir` (nhiều dòng) | `co_owner`, `delegate`, `notary_office` |
+| `mortgage` | `mortgagor`, `mortgagee` | `co_owner`, `delegate`, `notary_office` |
+| `lease` | `lessor`, `lessee` | `co_owner`, `delegate`, `notary_office` |
+
+Phản hồi 200 kèm kết quả đối chiếu giá:
+
+```json
+{
+  "data": {
+    "id": "01932b80-2002-7b3c-9d4e-5f60718293a4",
+    "state": "draft",
+    "declared_price_vnd": 3950000000,
+    "declared_price_per_m2": 9404762,
+    "reference_price_vnd": 3528000000,
+    "price_deviation_pct": 11.96,
+    "price_assessment": "above_table",
+    "price_message": "Giá khai cao hơn giá tham chiếu nhà nước 11,96%. Giá khai thấp hơn bảng giá có thể bị cơ quan thuế ấn định lại.",
+    "risk_flags": [],
+    "version": 4
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-C6 | `price_assessment` nhận `above_table`, `near_table`, `below_table`. `below_table` khi `price_deviation_pct < -price_underreport_pct` (mặc định âm 10%), và sinh `case_risk_flag` mã `low_price`. |
+| QT-C7 | `reference_price_vnd` chốt theo bảng giá và hệ số K đang hiệu lực tại thời điểm cập nhật; lưu kèm `reference_price_period_id`. |
+| QT-C8 | Bên nhận chuyển nhượng xác định bằng số định danh; hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư qua `vneid-connector`. Công dân **không** phải tải ảnh Căn cước của bên nhận. |
+| QT-C9 | `allow_price_publication = true` thì hệ thống tạo bản ghi `consent` mục đích `price_publication`. |
+| QT-C9a | Đổi `case_type` trên hồ sơ nháp chạy lại toàn bộ phép kiểm tương thích với các hồ sơ đang mở trên thửa. Đổi sang một hình thức không tương thích trả `422 CASE_TYPE_INCOMPATIBLE`. |
+| QT-C9b | Gửi vai không thuộc cặp hợp lệ của `case_type` hiện tại trả `VALIDATION_FAILED` kèm `details` ghi vai không hợp lệ. Ví dụ gửi vai `heir` cho `case_type = 'mortgage'`. |
+| QT-C9c | `share_pct` và `share_area_m2` loại trừ nhau trên cùng một hồ sơ: dùng cái nào do `case_inheritance_detail.share_mode` quyết định. Gửi cả hai trả `VALIDATION_FAILED`. |
+| QT-C9d | Kiểm tổng phần nhận chạy ở cơ sở dữ liệu ở mức câu lệnh, nên `PATCH` thêm từng người nhận một không bị chặn giữa đường; phép kiểm đủ 100% chốt ở bước gửi hồ sơ (`CASE_INHERITANCE_SHARE_INVALID`). |
+| QT-C9e | `publish_listing = true` chỉ hợp lệ với `case_type = 'transfer'`; hình thức khác trả `VALIDATION_FAILED`. Thế chấp và cho thuê không có bước công bố tin rao bán và không có bước đặt cọc. |
+
+#### `POST /api/v1/cases/{id}/precheck`
+
+Vai trò: `citizen`. Tiền kiểm sơ bộ, ghi `verification_check` với `is_preliminary = true`.
+
+Phản hồi (200):
+
+```json
+{
+  "data": {
+    "passed_count": 4,
+    "total_count": 4,
+    "is_preliminary": true,
+    "checked_at": "2026-12-08T09:20:11+07:00",
+    "conditions": [
+      { "condition_code": "has_certificate", "legal_clause": "Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "ilis",
+        "source_reference": "GCN CT 031204 đứng tên bạn — đối chiếu khớp hệ thống đăng ký đất đai" },
+      { "condition_code": "no_dispute", "legal_clause": "Khoản 2 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "ward_committee",
+        "source_reference": "Không có đơn tranh chấp, khiếu nại nào đối với thửa đất này" },
+      { "condition_code": "no_seizure", "legal_clause": "Khoản 3 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "enforcement_agency",
+        "source_reference": "Không có văn bản ngăn chặn từ toà án hoặc cơ quan thi hành án" },
+      { "condition_code": "within_term", "legal_clause": "Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "ilis",
+        "source_reference": "Thời hạn sử dụng đất: lâu dài — đối chiếu Giấy chứng nhận và hệ thống đăng ký đất đai" }
+    ],
+    "supplementary_checks": [
+      { "check_code": "no_right_restriction", "legal_clause": "Luật Đất đai 2024; không thuộc Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "planning_db",
+        "source_reference": "Không thuộc quy hoạch thu hồi đất, không thuộc hành lang bảo vệ công trình" }
+    ],
+    "notice": "Kết quả kiểm tra này là sơ bộ theo dữ liệu hiện có. Cán bộ sẽ xác thực lại chính thức ở bước 3 của quy trình, và kiểm tra thêm giấy tờ nhân thân, tình trạng hôn nhân."
+  }
+}
+```
+
+Điều kiện 3 và 4 lấy từ `parcel_restriction` đang hiệu lực. Nguồn Toà án nhân dân chưa liên thông, nên khi không tìm được dữ liệu điều kiện 3 trả `result: "manual_check"` kèm `evidence_note` nói rõ phải cán bộ tra cứu thủ công, **không** trả `pass`.
+
+#### `PUT /api/v1/cases/{id}/mortgage-detail`
+
+Vai trò: `citizen`. Chỉ khi `state = 'draft'` và `case_type = 'mortgage'`. Header `If-Match` bắt buộc. Ghi `case_mortgage_detail`, một dòng cho một hồ sơ.
+
+```json
+{
+  "mortgagee_party_id": "01932b85-...",
+  "credit_institution_name": "Ngân hàng thương mại cổ phần ...",
+  "credit_institution_code": "...",
+  "secured_amount_vnd": 2000000000,
+  "term_from": "2027-01-15",
+  "term_to": "2032-01-15",
+  "term_note": null
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-MD1 | `mortgagee_party_id` phải trỏ tới một dòng bên tham gia của chính hồ sơ này, vai `mortgagee`. Bên nhận thế chấp **không** lưu trùng trong bảng chi tiết. |
+| QT-MD2 | `secured_amount_vnd` lớn hơn 0, số nguyên đơn vị đồng. |
+| QT-MD3 | `term_to` rỗng khi hợp đồng ghi thời hạn theo nghĩa vụ được bảo đảm; khi đó `term_note` bắt buộc không rỗng. `term_to` khác rỗng thì phải lớn hơn `term_from`. |
+| QT-MD4 | `credit_institution_name` chốt tại thời điểm nộp hồ sơ, không đổi khi tổ chức đổi tên về sau. |
+| QT-MD5 | `registration_no`, `registered_at`, `release_document_no`, `released_at` là **chỉ đọc** với công dân: do cán bộ ghi ở bước 7. Gửi lên bị bỏ qua và trả `details` ghi rõ. |
+| QT-MD6 | Thiếu bảng chi tiết này tại thời điểm gửi hồ sơ thì trả `422 CASE_TYPE_DETAIL_MISSING`. |
+
+#### `PUT /api/v1/cases/{id}/lease-detail`
+
+Vai trò: `citizen`. Chỉ khi `state = 'draft'` và `case_type = 'lease'`. Ghi `case_lease_detail`.
+
+```json
+{
+  "lessee_party_id": "01932b86-...",
+  "lease_from": "2027-02-01",
+  "lease_to": "2032-01-31",
+  "rent_amount_vnd": 15000000,
+  "rent_cycle": "monthly",
+  "rent_note": null,
+  "sublease_allowed": false
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-LD1 | `rent_cycle` lấy từ enum `lease_rent_cycle`: `monthly`, `quarterly`, `yearly`, `lump_sum`. |
+| QT-LD2 | `lease_to` phải lớn hơn `lease_from`, và **không được vượt `land_parcel.term_end_date`** khi thửa có `term_type = 'fixed_term'`. Vượt thì trả `422 CASE_LEASE_TERM_EXCEEDS_LAND_TERM` kèm `reason` nguyên văn từ cơ sở dữ liệu; phản hồi kèm `land_term_end_date` để giao diện chỉ đúng mốc. |
+| QT-LD3 | `rent_amount_vnd` lớn hơn 0, số nguyên đơn vị đồng. Với `rent_cycle = 'lump_sum'` là tổng tiền thuê cả kỳ. |
+| QT-LD4 | Thiếu bảng chi tiết này tại thời điểm gửi hồ sơ thì trả `422 CASE_TYPE_DETAIL_MISSING`. |
+
+#### `PUT /api/v1/cases/{id}/inheritance-detail`
+
+Vai trò: `citizen`. Chỉ khi `state = 'draft'` và `case_type = 'inheritance'`. Ghi `case_inheritance_detail`.
+
+```json
+{
+  "decedent_party_id": "01932b87-...",
+  "basis": "will",
+  "will_document_no": "...",
+  "will_notary_organization": "...",
+  "declaration_document_no": "...",
+  "declaration_notarized_at": "2026-11-20T10:00:00+07:00",
+  "share_mode": "percentage"
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-ID1b | `basis` lấy từ enum `inheritance_basis`: `will` theo di chúc, `law` theo pháp luật. `basis = 'will'` thì `will_document_no` bắt buộc không rỗng. |
+| QT-ID2b | `share_mode` nhận `percentage` hoặc `area`. `percentage` thì các dòng vai `heir` dùng `share_pct`; `area` thì dùng `share_area_m2`. |
+| QT-ID3b | Người nhận và tỷ lệ phần nhận **không** nằm trong bảng chi tiết này mà ở các dòng bên tham gia vai `heir` (`PATCH /api/v1/cases/{id}`). |
+| QT-ID4b | Đổi `share_mode` khi đã có người nhận thì trả `VALIDATION_FAILED` nếu các dòng hiện có không khai trường tương ứng. |
+| QT-ID5b | Thiếu bảng chi tiết này tại thời điểm gửi hồ sơ thì trả `422 CASE_TYPE_DETAIL_MISSING`. |
+
+#### `GET /api/v1/transaction-type-compatibility`
+
+Vai trò: `guest`. Dữ liệu tra cứu, cache CDN 1 giờ. Nguồn: bảng `transaction_type_compatibility`, đủ 25 cặp có thứ tự.
+
+```json
+{
+  "data": [
+    { "type_a": "mortgage", "type_b": "lease", "is_compatible": true,
+      "requires_disjoint_area": true,
+      "reason": "The chap mot phan va cho thue mot phan tren hai phan dien tich khong chong lan",
+      "legal_basis": null,
+      "approved_by_label": null, "approved_at": null },
+    { "type_a": "transfer", "type_b": "mortgage", "is_compatible": false,
+      "requires_disjoint_area": false,
+      "reason": "Phai giai chap truoc khi chuyen nhuong",
+      "legal_basis": null,
+      "approved_by_label": null, "approved_at": null }
+  ],
+  "meta": { "total_items": 25, "matrix_is_symmetric": true, "loaded_pairs": 25 }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-TC1 | Ma trận **đối xứng**: ô (A, B) luôn bằng ô (B, A). `PUT` ghi cả hai ô trong một giao dịch; ghi lệch hai ô là lỗi dữ liệu và `meta.matrix_is_symmetric` trả `false` để giám sát phát hiện. |
+| QT-TC2 | `meta.loaded_pairs` nhỏ hơn 25 nghĩa là ma trận chưa nạp đủ. Khi đó mọi thao tác tạo hồ sơ chạm vào cặp còn thiếu trả `500 COMPATIBILITY_MATRIX_NOT_LOADED`, **không** mặc định cho qua và cũng không mặc định chặn hết. |
+| QT-TC3 | `reason` là chuỗi do cơ quan nhập, lưu không dấu để trùng khớp với thông điệp trigger. Giao diện hiện kèm câu tiếng Việt có dấu do tầng API ánh xạ theo cặp hình thức, không hiện thẳng chuỗi này làm thông điệp chính. |
+| QT-TC4 | `[CẦN CHỐT]` Toàn bộ ma trận cần Văn phòng Đăng ký đất đai thành phố duyệt trước khi nạp. Bốn ô do tài liệu suy ra chưa được xác nhận: `transfer` với `lease`, `mortgage` với `mortgage`, `lease` với `lease` khi cho thuê toàn bộ thửa, và cách xác định hai phần diện tích có chồng lấn hay không khi phần cho thuê chỉ mô tả bằng lời. Xem [nghiệp vụ](01-nghiep-vu.md) mục 3.4. Ai trả lời: Văn phòng Đăng ký đất đai thành phố. |
+| QT-TC5 | `PUT /api/v1/admin/transaction-type-compatibility/{type_a}/{type_b}` bắt buộc có `approved_by_label` và `approved_at`: không cho sửa ma trận mà không ghi ai duyệt. Mỗi lần sửa ghi `audit_log` với `category = 'config_change'`. |
+
+#### `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types`
+
+Vai trò: `citizen`. Giao diện gọi endpoint này **trước** khi hiện danh sách hình thức giao dịch, để không cho công dân đi hết một luồng khai rồi mới bị chặn ở bước gửi.
+
+```json
+{
+  "data": {
+    "parcel_code": "032-TA-2025",
+    "area_m2": 420.00,
+    "trade_status": "in_case",
+    "committed_partial_area_m2": 120.00,
+    "remaining_partial_area_m2": 300.00,
+    "open_cases": [
+      { "case_code": "TC-TA-012-040", "case_type": "mortgage", "state": "verifying",
+        "is_partial": true, "partial_area_m2": 120.00,
+        "partial_description": "Phan giap duong Nguyen Van Cu, chieu ngang 6 m" }
+    ],
+    "allowed": [
+      { "case_type": "lease", "allowed": true, "requires_partial": true,
+        "max_partial_area_m2": 300.00, "reason": null },
+      { "case_type": "transfer", "allowed": false, "requires_partial": false,
+        "max_partial_area_m2": null,
+        "reason": "Phai giai chap truoc khi chuyen nhuong",
+        "blocking_case_code": "TC-TA-012-040" },
+      { "case_type": "gift", "allowed": false, "requires_partial": false,
+        "max_partial_area_m2": null,
+        "reason": "Tang cho loai tru moi hinh thuc khac",
+        "blocking_case_code": "TC-TA-012-040" },
+      { "case_type": "inheritance", "allowed": false, "requires_partial": false,
+        "max_partial_area_m2": null,
+        "reason": "Thua ke loai tru moi hinh thuc khac",
+        "blocking_case_code": "TC-TA-012-040" },
+      { "case_type": "mortgage", "allowed": false, "requires_partial": false,
+        "max_partial_area_m2": null,
+        "reason": "Giai doan 1 chua mo hinh hoa thu tu uu tien giua nhieu ben nhan the chap",
+        "blocking_case_code": "TC-TA-012-040" }
+    ]
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-ATC1 | Phản hồi luôn có đủ **năm** dòng trong `allowed`, một dòng cho mỗi giá trị `case_type`, kể cả dòng không mở được. Giao diện hiện cả năm kèm lý do, không ẩn đi, để công dân biết vì sao. |
+| QT-ATC2 | `reason` lấy nguyên văn từ `transaction_type_compatibility.reason` của cặp bị chặn, không tự diễn giải lại. |
+| QT-ATC3 | `blocking_case_code` chỉ hiện với hồ sơ của **chính công dân này** hoặc hồ sơ mà công dân là một bên tham gia. Với hồ sơ của người khác trên cùng thửa (trường hợp đồng sở hữu), trả `blocking_case_code: null` và `reason` vẫn hiện, không tiết lộ mã hồ sơ của người khác. |
+| QT-ATC4 | `remaining_partial_area_m2` bằng `area_m2` trừ tổng `partial_area_m2` của các hồ sơ một phần đang mở. Giao diện dùng làm giới hạn trên cho ô nhập diện tích. |
+| QT-ATC5 | Kết quả của endpoint này là **gợi ý hiển thị**, không phải phán quyết. Phán quyết cuối là trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ, vì giữa hai lần gọi có thể có người khác vừa mở hồ sơ. |
+
+#### `POST /api/v1/cases/{id}/documents`
+
+Vai trò: `citizen`. `multipart/form-data`.
+
+| Phần | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|
+| `document_type_code` | string | có | Mã trong `document_type`. |
+| `file` | file | có | Tối đa theo `document_type.max_file_size_mb`, kiểu theo `allowed_mime_types`. |
+| `supplement_request_id` | uuid | không | Nếu nộp theo một yêu cầu bổ sung. |
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932b81-3003-7c4d-ae5f-60718293a4b5",
+    "document_type": { "code": "certificate_scan", "name": "Giấy chứng nhận quyền sử dụng đất (bản scan)" },
+    "file_name": "GCN_CT031204.pdf",
+    "version_no": 1,
+    "size_bytes": 1258291,
+    "signature_status": "not_applicable",
+    "ocr_confidence": null,
+    "review_status": "pending",
+    "download_url": "https://.../presigned?...",
+    "download_url_expires_at": "2026-12-08T09:30:00+07:00",
+    "uploaded_at": "2026-12-08T09:25:00+07:00",
+    "version": 1
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-C10 | Tải lại cùng `document_type_code` tạo bản ghi `version_no` tiếp theo, không ghi đè; bản cũ giữ nguyên để truy vết. |
+| QT-C11 | `storage_key` không bao giờ trả về client. Tải tệp luôn qua presigned URL thời hạn 5 phút. |
+| QT-C12 | Với loại giấy tờ `requires_digital_signature = true`, hệ thống kiểm chữ ký số và kiểm CRL hoặc OCSP; `signature_status = 'expired'` thì `review_status = 'resubmit_required'`. |
+| QT-C13 | Giấy tờ nhân thân không nằm trong danh mục bắt buộc: hệ thống lấy từ VNeID. |
+| QT-C13a | `ocr_confidence` thuộc **giai đoạn sau**. Trường giữ trong lược đồ API để không phải đổi hợp đồng về sau, nhưng **giai đoạn 1 luôn trả `null`**. Khối xác thực hồ sơ tự động đã tách khỏi phạm vi giai đoạn 1; client không được hiện trường này, không được lọc theo nó và không được dùng nó để quyết định điều gì. Khớp với [mô hình dữ liệu](03-mo-hinh-du-lieu.md), nơi cột được giữ lại kèm cùng ghi chú. |
+| QT-C13b | Danh mục giấy tờ bắt buộc khác nhau theo `case_type`, đọc từ `document_type.applies_to_case_types`. Đủ năm hình thức đều có danh mục riêng. |
+
+#### `POST /api/v1/cases/{id}/submit`
+
+Vai trò: `citizen`. Header: `Idempotency-Key` bắt buộc.
+
+```json
+{
+  "signature": { "signature_id": "sig-01JF8K2M...", "certificate_serial": "54:A1:..:9F" },
+  "confirm_declaration": true
+}
+```
+
+Phản hồi (200):
+
+```json
+{
+  "data": {
+    "id": "01932b80-2002-7b3c-9d4e-5f60718293a4",
+    "case_code": "CT-TA-012-033",
+    "state": "submitted",
+    "step_no": 2,
+    "submitted_at": "2026-12-08T09:40:00+07:00",
+    "current_step_due_at": "2026-12-09T17:00:00+07:00",
+    "assigned_branch": { "branch_code": "KV-I", "name": "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" },
+    "expected_timeline": [
+      { "step_no": 2, "name": "Cơ quan tiếp nhận", "working_days": 1 },
+      { "step_no": 3, "name": "Xác thực pháp lý", "working_days": 3 },
+      { "step_no": 6, "name": "Công chứng hợp đồng", "working_days": 7 },
+      { "step_no": 7, "name": "Nộp thuế và đăng bộ", "working_days": 10 }
+    ],
+    "version": 5
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-C14 | Chạy lại tiền kiểm Điều 55 và đọc lại trực tiếp VNPT iLIS tại thời điểm gửi. Nếu `block_submit_when_article55_failed = true` và còn điều kiện `fail` thì trả `CASE_ARTICLE55_FAILED`. |
+| QT-C15 | Thiếu giấy tờ bắt buộc theo `document_type.applies_to_case_types` thì trả `VALIDATION_FAILED` kèm danh sách mã còn thiếu. |
+| QT-C15a | Bước gửi hồ sơ chạy phép kiểm tính đủ ở cơ sở dữ liệu. Năm mã lỗi có thể trả: `CASE_PARTY_ROLE_MISSING` khi thiếu cặp vai bắt buộc theo `case_type`; `CASE_TYPE_DETAIL_MISSING` khi thiếu bảng chi tiết tương ứng; `CASE_INHERITANCE_SHARE_INVALID` khi tổng phần nhận của các bên vai `heir` chưa đủ; `CASE_TYPE_INCOMPATIBLE` khi trong lúc khai có người khác mở hồ sơ không tương thích trên cùng thửa; `CASE_PARTIAL_AREA_EXCEEDED` khi tổng diện tích các phần đã vượt diện tích thửa. Cả năm đều kèm `reason` nguyên văn từ cơ sở dữ liệu theo QT-ER1. |
+| QT-C15b | Hồ sơ `mortgage` và `lease` không đi qua `deposit_held` và không sinh tin rao bán, nên `expected_timeline` của hai hình thức này không có bước 4 và bước 5. Client đọc `expected_timeline` từ phản hồi, không tự dựng danh sách bước theo giả định 7 bước giống nhau. |
+| QT-C16 | Phân công tự động theo `registry_branch_coverage` của phường, xã nơi có đất, rồi chọn cán bộ `verification_officer` ít việc nhất trong chi nhánh. |
+| QT-C17 | `current_step_due_at` tính theo lịch ngày làm việc trong `system_setting.working_calendar`, không cộng ngày thường. |
+| QT-C18 | Phát sự kiện `case.state_changed` và `case.assigned`; ghi `audit_log`. |
+
+### 3.6 Hồ sơ giao dịch — phía cán bộ
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/cases` | recv, verif, leader | Danh sách hồ sơ, lọc nhiều chiều, trong phạm vi phụ trách. |
+| GET | `/api/v1/admin/cases/summary` | recv, verif, leader | Phân bố hồ sơ theo bước, số quá hạn, số chờ bổ sung, số chưa phân công. |
+| GET | `/api/v1/admin/cases/{id}` | recv, verif, leader | Toàn bộ dữ liệu hồ sơ: thửa đất, các bên, giá và thuế, 4 điều kiện, giấy tờ, nhật ký, cờ rủi ro, bản ghi ghi mốc trên sổ cái đang là primary. |
+| POST | `/api/v1/admin/cases/{id}/receive` | recv | Tiếp nhận hồ sơ, bước 2. Áp giới hạn hình thức giao dịch được giao. |
+| POST | `/api/v1/admin/cases/{id}/assign` | leader, verif | Phân công hoặc chuyển cán bộ khác. |
+| POST | `/api/v1/admin/cases/bulk-assign` | leader | Phân công hàng loạt. |
+| POST | `/api/v1/admin/cases/{id}/approve` | verif | Duyệt, chuyển bước. Idempotency và ký số bắt buộc. Áp giới hạn hình thức giao dịch được giao. |
+| POST | `/api/v1/admin/cases/{id}/reject` | verif | Từ chối. Bắt buộc mã lý do theo mẫu, ký số, Idempotency. Áp giới hạn hình thức giao dịch được giao. |
+| POST | `/api/v1/admin/cases/{id}/request-supplement` | recv, verif | Yêu cầu bổ sung, đặt hạn 15 ngày, dừng đếm thời hạn. |
+| POST | `/api/v1/admin/cases/{id}/suspend` | verif | Tạm dừng do tranh chấp hoặc ngăn chặn. |
+| POST | `/api/v1/admin/cases/{id}/resume` | verif | Tiếp tục xử lý sau khi đã gỡ ngăn chặn. |
+| POST | `/api/v1/admin/cases/{id}/leader-approve` | leader | Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị. |
+| POST | `/api/v1/admin/cases/{id}/notes` | recv, verif, leader | Ghi chú nội bộ hoặc trao đổi với công dân. |
+| GET | `/api/v1/admin/cases/{id}/history` | recv, verif, leader | Lịch sử trạng thái và quyết định đầy đủ. |
+| GET | `/api/v1/admin/workload` | leader | Khối lượng công việc theo cán bộ và thời gian xử lý trung bình theo bước. |
+| POST | `/api/v1/admin/workload/rebalance` | leader | Cân đối lại tải giữa cán bộ cùng khu vực. |
+
+#### `GET /api/v1/admin/cases`
+
+Vai trò: `recv`, `verif`, `leader`.
+
+| Tham số | Kiểu | Mô tả |
+|---|---|---|
+| `state` | string[] | Trạng thái. |
+| `step_no` | integer[] | Bước 1 đến 8. |
+| `case_type` | string[] | Hình thức giao dịch, đủ năm giá trị: `transfer`, `gift`, `inheritance`, `mortgage`, `lease`. |
+| `is_partial` | boolean | Chỉ hồ sơ một phần (thế chấp hoặc cho thuê một phần thửa). |
+| `admin_unit_code` | string[] | Địa bàn. Luôn bị giao với phạm vi dữ liệu của cán bộ. |
+| `registry_branch_id` | uuid | Chi nhánh. |
+| `officer_id` | uuid | Cán bộ phụ trách. Giá trị đặc biệt `unassigned` lọc hồ sơ chưa phân công. |
+| `sla_breached` | boolean | Quá hạn thời hạn xử lý. |
+| `has_risk_flag` | string[] | Mã cờ rủi ro, ví dụ `low_price`. |
+| `submitted_from`, `submitted_to` | date | Khoảng ngày nộp. |
+| `value_min`, `value_max` | integer | Khoảng giá trị. |
+| `q` | string | Tìm theo mã hồ sơ, mã thửa, địa chỉ. |
+| `sort` | string | `-submitted_at` (mặc định), `current_step_due_at`, `-declared_price_vnd`. |
+
+Thân phản hồi (200):
+
+```json
+{
+  "data": [
+    {
+      "id": "01932b90-4004-7d5e-bf60-718293a4b5c6",
+      "case_code": "CT-NK-025-148",
+      "case_type": "transfer",
+      "state": "verifying",
+      "step_no": 3,
+      "parcel": { "parcel_code": "148-TA-2026", "area_m2": 312.40,
+                  "admin_unit": { "code": "92TA", "name": "Phường Tân An" } },
+      "declared_price_vnd": 2850000000,
+      "price_deviation_pct": 8.80,
+      "risk_flags": [],
+      "assigned_officer": { "id": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12", "full_name": "Trần Hải" },
+      "submitted_at": "2026-11-18T14:40:00+07:00",
+      "current_step_due_at": "2026-11-21T17:00:00+07:00",
+      "sla_breached": true,
+      "sla_breach_days": 6,
+      "version": 18
+    }
+  ],
+  "meta": {
+    "page": 1, "page_size": 20, "total_items": 1842, "total_pages": 93,
+    "facets": {
+      "by_state": { "draft": 214, "submitted": 186, "verifying": 412, "published": 368,
+                    "deposit_held": 241, "contract_signing": 178, "registering": 157,
+                    "completed": 86 },
+      "by_case_type": { "transfer": 1204, "gift": 152, "inheritance": 198,
+                        "mortgage": 241, "lease": 47 },
+      "sla_breached": 14, "awaiting_supplement": 63, "suspended": 7,
+      "has_risk_flag": 21, "unassigned": 38, "is_partial": 54
+    }
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AC1 | Mọi truy vấn áp bộ lọc phạm vi dữ liệu ở tầng truy cập dữ liệu. Cán bộ gửi `admin_unit_code` ngoài phạm vi thì giá trị đó bị loại khỏi điều kiện, và `meta` ghi `scope_filtered: true`. |
+| QT-AC2 | `facets` tính trong cùng truy vấn (dùng `GROUPING SETS`), không gọi thêm endpoint. |
+| QT-AC3 | Vai trò `admin` (quản trị hệ thống) gọi endpoint này trả `PERMISSION_DENIED` vì `role.can_view_case_content = false`. |
+| QT-AC4 | Endpoint này là hành động **đọc**, nên **không** áp giới hạn hình thức giao dịch được giao: cán bộ vẫn phải tra cứu được hồ sơ của hình thức khác trên cùng thửa đất, vì một thửa được có nhiều hồ sơ mở. Giới hạn chỉ áp cho hành động quyết định. |
+
+#### `POST /api/v1/admin/cases/{id}/approve`
+
+Vai trò: `verif`. Header: `Idempotency-Key`, `If-Match`. Quyền: `case.approve`.
+
+```json
+{
+  "verification_results": [
+    { "condition_code": "has_certificate", "result": "pass", "data_source": "ilis",
+      "source_reference": "GCN CT 024781 đối chiếu khớp VNPT iLIS lúc 18/11 14:42" },
+    { "condition_code": "no_dispute", "result": "pass", "data_source": "ward_committee",
+      "source_reference": "Không có đơn khiếu nại; Ủy ban nhân dân Phường Tân An xác nhận 19/11" },
+    { "condition_code": "no_seizure", "result": "pass", "data_source": "enforcement_agency",
+      "source_reference": "Không có văn bản ngăn chặn từ Cơ quan Thi hành án dân sự" },
+    { "condition_code": "within_term", "result": "pass", "data_source": "ilis",
+      "source_reference": "Thời hạn sử dụng đất lâu dài theo Giấy chứng nhận CT 024781" }
+  ],
+  "supplementary_check_results": [
+    { "check_code": "no_right_restriction", "result": "pass", "data_source": "planning_db",
+      "source_reference": "Tra cứu lớp quy hoạch: không thuộc diện thu hồi, không thuộc hành lang bảo vệ công trình",
+      "evidence_note": "Đã nhận văn bản trả lời của Phòng Quy hoạch ngày 05/12" }
+  ],
+  "note": "Đủ điều kiện theo Điều 55, chuyển bước công bố trên sàn.",
+  "signature": { "signature_id": "sig-01JF8K2M...", "certificate_serial": "54:A1:..:9F" }
+}
+```
+
+Phản hồi (200) khi không vượt ngưỡng:
+
+```json
+{
+  "data": {
+    "id": "01932b90-4004-7d5e-bf60-718293a4b5c6",
+    "case_code": "CT-NK-025-148",
+    "state": "published",
+    "step_no": 4,
+    "verified_at": "2026-12-08T14:32:08+07:00",
+    "published_at": "2026-12-08T14:32:08+07:00",
+    "listing_id": "01932b70-1001-7a2b-8c3d-4e5f60718293",
+    "current_step_due_at": "2026-12-09T17:00:00+07:00",
+    "audit_log_id": "01932b99-7007-7a0b-8c1d-2e3f40516273",
+    "version": 19
+  }
+}
+```
+
+Phản hồi (200) khi vượt ngưỡng duyệt hai cấp:
+
+```json
+{
+  "data": {
+    "state": "pending_leader_approval",
+    "step_no": 3,
+    "requires_two_level_approval": true,
+    "threshold_vnd": 10000000000,
+    "declared_price_vnd": 12400000000,
+    "message": "Giá trị giao dịch vượt ngưỡng 10 tỷ đồng, cần lãnh đạo đơn vị duyệt thêm.",
+    "version": 19
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AC4 | Phải gửi kết quả cho **đủ** các điều kiện đang bật trong `system_setting.article55_enabled_conditions`; thiếu thì trả `VALIDATION_FAILED`. |
+| QT-AC5 | Còn điều kiện khác `pass` thì trả `CASE_ARTICLE55_FAILED`; muốn kết thúc hồ sơ thì phải dùng `/reject` với mã lý do tương ứng. |
+| QT-AC6 | Trước khi ghi, hệ thống đọc lại trực tiếp VNPT iLIS và `parcel_restriction`; phát sinh ngăn chặn mới thì trả `RESTRICTION_ACTIVE` và tự chuyển hồ sơ sang `suspended`. |
+| QT-AC7 | Bắt buộc chữ ký số cá nhân. Thiếu thì trả `AUTH_SIGNATURE_REQUIRED`. Không chấp nhận xác nhận bằng mật khẩu. |
+| QT-AC8 | Ghi trong một giao dịch cơ sở dữ liệu: `transaction_case`, `verification_check` (`is_preliminary = false`), `case_state_history`, `audit_log` (`anchor_mode = 'immediate'`), `outbox_event`. |
+| QT-AC9 | Chỉ tạo `listing` khi `transaction_case.publish_listing = true`, nghĩa là chỉ với `case_type = 'transfer'`. Bốn hình thức còn lại duyệt xong sang `published` mà không sinh tin rao bán. |
+| QT-AC10 | Áp giới hạn **hình thức giao dịch được giao** ở chặng 2 của luồng kiểm quyền, ngay sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu. `case_type` của hồ sơ ngoài danh sách được giao cho tài khoản thì trả `403 CASE_TYPE_NOT_ASSIGNED`, kèm `details` ghi `case_type` của hồ sơ. Không ghi danh sách hình thức được giao của tài khoản khác vào phản hồi. Áp cho: `/receive`, `/approve`, `/reject`, `/leader-approve`, và endpoint kết luận từng điều kiện Điều 55. |
+
+Mã lỗi: `PERMISSION_DENIED`, `CASE_TYPE_NOT_ASSIGNED`, `DATA_SCOPE_DENIED`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SIGNATURE_REQUIRED`, `CASE_INVALID_TRANSITION`, `CASE_ARTICLE55_FAILED`, `CASE_TWO_LEVEL_APPROVAL_REQUIRED`, `CASE_TYPE_INCOMPATIBLE`, `RESTRICTION_ACTIVE`, `CONFLICT_STALE_VERSION`, `IDEMPOTENCY_KEY_REQUIRED`, `INTEGRATION_UNAVAILABLE`.
+
+#### `POST /api/v1/admin/cases/{id}/reject`
+
+Vai trò: `verif`. Header: `Idempotency-Key`, `If-Match`.
+
+```json
+{
+  "reject_reason_code": "under_dispute",
+  "reason_text": "Ủy ban nhân dân Xã Phong Điền xác nhận có đơn tranh chấp ranh giới đang thụ lý.",
+  "signature": { "signature_id": "sig-01JF8K2M...", "certificate_serial": "54:A1:..:9F" }
+}
+```
+
+Phản hồi (200):
+
+```json
+{
+  "data": {
+    "state": "rejected",
+    "rejected_at": "2026-12-08T15:10:00+07:00",
+    "reject_reason": {
+      "code": "under_dispute",
+      "name": "Đất đang có tranh chấp",
+      "legal_basis": "Khoản 2 Điều 55 Luật Kinh doanh bất động sản 2023"
+    },
+    "appeal": { "is_appealable": true, "appeal_days": 30, "appeal_deadline_at": "2027-01-07T23:59:59+07:00" },
+    "decision_document_url": "https://.../presigned?...",
+    "version": 20
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AC10 | `reject_reason_code` bắt buộc; thiếu trả `CASE_REJECT_REASON_REQUIRED`. Không có đường dẫn nào cho phép từ chối bằng lý do tự do. |
+| QT-AC11 | `legal_basis_snapshot` sao từ `reject_reason.legal_basis` tại thời điểm quyết định, để sau này danh mục đổi không làm sai lịch sử. |
+| QT-AC12 | Sinh phiếu quyết định PDF đã ký số, lưu `case_state_history.signed_document_key`, và gửi thông báo cho công dân kèm quyền khiếu nại trong 30 ngày. |
+
+#### `POST /api/v1/admin/cases/{id}/request-supplement`
+
+Vai trò: `recv`, `verif`.
+
+```json
+{
+  "requested_document_types": ["marital_status_cert"],
+  "reason_text": "Giấy xác nhận tình trạng hôn nhân có chữ ký số đã hết hạn chứng thư. Đề nghị nộp lại bản mới."
+}
+```
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "supplement_request_id": "01932b91-5005-7e6f-a071-8293a4b5c6d7",
+    "case_state": "awaiting_supplement",
+    "requested_at": "2026-12-08T15:20:00+07:00",
+    "due_at": "2026-12-23T23:59:59+07:00",
+    "sla_paused": true,
+    "version": 19
+  }
+}
+```
+
+Quy tắc: hạn phản hồi 15 ngày; thời gian chờ không tính vào thời hạn xử lý (`sla_pause_started_at`); quá hạn không phản hồi thì job tự chuyển hồ sơ sang `returned`.
+
+#### `POST /api/v1/admin/cases/{id}/suspend`
+
+Vai trò: `verif`.
+
+```json
+{
+  "reason_code": "dispute",
+  "reason_text": "Có đơn tranh chấp ranh giới do Ủy ban nhân dân xã chuyển đến ngày 12/11.",
+  "related_restriction_id": null
+}
+```
+
+`reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng do tranh chấp hoặc ngăn chặn thì tiền cọc (nếu đã có) chuyển sang hoàn trả nguyên vẹn, trừ khi hai bên tranh chấp về chính tiền cọc: khi đó `escrow_deposit.status = 'disputed'` và tiền giữ nguyên tại Kho bạc.
+
+### 3.7 Xác thực pháp lý
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/verifications` | verif | Hàng chờ xác thực của cán bộ đăng nhập. |
+| GET | `/api/v1/admin/cases/{id}/verification` | verif, leader | Bảng 4 điều kiện Điều 55 kèm nguồn dữ liệu và thời điểm đối chiếu, và riêng khối kiểm bổ sung thứ năm. |
+| POST | `/api/v1/admin/cases/{id}/verification/refresh` | verif | Đọc lại trực tiếp VNPT iLIS và các nguồn, cập nhật kết quả tự kiểm. |
+| PATCH | `/api/v1/admin/cases/{id}/verification/{condition_code}` | verif | Ghi kết quả chính thức cho một điều kiện. |
+| GET | `/api/v1/admin/cases/{id}/risk-flags` | verif, leader | Cờ rủi ro của hồ sơ. |
+| POST | `/api/v1/admin/cases/{id}/risk-flags/{flag_id}/review` | verif, leader | Ghi kết luận rà soát cờ rủi ro. |
+
+#### `GET /api/v1/admin/cases/{id}/verification`
+
+Phản hồi (200):
+
+```json
+{
+  "data": {
+    "case_code": "CT-NK-025-148",
+    "passed_count": 3,
+    "total_count": 4,
+    "is_preliminary": false,
+    "conditions": [
+      { "condition_code": "has_certificate", "legal_clause": "Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "ilis",
+        "source_reference": "GCN CT 024781",
+        "checked_by": { "id": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12", "full_name": "Trần Hải" },
+        "checked_at": "2026-11-20T09:05:00+07:00" },
+      { "condition_code": "within_term", "legal_clause": "Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "pass", "data_source": "ilis",
+        "source_reference": "Thời hạn sử dụng đất: lâu dài",
+        "checked_by": { "id": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12", "full_name": "Trần Hải" },
+        "checked_at": "2026-11-20T09:07:00+07:00" }
+    ],
+    "supplementary_checks": [
+      { "check_code": "no_right_restriction",
+        "legal_clause": "Luật Đất đai 2024; không thuộc Điều 55 Luật Kinh doanh bất động sản 2023",
+        "result": "manual_check", "data_source": "planning_db",
+        "evidence_note": "Chờ kết quả tra cứu quy hoạch — thửa nằm giáp ranh khu vực quy hoạch mở rộng đường Trần Hưng Đạo",
+        "checked_by": null, "checked_at": null }
+    ],
+    "active_restrictions": [],
+    "restrictions_last_checked_at": "2026-12-08T06:00:00+07:00",
+    "ilis_read_at": "2026-12-08T14:30:12+07:00"
+  }
+}
+```
+
+#### Bốn điều kiện Điều 55 và kiểm bổ sung thứ năm — không gộp
+
+Điều 55 Luật Kinh doanh bất động sản 2023 có **đúng bốn khoản**. Enum `verification_condition_code` có đúng bốn giá trị, ứng một đối một với bốn khoản:
+
+| `condition_code` | Khoản | Nội dung điều kiện | Nguồn dữ liệu chính |
+|---|---|---|---|
+| `has_certificate` | Khoản 1 | Có Giấy chứng nhận | `ilis` |
+| `no_dispute` | Khoản 2 | Đất không có tranh chấp **đang được cơ quan có thẩm quyền thụ lý** | `ward_committee`, `court` |
+| `no_seizure` | Khoản 3 | Quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án | `enforcement_agency`, `court` |
+| `within_term` | Khoản 4 | **Trong thời hạn sử dụng đất** | `ilis` |
+
+**"Không bị hạn chế quyền" là kiểm bổ sung thứ năm và không thuộc Điều 55.** Căn cứ của nó là Luật Đất đai 2024 cùng dữ liệu quy hoạch, không phải một khoản nào của Điều 55. Vì vậy:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-V55-1 | `total_count` của khối Điều 55 luôn bằng **4**, không bao giờ bằng 5. `passed_count` chạy từ 0 đến 4. `listing.article55_passed_count` cũng vậy. |
+| QT-V55-2 | Kiểm bổ sung thứ năm trả trong **mảng riêng** `supplementary_checks` (đọc) và nhận trong `supplementary_check_results` (ghi), với `check_code = 'no_right_restriction'`. Mảng này **không** nằm trong `conditions` và **không** cộng vào `passed_count`. |
+| QT-V55-3 | `legal_clause` của kiểm bổ sung không được viện dẫn khoản nào của Điều 55. Giá trị đúng: `Luật Đất đai 2024; không thuộc Điều 55 Luật Kinh doanh bất động sản 2023`. Gán nó vào "Khoản 4 Điều 55" là lỗi đã mắc trong bộ tài liệu, không được lặp. |
+| QT-V55-4 | `condition_code = 'within_term'` chỉ kiểm **thời hạn sử dụng đất**, nguồn `ilis`. Không đưa quy hoạch thu hồi đất, hành lang bảo vệ công trình hay bất kỳ hạn chế quyền nào vào điều kiện này. |
+| QT-V55-5 | `active_restrictions` và `restrictions_last_checked_at` là dữ liệu đầu vào của kiểm bổ sung thứ năm, không phải của khoản 2 hay khoản 3. Văn bản ngăn chặn do Toà án hoặc cơ quan thi hành án ban hành thì mới thuộc khoản 2 hoặc khoản 3, phân biệt bằng `restriction.affects_condition`. |
+
+`[CẦN CHỐT]` Kiểm bổ sung thứ năm **chưa có nơi lưu**. `../specs/schema.sql` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) là nguồn chuẩn cho enum, và hai tệp đó **không có** enum nào chứa `no_right_restriction`: `verification_condition_code` chỉ có bốn giá trị của Điều 55, đúng như phải vậy. Vì vậy `check_code = 'no_right_restriction'` hiện là **mã ở tầng API**, chưa phải giá trị enum của cơ sở dữ liệu. Muốn lưu kết quả kiểm bổ sung thì phải thêm vào hai tệp đó trước — một enum riêng và một bảng riêng, **không** thêm giá trị thứ năm vào `verification_condition_code`, vì làm vậy là gộp lại đúng cái lỗi mục này sửa. Ai trả lời: kiến trúc trưởng dự án.
+
+`[CẦN CHỐT]` Kiểm bổ sung thứ năm có phải điều kiện **chặn** (hồ sơ không đi tiếp được) hay chỉ là cảnh báo cho cán bộ kết luận. Hiện `block_submit_when_article55_failed` chỉ áp cho bốn điều kiện Điều 55; chưa có khoá cấu hình tương ứng cho kiểm bổ sung. Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai.
+
+### 3.8 Ngăn chặn và hạn chế quyền
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/restrictions` | recv, verif, leader | Danh sách văn bản ngăn chặn, lọc theo loại, cơ quan ban hành, hiệu lực. |
+| GET | `/api/v1/admin/restrictions/summary` | recv, verif, leader | Số văn bản đang hiệu lực, số thửa bị ảnh hưởng, số mới nhận 7 ngày, số sắp hết hiệu lực 30 ngày. |
+| GET | `/api/v1/admin/restrictions/{id}` | recv, verif, leader | Chi tiết văn bản. |
+| POST | `/api/v1/admin/restrictions` | verif | Ghi nhận văn bản ngăn chặn. Nguồn nhập tay bắt buộc kèm bản scan. Idempotency bắt buộc. |
+| PATCH | `/api/v1/admin/restrictions/{id}` | verif | Sửa thông tin văn bản. |
+| POST | `/api/v1/admin/restrictions/{id}/release` | leader | Xác nhận gỡ chặn. Hết hiệu lực không tự gỡ. |
+| GET | `/api/v1/admin/restrictions/sources` | recv, verif, leader | Trạng thái 4 nguồn tiếp nhận và số văn bản theo từng nguồn. |
+
+#### `POST /api/v1/admin/restrictions`
+
+Vai trò: `verif`. `multipart/form-data` khi nguồn là nhập tay. Header: `Idempotency-Key`.
+
+| Phần | Kiểu | Bắt buộc | Mô tả |
+|---|---|---|---|
+| `parcel_code` | string | có | Thửa đất bị ảnh hưởng. |
+| `document_no` | string | có | Số văn bản. |
+| `restriction_type` | enum | có | `seizure`, `mortgage`, `planning_recovery`, `court_order`, `other`. |
+| `issuing_authority` | string | có | Cơ quan ban hành. |
+| `issued_date` | date | không | |
+| `effective_from` | date | có | |
+| `effective_to` | date | không | Rỗng khi chưa xác định hoặc đến khi có bản án. |
+| `effective_to_note` | string | không | Diễn giải khi `effective_to` rỗng. |
+| `impact` | enum | có | `block_all`, `partial_limit`, `informational`. |
+| `affected_area_m2` | number | khi `partial_limit` | |
+| `affects_condition` | enum[] | có | Thường `["no_seizure"]` hoặc `["within_term"]`. |
+| `source` | enum | có | `court_manual` với văn bản Toà án nhân dân chưa liên thông. |
+| `scanned_file` | file | khi nguồn nhập tay | Bản scan văn bản giấy. |
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932ba0-6006-7f70-b182-93a4b5c6d7e8",
+    "document_no": "VB 078/TA-DS",
+    "restriction_type": "court_order",
+    "issuing_authority": "Toà án nhân dân TP Cần Thơ",
+    "parcel": { "parcel_code": "312-NK-2022", "admin_unit": { "code": "92NK", "name": "Phường Ninh Kiều" } },
+    "effective_from": "2026-11-28",
+    "effective_to": null,
+    "effective_to_note": "Đến khi có bản án",
+    "status": "active",
+    "impact": "block_all",
+    "source": "court_manual",
+    "side_effects": {
+      "parcel_trade_status_set_to": "restricted",
+      "suspended_cases": ["CT-NK-019-312"],
+      "notified_officers": ["01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12"]
+    },
+    "version": 1
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-R1 | Khi `status = 'active'` và `impact = 'block_all'`, hệ thống tự đặt `land_parcel.trade_status = 'restricted'` và chuyển mọi hồ sơ đang mở của thửa sang `suspended`, không chờ cán bộ phát hiện. Danh sách hồ sơ bị dừng trả trong `side_effects`. |
+| QT-R2 | Nguồn `court_manual`, `bank_manual`, `officer_manual` bắt buộc có `entered_by` và `scanned_document_key`. |
+| QT-R3 | Hết hiệu lực chuyển `status = 'expired'` nhưng **không** tự mở lại giao dịch; cần `POST /release` của lãnh đạo đơn vị. |
+| QT-R4 | Trùng `document_no` trên cùng thửa trả `CONFLICT_DUPLICATE`. |
+| QT-R5 | Phát sự kiện `restriction.created`; ghi `audit_log` với `anchor_mode = 'immediate'`. |
+
+#### `POST /api/v1/admin/restrictions/{id}/release`
+
+Vai trò: `leader`. Quyền: `restriction.release`.
+
+```json
+{
+  "release_note": "Văn bản đã hết hiệu lực từ 19/06/2026; ngân hàng xác nhận đã giải chấp.",
+  "signature": { "signature_id": "sig-01JF8K2M...", "certificate_serial": "54:A1:..:9F" }
+}
+```
+
+Phản hồi 200 đặt `status = 'released'`, ghi `released_by`, `released_at`, và nếu thửa không còn văn bản `active` nào thì đặt lại `land_parcel.trade_status = 'tradable'`.
+
+### 3.9 Tài chính và đặt cọc
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/cases/{id}/fees` | citizen | Các khoản phải nộp của hồ sơ, tách theo người nộp. |
+| POST | `/api/v1/payment-orders` | citizen | Tạo đơn nộp tiền gom các khoản đã chọn. Idempotency bắt buộc. |
+| GET | `/api/v1/payment-orders/{id}` | citizen | Chi tiết đơn nộp, kèm nội dung chuyển khoản. |
+| POST | `/api/v1/payment-orders/{id}/transactions` | citizen | Khởi tạo lần nộp. Idempotency bắt buộc. |
+| GET | `/api/v1/me/receipts` | citizen | Biên lai điện tử, lưu vĩnh viễn. |
+| GET | `/api/v1/me/receipts/{id}/download` | citizen | Tải biên lai PDF qua presigned URL. |
+| POST | `/api/v1/cases/{id}/escrow` | citizen | Nộp tiền đặt cọc, bước 5. |
+| GET | `/api/v1/cases/{id}/escrow` | citizen | Trạng thái tiền cọc của hồ sơ. |
+| POST | `/api/v1/webhooks/payment-gateway` | hệ thống ngoài | Webhook kết quả thanh toán. Xác minh chữ ký. |
+| GET | `/api/v1/admin/escrow` | leader | Tiền đang giữ, đã giải ngân, đã hoàn trả, quá hạn giữ. |
+| GET | `/api/v1/admin/escrow/summary` | leader | Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch. |
+| POST | `/api/v1/admin/escrow/{id}/movements` | leader | Ghi nhận biến động tiền cọc đã xảy ra ở Kho bạc. Idempotency bắt buộc. |
+| GET | `/api/v1/admin/reconciliations` | leader | Kết quả đối soát Kho bạc, lọc theo trạng thái lệch. |
+| POST | `/api/v1/admin/reconciliations/{id}/resolve` | leader | Gán thủ công giao dịch lệch. |
+| POST | `/api/v1/admin/reconciliations/run` | leader | Chạy đối soát Kho bạc ngay. |
+
+#### `GET /api/v1/cases/{id}/fees`
+
+Phản hồi (200):
+
+```json
+{
+  "data": {
+    "case_code": "CT-NK-025-148",
+    "tax_notice": { "tax_notice_no": "TB-2026-118742", "determined_at": "2026-12-06T00:00:00+07:00",
+                    "determined_by": "tax_office" },
+    "due_at": "2026-12-18T23:59:59+07:00",
+    "items": [
+      { "id": "01932bb0-7007-7a81-9293-a4b5c6d7e8f9", "fee_type": "personal_income_tax",
+        "name": "Thuế thu nhập cá nhân", "rate_desc": "2% trên giá chuyển nhượng",
+        "budget_sub_item": "1012", "amount_vnd": 57000000,
+        "payer_role": "transferor", "payer_name": "Nguyễn Văn A", "status": "unpaid" },
+      { "id": "01932bb0-7008-7b92-a3a4-b5c6d7e8f901", "fee_type": "change_registration_fee",
+        "name": "Phí đăng ký biến động đất đai",
+        "rate_desc": "Theo mức phí của Hội đồng nhân dân thành phố",
+        "amount_vnd": 350000, "payer_role": "transferor", "payer_name": "Nguyễn Văn A",
+        "status": "unpaid" },
+      { "id": "01932bb0-7009-7ca3-b4b5-c6d7e8f90112", "fee_type": "appraisal_fee",
+        "name": "Phí thẩm định hồ sơ", "amount_vnd": 500000,
+        "payer_role": "transferor", "payer_name": "Nguyễn Văn A",
+        "status": "paid", "paid_at": "2026-11-18T10:02:00+07:00", "receipt_no": "BL-2026-04871" },
+      { "id": "01932bb0-700a-7db4-c5c6-d7e8f9011223", "fee_type": "registration_fee",
+        "name": "Lệ phí trước bạ", "rate_desc": "0,5%", "amount_vnd": 14250000,
+        "payer_role": "transferee", "payer_name": "Trần Thị Mai", "status": "unpaid" }
+    ],
+    "totals": {
+      "my_payable_vnd": 57350000,
+      "my_paid_vnd": 500000,
+      "other_party_payable_vnd": 14250000,
+      "all_parties_total_vnd": 72100000
+    },
+    "notice": "Hồ sơ chỉ chuyển bước khi cả hai bên hoàn thành nghĩa vụ tài chính. Số tiền do Chi cục Thuế xác định; sàn không tự tính lại."
+  }
+}
+```
+
+#### `POST /api/v1/payment-orders`
+
+Vai trò: `citizen`. Header: `Idempotency-Key`.
+
+```json
+{
+  "case_id": "01932b90-4004-7d5e-bf60-718293a4b5c6",
+  "fee_item_ids": [
+    "01932bb0-7007-7a81-9293-a4b5c6d7e8f9",
+    "01932bb0-7008-7b92-a3a4-b5c6d7e8f901"
+  ],
+  "method": "online_gateway"
+}
+```
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932bc0-8008-7e85-d6d7-e8f901122334",
+    "order_code": "DN-2026-004871",
+    "total_amount_vnd": 57350000,
+    "method": "online_gateway",
+    "status": "created",
+    "beneficiary_name": "Kho bạc Nhà nước TP Cần Thơ",
+    "beneficiary_account": "7111.0000.xxxx",
+    "transfer_memo": "CT-NK-025-148 0920•••••417",
+    "gateway_redirect_url": "https://thanhtoan.dichvucong.gov.vn/...",
+    "expires_at": "2026-12-08T16:00:00+07:00",
+    "version": 1
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-F1 | Chỉ gom được các `fee_item` cùng một `payer_party_id` và cùng một hồ sơ. Gửi khoản của bên khác trả `PERMISSION_DENIED`. |
+| QT-F2 | Khoản đã `paid` hoặc `pending_settlement` thì trả `PAYMENT_ALREADY_SETTLED`. |
+| QT-F3 | `transfer_memo` do server sinh, dạng `<case_code> <số định danh che một phần>`. Ghi sai nội dung chuyển khoản là nguyên nhân chính của lệch đối soát, nên giao diện phải cho sao chép nguyên văn. |
+| QT-F4 | Với `method = 'bank_transfer'` và `counter` thì không có `gateway_redirect_url`; đơn ở `status = 'pending'` tới khi đối soát Kho bạc khớp. |
+| QT-F5 | Sàn không giữ tiền: mọi hình thức đều nộp vào tài khoản Kho bạc Nhà nước. |
+
+#### `POST /api/v1/webhooks/payment-gateway`
+
+Người gọi: Cổng thanh toán Dịch vụ công quốc gia. Xác thực bằng chữ ký trên thân yêu cầu (header `X-Signature`) và danh sách IP nguồn.
+
+```json
+{
+  "provider_txn_ref": "DVCQG-2026120814321501",
+  "order_code": "DN-2026-004871",
+  "amount_vnd": 57350000,
+  "status": "succeeded",
+  "paid_at": "2026-12-08T14:35:02+07:00",
+  "channel": "internet_banking",
+  "receipt_no": "BL-2026-04902"
+}
+```
+
+Phản hồi luôn 200 với `{ "received": true }` khi chữ ký hợp lệ, kể cả khi bỏ qua về mặt nghiệp vụ, để cổng thanh toán không thử lại vô ích.
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-F6 | Chữ ký không hợp lệ trả 401 `AUTH_TOKEN_INVALID` và ghi `audit_log` mã `webhook.signature_invalid`. |
+| QT-F7 | `provider_txn_ref` đã tồn tại thì lưu vào `raw_callback` và bỏ qua về nghiệp vụ. Trạng thái `succeeded` là trạng thái cuối. |
+| QT-F8 | Webhook **không** là căn cứ cuối cùng. `fee_item` chuyển sang `pending_settlement`, chỉ sang `paid` sau khi đối soát Kho bạc khớp. |
+
+#### `POST /api/v1/admin/escrow/{id}/movements`
+
+Vai trò: `leader`. Header: `Idempotency-Key`.
+
+```json
+{
+  "movement_type": "release_out",
+  "amount_vnd": 190000000,
+  "treasury_ref": "KB-2026-12-08-004417",
+  "occurred_at": "2026-12-08T09:00:00+07:00",
+  "legal_basis": "Hợp đồng công chứng số 2026/HĐ-CCNK ngày 06/12/2026",
+  "note": "Giải ngân cho bên chuyển nhượng trong 2 ngày làm việc."
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-F9 | `treasury_ref` bắt buộc và duy nhất: không có mã giao dịch Kho bạc thì không được ghi biến động. Bảng chỉ `INSERT`. |
+| QT-F10 | Sàn không ra lệnh chuyển tiền; endpoint này **ghi nhận** biến động đã xảy ra ở Kho bạc. |
+| QT-F11 | `escrow_deposit.status = 'disputed'` thì trả `ESCROW_DISPUTED`: tiền giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà. Sàn không phán quyết tranh chấp. |
+| QT-F12 | `release_out` chỉ cho phép khi hồ sơ đã có `notarized_at`. `refund_out` chỉ cho phép khi hồ sơ ở `suspended`, `rejected`, `returned` hoặc `cancelled`. |
+
+#### `POST /api/v1/admin/reconciliations/{id}/resolve`
+
+Vai trò: `leader`.
+
+```json
+{
+  "resolution_action": "manual_assign",
+  "payment_transaction_id": "01932bd0-9009-7fa6-e7e8-f90112233445",
+  "resolution_note": "Người nộp ghi sai nội dung chuyển khoản; đã đối chiếu sao kê và số định danh, khớp hồ sơ CT-VT-008-215."
+}
+```
+
+Quy tắc: không tự sửa số tiền. Với `amount_mismatch`, cán bộ chỉ được ghi nhận và chuyển cơ quan thuế xử lý; sàn không có thẩm quyền điều chỉnh số thu ngân sách.
+
+### 3.10 Tra giá đất
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/land-prices` | guest | Bảng giá theo phường xã, đường, loại đất, kèm giá sau hệ số K. |
+| GET | `/api/v1/land-prices/zones` | guest | Vùng giá trị trong một phường, xã. |
+| GET | `/api/v1/land-prices/compare` | guest | So sánh giá bảng giữa các đường trong cùng khu vực. |
+| GET | `/api/v1/land-prices/parcel/{parcel_code}` | guest | Giá tham chiếu nhà nước của một thửa đất. |
+| GET | `/api/v1/market-prices` | guest | Giá giao dịch thực tế đã công bố: thấp nhất, trung vị, cao nhất, trung vị theo tháng. |
+| GET | `/api/v1/market-prices/export` | guest | Tải dữ liệu mở dạng CSV. |
+| GET | `/api/v1/land-prices/export` | guest | Tải bảng giá đất toàn thành phố dạng Excel. |
+| GET | `/api/v1/admin/land-prices/periods` | admin | Danh sách kỳ bảng giá. |
+| POST | `/api/v1/admin/land-prices/periods` | admin | Nhập bảng giá kỳ mới. Idempotency bắt buộc. |
+| GET | `/api/v1/admin/k-coefficients` | admin | Hệ số K theo loại đất và địa bàn. |
+| PUT | `/api/v1/admin/k-coefficients/{id}` | admin | Cập nhật hệ số K. Cần lãnh đạo phê duyệt. |
+
+`GET /api/v1/land-prices` phản hồi:
+
+```json
+{
+  "data": {
+    "zone": { "zone_code": "TA-NVC-01", "name": "Đường Nguyễn Văn Cừ",
+              "admin_unit": { "code": "92TA", "name": "Phường Tân An" } },
+    "land_type": { "code": "ODT", "name": "Đất ở tại đô thị" },
+    "period": { "period_name": "Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026",
+                "valid_from": "2026-01-01", "valid_to": null },
+    "k_coefficient": 1.1500,
+    "positions": [
+      { "position_code": "position_1", "position_desc": "Mặt tiền đường",
+        "price_per_m2": 8400000, "price_after_k_per_m2": 9660000 },
+      { "position_code": "position_2", "position_desc": "Hẻm rộng từ 5 m",
+        "price_per_m2": 5040000, "price_after_k_per_m2": 5796000 },
+      { "position_code": "position_3", "position_desc": "Hẻm rộng 3 m đến dưới 5 m",
+        "price_per_m2": 3360000, "price_after_k_per_m2": 3864000 },
+      { "position_code": "position_4", "position_desc": "Hẻm rộng dưới 3 m",
+        "price_per_m2": 2520000, "price_after_k_per_m2": 2898000 }
+    ],
+    "notice": "Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá thị trường."
+  }
+}
+```
+
+`GET /api/v1/market-prices` chỉ trả số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố giá, **không kèm thông tin cá nhân**. Nguồn là bảng `fact_published_price` trong ClickHouse.
+
+### 3.11 Phản ánh, kiến nghị, khiếu nại
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/complaints` | citizen | Văn bản công dân đã gửi, kèm hạn trả lời. |
+| POST | `/api/v1/complaints` | citizen | Gửi phản ánh, kiến nghị, khiếu nại hoặc tố cáo. Idempotency bắt buộc. |
+| GET | `/api/v1/complaints/{id}` | citizen | Chi tiết, kèm văn bản trả lời. |
+| POST | `/api/v1/complaints/{id}/appeal` | citizen | Khiếu nại lần hai khi không đồng ý kết quả. |
+| GET | `/api/v1/admin/complaints` | recv, verif, leader | Danh sách theo đơn vị, lọc theo loại và hạn. |
+| POST | `/api/v1/admin/complaints/{id}/assign` | leader | Chuyển đơn vị giải trình. |
+| POST | `/api/v1/admin/complaints/{id}/responses` | verif, leader | Trả lời bằng văn bản, bắt buộc nêu căn cứ pháp lý. |
+
+#### `POST /api/v1/complaints`
+
+Vai trò: `citizen`. Header: `Idempotency-Key`. `multipart/form-data` khi có tệp kèm.
+
+```json
+{
+  "complaint_type": "appeal",
+  "case_id": "01932b90-4004-7d5e-bf60-718293a4b5c6",
+  "title": "Không đồng ý quyết định từ chối hồ sơ CT-NK-025-148",
+  "content": "...",
+  "declaration_confirmed": true
+}
+```
+
+Phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932be0-a00a-7ab7-f8f9-011223344556",
+    "complaint_code": "KN-2026-00113",
+    "complaint_type": "appeal",
+    "status": "submitted",
+    "receipt_no": "BN-2026-00113",
+    "submitted_at": "2026-12-08T16:10:00+07:00",
+    "due_at": "2027-01-07T23:59:59+07:00",
+    "assigned_unit": "Chi nhánh Văn phòng Đăng ký đất đai khu vực I",
+    "version": 1
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-K1 | Thời hạn trả lời theo loại: `feedback` 15 ngày, `appeal` 30 ngày, `denunciation` 30 ngày. Server tính `due_at`, không nhận từ client. |
+| QT-K2 | `appeal` phải gửi trong 30 ngày kể từ ngày nhận quyết định hành chính; quá hạn trả `COMPLAINT_APPEAL_WINDOW_CLOSED` kèm hướng dẫn khởi kiện hành chính. |
+| QT-K3 | `denunciation` luôn đặt `is_identity_protected = true`; chỉ cán bộ có quyền `complaint.view_protected` xem được danh tính. |
+| QT-K4 | `declaration_confirmed` phải là `true` khi gửi. |
+| QT-K5 | Cấp giấy biên nhận ngay khi gửi, có mã tra cứu (`receipt_no`). |
+| QT-K6 | Yêu cầu xoá dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP đi qua `POST /api/v1/me/deletion-request`, tạo `complaint` loại `feedback` có nhãn riêng. Hồ sơ đã nộp không xoá được vì là tài liệu lưu trữ nhà nước; văn bản trả lời phải nêu rõ điều này. |
+
+### 3.12 Báo cáo và thống kê
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/dashboard` | recv, verif, leader | Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị. |
+| GET | `/api/v1/admin/reports/case-volume` | leader | Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng. |
+| GET | `/api/v1/admin/reports/by-admin-unit` | leader | Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp. |
+| GET | `/api/v1/admin/reports/by-case-type` | leader | Theo loại giao dịch. |
+| GET | `/api/v1/admin/reports/article55-pass-rate` | leader | Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện. |
+| GET | `/api/v1/admin/reports/processing-time` | leader | Thời gian xử lý trung bình theo bước, so với định mức. |
+| GET | `/api/v1/admin/reports/revenue` | leader | Thu ngân sách theo khoản và theo tháng. |
+| POST | `/api/v1/admin/exports` | leader | Tạo yêu cầu kết xuất. |
+| GET | `/api/v1/admin/exports/{id}` | leader | Trạng thái yêu cầu kết xuất. |
+| POST | `/api/v1/admin/exports/{id}/approve` | leader | Phê duyệt kết xuất vượt 500 bản ghi. |
+| GET | `/api/v1/admin/exports/{id}/download` | leader | Tải tệp kết quả qua presigned URL. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-RP1 | Báo cáo tổng hợp đọc từ ClickHouse; báo cáo chi tiết theo từng hồ sơ đọc từ read replica PostgreSQL. |
+| QT-RP2 | Mọi phản hồi báo cáo có `meta.aggregated_at` để giao diện ghi rõ mốc tổng hợp. |
+| QT-RP3 | `estimated_record_count` vượt `system_setting.export_approval_records` (mặc định 500) thì `report_export_request.status = 'pending_approval'`, và `POST /api/v1/admin/exports` trả 202 kèm `EXPORT_APPROVAL_REQUIRED` trong `meta`, không trả tệp. |
+| QT-RP4 | Mỗi lần tải tệp kết xuất ghi `audit_log` mã `report.download` với `is_sensitive = true` khi `includes_personal_data = true`. |
+| QT-RP5 | Cán bộ có `officer_data_scope.allow_personal_data = false` chỉ nhận số liệu tổng hợp; endpoint lọc bỏ mọi trường nhận dạng, không chỉ ẩn trên giao diện. |
+
+### 3.13 Nhật ký kiểm toán
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/audit-logs` | leader, admin | Nhật ký, phân trang theo con trỏ, lọc theo hành động, người dùng, đối tượng, thời gian. |
+| GET | `/api/v1/admin/audit-logs/summary` | leader, admin | Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm. |
+| GET | `/api/v1/admin/audit-logs/security-alerts` | leader, admin | Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường. |
+| GET | `/api/v1/admin/audit-logs/{id}/proof` | leader, admin | Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập. |
+| GET | `/api/v1/admin/anchors` | leader, admin | Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái. |
+| GET | `/api/v1/admin/ledger/status` | leader, admin | Lớp sổ cái nào đang là primary và lớp nào đang ghi kép, trạng thái từng lớp, số bản ghi còn chờ ghi mốc. Quyền đọc: `audit.read`. |
+| POST | `/api/v1/admin/audit-logs/export` | leader | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất. |
+
+`GET /api/v1/admin/audit-logs/{id}/proof` phản hồi. Một bản ghi có thể đã được ghi mốc trên **nhiều lớp sổ cái** cùng lúc, nên `anchors` là một mảng, mỗi phần tử một lớp; các phần tử của cùng một lô logic dùng chung `anchor_group_id` và phải có **cùng `merkle_root`**. Nguồn dữ liệu: bảng `anchor_record_link` cùng `blockchain_anchor`:
+
+```json
+{
+  "data": {
+    "audit_log_id": "01932b99-7007-7a0b-8c1d-2e3f40516273",
+    "record_type": "case_approval",
+    "record_hash": "a3f9c2...8b41",
+    "primary_network": "besu",
+    "anchor_group_id": "01932b9a-9009-7c2d-8e3f-405162738495",
+    "anchors": [
+      {
+        "id": "01932b9a-8008-7b1c-9d2e-3f4051627384",
+        "anchor_group_id": "01932b9a-9009-7c2d-8e3f-405162738495",
+        "anchor_mode": "immediate",
+        "network": "besu",
+        "anchor_role": "primary",
+        "merkle_root": "7f3a9c2e...8b41d05f",
+        "chain_id": "[CẦN CHỐT: chain ID của mạng Besu cấp thành phố]",
+        "tx_hash": "0x7f3a9c2e...8b41d05f",
+        "block_number": 1234812,
+        "event_count": 1,
+        "status": "confirmed",
+        "cross_check_status": "not_applicable",
+        "confirmed_at": "2026-12-08T14:33:02+07:00",
+        "leaf_index": 0,
+        "merkle_proof": [],
+        "hash_chain_seq": 884213
+      },
+      {
+        "id": "01932b9a-8008-7b1c-9d2e-3f4051627385",
+        "anchor_group_id": "01932b9a-9009-7c2d-8e3f-405162738495",
+        "anchor_mode": "immediate",
+        "network": "local_hash_chain",
+        "anchor_role": "archive",
+        "merkle_root": "7f3a9c2e...8b41d05f",
+        "chain_id": null,
+        "tx_hash": null,
+        "block_number": null,
+        "event_count": 1,
+        "status": "confirmed",
+        "cross_check_status": "not_applicable",
+        "confirmed_at": "2026-12-08T14:33:00+07:00",
+        "leaf_index": 0,
+        "merkle_proof": [],
+        "hash_chain_seq": 884213
+      }
+    ],
+    "verification_hint": "So khớp record_hash với merkle_root qua merkle_proof, rồi đối chiếu merkle_root trên lớp sổ cái tương ứng: với besu và ndachain đối chiếu tx_hash qua JSON-RPC của mạng có chain_id tương ứng; với local_hash_chain đối chiếu mắt chuỗi tại hash_chain_seq trong transaction_hash_chain."
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AP1 | `chain_id`, `tx_hash` và `block_number` là `null` với `network = 'local_hash_chain'`: chuỗi băm nội bộ không có chain ID và không có khối. Ràng buộc `chk_anchor_local_no_block` ở cơ sở dữ liệu thực thi điều này, nên đây không phải một quy ước của tầng API mà là một bất biến của dữ liệu. |
+| QT-AP2 | `cross_check_status` chỉ khác `not_applicable` với bản ghi `anchor_role = 'secondary'`: chỉ lớp ghi kép mới có gì để đối chiếu với lớp primary. Ràng buộc `chk_anchor_cross_check` thực thi điều này. |
+| QT-AP3 | `merkle_proof` là mảng rỗng với `anchor_mode = 'immediate'` (lô một bản ghi, `merkle_root` chính là mã băm của bản ghi). Mảng rỗng **không** có nghĩa là thiếu bằng chứng; giao diện không được hiển thị như lỗi. |
+| QT-AP4 | `tx_hash` chỉ duy nhất **trong phạm vi một lớp**, nên mọi tra cứu theo `tx_hash` phải kèm `network`. Khoá duy nhất ở cơ sở dữ liệu gồm cả hai cột. |
+| QT-AP5 | **Cơ chế đồng thuận và số validator không trả ở đây.** Chúng là thuộc tính của một **lớp**, không của một lô, nên đọc ở `GET /api/v1/admin/ledger/status`. Không đặc tả trùng. |
+
+`GET /api/v1/admin/anchors` nhận thêm tham số lọc `network` nhận một trong ba giá trị `local_hash_chain`, `besu`, `ndachain`; không truyền thì trả mọi lớp. `meta` của phản hồi chứa `primary_network` và số bản ghi chờ của từng lớp.
+
+`GET /api/v1/admin/ledger/status` phản hồi:
+
+```json
+{
+  "data": {
+    "primary_network": "besu",
+    "secondary_network": null,
+    "phase_label": "Phase 2b",
+    "layers": [
+      { "network": "local_hash_chain", "role": "archive", "status": "healthy",
+        "consensus": null, "validator_count": null, "chain_id": null,
+        "last_anchored_at": "2026-12-08T14:33:00+07:00", "pending_count": 0, "oldest_pending_at": null },
+      { "network": "besu", "role": "primary", "status": "healthy",
+        "consensus": "IBFT 2.0", "validator_count": 4,
+        "chain_id": "[CẦN CHỐT: chain ID của mạng Besu cấp thành phố]",
+        "last_anchored_at": "2026-12-08T14:33:02+07:00", "pending_count": 3,
+        "oldest_pending_at": "2026-12-08T14:28:40+07:00" },
+      { "network": "ndachain", "role": null, "status": "not_connected",
+        "consensus": null, "validator_count": null, "chain_id": null,
+        "last_anchored_at": null, "pending_count": 0, "oldest_pending_at": null }
+    ]
+  }
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AL1 | `role` lấy đúng enum `anchor_role` của `../specs/schema.sql`, **ba giá trị**: `primary`, `secondary`, `archive`. Đúng **một** lớp có `role = 'primary'` ở mọi thời điểm. Phản hồi có hai lớp `primary` là lỗi dữ liệu, không phải một trạng thái hợp lệ. Không có giá trị nào nghĩa là "đã tắt": `archive` vẫn ghi, chỉ thôi làm căn cứ đối chiếu. |
+| QT-AL2 | Lớp chưa có vai trò nào trong pha hiện tại trả `role = null` kèm `status = 'not_connected'` — hiện là `ndachain` cho tới Phase 3+. Không bao giờ trả `pending_count` khác 0 cho một lớp như vậy. `null` ở đây **không** là một giá trị enum mới; nó nghĩa là lớp chưa tham gia lô nào. |
+| QT-AL3 | `status` lấy đúng enum `integration_status`, **bốn giá trị**: `healthy`, `degraded`, `down`, `not_connected`. Không có giá trị `failing`. |
+| QT-AL4 | `secondary_network` là `null` khi khoá cấu hình `ledger_secondary_network` bằng `none`, tức pha hiện tại không ghi kép. Ở Phase 2a khoá này đặt `besu`. |
+| QT-AL5 | `consensus` và `validator_count` là thuộc tính của **lớp**: `IBFT 2.0` và `4` với `besu`; `null` với `local_hash_chain` và với lớp chưa kết nối. Suy ra từ cấu hình mạng, **không** lưu thành cột trên `blockchain_anchor`, và **không** trả trong `AnchorRef` (mục trên, `QT-AP5`). |
+| QT-AL6 | Không có endpoint nào tắt việc ghi mốc. Xem mục 3.15 quy tắc `QT-S2`. |
+
+Không có endpoint nào sửa hoặc xoá `audit_log`. Trigger cơ sở dữ liệu chặn `UPDATE` và `DELETE`; tài khoản ứng dụng chỉ có quyền `INSERT` và `SELECT`.
+
+### 3.13a Sổ cái ba lớp: cái gì API phải biểu diễn được
+
+Mục này giải thích enum `network` xuất hiện ở mục 3.13, mục 3.15 và mục 3.16, để người viết client không hiểu sai. Kiến trúc sổ cái đầy đủ nằm ở [kiến trúc](02-kien-truc.md) và [bảo mật](09-bao-mat.md); lộ trình triển khai ở [kế hoạch](11-ke-hoach.md).
+
+Hệ thống có **ba lớp sổ cái theo một lộ trình**, không phải ba phương án thay thế nhau:
+
+| Giá trị `network` | Lớp | Vai trò theo lộ trình |
+|---|---|---|
+| `local_hash_chain` | Chuỗi băm nội bộ trong PostgreSQL: bảng `transaction_hash_chain`, mỗi bản ghi chứa mã băm của bản ghi trước, kèm WAL và tác vụ định kỳ kiểm toàn vẹn. Mỗi mắt chuỗi có chữ ký PKI và dấu thời gian TSA | `primary` ở Phase 1 và Phase 2a; `archive` từ Phase 2b, **vẫn ghi**, không bỏ |
+| `besu` | Mạng **Hyperledger Besu riêng cấp thành phố**: 4 validator cộng 1 boot node, đồng thuận **IBFT 2.0**, smart contract Solidity, JSON-RPC chuẩn Ethereum | Testnet ở Phase 1; `secondary` ở Phase 2a (dual-write); `primary` từ Phase 2b; `archive` từ Phase 3+ |
+| `ndachain` | NDAChain, sổ cái quốc gia | **Đích đến ở Phase 3+**: `primary` từ Phase 3+. Chưa có đầu nối, chưa có vai trò nào |
+
+Hệ quả bắt buộc với đặc tả API:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-LG1 | Mọi chỗ nói "ghi mốc" trong chương này nghĩa là **ghi lên lớp sổ cái đang là primary của pha hiện tại**, không mặc định là NDAChain và không mặc định là Besu. Client không được viết cứng một giá trị `network`. |
+| QT-LG2 | `blockchain-service` nằm sau pattern **Adapter/Strategy**: một interface ghi mốc và xác minh, ba implementation ứng với ba giá trị `network`. Đổi lớp primary là đổi cấu hình, không đổi hợp đồng API. Vì vậy không có endpoint nào mang tên lớp sổ cái trong đường dẫn: không có `/admin/besu/**`, không có `/admin/ndachain/**`. |
+| QT-LG3 | Enum là `anchor_network` với đúng ba giá trị `local_hash_chain`, `besu`, `ndachain`, lấy từ `../specs/schema.sql` và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2. Giá trị mặc định của cột `blockchain_anchor.network` là `local_hash_chain` vì đó là lớp primary của pha hiện tại. Thêm giá trị thứ tư phải sửa hai tệp đó trước. |
+| QT-LG4 | Ở Phase 2a hệ thống **dual-write**: một hành động nghiệp vụ sinh **hai** bản ghi `blockchain_anchor` cùng `anchor_group_id` và cùng `merkle_root`, khác `network` và khác `anchor_role` — `local_hash_chain` là `primary`, `besu` là `secondary`. Đối chiếu hai lớp bằng `cross_check_status`; `mismatched` là **lỗi phải dừng cutover**, không phải sai số chấp nhận được. Client phải xử lý được mảng `anchors` nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử. |
+| QT-LG4a | **Cutover ở Phase 2b không sửa lược đồ.** Nó chỉ đổi `anchor_role` của các bản ghi mới và đổi hai khoá cấu hình `ledger_primary_network`, `ledger_secondary_network`. Bản ghi cũ giữ nguyên `anchor_role` của thời điểm ghi: đó là dữ liệu lịch sử, không được cập nhật lại. |
+| QT-LG4b | Loại bản ghi bắt buộc ghi mốc là enum `ledger_record_type`, **danh sách đóng chín giá trị**: `case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`. Không có cấu hình nào tắt được việc ghi mốc chín loại này, trên bất kỳ lớp nào. |
+| QT-LG5 | Hành động nghiệp vụ **không chờ** ghi mốc thành công. Lớp primary gián đoạn thì bản ghi ở `status = 'pending'` và vào hàng đợi bền có thử lại; không chặn duyệt, từ chối hay sửa dữ liệu pháp lý. Đổi lại, giao diện không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ (`AC-054`). |
+| QT-LG6 | Mã băm ghi lên sổ cái là mã băm của bản ghi, **không bao giờ là nội dung hồ sơ**. Không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên chuỗi khối. Quy tắc này không đổi theo lớp. |
+
+`[CẦN CHỐT]` Giao diện kỹ thuật phía NDAChain (cách xác thực, cách lấy `tx_hash` và `block_number`, hạn mức giao dịch mỗi ngày) vẫn chưa có; vì vậy lớp `ndachain` chỉ có mặt trong enum `anchor_network` và trong phản hồi `GET /admin/ledger/status` ở `role = null`, `status = 'not_connected'`, chưa có luồng ghi. Ai trả lời: đơn vị quản lý NDAChain, qua Sở Nông nghiệp và Môi trường.
+
+`[CẦN CHỐT]` Bốn cơ quan vận hành validator theo bộ máy hành chính hiện tại (sau sắp xếp từ 01/7/2025). Số validator là 4 và đồng thuận là IBFT 2.0 đã chốt, nhưng danh sách cơ quan trong tài liệu kiến trúc gốc viết theo tên trước sắp xếp. Ai trả lời: UBND thành phố Cần Thơ, trên cơ sở đề nghị của Sở Nông nghiệp và Môi trường. Trường `validator_count` trả 4 theo cấu hình đã chốt; danh sách cơ quan **không** nằm trong phản hồi API nào.
+
+### 3.14 Tích hợp
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/integrations` | admin, leader | Trạng thái 8 đầu nối: độ trễ, đồng bộ cuối, số lỗi chờ. |
+| GET | `/api/v1/admin/integrations/{code}` | admin, leader | Chi tiết một đầu nối, lịch đồng bộ, ghi chú rủi ro. |
+| PATCH | `/api/v1/admin/integrations/{code}` | admin | Sửa lịch đồng bộ, ngưỡng cảnh báo độ trễ. |
+| POST | `/api/v1/admin/sync-jobs` | admin, leader | Chạy đồng bộ thủ công. Idempotency bắt buộc. |
+| GET | `/api/v1/admin/sync-jobs` | admin, leader | Lịch sử phiên đồng bộ. |
+| GET | `/api/v1/admin/sync-errors` | verif, leader, admin | Hàng đợi lỗi đồng bộ, gom theo mã lỗi. |
+| GET | `/api/v1/admin/sync-errors/{id}` | verif, leader, admin | Chi tiết một bản ghi lỗi: giá trị theo sàn và theo hệ thống ngoài. |
+| POST | `/api/v1/admin/sync-errors/{id}/resolve` | verif, leader | Quyết định cách xử lý lệch dữ liệu. |
+
+Nhật ký từng lần gọi kết nối và việc bật ghi tạm nội dung thông điệp nằm ở mục 3.18. Góc nhìn theo thửa đất và mức ảnh hưởng nghiệp vụ của cùng dữ liệu lệch nằm ở mục 3.23.
+
+`GET /api/v1/admin/integrations` phản hồi:
+
+```json
+{
+  "data": [
+    { "code": "ilis", "name": "VNPT iLIS", "owner_agency": "Văn phòng Đăng ký đất đai TP Cần Thơ",
+      "purpose": "Hệ thống đăng ký đất đai", "status": "healthy",
+      "avg_latency_ms": 280, "latency_warning_ms": 1000,
+      "last_sync_at": "2026-12-08T14:00:00+07:00", "pending_error_count": 23,
+      "sync_mode": "scheduled", "sync_schedule_cron": "0 2 * * *", "circuit_state": "closed" },
+    { "code": "court", "name": "Toà án nhân dân", "owner_agency": "Toà án nhân dân TP Cần Thơ",
+      "purpose": "Văn bản ngăn chặn, bản án", "status": "not_connected",
+      "avg_latency_ms": null, "last_sync_at": null, "pending_error_count": 0,
+      "sync_mode": "manual_entry",
+      "risk_note": "Chưa liên thông, đang nhập tay. Rủi ro lớn nhất: quyết định có thể đến sau khi hồ sơ đã sang bước công chứng." }
+  ],
+  "meta": { "active_connectors": 6, "total_connectors": 8,
+            "pending_errors": 23, "calls_24h": 184206, "success_rate_24h": 99.82,
+            "avg_latency_ms": 340 }
+}
+```
+
+#### `POST /api/v1/admin/sync-errors/{id}/resolve`
+
+Vai trò: `verif`, `leader`.
+
+```json
+{
+  "resolution_action": "confirm_external",
+  "resolution_note": "Đã đối chiếu hồ sơ gốc: tên chủ sử dụng đổi do thừa kế, hồ sơ địa chính trên iLIS đúng. Cập nhật bản sao theo iLIS và mở lại giao dịch thửa đất.",
+  "unlock_parcel": true
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-I1 | Hệ thống **không tự ghi đè dữ liệu gốc**; cán bộ địa chính quyết định cách xử lý. |
+| QT-I2 | `confirm_external` cập nhật bản sao của sàn theo hệ thống ngoài. `confirm_platform` giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn; **không** ghi về iLIS. |
+| QT-I3 | Với `e_addr_unresolved`, `resolution_action = 'select_admin_unit'` và phải kèm `admin_unit_code` chọn trong danh sách ứng viên từ `admin_unit_mapping`. |
+| QT-I4 | `unlock_parcel = true` đặt lại `land_parcel.trade_status` về `tradable` khi không còn lỗi mở và không còn văn bản ngăn chặn đang hiệu lực. |
+| QT-I5 | Mọi quyết định xử lý lỗi ghi `audit_log` kèm người quyết định. |
+
+### 3.15 Cấu hình
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/admin/settings` | admin | Toàn bộ cấu hình, nhóm theo `group_code`. |
+| GET | `/api/v1/admin/settings/{key}` | admin | Một khoá cấu hình kèm giới hạn giá trị. |
+| PUT | `/api/v1/admin/settings/{key}` | admin | Cập nhật. Khoá có `requires_leader_approval` cần phê duyệt. |
+| GET | `/api/v1/admin/settings/history` | admin, leader | Lịch sử thay đổi cấu hình. |
+| GET | `/api/v1/admin/admin-units` | admin, recv, verif, leader | Danh mục 103 phường, xã đang hiệu lực. |
+| GET | `/api/v1/admin/admin-units/versions` | admin | Danh mục theo phiên bản, kể cả đơn vị đã hết hiệu lực. |
+| GET | `/api/v1/admin/registry-branches` | admin, leader | 28 chi nhánh và địa bàn phụ trách. |
+| GET | `/api/v1/admin/reject-reasons` | admin, verif | Mẫu lý do từ chối kèm căn cứ pháp lý. |
+| PUT | `/api/v1/admin/reject-reasons/{code}` | admin | Cập nhật mẫu lý do. Căn cứ pháp lý không được để rỗng. |
+| GET | `/api/v1/admin/document-types` | admin, verif | Danh mục loại giấy tờ. |
+| GET | `/api/v1/admin/users` | admin | Danh sách cán bộ và công dân đã xác thực. |
+| POST | `/api/v1/admin/users` | admin | Thêm cán bộ. |
+| PATCH | `/api/v1/admin/users/{id}` | admin | Sửa thông tin, vai trò, phạm vi dữ liệu. |
+| POST | `/api/v1/admin/users/{id}/lock` | admin | Khoá tài khoản. |
+| POST | `/api/v1/admin/users/{id}/unlock` | admin | Mở khoá. |
+| GET | `/api/v1/admin/roles` | admin | Vai trò và ma trận quyền. |
+| POST | `/api/v1/admin/access-reviews` | admin | Mở đợt rà soát quyền định kỳ. |
+
+Bản đồ chuyển đổi địa chỉ (`/api/v1/admin/admin-units/mappings**`) nằm ở mục 3.17. Đặt lại mật khẩu, đặt lại yếu tố thứ hai, phiên và thiết bị của tài khoản cán bộ nằm ở mục 3.1 và mục 3.20.
+
+`PUT /api/v1/admin/settings/{key}`:
+
+```json
+{
+  "value": 10000000000,
+  "change_note": "Nâng ngưỡng duyệt hai cấp từ 8 lên 10 tỷ đồng theo kết luận họp ngày 05/12/2026."
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-S1 | Kiểm `min_value`, `max_value` và `value_type` trước khi ghi. |
+| QT-S2 | `is_editable = false` (ví dụ `anchor_enabled`) trả `PERMISSION_DENIED`: **không thể tắt ghi mốc** với thao tác duyệt, từ chối và sửa dữ liệu pháp lý. Quy tắc này không đổi theo lớp sổ cái: đổi lớp primary được, tắt ghi mốc thì không. Không có khoá cấu hình nào tắt được ghi mốc trên cả ba lớp, và không có cách nào đặt `anchor_enabled = false` qua API. |
+| QT-S2a | Khoá `ledger_primary_network` chọn lớp sổ cái đang là primary. `value_type = 'enum'`, `group_code = 'automation'`, miền giá trị đúng ba giá trị `local_hash_chain`, `besu`, `ndachain` (ràng buộc `chk_setting_ledger_primary` ở cơ sở dữ liệu); `is_editable = true`, `requires_leader_approval = true`. Giá trị nạp sẵn: `local_hash_chain`. Đổi khoá này là một lần cutover theo lộ trình ở mục 3.13a, nên ngoài `QT-S3` và `QT-S4` còn ba điều kiện: lớp đích phải đang ở `status = 'healthy'` theo `GET /admin/ledger/status`, lớp đích phải có `pending_count = 0`, và lớp đang là primary **không** được chuyển sang ngừng ghi mà chuyển sang `anchor_role = 'archive'`. Không đạt một trong ba thì trả `LEDGER_CUTOVER_NOT_READY`. Mỗi lần đổi phát sự kiện `audit.ledger_primary_changed`. |
+| QT-S2b | Khoá `ledger_secondary_network` chọn lớp ghi kép. Miền giá trị là ba giá trị trên **cộng `none`** (ràng buộc `chk_setting_ledger_secondary`); `none` nghĩa là không ghi kép. Giá trị nạp sẵn: `none`. Phase 2a đặt khoá này bằng `besu` để ghi kép với `local_hash_chain` làm primary. Không nhận giá trị trùng với `ledger_primary_network`: một lớp không thể vừa là primary vừa là secondary, trả `LEDGER_CUTOVER_NOT_READY`. |
+| QT-S2c | Không nhận `ledger_primary_network = 'ndachain'` khi lớp đó còn `status = 'not_connected'`: trả `LEDGER_CUTOVER_NOT_READY`. Phase 3+ mới mở nhánh này. |
+| QT-S2d | Hai khoá trên nằm trong `group_code = 'automation'` nên mã quyền là **`config.automation`**, không có mã quyền riêng cho lớp sổ cái. Xem [phân quyền](06-phan-quyen.md) mục 2.5. |
+| QT-S3 | `requires_leader_approval = true` thì ghi `system_setting_history` ở trạng thái chờ và chỉ áp dụng khi lãnh đạo phê duyệt. |
+| QT-S4 | Mọi thay đổi ghi `system_setting_history` (giá trị cũ, giá trị mới, người thực hiện) và `audit_log` với `category = 'config_change'`. |
+| QT-S5 | Đổi SLA chỉ áp dụng cho hồ sơ phát sinh sau thời điểm `effective_from`; hồ sơ đang xử lý giữ thời hạn đã tính. |
+
+### 3.16 Tra cứu mã xác minh — vùng công khai
+
+Trang tra cứu mã xác minh cho công dân là **endpoint công khai duy nhất chạm tới dữ liệu nhật ký**, nên là endpoint chặt nhất ở vùng công khai. Không có mã quyền vì không cần đăng nhập; yêu cầu bảo mật riêng xem [bảo mật](09-bao-mat.md).
+
+| Phương thức | Đường dẫn | Vai trò | Mô tả |
+|---|---|---|---|
+| GET | `/api/v1/verification-codes/{verification_code}` | guest | Kiểm một mã xác minh có hợp lệ hay không và trạng thái toàn vẹn của mốc đã ghi. |
+
+#### `GET /api/v1/verification-codes/{verification_code}`
+
+Vai trò: `guest`. Không có endpoint liệt kê, không có tìm theo tiền tố, không có tham số truy vấn nào.
+
+Thân phản hồi (200) — **đây là toàn bộ lược đồ, không có trường nào khác**:
+
+```json
+{
+  "data": {
+    "is_valid": true,
+    "anchored_at": "2026-12-08T14:33:02+07:00",
+    "event_category": "case_decision",
+    "integrity_status": "confirmed"
+  }
+}
+```
+
+Bốn trường, và chỉ bốn trường:
+
+| Trường | Kiểu | Nghĩa |
+|---|---|---|
+| `is_valid` | boolean | Mã có tra cứu được và mốc tương ứng có tồn tại hay không. |
+| `anchored_at` | date-time hoặc null | Thời điểm ghi mốc. `null` khi `is_valid = false`. |
+| `event_category` | string hoặc null | Loại sự kiện **ở mức danh mục**, lấy từ enum `audit_action_category`. `null` khi `is_valid = false`. |
+| `integrity_status` | string hoặc null | Trạng thái toàn vẹn: `confirmed`, `pending`, `failed`. `null` khi `is_valid = false`. |
+
+**Lược đồ bốn trường này hoạt động với cả ba lớp sổ cái mà không cần đổi.** `integrity_status` là kết luận **hợp nhất** của lớp đang là primary ở thời điểm tra cứu, do `blockchain-service` tính qua interface Adapter ở mục 3.13a:
+
+| Lớp primary | Cách tính `integrity_status` |
+|---|---|
+| `local_hash_chain` | Tính lại mã băm của bản ghi và so với mắt chuỗi trong `transaction_hash_chain`; khớp thì `confirmed`. |
+| `besu` | So `merkle_root` lưu tại chỗ với `merkle_root` đọc từ smart contract qua JSON-RPC, và kiểm giao dịch đã vào khối đã hoàn tất; khớp thì `confirmed`. |
+| `ndachain` | Như trên, qua đầu nối NDAChain ở Phase 3+. |
+
+Ở Phase 2a (dual-write), `integrity_status` trả `confirmed` chỉ khi lớp primary xác nhận; lớp secondary chưa xác nhận **không** làm kết quả thành `pending`, vì người tra cứu không được biết hệ thống đang ở pha nào của lộ trình.
+
+`[CẦN CHỐT]` Có bổ sung trường `network` vào phản hồi công khai này hay không. Lập luận hai chiều: thêm thì người giữ mã tự đối chiếu được trên đúng lớp sổ cái, nhưng trường này tiết lộ hệ thống đang ở pha nào của lộ trình và `QT-VC8` coi lược đồ là danh sách đóng. Tài liệu **giữ đúng bốn trường** cho tới khi có kết luận. Ai trả lời: bộ phận an toàn thông tin của dự án, cùng Sở Nông nghiệp và Môi trường.
+
+**Danh sách trường bị cấm tuyệt đối trong phản hồi này.** Không có, dưới bất kỳ tên nào, ở bất kỳ mức lồng nào:
+
+| Nhóm | Ví dụ trường bị cấm |
+|---|---|
+| Mã hồ sơ và khoá đối tượng | `case_code`, `case_id`, `audit_log_id`, `anchor_id`, `listing_id`, `complaint_code`, `request_id` |
+| Tên người | `full_name`, `actor_label`, `officer_name`, `citizen_name`, `issuing_authority` |
+| Số định danh | `national_id`, `national_id_masked`, `national_id_hash`, `tax_code`, `phone`, `email` |
+| Thửa đất và giấy chứng nhận | `parcel_code`, `parcel_no`, `map_sheet_no`, `certificate_no`, `address_text`, `admin_unit_code`, toạ độ |
+| Kết quả duyệt | `case_state`, `verification_result`, `reject_reason_code`, `audit_result`, `action_code`, `decision` |
+| Số tiền và diện tích | `declared_price_vnd`, `amount_vnd`, `fee_*`, `area_m2` |
+| Dấu vết kỹ thuật | `record_hash`, `merkle_root`, `merkle_proof`, `tx_hash`, `block_number`, `client_ip`, `session_id`, `anchors`, `validator_count`, `consensus` |
+
+`event_category` dừng ở mức danh mục chính vì lý do này: giá trị `case_decision` cho biết **có một quyết định về hồ sơ đã được ghi mốc**, nhưng không cho biết hồ sơ nào, của ai, và quyết định là duyệt hay từ chối. Nếu trả thêm một mức chi tiết (ví dụ `case.approve` so với `case.reject`) thì người giữ mã xác minh trên một văn bản sẽ đọc được kết quả duyệt của hồ sơ đó, và mã xác minh biến thành một đường tra cứu kết quả hồ sơ không cần đăng nhập.
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-VC1 | **Không phân biệt** "mã không tồn tại" với "mã không được tra cứu". Cả hai trả HTTP **200** với `{"is_valid": false, "anchored_at": null, "event_category": null, "integrity_status": null}`. Không trả `404`, không trả `403`, không có mã lỗi riêng, không có `message` khác nhau, và thời gian phản hồi của hai nhánh phải như nhau. Mã thuộc một mốc đã bị thu hồi cũng đi nhánh này. |
+| QT-VC2 | Chỉ nhận **mã đầy đủ**, khớp đúng toàn bộ. Không có tìm theo tiền tố, không có ký tự thay thế, không có so sánh gần đúng. Mã sai định dạng trả `400 VALIDATION_FAILED` — định dạng mã là thông tin công khai nên việc này không tiết lộ gì; mã đúng định dạng mà không tra được thì đi nhánh QT-VC1. |
+| QT-VC3 | Mã xác minh dài tối thiểu 128 bit entropy, sinh bằng bộ sinh số giả ngẫu nhiên an toàn, **không** suy ra được từ mã hồ sơ, số hồ sơ hay thời điểm. Mã tuần tự hoặc mã dẫn xuất từ `case_code` làm toàn bộ biện pháp ở đây thành vô nghĩa. |
+| QT-VC4 | Giới hạn tần suất 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi địa chỉ IP (mục 1.7). Vượt thì `429` kèm `Retry-After`. Giới hạn áp cho **cả** nhánh `is_valid = true` và nhánh `is_valid = false`, nếu không thì đếm số lần bị chặn đã là một đường dò. |
+| QT-VC5 | Chống dò quét: sau 10 lần tra không thành công liên tiếp từ cùng một IP, cộng thêm độ trễ tăng dần; sau 50 lần trong một giờ, chặn IP đó trong 1 giờ và sinh cảnh báo bảo mật `security.alert_raised` với `alert_code = 'verification_code_scanning'`. Chặn vẫn trả `429`, không trả một mã riêng. |
+| QT-VC6 | Mỗi lần tra ghi một bản ghi nhật ký kỹ thuật (thời điểm, băm của địa chỉ IP, kết quả hợp lệ hay không). **Không** ghi địa chỉ IP dạng rõ và **không** ghi vào `audit_log`: tra cứu không phải quyết định hành chính, và `audit_log` là bảng chứa dữ liệu nghiệp vụ. |
+| QT-VC7 | Endpoint phục vụ từ `public-api`, chỉ đọc, đọc trên read replica. Không bao giờ được route từ `admin-api`. Cache CDN **tắt** cho endpoint này, vì bật cache là cách để đếm được mã nào có thật qua thời gian phản hồi. |
+| QT-VC8 | Lược đồ phản hồi là **danh sách đóng**: thêm trường vào đây phải qua rà soát của bộ phận an toàn thông tin, không coi là "thêm trường không phá vỡ tương thích" theo mục 1.1. Có một bài kiểm thử cố định so khớp tập khoá của phản hồi với đúng bốn tên trường trên và thất bại khi có khoá thứ năm. |
+
+---
+
+### 3.17 Bản đồ chuyển đổi địa chỉ
+
+Nhóm chức năng 1 trong chín nhóm ở [phân quyền](06-phan-quyen.md) mục 2.7. Nguồn dữ liệu: bảng `admin_unit_mapping`. Giấy chứng nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ, hệ thống phải tra ra được đơn vị hiện hành.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/admin-units/mappings` | recv, verif, leader, admin | `admin_unit_mapping.read` | Danh sách ánh xạ, lọc theo đơn vị cũ, đơn vị mới, phiên bản, trạng thái đối chiếu. |
+| GET | `/api/v1/admin/admin-units/mappings/{id}` | recv, verif, leader, admin | `admin_unit_mapping.read` | Chi tiết một dòng ánh xạ kèm căn cứ và lịch sử sửa. |
+| POST | `/api/v1/admin/admin-units/mappings` | admin | `admin_unit_mapping.update` | Thêm một dòng ánh xạ. |
+| PATCH | `/api/v1/admin/admin-units/mappings/{id}` | verif, leader | `admin_unit_mapping.update` | Sửa một dòng ánh xạ. Header `If-Match` bắt buộc. |
+| POST | `/api/v1/admin/admin-units/mappings/import` | admin | `admin_unit_mapping.import` | Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp. Idempotency bắt buộc. |
+| GET | `/api/v1/admin/admin-units/mappings/resolve` | recv, verif, leader, admin | `admin_unit_mapping.read` | Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng ứng viên. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AM1 | `admin_unit_mapping.read` là quyền **theo phạm vi** với ba vai trò cán bộ: chỉ thấy dòng ánh xạ có đơn vị mới thuộc địa bàn phụ trách. Quản trị hệ thống thấy toàn bộ. |
+| QT-AM2 | Một đơn vị cũ tách vào **nhiều** đơn vị mới là trường hợp thường, không phải ngoại lệ. `resolve` trả **mảng** ứng viên, không trả một giá trị. Mảng nhiều hơn một phần tử thì giao diện bắt cán bộ chọn, không tự chọn phần tử đầu. |
+| QT-AM3 | `POST .../mappings/import` **không** sửa bản ghi đơn vị hành chính và **không** sửa dòng ánh xạ cũ: tạo một phiên bản mới. Bản ghi đơn vị hành chính không bao giờ được sửa trực tiếp. |
+| QT-AM4 | `import` trả `202` kèm `import_job_id`; kết quả đọc lại qua `GET .../mappings?import_job_id=...`. Phản hồi ghi số dòng nhận, số dòng trùng, số dòng lỗi và lý do từng dòng lỗi. |
+| QT-AM5 | Mọi thao tác ghi trong nhóm này ghi `audit_log` với `category = 'data_edit'`. `import` ghi một bản ghi cho cả lô kèm số dòng, không ghi một bản ghi cho mỗi dòng. |
+| QT-AM6 | Nhóm này **không** phơi ra cổng công dân. Công dân không tra bản đồ chuyển đổi; thửa đất của họ đã hiện địa chỉ hiện hành trong `GET /api/v1/me/parcels`. |
+| QT-AM7 | Không bao giờ sinh giá trị cấp huyện trong nhóm này. Đơn vị **cũ** trên giấy chứng nhận có thể ghi tên cấp huyện cũ; dữ liệu đó lưu nguyên văn trong trường chuỗi địa chỉ cũ để tra cứu, và không trở thành một cấp trong `admin_unit_level`, vì cấp huyện đã bỏ từ 01/7/2025. |
+
+---
+
+### 3.18 Nhật ký gọi kết nối
+
+Nhóm chức năng 2. Nhật ký các lần sàn gọi ra tám hệ thống ngoài. Nguồn: bảng `integration_endpoint`, `sync_job`, `sync_error_queue`.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/integrations/api-calls` | leader, admin | `integration.log.read` | Nhật ký gọi kết nối, phân trang theo con trỏ. Lọc theo đầu nối, mã kết quả, khoảng thời gian, độ trễ. |
+| GET | `/api/v1/admin/integrations/api-calls/{id}` | leader, admin | `integration.log.read` | Chi tiết một lần gọi: đầu nối, thao tác, mã kết quả, độ trễ, số lần thử lại. |
+| POST | `/api/v1/admin/integrations/{code}/verbose-logging` | leader, admin | `integration.log.verbose_enable` | Bật ghi tạm **nội dung thông điệp** để gỡ lỗi. Cần phê duyệt. |
+| DELETE | `/api/v1/admin/integrations/{code}/verbose-logging` | leader, admin | `integration.log.verbose_enable` | Tắt trước thời hạn. |
+| POST | `/api/v1/admin/integrations/api-calls/export` | leader, admin | `integration.log.export` | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12. |
+
+`POST /api/v1/admin/integrations/{code}/verbose-logging`:
+
+```json
+{
+  "duration_minutes": 30,
+  "reason": "Đối chiếu nguyên nhân iLIS trả lệch diện tích trên 14 thửa thuộc Phường Tân An.",
+  "approved_by_officer_id": "01932b4c-..."
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-IL1 | Mặc định nhật ký gọi kết nối **không** lưu nội dung thông điệp, chỉ lưu đầu nối, thao tác, mã kết quả, độ trễ, số lần thử lại và mã truy vết. Nội dung thông điệp với iLIS và Cơ sở dữ liệu quốc gia về dân cư chứa dữ liệu cá nhân. |
+| QT-IL2 | Bật ghi nội dung là thao tác **có thời hạn**, tối đa 60 phút, có `expires_at`, tự tắt khi hết hạn. Không có cách bật vô thời hạn. |
+| QT-IL3 | Bật ghi nội dung cần `reason` không rỗng và `approved_by_officer_id` khác người thực hiện. Mỗi lần bật và mỗi lần tắt ghi `audit_log` với `category = 'config_change'` và `is_sensitive = true`, kèm cảnh báo bảo mật. |
+| QT-IL4 | Nội dung thông điệp đã ghi trong cửa sổ gỡ lỗi lưu tối đa 7 ngày rồi tự xoá, không đi vào luồng lưu trữ dài hạn, và **không** kết xuất được qua `/api-calls/export`. |
+| QT-IL5 | Dù đang bật ghi nội dung, các giá trị sau luôn bị che trước khi ghi: số định danh cá nhân, số thẻ, mã xác thực một lần, token, mật khẩu, khoá ký. Danh sách trường bị che là cấu hình, và che ở tầng ghi log chứ không ở tầng đọc. |
+| QT-IL6 | `GET /api-calls` chỉ trả bản ghi của đầu nối thuộc phạm vi của cán bộ; lãnh đạo đơn vị là quyền **theo phạm vi**, quản trị hệ thống thấy toàn bộ. |
+| QT-IL7 | Kết xuất nhật ký đi đúng luồng `POST /api/v1/admin/exports`: vượt 500 bản ghi thì cần phê duyệt của lãnh đạo (`AC-032`). |
+
+---
+
+### 3.19 Biểu mẫu và mẫu thông báo
+
+Nhóm chức năng 3. Soạn và phát hành là **hai quyền và hai endpoint khác nhau**: người soạn không tự phát hành được (`AC-006`, `AC-008`).
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/templates` | recv, verif, leader, admin | `template.read` | Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành. |
+| GET | `/api/v1/admin/templates/{code}` | recv, verif, leader, admin | `template.read` | Chi tiết một biểu mẫu: phiên bản đang phát hành, bản nháp đang mở, lịch sử phiên bản. |
+| POST | `/api/v1/admin/templates/{code}/drafts` | admin | `template.draft` | Tạo bản nháp phiên bản mới. |
+| PATCH | `/api/v1/admin/templates/{code}/drafts/{draft_id}` | admin | `template.draft` | Sửa bản nháp. Header `If-Match` bắt buộc. |
+| POST | `/api/v1/admin/templates/{code}/drafts/{draft_id}/preview` | admin | `template.draft` | Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành. |
+| POST | `/api/v1/admin/templates/{code}/drafts/{draft_id}/publish` | leader | `template.publish` | **Phát hành** bản nháp thành phiên bản mới. Endpoint riêng, quyền riêng. |
+| POST | `/api/v1/admin/templates/{code}/versions/{version_no}/withdraw` | leader | `template.publish` | Thu hồi một phiên bản đã phát hành. Bắt buộc nêu lý do. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-TP1 | `draft` và `publish` là hai endpoint khác nhau, hai mã quyền khác nhau. Không có tham số `publish: true` trên endpoint soạn, vì một cờ như vậy sẽ gộp lại hai quyền mà thiết kế vừa tách ra. |
+| QT-TP2 | Hệ thống chặn trường hợp người phát hành **là chính người soạn bản nháp đó**, kể cả khi tài khoản có cả hai quyền: trả `403 PUBLISH_SELF_APPROVAL_FORBIDDEN`. So khớp theo `created_by` của bản nháp, không theo vai trò. |
+| QT-TP3 | Quản trị hệ thống soạn được bản nháp nhưng **không** phát hành được. Phát hành là quyền của lãnh đạo đơn vị. Đây là áp dụng nguyên tắc tách biệt quyền, không phải ngoại lệ. |
+| QT-TP4 | Phiên bản đã phát hành **không sửa trực tiếp**. Sửa nghĩa là tạo bản nháp phiên bản mới rồi phát hành lại; phiên bản cũ giữ trong lịch sử. `PATCH` vào một phiên bản đã phát hành trả `422 CASE_INVALID_TRANSITION`. |
+| QT-TP5 | Mỗi lần phát hành hoặc thu hồi ghi `audit_log` kèm **cả hai người**: `drafted_by` và `published_by` (`AC-007`). |
+| QT-TP6 | Mỗi biểu mẫu có tối đa **một** bản nháp đang mở. Tạo bản nháp thứ hai trả `409 CONFLICT_DUPLICATE` kèm `draft_id` của bản đang mở. |
+| QT-TP7 | Văn bản hành chính sinh từ biểu mẫu ghi lại `template_code` và `version_no` đã dùng, không chỉ ghi `template_code`. Nếu không thì không tái lập được văn bản đã phát ra khi biểu mẫu đã đổi. |
+| QT-TP8 | Mẫu thông báo tham chiếu `notification.template_code`; thu hồi một phiên bản đang được tham chiếu thì trả `422` kèm số thông báo đang chờ gửi dùng phiên bản đó. |
+
+---
+
+### 3.20 Phiên và thiết bị cán bộ
+
+Nhóm chức năng 4. Hai bộ quyền tách rời: xem và thu hồi phiên của **chính mình**, và xem và thu hồi phiên của **tài khoản khác**.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/me/sessions` | cán bộ | `session.read_own` | Phiên và thiết bị của chính mình. |
+| POST | `/api/v1/admin/me/sessions/{sid}/revoke` | cán bộ | `session.revoke_own` | Đăng xuất từ xa một phiên của chính mình. Không bắt buộc lý do. |
+| GET | `/api/v1/admin/users/{id}/sessions` | leader, admin | `session.read_any` | Phiên và thiết bị của một tài khoản cán bộ khác. |
+| POST | `/api/v1/admin/users/{id}/sessions/{sid}/revoke` | leader, admin | `session.revoke_any` | Buộc đăng xuất một phiên của tài khoản khác. **Bắt buộc có trường lý do.** |
+| POST | `/api/v1/admin/users/{id}/sessions/revoke-all` | leader, admin | `session.revoke_any` | Buộc đăng xuất toàn bộ phiên của tài khoản khác. **Bắt buộc có trường lý do.** |
+
+`GET /api/v1/admin/me/sessions`:
+
+```json
+{
+  "data": [
+    {
+      "sid": "01JF8K2M4QX7V9ZB3N6T5R8W1B",
+      "is_current": true,
+      "device_label": "Windows 11 — Chrome 142",
+      "client_ip_masked": "10.80.12.•••",
+      "second_factor_method": "totp",
+      "started_at": "2026-12-09T08:02:11+07:00",
+      "last_seen_at": "2026-12-09T09:41:50+07:00",
+      "expires_at": "2026-12-09T16:02:11+07:00",
+      "needs_review": false
+    }
+  ],
+  "meta": { "total_items": 2 }
+}
+```
+
+`POST /api/v1/admin/users/{id}/sessions/{sid}/revoke`:
+
+```json
+{
+  "reason": "Cán bộ báo mất máy tính làm việc lúc 14:10 ngày 09/12/2026, đã lập biên bản số 48/BB."
+}
+```
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-SS1 | Hai bộ quyền **không** suy ra lẫn nhau. `session.read_own` không cho xem phiên người khác; `session.read_any` không ngầm bao gồm `session.read_own`. Tài khoản có `session.read_any` gọi `/admin/users/{id}/sessions` với `id` của chính mình vẫn được, nhưng đường dẫn `/admin/me/sessions` luôn kiểm `session.read_own`. |
+| QT-SS2 | `POST /admin/users/{id}/sessions/{sid}/revoke` và `/revoke-all` **bắt buộc** trường `reason`, chuỗi không rỗng sau khi loại dấu trắng. Thiếu hoặc rỗng trả `422 SESSION_REVOKE_REASON_REQUIRED`. Không có giá trị mặc định, không có lý do chọn từ danh mục rút gọn: buộc đăng xuất phiên của người khác là can thiệp vào dấu vết làm việc của họ nên phải có người chịu trách nhiệm bằng câu viết. |
+| QT-SS3 | Thu hồi phiên của chính mình (`/admin/me/sessions/{sid}/revoke`) **không** bắt buộc lý do: không có ai khác bị tác động. |
+| QT-SS4 | `session.read_any` và `session.revoke_any` đọc được dấu vết làm việc của người khác (`AC-009`). Mỗi lần dùng ghi `audit_log` ở **mức bản ghi**, với `category = 'data_access'` cho hành động đọc và `permission_change` cho hành động thu hồi, nêu rõ tài khoản bị tác động, `sid` và `reason`. |
+| QT-SS5 | `session.read_any` của lãnh đạo đơn vị là quyền **theo phạm vi**: chỉ xem được tài khoản thuộc đơn vị mình. Ngoài phạm vi trả `DATA_SCOPE_DENIED`. Quản trị hệ thống xem được toàn bộ. |
+| QT-SS6 | Phản hồi **không bao giờ** chứa giá trị token, `refresh_token`, hay địa chỉ IP dạng rõ. `client_ip_masked` che tám bit cuối. Phản hồi cũng không chứa nội dung công việc người đó đang làm. |
+| QT-SS7 | Thu hồi phiên có hiệu lực **ngay**: `sid` vào danh sách thu hồi trong Redis tới khi `exp` trôi qua, và token truy cập còn hiệu lực thời gian vẫn bị từ chối ở chặng kiểm phiên. Không đợi token hết hạn tự nhiên. |
+| QT-SS8 | Thông báo cho chủ tài khoản mỗi khi phiên của họ bị người khác buộc đăng xuất, kèm `reason` và người thực hiện. Thu hồi âm thầm là thu hồi không ai chịu trách nhiệm. |
+| QT-SS9 | Danh sách phiên và thiết bị cũng phục vụ bước 4 của quy trình thu hồi quyền khi cán bộ chuyển công tác (mục 5.8 chương 06): `/revoke-all` là thao tác thu hồi mọi phiên đang mở trong bước đó. |
+
+---
+
+### 3.21 Yêu cầu của chủ thể dữ liệu
+
+Nhóm chức năng 5. Thời hạn trả lời là **72 giờ**, là thời hạn luật định, không phải tham số của hệ thống.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/me/privacy-requests` | citizen | `privacy.request.list` (của mình) | Yêu cầu của chính mình, kèm hạn trả lời. |
+| POST | `/api/v1/me/privacy-requests` | citizen | — | Gửi yêu cầu với tư cách chủ thể dữ liệu. Idempotency bắt buộc. |
+| GET | `/api/v1/me/privacy-requests/{id}` | citizen | `privacy.request.list` (của mình) | Chi tiết và văn bản trả lời. |
+| GET | `/api/v1/admin/privacy-requests` | leader, admin | `privacy.request.list` | Danh sách yêu cầu, lọc theo loại, trạng thái, hạn. |
+| GET | `/api/v1/admin/privacy-requests/{id}` | leader, verif | `privacy.request.handle` | Chi tiết một yêu cầu kèm dữ liệu liên quan tới chủ thể. |
+| POST | `/api/v1/admin/privacy-requests/{id}/assign` | leader | `privacy.request.list` | Phân công cán bộ xử lý. |
+| POST | `/api/v1/admin/privacy-requests/{id}/respond` | verif, leader | `privacy.request.handle` | Xử lý và trả lời một yêu cầu. |
+| POST | `/api/v1/admin/privacy-requests/{id}/refuse` | leader | `privacy.request.refuse` | Từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước. Bắt buộc căn cứ pháp lý. |
+
+`POST /api/v1/me/privacy-requests`:
+
+```json
+{
+  "request_type": "deletion",
+  "subject_scope": "notification_contact",
+  "request_text": "Đề nghị xoá số điện thoại và thư điện tử dùng để nhận thông báo.",
+  "related_case_code": null
+}
+```
+
+Thân phản hồi (201):
+
+```json
+{
+  "data": {
+    "id": "01932c40-...",
+    "request_code": "YC-CTDL-2026-00418",
+    "request_type": "deletion",
+    "status": "submitted",
+    "received_at": "2026-12-09T09:10:00+07:00",
+    "due_at": "2026-12-12T09:10:00+07:00",
+    "due_basis": "khoan_5_dieu_16_nd_13_2023",
+    "deadline_hours": 72,
+    "deadline_counts_calendar_hours": true,
+    "reminder_before_hours": 12
+  }
+}
+```
+
+**Thời hạn 72 giờ.** Ghi rõ ở đây để không ai hiểu sai và không ai đưa vào cấu hình:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-PR1 | Thời hạn trả lời là **72 giờ**, theo **khoản 5 Điều 16 Nghị định 13/2023/NĐ-CP** với yêu cầu xoá dữ liệu, và **khoản 6 Điều 9 Nghị định 13/2023/NĐ-CP** với yêu cầu hạn chế xử lý dữ liệu. Trường `due_basis` ghi căn cứ của từng bản ghi. |
+| QT-PR2 | 72 giờ là **giờ liên tục**, **không phải ngày làm việc**. Tính liên tục từ `received_at`, **không** trừ ngày nghỉ, **không** trừ ngày lễ, **không** trừ ngoài giờ hành chính, **không** dừng khi chờ phối hợp nội bộ. Trường `deadline_counts_calendar_hours` luôn là `true` và chỉ có mặt để client không tự quy đổi sang ngày làm việc. |
+| QT-PR3 | Hệ quả vận hành phải nói rõ: một yêu cầu nhận lúc 16 giờ thứ Sáu có hạn trả lời lúc 16 giờ thứ Hai. Đơn vị phải có cách tiếp nhận và xử lý ngoài giờ hành chính cho nhóm yêu cầu này, không thể xếp sang ngày làm việc tiếp theo. |
+| QT-PR4 | 72 giờ **không phải tham số cấu hình**. Không có khoá nào trong `system_setting` đặt được giá trị này. Tầng ứng dụng viết cứng 72 giờ, kèm chú thích dẫn điều khoản. Đổi được bằng cấu hình là biến một thời hạn luật định thành một con số ai cũng sửa được. |
+| QT-PR5 | **Chỉ mốc nhắc trước hạn là tham số**: `reminder_before_hours`, mặc định 12, đặt trong `system_setting`. Mốc nhắc không làm thay đổi `due_at`. |
+| QT-PR6 | Quá hạn thì bản ghi vào báo cáo vi phạm thời hạn và sinh cảnh báo cho lãnh đạo đơn vị. Hệ thống **không** tự gia hạn, **không** tự đóng, và không có endpoint nào gia hạn `due_at`. |
+| QT-PR7 | Rút lại đồng ý **không** làm xoá hồ sơ đã nộp: hồ sơ giao dịch là tài liệu lưu trữ nhà nước. Yêu cầu xoá chạm vào nhóm dữ liệu đó thì trả lời bằng `/refuse` kèm căn cứ pháp lý, trong đúng 72 giờ. Trả lời từ chối cũng là trả lời; không trả lời mới là vi phạm. |
+| QT-PR8 | `privacy.request.handle` đọc được dữ liệu cá nhân của người khác (`AC-009`). Mỗi lần dùng ghi `audit_log` ở mức bản ghi, nêu rõ chủ thể dữ liệu được xem. |
+| QT-PR9 | `/me/data-export` và `/me/deletion-request` ở mục 3.1 là hai đường rút gọn, tạo đúng một bản ghi yêu cầu của nhóm này với `request_type` tương ứng và cùng thời hạn 72 giờ. Không có hai hàng đợi song song. |
+| QT-PR10 | `request_type` nhận: `access` (yêu cầu xem), `export` (yêu cầu cung cấp bản sao), `correction` (yêu cầu sửa), `deletion` (yêu cầu xoá), `restriction` (yêu cầu hạn chế xử lý), `objection` (phản đối việc xử lý), `consent_withdrawal` (rút lại đồng ý). |
+
+---
+
+### 3.22 Thời hạn lưu trữ
+
+Nhóm chức năng 6.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/retention-policies` | verif, leader, admin | `retention.read` | Danh mục thời hạn lưu trữ theo nhóm tài liệu. |
+| GET | `/api/v1/admin/retention-policies/{code}` | verif, leader, admin | `retention.read` | Chi tiết một dòng danh mục kèm căn cứ pháp lý. |
+| PUT | `/api/v1/admin/retention-policies/{code}` | admin | `retention.policy.update` | Sửa danh mục. Căn cứ pháp lý không được để rỗng. |
+| GET | `/api/v1/admin/retention-due-items` | verif, leader, admin | `retention.read` | Danh sách tài liệu đã đến hạn, nhóm theo loại và theo đơn vị. |
+| POST | `/api/v1/admin/retention-due-items/{id}/confirm-destruction` | leader | `retention.destroy.confirm` | Xác nhận tiêu huỷ một mục đã đến hạn. Idempotency bắt buộc. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-RT1 | Hệ thống **không bao giờ tự tiêu huỷ**. Đến hạn thì đưa vào danh sách chờ và chờ xác nhận của lãnh đạo đơn vị. Không có tác vụ định kỳ nào xoá dữ liệu nghiệp vụ. |
+| QT-RT2 | `confirm-destruction` bắt buộc `reason` và `decision_document_no` (số văn bản quyết định tiêu huỷ). Thiếu thì trả `VALIDATION_FAILED`. |
+| QT-RT3 | Tiêu huỷ **không** xoá `audit_log` và **không** xoá `case_state_history`: nhật ký kiểm toán là chứng cứ cho quyết định hành chính và là bảng bất biến (`AC-072`). Tiêu huỷ chỉ áp cho tệp đính kèm và dữ liệu đã hết thời hạn lưu, không áp cho dấu vết quyết định. |
+| QT-RT4 | Mỗi lần tiêu huỷ ghi `audit_log` với `category = 'data_edit'`, `is_sensitive = true`, kèm số văn bản quyết định, và ghi mốc lên sổ cái đang là primary của pha hiện tại (mục 3.13a). |
+| QT-RT5 | Sửa danh mục thời hạn lưu trữ chỉ áp cho mục phát sinh **sau** `effective_from`; mục đang trong thời hạn giữ nguyên thời hạn đã tính. |
+| QT-RT6 | `[CẦN CHỐT]` Thời hạn lưu trữ cụ thể cho từng nhóm tài liệu của sàn, theo quy định lưu trữ của ngành tài nguyên và môi trường. Tài liệu này không đặt số thay. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận hành chính và lưu trữ. |
+
+---
+
+### 3.23 Chất lượng dữ liệu
+
+Nhóm chức năng 7. Dữ liệu lệch giữa bản sao của sàn và VNPT iLIS.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/data-quality/summary` | recv, verif, leader, admin, stat | `data_quality.read` | Tổng quan chất lượng dữ liệu: số bản ghi lệch theo loại, xu hướng. |
+| GET | `/api/v1/admin/data-quality/issues` | recv, verif, leader, admin | `data_quality.read` | Danh sách bản ghi lệch, lọc theo loại lệch, đơn vị, mức độ. |
+| GET | `/api/v1/admin/data-quality/issues/{id}` | recv, verif, leader, admin | `data_quality.read` | Chi tiết một bản ghi lệch: giá trị theo sàn và theo hệ thống ngoài. |
+| POST | `/api/v1/admin/data-quality/issues/{id}/resolve` | verif, leader | `data_quality.resolve` | Xử lý một bản ghi lệch. |
+| GET | `/api/v1/admin/data-quality/thresholds` | admin | `data_quality.read` | Ngưỡng gắn cờ lệch dữ liệu. |
+| PUT | `/api/v1/admin/data-quality/thresholds/{code}` | admin | `data_quality.threshold.update` | Cấu hình một ngưỡng. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-DQ1 | **VNPT iLIS là nguồn dữ liệu gốc. Sàn không ghi về iLIS.** `resolve` với `resolution_action = 'confirm_platform'` sinh văn bản đề nghị sửa ở nguồn, không gọi ghi sang iLIS. |
+| QT-DQ2 | Nhóm này và hàng đợi lỗi đồng bộ ở mục 3.14 là **hai góc nhìn của cùng một dữ liệu**: mục 3.14 nhìn theo phiên đồng bộ và mã lỗi kỹ thuật, mục này nhìn theo thửa đất và mức độ ảnh hưởng tới nghiệp vụ. Không có hai hàng đợi riêng và không có hai đường xử lý riêng; `resolve` ở hai mục ghi cùng một bản ghi. |
+| QT-DQ3 | `data_quality.read` của `role_statistics_officer` chỉ trả **số liệu tổng hợp**: endpoint lọc bỏ mọi trường nhận dạng thửa đất và chủ sử dụng, không chỉ ẩn trên giao diện. Vai trò này gọi `/issues` trả `PERMISSION_DENIED`. |
+| QT-DQ4 | Thửa đất đang lệch giữ `trade_status = 'locked'` và `PARCEL_DATA_LOCKED` cho mọi thao tác tạo hồ sơ, tới khi cán bộ xử lý xong. Hệ thống không tự hoà giải. |
+| QT-DQ5 | Đổi ngưỡng gắn cờ **không** đánh giá lại các bản ghi lệch đã mở: ngưỡng áp cho lần đối chiếu sau. Đánh giá lại hàng loạt là một tác vụ riêng, phải do quản trị hệ thống chạy có chủ ý và ghi nhật ký. |
+| QT-DQ6 | Mọi quyết định xử lý lệch ghi `audit_log` kèm người quyết định (`QT-I5` ở mục 3.14). |
+
+---
+
+### 3.24 Tin tức và thông báo chính thức
+
+Nhóm chức năng 8. Như nhóm biểu mẫu: **soạn và phát hành là hai endpoint khác nhau**.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. |
+| GET | `/api/v1/news/{slug}` | guest | `news.read_public` | Chi tiết một tin đã phát hành. |
+| GET | `/api/v1/admin/news` | leader, admin | `news.draft` | Danh sách tin kể cả bản nháp và tin đã thu hồi. |
+| POST | `/api/v1/admin/news/drafts` | leader, admin | `news.draft` | Tạo bản nháp tin. |
+| PATCH | `/api/v1/admin/news/drafts/{id}` | leader, admin | `news.draft` | Sửa bản nháp. Header `If-Match` bắt buộc. |
+| POST | `/api/v1/admin/news/drafts/{id}/publish` | leader | `news.publish` | **Phát hành** bản nháp. Endpoint riêng, quyền riêng. |
+| POST | `/api/v1/admin/news/{id}/withdraw` | leader | `news.publish` | Thu hồi hoặc gỡ tin đã phát hành. Bắt buộc nêu lý do. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-NW1 | `draft` và `publish` tách endpoint và tách quyền. Không có tham số `publish: true` trên endpoint soạn. |
+| QT-NW2 | Người phát hành không được là người soạn bản nháp đó, kể cả khi có cả hai quyền: trả `403 PUBLISH_SELF_APPROVAL_FORBIDDEN` (`AC-006`). |
+| QT-NW3 | Quản trị hệ thống soạn được nhưng **không** phát hành được (`AC-008`). |
+| QT-NW4 | Tin đã phát hành không sửa trực tiếp: tạo bản nháp phiên bản mới rồi phát hành lại, bản cũ giữ trong lịch sử (`AC-007`). |
+| QT-NW5 | Mỗi lần phát hành, thu hồi, gỡ tin ghi `audit_log` kèm cả người soạn và người phát hành. |
+| QT-NW6 | `GET /api/v1/news` không cần đăng nhập, cache CDN 300 giây. Phản hồi **không** chứa mã hồ sơ, tên công dân hay số định danh: tin tức là nội dung chính sách và hướng dẫn, không phải thông báo về một hồ sơ cụ thể. Thông báo về một hồ sơ đi qua `notification`, không đi qua nhóm này. |
+| QT-NW7 | Thu hồi tin **không** xoá bản ghi: tin chuyển sang trạng thái đã thu hồi, giữ nguyên nội dung và lịch sử, vì tin đã phát hành trên cổng của cơ quan nhà nước là một văn bản đã công bố. |
+
+---
+
+### 3.25 Báo cáo định kỳ
+
+Nhóm chức năng 9. Khác với báo cáo tra cứu ở mục 3.12: nhóm này là **kỳ báo cáo có thời hạn nộp**, có người lập, có người chốt.
+
+| Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/periodic-reports` | recv, verif, leader, admin, stat | `periodic_report.read` | Danh sách kỳ báo cáo và trạng thái nộp. |
+| GET | `/api/v1/admin/periodic-reports/{id}` | recv, verif, leader, admin, stat | `periodic_report.read` | Chi tiết một kỳ: số liệu, người lập, người chốt, hạn nộp. |
+| POST | `/api/v1/admin/periodic-reports/{id}/prepare` | verif, leader, stat | `periodic_report.prepare` | Lập hoặc chỉnh số liệu một kỳ. |
+| POST | `/api/v1/admin/periodic-reports/{id}/finalize` | leader | `periodic_report.finalize` | Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc. |
+| GET | `/api/v1/admin/periodic-report-schedules` | admin | `periodic_report.read` | Cấu hình kỳ báo cáo và thời hạn nộp. |
+| PUT | `/api/v1/admin/periodic-report-schedules/{code}` | admin | `periodic_report.schedule.update` | Sửa cấu hình kỳ và thời hạn nộp. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-PP1 | `prepare` và `finalize` tách endpoint và tách quyền: người lập số liệu không tự chốt kỳ. Người chốt phải khác người lập; trùng thì trả `403 PUBLISH_SELF_APPROVAL_FORBIDDEN`. |
+| QT-PP2 | `finalize` bắt buộc chữ ký số cá nhân (`AC-031`). Thiếu thì trả `AUTH_SIGNATURE_REQUIRED`. |
+| QT-PP3 | Kỳ đã chốt **không sửa được**. Sửa số liệu sau khi chốt nghĩa là lập một bản điều chỉnh kỳ đó, giữ bản đã chốt trong lịch sử. `prepare` vào kỳ đã chốt trả `422 CASE_INVALID_TRANSITION`. |
+| QT-PP4 | Số liệu của kỳ **chốt tại thời điểm `finalize`** và lưu thành bản ghi, không tính lại mỗi lần đọc. Nếu tính lại thì một kỳ đã nộp sẽ cho số khác khi dữ liệu nền thay đổi, và số đã báo cáo không khớp số hiện trên hệ thống. |
+| QT-PP5 | `periodic_report.read` theo phạm vi với ba vai trò cán bộ; `role_statistics_officer` xem toàn thành phố nhưng chỉ số liệu tổng hợp. |
+| QT-PP6 | Mỗi lần chốt kỳ ghi `audit_log` kèm người lập và người chốt, và ghi mốc lên sổ cái đang là primary của pha hiện tại (mục 3.13a). |
+| QT-PP7 | Quá hạn nộp thì sinh cảnh báo cho lãnh đạo đơn vị và vào báo cáo vi phạm thời hạn. Hệ thống không tự chốt kỳ hộ. |
+| QT-PP8 | `[CẦN CHỐT]` Danh sách kỳ báo cáo định kỳ phải nộp, biểu mẫu từng kỳ, nơi nhận và thời hạn nộp. Ai trả lời: Sở Nông nghiệp và Môi trường, và Văn phòng Đăng ký đất đai thành phố. |
+
+---
+
+### 3.26 Chín nhóm chức năng và mô hình dữ liệu
+
+Chín nhóm ở mục 3.17 đến 3.25 đã có mã quyền chốt ở [phân quyền](06-phan-quyen.md) mục 2.7, nhưng **bảng lưu trữ của một số nhóm chưa có trong [mô hình dữ liệu](03-mo-hinh-du-lieu.md) và `../specs/schema.sql`**. Trạng thái hiện tại, để người lập trình không đi tìm bảng không có:
+
+| Nhóm | Bảng đã có | Trạng thái |
+|---|---|---|
+| Bản đồ chuyển đổi địa chỉ (3.17) | `admin_unit_mapping` | Đủ bảng. |
+| Nhật ký gọi kết nối (3.18) | `integration_endpoint`, `sync_job`, `sync_error_queue` | Đủ cho trạng thái đầu nối và phiên đồng bộ. Bảng lưu **từng lần gọi** chưa có. |
+| Biểu mẫu và mẫu thông báo (3.19) | `notification.template_code`, `system_setting` nhóm `template` | Bảng biểu mẫu và bảng phiên bản biểu mẫu chưa có. |
+| Phiên và thiết bị cán bộ (3.20) | `audit_log.session_id` | Bảng phiên cán bộ chưa có. |
+| Yêu cầu của chủ thể dữ liệu (3.21) | `consent`, `report_export_request` | Bảng yêu cầu của chủ thể dữ liệu chưa có. |
+| Thời hạn lưu trữ (3.22) | — | Chưa có bảng. |
+| Chất lượng dữ liệu (3.23) | `sync_error_queue`, `parcel_sync_status` | Đủ cho bản ghi lệch. Bảng ngưỡng gắn cờ chưa có. |
+| Tin tức và thông báo chính thức (3.24) | — | Chưa có bảng. |
+| Báo cáo định kỳ (3.25) | `report_export_request` | Đủ cho yêu cầu kết xuất. Bảng kỳ báo cáo chưa có. |
+
+Tương tự với phần xác thực cán bộ ở mục 2.2 và 3.1: bảng `officer` hiện có `password_hash`, `mfa_enabled`, `mfa_secret_enc`, `account_status`, `failed_login_count`, `locked_until`, nhưng **chưa** có cột lưu tham số băm Argon2id theo từng bản ghi, chưa có cột định danh ngoài và nguồn danh tính theo `AC-063`, chưa có bảng lịch sử mật khẩu theo `AC-067`, và chưa có bảng mã dự phòng theo mục 5.5 chương 06.
+
+`[CẦN CHỐT]` Các bảng còn thiếu phải thêm vào `specs/schema.sql` và chương 03 **trước** khi lập trình, theo quy ước "cần giá trị mới thì thêm vào schema và chương 03 trước rồi mới dùng". Chương này cố ý **không** đặt tên bảng cho phần còn thiếu, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở chương 03. Ai trả lời: người phụ trách chương 03 mô hình dữ liệu.
+
+---
+
+## 4. Webhook và sự kiện nội bộ
+
+### 4.1 Webhook vào (hệ thống ngoài gọi sàn)
+
+| Đường dẫn | Người gọi | Xác thực | Nội dung |
+|---|---|---|---|
+| `POST /api/v1/webhooks/payment-gateway` | Cổng thanh toán Dịch vụ công quốc gia | Chữ ký trên thân yêu cầu, danh sách IP nguồn | Kết quả thanh toán. |
+| `POST /api/v1/webhooks/notary` | Tổ chức công chứng | mTLS và chữ ký | Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số. |
+| `POST /api/v1/webhooks/ilis` | VNPT iLIS | mTLS | Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. `[CẦN CHỐT]` iLIS có cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời. |
+| `POST /api/v1/webhooks/treasury` | Kho bạc Nhà nước | mTLS và chữ ký | Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ. `[CẦN CHỐT]` Kho bạc chỉ cung cấp sao kê theo lịch hay có webhook — Kho bạc Nhà nước TP Cần Thơ trả lời. |
+
+Quy tắc chung cho webhook vào:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-W1 | Xác minh chữ ký trước khi đọc nội dung. Chữ ký sai trả 401 và ghi `audit_log` mã `webhook.signature_invalid`. |
+| QT-W2 | Mỗi webhook có trường tham chiếu duy nhất lưu với ràng buộc `UNIQUE`, để lần đến trùng bị bỏ qua về mặt nghiệp vụ. |
+| QT-W3 | Trả 200 nhanh (dưới 1 giây), xử lý nghiệp vụ bất đồng bộ qua RabbitMQ, để hệ thống ngoài không thử lại vô ích. |
+| QT-W4 | Nội dung thô lưu nguyên vào cột `jsonb` để truy vết. |
+
+### 4.2 Sự kiện nội bộ
+
+Phát qua RabbitMQ `topic exchange` tên `gddd.events`, khoá định tuyến là chính tên sự kiện. Mẫu transactional outbox: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, `worker` đọc và publish.
+
+Vỏ chung của mọi sự kiện:
+
+```json
+{
+  "event_id": "01932bf0-b00b-7bc8-0901-122334455667",
+  "event_name": "case.state_changed",
+  "event_version": 1,
+  "occurred_at": "2026-12-08T14:32:08+07:00",
+  "aggregate_type": "transaction_case",
+  "aggregate_id": "01932b90-4004-7d5e-bf60-718293a4b5c6",
+  "actor": { "kind": "officer", "id": "01932b4f-2d88-7c04-b1a7-5e9d0c7f6a12", "label": "Trần Hải" },
+  "request_id": "01JF8K2M4QX7V9ZB3N6T5R8W1A",
+  "payload": {}
+}
+```
+
+| Tên sự kiện | Phát khi | Người tiêu thụ | `payload` |
+|---|---|---|---|
+| `case.created` | Tạo hồ sơ nháp | audit | `case_id`, `case_code`, `case_type`, `parcel_code`, `admin_unit_code` |
+| `case.submitted` | Công dân gửi hồ sơ | notification, case (SLA), audit, reporting | `case_id`, `case_code`, `submitted_at`, `current_step_due_at`, `registry_branch_id` |
+| `case.state_changed` | Mọi lần chuyển trạng thái | notification, reporting, audit, listing | `case_id`, `case_code`, `from_state`, `to_state`, `step_no`, `action_code`, `reject_reason_code`, `current_step_due_at` |
+| `case.assigned` | Phân công hoặc chuyển cán bộ | notification, reporting | `case_id`, `officer_id`, `assignment_reason`, `previous_officer_id` |
+| `case.sla_breached` | Vượt thời hạn bước hiện tại | notification (cán bộ phụ trách và lãnh đạo khu vực), reporting | `case_id`, `case_code`, `step_no`, `due_at`, `breach_days` |
+| `case.supplement_requested` | Yêu cầu bổ sung | notification | `case_id`, `supplement_request_id`, `requested_document_types`, `due_at` |
+| `case.supplement_expired` | Quá hạn 15 ngày | notification, case | `case_id`, `supplement_request_id` |
+| `case.suspended` | Tạm dừng | notification, payment (xử lý tiền cọc) | `case_id`, `reason_code`, `related_restriction_id` |
+| `case.rejected` | Từ chối | notification | `case_id`, `reject_reason_code`, `legal_basis`, `appeal_deadline_at` |
+| `case.risk_flagged` | Sinh cờ rủi ro | notification (cán bộ), reporting | `case_id`, `flag_code`, `severity`, `detected_value`, `threshold_value` |
+| `case.completed` | Cấp Giấy chứng nhận mới xong | notification, reporting, listing | `case_id`, `new_certificate_id`, `completed_at` |
+| `listing.published` | Công bố tin | reporting | `listing_id`, `case_id`, `price_vnd`, `admin_unit_code` |
+| `listing.price_changed` | Đổi giá rao | notification (người đã lưu tin) | `listing_id`, `old_price_vnd`, `new_price_vnd` |
+| `listing.delisted` | Gỡ tin | notification (người đã lưu tin) | `listing_id`, `delist_reason` |
+| `parcel.synced` | Đồng bộ xong một thửa | — | `parcel_id`, `sync_status`, `changed_fields` |
+| `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case | `parcel_id`, `sync_status`, `sync_error_id` |
+| `parcel.unlocked` | Mở lại sau khi xử lý lệch | notification | `parcel_id`, `resolved_by` |
+| `restriction.created` | Ghi nhận văn bản ngăn chặn | case (tự tạm dừng hồ sơ), notification, audit | `restriction_id`, `parcel_id`, `restriction_type`, `impact`, `affected_case_ids` |
+| `restriction.expiring` | Sắp hết hiệu lực trong 30 ngày | notification (cán bộ) | `restriction_id`, `effective_to` |
+| `restriction.released` | Xác nhận gỡ chặn | case, notification | `restriction_id`, `parcel_id`, `released_by` |
+| `payment.order_created` | Tạo đơn nộp tiền | notification | `payment_order_id`, `order_code`, `total_amount_vnd`, `transfer_memo` |
+| `payment.settled` | Khoản đã nộp và đã đối soát | case (kiểm đủ nghĩa vụ hai bên), notification, reporting | `payment_order_id`, `payment_transaction_id`, `fee_item_ids`, `receipt_no`, `settled_at` |
+| `payment.failed` | Nộp thất bại | notification | `payment_transaction_id`, `failure_code` |
+| `payment.reconciliation_mismatch` | Lệch khi đối soát Kho bạc | notification (lãnh đạo), audit | `reconciliation_id`, `status`, `difference_vnd`, `treasury_ref` |
+| `escrow.deposited` | Nộp cọc xong | case, notification | `escrow_deposit_id`, `case_id`, `amount_vnd`, `hold_until` |
+| `escrow.overdue` | Quá 30 ngày chưa ký hợp đồng | notification (cán bộ và hai bên) | `escrow_deposit_id`, `case_id`, `hold_until` |
+| `escrow.released` | Giải ngân cho bên bán | notification, reporting | `escrow_deposit_id`, `treasury_ref`, `amount_vnd` |
+| `escrow.refunded` | Hoàn trả bên đặt cọc | notification, reporting | `escrow_deposit_id`, `treasury_ref`, `amount_vnd` |
+| `escrow.disputed` | Chuyển sang tranh chấp | notification | `escrow_deposit_id`, `dispute_note` |
+| `complaint.submitted` | Gửi phản ánh, kiến nghị, khiếu nại, tố cáo | notification (đơn vị được chuyển) | `complaint_id`, `complaint_code`, `complaint_type`, `due_at` |
+| `complaint.answered` | Đã trả lời | notification (công dân) | `complaint_id`, `conclusion` |
+| `complaint.due_soon` | Còn 3 ngày tới hạn trả lời | notification (cán bộ, lãnh đạo) | `complaint_id`, `due_at` |
+| `sync.started` | Bắt đầu phiên đồng bộ | — | `sync_job_id`, `endpoint_code`, `job_type` |
+| `sync.completed` | Kết thúc phiên đồng bộ | reporting | `sync_job_id`, `status`, `records_read`, `records_error` |
+| `sync.failed` | Phiên đồng bộ lỗi | notification (quản trị hệ thống) | `sync_job_id`, `endpoint_code`, `error_summary` |
+| `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính) | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
+| `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
+| `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |
+| `audit.anchor_failed` | Ghi mốc thất bại sau khi hết số lần thử lại | notification (quản trị hệ thống) | `anchor_id`, `network`, `last_error`, `retry_count` |
+| `audit.ledger_primary_changed` | Lớp sổ cái đang là primary đã đổi (cutover theo lộ trình ở mục 3.13a) | notification (quản trị hệ thống và lãnh đạo đơn vị) | `from_network`, `to_network`, `changed_by`, `effective_at` |
+| `security.alert_raised` | Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường | notification (lãnh đạo, quản trị hệ thống) | `alert_code`, `actor_label`, `client_ip`, `details` |
+| `setting.changed` | Thay đổi cấu hình | audit, các service đọc lại cấu hình | `setting_key`, `old_value`, `new_value`, `changed_by_officer_id` |
+
+Quy tắc tiêu thụ:
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-E1 | Mọi consumer phải chịu được việc nhận trùng cùng `event_id` (xử lý một lần theo `event_id` lưu trong Redis 24 giờ). |
+| QT-E2 | Thất bại sau 5 lần thử lại thì vào dead letter exchange `gddd.dlx`; `integration-gateway` ghi tiếp vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống. |
+| QT-E3 | `payload` không chứa dữ liệu cá nhân dạng rõ: chỉ khoá đại diện và các trường đã che một phần. Consumer cần dữ liệu đầy đủ thì đọc lại từ cơ sở dữ liệu. |
+| QT-E4 | Thêm trường vào `payload` không tăng `event_version`. Xoá hoặc đổi nghĩa trường thì tăng `event_version` và phát song song hai phiên bản tối thiểu 3 tháng. |

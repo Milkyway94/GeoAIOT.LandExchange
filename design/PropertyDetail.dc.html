@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Chi tiết BĐS — Sàn GDĐĐ Cần Thơ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+:root,body,[data-theme="light"],body[data-theme="light"]{
+--bg:#F5F7F8;--bg2:#EDF0F3;--sf:#FFFFFF;
+--tx:#17212B;--tx2:#52606D;--tx3:#64748B;
+--bd:#DDE3E8;--bd2:#E8ECF0;
+--pri:#164E63;--prih:#123D4D;--pril:#EAF3F5;--pri15:rgba(22,78,99,.06);
+--acc:#B58A42;--accl:#FDF8EE;--acc15:rgba(181,138,66,.08);
+--ok:#18794E;--okl:#ECFDF5;
+--warn:#A16207;--warnl:#FFFBEB;
+--err:#B42318;--errl:#FEF2F2;
+--info:#175CD3;--infol:#EFF6FF;
+--sh1:0 1px 2px rgba(0,0,0,.05);
+--sh2:0 2px 8px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+--sh3:0 4px 16px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04);
+--ft-bg:#111827;--ft-tx:#CBD5E1;--ft-tx2:#94A3B8;--ft-bd:#1e293b
+}
+[data-theme="dark"],body[data-theme="dark"]{
+--bg:#0f172a;--bg2:#0c1322;--sf:#1e293b;
+--tx:#f1f5f9;--tx2:#94a3b8;--tx3:#64748b;
+--bd:#334155;--bd2:#293548;
+--pri:#2dd4bf;--prih:#5eead4;--pril:rgba(45,212,191,.08);--pri15:rgba(45,212,191,.04);
+--acc:#d4a853;--accl:rgba(212,168,83,.08);--acc15:rgba(212,168,83,.05);
+--ok:#34d399;--okl:rgba(52,211,153,.1);
+--warn:#fbbf24;--warnl:rgba(251,191,36,.1);
+--err:#f87171;--errl:rgba(248,113,113,.1);
+--info:#60a5fa;--infol:rgba(96,165,250,.1);
+--sh1:0 1px 2px rgba(0,0,0,.3);
+--sh2:0 2px 8px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);
+--sh3:0 4px 16px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.2);
+--ft-bg:#0a0f1c;--ft-tx:#94a3b8;--ft-tx2:#64748b;--ft-bd:#1e293b
+}
+body{margin:0;font-family:'Be Vietnam Pro','Inter',system-ui,sans-serif;color:var(--tx);background:var(--bg);-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}a{text-decoration:none;color:inherit}
+.nl{transition:color .2s}.nl:hover{color:var(--pri)!important}
+.bp{transition:all .2s}.bp:hover{background:var(--prih)!important;box-shadow:var(--sh2)!important}
+[data-theme="dark"] .bp{color:#0f172a!important}
+.tg{border:1px solid var(--bd);background:var(--sf);border-radius:8px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--tx2);transition:all .2s}
+.tg:hover{border-color:var(--pri);color:var(--pri);box-shadow:var(--sh1)}
+.tg .s{display:none}.tg .m{display:block}
+[data-theme="dark"] .tg .s{display:block}[data-theme="dark"] .tg .m{display:none}
+.bd{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:6px;font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.bd-ok{background:var(--okl);color:var(--ok)}
+.bd-w{background:var(--warnl);color:var(--warn)}
+.bd-i{background:var(--infol);color:var(--info)}
+.bd-e{background:var(--errl);color:var(--err)}
+.cd{background:var(--sf);border:1px solid var(--bd);border-radius:8px;box-shadow:var(--sh1)}
+.tn{font-variant-numeric:tabular-nums}
+.sc{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.sc-a{background:var(--pri);color:#fff;box-shadow:0 2px 6px rgba(22,78,99,.25)}
+[data-theme="dark"] .sc-a{color:#0f172a;box-shadow:0 2px 6px rgba(45,212,191,.25)}
+.sc-i{border:2px solid var(--bd);color:var(--tx3);background:var(--sf)}
+.pb{height:6px;border-radius:3px;background:var(--bd);overflow:hidden}.pb i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--pri),var(--prih))}
+[data-theme="dark"] .pb i{background:linear-gradient(90deg,var(--pri),#14b8a6)}
+.fl{transition:color .2s}.fl:hover{color:#fff!important}
+/* ── Trạng thái "đang phát triển" — thành phần dùng chung (QĐ-2) ── */
+.bd-n{background:var(--bg2);color:var(--tx3);border:1px solid var(--bd2)}
+.bd-n i{display:block;width:6px;height:6px;border-radius:50%;border:1.5px solid currentColor}
+.wip{background:var(--bg);border:1px dashed var(--bd2);border-radius:8px;box-shadow:none;cursor:default;pointer-events:none}
+.wip-in{display:inline-flex;align-items:center;gap:8px;cursor:default;pointer-events:none}
+.wip *,.wip-in *{cursor:default}
+.wip-ic{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--tx3);opacity:.55}
+.wip-ti{font-size:14px;font-weight:600;color:var(--tx3)}
+.wip-tx{font-size:13px;color:var(--tx3);line-height:1.6}
+.wip-sc{font-size:12px;color:var(--tx3);line-height:1.5}
+</style>
+</helmet>
+
+<div data-props='{"$preview":{"width":1440,"height":2000}}' style="width:1440px;min-height:2000px;background:var(--bg);overflow:hidden">
+
+<!-- HEADER -->
+<header style="position:sticky;top:0;z-index:100;background:var(--sf);box-shadow:var(--sh2);height:60px;display:flex;align-items:center;padding:0 48px;gap:28px">
+<div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+<div style="width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#164E63,#0e7490);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(22,78,99,.2)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg>
+</div>
+<div style="line-height:1.25"><div style="font-size:15px;font-weight:600;color:var(--tx);letter-spacing:-0.02em">Sàn giao dịch đất đai</div><div style="font-size:12px;color:var(--tx3);font-weight:500;letter-spacing:.03em">TP. CẦN THƠ</div></div>
+</div>
+<nav style="display:flex;gap:4px;margin-left:auto">
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Trang chủ</a>
+<a style="font-size:13px;font-weight:600;color:var(--pri);cursor:pointer;padding:8px 14px;border-radius:6px;background:var(--pril)">Tra cứu</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Bản đồ</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Thửa đất của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hồ sơ của tôi</a>
+<a class="nl" style="font-size:13px;font-weight:500;color:var(--tx2);cursor:pointer;padding:8px 14px;border-radius:6px">Hướng dẫn</a>
+</nav>
+<div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+<div class="tg" id="thm-toggle"><svg class="m" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><svg class="s" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg></div>
+<a class="bp" style="display:inline-flex;align-items:center;gap:7px;padding:0 20px;height:38px;background:var(--pri);color:#fff;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Đăng nhập</a>
+</div>
+</header>
+
+<!-- BREADCRUMB -->
+<div style="padding:16px 48px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--tx3)">
+<a style="color:var(--pri);cursor:pointer">Trang chủ</a>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+<a style="color:var(--pri);cursor:pointer">Tra cứu</a>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+<span>CT-NK-025-148</span>
+</div>
+
+<!-- MAIN -->
+<section style="padding:0 48px 40px;display:flex;gap:28px">
+
+<!-- LEFT -->
+<div style="flex:1;min-width:0">
+
+<!-- Gallery -->
+<div style="margin-bottom:24px">
+<div style="border-radius:8px;overflow:hidden;height:360px;margin-bottom:8px;background:var(--bg2)">
+<img src="/_blob/f20f559a064381f6a4f9b9a3a83e9c44" style="width:100%;height:100%;object-fit:cover" alt="Ảnh chính">
+</div>
+<div style="display:flex;gap:8px">
+<div style="width:120px;height:80px;border-radius:6px;overflow:hidden;border:2px solid var(--pri);cursor:pointer"><img src="/_blob/f20f559a064381f6a4f9b9a3a83e9c44" style="width:100%;height:100%;object-fit:cover" alt=""></div>
+<div style="width:120px;height:80px;border-radius:6px;overflow:hidden;border:2px solid transparent;cursor:pointer;opacity:.7"><img src="/_blob/d2c41d87056f6dc1c2c3f5c64b4b4fb3" style="width:100%;height:100%;object-fit:cover" alt=""></div>
+<div style="width:120px;height:80px;border-radius:6px;overflow:hidden;border:2px solid transparent;cursor:pointer;opacity:.7"><img src="/_blob/77778b2ebad70199119f1a6e7017bf0f" style="width:100%;height:100%;object-fit:cover" alt=""></div>
+<div style="width:120px;height:80px;border-radius:6px;overflow:hidden;border:2px solid transparent;cursor:pointer;opacity:.7;position:relative"><img src="/_blob/f53b1f39c065f2abaafe77e9bd1960e7" style="width:100%;height:100%;object-fit:cover" alt=""><div style="position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:600">+3</div></div>
+</div>
+</div>
+
+<!-- Property Title -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+<h1 style="font-size:22px;font-weight:700;color:var(--tx);margin:0;line-height:1.3">Đất ở tại đô thị — 120 m²</h1>
+<span class="bd bd-ok"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Đã xác thực</span>
+</div>
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--tx3)" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+<span style="font-size:14px;color:var(--tx2)">Số 15 Trần Hưng Đạo, phường Ninh Kiều, TP. Cần Thơ</span>
+</div>
+
+<!-- Key metrics -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--bd);border-radius:8px;overflow:hidden">
+<div style="background:var(--bg);padding:16px;text-align:center">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em">Diện tích</div>
+<div class="tn" style="font-size:18px;font-weight:700;color:var(--tx)">120 m²</div>
+</div>
+<div style="background:var(--bg);padding:16px;text-align:center">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em">Giá niêm yết</div>
+<div class="tn" style="font-size:18px;font-weight:700;color:var(--pri)">2.85 tỷ</div>
+</div>
+<div style="background:var(--bg);padding:16px;text-align:center">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em">Đơn giá</div>
+<div class="tn" style="font-size:18px;font-weight:700;color:var(--tx)">23.75 tr/m²</div>
+</div>
+<div style="background:var(--bg);padding:16px;text-align:center">
+<div style="font-size:12px;color:var(--tx3);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em">Mục đích SD</div>
+<div style="font-size:18px;font-weight:700;color:var(--tx)">ODT</div>
+</div>
+</div>
+</div>
+
+<!-- Details table -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div style="font-size:16px;font-weight:600;color:var(--tx);margin-bottom:16px">Thông tin chi tiết thửa đất</div>
+<table style="width:100%;border-collapse:collapse;font-size:13px">
+<tr style="border-bottom:1px solid var(--bd2)">
+<td style="padding:10px 0;color:var(--tx3);width:170px">Mã thửa đất</td>
+<td class="tn" style="padding:10px 0;font-weight:500;width:200px">CT-NK-025-148</td>
+<td style="padding:10px 0;color:var(--tx3);width:170px">Số tờ bản đồ</td>
+<td class="tn" style="padding:10px 0;font-weight:500">25</td>
+</tr>
+<tr style="border-bottom:1px solid var(--bd2)">
+<td style="padding:10px 0;color:var(--tx3)">Số thửa</td>
+<td class="tn" style="padding:10px 0;font-weight:500">148</td>
+<td style="padding:10px 0;color:var(--tx3)">Số GCN</td>
+<td style="padding:10px 0;font-weight:500">BT 456789</td>
+</tr>
+<tr style="border-bottom:1px solid var(--bd2)">
+<td style="padding:10px 0;color:var(--tx3)">Ngày cấp GCN</td>
+<td style="padding:10px 0;font-weight:500">15/03/2020</td>
+<td style="padding:10px 0;color:var(--tx3)">Hình thức SD</td>
+<td style="padding:10px 0;font-weight:500">Riêng</td>
+</tr>
+<tr style="border-bottom:1px solid var(--bd2)">
+<td style="padding:10px 0;color:var(--tx3)">Thời hạn SD</td>
+<td style="padding:10px 0;font-weight:500">Lâu dài</td>
+<td style="padding:10px 0;color:var(--tx3)">Nguồn gốc SD</td>
+<td style="padding:10px 0;font-weight:500">Nhà nước giao đất có thu tiền</td>
+</tr>
+<tr>
+<td style="padding:10px 0;color:var(--tx3)">Quy hoạch</td>
+<td colspan="3" style="padding:10px 0;font-weight:500">Đất ở tại đô thị — Phù hợp quy hoạch SDĐ 2021–2030</td>
+</tr>
+</table>
+</div>
+
+<!-- LEGAL STATUS — Điều 55 -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<span style="font-size:16px;font-weight:600;color:var(--tx)">Xác thực pháp lý — Điều 55 Luật KDBĐS 2023 và kiểm bổ sung</span>
+</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+<div style="display:flex;align-items:center;gap:10px;padding:14px;background:var(--okl);border-radius:8px;border:1px solid rgba(24,121,78,.1)">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--ok)">1. Có Giấy chứng nhận quyền sử dụng đất</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Xác minh VNPT iLIS: Hợp lệ</div></div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:14px;background:var(--okl);border-radius:8px;border:1px solid rgba(24,121,78,.1)">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--ok)">2. Đất không có tranh chấp đang được cơ quan có thẩm quyền thụ lý</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Không có đơn tranh chấp nào đang được thụ lý</div></div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:14px;background:var(--okl);border-radius:8px;border:1px solid rgba(24,121,78,.1)">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--ok)">3. Quyền sử dụng đất không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Không có văn bản ngăn chặn từ Toà án hoặc cơ quan thi hành án</div></div>
+</div>
+<div style="display:flex;align-items:center;gap:10px;padding:14px;background:var(--okl);border-radius:8px;border:1px solid rgba(24,121,78,.1)">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--ok)">4. Trong thời hạn sử dụng đất</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Sử dụng lâu dài</div></div>
+</div>
+</div>
+<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--bd)">
+<div style="font-size:13px;font-weight:600;color:var(--tx2);margin-bottom:10px">Kiểm bổ sung — không thuộc Điều 55</div>
+<div style="display:flex;align-items:center;gap:10px;padding:14px;background:var(--okl);border-radius:8px;border:1px solid rgba(24,121,78,.1)">
+<div style="width:28px;height:28px;border-radius:50%;background:var(--ok);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--ok)">5. Không bị hạn chế quyền</div><div style="font-size:12px;color:var(--tx3);margin-top:2px">Không đang thế chấp, không thuộc quy hoạch thu hồi, không có quyết định hạn chế quyền</div></div>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:6px;margin-top:14px;padding:10px 14px;background:var(--pril);border-radius:6px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+<span style="font-size:12px;font-weight:600;color:var(--pri)">Đủ 4/4 khoản Điều 55 và kiểm bổ sung</span>
+<span style="font-size:12px;color:var(--tx3);margin-left:auto">Xác thực bởi: Sở NN&MT · 06/12/2026</span>
+</div>
+</div>
+
+<!-- Transaction Process -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div style="font-size:16px;font-weight:600;color:var(--tx);margin-bottom:20px">Tiến trình giao dịch</div>
+<div style="display:flex;align-items:center;gap:0">
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-a">1</div><div style="font-size:12px;font-weight:600;color:var(--pri);text-align:center">Nộp hồ sơ</div></div>
+<div style="height:2px;background:var(--pri);flex:0 0 32px"></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-a">2</div><div style="font-size:12px;font-weight:600;color:var(--pri);text-align:center">Xác thực PL</div></div>
+<div style="height:2px;background:var(--pri);flex:0 0 32px"></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-a">3</div><div style="font-size:12px;font-weight:600;color:var(--pri);text-align:center">Công bố</div></div>
+<div style="height:2px;background:var(--bd);flex:0 0 32px"></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-i">4</div><div style="font-size:12px;color:var(--tx3);text-align:center">Đặt cọc</div></div>
+<div style="height:2px;background:var(--bd);flex:0 0 32px"></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-i">5</div><div style="font-size:12px;color:var(--tx3);text-align:center">Hợp đồng</div></div>
+<div style="height:2px;background:var(--bd);flex:0 0 32px"></div>
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><div class="sc sc-i">6</div><div style="font-size:12px;color:var(--tx3);text-align:center">Đăng bộ</div></div>
+</div>
+<div style="margin-top:16px;padding:12px 16px;background:var(--infol);border-radius:6px;display:flex;align-items:center;gap:8px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+<span style="font-size:12px;color:var(--info);font-weight:500">Trạng thái: Đang công bố — Chờ người mua đặt cọc</span>
+</div>
+</div>
+
+<!-- Ghi mốc sổ cái điện tử -->
+<div class="cd" style="padding:24px">
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 0 0-8 0v2"/></svg>
+<span style="font-size:16px;font-weight:600;color:var(--tx)">Ghi mốc trên sổ cái điện tử</span>
+</div>
+<div style="font-size:13px;color:var(--tx2);line-height:1.6;margin-bottom:14px">Các mốc xử lý hồ sơ được ghi lên sổ cái điện tử do nhiều cơ quan cùng vận hành và cùng xác nhận, nên không cơ quan nào sửa hay xoá được mốc đã ghi. Nội dung hồ sơ không đưa lên sổ cái, chỉ ghi một mã rút gọn tính ra từ nội dung để sau này đối chiếu được.</div>
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border-radius:6px;font-size:12px">
+<span style="color:var(--tx3);width:100px;flex-shrink:0">Mã xác minh</span>
+<code class="tn" style="color:var(--pri);font-size:12px;word-break:break-all">0x4a8b2c1d…f9e1d7a3</code>
+</div>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border-radius:6px;font-size:12px">
+<span style="color:var(--tx3);width:100px;flex-shrink:0">Thời điểm ghi</span>
+<code class="tn" style="color:var(--tx);font-size:12px">06/12/2026 14:32:15 (giờ Việt Nam)</code>
+</div>
+<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border-radius:6px;font-size:12px">
+<span style="color:var(--tx3);width:100px;flex-shrink:0">Nơi ghi mốc</span>
+<code class="tn" style="color:var(--tx);font-size:12px">Sổ cái điện tử của thành phố — 4 cơ quan cùng xác nhận</code>
+</div>
+</div>
+</div>
+</div>
+
+<!-- RIGHT SIDEBAR -->
+<aside style="width:360px;flex-shrink:0">
+
+<!-- Action Card -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div class="tn" style="font-size:28px;font-weight:700;color:var(--pri);margin-bottom:4px">2.85 tỷ VNĐ</div>
+<div class="tn" style="font-size:13px;color:var(--tx3);margin-bottom:20px">≈ 23.75 triệu/m²</div>
+<a class="bp" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;background:var(--pri);color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;margin-bottom:10px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+Đăng ký giao dịch</a>
+<a style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:44px;border:1px solid var(--bd);color:var(--tx);border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;background:var(--sf);transition:all .15s">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+Lưu tin</a>
+</div>
+
+<!-- Doi chieu bang gia dat -->
+<div class="cd" style="padding:24px;margin-bottom:20px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:6px">Đối chiếu bảng giá đất</div>
+<div style="font-size:12px;color:var(--tx3);line-height:1.5;margin-bottom:14px">Giá niêm yết do bên bán khai báo, không phải giá do cơ quan nhà nước xác định.</div>
+<div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+<div style="display:flex;justify-content:space-between;align-items:baseline;color:var(--tx2)"><span>Giá niêm yết</span><span class="tn" style="font-weight:600;color:var(--tx)">2.85 tỷ</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;color:var(--tx2)"><span>Đơn giá niêm yết</span><span class="tn" style="font-weight:600;color:var(--tx)">23.75 tr/m²</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;color:var(--tx2);padding-top:8px;border-top:1px solid var(--bd2)"><span>Bảng giá đất × hệ số K</span><span style="font-weight:600;color:var(--tx3)">Chưa đối chiếu</span></div>
+</div>
+<a class="nl" style="display:block;margin-top:12px;font-size:12px;color:var(--pri);font-weight:600;cursor:pointer">Tra cứu bảng giá đất phường Ninh Kiều →</a>
+<div style="margin-top:12px;padding:8px 10px;background:var(--bg);border-radius:6px;font-size:12px;color:var(--tx3);line-height:1.5">
+Khi hồ sơ giao dịch được nộp, hệ thống đối chiếu giá các bên khai báo với bảng giá đất nhân hệ số K. Khai thấp hơn bảng giá quá 10% thì hồ sơ được gắn cờ rủi ro và chuyển cán bộ rà soát.
+</div>
+</div>
+
+<!-- AI định giá tham khảo — đang phát triển (QĐ-2) -->
+<div class="wip" style="padding:20px;margin-bottom:20px">
+<div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">
+<span class="wip-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+<span class="wip-ti">AI định giá tham khảo</span>
+</div>
+<div style="margin-bottom:10px"><span class="bd bd-n"><i></i>Đang phát triển</span></div>
+<p class="wip-tx" style="margin:0 0 9px">Ước lượng giá tham khảo cho thửa đất từ dữ liệu giao dịch đã công bố, đặt cạnh phần đối chiếu bảng giá đất ở trên để người xem tự so sánh. Không thay thế giá do cơ quan nhà nước xác định.</p>
+<div class="wip-sc">Ngoài phạm vi giai đoạn 1.</div>
+</div>
+
+<!-- Map with aerial image -->
+<div class="cd" style="overflow:hidden;margin-bottom:20px">
+<div style="height:200px;position:relative;overflow:hidden">
+<img src="/_blob/7baef62a691310402378dcec1cbb21b4" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0;opacity:.45" alt="Khu vực Cần Thơ nhìn từ trên cao">
+<div style="position:absolute;inset:0;background:linear-gradient(180deg,transparent 50%,var(--bg2) 100%)"></div>
+<div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;z-index:1">
+<div style="width:40px;height:40px;border-radius:50%;background:var(--pri);display:flex;align-items:center;justify-content:center;margin:0 auto 6px;box-shadow:0 2px 8px rgba(22,78,99,.3)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+<div style="font-size:12px;color:var(--tx2);font-weight:500;background:var(--sf);padding:2px 8px;border-radius:4px;box-shadow:var(--sh1)">Xem bản đồ</div>
+</div>
+</div>
+<div style="padding:12px 16px;font-size:12px;color:var(--tx2)">
+<div style="font-weight:600;margin-bottom:4px">Phường Ninh Kiều</div>
+<div class="tn" style="color:var(--tx3)">10.0318° N · 105.7654° E</div>
+</div>
+</div>
+
+<!-- Contact -->
+<div class="cd" style="padding:20px">
+<div style="font-size:14px;font-weight:600;color:var(--tx);margin-bottom:12px">Đơn vị quản lý</div>
+<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+<div style="width:40px;height:40px;border-radius:50%;background:var(--pril);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--pri)" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+<div><div style="font-size:13px;font-weight:600;color:var(--tx)">VP Đăng ký đất đai</div><div style="font-size:12px;color:var(--tx3)">CN khu vực I — Sở NN&MT TP. Cần Thơ</div></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--tx2)">
+<div style="display:flex;align-items:center;gap:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>0292.3820.xxx</div>
+<div style="display:flex;align-items:center;gap:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>vpdk-ninhkieu@sonnmt.cantho.gov.vn</div>
+</div>
+</div>
+</aside>
+</section>
+
+<!-- FOOTER -->
+<footer style="background:var(--ft-bg);padding:36px 48px 24px;color:var(--ft-tx)">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<span style="font-size:12px;color:var(--ft-tx2)">© 2026 Sàn giao dịch đất đai TP. Cần Thơ · Sở NN&MT TP. Cần Thơ</span>
+<span style="font-size:12px;color:var(--ft-tx2)">Phát triển bởi H2T Technology</span>
+</div>
+</footer>
+
+</div>
+
+<script>
+(function(){
+  function toggle(){var c=document.body.getAttribute('data-theme')||'light';var n=c==='light'?'dark':'light';document.body.setAttribute('data-theme',n);document.documentElement.setAttribute('data-theme',n);}
+  function init(){var b=document.getElementById('thm-toggle');if(b){b.addEventListener('click',toggle);b.style.cursor='pointer';}else{setTimeout(init,100);}}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}else{init();}
+})();
+</script>
+</x-dc>
+</body>
+</html>

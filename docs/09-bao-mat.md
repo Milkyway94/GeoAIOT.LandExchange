@@ -1,0 +1,661 @@
+# 09. Bảo mật và bảo vệ dữ liệu cá nhân
+
+Chương này trả lời câu hỏi: hệ thống bảo vệ cái gì, chống ai, bằng biện pháp nào, và đáp ứng yêu cầu pháp lý nào. Người đọc chính là lập trình viên backend và hạ tầng, quản trị hệ thống, và đơn vị thẩm định an toàn thông tin. Phân vai và ma trận quyền chi tiết xem [phân quyền](06-phan-quyen.md); kiến trúc triển khai xem [kiến trúc](02-kien-truc.md).
+
+## 9.1. Mô hình đe doạ
+
+### Tài sản cần bảo vệ
+
+| Tài sản | Nội dung | Thiệt hại nếu mất |
+|---|---|---|
+| Dữ liệu cá nhân | Họ tên, số định danh cá nhân, ngày sinh, nơi thường trú, số điện thoại, email của công dân; quan hệ uỷ quyền | Vi phạm Nghị định 13/2023/NĐ-CP; dữ liệu bị dùng để lừa đảo, mạo danh làm thủ tục đất đai |
+| Dữ liệu địa chính | Thửa đất, Giấy chứng nhận, chủ sử dụng, tình trạng ngăn chặn, hình học thửa | Rò rỉ phục vụ đầu cơ, gom đất; sửa đổi phục vụ giao dịch trái pháp luật |
+| Dòng tiền cọc | Tiền đặt cọc giữ tại tài khoản Kho bạc, lệnh giải ngân và hoàn trả | Chiếm đoạt tiền của công dân; giải ngân cho người không phải bên bán |
+| Quyết định hành chính | Phán quyết duyệt hoặc từ chối hồ sơ, kết quả kiểm 4 điều kiện Điều 55, quyết định xử lý lỗi đồng bộ | Hồ sơ không đủ điều kiện được duyệt; không truy được người quyết định |
+| Chứng cứ kiểm toán | Nhật ký kiểm toán và mốc ghi trên sổ cái | Mất khả năng chứng minh khi có khiếu nại hoặc điều tra |
+| Khoá và chứng thư | Chứng thư số của cán bộ, khoá kết nối với 8 đối tác | Mạo danh cán bộ ký duyệt; mạo danh sàn gọi vào hệ thống đối tác |
+| Thông tin đăng nhập của cán bộ | Mật khẩu đã băm, muối, yếu tố thứ hai đã đăng ký, mã dự phòng của tài khoản cán bộ — lưu trong cơ sở dữ liệu của chính sàn theo quyết định ở [phân quyền](06-phan-quyen.md) mục 5.1 | Chiếm tài khoản của người có quyền duyệt hồ sơ đất đai. Đây là tài sản **mới xuất hiện** do quyết định dùng tài khoản nội bộ; trước đó sàn không giữ thông tin đăng nhập của ai |
+
+### Kẻ tấn công giả định
+
+| Loại | Động cơ | Khả năng |
+|---|---|---|
+| Người ngoài, không có tài khoản | Thu thập dữ liệu thửa đất và chủ sử dụng để kinh doanh thông tin; phá hoại | Quét cổng công dân, thử lỗ hổng ứng dụng web, tấn công từ chối dịch vụ |
+| Công dân có tài khoản VNeID | Xem dữ liệu của người khác; sửa hồ sơ của mình; trốn nghĩa vụ tài chính bằng khai giá thấp | Gọi API với token hợp lệ, thử truy cập đối tượng không thuộc mình (IDOR), sửa tham số |
+| Cán bộ vượt quyền | Tra cứu thửa đất ngoài địa bàn vì lý do cá nhân; kết xuất dữ liệu bán ra ngoài | Có tài khoản nội bộ, có quyền đọc hợp pháp trong phạm vi của mình |
+| Cán bộ bị lợi dụng hoặc thông đồng | Duyệt hồ sơ không đủ điều kiện; gỡ ngăn chặn trái phép; gán thủ công khoản thu sai | Có quyền duyệt, có chứng thư số |
+| Người chiếm được tài khoản cán bộ | Mọi hành vi trong phạm vi tài khoản đó | Lừa đảo lấy mật khẩu, lấy mã OTP, chiếm thiết bị |
+| Người tấn công qua đối tác | Lợi dụng một trong 8 đầu nối để đưa dữ liệu sai vào sàn | Chiếm được khoá kết nối, hoặc giả mạo webhook thanh toán |
+| Người nội bộ ở tầng hạ tầng | Truy cập cơ sở dữ liệu, bản sao lưu, log | Có quyền hệ thống trên máy chủ hoặc cụm Kubernetes |
+
+### Các đường tấn công chính
+
+1. **Vượt quyền theo đối tượng.** Gọi API với mã hồ sơ, mã thửa đất của người khác. Đây là đường dễ xảy ra nhất ở cổng công dân vì mọi người đều đăng nhập được bằng VNeID.
+2. **Vượt phạm vi dữ liệu theo địa bàn.** Cán bộ chi nhánh truy vấn thửa đất ngoài địa bàn phụ trách. Nếu không giới hạn phạm vi, một cán bộ cấp xã xem được dữ liệu đất đai của toàn thành phố. Quyền theo hành động không thay thế được giới hạn phạm vi.
+3. **Kết xuất dữ liệu hàng loạt.** Dùng quyền đọc hợp pháp để lấy lượng lớn bản ghi. Đã ghi nhận mẫu hành vi bất thường kiểu này trong nhật ký: một tài khoản kết xuất 2.400 bản ghi trong một phiên làm việc.
+4. **Chiếm tài khoản cán bộ.** Thử mật khẩu liên tiếp, thử một mật khẩu phổ biến trên nhiều tên đăng nhập, lừa lấy mã xác thực. Nhật ký cho thấy mẫu 5 lần đăng nhập sai liên tiếp từ một địa chỉ IP và đăng nhập ngoài giờ hành chính từ IP lạ. Đường này **nặng hơn trước** kể từ khi cán bộ dùng tài khoản nội bộ có mật khẩu, vì trước đó không có mật khẩu nào để thử.
+5. **Giả mạo kết quả thanh toán.** Gửi webhook giả để đánh dấu đã thu tiền hoặc đã nộp cọc. Chống bằng xác thực chữ ký webhook và bằng nguyên tắc chỉ tin sau đối soát Kho bạc, xem [tích hợp](05-tich-hop.md).
+6. **Đưa dữ liệu sai qua đầu nối nhập tay.** Văn bản ngăn chặn nguồn Toà án đang nhập tay; nhập sai hoặc không nhập là đường tấn công nghiệp vụ. Chống bằng nguyên tắc hai người xác nhận, xem [tích hợp](05-tich-hop.md) mục 5.12.
+7. **Tấn công tầng hạ tầng.** Truy cập trực tiếp cơ sở dữ liệu, bản sao lưu, hoặc log chứa dữ liệu cá nhân.
+8. **Tấn công ứng dụng web thông thường.** Chèn mã SQL, chèn mã kịch bản (XSS), tải lên tệp độc hại qua chức năng tải giấy tờ, giả mạo yêu cầu liên trang (CSRF), tấn công tải lên tệp nén và tệp PDF có nội dung thực thi.
+9. **Rò rỉ cơ sở dữ liệu kéo theo rò rỉ tài khoản có quyền duyệt hồ sơ đất đai.** Đây là đường tấn công mới, phát sinh từ quyết định cán bộ đăng nhập bằng tài khoản nội bộ lưu trong cơ sở dữ liệu của chính sàn (xem [phân quyền](06-phan-quyen.md) mục 5.1).
+
+   Trước quyết định này, một bản sao cơ sở dữ liệu bị lấy đi là một vụ rò rỉ dữ liệu cá nhân của công dân. Sau quyết định này, cùng một bản sao đó còn chứa mật khẩu đã băm của những người **có quyền duyệt hồ sơ, gỡ ngăn chặn và ra lệnh về tiền cọc**. Kẻ lấy được bản sao có thể thử mật khẩu ngoại tuyến không giới hạn số lần, không bị hệ thống khoá tài khoản, và không để lại dấu vết trong nhật ký. Mật khẩu nào đoán ra được thì thành một tài khoản thật, không phải một dữ liệu bị lộ. Vì vậy mức độ nghiêm trọng của sự cố rò rỉ cơ sở dữ liệu cao hơn trước, và phải xếp loại `critical` trong mọi trường hợp theo mục 9.10.
+
+   Các đường dẫn tới bản sao cơ sở dữ liệu đều phải tính vào đường tấn công này: bản sao lưu, bản dữ liệu nạp cho môi trường kiểm thử, tệp kết xuất của người quản trị cơ sở dữ liệu, và ảnh đĩa của máy chủ.
+
+   Biện pháp giảm thiểu, bắt buộc có đủ:
+
+   | Biện pháp | Tác dụng với đúng đường tấn công này |
+   |---|---|
+   | **Xác thực hai yếu tố bắt buộc** cho mọi tài khoản cán bộ | Mật khẩu đoán ra được một mình không đủ để đăng nhập. Đây là biện pháp quan trọng nhất, vì nó làm giá trị của một mật khẩu bị lộ giảm hẳn |
+   | **Giới hạn dải IP mạng cơ quan** cho cổng quản trị | Kẻ tấn công ở ngoài mạng cơ quan không dùng được thông tin đăng nhập đã đoán ra, dù đúng cả hai yếu tố |
+   | **Argon2id với tham số chi phí**, muối riêng từng bản ghi | Làm việc thử mật khẩu ngoại tuyến chậm tới mức không khả thi với mật khẩu đủ mạnh. Hàm băm thông thường không có tác dụng này và vì vậy bị cấm |
+   | **Khoá phụ dùng chung lưu ngoài cơ sở dữ liệu**, trong hệ quản lý khoá | Bản sao cơ sở dữ liệu một mình **không đủ** để thử mật khẩu: phải lấy được cả khoá ở hệ quản lý khoá, là một hệ thống khác với cách bảo vệ khác |
+   | **Chính sách độ mạnh mật khẩu và chặn mật khẩu phổ biến** | Mật khẩu yếu bị đoán ra trước nhất; chặn ở lúc đặt mật khẩu là cách duy nhất có tác dụng ở đây |
+   | **Giám sát đăng nhập bất thường** | Đăng nhập thành công từ địa chỉ IP chưa từng ghi nhận, ngoài giờ hành chính, từ thiết bị mới, hoặc đăng nhập bằng mã dự phòng đều phát sinh cảnh báo. Mục đích: phát hiện thông tin đăng nhập đã bị dùng, kể cả khi mọi lớp trên đã bị vượt qua |
+   | **Mã hoá dữ liệu khi lưu và mã hoá bản sao lưu**; môi trường kiểm thử không dùng dữ liệu thật | Thu hẹp số bản sao có giá trị với kẻ tấn công. Lưu ý: mã hoá ổ đĩa **không** chống được truy cập hợp lệ vào cơ sở dữ liệu, xem `ADR-011` ở [kiến trúc](02-kien-truc.md) |
+   | **Buộc đổi toàn bộ mật khẩu cán bộ khi có dấu hiệu rò rỉ** | Phải có sẵn chức năng đặt lại mật khẩu toàn bộ và thu hồi toàn bộ phiên trong một thao tác, không phải làm từng tài khoản. Đây là hạng mục phải lập trình, không phải quy trình giấy |
+
+
+## 9.2. Xác thực và phiên
+
+### Công dân: VNeID là cách đăng nhập duy nhất của bên dân
+
+Công dân đăng nhập bằng tài khoản định danh điện tử VNeID. **Không thiết kế đăng ký tài khoản bằng email và mật khẩu. Không thiết kế luồng KYC riêng.** Danh tính lấy từ VNeID mức 2. Sàn chỉ có bước "hoàn thiện hồ sơ" gồm thông tin liên hệ và đồng ý xử lý dữ liệu.
+
+Hệ quả bắt buộc trong code: không có bảng mật khẩu cho công dân, không có chức năng "quên mật khẩu", không có xác nhận email. Thiếu sót dữ liệu định danh được sửa trên ứng dụng VNeID, sàn không được phép sửa.
+
+Người đại diện tổ chức cũng đăng nhập bằng VNeID; phần thông tin pháp nhân lấy từ `business_registry` khi đầu nối này hoạt động, hiện kiểm tra thủ công.
+
+### Cán bộ: tài khoản nội bộ của sàn, hai yếu tố, và ký số khi quyết định
+
+Cán bộ **không** đăng nhập bằng VNeID. Cán bộ đăng nhập cổng quản trị bằng tài khoản nội bộ do sàn cấp, **mật khẩu lưu trong cơ sở dữ liệu của chính sàn**. Quyết định này của chủ đầu tư ngày 09/12/2026; thiết kế đầy đủ, interface `OfficerIdentityProvider` và chính sách tài khoản nằm ở [phân quyền](06-phan-quyen.md) mục 5. Chương này chỉ nêu phần bảo mật: biện pháp bắt buộc, và rủi ro còn lại.
+
+Biện pháp bắt buộc, không biện pháp nào được bỏ:
+
+| Biện pháp | Nội dung |
+|---|---|
+| Xác thực hai yếu tố | Bắt buộc với **mọi** tài khoản cán bộ, không trừ tài khoản nào. **Mật khẩu không bao giờ là yếu tố duy nhất.** Phiên chưa qua yếu tố thứ hai không gọi được API nghiệp vụ nào. `[CẦN CHỐT]` yếu tố thứ hai dùng gì, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
+| Băm mật khẩu | **Argon2id** với tham số chi phí lưu kèm từng bản ghi, muối riêng từng bản ghi, cùng một khoá phụ dùng chung lưu ngoài cơ sở dữ liệu trong hệ quản lý khoá. Cấm hàm băm thông thường (SHA-256, SHA-512, MD5) kể cả khi băm nhiều lần |
+| Không ai xem được mật khẩu | Không có đường nào trả về mật khẩu hay giá trị băm của nó, kể cả cho quản trị hệ thống, kể cả trong tệp kết xuất. Quản trị hệ thống chỉ đặt lại, không xem; mỗi lần đặt lại ghi nhật ký và thông báo cho chủ tài khoản |
+| Giới hạn dải IP nội bộ | Chỉ đăng nhập cổng quản trị được từ dải IP mạng cơ quan, chặn ở cả lớp mạng và lớp ứng dụng, kiểm ở mọi yêu cầu chứ không chỉ lúc đăng nhập. Xem mục 9.8 |
+| Chống thử mật khẩu | Khoá tài khoản sau 5 lần sai liên tiếp (tính cả lần sai yếu tố thứ hai); giới hạn tần suất theo địa chỉ IP và theo tên đăng nhập; tăng dần độ trễ phản hồi; thông điệp lỗi và thời gian phản hồi giống nhau cho sai tên đăng nhập và sai mật khẩu |
+| Chính sách mật khẩu | Độ mạnh tối thiểu, chặn mật khẩu phổ biến, chặn mật khẩu chứa tên đăng nhập hoặc họ tên, buộc đổi lần đầu, đổi định kỳ, không dùng lại mật khẩu cũ. Kiểm ở phía máy chủ. `[CẦN CHỐT]` giá trị cụ thể, xem [phân quyền](06-phan-quyen.md) mục 5.9 |
+| Không có tài khoản mặc định | Hệ thống không cài sẵn tài khoản nào có mật khẩu đã biết, kể cả tài khoản quản trị đầu tiên |
+| Ký số khi duyệt hồ sơ | Dùng **chữ ký số cá nhân** của cán bộ, không dùng mật khẩu để xác nhận hành vi duyệt. Việc cán bộ đăng nhập bằng mật khẩu **không** làm giảm yêu cầu ký số: đăng nhập là để vào hệ thống, ký số là để chịu trách nhiệm về một quyết định hành chính |
+| Duyệt trước khi kết xuất hàng loạt | Trên 500 bản ghi cần lãnh đạo đơn vị phê duyệt |
+| Rà soát quyền định kỳ | Chu kỳ 6 tháng. Kỳ gần nhất 15/09/2026, kỳ tiếp theo 15/03/2027. Đợt rà soát phải đối chiếu danh sách tài khoản đang hoạt động với danh sách nhân sự thực tế, không chỉ rà soát vai trò |
+| Tài khoản có thời hạn | Tài khoản cán bộ có ngày hết hiệu lực và tự tạm ngưng nếu lãnh đạo đơn vị không gia hạn, xem `AC-070` ở [phân quyền](06-phan-quyen.md) |
+| Giám sát đăng nhập | Các chỉ số đăng nhập cán bộ phải theo dõi liên tục, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.6 |
+
+### Rủi ro còn lại của phương án tài khoản nội bộ
+
+Phần này viết thẳng, để hồ sơ của dự án có ghi nhận rằng rủi ro đã được nêu và đã được chấp nhận. **Đây là đánh đổi chủ đầu tư đã chọn và đã biết.**
+
+**Rủi ro 1 — rò rỉ cơ sở dữ liệu nghiêm trọng hơn trước.** Cơ sở dữ liệu của sàn chứa mật khẩu đã băm của cán bộ có quyền duyệt hồ sơ đất đai. Một bản sao bị lấy đi cho phép thử mật khẩu ngoại tuyến không giới hạn, không bị khoá tài khoản, không để lại dấu vết. Chi tiết và biện pháp giảm thiểu ở đường tấn công số 9 mục 9.1. Rủi ro này **giảm được nhiều nhưng không hết**: xác thực hai yếu tố và giới hạn dải IP làm một mật khẩu bị lộ gần như vô dụng với người ngoài, nhưng không vô dụng với người đã ở trong mạng cơ quan.
+
+**Rủi ro 2 — thu hồi quyền phụ thuộc quy trình hành chính, không tự động theo nhân sự.** Hệ thống không tự biết một cán bộ đã chuyển công tác hay nghỉ việc. Tài khoản chỉ mất quyền khi có người được thông báo và thực hiện việc khoá. Trong khoảng thời gian từ lúc một cán bộ thực tế không còn thẩm quyền đến lúc tài khoản bị khoá, tài khoản đó vẫn duyệt được hồ sơ nếu truy cập từ mạng cơ quan, và mọi quyết định ký trong khoảng đó là quyết định hành chính có hiệu lực về mặt hệ thống.
+
+Nếu liên kết thư mục người dùng của cơ quan (cài đặt `DirectoryOfficerIdentityProvider` ở [phân quyền](06-phan-quyen.md) mục 5.3) thì khoảng trống này gần như biến mất: bộ phận tổ chức nhân sự vô hiệu tài khoản ở thư mục là cán bộ mất quyền vào sàn ngay, không cần ai làm thêm việc gì trên sàn. Đây là lý do kỹ thuật chính để liên kết thư mục cơ quan, và là điều phương án hiện tại không có.
+
+Biện pháp bù đã đưa vào thiết kế (`AC-070`, `AC-071`, `AC-068` ở [phân quyền](06-phan-quyen.md)) làm giảm khoảng trống nhưng không xoá được, vì tất cả đều là phát hiện sau chứ không phải chặn trước.
+
+**Rủi ro 3 — sàn trở thành một hệ quản lý thông tin đăng nhập, với nghĩa vụ kèm theo.** Giữ mật khẩu nghĩa là phải vận hành đủ: quay vòng khoá phụ, nâng tham số Argon2id khi khuyến nghị thay đổi, xử lý yêu cầu đặt lại mật khẩu, xử lý trường hợp mất thiết bị chứa yếu tố thứ hai, và chịu trách nhiệm nếu rò rỉ. Nếu dùng thư mục cơ quan hoặc đăng nhập một lần của thành phố thì toàn bộ nghĩa vụ này thuộc đơn vị đã có chuyên môn và đã có quy trình. Đây là chi phí vận hành thường xuyên, không phải chi phí một lần, và phải tính vào kế hoạch vận hành.
+
+**Khuyến nghị kèm theo quyết định, không làm chậm giai đoạn 1:** giữ interface `OfficerIdentityProvider` đúng như thiết kế để chuyển sang thư mục cơ quan hoặc đăng nhập một lần của thành phố trở thành việc đổi cấu hình và nạp lại dữ liệu định danh, không phải việc viết lại phần xác thực. Hai cột `external_id` và nguồn danh tính trên bảng tài khoản cán bộ (`AC-063`) là điều kiện để làm được việc đó, nên phải có từ đầu dù giai đoạn 1 chưa dùng.
+
+### Thời hạn phiên
+
+Giá trị đề xuất theo thông lệ hệ thống dịch vụ công, cần xác nhận:
+
+| Đối tượng | Hết hạn do không hoạt động | Hết hạn tuyệt đối | Ghi chú |
+|---|---|---|---|
+| Công dân, cổng công dân | 30 phút | 12 giờ | Cảnh báo trước 2 phút, cho gia hạn mà không mất dữ liệu đang nhập |
+| Cán bộ, cổng quản trị | 15 phút | 8 giờ (một ngày làm việc) | Dữ liệu biểu mẫu đang nhập được lưu nháp trước khi khoá màn hình |
+| Phiên cho thao tác ký số | Không áp dụng | Mỗi lần ký là một lần xác nhận riêng | Không "ký một lần cho nhiều hồ sơ" trừ khi có quyết định riêng |
+
+`[CẦN CHỐT]` Thời hạn phiên cụ thể và chính sách "ký một lần cho nhiều hồ sơ" (ký lô). Ai trả lời: Sở Nông nghiệp và Môi trường cùng Văn phòng Đăng ký đất đai. Nếu cho phép ký lô, phải định rõ số hồ sơ tối đa mỗi lần ký và cách thể hiện trong nhật ký để không mất khả năng truy trách nhiệm từng hồ sơ.
+
+Quy tắc kỹ thuật với phiên: token phiên lưu trong cookie `HttpOnly`, `Secure`, `SameSite=Lax`; không lưu token trong `localStorage`. Mọi thay đổi quyền của một tài khoản làm vô hiệu phiên đang mở của tài khoản đó. Đăng xuất thu hồi token ở phía máy chủ, không chỉ xoá cookie.
+
+### Quản lý thiết bị
+
+Với tài khoản cán bộ: ghi nhận thiết bị và địa chỉ IP của mỗi phiên; cán bộ xem được danh sách phiên đang mở của mình và đăng xuất từ xa; quản trị hệ thống xem được và đóng được phiên của tài khoản khác (hành vi này ghi nhật ký kiểm toán).
+
+Phát hiện bất thường, dựa trên đúng ba mẫu đã có trong thiết kế nhật ký:
+- 5 lần đăng nhập sai liên tiếp: **tự động khoá tài khoản**, cảnh báo quản trị hệ thống. Mở khoá là thao tác của quản trị hệ thống và ghi nhật ký.
+- Đăng nhập ngoài giờ hành chính từ địa chỉ IP chưa từng ghi nhận: không khoá, nhưng gắn trạng thái "cần xem xét" trên bản ghi nhật ký và gửi cảnh báo.
+- Kết xuất hàng loạt bất thường: cảnh báo, và áp quy tắc duyệt trên 500 bản ghi.
+
+`[CẦN CHỐT]` Giờ hành chính dùng để nhận diện "đăng nhập ngoài giờ" là khoảng nào, và có tính ngày nghỉ, ngày lễ không? Ai trả lời: Sở Nông nghiệp và Môi trường. Cần giá trị cụ thể vì đây là tham số của quy tắc cảnh báo.
+
+## 9.3. Ký số
+
+### Những bước bắt buộc ký số
+
+| Hành vi | Người ký | Loại chứng thư |
+|---|---|---|
+| Tiếp nhận hồ sơ (bước 2) | Cán bộ tiếp nhận cấp xã | Chứng thư số cá nhân của cán bộ |
+| Kết luận xác thực pháp lý: duyệt, từ chối, yêu cầu bổ sung (bước 3) | Cán bộ xác thực chi nhánh Văn phòng Đăng ký đất đai | Chứng thư số cá nhân |
+| Duyệt cấp hai với giao dịch trên 10 tỷ đồng | Lãnh đạo đơn vị | Chứng thư số cá nhân |
+| Phê duyệt kết xuất trên 500 bản ghi | Lãnh đạo đơn vị | Chứng thư số cá nhân |
+| Quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ | Cán bộ xác thực, hoặc lãnh đạo nếu được chuyển lên | Chứng thư số cá nhân |
+| Xác nhận gỡ ngăn chặn khi văn bản hết hiệu lực | Cán bộ xác thực | Chứng thư số cá nhân |
+| Xác nhận văn bản ngăn chặn nhập tay (người thứ hai) | Cán bộ xác thực khác người nhập | Chứng thư số cá nhân |
+| Đề nghị giải ngân hoặc hoàn trả tiền cọc gửi Kho bạc | Lãnh đạo đơn vị | `[CẦN CHỐT]` chứng thư cá nhân hay chứng thư của tổ chức (Văn phòng Đăng ký đất đai)? Ai trả lời: Kho bạc Nhà nước TP Cần Thơ |
+| Văn bản điện tử gửi ra ngoài: thông báo từ chối hồ sơ, Giấy chứng nhận mới | `[CẦN CHỐT]` người ký và loại chứng thư theo quy định về văn bản điện tử | Ai trả lời: Văn phòng Đăng ký đất đai |
+
+Công dân không bị buộc ký số trong luồng thường. Hồ sơ đã nộp được xác thực bằng phiên VNeID mức 2. Tổ chức có thể cần chứng thư số của tổ chức ở một số hồ sơ — màn hình Hoàn thiện hồ sơ đã có trạng thái "cần chữ ký số cá nhân — chưa có", nên phải chốt trường hợp nào bắt buộc.
+
+`[CẦN CHỐT]` Trường hợp nào công dân hoặc tổ chức bắt buộc ký số (so với xác thực bằng VNeID)? Ai trả lời: Sở Nông nghiệp và Môi trường cùng Sở Tư pháp. Việc bắt buộc ký số với công dân sẽ loại một phần người dân khỏi dịch vụ trực tuyến vì không có chứng thư, nên phải cân nhắc.
+
+### Chứng thư dùng của ai
+
+Chứng thư số công vụ hoặc chứng thư số công cộng do tổ chức cung cấp dịch vụ chứng thực chữ ký số được cấp phép phát hành. Hệ thống không tự sinh khoá cho cán bộ và không giữ khoá riêng của cán bộ. Ký thực hiện ở phía người ký (USB token, SIM ký số, hoặc ký số từ xa), hệ thống chỉ nhận lại giá trị chữ ký.
+
+`[CẦN CHỐT]` Cán bộ dùng chứng thư số công vụ (Ban Cơ yếu Chính phủ) hay chứng thư công cộng, và hiện bao nhiêu trong 47 cán bộ nội bộ đã có chứng thư? Ai trả lời: Sở Nông nghiệp và Môi trường. Nếu chưa phủ hết, kế hoạch triển khai phải có hạng mục cấp chứng thư trước khi bật yêu cầu ký số, xem [kế hoạch](11-ke-hoach.md).
+
+### Lưu chữ ký để sau này kiểm tra được
+
+Vấn đề thực tế: chứng thư số có thời hạn. Một hồ sơ ký năm 2027 vẫn phải kiểm tra được chữ ký năm 2040, khi chứng thư đã hết hạn từ lâu. Thiết kế đã gặp đúng tình huống này ở phía công dân: một giấy tờ bị yêu cầu nộp lại vì chữ ký số trên đó đã hết hiệu lực.
+
+Nguyên tắc lưu trữ, bắt buộc:
+
+1. Lưu chữ ký ở **định dạng có giá trị lâu dài**: đóng gói kèm chuỗi chứng thư đầy đủ, dấu thời gian (timestamp) từ tổ chức cấp dấu thời gian được tin cậy, và bằng chứng về tình trạng thu hồi tại thời điểm ký (OCSP response hoặc CRL đã lấy lúc ký). Không chỉ lưu giá trị chữ ký.
+2. Lưu kèm **dữ liệu đã ký nguyên bản** (bản được băm), không chỉ lưu bản hiển thị. Nếu dữ liệu đã ký là bản ghi quyết định, lưu bản tuần tự hoá chuẩn (canonical form) của bản ghi đó cùng mô tả cách tuần tự hoá, để sau này băm lại ra đúng giá trị cũ.
+3. Ghi kết quả kiểm tra tại thời điểm ký thành bản ghi bất biến. Lược đồ chuẩn không có bảng riêng cho việc này: với giấy tờ kèm theo, kết quả kiểm tra lưu ở `case_document.signature_status` cùng các khoá trong `case_document.signature_info` (thời điểm kiểm, kết luận hợp lệ, số hiệu chứng thư, ngày hết hạn chứng thư, thời điểm dấu thời gian); với quyết định của cán bộ, lưu ở `case_state_history.signature_id` và `case_state_history.signed_document_key`. Kiểm tra lại về sau dựa vào dấu thời gian: **chữ ký hợp lệ tại thời điểm ký thì vẫn hợp lệ về sau**, dù chứng thư đã hết hạn.
+4. Khi chứng thư của một cán bộ hết hạn hoặc bị thu hồi: các chữ ký đã tạo trước đó **giữ nguyên hiệu lực**; không ký mới được cho đến khi có chứng thư mới. Hệ thống theo dõi ngày hết hạn chứng thư của từng cán bộ và cảnh báo trước `[CẦN CHỐT: bao nhiêu ngày?]`, để tránh tình trạng một chi nhánh mất khả năng duyệt hồ sơ vì chứng thư hết hạn trong khi thời hạn 3 ngày làm việc vẫn đang đếm.
+5. Khi chứng thư bị **thu hồi vì lý do khoá bị tiết lộ**: các chữ ký tạo sau thời điểm thu hồi mất giá trị. Hệ thống phải truy được danh sách hồ sơ đã ký bằng chứng thư đó trong khoảng thời gian liên quan, để cơ quan rà soát lại. Đây là lý do phải lưu số hiệu chứng thư (`officer.signing_certificate_serial`) trên từng bản ghi chữ ký.
+6. Với giấy tờ công dân tải lên có chữ ký số: kiểm tra chữ ký ngay khi nhận, lưu kết quả kiểm tra, và nêu rõ lý do khi từ chối (như thiết kế đang làm: "chữ ký số đã hết hiệu lực nên cơ quan không thể dùng để đối chiếu", kèm hướng dẫn xin bản mới và thời hạn phản hồi).
+
+## 9.4. Bảo vệ dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP
+
+### Cơ sở pháp lý của việc xử lý
+
+Hệ thống xử lý dữ liệu cá nhân trên hai cơ sở khác nhau, phải phân biệt rõ trong code vì quyền của chủ thể dữ liệu khác nhau theo cơ sở:
+
+| Nhóm mục đích | Cơ sở xử lý | Rút đồng ý được không |
+|---|---|---|
+| Thực hiện thủ tục hành chính về đất đai: tiếp nhận hồ sơ, xác thực pháp lý, công bố tin theo quy định, thu nghĩa vụ tài chính, đăng bộ, lưu trữ hồ sơ | Thực hiện nhiệm vụ của cơ quan nhà nước theo quy định pháp luật về đất đai | Không. Việc xử lý không dựa trên sự đồng ý |
+| Nhận thông báo về hồ sơ của chính mình qua kênh tự chọn (SMS, Zalo, email) | Sự đồng ý của chủ thể dữ liệu | Có, nhưng khi rút thì công dân chỉ nhận thông báo trên hệ thống |
+| Nhận tin về chính sách, quy hoạch, biến động giá đất; theo dõi tin rao bán | Sự đồng ý của chủ thể dữ liệu | Có |
+| Thống kê, báo cáo tổng hợp | Nhiệm vụ của cơ quan nhà nước, và chỉ trên dữ liệu đã tổng hợp hoặc khử nhận dạng | Không áp dụng |
+
+### Ghi nhận đồng ý theo mục đích
+
+Đồng ý ghi nhận **theo từng mục đích**, không phải một ô "tôi đồng ý tất cả". Mỗi bản ghi đồng ý lưu: chủ thể dữ liệu, mục đích (enum `consent_purpose`), trạng thái (`granted` / `withdrawn`), thời điểm, phiên bản văn bản thông báo xử lý dữ liệu mà người đó đã đọc, và kênh thực hiện. Bản ghi đồng ý **chỉ thêm, không sửa**: rút đồng ý tạo bản ghi mới, không cập nhật bản ghi cũ, để sau này còn chứng minh được tình trạng đồng ý ở một thời điểm bất kỳ.
+
+Văn bản thông báo xử lý dữ liệu cá nhân lưu theo phiên bản (hiện là v1.0, áp dụng từ 01/01/2026). Khi sửa đổi, thông báo trước ít nhất 15 ngày qua kênh người dùng đã đăng ký, và không áp dụng hồi tố với hồ sơ đã nộp.
+
+### Bốn quyền của chủ thể dữ liệu
+
+Màn hình Tài khoản, mục "Dữ liệu của tôi" hiện thực hoá bốn quyền:
+
+| Quyền | Chức năng trên giao diện | Yêu cầu kỹ thuật |
+|---|---|---|
+| Xem dữ liệu đang lưu | "Xem dữ liệu đang lưu" — danh sách đầy đủ thông tin sàn đang giữ và mục đích sử dụng từng nhóm | Danh sách sinh từ danh mục trường có gắn mục đích, không viết cứng trong giao diện. Mọi trường dữ liệu cá nhân trong hệ thống phải khai báo mục đích; trường không có mục đích thì không được thu thập |
+| Kết xuất dữ liệu | "Tải bản sao dữ liệu" — kết xuất toàn bộ dữ liệu dưới dạng tệp đọc được | Tệp định dạng mở (JSON kèm bản PDF dễ đọc). Yêu cầu kết xuất tạo một tác vụ, không xử lý ngay trong yêu cầu HTTP. Tệp có thời hạn tải, mã hoá khi lưu tạm, và tự xoá sau `[CẦN CHỐT: bao nhiêu ngày?]` |
+| Rút lại sự đồng ý | "Quản lý đồng ý" — dừng xử lý dữ liệu cho mục đích không bắt buộc | Rút đồng ý chỉ áp dụng cho mục đích dựa trên sự đồng ý. Sau khi rút, hệ thống dừng đúng mục đích đó, không dừng việc xử lý hồ sơ |
+| Yêu cầu xoá | "Gửi yêu cầu" — xoá thông tin không thuộc diện phải lưu trữ theo luật | Tạo yêu cầu có quy trình xử lý và thời hạn trả lời, không xoá ngay. Kết quả trả lời bằng văn bản nêu phần nào xoá được, phần nào không và căn cứ |
+
+### Thời hạn trả lời là thời hạn luật định, không phải tham số cấu hình
+
+**Khoản 5 Điều 16 Nghị định 13/2023/NĐ-CP đặt thời hạn 72 giờ** kể từ khi nhận yêu cầu của chủ thể dữ liệu cho việc xoá dữ liệu cá nhân. **Khoản 6 Điều 9** đặt cùng mốc 72 giờ cho việc hạn chế xử lý dữ liệu.
+
+Hệ quả khi lập trình, và đây là điểm dễ làm sai:
+
+- 72 giờ là **giờ liên tục, không phải ngày làm việc**. Yêu cầu nhận chiều thứ Sáu hết hạn trong cuối tuần. Đồng hồ đếm thời hạn của loại yêu cầu này **không dùng chung** với đồng hồ đếm SLA hồ sơ giao dịch, vì đồng hồ kia tính theo ngày làm việc và có tạm dừng — xem [nghiệp vụ](01-nghiep-vu.md).
+- Mốc này **không được đưa vào bảng tham số nghiệp vụ cho người dùng sửa**. Chỉ mốc nhắc trước hạn là tham số. Một cấu hình cho phép cán bộ nới thời hạn luật định là một lỗi tuân thủ, không phải một tính năng linh hoạt.
+- Hệ thống phải cảnh báo và leo thang **trước** mốc 72 giờ, vì quá hạn là vi phạm chứ không phải chậm trễ hành chính.
+
+### Ngoại lệ lưu trữ nhà nước
+
+**Khoản 2 Điều 16 Nghị định 13/2023/NĐ-CP nêu các trường hợp yêu cầu xoá không được thực hiện, trong đó có việc xử lý dữ liệu theo quy định của pháp luật.** Hồ sơ giao dịch đã nộp thuộc diện cơ quan có nghĩa vụ lưu trữ theo quy định lưu trữ nhà nước, nên không xoá được kể cả khi công dân rút lại sự đồng ý. Việc rút lại chỉ áp dụng cho các mục đích không bắt buộc như nhận tin về chính sách, quy hoạch.
+
+Giao diện phải nêu rõ điều này **trước khi** công dân gửi yêu cầu xoá, không nêu sau khi từ chối. Thiết kế hiện tại đã làm đúng: ghi chú giải thích đặt ngay dưới bốn quyền.
+
+Hệ quả kỹ thuật: xoá dữ liệu cá nhân phải xoá **chọn lọc theo trường và theo mục đích**, không xoá theo người. Những trường thuộc hồ sơ đã nộp giữ nguyên; những trường chỉ phục vụ mục đích đã rút (số điện thoại dùng cho tin chính sách, danh sách tin đã lưu) thì xoá được. Thiết kế dữ liệu phải tách hai nhóm này từ đầu — xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md).
+
+### Trường cần mã hoá khi lưu
+
+Mã hoá ở tầng lưu trữ (mã hoá toàn bộ ổ đĩa và toàn bộ cơ sở dữ liệu) là mức nền, áp dụng cho tất cả. Ngoài mức nền, những trường sau mã hoá ở tầng ứng dụng, khoá quản lý trong hệ thống quản lý khoá, tách khỏi cơ sở dữ liệu:
+
+| Trường | Lý do | Ghi chú |
+|---|---|---|
+| `citizen.national_id_enc` (số định danh cá nhân) | Dữ liệu định danh nhạy cảm nhất, là chìa khoá liên kết mọi hệ thống khác | Lưu thêm `citizen.national_id_hash` (băm có muối cố định theo hệ thống) để tra cứu và kiểm trùng mà không giải mã, và `citizen.national_id_masked` để hiển thị |
+| `citizen.date_of_birth_enc` | Kết hợp với họ tên đủ để nhận dạng | |
+| `citizen.phone_enc`, `citizen.email_enc` | Dùng cho tấn công lừa đảo nhắm mục tiêu | Số điện thoại người gửi tố cáo lưu riêng ở `complaint.reporter_phone_enc` |
+| Nơi thường trú | Nơi thường trú | Lược đồ chuẩn chỉ lưu `citizen.residence_admin_unit_code` ở mức phường, xã; không lưu địa chỉ chi tiết của công dân. Địa chỉ chi tiết của thửa đất ở `land_parcel.address_text` không phải dữ liệu cá nhân của công dân |
+| Nội dung tệp giấy tờ công dân tải lên | Chứa ảnh giấy tờ, thông tin hộ tịch | Lưu ở hệ thống lưu trữ đối tượng, mã hoá từng đối tượng, truy cập qua liên kết có thời hạn ngắn và kiểm quyền từng lần |
+| Dữ liệu uỷ quyền (quan hệ, nội dung uỷ quyền) | Suy ra quan hệ gia đình | |
+
+Không mã hoá ở tầng ứng dụng: số thửa, số tờ bản đồ, diện tích, loại đất, giá công bố — đây là dữ liệu được phép công khai một phần và cần truy vấn, lọc, tính toán.
+
+`[CẦN CHỐT]` Dùng hệ thống quản lý khoá nào (HSM phần cứng, dịch vụ quản lý khoá của hạ tầng thành phố, hay giải pháp mềm), và chu kỳ xoay khoá là bao lâu? Ai trả lời: đơn vị quản lý hạ tầng của Sở Nông nghiệp và Môi trường. Quyết định này ảnh hưởng thiết kế tầng truy cập dữ liệu nên phải chốt sớm.
+
+### Quy tắc che dữ liệu khi hiển thị
+
+Nguyên tắc: hiển thị đủ để người có thẩm quyền xác nhận đúng người, không đủ để ghi lại toàn bộ.
+
+| Trường | Cách che | Ví dụ |
+|---|---|---|
+| Số định danh cá nhân | Hiện 4 chữ số đầu và 3 chữ số cuối, phần giữa thay bằng dấu | `0920•••••417` |
+| Ngày sinh | Chỉ hiện năm | `••/••/1985` |
+| Số điện thoại | Hiện 4 số cuối | `•••• 123 321` |
+| Email | Hiện 2 ký tự đầu phần tên và toàn bộ miền | `ng••••••a@email.com` |
+| Số tài khoản | Hiện 4 ký tự đầu và 4 ký tự cuối | `7111.0000.xxxx` |
+| Địa chỉ thường trú | Hiện đến mức phường, xã | `Phường Tân An, TP. Cần Thơ` |
+
+Quy tắc áp dụng:
+- Công dân xem dữ liệu của **chính mình** cũng thấy bản đã che, trừ khi chủ động bấm hiện (hành vi này ghi nhật ký). Lý do: màn hình công dân có thể bị chụp hoặc xem qua vai.
+- Cán bộ thấy bản đã che theo mặc định; hiện đầy đủ là thao tác riêng, ghi nhật ký kèm mã hồ sơ liên quan, và chỉ được phép trong phạm vi địa bàn của mình.
+- Vai trò cán bộ thống kê **không xem được thông tin cá nhân chủ sử dụng** trong bất kỳ trường hợp nào, kể cả bản đã che.
+- Che dữ liệu thực hiện ở **tầng máy chủ**, không ở tầng giao diện. API không trả về giá trị đầy đủ rồi để giao diện che: ai gọi API trực tiếp cũng chỉ nhận bản đã che, trừ khi có quyền và gọi đúng endpoint hiện đầy đủ.
+- Kết xuất báo cáo áp dụng cùng quy tắc che. Báo cáo tổng hợp không chứa dữ liệu cá nhân.
+
+`[CẦN CHỐT]` Mẫu che số định danh cá nhân: thiết kế hiện dùng `0920•••••417` (4 đầu, 3 cuối). Mẫu này có phù hợp quy định về che dữ liệu của cơ quan quản lý không, hay phải giảm số chữ số hiển thị? Ai trả lời: Sở Nông nghiệp và Môi trường, tham vấn cơ quan quản lý dữ liệu dân cư. Giá trị này là tham số cấu hình, không viết cứng.
+
+### Quy tắc ghi log
+
+**Log không được chứa dữ liệu cá nhân nguyên bản.** Đây là điều cấm cứng, áp dụng cho mọi loại log: log ứng dụng, log truy cập, log gọi API đối tác, log lỗi, dấu vết theo dõi (trace), chỉ số (metric).
+
+| Được ghi | Không được ghi |
+|---|---|
+| Mã người dùng nội bộ (`officer.id` hoặc `citizen.id` dạng UUID) | Họ tên, số định danh cá nhân, ngày sinh, địa chỉ |
+| Mã hồ sơ, mã thửa đất | Nội dung giấy tờ, nội dung tệp tải lên |
+| Mã lỗi, loại lỗi | Thân thông điệp (request/response body) gọi sang `vneid` hoặc `ilis` |
+| Địa chỉ IP, mã phiên | Token, mật khẩu, OTP, khoá API, chuỗi uỷ quyền |
+| Số bản ghi xử lý, thời gian xử lý | Số tiền gắn với người cụ thể, trong log kỹ thuật |
+
+Yêu cầu kỹ thuật:
+- Bộ lọc tự động loại trường nhạy cảm trước khi ghi (allowlist theo tên trường, không blocklist — trường mới xuất hiện bị loại theo mặc định).
+- `integration_call_log` ghi siêu dữ liệu lời gọi (đầu nối, endpoint, mã trạng thái, độ trễ, mã tương quan) và **không** ghi thân thông điệp. Khi cần gỡ lỗi nội dung, bật ghi tạm có thời hạn, có người phê duyệt, dữ liệu ghi riêng với thời hạn lưu ngắn, và việc bật này ghi nhật ký kiểm toán.
+- Thông báo lỗi trả về cho người dùng không chứa chi tiết kỹ thuật, tên bảng, câu truy vấn hay đường dẫn tệp.
+- Nhật ký kiểm toán là ngoại lệ có kiểm soát: nó được ghi mã đối tượng nghiệp vụ nhưng vẫn không ghi dữ liệu cá nhân nguyên bản, chỉ ghi tham chiếu. Xem mục 9.5.
+
+## 9.5. Nhật ký kiểm toán
+
+### Hành vi bắt buộc ghi
+
+| Nhóm | Hành vi |
+|---|---|
+| Xác thực | Đăng nhập thành công, đăng nhập thất bại, đăng xuất, tự động khoá tài khoản, mở khoá, đóng phiên từ xa |
+| Hồ sơ | Tạo hồ sơ, gửi hồ sơ, tiếp nhận, duyệt, từ chối (kèm lý do theo mẫu và căn cứ pháp lý), yêu cầu bổ sung, chuyển cán bộ, ghi chú nghiệp vụ, rút hồ sơ |
+| Dữ liệu pháp lý | Mọi thay đổi trên dữ liệu pháp lý của thửa đất; thêm, sửa, gỡ văn bản ngăn chặn; xác nhận văn bản nhập tay (ghi cả hai người) |
+| Hàng đợi lỗi | Nhận xử lý, mỗi lần chuyển trạng thái, hành động đã chọn và căn cứ |
+| Tài chính | Tạo khoản phải thu, ghi nhận thanh toán, gán thủ công dòng sao kê, đề nghị giải ngân, đề nghị hoàn trả, mọi lần đối soát |
+| Kết xuất | Mọi lần kết xuất dữ liệu, kèm số bản ghi, điều kiện lọc, và quyết định phê duyệt nếu trên 500 bản ghi |
+| Hiện dữ liệu đầy đủ | Mỗi lần bấm hiện số định danh, ngày sinh, hoặc dữ liệu cá nhân đã che |
+| Phân quyền | Tạo, sửa, khoá tài khoản; cấp và thu hồi vai trò; sửa phạm vi dữ liệu theo đơn vị hành chính; mở và kết thúc đợt rà soát quyền |
+| Cấu hình | Mọi thay đổi cấu hình: thời hạn từng bước, ngưỡng kiểm soát, quy tắc tự động, danh mục hành chính, bảng giá đất, biểu mẫu, mẫu thông báo |
+| Tích hợp | Chạy đồng bộ thủ công; bật hoặc tắt một đầu nối; thay đổi khoá kết nối; bật ghi thân thông điệp tạm thời |
+| Dữ liệu cá nhân | Mọi yêu cầu của chủ thể dữ liệu và kết quả xử lý; mọi lần cấp và rút đồng ý |
+
+### Ghi những gì
+
+Mỗi bản ghi nhật ký gồm: thời điểm (có múi giờ), mã người thực hiện và tên tại thời điểm đó, vai trò và đơn vị tại thời điểm đó, hành động (enum), loại đối tượng và mã đối tượng, mã phiên, địa chỉ IP, thiết bị, kết quả (`success` / `failure` / `needs_review`), lý do nếu thất bại, và giá trị trước / sau với thao tác sửa dữ liệu.
+
+Nguyên tắc với giá trị trước / sau: ghi **tham chiếu và tên trường đã đổi**, không ghi nội dung dữ liệu cá nhân nguyên bản. Với trường đã mã hoá, ghi dấu hiệu "đã đổi" chứ không ghi giá trị cũ và mới.
+
+Màn hình nhật ký hiển thị: thời gian, người dùng, hành động, đối tượng, địa chỉ IP, kết quả — kèm bộ lọc theo nhóm hành động (đăng nhập, duyệt hồ sơ, chỉnh sửa dữ liệu, xuất báo cáo) và tổng số sự kiện.
+
+### Lưu bao lâu, ai được xem
+
+`[CẦN CHỐT]` Thời hạn lưu nhật ký kiểm toán. Đề xuất của tài liệu: nhật ký liên quan đến quyết định hành chính và dòng tiền lưu cùng thời hạn với hồ sơ (theo quy định lưu trữ nhà nước); nhật ký đăng nhập và truy cập lưu tối thiểu 12 tháng trực tuyến và lưu trữ nguội sau đó. Ai trả lời: Sở Nông nghiệp và Môi trường, theo danh mục thời hạn lưu trữ của Sở. Xem thêm [phi chức năng](10-phi-chuc-nang.md) mục lưu trữ và huỷ dữ liệu.
+
+Ai được xem: quản trị hệ thống xem toàn bộ nhật ký kỹ thuật và nhật ký bảo mật. Lãnh đạo đơn vị xem nhật ký nghiệp vụ trong phạm vi đơn vị mình. Cán bộ xác thực xem nhật ký của hồ sơ mình xử lý. Công dân xem nhật ký xử lý hồ sơ của chính mình (bản dành cho công dân, không có địa chỉ IP và chi tiết kỹ thuật). Cán bộ thống kê không xem nhật ký.
+
+Lưu ý nguyên tắc phân quyền đã tuyên bố: quản trị hệ thống **không được xem nội dung hồ sơ nghiệp vụ**. Vậy nhật ký kỹ thuật mà quản trị hệ thống xem được chỉ chứa mã hồ sơ, không chứa nội dung hồ sơ. Việc xem nhật ký là hành vi được ghi nhật ký.
+
+### Chống sửa
+
+Bốn lớp, dùng đồng thời:
+
+1. **Chỉ thêm ở tầng ứng dụng.** Không có đường dẫn nào trong code cho phép `UPDATE` hay `DELETE` trên bảng nhật ký. Tài khoản cơ sở dữ liệu của ứng dụng chỉ có quyền `INSERT` và `SELECT` trên bảng này.
+2. **Chuỗi băm.** Mỗi bản ghi `audit_log` lưu băm của chính nó (`record_hash`). Chuỗi nối liên tục thì nằm ở bảng `transaction_hash_chain` — mỗi bản ghi ở đó lưu băm của bản ghi trước, nên sửa một bản ghi giữa chuỗi làm vỡ toàn bộ phần chuỗi sau nó và phát hiện được bằng tác vụ kiểm tra định kỳ. Đây là lớp 1 của sổ cái, xem mục 9.6 và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.1a.
+3. **Ghi mốc lên sổ cái.** Xem mục 9.6.
+4. **Tách quyền hạ tầng.** Người có quyền quản trị cơ sở dữ liệu không đồng thời là người có quyền quản trị ứng dụng. Mọi truy cập trực tiếp vào cơ sở dữ liệu thực hiện qua máy chủ trung gian có ghi phiên.
+
+## 9.6. Sổ cái ghi mốc: ba lớp theo một lộ trình
+
+### Kiến trúc ba lớp, không phải hai lớp
+
+Mục này **thay thế hoàn toàn** kết luận "không dùng Hyperledger Besu" ghi trong đợt 09/12. Kết luận đó là kết luận do tài liệu tự đưa ra, ghi đè tài liệu kiến trúc đã chốt của chủ đầu tư, và những lý lẽ nêu ra thì bản chốt đã trả lời trước rồi. Chủ đầu tư xác nhận lại ngày 10/12: **dùng mạng Hyperledger Besu riêng cấp thành phố**, theo lộ trình hybrid 2 pha.
+
+Sổ cái không phải một thứ cố định mà là **ba lớp đi theo một lộ trình**. Lớp nào là sổ cái đối chiếu (primary) thì phụ thuộc vào pha đang chạy.
+
+| Pha | Nội dung | Lớp primary |
+|---|---|---|
+| Pha 1 (tháng 1–6) | Chuỗi băm nội bộ làm sổ cái. Song song dựng **Besu testnet 4 node** để các cơ quan làm quen và đào tạo vận hành | Lớp 1 |
+| Pha 2a (tháng 7–9) | Besu lên môi trường thật. **Ghi kép (dual-write)**: chuỗi băm nội bộ là primary, Besu là secondary. Kiểm chứng tính đúng đắn | Lớp 1 |
+| Pha 2b (tháng 10–12) | **Cutover**: Besu thành primary, chuỗi băm nội bộ thành backup. Từ đây mới có decentralized trust thật giữa các cơ quan | Lớp 2 |
+| Pha 3 trở đi | Migrate Besu sang NDAChain. Besu giữ làm **archive node** lưu lịch sử | Lớp 3 |
+
+Thời lượng từng pha trong bảng là thời lượng của bản chốt; tiến độ thực tế phụ thuộc `CC-102` và các mốc ở [kế hoạch](11-ke-hoach.md).
+
+**Lớp 1 — chuỗi băm nội bộ.** Bảng `transaction_hash_chain` trong PostgreSQL, mỗi bản ghi chứa băm của bản ghi trước, cộng WAL và tác vụ cron kiểm toàn vẹn chạy lại toàn chuỗi. Đây là sổ cái của Pha 1, sau đó thành backup. Kèm theo: **ký số PKI qua CA được công nhận** (VNPT-CA, Viettel-CA, BKAV-CA) theo Nghị định 130/2018/NĐ-CP, và **dấu thời gian TSA theo RFC 3161**. Lớp này **không phải một mạng blockchain**: không có node, không có validator, không có đồng thuận. Cấu trúc bảng ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.1a.
+
+**Lớp 2 — mạng Hyperledger Besu riêng cấp thành phố.** 4 validator cộng 1 boot node, đồng thuận **IBFT 2.0**, là lớp primary từ Pha 2b.
+
+| Node | Cơ quan vận hành | Vai trò |
+|---|---|---|
+| Validator 1 | Sở Nông nghiệp và Môi trường | Validator, đồng thời là RPC endpoint cho sàn |
+| Validator 2 | Văn phòng Đăng ký đất đai | Validator, đồng bộ sổ địa chính |
+| Validator 3 | UBND thành phố Cần Thơ (Văn phòng Điện tử) | Validator, kiểm soát chính sách |
+| Validator 4 | Chi cục Thuế | Validator, xác thực nghĩa vụ tài chính |
+| Boot node | Đơn vị vận hành sàn | Discovery, giám sát, **không tham gia consensus** |
+
+Cấu hình tối thiểu mỗi validator theo bản chốt: **4 vCPU, 16 GB RAM, 500 GB SSD, Ubuntu 22.04, Besu v24.x**. Với 4 validator, IBFT 2.0 cần ít nhất **3 node trực tuyến** để đạt đồng thuận, tức chịu lỗi 1 node.
+
+Bốn rủi ro của lớp 2, theo bản chốt, phải giữ trong tài liệu và không được giảm nhẹ:
+
+| Rủi ro | Nội dung |
+|---|---|
+| Vận hành | Mỗi cơ quan cần đội kỹ thuật riêng hoặc hợp đồng thuê ngoài; mỗi validator cần quản lý khoá, nâng cấp phiên bản và giám sát |
+| Chi phí | 4–5 máy ảo, mỗi node khoảng 100–200 USD/tháng nếu dùng cloud, tổng hạ tầng khoảng 500–1.000 USD/tháng, **chưa tính nhân sự** |
+| Hành chính | Cần văn bản chỉ đạo của UBND thành phố để các cơ quan tham gia vận hành node, và cần ban hành quy chế vận hành chung (`CC-102`) |
+| Hội tụ với quốc gia | Khi NDAChain sẵn sàng, Bộ Công an có thể yêu cầu dùng NDAChain theo Chỉ thị 05/CT-TTg. Mạng riêng lúc đó phải **hội tụ**, không tồn tại song song |
+
+**Lớp 3 — NDAChain.** Đích đến từ Pha 3 trở đi. NDAChain là nền tảng blockchain quốc gia do Hiệp hội Dữ liệu Quốc gia phát triển cùng Trung tâm Dữ liệu Quốc gia (Bộ Công an), vận hành theo mô hình permissioned. Besu và NDAChain **đều EVM-compatible**, nên việc migrate gồm ba việc, không phải viết lại:
+
+1. **Smart contract**: hợp đồng thông minh viết bằng Solidity deploy lại được lên NDAChain, chỉ đổi address và cấu hình gas.
+2. **State migration**: export cây Merkle từ Besu, rồi **verify và replay** lên NDAChain.
+3. **Tầng ứng dụng**: chỉ đổi **RPC endpoint** và **chain ID**. Không đổi nghiệp vụ, không đổi lược đồ cơ sở dữ liệu.
+
+### Vì sao Besu, không phải ba nền tảng kia
+
+Căn cứ là mục 4.6 bản chốt. NDAChain dùng kiến trúc **EVM-compatible**, smart contract Solidity, JSON-RPC chuẩn Ethereum. Trong 4 nền tảng được đánh giá, **chỉ Besu chia sẻ cùng ngăn xếp công nghệ với NDAChain**, nên smart contract viết cho Besu deploy lại lên NDAChain với thay đổi tối thiểu. Bản chốt gọi đây là **"điều kiện tiên quyết chiến lược để tỉnh không phải đầu tư lại toàn bộ khi NDAChain mở rộng đến cấp tỉnh"**.
+
+Ba nền tảng bị loại, theo bản chốt:
+
+| Nền tảng | Lý do loại |
+|---|---|
+| Hyperledger Fabric | Chaincode viết bằng Go, không tương thích EVM, nên khi hội tụ về NDAChain phải viết lại từ đầu. IBM Blockchain Platform ngừng hỗ trợ từ 4/2023 |
+| R3 Corda | Mô hình UTXO, viết bằng Kotlin, không tái sử dụng được khi chuyển sang EVM. Phí giấy phép cao nhất trong 4 nền tảng. Không có tiền lệ áp dụng cho đất đai ở châu Á |
+| ConsenSys Quorum | ConsenSys đã chuyển trọng tâm sang Linea. Azure Blockchain Service ngừng từ 9/2021 |
+
+Nói cách khác, tiêu chí quyết định không phải "nền tảng nào tốt hơn về kỹ thuật" mà **"nền tảng nào không phải làm lại khi hội tụ về NDAChain"**.
+
+### Blockchain Service đặt sau pattern Adapter/Strategy
+
+Đây là yêu cầu bắt buộc khi lập trình, không phải khuyến nghị. `blockchain-service` định nghĩa **một interface** cho việc ghi mốc và xác thực; ba implementation tương ứng ba lớp (chuỗi băm nội bộ, Besu, NDAChain) **swap được cho nhau mà không ảnh hưởng service khác**.
+
+Hệ quả: chuyển pha là việc cấu hình, không phải việc sửa mã nghiệp vụ. Khoá cấu hình `ledger_primary_network` và `ledger_secondary_network` chọn lớp primary và lớp ghi kép ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6). Hai khoá này **chọn lớp**, không bật tắt việc ghi mốc: khoá `anchor_enabled` vẫn có `is_editable = false` và không tắt được với thao tác duyệt, từ chối và sửa dữ liệu pháp lý.
+
+### Hệ quả cho lập trình: mã xác minh không cố định một mạng
+
+**Mã hiển thị cho công dân là mã giao dịch trên sổ cái đang là primary ở pha hiện tại, không phải cố định một mạng.** Trang tra cứu mã xác minh phải đối chiếu được với **sổ cái primary**, và nguồn đối chiếu đó **đổi khi đổi pha**: Pha 1 và 2a là chuỗi băm nội bộ, Pha 2b là Besu, Pha 3 trở đi là NDAChain.
+
+Đây là điểm quan trọng nhất của mục này và là chỗ dễ làm sai nhất. Ba quy tắc cứng:
+
+1. **Không viết cứng tên mạng nào ở bất kỳ đâu** trong mã nguồn, giao diện, chuỗi hiển thị hay dữ liệu mẫu. Lớp primary đọc từ cấu hình, không phải từ hằng số.
+2. **Giải mã xác minh qua `anchor_role`**, không qua `network`. Truy vấn mẫu và tên ràng buộc ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2a. Cơ sở dữ liệu có một chỉ mục duy nhất một phần bảo đảm **mỗi lô ghi mốc có đúng một lớp primary**, nên truy vấn đó luôn trả về một kết quả, kể cả sau cutover.
+3. **Giai đoạn 2a ghi kép thì phải đối chiếu được.** Cùng một sự kiện ghi lên hai lớp, hai bản ghi dùng chung `anchor_group_id` và phải có `merkle_root` bằng nhau. Kết quả đối chiếu nằm ở `cross_check_status`; giá trị `mismatched` là **sự cố toàn vẹn**, phải điều tra theo mục 9.10, không tự hoà giải và không tự ghi lại.
+
+`[CẦN CHỐT]` (`CC-10`) Thủ tục và điều kiện để một hệ thống cấp thành phố được cấp quyền ghi mốc lên NDAChain: đầu mối đăng ký, hạn mức giao dịch, chi phí, môi trường thử nghiệm, chain ID được cấp. Ai trả lời: Hiệp hội Dữ liệu Quốc gia hoặc Trung tâm Dữ liệu Quốc gia, qua Sở Nông nghiệp và Môi trường. Sổ cái của Pha 1 **không phụ thuộc** câu trả lời này, nhưng thủ tục liên ngành mất thời gian dài nên phải khởi động từ đầu Pha 1; nếu không được cấp quyền thì lộ trình hội tụ ở Pha 3 phải tìm đường khác, còn lớp ghi mốc trong mã nguồn vẫn đứng sau pattern Adapter/Strategy nên đổi được sang nhà cung cấp dịch vụ chứng thực khác mà không sửa nghiệp vụ.
+
+`[CẦN CHỐT]` (`CC-101`) Xác nhận bốn cơ quan vận hành validator theo bộ máy sau sắp xếp. Bảng topology ở trên đã đổi tên theo bộ máy hiện tại (Sở Nông nghiệp và Môi trường, UBND thành phố Cần Thơ, Chi cục Thuế), vì bản chốt viết tên theo bộ máy trước sắp xếp; cần chủ đầu tư xác nhận đúng bốn cơ quan này hay thay cơ quan khác, và chốt luôn mỗi cơ quan tự vận hành node hay thuê ngoài, ai giữ khoá validator. Ai trả lời: Sở Nông nghiệp và Môi trường, trình UBND thành phố Cần Thơ. Chưa có câu trả lời thì không chốt được cấu hình genesis và danh sách validator.
+
+`[CẦN CHỐT]` (`CC-102`) Văn bản chỉ đạo của UBND thành phố Cần Thơ để các cơ quan tham gia vận hành node, cùng quy chế vận hành chung của mạng Besu cấp thành phố: ai trình, trình khi nào, nội dung gồm những gì. Bản chốt nêu đây là **điều kiện hành chính bắt buộc**, không phải việc kỹ thuật: không có văn bản chỉ đạo thì không có cơ sở để một cơ quan khác bỏ người và hạ tầng ra vận hành một node; không có quy chế vận hành chung thì không có quy tắc cho nâng cấp phiên bản, xử lý sự cố, thay khoá validator, thêm hoặc bớt node, và không phân định được trách nhiệm khi một node ngừng hoạt động làm mạng mất đồng thuận. Ai trả lời: UBND thành phố Cần Thơ, theo đề nghị của Sở Nông nghiệp và Môi trường.
+
+### Ghi mốc cái gì
+
+**Chỉ ghi mốc giá trị băm của bản ghi quyết định, không ghi nội dung.** Không có dữ liệu cá nhân, không có nội dung hồ sơ, không có số tiền trên sổ cái. Lý do: sổ cái không xoá được, nên bất cứ dữ liệu cá nhân nào đưa lên đó sẽ vi phạm quyền yêu cầu xoá và không khắc phục được.
+
+Nội dung một lần ghi mốc:
+
+Tên trường dưới đây lấy đúng từ `transaction_hash_chain` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.1a — hai tệp đó là nguồn chuẩn, chương này không đặt tên khác.
+
+| Trường | Nội dung |
+|---|---|
+| `record_type` | Loại bản ghi được ghi mốc, thuộc enum `ledger_record_type` (`case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`) |
+| `record_id` | Mã bản ghi trong cơ sở dữ liệu của sàn |
+| `record_hash` | Băm (SHA-256) của bản tuần tự hoá chuẩn của bản ghi quyết định |
+| `decided_by_ref` | Mã người quyết định dạng không nhận dạng được từ bên ngoài (băm của `officer.id` kèm muối hệ thống) |
+| `occurred_at` | Thời điểm quyết định |
+| `prev_chain_hash` | Băm của bản ghi trước, nối chuỗi |
+| `chain_hash` | Băm của bản ghi này ở mức chuỗi, do cơ sở dữ liệu tính, ứng dụng không đặt được |
+
+### Vào thời điểm nào
+
+Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, và chốt kỳ báo cáo định kỳ. Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
+
+Thời điểm ghi: **sau khi** giao dịch cơ sở dữ liệu đã cam kết (commit) thành công, bằng tác vụ bất đồng bộ qua hàng đợi. Không ghi mốc trong cùng giao dịch cơ sở dữ liệu, vì sổ cái chậm hơn và không hỗ trợ quay lui cùng giao dịch.
+
+### Kiểm tra lại tính toàn vẹn về sau
+
+Công dân: màn hình chi tiết hồ sơ hiển thị **mã xác minh** (mã giao dịch trên sổ cái **đang là primary ở pha hiện tại**) và liên kết tra cứu mã xác minh. Thông điệp trên giao diện giữ đúng cách nói hiện tại: mọi mốc xử lý hồ sơ được ghi lên sổ cái điện tử, cơ quan không sửa hay xoá được về sau, và công dân có thể tự kiểm tra. Thông điệp này **không nêu tên mạng**, vì tên mạng đổi theo pha còn lời hứa với công dân thì không đổi.
+
+Quy trình kiểm tra lại:
+1. Lấy bản ghi quyết định từ cơ sở dữ liệu của sàn.
+2. Tuần tự hoá theo đúng cách đã dùng khi ghi mốc (cách tuần tự hoá phải được tài liệu hoá và **không được đổi**; nếu phải đổi, lưu `canonicalization_version` trên từng bản ghi ghi mốc).
+3. Băm lại và so với `record_hash` đọc từ sổ cái.
+4. Khớp: bản ghi chưa bị sửa kể từ lúc ghi mốc. Không khớp: có sửa đổi, phải điều tra.
+
+Cán bộ: màn hình chi tiết hồ sơ hiển thị mã ghi mốc, lô ghi mốc, số sự kiện trong lô, lớp ghi mốc (`network`) và vai trò của lớp đó (`anchor_role`), kèm chức năng kiểm tra lại ngay trên giao diện. Từ Pha 2a, khi đang ghi kép, màn hình hiển thị **cả hai lớp** cùng kết quả đối chiếu (`cross_check_status`) — ẩn lớp secondary thì cán bộ không thấy được lúc hai lớp lệch nhau.
+
+Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạng blockchain: với `besu` thì hiển thị IBFT 2.0 và số validator đang trực tuyến (ít nhất 3 trên 4 thì mạng còn đồng thuận), với `ndachain` thì theo thông tin do mạng quốc gia cung cấp. Với `local_hash_chain` thì **không hiển thị cơ chế đồng thuận và không hiển thị số validator**, vì lớp 1 không phải một mạng blockchain — hiển thị số validator cho lớp 1 là sai sự thật. Đây đúng là lỗi mà bản thiết kế đầu tiên đã mắc: sáu màn hình hiển thị mã giao dịch, số khối và số validator cho một thứ chưa tồn tại.
+
+### Xử lý khi sổ cái không khả dụng
+
+**Sổ cái không khả dụng không được chặn nghiệp vụ.** Đây là nguyên tắc bắt buộc. Lý do: thời hạn xử lý hồ sơ là thời hạn hành chính với công dân; không thể để một hồ sơ quá hạn vì hạ tầng blockchain đang lỗi.
+
+Cơ chế:
+1. Ghi mốc là tác vụ bất đồng bộ qua hàng đợi (RabbitMQ). Hành vi nghiệp vụ hoàn tất ngay khi giao dịch cơ sở dữ liệu cam kết.
+2. Sổ cái không khả dụng: thông điệp **xếp hàng chờ**, thử lại theo chính sách ở [tích hợp](05-tich-hop.md) mục 5.9 (nhóm `transport`), nhưng **không giới hạn số lần thử** — tác vụ ghi mốc không bao giờ bị bỏ, chỉ hoãn.
+3. Bản ghi quyết định có trạng thái ghi mốc riêng **theo từng lớp**: `blockchain_anchor.status` thuộc enum `anchor_status`, nhận `pending`, `submitted`, `confirmed`, `failed`. Trạng thái này **không** ảnh hưởng trạng thái nghiệp vụ của hồ sơ.
+3a. Giai đoạn 2a có hai lớp, nên **một lớp gián đoạn không làm lớp kia dừng**. Besu gián đoạn: bản ghi secondary ở `pending`, lớp 1 vẫn là primary nên mã xác minh vẫn có và nghiệp vụ không bị ảnh hưởng. Lớp 1 không ghi được là sự cố nặng hơn, vì lớp 1 nằm trong cùng cơ sở dữ liệu với nghiệp vụ. Sau cutover ở Pha 2b thì quan hệ này đảo lại, và đó là một lý do nữa để cutover chỉ thực hiện sau khi `cross_check_status` đã `matched` liên tục qua hết Pha 2a.
+4. Giao diện cán bộ và giao diện công dân hiển thị "đang chờ ghi mốc" chứ không hiển thị mã xác minh chưa có. Không hiển thị mã giả.
+5. Hàng đợi ghi mốc tồn đọng vượt `[CẦN CHỐT: ngưỡng bao nhiêu bản ghi hoặc bao lâu?]` thì cảnh báo quản trị hệ thống ở mức cao, vì tồn đọng lâu làm giảm giá trị chứng cứ (bản ghi chưa ghi mốc thì chưa có bảo đảm chống sửa từ sổ cái; lúc này chỉ còn ba lớp còn lại ở mục 9.5).
+6. Khi sổ cái trở lại, ghi mốc theo thứ tự thời gian quyết định, giữ đúng chuỗi `prev_chain_hash`. Thứ tự này là bắt buộc, không phải tối ưu: ghi sai thứ tự làm vỡ chuỗi băm, và `UNIQUE (prev_chain_hash)` ở cơ sở dữ liệu sẽ từ chối bản ghi sai thứ tự chứ không âm thầm nhận.
+
+## 9.7. Tuân thủ TCVN 11930:2017 và ISO/IEC 27001
+
+Hai tiêu chuẩn này khác nhau về bản chất: TCVN 11930:2017 là yêu cầu kỹ thuật cơ bản về an toàn hệ thống thông tin theo cấp độ; ISO/IEC 27001 là yêu cầu về hệ thống quản lý an toàn thông tin của tổ chức. Hệ thống đáp ứng phần kỹ thuật; phần quản lý thuộc trách nhiệm đơn vị vận hành.
+
+### Đối chiếu nhóm yêu cầu
+
+| Nhóm yêu cầu | Hệ thống đáp ứng bằng | Cần kiểm định bên ngoài |
+|---|---|---|
+| Xác định cấp độ an toàn hệ thống thông tin | `[CẦN CHỐT]` Hệ thống thuộc cấp độ nào? Hệ thống xử lý dữ liệu cá nhân của công dân và dữ liệu địa chính toàn thành phố, có dòng tiền, nên dự kiến cấp độ 3 trở lên. Ai trả lời: Sở Nông nghiệp và Môi trường, qua hồ sơ đề xuất cấp độ trình cơ quan có thẩm quyền phê duyệt | **Có** — hồ sơ đề xuất cấp độ phải được phê duyệt trước khi đưa hệ thống vào vận hành. Cấp độ quyết định toàn bộ phần còn lại của bảng này |
+| An toàn mạng | Phân vùng mạng (mục 9.8), IP allowlist cho cổng quản trị, tường lửa ứng dụng web trước cổng công dân, chống tấn công từ chối dịch vụ, không cho dịch vụ nội bộ ra Internet trực tiếp | Có, trong kiểm định cấp độ |
+| An toàn máy chủ | Cụm Kubernetes có chính sách bảo mật container, ảnh container quét lỗ hổng trong quy trình tích hợp liên tục, không chạy container với quyền root, cập nhật bản vá theo chu kỳ | Có |
+| An toàn ứng dụng | Xác thực và phân quyền ở backend (mục 9.2), kiểm tra dữ liệu đầu vào, chống chèn mã SQL qua truy vấn tham số hoá, chống XSS, chống CSRF, kiểm tra tệp tải lên, quản lý phiên an toàn | Có — cần kiểm thử xâm nhập |
+| An toàn dữ liệu | Mã hoá khi lưu và khi truyền, che dữ liệu khi hiển thị, quản lý khoá, sao lưu có mã hoá (mục 9.4 và [phi chức năng](10-phi-chuc-nang.md)) | Có |
+| Quản lý truy cập và đặc quyền | 4 vai trò, phạm vi dữ liệu theo đơn vị hành chính, xác thực hai yếu tố bắt buộc cho mọi tài khoản cán bộ, giới hạn dải IP mạng cơ quan, rà soát quyền 6 tháng, tài khoản có thời hạn hiệu lực, nguyên tắc đặc quyền tối thiểu, tách biệt quyền quản trị hệ thống khỏi dữ liệu nghiệp vụ. Xem [phân quyền](06-phan-quyen.md) | Có |
+| Quản lý thông tin đăng nhập của cán bộ | Băm mật khẩu bằng Argon2id có tham số chi phí, muối riêng từng bản ghi, khoá phụ lưu ngoài cơ sở dữ liệu; chính sách độ mạnh mật khẩu kiểm ở phía máy chủ; khoá tài khoản sau số lần sai liên tiếp; buộc đổi lần đầu và đổi định kỳ; không ai xem được mật khẩu kể cả quản trị hệ thống; không có tài khoản mặc định (mục 9.2 và [phân quyền](06-phan-quyen.md) mục 5) | Có — đây là nhóm yêu cầu **mới phát sinh** từ quyết định cho cán bộ dùng tài khoản nội bộ, trước đó sàn không giữ thông tin đăng nhập của ai, nên phải nêu riêng trong hồ sơ đề xuất cấp độ |
+| Ghi nhật ký và theo dõi | Nhật ký kiểm toán chống sửa (mục 9.5), ghi mốc sổ cái (mục 9.6), cảnh báo bất thường, theo dõi hệ thống (xem [phi chức năng](10-phi-chuc-nang.md)) | Có |
+| Quản lý sự cố | Quy trình ở mục 9.10 | Có — cần diễn tập |
+| Sao lưu và khôi phục | Xem [phi chức năng](10-phi-chuc-nang.md) mục sao lưu và phục hồi, kèm kiểm thử phục hồi định kỳ | Có |
+| Bảo vệ dữ liệu cá nhân | Mục 9.4, theo Nghị định 13/2023/NĐ-CP | Hồ sơ đánh giá tác động xử lý dữ liệu cá nhân phải lập và lưu theo quy định; **cần đơn vị có thẩm quyền xem xét** |
+| Quản lý rủi ro an toàn thông tin (ISO/IEC 27001) | Tài liệu dự án nêu rủi ro kỹ thuật; rủi ro tổ chức thuộc đơn vị vận hành | **Thuộc trách nhiệm đơn vị vận hành**, không phải của hệ thống |
+| Chính sách, quy trình, đào tạo, trách nhiệm (ISO/IEC 27001) | Hệ thống cung cấp công cụ (rà soát quyền, nhật ký, cảnh báo); chính sách và đào tạo do đơn vị vận hành ban hành | **Thuộc trách nhiệm đơn vị vận hành** |
+| Đánh giá và chứng nhận ISO/IEC 27001 | Không phải việc của hệ thống | **Có** — tổ chức chứng nhận độc lập, nếu thành phố yêu cầu chứng nhận |
+
+### Những chỗ bắt buộc có kiểm định của đơn vị có thẩm quyền
+
+1. **Phê duyệt cấp độ an toàn hệ thống thông tin** — trước khi vận hành chính thức.
+2. **Kiểm tra, đánh giá an toàn thông tin theo cấp độ đã phê duyệt** — do đơn vị được phép thực hiện; kết quả là điều kiện nghiệm thu.
+3. **Kiểm thử xâm nhập (penetration test)** — tối thiểu một lần trước khi đưa vào vận hành, và sau mỗi thay đổi lớn về kiến trúc.
+4. **Kiểm tra tuân thủ bảo vệ dữ liệu cá nhân** — hồ sơ đánh giá tác động xử lý dữ liệu cá nhân, theo Nghị định 13/2023/NĐ-CP.
+5. **Chứng nhận ISO/IEC 27001** nếu thành phố yêu cầu — phạm vi chứng nhận là tổ chức vận hành, không phải phần mềm.
+
+`[CẦN CHỐT]` Thành phố yêu cầu chứng nhận ISO/IEC 27001 cho đơn vị vận hành, hay chỉ yêu cầu hệ thống đáp ứng các biện pháp tương ứng? Ai trả lời: Sở Nông nghiệp và Môi trường. Hai yêu cầu này khác nhau rất xa về chi phí và thời gian.
+
+## 9.8. Phân vùng mạng
+
+Ba vùng, nguyên tắc luồng dữ liệu chỉ đi vào trong, không đi ra ngoài trực tiếp.
+
+| Vùng | Nội dung | Ai truy cập được |
+|---|---|---|
+| Vùng công khai | Cổng công dân (web và bản điện thoại), máy chủ phục vụ ảnh bản đồ, tệp tĩnh. Đặt sau tường lửa ứng dụng web và dịch vụ chống tấn công từ chối dịch vụ | Internet |
+| Vùng nội bộ | Cổng quản trị, các dịch vụ nghiệp vụ, hàng đợi, bộ nhớ đệm, dịch vụ tích hợp 8 đầu nối | Chỉ từ mạng cơ quan, có IP allowlist. Không mở ra Internet |
+| Vùng dữ liệu | PostgreSQL với PostGIS, ClickHouse, hệ thống lưu trữ đối tượng, hệ thống quản lý khoá | Chỉ từ vùng nội bộ, theo danh sách dịch vụ cụ thể. Không có đường nào từ vùng công khai |
+
+```mermaid
+flowchart LR
+    I[Internet] --> WAF[Tường lửa ứng dụng web]
+    WAF --> PUB[Vùng công khai: cổng công dân]
+    OFF[Mạng cơ quan] --> ALLOW[IP allowlist]
+    ALLOW --> ADM[Vùng nội bộ: cổng quản trị]
+    PUB --> API[Vùng nội bộ: dịch vụ nghiệp vụ]
+    ADM --> API
+    API --> DATA[Vùng dữ liệu]
+    API --> EGW[Cổng đi ra có kiểm soát]
+    EGW --> PART[8 hệ thống đối tác]
+```
+
+Quy tắc bắt buộc:
+- **Dịch vụ nội bộ không ra Internet trực tiếp.** Mọi lời gọi ra ngoài (8 đầu nối, sổ cái, dịch vụ gửi SMS, Zalo, email) đi qua một cổng đi ra có kiểm soát, với danh sách đích được phép (egress allowlist) theo tên miền và địa chỉ IP. Dịch vụ không có nhu cầu gọi ra ngoài thì chặn hoàn toàn.
+- Cổng quản trị **không** truy cập được từ Internet. Cán bộ làm việc tại cơ quan hoặc qua kênh riêng của mạng cơ quan. Hệ quả cần nói rõ với chủ đầu tư: cán bộ không xử lý hồ sơ từ nhà hoặc từ điện thoại cá nhân được. Liên quan đến việc bản điện thoại cho cán bộ chưa có trong thiết kế, xem [kế hoạch](11-ke-hoach.md).
+- Webhook nhận từ Cổng thanh toán Dịch vụ công quốc gia là luồng vào từ Internet tới một endpoint riêng, có IP allowlist của bên gửi và xác thực chữ ký. Endpoint này không nằm cùng dịch vụ xử lý nghiệp vụ.
+- Mã hoá khi truyền: TLS 1.2 trở lên ở mọi kết nối, kể cả giữa các dịch vụ trong cụm. Không có kết nối không mã hoá, kể cả trong vùng dữ liệu.
+- Không có tài khoản truy cập dùng chung giữa các dịch vụ. Mỗi dịch vụ có danh tính riêng với quyền tối thiểu trên cơ sở dữ liệu.
+
+`[CẦN CHỐT]` Dải IP của mạng cơ quan cho 28 chi nhánh Văn phòng Đăng ký đất đai và các điểm tiếp nhận tại 103 phường, xã. Ai trả lời: đơn vị quản lý hạ tầng mạng của thành phố. Đây là đầu vào bắt buộc để cấu hình IP allowlist; nếu một số điểm tiếp nhận cấp xã dùng đường Internet thường thì phải có giải pháp khác (kênh riêng, hoặc xác thực thiết bị bằng chứng thư), và phải quyết định trước khi triển khai.
+
+## 9.9. Kiểm soát kết xuất dữ liệu
+
+| Quy tắc | Nội dung |
+|---|---|
+| Ngưỡng duyệt | Kết xuất **trên 500 bản ghi** cần lãnh đạo đơn vị phê duyệt. Yêu cầu kết xuất ở trạng thái chờ duyệt, không sinh tệp trước khi được duyệt |
+| Phạm vi | Kết xuất chỉ lấy dữ liệu trong phạm vi địa bàn của người kết xuất. Phạm vi áp ở tầng truy vấn, không ở tầng giao diện |
+| Che dữ liệu | Tệp kết xuất áp dụng đúng quy tắc che ở mục 9.4. Cán bộ thống kê kết xuất được số liệu tổng hợp, không kết xuất được dữ liệu cá nhân |
+| Đóng dấu người kết xuất | Mỗi tệp kết xuất mang **dấu nhận dạng người kết xuất**: hiển thị rõ trong tệp (họ tên, đơn vị, thời điểm, mã yêu cầu kết xuất, điều kiện lọc) ở đầu trang với PDF và ở hàng tiêu đề với Excel; đồng thời ghi mã yêu cầu kết xuất vào siêu dữ liệu tệp. Mục đích: tệp lọt ra ngoài thì truy được nguồn |
+| Ghi nhật ký | Mỗi lần kết xuất ghi nhật ký kiểm toán: người kết xuất, thời điểm, số bản ghi, điều kiện lọc, định dạng, người phê duyệt nếu có. Mỗi lần **tải lại** tệp đã sinh cũng ghi nhật ký |
+| Thời hạn tệp | Tệp kết xuất lưu tạm có thời hạn `[CẦN CHỐT: bao nhiêu ngày?]` rồi tự xoá. Liên kết tải có thời hạn ngắn và gắn với người yêu cầu |
+| Cảnh báo | Một tài khoản kết xuất vượt `[CẦN CHỐT: bao nhiêu bản ghi trong bao lâu?]` thì cảnh báo bảo mật, theo mẫu đã có trong thiết kế nhật ký ("2.400 bản ghi trong 1 phiên làm việc") |
+
+`[CẦN CHỐT]` Dấu nhận dạng người kết xuất có cần đến mức dấu chìm riêng cho từng bản (fingerprint từng bản sao, để truy được bản nào lọt ra khi nhiều người kết xuất cùng dữ liệu) hay chỉ cần ghi tên người kết xuất? Ai trả lời: Sở Nông nghiệp và Môi trường. Dấu chìm từng bản tốn công hơn nhiều, chỉ nên làm nếu có yêu cầu rõ.
+
+## 9.10. Quy trình xử lý sự cố an toàn thông tin
+
+### Phát hiện
+
+Nguồn phát hiện: cảnh báo tự động của hệ thống (các mẫu ở mục 9.2), theo dõi hạ tầng, báo cáo của cán bộ, phản ánh của công dân, thông báo từ đơn vị đối tác hoặc cơ quan chức năng.
+
+### Phân loại
+
+| Mức | Tiêu chí | Ví dụ |
+|---|---|---|
+| `critical` | Dữ liệu cá nhân bị truy cập trái phép ở quy mô lớn; dòng tiền bị tác động; dữ liệu pháp lý bị sửa trái phép; hệ thống bị kiểm soát | Khoá kết nối bị chiếm; dữ liệu bị kết xuất ra ngoài; nhật ký bị can thiệp |
+| `high` | Một tài khoản cán bộ bị chiếm; dữ liệu cá nhân của một số công dân bị tiết lộ; lỗ hổng cho phép vượt quyền | Đăng nhập thành công từ IP lạ sau chuỗi thử mật khẩu |
+| `medium` | Hành vi vượt quyền không thành công; cấu hình sai bị phát hiện; đầu nối bị lợi dụng nhưng chưa gây hậu quả | Kết xuất bất thường bị chặn bởi quy tắc duyệt |
+| `low` | Dấu hiệu bất thường cần xem xét, chưa xác định có sự cố | Đăng nhập ngoài giờ hành chính |
+
+### Báo cáo cho ai, trong bao lâu
+
+| Đối tượng | Khi nào | Nội dung |
+|---|---|---|
+| Quản trị hệ thống và đầu mối an toàn thông tin của đơn vị | Ngay khi phát hiện, mọi mức | Cảnh báo tự động |
+| Lãnh đạo Sở Nông nghiệp và Môi trường | Mức `critical` và `high`: `[CẦN CHỐT: trong bao nhiêu giờ?]` | Báo cáo ban đầu: phạm vi, tác động, biện pháp đã thực hiện |
+| **Cơ quan chuyên trách bảo vệ dữ liệu cá nhân** | Khi có **vi phạm quy định bảo vệ dữ liệu cá nhân**. Nghị định 13/2023/NĐ-CP đặt nghĩa vụ thông báo khi phát hiện vi phạm; **thời hạn cụ thể và biểu mẫu phải tra đúng điều khoản và không được đoán** | Theo mẫu quy định |
+| **Chủ thể dữ liệu bị ảnh hưởng** | Khi dữ liệu cá nhân của họ bị tiết lộ | Thông báo nêu dữ liệu nào, hậu quả có thể, việc cơ quan đã làm, việc công dân nên làm |
+| Đơn vị đối tác liên quan | Khi sự cố liên quan đầu nối của đối tác | Thông báo kỹ thuật, đề nghị thu hồi và cấp lại khoá nếu cần |
+| Cơ quan chức năng về an toàn thông tin | Theo quy định với hệ thống thông tin ở cấp độ đã phê duyệt | Theo mẫu quy định |
+
+`[CẦN CHỐT]` Thời hạn thông báo vi phạm dữ liệu cá nhân cho cơ quan chuyên trách, và thời hạn báo cáo nội bộ cho lãnh đạo Sở. Ai trả lời: bộ phận pháp chế của Sở Nông nghiệp và Môi trường, căn cứ đúng điều khoản của Nghị định 13/2023/NĐ-CP và văn bản hướng dẫn hiện hành. Tài liệu này không ghi một con số đoán, vì sai thời hạn thông báo là vi phạm.
+
+### Xử lý
+
+1. **Chặn thiệt hại**: khoá tài khoản liên quan, thu hồi phiên, thu hồi khoá kết nối, chặn địa chỉ IP, tắt chức năng bị khai thác nếu cần. Không tắt ghi nhật ký.
+2. **Giữ chứng cứ**: sao lưu nhật ký liên quan sang nơi lưu riêng trước khi thao tác thêm; không xoá, không sửa. Chuỗi băm nhật ký và mốc trên sổ cái là chứng cứ về tính toàn vẹn.
+3. **Đánh giá phạm vi**: xác định dữ liệu nào, bao nhiêu chủ thể dữ liệu, hồ sơ nào bị ảnh hưởng. Dùng nhật ký kiểm toán, `integration_call_log` và nhật ký kết xuất.
+4. **Thông báo** theo bảng trên.
+5. **Khắc phục và khôi phục**: vá lỗ hổng, cấp lại khoá, khôi phục dữ liệu từ sao lưu nếu dữ liệu bị sửa (xem [phi chức năng](10-phi-chuc-nang.md)). Nếu dữ liệu pháp lý bị sửa trái phép, đối chiếu lại với iLIS vì iLIS là nguồn gốc.
+6. **Hồ sơ sự cố**: ghi lại diễn biến, nguyên nhân gốc, biện pháp khắc phục, biện pháp phòng ngừa. Lưu cùng thời hạn với nhật ký kiểm toán.
+7. **Xem lại sau sự cố**: rà soát quyền của tài khoản liên quan, cập nhật quy tắc cảnh báo để lần sau phát hiện sớm hơn.
+
+Diễn tập: tối thiểu một lần mỗi năm, diễn tập tình huống `critical` gồm cả việc khôi phục từ sao lưu và cả việc lập thông báo cho chủ thể dữ liệu. `[CẦN CHỐT]` Ai chủ trì diễn tập và tần suất cụ thể? Ai trả lời: Sở Nông nghiệp và Môi trường.
+
+## 9.11. Yêu cầu bảo mật cho chín nhóm chức năng bổ sung
+
+Chín nhóm chức năng ở [phân quyền](06-phan-quyen.md) mục 2.7 thuộc phạm vi giai đoạn 1. Mỗi nhóm có một yêu cầu bảo mật riêng không suy ra được từ các mục trên, nêu dưới đây.
+
+### Nhật ký gọi kết nối
+
+- **Không chứa dữ liệu cá nhân nguyên bản.** Màn hình này hiển thị `integration_call_log`, và bảng đó chỉ ghi siêu dữ liệu lời gọi: đầu nối, endpoint, mã trạng thái, độ trễ, mã tương quan, số bản ghi. **Không ghi thân thông điệp**, không ghi tham số truy vấn có chứa số định danh cá nhân, số điện thoại, họ tên hay số Giấy chứng nhận. Quy tắc này đã nêu ở mục 9.4 và ở đây là chỗ dễ vi phạm nhất, vì khi gỡ lỗi đầu nối thì ai cũng muốn thấy thân thông điệp.
+- Mã tương quan dùng để lần ra hồ sơ liên quan trong hệ thống nghiệp vụ. Đó là cách đúng để gỡ lỗi mà không đưa dữ liệu cá nhân vào nhật ký kỹ thuật.
+- Nếu đường dẫn gọi ra ngoài có chứa giá trị nhận dạng (ví dụ số thửa, số định danh trong đường dẫn), phải **che trước khi ghi**, không ghi rồi che khi hiển thị.
+- Bật ghi tạm nội dung thông điệp để gỡ lỗi (`integration.log.verbose_enable`) là ngoại lệ có kiểm soát: phải có phê duyệt, có thời hạn tự hết, ghi vào vùng lưu riêng với thời hạn lưu ngắn, và việc bật ghi nhật ký kiểm toán. Hết thời hạn hệ thống tự tắt, không chờ ai tắt.
+- Màn hình này hiển thị thông tin về hạ tầng và đối tác, nên không mở cho vai trò nghiệp vụ nào ngoài lãnh đạo đơn vị và quản trị hệ thống.
+
+### Quản lý phiên và thiết bị của cán bộ
+
+- **Buộc đăng xuất phiên của người khác ghi nhật ký kiểm toán**, nêu rõ: ai thực hiện, tài khoản nào bị đóng phiên, mã phiên, thời điểm, lý do. Đây là hành vi tác động tới công việc đang làm của người khác, có thể làm mất dữ liệu đang nhập, nên phải có dấu vết và phải bắt buộc nhập lý do.
+- Phân biệt hai quyền khác nhau: đóng phiên của chính mình (không cần ghi nhật ký ở mức cảnh báo) và đóng phiên của người khác (ghi nhật ký, và gửi thông báo cho chủ tài khoản bị đóng phiên).
+- Màn hình chỉ hiển thị siêu dữ liệu phiên: thời điểm đăng nhập, địa chỉ IP, loại thiết bị và trình duyệt, lần hoạt động cuối. Không hiển thị và không lưu dấu vết thiết bị ở mức nhận dạng được cá nhân ngoài phạm vi đó.
+- Quản trị hệ thống xem được phiên của tài khoản cán bộ khác nhưng **không** xem được nội dung nghiệp vụ mà người đó đang làm. Đây vẫn là ranh giới ở [phân quyền](06-phan-quyen.md) mục 4.
+- Danh sách phiên là một nguồn phát hiện sự cố: hai phiên đang mở cùng lúc từ hai địa chỉ IP khác vùng của cùng một tài khoản là dấu hiệu tài khoản bị chiếm, phải phát sinh cảnh báo.
+
+### Xử lý yêu cầu của chủ thể dữ liệu
+
+- **Phải ghi nhật ký ai xem dữ liệu của ai.** Màn hình này tất yếu cho cán bộ xem dữ liệu cá nhân của một công dân cụ thể để trả lời yêu cầu. Mỗi lượt mở một yêu cầu, mỗi lượt xem danh sách dữ liệu đang lưu về một chủ thể, mỗi lượt sinh bản sao dữ liệu đều ghi nhật ký kiểm toán ở mức bản ghi, nêu cán bộ nào xem chủ thể dữ liệu nào, không chỉ ghi "đã mở màn hình".
+- Bản sao dữ liệu cá nhân sinh ra để trả cho chủ thể dữ liệu là một tệp chứa dữ liệu cá nhân đầy đủ của một người: áp dụng đúng kiểm soát kết xuất ở mục 9.9 (liên kết tải có thời hạn, gắn với người yêu cầu, tự xoá sau thời hạn, ghi nhật ký cả lần tải lại).
+- Bản sao chỉ gửi cho **chính chủ thể dữ liệu**, qua kênh đã xác thực bằng VNeID trên cổng công dân. Không gửi qua thư điện tử dưới dạng tệp đính kèm, vì không xác minh được người nhận.
+- Yêu cầu xoá dữ liệu bị từ chối vì thuộc diện lưu trữ nhà nước phải trả lời bằng văn bản nêu căn cứ, và việc từ chối ghi nhật ký kèm người quyết định. Không được im lặng không trả lời.
+- Thời hạn trả lời yêu cầu của chủ thể dữ liệu là nghĩa vụ pháp lý, nên quá hạn là một chỉ số giám sát, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.6.
+
+### Trang tra cứu mã xác minh cho công dân
+
+Trang này là **trang công khai, không cần đăng nhập**, cho phép nhập một mã ghi mốc và biết mốc đó có thật trên **sổ cái đang là primary ở pha hiện tại** hay không — chuỗi băm nội bộ ở Pha 1 và 2a, Besu ở Pha 2b, NDAChain ở Pha 3 trở đi (mục 9.6). Nguồn đối chiếu lấy từ cấu hình `ledger_primary_network`, không viết cứng tên mạng trong mã nguồn của trang này. Vì công khai nên có hai yêu cầu cứng:
+
+- **Chống dò quét.** Giới hạn tần suất theo địa chỉ IP và theo toàn trang, có chống tự động hoá khi vượt ngưỡng, và đưa số lần tra cứu thất bại liên tiếp vào cảnh báo. Không có giới hạn tần suất thì trang này thành công cụ thử mã hàng loạt để suy ra có bao nhiêu quyết định đã ban hành và theo nhịp nào.
+- **Tuyệt đối không trả nội dung hồ sơ.** Kết quả chỉ gồm: mã ghi mốc có hợp lệ hay không, thời điểm ghi mốc, loại sự kiện ở mức danh mục chung, và trạng thái toàn vẹn. **Không** trả mã hồ sơ, không trả số thửa, không trả tên người, không trả số định danh, không trả kết quả duyệt hay từ chối, không trả số tiền. Nếu kết quả tra cứu cho biết được điều gì về một hồ sơ cụ thể thì thiết kế sai.
+- Mã ghi mốc phải đủ dài và không đoán được theo quy luật (không phải số tăng dần), nếu không thì giới hạn tần suất cũng không đủ.
+- Không phân biệt "mã không tồn tại" với "mã tồn tại nhưng không được tra cứu": cùng một câu trả lời, cùng một thời gian phản hồi.
+
+### Quản lý bản đồ chuyển đổi địa chỉ
+
+- Sửa một dòng ánh xạ địa chỉ cũ sang đơn vị hành chính mới làm thay đổi **phạm vi dữ liệu** của hồ sơ và thửa đất liên quan: đổi ánh xạ là đổi việc cán bộ nào thấy được bản ghi nào. Vì vậy mọi thay đổi ghi nhật ký kiểm toán kèm giá trị trước và sau, và nhập theo lô phải có bước xem trước số bản ghi bị ảnh hưởng trước khi áp dụng.
+- Nhập phiên bản bản đồ chuyển đổi mới theo lô là quyền của quản trị hệ thống, nhưng việc áp dụng cho các bản ghi đang chờ ánh xạ phải có xác nhận của lãnh đạo đơn vị, vì đó là quyết định về thẩm quyền xử lý.
+
+### Quản lý biểu mẫu và quản lý tin tức
+
+- Người soạn không tự phát hành (`AC-006`). Về bảo mật, lý do là: biểu mẫu và thông báo chính thức là văn bản của cơ quan gửi cho công dân, nên một người sửa được nội dung và tự phát hành được là một người tự ban hành văn bản của cơ quan.
+- Nội dung biểu mẫu và tin tức là dữ liệu do người nhập, hiển thị lại cho công dân: phải làm sạch để không chèn được mã kịch bản, và nếu cho phép định dạng thì chỉ theo danh sách thẻ được phép, không theo danh sách thẻ bị cấm.
+- Biểu mẫu có biến thay thế: danh sách biến được phép là cố định trong mã nguồn. Không cho biểu mẫu truy cập tuỳ ý vào dữ liệu hồ sơ qua cú pháp biến, vì như vậy người soạn biểu mẫu đọc được dữ liệu ngoài quyền của mình.
+- Tệp kèm theo tin tức và biểu mẫu đi qua đúng đường kiểm tra tệp tải lên như giấy tờ hồ sơ.
+
+### Quản lý thời hạn lưu trữ
+
+- Chức năng này dẫn tới việc **tiêu huỷ dữ liệu**, là hành vi không thể hoàn lại. Hết hạn không tự huỷ: hệ thống chỉ đưa vào danh sách chờ xét, người xác nhận là người có quyền `retention.destroy.confirm`, và việc tiêu huỷ ghi nhật ký kiểm toán kèm biên bản và ghi mốc lên sổ cái primary của pha hiện tại (`ledger_record_type = 'retention_destruction'`).
+- Sửa danh mục thời hạn lưu trữ phải ghi nhật ký với giá trị trước và sau, vì rút ngắn một thời hạn là cách gián tiếp để xoá sớm tài liệu lưu trữ nhà nước.
+- Cờ giữ lại vì lý do pháp lý (`legal_hold`) có mức ưu tiên cao hơn mọi chính sách thời hạn, và chỉ gỡ được bởi lãnh đạo đơn vị với lý do ghi lại.
+
+### Chất lượng dữ liệu
+
+- Màn hình này liệt kê bản ghi lệch giữa sàn và iLIS, nên tự nó là một danh sách thửa đất kèm thông tin chủ sử dụng: áp đủ phạm vi dữ liệu theo địa bàn và đủ quy tắc che dữ liệu ở mục 9.4. Không có ngoại lệ "vì đây là màn hình kỹ thuật".
+- Cán bộ thống kê chỉ thấy số liệu tổng hợp về chất lượng dữ liệu, không thấy danh sách bản ghi.
+- Kết xuất từ màn hình này tính vào ngưỡng kết xuất ở mục 9.9 như mọi kết xuất khác.
+
+### Báo cáo định kỳ
+
+- Báo cáo định kỳ gửi ra ngoài cơ quan, nên bản chốt kỳ phải ký số và phải bất biến sau khi chốt. Sửa sau khi chốt nghĩa là lập bản điều chỉnh mới, không ghi đè bản cũ.
+- Số liệu trong báo cáo công khai áp ngưỡng tối thiểu của ô số liệu, xem [phi chức năng](10-phi-chuc-nang.md) mục 10.5.
+
+## 9.12. Khoá và bí mật tách riêng theo từng bản triển khai tỉnh
+
+Nhân bản sang tỉnh khác là yêu cầu của hợp đồng, và mỗi tỉnh là **một bản triển khai riêng** (xem `ADR-013` ở [kiến trúc](02-kien-truc.md)). Yêu cầu bảo mật kèm theo:
+
+**Mọi khoá và mọi bí mật phải tách riêng theo từng bản triển khai tỉnh. Không dùng chung giữa các tỉnh.** Danh sách phải tách, không được thiếu khoản nào:
+
+| Loại | Yêu cầu |
+|---|---|
+| Khoá mã hoá dữ liệu cá nhân ở mức cột | Mỗi bản triển khai một khoá riêng, trong hệ quản lý khoá của bản triển khai đó |
+| Khoá phụ dùng chung khi băm mật khẩu cán bộ, và muối dùng cho mã giả danh trong kho phân tích | Riêng theo bản triển khai. Dùng chung nghĩa là một tỉnh bị rò rỉ thì dữ liệu của tỉnh khác cũng bị đe doạ |
+| Khoá và thông tin đăng nhập của các đầu nối | Riêng theo bản triển khai, kể cả với các hệ thống quốc gia dùng chung như VNeID và cổng thanh toán: mỗi tỉnh đăng ký và được cấp khoá riêng |
+| Khoá ký và thông tin ghi mốc của cả ba lớp sổ cái: khoá ký bản ghi trên chuỗi băm nội bộ, **khoá validator của node Besu** của bản triển khai, khoá và thông tin kết nối NDAChain | Riêng theo bản triển khai. Mạng Besu của thành phố này và mạng Besu của thành phố khác là **hai mạng riêng biệt**, không dùng chung genesis, không dùng chung danh sách validator, không dùng chung khoá |
+| Chứng thư TLS, chứng thư nội bộ giữa các dịch vụ | Riêng theo bản triển khai |
+| Khoá truy cập hệ thống lưu trữ đối tượng, thông tin đăng nhập cơ sở dữ liệu, khoá ký token phiên | Riêng theo bản triển khai |
+
+Quy tắc kèm theo:
+
+- **Không có khoá nào nằm trong mã nguồn hay trong ảnh container**, vì mã nguồn và ảnh container là thứ dùng chung giữa các tỉnh. Khoá chỉ nạp từ hệ quản lý khoá của bản triển khai lúc chạy.
+- Chu kỳ quay vòng khoá là cấu hình của từng bản triển khai, không phải giá trị chung.
+- Tài khoản quản trị hạ tầng của bản triển khai tỉnh A không được có quyền trên bản triển khai tỉnh B. Không có tài khoản quản trị dùng chung nhiều tỉnh.
+- Môi trường kiểm thử dùng bộ dữ liệu địa phương thứ hai (xem [phi chức năng](10-phi-chuc-nang.md) mục 10.8) phải dùng khoá riêng của môi trường kiểm thử, không dùng khoá của bất kỳ bản vận hành nào.
+- Sự cố an toàn thông tin ở một bản triển khai được xử lý trong phạm vi bản triển khai đó; nhưng nếu nguyên nhân là lỗi trong mã nguồn dùng chung thì phải thông báo cho mọi bản triển khai khác, vì mã nguồn là điểm chung duy nhất còn lại.
+
+`[CẦN CHỐT]` Hệ quản lý khoá của mỗi bản triển khai do đơn vị nào vận hành, và khi nhân bản sang tỉnh khác thì tỉnh đó tự vận hành hệ quản lý khoá hay dùng dịch vụ của đơn vị triển khai? Ai trả lời: chủ đầu tư cùng đơn vị quản lý hạ tầng của tỉnh tiếp nhận. Đây là điều kiện để nói được rằng khoá của hai tỉnh thực sự tách nhau.
