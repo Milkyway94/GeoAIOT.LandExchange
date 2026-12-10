@@ -35,37 +35,23 @@ paths:
       tags:
       - map
       summary: Lớp bản đồ giá đất theo vùng
+      description: |
+        Nguồn dữ liệu là land_price_zone.geom của pricing-service. CẦN CHỐT:
+        T1.9-PRICE-ZONE-LAYER — task T1.9 chưa sinh hàm MVT cho lớp này và chưa chốt lớp do
+        pg_tileserv phục vụ (như ba lớp listings, admin-units, parcels) hay do
+        pricing-service tự sinh. Tới khi chốt, gateway chuyển tới pricing-service.
       security: []
       parameters:
-      - name: z
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: x
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: y
-        in: path
-        required: true
-        schema:
-          type: string
+      - $ref: common.yaml#/components/parameters/TileZ
+      - $ref: common.yaml#/components/parameters/TileX
+      - $ref: common.yaml#/components/parameters/TileY
       responses:
         '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+          $ref: common.yaml#/components/responses/VectorTile
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '429':
           $ref: common.yaml#/components/responses/RateLimited
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
   /admin/k-coefficients:
     get:
       tags:
@@ -169,17 +155,20 @@ paths:
       - land-prices
       summary: Nhập bảng giá kỳ mới
       description: |
-        Nhập bảng giá kỳ mới. Idempotency bắt buộc.
+        Nhập bảng giá kỳ mới. Idempotency bắt buộc. Lược đồ thân yêu cầu theo hiện thực của
+        pricing-service (task T1.8), tên trường lấy từ cột của land_price_zone,
+        land_price_table, k_coefficient (db/pricing); ghi vào hợp đồng ở task T1.C6. Lỗi theo
+        trường gom trong details của VALIDATION_FAILED.
       security:
       - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/IssuePricePeriodRequest'
       responses:
         '201':
           description: Thành công
@@ -189,7 +178,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/IssuedPricePeriod'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -206,7 +195,31 @@ paths:
       description: |
         Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá
         thị trường và không phải kết quả của một mô hình định giá.
+
+        Đề xuất của tài liệu (task T1.C6) cho tham số và lược đồ. Một lần gọi trả giá bốn
+        vị trí của MỘT vùng giá (một đoạn đường) cho MỘT loại đất. Chọn đường: lấy danh sách
+        vùng của phường, xã bằng GET /land-prices/zones rồi truyền zone_code; "tất cả các
+        đường" của một khu vực dùng GET /land-prices/compare. Không xác định được kỳ bảng
+        giá thì trả 404, không trả số không rõ kỳ (docs/07 C-12).
       security: []
+      parameters:
+      - name: zone_code
+        in: query
+        required: true
+        description: Mã vùng giá (land_price_zone.zone_code), duy nhất trong một kỳ (uq_land_price_zone); lấy từ GET /land-prices/zones.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -219,13 +232,14 @@ paths:
                     type: object
                     properties:
                       zone:
-                        type: object
+                        $ref: '#/components/schemas/LandPriceZone'
                       land_type:
                         $ref: common.yaml#/components/schemas/LandTypeRef
                       period:
-                        type: object
+                        $ref: '#/components/schemas/LandPricePeriod'
                       k_coefficient:
                         type: number
+                        description: Hệ số K đang áp cho loại đất và địa bàn (numeric(6,4)). Chưa có hệ số hiệu lực thì trả 422 PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân K.
                       positions:
                         type: array
                         items:
@@ -243,6 +257,14 @@ paths:
                               format: int64
                       notice:
                         type: string
+                  meta:
+                    $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /land-prices/compare:
@@ -250,7 +272,33 @@ paths:
       tags:
       - land-prices
       summary: So sánh giá bảng giữa các đường trong cùng khu vực
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
+        phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
       security: []
+      parameters:
+      - name: admin_unit_code
+        in: query
+        required: true
+        description: Mã phường, xã hiện hành.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: position_code
+        in: query
+        description: Vị trí so sánh; không truyền thì dùng position_1 (mặt tiền đường).
+        schema:
+          $ref: '#/components/schemas/LandPricePosition'
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -260,7 +308,39 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        zone:
+                          $ref: '#/components/schemas/LandPriceZone'
+                        price_per_m2:
+                          type: integer
+                          format: int64
+                        price_after_k_per_m2:
+                          type:
+                          - integer
+                          - 'null'
+                          format: int64
+                  meta:
+                    allOf:
+                    - $ref: '#/components/schemas/LandPriceMeta'
+                    - type: object
+                      properties:
+                        land_type:
+                          $ref: common.yaml#/components/schemas/LandTypeRef
+                        position_code:
+                          $ref: '#/components/schemas/LandPricePosition'
+                        k_coefficient:
+                          type:
+                          - number
+                          - 'null'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /land-prices/export:
@@ -286,6 +366,13 @@ paths:
       tags:
       - land-prices
       summary: Giá tham chiếu nhà nước của một thửa đất
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Giá tham chiếu = giá bảng × hệ số K × diện tích
+        (docs/03 mục 3.6); là giá tham chiếu nhà nước, không phải giá thị trường (QT-P3).
+        CẦN CHỐT: CC-104 — quy tắc và nguồn xác định vùng giá, vị trí của một thửa chưa có;
+        CC-105 — quy tắc làm tròn. Không xác định được vùng, vị trí, dòng giá, hệ số K hoặc
+        quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
+        thiếu; không trả một con số thay thế và không đoán vị trí 1.
       security: []
       parameters:
       - name: parcel_code
@@ -293,6 +380,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -302,18 +395,42 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ParcelLandPrice'
+                  meta:
+                    $ref: '#/components/schemas/LandPriceMeta'
         '429':
           $ref: common.yaml#/components/responses/RateLimited
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
   /land-prices/zones:
     get:
       tags:
       - land-prices
       summary: Vùng giá trị trong một phường, xã
+      description: |
+        Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
+        xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
       security: []
       parameters:
+      - name: admin_unit_code
+        in: query
+        required: true
+        description: Mã phường, xã hiện hành.
+        schema:
+          type: string
+      - name: land_type_code
+        in: query
+        description: Chỉ lấy vùng có giá cho loại đất này.
+        schema:
+          type: string
+      - name: effective_on
+        in: query
+        description: Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh.
+        schema:
+          type: string
+          format: date
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -327,9 +444,13 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/LandPriceZone'
                   meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
+                    allOf:
+                    - $ref: common.yaml#/components/schemas/PageMeta
+                    - $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '429':
           $ref: common.yaml#/components/responses/RateLimited
 components:
@@ -349,3 +470,212 @@ components:
       description: |
         Vị trí 1 mặt tiền đường; vị trí 2 hẻm rộng từ 5 m; vị trí 3 hẻm rộng 3 m
         đến dưới 5 m; vị trí 4 hẻm rộng dưới 3 m
+    LandPriceZone:
+      type: object
+      required:
+      - zone_code
+      - name
+      properties:
+        zone_code:
+          type: string
+          examples:
+          - TA-NVC-01
+        name:
+          type: string
+          examples:
+          - Đường Nguyễn Văn Cừ
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        street_name:
+          type:
+          - string
+          - 'null'
+        segment_desc:
+          type:
+          - string
+          - 'null'
+          description: Mô tả đoạn đường của vùng giá
+    LandPricePeriod:
+      type: object
+      required:
+      - period_name
+      - valid_from
+      properties:
+        period_id:
+          type: string
+          format: uuid
+        period_name:
+          type: string
+          examples:
+          - Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+    LandPriceMeta:
+      type: object
+      description: |
+        Kỳ bảng giá dùng cho phản hồi. Không xác định được kỳ thì endpoint trả 404, không
+        trả số (docs/07 C-12).
+      properties:
+        period:
+          $ref: '#/components/schemas/LandPricePeriod'
+        effective_on:
+          type: string
+          format: date
+          description: Ngày tra đã dùng
+    ParcelLandPrice:
+      type: object
+      required:
+      - parcel_code
+      - zone
+      - position_code
+      - price_per_m2
+      - k_coefficient
+      - price_after_k_per_m2
+      - total_vnd
+      - period
+      properties:
+        parcel_code:
+          type: string
+        admin_unit:
+          $ref: common.yaml#/components/schemas/AdminUnitRef
+        land_type:
+          $ref: common.yaml#/components/schemas/LandTypeRef
+        area_m2:
+          type: number
+        zone:
+          $ref: '#/components/schemas/LandPriceZone'
+        position_code:
+          $ref: '#/components/schemas/LandPricePosition'
+        price_per_m2:
+          type: integer
+          format: int64
+        k_coefficient:
+          type: number
+        price_after_k_per_m2:
+          type: integer
+          format: int64
+        total_vnd:
+          type: integer
+          format: int64
+          description: Giá bảng × K × diện tích, đồng; làm tròn theo CC-105
+        period:
+          $ref: '#/components/schemas/LandPricePeriod'
+    IssuePricePeriodRequest:
+      type: object
+      required:
+      - period_name
+      - valid_from
+      - zones
+      - prices
+      properties:
+        period_name:
+          type: string
+          minLength: 1
+        valid_from:
+          type: string
+          format: date
+        legal_basis:
+          type:
+          - string
+          - 'null'
+          description: Nghị quyết, quyết định ban hành bảng giá
+        zones:
+          type: array
+          minItems: 1
+          description: Vùng giá trị của kỳ; zone_code không trùng trong một yêu cầu.
+          items:
+            type: object
+            required:
+            - zone_code
+            - name
+            - admin_unit_code
+            properties:
+              zone_code:
+                type: string
+              name:
+                type: string
+              admin_unit_code:
+                type: string
+              street_name:
+                type:
+                - string
+                - 'null'
+              segment_desc:
+                type:
+                - string
+                - 'null'
+        prices:
+          type: array
+          minItems: 1
+          description: Dòng giá; zone_code phải có trong zones của cùng yêu cầu; một vùng, một loại đất, một vị trí chỉ một dòng.
+          items:
+            type: object
+            required:
+            - zone_code
+            - land_type_code
+            - position_code
+            - price_per_m2
+            properties:
+              zone_code:
+                type: string
+              land_type_code:
+                type: string
+              position_code:
+                $ref: '#/components/schemas/LandPricePosition'
+              position_desc:
+                type:
+                - string
+                - 'null'
+              price_per_m2:
+                type: integer
+                format: int64
+                minimum: 1
+                description: Số nguyên đồng trên mét vuông
+        k_coefficients:
+          type: array
+          description: Hệ số K áp dụng từ valid_from của kỳ; không bắt buộc.
+          items:
+            type: object
+            required:
+            - land_type_code
+            - coefficient
+            properties:
+              land_type_code:
+                type: string
+              admin_unit_code:
+                type:
+                - string
+                - 'null'
+                description: null là áp dụng toàn thành phố
+              coefficient:
+                type: number
+                exclusiveMinimum: 0
+                description: numeric(6,4), tối đa bốn chữ số thập phân
+              legal_basis:
+                type:
+                - string
+                - 'null'
+    IssuedPricePeriod:
+      type: object
+      properties:
+        period:
+          allOf:
+          - $ref: '#/components/schemas/LandPricePeriod'
+          - type: object
+            properties:
+              price_row_count:
+                type: integer
+        zone_count:
+          type: integer
+        k_coefficient_count:
+          type: integer

@@ -53,6 +53,9 @@ REMOVED_D08 = (
 # Duong dan them sau T0.7, moi dong ghi task them. Tong = 219 - 7 (D-08) + so duong dan them.
 ADDED_AFTER_T07 = (
     "/digitization-coverage",  # T1.C2: khoi "Pham vi trien khai" cua trang chu (de xuat)
+    "/tiles/parcels/{z}/{x}/{y}.mvt",  # T1.C6: lop hinh hoc thua, ham geo_tile.parcels cua T1.9
+    "/admin-units",  # T1.C6: danh muc phuong, xa cong khai (docs/07 muc 2, muc 1)
+    "/land-types",  # T1.C6: danh muc loai dat cong khai (docs/07 muc 2, muc 1)
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

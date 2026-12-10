@@ -54,6 +54,7 @@ const (
 	ParcelNotTradable             Code = "PARCEL_NOT_TRADABLE"
 	ParcelDataLocked              Code = "PARCEL_DATA_LOCKED"
 	RestrictionActive             Code = "RESTRICTION_ACTIVE"
+	PriceReferenceUnavailable     Code = "PRICE_REFERENCE_UNAVAILABLE"
 	PaymentAmountMismatch         Code = "PAYMENT_AMOUNT_MISMATCH"
 	PaymentAlreadySettled         Code = "PAYMENT_ALREADY_SETTLED"
 	EscrowDisputed                Code = "ESCROW_DISPUTED"
@@ -118,6 +119,7 @@ var table = map[Code]spec{
 	ParcelNotTradable:             {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Thửa đất hiện không đủ điều kiện giao dịch.", false},
 	ParcelDataLocked:              {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Thửa đất tạm khoá vì dữ liệu chưa khớp với cơ sở dữ liệu địa chính.", false},
 	RestrictionActive:             {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Thửa đất có văn bản ngăn chặn đang hiệu lực.", false},
+	PriceReferenceUnavailable:     {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.", false},
 	PaymentAmountMismatch:         {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Số tiền không khớp khoản phải nộp.", false},
 	PaymentAlreadySettled:         {http.StatusConflict, codes.FailedPrecondition, "Khoản này đã nộp và đã đối soát.", false},
 	EscrowDisputed:                {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc.", false},
