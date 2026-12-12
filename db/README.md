@@ -297,14 +297,14 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 ### Chính sách hàng
 
-`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 27 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 28 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
 `land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
 `sync_error_queue` (T2.C2, hai chính sách);
 `document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
 `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
-`complaint`, `complaint_response`. 37 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`).
+`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 38 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`, cộng 1 của `supplementary_check`).
 
 Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
 `notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
@@ -505,3 +505,55 @@ dưới phiên `system`, số ERROR kỳ vọng 77 → 96. Mọi thay đổi là
 - `transaction/migrations/V004__anchor_immediate_restriction.sql` — `anchor_immediate` thêm
   `restriction_add` (vào tập tối thiểu trigger giữ, QT-R5) và `restriction_remove` (chỉ giá trị, `CC-160`);
   ghi một dòng `system_setting_history`.
+
+## Thay đổi ở T2.C3 (gom "Cần sửa hợp đồng" của đợt 2b)
+
+Bốn tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T50–T53 mới (`specs/kiem-thu-rang-buoc.sql`), số
+ERROR kỳ vọng 96 → 108. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `transaction/migrations/V005__reject_template_checks.sql`
+  - `chk_csh_reject_no_free_text`: dòng `case_state_history` với `action_code = reject` không có
+    `reason_text` (CLAUDE.md ràng buộc 7). Áp cả cho lãnh đạo từ chối.
+  - `chk_csh_action` thay bằng `chk_csh_action_code`, thêm `note` (ghi chú của cán bộ, không đổi trạng
+    thái); `chk_csh_note` buộc `from_state = to_state`, nội dung không rỗng, ghi chú nội bộ không hiện cho
+    công dân.
+  - `verification_check` chỉ thêm (BR-015): bỏ `uq_verification_check`, thêm `superseded_at`,
+    `superseded_by`, chỉ mục duy nhất một phần `uq_verification_check_current`, trigger
+    `trg_verification_check_append_only`.
+  - Enum `supplementary_check_code` (`no_right_restriction`) và bảng `supplementary_check` cho kiểm bổ
+    sung thứ năm, có chính sách hàng `p_supplementary_check_case`. Chặn hay cảnh báo: `CC-167`.
+- `identity/migrations/V004__access_review.sql` — bảng `access_review` (đợt rà soát quyền, AC-034).
+- `blockchain/migrations/V004__security_alert_review.sql` — bảng `security_alert_review` (ghi nhận đã
+  xem cảnh báo bảo mật), bất biến, `svc_blockchain` chỉ `SELECT`, `INSERT`.
+- `notification/migrations/V004__account_security_topic.sql` — chủ đề `account_security` trong
+  `chk_notif_topic`, `chk_nt_topic`; `content_kind` thêm `notification_template`.
+
+Chính sách hàng nay trên 28 bảng, 38 chính sách.
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `transaction-service` ghi `reason_text` khi từ chối (`RejectCoreAsync`, lãnh đạo từ chối kèm `note`)
+   sẽ bị CSDL từ chối. Bỏ trường; diễn giải cho công dân lấy ở `reject_reason.remediation_hint`.
+2. `transaction-service` cập nhật kết quả `verification_check` tại chỗ (`RefreshAsync`, ghi kết quả chính
+   thức) sẽ bị trigger chặn. Lần kiểm mới: trong một giao dịch, đặt `superseded_at`, `superseded_by` cho
+   bản hiện hành rồi thêm bản mới. Đọc "kết quả hiện hành" phải lọc `superseded_at IS NULL`.
+3. Mã đọc hoặc bắt tên ràng buộc `chk_csh_action` phải đổi sang `chk_csh_action_code`. Bản sao
+   `services-go/notification/internal/dispatch/contract/common/types.v1.schema.json` còn
+   `x-source` cũ, cần sao lại từ `contracts/events/common/`.
+
+**Thay đổi phá tương thích ở hợp đồng API của T2.C3** (ghi ở đây vì `contracts/` chưa có README):
+
+1. `POST /admin/cases/{id}/reject`: bỏ `reason_text`, thân `additionalProperties: false` (gửi trường lạ
+   trả 400). `POST /admin/cases/{id}/leader-approve`: thân đóng, `note` chỉ khi `decision = approve`.
+2. `POST /admin/users`: `Idempotency-Key` bắt buộc; `email`, `unit_name` bắt buộc, không nhận `null`
+   (cả ở `PATCH`); phản hồi là `OfficerAccountCreateResult`. `PasswordResetResult` bắt buộc
+   `one_time_password_redelivered`.
+3. `AnchorProof.anchors` nay được rỗng (`anchor_status = pending`); `AuditLogEntry.anchor` nay được
+   `null`. Client đang giả định có ít nhất một phần tử phải xử lý trạng thái chờ.
+4. `POST /admin/cases/{id}/verification/refresh` không còn đổi `received → verifying`; dùng
+   `POST /admin/cases/{id}/verification/claim`.
+5. `POST /admin/sync-errors/{id}/resolve`: hành động không hợp lệ với mã lỗi trả 400 (chương 04 QT-I7);
+   `manual_assign` cho `e_treasury_ref` chưa nhận (`CC-175`).
+
+Thêm mới, không phá vỡ: năm RPC của `gddd.identity.v1.AccessService` (`buf breaking` so với `moc-2`
+sạch), bảy đường dẫn, các trường tuỳ chọn, `revoked_by` của `security.session_revoked`.

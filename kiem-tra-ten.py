@@ -96,6 +96,15 @@ SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 
 # Phan loai cac dinh danh hop le khong co trong schema
 ALLOW = {
+ # T2.C3
+ "certificate_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)", "chain_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)",
+ "hash_algorithm":"truong phan hoi dau noi CA (ch05 muc 5.16)", "key_id":"truong phan hoi dau noi CA (ch05 muc 5.16)",
+ "handling_agency":"truong API CitizenCaseDetail", "target_version":"khoa doi tuong ky (ch09 muc 9.4a)",
+ "alert_code":"truong su kien security.alert_raised", "client_ip_hash":"truong su kien security.alert_raised",
+ "verification_code_scanning":"ma canh bao (ch09 muc 9.5)", "second_factor_reset":"ma canh bao, ma thao tac (ch09 muc 9.5)",
+ "password_reset":"ma thao tac user.password_reset", "revoke_all":"ma thao tac session.revoke_all",
+ "signature_invalid":"ma thao tac webhook.signature_invalid",
+ "ledger_record_id":"cot audit_log them bang ALTER TABLE o blockchain V003",
  # tham so duong dan cua specs/openapi.yaml
  "sup_id":"tham so API", "doc_id":"tham so API", "draft_id":"tham so API",
  "flag_id":"tham so API", "verification_code":"tham so API",

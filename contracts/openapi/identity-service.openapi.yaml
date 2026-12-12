@@ -250,7 +250,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Consent'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -732,6 +732,45 @@ paths:
         realm (công dân, cán bộ) để client nội bộ không phải gọi thẳng Keycloak. Gateway và
         service kiểm iss theo realm (chương 06 mục 5.2).
   /admin/access-reviews:
+    get:
+      tags:
+      - settings
+      summary: Danh sách các đợt rà soát quyền định kỳ
+      description: |-
+        Task T2.C3 (docs/07 mục 3, bảng endpoint còn thiếu mục 3; AC-034). Đề xuất của tài liệu.
+        Mã quyền như POST.
+      security:
+      - officerToken: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - open
+          - closed
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccessReview'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
     post:
       tags:
       - settings
@@ -743,27 +782,31 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/AccessReviewCreate'
       responses:
-        '200':
-          description: Thành công
+        '201':
+          description: Đã mở đợt
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/AccessReview'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+      description: 'Mã quyền user.review.open (docs/06 mục 2.5). Mỗi phạm vi chỉ một đợt đang mở: trùng
+        trả 409.'
   /admin/privacy-requests:
     get:
       tags:
@@ -952,7 +995,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/RegistryBranch'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -980,7 +1023,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/RoleSummary'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -998,6 +1041,38 @@ paths:
       security:
       - officerToken: []
       parameters:
+      - name: q
+        in: query
+        description: Tìm theo họ tên, tên đăng nhập, thư điện tử (task T2.C3).
+        schema:
+          type: string
+          minLength: 2
+      - name: account_status
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountStatus'
+      - name: role_code
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: registry_branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: access_review_overdue
+        in: query
+        description: 'true: chỉ tài khoản quá chu kỳ rà soát quyền (AC-034, access_review_months).'
+        schema:
+          type: boolean
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -1013,11 +1088,13 @@ paths:
                     items:
                       $ref: '#/components/schemas/OfficerSelf'
                   meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
+                    $ref: '#/components/schemas/OfficerListMeta'
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
     post:
       tags:
       - officer-auth
@@ -1032,22 +1109,32 @@ paths:
               $ref: '#/components/schemas/OfficerAccountCreate'
       responses:
         '201':
-          description: Thành công
+          description: Đã tạo
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/OfficerAccountCreateResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      description: |
+        Tạo tài khoản cán bộ ở sàn và người dùng ở realm cán bộ của Keycloak (D-08). Mã quyền
+        user.manage. Idempotency-Key bắt buộc (task T2.C3, docs/04 mục 1.6): mạng chậm bấm hai lần
+        không tạo hai tài khoản; bản phát lại không chứa mật khẩu tạm.
   /admin/users/{id}:
     patch:
       tags:
@@ -1073,7 +1160,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/OfficerSelf'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1095,6 +1182,7 @@ paths:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: true
         content:
@@ -1110,7 +1198,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/OfficerAccountStatusResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1121,6 +1209,8 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
   /admin/users/{id}/unlock:
     post:
       tags:
@@ -1130,6 +1220,7 @@ paths:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: true
         content:
@@ -1145,7 +1236,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/OfficerAccountStatusResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1156,6 +1247,8 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
   /auth/logout:
     post:
       tags:
@@ -1208,7 +1301,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Citizen'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1233,11 +1326,14 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+      description: |
+        Đường rút gọn (QT-PR9): tạo đúng một yêu cầu request_type = export với thời hạn 72 giờ, hoặc trả
+        yêu cầu export đang mở của chính mình. Phản hồi là PrivacyRequest (task T2.C3).
   /me/delegations:
     get:
       tags:
@@ -1257,7 +1353,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/Delegation'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -1271,11 +1367,44 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              required:
+              - agent_national_id
+              - scope_actions
+              - valid_from
+              - valid_to
+              - deed_file
+              description: Theo bảng trường docs/04 mục 3.1 POST /me/delegations (task T2.C3).
+              properties:
+                agent_national_id:
+                  type: string
+                  pattern: ^[0-9]{12}$
+                relationship:
+                  type: string
+                scope_parcel_code:
+                  type: string
+                scope_actions:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum:
+                    - submit_case
+                    - upload_document
+                    - pay_fee
+                valid_from:
+                  type: string
+                  format: date
+                valid_to:
+                  type: string
+                  format: date
+                deed_file:
+                  type: string
+                  contentMediaType: application/pdf
+                  description: Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng.
       responses:
         '201':
           description: Thành công
@@ -1285,7 +1414,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Delegation'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1310,7 +1439,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/Delegation'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
@@ -1328,8 +1457,19 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - subject_scope
+              - request_text
+              description: Đường rút gọn của POST /me/privacy-requests với request_type = deletion (QT-PR9,
+                task T2.C3).
+              properties:
+                subject_scope:
+                  type: string
+                  minLength: 1
+                request_text:
+                  type: string
+                  minLength: 1
       responses:
         '201':
           description: Thành công
@@ -1339,7 +1479,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1348,6 +1488,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
   /me/privacy-requests:
     get:
       tags:
@@ -1388,9 +1530,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestCreate'
       responses:
         '201':
           description: Thành công
@@ -1409,6 +1549,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
   /me/privacy-requests/{id}:
     get:
       tags:
@@ -1432,6 +1574,35 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+  /me/sessions:
+    get:
+      tags:
+      - identity
+      summary: Phiên đăng nhập đang mở của chính công dân
+      description: Quyền session.read_own của công dân (docs/06 mục 2.6). Task T2.C3, đề xuất của tài
+        liệu.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CitizenSession'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '502':
+          description: Keycloak không phản hồi (INTEGRATION_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
 components:
   securitySchemes:
     citizenToken:
@@ -1530,14 +1701,17 @@ components:
       required:
       - username
       - full_name
+      - email
+      - unit_name
       - roles
       - data_scopes
       - reason
       description: |
         Thân POST /admin/users, tên trường theo cột identity.officer, officer_role,
-        officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Phản hồi kèm
-        one_time_password đúng một lần; bản phát lại theo Idempotency-Key không có
-        one_time_password (docs/04 mục 1.6).
+        officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Task T2.C3 (báo cáo T2.2c): email,
+        unit_name bắt buộc vì hai cột NOT NULL. Phản hồi OfficerAccountCreateResult kèm one_time_password
+        đúng một lần; bản phát lại theo Idempotency-Key không có one_time_password và có
+        one_time_password_redelivered = false (docs/04 mục 1.6).
       properties:
         username:
           type: string
@@ -1546,9 +1720,10 @@ components:
           type: string
           minLength: 1
         email:
-          type:
-          - string
-          - 'null'
+          type: string
+          format: email
+          minLength: 3
+          description: 'officer.email, NOT NULL UNIQUE (task T2.C3: bắt buộc, trước đây cho null).'
         phone:
           type:
           - string
@@ -1559,9 +1734,9 @@ components:
           - 'null'
           format: uuid
         unit_name:
-          type:
-          - string
-          - 'null'
+          type: string
+          minLength: 1
+          description: 'officer.unit_name, NOT NULL (task T2.C3: bắt buộc).'
         account_valid_to:
           type:
           - string
@@ -1594,9 +1769,10 @@ components:
           type: string
           minLength: 1
         email:
-          type:
-          - string
-          - 'null'
+          type: string
+          format: email
+          minLength: 3
+          description: 'Không nhận null: cột NOT NULL (task T2.C3).'
         phone:
           type:
           - string
@@ -1607,9 +1783,9 @@ components:
           - 'null'
           format: uuid
         unit_name:
-          type:
-          - string
-          - 'null'
+          type: string
+          minLength: 1
+          description: 'Không nhận null: cột NOT NULL (task T2.C3).'
         account_valid_to:
           type:
           - string
@@ -1766,16 +1942,29 @@ components:
         one_time_password:
           type: string
           description: |
-            Chỉ trả về MỘT LẦN trong phản hồi này, không lưu dạng rõ ở đâu, không
-            xuất hiện trong bất kỳ loại log nào.
+            Chỉ có trong phản hồi của lần xử lý đầu, không lưu dạng rõ ở đâu, không xuất hiện trong bất
+            kỳ loại log nào. Vắng mặt trong bản phát lại theo Idempotency-Key (docs/04 mục 1.6).
         one_time_password_expires_at:
           type: string
           format: date-time
+          description: Chỉ có khi bản triển khai đã cấu hình thời hạn mật khẩu tạm (CẦN CHỐT T2.2-OTP-EXPIRY).
         must_change_on_first_login:
           type: boolean
           const: true
+        one_time_password_redelivered:
+          type: boolean
+          description: |
+            Thêm ở task T2.C3 (docs/04 mục 1.6, báo cáo T2.2c). true ở lần xử lý đầu (one_time_password
+            có trong phản hồi này); false ở bản phát lại (Idempotent-Replay: true), khi đó không có
+            one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
         sessions_revoked:
           type: integer
+          minimum: 0
+      required:
+      - officer_id
+      - must_change_on_first_login
+      - one_time_password_redelivered
+      - sessions_revoked
     OfficerSelf:
       type: object
       properties:
@@ -2114,3 +2303,366 @@ components:
           type: boolean
         version:
           type: integer
+    OfficerAccountCreateResult:
+      description: 'Phản hồi POST /admin/users (task T2.C3, đề xuất): tài khoản vừa tạo và mật khẩu tạm
+        một lần.'
+      allOf:
+      - $ref: '#/components/schemas/OfficerSelf'
+      - type: object
+        required:
+        - must_change_on_first_login
+        - one_time_password_redelivered
+        properties:
+          one_time_password:
+            type: string
+            description: |
+              Chỉ có trong phản hồi của lần xử lý đầu, không lưu dạng rõ ở đâu, không xuất hiện trong bất
+              kỳ loại log nào. Vắng mặt trong bản phát lại theo Idempotency-Key (docs/04 mục 1.6).
+          one_time_password_expires_at:
+            type: string
+            format: date-time
+            description: Chỉ có khi bản triển khai đã cấu hình thời hạn mật khẩu tạm (CẦN CHỐT T2.2-OTP-EXPIRY).
+          must_change_on_first_login:
+            type: boolean
+            const: true
+          one_time_password_redelivered:
+            type: boolean
+            description: |
+              Thêm ở task T2.C3 (docs/04 mục 1.6, báo cáo T2.2c). true ở lần xử lý đầu (one_time_password
+              có trong phản hồi này); false ở bản phát lại (Idempotent-Replay: true), khi đó không có
+              one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
+    AccountStatus:
+      type: string
+      enum:
+      - active
+      - locked
+      - suspended
+      - revoked
+      description: Enum account_status của db/identity.
+    OfficerListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        description: |
+          Số tổng hợp cho bốn thẻ của màn Người dùng (A-08), tính trên toàn bộ tập đã lọc theo q,
+          role_code, registry_branch_id (không theo account_status, để thẻ không đổi khi chọn thẻ).
+          Task T2.C3, đề xuất của tài liệu.
+        required:
+        - status_counts
+        - access_review_overdue_count
+        properties:
+          status_counts:
+            type: object
+            description: Khoá là giá trị account_status.
+            additionalProperties:
+              type: integer
+              minimum: 0
+          access_review_overdue_count:
+            type: integer
+            minimum: 0
+            description: Số tài khoản active có last_access_review_at trống hoặc cũ hơn access_review_months
+              (AC-034).
+    OfficerAccountStatusResult:
+      type: object
+      required:
+      - officer_id
+      - account_status
+      - sessions_revoked
+      description: Phản hồi khoá, mở khoá tài khoản (task T2.C3). Khoá tài khoản thu hồi mọi phiên (security.session_revoked).
+      properties:
+        officer_id:
+          type: string
+          format: uuid
+        account_status:
+          $ref: '#/components/schemas/AccountStatus'
+        sessions_revoked:
+          type: integer
+          minimum: 0
+        version:
+          type: integer
+    RoleSummary:
+      type: object
+      required:
+      - code
+      - name
+      - permissions
+      - can_view_case_content
+      - requires_data_scope
+      description: Một dòng identity.role kèm mã quyền (role_permission) và số tài khoản đang giữ (task
+        T2.C3).
+      properties:
+        code:
+          type: string
+          examples:
+          - verification_officer
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Mã quyền trong 90 mã của bảng permission.
+        can_view_case_content:
+          type: boolean
+          description: false với system_admin (CLAUDE.md ràng buộc 9).
+        requires_data_scope:
+          type: boolean
+        is_system:
+          type: boolean
+        active_officer_count:
+          type: integer
+          minimum: 0
+          description: Số tài khoản active có vai trò này đang hiệu lực.
+    RegistryBranch:
+      type: object
+      required:
+      - id
+      - branch_code
+      - name
+      - region_no
+      - is_active
+      - admin_unit_codes
+      description: Một dòng identity.registry_branch kèm địa bàn đang phụ trách (registry_branch_coverage
+        có valid_to trống). Task T2.C3.
+      properties:
+        id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+          examples:
+          - KV-I
+        name:
+          type: string
+        region_no:
+          type: integer
+          minimum: 1
+        address:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+        is_active:
+          type: boolean
+        admin_unit_codes:
+          type: array
+          items:
+            type: string
+          description: Mã phường, xã chi nhánh đang phụ trách.
+    AccessReviewCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - scope_kind
+      - due_date
+      description: Thân POST /admin/access-reviews (task T2.C3, cột identity.access_review, đề xuất).
+      properties:
+        scope_kind:
+          type: string
+          enum:
+          - city
+          - branch
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Bắt buộc khi scope_kind = branch.
+        due_date:
+          type: string
+          format: date
+        note:
+          type:
+          - string
+          - 'null'
+    AccessReview:
+      type: object
+      required:
+      - id
+      - scope_kind
+      - status
+      - opened_at
+      - due_date
+      - account_count
+      - reviewed_count
+      description: |
+        Một đợt rà soát quyền (AC-034, identity.access_review, task T2.C3, đề xuất). Tài khoản đã rà soát
+        trong đợt là tài khoản active trong phạm vi có last_access_review_at từ ngày mở đợt trở đi.
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope_kind:
+          type: string
+          enum:
+          - city
+          - branch
+        registry_branch:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/RegistryBranchRef
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - open
+          - closed
+        opened_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        opened_at:
+          type: string
+          format: date-time
+        due_date:
+          type: string
+          format: date
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        note:
+          type:
+          - string
+          - 'null'
+        account_count:
+          type: integer
+          minimum: 0
+        reviewed_count:
+          type: integer
+          minimum: 0
+    Delegation:
+      type: object
+      required:
+      - id
+      - direction
+      - status
+      - scope_actions
+      - valid_from
+      - valid_to
+      description: Một dòng identity.delegation, nhìn từ phía công dân gọi (task T2.C3). Không có số định
+        danh rõ.
+      properties:
+        id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+          enum:
+          - granted
+          - received
+          description: granted là uỷ quyền mình cấp; received là uỷ quyền mình được nhận.
+        counterpart_name:
+          type: string
+          description: Họ tên bên kia (người được uỷ quyền hoặc người uỷ quyền).
+        counterpart_national_id_masked:
+          type: string
+        relationship:
+          type:
+          - string
+          - 'null'
+        scope_parcel_code:
+          type:
+          - string
+          - 'null'
+        scope_actions:
+          type: array
+          items:
+            type: string
+            enum:
+            - submit_case
+            - upload_document
+            - pay_fee
+          description: Không bao giờ có sign_contract (QT-ID6).
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type: string
+          format: date
+        status:
+          type: string
+          enum:
+          - pending_verification
+          - active
+          - expired
+          - revoked
+        deed_signature_status:
+          $ref: common.yaml#/components/schemas/DocumentSignatureStatus
+        verified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        version:
+          type: integer
+    PrivacyRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - request_type
+      - subject_scope
+      - request_text
+      description: Thân POST /me/privacy-requests (docs/04 mục 3.21, task T2.C3).
+      properties:
+        request_type:
+          $ref: '#/components/schemas/PrivacyRequestType'
+        subject_scope:
+          type: string
+          minLength: 1
+          examples:
+          - notification_contact
+        request_text:
+          type: string
+          minLength: 1
+        related_case_code:
+          type:
+          - string
+          - 'null'
+    CitizenSession:
+      type: object
+      required:
+      - sid
+      - is_current
+      - started_at
+      description: |
+        Một phiên đăng nhập của công dân ở realm công dân của Keycloak (task T2.C3, đề xuất; docs/07 mục 2,
+        bảng endpoint còn thiếu mục 7). Sàn không có bảng phiên công dân (CC-155): identity-service đọc phiên
+        qua API quản trị của Keycloak, không lưu lại. Không có token, không có IP dạng rõ.
+      properties:
+        sid:
+          type: string
+        is_current:
+          type: boolean
+        device_label:
+          type:
+          - string
+          - 'null'
+        client_ip_masked:
+          type:
+          - string
+          - 'null'
+          examples:
+          - 113.161.4.•••
+        started_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
