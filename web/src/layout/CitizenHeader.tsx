@@ -1,9 +1,9 @@
 "use client";
 
-import { UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ButtonLink, ThemeToggle } from "@/design";
+import { ThemeToggle } from "@/design";
+import { AccountSlot } from "@/features/citizen/session/AccountSlot";
 import { BrandMark } from "./BrandMark";
 import { CITIZEN_NAV, isActive } from "./routes";
 
@@ -36,10 +36,8 @@ export function CitizenHeader() {
       </nav>
       <div className="c-header__actions">
         <ThemeToggle />
-        {/* Công dân chỉ đăng nhập bằng VNeID (CLAUDE.md ràng buộc 4, D-08). Không có đăng ký, mật khẩu. */}
-        <ButtonLink href="/dang-nhap" size="sm" icon={<UserRound size={15} aria-hidden="true" />}>
-          Đăng nhập bằng VNeID
-        </ButtonLink>
+        {/* Công dân chỉ đăng nhập bằng VNeID (CLAUDE.md ràng buộc 4, D-08). Đã đăng nhập thì hiện khối người dùng (T2.8). */}
+        <AccountSlot />
       </div>
     </header>
   );

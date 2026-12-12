@@ -1,6 +1,7 @@
 // Client API sinh kiểu từ contracts/openapi/ (openapi-typescript + openapi-fetch).
 // Mỗi service một client; mọi lời gọi đi qua API Gateway ở đường dẫn gốc /api/v1 (docs/07 mục 6.1).
 import createClient from "openapi-fetch";
+import { authMiddleware } from "./auth";
 import type { paths as BlockchainPaths } from "./generated/blockchain-service";
 import type { paths as DocumentPaths } from "./generated/document-service";
 import type { paths as IdentityPaths } from "./generated/identity-service";
@@ -21,7 +22,7 @@ function resolveBaseUrl(): string {
   return `${origin}${API_BASE_URL}`;
 }
 
-// Token gắn bởi lớp xác thực (T2.1); khung chưa có phiên thật. Cookie httpOnly do gateway quản lý.
+// Token truy cập gắn qua authMiddleware (./auth.ts, T2.8): header Authorization: Bearer theo docs/04 mục 2.3.
 // fetch đọc lại globalThis.fetch ở mỗi lời gọi để MSW (cài sau khi module nạp) chặn được.
 const common = {
   credentials: "include" as const,
@@ -39,3 +40,6 @@ export const api = {
   reporting: createClient<ReportingPaths>({ baseUrl: resolveBaseUrl(), ...common }),
   transaction: createClient<TransactionPaths>({ baseUrl: resolveBaseUrl(), ...common }),
 };
+
+// Mọi client cùng gắn token của phiên hiện tại (nếu có).
+for (const client of Object.values(api)) client.use(authMiddleware);

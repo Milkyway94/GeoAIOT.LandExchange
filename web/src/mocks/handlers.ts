@@ -3,6 +3,7 @@ import { http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
 import { catalogHandlers } from "./handlers-catalog";
+import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
@@ -35,6 +36,8 @@ const MOCK_AUDIT = [
 ] as const;
 
 export const handlers = [
+  // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
+  ...citizenHandlers,
   ...publicHandlers,
   ...catalogHandlers,
 

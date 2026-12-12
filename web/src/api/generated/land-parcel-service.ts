@@ -1597,14 +1597,22 @@ export interface components {
             price_max_vnd?: number | null;
             radius_m?: number;
             /**
-             * @description Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
-             *     khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
-             *     chú giải trạng thái trên MapSearch.dc.html.
+             * @deprecated
+             * @description KHÔNG được land-parcel-service trả (task T2.C1, từ báo cáo T1.6b): listing_status là
+             *     dữ liệu của transaction-service (schema transaction); land-parcel-service không đọc
+             *     chéo schema đó (ADR-001 hệ quả 1). Trường giữ lại để không phá tương thích lược đồ,
+             *     luôn vắng; bỏ ở phiên bản API sau. Trạng thái tin trên bản đồ lấy từ lớp
+             *     /tiles/listings (geo_tile.listings đọc transaction.public_listing, chỉ tin đã công
+             *     bố). Chú giải các trạng thái khác trên MapSearch.dc.html: CC-147.
              *
              * @enum {string|null}
              */
             status?: "pending_verification" | "published" | "deposited" | "completed" | "delisted" | "expired" | "restricted" | null;
-            /** @description Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status. */
+            /**
+             * @deprecated
+             * @description KHÔNG được land-parcel-service trả, cùng lý do với status (task T2.C1, CC-147).
+             *
+             */
             status_counts?: {
                 [key: string]: number;
             };
@@ -1627,7 +1635,10 @@ export interface components {
             parcel_code: string;
             /** @description Nguyên văn từ VNPT iLIS (cột land_parcel.planning_status); null khi chưa có dữ liệu. */
             planning_status?: string | null;
-            /** @description Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. */
+            /** @description Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. Đọc từ cột
+             *     planning_affected_area_m2 của view công khai shared.public_land_parcel (thêm ở task
+             *     T2.C1, db/shared V004; CẦN CHỐT: T1.C1-PUBLIC-COLUMNS); null khi iLIS chưa có dữ liệu.
+             *      */
             planning_affected_area_m2?: number | null;
             /** @description Đề xuất: true khi planning_affected_area_m2 > 0, false khi bằng 0, null khi chưa
              *     có dữ liệu. null không được hiển thị thành "không vướng quy hoạch".
@@ -1727,12 +1738,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         LandTypeRef: {
             /** @example ODT */

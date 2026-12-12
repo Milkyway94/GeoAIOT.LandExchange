@@ -1,8 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { REFRESH_COOKIE, SESSION_COOKIE, checkSession, nowSeconds } from "@/features/citizen/session/session";
 import { isCitizenProtected } from "@/layout/routes";
-
-// CẦN CHỐT: T2.1 — tên cookie phiên công dân do lớp xác thực (Keycloak realm công dân qua gateway) đặt.
-const CITIZEN_SESSION_COOKIE = "san_citizen_session";
 
 const PORTAL = process.env.NEXT_PUBLIC_PORTAL ?? "";
 
@@ -23,10 +21,13 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL("/admin", req.url));
   }
 
-  if (!isAdminPath && isCitizenProtected(pathname) && !req.cookies.has(CITIZEN_SESSION_COOKIE)) {
-    const login = new URL("/dang-nhap", req.url);
-    login.searchParams.set("quay_lai", `${pathname}${search}`);
-    return NextResponse.redirect(login);
+  if (!isAdminPath && isCitizenProtected(pathname)) {
+    // Phiên công dân (T2.8): cookie httpOnly do /dang-nhap/phien đặt; chỉ đọc hạn, chữ ký do API kiểm.
+    const session = checkSession(req.cookies.get(SESSION_COOKIE)?.value, nowSeconds());
+    if (session === "valid") return NextResponse.next();
+    const target = new URL(req.cookies.has(REFRESH_COOKIE) ? "/dang-nhap/phien/lam-moi" : "/dang-nhap", req.url);
+    target.searchParams.set("quay_lai", `${pathname}${search}`);
+    return NextResponse.redirect(target);
   }
   return NextResponse.next();
 }

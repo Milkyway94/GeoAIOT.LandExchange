@@ -228,7 +228,8 @@
 .l-note {
   text-align: center;
   font-size: var(--fs-12);
-  color: var(--tx3);
+  /* --tx2: --tx3 trên nền --bg chưa đạt tương phản 4.5:1 (axe, T2.8). */
+  color: var(--tx2);
 }
 
 .l-note__link {
@@ -244,7 +245,7 @@
   flex-wrap: wrap;
   padding: var(--sp-4) var(--sp-12);
   font-size: var(--fs-12);
-  color: var(--tx3);
+  color: var(--tx2);
 }
 
 .l-footer__links {
