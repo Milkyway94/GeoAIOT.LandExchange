@@ -4074,6 +4074,10 @@ export interface components {
          *     Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
          *     và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
          *     mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+         *
+         *     Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
+         *     verification_code khác null. status = confirmed mà verification_code null (hiện tại,
+         *     vì CC-103) thì vẫn hiển thị "đang chờ ghi mốc".
          *      */
         PublicAnchorRef: {
             status: components["schemas"]["AnchorStatus"];
@@ -5069,12 +5073,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         LandTypeRef: {
             /** @example ODT */

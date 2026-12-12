@@ -90,7 +90,8 @@ const SHOTS: readonly Shot[] = [
   },
   {
     file: "quan-tri-man-chua-dung",
-    path: "/admin/ho-so",
+    // /admin/ho-so đã dựng ở T2.9; dùng một màn còn chưa dựng.
+    path: "/admin/tai-chinh",
     ready: async (p) => {
       await expect(p.getByText("Màn hình này chưa được dựng")).toBeVisible();
     },

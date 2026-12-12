@@ -153,7 +153,15 @@ export function canAccess(roles: readonly string[], allowed: readonly OfficerRol
   return roles.some((r) => (allowed as readonly string[]).includes(r));
 }
 
-/** Tìm màn quản trị theo đường dẫn (mục trên thanh dọc hoặc màn con). */
+/**
+ * Tìm màn quản trị theo đường dẫn (mục trên thanh dọc hoặc màn con). Đường dẫn con như
+ * /admin/ho-so/:case_code hay /admin/xac-thuc/:case_code nhận tiêu đề và vai trò của màn cha.
+ */
 export function findAdminScreen(pathname: string) {
-  return [...ADMIN_NAV, ...ADMIN_SUB_SCREENS].find((s) => s.href === pathname);
+  const all = [...ADMIN_NAV, ...ADMIN_SUB_SCREENS];
+  const exact = all.find((s) => s.href === pathname);
+  if (exact) return exact;
+  return all
+    .filter((s) => s.href !== "/admin" && pathname.startsWith(`${s.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 }
