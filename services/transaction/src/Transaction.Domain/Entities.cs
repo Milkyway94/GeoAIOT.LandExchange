@@ -1,0 +1,502 @@
+using System.Net;
+using Gddd.DataScope;
+
+namespace Transaction.Domain;
+
+// Thực thể ánh xạ vào db/shared và db/transaction (không sinh migration). Tên cột là snake_case của tên thuộc tính.
+// transaction_case và các bảng con là nội dung hồ sơ (ICaseContent): quản trị hệ thống không đọc được ở lớp truy
+// vấn (ràng buộc 9); transaction_case còn lọc theo đơn vị hành chính (ràng buộc 10).
+
+/// <summary>shared.transaction_case.</summary>
+public sealed class TransactionCase : IAdminUnitScoped, ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public string CaseCode { get; set; } = string.Empty;
+
+    public CaseType CaseType { get; set; }
+
+    public CaseState State { get; set; }
+
+    public short StepNo { get; set; } = 1;
+
+    public Guid ParcelId { get; set; }
+
+    public string AdminUnitCode { get; set; } = string.Empty;
+
+    public bool AdminUnitProvisional { get; set; }
+
+    public string[]? AdminUnitCandidateCodes { get; set; }
+
+    public Guid? RegistryBranchId { get; set; }
+
+    public decimal? DeclaredPriceVnd { get; set; }
+
+    public decimal? DeclaredPricePerM2 { get; set; }
+
+    public decimal? ReferencePriceVnd { get; set; }
+
+    public Guid? ReferencePricePeriodId { get; set; }
+
+    public decimal? PriceDeviationPct { get; set; }
+
+    public string? PaymentMode { get; set; }
+
+    public bool PublishListing { get; set; }
+
+    public bool AllowPricePublication { get; set; }
+
+    public bool ShowPhoneOnListing { get; set; }
+
+    public DateTimeOffset? SubmittedAt { get; set; }
+
+    public DateTimeOffset? ReceivedAt { get; set; }
+
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    public DateTimeOffset? CompletedAt { get; set; }
+
+    public DateTimeOffset? RejectedAt { get; set; }
+
+    public DateTimeOffset? CurrentStepDueAt { get; set; }
+
+    public long SlaPausedSeconds { get; set; }
+
+    public bool SlaBreached { get; set; }
+
+    public int? SlaBreachDays { get; set; }
+
+    public int? TotalElapsedDays { get; set; }
+
+    public bool RequiresTwoLevelApproval { get; set; }
+
+    public Guid? LeaderApprovedBy { get; set; }
+
+    public DateTimeOffset? LeaderApprovedAt { get; set; }
+
+    public string? NotaryOrganizationName { get; set; }
+
+    public bool IsPartial { get; set; }
+
+    public decimal? PartialAreaM2 { get; set; }
+
+    public string? PartialDescription { get; set; }
+
+    public Guid? CreatedByCitizenId { get; set; }
+
+    public Guid? CreatedViaDelegationId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.case_party.</summary>
+public sealed class CaseParty : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public CasePartyRole Role { get; set; }
+
+    public PartyKind PartyKind { get; set; }
+
+    public Guid? CitizenId { get; set; }
+
+    public Guid? OrganizationId { get; set; }
+
+    public string FullName { get; set; } = string.Empty;
+
+    public byte[]? NationalIdHash { get; set; }
+
+    public string? NationalIdMasked { get; set; }
+
+    public string? ResidenceAdminUnitCode { get; set; }
+
+    public string? PhoneMasked { get; set; }
+
+    public bool VneidVerified { get; set; }
+
+    public DateTimeOffset? VneidVerifiedAt { get; set; }
+
+    public string OwnerMatchStatus { get; set; } = "pending";
+
+    public decimal? SharePct { get; set; }
+
+    public decimal? ShareAreaM2 { get; set; }
+
+    public string? RelationToSubject { get; set; }
+
+    public Guid? DelegationId { get; set; }
+
+    public DateTimeOffset? SignedAt { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.supplement_request.</summary>
+public sealed class SupplementRequest : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public Guid RequestedBy { get; set; }
+
+    public string[] RequestedDocumentTypes { get; set; } = [];
+
+    public string ReasonText { get; set; } = string.Empty;
+
+    public DateTimeOffset RequestedAt { get; set; }
+
+    public DateTimeOffset DueAt { get; set; }
+
+    public SupplementStatus Status { get; set; }
+
+    public DateTimeOffset? FulfilledAt { get; set; }
+
+    public DateTimeOffset? SlaPauseStartedAt { get; set; }
+
+    public long? SlaPauseSeconds { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.case_state_history (bất biến: chỉ INSERT và SELECT).</summary>
+public sealed class CaseStateHistory : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public CaseState? FromState { get; set; }
+
+    public CaseState ToState { get; set; }
+
+    public string ActionCode { get; set; } = string.Empty;
+
+    public string ActorKind { get; set; } = string.Empty;
+
+    public Guid? ActorOfficerId { get; set; }
+
+    public Guid? ActorCitizenId { get; set; }
+
+    public string? ActorRoleCode { get; set; }
+
+    public string? RejectReasonCode { get; set; }
+
+    public string? ReasonText { get; set; }
+
+    public string? LegalBasisSnapshot { get; set; }
+
+    public string? SignatureId { get; set; }
+
+    public string? SignedDocumentKey { get; set; }
+
+    public string? ChangedFields { get; set; }
+
+    public bool IsInternalNote { get; set; }
+
+    public bool VisibleToCitizen { get; set; } = true;
+
+    public IPAddress? ClientIp { get; set; }
+
+    public DateTimeOffset OccurredAt { get; set; }
+}
+
+/// <summary>transaction.case_assignment.</summary>
+public sealed class CaseAssignment : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public Guid OfficerId { get; set; }
+
+    public string RoleCode { get; set; } = string.Empty;
+
+    public string AssignmentReason { get; set; } = "manual";
+
+    public Guid? AssignedBy { get; set; }
+
+    public DateTimeOffset AssignedAt { get; set; }
+
+    public DateTimeOffset? ReleasedAt { get; set; }
+
+    public string? Note { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.verification_check.</summary>
+public sealed class VerificationCheck : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public VerificationConditionCode ConditionCode { get; set; }
+
+    public string LegalClause { get; set; } = string.Empty;
+
+    public VerificationResult Result { get; set; }
+
+    public bool IsPreliminary { get; set; }
+
+    public VerificationDataSource DataSource { get; set; }
+
+    public string? SourceReference { get; set; }
+
+    public string? EvidenceNote { get; set; }
+
+    public Guid? RelatedRestrictionId { get; set; }
+
+    public Guid? CheckedBy { get; set; }
+
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.case_risk_flag.</summary>
+public sealed class CaseRiskFlag : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public RiskFlagCode FlagCode { get; set; }
+
+    public string Severity { get; set; } = "warning";
+
+    public string DetectedValue { get; set; } = "{}";
+
+    public string ThresholdValue { get; set; } = "{}";
+
+    public string Message { get; set; } = string.Empty;
+
+    public RiskFlagStatus Status { get; set; }
+
+    public Guid? ReviewedBy { get; set; }
+
+    public DateTimeOffset? ReviewedAt { get; set; }
+
+    public string? ReviewNote { get; set; }
+
+    public DateTimeOffset DetectedAt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.listing (tin rao bán, chỉ sinh từ hồ sơ chuyển nhượng ở bước công bố).</summary>
+public sealed class Listing : IAdminUnitScoped
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public Guid ParcelId { get; set; }
+
+    public string AdminUnitCode { get; set; } = string.Empty;
+
+    public string LandTypeCode { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public string AddressDisplay { get; set; } = string.Empty;
+
+    public decimal AreaM2 { get; set; }
+
+    public decimal PriceVnd { get; set; }
+
+    public decimal PricePerM2 { get; set; }
+
+    public ListingStatus Status { get; set; }
+
+    public short Article55PassedCount { get; set; }
+
+    public string? VerifiedByAgency { get; set; }
+
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    public bool ShowContactPhone { get; set; }
+
+    public string? ContactPhoneMasked { get; set; }
+
+    public DateTimeOffset? PublishedAt { get; set; }
+
+    public DateTimeOffset? ExpiresAt { get; set; }
+
+    public DateTimeOffset? DelistedAt { get; set; }
+
+    public string? DelistReason { get; set; }
+
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>transaction.reject_reason: mẫu lý do từ chối kèm căn cứ pháp lý.</summary>
+public sealed class RejectReason
+{
+    public string Code { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public string LegalBasis { get; set; } = string.Empty;
+
+    public VerificationConditionCode? RelatedCondition { get; set; }
+
+    public bool IsAppealable { get; set; }
+
+    public int AppealDays { get; set; }
+
+    public string? RemediationHint { get; set; }
+
+    public int SortOrder { get; set; }
+
+    public bool IsActive { get; set; }
+}
+
+/// <summary>shared.transaction_type_compatibility.</summary>
+public sealed class TransactionTypeCompatibility
+{
+    public CaseType TypeA { get; set; }
+
+    public CaseType TypeB { get; set; }
+
+    public bool IsCompatible { get; set; }
+
+    public bool RequiresDisjointArea { get; set; }
+
+    public string Reason { get; set; } = string.Empty;
+
+    public string? LegalBasis { get; set; }
+
+    public string? ApprovedByLabel { get; set; }
+
+    public DateOnly? ApprovedAt { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>transaction.system_setting (chỉ đọc ở service này).</summary>
+public sealed class SystemSetting
+{
+    public string Key { get; set; } = string.Empty;
+
+    public string Value { get; set; } = "null";
+}
+
+/// <summary>shared.land_parcel (svc_transaction chỉ SELECT; chính sách hàng p_land_parcel_scope, p_land_parcel_public).</summary>
+public sealed class LandParcelRow : IAdminUnitScoped
+{
+    public Guid Id { get; set; }
+
+    public string ParcelCode { get; set; } = string.Empty;
+
+    public string MapSheetNo { get; set; } = string.Empty;
+
+    public string ParcelNo { get; set; } = string.Empty;
+
+    public string AdminUnitCode { get; set; } = string.Empty;
+
+    public string? AddressText { get; set; }
+
+    public string LandTypeCode { get; set; } = string.Empty;
+
+    public decimal AreaM2 { get; set; }
+
+    public LandUseTermType TermType { get; set; }
+
+    public DateOnly? TermEndDate { get; set; }
+
+    public string? PlanningStatus { get; set; }
+
+    public decimal? PlanningAffectedAreaM2 { get; set; }
+
+    public ParcelTradeStatus TradeStatus { get; set; }
+
+    public string? TradeStatusReason { get; set; }
+
+    public ParcelSyncStatus SyncStatus { get; set; }
+
+    public DateTimeOffset? SyncedAt { get; set; }
+
+    public bool IsDigitized { get; set; }
+
+    public int Version { get; set; }
+}
+
+/// <summary>transaction.public_listing: view công khai, đọc dưới vai trò gddd_public_read.</summary>
+public sealed class PublicListingRow
+{
+    public Guid Id { get; set; }
+
+    public Guid ParcelId { get; set; }
+
+    public string AdminUnitCode { get; set; } = string.Empty;
+
+    public string LandTypeCode { get; set; } = string.Empty;
+
+    public string Title { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public string AddressDisplay { get; set; } = string.Empty;
+
+    public decimal AreaM2 { get; set; }
+
+    public decimal PriceVnd { get; set; }
+
+    public decimal PricePerM2 { get; set; }
+
+    public short Article55PassedCount { get; set; }
+
+    public string? VerifiedByAgency { get; set; }
+
+    public DateTimeOffset? VerifiedAt { get; set; }
+
+    public string? ContactPhoneMasked { get; set; }
+
+    public int ViewCount { get; set; }
+
+    public DateTimeOffset? PublishedAt { get; set; }
+}
+
+/// <summary>shared.public_land_parcel: cột thửa đất công khai.</summary>
+public sealed class PublicLandParcelRow
+{
+    public Guid Id { get; set; }
+
+    public string ParcelCode { get; set; } = string.Empty;
+
+    public string MapSheetNo { get; set; } = string.Empty;
+
+    public string ParcelNo { get; set; } = string.Empty;
+
+    public string AdminUnitCode { get; set; } = string.Empty;
+
+    public string? AddressText { get; set; }
+
+    public string LandTypeCode { get; set; } = string.Empty;
+
+    public decimal AreaM2 { get; set; }
+
+    public LandUseTermType TermType { get; set; }
+
+    public string? PlanningStatus { get; set; }
+
+    public ParcelTradeStatus TradeStatus { get; set; }
+}

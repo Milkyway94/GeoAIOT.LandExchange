@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    transaction-service: REST theo contracts/openapi/transaction-service.openapi.yaml, gRPC CaseAccessService theo
+    contracts/proto/gddd/transaction/v1. Theo QD-AOT-01 phát hành dạng phụ thuộc runtime (Dockerfile); dự án này là
+    gốc cây gọi tới EF Core 10 nên tắt phân tích AOT ở riêng dự án này như identity-service.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Transaction.Api</RootNamespace>
+    <AssemblyName>Transaction.Api</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Transaction.Infrastructure/Transaction.Infrastructure.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Transaction.Integration.Tests" />
+  </ItemGroup>
+</Project>

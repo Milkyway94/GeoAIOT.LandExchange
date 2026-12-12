@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Transaction.Domain/Transaction.Domain.csproj" />
+    <Project Path="src/Transaction.Application/Transaction.Application.csproj" />
+    <Project Path="src/Transaction.Infrastructure/Transaction.Infrastructure.csproj" />
+    <Project Path="src/Transaction.Api/Transaction.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Transaction.Unit.Tests/Transaction.Unit.Tests.csproj" />
+    <Project Path="tests/Transaction.Integration.Tests/Transaction.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

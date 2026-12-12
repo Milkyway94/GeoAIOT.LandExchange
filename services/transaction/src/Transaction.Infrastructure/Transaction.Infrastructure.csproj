@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hạ tầng của transaction-service: EF Core 10 ánh xạ vào db/shared và db/transaction (không sinh migration;
+    migration là của contract-owner), outbox và ghi kiểm toán (Gddd.Outbox), client gRPC tới land-parcel,
+    pricing, document, blockchain, identity, bộ tiêu thụ Kafka và job hẹn giờ. Theo QD-AOT-01 tầng hạ tầng
+    không chạy phân tích AOT (EF Core 10, Npgsql EF, Confluent.Kafka còn cảnh báo cắt tỉa).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Transaction.Infrastructure</RootNamespace>
+    <AssemblyName>Transaction.Infrastructure</AssemblyName>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="Confluent.Kafka" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Transaction.Application/Transaction.Application.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Transaction.Integration.Tests" />
+    <InternalsVisibleTo Include="Transaction.Unit.Tests" />
+  </ItemGroup>
+</Project>

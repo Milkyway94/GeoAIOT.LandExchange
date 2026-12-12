@@ -1,0 +1,68 @@
+using Microsoft.EntityFrameworkCore;
+using Transaction.Domain;
+
+namespace Transaction.Application;
+
+/// <summary>
+/// Truy cập dữ liệu của transaction-service. Hiện thực là DbContext kế thừa Gddd.DataScope.ScopedDbContext: lớp 1
+/// lọc phạm vi bằng bộ lọc truy vấn, lớp 2 là chính sách hàng trong PostgreSQL qua biến phiên app.*.
+/// </summary>
+public interface ITransactionDb
+{
+    /// <summary>shared.transaction_case.</summary>
+    DbSet<TransactionCase> Cases { get; }
+
+    /// <summary>transaction.case_party.</summary>
+    DbSet<CaseParty> Parties { get; }
+
+    /// <summary>transaction.supplement_request.</summary>
+    DbSet<SupplementRequest> Supplements { get; }
+
+    /// <summary>transaction.case_state_history.</summary>
+    DbSet<CaseStateHistory> History { get; }
+
+    /// <summary>transaction.case_assignment.</summary>
+    DbSet<CaseAssignment> Assignments { get; }
+
+    /// <summary>transaction.verification_check.</summary>
+    DbSet<VerificationCheck> Verifications { get; }
+
+    /// <summary>transaction.case_risk_flag.</summary>
+    DbSet<CaseRiskFlag> RiskFlags { get; }
+
+    /// <summary>transaction.listing.</summary>
+    DbSet<Listing> Listings { get; }
+
+    /// <summary>transaction.reject_reason.</summary>
+    DbSet<RejectReason> RejectReasons { get; }
+
+    /// <summary>shared.transaction_type_compatibility.</summary>
+    DbSet<TransactionTypeCompatibility> Compatibility { get; }
+
+    /// <summary>transaction.system_setting.</summary>
+    DbSet<SystemSetting> Settings { get; }
+
+    /// <summary>shared.land_parcel (chỉ đọc).</summary>
+    DbSet<LandParcelRow> Parcels { get; }
+
+    /// <summary>transaction.public_listing (view công khai).</summary>
+    DbSet<PublicListingRow> PublicListings { get; }
+
+    /// <summary>shared.public_land_parcel (view công khai).</summary>
+    DbSet<PublicLandParcelRow> PublicParcels { get; }
+
+    /// <summary>DbContext để ghi outbox và mở giao dịch.</summary>
+    DbContext Context { get; }
+
+    /// <summary>
+    /// Lấy số thứ tự tiếp theo của mã hồ sơ cho tổ hợp (phường xã, tờ bản đồ) bằng UPDATE ... RETURNING trong
+    /// giao dịch đang mở (chương 03 mục 6.10).
+    /// </summary>
+    Task<int> NextCaseSequenceAsync(string adminUnitCode, string mapSheetNo, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Lưu thay đổi; lỗi ràng buộc cơ sở dữ liệu được dịch sang mã lỗi nhóm ràng buộc kèm reason nguyên văn (QT-ER1),
+    /// xung đột phiên bản sang CONFLICT_STALE_VERSION.
+    /// </summary>
+    Task SaveAsync(CancellationToken cancellationToken);
+}

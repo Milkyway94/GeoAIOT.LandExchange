@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="Testcontainers" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Transaction.Api/Transaction.Api.csproj" />
+  </ItemGroup>
+
+  <!-- Dùng lại hạ tầng kiểm thử của libs/dotnet (chỉ liên kết để biên dịch, không sửa). -->
+  <ItemGroup>
+    <Compile Include="$(GdddLibsDir)tests/Shared/PostgresDatabase.cs" Link="Shared/PostgresDatabase.cs" />
+  </ItemGroup>
+</Project>

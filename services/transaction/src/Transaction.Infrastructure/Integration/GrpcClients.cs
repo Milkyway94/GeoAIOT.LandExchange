@@ -1,0 +1,261 @@
+using System.Globalization;
+using Gddd.Errors;
+using Google.Protobuf.WellKnownTypes;
+using Grpc.Core;
+using Microsoft.Extensions.Options;
+using Transaction.Application;
+using Transaction.Domain;
+using Bc = Gddd.Blockchain.V1;
+using Cm = Gddd.Common.V1;
+using Doc = Gddd.Document.V1;
+using Idn = Gddd.Identity.V1;
+using Lp = Gddd.Landparcel.V1;
+using Pr = Gddd.Pricing.V1;
+
+namespace Transaction.Infrastructure.Integration;
+
+/// <summary>Địa chỉ gRPC của các service khác và thời hạn mỗi lời gọi.</summary>
+public sealed class ServiceEndpointsOptions
+{
+    /// <summary>Mục cấu hình.</summary>
+    public const string SectionName = "Services";
+
+    /// <summary>land-parcel-service.</summary>
+    public Uri? LandParcel { get; set; }
+
+    /// <summary>pricing-service.</summary>
+    public Uri? Pricing { get; set; }
+
+    /// <summary>document-service.</summary>
+    public Uri? Document { get; set; }
+
+    /// <summary>blockchain-service.</summary>
+    public Uri? Blockchain { get; set; }
+
+    /// <summary>identity-service.</summary>
+    public Uri? Identity { get; set; }
+
+    /// <summary>Thời hạn (deadline) mỗi lời gọi.</summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
+}
+
+/// <summary>Đổi enum proto (PascalCase sinh từ TÊN_ENUM) sang enum miền và chuỗi snake_case của Postgres.</summary>
+public static class ProtoEnums
+{
+    /// <summary>Chuỗi snake_case; UNSPECIFIED thành chuỗi rỗng.</summary>
+    public static string Text<TProto>(TProto value)
+        where TProto : struct, System.Enum
+    {
+        var name = value.ToString();
+        return name == "Unspecified" ? string.Empty : EnumText.ToSnake(name);
+    }
+
+    /// <summary>Enum miền cùng tên.</summary>
+    public static TDomain To<TProto, TDomain>(TProto value)
+        where TProto : struct, System.Enum
+        where TDomain : struct, System.Enum =>
+        System.Enum.Parse<TDomain>(value.ToString());
+
+    /// <summary>Enum proto cùng tên.</summary>
+    public static TProto From<TDomain, TProto>(TDomain value)
+        where TDomain : struct, System.Enum
+        where TProto : struct, System.Enum =>
+        System.Enum.Parse<TProto>(value.ToString());
+
+    /// <summary>CalendarDate sang DateOnly.</summary>
+    public static DateOnly? Date(Cm.CalendarDate? d) => d is null || d.Year == 0 ? null : new DateOnly(d.Year, d.Month, d.Day);
+
+    /// <summary>DateOnly sang CalendarDate.</summary>
+    public static Cm.CalendarDate Date(DateOnly d) => new() { Year = d.Year, Month = d.Month, Day = d.Day };
+
+    /// <summary>Số thập phân dạng chuỗi.</summary>
+    public static decimal? Dec(string? s) => decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : null;
+
+    /// <summary>Timestamp sang DateTimeOffset.</summary>
+    public static DateTimeOffset? Time(Timestamp? t) => t?.ToDateTimeOffset();
+}
+
+/// <summary>Gọi gRPC có thời hạn; lỗi đọc theo contracts/proto/LOI.md.</summary>
+internal static class GrpcCall
+{
+    public static async Task<T> RunAsync<T>(Func<CallOptions, AsyncUnaryCall<T>> call, TimeSpan timeout, CancellationToken cancellationToken, bool notFoundAsNull = false)
+        where T : class
+    {
+        try
+        {
+            return await call(new CallOptions(deadline: DateTime.UtcNow.Add(timeout), cancellationToken: cancellationToken));
+        }
+        catch (RpcException ex) when (ex.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, innerException: ex);
+        }
+        catch (RpcException ex) when (notFoundAsNull && ex.StatusCode == StatusCode.NotFound)
+        {
+            return null!;
+        }
+        catch (RpcException ex)
+        {
+            throw GrpcErrors.FromRpcException(ex);
+        }
+    }
+}
+
+/// <summary>IParcelDirectory qua gddd.landparcel.v1.LandParcelService.</summary>
+public sealed class GrpcParcelDirectory(Lp.LandParcelService.LandParcelServiceClient client, IOptions<ServiceEndpointsOptions> options, TimeProvider time) : IParcelDirectory
+{
+    private TimeSpan Timeout => options.Value.Timeout;
+
+    /// <inheritdoc />
+    public async Task<ParcelInfo?> GetParcelAsync(Guid parcelId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.GetParcelAsync(new Lp.GetParcelRequest { ParcelId = parcelId.ToString("D") }, o), Timeout, cancellationToken, true);
+        return r?.Parcel is null ? null : Map(r.Parcel, r.Certificates);
+    }
+
+    /// <inheritdoc />
+    public async Task<ParcelInfo?> GetParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.GetParcelByCodeAsync(new Lp.GetParcelByCodeRequest { ParcelCode = parcelCode }, o), Timeout, cancellationToken, true);
+        return r?.Parcel is null ? null : Map(r.Parcel, r.Certificates);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<RestrictionInfo>> ListActiveRestrictionsAsync(Guid parcelId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.ListActiveRestrictionsAsync(new Lp.ListActiveRestrictionsRequest { ParcelId = parcelId.ToString("D") }, o), Timeout, cancellationToken);
+        return [.. r.Restrictions.Select(x => new RestrictionInfo(
+            Guid.Parse(x.Id), x.DocumentNo, ProtoEnums.Text(x.RestrictionType), x.IssuingAuthority,
+            ProtoEnums.Date(x.IssuedDate), ProtoEnums.Date(x.EffectiveFrom) ?? DateOnly.MinValue, ProtoEnums.Date(x.EffectiveTo),
+            ProtoEnums.Text(x.Status), ProtoEnums.Text(x.Impact), ProtoEnums.Dec(x.HasAffectedAreaM2 ? x.AffectedAreaM2 : null),
+            [.. x.AffectsCondition.Where(c => c != Cm.VerificationConditionCode.Unspecified).Select(ProtoEnums.To<Cm.VerificationConditionCode, VerificationConditionCode>)],
+            ProtoEnums.Text(x.Source), ProtoEnums.Time(x.LastCheckedAt)))];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OwnerInfo>> ListOwnersAsync(Guid parcelId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.ListParcelOwnersAsync(new Lp.ListParcelOwnersRequest { ParcelId = parcelId.ToString("D") }, o), Timeout, cancellationToken);
+        var today = DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(time.GetUtcNow()).DateTime);
+        return [.. r.Owners.Select(x => new OwnerInfo(
+            Guid.Parse(x.Id), ProtoEnums.Text(x.OwnerKind), x.FullName,
+            x.HasNationalIdHash ? x.NationalIdHash.ToByteArray() : null,
+            x.HasNationalIdMasked ? x.NationalIdMasked : null,
+            x.HasCitizenId && Guid.TryParse(x.CitizenId, out var cid) ? cid : null,
+            x.HasOrganizationId && Guid.TryParse(x.OrganizationId, out var oid) ? oid : null,
+            x.IsPrimary,
+            ProtoEnums.Date(x.ValidTo) is not { } to || to >= today))];
+    }
+
+    /// <inheritdoc />
+    public async Task<AdminUnitInfo?> GetAdminUnitAsync(string code, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.GetAdminUnitAsync(new Lp.GetAdminUnitRequest { Code = code }, o), Timeout, cancellationToken, true);
+        var u = r?.AdminUnit;
+        return u is null ? null : new AdminUnitInfo(u.Code, u.Name, u.HasShortCode ? u.ShortCode : null, ProtoEnums.Text(u.Level), u.HasLegacyProvinceCode ? u.LegacyProvinceCode : null);
+    }
+
+    private static ParcelInfo Map(Lp.Parcel p, IEnumerable<Lp.Certificate> certificates) => new(
+        Guid.Parse(p.Id), p.ParcelCode, p.MapSheetNo, p.ParcelNo, p.AdminUnitCode, p.HasAddressText ? p.AddressText : null,
+        p.LandTypeCode, ProtoEnums.Dec(p.AreaM2) ?? 0m,
+        ProtoEnums.To<Cm.LandUseTermType, LandUseTermType>(p.TermType), ProtoEnums.Date(p.TermEndDate),
+        ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(p.TradeStatus),
+        ProtoEnums.To<Lp.ParcelSyncStatus, ParcelSyncStatus>(p.SyncStatus),
+        p.IsDigitized,
+        [.. certificates.Select(c => new CertificateInfo(Guid.Parse(c.Id), c.CertificateNo, ProtoEnums.Text(c.Status), ProtoEnums.Date(c.IssuedDate)))]);
+}
+
+/// <summary>IReferencePriceSource qua gddd.pricing.v1.PricingService.</summary>
+public sealed class GrpcReferencePriceSource(Pr.PricingService.PricingServiceClient client, IOptions<ServiceEndpointsOptions> options) : IReferencePriceSource
+{
+    /// <inheritdoc />
+    public async Task<ReferencePrice> GetAsync(Guid parcelId, DateOnly effectiveOn, long? declaredPriceVnd, CancellationToken cancellationToken)
+    {
+        var request = new Pr.GetParcelReferencePriceRequest { ParcelId = parcelId.ToString("D"), EffectiveOn = ProtoEnums.Date(effectiveOn) };
+        if (declaredPriceVnd is { } d)
+        {
+            request.DeclaredPriceVnd = d;
+        }
+
+        var r = await GrpcCall.RunAsync(o => client.GetParcelReferencePriceAsync(request, o), options.Value.Timeout, cancellationToken);
+        return new ReferencePrice(Guid.Parse(r.PeriodId), r.ReferencePriceVnd, r.HasPriceDeviationPct ? ProtoEnums.Dec(r.PriceDeviationPct) : null);
+    }
+}
+
+/// <summary>IDocumentDirectory qua gddd.document.v1.DocumentService.</summary>
+public sealed class GrpcDocumentDirectory(Doc.DocumentService.DocumentServiceClient client, IOptions<ServiceEndpointsOptions> options) : IDocumentDirectory
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<CaseDocumentInfo>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.ListCaseDocumentsAsync(new Doc.ListCaseDocumentsRequest { CaseId = caseId.ToString("D") }, o), options.Value.Timeout, cancellationToken);
+        return [.. r.Documents.Select(d => new CaseDocumentInfo(
+            Guid.Parse(d.Id), d.DocumentTypeCode, d.FileName, d.VersionNo, d.SizeBytes, d.MimeType,
+            ProtoEnums.Text(d.SignatureStatus), ProtoEnums.Text(d.ReviewStatus), d.HasReviewNote ? d.ReviewNote : null,
+            ProtoEnums.Time(d.UploadedAt) ?? DateTimeOffset.MinValue, d.Version))];
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<DocumentTypeInfo>> ListDocumentTypesAsync(CaseType caseType, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.ListDocumentTypesAsync(
+            new Doc.ListDocumentTypesRequest { CaseType = ProtoEnums.From<CaseType, Cm.CaseType>(caseType) }, o), options.Value.Timeout, cancellationToken);
+        return [.. r.DocumentTypes.Select(t => new DocumentTypeInfo(t.Code, t.Name, t.IsRequired))];
+    }
+}
+
+/// <summary>IAnchorStatusSource qua gddd.blockchain.v1.AnchorService. Không gọi được thì null (hiển thị "đang chờ ghi mốc").</summary>
+public sealed class GrpcAnchorStatusSource(Bc.AnchorService.AnchorServiceClient client, IOptions<ServiceEndpointsOptions> options) : IAnchorStatusSource
+{
+    /// <inheritdoc />
+    public async Task<AnchorStatusInfo?> GetAsync(string ledgerRecordType, Guid recordId, CancellationToken cancellationToken)
+    {
+        if (!EnumText.TryParse<Gddd.Outbox.LedgerRecordType>(ledgerRecordType, out var type))
+        {
+            return null;
+        }
+
+        try
+        {
+            var key = new Bc.LedgerRecordKey { RecordType = ProtoEnums.From<Gddd.Outbox.LedgerRecordType, Bc.LedgerRecordType>(type), RecordId = recordId.ToString("D") };
+            var r = await GrpcCall.RunAsync(o => client.GetRecordAnchorStatusAsync(new Bc.GetRecordAnchorStatusRequest { Record = key }, o), options.Value.Timeout, cancellationToken, true);
+            var s = r?.Status;
+            return s is null ? null : new AnchorStatusInfo(ProtoEnums.Text(s.PrimaryStatus), s.HasVerificationCode ? s.VerificationCode : null, ProtoEnums.Time(s.AnchoredAt));
+        }
+        catch (GdddException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>IOfficerScopeChecker qua gddd.identity.v1.AccessService.CheckDataScope.</summary>
+public sealed class GrpcOfficerScopeChecker(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : IOfficerScopeChecker
+{
+    /// <inheritdoc />
+    public async Task<bool> IsAllowedAsync(Guid officerId, string permissionCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.CheckDataScopeAsync(new Idn.CheckDataScopeRequest
+        {
+            OfficerId = officerId.ToString("D"),
+            PermissionCode = permissionCode,
+            AdminUnitCode = adminUnitCode,
+            CaseType = ProtoEnums.From<CaseType, Cm.CaseType>(caseType),
+        }, o), options.Value.Timeout, cancellationToken, true);
+        return r?.Allowed == true;
+    }
+}
+
+/// <summary>Ngữ cảnh truy cập của cán bộ đọc ở mỗi yêu cầu (docs/06 mục 5.3).</summary>
+public interface IOfficerAccessProvider
+{
+    /// <summary>GetOfficerAccessContext.</summary>
+    Task<Idn.GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken);
+}
+
+/// <summary>Gọi AccessService.GetOfficerAccessContext.</summary>
+public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : IOfficerAccessProvider
+{
+    /// <inheritdoc />
+    public Task<Idn.GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
+        GrpcCall.RunAsync(o => client.GetOfficerAccessContextAsync(new Idn.GetOfficerAccessContextRequest { OfficerId = officerId.ToString("D") }, o), options.Value.Timeout, cancellationToken);
+}
