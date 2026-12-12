@@ -296,7 +296,7 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1b'' | T1.10b | Đã hợp nhất vào `moc-1` | `m1/T1.10b` | Màn công khai theo hợp đồng T1.C6 |
 | 1 | 1c | V1 lần 1 | **Không đạt** | `moc-1` | `reports/V1.md`: L1 (`Gddd.Outbox.Tests` hỏng, danh mục sự kiện thư viện 43, hợp đồng 44) đã sửa ở T1.2e; L2 (cán bộ chưa xử lý được hàng đợi lỗi đồng bộ) dời sang V2 theo `QD-V1-01`. Ghi nhận G1–G12 không chặn |
 | 1 | 1c' | T1.2e | Đã hợp nhất vào `moc-1` | `m1/T1.2e` | Sửa L1: thêm `ilis.parcel_snapshot_synced` vào `EventCatalog` |
-| 1 | 1c' | T1.C9 | Đang làm | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xem báo cáo T1.C9 |
+| 1 | 1c' | T1.C9 | Đã hợp nhất vào `moc-1` | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xem báo cáo T1.C9 |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
