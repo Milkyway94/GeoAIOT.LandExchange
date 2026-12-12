@@ -61,6 +61,7 @@ public sealed class OfficerAccountService(
     IIdentityStore store,
     OfficerAccessService accessService,
     KeycloakSync keycloak,
+    SecurityEventWriter events,
     AccountPolicy policy,
     TimeProvider time)
 {
@@ -86,12 +87,20 @@ public sealed class OfficerAccountService(
         }
 
         Require(errors, "reason", command.Reason);
+        // OfficerAccountCreate: roles (ít nhất một) và data_scopes là trường bắt buộc.
+        if (command.Roles is not { Count: > 0 })
+        {
+            errors.Add(new ErrorDetail("roles", "required"));
+        }
+
+        if (command.DataScopes is null)
+        {
+            errors.Add(new ErrorDetail("data_scopes", "required"));
+        }
+
         var roles = command.Roles ?? [];
         var scopes = command.DataScopes ?? [];
-        if (roles.Count > 0 || scopes.Count > 0)
-        {
-            RequirePermission(principal, Permissions.UserScopeAssign);
-        }
+        RequirePermission(principal, Permissions.UserScopeAssign);
 
         await ValidateRolesAndScopesAsync(errors, roles, scopes, command.RegistryBranchId, cancellationToken).ConfigureAwait(false);
         ThrowIfAny(errors);
@@ -200,9 +209,11 @@ public sealed class OfficerAccountService(
             ReplaceScopes(officer.Id, openScopes, command.DataScopes, today);
         }
 
-        var revoked = changesAccess
+        var ended = changesAccess
             ? await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.PermissionChanged, now, null, null, cancellationToken).ConfigureAwait(false)
-            : 0;
+            : [];
+        var revoked = ended.Count;
+        events.SessionsRevoked(ended, officer.Id == principal.Officer.Id, command.Reason, principal.Actor, principal.Meta.RequestId, now);
         officer.Version++;
         var details = new JsonObject
         {
@@ -255,8 +266,10 @@ public sealed class OfficerAccountService(
             ?? throw new GdddException(ErrorCodes.NotFound);
         var (password, expiresAt) = await keycloak.Admin.ResetPasswordAsync(officer.ExternalId, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        var revoked = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
+        var ended = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
+        var revoked = ended.Count;
+        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
         store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, "user.password_reset", "Đặt lại mật khẩu tài khoản cán bộ", AuditCategory.PermissionChange, officer, true,
                 new JsonObject { ["reason"] = why, ["sessions_revoked"] = revoked }),
@@ -303,9 +316,11 @@ public sealed class OfficerAccountService(
             factor.LeaderConfirmedAt = now;
         }
 
-        var revoked = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
+        var ended = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
-        store.RecordAudit(
+        var revoked = ended.Count;
+        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
+        var auditId = store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, "user.second_factor_reset", "Đặt lại yếu tố thứ hai của tài khoản cán bộ", AuditCategory.PermissionChange, officer, true,
                 new JsonObject
                 {
@@ -317,16 +332,16 @@ public sealed class OfficerAccountService(
             principal.Actor,
             principal.Meta.RequestId,
             now);
-        if (principal.Meta.ClientIp is { } ip)
-        {
-            store.Enqueue(EventNames.SecurityAlertRaised, officer.Id.ToString("D"), principal.Actor, principal.Meta.RequestId, now, new JsonObject
-            {
-                ["alert_code"] = "second_factor_reset",
-                ["actor_label"] = principal.Officer.Username,
-                ["client_ip"] = ip.ToString(),
-                ["details"] = new JsonObject { ["target_officer_id"] = officer.Id.ToString("D"), ["approved_by_officer_id"] = approvedBy.Value.ToString("D") },
-            });
-        }
+        // security.alert_raised v2: IP chỉ đi dưới dạng HMAC (client_ip_hash), aggregate là bản ghi kiểm toán vừa ghi.
+        events.AlertRaised(
+            auditId,
+            "second_factor_reset",
+            principal.Officer.Username,
+            principal.Meta.ClientIp,
+            new JsonObject { ["target_officer_id"] = officer.Id.ToString("D"), ["approved_by_officer_id"] = approvedBy.Value.ToString("D") },
+            principal.Actor,
+            principal.Meta.RequestId,
+            now);
 
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         var removed = await keycloak.Admin.RemoveSecondFactorsAsync(officer.ExternalId, cancellationToken).ConfigureAwait(false);
@@ -412,9 +427,11 @@ public sealed class OfficerAccountService(
         }
 
         var now = time.GetUtcNow();
-        var revoked = locking
+        var ended = locking
             ? await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.PermissionChanged, now, null, null, cancellationToken).ConfigureAwait(false)
-            : 0;
+            : [];
+        var revoked = ended.Count;
+        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
         officer.Version++;
         store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, locking ? "user.lock" : "user.unlock", locking ? "Khoá tài khoản cán bộ" : "Mở khoá tài khoản cán bộ",
@@ -512,15 +529,10 @@ public sealed class OfficerAccountService(
     {
         foreach (var row in open.Where(r => !wanted.Contains(r.RoleCode, StringComparer.Ordinal)))
         {
-            if (row.ValidFrom >= today)
-            {
-                // CẦN CHỐT: T2.2-OFFICER-ROLE-SAME-DAY — chk_officer_role_validity đòi valid_to > valid_from và svc_identity
-                // không có quyền DELETE trên officer_role; vai trò gán và thu hồi trong cùng ngày được lùi valid_from
-                // một ngày để đóng hiệu lực ngay. Ghi ở "Cần sửa hợp đồng".
-                row.ValidFrom = today.AddDays(-1);
-            }
-
-            row.ValidTo = today;
+            // identity V003: valid_to = valid_from là khoảng rỗng (gán rồi bỏ cùng ngày, vai trò không hiệu lực ngày
+            // nào); không sửa valid_from để giữ đúng lịch sử gán. Vai trò gán cho ngày sau (valid_from > hôm nay) thì
+            // đóng tại chính valid_from.
+            row.ValidTo = row.ValidFrom > today ? row.ValidFrom : today;
         }
 
         foreach (var code in wanted.Distinct(StringComparer.Ordinal).Where(c => open.All(r => r.RoleCode != c)))
@@ -667,9 +679,3 @@ public static class Permissions
     public const string SessionRevokeAny = "session.revoke_any";
 }
 
-/// <summary>Tên sự kiện ngoài audit.entry_recorded (contracts/events/catalog.yaml).</summary>
-public static class EventNames
-{
-    /// <summary>security.alert_raised.</summary>
-    public const string SecurityAlertRaised = "security.alert_raised";
-}

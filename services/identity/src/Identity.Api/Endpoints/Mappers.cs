@@ -16,7 +16,19 @@ internal static class Mappers
     };
 
     /// <summary>Một tài khoản cán bộ (danh sách và thân phản hồi tạo, sửa).</summary>
-    public static JsonObject Officer(Officer officer, IReadOnlyList<string> roles) => new()
+    public static JsonObject Officer(Officer officer, IReadOnlyList<string> roles, RegistryBranch? branch = null)
+    {
+        var o = OfficerCore(officer, roles);
+        if (branch is not null)
+        {
+            // OfficerSelf.registry_branch (RegistryBranchRef).
+            o["registry_branch"] = BranchRef(branch);
+        }
+
+        return o;
+    }
+
+    private static JsonObject OfficerCore(Officer officer, IReadOnlyList<string> roles) => new()
     {
         ["id"] = officer.Id,
         ["username"] = officer.Username,

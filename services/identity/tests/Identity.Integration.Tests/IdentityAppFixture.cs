@@ -28,6 +28,7 @@ internal static class TestData
     public const string WardB1 = "99101";
     public const string Pepper = "muoi-chi-dung-cho-kiem-thu-0001";
     public const string PiiKey = "khoa-chi-dung-cho-kiem-thu-0001";
+    public const string IpHashKey = "muoi-ip-chi-dung-cho-kiem-thu-01";
     public const string RedirectUri = "https://cong-cong-dan.test/dang-nhap/xong";
 
     public static readonly Guid BranchA = Guid.Parse("0193b7c2-0000-7000-8000-0000000000b1");
@@ -89,11 +90,15 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                     ["Gddd:Grpc:LandParcelService"] = "http://land-parcel.invalid",
                     ["Gddd:Auth:Officers:Authority"] = FakeRealms.Issuer("officers"),
                     ["Gddd:Auth:Officers:RequireHttpsMetadata"] = "false",
+                    ["Gddd:Auth:Officers:Audience"] = FakeRealms.OfficerAudience,
+                    ["Gddd:Auth:Citizens:Audience"] = FakeRealms.CitizenAudience,
+                    ["Gddd:Auth:CitizenIdTokenAudience"] = FakeRealms.CitizenClientId,
                     ["Gddd:Auth:Citizens:Authority"] = FakeRealms.Issuer("citizens"),
                     ["Gddd:Auth:Citizens:RequireHttpsMetadata"] = "false",
                     ["Gddd:CitizenLogin:AllowedRedirectUris:0"] = TestData.RedirectUri,
                     ["GDDD_NATIONAL_ID_PEPPER"] = TestData.Pepper,
                     ["GDDD_PII_ENCRYPTION_KEY"] = TestData.PiiKey,
+                    ["GDDD_IP_HASH_KEY"] = TestData.IpHashKey,
                 });
             },
             services =>

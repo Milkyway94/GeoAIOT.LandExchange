@@ -13,7 +13,10 @@ public sealed class RealmAuthOptions
     /// <summary>Bên phát hành, ví dụ http://keycloak:8080/realms/officers. JWKS lấy theo discovery của địa chỉ này.</summary>
     public string? Authority { get; set; }
 
-    /// <summary>Giá trị aud phải có trong token.</summary>
+    /// <summary>
+    /// Giá trị aud bắt buộc có trong access_token (docs/04 mục 2.3): gddd-admin-api ở realm cán bộ, gddd-public-api
+    /// ở realm công dân (oidc-audience-mapper trong infra/keycloak/realms). Trống thì service không khởi động.
+    /// </summary>
     public string? Audience { get; set; }
 
     /// <summary>Đòi HTTPS khi lấy metadata. Chỉ tắt ở máy phát triển và trong cụm compose.</summary>
@@ -21,29 +24,34 @@ public sealed class RealmAuthOptions
 }
 
 /// <summary>
-/// Tên claim định danh VNeID trong token realm công dân (Keycloak môi giới VNeID, D-08).
-/// CẦN CHỐT: T2.2-VNEID-CLAIMS — tên claim do bộ ánh xạ IdP của realm citizens (T2.1) quyết định; giá trị trong
-/// appsettings là tạm theo tên cột identity.citizen.
+/// Tên claim định danh VNeID trong token realm công dân (Keycloak môi giới VNeID, D-08), theo bộ ánh xạ của client
+/// citizen-portal trong infra/keycloak/realms/citizens-realm.json: access_token mang vneid_subject_id và vneid_level;
+/// id_token mang personal_id, full_name, birthdate (không vào access_token để token gửi tới mọi service không chứa
+/// dữ liệu nhân thân). Bộ đọc tìm claim ở access_token trước, rồi ở id_token.
 /// </summary>
 public sealed class CitizenClaimOptions
 {
-    /// <summary>Claim mang vneid_subject_id.</summary>
-    public string VneidSubject { get; set; } = string.Empty;
+    /// <summary>Claim mang vneid_subject_id (thuộc tính người dùng ánh xạ từ claim sub của VNeID).</summary>
+    public string VneidSubject { get; set; } = "vneid_subject_id";
 
     /// <summary>Claim họ tên.</summary>
-    public string FullName { get; set; } = string.Empty;
+    public string FullName { get; set; } = "full_name";
 
     /// <summary>Claim số định danh cá nhân.</summary>
-    public string NationalId { get; set; } = string.Empty;
+    public string NationalId { get; set; } = "personal_id";
 
     /// <summary>Claim ngày sinh (yyyy-MM-dd).</summary>
-    public string DateOfBirth { get; set; } = string.Empty;
+    public string DateOfBirth { get; set; } = "birthdate";
 
-    /// <summary>Claim mã phường, xã nơi thường trú.</summary>
+    /// <summary>
+    /// Claim mã phường, xã nơi thường trú. CẦN CHỐT: T2.2c-RESIDENCE-CLAIM — realm citizens chỉ có permanent_address
+    /// (chuỗi địa chỉ), không có mã đơn vị hành chính; để trống thì citizen.residence_admin_unit_code để trống, không
+    /// tự suy mã từ chuỗi địa chỉ.
+    /// </summary>
     public string ResidenceAdminUnitCode { get; set; } = string.Empty;
 
-    /// <summary>Claim mức định danh (level_1, level_2).</summary>
-    public string IdentityLevel { get; set; } = string.Empty;
+    /// <summary>Claim mức định danh (level_1, level_2), ánh xạ từ identity_level của VNeID.</summary>
+    public string IdentityLevel { get; set; } = "vneid_level";
 }
 
 /// <summary>Cấu hình xác thực (mục <c>Gddd:Auth</c>).</summary>
@@ -66,6 +74,12 @@ public sealed class IdentityAuthOptions
 
     /// <summary>Claim định danh VNeID.</summary>
     public CitizenClaimOptions CitizenClaims { get; set; } = new();
+
+    /// <summary>
+    /// aud của id_token realm công dân: client_id của client đổi mã (citizen-portal, infra/keycloak/realms). id_token
+    /// chỉ đọc ở bước callback, sau khi chính identity-service đổi mã.
+    /// </summary>
+    public string CitizenIdTokenAudience { get; set; } = "citizen-portal";
 }
 
 /// <summary>Đọc ngữ cảnh yêu cầu.</summary>
@@ -115,6 +129,18 @@ public sealed class OfficerFilter(string? permissionCode) : IEndpointFilter
         ArgumentNullException.ThrowIfNull(next);
         var http = context.HttpContext;
         var result = await http.AuthenticateAsync(IdentityAuthOptions.OfficerScheme).ConfigureAwait(false);
+        await SignInAsync(http, result, permissionCode).ConfigureAwait(false);
+        return await next(context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Chặng 1 và 2 với kết quả xác thực scheme cán bộ đã có (iss, aud, chữ ký, thời hạn do JwtBearer kiểm); gắn
+    /// <see cref="OfficerPrincipal"/> vào yêu cầu.
+    /// </summary>
+    public static async Task<OfficerPrincipal> SignInAsync(HttpContext http, AuthenticateResult result, string? permissionCode)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(result);
         if (!result.Succeeded || result.Principal is null)
         {
             throw new GdddException(result.Failure is null ? ErrorCodes.AuthRequired : ErrorCodes.AuthTokenInvalid);
@@ -138,7 +164,7 @@ public sealed class OfficerFilter(string? permissionCode) : IEndpointFilter
 
         http.User = user;
         http.Items[RequestContext.OfficerKey] = principal;
-        return await next(context).ConfigureAwait(false);
+        return principal;
     }
 }
 
@@ -152,6 +178,18 @@ public sealed class CitizenFilter : IEndpointFilter
         ArgumentNullException.ThrowIfNull(next);
         var http = context.HttpContext;
         var result = await http.AuthenticateAsync(IdentityAuthOptions.CitizenScheme).ConfigureAwait(false);
+        await SignInAsync(http, result).ConfigureAwait(false);
+        return await next(context).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Công dân của token realm công dân (đã kiểm iss, aud gddd-public-api, chữ ký, thời hạn), tra theo claim
+    /// vneid_subject_id (ánh xạ thuộc tính người dùng của realm citizens); gắn <see cref="CitizenPrincipal"/>.
+    /// </summary>
+    public static async Task<CitizenPrincipal> SignInAsync(HttpContext http, AuthenticateResult result)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentNullException.ThrowIfNull(result);
         if (!result.Succeeded || result.Principal is null)
         {
             throw new GdddException(result.Failure is null ? ErrorCodes.AuthRequired : ErrorCodes.AuthTokenInvalid);
@@ -163,7 +201,7 @@ public sealed class CitizenFilter : IEndpointFilter
         var principal = await citizens.AuthenticateAsync(subject, RequestContext.Meta(http), http.RequestAborted).ConfigureAwait(false);
         http.User = result.Principal;
         http.Items[RequestContext.CitizenKey] = principal;
-        return await next(context).ConfigureAwait(false);
+        return principal;
     }
 }
 

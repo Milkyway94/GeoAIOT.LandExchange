@@ -39,7 +39,8 @@ public sealed class CitizenApiTests(IdentityAppFixture app)
         Assert.True(data["requires_onboarding"]!.GetValue<bool>());
         Assert.Equal(nationalId[..4] + "•••••" + nationalId[^3..], data["citizen"]!["national_id_masked"]!.GetValue<string>());
         Assert.Equal("••/••/1985", data["citizen"]!["date_of_birth_masked"]!.GetValue<string>());
-        Assert.Equal("Phường giả lập A1", data["citizen"]!["residence_admin_unit"]!["name"]!.GetValue<string>());
+        // Realm citizens không có claim mã phường, xã thường trú (CẦN CHỐT: T2.2c-RESIDENCE-CLAIM): không tự suy.
+        Assert.Null(data["citizen"]!["residence_admin_unit"]);
         Assert.DoesNotContain(nationalId, text, StringComparison.Ordinal);
 
         // Băm sha256(số định danh || pepper), cùng công thức với integration-gateway.
@@ -119,7 +120,11 @@ public sealed class CitizenApiTests(IdentityAppFixture app)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    private async Task<(HttpResponseMessage Login, string CitizenToken)> LoginAsync(string subject, string nationalId, string level)
+    private Task<(HttpResponseMessage Login, string CitizenToken)> LoginAsync(string subject, string nationalId, string level) =>
+        LoginAsync(app, subject, nationalId, level);
+
+    /// <summary>Đăng nhập VNeID giả lập qua hai bước authorize-url và callback.</summary>
+    internal static async Task<(HttpResponseMessage Login, string CitizenToken)> LoginAsync(IdentityAppFixture app, string subject, string nationalId, string level)
     {
         using var authorize = await app.SendAsync(HttpMethod.Get, "/api/v1/auth/vneid/authorize-url?redirect_uri=" + Uri.EscapeDataString(TestData.RedirectUri), null);
         var started = JsonNode.Parse(await authorize.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["data"]!;
@@ -127,20 +132,23 @@ public sealed class CitizenApiTests(IdentityAppFixture app)
         [
             new("sub", "kc-" + subject),
             new("vneid_subject_id", subject),
-            new("name", "Nguyễn Văn Giả Lập"),
-            new("national_id", nationalId),
+            new("vneid_level", level),
+            new("identity_provider", "vneid"),
+            new("full_name", "Nguyễn Văn Giả Lập"),
+            new("personal_id", nationalId),
             new("birthdate", "1985-03-14"),
-            new("residence_admin_unit_code", TestData.WardA1),
-            new("identity_level", level),
+            new("permanent_address", "Địa chỉ giả lập"),
         ];
         var code = "code-" + Guid.NewGuid().ToString("N");
         app.KeycloakTokens.Codes[code] = claims;
+        // Trình duyệt không cầm code_verifier: callback chỉ gửi code và state.
         var login = await app.SendAsync(HttpMethod.Post, "/api/v1/auth/vneid/callback", null, new JsonObject
         {
             ["code"] = code,
             ["state"] = started["state"]!.GetValue<string>(),
-            ["code_verifier"] = "khong-khop-voi-challenge",
         });
-        return (login, FakeRealms.Instance.Mint("citizens", claims));
+        var exchange = app.KeycloakTokens.Calls.Single(c => c.StartsWith("exchange:" + code + ":", StringComparison.Ordinal));
+        Assert.Equal(started["code_challenge"]!.GetValue<string>(), Identity.Application.CitizenService.Challenge(exchange[("exchange:" + code + ":").Length..]));
+        return (login, FakeRealms.Instance.Mint("citizens", FakeKeycloakTokens.AccessClaims(claims)));
     }
 }

@@ -148,16 +148,39 @@ public static class AdminEndpoints
         return Http.Page(items, page, size, total);
     }
 
-    private static async Task<IResult> ListUsersAsync(HttpContext http, OfficerAccountService accounts)
+    private static async Task<IResult> ListUsersAsync(HttpContext http, OfficerAccountService accounts, IIdentityStore store)
     {
+        // Chỉ tài khoản cán bộ (bảng identity.officer), lọc phạm vi ở tầng truy vấn; công dân không nằm trong danh sách
+        // quản trị (ràng buộc 9).
         var (page, size) = Http.Paging(http);
         var (items, total) = await accounts.ListAsync(RequestContext.Officer(http), page, size, http.RequestAborted).ConfigureAwait(false);
-        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.Officer(i.Officer, i.RoleCodes))]), page, size, total);
+        var branches = new Dictionary<Guid, RegistryBranch?>();
+        foreach (var branchId in items.Select(i => i.Officer.RegistryBranchId).OfType<Guid>().Distinct())
+        {
+            branches[branchId] = await store.FindBranchAsync(branchId, http.RequestAborted).ConfigureAwait(false);
+        }
+
+        return Http.Page(
+            new JsonArray([.. items.Select(i => (JsonNode?)Mappers.Officer(
+                i.Officer, i.RoleCodes, i.Officer.RegistryBranchId is { } b ? branches.GetValueOrDefault(b) : null))]),
+            page,
+            size,
+            total);
     }
 
-    private static async Task<IResult> CreateUserAsync(HttpContext http, OfficerAccountService accounts)
+    private static async Task<IResult> CreateUserAsync(HttpContext http, OfficerAccountService accounts, IdempotencyGuard idempotency)
     {
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        var body = Http.Only(
+            await Http.BodyAsync(http).ConfigureAwait(false),
+            "username", "full_name", "email", "phone", "registry_branch_id", "unit_name", "account_valid_to", "roles", "data_scopes", "reason");
+        // Idempotency-Key không bắt buộc ở đường này (docs/04 mục 1.6 nêu bản phát lại của POST /admin/users).
+        var key = http.Request.Headers.ContainsKey("Idempotency-Key") ? IdempotencyGuard.RequireKey(http) : null;
+        var scope = $"create-officer:{RequestContext.Officer(http).Officer.Id:N}";
+        if (key is not null && await idempotency.ReplayAsync(http, scope, key, body).ConfigureAwait(false) is { } replay)
+        {
+            return replay;
+        }
+
         var command = new CreateOfficerCommand(
             Http.Str(body, "username"),
             Http.Str(body, "full_name"),
@@ -179,13 +202,26 @@ public static class AdminEndpoints
             data["one_time_password_expires_at"] = Http.Time(createdExpiry);
         }
 
+        if (key is not null)
+        {
+            await idempotency.StoreAsync(http, scope, key, body, data, IdempotencyGuard.OneTimePasswordFields).ConfigureAwait(false);
+        }
+
         return Http.Data(data, StatusCodes.Status201Created, created.Officer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static async Task<IResult> UpdateUserAsync(HttpContext http, Guid id, OfficerAccountService accounts)
     {
         var version = Http.IfMatch(http);
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        var body = Http.Only(
+            await Http.BodyAsync(http).ConfigureAwait(false),
+            "full_name", "email", "phone", "registry_branch_id", "unit_name", "account_valid_to", "roles", "data_scopes", "reason");
+        if (body.Count < 2)
+        {
+            // OfficerAccountUpdate: minProperties 2 (reason và ít nhất một trường thay đổi).
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "min_properties")]);
+        }
+
         var command = new UpdateOfficerCommand(
             Http.Str(body, "full_name"),
             Http.Str(body, "email"),
@@ -202,14 +238,14 @@ public static class AdminEndpoints
 
     private static async Task<IResult> LockAsync(HttpContext http, Guid id, OfficerAccountService accounts)
     {
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "reason");
         var officer = await accounts.LockAsync(RequestContext.Officer(http), id, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
         return Http.Data(StatusOf(officer));
     }
 
     private static async Task<IResult> UnlockAsync(HttpContext http, Guid id, OfficerAccountService accounts)
     {
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "reason");
         var officer = await accounts.UnlockAsync(RequestContext.Officer(http), id, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
         return Http.Data(StatusOf(officer));
     }
@@ -238,7 +274,7 @@ public static class AdminEndpoints
             data["one_time_password_expires_at"] = Http.Time(expiry);
         }
 
-        await idempotency.StoreAsync(http, scope, key, body, data, "one_time_password").ConfigureAwait(false);
+        await idempotency.StoreAsync(http, scope, key, body, data, IdempotencyGuard.OneTimePasswordFields).ConfigureAwait(false);
         return Http.Data(data);
     }
 
@@ -324,7 +360,7 @@ public static class AdminEndpoints
         }
 
         return array.Select(n => n is JsonObject o
-                ? new ScopeInput(Http.Str(o, "scope_kind") ?? string.Empty, Http.Str(o, "admin_unit_code"), Http.Uuid(o, "registry_branch_id"), Http.Bool(o, "allow_personal_data") ?? true)
+                ? new ScopeInput(Http.Str(Http.Only(o, "scope_kind", "admin_unit_code", "registry_branch_id", "allow_personal_data"), "scope_kind") ?? string.Empty, Http.Str(o, "admin_unit_code"), Http.Uuid(o, "registry_branch_id"), Http.Bool(o, "allow_personal_data") ?? true)
                 : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("data_scopes", "invalid")]))
             .ToList();
     }

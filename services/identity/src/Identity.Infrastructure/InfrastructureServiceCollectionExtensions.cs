@@ -39,6 +39,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IIdentityStore, IdentityStore>();
         services.AddSingleton(PiiSecrets.From(configuration));
         services.AddScoped<IPiiProtector, PgCryptoPiiProtector>();
+        services.AddSingleton<IClientIpHasher, HmacClientIpHasher>();
 
         var outbox = configuration.GetSection(OutboxOptions.SectionName);
         services.AddGdddOutbox<IdentityDbContext>(o => outbox.Bind(o));

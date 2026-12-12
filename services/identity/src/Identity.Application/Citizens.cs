@@ -34,6 +34,15 @@ public sealed record CitizenPrincipal(Citizen Citizen, RequestMeta Meta)
     public EventActor Actor => EventActor.Citizen(Citizen.Id, Citizen.NationalIdMasked);
 }
 
+/// <summary>Kênh và địa chỉ nhận thông báo của một công dân (giá trị đã giải mã, không ghi nhật ký).</summary>
+public sealed record CitizenContactPreferences(
+    Guid CitizenId,
+    AccountStatus AccountStatus,
+    IReadOnlyList<string> NotificationChannels,
+    IReadOnlyList<string> NotificationTopics,
+    string? Phone,
+    string? Email);
+
 /// <summary>Kết quả đăng nhập VNeID.</summary>
 public sealed record CitizenLogin(TokenSet Tokens, Citizen Citizen, bool RequiresOnboarding);
 
@@ -116,19 +125,19 @@ public sealed partial class CitizenService(
     /// Bước 2: đổi code của realm công dân lấy token, đọc định danh mức 2, tạo hoặc cập nhật citizen, ghi nhật ký
     /// đăng nhập. Không gọi thẳng VNeID, không có mật khẩu.
     /// </summary>
-    public async Task<CitizenLogin> CompleteLoginAsync(string? code, string? state, string? codeVerifier, RequestMeta meta, CancellationToken cancellationToken)
+    public async Task<CitizenLogin> CompleteLoginAsync(string? code, string? state, RequestMeta meta, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(meta);
-        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state) || string.IsNullOrWhiteSpace(codeVerifier))
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(state))
         {
             throw new GdddException(ErrorCodes.AuthTokenInvalid);
         }
 
+        // code_verifier do sàn sinh ở authorize-url và giữ theo state (một lần dùng, hết hạn theo StateTtl); trình
+        // duyệt không cầm code_verifier, giá trị client gửi kèm bị bỏ qua (contracts/openapi, task T2.C2).
         var saved = await states.TakeAsync(state, cancellationToken).ConfigureAwait(false)
             ?? throw new GdddException(ErrorCodes.AuthTokenInvalid);
-        // CẦN CHỐT: T2.2-PKCE-VERIFIER — authorize-url chỉ trả code_challenge nên client không có code_verifier gốc.
-        // Nhận code_verifier của client khi khớp code_challenge đã cấp; nếu không, dùng code_verifier sàn đã giữ theo state.
-        var verifier = Challenge(codeVerifier) == saved.CodeChallenge ? codeVerifier : saved.CodeVerifier;
+        var verifier = saved.CodeVerifier;
 
         TokenSet tokenSet;
         CitizenClaims claims;
@@ -217,7 +226,7 @@ public sealed partial class CitizenService(
             new AuditEntry
             {
                 Category = AuditCategory.Auth,
-                ActionCode = "logout",
+                ActionCode = "session.logout",
                 ActionLabel = "Công dân đăng xuất",
                 TargetType = "citizen",
                 TargetId = principal.Citizen.Id,
@@ -435,6 +444,40 @@ public sealed partial class CitizenService(
             now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return consent;
+    }
+
+    /// <summary>
+    /// Công dân theo claim vneid_subject_id (AccessService.ResolveCitizenBySubject). Không có thì NOT_FOUND. Không
+    /// lọc theo trạng thái: bên gọi quyết định theo account_status trả về.
+    /// </summary>
+    public async Task<Citizen> ResolveBySubjectAsync(string? vneidSubjectId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(vneidSubjectId))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("vneid_subject_id", "required")]);
+        }
+
+        return await store.FindCitizenByVneidAsync(vneidSubjectId.Trim(), cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+    }
+
+    /// <summary>
+    /// Kênh, chủ đề và địa chỉ nhận thông báo đã giải mã (AccessService.GetCitizenContactPreferences, CC-154). Chỉ
+    /// dùng cho notification-service; không ghi giá trị trả về vào nhật ký.
+    /// </summary>
+    public async Task<CitizenContactPreferences> ContactPreferencesAsync(Guid citizenId, CancellationToken cancellationToken)
+    {
+        var citizen = await store.FindCitizenAsync(citizenId, cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var phone = citizen.PhoneEnc is { Length: > 0 } p ? await pii.DecryptAsync(p, cancellationToken).ConfigureAwait(false) : null;
+        var email = citizen.EmailEnc is { Length: > 0 } e ? await pii.DecryptAsync(e, cancellationToken).ConfigureAwait(false) : null;
+        return new CitizenContactPreferences(
+            citizen.Id,
+            citizen.AccountStatus,
+            [.. citizen.NotificationChannels.Select(EnumText.Of)],
+            [.. citizen.NotificationTopics],
+            phone,
+            email);
     }
 
     /// <summary>Dạng che của thư điện tử và ngày sinh (giải mã tạm trong bộ nhớ, không trả dạng rõ).</summary>
