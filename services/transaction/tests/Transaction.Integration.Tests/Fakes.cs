@@ -1,0 +1,176 @@
+using System.Collections.Concurrent;
+using Gddd.Errors;
+using Gddd.Identity.V1;
+using Gddd.Outbox;
+using Transaction.Application;
+using Transaction.Domain;
+using Transaction.Infrastructure.Integration;
+
+namespace Transaction.Integration.Tests;
+
+/// <summary>DỮ LIỆU GIẢ LẬP: đơn vị hành chính dùng trong kiểm thử, không phải số liệu thật.</summary>
+internal static class Seed
+{
+    public const string UnitTa = "92TA";
+    public const string UnitNk = "92NK";
+
+    public const string Sql = """
+        -- DỮ LIỆU GIẢ LẬP (kiểm thử transaction-service).
+        INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, valid_to, legal_basis, centroid, boundary) VALUES
+          ('92TA', 'Phường Tân An (giả lập)', 'TA', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL),
+          ('92NK', 'Phường Ninh Kiều (giả lập)', 'NK', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL);
+        """;
+}
+
+/// <summary>Giả lập identity-service AccessService (GetOfficerAccessContext, CheckDataScope).</summary>
+public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChecker
+{
+    public static readonly Guid OfficerTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a1");
+    public static readonly Guid OfficerNk = Guid.Parse("0195f100-0000-7000-8000-0000000000a2");
+    public static readonly Guid SystemAdmin = Guid.Parse("0195f100-0000-7000-8000-0000000000a3");
+    public static readonly Guid LeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a4");
+    public static readonly Guid OfficerTaMortgageOnly = Guid.Parse("0195f100-0000-7000-8000-0000000000a5");
+
+    public static readonly string[] OfficerPermissions =
+    [
+        "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
+        "case.request_supplement", "case.internal_note", "case.suspend", "case.reassign",
+    ];
+
+    private readonly Dictionary<Guid, GetOfficerAccessContextResponse> _officers = new()
+    {
+        [OfficerTa] = Build(OfficerTa, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [OfficerNk] = Build(OfficerNk, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
+        [OfficerTaMortgageOnly] = Build(OfficerTaMortgageOnly, ["verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Mortgage]),
+        [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+
+        // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
+        [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
+    };
+
+    public GetOfficerAccessContextResponse Get(Guid officerId) => _officers[officerId];
+
+    public Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
+        _officers.TryGetValue(officerId, out var value) ? Task.FromResult(value) : throw new GdddException(ErrorCodes.AuthRequired);
+
+    public Task<bool> IsAllowedAsync(Guid officerId, string permissionCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken) =>
+        Task.FromResult(_officers.TryGetValue(officerId, out var o)
+            && o.PermissionCodes.Contains(permissionCode)
+            && (o.IsCityWide || o.EffectiveAdminUnitCodes.Contains(adminUnitCode)));
+
+    private static GetOfficerAccessContextResponse Build(
+        Guid id, string[] roles, string[] permissions, string[] units, Gddd.Common.V1.CaseType[] caseTypes, bool cityWide = false, bool content = true)
+    {
+        var response = new GetOfficerAccessContextResponse
+        {
+            OfficerId = id.ToString("D"),
+            AccountStatus = AccountStatus.Active,
+            IsCityWide = cityWide,
+            CanViewCaseContent = content,
+        };
+        response.Roles.AddRange(roles.Select(r => new OfficerRole { RoleCode = r }));
+        response.PermissionCodes.AddRange(permissions);
+        response.EffectiveAdminUnitCodes.AddRange(units);
+        response.AssignedCaseTypes.AddRange(caseTypes);
+        return response;
+    }
+}
+
+/// <summary>Giả lập land-parcel-service: thửa đất, chủ sử dụng, ngăn chặn (DỮ LIỆU GIẢ LẬP).</summary>
+public sealed class FakeParcels : IParcelDirectory
+{
+    private static int _counter;
+    private readonly ConcurrentDictionary<Guid, Entry> _byId = new();
+
+    public sealed class Entry
+    {
+        public required ParcelInfo Info { get; init; }
+
+        public required OwnerInfo Owner { get; init; }
+
+        public ConcurrentBag<RestrictionInfo> Restrictions { get; } = [];
+    }
+
+    public Entry Add(string unit, Guid ownerCitizen, string mapSheet)
+    {
+        var n = Interlocked.Increment(ref _counter);
+        var id = Guid.CreateVersion7();
+        var info = new ParcelInfo(id, $"GL-TX-{n:0000}", mapSheet, (100 + n).ToString(System.Globalization.CultureInfo.InvariantCulture), unit,
+            "Đường Giả Lập", "ODT", 100.00m, LandUseTermType.Indefinite, null, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
+            [new CertificateInfo(Guid.NewGuid(), $"GL-CERT-{n:0000}", "issued", new DateOnly(2015, 5, 2))]);
+        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", new byte[32], "0920xxxxx001", ownerCitizen, null, true, true);
+        var entry = new Entry { Info = info, Owner = owner };
+        _byId[id] = entry;
+        return entry;
+    }
+
+    public Task<ParcelInfo?> GetParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>
+        Task.FromResult(_byId.TryGetValue(parcelId, out var e) ? e.Info : null);
+
+    public Task<ParcelInfo?> GetParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
+        Task.FromResult(_byId.Values.FirstOrDefault(e => e.Info.ParcelCode == parcelCode)?.Info);
+
+    public Task<IReadOnlyList<RestrictionInfo>> ListActiveRestrictionsAsync(Guid parcelId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<RestrictionInfo>>(_byId.TryGetValue(parcelId, out var e) ? [.. e.Restrictions] : []);
+
+    public Task<IReadOnlyList<OwnerInfo>> ListOwnersAsync(Guid parcelId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<OwnerInfo>>(_byId.TryGetValue(parcelId, out var e) ? [e.Owner] : []);
+
+    public Task<AdminUnitInfo?> GetAdminUnitAsync(string code, CancellationToken cancellationToken) =>
+        Task.FromResult<AdminUnitInfo?>(code switch
+        {
+            Seed.UnitTa => new AdminUnitInfo(code, "Phường Tân An (giả lập)", "TA", "ward", null),
+            Seed.UnitNk => new AdminUnitInfo(code, "Phường Ninh Kiều (giả lập)", "NK", "ward", null),
+            _ => null,
+        });
+
+    public static RestrictionInfo Restriction(string type, string impact, params VerificationConditionCode[] affects) =>
+        new(Guid.NewGuid(), "GL-VB-01", type, "Cơ quan giả lập", null, new DateOnly(2026, 1, 1), null, "active", impact, null, affects, "manual", null);
+}
+
+/// <summary>Giả lập pricing-service: giá tham chiếu cố định 2 tỷ đồng (giả lập).</summary>
+public sealed class FakePrices : IReferencePriceSource
+{
+    public static readonly Guid PeriodId = Guid.Parse("0195f100-0000-7000-8000-0000000000b1");
+
+    public Task<ReferencePrice> GetAsync(Guid parcelId, DateOnly effectiveOn, long? declaredPriceVnd, CancellationToken cancellationToken) =>
+        Task.FromResult(new ReferencePrice(PeriodId, 2_000_000_000, null));
+}
+
+/// <summary>Giả lập document-service: một loại giấy tờ bắt buộc; hồ sơ nào có trong <see cref="WithDocuments"/> mới đủ.</summary>
+public sealed class FakeDocuments : IDocumentDirectory
+{
+    public const string RequiredType = "transfer_contract_draft";
+
+    public ConcurrentDictionary<Guid, bool> WithDocuments { get; } = new();
+
+    public Task<IReadOnlyList<CaseDocumentInfo>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<CaseDocumentInfo>>(WithDocuments.ContainsKey(caseId)
+            ? [new CaseDocumentInfo(Guid.NewGuid(), RequiredType, "du-thao.pdf", 1, 1024, "application/pdf", "valid", "pending", null, DateTimeOffset.UtcNow, 1)]
+            : []);
+
+    public Task<IReadOnlyList<DocumentTypeInfo>> ListDocumentTypesAsync(CaseType caseType, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DocumentTypeInfo>>([new DocumentTypeInfo(RequiredType, "Dự thảo hợp đồng (giả lập)", true)]);
+}
+
+/// <summary>Giả lập blockchain-service: chưa ghi mốc (không bao giờ trả mã giả).</summary>
+public sealed class FakeAnchors : IAnchorStatusSource
+{
+    public Task<AnchorStatusInfo?> GetAsync(string ledgerRecordType, Guid recordId, CancellationToken cancellationToken) =>
+        Task.FromResult<AnchorStatusInfo?>(null);
+}
+
+/// <summary>Thu sự kiện relay outbox đẩy ra (thay Kafka).</summary>
+public sealed class FakeEventPublisher : IEventPublisher
+{
+    public ConcurrentQueue<OutboundEvent> Published { get; } = new();
+
+    public Task PublishAsync(OutboundEvent message, CancellationToken cancellationToken)
+    {
+        Published.Enqueue(message);
+        return Task.CompletedTask;
+    }
+
+    public IEnumerable<OutboundEvent> For(string eventName) =>
+        Published.Where(e => e.Headers.TryGetValue(EventEnvelope.EventNameHeader, out var n) && n == eventName);
+}

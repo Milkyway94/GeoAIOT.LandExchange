@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    transaction-service (task T2.6). Dùng chung cấu hình build của building blocks .NET (libs/dotnet, bảng 13.3:
+    .NET 10, C# 14, cảnh báo là lỗi, phân tích AOT và trimming), không chép lại. Theo QD-AOT-01 (docs/13 mục
+    13.2) service publish runtime thường; Domain và Application vẫn bật phân tích AOT, Infrastructure và Api tắt.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)../../libs/dotnet/Directory.Build.props" />
+
+  <PropertyGroup>
+    <GdddLibsDir>$(MSBuildThisFileDirectory)../../libs/dotnet/</GdddLibsDir>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <!-- CA2007: ASP.NET Core không có SynchronizationContext. CA1515: kiểu công khai giữa các dự án cùng service là chủ ý. -->
+    <NoWarn>$(NoWarn);CA2007;CA1515</NoWarn>
+  </PropertyGroup>
+</Project>
