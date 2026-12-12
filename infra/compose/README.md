@@ -42,14 +42,17 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 | `rabbitmq-init` (chạy một lần) | `curlimages/curl:8.11.1` | — | thoát 0 sau khi nạp định nghĩa |
 | `minio` | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | 15400 → 9000, 15401 → 9001 | `mc ready local` |
 | `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 15423 → 8123, 15424 → 9000 | `/ping` |
-| `keycloak` (dev mode, chưa có realm) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
+| `keycloak` (dev mode, realm `citizens`, `officers` nạp từ `infra/keycloak/realms`) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
+| `vneid-mock` | dựng từ `infra/mocks/vneid` | 15491 → 8080 | `vneid-mock -healthcheck` |
 | `ilis-mock` | dựng từ `infra/mocks/ilis` | 15490 → 8080 | `ilis-mock -healthcheck` |
 
 Trong mạng Compose các service gọi nhau bằng tên dịch vụ (`postgres:5432`, `kafka:9092`,
 `rabbitmq:5672`, `ilis-mock:8080`...).
 
-Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9). Không có ở đây: realm
-Keycloak (T2.1), mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium, Prometheus và Grafana.
+Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9), realm Keycloak ở
+`infra/keycloak` (T2.1; trình duyệt vào realm qua hai gateway, cổng 15480 chỉ cho bảng điều khiển
+quản trị trên máy dev). Không có ở đây: mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium,
+Prometheus và Grafana.
 
 RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume tạo bởi 3.13: `make down-v`.
 
