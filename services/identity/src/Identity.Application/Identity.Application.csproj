@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh và truy vấn (CQRS) của identity-service; cổng ra (port) cho hạ tầng hiện thực. Bật phân tích AOT (QD-AOT-01). -->
+  <PropertyGroup>
+    <RootNamespace>Identity.Application</RootNamespace>
+    <AssemblyName>Identity.Application</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Identity.Domain/Identity.Domain.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Identity.Unit.Tests" />
+    <InternalsVisibleTo Include="Identity.Integration.Tests" />
+  </ItemGroup>
+</Project>

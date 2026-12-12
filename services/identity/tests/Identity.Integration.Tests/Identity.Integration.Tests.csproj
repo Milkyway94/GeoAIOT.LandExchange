@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Ứng dụng thử chạy cùng tiến trình qua TestServer; phân tích AOT không áp cho kiểm thử. -->
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="YamlDotNet" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Identity.Api/Identity.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(GdddLibsDir)tests/Shared/PostgresDatabase.cs" Link="Shared/PostgresDatabase.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hạ tầng của identity-service: EF Core 10 ánh xạ vào db/identity/migrations (không sinh migration; migration
+    là của contract-owner), outbox và ghi kiểm toán (Gddd.Outbox), client Keycloak (điểm token, API quản trị),
+    client gRPC LandParcelService (tên phường, xã). Theo QD-AOT-01 tầng hạ tầng không chạy phân tích AOT
+    (EF Core 10, Npgsql EF còn cảnh báo cắt tỉa); Domain, Application vẫn phân tích.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Identity.Infrastructure</RootNamespace>
+    <AssemblyName>Identity.Infrastructure</AssemblyName>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Identity.Application/Identity.Application.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Identity.Integration.Tests" />
+  </ItemGroup>
+</Project>
