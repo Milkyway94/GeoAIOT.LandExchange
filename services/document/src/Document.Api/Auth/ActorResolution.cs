@@ -23,11 +23,11 @@ public sealed class AuthOptions
     /// <summary>Lược đồ xác thực của công dân.</summary>
     public const string CitizenScheme = "citizen";
 
-    /// <summary>Realm cán bộ.</summary>
-    public RealmOptions Officer { get; set; } = new() { IdClaim = "officer_id" };
+    /// <summary>Realm cán bộ: sub là officer.external_id.</summary>
+    public RealmOptions Officer { get; set; } = new() { SubjectClaim = "sub" };
 
-    /// <summary>Realm công dân.</summary>
-    public RealmOptions Citizen { get; set; } = new() { IdClaim = "citizen_id" };
+    /// <summary>Realm công dân: vneid_subject_id là citizen.vneid_subject_id.</summary>
+    public RealmOptions Citizen { get; set; } = new() { SubjectClaim = "vneid_subject_id" };
 }
 
 /// <summary>Một realm Keycloak.</summary>
@@ -40,11 +40,16 @@ public sealed class RealmOptions
     public string? Audience { get; set; }
 
     /// <summary>
-    /// Claim mang mã nội bộ (officer.id hoặc citizen.id). CẦN CHỐT: T1.6-TOKEN-ID-CLAIM — docs/06 nói sub
-    /// của token cán bộ là officer.external_id, còn AccessService nhận officer.id. Mặc định
-    /// "officer_id" và "citizen_id", đổi trong cấu hình.
+    /// Claim định danh người dùng để tra qua identity-service: cán bộ "sub" (officer.external_id,
+    /// GetOfficerAccessContextByExternalId), công dân "vneid_subject_id" (ResolveCitizenBySubject). T2.C2, CC-106.
     /// </summary>
-    public string IdClaim { get; set; } = "sub";
+    public string SubjectClaim { get; set; } = "sub";
+
+    /// <summary>
+    /// Tuỳ chọn: claim mang sẵn mã nội bộ (officer.id hoặc citizen.id) nếu Keycloak có ánh xạ. Không dùng thay
+    /// cho việc tra; có cấu hình và token mang claim thì mã phải trùng mã tra được, khác thì 401. Trống thì bỏ qua.
+    /// </summary>
+    public string? IdClaim { get; set; }
 }
 
 /// <summary>
@@ -53,7 +58,10 @@ public sealed class RealmOptions
 /// </summary>
 public static class ActorResolution
 {
-    /// <summary>Đường của công dân.</summary>
+    /// <summary>
+    /// Đường của công dân: tra citizen.id theo claim vneid_subject_id qua identity-service (token không mang
+    /// citizen.id). Chưa có công dân: 401; tài khoản không hoạt động: 403.
+    /// </summary>
     public static RouteGroupBuilder AsCitizen(this RouteGroupBuilder group)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -61,18 +69,29 @@ public static class ActorResolution
         {
             var http = ctx.HttpContext;
             var principal = await AuthenticateAsync(http, AuthOptions.CitizenScheme);
-            var options = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
-            var citizenId = ReadId(principal, options.Citizen.IdClaim);
-            http.RequestServices.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(citizenId));
+            var realm = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.Citizen;
+            var subject = RequireClaim(principal, realm.SubjectClaim);
+            var citizen = await http.RequestServices.GetRequiredService<ICitizenDirectory>().ResolveBySubjectAsync(subject, http.RequestAborted)
+                ?? throw new GdddException(ErrorCodes.AuthTokenInvalid);
+            EnsureSameId(principal, realm.IdClaim, citizen.CitizenId);
+            if (!citizen.IsActive)
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied);
+            }
+
+            http.RequestServices.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(citizen.CitizenId));
             var actor = http.RequestServices.GetRequiredService<ActorContext>();
-            actor.SetCitizen(citizenId);
+            actor.SetCitizen(citizen.CitizenId);
             Describe(actor, http, principal);
             return await next(ctx);
         });
         return group;
     }
 
-    /// <summary>Đường của cán bộ.</summary>
+    /// <summary>
+    /// Đường của cán bộ: tra cán bộ và ngữ cảnh truy cập theo claim sub (officer.external_id), kiểm phiên khi
+    /// token có sid (session_active = false: 401, phiên đã thu hồi, đăng xuất hay quá hạn).
+    /// </summary>
     public static RouteGroupBuilder AsOfficer(this RouteGroupBuilder group)
     {
         ArgumentNullException.ThrowIfNull(group);
@@ -80,10 +99,19 @@ public static class ActorResolution
         {
             var http = ctx.HttpContext;
             var principal = await AuthenticateAsync(http, AuthOptions.OfficerScheme);
-            var options = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
-            var officerId = ReadId(principal, options.Officer.IdClaim);
-            var access = await http.RequestServices.GetRequiredService<IOfficerAccessProvider>().GetAsync(officerId, http.RequestAborted);
-            var scope = DataScopeContext.FromAccessContext(access);
+            var realm = http.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.Officer;
+            var externalId = RequireClaim(principal, realm.SubjectClaim);
+            var sid = principal.FindFirstValue("sid");
+            var resolved = await http.RequestServices.GetRequiredService<IOfficerAccessProvider>()
+                .ResolveByExternalIdAsync(externalId, string.IsNullOrEmpty(sid) ? null : sid, http.RequestAborted)
+                ?? throw new GdddException(ErrorCodes.AuthTokenInvalid);
+            if (!string.IsNullOrEmpty(sid) && resolved.SessionActive != true)
+            {
+                throw new GdddException(ErrorCodes.AuthTokenInvalid);
+            }
+
+            EnsureSameId(principal, realm.IdClaim, resolved.OfficerId);
+            var scope = DataScopeContext.FromAccessContext(resolved.Access);
             if (scope.Kind == DataScopeKind.None)
             {
                 // Tài khoản không còn hoạt động: danh sách quyền rỗng.
@@ -92,7 +120,7 @@ public static class ActorResolution
 
             http.RequestServices.GetRequiredService<DataScopeAccessor>().Set(scope);
             var actor = http.RequestServices.GetRequiredService<ActorContext>();
-            actor.SetOfficer(officerId, access.Roles.Select(r => r.RoleCode));
+            actor.SetOfficer(resolved.OfficerId, resolved.Access.Roles.Select(r => r.RoleCode));
             Describe(actor, http, principal);
             return await next(ctx);
         });
@@ -120,6 +148,19 @@ public static class ActorResolution
         actor.SessionId = principal.FindFirstValue("sid");
     }
 
-    private static Guid ReadId(ClaimsPrincipal user, string claim) =>
-        Guid.TryParse(user.FindFirst(claim)?.Value, out var id) ? id : throw new GdddException(ErrorCodes.AuthTokenInvalid);
+    private static string RequireClaim(ClaimsPrincipal user, string claim) =>
+        user.FindFirst(claim)?.Value is { Length: > 0 } value ? value : throw new GdddException(ErrorCodes.AuthTokenInvalid);
+
+    private static void EnsureSameId(ClaimsPrincipal user, string? idClaim, Guid resolved)
+    {
+        if (string.IsNullOrWhiteSpace(idClaim) || user.FindFirst(idClaim)?.Value is not { Length: > 0 } value)
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(value, out var claimed) || claimed != resolved)
+        {
+            throw new GdddException(ErrorCodes.AuthTokenInvalid);
+        }
+    }
 }

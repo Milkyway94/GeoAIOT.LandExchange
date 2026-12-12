@@ -100,6 +100,9 @@ public sealed record DocumentTypeDto(
     }
 }
 
+/// <summary>Kết quả rút giấy tờ (DELETE /cases/{id}/documents/{doc_id}; hợp đồng để mở <c>data</c>).</summary>
+public sealed record WithdrawnDocumentDto(Guid Id, DateTimeOffset WithdrawnAt);
+
 /// <summary>Trạng thái sống, sẵn sàng.</summary>
 public sealed record HealthDto(string Status);
 
@@ -109,5 +112,6 @@ public sealed record HealthDto(string Status);
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataEnvelope<CaseDocumentDto>))]
 [JsonSerializable(typeof(PageEnvelope<DocumentTypeDto>))]
+[JsonSerializable(typeof(DataEnvelope<WithdrawnDocumentDto>))]
 [JsonSerializable(typeof(HealthDto))]
 public sealed partial class DocumentJsonContext : JsonSerializerContext;

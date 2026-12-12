@@ -24,7 +24,7 @@ public sealed class GrpcEndpointsOptions
     /// <summary>transaction-service (CaseAccessService).</summary>
     public Uri? TransactionService { get; set; }
 
-    /// <summary>identity-service (AccessService).</summary>
+    /// <summary>identity-service (AccessService: ngữ cảnh cán bộ theo sub, công dân theo vneid_subject_id).</summary>
     public Uri? IdentityService { get; set; }
 }
 
@@ -52,7 +52,13 @@ public static class DependencyInjection
 
         services.AddScoped<UploadCaseDocumentHandler>();
         services.AddScoped<LinkSupplementDocumentsHandler>();
+        services.AddScoped<WithdrawCaseDocumentHandler>();
+        services.AddScoped<SignDecisionDocumentHandler>();
+        services.AddScoped<StoreRestrictionScanHandler>();
+        services.AddScoped<VerifyOfficerSignatureHandler>();
         services.AddScoped<DocumentQueries>();
+        // CẦN CHỐT: T2.7-SCAN-STORAGE (CC-163) — giới hạn kích thước tệp nhận qua gRPC.
+        services.AddSingleton(configuration.GetSection(InternalFileLimits.SectionName).Get<InternalFileLimits>() ?? new InternalFileLimits());
 
         // Outbox: bản ghi kiểm toán và sự kiện phát qua bộ phát của Gddd.Outbox (không có cờ tắt).
         services.AddGdddOutbox<DocumentDbContext>(o => configuration.GetSection(OutboxOptions.SectionName).Bind(o));
@@ -65,10 +71,16 @@ public static class DependencyInjection
         var timeout = signatureSection.Get<SignatureOptions>()?.HttpTimeout ?? TimeSpan.FromSeconds(10);
         services.AddHttpClient<OcspClient>(h => h.Timeout = timeout);
         services.AddHttpClient<CrlClient>(h => h.Timeout = timeout);
-        services.AddHttpClient<IRemoteSigner, RemoteSigningClient>(h => h.Timeout = timeout);
+        services.AddHttpClient<RemoteSigningClient>(h => h.Timeout = timeout);
+        services.AddTransient<IRemoteSigner>(sp => sp.GetRequiredService<RemoteSigningClient>());
+        services.AddTransient<IRemoteSignatureRegistry>(sp => sp.GetRequiredService<RemoteSigningClient>());
+        services.AddHttpClient<ITimestampAuthority, TimestampAuthorityClient>(h => h.Timeout = timeout);
         services.AddScoped<RevocationChecker>();
-        services.AddScoped<IPdfSignatureVerifier, PadesVerifier>();
+        services.AddScoped<PadesVerifier>();
+        services.AddScoped<IPdfSignatureVerifier>(sp => sp.GetRequiredService<PadesVerifier>());
         services.AddScoped<PadesSigner>();
+        services.AddScoped<IDecisionDocumentSigner, DecisionDocumentSigner>();
+        services.AddScoped<IOfficerSignatureVerifier, OfficerSignatureVerifier>();
 
         var grpc = configuration.GetSection(GrpcEndpointsOptions.SectionName).Get<GrpcEndpointsOptions>() ?? new GrpcEndpointsOptions();
         // CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực lời gọi gRPC nội bộ (mTLS hay token tài khoản dịch vụ).
@@ -78,6 +90,7 @@ public static class DependencyInjection
             o.Address = grpc.IdentityService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:IdentityService."));
         services.AddScoped<ICaseAccessDirectory, GrpcCaseAccessDirectory>();
         services.AddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
+        services.AddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         return services;
     }
 }

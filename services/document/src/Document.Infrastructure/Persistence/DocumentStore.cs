@@ -40,14 +40,24 @@ public sealed class DocumentStore(DocumentDbContext db) : IDocumentStore
     }
 
     /// <inheritdoc />
-    public Task<CaseDocument?> FindLatestVersionAsync(Guid caseId, string documentTypeCode, CancellationToken cancellationToken) =>
-        Visible().Where(d => d.CaseId == caseId && d.DocumentTypeCode == documentTypeCode)
-            .OrderByDescending(d => d.VersionNo)
-            .FirstOrDefaultAsync(cancellationToken);
+    public async Task<VersionHead> GetVersionHeadAsync(Guid caseId, string documentTypeCode, CancellationToken cancellationToken)
+    {
+        // Hàm SECURITY DEFINER (chủ gddd_integrity) đọc mọi dòng của (hồ sơ, loại giấy tờ), không trả cột nội
+        // dung; phiên phải có ngữ cảnh người gọi (interceptor của ScopedDbContext đặt app.actor_kind).
+        var rows = await db.Database.SqlQuery<VersionHeadRow>($"""
+            SELECT latest_id AS "LatestId", latest_version_no AS "LatestVersionNo", next_version_no AS "NextVersionNo"
+              FROM document.case_document_version_head({caseId}, {documentTypeCode})
+            """).ToListAsync(cancellationToken);
+        var row = rows.Count == 1 ? rows[0] : throw new InvalidOperationException("case_document_version_head phải trả đúng một dòng.");
+        var head = new VersionHead(row.LatestId, row.LatestVersionNo ?? 0);
+        return head.NextVersionNo == row.NextVersionNo
+            ? head
+            : throw new InvalidOperationException("case_document_version_head trả số phiên bản kế tiếp không nhất quán.");
+    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<CaseDocument>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken) =>
-        await Visible().AsNoTracking().Where(d => d.CaseId == caseId)
+        await Visible().AsNoTracking().Where(d => d.CaseId == caseId && d.WithdrawnAt == null)
             .OrderBy(d => d.DocumentTypeCode).ThenByDescending(d => d.VersionNo)
             .ToListAsync(cancellationToken);
 
@@ -95,5 +105,15 @@ public sealed class DocumentStore(DocumentDbContext db) : IDocumentStore
         }
 
         return db.CaseDocuments;
+    }
+
+    /// <summary>Một dòng của case_document_version_head.</summary>
+    private sealed class VersionHeadRow
+    {
+        public Guid? LatestId { get; init; }
+
+        public int? LatestVersionNo { get; init; }
+
+        public int NextVersionNo { get; init; }
     }
 }

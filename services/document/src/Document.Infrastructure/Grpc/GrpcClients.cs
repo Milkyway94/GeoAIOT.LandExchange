@@ -90,27 +90,91 @@ public sealed class GrpcCaseAccessDirectory(CaseAccessService.CaseAccessServiceC
     };
 }
 
+/// <summary>Cán bộ tra theo claim sub của token.</summary>
+/// <param name="OfficerId">officer.id.</param>
+/// <param name="Access">Ngữ cảnh truy cập (vai trò, phạm vi), đọc mới ở mỗi yêu cầu (AC-005).</param>
+/// <param name="SessionActive">Phiên sid còn hiệu lực; null khi không gửi sid.</param>
+public sealed record OfficerResolution(Guid OfficerId, GetOfficerAccessContextResponse Access, bool? SessionActive);
+
 /// <summary>Ngữ cảnh truy cập của cán bộ, đọc từ identity-service ở MỖI yêu cầu (AC-005).</summary>
 public interface IOfficerAccessProvider
 {
-    /// <summary>Ngữ cảnh của cán bộ.</summary>
-    Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken);
+    /// <summary>Cán bộ theo officer.external_id (claim sub); null khi identity-service không biết cán bộ này.</summary>
+    Task<OfficerResolution?> ResolveByExternalIdAsync(string externalId, string? sessionId, CancellationToken cancellationToken);
 }
 
-/// <summary>Gọi <c>gddd.identity.v1.AccessService/GetOfficerAccessContext</c>.</summary>
+/// <summary>Gọi <c>gddd.identity.v1.AccessService/GetOfficerAccessContextByExternalId</c> (T2.C2).</summary>
 public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient client) : IOfficerAccessProvider
 {
     /// <inheritdoc />
-    public async Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken)
+    public async Task<OfficerResolution?> ResolveByExternalIdAsync(string externalId, string? sessionId, CancellationToken cancellationToken)
     {
+        var request = new GetOfficerAccessContextByExternalIdRequest { ExternalId = externalId };
+        if (!string.IsNullOrEmpty(sessionId))
+        {
+            request.Sid = sessionId;
+        }
+
+        GetOfficerAccessContextByExternalIdResponse response;
         try
         {
-            return await client.GetOfficerAccessContextAsync(
-                new GetOfficerAccessContextRequest { OfficerId = officerId.ToString("D") }, cancellationToken: cancellationToken);
+            response = await client.GetOfficerAccessContextByExternalIdAsync(request, cancellationToken: cancellationToken);
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            return null;
         }
         catch (RpcException ex)
         {
             throw GrpcErrors.FromRpcException(ex);
         }
+
+        var access = response.AccessContext
+            ?? throw new GdddException(ErrorCodes.InternalError, "identity-service trả ngữ cảnh cán bộ rỗng.");
+        if (!Guid.TryParse(access.OfficerId, out var officerId))
+        {
+            throw new GdddException(ErrorCodes.InternalError, "identity-service trả officer_id không hợp lệ.");
+        }
+
+        return new OfficerResolution(officerId, access, response.HasSessionActive ? response.SessionActive : null);
+    }
+}
+
+/// <summary>Công dân tra theo claim vneid_subject_id của token.</summary>
+/// <param name="CitizenId">citizen.id.</param>
+/// <param name="IsActive">account_status = active.</param>
+public sealed record CitizenResolution(Guid CitizenId, bool IsActive);
+
+/// <summary>Tra công dân qua identity-service.</summary>
+public interface ICitizenDirectory
+{
+    /// <summary>Công dân theo vneid_subject_id; null khi chưa có (chưa đăng nhập lần đầu qua identity-service).</summary>
+    Task<CitizenResolution?> ResolveBySubjectAsync(string vneidSubjectId, CancellationToken cancellationToken);
+}
+
+/// <summary>Gọi <c>gddd.identity.v1.AccessService/ResolveCitizenBySubject</c> (T2.C2, CC-106).</summary>
+public sealed class GrpcCitizenDirectory(AccessService.AccessServiceClient client) : ICitizenDirectory
+{
+    /// <inheritdoc />
+    public async Task<CitizenResolution?> ResolveBySubjectAsync(string vneidSubjectId, CancellationToken cancellationToken)
+    {
+        ResolveCitizenBySubjectResponse response;
+        try
+        {
+            response = await client.ResolveCitizenBySubjectAsync(
+                new ResolveCitizenBySubjectRequest { VneidSubjectId = vneidSubjectId }, cancellationToken: cancellationToken);
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            return null;
+        }
+        catch (RpcException ex)
+        {
+            throw GrpcErrors.FromRpcException(ex);
+        }
+
+        return Guid.TryParse(response.CitizenId, out var citizenId)
+            ? new CitizenResolution(citizenId, response.AccountStatus == AccountStatus.Active)
+            : throw new GdddException(ErrorCodes.InternalError, "identity-service trả citizen_id không hợp lệ.");
     }
 }

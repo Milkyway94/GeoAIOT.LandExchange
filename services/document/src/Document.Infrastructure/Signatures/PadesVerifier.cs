@@ -107,17 +107,30 @@ public sealed class PadesVerifier(RevocationChecker revocation, IOptions<Signatu
         Describe(item, certificate, signer);
         var validationTime = ReadTrustedTimestamp(signer, cms.Certificates, item) ?? time.GetUtcNow();
         item["validation_time"] = validationTime.ToString("O");
+        return (await ValidateCertificateAsync(certificate, cms.Certificates, validationTime, item, cancellationToken), item);
+    }
 
-        using var chain = BuildChain(certificate, cms.Certificates, validationTime);
+    /// <summary>
+    /// Kiểm chứng thư ký tại <paramref name="validationTime"/>: chuỗi tới gốc tin cậy, hiệu lực, mục đích dùng
+    /// khoá, thu hồi (OCSP rồi CRL). Ghi bằng chứng và lý do vào <paramref name="item"/>. Dùng chung cho chữ ký
+    /// PAdES trên tệp và chữ ký số cá nhân của cán bộ (VerifySignature). OCSP và CRL đều không phản hồi:
+    /// INTEGRATION_UNAVAILABLE.
+    /// </summary>
+    public async Task<PdfSignatureOutcome> ValidateCertificateAsync(
+        X509Certificate2 certificate, X509Certificate2Collection extra, DateTimeOffset validationTime, JsonObject item, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        ArgumentNullException.ThrowIfNull(item);
+        using var chain = BuildChain(certificate, extra, validationTime);
         var chainOutcome = ChainOutcome(chain, item);
         if (chainOutcome != PdfSignatureOutcome.Valid)
         {
-            return (chainOutcome, item);
+            return chainOutcome;
         }
 
         if (!HasSigningUsage(certificate))
         {
-            return Invalid(item, "key_usage_not_signing");
+            return Invalid(item, "key_usage_not_signing").Item1;
         }
 
         var elements = chain.ChainElements.Select(e => e.Certificate).ToList();
@@ -125,9 +138,9 @@ public sealed class PadesVerifier(RevocationChecker revocation, IOptions<Signatu
         item["revocation"] = revoked.Evidence;
         return revoked.Outcome switch
         {
-            ChainRevocationOutcome.Good => (PdfSignatureOutcome.Valid, item),
-            ChainRevocationOutcome.Revoked => Invalid(item, "certificate_revoked"),
-            ChainRevocationOutcome.NoRevocationInfo => Invalid(item, "no_revocation_info"),
+            ChainRevocationOutcome.Good => PdfSignatureOutcome.Valid,
+            ChainRevocationOutcome.Revoked => Invalid(item, "certificate_revoked").Item1,
+            ChainRevocationOutcome.NoRevocationInfo => Invalid(item, "no_revocation_info").Item1,
             // CẦN CHỐT: T2.5-REVOCATION-UNAVAILABLE — OCSP và CRL đều không phản hồi: từ chối nhận tệp (503,
             // công dân tải lại sau) hay nhận tạm với trạng thái chờ kiểm. Lược đồ chưa có giá trị "chờ kiểm"
             // trong document_signature_status. Người trả lời: Văn phòng Đăng ký đất đai cùng contract-owner.

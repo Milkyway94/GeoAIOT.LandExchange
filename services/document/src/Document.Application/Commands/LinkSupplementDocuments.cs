@@ -58,6 +58,7 @@ public sealed class LinkSupplementDocumentsHandler(IDocumentStore store, ActorCo
                 ActionLabel = "Gắn giấy tờ vào yêu cầu bổ sung",
                 TargetType = "case_document",
                 TargetId = document.Id,
+                SourceService = AuditSource.ServiceName,
                 Details = new JsonObject
                 {
                     ["case_id"] = document.CaseId.ToString("D"),

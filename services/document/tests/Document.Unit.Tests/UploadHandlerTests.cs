@@ -59,6 +59,21 @@ public sealed class UploadHandlerTests
     }
 
     [Fact]
+    public async Task Co_party_upload_of_same_type_takes_next_version_from_head()
+    {
+        var party = Guid.CreateVersion7();
+        _cases.Case = _cases.Case! with { Parties = [new CaseParty(party, null)] };
+        var first = await Handler().HandleAsync(Command("certificate_scan", TestPdf.Create("ben a")), CancellationToken.None);
+
+        _actor = new ActorContext();
+        _actor.SetCitizen(party);
+        var second = await Handler().HandleAsync(Command("certificate_scan", TestPdf.Create("ben b")), CancellationToken.None);
+        Assert.Equal(2, second.Document.VersionNo);
+        Assert.Equal(first.Document.Id, second.Document.SupersedesId);
+        Assert.Equal(AuditSource.ServiceName, _store.Audits[^1].SourceService);
+    }
+
+    [Fact]
     public async Task Unrelated_citizen_gets_not_found()
     {
         _actor = new ActorContext();
@@ -144,92 +159,5 @@ public sealed class UploadHandlerTests
     {
         public Task<PdfSignatureVerification> VerifyAsync(ReadOnlyMemory<byte> pdf, CancellationToken cancellationToken) =>
             Task.FromResult(new PdfSignatureVerification(outcome, new JsonObject { ["signatures"] = new JsonArray(new JsonObject { ["certificate_serial"] = "0a" }) }));
-    }
-
-    private sealed class FakeCases : ICaseAccessDirectory
-    {
-        public CaseAccess? Case { get; set; }
-
-        public Task<CaseAccess?> FindAsync(Guid caseId, CancellationToken cancellationToken) =>
-            Task.FromResult(Case?.CaseId == caseId ? Case : null);
-    }
-
-    private sealed class FakeStorage : IObjectStorage
-    {
-        public Dictionary<string, byte[]> Objects { get; } = new(StringComparer.Ordinal);
-
-        public async Task PutAsync(string key, Stream content, long length, string contentType, ReadOnlyMemory<byte> sha256, CancellationToken cancellationToken)
-        {
-            using var copy = new MemoryStream();
-            await content.CopyToAsync(copy, cancellationToken);
-            Assert.Equal(SHA256.HashData(copy.ToArray()), sha256.ToArray());
-            Objects.Add(key, copy.ToArray());
-        }
-
-        public Task DeleteAsync(string key, CancellationToken cancellationToken)
-        {
-            Objects.Remove(key);
-            return Task.CompletedTask;
-        }
-
-        public Task<byte[]> GetAsync(string key, CancellationToken cancellationToken) => Task.FromResult(Objects[key]);
-
-        public Uri PresignGet(string key, TimeSpan lifetime, DateTimeOffset now) => new("http://minio.invalid/" + key);
-
-        public Task<bool> IsReadyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
-    }
-
-    private sealed class FakeStore : IDocumentStore
-    {
-        public List<DocumentType> Types { get; } = [];
-
-        public List<CaseDocument> Documents { get; } = [];
-
-        public List<AuditEntry> Audits { get; } = [];
-
-        public int Saves { get; private set; }
-
-        public bool FailSave { get; set; }
-
-        private readonly List<CaseDocument> _pending = [];
-
-        public Task<DocumentType?> FindDocumentTypeAsync(string code, CancellationToken cancellationToken) =>
-            Task.FromResult(Types.FirstOrDefault(t => t.Code == code));
-
-        public Task<PageResult<DocumentType>> ListDocumentTypesAsync(PageRequest page, CancellationToken cancellationToken) =>
-            Task.FromResult(new PageResult<DocumentType>(Types, Types.Count));
-
-        public Task<IReadOnlyList<DocumentType>> ListDocumentTypesForAsync(CaseType caseType, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<DocumentType>>([.. Types.Where(t => t.AppliesTo(caseType))]);
-
-        public Task<CaseDocument?> FindLatestVersionAsync(Guid caseId, string documentTypeCode, CancellationToken cancellationToken) =>
-            Task.FromResult(Documents.Where(d => d.CaseId == caseId && d.DocumentTypeCode == documentTypeCode).MaxBy(d => d.VersionNo));
-
-        public Task<IReadOnlyList<CaseDocument>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CaseDocument>>([.. Documents.Where(d => d.CaseId == caseId)]);
-
-        public Task<IReadOnlyList<CaseDocument>> FindDocumentsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CaseDocument>>([.. Documents.Where(d => ids.Contains(d.Id))]);
-
-        public void Add(CaseDocument document) => _pending.Add(document);
-
-        public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
-        {
-            Audits.Add(entry);
-            return Guid.CreateVersion7();
-        }
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken)
-        {
-            if (FailSave)
-            {
-                throw new GdddException(ErrorCodes.ConflictDuplicate);
-            }
-
-            Saves++;
-            Documents.AddRange(_pending);
-            _pending.Clear();
-            return Task.CompletedTask;
-        }
     }
 }
