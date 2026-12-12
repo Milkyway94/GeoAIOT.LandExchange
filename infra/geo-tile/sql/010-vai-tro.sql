@@ -1,13 +1,16 @@
 -- geo-tile: vai trò và schema cho pg_tileserv (task T1.9, sửa ở T1.9b). Chạy bằng siêu người
 -- dùng, sau khi db/ đã nạp (cần gddd_public_read và bốn view công khai: shared.public_land_parcel,
 -- transaction.public_listing, land_parcel.public_parcel_geometry, land_parcel.public_admin_unit
--- của db/land_parcel/migrations/V004__public_geo.sql). Chạy lại an toàn.
+-- của db/land_parcel/migrations/V004__public_geo.sql; từ T1.9c cần thêm hàm
+-- land_parcel.public_parcel_geometry_in_bbox của V006__public_geo_bbox.sql, EXECUTE cấp cho
+-- gddd_public_read). Chạy lại an toàn.
 --
 -- Không phải migration của db/: đây là cấu hình hạ tầng của dịch vụ geo-tile.
 --
 -- Vai trò:
 --   geo_tile_owner   NOLOGIN. Chủ schema geo_tile và các hàm MVT SECURITY DEFINER. Chỉ đọc qua
---                    bốn view công khai, bằng tư cách thành viên gddd_public_read. Không có quyền
+--                    bốn view công khai và hàm public_parcel_geometry_in_bbox, bằng tư cách thành
+--                    viên gddd_public_read. Không có quyền
 --                    nào trên bảng gốc (T1.9b bỏ hai quyền đọc cột trên land_parcel.parcel_geometry
 --                    và land_parcel.admin_unit của T1.9).
 --   geo_tile_reader  Tài khoản đăng nhập của pg_tileserv. Chỉ USAGE geo_tile và EXECUTE hàm MVT.
