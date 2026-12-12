@@ -102,6 +102,19 @@ public sealed partial class ErrorCatalogTests
     }
 
     [Fact]
+    public void Code_with_inner_exception_keeps_the_code_not_internal_error()
+    {
+        // Lời gọi phổ biến ở service: hai đối số (mã, innerException:) trúng hàm dựng (string, Exception).
+        var inner = new InvalidOperationException("goc");
+        var error = new GdddException(ErrorCodes.ConflictDuplicate, innerException: inner);
+
+        Assert.Equal(ErrorCodes.ConflictDuplicate, error.Code);
+        Assert.Equal(ErrorCatalog.Get(ErrorCodes.ConflictDuplicate).DefaultMessage, error.Message);
+        Assert.Same(inner, error.InnerException);
+        Assert.Throws<ArgumentException>(() => new GdddException(ErrorCodes.CaseTypeIncompatible, inner));
+    }
+
+    [Fact]
     public void Unknown_code_is_rejected()
     {
         Assert.Throws<ArgumentException>(() => new GdddException("SOMETHING_NEW"));

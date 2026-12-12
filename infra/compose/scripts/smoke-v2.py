@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Kiểm khói hạ tầng hồ sơ "v2" đang chạy (task T2.12). Chỉ thư viện chuẩn Python.
+
+Chạy sau `make up-v2`: `make smoke-v2` (biến COMPOSE là lệnh docker compose của dự án, Makefile đặt sẵn).
+
+Nội dung:
+  1. Mọi dịch vụ chạy lâu của hồ sơ v2 ở trạng thái healthy (healthcheck gọi /healthz của từng service).
+  2. /readyz của service có điểm này (kết nối được CSDL bằng tài khoản svc_* của chính nó).
+  3. Token cán bộ thật từ Keycloak dev: tạo tài khoản tạm trong realm officers, đăng nhập qua gateway quản
+     trị bằng mật khẩu + đăng ký TOTP (luồng trình duyệt, không cấp token bằng mật khẩu), đổi code + PKCE.
+     Thêm bản ghi identity.officer (DỮ LIỆU GIẢ LẬP, external_id = sub) để identity-service nhận ra cán bộ.
+  4. Gọi /api/v1/admin/me qua gateway quản trị: không token thì 401 ở gateway, có token thì 200 từ
+     identity-service. Gán vai trò system_admin rồi gọi /api/v1/admin/cases: phải 403 (AC-010).
+  5. Tra mã xác minh công khai qua gateway công khai (/api/v1/verification-codes/{mã}).
+Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm.
+
+Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không tính là đạt). Thoát 1 nếu có LỖI.
+"""
+
+import importlib.util
+import json
+import os
+import secrets
+import shlex
+import subprocess
+import sys
+import urllib.parse
+
+sys.dont_write_bytecode = True  # không để __pycache__ trong infra/keycloak/tests khi nạp mô-đun kiểm realm
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+
+_spec = importlib.util.spec_from_file_location("kc", os.path.join(ROOT, "infra", "keycloak", "tests", "kiem-thu-realm.py"))
+kc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(kc)
+
+COMPOSE = shlex.split(os.environ.get("COMPOSE") or
+                      "docker compose -p landexchange-dev -f infra/compose/docker-compose.yml --profile v2")
+INFRA = ["postgres", "redis", "elasticsearch", "kafka", "rabbitmq", "minio", "clickhouse", "keycloak",
+         "vneid-mock", "ilis-mock", "pg-tileserv", "gateway-public", "gateway-admin"]
+MOCKS = ["ca-mock", "tsa-mock", "sms-mock", "zalo-mock"]
+SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service"]
+READYZ = ["identity-service", "land-parcel-service", "transaction-service", "document-service"]
+MISSING = ["blockchain-service", "notification-service", "reporting-service", "integration-gateway"]
+
+RESULTS = {"ĐẠT": 0, "LỖI": 0, "CHƯA CÓ": 0}
+
+
+def mark(state, name, detail=""):
+    RESULTS[state] += 1
+    print(f"[{state}] {name}" + (f" — {detail}" if detail else ""), flush=True)
+
+
+def check(name, ok, detail=""):
+    mark("ĐẠT" if ok else "LỖI", name, detail)
+    return ok
+
+
+def compose(*args, stdin=None):
+    return subprocess.run(COMPOSE + list(args), cwd=ROOT, input=stdin, capture_output=True, text=True, timeout=120)
+
+
+def psql(sql):
+    r = compose("exec", "-T", "postgres", "sh", "-c",
+                'psql -X -q -t -A -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"', stdin=sql)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.strip())
+    return r.stdout.strip()
+
+
+def health():
+    print("== 1. Trạng thái healthcheck")
+    r = compose("ps", "-a", "--format", "json")
+    rows = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    if rows and isinstance(rows[0], list):
+        rows = rows[0]
+    state = {row["Service"]: (row.get("Health") or row.get("State")) for row in rows}
+    for svc in INFRA + MOCKS + SERVICES:
+        check(f"{svc} healthy", state.get(svc) == "healthy", state.get(svc, "không có container"))
+    for svc in MISSING:
+        mark("CHƯA CÓ", f"{svc}", "services/ chưa có mã nguồn, chưa có trong Compose")
+
+
+def readyz():
+    print("\n== 2. /readyz (kết nối CSDL bằng tài khoản svc_*)")
+    script = ("exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /readyz HTTP/1.1\\r\\nHost: localhost\\r\\n"
+              "Connection: close\\r\\n\\r\\n' >&3 && head -c 400 <&3")
+    for svc in READYZ:
+        r = compose("exec", "-T", svc, "bash", "-c", script)
+        first = r.stdout.splitlines()[0] if r.stdout else r.stderr.strip()[:200]
+        check(f"{svc} /readyz 200", " 200 " in first, first)
+    mark("CHƯA CÓ", "pricing-service /readyz, /healthz", "service chưa có điểm kiểm sức khoẻ (healthcheck chỉ kiểm cổng)")
+
+
+def officer_token(admin):
+    """Tài khoản cán bộ tạm, đăng nhập mật khẩu + đăng ký TOTP qua gateway quản trị. Trả (token, user_id, username)."""
+    print("\n== 3. Token cán bộ từ Keycloak dev (qua gateway quản trị)")
+    username = "smoke-v2-" + secrets.token_hex(4)
+    password = "Sk-" + secrets.token_urlsafe(18)
+    st, h, _ = admin.call("POST", "/officers/users", {
+        "username": username, "enabled": True, "email": username + "@kiem-thu.invalid",
+        "firstName": "Kiểm khói", "lastName": "Giả lập",
+        "credentials": [{"type": "password", "value": password, "temporary": False}]})
+    user_id = h.get("Location", "").rsplit("/", 1)[-1] if st == 201 else None
+    if not check("tạo tài khoản cán bộ tạm trong realm officers", st == 201, str(st)):
+        return None, None, username
+    _, _, role = admin.call("GET", "/officers/roles/verification_officer")
+    admin.call("POST", f"/officers/users/{user_id}/role-mappings/realm", [role])
+
+    b = kc.Browser()
+    page, verifier, note = kc.officer_start(b, username, password)
+    if not check("trang đăng nhập realm cán bộ qua gateway quản trị", page is not None, note):
+        return None, user_id, username
+    st, url, body = page
+    raw = kc.input_value(body, "totpSecret")
+    action = kc.form_action(body, "kc-totp-settings-form")
+    if not check("tài khoản mới bị buộc đăng ký TOTP", bool(raw and action), f"{st} {url[:80]}"):
+        return None, user_id, username
+    st, url, _, _ = b.follow("POST", urllib.parse.urljoin(url, action), {
+        "totp": kc.totp(raw), "totpSecret": raw, "userLabel": "smoke-v2", "mode": "manual"}, stop_prefix=kc.ADMIN_WEB)
+    code = kc.query_of(url).get("code") if url.startswith(kc.OFFICER_REDIRECT) else None
+    if not check("đăng ký TOTP xong có code", bool(code), f"{st} {url[:80]}"):
+        return None, user_id, username
+    st, tok = kc.officer_token(code, verifier)
+    check("đổi code + PKCE lấy access_token", st == 200, str(st))
+    return (tok["access_token"] if st == 200 else None), user_id, username
+
+
+def seed_officer(sub, username):
+    # DỮ LIỆU GIẢ LẬP của lần kiểm khói, xoá ở cuối.
+    sql = ("INSERT INTO identity.officer (username, full_name, email, unit_name, external_id) VALUES ("
+           f"'{username}', 'Cán bộ kiểm khói (giả lập)', '{username}@kiem-thu.invalid', "
+           f"'Đơn vị giả lập', '{sub}') RETURNING id;")
+    return psql(sql)
+
+
+def gateway_admin(token):
+    print("\n== 4. Tuyến /admin qua gateway quản trị")
+    st, _, body = kc.Browser().request("GET", kc.GW_ADM + "/api/v1/admin/me")
+    check("không token: 401 ở gateway", st == 401, str(st))
+    if not token:
+        mark("LỖI", "có token: không thử được vì không lấy được token")
+        return
+    st, _, body = kc.Browser().request("GET", kc.GW_ADM + "/api/v1/admin/me", headers={"Authorization": "Bearer " + token})
+    check("token cán bộ: GET /api/v1/admin/me 200 từ identity-service", st == 200, f"{st} {body[:300]}")
+
+
+def system_admin_cannot_read_cases(token, officer_id):
+    """AC-010, ràng buộc 9: cán bộ chỉ có vai trò system_admin không đọc được hồ sơ nghiệp vụ."""
+    print("\n== 4b. system_admin không đọc được hồ sơ (AC-010)")
+    if not token or not officer_id:
+        mark("LỖI", "không thử được vì thiếu token hoặc officer giả lập")
+        return
+    psql(f"INSERT INTO identity.officer_role (officer_id, role_code) VALUES ('{officer_id}', 'system_admin');")
+    st, _, body = kc.Browser().request("GET", kc.GW_ADM + "/api/v1/admin/cases",
+                                       headers={"Authorization": "Bearer " + token})
+    check("system_admin: GET /api/v1/admin/cases bị từ chối 403 ở transaction-service", st == 403, f"{st} {body[:300]}")
+
+
+def verification_code():
+    print("\n== 5. Tra mã xác minh công khai")
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/verification-codes/SMOKE-0000")
+    if st in (502, 503, 504):
+        mark("CHƯA CÓ", "GET /api/v1/verification-codes/{mã}", f"{st}: blockchain-service chưa có trong Compose")
+    else:
+        check("GET /api/v1/verification-codes/{mã} trả từ blockchain-service (404 với mã không có)", st == 404, f"{st} {body[:200]}")
+
+
+def main():
+    print("Lệnh Compose: " + " ".join(COMPOSE))
+    health()
+    readyz()
+    admin = kc.Admin()
+    token, user_id, username = officer_token(admin)
+    officer_id = None
+    try:
+        if token:
+            claims = kc.jwt_parts(token)[1]
+            officer_id = seed_officer(claims["sub"], username)
+            check("thêm identity.officer giả lập với external_id = sub", bool(officer_id), officer_id)
+        gateway_admin(token)
+        system_admin_cannot_read_cases(token, officer_id)
+        verification_code()
+    finally:
+        if officer_id:
+            try:
+                # Phiên identity-service ghi khi cán bộ gọi /admin/me; xoá trước bản ghi officer.
+                psql(f"BEGIN; DELETE FROM identity.officer_session WHERE officer_id = '{officer_id}'; "
+                     f"DELETE FROM identity.officer_role WHERE officer_id = '{officer_id}'; "
+                     f"DELETE FROM identity.officer WHERE id = '{officer_id}'; COMMIT;")
+            except RuntimeError as e:
+                print(f"    cảnh báo: không xoá được officer giả lập {officer_id}: {e}")
+        if user_id:
+            admin.call("DELETE", f"/officers/users/{user_id}")
+        print("\n    dọn: xoá tài khoản Keycloak và bản ghi officer tạm của lần chạy này")
+    print(f"\nKết quả: {RESULTS['ĐẠT']} đạt, {RESULTS['LỖI']} lỗi, {RESULTS['CHƯA CÓ']} chưa có")
+    return 1 if RESULTS["LỖI"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

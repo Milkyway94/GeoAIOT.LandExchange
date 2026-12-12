@@ -20,8 +20,8 @@ make down                   # dừng, giữ volume
 make down-v                 # dừng và xoá volume ("make down -v" là cờ version của make)
 ```
 
-Bước init của `make up` (`scripts/chay-init.sh`, T2.1b): chạy năm dịch vụ init theo đợt
-(`db-init,kafka-init,rabbitmq-init` rồi `geo-tile-init,dev-seed`) bằng `up -d --no-deps`, hỏi trạng
+Bước init của `make up` (`scripts/chay-init.sh`, T2.1b): chạy sáu dịch vụ init theo đợt
+(`db-init,kafka-init,rabbitmq-init,minio-init` rồi `geo-tile-init,dev-seed`) bằng `up -d --no-deps`, hỏi trạng
 thái bằng `docker inspect` có hạn chờ `WAIT_TIMEOUT`. Không dùng `docker compose up` gắn đầu ra: khi
 máy tải nặng dockerd có lúc mất sự kiện thoát (container báo `Up` mà không còn tiến trình, `docker
 exec` báo `cannot exec in a stopped state`), lệnh đó chờ vô hạn. Mỗi init in dòng `gddd-init-ok` khi
@@ -49,6 +49,7 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 | `rabbitmq` | `rabbitmq:4.1-management-alpine` | 15472 → 5672, 15473 → 15672 | `/api/health/checks/port-listener/5672` |
 | `rabbitmq-init` (chạy một lần) | `curlimages/curl:8.11.1` | — | thoát 0 sau khi nạp định nghĩa |
 | `minio` | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | 15400 → 9000, 15401 → 9001 | `mc ready local` |
+| `minio-init` (chạy một lần, T2.12) | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | — | thoát 0 sau khi tạo bucket `case-documents`, `land-parcel-restriction-scans` |
 | `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 15423 → 8123, 15424 → 9000 | `/ping` |
 | `keycloak` (dev mode, realm `citizens`, `officers` nạp từ `infra/keycloak/realms`) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
 | `vneid-mock` | dựng từ `infra/mocks/vneid` | 15491 → 8080 | `vneid-mock -healthcheck` |
@@ -63,6 +64,36 @@ quản trị trên máy dev). Không có ở đây: mạng Besu (T5.2, không ch
 Prometheus và Grafana.
 
 RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume tạo bởi 3.13: `make down-v`.
+
+## Hồ sơ v2: service nghiệp vụ (T2.12)
+
+```bash
+make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập CA/TSA/SMS/Zalo, rồi năm service .NET; chờ healthcheck
+make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
+make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
+```
+
+Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
+gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node
+upstream trong `infra/gateway/apisix`). Cấu hình theo `appsettings.json` của từng service; giá trị bí mật
+(chuỗi kết nối `SVC_*_PG_CONNECTION`, bí mật client Keycloak, khoá MinIO, `GDDD_*`) lấy từ biến môi
+trường của container bằng `export` trong entrypoint, không ghi trong `docker-compose.yml`.
+
+| Dịch vụ | Dựng từ | Healthcheck |
+|---|---|---|
+| `identity-service`, `land-parcel-service`, `transaction-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
+| `pricing-service` | `services/pricing/Dockerfile` | chỉ kiểm cổng 8080 đang nghe: service chưa có `/healthz` |
+| `ca-mock`, `tsa-mock`, `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
+
+Chưa có: `blockchain-service`, `notification-service`, `reporting-service`, `integration-gateway`
+(chưa có mã nguồn trong `services/`); gateway trả 503 cho tuyến của chúng. Kiểm khói ghi các mục này là
+"CHƯA CÓ", không tính đạt.
+
+Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm
+trong realm `officers`, đăng nhập mật khẩu + đăng ký TOTP qua `gateway-admin`, đổi code + PKCE); thêm
+bản ghi `identity.officer` GIẢ LẬP có `external_id` = `sub`; `/api/v1/admin/me` 401 khi không token, 200
+khi có; gán vai trò `system_admin` thì `/api/v1/admin/cases` trả 403 (`AC-010`); tra
+`/api/v1/verification-codes/{mã}` qua `gateway-public`. Cuối lần chạy xoá tài khoản và bản ghi tạm.
 
 ## Tài khoản cơ sở dữ liệu
 

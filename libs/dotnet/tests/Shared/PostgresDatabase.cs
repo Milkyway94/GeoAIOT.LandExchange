@@ -73,5 +73,5 @@ public sealed class PostgresDatabase : IAsyncLifetime
     /// <summary>Đầu ra của db/nap-thu.sh.</summary>
     public string LoadOutput { get; private set; } = string.Empty;
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public ValueTask DisposeAsync() => ContainerCleanup.DisposeQuietlyAsync(_container, Image);
 }
