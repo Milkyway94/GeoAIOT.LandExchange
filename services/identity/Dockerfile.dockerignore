@@ -1,0 +1,8 @@
+# Ngữ cảnh build là gốc kho; chỉ giữ phần identity-service cần.
+*
+!libs/dotnet/
+!contracts/proto/
+!services/identity/
+**/bin/
+**/obj/
+**/TestResults/

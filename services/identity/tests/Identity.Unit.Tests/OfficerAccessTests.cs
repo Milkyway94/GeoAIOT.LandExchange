@@ -1,0 +1,138 @@
+using Identity.Application;
+using Identity.Domain;
+
+namespace Identity.Unit.Tests;
+
+/// <summary>Dựng ngữ cảnh phân quyền và kiểm phạm vi (docs/06 mục 3, 7.1). Dữ liệu giả lập.</summary>
+public sealed class OfficerAccessTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 12);
+    private static readonly Guid Branch = Guid.Parse("0193b7c2-0000-7000-8000-0000000000b1");
+
+    [Fact]
+    public void SystemAdmin_NeverViewsCaseContent_EvenIfRoleRowSaysSo()
+    {
+        var officer = NewOfficer();
+        var data = Data(officer, [("system_admin", true)], ["user.manage"], [Scope(officer, ScopeKinds.City)]);
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+        Assert.False(access.CanViewCaseContent);
+        Assert.True(access.IsCityWide);
+        Assert.Empty(access.EffectiveAdminUnitCodes);
+    }
+
+    [Fact]
+    public void InactiveOrExpiredAccount_HasNoPermissions()
+    {
+        var expired = NewOfficer();
+        expired.AccountValidTo = Today.AddDays(-1);
+        var access = OfficerAccessBuilder.Build(expired, Data(expired, [("unit_leader", true)], ["case.read"], [Scope(expired, ScopeKinds.City)]), Today);
+        Assert.Equal(AccountStatus.Suspended, access.AccountStatus);
+        Assert.Empty(access.PermissionCodes);
+        Assert.False(access.Covers("99001"));
+
+        var locked = NewOfficer();
+        locked.AccountStatus = AccountStatus.Locked;
+        Assert.Empty(OfficerAccessBuilder.Build(locked, Data(locked, [("unit_leader", true)], ["case.read"], []), Today).Roles);
+    }
+
+    [Fact]
+    public void BranchScope_ResolvesCurrentCoverageOnly()
+    {
+        var officer = NewOfficer();
+        var scope = Scope(officer, ScopeKinds.Branch, branch: Branch);
+        var coverage = new List<RegistryBranchCoverage>
+        {
+            new() { BranchId = Branch, AdminUnitCode = "99001", ValidFrom = Today.AddYears(-1) },
+            new() { BranchId = Branch, AdminUnitCode = "99002", ValidFrom = Today.AddYears(-1), ValidTo = Today },
+            new() { BranchId = Branch, AdminUnitCode = "99003", ValidFrom = Today.AddDays(1) },
+        };
+        var data = Data(officer, [("verification_officer", true)], ["case.read"], [scope]) with { Coverage = coverage };
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+        Assert.Equal(["99001"], access.EffectiveAdminUnitCodes);
+        Assert.True(access.CanViewCaseContent);
+    }
+
+    [Fact]
+    public void EndedRoleAndFutureScope_AreIgnored()
+    {
+        var officer = NewOfficer();
+        var data = new AccessData(
+            [(new OfficerRole { OfficerId = officer.Id, RoleCode = "unit_leader", ValidFrom = Today.AddDays(-10), ValidTo = Today }, Role("unit_leader", true))],
+            [new RoleGrant { RoleCode = "unit_leader", PermissionCode = "case.read" }],
+            [Scope(officer, ScopeKinds.AdminUnit, "99001", validFrom: Today.AddDays(1))],
+            [],
+            []);
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+        Assert.Empty(access.Roles);
+        Assert.Empty(access.PermissionCodes);
+        Assert.Empty(access.Scopes);
+    }
+
+    [Fact]
+    public void ScopeCheck_AllowsProvisionalUnitAndChecksCaseType()
+    {
+        var officer = NewOfficer();
+        var data = Data(officer, [("receiving_officer", true)], ["case.intake"], [Scope(officer, ScopeKinds.AdminUnit, "99001", personal: false)]) with
+        {
+            AssignedCaseTypes = [CaseType.Transfer],
+        };
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+
+        var outside = ScopeCheck.Evaluate(access, "case.intake", "99009", [], CaseType.Transfer);
+        Assert.False(outside.Allowed);
+        Assert.False(outside.InScope);
+
+        var provisional = ScopeCheck.Evaluate(access, "case.intake", "99009", ["99001"], CaseType.Transfer);
+        Assert.True(provisional.Allowed);
+        Assert.Equal(ScopeKinds.AdminUnit, provisional.MatchedScopeKind);
+        Assert.False(provisional.AllowPersonalData);
+
+        var gift = ScopeCheck.Evaluate(access, "case.intake", "99001", [], CaseType.Gift);
+        Assert.False(gift.Allowed);
+        Assert.False(gift.CaseTypeAssigned);
+
+        var noPermission = ScopeCheck.Evaluate(access, "case.approve", "99001", [], null);
+        Assert.False(noPermission.Allowed);
+        Assert.False(noPermission.HasPermission);
+        Assert.True(noPermission.InScope);
+    }
+
+    [Fact]
+    public void OfficerListScope_LeaderIsLimitedToOwnBranchAndUnits()
+    {
+        var officer = NewOfficer();
+        officer.RegistryBranchId = Branch;
+        var access = OfficerAccessBuilder.Build(officer, Data(officer, [("unit_leader", true)], ["user.list"], [Scope(officer, ScopeKinds.AdminUnit, "99001")]), Today);
+        var scope = OfficerListScope.From(access);
+        Assert.False(scope.CityWide);
+        Assert.Equal([Branch], scope.BranchIds);
+        Assert.Equal(["99001"], scope.AdminUnitCodes);
+
+        var admin = NewOfficer();
+        var adminAccess = OfficerAccessBuilder.Build(admin, Data(admin, [("system_admin", false)], ["user.list"], []), Today);
+        Assert.True(OfficerListScope.From(adminAccess).CityWide);
+    }
+
+    private static Officer NewOfficer() => new() { Id = Guid.CreateVersion7(), Username = "can-bo-gia-lap", AccountStatus = AccountStatus.Active };
+
+    private static Role Role(string code, bool content) => new() { Code = code, Name = code, CanViewCaseContent = content, RequiresDataScope = code != "system_admin" };
+
+    private static AccessData Data(Officer officer, (string Code, bool Content)[] roles, string[] permissions, List<OfficerDataScope> scopes) => new(
+        roles.Select(r => (new OfficerRole { OfficerId = officer.Id, RoleCode = r.Code, ValidFrom = Today.AddDays(-30) }, Role(r.Code, r.Content))).ToList(),
+        roles.SelectMany(r => permissions.Select(p => new RoleGrant { RoleCode = r.Code, PermissionCode = p })).ToList(),
+        scopes,
+        [],
+        Enum.GetValues<CaseType>());
+
+    private static OfficerDataScope Scope(
+        Officer officer, string kind, string? unit = null, Guid? branch = null, bool personal = true, DateOnly? validFrom = null) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            OfficerId = officer.Id,
+            ScopeKind = kind,
+            AdminUnitCode = unit,
+            RegistryBranchId = branch,
+            AllowPersonalData = personal,
+            ValidFrom = validFrom ?? Today.AddDays(-30),
+        };
+}

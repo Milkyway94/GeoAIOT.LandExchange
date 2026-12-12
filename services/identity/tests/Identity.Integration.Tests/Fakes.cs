@@ -1,0 +1,188 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Gddd.Outbox;
+using Identity.Application;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Identity.Integration.Tests;
+
+/// <summary>
+/// Hai realm Keycloak giả: mỗi realm một khoá RSA, phục vụ discovery và JWKS qua BackchannelHttpHandler của
+/// JwtBearer (JWKS giả trong kiểm thử, không gọi Keycloak thật).
+/// </summary>
+internal sealed class FakeRealms : HttpMessageHandler
+{
+    public const string Base = "http://keycloak.test/realms/";
+
+    public static readonly FakeRealms Instance = new();
+
+    private readonly Dictionary<string, RsaSecurityKey> _keys = new(StringComparer.Ordinal)
+    {
+        ["officers"] = NewKey("officers-test-key"),
+        ["citizens"] = NewKey("citizens-test-key"),
+    };
+
+    public static string Issuer(string realm) => Base + realm;
+
+    public string Mint(string realm, IEnumerable<Claim> claims, TimeSpan? lifetime = null)
+    {
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = Issuer(realm),
+            Expires = DateTime.UtcNow.Add(lifetime ?? TimeSpan.FromMinutes(10)),
+            NotBefore = DateTime.UtcNow.AddMinutes(-1),
+            Subject = new ClaimsIdentity(claims),
+            SigningCredentials = new SigningCredentials(_keys[realm], SecurityAlgorithms.RsaSha256),
+        };
+        return new JsonWebTokenHandler().CreateToken(descriptor);
+    }
+
+    /// <summary>Token ký bằng khoá không thuộc realm nào.</summary>
+    public static string MintForeign(string realm, IEnumerable<Claim> claims) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = Issuer(realm),
+        Expires = DateTime.UtcNow.AddMinutes(10),
+        Subject = new ClaimsIdentity(claims),
+        SigningCredentials = new SigningCredentials(NewKey("foreign"), SecurityAlgorithms.RsaSha256),
+    });
+
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var path = request.RequestUri!.AbsoluteUri;
+        foreach (var (realm, key) in _keys)
+        {
+            var issuer = Issuer(realm);
+            if (path == issuer + "/.well-known/openid-configuration")
+            {
+                return Json(new JsonObject { ["issuer"] = issuer, ["jwks_uri"] = issuer + "/protocol/openid-connect/certs" });
+            }
+
+            if (path == issuer + "/protocol/openid-connect/certs")
+            {
+                var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(key);
+                return Json(new JsonObject
+                {
+                    ["keys"] = new JsonArray(new JsonObject { ["kid"] = jwk.Kid, ["kty"] = jwk.Kty, ["use"] = "sig", ["alg"] = "RS256", ["n"] = jwk.N, ["e"] = jwk.E }),
+                });
+            }
+        }
+
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    private static Task<HttpResponseMessage> Json(JsonObject body) =>
+        Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") });
+
+    private static RsaSecurityKey NewKey(string kid) => new(RSA.Create(2048)) { KeyId = kid + "-" + Guid.NewGuid().ToString("N")[..8] };
+}
+
+/// <summary>API quản trị Keycloak giả: ghi lại lời gọi.</summary>
+internal sealed class FakeKeycloakAdmin : IKeycloakAdmin
+{
+    public ConcurrentQueue<string> Calls { get; } = new();
+
+    public Task<KeycloakUserCreated> CreateUserAsync(string username, string email, string fullName, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("create:" + username);
+        return Task.FromResult(new KeycloakUserCreated("kc-" + Guid.NewGuid().ToString("N"), "Tam-" + Guid.NewGuid().ToString("N")[..12], null));
+    }
+
+    public Task SetEnabledAsync(string externalId, bool enabled, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue($"enabled:{externalId}:{enabled}");
+        return Task.CompletedTask;
+    }
+
+    public Task SetRealmRolesAsync(string externalId, IReadOnlyCollection<string> roleCodes, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue($"roles:{externalId}:{string.Join(',', roleCodes.Order(StringComparer.Ordinal))}");
+        return Task.CompletedTask;
+    }
+
+    public Task<(string Password, DateTimeOffset? ExpiresAt)> ResetPasswordAsync(string externalId, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("reset-password:" + externalId);
+        return Task.FromResult<(string, DateTimeOffset?)>(("Tam-" + Guid.NewGuid().ToString("N")[..12], null));
+    }
+
+    public Task<int> RemoveSecondFactorsAsync(string externalId, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("remove-2fa:" + externalId);
+        return Task.FromResult(1);
+    }
+
+    public Task LogoutUserAsync(string externalId, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("logout:" + externalId);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteSessionAsync(string sid, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("delete-session:" + sid);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Điểm token realm công dân giả: mã "code-&lt;khoá&gt;" đổi được token mang định danh đã đăng ký.</summary>
+internal sealed class FakeKeycloakTokens : IKeycloakTokens
+{
+    public ConcurrentDictionary<string, Claim[]> Codes { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentQueue<string> Calls { get; } = new();
+
+    public Uri BuildCitizenAuthorizeUrl(Uri redirectUri, string state, string codeChallenge) =>
+        new($"{FakeRealms.Issuer("citizens")}/protocol/openid-connect/auth?state={state}&code_challenge={codeChallenge}&kc_idp_hint=vneid");
+
+    public Task<TokenSet> ExchangeCitizenCodeAsync(string code, string codeVerifier, Uri redirectUri, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("exchange:" + code + ":" + codeVerifier);
+        if (!Codes.TryRemove(code, out var claims))
+        {
+            throw new TokenRejectedException("Mã không hợp lệ.");
+        }
+
+        var access = FakeRealms.Instance.Mint("citizens", claims);
+        var refresh = FakeRealms.Instance.Mint("citizens", [new Claim("typ", "Refresh")], TimeSpan.FromHours(1));
+        return Task.FromResult(new TokenSet(access, refresh, 600, null));
+    }
+
+    public Task<TokenSet> RefreshAsync(Realm realm, string refreshToken, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("refresh:" + realm);
+        return Task.FromResult(new TokenSet("access-moi", "refresh-moi", 600, null));
+    }
+
+    public Task LogoutAsync(Realm realm, string refreshToken, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue("logout:" + realm);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Bộ phát sự kiện giả của outbox: giữ lại sự kiện đã phát thay cho Kafka.</summary>
+internal sealed class FakeEventPublisher : IEventPublisher
+{
+    public ConcurrentQueue<OutboundEvent> Published { get; } = new();
+
+    public Task PublishAsync(OutboundEvent outboundEvent, CancellationToken cancellationToken)
+    {
+        Published.Enqueue(outboundEvent);
+        return Task.CompletedTask;
+    }
+
+    public IEnumerable<JsonObject> Envelopes(string eventName) =>
+        Published.Select(e => JsonNode.Parse(e.Value.Span)!.AsObject()).Where(e => e["event_name"]?.GetValue<string>() == eventName);
+}
+
+/// <summary>Danh mục phường, xã giả lập (thay land-parcel-service).</summary>
+internal sealed class FakeAdminUnits : IAdminUnitDirectory
+{
+    public Task<string?> FindNameAsync(string adminUnitCode, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>(adminUnitCode == TestData.WardA1 ? "Phường giả lập A1" : null);
+}

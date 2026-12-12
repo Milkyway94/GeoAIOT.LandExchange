@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    identity-service: REST theo contracts/openapi/identity-service.openapi.yaml, gRPC AccessService theo
+    contracts/proto/gddd/identity/v1. Theo QD-AOT-01 phát hành dạng phụ thuộc runtime (Dockerfile); dự án này là
+    gốc cây gọi tới EF Core 10 nên tắt phân tích AOT ở riêng dự án này như pricing-service.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Identity.Api</RootNamespace>
+    <AssemblyName>Identity.Api</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UserSecretsId>gddd-identity-service</UserSecretsId>
+    <IsAotCompatible>false</IsAotCompatible>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Identity.Infrastructure/Identity.Infrastructure.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Identity.Integration.Tests" />
+  </ItemGroup>
+</Project>

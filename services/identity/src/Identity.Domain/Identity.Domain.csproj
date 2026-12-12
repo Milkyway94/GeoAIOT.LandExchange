@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Thực thể và quy tắc của identity-service; không phụ thuộc framework (docs/02 mục 7). Bật phân tích AOT (QD-AOT-01). -->
+  <PropertyGroup>
+    <RootNamespace>Identity.Domain</RootNamespace>
+    <AssemblyName>Identity.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Identity.Unit.Tests" />
+  </ItemGroup>
+</Project>
