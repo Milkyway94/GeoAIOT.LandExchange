@@ -1,0 +1,103 @@
+# infra/keycloak — realm dạng mã (task T2.1)
+
+Hai realm theo bản chốt D-08 (`docs/13` mục 13.2) và thiết kế ở `docs/06` mục 5, `docs/04` mục 2.
+Tên realm `citizens`, `officers` là đề xuất ở `docs/06` mục 5.2.
+
+| Tệp | Nội dung |
+|---|---|
+| `realms/citizens-realm.json` | Realm công dân: VNeID là IdP môi giới duy nhất |
+| `realms/officers-realm.json` | Realm cán bộ: mật khẩu + TOTP bắt buộc, bốn vai trò D-01 |
+| `tests/kiem-thu-realm.py` | Kiểm thử trên hạ tầng đang chạy (`make keycloak-test`), chỉ thư viện chuẩn Python |
+
+`make up` chạy Keycloak với `--import-realm`: realm nạp khi **chưa có** trong volume. Sửa tệp realm thì
+`make keycloak-reset` (xoá volume Keycloak, nạp lại, khởi động lại hai gateway để bỏ JWKS cũ).
+Giá trị `${VAR}` / `${VAR:mặc định}` trong tệp realm do Keycloak thay từ biến môi trường của container
+(`.env.example`, `.env`, khối `environment` của dịch vụ `keycloak` trong Compose). Tệp realm không chứa
+bí mật, không chứa người dùng có mật khẩu.
+
+## Đường vào
+
+Trình duyệt vào realm qua gateway, không qua cổng Keycloak: realm công dân qua `gateway-public`, realm
+cán bộ qua `gateway-admin` (giới hạn dải IP, `docs/06` mục 5.6). `frontendUrl` của từng realm trỏ đúng
+gateway nên `iss` của token là `http://localhost:<cổng gateway>/realms/<realm>` trên máy dev
+(`CẦN CHỐT: T2.1-OIDC-HOSTNAME` — hostname thật, `docs/04` mục 2.3). `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`
+để discovery gọi qua `keycloak:8080` trả `jwks_uri`, `token_endpoint` trong mạng Compose: gateway
+và service kiểm token bằng JWKS lấy qua kênh này. Cổng `KEYCLOAK_HOST_PORT` (127.0.0.1) chỉ để vào bảng
+điều khiển quản trị trên máy dev.
+
+## Realm `citizens`
+
+- Luồng trình duyệt `citizens-browser`: cookie phiên, hoặc chuyển thẳng sang IdP `vneid`
+  (`identity-provider-redirector`). Không có biểu mẫu mật khẩu, không OTP.
+- Đăng ký, cấp token bằng mật khẩu (direct grant), quên mật khẩu: tắt ở cờ realm và trỏ luồng
+  `citizens-deny-all`. Không hành động bắt buộc nào về mật khẩu, OTP, thư điện tử. Bảng điều khiển
+  tài khoản (`account`) tắt.
+- IdP `vneid`: OIDC, authorization code + PKCE S256, kiểm chữ ký id_token bằng JWKS và kiểm `iss`.
+  Máy dev trỏ `infra/mocks/vneid`. Lần đầu đăng nhập chạy `vneid-first-login`: tạo người dùng ngay,
+  không trang xem lại hồ sơ, không liên kết bằng mật khẩu.
+- Claim VNeID ghi vào thuộc tính người dùng (chỉ quản trị xem, không ai sửa được qua giao diện; đồng bộ
+  lại mỗi lần đăng nhập, `syncMode FORCE`).
+- Client `citizen-portal` (bí mật, PKCE S256): identity-service đổi code lấy token ở
+  `POST /api/v1/auth/vneid/callback` (`docs/04` mục 2.1). Client `api-gateway-public`: không có luồng
+  cấp token, chỉ để gateway khai `client_id`.
+
+Token công dân (`docs/04` mục 2.3):
+
+| Claim | access_token | id_token |
+|---|---|---|
+| `iss`, `sub`, `sid`, `aud` = `gddd-public-api` | có | có (`aud` = client) |
+| `identity_provider` = `vneid`, `vneid_level` (`level_1`/`level_2`), `vneid_subject_id` | có | có |
+| `personal_id`, `full_name`, `birthdate`, `permanent_address`, `org_*` | **không** | có |
+| vai trò, mã quyền, phạm vi dữ liệu | không | không |
+
+access_token 15 phút; phiên và refresh_token 30 ngày, quay vòng mỗi lần dùng, dùng lại thì bị từ chối.
+
+## Realm `officers`
+
+- Luồng trình duyệt `officers-browser`: cookie phiên, hoặc (mật khẩu REQUIRED **và** TOTP REQUIRED).
+  Không có nhánh CONDITIONAL. Tài khoản chưa có TOTP bị buộc đăng ký trước khi có token
+  (`CONFIGURE_TOTP` là hành động mặc định của tài khoản mới). `AC-030`, `docs/06` mục 5.5.
+- TOTP: `HmacSHA1`, 6 chữ số, 30 giây, cửa sổ lệch 1, không dùng lại mã — giá trị mặc định của
+  Keycloak, không tự đặt. `CẦN CHỐT` (`docs/06` mục 5.9): yếu tố thứ hai dùng TOTP, khoá vật lý hay SMS.
+- Chống dò: khoá sau 5 lần sai liên tiếp, tính cả lần sai TOTP; khoá đến khi quản trị mở
+  (`permanentLockout`, `AC-035`).
+- Chính sách mật khẩu đọc từ `KC_OFFICERS_PASSWORD_POLICY` (`.env.example`): băm argon2, không chứa
+  tên đăng nhập, thư điện tử, lịch sử, buộc đổi định kỳ — số cụ thể dùng mặc định của Keycloak.
+  `CẦN CHỐT: T2.1-PASSWORD-POLICY` (`docs/06` mục 5.9). Danh sách mật khẩu bị cấm chưa có.
+- Không tự đăng ký, không quên mật khẩu qua thư (`officers-deny-all`); đặt lại qua identity-service.
+- Vai trò realm: `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin` (D-01,
+  `docs/06` mục 5.3). `statistics_officer` **chưa tạo** vì chưa có dòng trong bảng `role`.
+- Client `officer-portal` (công khai, PKCE S256, `fullScopeAllowed` tắt, chỉ ánh xạ bốn vai trò
+  trên): token mang `realm_access.roles`, `acr` = `2fa`, `aud` = `gddd-admin-api`. `acr` là giá trị cố
+  định: luồng không có đường nào cấp token mà chưa qua TOTP. access_token 30 phút; phiên không hoạt
+  động 30 phút (`QT-A16`), tối đa 8 giờ.
+- Client `identity-service-admin` (client credentials): tài khoản dịch vụ có `manage-users`,
+  `view-users`, `query-users`, `view-events`, `view-realm` của `realm-management` (`KC-04`).
+  Client `api-gateway-admin`: không có luồng cấp token.
+- Bật ghi sự kiện đăng nhập và sự kiện quản trị (kèm chi tiết) ở cả hai realm (`KC-05`, `AC-058`).
+- Không có tài khoản cán bộ nào cài sẵn (`AC-069`).
+
+## Phạm vi dữ liệu và mã quyền: không nằm trong token
+
+`docs/06` mục 5.3 và `docs/04` mục 2.3 quy định token **không** mang mã quyền, phạm vi dữ liệu hay hình
+thức giao dịch được giao: service đọc `role_permission`, `officer_data_scope`,
+`officer_assigned_case_type` ở mỗi yêu cầu (`AC-005`). `libs/dotnet/Gddd.DataScope` dựng ngữ cảnh từ
+`AccessService.GetOfficerAccessContext` của identity-service rồi đặt biến phiên `app.admin_unit_codes`,
+`app.city_wide`, không đọc claim. Vì vậy realm không có claim `admin_unit_codes`, `city_wide`; kiểm
+thử khẳng định điều đó.
+
+## Giới hạn dải IP
+
+Theo `docs/06` mục 5.6 không dựa vào Keycloak để chặn IP: chặn ở `gateway-admin`
+(`ip-restriction`, `GATEWAY_ADMIN_ALLOW_CIDR_*`, `CẦN CHỐT: T1.9-ADMIN-CIDR`) đặt trước mọi đường dẫn
+của realm cán bộ, và ở identity-service khi kiểm phiên.
+
+## Kiểm thử
+
+```bash
+make up                 # hoặc: make up COMPOSE_PROJECT=<tên> khi chạy song song
+make keycloak-test
+```
+
+Kiểm thử tạo một tài khoản cán bộ tạm qua API quản trị rồi xoá; xoá cả tài khoản công dân do lần chạy
+tạo trong Keycloak. Có đoạn chờ qua hai cửa sổ TOTP (khoảng một phút).

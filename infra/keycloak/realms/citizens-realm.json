@@ -1,0 +1,243 @@
+{
+  "realm": "citizens",
+  "displayName": "Sàn giao dịch đất đai TP Cần Thơ — công dân",
+  "enabled": true,
+  "sslRequired": "${KC_SSL_REQUIRED:external}",
+  "attributes": {
+    "frontendUrl": "${KC_CITIZENS_FRONTEND_URL}"
+  },
+
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "passwordPolicy": "",
+
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 2592000,
+  "ssoSessionMaxLifespan": 2592000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "offlineSessionIdleTimeout": 2592000,
+
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+
+  "browserFlow": "citizens-browser",
+  "registrationFlow": "citizens-deny-all",
+  "directGrantFlow": "citizens-deny-all",
+  "resetCredentialsFlow": "citizens-deny-all",
+
+  "roles": {
+    "realm": [
+      { "name": "offline_access", "description": "Khai báo sẵn để Keycloak không tự gắn vào vai trò mặc định. Không client nào cấp offline token.", "composite": false },
+      { "name": "uma_authorization", "description": "Khai báo sẵn để Keycloak không tự gắn vào vai trò mặc định.", "composite": false },
+      {
+        "name": "default-roles-citizens",
+        "description": "Vai trò mặc định rỗng: token công dân không mang vai trò nghiệp vụ (docs/06 mục 5.3), không có quyền vào bảng điều khiển tài khoản.",
+        "composite": false
+      }
+    ]
+  },
+  "defaultRole": { "name": "default-roles-citizens" },
+
+  "requiredActions": [
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": false, "defaultAction": false, "priority": 10, "config": {} },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": false, "defaultAction": false, "priority": 30, "config": {} },
+    { "alias": "UPDATE_PROFILE", "name": "Update Profile", "providerId": "UPDATE_PROFILE", "enabled": false, "defaultAction": false, "priority": 40, "config": {} },
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": false, "defaultAction": false, "priority": 50, "config": {} },
+    { "alias": "VERIFY_PROFILE", "name": "Verify Profile", "providerId": "VERIFY_PROFILE", "enabled": false, "defaultAction": false, "priority": 90, "config": {} },
+    { "alias": "TERMS_AND_CONDITIONS", "name": "Terms and Conditions", "providerId": "TERMS_AND_CONDITIONS", "enabled": false, "defaultAction": false, "priority": 20, "config": {} },
+    { "alias": "delete_account", "name": "Delete Account", "providerId": "delete_account", "enabled": false, "defaultAction": false, "priority": 60, "config": {} },
+    { "alias": "webauthn-register", "name": "Webauthn Register", "providerId": "webauthn-register", "enabled": false, "defaultAction": false, "priority": 70, "config": {} },
+    { "alias": "webauthn-register-passwordless", "name": "Webauthn Register Passwordless", "providerId": "webauthn-register-passwordless", "enabled": false, "defaultAction": false, "priority": 80, "config": {} },
+    { "alias": "delete_credential", "name": "Delete Credential", "providerId": "delete_credential", "enabled": false, "defaultAction": false, "priority": 100, "config": {} },
+    { "alias": "update_user_locale", "name": "Update User Locale", "providerId": "update_user_locale", "enabled": true, "defaultAction": false, "priority": 1000, "config": {} }
+  ],
+
+  "authenticationFlows": [
+    {
+      "alias": "citizens-browser",
+      "description": "Chỉ VNeID: cookie phiên hoặc chuyển thẳng sang IdP vneid. Không có biểu mẫu mật khẩu, không OTP SMS (D-08, docs/06 mục 5.2).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 10, "userSetupAllowed": false },
+        { "authenticator": "identity-provider-redirector", "authenticatorConfig": "vneid-only", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 20, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "citizens-deny-all",
+      "description": "Luồng chặn: đăng ký, cấp token bằng mật khẩu (direct grant), quên mật khẩu đều không có ở realm công dân.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "deny-access-authenticator", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "vneid-first-login",
+      "description": "Lần đầu môi giới từ VNeID: tạo người dùng ngay, không trang xem lại hồ sơ, không liên kết bằng mật khẩu hay thư điện tử.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "idp-create-user-if-unique", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 10, "userSetupAllowed": false },
+        { "authenticator": "idp-auto-link", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 20, "userSetupAllowed": false }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    { "alias": "vneid-only", "config": { "defaultProvider": "vneid" } }
+  ],
+
+  "identityProviders": [
+    {
+      "alias": "vneid",
+      "displayName": "VNeID",
+      "providerId": "oidc",
+      "enabled": true,
+      "trustEmail": false,
+      "storeToken": false,
+      "addReadTokenRoleOnCreate": false,
+      "linkOnly": false,
+      "hideOnLogin": false,
+      "firstBrokerLoginFlowAlias": "vneid-first-login",
+      "config": {
+        "issuer": "${VNEID_MOCK_ISSUER}",
+        "authorizationUrl": "${VNEID_MOCK_ISSUER}/authorize",
+        "tokenUrl": "${VNEID_MOCK_INTERNAL_URL}/token",
+        "userInfoUrl": "${VNEID_MOCK_INTERNAL_URL}/userinfo",
+        "jwksUrl": "${VNEID_MOCK_INTERNAL_URL}/jwks",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "clientId": "${KC_VNEID_CLIENT_ID}",
+        "clientSecret": "${KC_VNEID_CLIENT_SECRET}",
+        "clientAuthMethod": "client_secret_post",
+        "defaultScope": "openid",
+        "pkceEnabled": "true",
+        "pkceMethod": "S256",
+        "syncMode": "FORCE",
+        "disableUserInfo": "false",
+        "backchannelSupported": "false",
+        "loginHint": "false",
+        "guiOrder": "1"
+      }
+    }
+  ],
+  "identityProviderMappers": [
+    { "name": "vneid-subject-id", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "sub", "user.attribute": "vneid_subject_id" } },
+    { "name": "vneid-level", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "identity_level", "user.attribute": "vneid_level" } },
+    { "name": "vneid-personal-id", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "personal_id", "user.attribute": "personal_id" } },
+    { "name": "vneid-full-name", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "full_name", "user.attribute": "full_name" } },
+    { "name": "vneid-birthdate", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "birthdate", "user.attribute": "birthdate" } },
+    { "name": "vneid-permanent-address", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "permanent_address", "user.attribute": "permanent_address" } },
+    { "name": "vneid-org-id", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "org_vneid_id", "user.attribute": "org_vneid_id" } },
+    { "name": "vneid-org-name", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "org_name", "user.attribute": "org_name" } },
+    { "name": "vneid-org-tax-code", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "org_tax_code", "user.attribute": "org_tax_code" } },
+    { "name": "vneid-org-title", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "org_title", "user.attribute": "org_title" } },
+    { "name": "vneid-org-level", "identityProviderAlias": "vneid", "identityProviderMapper": "oidc-user-attribute-idp-mapper", "config": { "syncMode": "FORCE", "claim": "org_identity_level", "user.attribute": "org_identity_level" } }
+  ],
+
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"unmanagedAttributePolicy\":\"ADMIN_VIEW\",\"attributes\":[{\"name\":\"username\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"email\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"vneid_subject_id\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"vneid_level\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"personal_id\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"full_name\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"birthdate\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"permanent_address\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"org_vneid_id\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"org_name\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"org_tax_code\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"org_title\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"org_identity_level\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"multivalued\":false}],\"groups\":[]}"
+          ]
+        }
+      }
+    ]
+  },
+
+  "clients": [
+    {
+      "clientId": "account",
+      "name": "Bảng điều khiển tài khoản (tắt)",
+      "description": "Khai báo và tắt: không tự quản lý mật khẩu, yếu tố thứ hai hay hồ sơ trên Keycloak. Đặt lại qua identity-service (docs/06 mục 5.4, 5.5); công dân sửa định danh trên VNeID.",
+      "enabled": false,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "citizen-portal",
+      "name": "Cổng công dân (identity-service đổi mã lấy token)",
+      "description": "Client của cổng công dân. Theo docs/04 mục 2.1, identity-service đổi code của realm lấy token ở POST /api/v1/auth/vneid/callback nên client là bí mật (confidential) kèm PKCE S256.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_CITIZEN_PORTAL_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["${KC_WEB_ORIGIN:http://localhost:3000}/*"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${KC_WEB_ORIGIN:http://localhost:3000}/*",
+        "use.refresh.tokens": "true",
+        "client_credentials.use_refresh_token": "false",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "defaultClientScopes": ["basic"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        { "name": "audience-gddd-public-api", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "config": { "included.custom.audience": "gddd-public-api", "access.token.claim": "true", "id.token.claim": "false", "introspection.token.claim": "true" } },
+        { "name": "identity-provider", "protocol": "openid-connect", "protocolMapper": "oidc-usersessionmodel-note-mapper", "config": { "user.session.note": "identity_provider", "claim.name": "identity_provider", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "true", "introspection.token.claim": "true" } },
+        { "name": "vneid-subject-id", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "vneid_subject_id", "claim.name": "vneid_subject_id", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "true" } },
+        { "name": "vneid-level", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "vneid_level", "claim.name": "vneid_level", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "true" } },
+        { "name": "id-token-personal-id", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "personal_id", "claim.name": "personal_id", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-full-name", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "full_name", "claim.name": "full_name", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-birthdate", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "birthdate", "claim.name": "birthdate", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-permanent-address", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "permanent_address", "claim.name": "permanent_address", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-org-vneid-id", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "org_vneid_id", "claim.name": "org_vneid_id", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-org-name", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "org_name", "claim.name": "org_name", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-org-tax-code", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "org_tax_code", "claim.name": "org_tax_code", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-org-title", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "org_title", "claim.name": "org_title", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } },
+        { "name": "id-token-org-identity-level", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper", "config": { "user.attribute": "org_identity_level", "claim.name": "org_identity_level", "jsonType.label": "String", "access.token.claim": "false", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "false" } }
+      ]
+    },
+    {
+      "clientId": "api-gateway-public",
+      "name": "API Gateway cụm công khai",
+      "description": "Gateway kiểm chữ ký, hạn, iss bằng JWKS (bearer_only). Không có luồng cấp token nào.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GATEWAY_OIDC_CITIZEN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    }
+  ]
+}

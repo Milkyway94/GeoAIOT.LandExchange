@@ -5,7 +5,8 @@
 # Bí mật: không có trong tệp này. Biến môi trường của container lấy từ ../../.env.example rồi
 # đè bằng ../../.env (gitignore). Cổng máy chủ có mặc định dải 154xx, chỉ gắn 127.0.0.1.
 # T1.9 thêm: pg_tileserv (infra/geo-tile), hai cụm API Gateway APISIX (infra/gateway), mật khẩu
-# tài khoản svc_*, dữ liệu giả lập. Realm Keycloak thuộc T2.1; mạng Besu thuộc T5.2, không đặt ở đây.
+# tài khoản svc_*, dữ liệu giả lập. T2.1 thêm: realm Keycloak dạng mã (infra/keycloak), giả lập VNeID
+# (infra/mocks/vneid). Mạng Besu thuộc T5.2, không đặt ở đây.
 
 name: landexchange-dev
 
@@ -230,23 +231,53 @@ services:
       <<: *hc
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping"]
 
-  # Keycloak dev mode, lưu trữ dev-file. Chưa có realm: realm công dân và cán bộ là task T2.1.
+  # Keycloak dev mode, lưu trữ dev-file. Realm dạng mã (task T2.1): infra/keycloak/realms/*.json nạp
+  # bằng --import-realm khi realm chưa có trong volume. Sửa tệp realm rồi: make keycloak-reset.
+  # Giá trị ${...} trong tệp realm Keycloak thay từ biến môi trường của container.
   keycloak:
     <<: *env
     image: quay.io/keycloak/keycloak:26.4.7
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
+      # Hostname v2: URL trình duyệt (frontend) cố định, URL kênh sau (token, userinfo, JWKS trong
+      # discovery) theo URL của yêu cầu. Thiếu dòng này thì gateway đọc discovery qua keycloak:8080 nhưng
+      # nhận jwks_uri là localhost:<cổng gateway>, không gọi được từ trong container.
+      KC_HOSTNAME: "${KC_HOSTNAME:-http://localhost:${KEYCLOAK_HOST_PORT:-15480}}"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # URL trình duyệt thấy của từng realm, cũng là iss của token (docs/04 mục 2.3): realm công dân
+      # đi qua gateway-public, realm cán bộ qua gateway-admin (giới hạn dải IP, docs/06 mục 5.6).
+      KC_CITIZENS_FRONTEND_URL: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}"
+      KC_OFFICERS_FRONTEND_URL: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}"
+      VNEID_MOCK_ISSUER: "${VNEID_MOCK_ISSUER:-http://localhost:${VNEID_MOCK_HOST_PORT:-15491}}"
+      VNEID_MOCK_INTERNAL_URL: "http://vneid-mock:8080"
     ports:
       - "127.0.0.1:${KEYCLOAK_HOST_PORT:-15480}:8080"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ../keycloak/realms:/opt/keycloak/data/import:ro
     healthcheck:
       <<: *hc
       start_period: 30s
       # Image không có curl: gọi cổng quản trị 9000 bằng /dev/tcp của bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'HTTP/1.1 200' <&3"]
+
+  # Giả lập VNeID (infra/mocks/vneid), IdP môi giới duy nhất của realm công dân. Dữ liệu GIẢ LẬP.
+  # Không gọi VNeID thật.
+  vneid-mock:
+    <<: *env
+    build:
+      context: ../mocks/vneid
+    image: landexchange-dev/vneid-mock:local
+    environment:
+      VNEID_MOCK_ISSUER: "${VNEID_MOCK_ISSUER:-http://localhost:${VNEID_MOCK_HOST_PORT:-15491}}"
+      VNEID_MOCK_REDIRECT_PREFIXES: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/realms/citizens/broker/vneid/"
+    ports:
+      - "127.0.0.1:${VNEID_MOCK_HOST_PORT:-15491}:8080"
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/vneid-mock", "-healthcheck"]
 
   # Giả lập VNPT iLIS (infra/mocks/ilis). Dữ liệu GIẢ LẬP. Không gọi iLIS thật.
   ilis-mock:
