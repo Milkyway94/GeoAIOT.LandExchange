@@ -93,6 +93,7 @@ public sealed partial class ParcelCommands(
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.Integration,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "parcel.lock_sync_mismatch",
             ActionLabel = "Tạm khoá giao dịch thửa đất do lệch dữ liệu với VNPT iLIS",
             TargetType = "land_parcel",
@@ -165,6 +166,7 @@ public sealed partial class ParcelCommands(
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.DataEdit,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "parcel.confirm_admin_unit",
             ActionLabel = "Xác nhận đơn vị hành chính hiện hành cho địa chỉ cũ của thửa đất",
             ActorRoleCode = actor.PrimaryRole,
@@ -190,6 +192,58 @@ public sealed partial class ParcelCommands(
         {
             throw new GdddException(ErrorCodes.ConflictStaleVersion, innerException: ex);
         }
+    }
+
+    /// <summary>
+    /// SetParcelCaseHold (gRPC, docs/04 QT-R8): transaction-service báo thửa có hay không còn hồ sơ mở; đặt lại
+    /// trade_status theo thứ tự ưu tiên (chỉ giữa tradable và in_case). parcel.trade_status_changed do bộ chặn
+    /// SaveChanges phát khi đổi. Đổi thì ghi kiểm toán (không ghi mốc: trạng thái do sàn tính, không phải dữ liệu
+    /// pháp lý hay quyết định). Idempotent.
+    /// </summary>
+    public async Task<TradeStatusChange> SetCaseHoldAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    {
+        if (actor.Kind != ActorKind.System)
+        {
+            throw new GdddException(ErrorCodes.PermissionDenied);
+        }
+
+        var parcel = await db.Parcels.FirstOrDefaultAsync(p => p.Id == parcelId, cancellationToken)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var change = parcel.SetCaseHold(hasOpenCase, caseId);
+        if (!change.Changed)
+        {
+            return change;
+        }
+
+        AuditRecorder.Record(db.Context, new AuditEntry
+        {
+            Category = AuditCategory.DataEdit,
+            SourceService = ServiceIdentity.Name,
+            ActionCode = "parcel.case_hold",
+            ActionLabel = hasOpenCase ? "Đặt thửa đất ở trạng thái đang có hồ sơ" : "Bỏ trạng thái đang có hồ sơ của thửa đất",
+            TargetType = "land_parcel",
+            TargetId = parcel.Id,
+            TargetLabel = parcel.ParcelCode,
+            AdminUnitCode = parcel.AdminUnitCode,
+            Details = new JsonObject
+            {
+                ["has_open_case"] = hasOpenCase,
+                ["case_id"] = caseId?.ToString("D"),
+                ["previous_trade_status"] = EnumText.Of(change.Previous),
+                ["trade_status"] = EnumText.Of(change.Current),
+            },
+        }, actor.ToEventActor(), actor.RequestId, timeProvider.GetUtcNow());
+
+        try
+        {
+            await db.Context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw new GdddException(ErrorCodes.ConflictStaleVersion, innerException: ex);
+        }
+
+        return change;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Sự kiện {EventId}: không có thửa {ParcelId}, bỏ qua")]

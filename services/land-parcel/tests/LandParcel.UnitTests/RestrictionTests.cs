@@ -76,7 +76,7 @@ public sealed class RestrictionTests
         Assert.Null(parcel.TradeStatusReason);
 
         var again = Assert.Throws<GdddException>(() => r.Release(Officer, "Gỡ lần hai (giả lập) không được.", Now));
-        Assert.Equal(ErrorCodes.ConflictDuplicate, again.Code);
+        Assert.Equal(ErrorCodes.RestrictionInvalidTransition, again.Code);
     }
 
     [Fact]
@@ -166,7 +166,8 @@ public sealed class RestrictionTests
         Assert.Contains("source:ilis_sync_read_only", Fields(ex));
 
         r.Release(Officer, "Gỡ chặn trước khi sửa (giả lập).", Now);
-        Assert.Throws<GdddException>(() => r.Edit(new RestrictionEdit { IssuingAuthority = PatchValue.Of("Khác") }, 100m, Today));
+        Assert.Equal(ErrorCodes.RestrictionInvalidTransition,
+            Assert.Throws<GdddException>(() => r.Edit(new RestrictionEdit { IssuingAuthority = PatchValue.Of("Khác") }, 100m, Today)).Code);
     }
 
     [Fact]
@@ -174,33 +175,53 @@ public sealed class RestrictionTests
     {
         var parcel = NewParcel();
         var ilis = ParcelRestriction.FromIlis(parcel.Id, "TC-GL", RestrictionType.Mortgage, "Ngân hàng giả lập", new DateOnly(2026, 1, 1), null, Today, Now);
-        Assert.Throws<GdddException>(() => ilis.ConfirmStillInForce(Today, Now));
+        Assert.Equal(ErrorCodes.RestrictionInvalidTransition, Assert.Throws<GdddException>(() => ilis.ConfirmStillInForce(Today, Now)).Code);
         ilis.MarkMissingFromIlis(Now);
         ilis.ConfirmStillInForce(Today, Now);
         Assert.Equal(RestrictionStatus.Active, ilis.Status);
     }
 
     [Fact]
-    public void Patch_body_parses_known_fields_ignores_read_only_and_rejects_unknown()
+    public void Patch_body_follows_restriction_update_request()
     {
         var (edit, status) = RestrictionInput.ParsePatch(new JsonObject
         {
-            ["id"] = Guid.CreateVersion7().ToString("D"),
-            ["version"] = 3,
             ["status"] = "active",
             ["effective_to"] = null,
-            ["affected_area_m2"] = 12.5,
-            ["affects_condition"] = new JsonArray("no_seizure"),
+            ["impact"] = "block_all",
         });
         Assert.Equal(RestrictionStatus.Active, status);
         Assert.True(edit.EffectiveTo.IsSet);
         Assert.Null(edit.EffectiveTo.Value);
-        Assert.Equal(12.5m, edit.AffectedAreaM2.Value);
-        Assert.Equal([VerificationConditionCode.NoSeizure], edit.AffectsCondition.Value);
+        Assert.Equal(RestrictionImpact.BlockAll, edit.Impact.Value);
         Assert.False(edit.DocumentNo.IsSet);
+        Assert.False(edit.AffectedAreaM2.IsSet);
 
-        var ex = Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject { ["district_code"] = "X" }));
-        Assert.Contains("district_code:unknown_field", Fields(ex));
+        // additionalProperties: false — trường chỉ đọc của ParcelRestriction và trường ngoài lược đồ đều bị từ chối.
+        var ex = Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject
+        {
+            ["district_code"] = "X",
+            ["version"] = 3,
+            ["affected_area_m2"] = 12.5,
+        }));
+        var fields = Fields(ex);
+        Assert.Contains("district_code:unknown_field", fields);
+        Assert.Contains("version:unknown_field", fields);
+        Assert.Contains("affected_area_m2:unknown_field", fields);
+
+        // minProperties: 1; status chỉ nhận "active".
+        Assert.Contains("body:min_properties_1", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject()))));
+        Assert.Contains("status:only_active", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject { ["status"] = "released" }))));
+    }
+
+    [Fact]
+    public void Release_digest_is_canonical_and_bound_to_restriction()
+    {
+        var id = Guid.CreateVersion7();
+        var a = Application.Commands.RestrictionCommands.ReleaseDigest(id, "Ghi chú gỡ chặn (giả lập).");
+        Assert.Equal(32, a.Length);
+        Assert.Equal(a, Application.Commands.RestrictionCommands.ReleaseDigest(id, "Ghi chú gỡ chặn (giả lập)."));
+        Assert.NotEqual(a, Application.Commands.RestrictionCommands.ReleaseDigest(Guid.CreateVersion7(), "Ghi chú gỡ chặn (giả lập)."));
     }
 
     [Fact]

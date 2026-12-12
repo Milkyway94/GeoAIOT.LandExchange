@@ -26,18 +26,22 @@ public sealed class RestrictionCommands(
     ActorContext actor,
     ICatalogProvider catalogProvider,
     IRestrictionScanStore scanStore,
+    ISignatureVerifier signatureVerifier,
     TimeProvider timeProvider)
 {
     /// <summary>
-    /// QT-R5: ghi nhận văn bản ngăn chặn ghi mốc ngay (anchor_mode immediate). Chỉ thêm vào ba loại bắt buộc
-    /// của thư viện, không bớt được.
-    /// CẦN CHỐT: T2.7-RESTRICTION-ANCHOR-MODE — system_setting anchor_immediate mặc định chưa có
-    /// restriction_add (db/transaction V001) và docs/04 không nói cách ghi mốc của gỡ chặn; gỡ chặn
-    /// (restriction_remove) đi lô theo mặc định của thư viện.
+    /// QT-R5, QT-R6: ghi nhận (restriction_add) và gỡ chặn (restriction_remove) ghi mốc ngay (anchor_mode
+    /// immediate), đúng giá trị mặc định của system_setting anchor_immediate từ db/transaction V004. Chỉ thêm vào
+    /// ba loại bắt buộc của thư viện, không bớt được.
+    /// CẦN CHỐT: CC-160 — giữ hay bớt restriction_remove khỏi tập ghi mốc ngay; mặc định giữ theo V004.
     /// </summary>
-    public static readonly IReadOnlySet<LedgerRecordType> ImmediateTypes = new HashSet<LedgerRecordType> { LedgerRecordType.RestrictionAdd };
+    public static readonly IReadOnlySet<LedgerRecordType> ImmediateTypes =
+        new HashSet<LedgerRecordType> { LedgerRecordType.RestrictionAdd, LedgerRecordType.RestrictionRemove };
 
     private const string UniqueViolation = "23505";
+
+    // Khoá tạm khi kiểm nội dung văn bản nhập tay; luôn thay bằng khoá của kho tệp trước khi ghi CSDL.
+    private const string PendingScanKey = "pending-scan";
 
     private DateTimeOffset Now => timeProvider.GetUtcNow();
 
@@ -81,18 +85,15 @@ public sealed class RestrictionCommands(
             throw new GdddException(ErrorCodes.ConflictDuplicate, "Số văn bản đã được ghi nhận trên thửa đất này."); // QT-R4
         }
 
-        string? scanKey = null;
-        if (scan is { Content.Length: > 0 } && ParcelRestriction.ManualSources.Contains(input.Source))
-        {
-            scanKey = $"restriction-scans/{parcel.Id:D}/{id:D}/{scan.Sha256Hex()}";
-        }
+        var hasScan = scan is { Content.Length: > 0 } && ParcelRestriction.ManualSources.Contains(input.Source);
 
-        var restriction = ParcelRestriction.CreateManual(id, parcel.Id, parcel.AreaM2, input, officerId, scanKey, Today);
-        if (scanKey is not null)
+        // Kiểm nội dung trước (khoá tạm), rồi mới gửi bản scan cho kho tệp và gắn khoá thật.
+        var restriction = ParcelRestriction.CreateManual(id, parcel.Id, parcel.AreaM2, input, officerId, hasScan ? PendingScanKey : null, Today);
+        if (hasScan)
         {
             // Lưu bản scan trước khi ghi CSDL: hỏng ở bước sau thì chỉ còn một tệp mồ côi, không có văn bản
             // thiếu bản scan (BR-036, chk_restriction_manual_entry).
-            await scanStore.PutAsync(scanKey, scan!, cancellationToken);
+            restriction.AttachScannedDocument(await scanStore.StoreAsync(id, parcel.Id, scan!, officerId, cancellationToken));
         }
 
         db.Restrictions.Add(restriction);
@@ -110,8 +111,8 @@ public sealed class RestrictionCommands(
     /// <summary>
     /// Sửa thông tin văn bản (PATCH /admin/restrictions/{id}), hoặc xác nhận một mục pending_review (iLIS
     /// không còn ghi nhận) vẫn hiệu lực bằng <c>status: "active"</c>. Không tự gỡ: muốn gỡ thì dùng /release.
-    /// CẦN CHỐT: T2.7-RESTRICTION-PATCH-PERMISSION — chương 06 không có mã quyền riêng cho sửa văn bản; dùng
-    /// restriction.create (docs/04 mục 3.8: vai trò verif, đúng vai trò có restriction.create).
+    /// Thân theo RestrictionUpdateRequest. CẦN CHỐT: CC-161 — mã quyền riêng cho sửa văn bản; dùng
+    /// restriction.create theo hợp đồng.
     /// </summary>
     public async Task<RestrictionDto> UpdateAsync(Guid id, JsonObject body, int expectedVersion, CancellationToken cancellationToken)
     {
@@ -123,14 +124,11 @@ public sealed class RestrictionCommands(
 
         var previousStatus = restriction.Status;
         var confirmed = false;
-        if (status is { } wanted && wanted != restriction.Status)
-        {
-            if (wanted != RestrictionStatus.Active)
-            {
-                throw new GdddException(ErrorCodes.ValidationFailed, "PATCH chỉ xác nhận văn bản chờ rà vẫn còn hiệu lực; gỡ chặn dùng thao tác gỡ chặn.",
-                    details: [new ErrorDetail("status", "only_active_from_pending_review")]);
-            }
 
+        // status "active": xác nhận mục pending_review; văn bản đang hiệu lực thì không đổi; expired, released
+        // không chuyển về active được (422 RESTRICTION_INVALID_TRANSITION, gỡ chặn dùng /release).
+        if (status is RestrictionStatus.Active && !restriction.IsInForce)
+        {
             restriction.ConfirmStillInForce(Today, Now);
             confirmed = true;
         }
@@ -168,8 +166,8 @@ public sealed class RestrictionCommands(
     /// Xác nhận gỡ chặn (POST /admin/restrictions/{id}/release, quyền restriction.release, bắt buộc chữ ký
     /// số). Nhận cả văn bản đã hết hiệu lực và mục pending_review từ đồng bộ iLIS: hết hiệu lực hay iLIS
     /// không còn ghi nhận đều không tự gỡ (BR-033). Thửa mở lại khi không còn văn bản chặn nào chưa gỡ.
-    /// CẦN CHỐT: T2.7-SIGNATURE-VERIFY — hợp đồng chưa có đường kiểm chữ ký số qua CA (giả lập); service chỉ
-    /// bắt buộc có signature_id, certificate_serial và ghi vào nhật ký kiểm toán.
+    /// Chữ ký số kiểm qua document-service VerifySignature trước khi ghi (QT-R7): không kiểm được thì 502
+    /// INTEGRATION_UNAVAILABLE, chữ ký không hợp lệ thì 403 AUTH_SIGNATURE_REQUIRED; cả hai không gỡ.
     /// </summary>
     public async Task<RestrictionDto> ReleaseAsync(
         Guid id, string? releaseNote, SignatureInput? signature, int expectedVersion, CancellationToken cancellationToken)
@@ -180,6 +178,7 @@ public sealed class RestrictionCommands(
         var (parcel, restriction) = await LoadAsync(id, expectedVersion, cancellationToken);
 
         var previousStatus = restriction.Release(officerId, releaseNote ?? string.Empty, Now);
+        var verification = await VerifySignatureAsync(restriction, sig, officerId, cancellationToken);
         var trade = parcel.RefreshRestrictionStatus(parcel.Restrictions);
         OutboxWriter.Enqueue(db.Context, "restriction.released", OutboxWriter.FormatAggregateId(restriction.Id), actor.ToEventActor(), actor.RequestId, Now,
             new JsonObject
@@ -195,7 +194,8 @@ public sealed class RestrictionCommands(
                 ["release_note"] = restriction.ReleaseNote,
                 ["signature_id"] = sig.SignatureId!.Trim(),
                 ["certificate_serial"] = sig.CertificateSerial!.Trim(),
-                ["signed_at"] = sig.SignedAt is { } at ? VietnamTime.ToUtcRfc3339(at) : null,
+                ["signed_at"] = (verification.SignedAt ?? sig.SignedAt) is { } at ? VietnamTime.ToUtcRfc3339(at) : null,
+                ["signature_verified"] = true,
             });
         await SaveAsync(duplicateIsConflict: false, cancellationToken);
         return ParcelMapper.ToDto(restriction, await catalogProvider.GetAsync(cancellationToken));
@@ -246,6 +246,7 @@ public sealed class RestrictionCommands(
             AuditRecorder.Record(db.Context, new AuditEntry
             {
                 Category = AuditCategory.DataEdit,
+                SourceService = ServiceIdentity.Name,
                 ActionCode = transition == RestrictionExpiryTransition.BecameExpiring ? "restriction.mark_expiring" : "restriction.mark_expired",
                 ActionLabel = transition == RestrictionExpiryTransition.BecameExpiring
                     ? "Đánh dấu văn bản ngăn chặn sắp hết hiệu lực"
@@ -270,6 +271,23 @@ public sealed class RestrictionCommands(
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Nội dung cán bộ ký khi gỡ chặn, dạng chuẩn: JSON gọn, khoá theo thứ tự chữ cái, gồm release_note (đã bỏ
+    /// khoảng trắng hai đầu) và restriction_id, mã hoá UTF-8; ký tự ngoài ASCII thoát dạng \uXXXX theo bộ mã hoá
+    /// mặc định của System.Text.Json.
+    /// CẦN CHỐT: T2.7b-SIGNED-DIGEST — hợp đồng chỉ nói "SHA-256 của thân yêu cầu dạng chuẩn", chưa định nghĩa
+    /// dạng chuẩn; giao diện ký (CA giả lập) phải băm đúng chuỗi này.
+    /// </summary>
+    public static byte[] ReleaseDigest(Guid restrictionId, string releaseNote)
+    {
+        var canonical = new JsonObject
+        {
+            ["release_note"] = releaseNote,
+            ["restriction_id"] = restrictionId.ToString("D"),
+        }.ToJsonString();
+        return System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical));
     }
 
     /// <summary>Bản ghi được băm để ghi mốc (ledger_record.record_hash).</summary>
@@ -297,6 +315,20 @@ public sealed class RestrictionCommands(
             ["released_at"] = r.ReleasedAt is { } at ? VietnamTime.ToUtcRfc3339(at) : null,
             ["version"] = r.Version,
         };
+    }
+
+    private async Task<SignatureVerification> VerifySignatureAsync(
+        ParcelRestriction restriction, SignatureInput sig, Guid officerId, CancellationToken cancellationToken)
+    {
+        var result = await signatureVerifier.VerifyAsync(
+            sig.SignatureId!.Trim(), sig.CertificateSerial!.Trim(), officerId, ReleaseDigest(restriction.Id, restriction.ReleaseNote!), cancellationToken);
+        if (!result.Valid)
+        {
+            throw new GdddException(ErrorCodes.AuthSignatureRequired, "Chữ ký số không hợp lệ.",
+                details: [new ErrorDetail("signature", result.FailureReason ?? "invalid")]);
+        }
+
+        return result;
     }
 
     private static string? Date(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -392,6 +424,7 @@ public sealed class RestrictionCommands(
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.DataEdit,
+            SourceService = ServiceIdentity.Name,
             ActionCode = actionCode,
             ActionLabel = actionLabel,
             ActorRoleCode = actor.PrimaryRole,

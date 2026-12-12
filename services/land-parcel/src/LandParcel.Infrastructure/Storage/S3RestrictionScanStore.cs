@@ -12,7 +12,8 @@ namespace LandParcel.Infrastructure.Storage;
 /// <summary>
 /// Cấu hình kho bản scan văn bản ngăn chặn (mục <c>RestrictionScans</c>). Khoá truy cập lấy từ biến môi
 /// trường hoặc kho bí mật, không đặt trong tệp cấu hình.
-/// CẦN CHỐT: T2.7-SCAN-STORAGE — tạm ghi thẳng MinIO; đúng ra qua document-service khi hợp đồng có đường.
+/// Đường chính là document-service StoreRestrictionScan (task T2.C2); MinIO ở đây chỉ là phương án dự phòng khi
+/// RPC đó chưa hiện thực (xem DocumentServiceScanStore).
 /// </summary>
 public sealed class RestrictionScanOptions
 {
@@ -33,18 +34,24 @@ public sealed class RestrictionScanOptions
 
     /// <summary>Khoá bí mật.</summary>
     public string? SecretKey { get; set; }
+
+    /// <summary>
+    /// Ghi thẳng MinIO khi document-service trả UNIMPLEMENTED cho StoreRestrictionScan (RPC chưa sẵn). Tắt khi
+    /// document-service đã hiện thực RPC ở mọi môi trường.
+    /// </summary>
+    public bool S3FallbackWhenUnimplemented { get; set; } = true;
 }
 
 /// <summary>
-/// Ghi bản scan bằng PUT Object của S3 (MinIO), ký AWS Signature Version 4 có băm nội dung. Không ghi đè
+/// Phương án dự phòng: ghi bản scan bằng PUT Object của S3 (MinIO), ký AWS Signature Version 4 có băm nội dung. Không ghi đè
 /// được thì báo INTEGRATION_UNAVAILABLE và giao dịch nghiệp vụ không chạy (văn bản nhập tay phải có bản scan).
 /// </summary>
-public sealed class S3RestrictionScanStore(HttpClient http, IOptions<RestrictionScanOptions> options, TimeProvider timeProvider) : IRestrictionScanStore
+public sealed class S3RestrictionScanStore(HttpClient http, IOptions<RestrictionScanOptions> options, TimeProvider timeProvider)
 {
     private const string Algorithm = "AWS4-HMAC-SHA256";
     private const string Service = "s3";
 
-    /// <inheritdoc />
+    /// <summary>Lưu <paramref name="file"/> dưới khoá <paramref name="key"/>.</summary>
     public async Task PutAsync(string key, ScanUpload file, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

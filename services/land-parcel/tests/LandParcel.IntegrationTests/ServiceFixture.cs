@@ -54,6 +54,10 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeScanStore Scans { get; } = new();
 
+    public FakeCitizens Citizens { get; } = new();
+
+    public FakeSignatureVerifier Signatures { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
@@ -95,12 +99,17 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Elasticsearch:PublicParcelIndex", IndexName);
         builder.UseSetting("Identity:GrpcAddress", "http://identity.invalid");
         builder.UseSetting("IntegrationGateway:GrpcAddress", "http://integration-gateway.invalid");
+        builder.UseSetting("Document:GrpcAddress", "http://document-service.invalid");
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorFileLoggerProvider>();
             services.RemoveAll<IOfficerAccessProvider>();
             services.AddSingleton<IOfficerAccessProvider>(Officers);
+            services.RemoveAll<ICitizenResolver>();
+            services.AddSingleton<ICitizenResolver>(Citizens);
+            services.RemoveAll<LandParcel.Application.ISignatureVerifier>();
+            services.AddSingleton<LandParcel.Application.ISignatureVerifier>(Signatures);
             services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
             services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
             services.RemoveAll<LandParcel.Application.IRestrictionScanStore>();
@@ -122,15 +131,20 @@ public sealed class ServiceFixture : IAsyncLifetime
         });
     }
 
-    /// <summary>Token thử cho realm <paramref name="scheme"/>, mang claim mã nội bộ.</summary>
-    public string Token(string scheme, Guid id)
+    /// <summary>
+    /// Token thử cho realm <paramref name="scheme"/>: cán bộ mang sub = officer.external_id (giả lập) và sid; công
+    /// dân mang vneid_subject_id. Không mang mã nội bộ: service tra qua identity-service (giả lập).
+    /// </summary>
+    public string Token(string scheme, Guid id, string sid = "sid-active")
     {
-        var claim = scheme == AuthOptions.OfficerScheme ? "officer_id" : "citizen_id";
+        Claim[] claims = scheme == AuthOptions.OfficerScheme
+            ? [new Claim("sub", FakeOfficerAccess.ExternalId(id)), new Claim("sid", sid)]
+            : [new Claim("sub", "keycloak-" + id.ToString("N")), new Claim("vneid_subject_id", FakeCitizens.Subject(id))];
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "test-" + scheme,
             Audience = Audience,
-            Subject = new ClaimsIdentity([new Claim("sub", "external-" + id.ToString("N")), new Claim(claim, id.ToString("D"))]),
+            Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddMinutes(10),
             SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256),
         });
@@ -205,10 +219,24 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
         [OfficerLocked] = Build(OfficerLocked, "verification_officer", ReadPermissions, false, ["92TA"], AccountStatus.Locked),
     };
 
+    /// <summary>Phiên đã thu hồi (giả lập).</summary>
+    public const string RevokedSid = "sid-revoked";
+
+    public static string ExternalId(Guid officerId) => "external-" + officerId.ToString("N");
+
     public Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
         _officers.TryGetValue(officerId, out var value)
             ? Task.FromResult(value)
             : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+
+    public async Task<OfficerAccessLookup> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken)
+    {
+        var id = externalId.StartsWith("external-", StringComparison.Ordinal) && Guid.TryParseExact(externalId["external-".Length..], "N", out var g)
+            ? g
+            : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+        var access = await GetAsync(id, cancellationToken);
+        return new OfficerAccessLookup(access, sid is null ? null : sid != RevokedSid);
+    }
 
     private static GetOfficerAccessContextResponse Build(
         Guid id, string role, string[] permissions, bool cityWide, string[] units, AccountStatus status = AccountStatus.Active)
@@ -231,16 +259,51 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
     }
 }
 
-/// <summary>Kho bản scan giả (không gọi MinIO): ghi lại khoá và độ dài đã nhận.</summary>
+/// <summary>
+/// Giả lập document-service StoreRestrictionScan (không gọi kho tệp): ghi lại khoá trả về và độ dài đã nhận.
+/// </summary>
 public sealed class FakeScanStore : LandParcel.Application.IRestrictionScanStore
 {
     public System.Collections.Concurrent.ConcurrentDictionary<string, int> Stored { get; } = new(StringComparer.Ordinal);
 
-    public Task PutAsync(string key, LandParcel.Application.ScanUpload file, CancellationToken cancellationToken)
+    public Task<string> StoreAsync(Guid restrictionId, Guid parcelId, LandParcel.Application.ScanUpload file, Guid enteredByOfficerId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(file);
+        var key = $"restriction-scans/{parcelId:D}/{restrictionId:D}/{file.Sha256Hex()}";
         Stored[key] = file.Content.Length;
-        return Task.CompletedTask;
+        return Task.FromResult(key);
+    }
+}
+
+/// <summary>Giả lập identity-service ResolveCitizenBySubject (dữ liệu giả lập).</summary>
+public sealed class FakeCitizens : ICitizenResolver
+{
+    public static string Subject(Guid citizenId) => "vneid-" + citizenId.ToString("N");
+
+    public Task<CitizenIdentity> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken) =>
+        vneidSubjectId.StartsWith("vneid-", StringComparison.Ordinal) && Guid.TryParseExact(vneidSubjectId["vneid-".Length..], "N", out var id)
+            ? Task.FromResult(new CitizenIdentity(id, true))
+            : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+}
+
+/// <summary>
+/// Giả lập document-service VerifySignature: signature_id "sig-invalid" không hợp lệ, "sig-unavailable" thì
+/// dịch vụ không kiểm được (INTEGRATION_UNAVAILABLE); còn lại hợp lệ. Ghi lại digest đã nhận.
+/// </summary>
+public sealed class FakeSignatureVerifier : LandParcel.Application.ISignatureVerifier
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Digests { get; } = new(StringComparer.Ordinal);
+
+    public Task<LandParcel.Application.SignatureVerification> VerifyAsync(
+        string signatureId, string certificateSerial, Guid officerId, byte[] signedDigest, CancellationToken cancellationToken)
+    {
+        Digests[signatureId] = signedDigest;
+        return signatureId switch
+        {
+            "sig-unavailable" => throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable),
+            "sig-invalid" => Task.FromResult(new LandParcel.Application.SignatureVerification(false, "certificate_revoked", null)),
+            _ => Task.FromResult(new LandParcel.Application.SignatureVerification(true, null, DateTimeOffset.UtcNow)),
+        };
     }
 }
 

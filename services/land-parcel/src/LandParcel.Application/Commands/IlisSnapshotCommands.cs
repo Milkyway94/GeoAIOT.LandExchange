@@ -229,37 +229,8 @@ public sealed partial class IlisSnapshotCommands(
 
         // Sự kiện không mang họ tên đầy đủ (QT-E3): đọc chủ sử dụng qua gRPC IlisService của integration-gateway.
         var details = await landUserSource.GetLandUsersAsync(evt.IlisParcelId, cancellationToken);
-        var byKey = current.GroupBy(OwnerKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var keep = new HashSet<string>(StringComparer.Ordinal);
-        int added = 0, closed = 0;
-        for (var i = 0; i < details.Count; i++)
-        {
-            var d = details[i];
-            var key = OwnerKey(d.OwnerKind, d.NationalIdHash, d.FullName);
-            keep.Add(key);
-            var masked = d.NationalIdHash is { } h ? maskedByHash.GetValueOrDefault(Convert.ToHexStringLower(h)) : null;
-            if (byKey.TryGetValue(key, out var existing))
-            {
-                existing.ApplyIlis(d.OwnerKind, d.ShareRatio, masked, evt.FetchedAt);
-                continue;
-            }
-
-            // CẦN CHỐT: CC-144 (mã cũ T1.6b-OWNER-PRIMARY) — iLIS không có cờ chủ sử dụng chính; mặc định người
-            // đầu danh sách.
-            db.ParcelOwners.Add(ParcelOwner.FromIlis(parcel.Id, d.OwnerKind, d.FullName, d.NationalIdHash, masked, d.ShareRatio, i == 0, today, evt.FetchedAt));
-            added++;
-        }
-
-        foreach (var (key, owner) in byKey)
-        {
-            if (!keep.Contains(key))
-            {
-                owner.Close(today, evt.FetchedAt);
-                closed++;
-            }
-        }
-
-        return new OwnerChanges(added > 0 || closed > 0 || current.Count != byKey.Count, added, closed);
+        return OwnerReplica.Apply(db, parcel, details,
+            h => h is null ? null : maskedByHash.GetValueOrDefault(Convert.ToHexStringLower(h)), today, evt.FetchedAt);
     }
 
     private static bool SameOwnerSet(IReadOnlyCollection<ParcelOwner> current, IReadOnlyList<IlisSnapshotLandUser> users)
@@ -270,11 +241,6 @@ public sealed partial class IlisSnapshotCommands(
         var right = users.Select(u => $"{u.OwnerKind}|{u.OwnerRefHash ?? "-"}|{Share(u.ShareRatio)}").Order(StringComparer.Ordinal);
         return left.SequenceEqual(right, StringComparer.Ordinal);
     }
-
-    private static string OwnerKey(ParcelOwner o) => OwnerKey(o.OwnerKind, o.NationalIdHash, o.FullName);
-
-    private static string OwnerKey(PartyKind kind, byte[]? hash, string fullName) =>
-        hash is { Length: > 0 } ? "h:" + Convert.ToHexStringLower(hash) : $"n:{kind}:{fullName}";
 
     private void Record(Parcel parcel, IlisParcelSnapshotEvent evt, SnapshotChanges changes, Guid syncedEventId)
     {
@@ -319,6 +285,7 @@ public sealed partial class IlisSnapshotCommands(
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.Integration,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "parcel.ilis_snapshot_apply",
             ActionLabel = "Cập nhật bản sao thửa đất theo dữ liệu VNPT iLIS",
             TargetType = "land_parcel",
@@ -372,6 +339,7 @@ public sealed partial class IlisSnapshotCommands(
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.Integration,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "restriction.ilis_sync_add",
             ActionLabel = "Ghi nhận văn bản ngăn chặn theo dữ liệu VNPT iLIS",
             TargetType = "parcel_restriction",
@@ -404,11 +372,6 @@ public sealed partial class IlisSnapshotCommands(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Ảnh dữ liệu iLIS {EventId} không áp được vào bản sao (trường {Fields}); bỏ qua, không thử lại")]
     private static partial void LogRejected(ILogger logger, Guid eventId, string fields);
-
-    private sealed record OwnerChanges(bool Changed, int Added, int Closed)
-    {
-        public static OwnerChanges None { get; } = new(false, 0, 0);
-    }
 
     private sealed record SnapshotChanges(IReadOnlyList<string> Fields, IReadOnlyList<ParcelRestriction> Created, OwnerChanges Owners);
 }

@@ -65,26 +65,35 @@ public sealed record ScanUpload(string FileName, string ContentType, ReadOnlyMem
 public sealed record SignatureInput(string? SignatureId, string? CertificateSerial, DateTimeOffset? SignedAt);
 
 /// <summary>
-/// Nơi lưu bản scan văn bản ngăn chặn nhập tay (BR-036). Trả khoá lưu (scanned_document_key).
-/// CẦN CHỐT: T2.7-SCAN-STORAGE — hợp đồng chưa có đường nào để land-parcel-service gửi bản scan cho
-/// document-service (chủ kho tệp); tạm ghi thẳng vào kho đối tượng MinIO của sàn.
+/// Nơi lưu bản scan văn bản ngăn chặn nhập tay (BR-036). Cài đặt chính gọi <c>DocumentService.StoreRestrictionScan</c>
+/// (gRPC, task T2.C2): document-service là chủ kho tệp, land-parcel-service không ghi thẳng kho đối tượng.
 /// </summary>
 public interface IRestrictionScanStore
 {
-    /// <summary>Lưu <paramref name="file"/> dưới khoá <paramref name="key"/>.</summary>
-    Task PutAsync(string key, ScanUpload file, CancellationToken cancellationToken);
+    /// <summary>Lưu bản scan của văn bản <paramref name="restrictionId"/>; trả khoá lưu (scanned_document_key).</summary>
+    Task<string> StoreAsync(Guid restrictionId, Guid parcelId, ScanUpload file, Guid enteredByOfficerId, CancellationToken cancellationToken);
+}
+
+/// <summary>Kết quả kiểm một chữ ký số cá nhân của cán bộ.</summary>
+/// <param name="Valid">Hợp lệ.</param>
+/// <param name="FailureReason">Lý do khi không hợp lệ.</param>
+/// <param name="SignedAt">Thời điểm ký.</param>
+public sealed record SignatureVerification(bool Valid, string? FailureReason, DateTimeOffset? SignedAt);
+
+/// <summary>
+/// Kiểm chữ ký số qua <c>DocumentService.VerifySignature</c> (gRPC, docs/04 QT-R7). Không kiểm được (dịch vụ
+/// không phản hồi, chưa kiểm được thu hồi) thì ném INTEGRATION_UNAVAILABLE: thao tác không chạy.
+/// </summary>
+public interface ISignatureVerifier
+{
+    /// <summary>Kiểm chữ ký <paramref name="signatureId"/> của cán bộ <paramref name="officerId"/> trên <paramref name="signedDigest"/>.</summary>
+    Task<SignatureVerification> VerifyAsync(
+        string signatureId, string certificateSerial, Guid officerId, byte[] signedDigest, CancellationToken cancellationToken);
 }
 
 /// <summary>Đọc kiểu cho đầu vào của văn bản ngăn chặn; sai thì VALIDATION_FAILED kèm tên trường.</summary>
 public static class RestrictionInput
 {
-    // Trường chỉ đọc của ParcelRestriction: thân PATCH dùng lược đồ ParcelRestriction nên có thể gửi lại
-    // nguyên đối tượng; các trường này bị bỏ qua, không sửa được qua PATCH.
-    private static readonly HashSet<string> ReadOnlyFields = new(StringComparer.Ordinal)
-    {
-        "id", "parcel", "source", "entered_by", "released_by", "released_at", "release_note", "last_checked_at", "version",
-    };
-
     /// <summary>Đọc thân POST.</summary>
     public static ManualRestrictionInput ParseCreate(CreateRestrictionRequest request)
     {
@@ -114,8 +123,8 @@ public static class RestrictionInput
     }
 
     /// <summary>
-    /// Đọc thân PATCH (lược đồ ParcelRestriction, cho phép một phần). Trả thay đổi nội dung và trạng thái
-    /// muốn đặt (chỉ nhận "active" để xác nhận mục pending_review vẫn hiệu lực).
+    /// Đọc thân PATCH theo RestrictionUpdateRequest (contracts/openapi, task T2.C2): ít nhất một trường, không
+    /// nhận trường ngoài lược đồ; status chỉ nhận "active" để xác nhận mục pending_review vẫn hiệu lực.
     /// </summary>
     public static (RestrictionEdit Edit, RestrictionStatus? Status) ParsePatch(JsonObject body)
     {
@@ -123,13 +132,13 @@ public static class RestrictionInput
         var errors = new List<ErrorDetail>();
         var edit = new RestrictionEdit();
         RestrictionStatus? status = null;
+        if (body.Count == 0)
+        {
+            errors.Add(new ErrorDetail("body", "min_properties_1"));
+        }
+
         foreach (var (name, node) in body)
         {
-            if (ReadOnlyFields.Contains(name))
-            {
-                continue;
-            }
-
             switch (name)
             {
                 case "document_no":
@@ -162,14 +171,24 @@ public static class RestrictionInput
                         ? edit with { Impact = PatchValue.Of(i) }
                         : edit;
                     break;
-                case "affected_area_m2":
-                    edit = edit with { AffectedAreaM2 = PatchValue.Of(Number(node, name, errors)) };
-                    break;
-                case "affects_condition":
-                    edit = edit with { AffectsCondition = PatchValue.Of<IReadOnlyList<VerificationConditionCode>>(Conditions(Strings(node, name, errors), errors)) };
-                    break;
                 case "status":
-                    status = Enum<RestrictionStatus>(Text(node, name, errors), name, errors, required: true);
+                    // RestrictionUpdateRequest.status: const "active".
+                    if (Text(node, name, errors) is { } wanted)
+                    {
+                        if (string.Equals(wanted, "active", StringComparison.Ordinal))
+                        {
+                            status = RestrictionStatus.Active;
+                        }
+                        else
+                        {
+                            errors.Add(new ErrorDetail(name, "only_active"));
+                        }
+                    }
+                    else if (node is null)
+                    {
+                        errors.Add(new ErrorDetail(name, "required"));
+                    }
+
                     break;
                 default:
                     errors.Add(new ErrorDetail(name, "unknown_field"));
@@ -287,44 +306,6 @@ public static class RestrictionInput
 
         errors.Add(new ErrorDetail(field, "must_be_string"));
         return null;
-    }
-
-    private static decimal? Number(JsonNode? node, string field, List<ErrorDetail> errors)
-    {
-        if (node is null)
-        {
-            return null;
-        }
-
-        // Đọc từ văn bản số JSON: đúng cho cả nút đọc từ thân yêu cầu lẫn nút dựng trong mã (double, int).
-        if (node is JsonValue v && v.GetValueKind() == JsonValueKind.Number
-            && decimal.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
-        {
-            return d;
-        }
-
-        errors.Add(new ErrorDetail(field, "must_be_number"));
-        return null;
-    }
-
-    private static List<string> Strings(JsonNode? node, string field, List<ErrorDetail> errors)
-    {
-        if (node is JsonArray array)
-        {
-            var result = new List<string>();
-            foreach (var item in array)
-            {
-                if (Text(item, field, errors) is { } text)
-                {
-                    result.Add(text);
-                }
-            }
-
-            return result;
-        }
-
-        errors.Add(new ErrorDetail(field, "must_be_array"));
-        return [];
     }
 }
 

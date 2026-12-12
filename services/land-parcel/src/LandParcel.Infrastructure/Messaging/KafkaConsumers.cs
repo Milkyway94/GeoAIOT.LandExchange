@@ -37,6 +37,12 @@ public sealed class ConsumerOptions
 /// <param name="Payload">payload.</param>
 public sealed record ReceivedEvent(Guid EventId, string EventName, int EventVersion, string? RequestId, JsonElement Payload)
 {
+    /// <summary>actor.kind của vỏ (officer, citizen, system, unknown); null khi vắng.</summary>
+    public string? ActorKind { get; init; }
+
+    /// <summary>actor.id của vỏ (officer.id hoặc citizen.id); null với system, unknown.</summary>
+    public Guid? ActorId { get; init; }
+
     /// <summary>Đọc vỏ sự kiện; null khi thông điệp không đúng vỏ.</summary>
     public static ReceivedEvent? Parse(ReadOnlySpan<byte> value)
     {
@@ -50,8 +56,20 @@ public sealed record ReceivedEvent(Guid EventId, string EventName, int EventVers
             }
 
             var requestId = root.TryGetProperty("request_id", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            string? actorKind = null;
+            Guid? actorId = null;
+            if (root.TryGetProperty("actor", out var a) && a.ValueKind == JsonValueKind.Object)
+            {
+                actorKind = a.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+                actorId = a.TryGetProperty("id", out var ai) && ai.ValueKind == JsonValueKind.String && Guid.TryParse(ai.GetString(), out var g) ? g : null;
+            }
+
             return new ReceivedEvent(id, root.GetProperty("event_name").GetString() ?? string.Empty,
-                root.GetProperty("event_version").GetInt32(), requestId, root.GetProperty("payload").Clone());
+                root.GetProperty("event_version").GetInt32(), requestId, root.GetProperty("payload").Clone())
+            {
+                ActorKind = actorKind,
+                ActorId = actorId,
+            };
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
@@ -170,8 +188,11 @@ public abstract partial class KafkaEventConsumer(
     private static partial void LogHandleFailed(ILogger logger, Exception exception, Guid eventId, string eventName);
 }
 
-/// <summary>Tiêu thụ gddd.domain.sync: sync.error_queued của integration-gateway.</summary>
-public sealed class SyncErrorConsumer(
+/// <summary>
+/// Tiêu thụ gddd.domain.sync của integration-gateway: sync.error_queued (khoá thửa) và sync.error_resolved
+/// (hệ quả quyết định của cán bộ, QT-I6). Phạm vi xử lý là tiến trình nền (app.actor_kind = system).
+/// </summary>
+public sealed partial class SyncErrorConsumer(
     IServiceScopeFactory scopeFactory,
     IOptions<ConsumerOptions> options,
     IOptions<Gddd.Outbox.OutboxOptions> outboxOptions,
@@ -189,6 +210,19 @@ public sealed class SyncErrorConsumer(
     /// <inheritdoc />
     protected override async Task HandleAsync(ReceivedEvent received, CancellationToken cancellationToken)
     {
+        if (received.EventName == "sync.error_resolved" && received.EventVersion == 1)
+        {
+            if (ParseSyncErrorResolved(received) is not { } resolved)
+            {
+                LogMalformedResolved(logger, received.EventId);
+                return;
+            }
+
+            await using var resolvedScope = SystemScopes.Create(scopeFactory, ProcessName, received.RequestId);
+            await resolvedScope.ServiceProvider.GetRequiredService<SyncResolutionCommands>().HandleAsync(resolved, cancellationToken);
+            return;
+        }
+
         if (received.EventName != "sync.error_queued" || received.EventVersion != 1)
         {
             return;
@@ -220,6 +254,63 @@ public sealed class SyncErrorConsumer(
         var count = p.TryGetProperty("occurrence_count", out var oc) && oc.TryGetInt32(out var n) ? n : 1;
         return new SyncErrorQueuedEvent(received.EventId, received.RequestId, syncErrorId, ec.GetString()!, parcelId, count);
     }
+
+    /// <summary>Đọc payload sync.error_resolved v1; null khi thiếu trường bắt buộc hoặc sai kiểu.</summary>
+    public static SyncErrorResolvedEvent? ParseSyncErrorResolved(ReceivedEvent received)
+    {
+        ArgumentNullException.ThrowIfNull(received);
+        var p = received.Payload;
+        if (p.ValueKind != JsonValueKind.Object
+            || !p.TryGetProperty("sync_error_id", out var se) || se.ValueKind != JsonValueKind.String || !Guid.TryParse(se.GetString(), out var syncErrorId)
+            || !p.TryGetProperty("resolution_action", out var ra) || ra.ValueKind != JsonValueKind.String
+            || !SyncResolutionCommands.Actions.Contains(ra.GetString()!)
+            || !p.TryGetProperty("unlock_parcel", out var ul) || ul.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || !NullableString(p, "parcel_id", out var parcelText) || !NullableString(p, "ilis_parcel_id", out var ilis)
+            || !NullableString(p, "admin_unit_code", out var unit))
+        {
+            return null;
+        }
+
+        Guid? parcelId = null;
+        if (parcelText is not null)
+        {
+            if (!Guid.TryParse(parcelText, out var g))
+            {
+                return null;
+            }
+
+            parcelId = g;
+        }
+
+        var decidedBy = received.ActorKind == "officer" ? received.ActorId : null;
+        return new SyncErrorResolvedEvent(received.EventId, received.RequestId, decidedBy, syncErrorId, parcelId, ilis, ra.GetString()!, unit, ul.GetBoolean());
+    }
+
+    // Trường bắt buộc có mặt, kiểu chuỗi hoặc null.
+    private static bool NullableString(JsonElement e, string name, out string? value)
+    {
+        value = null;
+        if (!e.TryGetProperty(name, out var v))
+        {
+            return false;
+        }
+
+        if (v.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (v.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = v.GetString();
+        return true;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Bỏ qua sync.error_resolved {EventId}: payload sai lược đồ")]
+    private static partial void LogMalformedResolved(ILogger logger, Guid eventId);
 }
 
 /// <summary>

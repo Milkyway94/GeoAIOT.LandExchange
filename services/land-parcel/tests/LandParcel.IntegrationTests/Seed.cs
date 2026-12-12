@@ -31,6 +31,23 @@ internal static class Seed
     public static readonly Guid ParcelSnapshotStale = Guid.Parse("0195f000-0000-7000-8000-000000000023");
     public const string IlisSnapshotStale = "GL-ILIS-023";
 
+    // Quyết định xử lý lỗi đồng bộ (sync.error_resolved) và SetParcelCaseHold (giả lập).
+    public static readonly Guid ParcelResolveOwner = Guid.Parse("0195f000-0000-7000-8000-000000000051");
+    public static readonly Guid ParcelResolveArea = Guid.Parse("0195f000-0000-7000-8000-000000000052");
+    public static readonly Guid ParcelResolveAddress = Guid.Parse("0195f000-0000-7000-8000-000000000053");
+    public static readonly Guid ParcelResolveDeferred = Guid.Parse("0195f000-0000-7000-8000-000000000054");
+    public static readonly Guid ParcelResolveRestricted = Guid.Parse("0195f000-0000-7000-8000-000000000055");
+    public static readonly Guid ParcelCaseHold = Guid.Parse("0195f000-0000-7000-8000-000000000056");
+    public static readonly Guid ParcelCaseHoldRestricted = Guid.Parse("0195f000-0000-7000-8000-000000000057");
+    public static readonly Guid ParcelResolveKafka = Guid.Parse("0195f000-0000-7000-8000-000000000058");
+    public static readonly Guid SyncErrorResolveOwner = Guid.Parse("0195f000-0000-7000-8000-0000000005e1");
+    public static readonly Guid SyncErrorResolveArea = Guid.Parse("0195f000-0000-7000-8000-0000000005e2");
+    public static readonly Guid SyncErrorResolveAddress = Guid.Parse("0195f000-0000-7000-8000-0000000005e3");
+    public static readonly Guid SyncErrorResolveDeferred = Guid.Parse("0195f000-0000-7000-8000-0000000005e4");
+    public static readonly Guid SyncErrorResolveRestricted = Guid.Parse("0195f000-0000-7000-8000-0000000005e5");
+    public static readonly Guid SyncErrorResolveKafka = Guid.Parse("0195f000-0000-7000-8000-0000000005e8");
+    public const string IlisResolveOwner = "GL-ILIS-051";
+
     /// <summary>Băm giả lập (chuỗi lặp), không ứng với số định danh nào.</summary>
     public const string OldOwnerHash = "1111111111111111111111111111111111111111111111111111111111111111";
     public const string NewOwnerHash = "2222222222222222222222222222222222222222222222222222222222222222";
@@ -132,5 +149,49 @@ internal static class Seed
         INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id) VALUES
           ('0195f000-0000-7000-8000-0000000000e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ sử dụng (giả lập)', '0195f000-0000-7000-8000-000000000002'),
           ('0195f000-0000-7000-8000-0000000000e2', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000003');
+
+        -- Thửa đã bị khoá do lệch iLIS, lỗi đã được cán bộ quyết định ở integration-gateway (giả lập).
+        INSERT INTO shared.land_parcel (id, parcel_code, ilis_parcel_id, map_sheet_no, parcel_no, admin_unit_code, address_text,
+            legacy_address_text, legacy_admin_unit_code, address_resolution_status, land_type_code, area_m2, area_m2_cadastral,
+            term_type, trade_status, trade_status_reason, sync_status, is_digitized) VALUES
+          ('0195f000-0000-7000-8000-000000000051', 'GL-TA-051', 'GL-ILIS-051', '50', '51', '92TA', 'Số 51 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_owner', true),
+          ('0195f000-0000-7000-8000-000000000052', 'GL-TA-052', 'GL-ILIS-052', '50', '52', '92TA', 'Số 52 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_area', true),
+          ('0195f000-0000-7000-8000-000000000053', 'GL-NK-053', 'GL-ILIS-053', '50', '53', '92NK', 'Ấp Giả Lập', 'Ấp Giả Lập, xã Cũ Ba',
+            '92L03', 'needs_manual', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_address', true),
+          ('0195f000-0000-7000-8000-000000000054', 'GL-TA-054', 'GL-ILIS-054', '50', '54', '92TA', 'Số 54 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_owner', true),
+          ('0195f000-0000-7000-8000-000000000055', 'GL-TA-055', 'GL-ILIS-055', '50', '55', '92TA', 'Số 55 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_owner', true),
+          ('0195f000-0000-7000-8000-000000000056', 'GL-TA-056', NULL, '50', '56', '92TA', 'Số 56 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, NULL, 'indefinite', 'tradable', NULL, 'matched', true),
+          ('0195f000-0000-7000-8000-000000000057', 'GL-TA-057', NULL, '50', '57', '92TA', 'Số 57 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, NULL, 'indefinite', 'restricted', 'Đang bị ngăn chặn (giả lập)', 'matched', true),
+          ('0195f000-0000-7000-8000-000000000058', 'GL-TA-058', 'GL-ILIS-058', '50', '58', '92TA', 'Số 58 đường Giả Lập', NULL, NULL,
+            'confirmed', 'ODT', 100.00, 100.00, 'indefinite', 'locked', 'Tạm khoá (giả lập)', 'mismatched_area', true);
+        INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_hash, national_id_masked, is_primary, match_status) VALUES
+          ('0195f000-0000-7000-8000-000000000051', 'citizen', 'Ngô Văn Cũ Giả Lập', decode('4444444444444444444444444444444444444444444444444444444444444444', 'hex'), '0920******51', true, 'name_mismatch');
+        INSERT INTO land_parcel.parcel_restriction (parcel_id, document_no, restriction_type, issuing_authority, effective_from,
+            effective_to, status, impact, source, entered_by, scanned_document_key) VALUES
+          ('0195f000-0000-7000-8000-000000000055', 'GL-TOA-55', 'court_order', 'Toà án Giả Lập', '2025-01-01', '2026-01-01', 'expired',
+            'block_all', 'court_manual', '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-55.pdf');
+        INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id, external_value, status,
+            resolution_action, resolved_by, resolved_at, resolution_note, locked_parcel, admin_unit_code, admin_unit_candidate_codes) VALUES
+          ('0195f000-0000-7000-8000-0000000005e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000051',
+            NULL, 'resolved', 'confirm_external', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+          ('0195f000-0000-7000-8000-0000000005e2', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000052',
+            '{"area_m2":"105.30","certificate_area_m2":"100.00"}', 'resolved', 'confirm_external', '0195f000-0000-7000-8000-0000000000a3', now(),
+            'Giả lập', true, '92TA', '{}'),
+          ('0195f000-0000-7000-8000-0000000005e3', 'ilis', 'e_addr_unresolved', 'Địa chỉ cũ (giả lập)', '0195f000-0000-7000-8000-000000000053',
+            NULL, 'resolved', 'select_admin_unit', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, NULL, '{92NK,92PD}'),
+          ('0195f000-0000-7000-8000-0000000005e4', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000054',
+            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+          ('0195f000-0000-7000-8000-0000000005f4', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000054',
+            NULL, 'open', NULL, NULL, NULL, NULL, true, '92TA', '{}'),
+          ('0195f000-0000-7000-8000-0000000005e5', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000055',
+            NULL, 'resolved', 'confirm_platform', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+          ('0195f000-0000-7000-8000-0000000005e8', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000058',
+            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}');
         """;
 }
