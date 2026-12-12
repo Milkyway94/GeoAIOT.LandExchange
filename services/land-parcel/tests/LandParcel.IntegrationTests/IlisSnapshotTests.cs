@@ -154,6 +154,9 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal(100.00m, await fx.ScalarAsync<decimal>("SELECT area_m2 FROM shared.land_parcel WHERE id = @id", id));
         Assert.Equal("matched", await fx.ScalarAsync<string>("SELECT sync_status::text FROM shared.land_parcel WHERE id = @id", id));
         Assert.Equal("restricted", await fx.ScalarAsync<string>("SELECT trade_status::text FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'parcel.trade_status_changed' AND payload->>'parcel_id' = @p " +
+            "AND payload->>'from_status' = 'tradable' AND payload->>'to_status' = 'restricted'", ("p", Seed.ParcelSnapshot.ToString("D"))));
         Assert.Equal("92TA", await fx.ScalarAsync<string>("SELECT admin_unit_code FROM shared.land_parcel WHERE id = @id", id));
 
         // Giấy chứng nhận, văn bản ngăn chặn.

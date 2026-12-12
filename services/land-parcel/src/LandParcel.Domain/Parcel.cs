@@ -575,6 +575,24 @@ public sealed class SyncErrorQueueEntry
 
     /// <summary>sync_error_queue.locked_parcel.</summary>
     public bool LockedParcel { get; private set; }
+
+    /// <summary>sync_error_queue.error_code (enum common.sync_error_code, đọc dạng chuỗi).</summary>
+    public string ErrorCode { get; private set; } = string.Empty;
+
+    /// <summary>sync_error_queue.status (enum land_parcel.sync_error_status, đọc dạng chuỗi).</summary>
+    public string Status { get; private set; } = string.Empty;
+
+    /// <summary>sync_error_queue.resolution_action.</summary>
+    public string? ResolutionAction { get; private set; }
+
+    /// <summary>sync_error_queue.external_value (jsonb): giá trị theo hệ thống ngoài, có thể chứa dữ liệu cá nhân.</summary>
+    public string? ExternalValue { get; private set; }
+
+    /// <summary>sync_error_queue.admin_unit_candidate_codes (db/land_parcel V008).</summary>
+    public string[] AdminUnitCandidateCodes { get; private set; } = [];
+
+    /// <summary>Còn mở (open hoặc investigating), chưa có quyết định của cán bộ.</summary>
+    public bool IsOpen => Status is "open" or "investigating";
 }
 
 /// <summary>

@@ -184,15 +184,31 @@ public sealed partial class ParcelRestriction
     }
 
     /// <summary>
+    /// Gắn khoá lưu bản scan do kho tệp trả về (document-service StoreRestrictionScan) vào văn bản nhập tay vừa
+    /// dựng, trước khi ghi CSDL.
+    /// </summary>
+    public void AttachScannedDocument(string scannedDocumentKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scannedDocumentKey);
+        if (!IsManual || Version != 1)
+        {
+            throw new InvalidOperationException("Chỉ gắn bản scan cho văn bản nhập tay vừa ghi nhận.");
+        }
+
+        ScannedDocumentKey = scannedDocumentKey;
+    }
+
+    /// <summary>
     /// Cán bộ xác nhận gỡ chặn (POST /admin/restrictions/{id}/release). Nhận văn bản đang hiệu lực, đã hết
-    /// hiệu lực hoặc chờ rà; gỡ lần hai thì CONFLICT_DUPLICATE.
+    /// hiệu lực hoặc chờ rà; văn bản đã gỡ thì 422 RESTRICTION_INVALID_TRANSITION (QT-R6).
     /// </summary>
     /// <returns>Trạng thái trước khi gỡ.</returns>
     public RestrictionStatus Release(Guid officerId, string releaseNote, DateTimeOffset at)
     {
         if (Status == RestrictionStatus.Released)
         {
-            throw new GdddException(ErrorCodes.ConflictDuplicate, "Văn bản đã được gỡ chặn trước đó.");
+            throw new GdddException(ErrorCodes.RestrictionInvalidTransition, "Văn bản đã được gỡ chặn trước đó.",
+                details: [new ErrorDetail("status", "already_released")]);
         }
 
         var note = releaseNote?.Trim() ?? string.Empty;
@@ -218,7 +234,7 @@ public sealed partial class ParcelRestriction
     {
         if (Status != RestrictionStatus.PendingReview)
         {
-            throw new GdddException(ErrorCodes.ValidationFailed, "Chỉ xác nhận lại được văn bản đang chờ cán bộ rà.",
+            throw new GdddException(ErrorCodes.RestrictionInvalidTransition, "Chỉ xác nhận lại được văn bản đang chờ cán bộ rà.",
                 details: [new ErrorDetail("status", "only_from_pending_review")]);
         }
 
@@ -276,7 +292,7 @@ public sealed partial class ParcelRestriction
 
         if (Status == RestrictionStatus.Released)
         {
-            throw new GdddException(ErrorCodes.ValidationFailed, "Văn bản đã gỡ chặn không sửa được.",
+            throw new GdddException(ErrorCodes.RestrictionInvalidTransition, "Văn bản đã gỡ chặn không sửa được.",
                 details: [new ErrorDetail("status", "released_read_only")]);
         }
 
@@ -422,8 +438,8 @@ public sealed partial class Parcel
     /// BR-033, docs/05 mục 5.11 nguyên tắc 5): mở lại; còn lệch dữ liệu iLIS thì locked, không thì tradable
     /// (docs/04 mục 3.8 release).</item>
     /// </list>
-    /// CẦN CHỐT: T2.7-RESTORE-IN-CASE — land-parcel-service không đọc được hồ sơ mở (shared.transaction_case,
-    /// ADR-001) nên không đặt in_case khi mở lại; thửa còn hồ sơ mở vẫn về tradable.
+    /// Theo docs/04 QT-R8: land-parcel-service không đọc hồ sơ mở (ADR-001) nên mở lại về tradable;
+    /// transaction-service gọi SetParcelCaseHold để đặt lại in_case nếu thửa còn hồ sơ mở.
     /// </summary>
     public TradeStatusChange RefreshRestrictionStatus(IEnumerable<ParcelRestriction> restrictions)
     {

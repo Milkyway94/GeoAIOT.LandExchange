@@ -114,7 +114,7 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         // Gửi lại cùng khoá: trả lại văn bản đã ghi, không ghi lần hai.
         var (replay, replayBody, _, replayHeaders) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ 31/GL"), idempotencyKey: key);
         Assert.Equal(HttpStatusCode.OK, replay);
-        OpenApiContract.AssertResponse("/admin/restrictions", "post", 201, replayBody);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 200, replayBody);
         Assert.Equal("true", replayHeaders.GetValues("Idempotent-Replay").Single());
         Assert.Equal(1L, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.parcel_restriction WHERE parcel_id = @p", ("p", Seed.ParcelRestrictCreate)));
 
@@ -153,6 +153,29 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         var releasedEvent = await EventAsync("gddd.domain.restriction", "restriction.released", "restriction_id", id.ToString("D"));
         EventSchemas.AssertValid(releasedEvent);
         Assert.Equal(FakeOfficerAccess.OfficerTa.ToString("D"), JsonNode.Parse(releasedEvent)!["payload"]!["released_by"]!.GetValue<string>());
+
+        // Chữ ký kiểm qua document-service VerifySignature trên đúng nội dung dạng chuẩn (QT-R7).
+        Assert.Equal(
+            LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(id, "Đã có quyết định huỷ bỏ biện pháp ngăn chặn (giả lập)."),
+            fx.Signatures.Digests["SIG-GIA-LAP-1"]);
+
+        // Gỡ lần hai: 422 RESTRICTION_INVALID_TRANSITION (QT-R6).
+        var (again, againBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(ReleaseBody()), ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, again);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 422, againBody);
+        OpenApiContract.AssertError(againBody, "RESTRICTION_INVALID_TRANSITION");
+
+        // Hai lần đổi trade_status (tradable → restricted → tradable), mỗi lần một parcel.trade_status_changed đúng schema.
+        Assert.Equal(2L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'parcel.trade_status_changed' AND payload->>'parcel_id' = @p",
+            ("p", Seed.ParcelRestrictCreate.ToString("D"))));
+        var back = await KafkaEvents.FindAsync(fx.KafkaBootstrap, "gddd.domain.parcel",
+            n => n["event_name"]?.GetValue<string>() == "parcel.trade_status_changed"
+                && n["payload"]?["parcel_id"]?.GetValue<string>() == Seed.ParcelRestrictCreate.ToString("D")
+                && n["payload"]?["to_status"]?.GetValue<string>() == "tradable",
+            TimeSpan.FromSeconds(60));
+        EventSchemas.AssertValid(back);
+        Assert.Equal("restricted", JsonNode.Parse(back)!["payload"]!["from_status"]!.GetValue<string>());
     }
 
     [Fact]
@@ -238,9 +261,19 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         Assert.Equal(HttpStatusCode.BadRequest, readOnly);
         Assert.Contains("ilis_sync_read_only", readOnlyBody, StringComparison.Ordinal);
 
+        // Thân PATCH theo RestrictionUpdateRequest: trường ngoài lược đồ (kể cả trường chỉ đọc) là 400.
+        var (extra, extraBody, _, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["version"] = 2 }), ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.BadRequest, extra);
+        Assert.Contains("unknown_field", extraBody, StringComparison.Ordinal);
+
         var (released, _, _, _) = await SendAsync(officer, HttpMethod.Post, url + "/release", Json(ReleaseBody("Đã xác minh với cơ quan thi hành án (giả lập).")), ifMatch: "\"2\"");
         Assert.Equal(HttpStatusCode.OK, released);
         Assert.Equal("tradable", await TradeStatusAsync(Seed.ParcelRestrictPending));
+
+        // Văn bản đã gỡ không trở lại active qua PATCH: 422 RESTRICTION_INVALID_TRANSITION.
+        var (reactivate, reactivateBody, _, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["status"] = "active" }), ifMatch: "\"3\"");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, reactivate);
+        OpenApiContract.AssertError(reactivateBody, "RESTRICTION_INVALID_TRANSITION");
     }
 
     [Fact]

@@ -4,14 +4,37 @@ using Grpc.Core;
 
 namespace LandParcel.Infrastructure.Identity;
 
+/// <summary>Ngữ cảnh truy cập tra theo claim sub, kèm trạng thái phiên khi có sid.</summary>
+/// <param name="Access">Ngữ cảnh truy cập của cán bộ.</param>
+/// <param name="SessionActive">Phiên còn hiệu lực; null khi không gửi sid.</param>
+public sealed record OfficerAccessLookup(GetOfficerAccessContextResponse Access, bool? SessionActive);
+
 /// <summary>
 /// Ngữ cảnh truy cập của cán bộ đọc từ identity-service ở MỖI yêu cầu (docs/06 mục 5.3, AC-005: đổi
 /// phạm vi có hiệu lực ngay; quyền và phạm vi không đọc từ token).
 /// </summary>
 public interface IOfficerAccessProvider
 {
-    /// <summary>Ngữ cảnh của cán bộ <paramref name="officerId"/>.</summary>
+    /// <summary>Ngữ cảnh của cán bộ <paramref name="officerId"/> (khi cấu hình claim mang officer.id).</summary>
     Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Ngữ cảnh của cán bộ có officer.external_id = claim sub (GetOfficerAccessContextByExternalId, CC-106),
+    /// kèm trạng thái phiên theo claim sid. Không có cán bộ thì AUTH_REQUIRED.
+    /// </summary>
+    Task<OfficerAccessLookup> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
+}
+
+/// <summary>Kết quả tra công dân theo claim vneid_subject_id.</summary>
+/// <param name="CitizenId">identity.citizen.id.</param>
+/// <param name="Active">account_status = active.</param>
+public sealed record CitizenIdentity(Guid CitizenId, bool Active);
+
+/// <summary>Tra công dân theo claim vneid_subject_id (ResolveCitizenBySubject, CC-106).</summary>
+public interface ICitizenResolver
+{
+    /// <summary>Công dân có citizen.vneid_subject_id = <paramref name="vneidSubjectId"/>; không có thì AUTH_REQUIRED.</summary>
+    Task<CitizenIdentity> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken);
 }
 
 /// <summary>Cấu hình gọi identity-service.</summary>
@@ -24,8 +47,8 @@ public sealed class IdentityOptions
     public Uri? GrpcAddress { get; set; }
 }
 
-/// <summary>Gọi <c>gddd.identity.v1.AccessService/GetOfficerAccessContext</c>.</summary>
-public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient client) : IOfficerAccessProvider
+/// <summary>Gọi <c>gddd.identity.v1.AccessService</c>.</summary>
+public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient client) : IOfficerAccessProvider, ICitizenResolver
 {
     /// <inheritdoc />
     public async Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken)
@@ -37,7 +60,48 @@ public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient 
         }
         catch (RpcException ex)
         {
-            throw GrpcErrors.FromRpcException(ex);
+            throw Translate(ex);
         }
     }
+
+    /// <inheritdoc />
+    public async Task<OfficerAccessLookup> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken)
+    {
+        var request = new GetOfficerAccessContextByExternalIdRequest { ExternalId = externalId };
+        if (!string.IsNullOrEmpty(sid))
+        {
+            request.Sid = sid;
+        }
+
+        try
+        {
+            var response = await client.GetOfficerAccessContextByExternalIdAsync(request, cancellationToken: cancellationToken);
+            return new OfficerAccessLookup(response.AccessContext, response.HasSessionActive ? response.SessionActive : null);
+        }
+        catch (RpcException ex)
+        {
+            throw Translate(ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<CitizenIdentity> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await client.ResolveCitizenBySubjectAsync(
+                new ResolveCitizenBySubjectRequest { VneidSubjectId = vneidSubjectId }, cancellationToken: cancellationToken);
+            return Guid.TryParse(response.CitizenId, out var id)
+                ? new CitizenIdentity(id, response.AccountStatus == AccountStatus.Active)
+                : throw new GdddException(ErrorCodes.AuthRequired);
+        }
+        catch (RpcException ex)
+        {
+            throw Translate(ex);
+        }
+    }
+
+    // Không có tài khoản ứng với token: 401, không lộ là "không tìm thấy".
+    private static GdddException Translate(RpcException ex) =>
+        ex.StatusCode == StatusCode.NotFound ? new GdddException(ErrorCodes.AuthRequired, innerException: ex) : GrpcErrors.FromRpcException(ex);
 }

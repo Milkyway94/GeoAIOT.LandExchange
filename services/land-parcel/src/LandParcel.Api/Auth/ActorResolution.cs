@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Gddd.DataScope;
 using Gddd.Errors;
+using Gddd.Identity.V1;
 using LandParcel.Application;
 using LandParcel.Infrastructure.Identity;
 
@@ -18,11 +19,11 @@ public sealed class AuthOptions
     /// <summary>Tên lược đồ xác thực của công dân.</summary>
     public const string CitizenScheme = "citizen";
 
-    /// <summary>Realm cán bộ.</summary>
-    public RealmOptions Officer { get; set; } = new() { IdClaim = "officer_id" };
+    /// <summary>Realm cán bộ: tra cán bộ theo claim sub (officer.external_id).</summary>
+    public RealmOptions Officer { get; set; } = new() { SubjectClaim = "sub" };
 
-    /// <summary>Realm công dân (VNeID).</summary>
-    public RealmOptions Citizen { get; set; } = new() { IdClaim = "citizen_id" };
+    /// <summary>Realm công dân (VNeID): tra công dân theo claim vneid_subject_id.</summary>
+    public RealmOptions Citizen { get; set; } = new() { SubjectClaim = "vneid_subject_id" };
 }
 
 /// <summary>Một realm Keycloak.</summary>
@@ -35,11 +36,20 @@ public sealed class RealmOptions
     public string? Audience { get; set; }
 
     /// <summary>
-    /// Claim mang mã nội bộ (officer.id hoặc citizen.id). CẦN CHỐT: T1.6-TOKEN-ID-CLAIM — docs/06 nói sub
-    /// của token cán bộ là officer.external_id, còn AccessService nhận officer_id; chưa có claim chuẩn
-    /// mang mã nội bộ. Mặc định "officer_id" và "citizen_id", đổi trong cấu hình.
+    /// Claim định danh ngoài: sub của token cán bộ (officer.external_id, tra bằng
+    /// GetOfficerAccessContextByExternalId) hoặc vneid_subject_id của token công dân (ResolveCitizenBySubject).
+    /// Theo hợp đồng T2.C2 (CC-106).
     /// </summary>
-    public string IdClaim { get; set; } = "sub";
+    public string SubjectClaim { get; set; } = "sub";
+
+    /// <summary>
+    /// Tuỳ chọn: claim mang thẳng mã nội bộ (officer.id hoặc citizen.id). Trống (mặc định) thì tra theo
+    /// <see cref="SubjectClaim"/>; chỉ đặt khi Keycloak được cấu hình phát claim này.
+    /// </summary>
+    public string? IdClaim { get; set; }
+
+    /// <summary>Claim mã phiên Keycloak (sid) gửi kèm khi tra cán bộ để kiểm phiên (QT-SS7).</summary>
+    public string SessionClaim { get; set; } = "sid";
 }
 
 /// <summary>
@@ -75,7 +85,7 @@ public static class ActorResolution
         {
             var sp = ctx.HttpContext.RequestServices;
             var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
-            var citizenId = ReadId(ctx.HttpContext.User, options.Citizen.IdClaim);
+            var citizenId = await ResolveCitizenAsync(ctx.HttpContext, options.Citizen);
             sp.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(citizenId));
             var actor = sp.GetRequiredService<ActorContext>();
             actor.SetCitizen(citizenId);
@@ -95,8 +105,7 @@ public static class ActorResolution
             var http = ctx.HttpContext;
             var sp = http.RequestServices;
             var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value;
-            var officerId = ReadId(http.User, options.Officer.IdClaim);
-            var access = await sp.GetRequiredService<IOfficerAccessProvider>().GetAsync(officerId, http.RequestAborted);
+            var (officerId, access) = await ResolveOfficerAsync(http, options.Officer);
             var scope = DataScopeContext.FromAccessContext(access);
             if (scope.Kind == DataScopeKind.None)
             {
@@ -111,6 +120,47 @@ public static class ActorResolution
             return await next(ctx);
         });
         return group;
+    }
+
+    private static async Task<(Guid OfficerId, GetOfficerAccessContextResponse Access)> ResolveOfficerAsync(HttpContext http, RealmOptions realm)
+    {
+        var provider = http.RequestServices.GetRequiredService<IOfficerAccessProvider>();
+        if (!string.IsNullOrWhiteSpace(realm.IdClaim))
+        {
+            var id = ReadId(http.User, realm.IdClaim);
+            return (id, await provider.GetAsync(id, http.RequestAborted));
+        }
+
+        var subject = ReadText(http.User, realm.SubjectClaim);
+        var sid = http.User.FindFirst(realm.SessionClaim)?.Value;
+        var lookup = await provider.GetByExternalIdAsync(subject, string.IsNullOrWhiteSpace(sid) ? null : sid, http.RequestAborted);
+        if (lookup.SessionActive is false)
+        {
+            // Phiên đã thu hồi, đăng xuất hoặc quá hạn (QT-SS7): 401.
+            throw new GdddException(ErrorCodes.AuthRequired);
+        }
+
+        return Guid.TryParse(lookup.Access.OfficerId, out var officerId)
+            ? (officerId, lookup.Access)
+            : throw new GdddException(ErrorCodes.AuthRequired);
+    }
+
+    private static async Task<Guid> ResolveCitizenAsync(HttpContext http, RealmOptions realm)
+    {
+        if (!string.IsNullOrWhiteSpace(realm.IdClaim))
+        {
+            return ReadId(http.User, realm.IdClaim);
+        }
+
+        var subject = ReadText(http.User, realm.SubjectClaim);
+        var citizen = await http.RequestServices.GetRequiredService<ICitizenResolver>().ResolveAsync(subject, http.RequestAborted);
+        return citizen.Active ? citizen.CitizenId : throw new GdddException(ErrorCodes.PermissionDenied);
+    }
+
+    private static string ReadText(ClaimsPrincipal user, string claim)
+    {
+        var value = user.FindFirst(claim)?.Value;
+        return string.IsNullOrWhiteSpace(value) ? throw new GdddException(ErrorCodes.AuthRequired) : value;
     }
 
     private static Guid ReadId(ClaimsPrincipal user, string claim)

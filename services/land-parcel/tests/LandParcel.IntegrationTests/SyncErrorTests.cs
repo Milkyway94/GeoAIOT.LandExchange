@@ -89,6 +89,12 @@ public sealed class SyncErrorTests(ServiceFixture fx)
             Assert.Equal("parcel.lock_sync_mismatch", doc.RootElement.GetProperty("action_code").GetString());
         }
 
+        // trade_status đổi thì phát parcel.trade_status_changed (QT-R8), đúng schema v1.
+        EventSchemas.AssertValid(await KafkaEvents.FindAsync(fx.KafkaBootstrap, "gddd.domain.parcel",
+            n => n["event_name"]?.GetValue<string>() == "parcel.trade_status_changed" && n["payload"]?["parcel_id"]?.GetValue<string>() == parcelIdText
+                && n["payload"]?["to_status"]?.GetValue<string>() == "locked",
+            TimeSpan.FromSeconds(60)));
+
         // Không tự hoà giải: mục hàng đợi cán bộ vẫn mở; service không ghi bảng của integration-gateway.
         Assert.Equal("open", await fx.ScalarAsync<string>(
             "SELECT status::text FROM land_parcel.sync_error_queue WHERE id = @id", ("id", Seed.SyncErrorLock)));
