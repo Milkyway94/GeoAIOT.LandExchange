@@ -89,12 +89,29 @@ func (s *fakeSender) Send(_ context.Context, m channel.Message) (string, error) 
 	return "ref-1", nil
 }
 
+// fakeTemplates là bảng mẫu trong bộ nhớ: case_state_changed v1 phát hành, v2 thu hồi.
+type fakeTemplates struct{ err error }
+
+func (f fakeTemplates) ResolveTemplate(_ context.Context, code string, pinned int, at time.Time) (template.Version, error) {
+	if f.err != nil {
+		return template.Version{}, f.err
+	}
+	if code != "case_state_changed" {
+		return template.Version{}, template.ErrUnknownTemplate
+	}
+	base := template.Version{Code: code, Topic: "case_state", Channels: []string{"in_app", "sms", "zalo", "email"},
+		EffectiveFrom: time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC), Placeholders: []string{"case_code", "state_label"},
+		Title: "Hồ sơ {{case_code}} chuyển trạng thái", Body: "Hồ sơ {{case_code}}: {{state_label}}.",
+		ShortBody: "Sàn GDĐĐ Cần Thơ: hồ sơ {{case_code}} chuyển sang trạng thái {{state_label}}."}
+	v1, v2 := base, base
+	v1.VersionNo, v1.Status = 1, template.StatusPublished
+	v2.VersionNo, v2.Status = 2, template.StatusWithdrawn
+	return template.Pick(code, []template.Version{v1, v2}, pinned, at)
+}
+
 func newDispatcher(t *testing.T, st Store, sender channel.Sender) (*Dispatcher, *bytes.Buffer) {
 	t.Helper()
-	reg, err := template.Builtin()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := fakeTemplates{}
 	var buf bytes.Buffer
 	logger, err := golog.New(&buf, golog.Options{Service: "notification-service", Level: "debug"})
 	if err != nil {
@@ -134,7 +151,8 @@ func TestDispatchSendsOnceAndLogsNoPII(t *testing.T) {
 	if snd.last.Body != "Sàn GDĐĐ Cần Thơ: hồ sơ HS-2026-000123 chuyển sang trạng thái Đã tiếp nhận." || snd.last.Address != phone {
 		t.Fatalf("SMS phải dùng short_body: %+v", snd.last)
 	}
-	if st.news[0].DedupKey != "case_state_changed:"+caseID+":e1:sms:"+citizenID || st.news[0].Topic != "case_state" {
+	if st.news[0].DedupKey != "case_state_changed:"+caseID+":e1:sms:"+citizenID || st.news[0].Topic != "case_state" ||
+		st.news[0].TemplateVersionNo != 1 {
 		t.Fatalf("dedup_key hoặc topic sai: %+v", st.news[0])
 	}
 	if strings.Contains(logs.String(), phone) || strings.Contains(logs.String(), "HS-2026-000123 chuyển") {
@@ -183,6 +201,9 @@ func TestDispatchErrors(t *testing.T) {
 		"dedup_key có số điện thoại": func(tk *Task) { tk.DedupKey = "x:0912345678" },
 		"deep_link ngoài sàn":        func(tk *Task) { l := "https://x.vn"; tk.DeepLink = &l },
 		"schema_version lạ":          func(tk *Task) { tk.SchemaVersion = 2 },
+		"ghim phiên bản đã thu hồi":  func(tk *Task) { tk.TemplateVersion = 2 },
+		"ghim phiên bản không có":    func(tk *Task) { tk.TemplateVersion = 9 },
+		"variables null":             func(tk *Task) { tk.Variables = nil },
 	}
 	for name, mut := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -199,6 +220,11 @@ func TestDispatchErrors(t *testing.T) {
 	del := rabbitmq.Delivery{MessageID: "x", RoutingKey: "sms", Body: []byte(`{"schema_version":1,"la":1}`)}
 	if err := d.Handle(context.Background(), del); !retry.IsPermanent(err) {
 		t.Fatalf("trường lạ phải permanent: %v", err)
+	}
+	// Lỗi đọc bảng mẫu (CSDL) là tạm thời: thử lại, không vào dead letter.
+	d.Templates = fakeTemplates{err: errors.New("mất kết nối PostgreSQL")}
+	if err := d.Handle(context.Background(), delivery(t, task("sms", phone), 1)); err == nil || retry.IsPermanent(err) {
+		t.Fatalf("lỗi CSDL phải thử lại: %v", err)
 	}
 }
 

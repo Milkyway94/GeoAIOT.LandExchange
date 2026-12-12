@@ -72,6 +72,19 @@ func rowStatus(t *testing.T, dedup string) (status string, retries int, n int) {
 	return status, retries, n
 }
 
+// dedupRows đếm khoá trong notification_dedup_key và dòng notification không có template_version_no.
+func dedupRows(t *testing.T, dedup string) (keys, noVersion int) {
+	t.Helper()
+	err := adminPool.QueryRow(context.Background(), `SELECT
+		(SELECT count(*) FROM notification.notification_dedup_key WHERE dedup_key LIKE $1 || '%'),
+		(SELECT count(*) FROM notification.notification WHERE dedup_key LIKE $1 || '%' AND template_version_no IS NULL)`,
+		dedup).Scan(&keys, &noVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys, noVersion
+}
+
 func getJSON(t *testing.T, method, url string, out any) {
 	t.Helper()
 	req, _ := http.NewRequest(method, url, nil)
@@ -198,6 +211,9 @@ func TestDuplicateTaskSentOnce(t *testing.T) {
 	if st, _, n := rowStatus(t, dedup); n != 1 || st != "sent" {
 		t.Fatalf("phải đúng một dòng: %d %s", n, st)
 	}
+	if keys, noVer := dedupRows(t, dedup); keys != 1 || noVer != 0 {
+		t.Fatalf("notification_dedup_key phải một khoá, dòng phải có template_version_no: %d %d", keys, noVer)
+	}
 	if s := mockMessages(t, smsURL); len(s.Data) != 1 || s.Attempts != 1 {
 		t.Fatalf("SMS phải gửi đúng một lần: %d tin, %d lần gọi", len(s.Data), s.Attempts)
 	}
@@ -291,16 +307,23 @@ func TestTemplateVersionPinning(t *testing.T) {
 	}
 }
 
-func TestKafkaEventToInAppInbox(t *testing.T) {
+func producer(t *testing.T) *kafka.Producer {
+	t.Helper()
 	cl, err := kgo.NewClient(append(kafka.ProducerOptions(brokers), kgo.AllowAutoTopicCreation())...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cl.Close()
+	t.Cleanup(cl.Close)
 	prod, err := kafka.NewProducer(cl)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return prod
+}
+
+func TestKafkaEventToInAppInbox(t *testing.T) {
+	resetMocks(t)
+	prod := producer(t)
 	caseID := uuid.NewString()
 	payload, _ := json.Marshal(map[string]any{"case_id": caseID, "case_code": "HS-2026-000777", "from_state": "submitted",
 		"to_state": "received", "step_no": 2, "action_code": "receive", "reject_reason_code": nil, "current_step_due_at": nil})
@@ -313,14 +336,32 @@ func TestKafkaEventToInAppInbox(t *testing.T) {
 		}
 	}
 	prefix := "case_state_changed:" + caseID + ":" + env.EventID
-	waitFor(t, "thông báo trong ứng dụng cho hai công dân", 90*time.Second, func() bool {
+	// Hai thông báo trong ứng dụng (A, B) cộng sms, email cho A theo lựa chọn kênh của A
+	// (GetCitizenContactPreferences); B không chọn kênh ngoài.
+	waitFor(t, "thông báo cho hai công dân", 90*time.Second, func() bool {
 		_, _, n := rowStatus(t, prefix)
-		return n == 2
+		return n == 4
 	})
 	time.Sleep(time.Second)
-	if _, _, n := rowStatus(t, prefix); n != 2 {
+	if _, _, n := rowStatus(t, prefix); n != 4 {
 		t.Fatalf("phát lại sự kiện không được thêm dòng: %d", n)
 	}
+	var channels string
+	if err := adminPool.QueryRow(context.Background(), `SELECT string_agg(channel::text || ':' || recipient_citizen_id::text, ',' ORDER BY channel, recipient_citizen_id)
+		FROM notification.notification WHERE dedup_key LIKE $1 || '%'`, prefix).Scan(&channels); err != nil {
+		t.Fatal(err)
+	}
+	if channels != "sms:"+citizenA+",email:"+citizenA+",in_app:"+citizenA+",in_app:"+citizenB {
+		t.Fatalf("kênh theo lựa chọn của công dân: %s", channels)
+	}
+	waitFor(t, "SMS tới giả lập", 30*time.Second, func() bool {
+		for _, m := range mockMessages(t, smsURL).Data {
+			if m["text"] == "Sàn GDĐĐ Cần Thơ: hồ sơ HS-2026-000777 chuyển sang trạng thái Đã tiếp nhận." && m["to"] == phone {
+				return true
+			}
+		}
+		return false
+	})
 
 	// Hộp thư theo người nhận: A thấy thông báo của A, không đánh dấu được của B.
 	var list struct {
@@ -346,7 +387,7 @@ func TestKafkaEventToInAppInbox(t *testing.T) {
 		}
 		return resp.StatusCode
 	}
-	tokA, tokB := citizenToken(t, citizenA), citizenToken(t, citizenB)
+	tokA, tokB := citizenToken(t, "vneid-a"), citizenToken(t, "vneid-b")
 	if c := call("GET", "/api/v1/notifications?unread_only=true", tokA, &list); c != 200 {
 		t.Fatalf("danh sách: %d", c)
 	}
@@ -383,4 +424,8 @@ func TestKafkaEventToInAppInbox(t *testing.T) {
 	if c := call("GET", "/api/v1/notifications", "sai", nil); c != 401 {
 		t.Fatalf("token sai phải 401: %d", c)
 	}
+	if c := call("GET", "/api/v1/notifications", citizenToken(t, "vneid-khong-co"), nil); c != 401 {
+		t.Fatalf("công dân chưa có ở identity-service phải 401: %d", c)
+	}
+	assertNoPII(t)
 }

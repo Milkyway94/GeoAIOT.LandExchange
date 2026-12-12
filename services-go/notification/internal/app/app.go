@@ -1,5 +1,7 @@
 // Package app dựng và chạy notification-service: bốn consumer RabbitMQ (một mỗi kênh), consumer
-// Kafka sự kiện hồ sơ, HTTP (/healthz, /readyz, hộp thư trong ứng dụng).
+// Kafka sự kiện hồ sơ và an toàn tài khoản, job phát hộp thư ra, job tạo phân vùng notification
+// (lúc khởi động và theo GDDD_PARTITION_INTERVAL), HTTP (/healthz, /readyz, hộp thư trong ứng
+// dụng, /admin/templates/**).
 package app
 
 import (
@@ -30,6 +32,8 @@ import (
 	"gddd-cantho/services-go/notification/internal/dispatch"
 	"gddd-cantho/services-go/notification/internal/events"
 	"gddd-cantho/services-go/notification/internal/httpapi"
+	"gddd-cantho/services-go/notification/internal/identity"
+	"gddd-cantho/services-go/notification/internal/outbox"
 	"gddd-cantho/services-go/notification/internal/store"
 	"gddd-cantho/services-go/notification/internal/template"
 )
@@ -43,6 +47,9 @@ type App struct {
 	redis     *redis.Client
 	kafka     *kgo.Client
 	txConn    *grpc.ClientConn
+	idConn    *grpc.ClientConn
+	identity  *identity.Client
+	relay     *outbox.Relay
 	consumers []*rabbitmq.Consumer
 	events    *kafka.Consumer
 	http      *http.Server
@@ -58,14 +65,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (_ *App, e
 			a.Close()
 		}
 	}()
-	reg, err := template.Builtin()
-	if err != nil {
-		return nil, err
-	}
 	if a.store, err = store.Open(ctx, cfg.PGURL); err != nil {
 		return nil, err
 	}
 	a.closers = append(a.closers, a.store.Close)
+	if err = a.ensurePartitions(ctx); err != nil {
+		return nil, err
+	}
+	if err = a.openIdentity(); err != nil {
+		return nil, err
+	}
 	if err = a.openRedis(ctx); err != nil {
 		return nil, err
 	}
@@ -77,13 +86,61 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (_ *App, e
 	if err != nil {
 		return nil, err
 	}
-	if err = a.wireDispatch(reg, dd); err != nil {
+	if err = a.wireDispatch(dd); err != nil {
 		return nil, err
 	}
 	if err = a.wireEvents(dd, pub); err != nil {
 		return nil, err
 	}
 	return a, a.wireHTTP(ctx)
+}
+
+// grpcClient mở kết nối gRPC nội bộ. CẦN CHỐT: T0.5-INTERNAL-AUTH — xác thực gRPC nội bộ
+// (mTLS, docs/09) chưa chốt; tạm kênh không mã hoá trong cụm.
+func grpcClient(addr string) (*grpc.ClientConn, error) {
+	return grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()),
+		otel.GRPCClientOption(), grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+}
+
+func (a *App) openIdentity() error {
+	var err error
+	if a.idConn, err = grpcClient(a.cfg.IdentityGRPCAddr); err != nil {
+		return fmt.Errorf("kết nối identity-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = a.idConn.Close() })
+	a.identity = identity.New(a.idConn)
+	return nil
+}
+
+// ensurePartitions gọi notification.ensure_notification_partitions; cảnh báo khi phân vùng
+// DEFAULT có dòng (docs/10 mục 10.6: phải rỗng khi vận hành bình thường).
+func (a *App) ensurePartitions(ctx context.Context) error {
+	n, err := a.store.EnsurePartitions(ctx, a.cfg.PartitionMonthsAhead)
+	if err != nil {
+		return err
+	}
+	a.logger.InfoContext(ctx, "đã kiểm phân vùng notification", slog.Int("created", n),
+		slog.Int("months_ahead", a.cfg.PartitionMonthsAhead))
+	if rows, err := a.store.DefaultPartitionRows(ctx); err == nil && rows > 0 {
+		a.logger.WarnContext(ctx, "phân vùng DEFAULT của notification có dòng", slog.Int("rows", rows))
+	}
+	return nil
+}
+
+// runPartitions gọi ensurePartitions theo chu kỳ tới khi ctx huỷ; lỗi chỉ ghi nhật ký.
+func (a *App) runPartitions(ctx context.Context) error {
+	t := time.NewTicker(a.cfg.PartitionInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+			if err := a.ensurePartitions(ctx); err != nil && ctx.Err() == nil {
+				a.logger.ErrorContext(ctx, "tạo phân vùng notification lỗi", slog.String("error", err.Error()))
+			}
+		}
+	}
 }
 
 func (a *App) openRedis(ctx context.Context) error {
@@ -121,9 +178,9 @@ func (a *App) openRabbit() (*rabbitmq.Publisher, error) {
 	return rabbitmq.NewPublisher(pubCh)
 }
 
-func (a *App) wireDispatch(reg *template.Registry, dd dedup.Store) error {
+func (a *App) wireDispatch(dd dedup.Store) error {
 	cfg := a.cfg
-	d := &dispatch.Dispatcher{Templates: reg, Store: a.store, Logger: a.logger, Senders: map[string]channel.Sender{
+	d := &dispatch.Dispatcher{Templates: a.store, Store: a.store, Logger: a.logger, Senders: map[string]channel.Sender{
 		"zalo": channel.NewZalo(channel.ZaloConfig{BaseURL: cfg.Zalo.BaseURL, AccessToken: cfg.Zalo.AccessToken, Timeout: cfg.Zalo.Timeout}),
 		"sms": channel.NewSMS(channel.SMSConfig{BaseURL: cfg.SMS.BaseURL, Token: cfg.SMS.Token, Brandname: cfg.SMS.Brandname,
 			Timeout: cfg.SMS.Timeout}),
@@ -152,36 +209,46 @@ func (a *App) wireDispatch(reg *template.Registry, dd dedup.Store) error {
 
 func (a *App) wireEvents(dd dedup.Store, pub *rabbitmq.Publisher) error {
 	var err error
-	// CẦN CHỐT: T0.5-INTERNAL-AUTH — xác thực gRPC nội bộ chưa chốt; tạm kênh không mã hoá trong cụm.
-	a.txConn, err = grpc.NewClient(a.cfg.TransactionGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()),
-		otel.GRPCClientOption(), grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
-	if err != nil {
+	if a.txConn, err = grpcClient(a.cfg.TransactionGRPCAddr); err != nil {
 		return fmt.Errorf("kết nối transaction-service: %w", err)
 	}
 	a.closers = append(a.closers, func() { _ = a.txConn.Close() })
-	a.kafka, err = kgo.NewClient(kafka.ConsumerOptions(a.cfg.KafkaBrokers, a.cfg.ServiceName, events.Topic)...)
+	a.kafka, err = kgo.NewClient(kafka.ConsumerOptions(a.cfg.KafkaBrokers, a.cfg.ServiceName, events.Topics...)...)
 	if err != nil {
 		return fmt.Errorf("client Kafka: %w", err)
 	}
 	a.closers = append(a.closers, a.kafka.Close)
-	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Publisher: pub, Logger: a.logger}
+	pc, err := kgo.NewClient(kafka.ProducerOptions(a.cfg.KafkaBrokers)...)
+	if err != nil {
+		return fmt.Errorf("client Kafka phát: %w", err)
+	}
+	a.closers = append(a.closers, pc.Close)
+	prod, err := kafka.NewProducer(pc)
+	if err != nil {
+		return err
+	}
+	a.relay = &outbox.Relay{Store: a.store, Publisher: prod, Interval: a.cfg.OutboxInterval, BatchSize: a.cfg.OutboxBatch,
+		Logger: a.logger}
+	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Contacts: a.identity, Templates: a.store,
+		Publisher: pub, Logger: a.logger}
 	a.events, err = kafka.NewConsumer(a.kafka, kafka.ConsumerConfig{Service: a.cfg.ServiceName, Handler: h.Handle,
 		Dedup: dd, Logger: a.logger})
 	return err
 }
 
 func (a *App) wireHTTP(ctx context.Context) error {
-	cit, err := auth.NewVerifier(ctx, auth.Realm{Kind: "citizen", Issuer: a.cfg.CitizenRealm.Issuer,
-		Audience: a.cfg.CitizenRealm.Audience, JWKSURL: a.cfg.CitizenRealm.JWKSURL, IDClaim: a.cfg.CitizenRealm.IDClaim})
+	cit, err := auth.NewVerifier(ctx, auth.Realm{Issuer: a.cfg.CitizenRealm.Issuer, Audience: a.cfg.CitizenRealm.Audience,
+		JWKSURL: a.cfg.CitizenRealm.JWKSURL, SubjectClaim: a.cfg.CitizenSubjectClaim()})
 	if err != nil {
 		return err
 	}
-	off, err := auth.NewVerifier(ctx, auth.Realm{Kind: "officer", Issuer: a.cfg.OfficerRealm.Issuer,
-		Audience: a.cfg.OfficerRealm.Audience, JWKSURL: a.cfg.OfficerRealm.JWKSURL, IDClaim: a.cfg.OfficerRealm.IDClaim})
+	off, err := auth.NewVerifier(ctx, auth.Realm{Issuer: a.cfg.OfficerRealm.Issuer, Audience: a.cfg.OfficerAudience(),
+		JWKSURL: a.cfg.OfficerRealm.JWKSURL, SubjectClaim: a.cfg.OfficerSubjectClaim()})
 	if err != nil {
 		return err
 	}
-	h := &httpapi.Handler{Inbox: a.store, Citizen: cit, Officer: off, Ready: a.ready, Logger: a.logger}
+	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, Citizen: cit, Officer: off, Directory: a.identity,
+		Ready: a.ready, Logger: a.logger}
 	a.http = &http.Server{Handler: otel.HTTPMiddleware(a.logger, "notification-service", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 	a.listener, err = net.Listen("tcp", a.cfg.HTTPAddr)
@@ -214,6 +281,8 @@ func (a *App) Run(ctx context.Context) error {
 		g.Go(func() error { return c.Run(gctx) })
 	}
 	g.Go(func() error { return a.events.Run(gctx) })
+	g.Go(func() error { return a.relay.Run(gctx) })
+	g.Go(func() error { return a.runPartitions(gctx) })
 	g.Go(func() error {
 		if err := a.http.Serve(a.listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("HTTP: %w", err)
@@ -236,4 +305,27 @@ func (a *App) Close() {
 		a.closers[i]()
 	}
 	a.closers = nil
+}
+
+// SeedTemplates nạp mẫu khởi tạo (template.Seeds) thành đầu mục và bản nháp v1 do draftedBy soạn.
+// Không phát hành: cán bộ khác có template.publish phát hành qua /admin/templates (QT-TP2).
+func SeedTemplates(ctx context.Context, cfg config.Config, draftedBy string, logger *slog.Logger) error {
+	seeds, err := template.Seeds()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, cfg.PGURL)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	for _, sd := range seeds {
+		res, err := st.SeedTemplate(ctx, sd, draftedBy)
+		if err != nil {
+			return err
+		}
+		logger.InfoContext(ctx, "nạp mẫu thông báo", slog.String("code", res.Code), slog.Bool("header_added", res.HeaderAdded),
+			slog.String("draft_id", res.DraftID), slog.String("skipped", res.SkippedCause))
+	}
+	return nil
 }
