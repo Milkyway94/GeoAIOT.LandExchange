@@ -112,13 +112,24 @@ public sealed class FakeCitizens : ICitizenDirectory
     }
 }
 
-/// <summary>Giả lập LandParcelService.SetParcelCaseHold: ghi lại lời gọi.</summary>
+/// <summary>
+/// Giả lập LandParcelService.SetParcelCaseHold: ghi lại lời gọi thành công. Thửa trong <see cref="FailuresLeft"/> trả
+/// INTEGRATION_UNAVAILABLE (như land-parcel-service tạm lỗi) đủ số lần ghi ở đó.
+/// </summary>
 public sealed class FakeParcelHold : IParcelCaseHold
 {
     public ConcurrentQueue<(Guid ParcelId, bool HasOpenCase, Guid? CaseId)> Calls { get; } = new();
 
+    public ConcurrentDictionary<Guid, int> FailuresLeft { get; } = new();
+
     public Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
     {
+        if (FailuresLeft.TryGetValue(parcelId, out var left) && left > 0)
+        {
+            FailuresLeft[parcelId] = left - 1;
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
+
         Calls.Enqueue((parcelId, hasOpenCase, caseId));
         return Task.FromResult<ParcelTradeStatus?>(hasOpenCase ? ParcelTradeStatus.InCase : ParcelTradeStatus.Tradable);
     }

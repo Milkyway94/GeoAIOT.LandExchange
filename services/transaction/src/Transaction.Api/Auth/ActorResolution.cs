@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Transaction.Application;
 using Transaction.Domain;
 using Transaction.Infrastructure.Integration;
+using Transaction.Infrastructure.Messaging;
 
 namespace Transaction.Api.Auth;
 
@@ -117,7 +118,8 @@ public static class ActorResolution
             var http = ctx.HttpContext;
             var sp = http.RequestServices;
             var realm = sp.GetRequiredService<IOptions<AuthOptions>>().Value.Officer;
-            var (officerId, access, sid) = await ResolveOfficerAsync(http, realm, sp.GetRequiredService<IOfficerAccessProvider>());
+            var (officerId, access, sid) = await ResolveOfficerAsync(
+                http, realm, sp.GetRequiredService<IOfficerAccessProvider>(), sp.GetRequiredService<SessionRevocationList>());
             var scope = DataScopeContext.FromAccessContext(access);
             if (scope.Kind == DataScopeKind.None)
             {
@@ -152,17 +154,23 @@ public static class ActorResolution
     }
 
     /// <summary>
-    /// Tra cán bộ theo claim sub bằng GetOfficerAccessContextByExternalId, kèm sid để kiểm phiên trong cùng lời gọi
+    /// Kiểm sid trong danh sách thu hồi cục bộ (QT-SS7), rồi tra cán bộ theo claim sub bằng GetOfficerAccessContextByExternalId, kèm sid để kiểm phiên trong cùng lời gọi
     /// (docs/04 mục 2.3, QT-A19, QT-SS7). Phiên đã thu hồi, đăng xuất, quá hạn hoặc của người khác: 401.
     /// </summary>
     private static async Task<(Guid OfficerId, Gddd.Identity.V1.GetOfficerAccessContextResponse Access, string? Sid)> ResolveOfficerAsync(
-        HttpContext http, RealmOptions realm, IOfficerAccessProvider provider)
+        HttpContext http, RealmOptions realm, IOfficerAccessProvider provider, SessionRevocationList revocations)
     {
         var subject = ReadClaim(http.User, realm.SubjectClaim) ?? throw new GdddException(ErrorCodes.AuthRequired);
         var sid = ReadClaim(http.User, "sid");
         if (sid is null && realm.RequireSessionId)
         {
             throw new GdddException(ErrorCodes.AuthTokenInvalid);
+        }
+
+        // QT-SS7: sid đã thu hồi (security.session_revoked) bị từ chối ngay, trước khi gọi identity-service.
+        if (sid is not null && await revocations.IsRevokedAsync(sid, http.RequestAborted))
+        {
+            throw new GdddException(ErrorCodes.AuthRequired);
         }
 
         var lookup = await provider.GetByExternalIdAsync(subject, sid, http.RequestAborted)

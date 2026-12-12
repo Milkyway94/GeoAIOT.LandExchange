@@ -138,24 +138,19 @@ public abstract partial class KafkaEventConsumer(
             return;
         }
 
-        while (true)
-        {
-            try
+        await EventRetry.RunAsync(
+            ct =>
             {
                 if (received.RequestId is { Length: > 0 } rid && RequestId.IsAcceptable(rid))
                 {
                     RequestId.SetCurrent(rid);
                 }
 
-                await HandleAsync(received, stoppingToken);
-                return;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                LogHandleFailed(logger, ex, received.EventId, received.EventName);
-                await Task.Delay(options.Value.RetryDelay, stoppingToken);
-            }
-        }
+                return HandleAsync(received, ct);
+            },
+            options.Value.RetryDelay,
+            ex => LogHandleFailed(logger, ex, received.EventId, received.EventName),
+            stoppingToken);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Lỗi đọc Kafka topic {Topic}: {Reason}")]
@@ -166,4 +161,34 @@ public abstract partial class KafkaEventConsumer(
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Xử lý sự kiện {EventId} ({EventName}) lỗi; thử lại")]
     private static partial void LogHandleFailed(ILogger logger, Exception exception, Guid eventId, string eventName);
+}
+
+/// <summary>
+/// Chạy lại một việc tới khi thành công hoặc tiến trình dừng: lỗi thì báo <c>onError</c>, chờ <c>delay</c> rồi thử lại. Bộ
+/// tiêu thụ dùng để không xác nhận offset khi xử lý lỗi (ví dụ land-parcel-service tạm không phản hồi), nên sự kiện
+/// không mất. Trả số lần đã chạy.
+/// </summary>
+public static class EventRetry
+{
+    /// <summary>Chạy <paramref name="work"/> tới khi không ném lỗi.</summary>
+    public static async Task<int> RunAsync(Func<CancellationToken, Task> work, TimeSpan delay, Action<Exception> onError, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(onError);
+        var attempts = 0;
+        while (true)
+        {
+            attempts++;
+            try
+            {
+                await work(cancellationToken);
+                return attempts;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                onError(ex);
+                await Task.Delay(delay, cancellationToken);
+            }
+        }
+    }
 }
