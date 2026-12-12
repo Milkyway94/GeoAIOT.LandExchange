@@ -22,21 +22,91 @@ public interface IRemoteSigner
     Task<byte[]> SignSha256Async(string keyId, byte[] hash, CancellationToken cancellationToken);
 }
 
+/// <summary>Bản ghi một chữ ký đã tạo ở dịch vụ ký từ xa.</summary>
+/// <param name="SignatureId">Mã chữ ký.</param>
+/// <param name="KeyId">Hồ sơ khoá đã ký.</param>
+/// <param name="Hash">Giá trị băm SHA-256 đã ký.</param>
+/// <param name="Signature">Giá trị chữ ký.</param>
+/// <param name="Signer">Chứng thư ký và chuỗi.</param>
+/// <param name="SignedAt">Thời điểm ký theo dịch vụ ký (không phải dấu thời gian tin cậy).</param>
+public sealed record RemoteSignatureRecord(
+    string SignatureId, string KeyId, byte[] Hash, byte[] Signature, SigningCertificate Signer, DateTimeOffset? SignedAt);
+
+/// <summary>Tra chữ ký đã tạo ở dịch vụ ký từ xa theo signature_id (VerifySignature, QT-R7).</summary>
+public interface IRemoteSignatureRegistry
+{
+    /// <summary>Bản ghi chữ ký; null khi dịch vụ ký không biết mã này.</summary>
+    Task<RemoteSignatureRecord?> FindAsync(string signatureId, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Gọi dịch vụ ký từ xa theo giao diện của giả lập infra/mocks/ca (GET /ca/v1/keys/{key_id},
 /// POST /ca/v1/signatures). CẦN CHỐT: docs/05 mục 5.16 — hình thức ký và giao diện của nhà cung cấp thật.
 /// </summary>
-public sealed class RemoteSigningClient(HttpClient http, IOptions<SignatureOptions> options) : IRemoteSigner
+/// <para>
+/// Tra chữ ký theo mã (<c>GET /ca/v1/signatures/{signature_id}</c>) là đề xuất của task T2.5b: giả lập CA hiện
+/// chưa có đường dẫn này và POST /ca/v1/signatures chưa trả signature_id (việc cho platform-infra).
+/// </para>
+public sealed class RemoteSigningClient(HttpClient http, IOptions<SignatureOptions> options) : IRemoteSigner, IRemoteSignatureRegistry
 {
+    /// <inheritdoc />
+    public async Task<RemoteSignatureRecord?> FindAsync(string signatureId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(signatureId);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url("ca/v1/signatures/" + Uri.EscapeDataString(signatureId)));
+        Authorize(request);
+        try
+        {
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return null;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new GdddException(ErrorCodes.IntegrationUnavailable, "Dịch vụ ký số không trả được bản ghi chữ ký.");
+            }
+
+            var body = await response.Content.ReadFromJsonAsync(SignatureJsonContext.Default.SignatureRecordResponse, cancellationToken)
+                ?? throw new GdddException(ErrorCodes.IntegrationUnavailable);
+            if (!string.Equals(body.HashAlgorithm, "SHA-256", StringComparison.Ordinal))
+            {
+                throw new GdddException(ErrorCodes.IntegrationUnavailable, "Dịch vụ ký số trả thuật toán băm không hỗ trợ.");
+            }
+
+            return new RemoteSignatureRecord(
+                body.SignatureId,
+                body.KeyId,
+                Convert.FromBase64String(body.Hash),
+                Convert.FromBase64String(body.Signature),
+                ToSigningCertificate(body.CertificatePem, body.ChainPem),
+                body.SignedAt);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, "Không gọi được dịch vụ ký số.", innerException: ex);
+        }
+        catch (FormatException ex)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, "Dịch vụ ký số trả dữ liệu không hợp lệ.", innerException: ex);
+        }
+    }
+
     /// <inheritdoc />
     public async Task<SigningCertificate> GetCertificateAsync(string keyId, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, Url("ca/v1/keys/" + Uri.EscapeDataString(keyId)));
         Authorize(request);
         var body = await SendAsync<KeyResponse>(request, cancellationToken);
-        var certificate = X509Certificate2.CreateFromPem(body.CertificatePem);
+        return ToSigningCertificate(body.CertificatePem, body.ChainPem);
+    }
+
+    private static SigningCertificate ToSigningCertificate(string certificatePem, string[] chainPem)
+    {
+        var certificate = X509Certificate2.CreateFromPem(certificatePem);
         var chain = new X509Certificate2Collection();
-        foreach (var pem in body.ChainPem)
+        foreach (var pem in chainPem)
         {
             chain.ImportFromPem(pem);
         }
@@ -110,6 +180,17 @@ internal sealed record KeyResponse(
     [property: JsonPropertyName("certificate_pem")] string CertificatePem,
     [property: JsonPropertyName("chain_pem")] string[] ChainPem);
 
+internal sealed record SignatureRecordResponse(
+    [property: JsonPropertyName("signature_id")] string SignatureId,
+    [property: JsonPropertyName("key_id")] string KeyId,
+    [property: JsonPropertyName("hash_algorithm")] string HashAlgorithm,
+    [property: JsonPropertyName("hash")] string Hash,
+    [property: JsonPropertyName("signature")] string Signature,
+    [property: JsonPropertyName("certificate_pem")] string CertificatePem,
+    [property: JsonPropertyName("chain_pem")] string[] ChainPem,
+    [property: JsonPropertyName("signed_at")] DateTimeOffset? SignedAt);
+
+[JsonSerializable(typeof(SignatureRecordResponse))]
 [JsonSerializable(typeof(SignRequest))]
 [JsonSerializable(typeof(SignResponse))]
 [JsonSerializable(typeof(KeyResponse))]

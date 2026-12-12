@@ -57,6 +57,8 @@ public sealed class DocumentAppFixture : IAsyncLifetime
     private readonly int _caPort = FreePort();
     private readonly IFutureDockerImage _caImage;
     private readonly IContainer _ca;
+    private readonly IFutureDockerImage _tsaImage;
+    private readonly IContainer _tsa;
     private readonly IContainer _minio = new ContainerBuilder(MinioImage)
         .WithCommand("server", "/data")
         .WithEnvironment("MINIO_ROOT_USER", MinioUser)
@@ -80,7 +82,25 @@ public sealed class DocumentAppFixture : IAsyncLifetime
             .WithPortBinding(_caPort, 8080)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8080).ForPath("/healthz")))
             .Build();
+        _tsaImage = new ImageFromDockerfileBuilder()
+            .WithDockerfileDirectory(Path.Combine(RepoPaths.Root, "infra", "mocks", "tsa"))
+            .WithDockerfile("Dockerfile")
+            .WithName("landexchange-tsa-mock-test:" + Guid.NewGuid().ToString("N")[..12])
+            .WithCleanUp(true)
+            .Build();
+        _tsa = new ContainerBuilder(_tsaImage)
+            .WithPortBinding(8080, true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8080).ForPath("/healthz")))
+            .Build();
     }
+
+    /// <summary>Giới hạn bản scan trong kiểm thử (nhỏ hơn mặc định để thử vượt giới hạn).</summary>
+    public const long ScanLimitBytes = 256 * 1024;
+
+    /// <summary>Hồ sơ khoá của giả lập CA dùng ký phiếu quyết định (CC-150, giả lập).</summary>
+    public const string DecisionKeyId = "officer-valid";
+
+    public Uri TsaUrl => new($"http://{_tsa.Hostname}:{_tsa.GetMappedPublicPort(8080)}/");
 
     public PostgresDatabase Database { get; } = new();
 
@@ -106,12 +126,21 @@ public sealed class DocumentAppFixture : IAsyncLifetime
 
     public string Bucket { get; } = "case-documents-test";
 
+    public string TsaRootPem { get; private set; } = string.Empty;
+
+    /// <summary>Chứng thư ký của giả lập infra/mocks/tsa.</summary>
+    public string MockTsaCertificatePem { get; private set; } = string.Empty;
+
+    internal LocalTsa Tsa { get; } = new();
+
     public async ValueTask InitializeAsync()
     {
-        await _caImage.CreateAsync();
-        await Task.WhenAll(Database.InitializeAsync().AsTask(), _minio.StartAsync(), _ca.StartAsync());
+        await Task.WhenAll(_caImage.CreateAsync(), _tsaImage.CreateAsync());
+        await Task.WhenAll(Database.InitializeAsync().AsTask(), _minio.StartAsync(), _ca.StartAsync(), _tsa.StartAsync());
         var connection = await Database.ConnectionStringForRoleAsync("svc_document");
         var rootPem = await Raw.GetStringAsync(new Uri(CaBaseUrl, "ca/v1/certs/root.pem"));
+        TsaRootPem = await Raw.GetStringAsync(new Uri(TsaUrl, "ca.pem"));
+        MockTsaCertificatePem = await TsaSigningCertificatePemAsync();
 
         _app = Program.Build(
             [],
@@ -133,14 +162,21 @@ public sealed class DocumentAppFixture : IAsyncLifetime
                     ["Storage:Bucket"] = Bucket,
                     ["Storage:AccessKey"] = MinioUser,
                     ["Storage:SecretKey"] = MinioPassword,
-                    ["Signatures:TrustAnchorsPem"] = rootPem,
+                    ["Signatures:TrustAnchorsPem"] = rootPem + "\n" + Tsa.Root.ExportCertificatePem(),
                     ["Signatures:RemoteSigningUrl"] = CaBaseUrl.ToString(),
+                    ["Signatures:TsaUrl"] = "http://tsa.kiem-thu.invalid/tsa",
+                    ["Signatures:TsaCertificatesPem"] = Tsa.Certificate.ExportCertificatePem(),
+                    ["Signatures:DecisionSigningKeyId"] = DecisionKeyId,
+                    ["Documents:RestrictionScanMaxBytes"] = ScanLimitBytes.ToString(CultureInfo.InvariantCulture),
                 });
             },
             services =>
             {
                 services.AddSingleton<CaseAccessService.CaseAccessServiceClient>(Cases);
                 services.AddSingleton<AccessService.AccessServiceClient>(new FakeAccessClient());
+                // TSA trong tiến trình (chứng thư đúng RFC 3161 mục 2.3); giả lập infra/mocks/tsa thử riêng.
+                services.AddHttpClient<Gddd.Document.Infrastructure.Signatures.ITimestampAuthority, Gddd.Document.Infrastructure.Signatures.TimestampAuthorityClient>()
+                    .ConfigurePrimaryHttpMessageHandler(Tsa.CreateHandler);
                 services.RemoveAll<IEventPublisher>();
                 services.AddSingleton<IEventPublisher>(Events);
                 foreach (var (scheme, issuer) in new[] { (AuthOptions.OfficerScheme, TestData.OfficerIssuer), (AuthOptions.CitizenScheme, TestData.CitizenIssuer) })
@@ -167,6 +203,25 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         Channel = GrpcChannel.ForAddress(server.BaseAddress, new GrpcChannelOptions { HttpHandler = server.CreateHandler() });
     }
 
+    /// <summary>
+    /// Chứng thư ký của giả lập TSA: giả lập chỉ công bố gốc (/ca.pem), nên lấy chứng thư từ một dấu thời gian
+    /// xin kèm certReq rồi đọc tập chứng thư của SignedData (không qua Rfc3161TimestampToken).
+    /// </summary>
+    private async Task<string> TsaSigningCertificatePemAsync()
+    {
+        var request = System.Security.Cryptography.Pkcs.Rfc3161TimestampRequest.CreateFromHash(
+            System.Security.Cryptography.SHA256.HashData("lay chung thu tsa"u8), System.Security.Cryptography.HashAlgorithmName.SHA256, requestSignerCertificates: true);
+        using var content = new ByteArrayContent(request.Encode());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/timestamp-query");
+        using var response = await Raw.PostAsync(new Uri(TsaUrl, "tsa"), content);
+        var body = await response.Content.ReadAsByteArrayAsync();
+        var reader = new System.Formats.Asn1.AsnReader(body, System.Formats.Asn1.AsnEncodingRules.BER).ReadSequence();
+        reader.ReadEncodedValue();
+        var cms = new System.Security.Cryptography.Pkcs.SignedCms();
+        cms.Decode(reader.ReadEncodedValue().Span);
+        return string.Concat(cms.Certificates.Select(c => c.ExportCertificatePem() + "\n"));
+    }
+
     /// <summary>Đổi kịch bản của giả lập CA (normal, ocsp_down, revocation_down, signing_down).</summary>
     public async Task SetCaScenarioAsync(string scenario)
     {
@@ -175,18 +230,25 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         response.EnsureSuccessStatusCode();
     }
 
-    public AuthenticationHeaderValue Citizen(Guid citizenId) => Token(TestData.CitizenIssuer, "citizen_id", citizenId);
+    /// <summary>
+    /// Token công dân: mang vneid_subject_id (FakeAccessClient tra ra citizen.id), không mang citizen.id
+    /// (identity-service tra theo chủ thể, T2.C2).
+    /// </summary>
+    public AuthenticationHeaderValue Citizen(Guid citizenId, string? subject = null) =>
+        Token(TestData.CitizenIssuer, [new Claim("sub", "kc-" + citizenId.ToString("N")), new Claim("vneid_subject_id", subject ?? FakeAccessClient.CitizenSubject(citizenId))]);
 
-    public AuthenticationHeaderValue Officer(Guid officerId) => Token(TestData.OfficerIssuer, "officer_id", officerId);
+    /// <summary>Token cán bộ: sub là officer.external_id; sid là phiên (FakeAccessClient kiểm session_active).</summary>
+    public AuthenticationHeaderValue Officer(Guid officerId, string sid = FakeAccessClient.ActiveSid) =>
+        Token(TestData.OfficerIssuer, [new Claim("sub", FakeAccessClient.OfficerExternalId(officerId)), new Claim("sid", sid)]);
 
-    private AuthenticationHeaderValue Token(string issuer, string claim, Guid id)
+    private AuthenticationHeaderValue Token(string issuer, Claim[] claims)
     {
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = issuer,
             Audience = TestData.Audience,
             Expires = DateTime.UtcNow.AddMinutes(10),
-            Subject = new ClaimsIdentity([new Claim("sub", "kc-" + id.ToString("N")), new Claim(claim, id.ToString("D")), new Claim("sid", "phien-kiem-thu")]),
+            Subject = new ClaimsIdentity(claims),
             SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256),
         });
         return new AuthenticationHeaderValue("Bearer", token);
@@ -204,6 +266,10 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         }
 
         await _ca.DisposeAsync();
+        await _tsa.DisposeAsync();
+        Tsa.Dispose();
+        await _tsaImage.DeleteAsync();
+        await _tsaImage.DisposeAsync();
         await _minio.DisposeAsync();
         await Database.DisposeAsync();
         await _caImage.DeleteAsync();

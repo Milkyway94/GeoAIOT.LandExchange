@@ -22,6 +22,27 @@ public static class DocumentRules
     public static string StorageKey(Guid caseId, Guid documentId) =>
         "case-documents/" + caseId.ToString("D") + "/" + documentId.ToString("D");
 
+    /// <summary>
+    /// Khoá phiếu quyết định đã ký: một quyết định (case_state_history) một tệp. Cùng bucket với giấy tờ hồ
+    /// sơ, tiền tố riêng. Không trả ra ngoài API (QT-C11).
+    /// </summary>
+    public static string DecisionDocumentKey(Guid caseId, Guid caseStateHistoryId) =>
+        "decision-documents/" + caseId.ToString("D") + "/" + caseStateHistoryId.ToString("D") + ".pdf";
+
+    /// <summary>
+    /// Khoá bản scan văn bản ngăn chặn: theo mã văn bản và băm của khoá chống lặp, để gọi lại cùng khoá trúng
+    /// đúng đối tượng đã ghi. Không chứa tên tệp hay dữ liệu cá nhân.
+    /// </summary>
+    public static string RestrictionScanKey(Guid restrictionId, string idempotencyKeyHash) =>
+        "restriction-scans/" + restrictionId.ToString("D") + "/" + idempotencyKeyHash[..32];
+
     /// <summary>Trạng thái hồ sơ cho phép công dân tải giấy tờ: nháp, hoặc đang chờ bổ sung.</summary>
     public static bool AcceptsUpload(CaseState state) => state is CaseState.Draft or CaseState.AwaitingSupplement;
+}
+
+/// <summary>Nguồn của bản ghi kiểm toán (audit.entry_recorded source_service, T2.C2).</summary>
+public static class AuditSource
+{
+    /// <summary>Tên service trong contracts/events/catalog.yaml.</summary>
+    public const string ServiceName = "document-service";
 }

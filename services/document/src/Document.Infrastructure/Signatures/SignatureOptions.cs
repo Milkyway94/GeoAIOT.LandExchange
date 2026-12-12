@@ -40,10 +40,48 @@ public sealed class SignatureOptions
     /// <summary>Mã Bearer gọi dịch vụ ký từ xa (từ kho bí mật).</summary>
     public string? RemoteSigningToken { get; set; }
 
+    /// <summary>
+    /// Địa chỉ TSA RFC 3161 (POST, application/timestamp-query). Máy phát triển: giả lập infra/mocks/tsa
+    /// (<c>/tsa</c>); gốc của TSA phải nằm trong tập tin cậy. CẦN CHỐT: docs/05 mục 5.17 — nhà cung cấp TSA.
+    /// </summary>
+    public Uri? TsaUrl { get; set; }
+
+    /// <summary>
+    /// Chứng thư ký của TSA (PEM). Yêu cầu dấu thời gian gửi certReq = false và service tự gắn chứng thư TSA
+    /// vào tập chứng thư của chữ ký PAdES: token của giả lập infra/mocks/tsa khi certReq = true không giải mã
+    /// được bằng Rfc3161TimestampToken (xem báo cáo T2.5b). Trống thì không kiểm được chữ ký TSA (lỗi cấu hình).
+    /// </summary>
+    public string TsaCertificatesPem { get; set; } = string.Empty;
+
+    /// <summary>Đường dẫn tệp PEM thay cho <see cref="TsaCertificatesPem"/>.</summary>
+    public string? TsaCertificatesPemPath { get; set; }
+
+    /// <summary>
+    /// Hồ sơ khoá ở dịch vụ ký dùng ký phiếu quyết định (SignDocument, QT-AC12).
+    /// CẦN CHỐT: CC-150 — chứng thư cá nhân của cán bộ ra quyết định hay chứng thư tổ chức của Văn phòng Đăng
+    /// ký đất đai, khoá đặt ở HSM nào. Tới khi chốt: chứng thư tổ chức giả lập, người quyết định ghi vào lý do ký.
+    /// </summary>
+    public string? DecisionSigningKeyId { get; set; }
+
+    /// <summary>
+    /// Gắn cán bộ với chứng thư khi chứng thư không mang mã cán bộ (thuộc tính UID của chủ thể): officer.id →
+    /// các hồ sơ khoá (key_id) của dịch vụ ký. Dùng cho giả lập CA, có chứng thư không mang UID.
+    /// CẦN CHỐT: T2.5b-SIGNER-BINDING — chứng thư cấp cho cán bộ mang định danh nào để đối chiếu với officer.id.
+    /// </summary>
+    public Dictionary<string, string[]> SignerBindings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Nạp chứng thư ký của TSA.</summary>
+    public X509Certificate2Collection LoadTsaCertificates() => LoadPem(TsaCertificatesPemPath, TsaCertificatesPem);
+
     /// <summary>Nạp các chứng thư gốc tin cậy.</summary>
     public X509Certificate2Collection LoadTrustAnchors()
     {
-        var pem = !string.IsNullOrWhiteSpace(TrustAnchorsPemPath) ? File.ReadAllText(TrustAnchorsPemPath) : TrustAnchorsPem;
+        return LoadPem(TrustAnchorsPemPath, TrustAnchorsPem);
+    }
+
+    private static X509Certificate2Collection LoadPem(string? path, string inline)
+    {
+        var pem = !string.IsNullOrWhiteSpace(path) ? File.ReadAllText(path) : inline;
         var collection = new X509Certificate2Collection();
         if (!string.IsNullOrWhiteSpace(pem))
         {
