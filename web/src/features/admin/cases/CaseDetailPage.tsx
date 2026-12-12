@@ -5,7 +5,7 @@ import { useState } from "react";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, CaseStateBadge, StepProgress, WipBlock } from "@/design";
 import { displayStep, progressSteps } from "@/design/status/caseStep";
-import { formatDate, formatInt } from "@/lib/format";
+import { formatDate, formatInt, unitName } from "@/lib/format";
 import { AnchorBlock } from "../common/AnchorBlock";
 import { Article55Panel } from "../common/Article55Panel";
 import { CASE_TYPE_LABEL, RISK_FLAG_LABEL } from "../common/labels";
@@ -35,7 +35,7 @@ function Header({ d }: { d: OfficerCaseDetail }) {
             <Badge tone={sla.tone}>{sla.text}</Badge>
           </p>
           <p className="a-sub tn">
-            {d.case_type ? CASE_TYPE_LABEL[d.case_type] : "—"} · Thửa {d.parcel?.parcel_code ?? "—"} · {d.parcel?.admin_unit?.name ?? "—"} · Nộp{" "}
+            {d.case_type ? CASE_TYPE_LABEL[d.case_type] : "—"} · Thửa {d.parcel?.parcel_code ?? "—"} · {unitName(d.parcel?.admin_unit)} · Nộp{" "}
             {formatDate(d.submitted_at)}
           </p>
         </div>

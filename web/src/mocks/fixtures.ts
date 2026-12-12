@@ -33,38 +33,43 @@ export function mockOfficer(role: MockOfficerRole): OfficerSelf {
   };
 }
 
+// Tám đầu nối theo docs/04 mục 3.14 và Integrations.dc.html. Độ trễ, thời điểm là số giả lập; hai đầu nối chưa
+// kết nối có độ trễ null (giao diện hiện dấu gạch, không 0 ms). Số lỗi chờ khớp MOCK_SYNC_ERRORS.
 export const MOCK_INTEGRATIONS: readonly IntegrationEndpoint[] = [
   {
-    code: "ilis",
-    name: "VNPT iLIS",
-    status: "healthy",
-    sync_mode: "realtime",
-    avg_latency_ms: null,
-    pending_error_count: 0,
+    code: "ilis", name: "VNPT iLIS", owner_agency: "Văn phòng Đăng ký đất đai", purpose: "Hệ thống đăng ký đất đai",
+    status: "healthy", sync_mode: "scheduled", sync_schedule_cron: "0 2 * * *", avg_latency_ms: 280, latency_warning_ms: 1000,
+    last_sync_at: "2026-12-08T14:00:00+07:00", pending_error_count: 4, circuit_state: "closed",
   },
   {
-    code: "vneid",
-    name: "VNeID",
-    status: "healthy",
-    sync_mode: "realtime",
-    avg_latency_ms: null,
-    pending_error_count: 0,
+    code: "vneid", name: "VNeID / CSDL dân cư", owner_agency: "Bộ Công an", purpose: "Định danh công dân",
+    status: "healthy", sync_mode: "realtime", avg_latency_ms: 190, latency_warning_ms: 1000, last_sync_at: null, pending_error_count: 0, circuit_state: "closed",
   },
   {
-    code: "treasury",
-    name: "Kho bạc Nhà nước",
-    status: "degraded",
-    sync_mode: "scheduled",
-    avg_latency_ms: null,
-    pending_error_count: 0,
+    code: "payment_gateway", name: "Cổng thanh toán DVC quốc gia", owner_agency: "Văn phòng Chính phủ", purpose: "Thu phí, lệ phí",
+    status: "healthy", sync_mode: "realtime", avg_latency_ms: 410, latency_warning_ms: 1000, last_sync_at: null, pending_error_count: 0, circuit_state: "closed",
   },
   {
-    code: "court",
-    name: "Toà án nhân dân",
-    status: "not_connected",
-    sync_mode: "manual_entry",
-    avg_latency_ms: null,
-    pending_error_count: 0,
-    risk_note: "Chưa kết nối; thông tin tranh chấp nhập tay.",
+    code: "treasury", name: "Kho bạc Nhà nước", owner_agency: "Kho bạc Nhà nước", purpose: "Đối soát thu ngân sách",
+    status: "degraded", sync_mode: "scheduled", sync_schedule_cron: "0 6,18 * * *", avg_latency_ms: 1840, latency_warning_ms: 1000,
+    last_sync_at: "2026-12-08T06:00:00+07:00", pending_error_count: 1, circuit_state: "half_open",
+  },
+  {
+    code: "tax", name: "Chi cục Thuế", owner_agency: "Cơ quan thuế", purpose: "Xác định nghĩa vụ tài chính",
+    status: "healthy", sync_mode: "realtime", avg_latency_ms: 620, latency_warning_ms: 1000, last_sync_at: "2026-12-08T13:45:00+07:00", pending_error_count: 0, circuit_state: "closed",
+  },
+  {
+    code: "notary", name: "Tổ chức công chứng", owner_agency: "Sở Tư pháp", purpose: "Liên thông hợp đồng công chứng",
+    status: "healthy", sync_mode: "realtime", avg_latency_ms: 350, latency_warning_ms: 1000, last_sync_at: "2026-12-08T13:20:00+07:00", pending_error_count: 0, circuit_state: "closed",
+  },
+  {
+    code: "court", name: "Toà án nhân dân", owner_agency: "Toà án nhân dân", purpose: "Văn bản ngăn chặn, bản án",
+    status: "not_connected", sync_mode: "manual_entry", avg_latency_ms: null, last_sync_at: null, pending_error_count: 0,
+    risk_note: "Văn bản ngăn chặn và bản án đang phải nhập tay. Rủi ro: quyết định áp dụng biện pháp khẩn cấp có thể đến sau khi hồ sơ đã sang bước công chứng.",
+  },
+  {
+    code: "business_registry", name: "CSDL quốc gia về doanh nghiệp", owner_agency: "Bộ Tài chính", purpose: "Xác thực tổ chức",
+    status: "not_connected", sync_mode: "manual_entry", avg_latency_ms: null, last_sync_at: null, pending_error_count: 0,
+    risk_note: "Chưa xác thực được tổ chức mua bán đất. Hiện phải kiểm tra thủ công giấy đăng ký kinh doanh.",
   },
 ];

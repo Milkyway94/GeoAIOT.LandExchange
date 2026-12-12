@@ -8,7 +8,7 @@ import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, Pagination, Tabs, type Column } from "@/design";
-import { formatDate, formatDateTime, formatInt } from "@/lib/format";
+import { formatDate, formatDateTime, formatInt, unitName } from "@/lib/format";
 import type { ParcelRestriction } from "../common/decisions";
 import {
   RESTRICTION_SOURCE_LABEL,
@@ -74,7 +74,7 @@ function columns(canRelease: boolean, onRelease: (r: ParcelRestriction) => void)
       render: (r) => (
         <span className="a-cell2">
           <span className="mono">{r.parcel?.parcel_code ?? "—"}</span>
-          <span className="a-cell2__sub">{r.parcel?.admin_unit?.name ?? "—"}</span>
+          <span className="a-cell2__sub">{unitName(r.parcel?.admin_unit)}</span>
         </span>
       ),
     },

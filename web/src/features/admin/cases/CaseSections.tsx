@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Badge, EmptyState } from "@/design";
-import { formatArea, formatDate, formatDateTime, formatPricePerM2, formatPriceShort, formatVnd } from "@/lib/format";
+import { formatArea, formatDate, formatDateTime, formatPricePerM2, formatPriceShort, formatVnd, unitName } from "@/lib/format";
 import { CERT_STATUS_VIEW, DOC_REVIEW_VIEW, DOC_SIGNATURE_VIEW, RESTRICTION_STATUS_VIEW, RESTRICTION_TYPE_LABEL } from "../common/labels";
 import { Panel } from "../common/ui";
 import type { OfficerCaseDetail } from "./queries";
@@ -82,7 +82,7 @@ export function PartiesSection({ d }: { d: OfficerCaseDetail }) {
               </div>
               <p className="a-party__name">{pt.full_name}</p>
               <p className="a-party__meta tn">
-                CCCD: {pt.national_id_masked ?? "—"} · Nơi cư trú: {pt.residence_admin_unit?.name ?? "—"} · Điện thoại: {pt.phone_masked ?? "—"}
+                CCCD: {pt.national_id_masked ?? "—"} · Nơi cư trú: {unitName(pt.residence_admin_unit)} · Điện thoại: {pt.phone_masked ?? "—"}
               </p>
               {pt.owner_match_status ? (
                 <p className={pt.owner_match_status === "matched" ? "a-party__check a-text-ok" : "a-party__check a-text-w"}>{OWNER_MATCH_TEXT[pt.owner_match_status]}</p>

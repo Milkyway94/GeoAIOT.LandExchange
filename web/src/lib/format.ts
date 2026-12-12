@@ -81,6 +81,14 @@ export function formatVnd(vnd: number | null | undefined): string {
   return intFmt.format(Math.round(vnd));
 }
 
+/**
+ * Tên phường, xã của một AdminUnitRef. `name` có thể null khi service chưa tra được tên (hợp đồng
+ * T2.C1/T2.C2): hiển thị mã đơn vị thay tên, không tự suy tên; không có cả hai thì dấu gạch.
+ */
+export function unitName(ref: { code?: string | null; name?: string | null } | null | undefined): string {
+  return ref?.name || ref?.code || "—";
+}
+
 export function formatInt(n: number | null | undefined): string {
   return n === null || n === undefined ? "—" : intFmt.format(n);
 }

@@ -14,6 +14,7 @@ import { CitizenBlock } from "../shared/CitizenBlock";
 import { safeReturnPath } from "../session/session";
 import { ME_QUERY_KEY, useMe, type Citizen } from "../session/useCitizenSession";
 import { type OnboardingErrors, type OnboardingForm, toOnboardingRequest, validateOnboarding } from "./onboardingView";
+import { unitName } from "@/lib/format";
 
 type Channel = keyof typeof CHANNEL_LABEL;
 
@@ -45,7 +46,7 @@ function Identity({ me }: { me: Citizen }) {
           ["Họ và tên", me.full_name],
           ["Số định danh cá nhân", me.national_id_masked],
           ["Ngày sinh", me.date_of_birth_masked ?? "—"],
-          ["Nơi thường trú (phường, xã)", me.residence_admin_unit?.name ?? "—"],
+          ["Nơi thường trú (phường, xã)", unitName(me.residence_admin_unit)],
         ].map(([k, v]) => (
           <div key={k} className="ac-ro">
             <dt className="lb">{k}</dt>

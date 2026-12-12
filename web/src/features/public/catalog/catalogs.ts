@@ -35,8 +35,9 @@ export interface AdminUnitGroup {
 
 /**
  * Nhóm phường, xã theo địa bàn trước sắp xếp (legacy_province_code), giữ thứ tự máy chủ trả.
- * AdminUnitRef không có tên địa bàn cũ: tên lấy từ `legacyNames` (khối by_legacy_province của
- * GET /digitization-coverage); thiếu thì ghi mã. Chỉ cấp phường, xã: không có cấp huyện.
+ * Tên địa bàn cũ ưu tiên `legacy_province_name` của AdminUnitRef (hợp đồng T2.C1/T2.C2), sau đó
+ * `legacyNames` (khối by_legacy_province của GET /digitization-coverage); thiếu cả hai thì ghi mã,
+ * không tự suy tên (CẦN CHỐT: CC-99). Chỉ cấp phường, xã: không có cấp huyện.
  */
 export function groupAdminUnits(units: readonly AdminUnit[], legacyNames: Readonly<Record<string, string>>): AdminUnitGroup[] {
   const keys: string[] = [];
@@ -44,9 +45,10 @@ export function groupAdminUnits(units: readonly AdminUnit[], legacyNames: Readon
     const key = u.legacy_province_code ?? "";
     if (u.level !== "city" && !keys.includes(key)) keys.push(key);
   }
+  const nameOf = (key: string) => units.find((u) => (u.legacy_province_code ?? "") === key && u.legacy_province_name)?.legacy_province_name;
   return keys.map((key) => ({
     key,
-    label: key ? (legacyNames[key] ?? `Địa bàn cũ ${key}`) : "Chưa xác định địa bàn cũ",
+    label: key ? (nameOf(key) ?? legacyNames[key] ?? `Địa bàn cũ ${key}`) : "Chưa xác định địa bàn cũ",
     units: units.filter((u) => u.level !== "city" && (u.legacy_province_code ?? "") === key),
   }));
 }
