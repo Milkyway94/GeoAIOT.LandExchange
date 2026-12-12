@@ -30,6 +30,25 @@ public sealed class LandParcelGrpcService(ILandParcelDb db, ICatalogProvider cat
     }
 
     /// <inheritdoc />
+    public override async Task<Proto.GetParcelByCodeResponse> GetParcelByCode(Proto.GetParcelByCodeRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrEmpty(request.ParcelCode))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("parcel_code", "required")]);
+        }
+
+        // So khớp nguyên văn (không đổi hoa thường, không bỏ khoảng trắng) theo hợp đồng.
+        var parcel = await db.Parcels.AsNoTracking().Include(p => p.Certificates)
+            .FirstOrDefaultAsync(p => p.ParcelCode == request.ParcelCode, context.CancellationToken)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var response = new Proto.GetParcelByCodeResponse { Parcel = ProtoMap.Parcel(parcel) };
+        response.Certificates.AddRange(parcel.Certificates.Select(ProtoMap.Certificate));
+        return response;
+    }
+
+    /// <inheritdoc />
     public override async Task<Proto.GetParcelByLocationResponse> GetParcelByLocation(Proto.GetParcelByLocationRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -197,6 +216,11 @@ internal static class ProtoMap
         if (p.TermEndDate is { } end)
         {
             m.TermEndDate = Date(end);
+        }
+
+        if (p.SourceUpdatedAt is { } sourceUpdated)
+        {
+            m.SourceUpdatedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(sourceUpdated);
         }
 
         if (p.SyncedAt is { } synced)

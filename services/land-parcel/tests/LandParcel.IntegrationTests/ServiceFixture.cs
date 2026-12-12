@@ -52,6 +52,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeIlisLandUsers LandUsers { get; } = new();
 
+    public FakeScanStore Scans { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
@@ -101,6 +103,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerAccessProvider>(Officers);
             services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
             services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
+            services.RemoveAll<LandParcel.Application.IRestrictionScanStore>();
+            services.AddSingleton<LandParcel.Application.IRestrictionScanStore>(Scans);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>
@@ -183,15 +187,20 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
     public static readonly Guid OfficerCity = Guid.Parse("0195f000-0000-7000-8000-0000000000a3");
     public static readonly Guid OfficerNoPermission = Guid.Parse("0195f000-0000-7000-8000-0000000000a4");
     public static readonly Guid OfficerLocked = Guid.Parse("0195f000-0000-7000-8000-0000000000a5");
+    public static readonly Guid OfficerReceivingTa = Guid.Parse("0195f000-0000-7000-8000-0000000000a6");
 
     private static readonly string[] ReadPermissions = ["parcel.read", "admin_unit_mapping.read"];
 
+    // docs/06 và db/identity: restriction.create, restriction.release của verification_officer, unit_leader.
+    private static readonly string[] VerifierPermissions = [.. ReadPermissions, "restriction.create", "restriction.release"];
+
     private readonly Dictionary<Guid, GetOfficerAccessContextResponse> _officers = new()
     {
-        [OfficerTa] = Build(OfficerTa, "verification_officer", ReadPermissions, false, ["92TA"]),
-        [OfficerNk] = Build(OfficerNk, "verification_officer", ReadPermissions, false, ["92NK"]),
+        [OfficerTa] = Build(OfficerTa, "verification_officer", VerifierPermissions, false, ["92TA"]),
+        [OfficerNk] = Build(OfficerNk, "verification_officer", VerifierPermissions, false, ["92NK"]),
+        [OfficerReceivingTa] = Build(OfficerReceivingTa, "receiving_officer", ["parcel.read"], false, ["92TA"]),
         [OfficerCity] = Build(OfficerCity, "unit_leader",
-            [.. ReadPermissions, "parcel.admin_unit.resolve", "admin_unit_mapping.update", "admin_unit_mapping.import"], true, []),
+            [.. VerifierPermissions, "parcel.admin_unit.resolve", "admin_unit_mapping.update", "admin_unit_mapping.import"], true, []),
         [OfficerNoPermission] = Build(OfficerNoPermission, "receiving_officer", [], false, ["92TA"]),
         [OfficerLocked] = Build(OfficerLocked, "verification_officer", ReadPermissions, false, ["92TA"], AccountStatus.Locked),
     };
@@ -219,6 +228,19 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
         }
 
         return response;
+    }
+}
+
+/// <summary>Kho bản scan giả (không gọi MinIO): ghi lại khoá và độ dài đã nhận.</summary>
+public sealed class FakeScanStore : LandParcel.Application.IRestrictionScanStore
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<string, int> Stored { get; } = new(StringComparer.Ordinal);
+
+    public Task PutAsync(string key, LandParcel.Application.ScanUpload file, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        Stored[key] = file.Content.Length;
+        return Task.CompletedTask;
     }
 }
 

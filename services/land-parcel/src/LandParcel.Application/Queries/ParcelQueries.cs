@@ -79,8 +79,10 @@ public sealed class ParcelQueries(
     }
 
     /// <summary>
-    /// Tình trạng quy hoạch công khai (GET /map/parcels/{parcel_code}/planning). Chỉ đọc view công khai:
-    /// planning_affected_area_m2 không có trong view nên trả null, is_affected null.
+    /// Tình trạng quy hoạch công khai (GET /map/parcels/{parcel_code}/planning). Chỉ đọc view công khai
+    /// (planning_status, planning_affected_area_m2). is_affected: diện tích lớn hơn 0 là true, bằng 0 là false,
+    /// chưa có dữ liệu là null. Không suy is_affected từ chuỗi planning_status.
+    /// CẦN CHỐT: T1.9-PLANNING-LAYER — chưa có bảng quy hoạch nên chưa trả loại quy hoạch, tên dự án, hình học.
     /// </summary>
     public async Task<ParcelPlanningDto> GetPlanningAsync(string parcelCode, CancellationToken cancellationToken)
     {
@@ -91,13 +93,12 @@ public sealed class ParcelQueries(
 
         var row = await db.PublicParcels.AsNoTracking()
             .Where(p => p.ParcelCode == parcelCode)
-            .Select(p => new { p.ParcelCode, p.PlanningStatus })
+            .Select(p => new { p.ParcelCode, p.PlanningStatus, p.PlanningAffectedAreaM2 })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new GdddException(ErrorCodes.NotFound);
-
-        // CẦN CHỐT: T1.C1-PUBLIC-COLUMNS — planning_affected_area_m2 chưa thuộc view công khai; CẦN CHỐT:
-        // T1.9-PLANNING-LAYER — chưa có bảng quy hoạch. Không suy is_affected từ chuỗi planning_status.
-        return new ParcelPlanningDto(row.ParcelCode, string.IsNullOrWhiteSpace(row.PlanningStatus) ? null : row.PlanningStatus, null, null);
+        bool? affected = row.PlanningAffectedAreaM2 is { } area ? area > 0 : null;
+        return new ParcelPlanningDto(
+            row.ParcelCode, string.IsNullOrWhiteSpace(row.PlanningStatus) ? null : row.PlanningStatus, row.PlanningAffectedAreaM2, affected);
     }
 
     /// <summary>Danh sách thửa trong phạm vi phụ trách (GET /admin/parcels).</summary>

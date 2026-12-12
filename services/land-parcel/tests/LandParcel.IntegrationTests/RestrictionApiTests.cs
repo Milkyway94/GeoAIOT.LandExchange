@@ -1,0 +1,311 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Gddd.Landparcel.V1;
+using Grpc.Net.Client;
+using LandParcel.Infrastructure.Messaging;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LandParcel.IntegrationTests;
+
+/// <summary>
+/// M-06 ngăn chặn và hạn chế quyền qua REST: ghi nhận, gỡ, xác nhận mục chờ rà, rà hiệu lực; phạm vi phường
+/// xã ở tầng truy vấn; kiểm toán, ghi mốc và sự kiện qua outbox; đối chiếu OpenAPI và schema sự kiện.
+/// </summary>
+public sealed class RestrictionApiTests(ServiceFixture fx)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static async Task<(HttpStatusCode Status, string Body, JsonElement Root, HttpResponseHeaders Headers)> SendAsync(
+        HttpClient client, HttpMethod method, string url, HttpContent? content = null, string? ifMatch = null, string? idempotencyKey = null)
+    {
+        using var request = new HttpRequestMessage(method, new Uri(url, UriKind.Relative)) { Content = content };
+        if (ifMatch is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        if (idempotencyKey is not null)
+        {
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        using var doc = JsonDocument.Parse(body.Length == 0 ? "{}" : body);
+        return (response.StatusCode, body, doc.RootElement.Clone(), response.Headers);
+    }
+
+    private static StringContent Json(JsonObject body) => new(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+    private static MultipartFormDataContent CreateForm(string parcelCode, string documentNo, string issuingAuthority = "Toà án nhân dân Giả Lập")
+    {
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(parcelCode), "parcel_code" },
+            { new StringContent(documentNo), "document_no" },
+            { new StringContent("court_order"), "restriction_type" },
+            { new StringContent(issuingAuthority), "issuing_authority" },
+            { new StringContent("2026-12-01"), "issued_date" },
+            { new StringContent("2026-12-01"), "effective_from" },
+            { new StringContent("block_all"), "impact" },
+            { new StringContent("no_dispute"), "affects_condition" },
+            { new StringContent("court_manual"), "source" },
+        };
+        var file = new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4 ban scan gia lap"));
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "scanned_file", "quyet-dinh-gia-lap.pdf");
+        return form;
+    }
+
+    private static JsonObject ReleaseBody(string note = "Đã có quyết định huỷ bỏ biện pháp ngăn chặn (giả lập).") => new()
+    {
+        ["release_note"] = note,
+        ["signature"] = new JsonObject
+        {
+            ["signature_id"] = "SIG-GIA-LAP-1",
+            ["certificate_serial"] = "CERT-GIA-LAP-1",
+            ["signed_at"] = "2026-12-13T02:00:00Z",
+        },
+    };
+
+    private Task<string?> TradeStatusAsync(Guid parcelId) =>
+        fx.ScalarAsync<string>("SELECT trade_status::text FROM shared.land_parcel WHERE id = @id", ("id", parcelId));
+
+    private Task<string?> AuditAsync(string actionCode, Guid restrictionId) =>
+        fx.ScalarAsync<string>(
+            "SELECT payload::text FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = @a AND payload->>'target_id' = @t",
+            ("a", actionCode), ("t", restrictionId.ToString("D")));
+
+    private Task<byte[]> EventAsync(string topic, string eventName, string key, string value) =>
+        KafkaEvents.FindAsync(fx.KafkaBootstrap, topic,
+            n => n["event_name"]?.GetValue<string>() == eventName && n["payload"]?[key]?.GetValue<string>() == value,
+            TimeSpan.FromSeconds(60));
+
+    [Fact]
+    public async Task Create_restricts_parcel_in_one_transaction_with_audit_anchor_and_event_then_release_restores()
+    {
+        var officer = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var key = "kiem-thu-" + Guid.NewGuid().ToString("N");
+        var (status, body, root, _) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ 31/GL"), idempotencyKey: key);
+
+        Assert.Equal(HttpStatusCode.Created, status);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 201, body);
+        var data = root.GetProperty("data");
+        var id = Guid.Parse(data.GetProperty("id").GetString()!);
+        Assert.Equal("active", data.GetProperty("status").GetString());
+        Assert.Equal("restricted", data.GetProperty("side_effects").GetProperty("parcel_trade_status_set_to").GetString());
+        Assert.Equal("restricted", await TradeStatusAsync(Seed.ParcelRestrictCreate));
+        Assert.Contains(fx.Scans.Stored.Keys, k => k.StartsWith($"restriction-scans/{Seed.ParcelRestrictCreate:D}/{id:D}/", StringComparison.Ordinal));
+
+        // Kiểm toán kèm ghi mốc restriction_add, ghi mốc ngay (QT-R5).
+        var audit = JsonNode.Parse((await AuditAsync("restriction.create", id))!)!;
+        Assert.Equal("immediate", audit["anchor_mode"]!.GetValue<string>());
+        Assert.Equal("restriction_add", audit["ledger_record"]!["record_type"]!.GetValue<string>());
+
+        // restriction.created qua relay outbox, đúng schema, affected_case_ids rỗng (hợp đồng T2.C1).
+        var created = await EventAsync("gddd.domain.restriction", "restriction.created", "restriction_id", id.ToString("D"));
+        EventSchemas.AssertValid(created);
+        Assert.Empty(JsonNode.Parse(created)!["payload"]!["affected_case_ids"]!.AsArray());
+        EventSchemas.AssertValid(await EventAsync("gddd.domain.audit", "audit.entry_recorded", "target_id", id.ToString("D")));
+
+        // Gửi lại cùng khoá: trả lại văn bản đã ghi, không ghi lần hai.
+        var (replay, replayBody, _, replayHeaders) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ 31/GL"), idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.OK, replay);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 201, replayBody);
+        Assert.Equal("true", replayHeaders.GetValues("Idempotent-Replay").Single());
+        Assert.Equal(1L, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.parcel_restriction WHERE parcel_id = @p", ("p", Seed.ParcelRestrictCreate)));
+
+        // Cùng khoá, nội dung khác: IDEMPOTENCY_KEY_REUSED. Khoá khác, trùng số văn bản: CONFLICT_DUPLICATE (QT-R4).
+        var (reused, reusedBody, _, _) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ 31/GL", "Toà án khác (giả lập)"), idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.Conflict, reused);
+        OpenApiContract.AssertError(reusedBody, "IDEMPOTENCY_KEY_REUSED");
+        var (dup, dupBody, _, _) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ 31/GL"), idempotencyKey: key + "-2");
+        Assert.Equal(HttpStatusCode.Conflict, dup);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 409, dupBody);
+        OpenApiContract.AssertError(dupBody, "CONFLICT_DUPLICATE");
+
+        // Gỡ: thiếu If-Match, thiếu chữ ký, sai phiên bản đều bị chặn; đúng thì thửa mở lại.
+        var url = $"/api/v1/admin/restrictions/{id:D}/release";
+        var (noIfMatch, noIfMatchBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(ReleaseBody()));
+        Assert.Equal(HttpStatusCode.BadRequest, noIfMatch);
+        OpenApiContract.AssertError(noIfMatchBody, "VALIDATION_FAILED");
+        var unsigned = ReleaseBody();
+        unsigned.Remove("signature");
+        var (noSig, noSigBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(unsigned), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.Forbidden, noSig);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 403, noSigBody);
+        OpenApiContract.AssertError(noSigBody, "AUTH_SIGNATURE_REQUIRED");
+        var (stale, staleBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(ReleaseBody()), ifMatch: "\"7\"");
+        Assert.Equal(HttpStatusCode.Conflict, stale);
+        OpenApiContract.AssertError(staleBody, "CONFLICT_STALE_VERSION");
+
+        var (released, releasedBody, releasedRoot, _) = await SendAsync(officer, HttpMethod.Post, url, Json(ReleaseBody()), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.OK, released);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 200, releasedBody);
+        Assert.Equal("released", releasedRoot.GetProperty("data").GetProperty("status").GetString());
+        Assert.Equal("tradable", await TradeStatusAsync(Seed.ParcelRestrictCreate));
+        var releaseAudit = JsonNode.Parse((await AuditAsync("restriction.release", id))!)!;
+        Assert.Equal("restriction_remove", releaseAudit["ledger_record"]!["record_type"]!.GetValue<string>());
+        Assert.Equal("SIG-GIA-LAP-1", releaseAudit["details"]!["signature_id"]!.GetValue<string>());
+        var releasedEvent = await EventAsync("gddd.domain.restriction", "restriction.released", "restriction_id", id.ToString("D"));
+        EventSchemas.AssertValid(releasedEvent);
+        Assert.Equal(FakeOfficerAccess.OfficerTa.ToString("D"), JsonNode.Parse(releasedEvent)!["payload"]!["released_by"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Officer_of_commune_A_cannot_see_or_act_on_restrictions_of_B()
+    {
+        var ta = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var (status, body, root, _) = await SendAsync(ta, HttpMethod.Get, "/api/v1/admin/restrictions?page_size=100");
+        Assert.Equal(HttpStatusCode.OK, status);
+        OpenApiContract.AssertResponse("/admin/restrictions", "get", 200, body);
+        var ids = root.GetProperty("data").EnumerateArray().Select(r => r.GetProperty("id").GetString()).ToList();
+        Assert.Contains(Seed.RestrictionPending.ToString("D"), ids);
+        Assert.DoesNotContain(Seed.RestrictionNk.ToString("D"), ids);
+
+        var (filtered, _, filteredRoot, _) = await SendAsync(ta, HttpMethod.Get, "/api/v1/admin/restrictions?parcel_code=GL-NK-041");
+        Assert.Equal(HttpStatusCode.OK, filtered);
+        Assert.Empty(filteredRoot.GetProperty("data").EnumerateArray());
+
+        var (get, getBody, _, _) = await SendAsync(ta, HttpMethod.Get, $"/api/v1/admin/restrictions/{Seed.RestrictionNk:D}");
+        Assert.Equal(HttpStatusCode.NotFound, get);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}", "get", 404, getBody);
+
+        var (release, releaseBody, _, _) = await SendAsync(ta, HttpMethod.Post, $"/api/v1/admin/restrictions/{Seed.RestrictionNk:D}/release", Json(ReleaseBody()), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.NotFound, release);
+        OpenApiContract.AssertError(releaseBody, "NOT_FOUND");
+        Assert.Equal("active", await fx.ScalarAsync<string>("SELECT status::text FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionNk)));
+
+        // Ghi nhận trên thửa ngoài phạm vi: báo như không có thửa, không lộ sự tồn tại.
+        var (create, createBody, _, _) = await SendAsync(ta, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-NK-041", "QĐ NGOAI-PV"), idempotencyKey: Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.BadRequest, create);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 400, createBody);
+        Assert.Contains("not_found", createBody, StringComparison.Ordinal);
+
+        // Cán bộ phường B thấy văn bản của mình.
+        var (nk, nkBody, _, _) = await SendAsync(fx.Officer(FakeOfficerAccess.OfficerNk), HttpMethod.Get, $"/api/v1/admin/restrictions/{Seed.RestrictionNk:D}");
+        Assert.Equal(HttpStatusCode.OK, nk);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}", "get", 200, nkBody);
+    }
+
+    [Fact]
+    public async Task Permissions_follow_chapter_06()
+    {
+        var receiving = fx.Officer(FakeOfficerAccess.OfficerReceivingTa);
+        var (list, _, _, _) = await SendAsync(receiving, HttpMethod.Get, "/api/v1/admin/restrictions");
+        Assert.Equal(HttpStatusCode.OK, list); // parcel.read
+
+        var (create, body, _, _) = await SendAsync(receiving, HttpMethod.Post, "/api/v1/admin/restrictions", CreateForm("GL-TA-031", "QĐ KHONG-QUYEN"), idempotencyKey: Guid.NewGuid().ToString("N"));
+        Assert.Equal(HttpStatusCode.Forbidden, create);
+        OpenApiContract.AssertResponse("/admin/restrictions", "post", 403, body);
+        OpenApiContract.AssertError(body, "PERMISSION_DENIED");
+
+        var (release, releaseBody, _, _) = await SendAsync(receiving, HttpMethod.Post, $"/api/v1/admin/restrictions/{Seed.RestrictionPending:D}/release", Json(ReleaseBody()), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.Forbidden, release);
+        OpenApiContract.AssertError(releaseBody, "PERMISSION_DENIED");
+
+        var (none, _, _, _) = await SendAsync(fx.Officer(FakeOfficerAccess.OfficerNoPermission), HttpMethod.Get, "/api/v1/admin/restrictions/summary");
+        Assert.Equal(HttpStatusCode.Forbidden, none);
+
+        var (anonymous, _, _, _) = await SendAsync(fx.Client(), HttpMethod.Get, "/api/v1/admin/restrictions");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous);
+    }
+
+    [Fact]
+    public async Task Pending_review_from_ilis_is_never_auto_released_and_officer_confirms_or_releases()
+    {
+        var officer = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var url = $"/api/v1/admin/restrictions/{Seed.RestrictionPending:D}";
+
+        // Trạng thái khác active không đặt được qua PATCH (gỡ phải qua /release có chữ ký).
+        var (bad, badBody, _, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["status"] = "released" }), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.BadRequest, bad);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}", "patch", 400, badBody);
+
+        var (confirm, body, root, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["status"] = "active" }), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.OK, confirm);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}", "patch", 200, body);
+        Assert.Equal("active", root.GetProperty("data").GetProperty("status").GetString());
+        Assert.Equal("restricted", await TradeStatusAsync(Seed.ParcelRestrictPending));
+        var audit = JsonNode.Parse((await AuditAsync("restriction.confirm_in_force", Seed.RestrictionPending))!)!;
+        Assert.Equal("restriction_add", audit["ledger_record"]!["record_type"]!.GetValue<string>());
+
+        // Văn bản iLIS chỉ đọc: sửa nội dung bị chặn.
+        var (readOnly, readOnlyBody, _, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["document_no"] = "KHAC" }), ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.BadRequest, readOnly);
+        Assert.Contains("ilis_sync_read_only", readOnlyBody, StringComparison.Ordinal);
+
+        var (released, _, _, _) = await SendAsync(officer, HttpMethod.Post, url + "/release", Json(ReleaseBody("Đã xác minh với cơ quan thi hành án (giả lập).")), ifMatch: "\"2\"");
+        Assert.Equal(HttpStatusCode.OK, released);
+        Assert.Equal("tradable", await TradeStatusAsync(Seed.ParcelRestrictPending));
+    }
+
+    [Fact]
+    public async Task Expiry_job_marks_expired_without_releasing_and_parcel_stays_restricted()
+    {
+        var job = fx.Factory.Services.GetRequiredService<RestrictionExpiryJob>();
+        await job.RunOnceAsync(Ct); // tác vụ nền có thể đã chạy lúc khởi động; kết quả phải như nhau
+
+        Assert.Equal("expired", await fx.ScalarAsync<string>("SELECT status::text FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionExpiry)));
+        Assert.Null(await fx.ScalarAsync<DateTime?>("SELECT released_at FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionExpiry)));
+        Assert.Equal("restricted", await TradeStatusAsync(Seed.ParcelRestrictExpiry));
+        var audit = JsonNode.Parse((await AuditAsync("restriction.mark_expired", Seed.RestrictionExpiry))!)!;
+        Assert.Equal("needs_review", audit["result"]!.GetValue<string>());
+        await job.RunOnceAsync(Ct); // chạy lại không đánh dấu lần hai
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'restriction.mark_expired' AND payload->>'target_id' = @t",
+            ("t", Seed.RestrictionExpiry.ToString("D"))));
+    }
+
+    [Fact]
+    public async Task Summary_and_sources_match_contract()
+    {
+        var officer = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var (summary, summaryBody, _, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions/summary");
+        Assert.Equal(HttpStatusCode.OK, summary);
+        OpenApiContract.AssertResponse("/admin/restrictions/summary", "get", 200, summaryBody);
+
+        var (sources, sourcesBody, root, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions/sources");
+        Assert.Equal(HttpStatusCode.OK, sources);
+        OpenApiContract.AssertResponse("/admin/restrictions/sources", "get", 200, sourcesBody);
+        Assert.Equal(6, root.GetProperty("data").GetArrayLength());
+
+        var (invalid, invalidBody, _, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions?status=district");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid);
+        OpenApiContract.AssertError(invalidBody, "VALIDATION_FAILED");
+    }
+
+    [Fact]
+    public async Task Grpc_get_parcel_by_code_matches_exactly_and_returns_source_updated_at()
+    {
+        using var channel = GrpcChannel.ForAddress(fx.Factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = fx.Factory.Server.CreateHandler() });
+        var client = new LandParcelService.LandParcelServiceClient(channel);
+
+        var byCode = await client.GetParcelByCodeAsync(new GetParcelByCodeRequest { ParcelCode = "GL-TA-001" }, cancellationToken: Ct);
+        Assert.Equal(Seed.ParcelTa1.ToString("D"), byCode.Parcel.Id);
+        Assert.Equal("GL-CERT-001", Assert.Single(byCode.Certificates).CertificateNo);
+
+        var withSource = await client.GetParcelByCodeAsync(new GetParcelByCodeRequest { ParcelCode = "GL-TA-031" }, cancellationToken: Ct);
+        Assert.Null(withSource.Parcel.SourceUpdatedAt); // không có giá trị thì không gửi, không lấy synced_at thay
+
+        var ex = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () =>
+            await client.GetParcelByCodeAsync(new GetParcelByCodeRequest { ParcelCode = "gl-ta-001" }, cancellationToken: Ct));
+        Assert.Equal(Grpc.Core.StatusCode.NotFound, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Public_planning_reads_affected_area_from_public_view()
+    {
+        using var response = await fx.Client().GetAsync(new Uri("/api/v1/map/parcels/GL-TA-031/planning", UriKind.Relative), Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        OpenApiContract.AssertResponse("/map/parcels/{parcel_code}/planning", "get", 200, body);
+        using var doc = JsonDocument.Parse(body);
+        var data = doc.RootElement.GetProperty("data");
+        Assert.True(data.GetProperty("is_affected").GetBoolean());
+        Assert.Equal(12.5m, data.GetProperty("planning_affected_area_m2").GetDecimal());
+    }
+}

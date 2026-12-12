@@ -134,7 +134,10 @@ public sealed class LandParcelDbContext(DbContextOptions<LandParcelDbContext> op
         {
             b.ToTable("parcel_restriction", Schema);
             b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.AffectedAreaM2).HasColumnName("affected_area_m2").HasPrecision(14, 2);
+            b.Property(e => e.CreatedAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
+            b.Property(e => e.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<SyncErrorQueueEntry>(b =>

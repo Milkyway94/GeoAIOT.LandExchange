@@ -9,6 +9,7 @@ using LandParcel.Infrastructure.Integration;
 using LandParcel.Infrastructure.Messaging;
 using LandParcel.Infrastructure.Persistence;
 using LandParcel.Infrastructure.Search;
+using LandParcel.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -48,6 +49,13 @@ public static class DependencyInjection
         services.AddScoped<PublicQueries>();
         services.AddScoped<ParcelCommands>();
         services.AddScoped<AdminUnitCommands>();
+        services.AddScoped<RestrictionCommands>();
+        services.AddScoped<RestrictionQueries>();
+        services.Configure<RestrictionOptions>(configuration.GetSection(RestrictionOptions.SectionName));
+        services.AddSingleton<RestrictionExpiryJob>();
+        services.AddHostedService(sp => sp.GetRequiredService<RestrictionExpiryJob>());
+        services.Configure<RestrictionScanOptions>(configuration.GetSection(RestrictionScanOptions.SectionName));
+        services.AddHttpClient<IRestrictionScanStore, S3RestrictionScanStore>();
 
         // Outbox: mọi sự kiện và bản ghi kiểm toán phát qua bộ phát của Gddd.Outbox (không tắt được).
         services.AddGdddOutbox<LandParcelDbContext>(o => configuration.GetSection(OutboxOptions.SectionName).Bind(o));
@@ -74,6 +82,7 @@ public static class DependencyInjection
         services.AddTransient<IPublicParcelSearch>(sp => sp.GetRequiredService<PublicParcelIndex>());
         services.AddSingleton<PublicParcelIndexer>();
         services.AddHostedService<PublicIndexConsumer>();
+        services.AddHostedService<RestrictionIndexConsumer>();
 
         services.Configure<IdentityOptions>(configuration.GetSection(IdentityOptions.SectionName));
         services.AddGrpcClient<Gddd.Identity.V1.AccessService.AccessServiceClient>((sp, o) =>
