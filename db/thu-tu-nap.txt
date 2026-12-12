@@ -51,3 +51,10 @@ land_parcel/migrations/V007__call_log_partitions.sql
 transaction/migrations/V003__listing_view_partitions.sql
 land_parcel/migrations/V008__sync_error_scope.sql
 transaction/migrations/V004__anchor_immediate_restriction.sql
+# T2.C3 (gom "Cần sửa hợp đồng" của T2.2c, T2.6, T2.7b, T2.8, T2.9, T2.10b): từ chối không lý do tự do,
+# verification_check chỉ thêm (BR-015), bảng kiểm bổ sung thứ năm; đợt rà soát quyền; ghi nhận đã xem
+# cảnh báo bảo mật.
+transaction/migrations/V005__reject_template_checks.sql
+identity/migrations/V004__access_review.sql
+blockchain/migrations/V004__security_alert_review.sql
+notification/migrations/V004__account_security_topic.sql

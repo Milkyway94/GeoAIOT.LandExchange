@@ -38,7 +38,7 @@
         },
         "revoked_until": {
           "$ref": "../common/types.v1.schema.json#/$defs/timestamp",
-          "description": "Thời điểm token cuối cùng của phiên hết hạn (exp lớn nhất đã cấp); giữ sid trong danh sách thu hồi tới thời điểm này."
+          "description": "Thời điểm token cuối cùng của phiên hết hạn (exp lớn nhất đã cấp); giữ sid trong danh sách thu hồi tới thời điểm này. Task T2.C3 (báo cáo T2.2c): khi bên phát không biết exp lớn nhất đã cấp, cận trên được chấp nhận là exp của phiên (hạn phiên SSO của Keycloak) cộng thời hạn access token của realm; không được thấp hơn exp thật của bất kỳ token nào của phiên."
         },
         "revoked_by_self": {
           "type": "boolean",
@@ -55,6 +55,17 @@
             }
           ],
           "description": "Lý do người thu hồi ghi (QT-SS2); null khi tự thu hồi (QT-SS3). Không chứa dữ liệu cá nhân của người khác."
+        },
+        "revoked_by": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "officer.id của người thu hồi; null khi tự thu hồi hoặc do hệ thống (khoá tự động, hết hạn tài khoản). Không bắt buộc, thêm ở task T2.C3 (báo cáo T2.4b), đề xuất; bên phát cũ vẫn hợp lệ (QT-E4)."
         }
       },
       "additionalProperties": false

@@ -381,7 +381,7 @@ Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn
 
 **Thư viện đặt biến phiên** — **đề xuất của tài liệu** theo hiện thực task T1.2b (chi tiết ở `../db/README.md` mục "Gddd.DataScope phải đặt biến phiên thế nào"): `ScopedDbContext` gắn interceptor chạy set_config đầu mỗi giao dịch và tự bọc giao dịch quanh câu lệnh chạy ngoài giao dịch tường minh. Với **công dân**, `app.actor_kind = citizen` và `app.actor_id` là mã công dân; các biến phạm vi để rỗng hoặc `off`, quyền đọc ghi do `RLS-04` quyết. Với **đường công khai**, thư viện chạy lệnh SET LOCAL ROLE sang vai trò gddd_public_read trong cùng giao dịch trước khi đặt biến, `app.actor_kind = public`; vai trò này chỉ đọc hai view (`RLS-05`), mọi ghi bị chặn ở cả hai lớp. Lỗi `42501` của cơ sở dữ liệu ánh xạ về mã chương 04, không lộ 500: thông điệp chính sách hàng ("row-level security") thành `DATA_SCOPE_DENIED`, `42501` khác thành `PERMISSION_DENIED`. Việc nhận theo thông điệp đòi cụm giữ tham số lc_messages mặc định ([phi chức năng](10-phi-chuc-nang.md)).
 
-**Quy tắc chính sách** (27 bảng từ task T2.C2, `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
+**Quy tắc chính sách** (28 bảng từ task T2.C3, thêm `supplementary_check`; `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
 
 | Mã | Quy tắc |
 |---|---|
@@ -407,7 +407,7 @@ gddd_public_read    chỉ SELECT trên shared.public_land_parcel, transaction.pu
 
 Không vai trò nào ở trên có quyền `TEMP` trên cơ sở dữ liệu (task T2.C1, `QD-TEMP-01`, quyết định của người điều hành dự án ngày 12/12/2026, không phải của chủ đầu tư): `PUBLIC` bị thu `TEMPORARY`, không cấp lại cho ai vì không service nào dùng bảng tạm. Tài khoản ứng dụng không tạo được hàm tạm để rò rỉ giá trị qua điều kiện của view công khai; tuỳ chọn chặn đẩy điều kiện (barrier) của view vẫn giữ theo luật ở `db/README.md` mục "Thay đổi ở T1.C8".
 
-`[CẦN CHỐT]` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch, diện tích bị quy hoạch (thêm ở T2.C1); tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+`[CẦN CHỐT]` `CC-168` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`; số `CC-168` gán ở task T2.C3, kèm câu hỏi riêng về `case_code` và `certificate_no` trên tin rao bán: ví dụ ở [API](04-api.md) mục 3.3 có hai trường này nhưng view công khai không có). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch, diện tích bị quy hoạch (thêm ở T2.C1); tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
 `[CẦN CHỐT]` `AC-011` đòi một tài khoản cơ sở dữ liệu riêng cho chức năng quản trị (mã `T1.C1-AC011`). Lược đồ hiện có chín tài khoản theo service; chức năng quản trị chạy trong `identity-service` và các service khác bằng tài khoản của service đó, và lớp 2 chặn `system_admin` bằng biến `app.roles` (`RLS-02`). Câu hỏi: có cần tài khoản thứ mười riêng cho quản trị (một service mở hai kết nối) hay chặn theo vai trò ở lớp 2 là đủ. Ai trả lời: bộ phận an toàn thông tin của Sở.
 

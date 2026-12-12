@@ -676,8 +676,8 @@ events:
     emitted_when: "Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường"
     producers: [blockchain-service, identity-service]
     producers_status: "de_xuat"
-    consumers_doc: "notification (lãnh đạo, quản trị hệ thống)"
-    consumers: [notification-service]
+    consumers_doc: "notification (lãnh đạo, quản trị hệ thống); blockchain (ghi `audit_log` để xem lại và ghi nhận đã xem, task T2.C3)"
+    consumers: [notification-service, blockchain-service]   # T2.C3: blockchain lưu cảnh báo vào audit_log
     consumers_status: "de_xuat"
     kafka_topic: "gddd.domain.security"
     partition_key: "payload.alert_code"

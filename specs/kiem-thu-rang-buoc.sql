@@ -945,3 +945,86 @@ UPDATE "transaction".system_setting SET value = '["case_approval","case_rejectio
 BEGIN;
 UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
 ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- T50: từ chối hồ sơ không có lý do tự do (task T2.C3, transaction V005, CLAUDE.md ràng buộc 7).
+-- 3 lệnh BI CHAN (1 reject kèm lý do tự do, 2 ghi chú sai dạng). Chạy bằng siêu người dùng (bảng bất biến, kiểm CHECK).
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T50. reject chi co reject_reason_code -> THANH CONG; reject kem reason_text -> BI CHAN; return kem reason_text -> THANH CONG'
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, legal_basis_snapshot, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','rejected','reject','officer','00000000-0000-0000-0000-0000000b0a01','no_certificate','Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023','sig-gia-lap-50a');
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, reason_text, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','rejected','reject','officer','00000000-0000-0000-0000-0000000b0a01','no_certificate','Ly do tu do','sig-gia-lap-50b');
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, reason_text)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system','Qua han bo sung');
+\echo ''
+\echo '### T50. ghi chu noi bo (action note, an voi cong dan) -> THANH CONG; ghi chu noi bo ma hien cho cong dan -> BI CHAN; ghi chu doi trang thai -> BI CHAN'
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reason_text, is_internal_note, visible_to_citizen)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','verifying','note','officer','00000000-0000-0000-0000-0000000b0a01','Ghi chu noi bo',true,false);
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reason_text, is_internal_note, visible_to_citizen)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','verifying','note','officer','00000000-0000-0000-0000-0000000b0a01','Ghi chu noi bo',true,true);
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reason_text, is_internal_note, visible_to_citizen)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','published','note','officer','00000000-0000-0000-0000-0000000b0a01','Ghi chu',false,true);
+
+-- -----------------------------------------------------------------------------
+-- T51: verification_check chỉ thêm, không ghi đè (task T2.C3, transaction V005, BR-015).
+-- 4 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T51. (a) Hai ban ghi so bo hien hanh cung dieu kien -> BI CHAN'
+INSERT INTO "transaction".verification_check (id, case_id, condition_code, legal_clause, result, data_source)
+VALUES ('00000000-0000-0000-0000-0000000e5101','00000000-0000-0000-0000-00000000ca11','has_certificate','Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023','pass','ilis');
+INSERT INTO "transaction".verification_check (case_id, condition_code, legal_clause, result, data_source)
+VALUES ('00000000-0000-0000-0000-00000000ca11','has_certificate','Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023','fail','ilis');
+\echo ''
+\echo '### T51. (b) Lan kiem moi: dat superseded cho ban cu va them ban moi trong mot giao dich -> THANH CONG; 2 dong, 1 hien hanh'
+BEGIN;
+UPDATE "transaction".verification_check SET superseded_at = now(), superseded_by = '00000000-0000-0000-0000-0000000e5102'
+ WHERE id = '00000000-0000-0000-0000-0000000e5101';
+INSERT INTO "transaction".verification_check (id, case_id, condition_code, legal_clause, result, data_source)
+VALUES ('00000000-0000-0000-0000-0000000e5102','00000000-0000-0000-0000-00000000ca11','has_certificate','Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023','fail','ilis');
+COMMIT;
+SELECT count(*) AS tong, count(*) FILTER (WHERE superseded_at IS NULL) AS hien_hanh
+  FROM "transaction".verification_check WHERE case_id = '00000000-0000-0000-0000-00000000ca11';
+\echo ''
+\echo '### T51. (c) Sua ket qua ban hien hanh -> BI CHAN; sua ban da bi thay -> BI CHAN; xoa -> BI CHAN'
+UPDATE "transaction".verification_check SET result = 'pass' WHERE id = '00000000-0000-0000-0000-0000000e5102';
+UPDATE "transaction".verification_check SET evidence_note = 'sua' WHERE id = '00000000-0000-0000-0000-0000000e5101';
+DELETE FROM "transaction".verification_check WHERE id = '00000000-0000-0000-0000-0000000e5102';
+
+-- -----------------------------------------------------------------------------
+-- T52: kiểm bổ sung thứ năm tách khỏi Điều 55 (task T2.C3, transaction V005, QT-V55-2, QT-V55-3).
+-- 2 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T52. enum Dieu 55 van 4 gia tri; supplementary_check dung can cu -> THANH CONG; vien dan khoan cua Dieu 55 -> BI CHAN; gia tri thu hai cua enum -> BI CHAN'
+SELECT count(*) AS so_dieu_kien_dieu_55 FROM unnest(enum_range(NULL::common.verification_condition_code));
+INSERT INTO "transaction".supplementary_check (case_id, check_code, legal_clause, result, data_source)
+VALUES ('00000000-0000-0000-0000-00000000ca11','no_right_restriction','Luật Đất đai 2024; không thuộc Điều 55 Luật Kinh doanh bất động sản 2023','manual_check','planning_db');
+INSERT INTO "transaction".supplementary_check (case_id, check_code, legal_clause, result, data_source, is_preliminary, checked_by, checked_at)
+VALUES ('00000000-0000-0000-0000-00000000ca11','no_right_restriction','Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023','pass','planning_db', false, '00000000-0000-0000-0000-0000000b0a01', now());
+INSERT INTO "transaction".supplementary_check (case_id, check_code, legal_clause, result, data_source)
+VALUES ('00000000-0000-0000-0000-00000000ca11','within_term','Luật Đất đai 2024','pass','ilis');
+
+-- -----------------------------------------------------------------------------
+-- T53: đợt rà soát quyền và ghi nhận đã xem cảnh báo bảo mật (task T2.C3, identity V004,
+-- blockchain V004). 3 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T53. (a) Mo dot ra soat toan thanh pho -> THANH CONG; dot thu hai cung pham vi dang mo -> BI CHAN'
+INSERT INTO identity.access_review (scope_kind, opened_by, due_date)
+VALUES ('city','00000000-0000-0000-0000-0000000b0f46', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 30);
+INSERT INTO identity.access_review (scope_kind, opened_by, due_date)
+VALUES ('city','00000000-0000-0000-0000-0000000b0f46', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + 30);
+\echo ''
+\echo '### T53. (b) svc_blockchain ghi nhan da xem mot canh bao -> THANH CONG; sua ghi nhan -> BI CHAN; ghi nhan lan hai -> BI CHAN'
+SET SESSION AUTHORIZATION svc_blockchain;
+INSERT INTO blockchain.security_alert_review (audit_log_id, audit_occurred_at, reviewed_by, outcome, note)
+SELECT id, occurred_at, '00000000-0000-0000-0000-0000000b0a01', 'false_positive', 'Gia lap: dang nhap ngoai gio co lich truc'
+  FROM blockchain.audit_log ORDER BY occurred_at LIMIT 1;
+UPDATE blockchain.security_alert_review SET outcome = 'handled';
+INSERT INTO blockchain.security_alert_review (audit_log_id, audit_occurred_at, reviewed_by, outcome, note)
+SELECT id, occurred_at, '00000000-0000-0000-0000-0000000b0a02', 'handled', 'Gia lap lan hai'
+  FROM blockchain.audit_log ORDER BY occurred_at LIMIT 1;
+:xoa_ngu_canh

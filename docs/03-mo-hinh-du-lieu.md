@@ -224,7 +224,7 @@ Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` v�
 
 - **Chủ sở hữu tách khỏi tài khoản ứng dụng.** Mọi schema, bảng, hàm thuộc vai trò không đăng nhập `gddd_owner`. Chín tài khoản ứng dụng (`svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway`) không là chủ bảng nào, không là siêu người dùng, không `BYPASSRLS`, nên không `ALTER TABLE`, không gỡ trigger hay ràng buộc, không tắt chính sách hàng, không đặt `session_replication_role`. Đây là lời giải cho giới hạn "chủ bảng bỏ qua được trigger" đã ghi ở mục 10.6.
 - **Quyền tối thiểu.** `SELECT`, `INSERT`, `UPDATE` trên bảng của schema mình; bảng bất biến (trigger `forbid_update_delete`) chỉ `SELECT`, `INSERT`; `DELETE` chỉ ở năm bảng nghiệp vụ cần; không `TRUNCATE` ở đâu. Không đọc chéo schema, trừ vùng `shared` cho `svc_transaction` và `svc_land_parcel` (`ADR-001` hệ quả 2).
-- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 27 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `sync_error_queue` (thêm ở task T2.C2); `case_document`; và 20 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction`. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
+- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 28 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `sync_error_queue` (thêm ở task T2.C2); `case_document`; và 21 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction` (gồm `supplementary_check`, thêm ở task T2.C3). Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
 - **Hàm kiểm ràng buộc liên dòng chạy bằng quyền riêng.** `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total` là `SECURITY DEFINER`, chủ là `gddd_integrity` (`BYPASSRLS`, không đăng nhập, chỉ `SELECT` đúng bảng hàm đọc). Lý do: ma trận tương thích phải thấy mọi hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi của phiên đang ghi; nếu chịu chính sách hàng thì câu đọc rỗng và ma trận bị lách (phép thử T35).
 - **Đường công khai.** Bốn view chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên bốn view): `shared.public_land_parcel`, `transaction.public_listing` (T1.C1), `land_parcel.public_parcel_geometry` (hình học `parcel_id`, `geom`, `centroid` của đúng các thửa view thứ nhất cho thấy) và `land_parcel.public_admin_unit` (ranh giới phường, xã mọi phiên bản kèm `valid_from`, `valid_to`) (T1.C5, cho `pg_tileserv` theo `ADR-010`). Lọc hình học thửa theo khung dùng hàm `land_parcel.public_parcel_geometry_in_bbox(bbox)` (T1.C8, đề xuất của tài liệu): `SECURITY DEFINER`, trả đúng ba cột và đúng các dòng của `public_parcel_geometry`, chỉ `gddd_public_read` được gọi. Lý do: `public_parcel_geometry` tự lọc dòng bằng JOIN trên bảng không có chính sách hàng nên phải giữ `security_barrier`, mà barrier chặn đẩy `geom && <khung>` (toán tử không leakproof) vào view, mất chỉ mục GiST; hàm đặt điều kiện khung bên trong nên dùng `idx_parcel_geom`. Hai view không tự lọc dòng (`public_admin_unit`: không WHERE, bảng nền không có chính sách hàng; `shared.public_land_parcel`: không WHERE, dòng do chính sách hàng của `shared.land_parcel` lọc) bỏ `security_barrier` để dùng chỉ mục trực tiếp. Luật: view công khai tự lọc dòng bằng WHERE hoặc JOIN phải giữ `security_barrier`. Phân tích và phép thử: `db/README.md` mục "Thay đổi ở T1.C8", `specs/kiem-thu-rang-buoc.sql` T41. Task T2.C1 thêm cột `planning_affected_area_m2` vào cuối `shared.public_land_parcel` (đề xuất của tài liệu: cùng loại thông tin quy hoạch với `planning_status` đã công khai; vẫn thuộc `T1.C1-PUBLIC-COLUMNS`).
 - **Không ai có quyền `TEMP`** (task T2.C1, `QD-TEMP-01`: đề xuất của task T1.C8, người điều hành dự án đồng ý ngày 12/12/2026, không phải quyết định của chủ đầu tư). `db/common/migrations/V004__temp_privilege.sql` thu `TEMPORARY` của `PUBLIC` trên cơ sở dữ liệu hiện tại và không cấp lại cho tài khoản nào, vì không mã nguồn nào dùng bảng tạm. Tài khoản ứng dụng, kể cả sau `SET ROLE gddd_public_read`, không tạo được bảng tạm hay hàm `pg_temp` (phép thử T42). Việc này bớt một đường tạo hàm rò rỉ, không thay `security_barrier`.
@@ -906,6 +906,25 @@ Bảng bất biến: chỉ `INSERT` và `SELECT`, trigger `trg_aiah_immutable` c
 | `changed_at` | `timestamptz` | có | `now()` | sàn | |
 | `audit_log_id` | `uuid` | không | — | sàn | Bản ghi nhật ký kiểm toán tương ứng. Không đặt khoá ngoài vì `audit_log` là bảng phân vùng có khoá chính kép. |
 
+### 5.18 `access_review` — Đợt rà soát quyền định kỳ
+
+Thêm ở task T2.C3 (`../db/identity/migrations/V004__access_review.sql`), đề xuất của tài liệu cho `AC-034` và [màn hình](07-man-hinh.md) A-08 (bảng endpoint còn thiếu của cổng quản trị, mục 3). Tài khoản đã rà soát trong đợt là tài khoản `active` trong phạm vi có `officer.last_access_review_at` từ ngày mở đợt trở đi, nên không cần bảng dòng con.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `scope_kind` | `text` | có | — | sàn | `city` toàn thành phố, `branch` một chi nhánh. |
+| `registry_branch_id` | `uuid` FK → `registry_branch.id` | không | — | sàn | Bắt buộc khi `scope_kind = 'branch'`, rỗng khi `city` (`chk_ar_scope`). |
+| `opened_by` | `uuid` FK → `officer.id` | có | — | sàn | |
+| `opened_at` | `timestamptz` | có | `now()` | sàn | |
+| `due_date` | `date` | có | — | sàn | Không trước ngày mở (`chk_ar_due`). |
+| `note` | `text` | không | — | sàn | |
+| `status` | `text` | có | `open` | sàn | `open`, `closed`. |
+| `closed_by`, `closed_at` | | không | — | sàn | Bắt buộc khi `status = 'closed'` (`chk_ar_closed`). |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Ràng buộc: chỉ mục duy nhất một phần `uq_access_review_open`: mỗi phạm vi một đợt đang mở.
+
 ---
 
 ## 6. Nhóm hồ sơ giao dịch
@@ -1137,13 +1156,13 @@ Bảng này là bản ghi gốc của mọi quyết định trên hồ sơ. Khô
 | `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | |
 | `from_state` | `case_state` | không | — | sàn | Rỗng với bản ghi đầu tiên. |
 | `to_state` | `case_state` | có | — | sàn | |
-| `action_code` | `text` | có | — | sàn | `submit`, `receive`, `assign`, `approve`, `reject`, `request_supplement`, `fulfil_supplement`, `suspend`, `resume`, `return`, `cancel`, `publish`, `deposit`, `notarize`, `register`, `complete`, `leader_approve`, `data_edit`. |
+| `action_code` | `text` | có | — | sàn | `submit`, `receive`, `assign`, `approve`, `reject`, `request_supplement`, `fulfil_supplement`, `suspend`, `resume`, `return`, `cancel`, `publish`, `deposit`, `notarize`, `register`, `complete`, `leader_approve`, `data_edit`, `note` (ghi chú của cán bộ, thêm ở task T2.C3, đề xuất của tài liệu; không đổi trạng thái). |
 | `actor_kind` | `text` | có | — | sàn | `citizen`, `officer`, `system`. |
 | `actor_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Người quyết định, bắt buộc khi `actor_kind = 'officer'`. |
 | `actor_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | |
 | `actor_role_code` | `text` FK → `role.code` | không | — | sàn | Vai trò lúc quyết định, chốt lại để về sau đổi vai trò không làm mất ngữ cảnh. |
 | `reject_reason_code` | `text` FK → `reject_reason.code` | không | — | sàn | Bắt buộc khi `action_code = 'reject'`. |
-| `reason_text` | `text` | không | — | sàn | Diễn giải thêm của cán bộ. |
+| `reason_text` | `text` | không | — | sàn | Diễn giải thêm của cán bộ, lý do rút của công dân, hoặc nội dung ghi chú (`note`). **Phải rỗng khi `action_code = 'reject'`** (`chk_csh_reject_no_free_text`, task T2.C3): từ chối chỉ theo mẫu `reject_reason_code` kèm căn cứ pháp lý ([CLAUDE.md](../CLAUDE.md) ràng buộc 7). |
 | `legal_basis_snapshot` | `text` | không | — | sàn | Căn cứ pháp lý chốt tại thời điểm quyết định, sao từ `reject_reason.legal_basis`. |
 | `signature_id` | `text` | không | — | sàn | Mã bản ghi chữ ký số trên phiếu quyết định. Bắt buộc với `approve`, `reject`, `data_edit` trên dữ liệu pháp lý. |
 | `signed_document_key` | `text` | không | — | sàn | Khoá tệp phiếu quyết định đã ký số. |
@@ -1154,7 +1173,7 @@ Bảng này là bản ghi gốc của mọi quyết định trên hồ sơ. Khô
 | `occurred_at` | `timestamptz` | có | `now()` | sàn | |
 | `created_at` | `timestamptz` | có | `now()` | sàn | |
 
-Ràng buộc: `CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL)`, `CHECK (action_code NOT IN ('approve','reject') OR signature_id IS NOT NULL)`, `CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)`.
+Ràng buộc: `CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL)`, `CHECK (action_code NOT IN ('approve','reject') OR signature_id IS NOT NULL)`, `CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)`. Thêm ở task T2.C3 (`../db/transaction/migrations/V005__reject_template_checks.sql`, đề xuất của tài liệu): `chk_csh_action_code` thay `chk_csh_action` (thêm giá trị `note`); `chk_csh_reject_no_free_text CHECK (action_code <> 'reject' OR reason_text IS NULL)`; `chk_csh_note` buộc dòng `note` có `from_state = to_state`, `reason_text` không rỗng, và ghi chú nội bộ (`is_internal_note = true`) không được `visible_to_citizen = true`.
 
 Không có `UPDATE` và `DELETE` trên bảng này: cấp quyền ở mức cơ sở dữ liệu chỉ `INSERT` và `SELECT` cho tài khoản ứng dụng, và có trigger `trg_case_state_history_immutable` chặn `UPDATE`, `DELETE`.
 
@@ -1196,11 +1215,34 @@ Mỗi điều kiện một dòng. Bốn điều kiện theo Điều 55 Luật Ki
 | `related_restriction_id` | `uuid` FK → `parcel_restriction.id` | không | — | sàn | Văn bản ngăn chặn làm điều kiện này không đạt. |
 | `checked_by` | `uuid` FK → `officer.id` | không | — | sàn | Cán bộ xác nhận. Rỗng với tiền kiểm tự động. |
 | `checked_at` | `timestamptz` | không | — | sàn | Thời điểm đối chiếu, hiển thị `đối chiếu khớp VNPT iLIS lúc 18/11 14:42`. |
+| `superseded_at` | `timestamptz` | không | — | sàn | Thêm ở task T2.C3. Thời điểm bản ghi bị một lần kiểm mới thay. Rỗng là bản hiện hành. |
+| `superseded_by` | `uuid` FK → `verification_check.id` | không | — | sàn | Thêm ở task T2.C3. Bản ghi thay thế; có cùng lúc với `superseded_at`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (case_id, condition_code, is_preliminary)`, `CHECK (is_preliminary = true OR checked_by IS NOT NULL)`.
+Ràng buộc: `CHECK (is_preliminary = true OR checked_by IS NOT NULL)`. Task T2.C3 (đề xuất của tài liệu, theo `BR-015` "lưu kết quả cũ, không ghi đè", báo cáo T2.6) thay `UNIQUE (case_id, condition_code, is_preliminary)` bằng chỉ mục duy nhất một phần `uq_verification_check_current` trên cùng ba cột `WHERE superseded_at IS NULL`: mỗi điều kiện một bản hiện hành, các lần kiểm cũ giữ nguyên. Trigger `trg_verification_check_append_only` chặn `DELETE`, chặn sửa dòng đã bị thay, và chỉ cho `UPDATE` đặt `superseded_at`, `superseded_by`; mọi cột kết quả không sửa được. Lần kiểm mới là một giao dịch: đặt `superseded_*` cho bản cũ rồi thêm bản mới (khoá ngoại tự tham chiếu `DEFERRABLE INITIALLY DEFERRED`). Thay đổi phá tương thích với mã đang `UPDATE` kết quả tại chỗ, ghi ở `../db/README.md`.
 
 Quy tắc: hồ sơ không được chuyển sang `published` khi còn dòng `is_preliminary = false` có `result <> 'pass'` cho bất kỳ điều kiện nào đang bật trong `system_setting.article55_enabled_conditions`.
+
+### 6.7a `supplementary_check` — Kiểm bổ sung thứ năm, ngoài Điều 55
+
+Thêm ở task T2.C3 (`../db/transaction/migrations/V005__reject_template_checks.sql`), đề xuất của tài liệu theo [đặc tả API](04-api.md) mục 3.7 (`QT-V55-1` đến `QT-V55-3`). Điều 55 đúng bốn khoản; "không bị hạn chế quyền" là kiểm bổ sung thứ năm theo Luật Đất đai 2024, lưu riêng để không lẫn vào `verification_check` và không cộng vào số điều kiện Điều 55 đã đạt. Kiểm này chặn hay chỉ cảnh báo: `[CẦN CHỐT]` `CC-167`.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | |
+| `check_code` | `supplementary_check_code` | có | — | sàn | Giai đoạn 1 chỉ `no_right_restriction`. |
+| `legal_clause` | `text` | có | — | sàn | Căn cứ theo Luật Đất đai 2024. `chk_supplementary_not_article55` cấm viện dẫn một khoản của Điều 55. |
+| `result` | `verification_result` | có | `pending` | sàn | |
+| `is_preliminary` | `boolean` | có | `true` | sàn | Như `verification_check`. |
+| `data_source` | `verification_data_source` | có | — | sàn | |
+| `source_reference`, `source_snapshot`, `evidence_note` | | không | — | sàn | Như `verification_check`. |
+| `related_restriction_id` | `uuid` | không | — | sàn | Văn bản hạn chế quyền liên quan; tham chiếu `parcel_restriction.id`, không khoá ngoại (khác schema). |
+| `checked_by`, `checked_at` | | không | — | sàn | Bắt buộc `checked_by` khi `is_preliminary = false`. |
+| `superseded_at`, `superseded_by` | | không | — | sàn | Chỉ thêm, không ghi đè, như `verification_check`. |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Ràng buộc: chỉ mục duy nhất một phần `uq_supplementary_check_current (case_id, check_code, is_preliminary) WHERE superseded_at IS NULL`; trigger chỉ thêm giống `verification_check`; chính sách hàng `p_supplementary_check_case` theo phạm vi của hồ sơ.
 
 ### 6.8 `supplement_request` — Yêu cầu bổ sung hồ sơ
 
@@ -1841,6 +1883,20 @@ SELECT ba.network, ba.tx_hash, ba.status
 
 Truy vấn này luôn trả về lớp primary của pha hiện tại, kể cả sau cutover, vì `uq_anchor_group_primary` bảo đảm mỗi lô có đúng một lớp primary.
 
+### 10.2b `security_alert_review` — Ghi nhận đã xem cảnh báo bảo mật
+
+Thêm ở task T2.C3 (`../db/blockchain/migrations/V004__security_alert_review.sql`), đề xuất của tài liệu cho [màn hình](07-man-hinh.md) A-10, A-16. Cảnh báo bảo mật là dòng `audit_log` do `blockchain-service` ghi khi nhận `security.alert_raised` (`action_code = security.alert.<alert_code>`, danh mục ở [bảo mật](09-bao-mat.md) mục 9.5 (danh mục mã cảnh báo)). `audit_log` bất biến nên việc ghi nhận nằm ở bảng riêng; bảng này cũng bất biến (trigger chặn `UPDATE`, `DELETE`). Ghi nhận không xoá, không ẩn cảnh báo.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `audit_log_id`, `audit_occurred_at` | `uuid`, `timestamptz` | có | — | sàn | Khoá ngoài kép tới `audit_log (id, occurred_at)`. `UNIQUE (audit_log_id)`: mỗi cảnh báo một ghi nhận. |
+| `reviewed_by` | `uuid` | có | — | sàn | Cán bộ ghi nhận; tham chiếu `officer.id`, không khoá ngoại (khác schema). |
+| `reviewed_at` | `timestamptz` | có | `now()` | sàn | |
+| `outcome` | `text` | có | — | sàn | `false_positive` không phải sự cố, `handled` đã xử lý, `escalated` chuyển bộ phận an toàn thông tin. |
+| `note` | `text` | có | — | sàn | Không rỗng. |
+| `created_at` | `timestamptz` | có | `now()` | sàn | |
+
 ### 10.3 `integration_endpoint` — Đầu nối hệ thống ngoài
 
 Tám đầu nối, trong đó Toà án nhân dân và Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối.
@@ -2026,7 +2082,7 @@ Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
 | `template_code` | `text` | có | — | sàn | Mã mẫu, ví dụ `case_state_changed`, `supplement_requested`, `supplement_reminder`, `fee_due`, `case_rejected`, `sla_breach`, `restriction_applied`, `listing_price_changed`, `escrow_overdue`. Từ task T2.C2 là `notification_template.code` (mục 10.27). |
 | `template_version_no` | `integer` | không | — | sàn | Phiên bản mẫu (`notification_template_version.version_no`) đã dựng `title`, `body`, để tái lập thông báo đã gửi. Rỗng với dòng trước T2.C2. Thêm ở task T2.C2, đề xuất của tài liệu. |
 | `channel` | `notification_channel` | có | — | sàn | `zalo`, `sms`, `email`, `in_app`. |
-| `topic` | `text` | có | — | sàn | Nhóm thông báo để công dân bật tắt: `case_state`, `supplement`, `financial`, `area_news`. |
+| `topic` | `text` | có | — | sàn | Nhóm thông báo: `case_state`, `supplement`, `financial`, `area_news` công dân bật tắt được; `account_security` (thêm ở task T2.C3, notification V004, đề xuất) là thông báo an ninh tài khoản, như phiên bị người khác thu hồi, không tắt được. |
 | `title` | `text` | có | — | sàn | |
 | `body` | `text` | có | — | sàn | Nội dung đã dựng từ mẫu. Không chứa dữ liệu cá nhân dạng rõ ngoài họ tên người nhận. |
 | `case_id` | `uuid` FK → `transaction_case.id` | không | — | sàn | |
@@ -2333,7 +2389,7 @@ Nhóm chức năng 3 và 8. Bảng bất biến: chỉ `INSERT` và `SELECT`, tr
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
-| `content_kind` | `content_kind` | có | — | sàn | `news_article` hoặc `document_template`. |
+| `content_kind` | `content_kind` | có | — | sàn | `news_article` hoặc `document_template`. Mẫu thông báo (`notification_template`) **không** ghi bảng này: phát hành, thu hồi mẫu thông báo ghi `audit_log` nhóm `config_change` tới khi chốt `CC-152` (task T2.C3, đề xuất của tài liệu). |
 | `content_ref` | `text` | có | — | sàn | `news_article.slug` hoặc `document_template.code`. |
 | `content_version_no` | `integer` | có | — | sàn | |
 | `action` | `content_publication_action` | có | — | sàn | `draft_created`, `draft_updated`, `published`, `withdrawn`. |
@@ -2341,7 +2397,7 @@ Nhóm chức năng 3 và 8. Bảng bất biến: chỉ `INSERT` và `SELECT`, tr
 | `published_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Bắt buộc khi `action = 'published'`, và **buộc khác** `drafted_by_officer_id`. |
 | `acted_by_officer_id` | `uuid` FK → `officer.id` | có | — | sàn | Người thực hiện chính hành vi này. |
 | `acted_at` | `timestamptz` | có | `now()` | sàn | |
-| `reason` | `text` | không | — | sàn | Bắt buộc, không rỗng khi `action = 'withdrawn'`. |
+| `reason` | `text` | không | — | sàn | Bắt buộc, không rỗng khi `action = 'withdrawn'`. Với `action = 'published'` là `publish_note` của `PublishRequest` nếu có (task T2.C3, đề xuất), cho tin tức và biểu mẫu; với mẫu thông báo `publish_note` chỉ lưu trong `audit_log.details`. Không có cột riêng. |
 | `audit_log_id` | `uuid` | không | — | sàn | Không đặt khoá ngoài vì `audit_log` là bảng phân vùng có khoá chính kép. |
 
 ### 10.21 `periodic_report_schedule` — Cấu hình kỳ báo cáo định kỳ
@@ -2675,6 +2731,7 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `no_dispute` | Khoản 2 — không có tranh chấp đang được cơ quan có thẩm quyền thụ lý |
 | | `no_seizure` | Khoản 3 — không bị kê biên, không bị áp dụng biện pháp khác để bảo đảm thi hành án |
 | | `within_term` | Khoản 4 — còn trong thời hạn sử dụng đất |
+| `supplementary_check_code` | `no_right_restriction` | Kiểm bổ sung thứ năm, ngoài Điều 55: quyền sử dụng đất không bị hạn chế (Luật Đất đai 2024). Thêm ở task T2.C3 |
 | `verification_result` | `pass` | Đạt |
 | | `fail` | Không đạt |
 | | `pending` | Chờ kiểm tra |

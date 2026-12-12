@@ -100,7 +100,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/DocumentType'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -304,6 +304,47 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '422':
+          description: |
+            CASE_INVALID_TRANSITION: hồ sơ không ở draft hoặc awaiting_supplement, hoặc giấy tờ đã được cán
+            bộ xem xét (task T2.C3, báo cáo T2.5b). Giấy tờ đã xem xét có được rút không: CẦN CHỐT CC-177
+            (mã T2.5b-WITHDRAW-REVIEWED); tới khi chốt không cho rút.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /document-types:
+    get:
+      tags:
+      - cases-citizen
+      security: []
+      summary: Thành phần hồ sơ theo hình thức giao dịch
+      description: |
+        Task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4; báo cáo T2.8). Công khai, không cần
+        đăng nhập. Chỉ loại giấy tờ is_active, có case_type trong applies_to_case_types. Không có giấy tờ
+        nhân thân: lấy từ VNeID (CLAUDE.md ràng buộc 8). Đề xuất của tài liệu.
+      parameters:
+      - name: case_type
+        in: query
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentType'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
 components:
   securitySchemes:
     citizenToken:
@@ -397,3 +438,50 @@ components:
           type: string
           minLength: 1
           description: Số văn bản quyết định tiêu huỷ
+    DocumentType:
+      type: object
+      required:
+      - code
+      - name
+      - applies_to_case_types
+      - is_required
+      - requires_digital_signature
+      - requires_notarization
+      - max_file_size_mb
+      - allowed_mime_types
+      description: Một dòng document.document_type (task T2.C3).
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        applies_to_case_types:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseType
+        is_required:
+          type: boolean
+        requires_digital_signature:
+          type: boolean
+        requires_notarization:
+          type: boolean
+        max_file_size_mb:
+          type: integer
+          minimum: 1
+          maximum: 100
+        allowed_mime_types:
+          type: array
+          items:
+            type: string
+        ocr_enabled:
+          type: boolean
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        sort_order:
+          type: integer
+        is_active:
+          type: boolean
+        version:
+          type: integer
