@@ -76,14 +76,40 @@ public sealed class PricingReadStore(PricingDbContext db) : IPricingReadStore
     }
 
     /// <inheritdoc />
-    public async Task<PageResult<LandPriceZone>> ListZonesAsync(Guid periodId, string adminUnitCode, PageRequest page, CancellationToken cancellationToken)
+    public async Task<PageResult<LandPriceZone>> ListZonesAsync(
+        Guid periodId, string adminUnitCode, string? landTypeCode, PageRequest page, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
         var query = db.Zones.AsNoTracking().Where(z => z.PricePeriodId == periodId && z.AdminUnitCode == adminUnitCode && z.IsActive);
+        if (landTypeCode is not null)
+        {
+            query = query.Where(z => db.PriceRows.Any(r => r.PeriodId == periodId && r.ZoneId == z.Id && r.LandTypeCode == landTypeCode));
+        }
+
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
         var items = await query.OrderBy(z => z.ZoneCode).Skip(page.Skip).Take(page.PageSize)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         return new PageResult<LandPriceZone>(items, total);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ZonePriceRow>> ListZonePricesAsync(
+        Guid periodId, string adminUnitCode, string landTypeCode, LandPricePosition position, CancellationToken cancellationToken)
+    {
+        var zones = await db.Zones.AsNoTracking()
+            .Where(z => z.PricePeriodId == periodId && z.AdminUnitCode == adminUnitCode && z.IsActive)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        if (zones.Count == 0)
+        {
+            return [];
+        }
+
+        var zoneIds = zones.Select(z => z.Id).ToList();
+        var rows = await db.PriceRows.AsNoTracking()
+            .Where(r => r.PeriodId == periodId && r.LandTypeCode == landTypeCode && r.Position == position && zoneIds.Contains(r.ZoneId))
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        var byId = zones.ToDictionary(z => z.Id);
+        return rows.Select(r => new ZonePriceRow(byId[r.ZoneId], r)).ToList();
     }
 
     /// <inheritdoc />

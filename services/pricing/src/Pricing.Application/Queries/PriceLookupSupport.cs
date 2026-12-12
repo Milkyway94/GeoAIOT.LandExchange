@@ -27,12 +27,32 @@ public static class PriceLookupSupport
     public const string UnavailableMessage = "Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.";
 
     /// <summary>
-    /// Không trả số khi không xác định được vùng, vị trí, dòng giá, hệ số K hay quy tắc làm tròn. Chương 04
-    /// chưa có mã riêng cho tình huống này (proto ghi FAILED_PRECONDITION); dùng NOT_FOUND kèm details
-    /// nêu vấn đề — ghi ở "Cần sửa hợp đồng" của báo cáo T1.8.
+    /// Không trả số khi không xác định được vùng, vị trí, dòng giá, hệ số K hay quy tắc làm tròn:
+    /// PRICE_REFERENCE_UNAVAILABLE (422; gRPC FAILED_PRECONDITION), docs/04 mục 1.5, QT-C7. details nêu
+    /// phần thiếu.
     /// </summary>
     public static GdddException Unavailable(string field, string issue) =>
-        new(ErrorCodes.NotFound, UnavailableMessage, [new ErrorDetail(field, issue)]);
+        new(ErrorCodes.PriceReferenceUnavailable, UnavailableMessage, [new ErrorDetail(field, issue)]);
+
+    /// <summary>Thêm lỗi "required" khi tham số bắt buộc trống.</summary>
+    public static void Require(string? value, string field, List<ErrorDetail> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            errors.Add(new ErrorDetail(field, "required"));
+        }
+    }
+
+    /// <summary>Ném VALIDATION_FAILED gom mọi lỗi theo trường, nếu có.</summary>
+    public static void ThrowIfAny(List<ErrorDetail> errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        if (errors.Count > 0)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: errors);
+        }
+    }
 
     /// <summary>Ngày hôm nay theo giờ Asia/Ho_Chi_Minh.</summary>
     public static DateOnly Today(TimeProvider timeProvider)

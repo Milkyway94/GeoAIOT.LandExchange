@@ -41,20 +41,42 @@ public sealed class LandParcelGrpcDirectory(LandParcelService.LandParcelServiceC
             AreaM2.FromSquareMetres(area));
     }
 
+    /// <summary>
+    /// Chưa tra được: contracts/proto/gddd/landparcel/v1/land_parcel_service.proto không có RPC tra thửa theo
+    /// parcel_code, và parcel_code (dạng số thửa-mã đơn vị-năm) không chứa số tờ bản đồ nên không dùng được
+    /// GetParcelByLocation. Ghi ở "Cần sửa hợp đồng" của báo cáo T1.8b; không suy đoán thửa.
+    /// </summary>
+    public Task<ParcelByCodeLookup> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
+        Task.FromResult(ParcelByCodeLookup.NotSupported);
+
     /// <inheritdoc />
-    public async Task<string?> FindAdminUnitNameAsync(string adminUnitCode, CancellationToken cancellationToken)
+    public async Task<AdminUnitInfo?> FindAdminUnitAsync(string adminUnitCode, CancellationToken cancellationToken)
     {
         try
         {
             var response = await client.GetAdminUnitAsync(new GetAdminUnitRequest { Code = adminUnitCode }, cancellationToken: cancellationToken)
                 .ResponseAsync.ConfigureAwait(false);
-            return response.AdminUnit?.Name;
+            var unit = response.AdminUnit;
+            if (unit is null || string.IsNullOrEmpty(unit.Name))
+            {
+                return null;
+            }
+
+            return new AdminUnitInfo(unit.Code, unit.Name, ToLevel(unit.Level), unit.HasLegacyProvinceCode ? unit.LegacyProvinceCode : null);
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
         {
             return null;
         }
     }
+
+    private static string? ToLevel(AdminUnitLevel level) => level switch
+    {
+        AdminUnitLevel.City => "city",
+        AdminUnitLevel.Ward => "ward",
+        AdminUnitLevel.Commune => "commune",
+        _ => null,
+    };
 }
 
 /// <summary>Vai trò và mã quyền của cán bộ qua gRPC <c>gddd.identity.v1.AccessService</c>.</summary>

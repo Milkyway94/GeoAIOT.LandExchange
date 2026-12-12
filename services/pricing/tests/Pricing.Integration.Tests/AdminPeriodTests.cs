@@ -15,7 +15,9 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
     {
         Assert.True(app.Issue2026!.StatusCode == HttpStatusCode.Created, CapturedLog.Dump());
         Assert.Equal(HttpStatusCode.Created, app.Issue2027!.StatusCode);
-        var body = await app.Issue2027.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken);
+        var text = await app.Issue2027.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        OpenApiContract.AssertResponse("/admin/land-prices/periods", "post", 201, text);
+        var body = JsonNode.Parse(text)!.AsObject();
         Assert.Equal("2027-01-01", (string?)body!["data"]!["period"]!["valid_from"]);
         Assert.Equal(1, (int)body["data"]!["k_coefficient_count"]!);
     }
@@ -53,6 +55,7 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
     public async Task Same_key_other_content_is_rejected()
     {
         using var response = await app.IssueAsync(TestData.Period("Bảng giá giả lập 2027", "2027-01-01", 6_100_000, 1.5m), TestData.Key2027);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("IDEMPOTENCY_KEY_REUSED", await ErrorCodeAsync(response));
     }
 
@@ -126,7 +129,8 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
         Assert.Equal(2, rows.Count);
         Assert.All(rows, r => Assert.Equal("officer", r.Kind));
         Assert.All(rows, r => Assert.Equal(TestData.AdminOfficer, r.Actor));
-        var second = rows[1].Payload;
+        // Chọn theo nội dung, không theo thứ tự created_at (hai giao dịch có thể trùng mốc thời gian).
+        var second = Assert.Single(rows, r => (string?)r.Payload["details"]?["valid_from"] == "2027-01-01").Payload;
         Assert.Equal("land_price.period_issue", (string?)second["action_code"]);
         Assert.Equal("config_change", (string?)second["category"]);
         var closed = second["details"]!["closed_periods"]!.AsArray();
@@ -152,7 +156,9 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
         request.Headers.Authorization = PricingAppFixture.Bearer(TestData.AdminOfficer);
         using var response = await app.Client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!;
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        OpenApiContract.AssertResponse(path.Split('?')[0]["/api/v1".Length..], "get", 200, text);
+        return JsonNode.Parse(text)!.AsObject();
     }
 
     private async Task<long> CountAuditEventsAsync()
@@ -163,10 +169,13 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
         return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken))!;
     }
 
+    /// <summary>Mã lỗi của phản hồi; thân lỗi được kiểm theo ErrorEnvelope của common.yaml.</summary>
     internal static async Task<string?> ErrorCodeAsync(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         using var doc = JsonDocument.Parse(text);
-        return doc.RootElement.GetProperty("error").GetProperty("code").GetString();
+        var code = doc.RootElement.GetProperty("error").GetProperty("code").GetString();
+        OpenApiContract.AssertError(text, code!);
+        return code;
     }
 }

@@ -108,71 +108,102 @@ public sealed record KCoefficientDto
     public int Version { get; init; }
 }
 
-/// <summary>Một vùng giá trị.</summary>
-public sealed record ZoneDto
-{
-    /// <summary>id.</summary>
-    [JsonPropertyName("id")]
-    public required Guid Id { get; init; }
+/// <summary>Vỏ phản hồi có dữ liệu và meta: <c>{"data": ..., "meta": ...}</c>.</summary>
+/// <typeparam name="T">Kiểu dữ liệu.</typeparam>
+/// <typeparam name="TMeta">Kiểu meta.</typeparam>
+/// <param name="Data">Dữ liệu.</param>
+/// <param name="Meta">Meta.</param>
+public sealed record DataMetaEnvelope<T, TMeta>(
+    [property: JsonPropertyName("data")] T Data,
+    [property: JsonPropertyName("meta")] TMeta Meta);
 
-    /// <summary>zone_code.</summary>
-    [JsonPropertyName("zone_code")]
-    public required string ZoneCode { get; init; }
-
-    /// <summary>name.</summary>
-    [JsonPropertyName("name")]
-    public required string Name { get; init; }
-
-    /// <summary>admin_unit_code.</summary>
-    [JsonPropertyName("admin_unit_code")]
-    public required string AdminUnitCode { get; init; }
-
-    /// <summary>street_name.</summary>
-    [JsonPropertyName("street_name")]
-    public string? StreetName { get; init; }
-
-    /// <summary>segment_desc.</summary>
-    [JsonPropertyName("segment_desc")]
-    public string? SegmentDesc { get; init; }
-}
-
-/// <summary>Đơn vị hành chính rút gọn.</summary>
+/// <summary>common.yaml AdminUnitRef. Chỉ dựng khi land-parcel-service trả được tên (name là bắt buộc).</summary>
 /// <param name="Code">code.</param>
-/// <param name="Name">name (từ land-parcel-service).</param>
-public sealed record AdminUnitRefDto([property: JsonPropertyName("code")] string Code, [property: JsonPropertyName("name")] string? Name);
-
-/// <summary>Vùng trong phản hồi tra giá.</summary>
-/// <param name="ZoneCode">zone_code.</param>
 /// <param name="Name">name.</param>
-/// <param name="AdminUnit">Phường, xã.</param>
-public sealed record LookupZoneDto(
-    [property: JsonPropertyName("zone_code")] string ZoneCode,
+/// <param name="Level">level; bỏ khi không rõ.</param>
+/// <param name="LegacyProvinceCode">legacy_province_code.</param>
+public sealed record AdminUnitRefDto(
+    [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("admin_unit")] AdminUnitRefDto AdminUnit);
+    [property: JsonPropertyName("level"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Level,
+    [property: JsonPropertyName("legacy_province_code")] string? LegacyProvinceCode);
 
-/// <summary>Loại đất. Tên loại đất do land-parcel-service sở hữu, chưa có RPC tra (báo cáo T1.8).</summary>
+/// <summary>
+/// common.yaml LandTypeRef. Chỉ có code: tên loại đất do land-parcel-service sở hữu, chưa có nguồn tra
+/// (CẦN CHỐT: CC-136); hợp đồng cho phép thiếu name.
+/// </summary>
 /// <param name="Code">code.</param>
 public sealed record LandTypeRefDto([property: JsonPropertyName("code")] string Code);
 
-/// <summary>Kỳ trong phản hồi tra giá.</summary>
+/// <summary>pricing-service.openapi.yaml LandPriceZone. admin_unit bỏ khi không tra được tên phường, xã.</summary>
+/// <param name="ZoneCode">zone_code.</param>
+/// <param name="Name">name.</param>
+/// <param name="AdminUnit">Phường, xã.</param>
+/// <param name="StreetName">street_name.</param>
+/// <param name="SegmentDesc">segment_desc.</param>
+public sealed record LandPriceZoneDto(
+    [property: JsonPropertyName("zone_code")] string ZoneCode,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("admin_unit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdminUnitRefDto? AdminUnit,
+    [property: JsonPropertyName("street_name")] string? StreetName,
+    [property: JsonPropertyName("segment_desc")] string? SegmentDesc);
+
+/// <summary>pricing-service.openapi.yaml LandPricePeriod.</summary>
 /// <param name="PeriodId">period_id.</param>
 /// <param name="PeriodName">period_name.</param>
 /// <param name="ValidFrom">valid_from.</param>
 /// <param name="ValidTo">valid_to.</param>
-public sealed record LookupPeriodDto(
+/// <param name="LegalBasis">legal_basis.</param>
+public sealed record LandPricePeriodDto(
     [property: JsonPropertyName("period_id")] Guid PeriodId,
     [property: JsonPropertyName("period_name")] string PeriodName,
     [property: JsonPropertyName("valid_from")] DateOnly ValidFrom,
-    [property: JsonPropertyName("valid_to")] DateOnly? ValidTo);
+    [property: JsonPropertyName("valid_to")] DateOnly? ValidTo,
+    [property: JsonPropertyName("legal_basis")] string? LegalBasis);
+
+/// <summary>pricing-service.openapi.yaml LandPriceMeta.</summary>
+/// <param name="Period">Kỳ.</param>
+/// <param name="EffectiveOn">Ngày tra đã dùng.</param>
+public sealed record LandPriceMetaDto(
+    [property: JsonPropertyName("period")] LandPricePeriodDto Period,
+    [property: JsonPropertyName("effective_on")] DateOnly EffectiveOn);
+
+/// <summary>Meta của <c>GET /land-prices/zones</c>: PageMeta cùng LandPriceMeta.</summary>
+public sealed record ZoneListMetaDto
+{
+    /// <summary>page.</summary>
+    [JsonPropertyName("page")]
+    public required int Page { get; init; }
+
+    /// <summary>page_size.</summary>
+    [JsonPropertyName("page_size")]
+    public required int PageSize { get; init; }
+
+    /// <summary>total_items.</summary>
+    [JsonPropertyName("total_items")]
+    public required int TotalItems { get; init; }
+
+    /// <summary>total_pages.</summary>
+    [JsonPropertyName("total_pages")]
+    public required int TotalPages { get; init; }
+
+    /// <summary>period.</summary>
+    [JsonPropertyName("period")]
+    public required LandPricePeriodDto Period { get; init; }
+
+    /// <summary>effective_on.</summary>
+    [JsonPropertyName("effective_on")]
+    public required DateOnly EffectiveOn { get; init; }
+}
 
 /// <summary>Giá một vị trí (docs/04 mục 3.10).</summary>
 /// <param name="PositionCode">position_code.</param>
-/// <param name="PositionDesc">position_desc.</param>
+/// <param name="PositionDesc">position_desc; bỏ khi cột trống vì hợp đồng khai kiểu string không nhận null.</param>
 /// <param name="PricePerM2">price_per_m2.</param>
 /// <param name="PriceAfterKPerM2">price_after_k_per_m2.</param>
 public sealed record PositionPriceDto(
     [property: JsonPropertyName("position_code")] string PositionCode,
-    [property: JsonPropertyName("position_desc")] string? PositionDesc,
+    [property: JsonPropertyName("position_desc"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PositionDesc,
     [property: JsonPropertyName("price_per_m2")] long PricePerM2,
     [property: JsonPropertyName("price_after_k_per_m2")] long PriceAfterKPerM2);
 
@@ -184,20 +215,93 @@ public sealed record PositionPriceDto(
 /// <param name="Positions">Giá theo vị trí.</param>
 /// <param name="Notice">Lưu ý pháp lý.</param>
 public sealed record LandPriceDto(
-    [property: JsonPropertyName("zone")] LookupZoneDto Zone,
+    [property: JsonPropertyName("zone")] LandPriceZoneDto Zone,
     [property: JsonPropertyName("land_type")] LandTypeRefDto LandType,
-    [property: JsonPropertyName("period")] LookupPeriodDto Period,
+    [property: JsonPropertyName("period")] LandPricePeriodDto Period,
     [property: JsonPropertyName("k_coefficient")] decimal KCoefficient,
     [property: JsonPropertyName("positions")] IReadOnlyList<PositionPriceDto> Positions,
     [property: JsonPropertyName("notice")] string Notice);
+
+/// <summary>Một phần tử của <c>GET /api/v1/land-prices/compare</c>.</summary>
+/// <param name="Zone">Vùng.</param>
+/// <param name="PricePerM2">price_per_m2.</param>
+/// <param name="PriceAfterKPerM2">price_after_k_per_m2.</param>
+public sealed record ComparedZoneDto(
+    [property: JsonPropertyName("zone")] LandPriceZoneDto Zone,
+    [property: JsonPropertyName("price_per_m2")] long PricePerM2,
+    [property: JsonPropertyName("price_after_k_per_m2")] long? PriceAfterKPerM2);
+
+/// <summary>Meta của <c>GET /api/v1/land-prices/compare</c>.</summary>
+/// <param name="Period">Kỳ.</param>
+/// <param name="EffectiveOn">Ngày tra đã dùng.</param>
+/// <param name="LandType">Loại đất.</param>
+/// <param name="PositionCode">Vị trí so sánh.</param>
+/// <param name="KCoefficient">Hệ số K.</param>
+public sealed record CompareMetaDto(
+    [property: JsonPropertyName("period")] LandPricePeriodDto Period,
+    [property: JsonPropertyName("effective_on")] DateOnly EffectiveOn,
+    [property: JsonPropertyName("land_type")] LandTypeRefDto LandType,
+    [property: JsonPropertyName("position_code")] string PositionCode,
+    [property: JsonPropertyName("k_coefficient")] decimal? KCoefficient);
+
+/// <summary>pricing-service.openapi.yaml ParcelLandPrice.</summary>
+public sealed record ParcelLandPriceDto
+{
+    /// <summary>parcel_code.</summary>
+    [JsonPropertyName("parcel_code")]
+    public required string ParcelCode { get; init; }
+
+    /// <summary>admin_unit; bỏ khi không tra được tên.</summary>
+    [JsonPropertyName("admin_unit")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AdminUnitRefDto? AdminUnit { get; init; }
+
+    /// <summary>land_type.</summary>
+    [JsonPropertyName("land_type")]
+    public required LandTypeRefDto LandType { get; init; }
+
+    /// <summary>area_m2, hai chữ số thập phân.</summary>
+    [JsonPropertyName("area_m2")]
+    public required decimal AreaM2 { get; init; }
+
+    /// <summary>zone.</summary>
+    [JsonPropertyName("zone")]
+    public required LandPriceZoneDto Zone { get; init; }
+
+    /// <summary>position_code.</summary>
+    [JsonPropertyName("position_code")]
+    public required string PositionCode { get; init; }
+
+    /// <summary>price_per_m2.</summary>
+    [JsonPropertyName("price_per_m2")]
+    public required long PricePerM2 { get; init; }
+
+    /// <summary>k_coefficient.</summary>
+    [JsonPropertyName("k_coefficient")]
+    public required decimal KCoefficient { get; init; }
+
+    /// <summary>price_after_k_per_m2.</summary>
+    [JsonPropertyName("price_after_k_per_m2")]
+    public required long PriceAfterKPerM2 { get; init; }
+
+    /// <summary>total_vnd: giá bảng × K × diện tích, đồng (CẦN CHỐT: CC-105 làm tròn).</summary>
+    [JsonPropertyName("total_vnd")]
+    public required long TotalVnd { get; init; }
+
+    /// <summary>period.</summary>
+    [JsonPropertyName("period")]
+    public required LandPricePeriodDto Period { get; init; }
+}
 
 /// <summary>Bộ tuần tự hoá sinh sẵn (NativeAOT).</summary>
 [JsonSourceGenerationOptions(WriteIndented = false)]
 [JsonSerializable(typeof(IssuePricePeriodRequest))]
 [JsonSerializable(typeof(DataEnvelope<IssuedPeriodDto>))]
-[JsonSerializable(typeof(DataEnvelope<LandPriceDto>))]
+[JsonSerializable(typeof(DataMetaEnvelope<LandPriceDto, LandPriceMetaDto>))]
+[JsonSerializable(typeof(DataMetaEnvelope<IReadOnlyList<LandPriceZoneDto>, ZoneListMetaDto>))]
+[JsonSerializable(typeof(DataMetaEnvelope<IReadOnlyList<ComparedZoneDto>, CompareMetaDto>))]
+[JsonSerializable(typeof(DataMetaEnvelope<ParcelLandPriceDto, LandPriceMetaDto>))]
 [JsonSerializable(typeof(PageEnvelope<PeriodDto>))]
 [JsonSerializable(typeof(PageEnvelope<KCoefficientDto>))]
-[JsonSerializable(typeof(PageEnvelope<ZoneDto>))]
 [JsonSerializable(typeof(ErrorResponse))]
 public sealed partial class PricingJsonContext : JsonSerializerContext;
