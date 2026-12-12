@@ -1,6 +1,6 @@
 import { Info } from "lucide-react";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ThemeToggle, WipInline } from "@/design";
 import { BrandMark } from "@/layout/BrandMark";
 import { VneidLoginButton } from "./VneidLoginButton";
@@ -9,7 +9,12 @@ import { VneidLoginButton } from "./VneidLoginButton";
  * C-05 Đăng nhập — Login.dc.html. Theo D-08 và docs/07 C-05: chỉ dựng đường VNeID; không có form
  * mật khẩu, không đăng ký, không quên mật khẩu, không chữ ký số hay Cổng DVCQG làm đường đăng nhập.
  */
-export function LoginPage() {
+interface LoginPageProps {
+  /** Thay khối đăng nhập, dùng ở bước quay về từ VNeID (/dang-nhap/xu-ly). */
+  children?: ReactNode;
+}
+
+export function LoginPage({ children }: LoginPageProps = {}) {
   return (
     <div className="l-shell">
       <aside className="l-hero" aria-label="Giới thiệu sàn">
@@ -44,9 +49,7 @@ export function LoginPage() {
           <div className="l-form">
             <h1 className="l-title">Đăng nhập</h1>
             <p className="l-lead">Công dân và người đại diện tổ chức đăng nhập bằng tài khoản định danh điện tử.</p>
-            <Suspense fallback={null}>
-              <VneidLoginButton />
-            </Suspense>
+            <Suspense fallback={null}>{children ?? <VneidLoginButton />}</Suspense>
             <div className="l-info">
               <Info size={16} aria-hidden="true" className="l-info__icon" />
               <div>

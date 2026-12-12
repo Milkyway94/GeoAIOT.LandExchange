@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { addCitizenSession } from "./citizen-session";
 import { resolve } from "node:path";
 
 // T1.10: tám màn công khai và /ho-so, chụp ở ba bề rộng cho verifier so với artboard. Dữ liệu là giả lập (MSW).
@@ -96,8 +97,8 @@ const STATES: readonly Shot[] = [
 
 async function open(page: Page, shot: Shot): Promise<void> {
   if (shot.session) {
-    // CẦN CHỐT: T2.1 — tên cookie phiên công dân; ở đây chỉ để qua middleware khi chụp ảnh.
-    await page.context().addCookies([{ name: "san_citizen_session", value: "gia-lap", domain: "localhost", path: "/" }]);
+    // Middleware từ T2.8 đọc exp của JWT phiên; dùng JWT giả lập còn hạn.
+    await addCitizenSession(page);
   }
   await page.goto(shot.path);
   await shot.ready(page);

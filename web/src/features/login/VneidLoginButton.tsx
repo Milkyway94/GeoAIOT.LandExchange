@@ -5,12 +5,10 @@ import { ChevronRight, Fingerprint } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
+import { rememberLoginAttempt } from "@/features/citizen/session/loginAttempt";
+import { safeReturnPath } from "@/features/citizen/session/session";
 
-/** Chỉ nhận đường dẫn nội bộ để tránh chuyển hướng mở (open redirect). */
-export function safeReturnPath(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/tong-quan";
-  return value;
-}
+export { safeReturnPath };
 
 /**
  * Đường đăng nhập duy nhất của công dân (CLAUDE.md ràng buộc 4, D-08): lấy địa chỉ uỷ quyền
@@ -29,6 +27,8 @@ export function VneidLoginButton() {
       );
       const url = body.data?.authorize_url;
       if (!url) throw new Error("Thiếu địa chỉ uỷ quyền");
+      // Giữ state để đối chiếu ở bước quay về (chống giả mạo yêu cầu), cùng đường quay lại.
+      rememberLoginAttempt({ state: body.data?.state ?? "", returnTo });
       return url;
     },
     onSuccess: (url) => window.location.assign(url),

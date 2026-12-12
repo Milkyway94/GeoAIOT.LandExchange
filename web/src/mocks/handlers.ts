@@ -4,6 +4,7 @@ import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
 import { adminHandlers } from "./handlers-admin";
 import { catalogHandlers } from "./handlers-catalog";
+import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
@@ -38,6 +39,8 @@ const MOCK_AUDIT = [
 export const handlers = [
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
+  // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
+  ...citizenHandlers,
   ...publicHandlers,
   ...catalogHandlers,
 
