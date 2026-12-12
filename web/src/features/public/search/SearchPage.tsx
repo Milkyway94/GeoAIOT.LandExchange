@@ -137,7 +137,7 @@ export function SearchPage() {
   const unitsQ = useAdminUnits();
   const typesQ = useLandTypes();
   const applied = activeFilterLabels(state, {
-    unit: (c) => unitsQ.data?.data?.find((u) => u.code === c)?.name,
+    unit: (c) => unitsQ.data?.data?.find((u) => u.code === c)?.name ?? undefined,
     landType: (c) => typesQ.data?.data?.find((t) => t.code === c)?.name,
   });
   const total = query.data?.meta?.total_items;

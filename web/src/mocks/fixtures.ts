@@ -2,6 +2,7 @@
 // Kiểu lấy từ client sinh từ contracts/openapi để fixture không lệch hợp đồng.
 import type { components as Identity } from "@/api/generated/identity-service";
 import type { components as Integration } from "@/api/generated/integration-gateway";
+import { ROLE_PERMISSIONS } from "./fixtures-admin";
 import type { MockOfficerRole } from "./scenario";
 
 type OfficerSelf = Identity["schemas"]["OfficerSelf"];
@@ -24,7 +25,7 @@ export function mockOfficer(role: MockOfficerRole): OfficerSelf {
     unit_name: ROLE_UNIT[role],
     account_status: "active",
     roles: [role],
-    permissions: [],
+    permissions: [...ROLE_PERMISSIONS[role]],
     scope_kind: role === "system_admin" ? "city" : "branch",
     scope_units: [],
     allow_personal_data: role !== "system_admin",

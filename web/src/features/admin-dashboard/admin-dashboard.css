@@ -16,7 +16,8 @@
   align-items: center;
   gap: var(--sp-3);
   font-size: var(--fs-12);
-  color: var(--tx3);
+  /* --tx2 thay --tx3: --tx3 trên nền --bg không đạt 4,5:1 (axe color-contrast, T2.9). */
+  color: var(--tx2);
   margin-bottom: var(--sp-3);
 }
 
@@ -27,7 +28,7 @@
 }
 
 .a-digitization__note {
-  color: var(--tx3);
+  color: var(--tx2);
 }
 
 .a-area {

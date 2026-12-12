@@ -36,7 +36,7 @@ export function LookupForm({ lookup }: { lookup: LandPriceLookup }) {
           hint={units.isError ? "Không tải được danh mục phường, xã." : undefined}
           options={
             (units.data?.data ?? []).length > 0
-              ? (units.data?.data ?? []).map((u) => ({ value: u.code, label: u.name }))
+              ? (units.data?.data ?? []).map((u) => ({ value: u.code, label: u.name ?? u.code }))
               : [{ value: "", label: units.isPending ? "Đang tải danh mục…" : "Chưa có danh mục" }]
           }
         />

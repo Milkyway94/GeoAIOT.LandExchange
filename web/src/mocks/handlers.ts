@@ -2,6 +2,7 @@
 import { http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
+import { adminHandlers } from "./handlers-admin";
 import { catalogHandlers } from "./handlers-catalog";
 import { publicHandlers } from "./handlers-public";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
@@ -35,6 +36,8 @@ const MOCK_AUDIT = [
 ] as const;
 
 export const handlers = [
+  // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
+  ...adminHandlers,
   ...publicHandlers,
   ...catalogHandlers,
 

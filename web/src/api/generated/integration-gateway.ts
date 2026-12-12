@@ -648,6 +648,15 @@ export interface paths {
          * @description Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
          *     cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
          *
+         *     Đề xuất của tài liệu (task T2.C1, theo hiện thực của integration-gateway task T1.7b);
+         *     nội dung thông báo và cách xác thực còn CẦN CHỐT: CC-08 (iLIS có webhook không, nội dung
+         *     ra sao), CC-12 (mTLS hay chữ ký). Tới khi chốt: xác thực trước khi đọc thân (QT-W1;
+         *     sai trả 401 và ghi kiểm toán webhook.signature_invalid); thân là đối tượng JSON tối đa
+         *     64 KiB, bắt buộc có webhook_ref (QT-W2). Thông báo chỉ là tín hiệu: service ghi biên nhận
+         *     (integration_webhook_receipt, nội dung đã che, QT-W4) và xếp một phiên ilis_delta trong
+         *     cùng giao dịch (QT-W3), trả 201. Cùng webhook_ref đến lại thì không xếp phiên mới, trả
+         *     200 với status = duplicate để bên gửi không thử lại.
+         *
          */
         post: {
             parameters: {
@@ -658,22 +667,55 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Tham chiếu duy nhất của thông báo phía iLIS (QT-W2), lưu ở
+                         *     integration_webhook_receipt.webhook_ref với UNIQUE (endpoint_code,
+                         *     webhook_ref). Tên trường là đề xuất phía sàn (CẦN CHỐT: CC-08).
+                         *      */
+                        webhook_ref: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Thông báo trùng webhook_ref đã nhận trước đó; bỏ qua về mặt nghiệp vụ (QT-W2) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                webhook_ref: string;
+                                /** @constant */
+                                status: "duplicate";
+                            };
+                        };
+                    };
+                };
+                /** @description Đã ghi biên nhận và xếp phiên đồng bộ ilis_delta */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                webhook_ref: string;
+                                /**
+                                 * Format: uuid
+                                 * @description sync_job.id của phiên ilis_delta vừa xếp (trigger_kind = event)
+                                 */
+                                sync_job_id: string;
+                                /** @constant */
+                                status: "queued";
+                            };
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -904,12 +946,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         PageMeta: {
             page: number;

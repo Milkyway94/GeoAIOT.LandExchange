@@ -273,7 +273,8 @@
 }
 
 .a-health__status--none {
-  color: var(--tx3);
+  /* --tx2: --tx3 không đạt tương phản 4,5:1 ở cỡ chữ 12px (axe, T2.9). */
+  color: var(--tx2);
 }
 
 .a-wip-row {
