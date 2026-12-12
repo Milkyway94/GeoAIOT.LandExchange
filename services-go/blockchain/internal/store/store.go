@@ -2,10 +2,12 @@
 // V002: SELECT, INSERT trên ba bảng bất biến audit_log, transaction_hash_chain,
 // anchor_record_link; SELECT, INSERT, UPDATE trên blockchain_anchor, outbox_event).
 //
-// Không có câu UPDATE hay DELETE nào trên ba bảng bất biến. Ghi chuỗi băm luôn chạy trong giao
-// dịch đã lấy khoá khuyến nghị chainLockKey TRƯỚC câu INSERT, để seq (cột IDENTITY, sinh trước
-// trigger) tăng đúng theo thứ tự nối chuỗi: nếu chỉ dựa vào khoá trong trigger thì hai giao dịch
-// đồng thời có thể nhận seq theo một thứ tự và nối chuỗi theo thứ tự ngược lại.
+// Không có câu UPDATE hay DELETE nào trên ba bảng bất biến. Từ db/blockchain V003 trigger
+// enforce_hash_chain_link tự cấp lại seq bằng nextval() SAU khi lấy khoá 761001, nên thứ tự seq
+// bằng thứ tự nối chuỗi mà không cần bên gọi. Service vẫn lấy khoá chainLockKey ở đầu giao dịch ghi
+// chuỗi (task T2.3b xét giữ): khoá khuyến nghị cùng giao dịch lấy lại được nên trigger không chờ thêm,
+// và khoá này còn tuần tự hoá bước "đọc mắt đã có rồi mới nối" (findChain trước insertChain) để hai
+// giao dịch đồng thời không cùng nối một (record_type, record_id).
 package store
 
 import (
@@ -18,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// chainLockKey bằng khoá trong hàm enforce_hash_chain_link (db/blockchain V001).
+// chainLockKey bằng khoá trong hàm enforce_hash_chain_link (db/blockchain V001, V003).
 const chainLockKey = 761001
 
 // batchLockKey là khoá khuyến nghị riêng của bước gom lô (đề xuất của T2.3), để nhiều bản sao

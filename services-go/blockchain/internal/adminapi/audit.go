@@ -1,0 +1,367 @@
+package adminapi
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gddd-cantho/libs/go/apperr"
+	"gddd-cantho/services-go/blockchain/internal/access"
+	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/store"
+)
+
+// Miền giá trị lấy đúng từ db/blockchain/migrations/V001__init.sql.
+var (
+	auditCategories = []string{"auth", "case_decision", "data_edit", "export", "config_change",
+		"permission_change", "integration", "data_access"}
+	auditResults = []string{"success", "failure", "needs_review"}
+	uuidRe       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// Phân trang theo con trỏ (common.yaml Cursor, Limit).
+const (
+	defaultLimit = 50
+	maxLimit     = 100
+)
+
+type cursorJSON struct {
+	O string `json:"o"`
+	I string `json:"i"`
+}
+
+func encodeCursor(e store.AuditEntry) string {
+	b, _ := json.Marshal(cursorJSON{O: e.OccurredAt.UTC().Format(time.RFC3339Nano), I: e.ID})
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(s string) (*store.AuditCursor, error) {
+	invalid := apperr.New(apperr.ValidationInvalidCursor)
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, invalid
+	}
+	var c cursorJSON
+	if err := json.Unmarshal(b, &c); err != nil || !uuidRe.MatchString(c.I) {
+		return nil, invalid
+	}
+	at, err := time.Parse(time.RFC3339Nano, c.O)
+	if err != nil {
+		return nil, invalid
+	}
+	return &store.AuditCursor{OccurredAt: at, ID: strings.ToLower(c.I)}, nil
+}
+
+func enumList(raw, field string, allowed []string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var out []string
+	for _, v := range strings.Split(raw, ",") {
+		v = strings.TrimSpace(v)
+		if !slices.Contains(allowed, v) {
+			return nil, validation(field, "giá trị ngoài miền: "+strings.Join(allowed, ", "))
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func optUUID(q map[string][]string, field string) (*string, error) {
+	v := strings.TrimSpace(first(q, field))
+	if v == "" {
+		return nil, nil
+	}
+	if !uuidRe.MatchString(v) {
+		return nil, validation(field, "phải là UUID")
+	}
+	v = strings.ToLower(v)
+	return &v, nil
+}
+
+func optTime(q map[string][]string, field string) (*time.Time, error) {
+	v := first(q, field)
+	if v == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return nil, validation(field, "thời điểm RFC 3339 có múi giờ")
+	}
+	return &t, nil
+}
+
+func first(q map[string][]string, k string) string {
+	if v := q[k]; len(v) > 0 {
+		return v[0]
+	}
+	return ""
+}
+
+func optString(q map[string][]string, k string) *string {
+	v := strings.TrimSpace(first(q, k))
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func parseAuditFilter(r *http.Request) (store.AuditFilter, error) {
+	if err := onlyParams(r, "category", "action_code", "actor_officer_id", "target_type", "target_id", "result",
+		"occurred_from", "occurred_to", "cursor", "limit"); err != nil {
+		return store.AuditFilter{}, err
+	}
+	q := r.URL.Query()
+	f := store.AuditFilter{Limit: defaultLimit, ActionCode: optString(q, "action_code"), TargetType: optString(q, "target_type")}
+	var err error
+	if f.Categories, err = enumList(first(q, "category"), "category", auditCategories); err != nil {
+		return f, err
+	}
+	if f.Results, err = enumList(first(q, "result"), "result", auditResults); err != nil {
+		return f, err
+	}
+	if f.ActorOfficerID, err = optUUID(q, "actor_officer_id"); err != nil {
+		return f, err
+	}
+	if f.TargetID, err = optUUID(q, "target_id"); err != nil {
+		return f, err
+	}
+	if f.From, err = optTime(q, "occurred_from"); err != nil {
+		return f, err
+	}
+	if f.To, err = optTime(q, "occurred_to"); err != nil {
+		return f, err
+	}
+	if v := first(q, "limit"); v != "" {
+		if f.Limit, err = strconv.Atoi(v); err != nil || f.Limit < 1 || f.Limit > maxLimit {
+			return f, validation("limit", "số nguyên từ 1 đến 100")
+		}
+	}
+	if v := first(q, "cursor"); v != "" {
+		if f.After, err = decodeCursor(v); err != nil {
+			return f, err
+		}
+	}
+	return f, nil
+}
+
+func (h *Handler) listAudit(w http.ResponseWriter, r *http.Request, c caller) {
+	sc, ok := c.auditScope(true)
+	if !ok {
+		apperr.WriteHTTP(w, apperr.New(apperr.PermissionDenied), c.requestID)
+		return
+	}
+	f, err := parseAuditFilter(r)
+	if err != nil {
+		apperr.WriteHTTP(w, err, c.requestID)
+		return
+	}
+	ctx := r.Context()
+	entries, more, err := h.Store.ListAudit(ctx, sc, f)
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đọc nhật ký kiểm toán", err)
+		return
+	}
+	primary, err := h.primaryAnchors(r, entries)
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đọc lô ghi mốc của nhật ký", err)
+		return
+	}
+	data := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		data = append(data, auditDTO(e, primary, c.access.CanViewCaseContent))
+	}
+	meta := map[string]any{"limit": f.Limit, "next_cursor": nil}
+	if more && len(entries) > 0 {
+		meta["next_cursor"] = encodeCursor(entries[len(entries)-1])
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": data, "meta": meta})
+}
+
+func recordKey(e store.AuditEntry) (store.RecordKey, bool) {
+	if e.LedgerRecordType == nil || e.LedgerRecordID == nil {
+		return store.RecordKey{}, false
+	}
+	rt, err := ledger.ParseRecordType(*e.LedgerRecordType)
+	if err != nil || !uuidRe.MatchString(*e.LedgerRecordID) {
+		return store.RecordKey{}, false
+	}
+	return store.RecordKey{RecordType: rt, RecordID: strings.ToLower(*e.LedgerRecordID)}, true
+}
+
+// primaryAnchors trả lô primary (dòng anchor_role = primary) của bản ghi ghi mốc mỗi dòng nhật ký.
+func (h *Handler) primaryAnchors(r *http.Request, entries []store.AuditEntry) (map[store.RecordKey]store.AnchorDetail, error) {
+	var keys []store.RecordKey
+	for _, e := range entries {
+		if k, ok := recordKey(e); ok {
+			keys = append(keys, k)
+		}
+	}
+	all, err := h.Store.AnchorsOfRecords(r.Context(), keys)
+	if err != nil {
+		return nil, err
+	}
+	out := map[store.RecordKey]store.AnchorDetail{}
+	for _, a := range all {
+		k := store.RecordKey{RecordType: ledger.RecordType(a.RecordType), RecordID: a.RecordID}
+		if _, seen := out[k]; !seen && a.Role == ledger.RolePrimary {
+			out[k] = a
+		}
+	}
+	return out, nil
+}
+
+// auditDTO dựng AuditLogEntry. Cán bộ không có vai trò xem nội dung hồ sơ (quản trị hệ thống) không
+// nhận target_label và details: hai trường này có thể chứa mã hồ sơ và nội dung nghiệp vụ (CLAUDE.md
+// ràng buộc 9, AC-013). CẦN CHỐT: T2.3b-AUDIT-ADMIN-MASK — danh sách trường che với quản trị hệ thống.
+func auditDTO(e store.AuditEntry, primary map[store.RecordKey]store.AnchorDetail, canViewContent bool) map[string]any {
+	details := json.RawMessage(e.Details)
+	if len(details) == 0 {
+		details = json.RawMessage("{}")
+	}
+	targetLabel := e.TargetLabel
+	if !canViewContent {
+		details, targetLabel = json.RawMessage("{}"), nil
+	}
+	out := map[string]any{"id": e.ID, "occurred_at": ts(e.OccurredAt), "category": e.Category,
+		"action_code": e.ActionCode, "action_label": e.ActionLabel, "actor_kind": e.ActorKind, "actor_label": e.ActorLabel,
+		"actor_role_code": e.ActorRoleCode, "target_type": e.TargetType, "target_id": e.TargetID, "target_label": targetLabel,
+		"result": e.Result, "admin_unit_code": e.AdminUnitCode, "client_ip": e.ClientIP, "request_id": e.RequestID,
+		"is_sensitive": e.IsSensitive, "details": details}
+	if k, ok := recordKey(e); ok {
+		if a, ok := primary[k]; ok {
+			out["anchor"] = anchorRefDTO(a)
+		}
+	}
+	return out
+}
+
+// anchorRefDTO dựng AnchorRef (common.yaml). Trường lớp sổ cái không trả về thì null, không giả.
+func anchorRefDTO(a store.AnchorDetail) map[string]any {
+	return map[string]any{"id": a.ID, "anchor_group_id": a.GroupID, "anchor_mode": string(a.Mode),
+		"network": string(a.Network), "anchor_role": string(a.Role), "merkle_root": hex.EncodeToString(a.MerkleRoot),
+		"chain_id": a.ChainID, "tx_hash": a.TxHash, "block_number": a.BlockNumber, "event_count": a.EventCount,
+		"status": string(a.Status), "cross_check_status": string(a.CrossCheck), "cross_check_note": a.CrossCheckNote,
+		"cross_checked_at": tsPtr(a.CrossCheckedAt), "confirmed_at": tsPtr(a.ConfirmedAt),
+		"submitted_at": tsPtr(a.SubmittedAt), "retry_count": a.RetryCount, "last_error": a.LastError}
+}
+
+// verificationHint là gợi ý kiểm chứng độc lập (docs/04 mục 3.13, ví dụ phản hồi proof).
+const verificationHint = "So khớp record_hash với merkle_root qua merkle_proof (RFC 9162), rồi đối chiếu merkle_root trên lớp sổ cái tương ứng: với besu và ndachain đối chiếu tx_hash qua JSON-RPC của mạng có chain_id tương ứng; với local_hash_chain đối chiếu mắt chuỗi tại hash_chain_seq trong transaction_hash_chain."
+
+func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request, c caller) {
+	sc, ok := c.auditScope(true)
+	if !ok {
+		apperr.WriteHTTP(w, apperr.New(apperr.PermissionDenied), c.requestID)
+		return
+	}
+	if err := onlyParams(r); err != nil {
+		apperr.WriteHTTP(w, err, c.requestID)
+		return
+	}
+	id := r.PathValue("id")
+	if !uuidRe.MatchString(id) {
+		apperr.WriteHTTP(w, validation("id", "phải là UUID"), c.requestID)
+		return
+	}
+	ctx := r.Context()
+	e, err := h.Store.GetAudit(ctx, sc, strings.ToLower(id))
+	if errors.Is(err, store.ErrNotFound) {
+		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+		return
+	}
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đọc bản ghi kiểm toán", err)
+		return
+	}
+	k, ok := recordKey(e)
+	if !ok {
+		// Hành động không thuộc danh sách bắt buộc ghi mốc: không có bằng chứng.
+		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+		return
+	}
+	chainRow, err := h.Store.FindChain(ctx, k.RecordType, k.RecordID)
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đọc chuỗi băm", err)
+		return
+	}
+	anchors, err := h.Store.AnchorsOfRecords(ctx, []store.RecordKey{k})
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đọc lô ghi mốc", err)
+		return
+	}
+	if chainRow == nil || len(anchors) == 0 {
+		// Bản ghi còn trong hàng chờ, chưa vào lô nào: chưa có bằng chứng; không dựng bằng chứng giả.
+		// CẦN CHỐT: T2.3b-PROOF-PENDING — hợp đồng AnchorProof đòi anchors ít nhất một phần tử.
+		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": proofDTO(e, k, chainRow, anchors)})
+}
+
+func proofDTO(e store.AuditEntry, k store.RecordKey, chainRow *store.ChainRow, anchors []store.AnchorDetail) map[string]any {
+	items := make([]map[string]any, 0, len(anchors))
+	var primaryNetwork, groupID any
+	for _, a := range anchors {
+		item := anchorRefDTO(a)
+		proof := a.MerkleProof
+		if len(proof) == 0 {
+			proof = json.RawMessage("[]")
+		}
+		leaf := a.LeafIndex
+		if leaf == nil && a.EventCount == 1 {
+			zero := 0
+			leaf = &zero // lô một bản ghi: lá duy nhất ở vị trí 0 (QT-AP3)
+		}
+		item["leaf_index"], item["merkle_proof"], item["hash_chain_seq"] = leaf, proof, a.HashChainSeq
+		items = append(items, item)
+		if a.Role == ledger.RolePrimary && primaryNetwork == nil {
+			primaryNetwork, groupID = string(a.Network), a.GroupID
+		}
+	}
+	return map[string]any{"audit_log_id": e.ID, "record_type": string(k.RecordType),
+		"record_hash": hex.EncodeToString(chainRow.RecordHash), "primary_network": primaryNetwork,
+		"anchor_group_id": groupID, "anchors": items, "verification_hint": verificationHint}
+}
+
+// AuditLogSummary (docs/04 mục 3.13).
+func (h *Handler) auditSummary(w http.ResponseWriter, r *http.Request, c caller) {
+	if !c.access.Has(access.PermAuditRead) {
+		apperr.WriteHTTP(w, apperr.New(apperr.PermissionDenied), c.requestID)
+		return
+	}
+	sc, _ := c.auditScope(false)
+	if err := onlyParams(r, "day"); err != nil {
+		apperr.WriteHTTP(w, err, c.requestID)
+		return
+	}
+	now := h.now()
+	day := now.In(displayZone)
+	if v := r.URL.Query().Get("day"); v != "" {
+		d, err := time.ParseInLocation("2006-01-02", v, displayZone)
+		if err != nil {
+			apperr.WriteHTTP(w, validation("day", "ngày dạng YYYY-MM-DD"), c.requestID)
+			return
+		}
+		day = d
+	}
+	from := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, displayZone)
+	ctx := r.Context()
+	counts, err := h.Store.CountAudit(ctx, sc, from, from.AddDate(0, 0, 1))
+	if err != nil {
+		h.fail(ctx, w, c.requestID, "đếm nhật ký kiểm toán", err)
+		return
+	}
+	// anomaly_alert_count null: chưa có nơi lưu cảnh báo bảo mật trong schema blockchain và chưa chốt
+	// đếm cảnh báo phát sinh hay chưa xử lý (CẦN CHỐT ở docs/04 mục 3.13); giao diện hiển thị dấu gạch.
+	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
+		"day": from.Format("2006-01-02"), "event_count": counts.Events, "failed_login_count": counts.FailedLogins,
+		"anomaly_alert_count": nil, "sensitive_action_count": counts.Sensitive, "computed_at": ts(now)}})
+}

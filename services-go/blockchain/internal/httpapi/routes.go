@@ -1,5 +1,5 @@
 // Package httpapi dựng bộ định tuyến HTTP của blockchain-service: /healthz (sống), /readyz (sẵn sàng:
-// kết nối CSDL) và đường dẫn công khai tra cứu mã xác minh.
+// kết nối CSDL), đường dẫn công khai tra cứu mã xác minh và các tuyến /api/v1/admin/** (gói adminapi).
 package httpapi
 
 import (
@@ -11,8 +11,8 @@ import (
 // readyTimeout là thời hạn kiểm sẵn sàng.
 const readyTimeout = 2 * time.Second
 
-// Routes trả bộ định tuyến.
-func Routes(ready func(context.Context) error, verifyPath string, verify http.Handler) http.Handler {
+// Routes trả bộ định tuyến; extra gắn thêm tuyến (tuyến quản trị).
+func Routes(ready func(context.Context) error, verifyPath string, verify http.Handler, extra ...func(*http.ServeMux)) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -29,5 +29,8 @@ func Routes(ready func(context.Context) error, verifyPath string, verify http.Ha
 		_, _ = w.Write([]byte("ok"))
 	})
 	mux.Handle(verifyPath, verify)
+	for _, register := range extra {
+		register(mux)
+	}
 	return mux
 }

@@ -115,7 +115,9 @@ func ensureRecord(ctx context.Context, t pgx.Tx, e ChainEntry, mode ledger.Mode,
 	}
 	if primary == nil && mode == ledger.ModeImmediate {
 		leaf := ledger.Leaf{Seq: row.Seq, RecordType: e.RecordType, RecordID: e.RecordID, RecordHash: row.RecordHash}
-		id, err := createGroup(ctx, t, ledger.ModeImmediate, []ledger.Leaf{leaf}, e.OccurredAt, e.OccurredAt, layers)
+		// Lô một bản ghi: merkle_root = record_hash (docs/09 mục 9.6), nên dấu thời gian của mắt chuỗi
+		// cũng là dấu thời gian mức lô. Không có (bản ghi đã nối từ trước) thì tác vụ đóng dấu lô bổ sung.
+		id, err := createGroup(ctx, t, ledger.ModeImmediate, []ledger.Leaf{leaf}, e.OccurredAt, e.OccurredAt, layers, e.TSA)
 		if err != nil {
 			return ChainRow{}, false, nil, err
 		}
@@ -150,8 +152,10 @@ func proofJSON(p [][]byte) ([]byte, error) {
 
 // createGroup tạo một lô logic: một dòng blockchain_anchor cho mỗi lớp (cùng anchor_group_id, cùng
 // merkle_root, đúng một primary) và một dòng anchor_record_link cho mỗi bản ghi trên mỗi lớp.
-// Trả id của dòng primary.
-func createGroup(ctx context.Context, t pgx.Tx, mode ledger.Mode, leaves []ledger.Leaf, from, to time.Time, layers []ledger.Layer) (string, error) {
+// Trả id của dòng primary. stamp (có thể nil) là dấu thời gian RFC 3161 đã kiểm trên đúng merkle_root
+// của lô; dùng cho mọi dòng của lô (tsa_token, tsa_authority, tsa_timestamp, db/blockchain V003).
+func createGroup(ctx context.Context, t pgx.Tx, mode ledger.Mode, leaves []ledger.Leaf, from, to time.Time,
+	layers []ledger.Layer, stamp *tsa.Stamp) (string, error) {
 	hashes := make([][]byte, len(leaves))
 	for i, l := range leaves {
 		hashes[i] = l.RecordHash
@@ -170,6 +174,15 @@ func createGroup(ctx context.Context, t pgx.Tx, mode ledger.Mode, leaves []ledge
 			return "", err
 		}
 	}
+	if stamp != nil && len(leaves) != 1 {
+		return "", errors.New("dấu thời gian lúc tạo lô chỉ dùng cho lô một bản ghi")
+	}
+	var token []byte
+	var authority *string
+	var stampAt *time.Time
+	if stamp != nil {
+		token, authority, stampAt = stamp.Token, &stamp.Authority, &stamp.Time
+	}
 	var groupID *string
 	var primaryID string
 	for _, layer := range layers {
@@ -180,11 +193,11 @@ func createGroup(ctx context.Context, t pgx.Tx, mode ledger.Mode, leaves []ledge
 		var id, gid string
 		err := t.QueryRow(ctx, `INSERT INTO blockchain.blockchain_anchor
 			(anchor_group_id, anchor_mode, network, anchor_role, merkle_root, event_count, window_from, window_to,
-			 status, cross_check_status)
-			VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, 'pending', $9)
+			 status, cross_check_status, tsa_token, tsa_authority, tsa_timestamp)
+			VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, 'pending', $9, $10, $11, $12)
 			RETURNING id::text, anchor_group_id::text`,
 			groupID, string(mode), string(layer.Network), string(layer.Role), root, len(leaves), from, to,
-			string(cross)).Scan(&id, &gid)
+			string(cross), token, authority, stampAt).Scan(&id, &gid)
 		if err != nil {
 			return "", fmt.Errorf("tạo lô ghi mốc %s: %w", layer.Network, err)
 		}

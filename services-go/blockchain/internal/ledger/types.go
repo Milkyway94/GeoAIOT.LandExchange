@@ -36,6 +36,24 @@ func ParseNetwork(s string) (Network, error) {
 	return n, nil
 }
 
+// besuValidatorCount là số validator của mạng Besu cấp thành phố theo bản chốt (docs/09 mục 9.6:
+// 4 validator cộng 1 boot node không tham gia đồng thuận).
+const besuValidatorCount = 4
+
+// besuConsensus là cơ chế đồng thuận của mạng Besu theo bản chốt (docs/09 mục 9.6).
+const besuConsensus = "IBFT 2.0"
+
+// Consensus trả cơ chế đồng thuận và số validator của một lớp (QT-AL5, docs/04 mục 3.13). nil với
+// local_hash_chain (lớp 1 không phải mạng blockchain, hiển thị số validator là sai sự thật) và với
+// ndachain (thông tin do mạng quốc gia cung cấp, chưa có đầu nối: CC-10).
+func (n Network) Consensus() (*string, *int) {
+	if n == NetworkBesu {
+		c, v := besuConsensus, besuValidatorCount
+		return &c, &v
+	}
+	return nil, nil
+}
+
 // Role là enum anchor_role.
 type Role string
 

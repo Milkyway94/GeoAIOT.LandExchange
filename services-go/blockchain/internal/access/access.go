@@ -1,0 +1,108 @@
+// Package access đọc ngữ cảnh phân quyền của cán bộ từ identity-service
+// (gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId, T2.C2) theo claim sub và sid
+// của token, ở MỖI yêu cầu, không cache, để thay đổi quyền, phạm vi và thu hồi phiên có hiệu lực
+// ngay (docs/06 mục 5.3, AC-005, KC-03). Theo mẫu services-go/integration-gateway/internal/access.
+package access
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	idv1 "gddd-cantho/libs/go/gen/proto/gddd/identity/v1"
+)
+
+// Mã quyền dùng ở blockchain-service (docs/06 mục 2.4; bảng identity.permission).
+const (
+	// PermAuditRead: xem nhật ký kiểm toán (theo phạm vi; quản trị hệ thống toàn thành phố) và trạng
+	// thái các lớp sổ cái (docs/06 mục 2.5 cuối).
+	PermAuditRead = "audit.read"
+	// PermAuditReadOwn: xem nhật ký của chính mình.
+	PermAuditReadOwn = "audit.read_own"
+)
+
+// ErrOfficerNotFound báo identity-service không có cán bộ mang sub này.
+var ErrOfficerNotFound = errors.New("không có cán bộ")
+
+// Context là ngữ cảnh phân quyền hiện hành của một cán bộ.
+type Context struct {
+	OfficerID       string
+	Active          bool
+	RoleCodes       []string
+	PermissionCodes []string
+	IsCityWide      bool
+	// AdminUnitCodes là mã phường, xã đã giải từ phạm vi; rỗng khi IsCityWide.
+	AdminUnitCodes []string
+	// HasUnscopedRole: có vai trò đang hiệu lực với role.requires_data_scope = false (quản trị hệ
+	// thống, D-01). docs/06 mục 2.4 ghi "Có" (không theo phạm vi) cho quyền của vai trò này.
+	HasUnscopedRole    bool
+	CanViewCaseContent bool
+	// SessionActive: kết quả kiểm phiên theo sid; nil khi không gửi sid.
+	SessionActive *bool
+}
+
+// Has cho biết cán bộ đang hoạt động và có mã quyền.
+func (c Context) Has(permission string) bool {
+	return c.Active && slices.Contains(c.PermissionCodes, permission)
+}
+
+// Provider trả ngữ cảnh phân quyền theo sub (và sid nếu có).
+type Provider interface {
+	OfficerAccessBySubject(ctx context.Context, subject, sid string) (Context, error)
+}
+
+// GRPCProvider gọi AccessService của identity-service.
+type GRPCProvider struct {
+	client idv1.AccessServiceClient
+}
+
+// NewGRPCProvider dựng GRPCProvider trên kết nối có sẵn.
+func NewGRPCProvider(conn grpc.ClientConnInterface) *GRPCProvider {
+	return &GRPCProvider{client: idv1.NewAccessServiceClient(conn)}
+}
+
+// OfficerAccessBySubject gọi GetOfficerAccessContextByExternalId. NOT_FOUND thành ErrOfficerNotFound.
+func (p *GRPCProvider) OfficerAccessBySubject(ctx context.Context, subject, sid string) (Context, error) {
+	req := &idv1.GetOfficerAccessContextByExternalIdRequest{ExternalId: subject}
+	if sid != "" {
+		req.Sid = &sid
+	}
+	resp, err := p.client.GetOfficerAccessContextByExternalId(ctx, req)
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return Context{}, ErrOfficerNotFound
+		}
+		return Context{}, fmt.Errorf("gọi AccessService.GetOfficerAccessContextByExternalId: %w", err)
+	}
+	c := FromResponse(resp.GetAccessContext())
+	if resp.SessionActive != nil {
+		v := resp.GetSessionActive()
+		c.SessionActive = &v
+	}
+	return c, nil
+}
+
+// FromResponse chuyển phản hồi gRPC thành Context. Tài khoản khác ACTIVE thì không có quyền nào.
+func FromResponse(resp *idv1.GetOfficerAccessContextResponse) Context {
+	c := Context{OfficerID: resp.GetOfficerId(),
+		Active: resp.GetAccountStatus() == idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE}
+	if !c.Active {
+		return c
+	}
+	for _, r := range resp.GetRoles() {
+		c.RoleCodes = append(c.RoleCodes, r.GetRoleCode())
+		c.HasUnscopedRole = c.HasUnscopedRole || !r.GetRequiresDataScope()
+	}
+	c.PermissionCodes = slices.Clone(resp.GetPermissionCodes())
+	c.IsCityWide = resp.GetIsCityWide()
+	if !c.IsCityWide {
+		c.AdminUnitCodes = slices.Clone(resp.GetEffectiveAdminUnitCodes())
+	}
+	c.CanViewCaseContent = resp.GetCanViewCaseContent()
+	return c
+}

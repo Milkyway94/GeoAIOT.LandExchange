@@ -45,7 +45,7 @@ func (s *sink) InsertOutbox(_ context.Context, evs ...store.Outbox) error {
 func newHandler(alerts *sink) (*Handler, *[]time.Duration) {
 	var slept []time.Duration
 	h := &Handler{Service: &Service{Resolver: Unassigned{}, Store: nopStore{}}, Scanner: &Scanner{Step: time.Second, Max: 5 * time.Second},
-		Alerts: alerts, Floor: 50 * time.Millisecond, IPPepper: []byte("muoi-ip-0123456789"),
+		Alerts: alerts, Floor: 50 * time.Millisecond, IPPepper: []byte("muoi-ip-0123456789"), IPHashKey: []byte(testIPHashKey),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) },
 		Sleep:  func(_ context.Context, d time.Duration) { slept = append(slept, d) }}

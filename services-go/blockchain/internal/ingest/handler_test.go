@@ -99,8 +99,39 @@ func TestHandleWritesAuditAndChain(t *testing.T) {
 	if st.entries[0].DecidedByRef == nil || *st.entries[0].DecidedByRef == officer {
 		t.Fatal("decided_by_ref phải là băm, không phải id rõ")
 	}
-	if !strings.Contains(string(r.Details), `"ledger_record"`) {
-		t.Fatal("details phải giữ ledger_record")
+	if strings.Contains(string(r.Details), `"ledger_record"`) {
+		t.Fatal("từ T2.3b ledger_record nằm ở cột riêng, không gắn vào details")
+	}
+	if r.LedgerRecordType == nil || *r.LedgerRecordType != "case_step_change" ||
+		r.LedgerRecordID == nil || *r.LedgerRecordID != "0190a1b2-0000-7000-8000-0000000000d1" {
+		t.Fatalf("cột ledger_record_type, ledger_record_id sai: %v %v", r.LedgerRecordType, r.LedgerRecordID)
+	}
+	if r.SourceService != "unknown" {
+		t.Fatalf("sự kiện không mang source_service thì ghi unknown, được %q", r.SourceService)
+	}
+}
+
+func TestSourceServiceRead(t *testing.T) {
+	st := &fakeStore{}
+	p := payload(record, "batch")
+	p["source_service"] = "transaction-service"
+	if err := handler(st, &fakeTSA{}).Handle(context.Background(), envelope(t, p)); err != nil {
+		t.Fatal(err)
+	}
+	if st.rows[0].SourceService != "transaction-service" {
+		t.Fatalf("source_service phải lấy từ sự kiện: %q", st.rows[0].SourceService)
+	}
+}
+
+func TestNonLedgerEventHasNoLedgerColumns(t *testing.T) {
+	st := &fakeStore{}
+	p := payload(nil, "batch")
+	p["category"] = "auth"
+	if err := handler(st, &fakeTSA{}).Handle(context.Background(), envelope(t, p)); err != nil {
+		t.Fatal(err)
+	}
+	if st.rows[0].LedgerRecordType != nil || st.rows[0].LedgerRecordID != nil {
+		t.Fatal("không có ledger_record thì hai cột rỗng")
 	}
 }
 
@@ -137,6 +168,12 @@ func TestContractViolationsArePermanent(t *testing.T) {
 	bad := payload(record, "batch")
 	delete(bad, "client_ip")
 	cases["thiếu trường bắt buộc"] = bad
+	unknownSvc := payload(record, "batch")
+	unknownSvc["source_service"] = "audit-service"
+	cases["source_service ngoài catalog"] = unknownSvc
+	nullSvc := payload(record, "batch")
+	nullSvc["source_service"] = nil
+	cases["source_service null"] = nullSvc
 	badHash := map[string]any{}
 	for k, v := range record {
 		badHash[k] = v
