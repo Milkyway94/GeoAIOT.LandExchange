@@ -97,6 +97,11 @@ public static partial class AuditRecorder
             throw new ArgumentException("Quyết định trên hồ sơ bắt buộc có bản ghi ghi mốc (ledger_record).", nameof(entry));
         }
 
+        if (entry.SourceService is not null && !EventCatalog.Services.Contains(entry.SourceService))
+        {
+            throw new ArgumentException("source_service phải là tên một service trong contracts/events/catalog.yaml.", nameof(entry));
+        }
+
         if (entry.LedgerRecord is { RecordType: LedgerRecordType.CaseApproval or LedgerRecordType.CaseRejection }
             && entry.Category != AuditCategory.CaseDecision)
         {
@@ -118,7 +123,7 @@ public static partial class AuditRecorder
             };
         }
 
-        return new JsonObject
+        var payload = new JsonObject
         {
             ["category"] = ToText(entry.Category),
             ["action_code"] = entry.ActionCode,
@@ -137,6 +142,14 @@ public static partial class AuditRecorder
             ["anchor_mode"] = anchorMode == AnchorMode.Immediate ? "immediate" : "batch",
             ["ledger_record"] = ledger,
         };
+
+        // Schema v1 không cho null ở source_service: vắng thì bỏ hẳn trường.
+        if (entry.SourceService is not null)
+        {
+            payload["source_service"] = entry.SourceService;
+        }
+
+        return payload;
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

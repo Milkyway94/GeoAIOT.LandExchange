@@ -9,14 +9,28 @@ namespace Gddd.Outbox;
 public sealed record EventDefinition(string Name, int Version, string AggregateType, string KafkaTopic, string PartitionKey);
 
 /// <summary>
-/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 1, 44 sự kiện).
+/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 47 sự kiện).
 /// Kiểm thử EventCatalogTests đọc catalog.yaml và so từng dòng; hợp đồng đổi mà bảng này không đổi
 /// thì kiểm thử thất bại. Không thêm sự kiện ở đây trước khi catalog.yaml có sự kiện đó.
 /// </summary>
 public static class EventCatalog
 {
     /// <summary>catalog_version của catalog.yaml mà bảng này khớp.</summary>
-    public const int CatalogVersion = 1;
+    public const int CatalogVersion = 2;
+
+    /// <summary>Chín service phát hoặc tiêu thụ sự kiện (khoá <c>services</c> của catalog.yaml).</summary>
+    public static IReadOnlySet<string> Services { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "identity-service",
+        "land-parcel-service",
+        "transaction-service",
+        "pricing-service",
+        "blockchain-service",
+        "notification-service",
+        "reporting-service",
+        "document-service",
+        "integration-gateway",
+    };
 
     /// <summary>Tên sự kiện mang bản ghi kiểm toán.</summary>
     public const string AuditEntryRecorded = "audit.entry_recorded";
@@ -46,6 +60,7 @@ public static class EventCatalog
         new("parcel.synced", 1, "land_parcel", "gddd.domain.parcel", "payload.parcel_id"),
         new("parcel.locked", 1, "land_parcel", "gddd.domain.parcel", "payload.parcel_id"),
         new("parcel.unlocked", 1, "land_parcel", "gddd.domain.parcel", "payload.parcel_id"),
+        new("parcel.trade_status_changed", 1, "land_parcel", "gddd.domain.parcel", "payload.parcel_id"),
         new("restriction.created", 1, "parcel_restriction", "gddd.domain.restriction", "payload.restriction_id"),
         new("restriction.expiring", 1, "parcel_restriction", "gddd.domain.restriction", "payload.restriction_id"),
         new("restriction.released", 1, "parcel_restriction", "gddd.domain.restriction", "payload.restriction_id"),
@@ -65,13 +80,15 @@ public static class EventCatalog
         new("sync.completed", 1, "sync_job", "gddd.domain.sync", "payload.sync_job_id"),
         new("sync.failed", 1, "sync_job", "gddd.domain.sync", "payload.sync_job_id"),
         new("sync.error_queued", 1, "sync_error_queue", "gddd.domain.sync", "payload.sync_error_id"),
+        new("sync.error_resolved", 1, "sync_error_queue", "gddd.domain.sync", "payload.sync_error_id"),
         new("ilis.parcel_snapshot_synced", 1, "ilis_parcel", "gddd.domain.ilis", "payload.ilis_parcel_id"),
         new("integration.degraded", 1, "integration_endpoint", "gddd.domain.integration", "payload.endpoint_code"),
         new("audit.entry_recorded", 1, "audit_log", "gddd.domain.audit", "envelope.aggregate_id"),
         new("audit.anchor_confirmed", 1, "blockchain_anchor", "gddd.domain.audit", "payload.anchor_id"),
         new("audit.anchor_failed", 1, "blockchain_anchor", "gddd.domain.audit", "payload.anchor_id"),
         new("audit.ledger_primary_changed", 1, "system_setting_history", "gddd.domain.audit", "envelope.aggregate_id"),
-        new("security.alert_raised", 1, "audit_log", "gddd.domain.security", "payload.alert_code"),
+        new("security.alert_raised", 2, "audit_log", "gddd.domain.security", "payload.alert_code"),
+        new("security.session_revoked", 1, "officer_session", "gddd.domain.security", "payload.officer_id"),
         new("setting.changed", 1, "system_setting_history", "gddd.domain.setting", "payload.setting_key"),
     ];
 
