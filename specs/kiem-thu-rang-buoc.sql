@@ -515,3 +515,137 @@ SELECT count(*) AS ho_so_gia_lap FROM shared.transaction_case WHERE case_code LI
 UPDATE shared.land_parcel SET area_m2 = area_m2 WHERE parcel_code = 'GIA-LAP-11';
 SELECT count(*) FROM identity.citizen;
 :xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T41: đường công khai hình học dùng được chỉ mục GiST mà không lộ dữ liệu (task T1.C8).
+-- Kế hoạch đo với enable_seqscan = off (như T1.9b) vì bảng kiểm thử chỉ vài dòng, planner
+-- tự chọn quét tuần tự khi rẻ hơn; điều cần chứng minh là chỉ mục DÙNG ĐƯỢC (điều kiện đẩy
+-- được vào). Mỗi khối DO in dòng kế hoạch có tên chỉ mục rồi RAISE EXCEPTION nếu thiếu, nên
+-- kết quả hỏng làm lệch số ERROR kỳ vọng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T41. (a) security_barrier: giu o public_parcel_geometry, bo o public_admin_unit va shared.public_land_parcel (hai view khong WHERE, bang nen admin_unit khong co chinh sach hang, land_parcel FORCE RLS)'
+SELECT n.nspname || '.' || c.relname AS view_cong_khai,
+       coalesce(c.reloptions::text, '{}') AS tuy_chon,
+       pg_get_viewdef(c.oid) ~* '\mwhere\M' AS co_where
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE (n.nspname, c.relname) IN (('land_parcel','public_parcel_geometry'), ('land_parcel','public_admin_unit'),
+                                  ('shared','public_land_parcel'))
+ ORDER BY 1;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = 'land_parcel.public_parcel_geometry'::regclass
+                  AND 'security_barrier=true' = ANY (reloptions)) THEN
+    RAISE EXCEPTION 'T41a: public_parcel_geometry phai giu security_barrier (view tu loc dong bang JOIN)';
+  END IF;
+  -- View đã bỏ barrier thì không được tự lọc dòng: không WHERE, không JOIN (chỉ một bảng nền).
+  IF EXISTS (SELECT 1 FROM pg_class c
+              WHERE c.oid IN ('land_parcel.public_admin_unit'::regclass, 'shared.public_land_parcel'::regclass)
+                AND NOT coalesce('security_barrier=true' = ANY (c.reloptions), false)
+                AND (pg_get_viewdef(c.oid) ~* '\m(where|join)\M'
+                     OR (SELECT count(DISTINCT d.refobjid) FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid
+                          WHERE r.ev_class = c.oid AND d.refobjid <> c.oid AND d.classid = 'pg_rewrite'::regclass
+                            AND d.refclassid = 'pg_class'::regclass) <> 1)) THEN
+    RAISE EXCEPTION 'T41a: view cong khai khong security_barrier ma tu loc dong (WHERE/JOIN) -> phai bat lai security_barrier';
+  END IF;
+  IF (SELECT relrowsecurity FROM pg_class WHERE oid = 'land_parcel.admin_unit'::regclass)
+     OR NOT (SELECT relforcerowsecurity FROM pg_class WHERE oid = 'shared.land_parcel'::regclass) THEN
+    RAISE EXCEPTION 'T41a: gia dinh doi: admin_unit co chinh sach hang hoac shared.land_parcel khong FORCE RLS -> xem lai security_barrier';
+  END IF;
+  RAISE NOTICE 'T41a dat';
+END $$;
+
+\echo ''
+\echo '### T41. (b) Than ham public_parcel_geometry_in_bbox, chay duoi chu ham gddd_owner (chiu chinh sach hang vi FORCE), actor_kind = public -> idx_parcel_geom va land_parcel_pkey'
+SET app.actor_kind = 'public';
+DO $$
+DECLARE
+  dong text;
+  thay_geom boolean := false;
+  thay_pkey boolean := false;
+  co_dk_khung boolean := false;
+BEGIN
+  SET LOCAL ROLE gddd_owner;
+  SET LOCAL enable_seqscan = off;
+  SET LOCAL search_path = pg_catalog, public;
+  FOR dong IN EXECUTE 'EXPLAIN (COSTS OFF) '
+      || (SELECT prosrc FROM pg_proc WHERE oid = 'land_parcel.public_parcel_geometry_in_bbox(geometry)'::regprocedure)
+      USING ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326) LOOP
+    IF dong ~ 'idx_parcel_geom' THEN thay_geom := true; RAISE NOTICE 'ke hoach: %', btrim(regexp_replace(dong, '^\s*->\s*', '')); END IF;
+    IF dong ~ 'land_parcel_pkey' THEN thay_pkey := true; RAISE NOTICE 'ke hoach: %', btrim(regexp_replace(dong, '^\s*->\s*', '')); END IF;
+    IF dong ~ 'Index Cond: \(geom && ' THEN co_dk_khung := true; END IF;
+  END LOOP;
+  IF NOT (thay_geom AND thay_pkey AND co_dk_khung) THEN
+    RAISE EXCEPTION 'T41b: than ham khong dung idx_parcel_geom (%) / land_parcel_pkey (%) / Index Cond && (%)', thay_geom, thay_pkey, co_dk_khung;
+  END IF;
+END $$;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T41. (c) svc_land_parcel SET ROLE gddd_public_read, actor_kind = public: && tren public_admin_unit -> idx_admin_unit_boundary; noi ket qua ham voi shared.public_land_parcel theo id -> land_parcel_pkey; ham tra 1 thua trong khung, 0 thua ngoai khung'
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET ROLE gddd_public_read;
+SET app.actor_kind = 'public';
+SET enable_seqscan = off;
+DO $$
+DECLARE
+  dong text;
+  thay_ranh_gioi boolean := false;
+  thay_pkey boolean := false;
+  co_dk_khung boolean := false;
+  co_subquery boolean := false;
+BEGIN
+  FOR dong IN EXECUTE 'EXPLAIN (COSTS OFF) SELECT code FROM land_parcel.public_admin_unit a WHERE a.boundary && $1'
+      USING ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326) LOOP
+    IF dong ~ 'idx_admin_unit_boundary' THEN thay_ranh_gioi := true; RAISE NOTICE 'ke hoach: %', btrim(regexp_replace(dong, '^\s*->\s*', '')); END IF;
+    IF dong ~ 'Index Cond: \(boundary && ' THEN co_dk_khung := true; END IF;
+    IF dong ~ 'Subquery Scan' THEN co_subquery := true; END IF;
+  END LOOP;
+  FOR dong IN EXECUTE 'EXPLAIN (COSTS OFF) SELECT p.parcel_code FROM land_parcel.public_parcel_geometry_in_bbox($1) g '
+                      'JOIN shared.public_land_parcel p ON p.id = g.parcel_id'
+      USING ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326) LOOP
+    IF dong ~ 'land_parcel_pkey' THEN thay_pkey := true; RAISE NOTICE 'ke hoach: %', btrim(regexp_replace(dong, '^\s*->\s*', '')); END IF;
+    IF dong ~ 'Subquery Scan' THEN co_subquery := true; END IF;
+  END LOOP;
+  -- Subquery Scan nghĩa là view không được gộp vào câu ngoài (còn barrier): điều kiện không đẩy vào được.
+  IF NOT (thay_ranh_gioi AND co_dk_khung AND thay_pkey) OR co_subquery THEN
+    RAISE EXCEPTION 'T41c: view cong khai khong dung chi muc: idx_admin_unit_boundary %, Index Cond && %, land_parcel_pkey %, Subquery Scan %',
+      thay_ranh_gioi, co_dk_khung, thay_pkey, co_subquery;
+  END IF;
+END $$;
+SELECT parcel_id, ST_GeometryType(geom) AS kieu
+  FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326));
+SELECT count(*) AS ngoai_khung
+  FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(106.50, 10.50, 106.51, 10.51, 4326));
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T41. (d) Ham ro ri pg_temp cua gddd_public_read, thieu bien phien (chinh sach che moi thua): qua view hinh hoc, qua ham theo khung, qua public_land_parcel -> 0 dong, ham ro ri ghi nhan 0 lan goi'
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET ROLE gddd_public_read;
+CREATE TEMP TABLE ro_ri_log (gia_tri text);
+CREATE FUNCTION pg_temp.ro_ri(g geometry) RETURNS boolean
+LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO ro_ri_log VALUES (ST_AsText(g)); RETURN true; END $$;
+CREATE FUNCTION pg_temp.ro_ri_text(t text) RETURNS boolean
+LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO ro_ri_log VALUES (t); RETURN true; END $$;
+SELECT count(*) AS qua_view FROM land_parcel.public_parcel_geometry WHERE pg_temp.ro_ri(geom);
+SELECT count(*) AS qua_ham
+  FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326)) WHERE pg_temp.ro_ri(geom);
+SELECT count(*) AS qua_public_land_parcel FROM shared.public_land_parcel WHERE pg_temp.ro_ri_text(parcel_code);
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM ro_ri_log) <> 0 THEN
+    RAISE EXCEPTION 'T41d: ham ro ri nhan duoc % gia tri cua dong bi che', (SELECT count(*) FROM ro_ri_log);
+  END IF;
+  RAISE NOTICE 'T41d dat: ham ro ri nhan 0 gia tri';
+END $$;
+DROP FUNCTION pg_temp.ro_ri(geometry);
+DROP FUNCTION pg_temp.ro_ri_text(text);
+DROP TABLE ro_ri_log;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T41. (e) svc_land_parcel khong SET ROLE goi public_parcel_geometry_in_bbox -> BI CHAN (chi gddd_public_read co EXECUTE)'
+SET SESSION AUTHORIZATION svc_land_parcel;
+SELECT count(*) FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326));
+:xoa_ngu_canh

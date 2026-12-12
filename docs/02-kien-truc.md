@@ -495,7 +495,7 @@ Chi tiết Kafka và RabbitMQ (đề xuất, hợp đồng ở `contracts/events
 - *GeoServer*: loại vì cấu hình lớp theo tham số lọc động phức tạp hơn, và thêm một runtime Java phải vận hành.
 - *Sinh tile tĩnh trước (tile seeding)*: loại vì bộ lọc động làm số tổ hợp tile bùng nổ.
 
-**Hiện thực (đề xuất, task T1.9 và T1.C5).** `pg_tileserv` đăng nhập bằng một tài khoản chỉ có quyền gọi các hàm sinh MVT trong schema geo_tile (`infra/geo-tile/`); hàm chạy bằng quyền chủ hàm, cố định biến phiên ở đường công khai, và chỉ đọc dữ liệu qua bốn view công khai đọc dưới vai trò gddd_public_read: shared.public_land_parcel, transaction.public_listing, land_parcel.public_parcel_geometry (hình học của đúng các thửa công khai) và land_parcel.public_admin_unit (ranh giới phường, xã mọi phiên bản, lọc theo ngày hiệu lực). Không cấp quyền đọc cột trên bảng gốc cho `pg_tileserv`. Danh sách cột công khai còn `CẦN CHỐT: T1.C1-PUBLIC-COLUMNS`.
+**Hiện thực (đề xuất, task T1.9 và T1.C5).** `pg_tileserv` đăng nhập bằng một tài khoản chỉ có quyền gọi các hàm sinh MVT trong schema geo_tile (`infra/geo-tile/`); hàm chạy bằng quyền chủ hàm, cố định biến phiên ở đường công khai, và chỉ đọc dữ liệu qua bốn view công khai đọc dưới vai trò gddd_public_read: shared.public_land_parcel, transaction.public_listing, land_parcel.public_parcel_geometry (hình học của đúng các thửa công khai) và land_parcel.public_admin_unit (ranh giới phường, xã mọi phiên bản, lọc theo ngày hiệu lực). Không cấp quyền đọc cột trên bảng gốc cho `pg_tileserv`. Danh sách cột công khai còn `CẦN CHỐT: T1.C1-PUBLIC-COLUMNS`. Để mỗi tile dùng chỉ mục GiST mà không lộ hình học của thửa bị che (đề xuất, task T1.C8): hình học thửa lọc theo khung tile qua một hàm `SECURITY DEFINER` nhận khung (view hình học thửa tự lọc dòng nên giữ thuộc tính chặn đẩy điều kiện của PostgreSQL, và thuộc tính này làm điều kiện `&&` không dùng được chỉ mục); ranh giới lọc `&&` thẳng trên land_parcel.public_admin_unit vì view này không tự lọc dòng. Tên hàm, phân tích an toàn và phép thử ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục đường công khai và `db/README.md` mục "Thay đổi ở T1.C8".
 
 **Hệ quả.** Tải đọc đổ vào PostgreSQL. Bắt buộc `geo-tile` đọc trên read replica, và giới hạn tần suất ở ingress. `[CẦN CHỐT]` Nguồn ảnh vệ tinh và lớp nền được phép dùng cho cổng dịch vụ công của tỉnh (bản quyền và điều kiện sử dụng). Ai trả lời: Sở Nông nghiệp và Môi trường.
 
@@ -628,6 +628,8 @@ Toàn bộ phần xác thực cán bộ đặt **sau một interface** tên `Off
 **Phương án đã loại.** *Chỉ dùng tìm kiếm toàn văn của PostgreSQL*: loại vì trái bản Technical Design. Ghi nhận để đối chiếu: phương án này bớt một thành phần vận hành.
 
 **Hệ quả.** Thêm một cụm phải vận hành và giám sát. Độ trễ từ lúc dữ liệu đổi đến lúc tìm được phụ thuộc đường sự kiện; giao diện không được coi kết quả tìm kiếm là trạng thái pháp lý hiện thời của thửa đất.
+
+Tài liệu đã đề nghị chủ đầu tư cân nhắc lại việc giữ Elasticsearch hay dùng tìm kiếm có sẵn của PostgreSQL (đề xuất của tài liệu, [việc cần chốt](12-viec-can-chot.md) `CC-138`); tới khi có trả lời, quyết định trên giữ nguyên theo bản chốt.
 
 ---
 
