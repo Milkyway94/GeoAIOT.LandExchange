@@ -30,7 +30,8 @@ func TestQueueErrorSeparatesParcelsNotOnPlatform(t *testing.T) {
 	ctx := context.Background()
 	q := func(ilisID string) store.QueuedError {
 		r, err := e.store.QueueError(ctx, store.ErrorInput{Endpoint: "ilis", Code: "e_addr_unresolved",
-			Message: "Chưa giải được phường, xã", IlisParcelID: ilisID, TargetLabel: ilisID, At: time.Now()})
+			Message: "Chưa giải được phường, xã", IlisParcelID: ilisID, TargetLabel: ilisID, At: time.Now(),
+			AdminUnitCandidateCodes: []string{"92TA", " ", "92XB", "92TA"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,6 +47,22 @@ func TestQueueErrorSeparatesParcelsNotOnPlatform(t *testing.T) {
 	got := queryStrings(t, `SELECT ilis_parcel_id || ':' || COALESCE(parcel_id::text, 'null') || ':' || occurrence_count
 		FROM land_parcel.sync_error_queue ORDER BY ilis_parcel_id`)
 	if joined(got) != "ILIS-GL-100001:null:2,ILIS-GL-100002:null:1" {
+		t.Fatal(got)
+	}
+	// Phạm vi ghi vào cột (land_parcel V008), không vào platform_value.
+	got = queryStrings(t, `SELECT DISTINCT COALESCE(admin_unit_code, 'null') || ':' || admin_unit_candidate_codes::text || ':' ||
+		(platform_value ? 'admin_unit_code')::text FROM land_parcel.sync_error_queue`)
+	if joined(got) != "null:{92TA,92XB}:false" {
+		t.Fatal(got)
+	}
+	if _, err := e.store.QueueError(ctx, store.ErrorInput{Endpoint: "ilis", Code: "e_area_diff", Message: "Lệch diện tích",
+		ParcelID: "0193b8a4-7c1e-7d2a-9f3b-0000000000c1", IlisParcelID: "ILIS-GL-100003", AdminUnitCode: "92TA",
+		At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	got = queryStrings(t, `SELECT admin_unit_code || ':' || admin_unit_candidate_codes::text FROM land_parcel.sync_error_queue
+		WHERE error_code = 'e_area_diff'`)
+	if joined(got) != "92TA:{}" {
 		t.Fatal(got)
 	}
 }

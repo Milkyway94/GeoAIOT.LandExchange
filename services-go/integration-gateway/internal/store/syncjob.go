@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -208,12 +209,16 @@ type ErrorInput struct {
 	// biết. Ghi cả khi đã có ParcelID để khoá gộp uq_sync_error_target ổn định.
 	IlisParcelID string
 	// AdminUnitCode là phường xã hiện hành của thửa (theo bản sao của sàn khi có, AC-001); rỗng
-	// khi chưa xác định. Ghi vào platform_value.admin_unit_code để lọc phạm vi.
+	// khi chưa xác định. Ghi vào cột admin_unit_code (land_parcel V008), chính sách hàng
+	// p_sync_error_scope lọc phạm vi theo cột này.
 	AdminUnitCode string
-	TargetLabel   string
-	PlatformValue map[string]any
-	ExternalValue map[string]any
-	At            time.Time
+	// AdminUnitCandidateCodes là các đơn vị ứng viên khi địa chỉ cũ chưa giải được
+	// (e_addr_unresolved, AC-002); ghi vào cột admin_unit_candidate_codes.
+	AdminUnitCandidateCodes []string
+	TargetLabel             string
+	PlatformValue           map[string]any
+	ExternalValue           map[string]any
+	At                      time.Time
 }
 
 // QueuedError là kết quả ghi hàng đợi.
@@ -226,26 +231,13 @@ type QueuedError struct {
 	Skipped bool
 }
 
-// withScope trả bản sao platform_value kèm admin_unit_code (phường xã của thửa) để tuyến quản trị
-// lọc phạm vi ở tầng truy vấn. CẦN CHỐT: T2.10-SYNC-ERROR-SCOPE — sync_error_queue chưa có cột
-// admin_unit_code; khoá này là cách tạm, xem store/admin.go.
-func withScope(pv map[string]any, adminUnitCode string) map[string]any {
-	out := make(map[string]any, len(pv)+1)
-	for k, v := range pv {
-		out[k] = v
-	}
-	if adminUnitCode != "" {
-		out["admin_unit_code"] = adminUnitCode
-	}
-	return out
-}
-
 // QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target
 // (V005: năm biểu thức, gồm COALESCE(ilis_parcel_id, ”)).
-// Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch.
+// Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch. Giao dịch
+// mang biến phiên system (p_sync_error_system, land_parcel V008).
 func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, error) {
 	var q QueuedError
-	pv, err := json.Marshal(withScope(in.PlatformValue, in.AdminUnitCode))
+	pv, err := json.Marshal(in.PlatformValue)
 	if err != nil {
 		return q, fmt.Errorf("platform_value: %w", err)
 	}
@@ -257,8 +249,9 @@ func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, err
 		newID := events.NewID()
 		row := t.QueryRow(ctx, `INSERT INTO land_parcel.sync_error_queue
 			(id, endpoint_code, sync_job_id, error_code, error_message, parcel_id, platform_value,
-			 external_value, first_seen_at, last_seen_at, ilis_parcel_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)
+			 external_value, first_seen_at, last_seen_at, ilis_parcel_id, admin_unit_code,
+			 admin_unit_candidate_codes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12)
 			ON CONFLICT (endpoint_code, error_code,
 			  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
@@ -266,11 +259,14 @@ func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, err
 			DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1,
 			  last_seen_at = EXCLUDED.last_seen_at, sync_job_id = EXCLUDED.sync_job_id,
 			  error_message = EXCLUDED.error_message, platform_value = EXCLUDED.platform_value,
-			  external_value = EXCLUDED.external_value, version = sync_error_queue.version + 1
+			  external_value = EXCLUDED.external_value, admin_unit_code = EXCLUDED.admin_unit_code,
+			  admin_unit_candidate_codes = EXCLUDED.admin_unit_candidate_codes,
+			  version = sync_error_queue.version + 1
 			WHERE sync_error_queue.status IN ('open', 'investigating')
 			RETURNING id::text, occurrence_count, (xmax = 0)`,
 			newID, in.Endpoint, nullable(in.JobID), in.Code, in.Message, nullable(in.ParcelID), pv, ev, in.At,
-			nullable(strings.TrimSpace(in.IlisParcelID)))
+			nullable(strings.TrimSpace(in.IlisParcelID)), nullable(strings.TrimSpace(in.AdminUnitCode)),
+			candidateCodes(in.AdminUnitCandidateCodes))
 		err := row.Scan(&q.ID, &q.Occurrences, &q.New)
 		if errors.Is(err, pgx.ErrNoRows) {
 			q.Skipped = true
@@ -302,4 +298,16 @@ func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, err
 		return insertOutbox(ctx, t, queued, audit)
 	})
 	return q, err
+}
+
+// candidateCodes trả danh sách mã ứng viên đã bỏ trống, không trùng, không nil (cột NOT NULL).
+func candidateCodes(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, c := range in {
+		c = strings.TrimSpace(c)
+		if c != "" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

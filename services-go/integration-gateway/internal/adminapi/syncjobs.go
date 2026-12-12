@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,17 +18,50 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 )
 
-// Thân POST /admin/sync-jobs. OpenAPI chưa có lược đồ (để "chốt khi lập trình"); tên trường lấy từ
-// cột sync_job.endpoint_code, sync_job.job_type.
+// triggerRequest là SyncJobCreate (contracts/openapi/integration-gateway.openapi.yaml, task T2.C2):
+// hai trường bắt buộc, additionalProperties: false nên trường lạ bị từ chối.
 //
-// CẦN CHỐT: T2.10-SYNC-JOB-BODY — lược đồ thân yêu cầu là đề xuất của service. Chỉ đầu nối ilis
-// có bộ đồng bộ ở service này, nên chỉ nhận ilis_full và ilis_delta.
+// CẦN CHỐT: T2.10-SYNC-JOB-BODY — lược đồ là đề xuất theo hiện thực T2.10. Chỉ đầu nối ilis có
+// bộ đồng bộ ở service này, nên chỉ nhận ilis_full và ilis_delta; giá trị khác của SyncJobType
+// trả 400.
 type triggerRequest struct {
 	EndpointCode string `json:"endpoint_code"`
 	JobType      string `json:"job_type"`
 }
 
+// syncJobTypes là enum sync_job_type (db/land_parcel/migrations V001), cũng là SyncJobType.
+var syncJobTypes = []string{"ilis_full", "ilis_delta", "treasury_reconcile", "planning_layer", "tax_obligation",
+	"notary_contract", "population_check"}
+
 var manualJobTypes = map[string][]string{"ilis": {"ilis_full", "ilis_delta"}}
+
+// decodeTrigger đọc thân theo SyncJobCreate: đúng một đối tượng JSON, không trường lạ.
+func decodeTrigger(raw []byte) (triggerRequest, error) {
+	var req triggerRequest
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return req, validation("body", "phải là đối tượng JSON theo SyncJobCreate (endpoint_code, job_type), tối đa 4 KiB")
+	}
+	if dec.More() {
+		return req, validation("body", "chỉ một đối tượng JSON")
+	}
+	req.EndpointCode, req.JobType = strings.TrimSpace(req.EndpointCode), strings.TrimSpace(req.JobType)
+	if req.EndpointCode == "" {
+		return req, validation("endpoint_code", "bắt buộc")
+	}
+	if !slices.Contains(syncJobTypes, req.JobType) {
+		return req, validation("job_type", "giá trị ngoài danh mục SyncJobType")
+	}
+	types, ok := manualJobTypes[req.EndpointCode]
+	if !ok {
+		return req, validation("endpoint_code", "chỉ nhận ilis")
+	}
+	if !slices.Contains(types, req.JobType) {
+		return req, validation("job_type", "chỉ nhận "+strings.Join(types, ", "))
+	}
+	return req, nil
+}
 
 const maxTriggerBody = 4 << 10
 
@@ -77,20 +111,14 @@ func (h *Handler) triggerSyncJob(w http.ResponseWriter, r *http.Request, c calle
 		apperr.WriteHTTP(w, validation("Idempotency-Key", "UUID hoặc ULID, tối đa 64 ký tự"), c.requestID)
 		return
 	}
-	var req triggerRequest
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxTriggerBody+1))
-	if err != nil || len(raw) > maxTriggerBody || json.Unmarshal(raw, &req) != nil {
+	if err != nil || len(raw) > maxTriggerBody {
 		apperr.WriteHTTP(w, validation("body", "phải là đối tượng JSON, tối đa 4 KiB"), c.requestID)
 		return
 	}
-	req.EndpointCode, req.JobType = strings.TrimSpace(req.EndpointCode), strings.TrimSpace(req.JobType)
-	types, ok := manualJobTypes[req.EndpointCode]
-	if !ok {
-		apperr.WriteHTTP(w, validation("endpoint_code", "chỉ nhận ilis"), c.requestID)
-		return
-	}
-	if !slices.Contains(types, req.JobType) {
-		apperr.WriteHTTP(w, validation("job_type", "chỉ nhận "+strings.Join(types, ", ")), c.requestID)
+	req, err := decodeTrigger(raw)
+	if err != nil {
+		apperr.WriteHTTP(w, err, c.requestID)
 		return
 	}
 	hash, err := bodyHash(req)
@@ -98,7 +126,7 @@ func (h *Handler) triggerSyncJob(w http.ResponseWriter, r *http.Request, c calle
 		h.fail(ctx, w, c.requestID, "băm thân yêu cầu", err)
 		return
 	}
-	scope := "sync-jobs:" + c.principal.OfficerID
+	scope := "sync-jobs:" + c.access.OfficerID
 	replay, err := h.Idempotency.Begin(ctx, scope, key, hash)
 	switch {
 	case errors.Is(err, idempotency.ErrReused):
@@ -154,10 +182,7 @@ func triggerAudit(ctx context.Context, c caller, res store.ManualJobResult, h *H
 	return []events.Outbox{ev}, nil
 }
 
-// toSyncJobDTO dựng một phiên đồng bộ từ các cột của sync_job.
-//
-// CẦN CHỐT: T2.10-SYNC-JOB-SCHEMA — OpenAPI ghi phần tử của GET /admin/sync-jobs và data của
-// POST là SyncError (sai, ghi ở "Cần sửa hợp đồng"); service trả các cột của sync_job.
+// toSyncJobDTO dựng SyncJob (OpenAPI, task T2.C2) từ các cột của sync_job.
 func toSyncJobDTO(j store.SyncJob) map[string]any {
 	return map[string]any{
 		"id": j.ID, "endpoint_code": j.EndpointCode, "job_type": j.JobType, "trigger_kind": j.TriggerKind,

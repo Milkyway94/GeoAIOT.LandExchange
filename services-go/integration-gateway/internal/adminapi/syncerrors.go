@@ -119,7 +119,7 @@ func (h *Handler) readAudit(ctx context.Context, c caller) store.ReadHook {
 			}
 			ev, err := events.NewOfficerAuditEntry(ctx, c.actor(), events.OfficerAudit{Category: "data_access",
 				Audit: events.Audit{ActionCode: "sync_error.read", ActionLabel: "Xem dữ liệu đối chiếu chủ sử dụng của lỗi đồng bộ",
-					TargetType: "sync_error_queue", TargetID: e.ID, Result: "success", AdminUnitCode: e.AdminUnitCode(),
+					TargetType: "sync_error_queue", TargetID: e.ID, Result: "success", AdminUnitCode: e.AdminUnitCode,
 					IsSensitive: true, Details: map[string]any{"error_code": e.ErrorCode}}}, at)
 			if err != nil {
 				return nil, err
@@ -153,7 +153,7 @@ func (h *Handler) resolveSyncError(w http.ResponseWriter, r *http.Request, c cal
 		}
 		previousStatus = cur.Status
 		d, err := resolution.Decide(resolution.Current{ID: cur.ID, ErrorCode: cur.ErrorCode, Status: cur.Status,
-			ParcelID: parcel, Candidates: cur.Candidates()}, req)
+			ParcelID: parcel, Candidates: cur.CandidateCodes}, req)
 		if err != nil {
 			return store.Resolution{}, err
 		}
@@ -183,13 +183,12 @@ func (h *Handler) resolveSyncError(w http.ResponseWriter, r *http.Request, c cal
 	writeJSON(w, http.StatusOK, map[string]any{"data": toSyncErrorDTO(updated, c.canSeePersonalData())})
 }
 
-// resolveAudit dựng audit.entry_recorded kèm ledger_record sync_error_resolution (docs/09 mục
-// 9.6, QT-LG4b): mọi quyết định xử lý lỗi đồng bộ đều ghi mốc, không có nhánh bỏ qua.
-//
-// CẦN CHỐT: T2.10-RESOLVE-EFFECT — hệ quả lên bản sao của sàn (confirm_external cập nhật bản sao
-// theo iLIS, select_admin_unit gán phường xã, unlock_parcel mở khoá thửa) thuộc land-parcel-service,
-// chủ của land_parcel. Danh mục sự kiện chưa có sự kiện mang phán quyết sang land-parcel-service
-// (báo cáo T2.10 mục "Cần sửa hợp đồng"); service chỉ ghi phán quyết, nhật ký và ghi mốc.
+// resolveAudit dựng hai sự kiện ghi trong CÙNG giao dịch với phán quyết:
+//   - audit.entry_recorded kèm ledger_record sync_error_resolution (docs/09 mục 9.6, QT-LG4b): mọi
+//     quyết định xử lý lỗi đồng bộ đều ghi mốc, không có nhánh bỏ qua;
+//   - sync.error_resolved (QT-I6, task T2.C2): integration-gateway không sửa bảng của
+//     land-parcel-service; land-parcel-service nhận sự kiện và thực hiện QT-I2, QT-I3, QT-I4 trên
+//     bản sao thửa đất (confirm_external, select_admin_unit, unlock_parcel).
 func resolveAudit(ctx context.Context, c caller, u store.SyncError, d resolution.Decision, previous string, at time.Time) ([]events.Outbox, error) {
 	parcel := ""
 	if u.ParcelID != nil {
@@ -197,13 +196,13 @@ func resolveAudit(ctx context.Context, c caller, u store.SyncError, d resolution
 	}
 	hash, err := resolution.Hash(resolution.Record{SyncErrorID: u.ID, EndpointCode: u.EndpointCode, ErrorCode: u.ErrorCode,
 		ParcelID: parcel, Action: d.Action, Status: d.Status, Note: d.Note, AdminUnitCode: d.AdminUnitCode,
-		UnlockParcel: d.UnlockParcel, DecidedBy: c.principal.OfficerID, DecidedAt: at, Version: u.Version})
+		UnlockParcel: d.UnlockParcel, DecidedBy: c.access.OfficerID, DecidedAt: at, Version: u.Version})
 	if err != nil {
 		return nil, err
 	}
 	unit := d.AdminUnitCode
 	if unit == "" {
-		unit = u.AdminUnitCode()
+		unit = u.AdminUnitCode
 	}
 	ev, err := events.NewOfficerAuditEntry(ctx, c.actor(), events.OfficerAudit{
 		Category: "data_edit",
@@ -220,7 +219,17 @@ func resolveAudit(ctx context.Context, c caller, u store.SyncError, d resolution
 	if err != nil {
 		return nil, err
 	}
-	return []events.Outbox{ev}, nil
+	ilisID := ""
+	if u.IlisParcelID != nil {
+		ilisID = *u.IlisParcelID
+	}
+	resolved, err := events.NewSyncErrorResolved(ctx, c.actor(), events.SyncErrorResolution{SyncErrorID: u.ID,
+		ParcelID: parcel, IlisParcelID: ilisID, Action: d.Action, AdminUnitCode: d.AdminUnitCode,
+		UnlockParcel: d.UnlockParcel}, at)
+	if err != nil {
+		return nil, err
+	}
+	return []events.Outbox{ev, resolved}, nil
 }
 
 func nullable(s string) any {
@@ -240,7 +249,7 @@ func strPtr(p *string) any {
 // toSyncErrorDTO dựng SyncError theo OpenAPI.
 //
 // CẦN CHỐT: T2.10-SYNC-ERROR-REFS — parcel_code, case_code thuộc land-parcel-service,
-// transaction-service; service chỉ có parcel_id, case_id nên trả null. resolved_by chỉ có id
+// transaction-service; service chỉ có parcel_id, case_id nên trả null (parcel_id trả riêng). resolved_by chỉ có id
 // (OfficerRef.full_name, unit_name thuộc identity-service). admin_unit_candidates trả name null
 // (AdminUnitRef cho phép, client hiển thị code).
 func toSyncErrorDTO(e store.SyncError, personal bool) map[string]any {
@@ -255,19 +264,21 @@ func toSyncErrorDTO(e store.SyncError, personal bool) map[string]any {
 		pv, ev = nil, nil // AC-003: che ở tầng truy vấn của service, không gửi xuống trình duyệt
 	}
 	candidates := make([]map[string]any, 0)
-	for _, code := range e.Candidates() {
+	for _, code := range e.CandidateCodes {
 		candidates = append(candidates, map[string]any{"code": code, "name": nil})
 	}
 	out := map[string]any{
 		"id": e.ID, "endpoint_code": e.EndpointCode, "error_code": e.ErrorCode, "error_message": e.ErrorMessage,
-		"parcel_code": nil, "case_code": nil, "payment_transaction_id": strPtr(e.PaymentTransactionID),
+		"parcel_code": nil, "case_code": nil, "parcel_id": strPtr(e.ParcelID), "ilis_parcel_id": strPtr(e.IlisParcelID),
+		"admin_unit_code": nullable(e.AdminUnitCode), "payment_transaction_id": strPtr(e.PaymentTransactionID),
 		"platform_value": pv, "external_value": ev, "occurrence_count": e.OccurrenceCount,
 		"first_seen_at": ts(e.FirstSeenAt), "last_seen_at": ts(e.LastSeenAt), "status": e.Status,
-		"resolution_action": strPtr(e.ResolutionAction),
-		"resolution_note":   strPtr(e.ResolutionNote), "locked_parcel": e.LockedParcel,
+		"resolution_action": strPtr(e.ResolutionAction), "resolved_at": tsPtr(e.ResolvedAt),
+		"resolution_note": strPtr(e.ResolutionNote), "locked_parcel": e.LockedParcel,
 		"admin_unit_candidates": candidates, "version": e.Version,
 	}
-	// OfficerRef không nhận null: chưa có người quyết định thì bỏ trường.
+	// resolved_by: OfficerRef hoặc null (T2.C2).
+	out["resolved_by"] = nil
 	if e.ResolvedBy != nil {
 		out["resolved_by"] = map[string]any{"id": *e.ResolvedBy}
 	}

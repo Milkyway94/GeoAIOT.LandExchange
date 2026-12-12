@@ -43,6 +43,7 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/lockconsumer"
 	"gddd-cantho/services-go/integration-gateway/internal/monitor"
 	"gddd-cantho/services-go/integration-gateway/internal/outbox"
+	"gddd-cantho/services-go/integration-gateway/internal/partition"
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/syncer"
@@ -127,6 +128,7 @@ type application struct {
 	grpc     *grpcserver.Server
 	http     *http.Server
 	relay    *outbox.Relay
+	parts    *partition.Maintainer
 	consumer *kafka.Consumer
 	kafka    *kgo.Client
 	lpConn   *grpc.ClientConn
@@ -207,6 +209,9 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	}
 	app.relay = &outbox.Relay{Store: st, Publisher: producer, Interval: cfg.OutboxPollInterval,
 		BatchSize: cfg.OutboxBatchSize, Logger: logger}
+	// Phân vùng tháng integration_call_log: khi khởi động và mỗi ngày (docs/10 mục 10.6).
+	app.parts = &partition.Maintainer{Store: st, MonthsAhead: partition.DefaultMonthsAhead,
+		Interval: partition.DefaultInterval, Logger: logger}
 	if err := app.wireLockConsumer(cfg, st, rc, logger); err != nil {
 		return nil, err
 	}
@@ -232,7 +237,7 @@ func (a *application) redis(ctx context.Context, cfg config.Config) (*redis.Clie
 func (a *application) wireAdmin(ctx context.Context, cfg config.Config, st *store.Store, rc *redis.Client,
 	logger *slog.Logger) (*adminapi.Handler, error) {
 	verifier, err := auth.NewVerifier(ctx, auth.Realm{Issuer: cfg.OfficerRealm.Issuer, Audience: cfg.OfficerRealm.Audience,
-		JWKSURL: cfg.OfficerRealm.JWKSURL, IDClaim: cfg.OfficerRealm.IDClaim})
+		JWKSURL: cfg.OfficerRealm.JWKSURL})
 	if err != nil {
 		return nil, err
 	}
@@ -293,6 +298,7 @@ func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog
 		return a.http.Shutdown(sctx)
 	})
 	g.Go(func() error { return a.relay.Run(gctx) })
+	g.Go(func() error { return a.parts.Run(gctx) })
 	g.Go(func() error { return a.consumer.Run(gctx) })
 	g.Go(func() error { a.syncer.Work(gctx, cfg.Ilis.WorkerPollInterval); return nil })
 	logger.Info("integration-gateway sẵn sàng", slog.String("grpc", cfg.GRPCAddr), slog.String("http", cfg.HTTPAddr))

@@ -17,8 +17,10 @@
 // đúng ràng buộc 9 vì bản ghi chứa tên chủ sử dụng). docs/04 mục 3.14 ghi vai trò admin cho hai
 // đường GET: ghi ở mục "Cần sửa hợp đồng" của báo cáo T2.10.
 //
-// CẦN CHỐT: T0.5-SESSION-REVOKE (KC-03) — AccessService chưa có RPC kiểm phiên (sid) đã bị thu
-// hồi; service kiểm trạng thái tài khoản và quyền ở mỗi yêu cầu, chưa kiểm phiên.
+// Chặng 1 và 2 dùng một lời gọi AccessService.GetOfficerAccessContextByExternalId với sub và sid
+// của token (CC-106, QT-SS7, task T2.C2): không có cán bộ hoặc phiên (sid) không còn hiệu lực
+// trả 401; tài khoản khác ACTIVE không có quyền nào nên trả 403. Token không có sid thì không
+// kiểm phiên (theo hợp đồng proto).
 package adminapi
 
 import (
@@ -88,7 +90,7 @@ type caller struct {
 }
 
 func (c caller) scope() store.Scope {
-	return store.Scope{OfficerID: c.principal.OfficerID, RoleCodes: c.access.RoleCodes,
+	return store.Scope{OfficerID: c.access.OfficerID, RoleCodes: c.access.RoleCodes,
 		AdminUnitCodes: c.access.AdminUnitCodes, CityWide: c.access.IsCityWide,
 		CanViewCaseContent: c.access.CanViewCaseContent}
 }
@@ -99,7 +101,7 @@ func (c caller) actor() events.Officer {
 	if label == "" {
 		label = "Cán bộ"
 	}
-	return events.Officer{ID: c.principal.OfficerID, Label: label, RoleCode: c.access.PrimaryRole(),
+	return events.Officer{ID: c.access.OfficerID, Label: label, RoleCode: c.access.PrimaryRole(),
 		SessionID: c.principal.SessionID}
 }
 
@@ -128,8 +130,9 @@ func (h *Handler) officer(permission string, next func(http.ResponseWriter, *htt
 			apperr.WriteHTTP(w, apperr.New(code), reqID)
 			return
 		}
-		ac, err := h.Access.OfficerAccess(ctx, p.OfficerID)
-		if errors.Is(err, access.ErrOfficerNotFound) {
+		ac, err := h.Access.OfficerAccess(ctx, p.Subject, p.SessionID)
+		if errors.Is(err, access.ErrOfficerNotFound) || errors.Is(err, access.ErrSessionInactive) {
+			h.Logger.InfoContext(ctx, "từ chối token cán bộ", slog.String("reason", err.Error()))
 			apperr.WriteHTTP(w, apperr.New(apperr.AuthTokenInvalid), reqID)
 			return
 		}

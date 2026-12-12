@@ -12,12 +12,15 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -28,7 +31,9 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/access"
 	"gddd-cantho/services-go/integration-gateway/internal/adminapi"
 	"gddd-cantho/services-go/integration-gateway/internal/auth"
+	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/idempotency"
+	"gddd-cantho/services-go/integration-gateway/internal/outbox"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/webhook"
 )
@@ -46,15 +51,30 @@ const (
 	issuer      = "http://keycloak.kiem-thu/realms/officers"
 )
 
-// fakeIdentity là AccessService giả trong tiến trình.
+// fakeIdentity là AccessService giả trong tiến trình. Chỉ cài GetOfficerAccessContextByExternalId:
+// service tra cán bộ theo sub, không theo officer.id (CC-106).
 type fakeIdentity struct {
 	idv1.UnimplementedAccessServiceServer
 	officers map[string]*idv1.GetOfficerAccessContextResponse
+	// revoked là các sid đã bị thu hồi (QT-SS7).
+	revoked map[string]bool
 }
 
-func (f *fakeIdentity) GetOfficerAccessContext(_ context.Context, r *idv1.GetOfficerAccessContextRequest) (*idv1.GetOfficerAccessContextResponse, error) {
-	if o, ok := f.officers[r.GetOfficerId()]; ok {
-		return o, nil
+// subjectOf là sub (officer.external_id) giả lập của một cán bộ.
+func subjectOf(officer string) string { return "kc-" + officer[len(officer)-4:] }
+
+func (f *fakeIdentity) GetOfficerAccessContextByExternalId(_ context.Context,
+	r *idv1.GetOfficerAccessContextByExternalIdRequest) (*idv1.GetOfficerAccessContextByExternalIdResponse, error) {
+	for id, o := range f.officers {
+		if subjectOf(id) != r.GetExternalId() {
+			continue
+		}
+		resp := &idv1.GetOfficerAccessContextByExternalIdResponse{AccessContext: o}
+		if r.Sid != nil {
+			active := r.GetSid() == "sid-"+id[len(id)-4:] && !f.revoked[r.GetSid()]
+			resp.SessionActive = &active
+		}
+		return resp, nil
 	}
 	return nil, status.Error(codes.NotFound, "không có cán bộ")
 }
@@ -70,13 +90,14 @@ type adminEnv struct {
 	url   string
 	key   *rsa.PrivateKey
 	other *rsa.PrivateKey
+	ident *fakeIdentity
 }
 
 func (a *adminEnv) token(t *testing.T, officer string, ttl time.Duration, k *rsa.PrivateKey) string {
 	t.Helper()
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"iss": issuer, "aud": []string{"officer-portal", "gddd-admin-api"},
-		"sub": "kc-" + officer[len(officer)-4:], "sid": "sid-" + officer[len(officer)-4:], "exp": time.Now().Add(ttl).Unix(),
-		"officer_id": officer, "realm_access": map[string]any{"roles": []string{"verification_officer"}}})
+		"sub": subjectOf(officer), "sid": "sid-" + officer[len(officer)-4:], "exp": time.Now().Add(ttl).Unix(),
+		"realm_access": map[string]any{"roles": []string{"verification_officer"}}})
 	tok.Header["kid"] = "k1"
 	s, err := tok.SignedString(k)
 	if err != nil {
@@ -135,7 +156,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 	t.Cleanup(jwks.Close)
 	vctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
-	verifier, err := auth.NewVerifier(vctx, auth.Realm{Issuer: issuer, Audience: "gddd-admin-api", JWKSURL: jwks.URL, IDClaim: "officer_id"})
+	verifier, err := auth.NewVerifier(vctx, auth.Realm{Issuer: issuer, Audience: "gddd-admin-api", JWKSURL: jwks.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +173,7 @@ func newAdminEnv(t *testing.T) *adminEnv {
 		// vấn vẫn không trả bản ghi nào (ràng buộc 9, RLS-02).
 		officerSA:   officerCtx(officerSA, "system_admin", resolveTrigger, true),
 		officerGone: gone,
-	}}
+	}, revoked: map[string]bool{}}
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -186,18 +207,20 @@ func newAdminEnv(t *testing.T) *adminEnv {
 	h := &webhook.Handler{Token: "x", Receipts: st, Audit: st, Ready: st.Ping, Logger: discard(), Extra: admin.Register}
 	srv := httptest.NewServer(otel.HTTPMiddleware(discard(), "itest", h.Routes()))
 	t.Cleanup(srv.Close)
-	return &adminEnv{url: srv.URL, key: key, other: other}
+	return &adminEnv{url: srv.URL, key: key, other: other, ident: fi}
 }
 
 // seedErrors ghi bốn bản ghi lỗi bằng tài khoản postgres (dữ liệu giả lập), trả id theo nhãn.
 func seedErrors(t *testing.T) map[string]string {
 	t.Helper()
-	rows := []struct{ label, code, ilisID, pv, ev string }{
-		{"A", "e_mismatch_owner", "ILIS-KT-A", `{"admin_unit_code":"` + wardA + `","owners":[{"full_name":"Người giả lập A"}]}`,
+	// Phạm vi nằm ở hai cột admin_unit_code, admin_unit_candidate_codes (land_parcel V008), không ở
+	// platform_value. Bản ghi D không có địa bàn: chỉ cán bộ toàn thành phố thấy.
+	rows := []struct{ label, code, ilisID, unit, cands, pv, ev string }{
+		{"A", "e_mismatch_owner", "ILIS-KT-A", wardA, "{}", `{"owners":[{"full_name":"Người giả lập A"}]}`,
 			`{"land_users":[{"full_name":"Người giả lập A1"}]}`},
-		{"B", "e_area_diff", "ILIS-KT-B", `{"admin_unit_code":"` + wardB + `","area_m2_cadastral":"100.00"}`, `{"area_m2":"120.00"}`},
-		{"C", "e_addr_unresolved", "ILIS-KT-C", `{"candidate_admin_unit_codes":["` + wardA + `","` + wardB + `"]}`, `{"legacy_admin_unit_code":"92L02"}`},
-		{"D", "e_addr_unresolved", "ILIS-KT-D", `{"candidate_admin_unit_codes":[]}`, `{"legacy_admin_unit_code":"92L99"}`},
+		{"B", "e_area_diff", "ILIS-KT-B", wardB, "{}", `{"area_m2_cadastral":"100.00"}`, `{"area_m2":"120.00"}`},
+		{"C", "e_addr_unresolved", "ILIS-KT-C", "", "{" + wardA + "," + wardB + "}", `{}`, `{"legacy_admin_unit_code":"92L02"}`},
+		{"D", "e_addr_unresolved", "ILIS-KT-D", "", "{}", `{}`, `{"legacy_admin_unit_code":"92L99"}`},
 	}
 	out := map[string]string{}
 	for i, r := range rows {
@@ -207,9 +230,11 @@ func seedErrors(t *testing.T) map[string]string {
 			parcel = "0193b8a4-7c1e-7d2a-9f3b-0000000000" + []string{"a1", "b1"}[i]
 		}
 		if err := adminPool.QueryRow(context.Background(), `INSERT INTO land_parcel.sync_error_queue
-			(endpoint_code, error_code, error_message, parcel_id, ilis_parcel_id, platform_value, external_value, locked_parcel)
-			VALUES ('ilis', $1::common.sync_error_code, 'Lệch dữ liệu giả lập', $2::uuid, $3, $4::jsonb, $5::jsonb, $6)
-			RETURNING id::text`, r.code, parcel, r.ilisID, r.pv, r.ev, parcel != nil).Scan(&id); err != nil {
+			(endpoint_code, error_code, error_message, parcel_id, ilis_parcel_id, platform_value, external_value, locked_parcel,
+			 admin_unit_code, admin_unit_candidate_codes)
+			VALUES ('ilis', $1::common.sync_error_code, 'Lệch dữ liệu giả lập', $2::uuid, $3, $4::jsonb, $5::jsonb, $6,
+			 nullif($7, ''), $8::text[])
+			RETURNING id::text`, r.code, parcel, r.ilisID, r.pv, r.ev, parcel != nil, r.unit, r.cands).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		out[r.label] = id
@@ -354,8 +379,163 @@ func TestAdminResolveAudited(t *testing.T) {
 	if st != 200 || body["data"].(map[string]any)["status"] != "resolved" {
 		t.Fatalf("%d %v", st, body)
 	}
+	// Đếm trên mọi bản ghi (B, D ngoài phạm vi phường A vẫn được đếm).
 	if n := queryInt(t, `SELECT pending_error_count FROM land_parcel.integration_endpoint WHERE code = 'ilis'`); n != 2 {
 		t.Fatalf("pending_error_count: %d", n)
+	}
+	// QT-I6: mỗi quyết định phát sync.error_resolved trong cùng giao dịch, khớp schema hợp đồng.
+	resolved := outboxEnvelopes(t, `event_name = 'sync.error_resolved'`)
+	if len(resolved) != 2 {
+		t.Fatalf("muốn hai sync.error_resolved, được %d", len(resolved))
+	}
+	sch := compileSchema(t, "sync.error_resolved")
+	for _, raw := range resolved {
+		validateRaw(t, sch, raw)
+	}
+	got = queryStrings(t, `SELECT (payload->>'sync_error_id') || ':' || (payload->>'resolution_action') || ':' ||
+		COALESCE(payload->>'admin_unit_code', 'null') || ':' || COALESCE(payload->>'ilis_parcel_id', 'null') || ':' ||
+		(payload->>'unlock_parcel') || ':' || actor_kind || ':' || actor_id::text
+		FROM land_parcel.integration_outbox_event WHERE event_name = 'sync.error_resolved' ORDER BY payload->>'resolution_action'`)
+	want := ids["A"] + ":confirm_external:null:ILIS-KT-A:true:officer:" + officerA + "," +
+		ids["C"] + ":select_admin_unit:" + wardA + ":ILIS-KT-C:false:officer:" + officerA
+	if joined(got) != want {
+		t.Fatalf("sync.error_resolved:\n%s\n%s", joined(got), want)
+	}
+}
+
+// outboxEnvelopes trả vỏ sự kiện (JSON) của các dòng hộp thư ra thoả điều kiện.
+func outboxEnvelopes(t *testing.T, where string) [][]byte {
+	t.Helper()
+	rows, err := adminPool.Query(context.Background(), `SELECT id::text, event_name, event_version, aggregate_type,
+		aggregate_id, occurred_at, actor_kind, actor_id::text, actor_label, request_id, payload
+		FROM land_parcel.integration_outbox_event WHERE `+where+` ORDER BY created_at, id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out [][]byte
+	for rows.Next() {
+		var e events.Outbox
+		var payload []byte
+		if err := rows.Scan(&e.ID, &e.EventName, &e.EventVersion, &e.AggregateType, &e.AggregateID, &e.OccurredAt,
+			&e.ActorKind, &e.ActorID, &e.ActorLabel, &e.RequestID, &payload); err != nil {
+			t.Fatal(err)
+		}
+		e.Payload = payload
+		raw, err := json.Marshal(outbox.ToEnvelope(e))
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, raw)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func compileSchema(t *testing.T, eventName string) *jsonschema.Schema {
+	t.Helper()
+	path, err := filepath.Abs(filepath.Join(repoRoot, "contracts", "events", "schemas", eventName+".v1.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	sch, err := c.Compile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sch
+}
+
+func validateRaw(t *testing.T, sch *jsonschema.Schema, raw []byte) {
+	t.Helper()
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sch.Validate(doc); err != nil {
+		t.Fatalf("không khớp schema: %v\n%s", err, raw)
+	}
+}
+
+// Phiên (sid) bị thu hồi: 401 dù token còn hạn (QT-SS7, KC-03); identity-service tra theo sub.
+func TestAdminSessionRevoked(t *testing.T) {
+	a := newAdminEnv(t)
+	seedErrors(t)
+	tok := a.token(t, officerA, time.Minute, a.key)
+	if st, body, _ := a.call(t, "GET", "/api/v1/admin/sync-errors", tok, "", nil); st != 200 {
+		t.Fatalf("%d %v", st, body)
+	}
+	a.ident.revoked["sid-a001"] = true
+	st, body, _ := a.call(t, "GET", "/api/v1/admin/sync-errors", tok, "", nil)
+	if st != 401 || errorCode(body) != "AUTH_TOKEN_INVALID" {
+		t.Fatalf("phiên bị thu hồi: %d %v", st, body)
+	}
+}
+
+// Chính sách hàng sync_error_queue (V008) có hiệu lực với tài khoản dịch vụ: không biến phiên thì
+// không thấy dòng nào; phiên cán bộ phường A chỉ thấy A và C; phiên system thấy hết.
+func TestSyncErrorRowLevelSecurity(t *testing.T) {
+	reset(t)
+	seedErrors(t)
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, svcURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	count := func(setup string, args ...any) int {
+		t.Helper()
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if setup != "" {
+			if _, err := tx.Exec(ctx, setup, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM land_parcel.sync_error_queue`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(""); n != 0 {
+		t.Fatalf("không biến phiên: %d", n)
+	}
+	officer := `SELECT set_config('app.actor_kind', 'officer', true), set_config('app.actor_id', $1, true),
+		set_config('app.roles', '{verification_officer}', true), set_config('app.admin_unit_codes', $2, true),
+		set_config('app.city_wide', 'off', true)`
+	if n := count(officer, officerA, "{"+wardA+"}"); n != 2 {
+		t.Fatalf("phường A: %d", n)
+	}
+	if n := count(`SELECT set_config('app.actor_kind', 'system', true)`); n != 4 {
+		t.Fatalf("system: %d", n)
+	}
+}
+
+// Hàm tạo phân vùng tháng integration_call_log chạy được bằng svc_integration_gateway, gọi lại
+// không tạo trùng (docs/10 mục 10.6).
+func TestEnsureCallLogPartitions(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, svcURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.EnsureCallLogPartitions(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.EnsureCallLogPartitions(ctx, 3); err != nil || n != 0 {
+		t.Fatalf("gọi lại: %d %v", n, err)
+	}
+	if n := queryInt(t, `SELECT count(*) FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+		WHERE i.inhparent = 'land_parcel.integration_call_log'::regclass AND c.relname <> 'integration_call_log_default'`); n < 4 {
+		t.Fatalf("phân vùng tháng: %d", n)
 	}
 }
 

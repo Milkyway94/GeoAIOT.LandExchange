@@ -1,6 +1,7 @@
 // Package access đọc ngữ cảnh phân quyền của cán bộ từ identity-service
-// (gddd.identity.v1.AccessService.GetOfficerAccessContext) ở MỖI yêu cầu, không cache, để thay
-// đổi phạm vi có hiệu lực ngay (docs/06 mục 5.3, AC-005).
+// (gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId, CC-106, task T2.C2) ở MỖI
+// yêu cầu, không cache, để thay đổi phạm vi có hiệu lực ngay (docs/06 mục 5.3, AC-005). Tra theo
+// sub của token (officer.external_id); có sid thì kiểm luôn phiên (QT-SS7, KC-03).
 package access
 
 import (
@@ -8,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -26,6 +29,10 @@ const (
 
 // ErrOfficerNotFound báo identity-service không có cán bộ mang mã này.
 var ErrOfficerNotFound = errors.New("không có cán bộ")
+
+// ErrSessionInactive báo phiên (sid) đã bị thu hồi, đăng xuất, quá hạn hay không thuộc cán bộ;
+// identity-service không trả trạng thái phiên khi đã gửi sid cũng tính là không hoạt động (đóng).
+var ErrSessionInactive = errors.New("phiên cán bộ không còn hiệu lực")
 
 // Context là ngữ cảnh phân quyền hiện hành của một cán bộ.
 type Context struct {
@@ -54,9 +61,10 @@ func (c Context) PrimaryRole() string {
 	return c.RoleCodes[0]
 }
 
-// Provider trả ngữ cảnh phân quyền theo officer.id.
+// Provider trả ngữ cảnh phân quyền theo sub của token realm cán bộ (officer.external_id). sid
+// rỗng thì không kiểm phiên.
 type Provider interface {
-	OfficerAccess(ctx context.Context, officerID string) (Context, error)
+	OfficerAccess(ctx context.Context, subject, sid string) (Context, error)
 }
 
 // GRPCProvider gọi AccessService của identity-service.
@@ -69,16 +77,35 @@ func NewGRPCProvider(conn grpc.ClientConnInterface) *GRPCProvider {
 	return &GRPCProvider{client: idv1.NewAccessServiceClient(conn)}
 }
 
-// OfficerAccess gọi GetOfficerAccessContext. NOT_FOUND thành ErrOfficerNotFound.
-func (p *GRPCProvider) OfficerAccess(ctx context.Context, officerID string) (Context, error) {
-	resp, err := p.client.GetOfficerAccessContext(ctx, &idv1.GetOfficerAccessContextRequest{OfficerId: officerID})
+// OfficerAccess gọi GetOfficerAccessContextByExternalId. NOT_FOUND thành ErrOfficerNotFound; có
+// sid mà session_active khác true thành ErrSessionInactive.
+func (p *GRPCProvider) OfficerAccess(ctx context.Context, subject, sid string) (Context, error) {
+	req := &idv1.GetOfficerAccessContextByExternalIdRequest{ExternalId: subject}
+	if sid != "" {
+		req.Sid = &sid
+	}
+	resp, err := p.client.GetOfficerAccessContextByExternalId(ctx, req)
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
 			return Context{}, ErrOfficerNotFound
 		}
-		return Context{}, fmt.Errorf("gọi AccessService.GetOfficerAccessContext: %w", err)
+		return Context{}, fmt.Errorf("gọi AccessService.GetOfficerAccessContextByExternalId: %w", err)
 	}
-	return FromResponse(resp), nil
+	return FromExternalResponse(resp, sid)
+}
+
+// FromExternalResponse kiểm phiên rồi chuyển phản hồi tra theo external_id thành Context.
+func FromExternalResponse(resp *idv1.GetOfficerAccessContextByExternalIdResponse, sid string) (Context, error) {
+	if sid != "" && (resp.SessionActive == nil || !resp.GetSessionActive()) {
+		return Context{}, ErrSessionInactive
+	}
+	ac := resp.GetAccessContext()
+	if ac == nil || uuid.Validate(ac.GetOfficerId()) != nil {
+		return Context{}, fmt.Errorf("AccessService trả ngữ cảnh thiếu officer_id dạng UUID")
+	}
+	c := FromResponse(ac)
+	c.OfficerID = strings.ToLower(c.OfficerID)
+	return c, nil
 }
 
 // FromResponse chuyển phản hồi gRPC thành Context. Tài khoản khác ACTIVE thì không có quyền nào.
