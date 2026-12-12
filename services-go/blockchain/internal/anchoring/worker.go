@@ -1,0 +1,207 @@
+// Package anchoring chạy ba việc nền của sổ cái:
+//
+//   - gom lô: mỗi chu kỳ anchor_batch_interval_seconds (CẦN CHỐT: D-06), gom mắt chuỗi chưa thuộc
+//     lô nào thành cây Merkle, tạo một lô trên mọi lớp đang ghi (primary, secondary, archive);
+//   - gửi: đưa từng lô chưa xác nhận tới hiện thực Adapter của lớp đó, theo thứ tự tạo; lỗi tạm thời
+//     hay lớp chưa hiện thực thì giữ pending và thử lại không giới hạn với giãn cách tăng dần; chỉ
+//     sai lệch toàn vẹn mới thành failed và phát audit.anchor_failed, vẫn tiếp tục thử lại về sau;
+//   - đối chiếu: lô secondary đã xác nhận được đối chiếu với lô primary cùng nhóm (cross_check_status).
+//
+// Không có nhánh nào đánh dấu "đã ghi mốc" khi lớp sổ cái chưa xác nhận (CLAUDE.md ràng buộc 6).
+package anchoring
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/store"
+)
+
+// Store là phần store mà worker dùng.
+type Store interface {
+	BuildBatch(ctx context.Context, maxRecords int, layers []ledger.Layer) (int, error)
+	UnconfirmedAnchors(ctx context.Context, network ledger.Network, limit int) ([]store.Anchor, error)
+	PendingCrossChecks(ctx context.Context, limit int) ([]store.Anchor, error)
+	GroupPrimary(ctx context.Context, groupID string) (store.Anchor, error)
+	BatchOf(ctx context.Context, a store.Anchor) (ledger.Batch, error)
+	MarkReceipt(ctx context.Context, a store.Anchor, r ledger.Receipt, now time.Time) error
+	MarkFailure(ctx context.Context, a store.Anchor, cause error, permanent bool, now time.Time) error
+	MarkCrossCheck(ctx context.Context, anchorID string, result ledger.CrossCheck, note string, now time.Time) error
+}
+
+// pageSize là số lô xử lý mỗi lượt cho một lớp.
+const pageSize = 100
+
+// Worker chạy gom lô, gửi và đối chiếu.
+type Worker struct {
+	Store         Store
+	Registry      *ledger.Registry
+	Layers        []ledger.Layer
+	BatchInterval time.Duration
+	MaxRecords    int
+	PollInterval  time.Duration
+	// Backoff trả giãn cách trước lần thử thứ n (n >= 1), không giới hạn n.
+	Backoff func(attempt int) time.Duration
+	Logger  *slog.Logger
+	Now     func() time.Time
+}
+
+func (w *Worker) now() time.Time {
+	if w.Now != nil {
+		return w.Now()
+	}
+	return time.Now()
+}
+
+// BuildOnce gom toàn bộ hàng chờ hiện có thành các lô tối đa MaxRecords bản ghi.
+func (w *Worker) BuildOnce(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		n, err := w.Store.BuildBatch(ctx, w.MaxRecords, w.Layers)
+		total += n
+		if err != nil || n < w.MaxRecords {
+			return total, err
+		}
+	}
+}
+
+// due cho biết lô đã đến lượt thử (lần đầu thì ngay).
+func (w *Worker) due(a store.Anchor, now time.Time) bool {
+	if a.RetryCount == 0 || w.Backoff == nil {
+		return true
+	}
+	return !now.Before(a.UpdatedAt.Add(w.Backoff(a.RetryCount)))
+}
+
+// SubmitOnce gửi các lô chưa xác nhận của mọi lớp đang ghi. Trên mỗi lớp, gặp lỗi tạm thời thì
+// dừng lớp đó ở lượt này để giữ thứ tự thời gian quyết định.
+func (w *Worker) SubmitOnce(ctx context.Context) error {
+	var errs []error
+	for _, layer := range w.Layers {
+		if err := w.submitLayer(ctx, layer.Network); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (w *Worker) submitLayer(ctx context.Context, network ledger.Network) error {
+	adapter, err := w.Registry.For(network)
+	if err != nil {
+		return err
+	}
+	anchors, err := w.Store.UnconfirmedAnchors(ctx, network, pageSize)
+	if err != nil {
+		return err
+	}
+	for _, a := range anchors {
+		now := w.now()
+		if !w.due(a, now) {
+			return nil // giữ thứ tự: lô sau không vượt lô trước đang chờ giãn cách
+		}
+		batch, err := w.Store.BatchOf(ctx, a)
+		if err != nil {
+			return err
+		}
+		rc, serr := adapter.Submit(ctx, batch)
+		if serr == nil {
+			if err := w.Store.MarkReceipt(ctx, a, rc, now); err != nil {
+				return err
+			}
+			continue
+		}
+		// Lớp chưa hiện thực hay không khả dụng: lô nằm chờ ở trạng thái hiện tại (pending), không
+		// thành failed (ràng buộc 6). Chỉ sai lệch toàn vẹn mới chuyển failed.
+		permanent := errors.Is(serr, ledger.ErrIntegrity)
+		lvl := slog.LevelWarn
+		if errors.Is(serr, ledger.ErrIntegrity) {
+			lvl = slog.LevelError
+		}
+		w.Logger.Log(ctx, lvl, "ghi mốc chưa thành công, lô nằm chờ",
+			slog.String("anchor_id", a.ID), slog.String("network", string(network)),
+			slog.Int("retry_count", a.RetryCount), slog.String("error", serr.Error()))
+		if err := w.Store.MarkFailure(ctx, a, serr, permanent, now); err != nil {
+			return err
+		}
+		return nil
+	}
+	return nil
+}
+
+// CrossCheckOnce đối chiếu lô secondary đã xác nhận với lô primary cùng nhóm: merkle_root phải
+// bằng nhau và lớp secondary phải xác minh được lô. Lệch là sự cố toàn vẹn, không tự hoà giải.
+func (w *Worker) CrossCheckOnce(ctx context.Context) error {
+	anchors, err := w.Store.PendingCrossChecks(ctx, pageSize)
+	if err != nil {
+		return err
+	}
+	for _, a := range anchors {
+		primary, err := w.Store.GroupPrimary(ctx, a.GroupID)
+		if err != nil {
+			return err
+		}
+		if primary.Status != ledger.StatusConfirmed {
+			continue
+		}
+		now := w.now()
+		if !bytes.Equal(primary.MerkleRoot, a.MerkleRoot) {
+			if err := w.Store.MarkCrossCheck(ctx, a.ID, ledger.CrossMismatched, "merkle_root khác lô primary", now); err != nil {
+				return err
+			}
+			continue
+		}
+		adapter, err := w.Registry.For(a.Network)
+		if err != nil {
+			return err
+		}
+		batch, err := w.Store.BatchOf(ctx, a)
+		if err != nil {
+			return err
+		}
+		verr := adapter.Verify(ctx, batch)
+		switch {
+		case verr == nil:
+			err = w.Store.MarkCrossCheck(ctx, a.ID, ledger.CrossMatched, "", now)
+		case errors.Is(verr, ledger.ErrIntegrity):
+			w.Logger.ErrorContext(ctx, "đối chiếu hai lớp sổ cái lệch", slog.String("anchor_id", a.ID))
+			err = w.Store.MarkCrossCheck(ctx, a.ID, ledger.CrossMismatched, verr.Error(), now)
+		default:
+			continue // lỗi tạm thời: giữ pending, đối chiếu lại lượt sau
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Run chạy đến khi ctx huỷ.
+func (w *Worker) Run(ctx context.Context) error {
+	batchTick := time.NewTicker(w.BatchInterval)
+	defer batchTick.Stop()
+	pollTick := time.NewTicker(w.PollInterval)
+	defer pollTick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-batchTick.C:
+			if n, err := w.BuildOnce(ctx); err != nil && ctx.Err() == nil {
+				w.Logger.ErrorContext(ctx, "gom lô ghi mốc lỗi", slog.String("error", err.Error()))
+			} else if n > 0 {
+				w.Logger.InfoContext(ctx, "đã gom lô ghi mốc", slog.Int("records", n))
+			}
+		case <-pollTick.C:
+			if err := w.SubmitOnce(ctx); err != nil && ctx.Err() == nil {
+				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("error", err.Error()))
+			}
+			if err := w.CrossCheckOnce(ctx); err != nil && ctx.Err() == nil {
+				w.Logger.ErrorContext(ctx, "đối chiếu lô ghi mốc lỗi", slog.String("error", err.Error()))
+			}
+		}
+	}
+}
