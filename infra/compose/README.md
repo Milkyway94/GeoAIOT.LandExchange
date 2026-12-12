@@ -13,11 +13,19 @@ make logs S=ilis-mock       # nhật ký một dịch vụ
 make db-reset               # xoá volume PostgreSQL, nạp lại lược đồ db/
 make geo-tile-reload        # nạp lại hàm MVT (infra/geo-tile/sql)
 make gateway-reload         # khởi động lại hai gateway sau khi sửa infra/gateway
+make gateway-test           # kiểm header bảo mật hai gateway (CSP API, CSP của Keycloak)
 make up COMPOSE_PROJECT=x   # tên dự án Compose khác (chạy song song nhiều worktree; đổi cả cổng trong .env)
 make mocks-test             # test tự động của giả lập iLIS
 make down                   # dừng, giữ volume
 make down-v                 # dừng và xoá volume ("make down -v" là cờ version của make)
 ```
+
+Bước init của `make up` (`scripts/chay-init.sh`, T2.1b): chạy năm dịch vụ init theo đợt
+(`db-init,kafka-init,rabbitmq-init` rồi `geo-tile-init,dev-seed`) bằng `up -d --no-deps`, hỏi trạng
+thái bằng `docker inspect` có hạn chờ `WAIT_TIMEOUT`. Không dùng `docker compose up` gắn đầu ra: khi
+máy tải nặng dockerd có lúc mất sự kiện thoát (container báo `Up` mà không còn tiến trình, `docker
+exec` báo `cannot exec in a stopped state`), lệnh đó chờ vô hạn. Mỗi init in dòng `gddd-init-ok` khi
+thoát 0; container báo `Up`, không tiến trình và đã có dòng này thì coi là xong kèm cảnh báo.
 
 Biến môi trường của container lấy từ `.env.example` ở gốc kho rồi đè bằng `.env` (gitignore).
 Cổng máy chủ đọc từ `.env` khi chạy qua Makefile; không có `.env` thì dùng mặc định dưới đây.

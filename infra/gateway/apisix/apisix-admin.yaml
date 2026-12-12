@@ -52,7 +52,9 @@ global_rules:
         header_name: X-Request-Id
         include_in_response: true
         algorithm: uuid
-      gddd-edge: {}
+      # Trang Keycloak giữ CSP, X-Frame-Options, trang lỗi HTML của Keycloak; tuyến khác CSP default-src 'none'.
+      gddd-edge:
+        browser_page_upstreams: [keycloak]
       ip-restriction:
         whitelist:
           - "${{GATEWAY_ADMIN_ALLOW_CIDR_1}}"

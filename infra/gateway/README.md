@@ -33,6 +33,15 @@ công khai.
 - `X-Request-Id`: dùng lại giá trị client gửi, không có thì sinh UUID; trả trong phản hồi.
 - Plugin riêng `gddd-edge` (`apisix/plugins/apisix/plugins/gddd-edge.lua`): băm IP, header bảo mật,
   bỏ header CORS của upstream, đổi lỗi do gateway sinh sang vỏ lỗi `ErrorEnvelope`.
+- Header bảo mật (`gddd-edge`): tuyến API và mọi lỗi do gateway sinh mang
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`.
+  Tuyến có upstream trong `browser_page_upstreams` (Keycloak: `/realms/*`, `/resources/*`) giữ CSP,
+  `X-Frame-Options` và trang lỗi HTML của Keycloak (T2.1b: CSP của API chặn CSS, JS, ảnh QR TOTP);
+  phản hồi Keycloak không kèm CSP (tài nguyên tĩnh, chuyển hướng) nhận `frame-ancestors 'self';
+  object-src 'none'` và `X-Frame-Options: SAMEORIGIN`. `nosniff`, `Referrer-Policy`,
+  `Cross-Origin-Opener-Policy` và HSTS (khi bật `hsts`) áp cho mọi tuyến. Kiểm: `make gateway-test`
+  (gọi tuyến realm cán bộ qua gateway bốn lần, tính vào mức `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`; chạy
+  `make keycloak-test` trước nếu chạy cả hai trong 15 phút).
 - CORS chỉ cho `GATEWAY_CORS_ALLOW_ORIGINS` (máy dev: `http://localhost:3000`).
 - Nhật ký truy cập JSON: thời điểm, băm IP, phương thức, đường dẫn gốc (không chuỗi truy vấn), mã
   trạng thái, thời gian, `X-Request-Id`. Không ghi IP.
