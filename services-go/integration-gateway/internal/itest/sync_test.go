@@ -213,6 +213,13 @@ func TestDriftScenarios(t *testing.T) {
 			if !found {
 				t.Fatalf("muốn %s cho %s, được %v", tc.code, tc.parcelID(), got)
 			}
+			// T2.10: lỗi gắn thửa trên sàn mang phường xã để lọc phạm vi ở tầng truy vấn.
+			if tc.parcelID() != "-" {
+				if n := queryInt(t, `SELECT count(*) FROM land_parcel.sync_error_queue WHERE error_code = $1
+					AND parcel_id = $2::uuid AND platform_value->>'admin_unit_code' <> ''`, tc.code, tc.parcelID()); n != 1 {
+					t.Fatalf("thiếu platform_value.admin_unit_code: %d", n)
+				}
+			}
 			if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'sync.error_queued'
 				AND payload->>'error_code' = $1`, tc.code); n == 0 {
 				t.Fatal("thiếu sự kiện sync.error_queued")

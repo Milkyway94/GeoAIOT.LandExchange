@@ -48,9 +48,32 @@ type Config struct {
 
 	Ilis Ilis `prefix:"GDDD_ILIS_"`
 
+	// IdentityGRPCAddr là địa chỉ gRPC của identity-service (AccessService: mã quyền và phạm vi
+	// dữ liệu của cán bộ, đọc ở mỗi yêu cầu theo docs/06 mục 5.3, AC-005).
+	IdentityGRPCAddr string `env:"GDDD_IDENTITY_GRPC_ADDR" required:"true"`
+
+	// OfficerRealm là realm cán bộ của Keycloak cho tuyến /api/v1/admin/** (KC-01).
+	OfficerRealm OfficerRealm `prefix:"GDDD_OFFICER_REALM_"`
+
 	// NationalIDPepper là muối cố định của băm số định danh theo ADR-011
 	// (sha256(value || pepper)); phải trùng với land-parcel-service và identity-service.
 	NationalIDPepper string `env:"GDDD_NATIONAL_ID_PEPPER" required:"true" secret:"true"`
+}
+
+// OfficerRealm là cấu hình kiểm token realm cán bộ (docs/06 mục 5.3 KC-01): khoá công khai lấy
+// từ JWKS, kiểm iss, aud, thời hạn.
+type OfficerRealm struct {
+	// Issuer là giá trị iss, ví dụ http://keycloak:8080/realms/officers.
+	Issuer string `env:"ISSUER" required:"true"`
+	// Audience là aud bắt buộc (mapper audience-gddd-admin-api của client officer-portal).
+	Audience string `env:"AUDIENCE" default:"gddd-admin-api"`
+	// JWKSURL là địa chỉ JWKS của realm.
+	JWKSURL string `env:"JWKS_URL" required:"true"`
+	// IDClaim là claim mang identity.officer.id.
+	// CẦN CHỐT: CC-106 (T1.6-TOKEN-ID-CLAIM) — token realm cán bộ mang sub = officer.external_id
+	// (docs/06 AC-063) còn AccessService.GetOfficerAccessContext nhận officer.id và chưa có RPC tra
+	// theo external_id. Không đặt mặc định: thiếu khoá thì service không khởi động.
+	IDClaim string `env:"ID_CLAIM" required:"true"`
 }
 
 // Ilis là cấu hình đầu nối VNPT iLIS. Ở máy phát triển và kiểm thử, BaseURL trỏ tới giả lập
@@ -145,6 +168,15 @@ func (c Config) Validate() error {
 	}
 	if _, err := ParsePercentBasisPoints(c.Ilis.AreaDiffThresholdPercent); err != nil {
 		errs = append(errs, fmt.Errorf("GDDD_ILIS_AREA_DIFF_THRESHOLD_PERCENT: %w", err))
+	}
+	for name, raw := range map[string]string{"GDDD_OFFICER_REALM_ISSUER": c.OfficerRealm.Issuer,
+		"GDDD_OFFICER_REALM_JWKS_URL": c.OfficerRealm.JWKSURL} {
+		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("%s không hợp lệ: %q", name, raw))
+		}
+	}
+	if strings.TrimSpace(c.OfficerRealm.Audience) == "" || strings.TrimSpace(c.OfficerRealm.IDClaim) == "" {
+		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE và GDDD_OFFICER_REALM_ID_CLAIM không được rỗng"))
 	}
 	if len(c.NationalIDPepper) < 16 {
 		errs = append(errs, errors.New("GDDD_NATIONAL_ID_PEPPER quá ngắn (tối thiểu 16 ký tự)"))

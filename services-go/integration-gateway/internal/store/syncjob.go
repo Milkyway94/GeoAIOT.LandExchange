@@ -206,7 +206,9 @@ type ErrorInput struct {
 	ParcelID string // rỗng khi chưa xác định được thửa trên sàn
 	// IlisParcelID là mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, V005); rỗng khi không
 	// biết. Ghi cả khi đã có ParcelID để khoá gộp uq_sync_error_target ổn định.
-	IlisParcelID  string
+	IlisParcelID string
+	// AdminUnitCode là phường xã hiện hành của thửa (theo bản sao của sàn khi có, AC-001); rỗng
+	// khi chưa xác định. Ghi vào platform_value.admin_unit_code để lọc phạm vi.
 	AdminUnitCode string
 	TargetLabel   string
 	PlatformValue map[string]any
@@ -224,12 +226,26 @@ type QueuedError struct {
 	Skipped bool
 }
 
+// withScope trả bản sao platform_value kèm admin_unit_code (phường xã của thửa) để tuyến quản trị
+// lọc phạm vi ở tầng truy vấn. CẦN CHỐT: T2.10-SYNC-ERROR-SCOPE — sync_error_queue chưa có cột
+// admin_unit_code; khoá này là cách tạm, xem store/admin.go.
+func withScope(pv map[string]any, adminUnitCode string) map[string]any {
+	out := make(map[string]any, len(pv)+1)
+	for k, v := range pv {
+		out[k] = v
+	}
+	if adminUnitCode != "" {
+		out["admin_unit_code"] = adminUnitCode
+	}
+	return out
+}
+
 // QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target
 // (V005: năm biểu thức, gồm COALESCE(ilis_parcel_id, ”)).
 // Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch.
 func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, error) {
 	var q QueuedError
-	pv, err := json.Marshal(in.PlatformValue)
+	pv, err := json.Marshal(withScope(in.PlatformValue, in.AdminUnitCode))
 	if err != nil {
 		return q, fmt.Errorf("platform_value: %w", err)
 	}

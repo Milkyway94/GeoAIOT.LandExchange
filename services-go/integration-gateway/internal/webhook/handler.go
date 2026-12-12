@@ -1,4 +1,5 @@
-// Package webhook phục vụ HTTP của service: /healthz, /readyz và POST /api/v1/webhooks/ilis
+// Package webhook phục vụ HTTP của service: /healthz, /readyz, POST /api/v1/webhooks/ilis và gắn
+// tuyến quản trị qua Handler.Extra
 // (contracts/openapi/integration-gateway.openapi.yaml) — đường đồng bộ theo sự kiện.
 //
 // CẦN CHỐT: CC-08 — iLIS có webhook không và nội dung thông báo ra sao (ADR-002 mục 3). Thông
@@ -43,6 +44,8 @@ type Handler struct {
 	Ready    func(ctx context.Context) error
 	Logger   *slog.Logger
 	Now      func() time.Time
+	// Extra gắn thêm tuyến vào cùng mux (tuyến quản trị của gói adminapi); nil thì bỏ qua.
+	Extra func(mux *http.ServeMux)
 }
 
 // Routes trả mux.
@@ -53,6 +56,9 @@ func (h *Handler) Routes() http.Handler {
 	})
 	mux.HandleFunc("GET /readyz", h.ready)
 	mux.HandleFunc("POST /api/v1/webhooks/ilis", h.ilis)
+	if h.Extra != nil {
+		h.Extra(mux)
+	}
 	return mux
 }
 
