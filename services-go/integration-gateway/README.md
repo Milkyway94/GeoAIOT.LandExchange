@@ -15,7 +15,18 @@
 | `internal/store` | PostgreSQL bằng tài khoản `svc_integration_gateway`; ghi sự kiện vào hộp thư ra cùng giao dịch |
 | `internal/outbox` | Chuyển hộp thư ra sang Kafka theo `libs/go/kafka` |
 | `internal/grpcapi` | `IlisService.GetIlisParcelSnapshot` |
-| `internal/webhook` | `GET /healthz`, `GET /readyz`, `POST /api/v1/webhooks/ilis` |
+| `internal/webhook` | `GET /healthz`, `GET /readyz`, `POST /api/v1/webhooks/ilis`; gắn thêm tuyến quản trị |
+| `internal/adminapi` | Task T2.10: `GET /api/v1/admin/sync-errors`, `GET /api/v1/admin/sync-errors/{id}`, `POST /api/v1/admin/sync-errors/{id}/resolve` (`parcel.sync.resolve`), `GET`/`POST /api/v1/admin/sync-jobs` (`parcel.sync.trigger`, POST bắt buộc `Idempotency-Key`) |
+| `internal/auth` | Kiểm token realm cán bộ: JWKS, `iss`, `aud` (`gddd-admin-api`), thời hạn |
+| `internal/access` | Mã quyền và phạm vi phường xã đọc từ `identity-service` (`AccessService.GetOfficerAccessContext`) ở mỗi yêu cầu |
+| `internal/resolution` | Quy tắc phán quyết lỗi đồng bộ (hành động theo mã lỗi, QT-I3), tuần tự hoá chuẩn và băm bản ghi ghi mốc `sync_error_resolution` |
+| `internal/idempotency` | Khoá `Idempotency-Key` trên Redis, 24 giờ (docs/04 mục 1.6) |
+
+Tuyến quản trị lọc phạm vi phường xã ở tầng truy vấn: giao dịch đặt sáu biến phiên `app.*` của
+cán bộ, điều kiện `common.app_case_unit_in_scope` đọc `platform_value.admin_unit_code` và
+`platform_value.candidate_admin_unit_codes` (CẦN CHỐT: T2.10-SYNC-ERROR-SCOPE, bảng chưa có cột địa
+bàn). Ngoài phạm vi trả 404. Mỗi quyết định xử lý ghi `audit.entry_recorded` kèm `ledger_record`
+`sync_error_resolution` vào hộp thư ra trong cùng giao dịch.
 
 Không có khoá cấu hình nào tắt nhật ký gọi kết nối hay ghi mốc. Khoá cấu hình xem
 `config.example.env` và `internal/config/config.go`.

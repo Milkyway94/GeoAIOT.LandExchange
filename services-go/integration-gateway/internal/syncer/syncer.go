@@ -304,14 +304,17 @@ func (s *Syncer) processParcel(ctx context.Context, job store.Job, p ilis.Parcel
 			findings = append(findings, f)
 		}
 	}
-	parcelID := ""
+	parcelID, scopeCode := "", addr.AdminUnitCode
 	if plat != nil {
 		parcelID = plat.ID
+		if plat.AdminUnitCode != "" {
+			scopeCode = plat.AdminUnitCode // AC-001: theo nơi có thửa đất trên bản sao của sàn
+		}
 	}
 	for _, f := range findings {
 		q, err := s.Store.QueueError(ctx, store.ErrorInput{
 			Endpoint: ilis.EndpointCode, JobID: job.ID, Code: f.Code, Message: f.Message,
-			ParcelID: parcelID, IlisParcelID: p.IlisParcelID, AdminUnitCode: addr.AdminUnitCode, TargetLabel: p.IlisParcelID,
+			ParcelID: parcelID, IlisParcelID: p.IlisParcelID, AdminUnitCode: scopeCode, TargetLabel: p.IlisParcelID,
 			PlatformValue: f.PlatformValue, ExternalValue: f.ExternalValue, At: s.now(),
 		})
 		if err != nil {
