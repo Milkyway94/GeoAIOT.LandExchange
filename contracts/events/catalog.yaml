@@ -1,5 +1,5 @@
 # Danh mục sự kiện nội bộ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
-# Nguồn: docs/04-api.md mục 4.2 (43 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
+# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
 # Kiểm bằng: python3 -I contracts/events/kiem-tra-su-kien.py
 #
 # Quy ước đánh dấu nguồn của từng giá trị:

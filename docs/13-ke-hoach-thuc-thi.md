@@ -43,12 +43,13 @@ Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dư
 | D-07 | Chưa có kết quả | `[CẦN CHỐT]` — chủ đầu tư |
 | D-08 | Cán bộ đăng nhập Keycloak tự host; công dân chỉ VNeID qua Keycloak làm IdP môi giới (chủ đầu tư chốt 10/12/2026). Thay phần mật khẩu lưu trong CSDL sàn của QĐ-4 | Quyết định |
 
-**Quyết định của người điều hành dự án trong Mốc 1** (không phải bản chốt của chủ đầu tư; ghi ở task T1.C5):
+**Quyết định của người điều hành dự án trong Mốc 1** (không phải bản chốt của chủ đầu tư; ghi ở task T1.C5, `QD-V1-01` ghi ở T1.C9):
 
 | Mã | Ngày | Quyết định | Căn cứ | Loại |
 |---|---|---|---|---|
 | `QD-COC-01` | 10/12/2026 | Khi hồ sơ chuyển `suspended` vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS), hệ thống **không tự hoàn trả cọc**: tiền giữ nguyên tại Kho bạc, không tự sinh `escrow_movement` loại `refund_out`. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` (Văn phòng Đăng ký đất đai chốt). Thay quy tắc cũ "giao dịch dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn" ở chương 01 (`BR-032`, `BR-043`, bảng mục 3.2), chương 03 mục 8.4, chương 05 mục 5.5 và 5.10, chương 02 mục 5 (`QT-13`). Chương 04 mục 3 (`/suspend`, QT-F12) và chương 11 đã sửa theo ở T1.C7 | CLAUDE.md ràng buộc 5: sàn không phán quyết tranh chấp, tiền cọc tranh chấp giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà | Quyết định của người điều hành dự án. Quy tắc cũ ở chương 05 mục 5.5 ghi "giữ đúng thiết kế"; nếu đó là quyết định của chủ đầu tư thì chủ đầu tư xác nhận lại qua `CC-121` |
 | `QD-AOT-01` | 10/12/2026 | Tạm thời các service .NET publish runtime thường (JIT, image `aspnet:10.0`, chạy non-root), không NativeAOT; thư viện dùng chung và tầng Domain, Application vẫn bật phân tích AOT | Bản phát hành NativeAOT của `pricing-service` (T1.8) không biên dịch được vì EF Core 10, Npgsql.EntityFrameworkCore.PostgreSQL, Confluent.Kafka còn cảnh báo cắt tỉa và AOT (lỗi nguyên văn ở `CC-126`) | Quyết định tạm của người điều hành dự án, **chờ chủ đầu tư quyết lại** (`CC-126`). Bảng 13.3 vẫn ghi NativeAOT theo bản Technical Design |
+| `QD-V1-01` | 12/12/2026 | Tiêu chí Giai đoạn 1 "cán bộ xử lý được hàng đợi lỗi đồng bộ" (chương 11 mục 11.4) **nghiệm thu ở V2**, không ở V1. Nội dung tiêu chí giữ nguyên. Việc làm giao ở T2.10 và T2.11 (mục 13.8), V2 kiểm | V1 lần 1 (`reports/V1.md`, lỗi L2): `integration-gateway` chưa có tuyến quản trị `/admin/sync-errors`, `/admin/sync-jobs`, chưa có màn hàng đợi. Xử lý hàng đợi cần cán bộ đăng nhập (T2.1), quyền `parcel.sync.resolve` (chương 06 mục 2.2) và lọc phạm vi phường xã (ràng buộc 10), đều thuộc Mốc 2 | Quyết định của người điều hành dự án (người dùng chốt 12/12/2026), không phải quyết định của chủ đầu tư. Chỉ dời thời điểm nghiệm thu, không đổi tiêu chí giai đoạn |
 
 Ghi `audit_log` khi tách lược đồ (quyết định 10/12/2026, người chịu trách nhiệm dự án): service nghiệp vụ ghi bản ghi kiểm toán vào `outbox_event` **trong cùng giao dịch** với hành động; `blockchain-service` tiêu thụ sự kiện và ghi `blockchain.audit_log` cùng chuỗi băm. Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. Task sửa hợp đồng sau đợt 0b cập nhật NT-4 chương 02, `ADR-009`, chương 03 và 09 theo quyết định này.
 
@@ -155,7 +156,7 @@ Module chương 11: M-01, M-02, M-05, M-07, một phần M-17.
 | T1.9 | `platform-infra` | `infra/geo-tile/`, `infra/gateway/` | pg_tileserv và hàm MVT cho lớp thửa, ranh giới 103 phường xã, quy hoạch; cấu hình gateway cho tuyến công khai và giới hạn tần suất | — |
 | T1.10 | `web-frontend` | `web/src/app/(public)/` | Trang công khai | Main, Search, MapSearch, LandPriceLookup, PropertyDetail, Guide, Legal, News |
 
-**Đợt 1c:** `verifier` chạy V1 — `make up`, nạp dữ liệu mẫu, kiểm tiêu chí Giai đoạn 1 ở chương 11 mục 11.4, so từng màn với artboard.
+**Đợt 1c:** `verifier` chạy V1 — `make up`, nạp dữ liệu mẫu, kiểm tiêu chí Giai đoạn 1 ở chương 11 mục 11.4, so từng màn với artboard. Riêng tiêu chí "cán bộ xử lý được hàng đợi lỗi đồng bộ" dời sang V2 theo `QD-V1-01` (mục 13.2), làm ở T2.10, T2.11.
 
 ## 13.8. Mốc 2 — Giai đoạn 2: giao dịch đầu-cuối đến bước công bố
 
@@ -179,8 +180,10 @@ Module: M-03, M-04, M-06, M-08, M-09, M-12.
 | T2.7 | `dotnet-service` | `services/land-parcel/` | Ngăn chặn và hạn chế quyền (M-06) | — |
 | T2.8 | `web-frontend` | `web/src/app/(citizen)/` | Cổng công dân | Login, Onboarding, CitizenDashboard, MyParcels, SubmitTransaction, CitizenCaseDetail, VerifyCode, Account |
 | T2.9 | `web-frontend` | `web/src/app/(admin)/` | Cổng cán bộ | AdminDashboard, TransactionCases, CaseDetail, OfficerVerify, Restrictions, LandParcelManagement, AuditLog, UserManagement |
+| T2.10 | `go-service` | `services-go/integration-gateway/` | Theo `QD-V1-01`, sau T2.1: tuyến quản trị hàng đợi lỗi đồng bộ `GET /admin/sync-errors`, `GET /admin/sync-errors/{id}`, `POST /admin/sync-errors/{id}/resolve`, `GET /admin/sync-jobs` đúng `contracts/openapi/integration-gateway.openapi.yaml`; kiểm quyền `parcel.sync.resolve` (chương 06 mục 2.2) từ token Keycloak realm cán bộ; lọc theo phạm vi phường xã ở tầng truy vấn (ràng buộc 10); mỗi quyết định xử lý ghi kiểm toán qua outbox | — |
+| T2.11 | `web-frontend` | `web/src/app/(admin)/` (phần hàng đợi đồng bộ) | Theo `QD-V1-01`, sau T2.1 và T2.10: màn hàng đợi lỗi đồng bộ, đủ dữ liệu đối chiếu và hành động cán bộ theo M-05 | Khối hàng đợi trong LandParcelManagement (A-06) và Integrations (A-11) |
 
-**Đợt 2c:** `verifier` chạy V2 — luồng đầu-cuối nộp, tiếp nhận, xác thực, công bố; kiểm luật không tắt được ghi mốc; mã xác minh tra được; `system_admin` không đọc được hồ sơ (`AC-010`).
+**Đợt 2c:** `verifier` chạy V2 — luồng đầu-cuối nộp, tiếp nhận, xác thực, công bố; kiểm luật không tắt được ghi mốc; mã xác minh tra được; `system_admin` không đọc được hồ sơ (`AC-010`); tiêu chí Giai đoạn 1 "cán bộ xử lý được hàng đợi lỗi đồng bộ" (chương 11 mục 11.4, dời từ V1 theo `QD-V1-01`): cán bộ có `parcel.sync.resolve` xem và xử lý được lỗi thuộc phường xã mình, không thấy lỗi phường xã khác, quyết định vào nhật ký kiểm toán.
 
 ## 13.9. Mốc 3 — Giai đoạn 3: dòng tiền và đủ 7 bước
 
@@ -286,9 +289,14 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1b' | T1.C5 | Đã hợp nhất vào `moc-1` | `m1/T1.C5` | Hợp đồng từ báo cáo T1.7, T1.9: view công khai hình học, `gddd_cdc`, `sync_error_queue.ilis_parcel_id`, biên nhận webhook, `ilis.parcel_snapshot_synced`, lỗi `IlisService`; `QD-COC-01`, `QD-AOT-01`; `CC-123`–`CC-127` |
 | 1 | 1b' | T1.C6 | Đã hợp nhất vào `moc-1` | `m1/T1.C6` | Chương 04, `contracts/openapi/` (song song T1.C5) |
 | 1 | 1b' | T1.2d | Đã hợp nhất vào `moc-1` | `m1/T1.2d` | Mã lỗi `PRICE_REFERENCE_UNAVAILABLE` trong hai thư viện |
-| 1 | 1b'' | T1.6b, T1.7b, T1.8b, T1.9b | Đang làm | `m1/T1.6b`, `m1/T1.7b`, `m1/T1.8b`, `m1/T1.9b` | Theo hợp đồng sau T1.C5, T1.C6 |
-| 1 | 1b'' | T1.C7 | Đang làm | `m1/T1.C7` | Dọn hợp đồng sau T1.C5: dòng `ilis.parcel_snapshot_synced` ở ch.04 mục 4.2, câu tiền cọc khi tạm dừng ở ch.04 và ch.11 theo `QD-COC-01`, `kiem-tra-ten.py` nhận view, vai trò CSDL, tên sự kiện |
-| 1 | 1c | V1 | Chưa làm | `moc-1` | Sau khi đợt 1b'' hợp nhất |
+| 1 | 1b'' | T1.6b, T1.7b, T1.8b, T1.9b | Đã hợp nhất vào `moc-1` | `m1/T1.6b`, `m1/T1.7b`, `m1/T1.8b`, `m1/T1.9b` | Theo hợp đồng sau T1.C5, T1.C6 |
+| 1 | 1b'' | T1.C7 | Đã hợp nhất vào `moc-1` | `m1/T1.C7` | Dọn hợp đồng sau T1.C5: dòng `ilis.parcel_snapshot_synced` ở ch.04 mục 4.2, câu tiền cọc khi tạm dừng ở ch.04 và ch.11 theo `QD-COC-01`, `kiem-tra-ten.py` nhận view, vai trò CSDL, tên sự kiện |
+| 1 | 1b'' | T1.C8 | Đã hợp nhất vào `moc-1` | `m1/T1.C8` | View công khai hình học dùng được chỉ mục GiST mà không lộ dữ liệu |
+| 1 | 1b'' | T1.9c | Đã hợp nhất vào `moc-1` | `m1/T1.9c` | Lớp `parcels`, `listings` lấy hình học qua `public_parcel_geometry_in_bbox` |
+| 1 | 1b'' | T1.10b | Đã hợp nhất vào `moc-1` | `m1/T1.10b` | Màn công khai theo hợp đồng T1.C6 |
+| 1 | 1c | V1 lần 1 | **Không đạt** | `moc-1` | `reports/V1.md`: L1 (`Gddd.Outbox.Tests` hỏng, danh mục sự kiện thư viện 43, hợp đồng 44) đã sửa ở T1.2e; L2 (cán bộ chưa xử lý được hàng đợi lỗi đồng bộ) dời sang V2 theo `QD-V1-01`. Ghi nhận G1–G12 không chặn |
+| 1 | 1c' | T1.2e | Đã hợp nhất vào `moc-1` | `m1/T1.2e` | Sửa L1: thêm `ilis.parcel_snapshot_synced` vào `EventCatalog` |
+| 1 | 1c' | T1.C9 | Đang làm | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xem báo cáo T1.C9 |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
