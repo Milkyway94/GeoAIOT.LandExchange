@@ -41,7 +41,7 @@ const NORMAL: readonly Shot[] = [
       await expect(p.locator(".mp-pin").first()).toBeVisible({ timeout: 30_000 });
     },
   },
-  { file: "c04-chi-tiet-tin", path: `/tin/${PUBLISHED_ID}`, ready: visible("Đã ghi mốc") },
+  { file: "c04-chi-tiet-tin", path: `/tin/${PUBLISHED_ID}`, ready: visible("Đủ 4/4 khoản Điều 55 và kiểm bổ sung") },
   { file: "c04-chi-tiet-tin-dang-cho", path: `/tin/${PENDING_ID}`, ready: visible("Đang chờ ghi mốc") },
   { file: "c12-gia-dat", path: "/gia-dat", ready: visible("Vị trí 1") },
   { file: "c13-huong-dan", path: "/huong-dan?tab=huong-dan", ready: visible(/hướng dẫn$/) },
@@ -142,7 +142,7 @@ test.describe("axe — không có lỗi mức serious, critical", () => {
 
 test("cổng công dân không hiển thị mã băm, số khối, validator hay tên lớp sổ cái", async ({ page }) => {
   await page.goto(`/tin/${PUBLISHED_ID}`);
-  await expect(page.getByText("Đã ghi mốc")).toBeVisible();
+  await expect(page.getByText("Đủ 4/4 khoản Điều 55 và kiểm bổ sung")).toBeVisible();
   const text = await page.locator("main").innerText();
   expect(text).not.toMatch(/0x[0-9a-f]{8}|số khối|validator|Besu|NDAChain|local_hash_chain/i);
   await expect(page.locator('input[type="password"]')).toHaveCount(0);

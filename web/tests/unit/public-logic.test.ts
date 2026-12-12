@@ -3,10 +3,13 @@ import { pageWindow } from "@/design/components/Pagination";
 import { article55ResultView, countPassed } from "@/design/status/article55";
 import { displayStep, progressSteps } from "@/design/status/caseStep";
 import { groupStates, renumberStep, totalSteps } from "@/features/cases/caseListView";
-import { formatK, monthLabel, periodLabel, positionLabel } from "@/features/public/land-price/landPriceView";
+import { groupAdminUnits, landTypeLabel } from "@/features/public/catalog/catalogs";
+import { planningVerdict } from "@/features/public/land-price/PlanningLookup";
+import { ALL_ZONES, barPercent, formatK, monthLabel, periodLabel, positionLabel, resolveSelection, zoneName } from "@/features/public/land-price/landPriceView";
 import { safeImageUrl } from "@/features/public/listing/ListingCard";
-import { anchorView, detailSteps, isListingInactive } from "@/features/public/listing/listingView";
-import { samePoint, tileConfig, toBboxParam } from "@/features/public/map/mapConfig";
+import { anchorView, detailSteps, isListingInactive, legalSummary, listingHref, restrictionCheck, viewSource } from "@/features/public/listing/listingView";
+import { boundsAround, pinTone, samePoint, tileConfig, toBboxParam } from "@/features/public/map/mapConfig";
+import { categoryTabs } from "@/features/public/news/NewsPage";
 import { categoryView, parseArticle } from "@/features/public/news/newsView";
 import { activeFilterLabels, readSearchState, toListingsQuery, writeSearchState } from "@/features/public/search/searchFilters";
 import {
@@ -108,10 +111,32 @@ describe("Điều 55 và mốc sổ cái ở cổng công dân", () => {
     expect(countPassed(["pass", "pass", "manual_check", "pass"])).toBe(3);
     expect(article55ResultView("manual_check").label).not.toBe("Đạt");
   });
-  it("chỉ confirmed mới là đã ghi mốc; còn lại là đang chờ", () => {
-    expect(anchorView({ status: "confirmed" } as never).anchored).toBe(true);
-    expect(anchorView({ status: "pending" } as never).label).toBe("Đang chờ ghi mốc");
+  it("PublicAnchorRef: chỉ confirmed kèm mã xác minh mới là đã ghi mốc; mã null thì đang chờ, không dựng mã", () => {
+    const ok = anchorView({ status: "confirmed", verification_code: "MA-THU", anchored_at: "2026-12-06T07:32:15Z" });
+    expect(ok).toMatchObject({ anchored: true, label: "Đã ghi mốc", verificationCode: "MA-THU" });
+    // CC-103: máy chủ trả null tới khi chốt nguồn mã — không bao giờ hiển thị mã giả.
+    const noCode = anchorView({ status: "confirmed", verification_code: null, anchored_at: "2026-12-06T07:32:15Z" });
+    expect(noCode).toMatchObject({ anchored: false, label: "Đang chờ ghi mốc", verificationCode: null, anchoredAt: null });
+    expect(anchorView({ status: "pending", verification_code: null, anchored_at: null }).label).toBe("Đang chờ ghi mốc");
+    expect(anchorView({ status: "failed", verification_code: "X", anchored_at: null }).anchored).toBe(false);
     expect(anchorView(undefined).anchored).toBe(false);
+  });
+  it("kiểm bổ sung thứ năm tách khỏi Điều 55; mảng rỗng là chưa kiểm, không phải đạt", () => {
+    expect(restrictionCheck([])).toBeNull();
+    expect(restrictionCheck(undefined)).toBeNull();
+    const pass = restrictionCheck([{ check_code: "no_right_restriction", result: "pass" }]);
+    expect(legalSummary(4, pass)).toBe("Đủ 4/4 khoản Điều 55 và kiểm bổ sung");
+    expect(legalSummary(4, null)).toMatch(/chưa kiểm/);
+    expect(legalSummary(3, pass)).toBe("Đạt 3/4 khoản Điều 55 — chưa đủ điều kiện công bố");
+  });
+  it("nguồn lượt xem theo chk_view_source; đường dẫn /tin/:id", () => {
+    expect(viewSource("tra-cuu")).toBe("search");
+    expect(viewSource("ban-do")).toBe("map");
+    expect(viewSource("da-luu")).toBe("saved");
+    expect(viewSource("la")).toBe("direct");
+    expect(viewSource(undefined)).toBe("direct");
+    expect(listingHref("abc", "ban-do")).toBe("/tin/abc?nguon=ban-do");
+    expect(listingHref("abc")).toBe("/tin/abc");
   });
   it("tin đã gỡ hoặc hết hạn là không còn hiệu lực", () => {
     expect(isListingInactive("expired")).toBe(true);
@@ -122,8 +147,8 @@ describe("Điều 55 và mốc sổ cái ở cổng công dân", () => {
 
 describe("bộ lọc tra cứu ↔ URL ↔ GET /listings", () => {
   it("đọc URL, bỏ giá trị lạ", () => {
-    const s = readSearchState(new URLSearchParams("q=Ninh&gia=1-3ty&dien-tich=xyz&trang=-2"));
-    expect(s).toMatchObject({ q: "Ninh", price: "1-3ty", area: "", sort: "moi-nhat", page: 1 });
+    const s = readSearchState(new URLSearchParams("q=Ninh&gia=1-3ty&dien-tich=xyz&trang=-2&phuong-xa=<x>&loai-dat=ODT"));
+    expect(s).toMatchObject({ q: "Ninh", unit: "", landType: "ODT", price: "1-3ty", area: "", sort: "moi-nhat", page: 1 });
   });
   it("ghi URL gọn và chuyển sang tham số API bằng đồng, m²", () => {
     const s = readSearchState(new URLSearchParams("gia=tren-5ty&dien-tich=50-100&trang-thai=cong-bo&sap-xep=gia-tang&trang=2"));
@@ -138,6 +163,31 @@ describe("bộ lọc tra cứu ↔ URL ↔ GET /listings", () => {
       page_size: 10,
     });
     expect(activeFilterLabels(s)).toEqual(["Trên 5 tỷ", "50 — 100 m²", "Đang công bố"]);
+  });
+  it("phường xã và loại đất từ danh mục: ghi URL, tham số mảng của GET /listings, nhãn theo tên", () => {
+    const s = readSearchState(new URLSearchParams("phuong-xa=GL-TA&loai-dat=ODT"));
+    expect(writeSearchState(s)).toBe("phuong-xa=GL-TA&loai-dat=ODT");
+    expect(toListingsQuery(s)).toMatchObject({ admin_unit_code: ["GL-TA"], land_type_code: ["ODT"] });
+    expect(activeFilterLabels(s, { unit: () => "Phường Tân An", landType: () => "Đất ở tại đô thị" })).toEqual(["Phường Tân An", "Đất ở tại đô thị"]);
+    const p = new URLSearchParams();
+    p.append("admin_unit_code", "GL-TA");
+    expect(filterListings(MOCK_LISTINGS, p).every((l) => l.admin_unit?.code === "GL-TA")).toBe(true);
+  });
+  it("nhóm phường xã theo địa bàn cũ, bỏ cấp thành phố, giữ thứ tự", () => {
+    const groups = groupAdminUnits(
+      [
+        { code: "A", name: "Phường A", level: "ward", legacy_province_code: "CT" },
+        { code: "T", name: "Thành phố", level: "city", legacy_province_code: null },
+        { code: "B", name: "Xã B", level: "commune", legacy_province_code: "ST" },
+        { code: "C", name: "Phường C", level: "ward", legacy_province_code: "CT" },
+      ],
+      { CT: "Cần Thơ (cũ)" },
+    );
+    expect(groups.map((g) => [g.label, g.units.map((u) => u.code)])).toEqual([
+      ["Cần Thơ (cũ)", ["A", "C"]],
+      ["Địa bàn cũ ST", ["B"]],
+    ]);
+    expect(landTypeLabel({ code: "ODT", name: "Đất ở tại đô thị" })).toBe("Đất ở tại đô thị (ODT)");
   });
   it("MSW lọc theo khoảng giá, trạng thái, bbox và sắp xếp", () => {
     const p = new URLSearchParams("price_max=1000000000&sort=price_vnd");
@@ -161,7 +211,7 @@ describe("bản đồ, giá đất, tin", () => {
     expect(tileConfig(undefined).isMock).toBe(true);
     const t = tileConfig("https://tiles.example/");
     expect(t.isMock).toBe(false);
-    expect(t.urlFor("listings")).toBe("https://tiles.example/listings/{z}/{x}/{y}");
+    expect(t.urlFor("listings")).toBe("https://tiles.example/listings/{z}/{x}/{y}.mvt");
   });
   it("bbox theo thứ tự minLon,minLat,maxLon,maxLat", () => {
     expect(toBboxParam({ west: 105.123456, south: 9.9, east: 106, north: 10.2 })).toBe("105.12346,9.9,106,10.2");
@@ -169,12 +219,48 @@ describe("bản đồ, giá đất, tin", () => {
     expect(samePoint(undefined, { lon: 1, lat: 1 })).toBe(false);
   });
   it("kỳ bảng giá không xác định thì trả null để chặn hiển thị số", () => {
-    expect(periodLabel({ name: "Bảng giá 2026", effective_from: "2026-01-01" })).toEqual({ name: "Bảng giá 2026", effectiveFrom: "01/01/2026" });
-    expect(periodLabel({ name: "x" })).toBeNull();
+    expect(periodLabel({ period_name: "Bảng giá 2026", valid_from: "2026-01-01" })).toEqual({ name: "Bảng giá 2026", effectiveFrom: "01/01/2026" });
+    expect(periodLabel({ period_name: "x" })).toBeNull();
+    expect(zoneName({ zone_code: "Z", name: "Đường A", admin_unit: { code: "X", name: "Phường X" } })).toBe("Đường A — Phường X");
     expect(periodLabel(null)).toBeNull();
     expect(positionLabel("position_2")).toBe("Vị trí 2");
     expect(formatK(1.15)).toBe("1,15");
     expect(monthLabel("2026-07")).toEqual({ full: "07/2026", short: "T7" });
+  });
+  it("lựa chọn tra giá: mặc định mục đầu, ưu tiên ODT; đường không thuộc phường đã chọn thì về mục đầu", () => {
+    const units = [{ code: "U1" }, { code: "U2" }];
+    const zones = [{ zone_code: "Z1" }, { zone_code: "Z2" }];
+    const types = [{ code: "CLN" }, { code: "ODT" }];
+    expect(resolveSelection({ unit: "", zone: "", landType: "" }, units, zones, types)).toEqual({ unit: "U1", zone: "Z1", landType: "ODT" });
+    expect(resolveSelection({ unit: "U2", zone: "KHAC", landType: "CLN" }, units, zones, types)).toEqual({ unit: "U2", zone: "Z1", landType: "CLN" });
+    expect(resolveSelection({ unit: "", zone: ALL_ZONES, landType: "" }, units, zones, types)?.zone).toBe(ALL_ZONES);
+    expect(resolveSelection({ unit: "", zone: "", landType: "" }, units, [], types)).toBeNull();
+    expect(barPercent(5, 10)).toBe(50);
+    expect(barPercent(0, 10)).toBe(0);
+  });
+  it("quy hoạch: is_affected null là chưa có dữ liệu, không thành không vướng", () => {
+    expect(planningVerdict({ is_affected: null })).toBe("Chưa có dữ liệu quy hoạch");
+    expect(planningVerdict(undefined)).toBe("Chưa có dữ liệu quy hoạch");
+    expect(planningVerdict({ is_affected: false })).toBe("Không vướng quy hoạch");
+    expect(planningVerdict({ is_affected: true, planning_affected_area_m2: 24.5 })).toMatch(/^Vướng quy hoạch, diện tích ảnh hưởng 24,5/);
+  });
+  it("màu ghim theo status, cụm theo status_counts; khung nhìn quanh kết quả geocode", () => {
+    expect(pinTone("published", null)).toBe("ok");
+    expect(pinTone("pending_verification", null)).toBe("w");
+    expect(pinTone("restricted", null)).toBe("e");
+    expect(pinTone(null, { published: 10, pending_verification: 1, restricted: 1 })).toBe("e");
+    expect(pinTone(null, { published: 2, pending_verification: 5 })).toBe("w");
+    expect(pinTone(null, {})).toBe("m");
+    expect(boundsAround({ lon: 105, lat: 10 }, 14, "1,2,3,4")).toEqual({ west: 1, south: 2, east: 3, north: 4 });
+    const b = boundsAround({ lon: 105, lat: 10 }, 14, null);
+    expect(b.west).toBeLessThan(105);
+    expect(b.east).toBeGreaterThan(105);
+  });
+  it("chip chuyên mục: số từ category_counts, Tất cả là tổng; chưa có số thì không hiển thị", () => {
+    const tabs = categoryTabs({ announcement: 1, policy: 2 });
+    expect(tabs[0]).toEqual({ key: "all", label: "Tất cả", count: 3 });
+    expect(tabs.find((t) => t.key === "guide")?.count).toBe(0);
+    expect(categoryTabs(undefined).every((t) => t.count === undefined)).toBe(true);
   });
   it("thân bài tách mục theo dòng ## và không giữ thẻ HTML thành phần tử", () => {
     const s = parseArticle("Mở đầu.\n\n## Điều 1\nDòng một\ndòng hai\n\nĐoạn hai <b>x</b>\n## Điều 2\nHết.");

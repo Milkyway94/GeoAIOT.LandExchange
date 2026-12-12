@@ -6,22 +6,26 @@ export type LayerKey = "admin-units" | "listings" | "planning" | "price-zones" |
 export interface LayerDef {
   key: LayerKey;
   label: string;
-  /** null: lớp không đi qua pg_tileserv của sàn. */
+  /** null: lớp không có nguồn tile vector của sàn. */
   sourceLayer: string | null;
   defaultOn: boolean;
+  /** Lý do lớp chưa tải được, hiển thị cạnh ô chọn (docs/07 C-03: không vẽ dữ liệu minh hoạ). */
+  unavailable?: string;
 }
 
 /**
- * Năm lớp trên artboard. Tên source-layer trong tile vector là đề xuất theo tên đường dẫn /tiles/*,
- * CẦN CHỐT: TILE-LAYER — tên bảng hoặc hàm pg_tileserv phát hành (task T1.9).
+ * Năm lớp trên artboard. Ba lớp listings, admin-units (và parcels) do pg_tileserv phục vụ qua gateway; tên
+ * source-layer khớp ST_AsMVT trong infra/geo-tile/sql/020-ham-mvt.sql (task T1.9). Hai lớp quy hoạch và vùng giá
+ * chưa có nguồn tile (docs/04 mục 1.9, CẦN CHỐT: T1.9-PLANNING-LAYER, T1.9-PRICE-ZONE-LAYER): hiển thị là không
+ * tải được, không vẽ dữ liệu minh hoạ.
  */
 export const MAP_LAYERS: readonly LayerDef[] = [
-  { key: "admin-units", label: "Ranh giới phường, xã", sourceLayer: "admin_units", defaultOn: true },
   { key: "listings", label: "Thửa đất đang rao bán", sourceLayer: "listings", defaultOn: true },
-  { key: "planning", label: "Quy hoạch sử dụng đất", sourceLayer: "planning", defaultOn: false },
-  { key: "price-zones", label: "Bảng giá đất theo vùng", sourceLayer: "price_zones", defaultOn: false },
+  { key: "admin-units", label: "Ranh giới phường, xã", sourceLayer: "admin_units", defaultOn: true },
+  { key: "planning", label: "Quy hoạch sử dụng đất", sourceLayer: null, defaultOn: false, unavailable: "lớp chưa tải được: chưa có nguồn dữ liệu" },
+  { key: "price-zones", label: "Bản đồ giá đất theo vùng", sourceLayer: null, defaultOn: false, unavailable: "lớp chưa tải được: chưa có nguồn dữ liệu" },
   // Ảnh vệ tinh là dịch vụ ngoài, chưa có giả lập trong infra/mocks: không gọi ra ngoài.
-  { key: "satellite", label: "Ảnh vệ tinh", sourceLayer: null, defaultOn: false },
+  { key: "satellite", label: "Ảnh vệ tinh", sourceLayer: null, defaultOn: false, unavailable: "chưa cấu hình nguồn lớp" },
 ];
 
 /** Tâm và mức thu phóng ban đầu: trung tâm TP. Cần Thơ (phường Ninh Kiều). */
@@ -38,7 +42,7 @@ export interface TileConfig {
 export function tileConfig(envUrl: string | undefined): TileConfig {
   const configured = envUrl?.trim();
   const base = (configured || `${API_BASE_URL}/tiles`).replace(/\/+$/, "");
-  return { urlFor: (layer) => `${base}/${layer}/{z}/{x}/{y}`, isMock: !configured };
+  return { urlFor: (layer) => `${base}/${layer}/{z}/{x}/{y}.mvt`, isMock: !configured };
 }
 
 export interface Bounds {
@@ -76,4 +80,41 @@ const SAME_POINT_EPS = 1e-4;
 export function samePoint(a: { lon?: number; lat?: number } | undefined, b: { lon?: number; lat?: number } | undefined): boolean {
   if (a?.lon === undefined || a.lat === undefined || b?.lon === undefined || b.lat === undefined) return false;
   return Math.abs(a.lon - b.lon) < SAME_POINT_EPS && Math.abs(a.lat - b.lat) < SAME_POINT_EPS;
+}
+
+export type PinTone = "ok" | "w" | "e" | "m";
+
+/** Sắc thái chú giải theo listing_status: đã xác thực pháp lý, đang chờ xác thực, bị hạn chế quyền. */
+const STATUS_TONE: Readonly<Record<string, PinTone>> = {
+  published: "ok",
+  deposited: "ok",
+  completed: "ok",
+  pending_verification: "w",
+  restricted: "e",
+  delisted: "m",
+  expired: "m",
+};
+
+/**
+ * Màu ghim theo MapCluster (QT-M5): ghim một thửa theo `status`; cụm nhiều thửa có thửa bị hạn chế quyền thì tô
+ * cảnh báo đỏ, còn lại theo trạng thái nhiều thửa nhất trong `status_counts`.
+ */
+export function pinTone(status: string | null | undefined, counts: Readonly<Record<string, number>> | null | undefined): PinTone {
+  if (status) return STATUS_TONE[status] ?? "m";
+  const entries = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
+  if (entries.length === 0) return "m";
+  if (entries.some(([s]) => STATUS_TONE[s] === "e")) return "e";
+  const [top] = [...entries].sort((a, b) => b[1] - a[1]);
+  return (top && STATUS_TONE[top[0]]) ?? "m";
+}
+
+/** Khung nhìn quanh kết quả geocode: dùng bbox máy chủ trả; thiếu thì lấy quanh điểm theo mức thu phóng. */
+export function boundsAround(point: { lon: number; lat: number }, zoom: number, bbox?: string | null): Bounds {
+  const parts = (bbox ?? "").split(",").map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isFinite(n))) {
+    const [west, south, east, north] = parts as [number, number, number, number];
+    return { west, south, east, north };
+  }
+  const half = 180 / 2 ** Math.max(zoom, 1);
+  return { west: point.lon - half, south: point.lat - half / 2, east: point.lon + half, north: point.lat + half / 2 };
 }

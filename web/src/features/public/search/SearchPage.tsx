@@ -11,6 +11,7 @@ import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Button, Pagination, SelectField, WipBlock } from "@/design";
 import { useCoverage } from "@/features/home/HomeCoverage";
+import { groupAdminUnits, landTypeLabel, useAdminUnits, useLandTypes } from "../catalog/catalogs";
 import { formatInt } from "@/lib/format";
 import { ListingCard } from "../listing/ListingCard";
 import { ListingTable } from "./ListingTable";
@@ -34,6 +35,72 @@ function DigitizedCount() {
   const n = q.data?.data.totals.digitized_parcel_count;
   if (n === undefined || n === null) return null;
   return <span className="tn p-head__aside">{formatInt(n)} thửa đất đã số hoá</span>;
+}
+
+interface CatalogSelectProps {
+  value: string;
+  onChange: (v: string) => void;
+}
+
+/**
+ * Phường, xã nhóm theo địa bàn trước sắp xếp (Search.dc.html), nguồn GET /admin-units.
+ * Danh mục chưa tải được thì vẫn giữ lựa chọn "Tất cả" và ghi rõ, không viết cứng danh mục.
+ */
+function UnitSelect({ value, onChange }: CatalogSelectProps) {
+  const units = useAdminUnits();
+  const coverage = useCoverage();
+  const names = Object.fromEntries(
+    (coverage.data?.data.by_legacy_province ?? []).flatMap((r) =>
+      r.legacy_province_code && r.legacy_province_name ? [[r.legacy_province_code, `${r.legacy_province_name}`]] : [],
+    ),
+  );
+  const groups = groupAdminUnits(units.data?.data ?? [], names);
+  const total = groups.reduce((n, g) => n + g.units.length, 0);
+  return (
+    <div className="field">
+      <label htmlFor="s-unit" className="field__label">
+        Phường, xã
+      </label>
+      <select
+        id="s-unit"
+        className="field__control"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={units.isError ? "s-unit-err" : undefined}
+      >
+        <option value="">{total > 0 ? `Tất cả ${total} phường, xã` : "Tất cả phường, xã"}</option>
+        {groups.map((g) => (
+          <optgroup key={g.key} label={g.label}>
+            {g.units.map((u) => (
+              <option key={u.code} value={u.code}>
+                {u.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      {units.isError ? (
+        <p id="s-unit-err" className="field__hint">
+          Không tải được danh mục phường, xã. Nhập tên phường, xã vào ô tra cứu phía trên.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Loại đất, nguồn GET /land-types. */
+function LandTypeSelect({ value, onChange }: CatalogSelectProps) {
+  const types = useLandTypes();
+  return (
+    <SelectField
+      id="s-land-type"
+      label="Loại đất"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      hint={types.isError ? "Không tải được danh mục loại đất." : undefined}
+      options={[{ value: "", label: "Tất cả loại đất" }, ...(types.data?.data ?? []).map((t) => ({ value: t.code, label: landTypeLabel(t) }))]}
+    />
+  );
 }
 
 /** C-02 Tra cứu tin rao bán — Search.dc.html. Bộ lọc giữ trong URL; lỗi không đặt lại bộ lọc (docs/07). */
@@ -67,7 +134,12 @@ export function SearchPage() {
     update({ ...EMPTY_FILTERS, q: "" });
   }
 
-  const applied = activeFilterLabels(state);
+  const unitsQ = useAdminUnits();
+  const typesQ = useLandTypes();
+  const applied = activeFilterLabels(state, {
+    unit: (c) => unitsQ.data?.data?.find((u) => u.code === c)?.name,
+    landType: (c) => typesQ.data?.data?.find((t) => t.code === c)?.name,
+  });
   const total = query.data?.meta?.total_items;
 
   return (
@@ -113,14 +185,8 @@ export function SearchPage() {
               Xoá bộ lọc
             </button>
           </div>
-          {/* CẦN CHỐT: docs/07 mục 2 bảng endpoint còn thiếu, mục 1 — danh mục phường, xã và loại đất
-              ở vùng công khai chưa có endpoint; không viết cứng danh mục (8.6 F4). */}
-          <div className="field">
-            <span className="field__label">Phường, xã</span>
-            <p className="field__hint">
-              Danh mục 103 phường, xã ở vùng công khai chưa có nguồn dữ liệu. Nhập tên phường, xã vào ô tra cứu phía trên.
-            </p>
-          </div>
+          <UnitSelect value={state.unit} onChange={(v) => update({ unit: v })} />
+          <LandTypeSelect value={state.landType} onChange={(v) => update({ landType: v })} />
           <SelectField
             id="s-price"
             label="Khoảng giá"
@@ -204,7 +270,7 @@ export function SearchPage() {
                     <ul className="s-list">
                       {rows.map((l) => (
                         <li key={l.id}>
-                          <ListingCard listing={l} />
+                          <ListingCard listing={l} from="tra-cuu" />
                         </li>
                       ))}
                     </ul>

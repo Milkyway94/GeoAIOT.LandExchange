@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Badge, listingStatusView } from "@/design";
 import { formatArea, formatDate, formatPricePerM2, formatPriceShort } from "@/lib/format";
 import type { ListingSummary } from "../listing/ListingCard";
+import { listingHref } from "../listing/listingView";
 
 /** Cách hiển thị "Bảng" của C-02 (UI-01). Trên điện thoại chuyển thành danh sách thẻ bằng CSS (docs/07 mục 6.2). */
 export function ListingTable({ rows }: { rows: readonly ListingSummary[] }) {
@@ -32,7 +33,7 @@ export function ListingTable({ rows }: { rows: readonly ListingSummary[] }) {
             return (
               <tr key={l.id} className="tr">
                 <td data-label="Thửa đất">
-                  <Link href={`/tin/${l.id}`} className="s-table__link">
+                  <Link href={listingHref(l.id, "tra-cuu")} className="s-table__link">
                     {l.title}
                   </Link>
                   <div className="tn s-table__sub">

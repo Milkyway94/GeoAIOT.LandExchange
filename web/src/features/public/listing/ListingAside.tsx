@@ -11,16 +11,19 @@ import type { components } from "@/api/generated/transaction-service";
 
 type ListingDetail = components["schemas"]["ListingDetail"];
 
+/** Tuỳ chọn thông báo mặc định khi lưu tin, theo giá trị mặc định của lược đồ PUT /me/saved-listings. */
+const SAVE_DEFAULTS = { notify_price_change: true, notify_delisted: true } as const;
+
 const coordFmt = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 
 function SaveButton({ listingId }: { listingId: string }) {
   const save = useMutation({
     mutationFn: () =>
       unwrap(
+        // PUT idempotent tạo hoặc cập nhật saved_listing, không nhận If-Match (docs/04 mục 1.8, task T1.C6).
         api.transaction.PUT("/me/saved-listings/{listing_id}", {
-          // CẦN CHỐT: hợp đồng bắt If-Match cho thao tác lưu tin (tạo mới, chưa có ETag); tạm gửi "*" — xem báo cáo T1.10.
-          params: { path: { listing_id: listingId }, header: { "If-Match": "*" } },
-          body: {},
+          params: { path: { listing_id: listingId } },
+          body: SAVE_DEFAULTS,
         }),
       ),
   });

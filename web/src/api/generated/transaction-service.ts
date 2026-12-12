@@ -194,33 +194,56 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Lưu tin, đặt tuỳ chọn thông báo */
+        /**
+         * Lưu tin, đặt tuỳ chọn thông báo
+         * @description PUT là thao tác idempotent tạo hoặc cập nhật bản ghi saved_listing của chính công
+         *     dân đăng nhập; gọi lại cùng thân yêu cầu cho cùng kết quả. KHÔNG cần If-Match:
+         *     bảng saved_listing không có cột version và mỗi bản ghi chỉ do một công dân sửa,
+         *     nên khoá lạc quan không áp dụng (ngoại lệ của docs/04-api.md mục 1.8, đề xuất của
+         *     task T1.C6). Lưu lại tin đã bỏ lưu thì khôi phục bản ghi. price_at_save_vnd do máy
+         *     chủ ghi bằng giá tin lúc lưu lần đầu, không nhận từ client.
+         *
+         */
         put: {
             parameters: {
                 query?: never;
-                header: {
-                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
-                    "If-Match": components["parameters"]["IfMatch"];
-                };
+                header?: never;
                 path: {
                     listing_id: string;
                 };
                 cookie?: never;
             };
-            requestBody: {
+            requestBody?: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @default true */
+                        notify_price_change?: boolean;
+                        /** @default true */
+                        notify_delisted?: boolean;
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Đã cập nhật bản ghi đang có */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["SavedListing"];
+                        };
+                    };
+                };
+                /** @description Đã lưu tin lần đầu */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["SavedListing"];
                         };
                     };
                 };
@@ -228,8 +251,6 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-                422: components["responses"]["UnprocessableEntity"];
             };
         };
         post?: never;
@@ -276,7 +297,9 @@ export interface paths {
         /**
          * Tile vector lớp thửa đất đang rao bán
          * @description Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
-         *     Đọc trên read replica.
+         *     Đọc trên read replica. Do pg_tileserv phục vụ qua gateway (ADR-010), hàm
+         *     geo_tile.listings của infra/geo-tile đọc view transaction.public_listing;
+         *     transaction-service sở hữu dữ liệu listing.
          *
          */
         get: {
@@ -3834,7 +3857,10 @@ export interface paths {
         put?: never;
         /**
          * Ghi lượt xem
-         * @description Ghi lượt xem. Không lưu địa chỉ IP của khách.
+         * @description Ghi lượt xem vào listing_view. Không lưu địa chỉ IP của khách. Thân yêu cầu không
+         *     bắt buộc; có thì chỉ nhận trường source (giá trị theo ràng buộc chk_view_source của
+         *     listing_view). Người đã đăng nhập được ghi kèm citizen_id lấy từ token, không nhận
+         *     từ thân yêu cầu. Đề xuất của task T1.C6.
          *
          */
         post: {
@@ -3846,22 +3872,21 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: {
+            requestBody?: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @enum {string} */
+                        source?: "search" | "map" | "direct" | "saved";
+                    };
                 };
             };
             responses: {
-                /** @description Thành công */
-                200: {
+                /** @description Đã ghi nhận */
+                204: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
-                    };
+                    content?: never;
                 };
                 400: components["responses"]["ValidationError"];
                 404: components["responses"]["NotFound"];
@@ -4031,6 +4056,52 @@ export interface components {
             /** Format: date-time */
             checked_at?: string | null;
         };
+        /** @description Bản công khai của SupplementaryCheck, không có người kiểm và ghi chú chứng cứ. */
+        SupplementaryCheckPublic: {
+            check_code?: components["schemas"]["SupplementaryCheckCode"];
+            /** @description Không viện dẫn khoản nào của Điều 55 (QT-V55-3). */
+            legal_clause?: string;
+            result?: components["schemas"]["VerificationResult"];
+            source_reference?: string | null;
+            /** Format: date-time */
+            checked_at?: string | null;
+        };
+        /** @description Đề xuất (task T1.C6). Mốc ghi trên lớp sổ cái đang là primary, bản cho vùng công
+         *     khai. Không có mã băm, tx_hash, số khối, chain ID hay tên lớp sổ cái: người xem
+         *     không được biết hệ thống đang ở pha nào của lộ trình (docs/09-bao-mat.md, phần "Hệ quả cho lập trình: mã xác minh không cố định một mạng").
+         *     Bản đầy đủ AnchorRef chỉ dùng ở cổng quản trị.
+         *
+         *     Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
+         *     và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
+         *     mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+         *      */
+        PublicAnchorRef: {
+            status: components["schemas"]["AnchorStatus"];
+            /** @description Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
+             *     status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
+             *     cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
+             *     mốc", không sinh mã.
+             *      */
+            verification_code: string | null;
+            /**
+             * Format: date-time
+             * @description Thời điểm lớp primary xác nhận lô; null khi chưa xác nhận.
+             */
+            anchored_at: string | null;
+        };
+        SavedListing: {
+            /** Format: uuid */
+            listing_id?: string;
+            notify_price_change?: boolean;
+            notify_delisted?: boolean;
+            /** Format: int64 */
+            price_at_save_vnd?: number | null;
+            note?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: date-time */
+            updated_at?: string;
+        };
         /** @enum {string} */
         VerificationDataSource: "ilis" | "national_population_db" | "ward_committee" | "enforcement_agency" | "court" | "planning_db" | "officer_manual";
         /** @enum {string} */
@@ -4084,12 +4155,18 @@ export interface components {
             /** @description Chỉ trả khi công dân chọn hiển thị số điện thoại trên tin đăng */
             contact_phone_masked?: string | null;
             article55?: components["schemas"]["VerificationCheckPublic"][];
+            /** @description Đề xuất (task T1.C6). Kiểm bổ sung thứ năm "không bị hạn chế quyền", NGOÀI Điều
+             *     55: mảng riêng, không nằm trong article55 và không cộng vào
+             *     article55_passed_count (QT-V55-2). Mảng rỗng khi chưa kiểm; giao diện không được
+             *     hiểu mảng rỗng là đạt.
+             *      */
+            supplementary_checks?: components["schemas"]["SupplementaryCheckPublic"][];
             case_progress?: {
                 state?: components["schemas"]["CaseState"];
                 step_no?: number;
                 step_label?: string;
             };
-            blockchain_anchor?: components["schemas"]["AnchorRef"];
+            blockchain_anchor?: components["schemas"]["PublicAnchorRef"];
             view_count?: number;
         };
         CaseParty: {
@@ -5002,8 +5079,15 @@ export interface components {
         LandTypeRef: {
             /** @example ODT */
             code: string;
-            /** @example Đất ở tại đô thị */
-            name: string;
+            /**
+             * @description Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+             *     thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+             *     CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+             *     đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
+             *
+             * @example Đất ở tại đô thị
+             */
+            name?: string;
         };
         /**
          * @description Lâu dài; có thời hạn
@@ -5040,7 +5124,13 @@ export interface components {
             result?: components["schemas"]["VerificationResult"];
             source_reference?: string | null;
         };
-        /** @description Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. */
+        /** @description Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. Đối chiếu view
+         *     shared.public_land_parcel (task T1.C6): view có parcel_code, map_sheet_no, parcel_no,
+         *     admin_unit_code, address_text, land_type_code, area_m2, term_type, planning_status,
+         *     trade_status. Các trường còn lại không có trong view nên không bắt buộc và chỉ trả khi
+         *     được chốt là công khai: CẦN CHỐT: T1.C1-PUBLIC-COLUMNS. centroid chờ view hình học
+         *     công khai (task T1.C5).
+         *      */
         PublicParcel: {
             parcel_code?: string;
             map_sheet_no?: string;
@@ -5050,101 +5140,31 @@ export interface components {
             land_type?: components["schemas"]["LandTypeRef"];
             area_m2?: number;
             term_type?: components["schemas"]["LandUseTermType"];
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS
+             */
             term_end_date?: string | null;
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             certificate_no?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS
+             */
             certificate_issued_date?: string | null;
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             ownership_form?: components["schemas"]["OwnershipForm"];
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             use_origin?: string | null;
             planning_status?: string | null;
+            /** @description Không lấy từ view thửa đất; kết quả Điều 55 của tin đang rao. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             article55?: components["schemas"]["VerificationCheckPublic"][];
+            /** @description Chờ view hình học công khai (task T1.C5). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             centroid?: components["schemas"]["Point"];
+            trade_status?: components["schemas"]["ParcelTradeStatus"];
         };
-        /**
-         * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
-         *     blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
-         *     docs/03-mo-hinh-du-lieu.md mục 10.2, là nguồn chuẩn duy nhất cho enum này.
-         *     Mặc định local_hash_chain vì đó là lớp primary của pha hiện tại.
-         *
-         *     Ba lớp theo MỘT lộ trình, không phải ba phương án thay thế nhau:
-         *     local_hash_chain là chuỗi băm nội bộ trong PostgreSQL (bảng
-         *     transaction_hash_chain, mỗi bản ghi chứa mã băm của bản ghi trước), primary
-         *     ở Phase 1 và Phase 2a, archive từ Phase 2b trở đi và vẫn ghi; besu là mạng Hyperledger Besu riêng
-         *     cấp thành phố (4 validator cộng 1 boot node, đồng thuận IBFT 2.0, smart
-         *     contract Solidity, JSON-RPC chuẩn Ethereum), testnet ở Phase 1, secondary ở
-         *     Phase 2a và primary từ Phase 2b; ndachain là sổ cái quốc gia, đích đến ở
-         *     Phase 3+ và chưa có đầu nối.
-         *
-         *     Client KHÔNG được viết cứng một giá trị: "ghi mốc" luôn nghĩa là ghi lên lớp
-         *     đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
-         *
-         * @enum {string}
-         */
-        AnchorNetwork: "local_hash_chain" | "besu" | "ndachain";
-        /**
-         * @description Enum anchor_role của specs/schema.sql, cột blockchain_anchor.anchor_role. Vai trò của một lớp trong một lô ghi mốc: primary là sổ cái đối chiếu của pha hiện tại; secondary là lớp ghi kép của Phase 2a; archive là lớp giữ lịch sử, vẫn ghi, không còn là căn cứ đối chiếu. Đúng một lớp có giá trị primary ở mọi thời điểm (QT-AL1). Không có giá trị nào nghĩa là "đã tắt": không có cấu hình nào tắt được việc ghi mốc.
-         * @enum {string}
-         */
-        AnchorRole: "primary" | "secondary" | "archive";
         /** @enum {string} */
         AnchorStatus: "pending" | "submitted" | "confirmed" | "failed";
-        /**
-         * @description Enum anchor_cross_check_status của specs/schema.sql. Kết quả đối chiếu giữa lớp secondary và lớp primary của cùng một lô (cùng anchor_group_id). not_applicable dùng cho bản ghi primary và archive: không có gì để đối chiếu. mismatched là lỗi phải dừng cutover, không phải sai số chấp nhận được.
-         * @enum {string}
-         */
-        AnchorCrossCheckStatus: "not_applicable" | "pending" | "matched" | "mismatched";
-        /** @description Một lô ghi mốc trên MỘT lớp sổ cái (bảng blockchain_anchor, một bản ghi một
-         *     lớp). Hành động nghiệp vụ không chờ ghi mốc thành công: lớp primary gián
-         *     đoạn thì bản ghi ở status = pending và vào hàng đợi bền có thử lại, không
-         *     chặn duyệt, từ chối hay sửa dữ liệu pháp lý (QT-LG5). Đổi lại, giao diện
-         *     không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ
-         *     (AC-054).
-         *
-         *     Mã băm ghi lên sổ cái là mã băm của bản ghi, không bao giờ là nội dung hồ
-         *     sơ: không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên
-         *     chuỗi khối (QT-LG6).
-         *
-         *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
-         *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
-         *     (LedgerLayerStatus). Không đặc tả trùng.
-         *      */
-        AnchorRef: {
-            /** Format: uuid */
-            id?: string | null;
-            /**
-             * Format: uuid
-             * @description Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này. Đó là cách biểu diễn dual-write của Phase 2a.
-             */
-            anchor_group_id?: string | null;
-            /** @enum {string} */
-            anchor_mode?: "batch" | "immediate";
-            network?: components["schemas"]["AnchorNetwork"];
-            anchor_role?: components["schemas"]["AnchorRole"];
-            /** @description Gốc cây Merkle của lô. Với anchor_mode = immediate là mã băm của một bản ghi. Cutover không đổi giá trị này: hai lớp của cùng một lô phải ra cùng merkle_root. */
-            merkle_root?: string | null;
-            /** @description Chain ID của mạng EVM. null với network = local_hash_chain: chuỗi băm nội bộ không có chain ID (ràng buộc chk_anchor_local_no_block). */
-            chain_id?: string | null;
-            /** @description null với network = local_hash_chain (lớp đó không có giao dịch trên chuỗi). Chỉ duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network. */
-            tx_hash?: string | null;
-            /**
-             * Format: int64
-             * @description null với network = local_hash_chain (ràng buộc chk_anchor_local_no_block).
-             */
-            block_number?: number | null;
-            event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
-            cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
-            /** Format: date-time */
-            cross_checked_at?: string | null;
-            cross_check_note?: string | null;
-            /** Format: date-time */
-            submitted_at?: string | null;
-            /** Format: date-time */
-            confirmed_at?: string | null;
-            retry_count?: number | null;
-            last_error?: string | null;
-        };
         /** @enum {string} */
         CertificateStatus: "issued" | "processing" | "not_issued" | "revoked" | "replaced";
         Certificate: {
@@ -5347,6 +5367,88 @@ export interface components {
                 resolution_hint?: string | null;
             }[];
         };
+        /**
+         * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
+         *     blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
+         *     docs/03-mo-hinh-du-lieu.md mục 10.2, là nguồn chuẩn duy nhất cho enum này.
+         *     Mặc định local_hash_chain vì đó là lớp primary của pha hiện tại.
+         *
+         *     Ba lớp theo MỘT lộ trình, không phải ba phương án thay thế nhau:
+         *     local_hash_chain là chuỗi băm nội bộ trong PostgreSQL (bảng
+         *     transaction_hash_chain, mỗi bản ghi chứa mã băm của bản ghi trước), primary
+         *     ở Phase 1 và Phase 2a, archive từ Phase 2b trở đi và vẫn ghi; besu là mạng Hyperledger Besu riêng
+         *     cấp thành phố (4 validator cộng 1 boot node, đồng thuận IBFT 2.0, smart
+         *     contract Solidity, JSON-RPC chuẩn Ethereum), testnet ở Phase 1, secondary ở
+         *     Phase 2a và primary từ Phase 2b; ndachain là sổ cái quốc gia, đích đến ở
+         *     Phase 3+ và chưa có đầu nối.
+         *
+         *     Client KHÔNG được viết cứng một giá trị: "ghi mốc" luôn nghĩa là ghi lên lớp
+         *     đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
+         *
+         * @enum {string}
+         */
+        AnchorNetwork: "local_hash_chain" | "besu" | "ndachain";
+        /**
+         * @description Enum anchor_role của specs/schema.sql, cột blockchain_anchor.anchor_role. Vai trò của một lớp trong một lô ghi mốc: primary là sổ cái đối chiếu của pha hiện tại; secondary là lớp ghi kép của Phase 2a; archive là lớp giữ lịch sử, vẫn ghi, không còn là căn cứ đối chiếu. Đúng một lớp có giá trị primary ở mọi thời điểm (QT-AL1). Không có giá trị nào nghĩa là "đã tắt": không có cấu hình nào tắt được việc ghi mốc.
+         * @enum {string}
+         */
+        AnchorRole: "primary" | "secondary" | "archive";
+        /**
+         * @description Enum anchor_cross_check_status của specs/schema.sql. Kết quả đối chiếu giữa lớp secondary và lớp primary của cùng một lô (cùng anchor_group_id). not_applicable dùng cho bản ghi primary và archive: không có gì để đối chiếu. mismatched là lỗi phải dừng cutover, không phải sai số chấp nhận được.
+         * @enum {string}
+         */
+        AnchorCrossCheckStatus: "not_applicable" | "pending" | "matched" | "mismatched";
+        /** @description Một lô ghi mốc trên MỘT lớp sổ cái (bảng blockchain_anchor, một bản ghi một
+         *     lớp). Hành động nghiệp vụ không chờ ghi mốc thành công: lớp primary gián
+         *     đoạn thì bản ghi ở status = pending và vào hàng đợi bền có thử lại, không
+         *     chặn duyệt, từ chối hay sửa dữ liệu pháp lý (QT-LG5). Đổi lại, giao diện
+         *     không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ
+         *     (AC-054).
+         *
+         *     Mã băm ghi lên sổ cái là mã băm của bản ghi, không bao giờ là nội dung hồ
+         *     sơ: không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên
+         *     chuỗi khối (QT-LG6).
+         *
+         *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
+         *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
+         *     (LedgerLayerStatus). Không đặc tả trùng.
+         *      */
+        AnchorRef: {
+            /** Format: uuid */
+            id?: string | null;
+            /**
+             * Format: uuid
+             * @description Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này. Đó là cách biểu diễn dual-write của Phase 2a.
+             */
+            anchor_group_id?: string | null;
+            /** @enum {string} */
+            anchor_mode?: "batch" | "immediate";
+            network?: components["schemas"]["AnchorNetwork"];
+            anchor_role?: components["schemas"]["AnchorRole"];
+            /** @description Gốc cây Merkle của lô. Với anchor_mode = immediate là mã băm của một bản ghi. Cutover không đổi giá trị này: hai lớp của cùng một lô phải ra cùng merkle_root. */
+            merkle_root?: string | null;
+            /** @description Chain ID của mạng EVM. null với network = local_hash_chain: chuỗi băm nội bộ không có chain ID (ràng buộc chk_anchor_local_no_block). */
+            chain_id?: string | null;
+            /** @description null với network = local_hash_chain (lớp đó không có giao dịch trên chuỗi). Chỉ duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network. */
+            tx_hash?: string | null;
+            /**
+             * Format: int64
+             * @description null với network = local_hash_chain (ràng buộc chk_anchor_local_no_block).
+             */
+            block_number?: number | null;
+            event_count?: number | null;
+            status?: components["schemas"]["AnchorStatus"];
+            cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
+            /** Format: date-time */
+            cross_checked_at?: string | null;
+            cross_check_note?: string | null;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            retry_count?: number | null;
+            last_error?: string | null;
+        };
         WithdrawRequest: {
             reason: string;
         };
@@ -5457,24 +5559,6 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
-        Conflict: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Vi phạm quy tắc nghiệp vụ */
-        UnprocessableEntity: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
         /** @description Vượt giới hạn tần suất */
         RateLimited: {
             headers: {
@@ -5498,13 +5582,29 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Vi phạm quy tắc nghiệp vụ */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
     };
     parameters: {
         Page: number;
         PageSize: number;
         IdPath: string;
-        /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
-        IfMatch: string;
         /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
         Bbox: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
@@ -5513,6 +5613,8 @@ export interface components {
          *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
          *      */
         IdempotencyKey: string;
+        /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+        IfMatch: string;
     };
     requestBodies: never;
     headers: never;

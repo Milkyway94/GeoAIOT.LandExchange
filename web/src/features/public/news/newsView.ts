@@ -1,5 +1,5 @@
 // Logic hiển thị tin (C-22, C-13, C-16): nhãn chuyên mục, ngày, tách thân bài thành mục.
-// Hợp đồng NewsItem chưa nói định dạng `body` (xem báo cáo, Cần sửa hợp đồng): đọc như văn bản thuần,
+// CẦN CHỐT: CC-134 — định dạng `body` của NewsItem chưa chốt; tới khi chốt đọc như văn bản thuần,
 // dòng bắt đầu bằng "## " là tiêu đề mục. Không bao giờ chèn HTML.
 import type { components } from "@/api/generated/notification-service";
 import type { BadgeTone } from "@/design";

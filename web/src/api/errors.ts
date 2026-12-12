@@ -60,6 +60,20 @@ export async function unwrap<T>(call: Promise<FetchResult<T>>): Promise<T> {
   throw new ApiError(result.response.status, FALLBACK_MESSAGE);
 }
 
+/**
+ * Câu hiển thị theo mã lỗi, cột "Câu hiển thị" của bảng mã lỗi docs/04-api.md mục 1.5.
+ * Mã có trong bảng thì dùng đúng câu của tài liệu, không dùng message máy chủ trả.
+ */
+export const ERROR_DISPLAY_TEXT: Readonly<Record<string, string>> = {
+  PRICE_REFERENCE_UNAVAILABLE: "Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.",
+};
+
 export function errorMessage(error: unknown): string {
-  return error instanceof ApiError ? error.message : FALLBACK_MESSAGE;
+  if (!(error instanceof ApiError)) return FALLBACK_MESSAGE;
+  return (error.code && ERROR_DISPLAY_TEXT[error.code]) || error.message;
+}
+
+/** Lỗi do chưa xác định được giá tham chiếu (422 PRICE_REFERENCE_UNAVAILABLE): không phải lỗi tải, không thử lại. */
+export function isPriceReferenceUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "PRICE_REFERENCE_UNAVAILABLE";
 }

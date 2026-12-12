@@ -15,10 +15,24 @@ import { NEWS_CATEGORIES, categoryView, type NewsCategory, type NewsItem } from 
 const PAGE_SIZE = 10;
 type CategoryKey = NewsCategory | "all";
 
-const CATEGORY_TABS: readonly { key: CategoryKey; label: string }[] = [
-  { key: "all", label: "Tất cả" },
-  ...NEWS_CATEGORIES.map((c) => ({ key: c.value, label: c.label })),
+type SortKey = "moi-nhat" | "cu-nhat";
+const SORTS: readonly { key: SortKey; label: string; sort: "-published_at" | "published_at" }[] = [
+  { key: "moi-nhat", label: "Mới nhất trước", sort: "-published_at" },
+  { key: "cu-nhat", label: "Cũ nhất trước", sort: "published_at" },
 ];
+
+/**
+ * Chip chuyên mục kèm số tin từ meta.category_counts (NewsListMeta, task T1.C6); "Tất cả" là tổng.
+ * Chưa có số (đang tải, lỗi) thì chip không kèm số, không hiển thị 0.
+ * CẦN CHỐT: CC-117 — chỉ bốn chuyên mục theo enum news_category.
+ */
+export function categoryTabs(counts: Readonly<Record<string, number>> | undefined): { key: CategoryKey; label: string; count?: number }[] {
+  const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
+  return [
+    { key: "all", label: "Tất cả", ...(total !== undefined ? { count: total } : {}) },
+    ...NEWS_CATEGORIES.map((c) => ({ key: c.value, label: c.label, ...(counts ? { count: counts[c.value] ?? 0 } : {}) })),
+  ];
+}
 
 const LEGAL_DOCS: readonly { title: string; note: string }[] = [
   { title: "Luật Đất đai 2024", note: "Luật số 31/2024/QH15" },
@@ -31,8 +45,9 @@ function readCategory(v: string | null): CategoryKey {
 }
 
 function Publisher({ item }: { item: NewsItem }) {
-  // Chỉ hiển thị đơn vị công bố; không hiển thị người soạn (drafted_by) ở cổng công khai.
-  const unit = item.published_by?.unit_name;
+  // Đơn vị phát hành (issuing_unit_name, null tới khi chốt CC-134), thiếu thì đơn vị của người công bố.
+  // Không hiển thị người soạn (drafted_by) ở cổng công khai.
+  const unit = item.issuing_unit_name ?? item.published_by?.unit_name;
   return unit ? <span className="nw-row__by">{unit}</span> : null;
 }
 
@@ -85,23 +100,27 @@ export function NewsPage() {
   const category = readCategory(params.get("chuyen-muc"));
   const pageRaw = Number(params.get("trang") ?? "1");
   const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
+  const sortKey: SortKey = params.get("sap-xep") === "cu-nhat" ? "cu-nhat" : "moi-nhat";
+  const sort = SORTS.find((x) => x.key === sortKey)?.sort ?? "-published_at";
 
   const query = useQuery({
-    queryKey: ["news", category, page],
+    queryKey: ["news", category, page, sort],
     queryFn: () =>
       unwrap(
         api.notification.GET("/news", {
-          params: { query: { page, page_size: PAGE_SIZE, ...(category === "all" ? {} : { category: [category] }) } },
+          params: { query: { page, page_size: PAGE_SIZE, sort, ...(category === "all" ? {} : { category: [category] }) } },
         }),
       ),
     placeholderData: keepPreviousData,
   });
 
-  function go(next: { category?: CategoryKey; page?: number }): void {
+  function go(next: { category?: CategoryKey; page?: number; sort?: SortKey }): void {
     const p = new URLSearchParams();
     const c = next.category ?? category;
     const pg = next.page ?? 1;
+    const so = next.sort ?? sortKey;
     if (c !== "all") p.set("chuyen-muc", c);
+    if (so !== "moi-nhat") p.set("sap-xep", so);
     if (pg > 1) p.set("trang", String(pg));
     const qs = p.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -115,8 +134,7 @@ export function NewsPage() {
           Thông báo của Sở Nông nghiệp và Môi trường, văn bản chính sách mới, hướng dẫn thủ tục và thông báo giá đất.
         </p>
       </div>
-      {/* CẦN CHỐT: CC-117 — chỉ bốn chuyên mục theo enum news_category; GET /news chưa có số tin theo chuyên mục nên chip không kèm số. */}
-      <Tabs items={CATEGORY_TABS} value={category} onChange={(k) => go({ category: k })} label="Chuyên mục tin" idPrefix="nw" variant="chip" />
+      <Tabs items={categoryTabs(query.data?.meta?.category_counts)} value={category} onChange={(k) => go({ category: k })} label="Chuyên mục tin" idPrefix="nw" variant="chip" />
       <div className="p-grid">
         <section id="nw-panel" role="tabpanel" aria-labelledby={`nw-tab-${category}`} className="p-col">
           <QueryBlock
@@ -131,13 +149,29 @@ export function NewsPage() {
             {(d) => {
               const items = d.data ?? [];
               const [first, ...rest] = items;
-              const showFeatured = page === 1 && first !== undefined;
+              const showFeatured = page === 1 && sortKey === "moi-nhat" && first !== undefined;
               const list = showFeatured ? rest : items;
               return (
                 <>
                   <div className="nw-bar">
                     <span className="tn">{d.meta?.total_items ?? items.length} tin</span>
                     <MockNote />
+                    <label htmlFor="nw-sort" className="sr-only">
+                      Sắp xếp tin
+                    </label>
+                    {/* CẦN CHỐT: CC-134 — sắp xếp "Theo đơn vị phát hành" chờ cột đơn vị phát hành. */}
+                    <select
+                      id="nw-sort"
+                      className="field__control field__control--dense nw-sort"
+                      value={sortKey}
+                      onChange={(e) => go({ sort: e.target.value === "cu-nhat" ? "cu-nhat" : "moi-nhat" })}
+                    >
+                      {SORTS.map((o) => (
+                        <option key={o.key} value={o.key}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   {showFeatured ? <Featured item={first} /> : null}
                   {list.length > 0 ? (

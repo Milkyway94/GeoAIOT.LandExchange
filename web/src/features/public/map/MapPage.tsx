@@ -1,24 +1,28 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Bookmark, Search as SearchIcon } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 import { api } from "@/api/client";
-import { unwrap } from "@/api/errors";
+import { errorMessage, unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, SelectField, listingStatusView } from "@/design";
 import { formatArea, formatInt, formatPriceShort } from "@/lib/format";
+import { landTypeLabel, useLandTypes } from "../catalog/catalogs";
 import { listingHeading, type ListingSummary } from "../listing/ListingCard";
-import { MapCanvas, type PricePin } from "./MapCanvas";
+import { listingHref } from "../listing/listingView";
+import { MapCanvas, type MapFocus, type PricePin } from "./MapCanvas";
 import {
   AREA_BANDS,
   INITIAL_BOUNDS,
   INITIAL_VIEW,
   MAP_LAYERS,
   PRICE_BANDS,
+  boundsAround,
+  pinTone,
   samePoint,
   tileConfig,
   toBboxParam,
@@ -27,15 +31,45 @@ import {
 } from "./mapConfig";
 
 const TILES = tileConfig(process.env.NEXT_PUBLIC_TILE_URL);
+
+function geocodeOnce(q: string) {
+  return unwrap(api.landParcel.GET("/map/geocode", { params: { query: { q, limit: GEOCODE_LIMIT } } }));
+}
 const LIST_SIZE = 20;
 
 interface Filters {
   q: string;
+  landType: string;
   price: string;
   area: string;
 }
 
-const NO_FILTERS: Filters = { q: "", price: "", area: "" };
+const NO_FILTERS: Filters = { q: "", landType: "", price: "", area: "" };
+const GEOCODE_MIN = 2;
+const GEOCODE_LIMIT = 5;
+
+const STATUS_TEXT: Readonly<Record<string, string>> = {
+  published: "đã xác thực pháp lý",
+  deposited: "đã đặt cọc",
+  completed: "đã hoàn tất",
+  pending_verification: "đang chờ xác thực",
+  restricted: "bị hạn chế quyền",
+  delisted: "đã gỡ tin",
+  expired: "hết hạn",
+};
+
+/** Mô tả trạng thái của ghim hoặc cụm cho trình đọc màn hình, từ status hoặc status_counts. */
+function statusText(status: string | null | undefined, counts: Readonly<Record<string, number>> | undefined): string {
+  if (status) return STATUS_TEXT[status] ?? status;
+  const parts = Object.entries(counts ?? {})
+    .filter(([, n]) => n > 0)
+    .map(([s, n]) => `${n} ${STATUS_TEXT[s] ?? s}`);
+  return parts.length > 0 ? parts.join(", ") : "chưa rõ trạng thái";
+}
+
+function landTypeParam(code: string): { land_type_code?: string[] } {
+  return code ? { land_type_code: [code] } : {};
+}
 
 function range(bands: typeof PRICE_BANDS, value: string, minKey: string, maxKey: string): Record<string, number> {
   const b = bands.find((x) => x.value === value);
@@ -99,14 +133,55 @@ function Selected({ listing: l }: { listing: ListingSummary }) {
         </div>
       </dl>
       <div className="mp-selected__actions">
-        <ButtonLink href={`/tin/${l.id}`} size="sm">
+        <ButtonLink href={listingHref(l.id, "ban-do")} size="sm">
           Xem chi tiết thửa đất
         </ButtonLink>
-        <ButtonLink href={`/tin/${l.id}`} variant="secondary" size="sm" icon={<Bookmark size={14} aria-hidden="true" />}>
+        <ButtonLink href={listingHref(l.id, "ban-do")} variant="secondary" size="sm" icon={<Bookmark size={14} aria-hidden="true" />}>
           Lưu tin
         </ButtonLink>
       </div>
     </section>
+  );
+}
+
+interface GeoTarget {
+  point: { lon?: number; lat?: number };
+  zoom: number;
+  bbox?: string | null;
+}
+
+type GeocodeQuery = UseQueryResult<Awaited<ReturnType<typeof geocodeOnce>>>;
+
+interface GeocodeResultsProps {
+  query: GeocodeQuery;
+  q: string;
+  onPick: (g: GeoTarget) => void;
+}
+
+/** Ứng viên địa chỉ, mã thửa trả về từ GET /map/geocode; chọn một ứng viên để bay tới. */
+function GeocodeResults({ query, q, onPick }: GeocodeResultsProps) {
+  if (q.length < GEOCODE_MIN) return null;
+  if (query.isPending) return <p className="mp-panel__note">Đang tìm “{q}”…</p>;
+  if (query.isError) return <p className="mp-panel__note" role="alert">Không tra được địa chỉ. {errorMessage(query.error)}</p>;
+  const rows = query.data.data ?? [];
+  if (rows.length === 0) {
+    return (
+      <p className="mp-panel__note" role="status">
+        Không tìm thấy địa chỉ hoặc thửa đất khớp “{q}”.
+      </p>
+    );
+  }
+  return (
+    <ul className="mp-geo" aria-label="Kết quả tìm địa chỉ">
+      {rows.map((g) => (
+        <li key={`${g.kind}-${g.label}`}>
+          <button type="button" className="mp-geo__btn" onClick={() => onPick(g)}>
+            {g.label}
+            {g.admin_unit && g.kind !== "admin_unit" ? <span className="mp-geo__sub"> · {g.admin_unit.name}</span> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -118,15 +193,19 @@ export function MapPage() {
   const [applied, setApplied] = useState<Filters>(NO_FILTERS);
   const [layers, setLayers] = useState<ReadonlySet<LayerKey>>(() => new Set(MAP_LAYERS.filter((l) => l.defaultOn).map((l) => l.key)));
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
+  const landTypes = useLandTypes();
   const bbox = toBboxParam(bounds);
   const zoomInt = Math.round(zoom);
 
   const clusters = useQuery({
-    queryKey: ["map", "clusters", bbox, zoomInt, applied.price],
+    queryKey: ["map", "clusters", bbox, zoomInt, applied.price, applied.landType],
     queryFn: () =>
       unwrap(
         api.landParcel.GET("/map/clusters", {
-          params: { query: { bbox, zoom: zoomInt, ...range(PRICE_BANDS, applied.price, "price_min", "price_max") } },
+          params: {
+            query: { bbox, zoom: zoomInt, ...landTypeParam(applied.landType), ...range(PRICE_BANDS, applied.price, "price_min", "price_max") },
+          },
         }),
       ),
     placeholderData: keepPreviousData,
@@ -140,7 +219,7 @@ export function MapPage() {
             query: {
               bbox,
               page_size: LIST_SIZE,
-              ...(applied.q ? { q: applied.q } : {}),
+              ...landTypeParam(applied.landType),
               ...range(PRICE_BANDS, applied.price, "price_min", "price_max"),
               ...range(AREA_BANDS, applied.area, "area_min", "area_max"),
             },
@@ -150,11 +229,36 @@ export function MapPage() {
     placeholderData: keepPreviousData,
   });
 
+  // Tìm theo địa chỉ hoặc mã thửa (GET /map/geocode trả mảng ứng viên; mảng rỗng là không thấy).
+  const queryClient = useQueryClient();
+  const geocode = useQuery({
+    queryKey: ["map", "geocode", applied.q],
+    queryFn: () => geocodeOnce(applied.q),
+    enabled: applied.q.length >= GEOCODE_MIN,
+    retry: false,
+  });
+
+  function goTo(g: GeoTarget): void {
+    const { lon, lat } = g.point;
+    if (lon === undefined || lat === undefined) return;
+    setFocus((f) => ({ lon, lat, zoom: g.zoom, seq: (f?.seq ?? 0) + 1 }));
+    // Đặt luôn khung nhìn để danh sách thay thế theo kịp cả khi trình duyệt không vẽ được bản đồ.
+    setBounds(boundsAround({ lon, lat }, g.zoom, g.bbox));
+    setZoom(g.zoom);
+  }
+
   const pins = useMemo<PricePin[]>(
     () =>
       (clusters.data?.data ?? [])
         .filter((c) => c.lon !== undefined && c.lat !== undefined)
-        .map((c) => ({ lon: c.lon as number, lat: c.lat as number, count: c.parcel_count ?? 1, priceMin: c.price_min_vnd ?? null })),
+        .map((c) => ({
+          lon: c.lon as number,
+          lat: c.lat as number,
+          count: c.parcel_count ?? 1,
+          priceMin: c.price_min_vnd ?? null,
+          tone: pinTone(c.status, c.status_counts),
+          statusText: statusText(c.status, c.status_counts),
+        })),
     [clusters.data],
   );
   const rows = listings.data?.data ?? [];
@@ -174,9 +278,19 @@ export function MapPage() {
     });
   }
 
-  function apply(e: FormEvent<HTMLFormElement>): void {
+  async function apply(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    setApplied({ ...draft, q: draft.q.trim() });
+    const q = draft.q.trim();
+    setApplied({ ...draft, q });
+    if (q.length < GEOCODE_MIN) return;
+    try {
+      // Cùng khoá với useQuery ở trên: một lần gọi, kết quả dùng chung cho danh sách ứng viên.
+      const res = await queryClient.fetchQuery({ queryKey: ["map", "geocode", q], queryFn: () => geocodeOnce(q), retry: false });
+      const first = res.data?.[0];
+      if (first) goTo(first);
+    } catch {
+      // Lỗi tra địa chỉ hiển thị qua khối kết quả tìm; không làm hỏng bộ lọc.
+    }
   }
 
   function reset(): void {
@@ -199,22 +313,31 @@ export function MapPage() {
             className="field__control"
             value={draft.q}
             onChange={(e) => setDraft({ ...draft, q: e.target.value })}
-            placeholder="Tìm địa chỉ, số thửa..."
+            placeholder="Tìm theo địa chỉ hoặc thửa"
             maxLength={200}
             autoComplete="off"
           />
         </div>
+        <GeocodeResults query={geocode} q={applied.q} onPick={goTo} />
         <fieldset className="mp-panel__group">
           <legend className="sec">Lớp bản đồ</legend>
           {MAP_LAYERS.map((l) => (
             <label key={l.key} className="mp-check">
               <input type="checkbox" checked={layers.has(l.key)} onChange={() => toggleLayer(l.key)} disabled={l.sourceLayer === null} />
               <span>{l.label}</span>
-              {l.sourceLayer === null ? <span className="mp-check__note">chưa cấu hình nguồn lớp</span> : null}
+              {l.unavailable ? <span className="mp-check__note">{l.unavailable}</span> : null}
             </label>
           ))}
           {TILES.isMock ? <p className="mp-panel__note">Nguồn lớp vector chưa cấu hình: đang dùng tile giả lập rỗng.</p> : null}
         </fieldset>
+        <SelectField
+          id="mp-type"
+          label="Loại đất"
+          value={draft.landType}
+          onChange={(e) => setDraft({ ...draft, landType: e.target.value })}
+          hint={landTypes.isError ? "Không tải được danh mục loại đất." : undefined}
+          options={[{ value: "", label: "Tất cả loại đất" }, ...(landTypes.data?.data ?? []).map((t) => ({ value: t.code, label: landTypeLabel(t) }))]}
+        />
         <SelectField
           id="mp-price"
           label="Khoảng giá"
@@ -229,7 +352,6 @@ export function MapPage() {
           onChange={(e) => setDraft({ ...draft, area: e.target.value })}
           options={[{ value: "", label: "Tất cả diện tích" }, ...AREA_BANDS]}
         />
-        {/* CẦN CHỐT: docs/07 mục 2 bảng endpoint còn thiếu, mục 1 — danh mục loại đất công khai chưa có endpoint. */}
         <div className="mp-panel__actions">
           <Button type="submit" size="sm">
             Áp dụng bộ lọc
@@ -252,6 +374,7 @@ export function MapPage() {
           tiles={TILES}
           layers={layers}
           pins={pins}
+          focus={focus}
           onBoundsChange={(b, z) => {
             setBounds(b);
             setZoom(z);

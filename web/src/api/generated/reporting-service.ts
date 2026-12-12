@@ -1657,8 +1657,15 @@ export interface components {
         LandTypeRef: {
             /** @example ODT */
             code: string;
-            /** @example Đất ở tại đô thị */
-            name: string;
+            /**
+             * @description Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+             *     thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+             *     CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+             *     đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
+             *
+             * @example Đất ở tại đô thị
+             */
+            name?: string;
         };
     };
     responses: {

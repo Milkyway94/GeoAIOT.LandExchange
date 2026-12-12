@@ -3,11 +3,12 @@ import Link from "next/link";
 import type { components } from "@/api/generated/transaction-service";
 import { ARTICLE55_LABELS, Badge, StepProgress, article55ResultView, caseStateView } from "@/design";
 import { ARTICLE55_ORDER, countPassed } from "@/design/status/article55";
-import { formatDate } from "@/lib/format";
-import { anchorView, detailSteps } from "./listingView";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { anchorView, detailSteps, legalSummary, restrictionCheck } from "./listingView";
 
 type ListingDetail = components["schemas"]["ListingDetail"];
 type Check = components["schemas"]["VerificationCheckPublic"];
+type SupplementaryCheck = components["schemas"]["SupplementaryCheckPublic"];
 
 const RESULT_ICON = { pass: CircleCheck, fail: CircleX, pending: Clock, manual_check: CircleHelp } as const;
 
@@ -29,11 +30,33 @@ function ConditionRow({ index, check }: { index: number; check: Check | undefine
   );
 }
 
-/** Khối kiểm 4 điều kiện Điều 55 (UI-04) và kiểm bổ sung thứ năm tách riêng. */
+/** Dòng 5 — kiểm bổ sung "không bị hạn chế quyền", ngoài Điều 55. Chưa có kết quả thì ghi rõ chưa kiểm. */
+function SupplementaryRow({ check }: { check: SupplementaryCheck | null }) {
+  const v = check?.result ? article55ResultView(check.result) : { label: "Chưa kiểm", tone: "m" as const };
+  const Icon = check?.result ? RESULT_ICON[check.result] : Clock;
+  return (
+    <li className={`ld-cond ld-cond--${v.tone}`}>
+      <Icon size={18} aria-hidden="true" className="ld-cond__icon" />
+      <div className="ld-cond__body">
+        <span className="ld-cond__title">5. Không bị hạn chế quyền</span>
+        <span className="ld-cond__src">
+          {check
+            ? [check.source_reference, check.legal_clause ? `Căn cứ: ${check.legal_clause}` : null].filter(Boolean).join(" · ") || "—"
+            : "Chưa có kết quả kiểm bổ sung. Không được hiểu là đã đạt."}
+        </span>
+      </div>
+      <Badge tone={v.tone}>{v.label}</Badge>
+    </li>
+  );
+}
+
+/** Khối kiểm 4 điều kiện Điều 55 (UI-04) và kiểm bổ sung thứ năm tách riêng (supplementary_checks, QT-L6). */
 export function Article55Block({ listing }: { listing: ListingDetail }) {
   const checks = listing.article55 ?? [];
   const byCode = (code: string) => checks.find((c) => c.condition_code === code);
+  // Chỉ đếm bốn khoản Điều 55; kiểm bổ sung không cộng vào (QT-V55-2).
   const passed = countPassed(ARTICLE55_ORDER.map((c) => byCode(c)?.result));
+  const extra = restrictionCheck(listing.supplementary_checks);
   return (
     <section className="cd ld-block" aria-labelledby="ld-legal-title">
       <h2 id="ld-legal-title" className="ld-block__title">
@@ -45,14 +68,11 @@ export function Article55Block({ listing }: { listing: ListingDetail }) {
         ))}
       </ol>
       <h3 className="ld-sub">Kiểm bổ sung — không thuộc Điều 55</h3>
-      {/* CẦN CHỐT: hợp đồng ListingDetail chưa trả supplementary_checks ở vùng công khai (xem báo cáo T1.10). */}
-      <p className="ld-note">
-        5. Không bị hạn chế quyền — kết quả kiểm bổ sung chưa có trong dữ liệu công khai của tin. Không được hiểu là đã đạt.
-      </p>
+      <ol className="ld-conds" start={5}>
+        <SupplementaryRow check={extra} />
+      </ol>
       <div className="ld-summary">
-        <span className="tn">
-          Đạt {passed}/4 khoản Điều 55{passed < 4 ? " — chưa đủ điều kiện công bố" : ""}
-        </span>
+        <span className="tn">{legalSummary(passed, extra)}</span>
         <span className="tn ld-summary__by">
           Xác thực bởi: {listing.verified_by_agency ?? "—"} · {formatDate(listing.verified_at)}
         </span>
@@ -76,7 +96,11 @@ export function ProgressBlock({ listing }: { listing: ListingDetail }) {
   );
 }
 
-/** Mốc trên sổ cái (UI-13 bản công dân): không thao tác, không mã băm, không số khối, không tên lớp. */
+/**
+ * Mốc trên sổ cái (UI-13 bản công dân) theo PublicAnchorRef: trạng thái, mã xác minh, thời điểm ghi.
+ * Không thao tác, không mã băm, không số khối, không tên lớp sổ cái, không số cơ quan xác nhận.
+ * Mã xác minh chỉ hiển thị khi máy chủ trả khác null; không thì ghi "Đang chờ ghi mốc" (ràng buộc 6).
+ */
 export function AnchorBlock({ listing }: { listing: ListingDetail }) {
   const v = anchorView(listing.blockchain_anchor);
   return (
@@ -98,10 +122,22 @@ export function AnchorBlock({ listing }: { listing: ListingDetail }) {
         <div>
           <dt>Mã xác minh</dt>
           <dd>
-            {/* CẦN CHỐT: AnchorRef công khai chưa có trường mã xác minh (xem báo cáo T1.10, Cần sửa hợp đồng). */}
-            In trên biên nhận của hồ sơ. <Link href="/tra-cuu-ma-xac-minh">Tra cứu mã xác minh →</Link>
+            {v.verificationCode ? (
+              <>
+                <span className="mono">{v.verificationCode}</span>{" "}
+                <Link href={`/tra-cuu-ma-xac-minh?ma=${encodeURIComponent(v.verificationCode)}`}>Tra cứu mã xác minh →</Link>
+              </>
+            ) : (
+              "Đang chờ ghi mốc"
+            )}
           </dd>
         </div>
+        {v.anchored ? (
+          <div>
+            <dt>Thời điểm ghi</dt>
+            <dd className="tn">{formatDateTime(v.anchoredAt)} (giờ Việt Nam)</dd>
+          </div>
+        ) : null}
       </dl>
     </section>
   );

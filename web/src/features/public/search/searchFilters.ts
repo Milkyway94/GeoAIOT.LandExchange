@@ -45,6 +45,10 @@ export const PAGE_SIZE = 10;
 
 export interface SearchState {
   q: string;
+  /** admin_unit_code, chọn từ GET /admin-units. */
+  unit: string;
+  /** land_type_code, chọn từ GET /land-types. */
+  landType: string;
   price: string;
   area: string;
   status: string;
@@ -52,7 +56,14 @@ export interface SearchState {
   page: number;
 }
 
-export const EMPTY_FILTERS: Omit<SearchState, "q" | "sort" | "page"> = { price: "", area: "", status: "" };
+export const EMPTY_FILTERS: Omit<SearchState, "q" | "sort" | "page"> = { unit: "", landType: "", price: "", area: "", status: "" };
+
+/** Mã danh mục nhận từ URL: chữ, số, gạch nối, gạch dưới; giá trị khác bị bỏ. Danh mục thật do máy chủ kiểm. */
+const CODE_RE = /^[A-Za-z0-9_-]{1,32}$/;
+
+function code(v: string | null): string {
+  return v && CODE_RE.test(v) ? v : "";
+}
 
 /** Đọc trạng thái từ URL; giá trị lạ bị bỏ qua, không làm hỏng trang. */
 export function readSearchState(params: URLSearchParams): SearchState {
@@ -63,6 +74,8 @@ export function readSearchState(params: URLSearchParams): SearchState {
   const page = Number(params.get("trang") ?? "1");
   return {
     q: (params.get("q") ?? "").slice(0, 200),
+    unit: code(params.get("phuong-xa")),
+    landType: code(params.get("loai-dat")),
     price: pick("gia", PRICE_RANGES),
     area: pick("dien-tich", AREA_RANGES),
     status: pick("trang-thai", STATUS_OPTIONS),
@@ -75,6 +88,8 @@ export function readSearchState(params: URLSearchParams): SearchState {
 export function writeSearchState(s: SearchState): string {
   const p = new URLSearchParams();
   if (s.q) p.set("q", s.q);
+  if (s.unit) p.set("phuong-xa", s.unit);
+  if (s.landType) p.set("loai-dat", s.landType);
   if (s.price) p.set("gia", s.price);
   if (s.area) p.set("dien-tich", s.area);
   if (s.status) p.set("trang-thai", s.status);
@@ -85,6 +100,8 @@ export function writeSearchState(s: SearchState): string {
 
 export interface ListingsQuery {
   q?: string;
+  admin_unit_code?: string[];
+  land_type_code?: string[];
   price_min?: number;
   price_max?: number;
   area_min?: number;
@@ -103,6 +120,8 @@ export function toListingsQuery(s: SearchState): ListingsQuery {
   const sort = SORT_OPTIONS.find((o) => o.value === s.sort)?.sort ?? "-published_at";
   return {
     ...(s.q ? { q: s.q } : {}),
+    ...(s.unit ? { admin_unit_code: [s.unit] } : {}),
+    ...(s.landType ? { land_type_code: [s.landType] } : {}),
     ...(price?.min !== undefined ? { price_min: price.min } : {}),
     ...(price?.max !== undefined ? { price_max: price.max } : {}),
     ...(area?.min !== undefined ? { area_min: area.min } : {}),
@@ -114,10 +133,18 @@ export function toListingsQuery(s: SearchState): ListingsQuery {
   };
 }
 
+/** Tên hiển thị của mã phường xã, loại đất lấy từ danh mục; chưa tải xong thì dùng mã. */
+export interface FilterNames {
+  unit?: (code: string) => string | undefined;
+  landType?: (code: string) => string | undefined;
+}
+
 /** Nhãn các bộ lọc đang áp, dùng cho trạng thái rỗng (docs/07 C-02). */
-export function activeFilterLabels(s: SearchState): string[] {
+export function activeFilterLabels(s: SearchState, names: FilterNames = {}): string[] {
   return [
     s.q ? `từ khoá “${s.q}”` : "",
+    s.unit ? (names.unit?.(s.unit) ?? s.unit) : "",
+    s.landType ? (names.landType?.(s.landType) ?? s.landType) : "",
     PRICE_RANGES.find((r) => r.value === s.price)?.label ?? "",
     AREA_RANGES.find((r) => r.value === s.area)?.label ?? "",
     STATUS_OPTIONS.find((o) => o.value === s.status)?.label ?? "",

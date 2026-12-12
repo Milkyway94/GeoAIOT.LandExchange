@@ -3,19 +3,32 @@
 import type { Map as MlMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { formatPriceShort } from "@/lib/format";
-import { INITIAL_VIEW, MAP_LAYERS, type Bounds, type LayerKey, type TileConfig } from "./mapConfig";
+import { INITIAL_VIEW, MAP_LAYERS, type Bounds, type LayerKey, type PinTone, type TileConfig } from "./mapConfig";
 
 export interface PricePin {
   lon: number;
   lat: number;
   count: number;
   priceMin: number | null;
+  /** Sắc thái chú giải theo trạng thái tin (MapCluster.status, status_counts). */
+  tone: PinTone;
+  /** Mô tả trạng thái cho trình đọc màn hình. */
+  statusText: string;
+}
+
+/** Điểm cần bay tới sau khi tìm địa chỉ (GET /map/geocode). `seq` đổi mỗi lần tìm để bay lại cùng điểm. */
+export interface MapFocus {
+  lon: number;
+  lat: number;
+  zoom: number;
+  seq: number;
 }
 
 interface Props {
   tiles: TileConfig;
   layers: ReadonlySet<LayerKey>;
   pins: readonly PricePin[];
+  focus: MapFocus | null;
   onBoundsChange: (b: Bounds, zoom: number) => void;
   onPinSelect: (pin: PricePin) => void;
 }
@@ -62,7 +75,7 @@ function emitBounds(map: MlMap, cb: Props["onBoundsChange"]): void {
  * Khung bản đồ MapLibre GL (8.5 UI-06). Nạp động để không vào gói trang khác; không có WebGL
  * thì hiện khung xám kèm lời nhắn, danh sách thay thế bên dưới vẫn dùng được (docs/07 C-03).
  */
-export function MapCanvas({ tiles, layers, pins, onBoundsChange, onPinSelect }: Props) {
+export function MapCanvas({ tiles, layers, pins, focus, onBoundsChange, onPinSelect }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -129,9 +142,12 @@ export function MapCanvas({ tiles, layers, pins, onBoundsChange, onPinSelect }: 
       markers.current = pins.map((pin) => {
         const el = document.createElement("button");
         el.type = "button";
-        el.className = pin.count > 1 ? "mp-pin mp-pin--cluster" : "mp-pin";
+        el.className = `${pin.count > 1 ? "mp-pin mp-pin--cluster" : "mp-pin"} mp-pin--${pin.tone}`;
         el.textContent = pin.count > 1 ? String(pin.count) : formatPriceShort(pin.priceMin);
-        el.setAttribute("aria-label", pin.count > 1 ? `${pin.count} thửa đất` : `Thửa đất giá ${formatPriceShort(pin.priceMin)}`);
+        el.setAttribute(
+          "aria-label",
+          pin.count > 1 ? `${pin.count} thửa đất: ${pin.statusText}` : `Thửa đất giá ${formatPriceShort(pin.priceMin)}, ${pin.statusText}`,
+        );
         el.addEventListener("click", () => pinCb.current(pin));
         return new ml.Marker({ element: el }).setLngLat([pin.lon, pin.lat]).addTo(map);
       });
@@ -140,6 +156,12 @@ export function MapCanvas({ tiles, layers, pins, onBoundsChange, onPinSelect }: 
       cancelled = true;
     };
   }, [pins, status]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || status !== "ready" || !focus) return;
+    map.flyTo({ center: [focus.lon, focus.lat], zoom: focus.zoom });
+  }, [focus, status]);
 
   return (
     <div className="mp-canvas">

@@ -18,14 +18,14 @@ type MapCluster = LandParcel["schemas"]["MapCluster"];
 const PUBLISHER = { full_name: "Cán bộ giả lập", unit_name: "Sở Nông nghiệp và Môi trường" };
 
 // Mã đơn vị và mã địa bàn cũ là mã giả lập (tiền tố GL-); mã chính thức CẦN CHỐT ở docs/03.
-const NINH_KIEU = { code: "GL-NK", name: "Phường Ninh Kiều", level: "ward" as const, legacy_province_code: "GL-CT" };
-const TAN_AN = { code: "GL-TA", name: "Phường Tân An", level: "ward" as const, legacy_province_code: "GL-CT" };
-const HUNG_PHU = { code: "GL-HP", name: "Phường Hưng Phú", level: "ward" as const, legacy_province_code: "GL-CT" };
-const NHON_AI = { code: "GL-NA", name: "Xã Nhơn Ái", level: "commune" as const, legacy_province_code: "GL-CT" };
-const VI_THANH = { code: "GL-VT", name: "Phường Vị Thanh", level: "ward" as const, legacy_province_code: "GL-HG" };
+export const NINH_KIEU = { code: "GL-NK", name: "Phường Ninh Kiều", level: "ward" as const, legacy_province_code: "GL-CT" };
+export const TAN_AN = { code: "GL-TA", name: "Phường Tân An", level: "ward" as const, legacy_province_code: "GL-CT" };
+export const HUNG_PHU = { code: "GL-HP", name: "Phường Hưng Phú", level: "ward" as const, legacy_province_code: "GL-CT" };
+export const NHON_AI = { code: "GL-NA", name: "Xã Nhơn Ái", level: "commune" as const, legacy_province_code: "GL-CT" };
+export const VI_THANH = { code: "GL-VT", name: "Phường Vị Thanh", level: "ward" as const, legacy_province_code: "GL-HG" };
 
 const ODT = { code: "ODT", name: "Đất ở tại đô thị" };
-const NNP = { code: "NNP", name: "Đất nông nghiệp" };
+const NNP = { code: "NNP", name: "Đất nông nghiệp khác" };
 const TMD = { code: "TMD", name: "Đất thương mại, dịch vụ" };
 
 export const MOCK_LISTINGS: readonly ListingSummary[] = [
@@ -180,19 +180,27 @@ export function mockListingDetail(id: string): ListingDetail | undefined {
       : base.status === "deposited"
         ? { state: "deposit_held", step_no: 5, step_label: "Đặt cọc" }
         : { state: "published", step_no: 4, step_label: "Đăng sàn" },
+    // Kiểm bổ sung thứ năm, mảng riêng ngoài Điều 55 (QT-L6). Tin đang chờ: mảng rỗng là chưa kiểm, không phải đạt.
+    supplementary_checks: pendingCheck
+      ? []
+      : [
+          {
+            check_code: "no_right_restriction",
+            legal_clause: "Luật Đất đai 2024",
+            result: "pass",
+            source_reference: "Không đang thế chấp, không thuộc quy hoạch thu hồi, không có quyết định hạn chế quyền (giả lập)",
+            checked_at: base.verified_at ?? null,
+          },
+        ],
+    // PublicAnchorRef (QT-L5). CẦN CHỐT: CC-103 — nguồn mã xác minh chưa có, service trả null tới khi chốt,
+    // nên dữ liệu giả lập cũng để null: không bao giờ sinh mã giả, kể cả ở môi trường giả lập.
     blockchain_anchor: pendingCheck
-      ? { status: "pending", anchor_mode: "batch", network: "local_hash_chain", anchor_role: "primary" }
-      : {
-          status: "confirmed",
-          anchor_mode: "batch",
-          network: "local_hash_chain",
-          anchor_role: "primary",
-          cross_checked_at: base.verified_at ?? null,
-        },
+      ? { status: "pending", verification_code: null, anchored_at: null }
+      : { status: "confirmed", verification_code: null, anchored_at: base.verified_at ?? null },
   };
 }
 
-export const MOCK_NEWS: readonly NewsItem[] = [
+const NEWS_SOURCE: readonly NewsItem[] = [
   {
     id: "1c7a5d2f-0000-4000-8000-000000000001",
     slug: "gia-lap-trien-khai-san",
@@ -250,8 +258,13 @@ export const MOCK_NEWS: readonly NewsItem[] = [
     category: "policy",
     status: "published",
     published_by: PUBLISHER,
-    published_at: "2026-01-01T00:00:00+07:00",
-    version: 1,
+    published_at: "2026-06-01T00:00:00+07:00",
+    version_no: 2,
+    version_history: [
+      { version_no: 2, published_at: "2026-06-01T00:00:00+07:00", withdrawn_at: null },
+      { version_no: 1, published_at: "2026-01-01T00:00:00+07:00", withdrawn_at: "2026-06-01T00:00:00+07:00" },
+    ],
+    version: 2,
   },
   {
     id: "1c7a5d2f-0000-4000-8000-000000000006",
@@ -265,9 +278,40 @@ export const MOCK_NEWS: readonly NewsItem[] = [
     published_at: "2026-10-01T08:00:00+07:00",
     withdrawn_at: "2026-10-15T08:00:00+07:00",
     withdraw_reason: "Lý do thu hồi giả lập.",
+    withdrawn_by: { full_name: "Lãnh đạo giả lập", unit_name: "Sở Nông nghiệp và Môi trường" },
     version: 2,
   },
 ];
+
+/**
+ * CẦN CHỐT: CC-134 — effective_from, issuing_unit_name, pdf_url chưa có cột nguồn; hợp đồng trả null tới khi chốt.
+ * Tin chưa khai version_no thì lấy theo version; version_history chỉ có ở chi tiết (giả lập một phiên bản).
+ */
+export const MOCK_NEWS: readonly NewsItem[] = NEWS_SOURCE.map((n) => ({
+  effective_from: null,
+  issuing_unit_name: null,
+  pdf_url: null,
+  withdrawn_by: null,
+  ...n,
+  version_no: n.version_no ?? n.version ?? 1,
+  version_history: n.version_history ?? [{ version_no: n.version_no ?? n.version ?? 1, published_at: n.published_at ?? "", withdrawn_at: n.withdrawn_at ?? null }],
+}));
+
+/**
+ * Một phiên bản cũ đã phát hành của tin (GET /news/{slug}?version_no=). Chỉ phiên bản có trong
+ * version_history; nội dung là giả lập.
+ */
+export function mockNewsVersion(item: NewsItem, versionNo: number): NewsItem | null {
+  const entry = (item.version_history ?? []).find((v) => v.version_no === versionNo);
+  if (!entry) return null;
+  if (versionNo === item.version_no) return item;
+  return {
+    ...item,
+    version_no: versionNo,
+    published_at: entry.published_at ?? item.published_at,
+    body: `## 1. Phạm vi áp dụng\nNội dung giả lập của phiên bản ${versionNo}, điều 1.\n\n## 2. Tài khoản và xác thực\nNội dung giả lập của phiên bản ${versionNo}, điều 2.`,
+  };
+}
 
 export const MOCK_CASES: readonly CitizenCaseSummary[] = [
   {
@@ -347,28 +391,53 @@ export const MOCK_MARKET: MarketPriceSummary = {
   ],
 };
 
-export const MOCK_LAND_PRICE = {
-  zone: { name: "Đường giả lập — Phường Tân An" },
-  land_type: ODT,
-  period: { name: "Bảng giá giả lập", effective_from: "2026-01-01" },
-  k_coefficient: 1.15,
-  positions: [
-    { position_code: "position_1" as const, position_desc: "Mặt tiền đường", price_per_m2: 8_400_000, price_after_k_per_m2: 9_660_000 },
-    { position_code: "position_2" as const, position_desc: "Hẻm rộng từ 5 m", price_per_m2: 5_040_000, price_after_k_per_m2: 5_796_000 },
-    { position_code: "position_3" as const, position_desc: "Hẻm rộng 3 m đến dưới 5 m", price_per_m2: 3_360_000, price_after_k_per_m2: 3_864_000 },
-    { position_code: "position_4" as const, position_desc: "Hẻm rộng dưới 3 m", price_per_m2: 2_520_000, price_after_k_per_m2: 2_898_000 },
-  ],
-  notice: "Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá thị trường.",
-};
+type ListingStatusCounts = NonNullable<MapCluster["status_counts"]>;
 
-export const MOCK_CLUSTERS: readonly MapCluster[] = MOCK_LISTINGS.filter((l) => l.centroid).map((l) => ({
+/** Ghim một thửa: status lấy theo tin (QT-M5); status_counts có đúng một khoá. */
+const SINGLE_CLUSTERS: readonly (MapCluster & { land_type_codes: readonly string[] })[] = MOCK_LISTINGS.filter((l) => l.centroid).map((l) => ({
   lon: l.centroid?.lon,
   lat: l.centroid?.lat,
   parcel_count: 1,
   price_min_vnd: l.price_vnd,
   price_max_vnd: l.price_vnd,
   radius_m: 50,
+  status: l.status,
+  status_counts: { [l.status]: 1 } as ListingStatusCounts,
+  land_type_codes: l.land_type ? [l.land_type.code] : [],
 }));
+
+/** Một cụm nhiều thửa giả lập (status null, dùng status_counts), có thửa bị hạn chế quyền để kiểm chú giải. */
+const MULTI_CLUSTER: MapCluster & { land_type_codes: readonly string[] } = {
+  lon: 105.75,
+  lat: 10.0,
+  parcel_count: 12,
+  price_min_vnd: 950_000_000,
+  price_max_vnd: 4_200_000_000,
+  radius_m: 480,
+  status: null,
+  status_counts: { published: 10, pending_verification: 1, restricted: 1 },
+  land_type_codes: ["ODT", "TMD"],
+};
+
+const CLUSTERS_WITH_TYPES = [...SINGLE_CLUSTERS, MULTI_CLUSTER];
+
+/** Phần tử trả về theo đúng lược đồ MapCluster (bỏ trường nội bộ dùng để lọc). */
+export const MOCK_CLUSTERS: readonly MapCluster[] = CLUSTERS_WITH_TYPES.map((c) => ({
+  lon: c.lon,
+  lat: c.lat,
+  parcel_count: c.parcel_count,
+  price_min_vnd: c.price_min_vnd,
+  price_max_vnd: c.price_max_vnd,
+  radius_m: c.radius_m,
+  status: c.status,
+  status_counts: c.status_counts,
+}));
+
+export function clusterMatchesLandType(c: MapCluster, codes: readonly string[]): boolean {
+  if (codes.length === 0) return true;
+  const src = CLUSTERS_WITH_TYPES.find((x) => x.lon === c.lon && x.lat === c.lat);
+  return (src?.land_type_codes ?? []).some((t) => codes.includes(t));
+}
 
 export const MOCK_DASHBOARD: AdminDashboard = {
   case_count: 40,

@@ -209,6 +209,18 @@ export interface paths {
                     /** @description Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính */
                     address_resolution_status?: "pending" | "auto_matched" | "needs_manual" | "unresolved" | "confirmed";
                     q?: string;
+                    /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
+                    bbox?: components["parameters"]["Bbox"];
+                    /** @description Kinh độ của điểm tìm; đi cùng lat. Đề xuất (theo hiện thực task T1.6). */
+                    lon?: number;
+                    /** @description Vĩ độ của điểm tìm; đi cùng lon. */
+                    lat?: number;
+                    /** @description Bán kính quanh điểm (lon, lat), mét; không truyền thì tìm thửa chứa điểm. Cận trên
+                     *     là tham số cấu hình của service (đề xuất, task T1.6).
+                     *      */
+                    radius_m?: number;
+                    /** @description Mã phường, xã; chỉ lấy thửa có hình học giao với ranh giới đơn vị này. */
+                    within_admin_unit?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                     /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
@@ -762,10 +774,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng ứng viên */
+        /**
+         * Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng ứng viên
+         * @description Tham số theo hiện thực của land-parcel-service (task T1.6), ghi vào hợp đồng ở task
+         *     T1.C6. Mảng ứng viên nhiều hơn một phần tử thì cán bộ phải chọn (QT-AM2).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description Mã hoặc tên đơn vị hành chính cũ, hoặc chuỗi địa chỉ ghi trên giấy tờ. */
+                    q: string;
+                    /** @description Ngày tra danh mục hiện hành, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    as_of?: string;
+                    /** @description Ngày cấp giấy tờ ghi địa chỉ cũ; dùng kiểm mã cũ có hiệu lực vào ngày đó không. */
+                    document_date?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1183,10 +1207,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị */
+        /**
+         * Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị
+         * @description Đề xuất của tài liệu (task T1.C6) cho lược đồ tham số và phản hồi. Nguồn: tên và
+         *     tâm của admin_unit đang hiệu lực, address_text và parcel_code của view công khai
+         *     shared.public_land_parcel cùng tâm hình học thửa. Không trả thông tin chủ sử dụng.
+         *     Trả mảng ứng viên xếp theo mức khớp; mảng rỗng khi không tìm thấy (không trả 404).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description Địa chỉ, tên phường xã, hoặc mã thửa; tối thiểu 2 ký tự. */
+                    q: string;
+                    /** @description Giới hạn tìm trong một phường, xã. */
+                    admin_unit_code?: string;
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1200,10 +1237,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["GeocodeResult"][];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -1222,7 +1260,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không */
+        /**
+         * Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không
+         * @description Đề xuất của tài liệu (task T1.C6) cho lược đồ phản hồi. Nguồn hiện có là hai cột
+         *     planning_status, planning_affected_area_m2 của land_parcel (đồng bộ từ VNPT iLIS);
+         *     db/ chưa có bảng quy hoạch sử dụng đất (CẦN CHỐT: T1.9-PLANNING-LAYER), nên chưa
+         *     trả được loại quy hoạch, tên dự án hay hình học vùng quy hoạch.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1241,11 +1286,109 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["ParcelPlanning"];
                         };
                     };
                 };
                 404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh mục phường, xã công khai
+         * @description Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
+         *     docs/07-man-hinh.md mục 2 cho bộ lọc tra cứu. Đường dẫn công khai, không thuộc
+         *     nhóm /admin/** của cổng quản trị. Nguồn: bảng admin_unit, chỉ cấp ward, commune
+         *     (không có cấp huyện). Không phân trang: danh mục có 103 đơn vị đang hiệu lực.
+         *     legacy_province_code cho phép nhóm phường xã theo địa bàn trước sắp xếp.
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    level?: "ward" | "commune";
+                    legacy_province_code?: string;
+                    /** @description Ngày hiệu lực của danh mục, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    valid_on?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["AdminUnitRef"][];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/land-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh mục loại đất công khai
+         * @description Đề xuất của tài liệu (task T1.C6), đóng mục 1 bảng endpoint còn thiếu ở
+         *     docs/07-man-hinh.md mục 2. Nguồn: bảng land_type, chỉ dòng is_active, xếp theo
+         *     sort_order. Không phân trang.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["LandTypePublic"][];
+                        };
+                    };
+                };
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -1264,32 +1407,32 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lớp ranh giới phường, xã */
+        /**
+         * Lớp ranh giới phường, xã
+         * @description Do pg_tileserv phục vụ qua gateway (ADR-010), hàm geo_tile.admin_units của
+         *     infra/geo-tile; land-parcel-service sở hữu dữ liệu admin_unit. Chỉ cấp ward,
+         *     commune: không có cấp huyện. Tham số valid_on chọn phiên bản danh mục hành
+         *     chính theo ngày (Giấy chứng nhận cấp trước 01/7/2025 ghi địa chỉ cũ).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày hiệu lực của danh mục, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    valid_on?: string;
+                };
                 header?: never;
                 path: {
-                    z: string;
-                    x: string;
-                    y: string;
+                    z: components["parameters"]["TileZ"];
+                    x: components["parameters"]["TileX"];
+                    y: components["parameters"]["TileY"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Thành công */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
-                    };
-                };
-                404: components["responses"]["NotFound"];
+                200: components["responses"]["VectorTile"];
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -1308,32 +1451,71 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lớp quy hoạch sử dụng đất */
+        /**
+         * Lớp quy hoạch sử dụng đất
+         * @description CẦN CHỐT: T1.9-PLANNING-LAYER — db/ chưa có bảng quy hoạch sử dụng đất (chỉ có
+         *     cột text land_parcel.planning_status), nên lớp này chưa có nguồn dữ liệu. Tới khi
+         *     chốt, gateway chuyển tới land-parcel-service và service chưa phục vụ.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    z: string;
-                    x: string;
-                    y: string;
+                    z: components["parameters"]["TileZ"];
+                    x: components["parameters"]["TileX"];
+                    y: components["parameters"]["TileY"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Thành công */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
-                    };
+                200: components["responses"]["VectorTile"];
+                400: components["responses"]["ValidationError"];
+                429: components["responses"]["RateLimited"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tiles/parcels/{z}/{x}/{y}.mvt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lớp hình học thửa đất
+         * @description Đề xuất của tài liệu (task T1.C6), thêm theo hàm geo_tile.parcels của task T1.9.
+         *     Do pg_tileserv phục vụ qua gateway (ADR-010); land-parcel-service sở hữu dữ liệu
+         *     land_parcel và parcel_geometry. Thuộc tính chỉ lấy từ view công khai
+         *     shared.public_land_parcel (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS), không có thông tin
+         *     chủ sử dụng. Dưới mức thu phóng nhỏ nhất trả tile rỗng, bản đồ dùng
+         *     /map/clusters (CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM, mặc định 15).
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    z: components["parameters"]["TileZ"];
+                    x: components["parameters"]["TileX"];
+                    y: components["parameters"]["TileY"];
                 };
-                404: components["responses"]["NotFound"];
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["VectorTile"];
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -1414,6 +1596,52 @@ export interface components {
             /** Format: int64 */
             price_max_vnd?: number | null;
             radius_m?: number;
+            /**
+             * @description Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
+             *     khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
+             *     chú giải trạng thái trên MapSearch.dc.html.
+             *
+             * @enum {string|null}
+             */
+            status?: "pending_verification" | "published" | "deposited" | "completed" | "delisted" | "expired" | "restricted" | null;
+            /** @description Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status. */
+            status_counts?: {
+                [key: string]: number;
+            };
+        };
+        GeocodeResult: {
+            /** @enum {string} */
+            kind: "admin_unit" | "parcel" | "address";
+            /** @example Phường Tân An */
+            label: string;
+            admin_unit?: components["schemas"]["AdminUnitRef"] | null;
+            /** @description Chỉ có khi kind = parcel */
+            parcel_code?: string | null;
+            point: components["schemas"]["Point"];
+            /** @description Mức thu phóng đề nghị */
+            zoom: number;
+            /** @description Khung bao minLon,minLat,maxLon,maxLat khi có hình học */
+            bbox?: string | null;
+        };
+        ParcelPlanning: {
+            parcel_code: string;
+            /** @description Nguyên văn từ VNPT iLIS (cột land_parcel.planning_status); null khi chưa có dữ liệu. */
+            planning_status?: string | null;
+            /** @description Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. */
+            planning_affected_area_m2?: number | null;
+            /** @description Đề xuất: true khi planning_affected_area_m2 > 0, false khi bằng 0, null khi chưa
+             *     có dữ liệu. null không được hiển thị thành "không vướng quy hoạch".
+             *      */
+            is_affected?: boolean | null;
+        };
+        LandTypePublic: {
+            /** @example ODT */
+            code: string;
+            /** @example Đất ở tại đô thị */
+            name: string;
+            /** @enum {string} */
+            group_code?: "residential" | "agricultural" | "commercial" | "production" | "public" | "other";
+            is_tradable?: boolean;
         };
         /** @description Một dòng bản đồ chuyển đổi địa chỉ, bảng admin_unit_mapping. Giấy chứng
          *     nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ.
@@ -1422,18 +1650,45 @@ export interface components {
          *     ngoại lệ. Tên cấp cũ ghi trên giấy chứng nhận lưu nguyên văn trong chuỗi
          *     địa chỉ cũ để tra cứu, và KHÔNG trở thành một cấp trong admin_unit_level:
          *     cấp huyện đã bỏ từ 01/7/2025 theo Nghị quyết 1668/NQ-UBTVQH15.
+         *
+         *
+         *     Đối chiếu db/land_parcel (task T1.C6): bảng admin_unit_mapping có old_unit_code,
+         *     new_unit_code, is_ambiguous, resolution_hint, effective_date, legal_basis. Các trường
+         *     legacy_address_text, mapping_version, effective_from, note không phải cột của bảng,
+         *     confidence là giá trị suy ra từ is_ambiguous: giữ để không phá service đã dựng (task
+         *     T1.6) nhưng không bắt buộc, CẦN CHỐT: CC-137.
          *      */
         AdminUnitMapping: {
             /** Format: uuid */
             id?: string;
-            legacy_address_text?: string;
+            /** @description Cột admin_unit_mapping.old_unit_code */
+            old_unit_code?: string;
+            /** @description Cột admin_unit_mapping.new_unit_code */
+            new_unit_code?: string;
+            /** @description Đơn vị cũ tách vào nhiều đơn vị mới; cán bộ phải xác nhận. */
+            is_ambiguous?: boolean;
+            resolution_hint?: string | null;
+            /** Format: date */
+            effective_date?: string;
+            legal_basis?: string | null;
+            /** @description Không phải cột db. CẦN CHỐT: CC-137 */
+            legacy_address_text?: string | null;
+            /** @description Trùng nghĩa old_unit_code; giữ cho service đã dựng. */
             legacy_unit_code?: string | null;
+            /** @description Lấy từ admin_unit.legacy_province_code của đơn vị cũ. */
             legacy_province_code?: string | null;
             current_unit?: components["schemas"]["AdminUnitRef"];
-            /** @enum {string} */
+            /**
+             * @description Suy ra từ is_ambiguous, không phải cột db.
+             * @enum {string}
+             */
             confidence?: "exact" | "probable" | "needs_officer_confirmation";
+            /** @description Không phải cột db. CẦN CHỐT: CC-137 */
             mapping_version?: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Trùng nghĩa effective_date. CẦN CHỐT: CC-137
+             */
             effective_from?: string;
             note?: string | null;
             version?: number;
@@ -1482,8 +1737,15 @@ export interface components {
         LandTypeRef: {
             /** @example ODT */
             code: string;
-            /** @example Đất ở tại đô thị */
-            name: string;
+            /**
+             * @description Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+             *     thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+             *     CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+             *     đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
+             *
+             * @example Đất ở tại đô thị
+             */
+            name?: string;
         };
         /**
          * @description Lâu dài; có thời hạn
@@ -1682,7 +1944,13 @@ export interface components {
             lon?: number;
             lat?: number;
         };
-        /** @description Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. */
+        /** @description Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. Đối chiếu view
+         *     shared.public_land_parcel (task T1.C6): view có parcel_code, map_sheet_no, parcel_no,
+         *     admin_unit_code, address_text, land_type_code, area_m2, term_type, planning_status,
+         *     trade_status. Các trường còn lại không có trong view nên không bắt buộc và chỉ trả khi
+         *     được chốt là công khai: CẦN CHỐT: T1.C1-PUBLIC-COLUMNS. centroid chờ view hình học
+         *     công khai (task T1.C5).
+         *      */
         PublicParcel: {
             parcel_code?: string;
             map_sheet_no?: string;
@@ -1692,16 +1960,28 @@ export interface components {
             land_type?: components["schemas"]["LandTypeRef"];
             area_m2?: number;
             term_type?: components["schemas"]["LandUseTermType"];
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS
+             */
             term_end_date?: string | null;
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             certificate_no?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS
+             */
             certificate_issued_date?: string | null;
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             ownership_form?: components["schemas"]["OwnershipForm"];
+            /** @description Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             use_origin?: string | null;
             planning_status?: string | null;
+            /** @description Không lấy từ view thửa đất; kết quả Điều 55 của tin đang rao. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             article55?: components["schemas"]["VerificationCheckPublic"][];
+            /** @description Chờ view hình học công khai (task T1.C5). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS */
             centroid?: components["schemas"]["Point"];
+            trade_status?: components["schemas"]["ParcelTradeStatus"];
         };
         /** @enum {string} */
         PartyKind: "citizen" | "organization";
@@ -1843,21 +2123,34 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
+        /** @description Tile vector (Mapbox Vector Tile). Tile không có đối tượng nào vẫn trả 200 với thân rỗng. */
+        VectorTile: {
+            headers: {
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/vnd.mapbox-vector-tile": string;
+            };
+        };
     };
     parameters: {
         Page: number;
         PageSize: number;
+        /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
+        Bbox: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
         Sort: string;
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
-        /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
-        Bbox: string;
         /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
          *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
          *      */
         IdempotencyKey: string;
+        TileZ: number;
+        TileX: number;
+        TileY: number;
     };
     requestBodies: never;
     headers: never;
