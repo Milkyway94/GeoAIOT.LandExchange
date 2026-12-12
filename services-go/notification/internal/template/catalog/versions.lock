@@ -1,0 +1,5 @@
+# Băm SHA-256 nội dung từng phiên bản mẫu thông báo. Chỉ THÊM dòng, không sửa, không xoá.
+# Sinh dòng mới: GDDD_PRINT_TEMPLATE_LOCK=1 go test -run TestBuiltinCatalogMatchesLock -v ./internal/template/
+case_rejected@v1 d4915158177cdbf8eb94c9dfd0f08a38af51e972e55866fe9cd6279c53180b75
+case_state_changed@v1 48f4c7c3bc61597a3dbb848a21c48b838021e445060fa5a45aefce75b562dff1
+supplement_requested@v1 45d3dc95f5f99af6007dd365a57897b9650a104654b3a792def82abd20337ab5
