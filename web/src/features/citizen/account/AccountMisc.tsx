@@ -7,7 +7,7 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { Badge, Button, listingStatusView } from "@/design";
-import { formatArea, formatPriceShort } from "@/lib/format";
+import { formatArea, formatPriceShort, unitName } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { useLogout } from "../session/useCitizenSession";
 
@@ -42,7 +42,7 @@ export function SavedListingsSection() {
                   {s.title}
                 </Link>
                 <span className="cc-muted">
-                  {s.address_display ?? s.admin_unit?.name ?? "—"} · {formatArea(s.area_m2)} · {formatPriceShort(s.price_vnd)}
+                  {s.address_display ?? unitName(s.admin_unit)} · {formatArea(s.area_m2)} · {formatPriceShort(s.price_vnd)}
                 </span>
                 <ListingStatusBadge status={s.status} />
               </li>

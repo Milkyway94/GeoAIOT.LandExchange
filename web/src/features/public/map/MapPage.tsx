@@ -10,7 +10,7 @@ import { errorMessage, unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, SelectField, listingStatusView } from "@/design";
-import { formatArea, formatInt, formatPriceShort } from "@/lib/format";
+import { formatArea, formatInt, formatPriceShort, unitName } from "@/lib/format";
 import { landTypeLabel, useLandTypes } from "../catalog/catalogs";
 import { listingHeading, type ListingSummary } from "../listing/ListingCard";
 import { listingHref } from "../listing/listingView";
@@ -177,7 +177,7 @@ function GeocodeResults({ query, q, onPick }: GeocodeResultsProps) {
         <li key={`${g.kind}-${g.label}`}>
           <button type="button" className="mp-geo__btn" onClick={() => onPick(g)}>
             {g.label}
-            {g.admin_unit && g.kind !== "admin_unit" ? <span className="mp-geo__sub"> · {g.admin_unit.name}</span> : null}
+            {g.admin_unit && g.kind !== "admin_unit" ? <span className="mp-geo__sub"> · {unitName(g.admin_unit)}</span> : null}
           </button>
         </li>
       ))}
@@ -407,7 +407,7 @@ export function MapPage() {
                       onClick={() => setSelectedId(l.id)}
                     >
                       <span className="mp-row__title">{listingHeading(l)}</span>
-                      <span className="mp-row__sub">{l.admin_unit?.name ?? "—"}</span>
+                      <span className="mp-row__sub">{unitName(l.admin_unit)}</span>
                       <span className="tn mp-row__price">{formatPriceShort(l.price_vnd)}</span>
                     </button>
                   </li>

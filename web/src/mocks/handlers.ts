@@ -3,6 +3,7 @@ import { http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
 import { adminHandlers } from "./handlers-admin";
+import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrations";
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
@@ -39,6 +40,8 @@ const MOCK_AUDIT = [
 export const handlers = [
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
+  // A-11 hàng đợi lỗi đồng bộ và phiên đồng bộ (T2.11).
+  ...integrationHandlers,
   // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
   ...citizenHandlers,
   ...publicHandlers,
@@ -106,7 +109,12 @@ export const handlers = [
     const data = isEmpty() ? [] : MOCK_INTEGRATIONS;
     return json({
       data,
-      meta: { total_connectors: data.length, active_connectors: data.filter((d) => d.status !== "not_connected").length },
+      // calls_24h, success_rate_24h, avg_latency_ms bỏ trống: không bịa số liệu vận hành (giao diện hiện dấu gạch).
+      meta: {
+        total_connectors: data.length,
+        active_connectors: data.filter((d) => d.status !== "not_connected").length,
+        pending_errors: pendingSyncErrorCount(),
+      },
     });
   }),
 ];

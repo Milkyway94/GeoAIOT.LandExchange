@@ -11,11 +11,15 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, Pagination, type Column } from "@/design";
 import { ARTICLE55_LABELS, ARTICLE55_ORDER } from "@/design/status/article55";
 import { useAdminUnits, useLandTypes } from "@/features/public/catalog/catalogs";
-import { formatArea, formatDateTime, formatInt } from "@/lib/format";
+import { formatArea, formatDateTime, formatInt, unitName } from "@/lib/format";
 import { CERT_STATUS_VIEW, SYNC_STATUS_VIEW, type ParcelSyncStatus } from "../common/labels";
 import { parseAddressResolution } from "../common/untyped";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
+import { RunSyncButton } from "../integrations/SyncJobs";
+
+/** Hàng đợi lỗi đồng bộ của đầu nối iLIS ở A-11 (bộ lọc trên URL). */
+export const SYNC_QUEUE_HREF = "/admin/tich-hop?dau_noi=ilis#hang-doi";
 
 type AdminParcel = Lp["schemas"]["AdminParcel"];
 const PAGE_SIZE = 20;
@@ -96,9 +100,9 @@ function SyncCard({ mismatched }: { mismatched: number | null | undefined }) {
                 {mismatched !== null && mismatched !== undefined ? ` · ${formatInt(mismatched)} thửa lệch dữ liệu` : ""}
                 {ilis.pending_error_count ? ` · ${formatInt(ilis.pending_error_count)} lỗi đồng bộ chờ xử lý` : ""}
               </p>
-              {/* Hàng đợi lỗi đồng bộ (A-11, /admin/sync-errors) thuộc task T2.11; ở đây chỉ dẫn sang màn tích hợp. */}
-              <Link className="a-link" href="/admin/tich-hop">
-                Xem chi tiết lỗi →
+              {/* Hàng đợi lỗi đồng bộ xử lý ở A-11 (T2.11); ở đây chỉ dẫn sang, lọc sẵn đầu nối iLIS. */}
+              <Link className="a-link" href={SYNC_QUEUE_HREF}>
+                Xem hàng đợi lỗi đồng bộ →
               </Link>
             </div>
           ) : (
@@ -197,7 +201,7 @@ function columns(canSync: boolean, resync: ReturnType<typeof useResync>): Column
   const cols: Column<AdminParcel>[] = [
     { key: "code", header: "Mã thửa", render: (p) => <span className="mono">{p.parcel_code}</span> },
     { key: "sheet", header: "Số tờ BĐ", render: (p) => <span className="tn">{p.map_sheet_no ?? "—"}</span> },
-    { key: "addr", header: "Địa chỉ", render: (p) => p.admin_unit?.name ?? p.address_text ?? "—" },
+    { key: "addr", header: "Địa chỉ", render: (p) => p.admin_unit?.name ?? p.address_text ?? unitName(p.admin_unit) },
     { key: "area", header: "Diện tích", numeric: true, render: (p) => formatArea(p.area_m2) },
     { key: "owner", header: "Chủ sử dụng", render: (p) => p.owners?.[0]?.full_name ?? "—" },
     {
@@ -233,6 +237,9 @@ export function ParcelsPage() {
   const resync = useResync();
   const [draft, setDraft] = useState(f.q);
   const mismatched = useParcelCount("mismatch", MISMATCHED);
+  const integrations = useQuery({ queryKey: ["admin", "integrations"], queryFn: () => unwrap(api.integration.GET("/admin/integrations")) });
+  const ilis = integrations.data?.data?.find((i) => i.code === "ilis");
+  const ilisDown = ilis && (ilis.status === "down" || ilis.status === "not_connected") ? { lastSyncAt: ilis.last_sync_at } : null;
   const query = useQuery({
     queryKey: ["admin", "parcels", "list", f],
     queryFn: () =>
@@ -261,8 +268,8 @@ export function ParcelsPage() {
       <PageBar
         actions={
           <>
-            {/* CẦN CHỐT: T2.9-SYNC-JOB-BODY — POST /admin/sync-jobs chưa có lược đồ thân yêu cầu. */}
-            <DisabledAction label="Đồng bộ VNPT iLIS" reason="Lược đồ yêu cầu chạy đồng bộ chưa chốt trong đặc tả API." />
+            {/* POST /admin/sync-jobs theo SyncJobCreate (T2.C2); iLIS lỗi thì vô hiệu kèm thời điểm thành công cuối. */}
+            <RunSyncButton ilisDown={ilisDown} />
             {/* docs/07 cuối mục 3: nhập thửa đất hàng loạt chưa có endpoint. */}
             <DisabledAction label="Nhập thửa đất" variant="primary" reason="Chưa có endpoint nhập thửa đất hàng loạt (docs/07, CẦN CHỐT)." />
           </>
