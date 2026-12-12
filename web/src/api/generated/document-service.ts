@@ -343,7 +343,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp */
+        /**
+         * Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp
+         * @description Xoá mềm (task T2.C2): ghi case_document.withdrawn_at, withdrawn_by_citizen_id; tệp và
+         *     bản ghi giữ lại, không xoá dòng, không xoá đối tượng trong kho. Giấy tờ đã rút không
+         *     còn trong danh sách giấy tờ của hồ sơ và không bỏ rút được (trg_case_document_withdrawn).
+         *
+         */
         delete: {
             parameters: {
                 query?: never;

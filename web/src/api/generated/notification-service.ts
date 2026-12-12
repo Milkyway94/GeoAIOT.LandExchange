@@ -4,6 +4,200 @@
  */
 
 export interface paths {
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông báo trong ứng dụng của công dân
+         * @description Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+         *     nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    unread_only?: boolean;
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["InAppNotification"][];
+                            meta?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu một thông báo đã đọc
+         * @description Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+         *     read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["InAppNotification"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông báo trong ứng dụng của cán bộ
+         * @description Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+         *     nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    unread_only?: boolean;
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["InAppNotification"][];
+                            meta?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu một thông báo đã đọc
+         * @description Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+         *     read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["InAppNotification"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/news": {
         parameters: {
             query?: never;
@@ -741,8 +935,18 @@ export interface components {
         ContentTemplate: {
             code?: string;
             name?: string;
-            /** @enum {string} */
+            /**
+             * @description notification_template ở bảng notification_template của notification-service (task
+             *     T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
+             *     phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+             *
+             * @enum {string}
+             */
             kind?: "administrative_form" | "notification_template";
+            /** @description notification_template.topic; null với biểu mẫu hành chính. */
+            topic?: string | null;
+            /** @description notification_template.channels; rỗng với biểu mẫu hành chính. */
+            channels?: ("zalo" | "sms" | "email" | "in_app")[];
             published_version_no?: number | null;
             /** Format: date-time */
             published_at?: string | null;
@@ -760,6 +964,29 @@ export interface components {
             versions?: components["schemas"]["ContentTemplateVersion"][];
             version?: number;
         };
+        /** @description Một dòng notification kênh in_app (task T2.C2, đề xuất). */
+        InAppNotification: {
+            /** Format: uuid */
+            id?: string;
+            template_code?: string;
+            template_version_no?: number | null;
+            /** @enum {string} */
+            topic?: "case_state" | "supplement" | "financial" | "area_news";
+            title?: string;
+            body?: string;
+            /** Format: uuid */
+            case_id?: string | null;
+            deep_link?: string | null;
+            /**
+             * @description Enum notification_status.
+             * @enum {string}
+             */
+            status?: "queued" | "sent" | "delivered" | "failed" | "read";
+            /** Format: date-time */
+            read_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
         /** @description Phiên bản đã phát hành KHÔNG sửa trực tiếp: sửa nghĩa là tạo bản nháp
          *     phiên bản mới rồi phát hành lại, bản cũ giữ trong lịch sử (AC-007). Văn
          *     bản sinh từ biểu mẫu ghi lại cả template_code và version_no, không chỉ
@@ -767,7 +994,14 @@ export interface components {
          *      */
         ContentTemplateVersion: {
             version_no?: number;
+            /** @description notification_template_version.title (task T2.C2). */
+            title?: string;
             body?: string;
+            /** @description Bản ngắn cho sms, zalo (notification_template_version.short_body, task T2.C2). */
+            short_body?: string | null;
+            change_note?: string | null;
+            /** Format: date-time */
+            effective_from?: string | null;
             placeholders?: string[];
             status?: components["schemas"]["PublishableContentStatus"];
             drafted_by?: components["schemas"]["OfficerRef"];
@@ -861,12 +1095,6 @@ export interface components {
                 [key: string]: number;
             };
         };
-        OfficerRef: {
-            /** Format: uuid */
-            id?: string;
-            full_name?: string;
-            unit_name?: string;
-        };
         PageMeta: {
             page: number;
             page_size: number;
@@ -903,11 +1131,44 @@ export interface components {
                 reason?: string;
             };
         };
+        OfficerRef: {
+            /** Format: uuid */
+            id?: string;
+            full_name?: string;
+            unit_name?: string;
+        };
         WithdrawRequest: {
             reason: string;
         };
     };
     responses: {
+        /** @description Dữ liệu đầu vào không hợp lệ */
+        ValidationError: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
         /** @description Chưa đăng nhập hoặc token hết hạn, không hợp lệ, sai realm, hay phiên đã bị thu hồi.
          *     Hai mã có thể trả: AUTH_REQUIRED, AUTH_TOKEN_INVALID. Theo D-08 mọi bước chưa hoàn tất
          *     của đăng nhập cán bộ (yếu tố thứ hai, đổi mật khẩu bắt buộc) diễn ra trên trang của
@@ -933,26 +1194,8 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Dữ liệu đầu vào không hợp lệ */
-        ValidationError: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
         /** @description Vi phạm quy tắc nghiệp vụ */
         UnprocessableEntity: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
-        NotFound: {
             headers: {
                 [name: string]: unknown;
             };

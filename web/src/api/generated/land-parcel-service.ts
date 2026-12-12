@@ -519,6 +519,19 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Phát lại theo Idempotency-Key (cùng khoá, cùng thân): trả đúng kết quả lần đầu,
+                 *     không ghi nhận lần nữa (docs/04 mục 1.6; task T2.C2 theo hiện thực T2.7).
+                 *      */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["RestrictionCreateResult"];
+                        };
+                    };
+                };
                 /** @description Đã ghi nhận */
                 201: {
                     headers: {
@@ -553,7 +566,9 @@ export interface paths {
         /**
          * Xác nhận gỡ chặn
          * @description Hết hiệu lực không tự gỡ chặn: cán bộ có thẩm quyền phải xác nhận trước
-         *     khi thửa đất được giao dịch lại.
+         *     khi thửa đất được giao dịch lại. Nhận văn bản active, expired và
+         *     pending_review; đã released trả 422 RESTRICTION_INVALID_TRANSITION.
+         *     Kiểm chữ ký số qua DocumentService.VerifySignature (task T2.C2, đề xuất).
          *
          */
         post: {
@@ -588,8 +603,22 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
-                422: components["responses"]["UnprocessableEntity"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                /** @description RESTRICTION_INVALID_TRANSITION: văn bản đã gỡ hoặc ở trạng thái không cho gỡ
+                 *     (task T2.C2).
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -1175,7 +1204,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ParcelRestriction"];
+                    "application/json": components["schemas"]["RestrictionUpdateRequest"];
                 };
             };
             responses: {
@@ -1531,6 +1560,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Thân PATCH /admin/restrictions/{id} (task T2.C2 theo hiện thực T2.7, đề xuất). Chỉ các
+         *     trường thông tin văn bản; status chỉ nhận active để xác nhận một mục pending_review
+         *     (iLIS không còn ghi nhận) vẫn còn hiệu lực. Gỡ chặn dùng POST /release. Mã quyền:
+         *     restriction.create (CẦN CHỐT CC-161).
+         *      */
+        RestrictionUpdateRequest: {
+            document_no?: string;
+            restriction_type?: components["schemas"]["RestrictionType"];
+            issuing_authority?: string;
+            /** Format: date */
+            issued_date?: string | null;
+            /** Format: date */
+            effective_from?: string;
+            /** Format: date */
+            effective_to?: string | null;
+            effective_to_note?: string | null;
+            impact?: components["schemas"]["RestrictionImpact"];
+            /** @constant */
+            status?: "active";
+        };
         PageMetaWithParcelSummary: components["schemas"]["PageMeta"] & {
             summary?: {
                 tradable?: number;

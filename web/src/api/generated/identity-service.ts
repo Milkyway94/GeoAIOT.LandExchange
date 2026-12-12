@@ -15,7 +15,8 @@ export interface paths {
          * Lấy địa chỉ chuyển hướng tới VNeID
          * @description Trả về địa chỉ chuyển hướng tới điểm uỷ quyền của realm công dân trên Keycloak, kèm
          *     state, code_challenge theo PKCE S256 và kc_idp_hint trỏ VNeID, nên công dân đi thẳng
-         *     sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08).
+         *     sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08). code_verifier do
+         *     identity-service giữ theo state, không trả cho trình duyệt (task T2.C2).
          *
          */
         get: {
@@ -89,7 +90,15 @@ export interface paths {
                     "application/json": {
                         code: string;
                         state: string;
-                        code_verifier: string;
+                        /**
+                         * @deprecated
+                         * @description Không dùng (task T2.C2). identity-service sinh code_verifier khi trả
+                         *     authorize-url và giữ phía máy chủ theo state (một lần dùng, hết hạn theo
+                         *     phiên đăng nhập); callback lấy lại theo state. Trình duyệt không cầm
+                         *     code_verifier. Gửi kèm thì bị bỏ qua.
+                         *
+                         */
+                        code_verifier?: string;
                     };
                 };
             };
@@ -302,7 +311,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ConsentGrantRequest"];
                 };
             };
             responses: {
@@ -1356,7 +1365,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách cán bộ và công dân đã xác thực */
+        /**
+         * Danh sách tài khoản cán bộ
+         * @description Chỉ trả cán bộ (task T2.C2). Công dân không nằm trong danh sách quản trị: quản trị hệ
+         *     thống không xem dữ liệu nhân thân công dân (ràng buộc 9). Mã quyền user.list.
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -1376,7 +1390,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["OfficerSelf"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -1396,7 +1410,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["OfficerAccountCreate"];
                 };
             };
             responses: {
@@ -1451,7 +1465,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["OfficerAccountUpdate"];
                 };
             };
             responses: {
@@ -1497,7 +1511,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ReasonRequest"];
                 };
             };
             responses: {
@@ -1546,7 +1560,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ReasonRequest"];
                 };
             };
             responses: {
@@ -1596,9 +1610,9 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: {
+            requestBody?: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["LogoutRequest"];
                 };
             };
             responses: {
@@ -1648,7 +1662,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ContactUpdateRequest"];
                 };
             };
             responses: {
@@ -2030,6 +2044,80 @@ export interface components {
         IdentityLevel: "level_1" | "level_2";
         /** @enum {string} */
         NotificationChannel: "zalo" | "sms" | "email" | "in_app";
+        /** @description Một dòng officer_data_scope (task T2.C2 theo hiện thực T2.2). */
+        OfficerDataScopeInput: {
+            /** @enum {string} */
+            scope_kind: "city" | "branch" | "admin_unit" | "self";
+            /** @description Bắt buộc khi scope_kind = admin_unit. */
+            admin_unit_code?: string | null;
+            /**
+             * Format: uuid
+             * @description Bắt buộc khi scope_kind = branch.
+             */
+            registry_branch_id?: string | null;
+            /** @default true */
+            allow_personal_data: boolean;
+        };
+        /** @description Thân POST /admin/users, tên trường theo cột identity.officer, officer_role,
+         *     officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Phản hồi kèm
+         *     one_time_password đúng một lần; bản phát lại theo Idempotency-Key không có
+         *     one_time_password (docs/04 mục 1.6).
+         *      */
+        OfficerAccountCreate: {
+            username: string;
+            full_name: string;
+            email?: string | null;
+            phone?: string | null;
+            /** Format: uuid */
+            registry_branch_id?: string | null;
+            unit_name?: string | null;
+            /** Format: date */
+            account_valid_to?: string | null;
+            /** @description role.code. */
+            roles: string[];
+            data_scopes: components["schemas"]["OfficerDataScopeInput"][];
+            reason: string;
+        };
+        /** @description Thân PATCH /admin/users/{id}: trường vắng mặt giữ nguyên; roles, data_scopes khi có
+         *     là danh sách thay thế toàn bộ (task T2.C2 theo hiện thực T2.2, đề xuất).
+         *      */
+        OfficerAccountUpdate: {
+            full_name?: string;
+            email?: string | null;
+            phone?: string | null;
+            /** Format: uuid */
+            registry_branch_id?: string | null;
+            unit_name?: string | null;
+            /** Format: date */
+            account_valid_to?: string | null;
+            roles?: string[];
+            data_scopes?: components["schemas"]["OfficerDataScopeInput"][];
+            reason: string;
+        };
+        /** @description Lý do khoá, mở khoá tài khoản; ghi audit_log (task T2.C2). */
+        ReasonRequest: {
+            reason: string;
+        };
+        /** @description Thân POST /me/consents (cột consent.purpose, consent.policy_version; task T2.C2). */
+        ConsentGrantRequest: {
+            purpose: components["schemas"]["ConsentPurpose"];
+            /** @example 2026.1 */
+            policy_version: string;
+        };
+        /** @description Thân PATCH /me/contact (cột citizen.phone_*, email_*, notification_channels,
+         *     notification_topics; task T2.C2). notification_topics luôn chứa supplement (QT-ID3).
+         *      */
+        ContactUpdateRequest: {
+            phone?: string | null;
+            email?: string | null;
+            notification_channels?: components["schemas"]["NotificationChannel"][];
+            notification_topics?: ("case_state" | "supplement" | "financial" | "area_news")[];
+        };
+        /** @description Thân POST /auth/logout, có thể rỗng (task T2.C2). */
+        LogoutRequest: {
+            /** @description Thu hồi luôn refresh token này ở Keycloak. */
+            refresh_token?: string;
+        };
         TokenPair: {
             access_token: string;
             refresh_token: string;

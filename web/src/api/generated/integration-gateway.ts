@@ -14,7 +14,9 @@ export interface paths {
         /**
          * Hàng đợi lỗi đồng bộ
          * @description Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
-         *     Hệ thống không tự ghi đè dữ liệu gốc.
+         *     Hệ thống không tự ghi đè dữ liệu gốc. Mã quyền parcel.sync.resolve; system_admin
+         *     không đọc (ràng buộc 9). Lọc theo phạm vi phường xã ở tầng truy vấn (RLS-07,
+         *     task T2.C2).
          *
          */
         get: {
@@ -44,6 +46,8 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
         };
@@ -68,7 +72,10 @@ export interface paths {
          * Quyết định cách xử lý lệch dữ liệu
          * @description confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
          *     confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
-         *     sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+         *     sàn không ghi về VNPT iLIS trong cả hai trường hợp. integration-gateway
+         *     ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
+         *     trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
+         *     hoặc ignored.
          *
          */
         post: {
@@ -105,7 +112,11 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -583,11 +594,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["SyncError"][];
+                            data?: components["schemas"]["SyncJob"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -595,19 +607,26 @@ export interface paths {
         put?: never;
         /**
          * Chạy đồng bộ thủ công
-         * @description Chạy đồng bộ thủ công. Idempotency bắt buộc.
+         * @description Chạy đồng bộ thủ công. Idempotency bắt buộc. Mã quyền parcel.sync.trigger.
+         *     Thân yêu cầu là đề xuất theo hiện thực T2.10 (CẦN CHỐT T2.10-SYNC-JOB-BODY):
+         *     chỉ đầu nối ilis có bộ đồng bộ, nhận ilis_full hoặc ilis_delta.
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["SyncJobCreate"];
                 };
             };
             responses: {
@@ -618,7 +637,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["SyncError"];
+                            data?: components["schemas"]["SyncJob"];
                         };
                     };
                 };
@@ -883,6 +902,15 @@ export interface components {
             error_message?: string;
             parcel_code?: string | null;
             case_code?: string | null;
+            /**
+             * Format: uuid
+             * @description sync_error_queue.parcel_id; null khi thửa chưa có trên sàn (thêm ở task T2.C2).
+             */
+            parcel_id?: string | null;
+            /** @description Mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, thêm ở task T2.C2). */
+            ilis_parcel_id?: string | null;
+            /** @description Phường, xã của thửa (sync_error_queue.admin_unit_code, thêm ở task T2.C2). */
+            admin_unit_code?: string | null;
             /** Format: uuid */
             payment_transaction_id?: string | null;
             platform_value?: {
@@ -898,11 +926,55 @@ export interface components {
             last_seen_at?: string;
             status?: components["schemas"]["SyncErrorStatus"];
             resolution_action?: string | null;
-            resolved_by?: components["schemas"]["OfficerRef"];
+            /** @description null khi chưa có người quyết định (task T2.C2). */
+            resolved_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
             resolution_note?: string | null;
             locked_parcel?: boolean;
             /** @description Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành */
             admin_unit_candidates?: components["schemas"]["AdminUnitRef"][];
+            version?: number;
+        };
+        /** @description Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2). */
+        SyncJobCreate: {
+            /** @example ilis */
+            endpoint_code: string;
+            job_type: components["schemas"]["SyncJobType"];
+        };
+        /**
+         * @description Enum sync_job_type (db/land_parcel/migrations).
+         * @enum {string}
+         */
+        SyncJobType: "ilis_full" | "ilis_delta" | "treasury_reconcile" | "planning_layer" | "tax_obligation" | "notary_contract" | "population_check";
+        /** @description Một phiên đồng bộ, các cột của sync_job (task T2.C2 theo hiện thực T2.10). */
+        SyncJob: {
+            /** Format: uuid */
+            id?: string;
+            endpoint_code?: string;
+            job_type?: components["schemas"]["SyncJobType"];
+            /** @description schedule, manual hoặc event (cột text có CHECK). */
+            trigger_kind?: string;
+            /** Format: uuid */
+            triggered_by?: string | null;
+            /**
+             * @description Enum sync_job_status.
+             * @enum {string}
+             */
+            status?: "queued" | "running" | "succeeded" | "failed" | "partial";
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            records_read?: number;
+            records_matched?: number;
+            records_updated?: number;
+            records_error?: number;
+            cursor_from?: string | null;
+            cursor_to?: string | null;
+            error_summary?: string | null;
+            /** Format: date-time */
+            created_at?: string;
             version?: number;
         };
         IntegrationEndpoint: {
@@ -1015,29 +1087,8 @@ export interface components {
         };
     };
     responses: {
-        /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
-         *     cá nhân cho mục đích bắt buộc
-         *      */
-        Forbidden: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Vi phạm quy tắc nghiệp vụ */
-        UnprocessableEntity: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ */
-        Unauthorized: {
+        /** @description Dữ liệu đầu vào không hợp lệ */
+        ValidationError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1058,8 +1109,11 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Dữ liệu đầu vào không hợp lệ */
-        ValidationError: {
+        /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     cá nhân cho mục đích bắt buộc
+         *      */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1078,6 +1132,24 @@ export interface components {
         };
         /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Vi phạm quy tắc nghiệp vụ */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ */
+        Unauthorized: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1105,6 +1177,10 @@ export interface components {
         Limit: number;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: never;
