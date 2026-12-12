@@ -1,0 +1,152 @@
+// Package ledger định nghĩa interface ghi mốc sổ cái theo pattern Adapter/Strategy (docs/09 mục
+// 9.6, ADR-005) và ba hiện thực tương ứng ba lớp: chuỗi băm nội bộ (LocalHashStore), Besu
+// (BesuAdapter) và NDAChain (NDAChainAdapter).
+//
+// Ràng buộc 6 của CLAUDE.md: không có hiện thực, giá trị hay nhánh nào bỏ qua việc ghi mốc. Cấu
+// hình chỉ CHỌN lớp nào là primary, lớp nào ghi kép; lớp chưa hiện thực trả ErrNotImplemented và
+// bản ghi nằm chờ ở trạng thái pending, không bao giờ sinh mã giả.
+//
+// Mọi giá trị enum dưới đây lấy đúng từ db/blockchain/migrations/V001__init.sql.
+package ledger
+
+import (
+	"fmt"
+	"slices"
+)
+
+// Network là enum anchor_network.
+type Network string
+
+// Ba lớp sổ cái theo một lộ trình (không phải ba phương án để chọn một).
+const (
+	NetworkLocalHashChain Network = "local_hash_chain"
+	NetworkBesu           Network = "besu"
+	NetworkNDAChain       Network = "ndachain"
+)
+
+// Networks là đúng ba giá trị của anchor_network, theo thứ tự trong lược đồ.
+var Networks = []Network{NetworkLocalHashChain, NetworkBesu, NetworkNDAChain}
+
+// ParseNetwork kiểm giá trị anchor_network.
+func ParseNetwork(s string) (Network, error) {
+	n := Network(s)
+	if !slices.Contains(Networks, n) {
+		return "", fmt.Errorf("anchor_network không có giá trị %q", s)
+	}
+	return n, nil
+}
+
+// Role là enum anchor_role.
+type Role string
+
+// Vai trò của một lớp trong một lô ghi mốc.
+const (
+	RolePrimary   Role = "primary"
+	RoleSecondary Role = "secondary"
+	RoleArchive   Role = "archive"
+)
+
+// Status là enum anchor_status.
+type Status string
+
+// Trạng thái ghi mốc trên một lớp. Pending là "đang chờ ghi mốc".
+const (
+	StatusPending   Status = "pending"
+	StatusSubmitted Status = "submitted"
+	StatusConfirmed Status = "confirmed"
+	StatusFailed    Status = "failed"
+)
+
+// Mode là enum anchor_mode. Không có giá trị nào nghĩa là "không ghi mốc".
+type Mode string
+
+// Hai cách gom bản ghi lên sổ cái.
+const (
+	ModeBatch     Mode = "batch"
+	ModeImmediate Mode = "immediate"
+)
+
+// ParseMode kiểm giá trị anchor_mode.
+func ParseMode(s string) (Mode, error) {
+	switch Mode(s) {
+	case ModeBatch, ModeImmediate:
+		return Mode(s), nil
+	}
+	return "", fmt.Errorf("anchor_mode không có giá trị %q", s)
+}
+
+// CrossCheck là enum anchor_cross_check_status.
+type CrossCheck string
+
+// Kết quả đối chiếu lớp secondary với lớp primary.
+const (
+	CrossNotApplicable CrossCheck = "not_applicable"
+	CrossPending       CrossCheck = "pending"
+	CrossMatched       CrossCheck = "matched"
+	CrossMismatched    CrossCheck = "mismatched"
+)
+
+// RecordType là enum ledger_record_type: danh sách đóng chín loại bản ghi bắt buộc ghi mốc.
+type RecordType string
+
+// Chín loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6).
+const (
+	RecordCaseApproval           RecordType = "case_approval"
+	RecordCaseRejection          RecordType = "case_rejection"
+	RecordCaseStepChange         RecordType = "case_step_change"
+	RecordLegalDataChange        RecordType = "legal_data_change"
+	RecordRestrictionAdd         RecordType = "restriction_add"
+	RecordRestrictionRemove      RecordType = "restriction_remove"
+	RecordSyncErrorResolution    RecordType = "sync_error_resolution"
+	RecordRetentionDestruction   RecordType = "retention_destruction"
+	RecordPeriodicReportFinalize RecordType = "periodic_report_finalize"
+)
+
+// RecordTypes là đúng chín giá trị của ledger_record_type, theo thứ tự trong lược đồ.
+var RecordTypes = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordCaseStepChange,
+	RecordLegalDataChange, RecordRestrictionAdd, RecordRestrictionRemove, RecordSyncErrorResolution,
+	RecordRetentionDestruction, RecordPeriodicReportFinalize}
+
+// ParseRecordType kiểm giá trị ledger_record_type.
+func ParseRecordType(s string) (RecordType, error) {
+	t := RecordType(s)
+	if !slices.Contains(RecordTypes, t) {
+		return "", fmt.Errorf("ledger_record_type không có giá trị %q", s)
+	}
+	return t, nil
+}
+
+// MandatoryImmediate là ba quyết định pháp lý luôn ghi mốc tức thời (docs/03 mục 10.6, khoá
+// anchor_immediate): danh sách chỉ được thêm, không được bớt.
+var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange}
+
+// Layer là một lớp được ghi trong mỗi lô, kèm vai trò của nó ở pha hiện tại.
+type Layer struct {
+	Network Network
+	Role    Role
+}
+
+// Layers tính các lớp được ghi cho mỗi lô từ hai khoá cấu hình ledger_primary_network và
+// ledger_secondary_network (secondary rỗng ứng với giá trị "none"). Chuỗi băm nội bộ luôn được
+// ghi: khi không là primary hay secondary thì là archive (docs/05 mục 5.19: "vẫn ghi").
+// Kết quả luôn có đúng một lớp primary (uq_anchor_group_primary).
+func Layers(primary Network, secondary *Network) ([]Layer, error) {
+	if !slices.Contains(Networks, primary) {
+		return nil, fmt.Errorf("lớp primary %q không hợp lệ", primary)
+	}
+	out := []Layer{{Network: primary, Role: RolePrimary}}
+	if secondary != nil {
+		if !slices.Contains(Networks, *secondary) {
+			return nil, fmt.Errorf("lớp secondary %q không hợp lệ", *secondary)
+		}
+		if *secondary == primary {
+			return nil, fmt.Errorf("lớp secondary trùng lớp primary %q", primary)
+		}
+		out = append(out, Layer{Network: *secondary, Role: RoleSecondary})
+	}
+	hasLocal := slices.ContainsFunc(out, func(l Layer) bool { return l.Network == NetworkLocalHashChain })
+	if !hasLocal {
+		out = append(out, Layer{Network: NetworkLocalHashChain, Role: RoleArchive})
+	}
+	return out, nil
+}
