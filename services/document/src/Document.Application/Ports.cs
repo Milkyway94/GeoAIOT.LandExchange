@@ -33,11 +33,29 @@ public interface ICaseAccessDirectory
     Task<CaseAccess?> FindAsync(Guid caseId, CancellationToken cancellationToken);
 }
 
+/// <summary>Thông tin một đối tượng đã lưu (không đọc nội dung).</summary>
+/// <param name="Length">Kích thước.</param>
+/// <param name="Metadata">Siêu dữ liệu người dùng (x-amz-meta-*), tên chữ thường, giá trị ASCII.</param>
+public sealed record StoredObjectInfo(long Length, IReadOnlyDictionary<string, string> Metadata);
+
 /// <summary>Kho đối tượng (MinIO, giao thức S3). Khoá đối tượng không bao giờ rời service (QT-C11).</summary>
 public interface IObjectStorage
 {
-    /// <summary>Ghi một đối tượng mới. Khoá luôn là khoá mới; không ghi đè đối tượng đã có (QT-C10).</summary>
-    Task PutAsync(string key, Stream content, long length, string contentType, ReadOnlyMemory<byte> sha256, CancellationToken cancellationToken);
+    /// <summary>
+    /// Ghi một đối tượng mới kèm siêu dữ liệu. Khoá luôn là khoá mới; không ghi đè đối tượng đã có (QT-C10):
+    /// đối tượng đã có thì CONFLICT_DUPLICATE.
+    /// </summary>
+    Task PutAsync(
+        string key,
+        Stream content,
+        long length,
+        string contentType,
+        ReadOnlyMemory<byte> sha256,
+        IReadOnlyDictionary<string, string>? metadata,
+        CancellationToken cancellationToken);
+
+    /// <summary>Thông tin đối tượng; null khi chưa có.</summary>
+    Task<StoredObjectInfo?> HeadAsync(string key, CancellationToken cancellationToken);
 
     /// <summary>Xoá đối tượng mồ côi khi giao dịch cơ sở dữ liệu không thành.</summary>
     Task DeleteAsync(string key, CancellationToken cancellationToken);
@@ -139,10 +157,13 @@ public interface IDocumentStore
     /// <summary>Loại giấy tờ đang dùng áp cho một hình thức giao dịch, theo sort_order.</summary>
     Task<IReadOnlyList<DocumentType>> ListDocumentTypesForAsync(CaseType caseType, CancellationToken cancellationToken);
 
-    /// <summary>Bản mới nhất của một loại giấy tờ trong hồ sơ mà ngữ cảnh hiện hành thấy được.</summary>
-    Task<CaseDocument?> FindLatestVersionAsync(Guid caseId, string documentTypeCode, CancellationToken cancellationToken);
+    /// <summary>
+    /// Đầu chuỗi phiên bản của (hồ sơ, loại giấy tờ) qua hàm document.case_document_version_head: tính bản
+    /// của mọi bên và bản đã rút, dù ngữ cảnh hiện hành (công dân) không thấy các dòng đó (T2.C2, CC-151).
+    /// </summary>
+    Task<VersionHead> GetVersionHeadAsync(Guid caseId, string documentTypeCode, CancellationToken cancellationToken);
 
-    /// <summary>Giấy tờ của hồ sơ, mới nhất trước.</summary>
+    /// <summary>Giấy tờ chưa rút của hồ sơ mà ngữ cảnh hiện hành thấy được, mới nhất trước.</summary>
     Task<IReadOnlyList<CaseDocument>> ListCaseDocumentsAsync(Guid caseId, CancellationToken cancellationToken);
 
     /// <summary>Giấy tờ theo mã.</summary>
@@ -156,4 +177,67 @@ public interface IDocumentStore
 
     /// <summary>Lưu trong một giao dịch. Trùng (case_id, document_type_code, version_no) thì CONFLICT_DUPLICATE.</summary>
     Task SaveChangesAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Kết quả ký PAdES phiếu quyết định.</summary>
+/// <param name="SignedPdf">Tệp đã ký, đã gắn dấu thời gian.</param>
+/// <param name="KeyId">Hồ sơ khoá ở dịch vụ ký.</param>
+/// <param name="CertificateSerial">Số sê-ri chứng thư ký (hex chữ thường).</param>
+/// <param name="CertificateSubject">Chủ thể chứng thư ký.</param>
+/// <param name="TimestampedAt">Thời điểm trong dấu thời gian RFC 3161.</param>
+/// <param name="TsaSubject">Chủ thể chứng thư TSA.</param>
+public sealed record DecisionSignature(
+    byte[] SignedPdf,
+    string KeyId,
+    string CertificateSerial,
+    string CertificateSubject,
+    DateTimeOffset TimestampedAt,
+    string? TsaSubject);
+
+/// <summary>
+/// Ký PAdES (B-T: chữ ký kèm dấu thời gian RFC 3161) phiếu quyết định qua dịch vụ ký từ xa. Khoá bí mật
+/// không rời dịch vụ ký. Dịch vụ ký hay TSA không phản hồi: INTEGRATION_UNAVAILABLE.
+/// </summary>
+public interface IDecisionDocumentSigner
+{
+    /// <summary>Ký <paramref name="pdf"/>; <paramref name="reason"/> ghi vào /Reason của chữ ký.</summary>
+    Task<DecisionSignature> SignAsync(byte[] pdf, string reason, CancellationToken cancellationToken);
+}
+
+/// <summary>Kết quả kiểm một chữ ký số cá nhân của cán bộ.</summary>
+/// <param name="Valid">Hợp lệ.</param>
+/// <param name="FailureReason">Lý do khi không hợp lệ.</param>
+/// <param name="SignedAt">Thời điểm ký theo dịch vụ ký.</param>
+/// <param name="Evidence">Bằng chứng kiểm (chứng thư, thu hồi); không chứa khoá hay mã PIN.</param>
+public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, DateTimeOffset? SignedAt, JsonObject Evidence);
+
+/// <summary>
+/// Kiểm chữ ký số cá nhân của cán bộ theo signature_id của luồng ký từ xa (QT-R7): lấy bản ghi chữ ký từ
+/// dịch vụ ký, kiểm giá trị chữ ký trên đúng giá trị băm, chuỗi chứng thư, mục đích dùng khoá, thu hồi, đúng
+/// số sê-ri và đúng người ký. Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148).
+/// </summary>
+public interface IOfficerSignatureVerifier
+{
+    /// <summary>Kiểm chữ ký.</summary>
+    Task<OfficerSignatureCheck> VerifyAsync(
+        string signatureId, string certificateSerial, Guid officerId, ReadOnlyMemory<byte> signedDigest, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Giới hạn kích thước tệp nhận qua gRPC nội bộ. CẦN CHỐT: T2.7-SCAN-STORAGE (CC-163) — mặc định là giới hạn
+/// thông điệp mặc định của gRPC (4 MB) mà CC-163 nêu, đổi trong cấu hình mục <c>Documents</c>.
+/// </summary>
+public sealed class InternalFileLimits
+{
+    /// <summary>Mục cấu hình.</summary>
+    public const string SectionName = "Documents";
+
+    /// <summary>Giới hạn thông điệp mặc định của gRPC.</summary>
+    public const long GrpcDefaultMessageBytes = 4L * 1024 * 1024;
+
+    /// <summary>Kích thước lớn nhất của bản scan văn bản ngăn chặn (StoreRestrictionScan).</summary>
+    public long RestrictionScanMaxBytes { get; set; } = GrpcDefaultMessageBytes;
+
+    /// <summary>Kích thước lớn nhất của phiếu quyết định chưa ký (SignDocument).</summary>
+    public long DecisionPdfMaxBytes { get; set; } = GrpcDefaultMessageBytes;
 }

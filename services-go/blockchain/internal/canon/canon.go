@@ -6,6 +6,13 @@
 // encoding/json của Go (không thoát HTML), thời điểm dạng RFC 3339 giờ UTC đến nano giây, giá trị
 // rỗng là null, details tuần tự hoá lại theo cùng quy tắc (số giữ nguyên dạng văn bản). Băm là
 // SHA-256 của chuỗi byte đó.
+//
+// Phiên bản 2 (task T2.3b, đề xuất): bản ghi có cột ledger_record_type, ledger_record_id
+// (db/blockchain V003) thêm hai khoá cùng tên vào đối tượng trên và canonicalization_version = 2.
+// Bản ghi không mang bản ghi ghi mốc vẫn tuần tự hoá đúng phiên bản 1, nên mọi dòng ghi trước
+// T2.3b (ledger_record nằm trong details) băm lại được bằng phiên bản 1. Chọn phiên bản theo dữ
+// liệu của chính dòng: hai cột có giá trị thì phiên bản 2, rỗng thì phiên bản 1 (audit_log không có
+// cột canonicalization_version).
 package canon
 
 import (
@@ -18,8 +25,11 @@ import (
 	"time"
 )
 
-// Version là phiên bản cách tuần tự hoá audit_log.
+// Version là phiên bản cách tuần tự hoá audit_log khi bản ghi không mang bản ghi ghi mốc.
 const Version = 1
+
+// VersionLedgerColumns là phiên bản cho bản ghi có ledger_record_type, ledger_record_id.
+const VersionLedgerColumns = 2
 
 // AuditRow là các cột của audit_log đi vào mã băm (mọi cột trừ record_hash, anchor_id,
 // merkle_proof: ba cột đó là kết quả, không phải nội dung).
@@ -48,6 +58,9 @@ type AuditRow struct {
 	Details        json.RawMessage
 	IsSensitive    bool
 	AnchorMode     string
+	// LedgerRecordType, LedgerRecordID: bản ghi ghi mốc đi kèm (cột V003); rỗng cả hai hoặc có cả hai.
+	LedgerRecordType *string
+	LedgerRecordID   *string
 }
 
 // Normalize tuần tự hoá lại một giá trị JSON theo quy tắc chuẩn.
@@ -91,6 +104,10 @@ func AuditBytes(r AuditRow) ([]byte, error) {
 		"request_id": r.RequestID, "source_service": r.SourceService, "source_event_id": r.SourceEventID,
 		"details": details, "is_sensitive": r.IsSensitive, "anchor_mode": r.AnchorMode,
 		"canonicalization_version": Version,
+	}
+	if r.LedgerRecordType != nil && r.LedgerRecordID != nil {
+		m["ledger_record_type"], m["ledger_record_id"] = *r.LedgerRecordType, *r.LedgerRecordID
+		m["canonicalization_version"] = VersionLedgerColumns
 	}
 	return marshal(m)
 }

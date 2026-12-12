@@ -21,8 +21,74 @@ namespace Gddd.Document.Api.Grpc;
 /// <c>gddd.document.v1.DocumentService</c> cho transaction-service. Chạy bằng tài khoản dịch vụ
 /// (<see cref="InternalCallInterceptor"/>); bên gọi đã kiểm phạm vi hồ sơ trước khi hỏi giấy tờ.
 /// </summary>
-public sealed class DocumentGrpcService(DocumentQueries queries, LinkSupplementDocumentsHandler link) : DocumentService.DocumentServiceBase
+public sealed class DocumentGrpcService(
+    DocumentQueries queries,
+    LinkSupplementDocumentsHandler link,
+    SignDecisionDocumentHandler sign,
+    StoreRestrictionScanHandler scans,
+    VerifyOfficerSignatureHandler verify) : DocumentService.DocumentServiceBase
 {
+    /// <inheritdoc />
+    public override async Task<SignDocumentResponse> SignDocument(SignDocumentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await sign.HandleAsync(
+            new SignDecisionDocumentCommand(
+                ParseId(request.CaseId, "case_id"),
+                ParseId(request.CaseStateHistoryId, "case_state_history_id"),
+                ParseId(request.DecidedByOfficerId, "decided_by_officer_id"),
+                request.Pdf.ToByteArray(),
+                request.FileName,
+                request.IdempotencyKey),
+            context.CancellationToken);
+        return new SignDocumentResponse
+        {
+            SignedDocumentKey = result.Key,
+            Sha256 = ByteString.CopyFrom(result.Sha256),
+            SignedAt = Timestamp.FromDateTimeOffset(result.SignedAt ?? throw new InvalidOperationException("Thiếu thời điểm ký.")),
+        };
+    }
+
+    /// <inheritdoc />
+    public override async Task<StoreRestrictionScanResponse> StoreRestrictionScan(StoreRestrictionScanRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await scans.HandleAsync(
+            new StoreRestrictionScanCommand(
+                ParseId(request.RestrictionId, "restriction_id"),
+                request.Content.ToByteArray(),
+                request.MimeType,
+                request.FileName,
+                ParseId(request.EnteredByOfficerId, "entered_by_officer_id"),
+                request.IdempotencyKey),
+            context.CancellationToken);
+        return new StoreRestrictionScanResponse { ScannedDocumentKey = result.Key, Sha256 = ByteString.CopyFrom(result.Sha256) };
+    }
+
+    /// <inheritdoc />
+    public override async Task<VerifySignatureResponse> VerifySignature(VerifySignatureRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var result = await verify.HandleAsync(
+            new VerifyOfficerSignatureQuery(request.SignatureId, request.CertificateSerial, ParseId(request.OfficerId, "officer_id"), request.SignedDigest.ToByteArray()),
+            context.CancellationToken);
+        var response = new VerifySignatureResponse { Valid = result.Valid };
+        if (result.FailureReason is { } reason)
+        {
+            response.FailureReason = reason;
+        }
+
+        if (result.SignedAt is { } signedAt)
+        {
+            response.SignedAt = Timestamp.FromDateTimeOffset(signedAt);
+        }
+
+        return response;
+    }
+
     /// <inheritdoc />
     public override async Task<ListCaseDocumentsResponse> ListCaseDocuments(ListCaseDocumentsRequest request, ServerCallContext context)
     {
@@ -142,6 +208,11 @@ public sealed class DocumentGrpcService(DocumentQueries queries, LinkSupplementD
         if (d.UploadedByOfficerId is { } officer)
         {
             message.UploadedByOfficerId = officer.ToString("D");
+        }
+
+        if (d.WithdrawnAt is { } withdrawnAt)
+        {
+            message.WithdrawnAt = Timestamp.FromDateTimeOffset(withdrawnAt);
         }
 
         return message;

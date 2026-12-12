@@ -44,6 +44,10 @@ public sealed class FakeCaseAccessClient : CaseAccessService.CaseAccessServiceCl
 
     public void SetState(Guid caseId, CaseState state) => _cases[caseId.ToString("D")].State = state;
 
+    /// <summary>Thêm một bên trực tiếp (không uỷ quyền) vào hồ sơ giả lập.</summary>
+    public void AddParty(Guid caseId, Guid citizen) =>
+        _cases[caseId.ToString("D")].Parties.Add(new CasePartyRef { Id = Guid.CreateVersion7().ToString("D"), CitizenId = citizen.ToString("D") });
+
     public override AsyncUnaryCall<GetCaseAccessContextResponse> GetCaseAccessContextAsync(GetCaseAccessContextRequest request, CallOptions options) =>
         _cases.TryGetValue(request.CaseId, out var found) ? Calls.Ok(found) : Calls.Fail<GetCaseAccessContextResponse>(StatusCode.NotFound);
 }
@@ -69,29 +73,73 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
         return response;
     }
 
-    public override AsyncUnaryCall<GetOfficerAccessContextResponse> GetOfficerAccessContextAsync(GetOfficerAccessContextRequest request, CallOptions options)
+    public const string ActiveSid = "phien-kiem-thu";
+    public const string RevokedSid = "phien-da-thu-hoi";
+    public const string UnknownSubject = "vneid-chua-dang-nhap";
+
+    public static string OfficerExternalId(Guid officer) => "kc-" + officer.ToString("N");
+
+    public static string CitizenSubject(Guid citizen) => "vneid-" + citizen.ToString("N");
+
+    public static string LockedCitizenSubject(Guid citizen) => "vneid-khoa-" + citizen.ToString("N");
+
+    /// <summary>Cán bộ theo sub; phiên sid khác <see cref="ActiveSid"/> là đã thu hồi.</summary>
+    public override AsyncUnaryCall<GetOfficerAccessContextByExternalIdResponse> GetOfficerAccessContextByExternalIdAsync(
+        GetOfficerAccessContextByExternalIdRequest request, CallOptions options)
     {
+        if (!request.ExternalId.StartsWith("kc-", StringComparison.Ordinal) || !Guid.TryParseExact(request.ExternalId[3..], "N", out var officer)
+            || Lookup(officer.ToString("D")) is not { } context)
+        {
+            return Calls.Fail<GetOfficerAccessContextByExternalIdResponse>(StatusCode.NotFound);
+        }
+
+        var response = new GetOfficerAccessContextByExternalIdResponse { AccessContext = context };
+        if (request.HasSid)
+        {
+            response.SessionActive = request.Sid == ActiveSid;
+        }
+
+        return Calls.Ok(response);
+    }
+
+    /// <summary>Công dân theo vneid_subject_id (dữ liệu giả lập).</summary>
+    public override AsyncUnaryCall<ResolveCitizenBySubjectResponse> ResolveCitizenBySubjectAsync(ResolveCitizenBySubjectRequest request, CallOptions options)
+    {
+        var subject = request.VneidSubjectId;
+        var locked = subject.StartsWith("vneid-khoa-", StringComparison.Ordinal);
+        var raw = locked ? subject["vneid-khoa-".Length..] : subject.StartsWith("vneid-", StringComparison.Ordinal) ? subject["vneid-".Length..] : string.Empty;
+        return Guid.TryParseExact(raw, "N", out var citizen)
+            ? Calls.Ok(new ResolveCitizenBySubjectResponse { CitizenId = citizen.ToString("D"), AccountStatus = locked ? AccountStatus.Locked : AccountStatus.Active })
+            : Calls.Fail<ResolveCitizenBySubjectResponse>(StatusCode.NotFound);
+    }
+
+    public override AsyncUnaryCall<GetOfficerAccessContextResponse> GetOfficerAccessContextAsync(GetOfficerAccessContextRequest request, CallOptions options) =>
+        Lookup(request.OfficerId) is { } found ? Calls.Ok(found) : Calls.Fail<GetOfficerAccessContextResponse>(StatusCode.NotFound);
+
+    private static GetOfficerAccessContextResponse? Lookup(string officerId)
+    {
+        var request = new GetOfficerAccessContextRequest { OfficerId = officerId };
         if (request.OfficerId == TestData.SystemAdmin.ToString("D"))
         {
-            return Calls.Ok(Context(TestData.SystemAdmin, "system_admin", canViewContent: false, cityWide: true));
+            return Context(TestData.SystemAdmin, "system_admin", canViewContent: false, cityWide: true);
         }
 
         if (request.OfficerId == TestData.Verifier.ToString("D"))
         {
-            return Calls.Ok(Context(TestData.Verifier, "verification_officer", canViewContent: true));
+            return Context(TestData.Verifier, "verification_officer", canViewContent: true);
         }
 
         if (request.OfficerId == TestData.Receiver.ToString("D"))
         {
-            return Calls.Ok(Context(TestData.Receiver, "receiving_officer", canViewContent: true));
+            return Context(TestData.Receiver, "receiving_officer", canViewContent: true);
         }
 
         if (request.OfficerId == TestData.LockedOfficer.ToString("D"))
         {
-            return Calls.Ok(new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Locked });
+            return new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Locked };
         }
 
-        return Calls.Fail<GetOfficerAccessContextResponse>(StatusCode.NotFound);
+        return null;
     }
 }
 

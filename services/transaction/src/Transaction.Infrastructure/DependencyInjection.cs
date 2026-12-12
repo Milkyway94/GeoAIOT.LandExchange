@@ -73,6 +73,13 @@ public static class DependencyInjection
         services.AddSingleton<RestrictionEventProcessor>();
         services.AddHostedService<RestrictionEventsConsumer>();
         services.AddHostedService<ParcelLockedConsumer>();
+        services.AddSingleton<CaseHoldEventProcessor>();
+        services.AddHostedService<CaseHoldConsumer>();
+        services.AddSingleton<ParcelTradeStatusProcessor>();
+        services.AddHostedService<ParcelTradeStatusConsumer>();
+        services.AddSingleton<SessionRevocationList>();
+        services.AddSingleton<SessionRevokedProcessor>();
+        services.AddHostedService<SessionRevokedConsumer>();
         services.AddHostedService<CaseTimersService>();
 
         // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).

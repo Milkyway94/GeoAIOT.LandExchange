@@ -7,7 +7,7 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, CaseStateBadge, EmptyState } from "@/design";
-import { formatArea, formatDate } from "@/lib/format";
+import { formatArea, formatDate, unitName } from "@/lib/format";
 import { Article55Panel } from "../common/Article55Panel";
 import { approveGate } from "../common/decisions";
 import { useCan } from "../common/useCan";
@@ -44,7 +44,7 @@ function VerifyQueue({ selected }: { selected: string | null }) {
                       {q.sla_breached ? <Badge tone="e">Quá hạn</Badge> : <Badge tone="w">Chờ</Badge>}
                     </span>
                     <span className="a-queue__meta tn">
-                      {q.admin_unit?.name ?? q.admin_unit?.code ?? "—"} · {formatArea(q.area_m2)}
+                      {unitName(q.admin_unit)} · {formatArea(q.area_m2)}
                     </span>
                     <span className="a-queue__meta tn">
                       Nộp: {formatDate(q.submitted_at)} · {q.submitter_name ?? "—"}
@@ -156,7 +156,7 @@ function VerifyDetail({ caseCode }: { caseCode: string }) {
                     <Link href={`/admin/ho-so/${encodeURIComponent(d.case_code ?? "")}`}>{d.case_code}</Link>
                   </h2>
                   <p className="a-sub tn">
-                    {d.parcel_detail?.land_type?.name ?? "—"} · {formatArea(d.parcel?.area_m2)} · {d.parcel?.admin_unit?.name ?? "—"} · thửa{" "}
+                    {d.parcel_detail?.land_type?.name ?? "—"} · {formatArea(d.parcel?.area_m2)} · {unitName(d.parcel?.admin_unit)} · thửa{" "}
                     {d.parcel?.parcel_code ?? "—"}
                   </p>
                 </div>

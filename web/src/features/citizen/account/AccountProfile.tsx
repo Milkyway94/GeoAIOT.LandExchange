@@ -8,6 +8,7 @@ import { errorMessage, unwrap } from "@/api/errors";
 import { Badge, Button, TextField } from "@/design";
 import { ME_QUERY_KEY, type Citizen } from "../session/useCitizenSession";
 import { CHANNEL_LABEL, type NotificationTopic, PHONE_PATTERN, TOPIC_LABEL, withRequiredTopics } from "./accountView";
+import { unitName } from "@/lib/format";
 
 type Channel = keyof typeof CHANNEL_LABEL;
 
@@ -45,7 +46,7 @@ export function IdentitySection({ me }: { me: Citizen }) {
         <ReadonlyRow label="Họ và tên" value={me.full_name} />
         <ReadonlyRow label="Số định danh cá nhân" value={me.national_id_masked} />
         <ReadonlyRow label="Ngày sinh" value={me.date_of_birth_masked ?? "—"} />
-        <ReadonlyRow label="Nơi thường trú (phường, xã)" value={me.residence_admin_unit?.name ?? "—"} />
+        <ReadonlyRow label="Nơi thường trú (phường, xã)" value={unitName(me.residence_admin_unit)} />
       </dl>
       {me.represented_organization ? (
         <p className="ac-org">

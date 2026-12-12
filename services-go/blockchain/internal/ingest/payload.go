@@ -19,6 +19,10 @@ var (
 	categories = []string{"auth", "case_decision", "data_edit", "export", "config_change",
 		"permission_change", "integration", "data_access"}
 	results = []string{"success", "failure", "needs_review"}
+	// sourceServices là catalog.services của contracts/events/catalog.yaml (enum source_service của
+	// audit.entry_recorded v1, thêm ở T2.C2).
+	sourceServices = []string{"identity-service", "land-parcel-service", "transaction-service", "pricing-service",
+		"blockchain-service", "notification-service", "reporting-service", "document-service", "integration-gateway"}
 )
 
 var (
@@ -54,6 +58,8 @@ type Payload struct {
 	IsSensitive   bool            `json:"is_sensitive"`
 	AnchorMode    string          `json:"anchor_mode"`
 	LedgerRecord  *LedgerRecord   `json:"ledger_record"`
+	// SourceService là service phát (tuỳ chọn trong v1 từ T2.C2); nil khi bên phát cũ không gửi.
+	SourceService *string `json:"source_service"`
 }
 
 var requiredKeys = []string{"category", "action_code", "action_label", "actor_role_code", "target_type",
@@ -71,6 +77,10 @@ func ParsePayload(raw json.RawMessage) (Payload, []byte, error) {
 		if _, ok := keys[k]; !ok {
 			problems = append(problems, "thiếu "+k)
 		}
+	}
+	if v, ok := keys["source_service"]; ok && bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+		// Schema: source_service tuỳ chọn nhưng khi có phải là tên service, không nhận null.
+		problems = append(problems, "source_service không được là null")
 	}
 	if len(problems) > 0 {
 		return Payload{}, nil, errors.New(strings.Join(problems, "; "))
@@ -108,6 +118,9 @@ func (p Payload) validate() ([]byte, error) {
 	}
 	if p.ClientIP != nil && net.ParseIP(*p.ClientIP) == nil {
 		add("client_ip không phải địa chỉ IP")
+	}
+	if p.SourceService != nil && !slices.Contains(sourceServices, *p.SourceService) {
+		add("source_service không thuộc catalog.services")
 	}
 	if !bytes.HasPrefix(bytes.TrimSpace(p.Details), []byte("{")) {
 		add("details phải là đối tượng")

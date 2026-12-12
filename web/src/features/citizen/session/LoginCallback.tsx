@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import { ApiError, unwrap } from "@/api/errors";
 import { ButtonLink } from "@/design";
-import { clearLoginAttempt, placeholderCodeVerifier, readLoginAttempt } from "./loginAttempt";
+import { clearLoginAttempt, readLoginAttempt } from "./loginAttempt";
 import { safeReturnPath } from "./session";
 import { SESSION_QUERY_KEY, storeSession } from "./useCitizenSession";
 
@@ -66,7 +66,8 @@ export function LoginCallback() {
       try {
         const body = await unwrap(
           api.identity.POST("/auth/vneid/callback", {
-            body: { code, state, code_verifier: placeholderCodeVerifier() },
+            // Không gửi code_verifier: identity-service giữ verifier theo state (hợp đồng T2.C2).
+            body: { code, state },
           }),
         );
         clearLoginAttempt();

@@ -24,7 +24,9 @@ public static class DocumentEndpoints
         var api = app.MapGroup("/api/v1");
 
         // Kiểm soát lưu lượng (429) ở API Gateway theo docs/04 mục 1.8; service không tự đếm.
-        api.MapGroup("/cases").AsCitizen().MapPost("/{id:guid}/documents", UploadAsync);
+        var cases = api.MapGroup("/cases").AsCitizen();
+        cases.MapPost("/{id:guid}/documents", UploadAsync);
+        cases.MapDelete("/{id}/documents/{doc_id}", WithdrawAsync);
         api.MapGroup("/admin").AsOfficer().MapGet("/document-types", ListDocumentTypesAsync);
         return app;
     }
@@ -62,6 +64,19 @@ public static class DocumentEndpoints
             ct);
         return Results.Json(new DataEnvelope<CaseDocumentDto>(CaseDocumentDto.From(view)),
             DocumentJsonContext.Default.DataEnvelopeCaseDocumentDto, statusCode: StatusCodes.Status201Created);
+    }
+
+    // Mã không phải UUID: 404 như giấy tờ không có (hợp đồng không khai 400 cho đường này).
+    private static async Task<IResult> WithdrawAsync(string id, [Microsoft.AspNetCore.Mvc.FromRoute(Name = "doc_id")] string docId, WithdrawCaseDocumentHandler handler, CancellationToken ct)
+    {
+        if (!Guid.TryParse(id, out var caseId) || !Guid.TryParse(docId, out var documentId))
+        {
+            throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        var result = await handler.HandleAsync(new WithdrawCaseDocumentCommand(caseId, documentId), ct);
+        return Results.Json(new DataEnvelope<WithdrawnDocumentDto>(new WithdrawnDocumentDto(result.DocumentId, result.WithdrawnAt)),
+            DocumentJsonContext.Default.DataEnvelopeWithdrawnDocumentDto);
     }
 
     private static async Task<IResult> ListDocumentTypesAsync(int? page, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "page_size")] int? pageSize, DocumentQueries queries, CancellationToken ct)

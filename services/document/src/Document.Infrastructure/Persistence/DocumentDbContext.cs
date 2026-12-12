@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace Gddd.Document.Infrastructure.Persistence;
 
 /// <summary>
-/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql. Không sinh
+/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql. Không sinh
 /// migration (migration thuộc contract-owner). Kế thừa <see cref="ScopedDbContext"/>: case_document là nội
 /// dung hồ sơ (<see cref="ICaseContent"/>), ngữ cảnh không xem được nội dung hồ sơ (system_admin) không thấy
 /// và không ghi được bản ghi nào; lớp 2 là chính sách hàng p_case_document_content, p_case_document_citizen
@@ -91,6 +91,9 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.UploadedByOfficerId).HasColumnName("uploaded_by_officer_id");
             b.Property(e => e.UploadedAt).HasColumnName("uploaded_at");
             b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
+            b.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at");
+            b.Property(e => e.WithdrawnByCitizenId).HasColumnName("withdrawn_by_citizen_id");
+            b.Ignore(e => e.IsWithdrawn);
         });
 
         modelBuilder.ConfigureOutbox(Schema);

@@ -125,16 +125,26 @@ public sealed class CaseDocument : ICaseContent
     /// <summary>version (khoá lạc quan, khác version_no).</summary>
     public int Version { get; private set; } = 1;
 
+    /// <summary>withdrawn_at: công dân đã rút giấy tờ (xoá mềm, T2.C2). Dòng và tệp giữ lại.</summary>
+    public DateTimeOffset? WithdrawnAt { get; private set; }
+
+    /// <summary>withdrawn_by_citizen_id.</summary>
+    public Guid? WithdrawnByCitizenId { get; private set; }
+
+    /// <summary>Đã rút.</summary>
+    public bool IsWithdrawn => WithdrawnAt is not null;
+
     /// <summary>
-    /// Tạo phiên bản tải lên của công dân. <paramref name="previous"/> là bản mới nhất cùng hồ sơ, cùng
-    /// loại giấy tờ (null khi tải lần đầu): bản mới lấy version_no kế tiếp và trỏ supersedes_id về bản cũ;
-    /// bản cũ giữ nguyên để truy vết (QT-C10).
+    /// Tạo phiên bản tải lên của công dân. <paramref name="head"/> là đầu chuỗi phiên bản của (hồ sơ, loại
+    /// giấy tờ) đọc qua hàm document.case_document_version_head, tính cả bản do bên khác của hồ sơ tải và bản
+    /// đã rút: bản mới lấy version_no kế tiếp và trỏ supersedes_id về bản mới nhất; bản cũ giữ nguyên để truy
+    /// vết (QT-C10). Số phiên bản không bao giờ dùng lại.
     /// </summary>
     public static CaseDocument UploadByCitizen(
         Guid id,
         Guid caseId,
         DocumentType type,
-        CaseDocument? previous,
+        VersionHead head,
         StoredFile file,
         SignatureCheck signature,
         Guid? supplementRequestId,
@@ -142,16 +152,12 @@ public sealed class CaseDocument : ICaseContent
         DateTimeOffset uploadedAt)
     {
         ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(head);
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(signature);
         if (id == Guid.Empty || caseId == Guid.Empty || citizenId == Guid.Empty)
         {
             throw new ArgumentException("Mã giấy tờ, hồ sơ, công dân không được rỗng.");
-        }
-
-        if (previous is not null && (previous.CaseId != caseId || previous.DocumentTypeCode != type.Code))
-        {
-            throw new ArgumentException("Bản trước phải cùng hồ sơ và cùng loại giấy tờ.", nameof(previous));
         }
 
         if (!type.RequiresDigitalSignature && signature.Status != DocumentSignatureStatus.NotApplicable)
@@ -168,14 +174,46 @@ public sealed class CaseDocument : ICaseContent
             id,
             caseId,
             type.Code,
-            previous is null ? 1 : previous.VersionNo + 1,
-            previous?.Id,
+            head.NextVersionNo,
+            head.LatestId,
             file,
             signature,
             supplementRequestId,
             citizenId,
             null,
             uploadedAt);
+    }
+
+    /// <summary>
+    /// Công dân rút giấy tờ mình đã tải (DELETE /cases/{id}/documents/{doc_id}, T2.C2): chỉ người tải, chỉ
+    /// bản chưa rút, chỉ bản cán bộ chưa xem xét (bản hệ thống tự đánh dấu resubmit_required vì chứng thư hết
+    /// hạn vẫn rút được). Không xoá dòng, không xoá tệp; trigger
+    /// trg_case_document_withdrawn chặn bỏ rút ở tầng cơ sở dữ liệu. Trạng thái hồ sơ (nháp, chờ bổ sung) do
+    /// lệnh kiểm qua transaction-service.
+    /// </summary>
+    public void Withdraw(Guid citizenId, DateTimeOffset at)
+    {
+        if (citizenId == Guid.Empty || UploadedByCitizenId != citizenId)
+        {
+            // Không lộ sự tồn tại của giấy tờ người khác tải (docs/06 mục 7.1).
+            throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        if (IsWithdrawn)
+        {
+            throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        if (ReviewedBy is not null || ReviewStatus is DocumentReviewStatus.Accepted or DocumentReviewStatus.Rejected)
+        {
+            // CẦN CHỐT: T2.5b-WITHDRAW-REVIEWED — giấy tờ cán bộ đã xem xét là bằng chứng của bước thẩm định,
+            // tạm không cho rút. Người trả lời: Văn phòng Đăng ký đất đai.
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, "Giấy tờ đã được cán bộ xem xét, không rút được.");
+        }
+
+        WithdrawnAt = at;
+        WithdrawnByCitizenId = citizenId;
+        Version++;
     }
 
     /// <summary>
@@ -188,6 +226,11 @@ public sealed class CaseDocument : ICaseContent
         if (supplementRequestId == Guid.Empty)
         {
             throw new GdddException(ErrorCodes.ValidationFailed);
+        }
+
+        if (IsWithdrawn)
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, "Giấy tờ đã rút.");
         }
 
         if (SupplementRequestId == supplementRequestId)
@@ -225,4 +268,37 @@ public sealed record SignatureCheck(DocumentSignatureStatus Status, string InfoJ
 {
     /// <summary>Loại giấy tờ không yêu cầu ký số.</summary>
     public static SignatureCheck NotApplicable { get; } = new(DocumentSignatureStatus.NotApplicable, "{}");
+}
+
+/// <summary>
+/// Đầu chuỗi phiên bản của một loại giấy tờ trong hồ sơ (hàm document.case_document_version_head, T2.C2).
+/// Tính mọi bản của mọi bên và cả bản đã rút; không mang cột nội dung nào.
+/// </summary>
+public sealed record VersionHead
+{
+    /// <summary>Chưa có bản nào.</summary>
+    public static VersionHead Empty { get; } = new(null, 0);
+
+    /// <summary>Tạo đầu chuỗi.</summary>
+    /// <param name="latestId">Mã bản mới nhất; null khi chưa có.</param>
+    /// <param name="latestVersionNo">Số phiên bản của bản mới nhất; 0 khi chưa có.</param>
+    public VersionHead(Guid? latestId, int latestVersionNo)
+    {
+        if (latestVersionNo < 0 || (latestId is null) != (latestVersionNo == 0))
+        {
+            throw new ArgumentException("Đầu chuỗi phiên bản không nhất quán.", nameof(latestVersionNo));
+        }
+
+        LatestId = latestId;
+        LatestVersionNo = latestVersionNo;
+    }
+
+    /// <summary>Mã bản mới nhất (supersedes_id của bản kế tiếp).</summary>
+    public Guid? LatestId { get; }
+
+    /// <summary>Số phiên bản của bản mới nhất.</summary>
+    public int LatestVersionNo { get; }
+
+    /// <summary>Số phiên bản kế tiếp.</summary>
+    public int NextVersionNo => LatestVersionNo + 1;
 }

@@ -64,7 +64,9 @@ public sealed class UploadCaseDocumentHandler(
             ? await CheckSignatureAsync(mime, content!, cancellationToken).ConfigureAwait(false)
             : SignatureCheck.NotApplicable;
 
-        var previous = await store.FindLatestVersionAsync(command.CaseId, type.Code, cancellationToken).ConfigureAwait(false);
+        // Đầu chuỗi phiên bản tính cả bản của bên khác cùng hồ sơ (công dân không thấy dòng đó): hai bên tải
+        // cùng loại giấy tờ không còn vấp uq_case_document_version (T2.C2).
+        var head = await store.GetVersionHeadAsync(command.CaseId, type.Code, cancellationToken).ConfigureAwait(false);
         var documentId = Guid.CreateVersion7();
         var file = new StoredFile(
             UploadPolicy.SanitizeFileName(command.FileName, mime),
@@ -74,11 +76,11 @@ public sealed class UploadCaseDocumentHandler(
             sha256);
         var now = time.GetUtcNow();
         var document = CaseDocument.UploadByCitizen(
-            documentId, command.CaseId, type, previous, file, signature, command.SupplementRequestId, citizenId, now);
+            documentId, command.CaseId, type, head, file, signature, command.SupplementRequestId, citizenId, now);
 
         await using (var stream = command.OpenRead())
         {
-            await storage.PutAsync(file.StorageKey, stream, file.SizeBytes, mime, sha256, cancellationToken).ConfigureAwait(false);
+            await storage.PutAsync(file.StorageKey, stream, file.SizeBytes, mime, sha256, null, cancellationToken).ConfigureAwait(false);
         }
 
         try
@@ -216,6 +218,7 @@ public sealed class UploadCaseDocumentHandler(
             UserAgent = actor.UserAgent,
             SessionId = actor.SessionId,
             Details = details,
+            SourceService = AuditSource.ServiceName,
         };
     }
 }

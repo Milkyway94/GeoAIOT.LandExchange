@@ -8,7 +8,7 @@ import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/land-parcel-service";
 import { MockNote } from "@/components/MockNote";
 import { Badge, Button, ButtonLink } from "@/design";
-import { formatArea, formatDate, formatDateTime, formatInt, formatPercent, formatPricePerM2, formatPriceShort } from "@/lib/format";
+import { formatArea, formatDate, formatDateTime, formatInt, formatPercent, formatPricePerM2, formatPriceShort, unitName } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { parcelChecks, submitGate, tradeStatusView } from "./parcelView";
 
@@ -44,7 +44,7 @@ function ParcelCard({ p }: { p: MyParcel }) {
           </h2>
           <Badge tone={view.tone}>{view.label}</Badge>
         </div>
-        <p className="pc-addr">{p.address_text ?? p.admin_unit?.name ?? "—"}</p>
+        <p className="pc-addr">{p.address_text ?? unitName(p.admin_unit)}</p>
         <dl className="pc-facts">
           <div>
             <dt className="lb">Diện tích</dt>

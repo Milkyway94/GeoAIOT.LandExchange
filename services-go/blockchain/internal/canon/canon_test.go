@@ -41,3 +41,28 @@ func TestDecidedByRef(t *testing.T) {
 		t.Fatal("mã người quyết định phải phụ thuộc muối và không lộ id")
 	}
 }
+
+func TestAuditBytesVersionByLedgerColumns(t *testing.T) {
+	at := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	plain := AuditRow{ID: "1", OccurredAt: at, Category: "auth", AnchorMode: "batch"}
+	b1, err := AuditBytes(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b1, []byte(`"canonicalization_version":1`)) || bytes.Contains(b1, []byte("ledger_record")) {
+		t.Fatalf("bản ghi không có bản ghi ghi mốc giữ phiên bản 1: %s", b1)
+	}
+	rt, id := "case_approval", "0193b8a4-7c1e-7d2a-9f3b-0000000000a1"
+	withLedger := plain
+	withLedger.LedgerRecordType, withLedger.LedgerRecordID = &rt, &id
+	b2, _ := AuditBytes(withLedger)
+	if !bytes.Contains(b2, []byte(`"canonicalization_version":2`)) ||
+		!bytes.Contains(b2, []byte(`"ledger_record_id":"`+id+`"`)) || !bytes.Contains(b2, []byte(`"ledger_record_type":"case_approval"`)) {
+		t.Fatalf("bản ghi có cột ledger_record dùng phiên bản 2: %s", b2)
+	}
+	h1, _ := AuditHash(plain)
+	h2, _ := AuditHash(withLedger)
+	if bytes.Equal(h1, h2) {
+		t.Fatal("cột ledger_record phải nằm trong mã băm")
+	}
+}

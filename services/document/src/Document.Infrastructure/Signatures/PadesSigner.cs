@@ -27,6 +27,13 @@ public sealed class PdfNotSignableException : Exception
     }
 }
 
+/// <summary>Kết quả ký PAdES.</summary>
+/// <param name="Pdf">Tệp đã ký.</param>
+/// <param name="Signer">Chứng thư ký và chuỗi.</param>
+/// <param name="Timestamp">Dấu thời gian RFC 3161 đã gắn; null khi không gọi TSA.</param>
+/// <param name="TsaCertificate">Chứng thư TSA; null khi không gọi TSA.</param>
+public sealed record PadesSignResult(byte[] Pdf, SigningCertificate Signer, Rfc3161TimestampToken? Timestamp, X509Certificate2? TsaCertificate = null);
+
 /// <summary>
 /// Ký PAdES (mức B-B: ETSI.CAdES.detached, thuộc tính ESS signing-certificate-v2, không signingTime trong
 /// CMS) bằng bản cập nhật tăng dần, không sửa byte nào của tệp gốc. Khoá bí mật nằm ở dịch vụ ký
@@ -34,8 +41,8 @@ public sealed class PdfNotSignableException : Exception
 /// lượt hai gắn chữ ký trả về (thuộc tính đã ký tất định nên hai lượt cho cùng giá trị băm).
 /// <para>
 /// Giới hạn: chỉ nhận PDF có bảng xref cổ điển (không xref stream) và chưa có AcroForm; chữ ký vô hình,
-/// không gắn widget vào trang. Chưa gắn dấu thời gian RFC 3161 (giả lập TSA thuộc task khác) — tức chưa
-/// đạt PAdES B-T theo docs/09 mục 9.3.
+/// không gắn widget vào trang. Dấu thời gian RFC 3161 (PAdES B-T, docs/09 mục 9.3) gắn khi bên gọi truyền
+/// <see cref="ITimestampAuthority"/>.
 /// </para>
 /// </summary>
 public sealed partial class PadesSigner(IRemoteSigner signer)
@@ -44,9 +51,18 @@ public sealed partial class PadesSigner(IRemoteSigner signer)
     public const int ContentsCapacity = 16384;
 
     private const string OidSigningCertificateV2 = "1.2.840.113549.1.9.16.2.47";
+    private const string OidSignatureTimeStamp = "1.2.840.113549.1.9.16.2.14";
 
-    /// <summary>Ký <paramref name="pdf"/> bằng khoá <paramref name="keyId"/>.</summary>
-    public async Task<byte[]> SignAsync(byte[] pdf, string keyId, string reason, DateTimeOffset signingTime, CancellationToken cancellationToken)
+    /// <summary>Ký <paramref name="pdf"/> bằng khoá <paramref name="keyId"/> (PAdES B-B, không dấu thời gian).</summary>
+    public async Task<byte[]> SignAsync(byte[] pdf, string keyId, string reason, DateTimeOffset signingTime, CancellationToken cancellationToken) =>
+        (await SignAsync(pdf, keyId, reason, signingTime, null, cancellationToken)).Pdf;
+
+    /// <summary>
+    /// Ký <paramref name="pdf"/> bằng khoá <paramref name="keyId"/>; có <paramref name="tsa"/> thì gắn dấu thời
+    /// gian RFC 3161 vào chữ ký (thuộc tính không ký id-aa-signatureTimeStampToken, PAdES B-T).
+    /// </summary>
+    public async Task<PadesSignResult> SignAsync(
+        byte[] pdf, string keyId, string reason, DateTimeOffset signingTime, ITimestampAuthority? tsa, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pdf);
         var signing = await signer.GetCertificateAsync(keyId, cancellationToken);
@@ -72,7 +88,23 @@ public sealed partial class PadesSigner(IRemoteSigner signer)
 
         using var final = new RemoteRsa(signing.Certificate, (hash, signature));
         var cms = Encode(content, signing, final);
-        return prepared.Complete(cms);
+        Rfc3161TimestampToken? token = null;
+        X509Certificate2? tsaCertificate = null;
+        if (tsa is not null)
+        {
+            var signed = new SignedCms(new ContentInfo(content), detached: true);
+            signed.Decode(cms);
+            var signerInfo = signed.SignerInfos[0];
+            var stamped = await tsa.TimestampAsync(signerInfo, cancellationToken);
+            token = stamped.Token;
+            tsaCertificate = stamped.TsaCertificate;
+            signerInfo.AddUnsignedAttribute(new AsnEncodedData(OidSignatureTimeStamp, token.AsSignedCms().Encode()));
+            // Token không mang chứng thư TSA (certReq = false): gắn vào tập chứng thư của chữ ký để bên kiểm tìm thấy.
+            signed.AddCertificate(stamped.TsaCertificate);
+            cms = signed.Encode();
+        }
+
+        return new PadesSignResult(prepared.Complete(cms), signing, token, tsaCertificate);
     }
 
     private static byte[] Encode(byte[] content, SigningCertificate signing, RemoteRsa key)

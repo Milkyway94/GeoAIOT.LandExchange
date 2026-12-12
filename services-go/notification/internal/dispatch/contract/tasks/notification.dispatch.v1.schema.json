@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tác vụ notification.dispatch v1",
+  "description": "Thân thông điệp tác vụ gửi một thông báo qua một kênh tới một người nhận, trên exchange gddd.tasks, hàng đợi notification.dispatch.<kênh> (rabbitmq.yaml). Đề xuất của tài liệu, lấy từ hình dạng Task của notification-service (task T2.4), đưa vào hợp đồng ở task T2.C2; không phải bản chốt. Thuộc tính AMQP type = notification.dispatch, message_id = mã khử trùng của bên gửi (QT-E1). Không chứa dữ liệu cá nhân ngoài address (QT-E3): biến thay thế không được chứa số định danh, số điện thoại, thư điện tử.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dedup_key",
+    "template_code",
+    "channel",
+    "recipient",
+    "variables"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Phiên bản hình dạng thông điệp."
+    },
+    "dedup_key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*:[^\\s]{1,200}$",
+      "description": "Dạng <template_code>:<đối tượng>:<mốc> (docs/03 mục 10.8). notification-service lưu khoá <dedup_key>:<kênh>:<mã người nhận> vào notification_dedup_key (mục 10.29). CẦN CHỐT: T2.4-DEDUP-SCOPE."
+    },
+    "template_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "notification_template.code."
+    },
+    "template_version": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "notification_template_version.version_no; 0 hoặc vắng mặt là phiên bản đang phát hành tại thời điểm xử lý."
+    },
+    "channel": {
+      "$ref": "../common/types.v1.schema.json#/$defs/notification_channel",
+      "description": "Phải trùng khoá định tuyến của hàng đợi."
+    },
+    "recipient": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "citizen",
+            "officer"
+          ],
+          "description": "notification.recipient_kind (chk_notif_recipient_kind)."
+        },
+        "id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "citizen.id hoặc officer.id."
+        }
+      }
+    },
+    "address": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 320,
+      "description": "Số điện thoại (zalo, sms) hoặc thư điện tử (email) đã được người nhận đồng ý nhận qua kênh này; vắng mặt với in_app. Là dữ liệu cá nhân: không ghi nhật ký, không lưu ở notification. Nguồn: CẦN CHỐT T2.4-RECIPIENT-CONTACT, CC-154."
+    },
+    "variables": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "description": "Biến thay thế; tên phải khớp đúng notification_template_version.placeholders."
+    },
+    "case_id": {
+      "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+      "description": "Hồ sơ liên quan (notification.case_id)."
+    },
+    "deep_link": {
+      "type": "string",
+      "pattern": "^/[^/]",
+      "maxLength": 500,
+      "description": "Đường dẫn tương đối trong sàn, không chứa dữ liệu cá nhân. CẦN CHỐT: T2.4-DEEP-LINK."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "channel": {
+            "const": "in_app"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "address"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "address"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

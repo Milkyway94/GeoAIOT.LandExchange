@@ -41,14 +41,3 @@ export function readLoginAttempt(): LoginAttempt | null {
     return null;
   }
 }
-
-/**
- * code_verifier gửi kèm POST /auth/vneid/callback. CẦN CHỐT: T2.2-PKCE-VERIFIER — authorize-url chỉ trả
- * code_challenge nên client không có verifier gốc; identity-service dùng verifier sàn giữ theo state khi giá trị
- * client gửi không khớp challenge. Client gửi một chuỗi ngẫu nhiên đủ dài để thoả trường bắt buộc của hợp đồng.
- */
-export function placeholderCodeVerifier(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-}

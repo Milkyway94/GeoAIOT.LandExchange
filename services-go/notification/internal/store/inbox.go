@@ -11,16 +11,18 @@ import (
 
 // InboxItem là một thông báo trong ứng dụng hiển thị cho người nhận.
 type InboxItem struct {
-	ID           string     `json:"id"`
-	TemplateCode string     `json:"template_code"`
-	Topic        string     `json:"topic"`
-	Title        string     `json:"title"`
-	Body         string     `json:"body"`
-	CaseID       *string    `json:"case_id"`
-	DeepLink     *string    `json:"deep_link"`
-	Status       string     `json:"status"`
-	CreatedAt    time.Time  `json:"created_at"`
-	ReadAt       *time.Time `json:"read_at"`
+	ID           string `json:"id"`
+	TemplateCode string `json:"template_code"`
+	// TemplateVersionNo rỗng với dòng tạo trước T2.C2.
+	TemplateVersionNo *int       `json:"template_version_no"`
+	Topic             string     `json:"topic"`
+	Title             string     `json:"title"`
+	Body              string     `json:"body"`
+	CaseID            *string    `json:"case_id"`
+	DeepLink          *string    `json:"deep_link"`
+	Status            string     `json:"status"`
+	CreatedAt         time.Time  `json:"created_at"`
+	ReadAt            *time.Time `json:"read_at"`
 }
 
 // recipientFilter là điều kiện phạm vi người nhận ở tầng truy vấn: chỉ dòng của đúng người này.
@@ -34,11 +36,11 @@ func recipientFilter(r Recipient) (string, error) {
 	return "", fmt.Errorf("recipient_kind không hợp lệ: %q", r.Kind)
 }
 
-const inboxColumns = `id::text, template_code, topic, title, body, case_id::text, deep_link, status::text, created_at, read_at`
+const inboxColumns = `id::text, template_code, template_version_no, topic, title, body, case_id::text, deep_link, status::text, created_at, read_at`
 
 func scanItem(row pgx.Row) (InboxItem, error) {
 	var it InboxItem
-	err := row.Scan(&it.ID, &it.TemplateCode, &it.Topic, &it.Title, &it.Body, &it.CaseID, &it.DeepLink, &it.Status, &it.CreatedAt, &it.ReadAt)
+	err := row.Scan(&it.ID, &it.TemplateCode, &it.TemplateVersionNo, &it.Topic, &it.Title, &it.Body, &it.CaseID, &it.DeepLink, &it.Status, &it.CreatedAt, &it.ReadAt)
 	return it, err
 }
 

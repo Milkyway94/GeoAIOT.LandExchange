@@ -5,6 +5,8 @@
 // Chạy: notification-service [-config tệp.env ...]
 //
 //	notification-service -healthcheck   gọi /healthz trên GDDD_HTTP_ADDR (healthcheck Docker)
+//	notification-service -seed-templates -seed-drafted-by <officer.id> [-config ...]
+//	    nạp mẫu khởi tạo thành bản nháp v1 (không phát hành), rồi thoát
 package main
 
 import (
@@ -18,6 +20,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/google/uuid"
 
 	libcfg "gddd-cantho/libs/go/config"
 	golog "gddd-cantho/libs/go/log"
@@ -38,9 +42,18 @@ func main() {
 	var files fileList
 	flag.Var(&files, "config", "tệp cấu hình KEY=VALUE (lặp được)")
 	hc := flag.Bool("healthcheck", false, "gọi /healthz rồi thoát")
+	seed := flag.Bool("seed-templates", false, "nạp mẫu thông báo khởi tạo thành bản nháp rồi thoát")
+	draftedBy := flag.String("seed-drafted-by", "", "officer.id ghi vào drafted_by_officer_id của bản nháp khởi tạo")
 	flag.Parse()
 	if *hc {
 		os.Exit(healthcheck())
+	}
+	if *seed {
+		if err := seedTemplates(files, *draftedBy); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	if err := run(files); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -61,6 +74,23 @@ func healthcheck() int {
 		return 1
 	}
 	return 0
+}
+
+func seedTemplates(files []string, draftedBy string) error {
+	if uuid.Validate(draftedBy) != nil {
+		return fmt.Errorf("-seed-drafted-by phải là officer.id dạng UUID")
+	}
+	cfg, err := config.Load(files...)
+	if err != nil {
+		return err
+	}
+	logger, err := golog.New(os.Stdout, golog.Options{Service: cfg.ServiceName, Environment: cfg.Environment, Level: cfg.LogLevel})
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return app.SeedTemplates(ctx, cfg, strings.ToLower(draftedBy), logger)
 }
 
 func run(files []string) error {

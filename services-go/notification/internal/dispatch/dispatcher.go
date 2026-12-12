@@ -15,6 +15,12 @@ import (
 	"gddd-cantho/services-go/notification/internal/template"
 )
 
+// Templates trả phiên bản mẫu dùng để gửi (store.ResolveTemplate: đọc notification_template và
+// notification_template_version, chọn bằng template.Pick).
+type Templates interface {
+	ResolveTemplate(ctx context.Context, code string, pinned int, at time.Time) (template.Version, error)
+}
+
 // Store là phần store mà Dispatcher dùng.
 type Store interface {
 	Claim(ctx context.Context, n store.New) (store.Claimed, error)
@@ -22,15 +28,16 @@ type Store interface {
 	MarkFailed(ctx context.Context, c store.Claimed, message string) error
 }
 
-// Dispatcher xử lý một tác vụ: chọn phiên bản mẫu, dựng nội dung, ghi dòng notification (chống
-// trùng theo dedup_key), gửi qua kênh, ghi kết quả.
+// Dispatcher xử lý một tác vụ: chọn phiên bản mẫu, dựng nội dung, ghi dòng notification kèm
+// template_version_no (chống trùng theo notification_dedup_key), gửi qua kênh, ghi kết quả.
 //
 // Khử trùng hai lớp: libs/go/rabbitmq bỏ thông điệp cùng message_id đã xử lý (Redis 24 giờ,
-// QT-E1); Dispatcher bỏ tác vụ có dedup_key đã gửi xong (CSDL, không hết hạn). Lỗi tạm thời
+// QT-E1); Dispatcher bỏ tác vụ có dedup_key đã có trong notification_dedup_key (CSDL, không hết
+// hạn, không phân vùng — db/notification V003 mục 2). Lỗi tạm thời
 // trả về để consumer giao lại; hết 1 + 5 lần giao thì vào gddd.tasks.dlq (QT-E2). Lỗi dữ liệu
 // đánh dấu retry.Permanent: vào dead letter ngay.
 type Dispatcher struct {
-	Templates *template.Registry
+	Templates Templates
 	Store     Store
 	// Senders theo kênh zalo, sms, email. in_app không cần Sender.
 	Senders map[string]channel.Sender
@@ -50,9 +57,12 @@ func (d *Dispatcher) Handle(ctx context.Context, del rabbitmq.Delivery) error {
 	if d.Now != nil {
 		now = d.Now
 	}
-	ver, err := d.Templates.Resolve(t.TemplateCode, t.TemplateVersion, now())
+	ver, err := d.Templates.ResolveTemplate(ctx, t.TemplateCode, t.TemplateVersion, now())
 	if err != nil {
-		return retry.Permanent(err)
+		if template.IsDataError(err) {
+			return retry.Permanent(err)
+		}
+		return err
 	}
 	rendered, err := ver.Render(t.Channel, t.Variables)
 	if err != nil {
@@ -62,7 +72,7 @@ func (d *Dispatcher) Handle(ctx context.Context, del rabbitmq.Delivery) error {
 		slog.String("recipient_kind", t.Recipient.Kind), slog.String("address_masked", channel.MaskAddress(t.Address)))
 
 	claimed, err := d.Store.Claim(ctx, store.New{
-		Recipient: store.Recipient{Kind: t.Recipient.Kind, ID: t.Recipient.ID}, TemplateCode: ver.Code,
+		Recipient: store.Recipient{Kind: t.Recipient.Kind, ID: t.Recipient.ID}, TemplateCode: ver.Code, TemplateVersionNo: ver.VersionNo,
 		Channel: t.Channel, Topic: ver.Topic, Title: rendered.Title, Body: rendered.Body,
 		CaseID: t.CaseID, DeepLink: t.DeepLink, DedupKey: t.StoredDedupKey(),
 	})

@@ -10,7 +10,7 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, CaseStateBadge, DataTable, Pagination, Tabs, type Column } from "@/design";
 import { STEP_LABELS } from "@/design/status/caseStep";
 import { useAdminUnits } from "@/features/public/catalog/catalogs";
-import { formatArea, formatDate, formatInt, formatPriceShort } from "@/lib/format";
+import { formatArea, formatDate, formatInt, formatPriceShort, unitName } from "@/lib/format";
 import { CASE_TYPE_LABEL, CASE_TYPES } from "../common/labels";
 import { parseProcessingTime, parseWorkload } from "../common/untyped";
 import { useCan } from "../common/useCan";
@@ -63,7 +63,7 @@ function columns(now: Date): Column<OfficerCaseSummary>[] {
           <span className="tn">
             {c.parcel?.parcel_code ?? "—"} · {formatArea(c.parcel?.area_m2)}
           </span>
-          <span className="a-cell2__sub">{c.parcel?.admin_unit?.name ?? c.parcel?.admin_unit?.code ?? "—"}</span>
+          <span className="a-cell2__sub">{unitName(c.parcel?.admin_unit)}</span>
         </span>
       ),
     },

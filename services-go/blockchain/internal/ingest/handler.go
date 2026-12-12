@@ -9,7 +9,6 @@ package ingest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -30,9 +29,9 @@ const EventName = "audit.entry_recorded"
 // Topic là topic của EventName.
 var Topic = kafka.TopicForEvent(EventName)
 
-// sourceServiceUnknown ghi vào audit_log.source_service.
-// CẦN CHỐT: T2.3-AUDIT-SOURCE-SERVICE — vỏ sự kiện và payload audit.entry_recorded không mang tên
-// service phát, nên blockchain-service không biết giá trị đúng của cột này (xem báo cáo T2.3).
+// sourceServiceUnknown ghi vào audit_log.source_service khi sự kiện không mang source_service.
+// CẦN CHỐT: T2.3-AUDIT-SOURCE-SERVICE — source_service tuỳ chọn trong audit.entry_recorded v1 (T2.C2)
+// để bên phát cũ vẫn hợp lệ; vắng mặt thì ghi "unknown" theo mô tả của schema.
 const sourceServiceUnknown = "unknown"
 
 // Store là phần store mà handler dùng.
@@ -133,7 +132,7 @@ func (h *Handler) build(env kafka.Envelope) (canon.AuditRow, *store.ChainEntry, 
 	}
 	mode := ledger.Mode(p.AnchorMode)
 	var entry *store.ChainEntry
-	details := p.Details
+	var ledgerType, ledgerID *string
 	if lr := p.LedgerRecord; lr != nil {
 		rt := ledger.RecordType(lr.RecordType)
 		if h.Immediate[rt] {
@@ -145,21 +144,27 @@ func (h *Handler) build(env kafka.Envelope) (canon.AuditRow, *store.ChainEntry, 
 			ref := canon.DecidedByRef(h.Pepper, *env.Actor.ID)
 			entry.DecidedByRef = &ref
 		}
-		if details, err = withLedgerRecord(p.Details, lr); err != nil {
-			return canon.AuditRow{}, nil, err
-		}
+		// Từ T2.3b bản ghi ghi mốc nằm ở cột audit_log.ledger_record_type, ledger_record_id (db/blockchain
+		// V003), không còn gắn vào details.
+		ledgerType, ledgerID = &lr.RecordType, &lr.RecordID
 	}
-	if details, err = canon.Normalize(details); err != nil {
+	details, err := canon.Normalize(p.Details)
+	if err != nil {
 		return canon.AuditRow{}, nil, err
 	}
 	eventID := env.EventID
+	source := sourceServiceUnknown
+	if p.SourceService != nil {
+		source = *p.SourceService
+	}
 	row := canon.AuditRow{
 		ID: env.AggregateID, OccurredAt: env.OccurredAt, Category: p.Category, ActionCode: p.ActionCode,
 		ActionLabel: p.ActionLabel, ActorKind: string(env.Actor.Kind), ActorLabel: env.Actor.Label,
 		ActorRoleCode: p.ActorRoleCode, TargetType: p.TargetType, TargetID: p.TargetID, TargetLabel: p.TargetLabel,
 		Result: p.Result, AdminUnitCode: p.AdminUnitCode, ClientIP: p.ClientIP, UserAgent: p.UserAgent,
-		SessionID: p.SessionID, RequestID: env.RequestID, SourceService: sourceServiceUnknown,
+		SessionID: p.SessionID, RequestID: env.RequestID, SourceService: source,
 		SourceEventID: &eventID, Details: details, IsSensitive: p.IsSensitive, AnchorMode: string(mode),
+		LedgerRecordType: ledgerType, LedgerRecordID: ledgerID,
 	}
 	switch env.Actor.Kind {
 	case kafka.ActorOfficer:
@@ -168,22 +173,4 @@ func (h *Handler) build(env kafka.Envelope) (canon.AuditRow, *store.ChainEntry, 
 		row.ActorCitizenID = env.Actor.ID
 	}
 	return row, entry, nil
-}
-
-// withLedgerRecord gắn khoá ledger_record (chỉ mã băm và tham chiếu) vào details, để audit_log giữ
-// được bản ghi ghi mốc của nó: lược đồ audit_log không có cột cho phần này (xem báo cáo T2.3).
-func withLedgerRecord(details json.RawMessage, lr *LedgerRecord) (json.RawMessage, error) {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(details, &m); err != nil {
-		return nil, fmt.Errorf("details: %w", err)
-	}
-	if m == nil {
-		m = map[string]json.RawMessage{}
-	}
-	b, err := json.Marshal(lr)
-	if err != nil {
-		return nil, err
-	}
-	m["ledger_record"] = b
-	return json.Marshal(m)
 }

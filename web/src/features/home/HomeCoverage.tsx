@@ -6,7 +6,7 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
-import { formatDate, formatInt, formatPercent } from "@/lib/format";
+import { formatDate, formatInt, formatPercent, unitName } from "@/lib/format";
 
 const TOP_UNITS = 4;
 const RATE_PENDING_NOTE = "Tỷ lệ chưa có số liệu: tổng số thửa của thành phố chưa được chốt nguồn.";
@@ -135,8 +135,8 @@ export function HomeCoverage() {
                 {data.by_admin_unit.slice(0, TOP_UNITS).map((u) => (
                   <li key={u.admin_unit.code} className="cd h-cov__item">
                     <div className="h-cov__head">
-                      <span className="h-cov__name">{u.admin_unit.name}</span>
-                      <Rate pct={u.digitized_rate_pct} label={`Tỷ lệ số hoá ${u.admin_unit.name}`} />
+                      <span className="h-cov__name">{unitName(u.admin_unit)}</span>
+                      <Rate pct={u.digitized_rate_pct} label={`Tỷ lệ số hoá ${unitName(u.admin_unit)}`} />
                     </div>
                     {u.registry_branch?.name ? <span className="h-cov__sub">{u.registry_branch.name}</span> : null}
                     <Bar pct={u.digitized_rate_pct} />

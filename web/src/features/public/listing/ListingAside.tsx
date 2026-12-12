@@ -6,7 +6,7 @@ import Link from "next/link";
 import { api } from "@/api/client";
 import { ApiError, errorMessage, unwrap } from "@/api/errors";
 import { Button, ButtonLink, WipBlock } from "@/design";
-import { formatPricePerM2, formatPriceShort } from "@/lib/format";
+import { formatPricePerM2, formatPriceShort, unitName } from "@/lib/format";
 import type { components } from "@/api/generated/transaction-service";
 
 type ListingDetail = components["schemas"]["ListingDetail"];
@@ -90,7 +90,7 @@ export function ListingAside({ listing: l }: { listing: ListingDetail }) {
           </div>
         </dl>
         <Link href="/gia-dat" className="h-more">
-          Tra cứu bảng giá đất{unit ? ` — ${unit.name}` : ""} →
+          Tra cứu bảng giá đất{unit ? ` — ${unitName(unit)}` : ""} →
         </Link>
         <p className="ld-aside__note">
           Khi hồ sơ giao dịch được nộp, hệ thống đối chiếu giá các bên khai báo với bảng giá đất nhân hệ số K. Khai thấp hơn
@@ -109,7 +109,7 @@ export function ListingAside({ listing: l }: { listing: ListingDetail }) {
           Vị trí
         </h2>
         <p className="ld-aside__lead">
-          {unit?.name ?? "—"}
+          {unitName(unit)}
           {c?.lat !== undefined && c?.lon !== undefined ? (
             <span className="tn">
               {" "}

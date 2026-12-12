@@ -17,7 +17,8 @@ public sealed class DomainTests
     private static CaseDocument Upload(DocumentType type, CaseDocument? previous, SignatureCheck? signature = null)
     {
         var id = Guid.CreateVersion7();
-        return CaseDocument.UploadByCitizen(id, CaseId, type, previous, File(id), signature ?? SignatureCheck.NotApplicable, null, Citizen, Now);
+        var head = previous is null ? VersionHead.Empty : new VersionHead(previous.Id, previous.VersionNo);
+        return CaseDocument.UploadByCitizen(id, CaseId, type, head, File(id), signature ?? SignatureCheck.NotApplicable, null, Citizen, Now);
     }
 
     [Fact]
@@ -35,10 +36,47 @@ public sealed class DomainTests
     }
 
     [Fact]
-    public void Previous_version_of_other_type_is_rejected()
+    public void Version_head_must_be_consistent()
     {
-        var first = Upload(Type("certificate_scan"), null);
-        Assert.Throws<ArgumentException>(() => Upload(Type("cadastral_extract"), first));
+        Assert.Throws<ArgumentException>(() => new VersionHead(null, 2));
+        Assert.Throws<ArgumentException>(() => new VersionHead(Guid.CreateVersion7(), 0));
+        Assert.Equal(1, VersionHead.Empty.NextVersionNo);
+        Assert.Equal(4, new VersionHead(Guid.CreateVersion7(), 3).NextVersionNo);
+    }
+
+    [Fact]
+    public void Withdraw_sets_soft_delete_once_by_uploader_only()
+    {
+        var doc = Upload(Type(), null);
+        var other = Assert.Throws<GdddException>(() => doc.Withdraw(Guid.CreateVersion7(), Now));
+        Assert.Equal(ErrorCodes.NotFound, other.Code);
+
+        doc.Withdraw(Citizen, Now);
+        Assert.True(doc.IsWithdrawn);
+        Assert.Equal(Now, doc.WithdrawnAt);
+        Assert.Equal(Citizen, doc.WithdrawnByCitizenId);
+        Assert.Equal(2, doc.Version);
+
+        var again = Assert.Throws<GdddException>(() => doc.Withdraw(Citizen, Now.AddMinutes(1)));
+        Assert.Equal(ErrorCodes.NotFound, again.Code);
+        Assert.Equal(Now, doc.WithdrawnAt);
+    }
+
+    [Fact]
+    public void Withdrawn_document_cannot_be_linked_to_supplement()
+    {
+        var doc = Upload(Type(), null);
+        doc.Withdraw(Citizen, Now);
+        var ex = Assert.Throws<GdddException>(() => doc.LinkSupplement(Guid.CreateVersion7()));
+        Assert.Equal(ErrorCodes.CaseInvalidTransition, ex.Code);
+    }
+
+    [Fact]
+    public void Document_marked_resubmit_by_system_can_still_be_withdrawn()
+    {
+        var doc = Upload(Type("change_registration_form", signature: true), null, new SignatureCheck(DocumentSignatureStatus.Expired, "{}"));
+        doc.Withdraw(Citizen, Now);
+        Assert.True(doc.IsWithdrawn);
     }
 
     [Fact]

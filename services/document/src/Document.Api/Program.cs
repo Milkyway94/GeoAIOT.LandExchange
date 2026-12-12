@@ -18,6 +18,9 @@ public static class Program
     /// <summary>Tên service trong OpenTelemetry và nhật ký.</summary>
     public const string ServiceName = "document-service";
 
+    // Phần bao của thông điệp gRPC ngoài nội dung tệp (các trường chuỗi, mã định danh).
+    private const int GrpcEnvelopeBytes = 64 * 1024;
+
     /// <summary>Chạy service.</summary>
     public static async Task Main(string[] args)
     {
@@ -63,7 +66,13 @@ public static class Program
             .AddJwtBearer(AuthOptions.CitizenScheme, o => ConfigureRealm(o, auth.Citizen));
         services.AddAuthorization();
 
-        services.AddGrpc(o => o.Interceptors.Add<InternalCallInterceptor>());
+        // Giới hạn thông điệp gRPC theo tệp lớn nhất nhận qua SignDocument, StoreRestrictionScan (CC-163) cộng phần bao.
+        var limits = configuration.GetSection(Gddd.Document.Application.InternalFileLimits.SectionName).Get<Gddd.Document.Application.InternalFileLimits>() ?? new Gddd.Document.Application.InternalFileLimits();
+        services.AddGrpc(o =>
+        {
+            o.Interceptors.Add<InternalCallInterceptor>();
+            o.MaxReceiveMessageSize = (int)Math.Min(int.MaxValue, Math.Max(limits.RestrictionScanMaxBytes, limits.DecisionPdfMaxBytes) + GrpcEnvelopeBytes);
+        });
         overrideServices?.Invoke(services);
 
         var app = builder.Build();

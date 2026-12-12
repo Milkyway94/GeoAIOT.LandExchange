@@ -50,7 +50,14 @@ public sealed class S3ObjectStorage(HttpClient http, IOptions<StorageOptions> op
     private StorageOptions Options => options.Value;
 
     /// <inheritdoc />
-    public async Task PutAsync(string key, Stream content, long length, string contentType, ReadOnlyMemory<byte> sha256, CancellationToken cancellationToken)
+    public async Task PutAsync(
+        string key,
+        Stream content,
+        long length,
+        string contentType,
+        ReadOnlyMemory<byte> sha256,
+        IReadOnlyDictionary<string, string>? metadata,
+        CancellationToken cancellationToken)
     {
         var payloadHash = SigV4.Hex(sha256.Span);
         var extra = new List<KeyValuePair<string, string>>
@@ -61,6 +68,16 @@ public sealed class S3ObjectStorage(HttpClient http, IOptions<StorageOptions> op
         if (string.Equals(Options.ServerSideEncryption, "sse-s3", StringComparison.OrdinalIgnoreCase))
         {
             extra.Add(new("x-amz-server-side-encryption", "AES256"));
+        }
+
+        foreach (var (name, value) in metadata ?? new Dictionary<string, string>())
+        {
+            if (!IsMetadataToken(name) || !IsMetadataValue(value))
+            {
+                throw new ArgumentException("Siêu dữ liệu đối tượng chỉ nhận tên chữ thường và giá trị ASCII in được.", nameof(metadata));
+            }
+
+            extra.Add(new(MetadataPrefix + name, value));
         }
 
         using var request = Signed(HttpMethod.Put, ObjectPath(key), payloadHash, extra);
@@ -75,6 +92,29 @@ public sealed class S3ObjectStorage(HttpClient http, IOptions<StorageOptions> op
         }
 
         await EnsureSuccessAsync(response, "ghi", cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<StoredObjectInfo?> HeadAsync(string key, CancellationToken cancellationToken)
+    {
+        using var request = Signed(HttpMethod.Head, ObjectPath(key), SigV4.EmptyPayloadHash, []);
+        using var response = await http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        await EnsureSuccessAsync(response, "đọc thông tin", cancellationToken);
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, values) in response.Headers)
+        {
+            if (name.StartsWith(MetadataPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                metadata[name[MetadataPrefix.Length..].ToLowerInvariant()] = string.Join(',', values);
+            }
+        }
+
+        return new StoredObjectInfo(response.Content.Headers.ContentLength ?? 0, metadata);
     }
 
     /// <inheritdoc />
@@ -149,6 +189,14 @@ public sealed class S3ObjectStorage(HttpClient http, IOptions<StorageOptions> op
         using var response = await http.SendAsync(request, cancellationToken);
         await EnsureSuccessAsync(response, "tạo bucket", cancellationToken);
     }
+
+    private const string MetadataPrefix = "x-amz-meta-";
+
+    private static bool IsMetadataToken(string name) =>
+        name.Length is > 0 and <= 64 && name.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
+
+    private static bool IsMetadataValue(string value) =>
+        value.Length <= 256 && value.All(c => c is >= ' ' and <= '~');
 
     private Uri Endpoint => Options.Endpoint ?? throw new InvalidOperationException("Thiếu Storage:Endpoint.");
 

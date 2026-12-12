@@ -7,7 +7,7 @@ import { unwrap } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { MockNote } from "@/components/MockNote";
 import { Badge, listingStatusView } from "@/design";
-import { formatArea, formatDate, formatInt, formatPriceShort } from "@/lib/format";
+import { formatArea, formatDate, formatInt, formatPriceShort, unitName } from "@/lib/format";
 
 const PAGE_SIZE = 6;
 
@@ -58,7 +58,7 @@ export function HomeListings() {
                       </Link>
                       <div className="h-list__meta">
                         <span className="tn">{formatArea(l.area_m2)}</span>
-                        {l.admin_unit ? ` · ${l.admin_unit.name}` : ""} · <span className="mono">{l.case_code}</span>
+                        {l.admin_unit ? ` · ${unitName(l.admin_unit)}` : ""} · <span className="mono">{l.case_code}</span>
                       </div>
                     </div>
                     <div className="h-list__side">
