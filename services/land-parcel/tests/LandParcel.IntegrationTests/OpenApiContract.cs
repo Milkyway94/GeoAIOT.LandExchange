@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Gddd.Testing;
 using Json.Pointer;
 using Json.Schema;
-using YamlDotNet.Serialization;
+using YamlDotNet.RepresentationModel;
 
 namespace LandParcel.IntegrationTests;
 
@@ -29,11 +29,54 @@ internal static class OpenApiContract
         return (options, service);
     }
 
+    // Đọc YAML theo nút, giữ kiểu của vô hướng không đặt trong nháy (số, true/false, null): chuyển qua
+    // Deserialize<object> thì mọi vô hướng thành chuỗi, lược đồ có minimum, maximum hỏng khi kiểm.
     private static JsonNode ReadYaml(string path)
     {
-        var yaml = new DeserializerBuilder().Build().Deserialize<object>(File.ReadAllText(path));
-        var json = new SerializerBuilder().JsonCompatible().Build().Serialize(yaml);
-        return JsonNode.Parse(json)!;
+        var stream = new YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(path)))
+        {
+            stream.Load(reader);
+        }
+
+        return ToJson(stream.Documents[0].RootNode)!;
+    }
+
+    private static JsonNode? ToJson(YamlNode node) => node switch
+    {
+        YamlMappingNode map => new JsonObject(map.Children.Select(kv =>
+            KeyValuePair.Create(((YamlScalarNode)kv.Key).Value!, ToJson(kv.Value)))),
+        YamlSequenceNode seq => new JsonArray([.. seq.Children.Select(ToJson)]),
+        YamlScalarNode scalar => Scalar(scalar),
+        _ => throw new InvalidOperationException("Nút YAML không hỗ trợ."),
+    };
+
+    private static JsonValue? Scalar(YamlScalarNode scalar)
+    {
+        var text = scalar.Value ?? string.Empty;
+        if (scalar.Style != YamlDotNet.Core.ScalarStyle.Plain)
+        {
+            return JsonValue.Create(text);
+        }
+
+        if (text is "null" or "~" or "")
+        {
+            return null;
+        }
+
+        if (text is "true" or "false")
+        {
+            return JsonValue.Create(text == "true");
+        }
+
+        if (long.TryParse(text, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var l))
+        {
+            return JsonValue.Create(l);
+        }
+
+        return decimal.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)
+            ? JsonValue.Create(d)
+            : JsonValue.Create(text);
     }
 
     /// <summary>Kiểm <paramref name="body"/> theo lược đồ phản hồi của một thao tác; sai thì ném lỗi kèm chi tiết.</summary>

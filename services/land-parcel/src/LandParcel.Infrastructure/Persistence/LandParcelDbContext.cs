@@ -50,6 +50,9 @@ public sealed class LandParcelDbContext(DbContextOptions<LandParcelDbContext> op
     public DbSet<PublicParcelRow> PublicParcels => Set<PublicParcelRow>();
 
     /// <inheritdoc />
+    public DbSet<PublicParcelGeometryRow> PublicParcelGeometries => Set<PublicParcelGeometryRow>();
+
+    /// <inheritdoc />
     public DbSet<SyncErrorQueueEntry> SyncErrors => Set<SyncErrorQueueEntry>();
 
     /// <inheritdoc />
@@ -145,6 +148,14 @@ public sealed class LandParcelDbContext(DbContextOptions<LandParcelDbContext> op
             b.ToView("public_land_parcel", SharedSchema);
             b.HasNoKey();
             b.Property(e => e.AreaM2).HasColumnName("area_m2").HasPrecision(14, 2);
+        });
+
+        modelBuilder.Entity<PublicParcelGeometryRow>(b =>
+        {
+            b.ToView("public_parcel_geometry", Schema);
+            b.HasNoKey();
+            b.Property(e => e.Geom).HasColumnType("geometry(MultiPolygon, 4326)");
+            b.Property(e => e.Centroid).HasColumnType("geometry(Point, 4326)");
         });
 
         modelBuilder.ConfigureOutbox(Schema);

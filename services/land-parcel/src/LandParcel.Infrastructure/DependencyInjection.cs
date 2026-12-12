@@ -5,6 +5,7 @@ using LandParcel.Application.Commands;
 using LandParcel.Application.Queries;
 using LandParcel.Domain;
 using LandParcel.Infrastructure.Identity;
+using LandParcel.Infrastructure.Integration;
 using LandParcel.Infrastructure.Messaging;
 using LandParcel.Infrastructure.Persistence;
 using LandParcel.Infrastructure.Search;
@@ -43,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<ParcelQueries>();
         services.AddScoped<AdminUnitQueries>();
         services.AddScoped<MapQueries>();
+        services.Configure<MapOptions>(configuration.GetSection(MapOptions.SectionName));
+        services.AddScoped<PublicQueries>();
         services.AddScoped<ParcelCommands>();
         services.AddScoped<AdminUnitCommands>();
 
@@ -51,6 +54,15 @@ public static class DependencyInjection
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         services.AddHostedService<SyncErrorConsumer>();
+        services.AddScoped<IlisSnapshotCommands>();
+        services.AddHostedService<IlisSnapshotConsumer>();
+        services.Configure<IntegrationGatewayOptions>(configuration.GetSection(IntegrationGatewayOptions.SectionName));
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.IlisService.IlisServiceClient>((sp, o) =>
+        {
+            o.Address = configuration.GetSection(IntegrationGatewayOptions.SectionName).Get<IntegrationGatewayOptions>()?.GrpcAddress
+                ?? throw new InvalidOperationException($"Thiếu {IntegrationGatewayOptions.SectionName}:GrpcAddress.");
+        });
+        services.AddScoped<IIlisLandUserSource, GrpcIlisLandUserSource>();
 
         services.Configure<ElasticsearchOptions>(configuration.GetSection(ElasticsearchOptions.SectionName));
         services.AddHttpClient<PublicParcelIndex>((sp, http) =>
@@ -59,6 +71,7 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException($"Thiếu {ElasticsearchOptions.SectionName}:Url.");
             http.BaseAddress = url.AbsoluteUri.EndsWith('/') ? url : new Uri(url.AbsoluteUri + "/");
         });
+        services.AddTransient<IPublicParcelSearch>(sp => sp.GetRequiredService<PublicParcelIndex>());
         services.AddSingleton<PublicParcelIndexer>();
         services.AddHostedService<PublicIndexConsumer>();
 

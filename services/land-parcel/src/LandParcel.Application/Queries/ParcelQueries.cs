@@ -66,11 +66,38 @@ public sealed class ParcelQueries(
             .Where(p => p.ParcelCode == parcelCode)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new GdddException(ErrorCodes.NotFound);
+        var centroid = await db.PublicParcelGeometries.AsNoTracking()
+            .Where(g => g.ParcelId == row.Id)
+            .Select(g => g.Centroid)
+            .FirstOrDefaultAsync(cancellationToken);
         var catalog = await catalogProvider.GetAsync(cancellationToken);
         return new PublicParcelDto(
             row.ParcelCode, row.MapSheetNo, row.ParcelNo, row.AddressText,
             catalog.UnitRef(row.AdminUnitCode), catalog.LandTypeRef(row.LandTypeCode),
-            row.AreaM2, EnumText.Of(row.TermType), row.PlanningStatus);
+            row.AreaM2, EnumText.Of(row.TermType), row.PlanningStatus, EnumText.Of(row.TradeStatus),
+            centroid is null ? null : new PointDto(centroid.X, centroid.Y));
+    }
+
+    /// <summary>
+    /// Tình trạng quy hoạch công khai (GET /map/parcels/{parcel_code}/planning). Chỉ đọc view công khai:
+    /// planning_affected_area_m2 không có trong view nên trả null, is_affected null.
+    /// </summary>
+    public async Task<ParcelPlanningDto> GetPlanningAsync(string parcelCode, CancellationToken cancellationToken)
+    {
+        if (actor.Kind != ActorKind.Public || scope.Current.Kind != DataScopeKind.Public)
+        {
+            throw new InvalidOperationException("Đường công khai phải chạy trong ngữ cảnh DataScopeContext.Public.");
+        }
+
+        var row = await db.PublicParcels.AsNoTracking()
+            .Where(p => p.ParcelCode == parcelCode)
+            .Select(p => new { p.ParcelCode, p.PlanningStatus })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+
+        // CẦN CHỐT: T1.C1-PUBLIC-COLUMNS — planning_affected_area_m2 chưa thuộc view công khai; CẦN CHỐT:
+        // T1.9-PLANNING-LAYER — chưa có bảng quy hoạch. Không suy is_affected từ chuỗi planning_status.
+        return new ParcelPlanningDto(row.ParcelCode, string.IsNullOrWhiteSpace(row.PlanningStatus) ? null : row.PlanningStatus, null, null);
     }
 
     /// <summary>Danh sách thửa trong phạm vi phụ trách (GET /admin/parcels).</summary>

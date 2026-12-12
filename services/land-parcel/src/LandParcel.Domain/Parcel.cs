@@ -31,7 +31,7 @@ public static class AddressResolutionStatus
 /// VNPT iLIS, trừ các cột trạng thái do sàn tính. Sàn không ghi về iLIS và không tự hoà giải khi lệch
 /// (CLAUDE.md ràng buộc 3): lệch thì tạm khoá giao dịch (<see cref="ApplySyncError"/>).
 /// </summary>
-public sealed class Parcel : IAdminUnitScoped
+public sealed partial class Parcel : IAdminUnitScoped
 {
     private Parcel()
     {
@@ -353,7 +353,7 @@ public sealed class ParcelGeometry
 }
 
 /// <summary>Giấy chứng nhận (bảng land_parcel.certificate).</summary>
-public sealed class Certificate
+public sealed partial class Certificate
 {
     private Certificate()
     {
@@ -407,7 +407,7 @@ public sealed class Certificate
 /// Chủ sử dụng (bảng land_parcel.parcel_owner). Dữ liệu cá nhân: chỉ ngữ cảnh được xem nội dung hồ sơ
 /// mới đọc được (docs/06 RLS-03, AC-003), nên là <see cref="ICaseContent"/>.
 /// </summary>
-public sealed class ParcelOwner : ICaseContent
+public sealed partial class ParcelOwner : ICaseContent
 {
     private ParcelOwner()
     {
@@ -459,7 +459,7 @@ public sealed class ParcelOwner : ICaseContent
 }
 
 /// <summary>Văn bản ngăn chặn hoặc hạn chế quyền (bảng land_parcel.parcel_restriction).</summary>
-public sealed class ParcelRestriction
+public sealed partial class ParcelRestriction
 {
     private ParcelRestriction()
     {

@@ -17,6 +17,14 @@ internal static class Seed
     public static readonly Guid SyncErrorRedeliver = Guid.Parse("0195f000-0000-7000-8000-0000000000e2");
     public static readonly Guid CitizenOwnerTa1 = Guid.Parse("0195f000-0000-7000-8000-0000000000c1");
     public static readonly Guid CitizenOther = Guid.Parse("0195f000-0000-7000-8000-0000000000c2");
+    public static readonly Guid ParcelSnapshot = Guid.Parse("0195f000-0000-7000-8000-000000000021");
+    public static readonly Guid ParcelSnapshotRedeliver = Guid.Parse("0195f000-0000-7000-8000-000000000022");
+    public const string IlisSnapshot = "GL-ILIS-021";
+    public const string IlisSnapshotRedeliver = "GL-ILIS-022";
+
+    /// <summary>Băm giả lập (chuỗi lặp), không ứng với số định danh nào.</summary>
+    public const string OldOwnerHash = "1111111111111111111111111111111111111111111111111111111111111111";
+    public const string NewOwnerHash = "2222222222222222222222222222222222222222222222222222222222222222";
 
     public const string Sql = """
         -- DỮ LIỆU GIẢ LẬP (kiểm thử land-parcel-service).
@@ -68,6 +76,21 @@ internal static class Seed
         INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_masked, citizen_id, is_primary, match_status) VALUES
           ('0195f000-0000-7000-8000-000000000001', 'citizen', 'Nguyễn Văn Giả Lập', '0920******01', '0195f000-0000-7000-8000-0000000000c1', true, 'matched'),
           ('0195f000-0000-7000-8000-000000000011', 'citizen', 'Trần Thị Giả Lập', '0920******02', '0195f000-0000-7000-8000-0000000000c2', true, 'matched');
+
+        -- Thửa nhận ảnh dữ liệu iLIS (giả lập).
+        INSERT INTO shared.land_parcel (id, parcel_code, ilis_parcel_id, map_sheet_no, parcel_no, admin_unit_code, address_text,
+            address_resolution_status, land_type_code, area_m2, area_m2_cadastral, term_type, trade_status, sync_status, is_digitized) VALUES
+          ('0195f000-0000-7000-8000-000000000021', 'GL-TA-021', 'GL-ILIS-021', '30', '21', '92TA', 'Số 21 đường Giả Lập', 'confirmed',
+            'ODT', 100.00, NULL, 'indefinite', 'tradable', 'syncing', true),
+          ('0195f000-0000-7000-8000-000000000022', 'GL-TA-022', 'GL-ILIS-022', '30', '22', '92TA', 'Số 22 đường Giả Lập', 'confirmed',
+            'ODT', 110.00, 100.40, 'indefinite', 'tradable', 'matched', true);
+        INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_hash, national_id_masked, is_primary, match_status) VALUES
+          ('0195f000-0000-7000-8000-000000000021', 'citizen', 'Lê Văn Cũ Giả Lập', decode('1111111111111111111111111111111111111111111111111111111111111111', 'hex'), '0920******21', true, 'matched'),
+          ('0195f000-0000-7000-8000-000000000022', 'citizen', 'Phạm Thị Giả Lập', decode('3333333333333333333333333333333333333333333333333333333333333333', 'hex'), '0920******22', true, 'matched');
+        INSERT INTO land_parcel.parcel_restriction (parcel_id, document_no, restriction_type, issuing_authority, effective_from, status, source, entered_by, scanned_document_key) VALUES
+          ('0195f000-0000-7000-8000-000000000021', 'GL-ILIS-OLD-1', 'mortgage', 'Ngân hàng Giả Lập', '2024-01-01', 'active', 'ilis_sync', NULL, NULL),
+          ('0195f000-0000-7000-8000-000000000021', 'GL-TOA-1', 'court_order', 'Toà án Giả Lập', '2024-02-01', 'expired', 'court_manual',
+            '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap.pdf');
 
         INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id) VALUES
           ('0195f000-0000-7000-8000-0000000000e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ sử dụng (giả lập)', '0195f000-0000-7000-8000-000000000002'),

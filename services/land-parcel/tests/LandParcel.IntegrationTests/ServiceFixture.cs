@@ -50,6 +50,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeOfficerAccess Officers { get; } = new();
 
+    public FakeIlisLandUsers LandUsers { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
@@ -72,7 +74,7 @@ public sealed class ServiceFixture : IAsyncLifetime
         using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = KafkaBootstrap }).Build())
         {
             await admin.CreateTopicsAsync(
-                new[] { "gddd.domain.sync", "gddd.domain.parcel", "gddd.domain.audit" }.Select(t => new TopicSpecification { Name = t, NumPartitions = 1, ReplicationFactor = 1 }));
+                new[] { "gddd.domain.sync", "gddd.domain.parcel", "gddd.domain.audit", "gddd.domain.ilis", "gddd.domain.restriction" }.Select(t => new TopicSpecification { Name = t, NumPartitions = 1, ReplicationFactor = 1 }));
         }
 
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(ConfigureHost);
@@ -90,12 +92,15 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Elasticsearch:Url", ElasticsearchUrl.AbsoluteUri);
         builder.UseSetting("Elasticsearch:PublicParcelIndex", IndexName);
         builder.UseSetting("Identity:GrpcAddress", "http://identity.invalid");
+        builder.UseSetting("IntegrationGateway:GrpcAddress", "http://integration-gateway.invalid");
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorFileLoggerProvider>();
             services.RemoveAll<IOfficerAccessProvider>();
             services.AddSingleton<IOfficerAccessProvider>(Officers);
+            services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
+            services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>

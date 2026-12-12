@@ -19,7 +19,15 @@ public sealed record PageMetaDto(int Page, int PageSize, int TotalItems, int Tot
 /// <summary>Một trang kết quả.</summary>
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, PageMetaDto Meta);
 
-/// <summary>Thông tin công khai của thửa (PublicParcel), chỉ từ cột của view công khai.</summary>
+/// <summary>Point (common.yaml): kinh độ, vĩ độ EPSG:4326.</summary>
+public sealed record PointDto(double Lon, double Lat);
+
+/// <summary>
+/// Thông tin công khai của thửa (PublicParcel), chỉ từ cột của view shared.public_land_parcel và tâm thửa
+/// của view land_parcel.public_parcel_geometry. Trường schema cho phép mà view không có (term_end_date,
+/// certificate_no, certificate_issued_date, ownership_form, use_origin, article55) không trả:
+/// CẦN CHỐT: T1.C1-PUBLIC-COLUMNS.
+/// </summary>
 public sealed record PublicParcelDto(
     string ParcelCode,
     string MapSheetNo,
@@ -29,7 +37,22 @@ public sealed record PublicParcelDto(
     LandTypeRefDto? LandType,
     decimal AreaM2,
     string TermType,
-    string? PlanningStatus);
+    string? PlanningStatus,
+    string TradeStatus,
+    PointDto? Centroid);
+
+/// <summary>LandTypePublic (GET /land-types).</summary>
+public sealed record LandTypePublicDto(string Code, string Name, string GroupCode, bool IsTradable);
+
+/// <summary>GeocodeResult (GET /map/geocode).</summary>
+public sealed record GeocodeResultDto(string Kind, string Label, AdminUnitRefDto? AdminUnit, string? ParcelCode, PointDto Point, int Zoom, string? Bbox);
+
+/// <summary>
+/// ParcelPlanning (GET /map/parcels/{parcel_code}/planning). Đường công khai chỉ đọc view công khai: có
+/// planning_status; planning_affected_area_m2 không có trong view nên null, kéo theo is_affected null
+/// (không được hiển thị thành "không vướng quy hoạch"). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS, T1.9-PLANNING-LAYER.
+/// </summary>
+public sealed record ParcelPlanningDto(string ParcelCode, string? PlanningStatus, decimal? PlanningAffectedAreaM2, bool? IsAffected);
 
 /// <summary>Certificate.</summary>
 public sealed record CertificateDto(
@@ -123,9 +146,19 @@ public sealed record AdminUnitDto(
     string? LegacyProvinceCode,
     int Version);
 
-/// <summary>AdminUnitMapping (land-parcel-service.openapi.yaml).</summary>
+/// <summary>
+/// AdminUnitMapping (land-parcel-service.openapi.yaml). Sáu cột thật của admin_unit_mapping đi trước; các
+/// trường cũ (legacy_address_text, mapping_version, effective_from, confidence) giữ theo hợp đồng nhưng
+/// không phải cột db: CẦN CHỐT: CC-137.
+/// </summary>
 public sealed record AdminUnitMappingDto(
     Guid Id,
+    string OldUnitCode,
+    string NewUnitCode,
+    bool IsAmbiguous,
+    string? ResolutionHint,
+    DateOnly EffectiveDate,
+    string? LegalBasis,
     string LegacyAddressText,
     string? LegacyUnitCode,
     string? LegacyProvinceCode,
@@ -142,8 +175,21 @@ public sealed record ResolveCandidateDto(AdminUnitRefDto CurrentUnit, string Con
 /// <summary>AdminUnitResolveResult.</summary>
 public sealed record AdminUnitResolveResultDto(string Query, IReadOnlyList<ResolveCandidateDto> Candidates, bool RequiresOfficerConfirmation);
 
-/// <summary>MapCluster: cụm theo phường, xã (không trả vị trí từng thửa).</summary>
-public sealed record MapClusterDto(double Lon, double Lat, int ParcelCount, long? PriceMinVnd, long? PriceMaxVnd, double? RadiusM, string AdminUnitCode);
+/// <summary>
+/// MapCluster: cụm theo phường, xã (không trả vị trí từng thửa). status và status_counts là giá trị
+/// listing_status của tin rao bán (transaction-service); service này không có dữ liệu tin rao nên để null,
+/// không ghi ra (không bịa). Xem mục Cần sửa hợp đồng của báo cáo T1.6b.
+/// </summary>
+public sealed record MapClusterDto(
+    double Lon,
+    double Lat,
+    int ParcelCount,
+    long? PriceMinVnd,
+    long? PriceMaxVnd,
+    double? RadiusM,
+    string AdminUnitCode,
+    string? Status = null,
+    IReadOnlyDictionary<string, int>? StatusCounts = null);
 
 /// <summary>Meta của /map/clusters.</summary>
 public sealed record MapClusterMetaDto(int Zoom, string Bbox, int TotalInViewport);

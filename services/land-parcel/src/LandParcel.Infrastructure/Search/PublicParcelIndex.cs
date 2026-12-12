@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LandParcel.Application.Queries;
 
 namespace LandParcel.Infrastructure.Search;
 
@@ -101,7 +103,7 @@ internal sealed partial class SearchJsonContext : JsonSerializerContext;
 /// Chỉ mục công khai của thửa đất trên Elasticsearch 8, gọi REST qua HttpClient (không phụ thuộc thư
 /// viện phản chiếu). PostgreSQL là nguồn sự thật; chỉ mục dựng lại được toàn bộ (ADR-016).
 /// </summary>
-public sealed class PublicParcelIndex(HttpClient http, Microsoft.Extensions.Options.IOptions<ElasticsearchOptions> options)
+public sealed class PublicParcelIndex(HttpClient http, Microsoft.Extensions.Options.IOptions<ElasticsearchOptions> options) : IPublicParcelSearch
 {
     /// <summary>
     /// Ánh xạ chặt (dynamic: strict): tài liệu có trường ngoài danh sách thì Elasticsearch từ chối, nên
@@ -223,6 +225,44 @@ public sealed class PublicParcelIndex(HttpClient http, Microsoft.Extensions.Opti
         var root = await response.Content.ReadFromJsonAsync(SearchJsonContext.Default.JsonElement, cancellationToken);
         return [.. root.GetProperty("hits").GetProperty("hits").EnumerateArray()
             .Select(h => h.GetProperty("_source").GetProperty("parcel_code").GetString()!)];
+    }
+
+    /// <summary>
+    /// Tìm cho /map/geocode: mã thửa khớp đúng được ưu tiên, rồi địa chỉ, tên phường xã (cả tên cũ); lọc
+    /// theo phường, xã nếu có. Chỉ trả cột công khai.
+    /// </summary>
+    public async Task<IReadOnlyList<PublicParcelHit>> SearchAsync(string text, string? adminUnitCode, int size, CancellationToken cancellationToken)
+    {
+        var q = JsonSerializer.Serialize(text, SearchJsonContext.Default.String);
+        var filter = string.IsNullOrEmpty(adminUnitCode)
+            ? string.Empty
+            : ",\"filter\":[{\"term\":{\"admin_unit_code\":" + JsonSerializer.Serialize(adminUnitCode, SearchJsonContext.Default.String) + "}}]";
+        var query = new StringBuilder()
+            .Append("{\"size\":").Append(size.ToString(CultureInfo.InvariantCulture))
+            .Append(",\"_source\":[\"id\",\"parcel_code\",\"admin_unit_code\",\"address_text\"],\"query\":{\"bool\":{\"should\":[")
+            .Append("{\"term\":{\"parcel_code\":{\"value\":").Append(q).Append(",\"boost\":10}}},")
+            .Append("{\"multi_match\":{\"query\":").Append(q)
+            .Append(",\"fields\":[\"address_text^2\",\"admin_unit_name\",\"legacy_admin_unit_names\"],\"operator\":\"and\"}}")
+            .Append("],\"minimum_should_match\":1").Append(filter).Append("}}}")
+            .ToString();
+        using var content = new StringContent(query, Encoding.UTF8, "application/json");
+        using var response = await http.PostAsync(new Uri($"{Index}/_search", UriKind.Relative), content, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return []; // chỉ mục chưa dựng
+        }
+
+        response.EnsureSuccessStatusCode();
+        var root = await response.Content.ReadFromJsonAsync(SearchJsonContext.Default.JsonElement, cancellationToken);
+        return [.. root.GetProperty("hits").GetProperty("hits").EnumerateArray().Select(h =>
+        {
+            var s = h.GetProperty("_source");
+            return new PublicParcelHit(
+                Guid.Parse(s.GetProperty("id").GetString()!, CultureInfo.InvariantCulture),
+                s.GetProperty("parcel_code").GetString()!,
+                s.GetProperty("admin_unit_code").GetString()!,
+                s.TryGetProperty("address_text", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : null);
+        })];
     }
 
     private async Task BulkAsync(string ndjson, CancellationToken cancellationToken)
