@@ -53,6 +53,7 @@ public static class Program
         services.AddSingleton(ReadLoginPolicy(configuration));
         services.AddScoped<KeycloakSync>();
         services.AddScoped<OfficerAccessService>();
+        services.AddScoped<SecurityEventWriter>();
         services.AddScoped<OfficerSessionService>();
         services.AddScoped<SessionManagementService>();
         services.AddScoped<OfficerAccountService>();
@@ -91,12 +92,19 @@ public static class Program
 
     private static void ConfigureRealm(JwtBearerOptions o, RealmAuthOptions realm)
     {
+        if (string.IsNullOrWhiteSpace(realm.Audience))
+        {
+            // docs/04 mục 2.3: mọi service nhận token phải kiểm aud, không chỉ iss và chữ ký.
+            throw new InvalidOperationException("Thiếu Gddd:Auth:<realm>:Audience (gddd-admin-api, gddd-public-api).");
+        }
+
         o.Authority = realm.Authority;
         o.Audience = realm.Audience;
         o.RequireHttpsMetadata = realm.RequireHttpsMetadata;
         o.MapInboundClaims = false;
         o.TokenValidationParameters.ValidateIssuer = true;
-        o.TokenValidationParameters.ValidateAudience = !string.IsNullOrEmpty(realm.Audience);
+        o.TokenValidationParameters.ValidateAudience = true;
+        o.TokenValidationParameters.ValidAudience = realm.Audience;
         o.TokenValidationParameters.ValidateLifetime = true;
         o.TokenValidationParameters.NameClaimType = "preferred_username";
     }
@@ -108,6 +116,7 @@ public static class Program
         {
             IdleMinutes = section.GetValue("IdleMinutes", 30),
             AbsoluteHours = section.GetValue("AbsoluteHours", 8),
+            AccessTokenMinutes = section.GetValue("AccessTokenMinutes", 30),
             // CẦN CHỐT: T2.2-OFFICE-HOURS.
             OfficeStart = ParseTime(section["OfficeStart"]),
             OfficeEnd = ParseTime(section["OfficeEnd"]),

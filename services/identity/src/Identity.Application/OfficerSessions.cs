@@ -36,6 +36,36 @@ public sealed class OfficerAccessService(IIdentityStore store, TimeProvider time
         return OfficerAccessBuilder.Build(officer, data, Today);
     }
 
+    /// <summary>
+    /// Ngữ cảnh theo claim sub (officer.external_id, nguồn keycloak) kèm trạng thái phiên khi có sid
+    /// (AccessService.GetOfficerAccessContextByExternalId, CC-106, QT-SS7, KC-03). Không có cán bộ: NOT_FOUND.
+    /// Chỉ đọc: không mở phiên, không gia hạn idle (việc của identity-service ở chặng 1 của chính nó).
+    /// </summary>
+    public async Task<(OfficerAccess Access, bool? SessionActive)> GetByExternalIdAsync(string? externalId, string? sid, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(externalId))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("external_id", "required")]);
+        }
+
+        var officer = await store.FindOfficerByExternalIdAsync(externalId, cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var access = await BuildAsync(officer, cancellationToken).ConfigureAwait(false);
+        if (sid is null)
+        {
+            return (access, null);
+        }
+
+        var session = string.IsNullOrWhiteSpace(sid) ? null : await store.FindSessionAsync(sid, cancellationToken).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        var active = session is not null
+            && session.OfficerId == officer.Id
+            && session.IsOpen
+            && now < session.IdleExpiresAt
+            && now < session.ExpiresAt;
+        return (access, active);
+    }
+
     /// <summary>Kiểm phạm vi (AccessService.CheckDataScope). Mã quyền không thuộc bảng permission trả VALIDATION_FAILED.</summary>
     public async Task<ScopeDecision> CheckAsync(
         Guid officerId,
@@ -70,11 +100,18 @@ public sealed class OfficerSessionService(
     IIdentityStore store,
     OfficerAccessService accessService,
     KeycloakSync keycloak,
+    SecurityEventWriter events,
     SessionPolicy policy,
     TimeProvider time)
 {
     /// <summary>Mã hành động nhật ký đăng nhập thành công.</summary>
     public const string LoginActionCode = "login.succeeded";
+
+    /// <summary>Tên tiến trình ghi vào tác nhân system khi service tự khoá phiên.</summary>
+    public const string SystemProcess = "identity-service";
+
+    /// <summary>Lý do ghi vào security.session_revoked khi khoá phiên vì IP ngoài dải (QT-A18).</summary>
+    public const string IpOutOfRangeReason = "Địa chỉ IP ngoài dải mạng cơ quan (QT-A18)";
 
     /// <summary>Xác thực một yêu cầu cán bộ đã có token hợp lệ.</summary>
     public async Task<OfficerPrincipal> AuthenticateAsync(string subject, string? sid, DateTimeOffset? authTime, RequestMeta meta, CancellationToken cancellationToken)
@@ -102,6 +139,30 @@ public sealed class OfficerSessionService(
         {
             if (session?.End(OfficerSessionEndReason.IpOutOfRange, now) == true)
             {
+                // QT-A18: khoá phiên ở cả sàn và Keycloak, sinh cảnh báo; service khác giữ sid trong danh sách thu hồi.
+                var system = EventActor.System(SystemProcess);
+                events.SessionsRevoked([session], false, IpOutOfRangeReason, system, meta.RequestId, now);
+                var auditId = store.RecordAudit(
+                    new AuditEntry
+                    {
+                        Category = AuditCategory.Auth,
+                        ActionCode = "session.ip_out_of_range",
+                        ActionLabel = "Khoá phiên cán bộ vì địa chỉ IP ngoài dải mạng cơ quan",
+                        TargetType = "officer",
+                        TargetId = officer.Id,
+                        TargetLabel = officer.Username,
+                        Result = AuditResult.Failure,
+                        ClientIp = meta.ClientIp,
+                        UserAgent = meta.UserAgent,
+                        SessionId = sid,
+                        Details = new JsonObject { ["sid"] = sid, ["client_ip_masked"] = Masking.IpAddress(meta.ClientIp) },
+                        IsSensitive = true,
+                    },
+                    system,
+                    meta.RequestId,
+                    now);
+                events.AlertRaised(auditId, "ip_out_of_range", officer.Username, meta.ClientIp,
+                    new JsonObject { ["officer_id"] = officer.Id.ToString("D"), ["sid"] = sid }, system, meta.RequestId, now);
                 await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await keycloak.RunAsync(k => k.DeleteSessionAsync(sid, cancellationToken), "delete_session").ConfigureAwait(false);
             }

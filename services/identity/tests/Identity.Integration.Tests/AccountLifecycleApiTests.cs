@@ -180,8 +180,17 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
         Assert.Contains("remove-2fa:" + TestData.VerifierA.ExternalId, app.KeycloakAdmin.Calls);
 
         var alert = await app.WaitForEventAsync("security.alert_raised", e => e["payload"]?["alert_code"]?.GetValue<string>() == "second_factor_reset");
-        var result = EventSchemas.Evaluate("schemas/security.alert_raised.v1.schema.json", Encoding.UTF8.GetBytes(alert.ToJsonString()));
+        var result = EventSchemas.Evaluate("schemas/security.alert_raised.v2.schema.json", Encoding.UTF8.GetBytes(alert.ToJsonString()));
         Assert.True(result.IsValid, EventSchemas.Describe(result));
+        Assert.Equal(2, alert["event_version"]!.GetValue<int>());
+        // client_ip_hash = HMAC-SHA256(muối, IP) hex; IP dạng rõ không có trong sự kiện (QT-VC6, QT-E3).
+        var expected = Convert.ToHexStringLower(System.Security.Cryptography.HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(TestData.IpHashKey), Encoding.UTF8.GetBytes("10.80.12.40")));
+        Assert.Equal(expected, alert["payload"]!["client_ip_hash"]!.GetValue<string>());
+        Assert.DoesNotContain("10.80.12.40", alert.ToJsonString(), StringComparison.Ordinal);
+        // aggregate_id là bản ghi kiểm toán user.second_factor_reset đi kèm.
+        var audit = await app.WaitForEventAsync("audit.entry_recorded", e => e["aggregate_id"]?.GetValue<string>() == alert["aggregate_id"]!.GetValue<string>());
+        Assert.Equal("user.second_factor_reset", audit["payload"]!["action_code"]!.GetValue<string>());
     }
 
     [Fact]

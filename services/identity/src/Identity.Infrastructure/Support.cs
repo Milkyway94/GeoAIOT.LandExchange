@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Gddd.Landparcel.V1;
@@ -22,6 +23,14 @@ public sealed class PiiSecrets
     public required string EncryptionKey { get; init; }
 
     /// <summary>
+    /// Muối HMAC của client_ip_hash (security.alert_raised v2). Đọc GDDD_IP_HASH_KEY hoặc Gddd:Security:IpHashKey;
+    /// thiếu thì dẫn xuất từ <see cref="NationalIdPepper"/> bằng HMAC với nhãn cố định, để không dùng trực tiếp
+    /// một muối cho hai mục đích. CẦN CHỐT: T2.2c-IP-HASH-KEY — muối hệ thống chung của QT-VC6 (cùng giá trị ở
+    /// mọi service phát băm IP hay mỗi service một muối) và nguồn bí mật (CC-123).
+    /// </summary>
+    public required byte[] IpHashKey { get; init; }
+
+    /// <summary>
     /// Đọc GDDD_NATIONAL_ID_PEPPER, GDDD_PII_ENCRYPTION_KEY (hoặc Gddd:Pii:*). Thiếu hoặc ngắn thì không khởi động.
     /// CẦN CHỐT: CC-123 — nguồn bí mật (hệ quản lý khoá) và xoay vòng.
     /// </summary>
@@ -36,7 +45,16 @@ public sealed class PiiSecrets
                 $"Thiếu GDDD_NATIONAL_ID_PEPPER hoặc GDDD_PII_ENCRYPTION_KEY (tối thiểu {MinLength} ký tự).");
         }
 
-        return new PiiSecrets { NationalIdPepper = pepper, EncryptionKey = key };
+        var ipKey = configuration["GDDD_IP_HASH_KEY"] ?? configuration["Gddd:Security:IpHashKey"];
+        if (ipKey is not null && ipKey.Length < MinLength)
+        {
+            throw new InvalidOperationException($"GDDD_IP_HASH_KEY quá ngắn (tối thiểu {MinLength} ký tự).");
+        }
+
+        var ipHashKey = ipKey is null
+            ? HMACSHA256.HashData(Encoding.UTF8.GetBytes(pepper), Encoding.UTF8.GetBytes("gddd/identity-service/client_ip_hash/v1"))
+            : Encoding.UTF8.GetBytes(ipKey);
+        return new PiiSecrets { NationalIdPepper = pepper, EncryptionKey = key, IpHashKey = ipHashKey };
     }
 }
 
@@ -76,6 +94,22 @@ public sealed class PgCryptoPiiProtector(IdentityDbContext db, PiiSecrets secret
         var key = secrets.EncryptionKey;
         return await db.Database.SqlQuery<string>($"SELECT public.pgp_sym_decrypt({cipher}, {key}) AS \"Value\"")
             .SingleAsync(cancellationToken).ConfigureAwait(false);
+    }
+}
+
+/// <summary>client_ip_hash = HMAC-SHA256(muối, IP dạng chuẩn) hex chữ thường (security.alert_raised v2, QT-VC6).</summary>
+public sealed class HmacClientIpHasher(PiiSecrets secrets) : IClientIpHasher
+{
+    /// <inheritdoc />
+    public string? Hash(IPAddress? clientIp)
+    {
+        if (clientIp is null)
+        {
+            return null;
+        }
+
+        var normalized = clientIp.IsIPv4MappedToIPv6 ? clientIp.MapToIPv4() : clientIp;
+        return Convert.ToHexStringLower(HMACSHA256.HashData(secrets.IpHashKey, Encoding.UTF8.GetBytes(normalized.ToString())));
     }
 }
 

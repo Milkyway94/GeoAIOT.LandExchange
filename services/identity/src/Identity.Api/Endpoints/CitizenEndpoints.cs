@@ -3,6 +3,7 @@ using Gddd.Errors;
 using Identity.Api.Security;
 using Identity.Application;
 using Identity.Domain;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -23,7 +24,8 @@ public static class CitizenEndpoints
         api.MapGet("/auth/vneid/authorize-url", AuthorizeUrlAsync);
         api.MapPost("/auth/vneid/callback", CallbackAsync);
         api.MapPost("/auth/refresh", RefreshAsync);
-        api.MapPost("/auth/logout", LogoutAsync).RequireCitizen();
+        // Token realm cán bộ hoặc công dân; bộ lọc chọn theo scheme xác thực được (docs/04 mục 2.3).
+        api.MapPost("/auth/logout", LogoutAsync);
         api.MapGet("/.well-known/jwks.json", JwksAsync);
 
         api.MapGet("/me", MeAsync).RequireCitizen();
@@ -52,7 +54,7 @@ public static class CitizenEndpoints
     {
         var body = await Http.BodyAsync(http).ConfigureAwait(false);
         var login = await citizens.CompleteLoginAsync(
-            Http.Str(body, "code"), Http.Str(body, "state"), Http.Str(body, "code_verifier"), RequestContext.Meta(http), http.RequestAborted).ConfigureAwait(false);
+            Http.Str(body, "code"), Http.Str(body, "state"), RequestContext.Meta(http), http.RequestAborted).ConfigureAwait(false);
         var data = TokenPair(login.Tokens);
         data["requires_onboarding"] = login.RequiresOnboarding;
         data["citizen"] = await Mappers.CitizenAsync(login.Citizen, citizens, units, store, http.RequestAborted).ConfigureAwait(false);
@@ -67,10 +69,25 @@ public static class CitizenEndpoints
         return Http.Data(TokenPair(tokens));
     }
 
-    private static async Task<IResult> LogoutAsync(HttpContext http, CitizenService citizens)
+    private static async Task<IResult> LogoutAsync(HttpContext http, CitizenService citizens, SessionManagementService sessions)
     {
-        var body = await Http.BodyAsync(http, allowEmpty: true).ConfigureAwait(false);
-        var at = await citizens.LogoutAsync(RequestContext.Citizen(http), Http.Str(body, "refresh_token"), http.RequestAborted).ConfigureAwait(false);
+        var body = Http.Only(await Http.BodyAsync(http, allowEmpty: true).ConfigureAwait(false), "refresh_token");
+        var refreshToken = Http.Str(body, "refresh_token");
+        var officer = await http.AuthenticateAsync(IdentityAuthOptions.OfficerScheme).ConfigureAwait(false);
+        DateTimeOffset at;
+        if (officer.Succeeded)
+        {
+            // Phiên cán bộ: kết thúc officer_session theo sid, phát security.session_revoked.
+            var principal = await OfficerFilter.SignInAsync(http, officer, null).ConfigureAwait(false);
+            at = await sessions.LogoutAsync(principal, refreshToken, http.RequestAborted).ConfigureAwait(false);
+        }
+        else
+        {
+            var citizen = await CitizenFilter.SignInAsync(http, await http.AuthenticateAsync(IdentityAuthOptions.CitizenScheme).ConfigureAwait(false))
+                .ConfigureAwait(false);
+            at = await citizens.LogoutAsync(citizen, refreshToken, http.RequestAborted).ConfigureAwait(false);
+        }
+
         return Http.Data(new JsonObject { ["logged_out_at"] = Http.Time(at) }, StatusCodes.Status201Created);
     }
 
@@ -143,7 +160,18 @@ public static class CitizenEndpoints
 
     private static async Task<IResult> ContactAsync(HttpContext http, CitizenService citizens, IAdminUnitDirectory units, IIdentityStore store)
     {
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        // ContactUpdateRequest: additionalProperties false, minProperties 1, notification_channels minItems 1.
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "phone", "email", "notification_channels", "notification_topics");
+        if (body.Count == 0)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "min_properties")]);
+        }
+
+        if (body["notification_channels"] is JsonArray { Count: 0 })
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("notification_channels", "min_items")]);
+        }
+
         var command = new ContactCommand(
             Http.Str(body, "phone"),
             Http.Str(body, "email"),
@@ -161,7 +189,7 @@ public static class CitizenEndpoints
 
     private static async Task<IResult> GrantConsentAsync(HttpContext http, CitizenService citizens)
     {
-        var body = await Http.BodyAsync(http).ConfigureAwait(false);
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "purpose", "policy_version");
         var consent = await citizens.GrantConsentAsync(
                 RequestContext.Citizen(http), Http.Enum<ConsentPurpose>(Http.Str(body, "purpose"), "purpose"), Http.Str(body, "policy_version"), http.RequestAborted)
             .ConfigureAwait(false);

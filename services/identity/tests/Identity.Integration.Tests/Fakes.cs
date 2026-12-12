@@ -19,6 +19,15 @@ internal sealed class FakeRealms : HttpMessageHandler
 {
     public const string Base = "http://keycloak.test/realms/";
 
+    /// <summary>aud của access_token realm cán bộ (infra/keycloak/realms/officers-realm.json).</summary>
+    public const string OfficerAudience = "gddd-admin-api";
+
+    /// <summary>aud của access_token realm công dân (infra/keycloak/realms/citizens-realm.json).</summary>
+    public const string CitizenAudience = "gddd-public-api";
+
+    /// <summary>Client đổi mã của realm công dân, aud của id_token.</summary>
+    public const string CitizenClientId = "citizen-portal";
+
     public static readonly FakeRealms Instance = new();
 
     private readonly Dictionary<string, RsaSecurityKey> _keys = new(StringComparer.Ordinal)
@@ -29,11 +38,12 @@ internal sealed class FakeRealms : HttpMessageHandler
 
     public static string Issuer(string realm) => Base + realm;
 
-    public string Mint(string realm, IEnumerable<Claim> claims, TimeSpan? lifetime = null)
+    public string Mint(string realm, IEnumerable<Claim> claims, TimeSpan? lifetime = null, string? audience = null)
     {
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = Issuer(realm),
+            Audience = audience ?? (realm == "officers" ? OfficerAudience : CitizenAudience),
             Expires = DateTime.UtcNow.Add(lifetime ?? TimeSpan.FromMinutes(10)),
             NotBefore = DateTime.UtcNow.AddMinutes(-1),
             Subject = new ClaimsIdentity(claims),
@@ -46,6 +56,7 @@ internal sealed class FakeRealms : HttpMessageHandler
     public static string MintForeign(string realm, IEnumerable<Claim> claims) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = Issuer(realm),
+        Audience = realm == "officers" ? OfficerAudience : CitizenAudience,
         Expires = DateTime.UtcNow.AddMinutes(10),
         Subject = new ClaimsIdentity(claims),
         SigningCredentials = new SigningCredentials(NewKey("foreign"), SecurityAlgorithms.RsaSha256),
@@ -147,10 +158,16 @@ internal sealed class FakeKeycloakTokens : IKeycloakTokens
             throw new TokenRejectedException("Mã không hợp lệ.");
         }
 
-        var access = FakeRealms.Instance.Mint("citizens", claims);
+        // Như client citizen-portal của realm citizens: access_token chỉ mang định danh và mức; claim nhân thân ở id_token.
+        var access = FakeRealms.Instance.Mint("citizens", AccessClaims(claims));
+        var id = FakeRealms.Instance.Mint("citizens", claims, audience: FakeRealms.CitizenClientId);
         var refresh = FakeRealms.Instance.Mint("citizens", [new Claim("typ", "Refresh")], TimeSpan.FromHours(1));
-        return Task.FromResult(new TokenSet(access, refresh, 600, null));
+        return Task.FromResult(new TokenSet(access, refresh, 600, id));
     }
+
+    /// <summary>Claim có trong access_token realm công dân (access.token.claim = true).</summary>
+    public static Claim[] AccessClaims(IEnumerable<Claim> claims) =>
+        [.. claims.Where(c => c.Type is "sub" or "sid" or "vneid_subject_id" or "vneid_level" or "identity_provider")];
 
     public Task<TokenSet> RefreshAsync(Realm realm, string refreshToken, CancellationToken cancellationToken)
     {
@@ -160,7 +177,7 @@ internal sealed class FakeKeycloakTokens : IKeycloakTokens
 
     public Task LogoutAsync(Realm realm, string refreshToken, CancellationToken cancellationToken)
     {
-        Calls.Enqueue("logout:" + realm);
+        Calls.Enqueue("logout:" + realm + ":" + refreshToken);
         return Task.CompletedTask;
     }
 }

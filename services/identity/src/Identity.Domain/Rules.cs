@@ -137,6 +137,19 @@ public sealed record SessionPolicy
     public int AbsoluteHours { get; init; } = 8;
 
     /// <summary>
+    /// Thời hạn access_token realm cán bộ: 30 phút theo docs/04 mục 2.3. Dùng tính revoked_until của
+    /// security.session_revoked (token cuối cùng của phiên hết hạn chậm nhất là hết phiên cộng thời hạn này).
+    /// </summary>
+    public int AccessTokenMinutes { get; init; } = 30;
+
+    /// <summary>
+    /// Thời điểm token cuối cùng của phiên chắc chắn đã hết hạn: hết hạn tuyệt đối của phiên (không sớm hơn
+    /// <paramref name="now"/>) cộng thời hạn access_token. Sàn không giữ exp của từng token nên lấy cận trên.
+    /// </summary>
+    public DateTimeOffset RevokedUntil(DateTimeOffset sessionExpiresAt, DateTimeOffset now) =>
+        (sessionExpiresAt > now ? sessionExpiresAt : now).AddMinutes(AccessTokenMinutes);
+
+    /// <summary>
     /// Giờ hành chính để gắn nhãn cần xem xét (AC-036). CẦN CHỐT: T2.2-OFFICE-HOURS — tài liệu không nêu khung
     /// giờ; để trống thì không gắn nhãn theo giờ, chỉ theo IP lạ.
     /// </summary>

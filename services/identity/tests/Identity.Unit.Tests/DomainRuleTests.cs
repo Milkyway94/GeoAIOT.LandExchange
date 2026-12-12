@@ -18,6 +18,16 @@ public sealed class DomainRuleTests
     }
 
     [Fact]
+    public void SessionPolicy_RevokedUntil_IsSessionExpiryPlusAccessTokenLifetime()
+    {
+        var policy = new SessionPolicy { AccessTokenMinutes = 30 };
+        var now = new DateTimeOffset(2026, 12, 13, 1, 0, 0, TimeSpan.Zero);
+        Assert.Equal(now.AddHours(8).AddMinutes(30), policy.RevokedUntil(now.AddHours(8), now));
+        // Phiên đã quá hạn tuyệt đối: tính từ lúc thu hồi.
+        Assert.Equal(now.AddMinutes(30), policy.RevokedUntil(now.AddHours(-1), now));
+    }
+
+    [Fact]
     public void Masking_Email_ShowsTwoCharsAndDomain() => Assert.Equal("ng•••@example.test", Masking.Email("nguyen@example.test"));
 
     [Fact]

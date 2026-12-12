@@ -10,8 +10,10 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 namespace Identity.Api.Security;
 
 /// <summary>
-/// Xác minh access_token vừa nhận từ realm công dân bằng chính cấu hình JwtBearer của scheme citizens (iss, aud,
-/// chữ ký theo JWKS, thời hạn), rồi đọc định danh theo <see cref="CitizenClaimOptions"/>.
+/// Xác minh token vừa nhận từ realm công dân bằng cấu hình JwtBearer của scheme citizens (iss, chữ ký theo JWKS,
+/// thời hạn): access_token với aud gddd-public-api, id_token với aud là client đổi mã (citizen-portal). Đọc định
+/// danh theo <see cref="CitizenClaimOptions"/>, tìm ở access_token trước rồi tới id_token (realm citizens chỉ đưa
+/// claim nhân thân vào id_token).
 /// </summary>
 public sealed class JwtCitizenTokenReader(IOptionsMonitor<JwtBearerOptions> bearer, IOptions<IdentityAuthOptions> auth) : ICitizenTokenReader
 {
@@ -28,38 +30,44 @@ public sealed class JwtCitizenTokenReader(IOptionsMonitor<JwtBearerOptions> bear
             parameters.ValidIssuers ??= [config.Issuer];
         }
 
-        if (!string.IsNullOrEmpty(options.Audience))
+        parameters.ValidateAudience = true;
+        parameters.ValidAudience = options.Audience;
+        var sources = new List<ClaimsIdentity> { await ValidateAsync(tokens.AccessToken, parameters).ConfigureAwait(false) };
+        if (!string.IsNullOrEmpty(tokens.IdToken))
         {
-            parameters.ValidAudience = options.Audience;
+            var idParameters = parameters.Clone();
+            idParameters.ValidAudience = auth.Value.CitizenIdTokenAudience;
+            sources.Add(await ValidateAsync(tokens.IdToken, idParameters).ConfigureAwait(false));
         }
 
-        var result = await new JsonWebTokenHandler().ValidateTokenAsync(tokens.AccessToken, parameters).ConfigureAwait(false);
-        if (!result.IsValid)
-        {
-            throw new TokenRejectedException("Token realm công dân không hợp lệ.", result.Exception ?? new InvalidOperationException("Token không hợp lệ."));
-        }
-
-        var identity = result.ClaimsIdentity;
         var names = auth.Value.CitizenClaims;
-        string Required(string claim) => Value(identity, claim) ?? throw new TokenRejectedException($"Token thiếu claim định danh VNeID ({claim}).");
+        string? Value(string claim) => string.IsNullOrWhiteSpace(claim)
+            ? null
+            : sources.Select(i => i.FindFirst(claim)?.Value).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+        string Required(string claim) => Value(claim) ?? throw new TokenRejectedException($"Token thiếu claim định danh VNeID ({claim}).");
         var levelText = Required(names.IdentityLevel);
         if (!EnumText.TryParse<IdentityLevel>(levelText, out var level))
         {
             throw new TokenRejectedException("Mức định danh không hợp lệ.");
         }
 
-        DateOnly? dob = DateOnly.TryParseExact(Value(identity, names.DateOfBirth), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
+        DateOnly? dob = DateOnly.TryParseExact(Value(names.DateOfBirth), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
         return new CitizenClaims(
             Required(names.VneidSubject),
             Required(names.FullName),
             Required(names.NationalId),
             dob,
-            Value(identity, names.ResidenceAdminUnitCode),
+            Value(names.ResidenceAdminUnitCode),
             level);
     }
 
-    private static string? Value(ClaimsIdentity identity, string claim) =>
-        string.IsNullOrWhiteSpace(claim) ? null : identity.FindFirst(claim)?.Value is { Length: > 0 } v ? v : null;
+    private static async Task<ClaimsIdentity> ValidateAsync(string token, Microsoft.IdentityModel.Tokens.TokenValidationParameters parameters)
+    {
+        var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, parameters).ConfigureAwait(false);
+        return result.IsValid
+            ? result.ClaimsIdentity
+            : throw new TokenRejectedException("Token realm công dân không hợp lệ.", result.Exception ?? new InvalidOperationException("Token không hợp lệ."));
+    }
 }
 
 /// <summary>Khoá công khai của hai realm (GET /.well-known/jwks.json).</summary>

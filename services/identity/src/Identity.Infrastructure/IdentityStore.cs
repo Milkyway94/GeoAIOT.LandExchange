@@ -181,8 +181,15 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
         db.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == branchId, cancellationToken);
 
     /// <inheritdoc />
-    public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt) =>
-        AuditRecorder.Record(db, entry, actor, requestId, occurredAt);
+    public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        // audit.entry_recorded.source_service (T2.C2): service đã thực hiện hành động.
+        return AuditRecorder.Record(db, entry with { SourceService = SourceService }, actor, requestId, occurredAt);
+    }
+
+    /// <summary>Tên service trong contracts/events/catalog.yaml, ghi vào audit.entry_recorded.source_service.</summary>
+    public const string SourceService = "identity-service";
 
     /// <inheritdoc />
     public void Enqueue(string eventName, string aggregateId, EventActor actor, string? requestId, DateTimeOffset occurredAt, JsonObject payload) =>

@@ -193,14 +193,25 @@ public sealed class OfficerSessionApiTests(IdentityAppFixture app)
             """, ("a", TestData.Admin.Id), ("b", TestData.LeaderA.Id));
         try
         {
-            using var inside = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/me", IdentityAppFixture.OfficerToken(TestData.VerifierB.ExternalId));
+            var sid = "sid-" + Guid.NewGuid().ToString("N");
+            using var inside = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/me", IdentityAppFixture.OfficerToken(TestData.VerifierB.ExternalId, sid));
             Assert.Equal(HttpStatusCode.OK, inside.StatusCode);
 
-            var sid = "sid-" + Guid.NewGuid().ToString("N");
             using var outside = await app.SendAsync(
                 HttpMethod.Get, "/api/v1/admin/me", IdentityAppFixture.OfficerToken(TestData.VerifierB.ExternalId, sid), configure: r => r.Headers.Add("X-Test-Client-Ip", "203.0.113.9"));
             Assert.Equal(HttpStatusCode.Forbidden, outside.StatusCode);
             OpenApiContract.AssertError(await outside.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "IP_NOT_ALLOWED");
+
+            // QT-A18: phiên đang mở bị khoá ngay; phát security.session_revoked và security.alert_raised v2 (IP chỉ ở dạng băm).
+            Assert.Equal("ip_out_of_range", await app.ScalarAsync("SELECT end_reason::text FROM identity.officer_session WHERE sid = @sid", ("sid", sid)));
+            var revoked = await app.WaitForEventAsync("security.session_revoked", e => e["payload"]?["sid"]?.GetValue<string>() == sid);
+            var revokedResult = EventSchemas.Evaluate("schemas/security.session_revoked.v1.schema.json", Encoding.UTF8.GetBytes(revoked.ToJsonString()));
+            Assert.True(revokedResult.IsValid, EventSchemas.Describe(revokedResult));
+            var alert = await app.WaitForEventAsync("security.alert_raised", e => e["payload"]?["alert_code"]?.GetValue<string>() == "ip_out_of_range"
+                && e["payload"]?["details"]?["sid"]?.GetValue<string>() == sid);
+            var alertResult = EventSchemas.Evaluate("schemas/security.alert_raised.v2.schema.json", Encoding.UTF8.GetBytes(alert.ToJsonString()));
+            Assert.True(alertResult.IsValid, EventSchemas.Describe(alertResult));
+            Assert.DoesNotContain("203.0.113.9", alert.ToJsonString(), StringComparison.Ordinal);
         }
         finally
         {

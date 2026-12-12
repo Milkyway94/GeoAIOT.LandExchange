@@ -9,8 +9,9 @@ namespace Identity.Application;
 /// <param name="RevokedCount">Số phiên đã thu hồi.</param>
 /// <param name="RevokedAt">Thời điểm thu hồi.</param>
 /// <param name="OwnerNotified">
-/// Đã gửi thông báo cho chủ tài khoản (QT-SS8). Luôn false ở bản này: chưa có hợp đồng sự kiện hay hàng đợi
-/// thông báo cho tài khoản cán bộ (ghi ở "Cần sửa hợp đồng" của báo cáo T2.2); không báo đã gửi khi chưa gửi.
+/// Đã gửi thông báo cho chủ tài khoản (QT-SS8). Luôn false: identity-service chỉ phát security.session_revoked qua
+/// outbox, notification-service mới là bên gửi; lúc trả phản hồi chưa biết đã gửi hay chưa, không báo đã gửi khi
+/// chưa gửi.
 /// </param>
 public sealed record RevokeResult(int RevokedCount, DateTimeOffset RevokedAt, bool OwnerNotified);
 
@@ -18,7 +19,8 @@ public sealed record RevokeResult(int RevokedCount, DateTimeOffset RevokedAt, bo
 /// Phiên và thiết bị cán bộ (docs/04 mục 3.20). Hai bộ quyền tách rời (QT-SS1); quyền session.*_any là quyền
 /// theo phạm vi với lãnh đạo đơn vị (QT-SS5) và mỗi lần dùng ghi kiểm toán ở mức bản ghi (QT-SS4, AC-009).
 /// </summary>
-public sealed class SessionManagementService(IIdentityStore store, KeycloakSync keycloak, TimeProvider time)
+public sealed class SessionManagementService(
+    IIdentityStore store, KeycloakSync keycloak, IKeycloakTokens tokens, SecurityEventWriter events, TimeProvider time)
 {
     /// <summary>Phiên đang mở của chính mình.</summary>
     public Task<IReadOnlyList<OfficerSession>> ListOwnAsync(OfficerPrincipal principal, CancellationToken cancellationToken)
@@ -39,6 +41,7 @@ public sealed class SessionManagementService(IIdentityStore store, KeycloakSync 
         }
 
         session.End(OfficerSessionEndReason.RevokedSelf, now);
+        events.SessionsRevoked([session], true, null, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_own", "Cán bộ đăng xuất từ xa phiên của chính mình", AuditCategory.Auth, principal.Officer, false,
             new JsonObject { ["sid"] = sid }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -70,6 +73,7 @@ public sealed class SessionManagementService(IIdentityStore store, KeycloakSync 
 
         var now = time.GetUtcNow();
         session.End(OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why);
+        events.SessionsRevoked([session], target.Id == principal.Officer.Id, why, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_any", "Buộc đăng xuất phiên của tài khoản cán bộ khác", AuditCategory.PermissionChange, target, true,
             new JsonObject { ["sid"] = sid, ["reason"] = why }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -83,8 +87,10 @@ public sealed class SessionManagementService(IIdentityStore store, KeycloakSync 
         var why = RequireReason(reason);
         var target = await LoadTargetInScopeAsync(principal, targetId, cancellationToken).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        var count = await EndAllAsync(store, target.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
+        var ended = await EndAllAsync(store, target.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
+        var count = ended.Count;
+        events.SessionsRevoked(ended, target.Id == principal.Officer.Id, why, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_all", "Buộc đăng xuất toàn bộ phiên của tài khoản cán bộ khác", AuditCategory.PermissionChange, target, true,
             new JsonObject { ["revoked_count"] = count, ["reason"] = why }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -92,12 +98,46 @@ public sealed class SessionManagementService(IIdentityStore store, KeycloakSync 
         return new RevokeResult(count, now, false);
     }
 
-    /// <summary>Kết thúc mọi phiên đang mở của một cán bộ (chưa lưu).</summary>
-    internal static async Task<int> EndAllAsync(
+    /// <summary>
+    /// Đăng xuất của cán bộ (POST /auth/logout với token realm cán bộ): kết thúc phiên hiện tại (end_reason logout),
+    /// phát security.session_revoked, ghi nhật ký đăng nhập; rồi kết thúc phiên ở Keycloak (bằng refresh_token nếu
+    /// có, không thì xoá phiên theo sid qua API quản trị).
+    /// </summary>
+    public async Task<DateTimeOffset> LogoutAsync(OfficerPrincipal principal, string? refreshToken, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+        var now = time.GetUtcNow();
+        var session = principal.Session;
+        if (session.End(OfficerSessionEndReason.Logout, now))
+        {
+            events.SessionsRevoked([session], true, null, principal.Actor, principal.Meta.RequestId, now);
+        }
+
+        Audit(principal, "session.logout", "Cán bộ đăng xuất", AuditCategory.Auth, principal.Officer, false, new JsonObject { ["sid"] = session.Sid }, now);
+        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            try
+            {
+                await tokens.LogoutAsync(Realm.Officers, refreshToken, cancellationToken).ConfigureAwait(false);
+                return now;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or TokenRejectedException)
+            {
+                // Phiên ở sàn đã kết thúc; vẫn xoá phiên Keycloak theo sid ở dưới.
+            }
+        }
+
+        await keycloak.RunAsync(k => k.DeleteSessionAsync(session.Sid, cancellationToken), "delete_session").ConfigureAwait(false);
+        return now;
+    }
+
+    /// <summary>Kết thúc mọi phiên đang mở của một cán bộ (chưa lưu); trả các phiên vừa kết thúc.</summary>
+    internal static async Task<IReadOnlyList<OfficerSession>> EndAllAsync(
         IIdentityStore store, Guid officerId, OfficerSessionEndReason reason, DateTimeOffset now, Guid? by, string? why, CancellationToken cancellationToken)
     {
         var sessions = await store.OpenSessionsAsync(officerId, cancellationToken).ConfigureAwait(false);
-        return sessions.Count(s => s.End(reason, now, by, why));
+        return sessions.Where(s => s.End(reason, now, by, why)).ToList();
     }
 
     private static string RequireReason(string? reason) =>

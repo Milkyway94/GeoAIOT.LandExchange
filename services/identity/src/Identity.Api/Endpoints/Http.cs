@@ -71,6 +71,19 @@ internal static class Http
         }
     }
 
+    /// <summary>
+    /// Thân yêu cầu chỉ có các trường <paramref name="allowed"/> (lược đồ có additionalProperties: false trong
+    /// contracts/openapi). Trường lạ trả VALIDATION_FAILED, mỗi trường một chi tiết "unknown_field".
+    /// </summary>
+    public static JsonObject Only(JsonObject body, params string[] allowed)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var unknown = body.Select(p => p.Key).Where(k => !allowed.Contains(k, StringComparer.Ordinal)).ToList();
+        return unknown.Count == 0
+            ? body
+            : throw new GdddException(ErrorCodes.ValidationFailed, details: [.. unknown.Select(k => new ErrorDetail(k, "unknown_field"))]);
+    }
+
     /// <summary>Chuỗi; sai kiểu trả VALIDATION_FAILED.</summary>
     public static string? Str(JsonObject body, string name) => body[name] switch
     {
@@ -171,12 +184,16 @@ internal static class Http
 }
 
 /// <summary>
-/// Idempotency-Key cho các thao tác đặt lại (docs/04 mục 1.6). Lưu băm thân yêu cầu và phản hồi đã bỏ mật khẩu
-/// tạm (QT-AU23: không lưu dạng rõ ở đâu). CẦN CHỐT: T2.2-IDEMPOTENT-OTP — bản phát lại của đặt lại mật khẩu
-/// không chứa one_time_password. CẦN CHỐT: T2.2-AUTH-STATE-STORE — bộ nhớ đệm phân tán là Redis khi chạy nhiều bản.
+/// Idempotency-Key cho các thao tác tạo tài khoản và đặt lại (docs/04 mục 1.6). Lưu băm thân yêu cầu và phản hồi đã
+/// bỏ mật khẩu tạm (QT-AU23: không lưu dạng rõ ở đâu): bản phát lại không có one_time_password, có thêm
+/// one_time_password_redelivered: false (docs/04 mục 1.6, ngoại lệ T2.C2). CẦN CHỐT: T2.2-AUTH-STATE-STORE — bộ
+/// nhớ đệm phân tán là Redis khi chạy nhiều bản.
 /// </summary>
 internal sealed class IdempotencyGuard(IDistributedCache cache)
 {
+    /// <summary>Trường bí mật dùng một lần, không lưu cùng khoá chống lặp.</summary>
+    public static readonly string[] OneTimePasswordFields = ["one_time_password"];
+
     /// <summary>Thời hạn giữ khoá (docs/04 mục 1.6: 24 giờ).</summary>
     public static readonly TimeSpan Retention = TimeSpan.FromHours(24);
 
@@ -218,6 +235,11 @@ internal sealed class IdempotencyGuard(IDistributedCache cache)
         foreach (var field in secretFields)
         {
             copy.Remove(field);
+        }
+
+        if (secretFields.Contains("one_time_password", StringComparer.Ordinal))
+        {
+            copy["one_time_password_redelivered"] = false;
         }
 
         var record = new JsonObject { ["body_hash"] = Hash(body), ["data"] = copy };
