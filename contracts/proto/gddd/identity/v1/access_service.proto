@@ -55,6 +55,39 @@ service AccessService {
   // vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
   // citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
   rpc ResolveCitizenBySubject(ResolveCitizenBySubjectRequest) returns (ResolveCitizenBySubjectResponse);
+
+  // Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Cán bộ đang ACTIVE có vai trò
+  // đang hiệu lực role_code và có phạm vi dữ liệu phủ admin_unit_code: nguồn danh sách người nhận cho
+  // POST /admin/cases/{id}/assign, /admin/cases/bulk-assign, /admin/workload/rebalance. Có case_type
+  // thì chỉ trả cán bộ được giao hình thức đó (officer_assigned_case_type, docs/06 mục 1.4). Không trả
+  // cán bộ có vai trò system_admin (CLAUDE.md ràng buộc 9). Không có ai: danh sách rỗng, không NOT_FOUND.
+  rpc ListOfficersForAssignment(ListOfficersForAssignmentRequest) returns (ListOfficersForAssignmentResponse);
+
+  // Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Họ tên và đơn vị của nhiều cán
+  // bộ một lần, để service khác dựng OfficerRef (id, full_name) mà không lưu bản sao tên. id không có
+  // thì vắng mặt trong kết quả, không lỗi. Tối đa 200 id mỗi lời gọi; nhiều hơn: INVALID_ARGUMENT.
+  rpc BatchGetOfficerNames(BatchGetOfficerNamesRequest) returns (BatchGetOfficerNamesResponse);
+
+  // Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.5-DELEGATION-CHECK; đề xuất của tài liệu). Công
+  // dân agent_citizen_id có uỷ quyền đang hiệu lực (delegation.status = 'active', valid_from <= ngày
+  // tra < valid_to) của principal_citizen_id cho hành động action (một giá trị của
+  // delegation.scope_actions), và nếu có parcel_id thì scope_parcel_id trống hoặc bằng parcel_id.
+  // Không bao giờ cho phép sign_contract (chk_delegation_no_sign). Không có uỷ quyền phù hợp:
+  // allowed = false, không NOT_FOUND.
+  rpc CheckDelegation(CheckDelegationRequest) returns (CheckDelegationResponse);
+
+  // Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.6-PARTY-NAME; đề xuất của tài liệu). Tra công dân
+  // ĐÃ CÓ TÀI KHOẢN TRÊN SÀN theo số định danh (so national_id_hash, băm có muối theo ADR-011, CC-123),
+  // để transaction-service gắn bên tham gia hồ sơ với citizen.id. Không gọi VNeID, không tra Cơ sở dữ
+  // liệu quốc gia về dân cư: tra công dân khác qua VNeID còn CC-03. Không trả số định danh rõ; họ tên
+  // chỉ trả cho bên gọi là transaction-service. Không có: NOT_FOUND.
+  rpc ResolveCitizenByNationalId(ResolveCitizenByNationalIdRequest) returns (ResolveCitizenByNationalIdResponse);
+
+  // Thêm ở task T2.C3 (theo báo cáo T2.8, T2.9; đề xuất của tài liệu). Chi nhánh Văn phòng Đăng ký đất
+  // đai đang phụ trách một phường, xã (registry_branch_coverage có valid_to trống, uq_rbc_current_unit):
+  // cơ quan đang xử lý hồ sơ hiển thị cho công dân và bộ lọc registry_branch_id của cổng quản trị.
+  // Phường, xã chưa gán chi nhánh: NOT_FOUND.
+  rpc ResolveRegistryBranch(ResolveRegistryBranchRequest) returns (ResolveRegistryBranchResponse);
 }
 
 // Postgres: account_status (db/identity/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
@@ -216,4 +249,96 @@ message CheckDataScopeResponse {
   optional string matched_scope_kind = 6;
   // officer.account_status.
   AccountStatus account_status = 7;
+}
+
+message ListOfficersForAssignmentRequest {
+  // role.code của vai trò nhận việc, ví dụ "verification_officer".
+  string role_code = 1;
+  // Mã phường, xã của hồ sơ (theo nơi có thửa đất, AC-001).
+  string admin_unit_code = 2;
+  // Hình thức giao dịch của hồ sơ; UNSPECIFIED thì không lọc theo officer_assigned_case_type.
+  gddd.common.v1.CaseType case_type = 3;
+}
+
+message ListOfficersForAssignmentResponse {
+  // Cán bộ phù hợp, xếp theo full_name.
+  repeated OfficerName officers = 1;
+}
+
+// Họ tên và đơn vị của một cán bộ. Không có thông tin liên hệ, không có vai trò.
+message OfficerName {
+  // identity.officer.id.
+  string officer_id = 1;
+  // officer.full_name.
+  string full_name = 2;
+  // officer.unit_name.
+  string unit_name = 3;
+  // officer.registry_branch_id.
+  optional string registry_branch_id = 4;
+  // officer.account_status.
+  AccountStatus account_status = 5;
+}
+
+message BatchGetOfficerNamesRequest {
+  // identity.officer.id, tối đa 200.
+  repeated string officer_ids = 1;
+}
+
+message BatchGetOfficerNamesResponse {
+  // Cán bộ tìm được; id không có thì vắng mặt.
+  repeated OfficerName officers = 1;
+}
+
+message CheckDelegationRequest {
+  // identity.citizen.id của người uỷ quyền.
+  string principal_citizen_id = 1;
+  // identity.citizen.id của người được uỷ quyền (người đang gọi API).
+  string agent_citizen_id = 2;
+  // Một giá trị của delegation.scope_actions: "submit_case", "upload_document", "pay_fee".
+  string action = 3;
+  // shared.land_parcel.id; trống thì không kiểm scope_parcel_id.
+  optional string parcel_id = 4;
+  // Ngày tra; trống là hôm nay theo Asia/Ho_Chi_Minh.
+  optional gddd.common.v1.CalendarDate on_date = 5;
+}
+
+message CheckDelegationResponse {
+  // true khi có một dòng delegation thoả mọi điều kiện.
+  bool allowed = 1;
+  // delegation.id của dòng thoả; vắng mặt khi allowed = false.
+  optional string delegation_id = 2;
+  // delegation.valid_to của dòng thoả.
+  optional gddd.common.v1.CalendarDate valid_to = 3;
+}
+
+message ResolveCitizenByNationalIdRequest {
+  // Số định danh cá nhân 12 chữ số. Không ghi nhật ký giá trị này.
+  string national_id = 1;
+}
+
+message ResolveCitizenByNationalIdResponse {
+  // identity.citizen.id.
+  string citizen_id = 1;
+  // citizen.full_name (lấy từ VNeID khi công dân đăng nhập).
+  string full_name = 2;
+  // citizen.national_id_masked.
+  string national_id_masked = 3;
+  // citizen.account_status.
+  AccountStatus account_status = 4;
+}
+
+message ResolveRegistryBranchRequest {
+  // Mã phường, xã.
+  string admin_unit_code = 1;
+}
+
+message ResolveRegistryBranchResponse {
+  // identity.registry_branch.id.
+  string registry_branch_id = 1;
+  // registry_branch.branch_code.
+  string branch_code = 2;
+  // registry_branch.name.
+  string name = 3;
+  // registry_branch.address.
+  optional string address = 4;
 }

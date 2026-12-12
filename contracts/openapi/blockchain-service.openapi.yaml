@@ -85,6 +85,20 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: network
+        in: query
+        description: Chỉ bản ghi đã có lô ghi mốc trên lớp này (anchor_record_link). Task T2.C3, báo cáo
+          T2.9.
+        schema:
+          $ref: common.yaml#/components/schemas/AnchorNetwork
+      - name: anchor_status
+        in: query
+        description: 'pending: bản ghi đã nối chuỗi nhưng chưa vào lô nào trên lớp primary.'
+        schema:
+          type: string
+          enum:
+          - pending
+          - anchored
       - $ref: common.yaml#/components/parameters/Cursor
       - $ref: common.yaml#/components/parameters/Limit
       responses:
@@ -249,8 +263,50 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - occurred_from
+              - occurred_to
+              - reason
+              description: |
+                Thân POST /admin/audit-logs/export (task T2.C3). Bộ lọc giống GET /admin/audit-logs. Mã quyền
+                audit.export, luôn qua phê duyệt (docs/06 mục 2.4: Duyệt). File kết xuất không có nội dung hồ sơ khi
+                người yêu cầu không có can_view_case_content (CLAUDE.md ràng buộc 9).
+              properties:
+                occurred_from:
+                  type: string
+                  format: date-time
+                occurred_to:
+                  type: string
+                  format: date-time
+                category:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AuditCategory'
+                action_code:
+                  type: string
+                actor_officer_id:
+                  type: string
+                  format: uuid
+                target_type:
+                  type: string
+                target_id:
+                  type: string
+                  format: uuid
+                result:
+                  $ref: '#/components/schemas/AuditResult'
+                network:
+                  $ref: common.yaml#/components/schemas/AnchorNetwork
+                format:
+                  type: string
+                  enum:
+                  - csv
+                  - xlsx
+                  default: csv
+                reason:
+                  type: string
+                  minLength: 1
+                  description: Mục đích kết xuất, bắt buộc để người duyệt quyết.
       responses:
         '201':
           description: Thành công
@@ -261,6 +317,28 @@ paths:
                 properties:
                   data:
                     type: object
+                    required:
+                    - export_id
+                    - status
+                    description: |
+                      Yêu cầu kết xuất được tạo ở reporting-service (report_export_request, report_code
+                      audit_log), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
+                      qua /admin/exports/{id}. Task T2.C3.
+                    properties:
+                      export_id:
+                        type: string
+                        format: uuid
+                      export_code:
+                        type: string
+                      status:
+                        type: string
+                        description: Giá trị export_request_status.
+                        enum:
+                        - pending_approval
+                        - approved
+                        - rejected
+                        - completed
+                        - failed
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -284,13 +362,55 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
-                    type: object
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SecurityAlert'
+                  meta:
+                    $ref: common.yaml#/components/schemas/CursorMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+      description: |
+        Mã quyền security.alert.read (docs/06 mục 2.4): quản trị hệ thống toàn thành phố, lãnh đạo đơn vị
+        trong phạm vi. Mỗi lần đọc ghi audit_log category data_access (docs/09 mục 9.5: việc xem nhật ký
+        là hành vi được ghi nhật ký). Task T2.C3.
+      parameters:
+      - name: reviewed
+        in: query
+        description: 'false: chỉ cảnh báo chưa ghi nhận.'
+        schema:
+          type: boolean
+      - name: severity
+        in: query
+        schema:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+      - name: alert_code
+        in: query
+        schema:
+          type: string
+      - name: occurred_from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: occurred_to
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - $ref: common.yaml#/components/parameters/Cursor
+      - $ref: common.yaml#/components/parameters/Limit
   /admin/audit-logs/summary:
     get:
       tags:
@@ -332,10 +452,10 @@ paths:
       tags:
       - audit
       summary: Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập
-      description: Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a
-        dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp
-        nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi
-        mảng chỉ có một phần tử.
+      description: |
+        Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử.
+        Task T2.C3: bản ghi đã nối chuỗi mà chưa vào lô trả 200 với anchor_status = pending và anchors rỗng;
+        bản ghi không thuộc diện ghi mốc trả 404 với mã LEDGER_RECORD_NOT_APPLICABLE.
       security:
       - officerToken: []
       parameters:
@@ -356,6 +476,62 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+  /admin/audit-logs/security-alerts/{id}/acknowledge:
+    post:
+      tags:
+      - audit
+      summary: Ghi nhận đã xem, đã xử lý một cảnh báo bảo mật
+      description: |
+        Task T2.C3 (docs/07 mục 3, bảng endpoint còn thiếu mục 4; báo cáo T2.9). Mã quyền
+        security.alert.read. Ghi một dòng security_alert_review, bất biến; ghi lần hai trả 409. Ghi
+        audit_log category data_access. Không xoá, không ẩn cảnh báo. Đề xuất của tài liệu.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - outcome
+              - note
+              properties:
+                outcome:
+                  type: string
+                  enum:
+                  - false_positive
+                  - handled
+                  - escalated
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+      responses:
+        '201':
+          description: Đã ghi nhận
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SecurityAlert'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
 components:
   securitySchemes:
     citizenToken:
@@ -458,6 +634,14 @@ components:
           - 'null'
           description: Chain ID của mạng EVM (cột blockchain_anchor.chain_id). null với local_hash_chain.
             Phase 3+ migrate Besu sang NDAChain chỉ đổi RPC endpoint và chain ID.
+        validators_online:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: |
+            Số validator đang trả lời (eth_syncing/qbft getValidatorsByBlockNumber qua RPC, task T2.C3, báo cáo T2.9).
+            null với local_hash_chain và khi không đọc được. Không suy từ validator_count.
     LedgerStatus:
       type: object
       required:
@@ -511,7 +695,9 @@ components:
             - integer
             - 'null'
             minimum: 0
-            description: Vị trí lá của bản ghi trong cây Merkle của lô.
+            description: |-
+              Vị trí lá của bản ghi trong cây Merkle của lô, đánh từ 0. Lô một bản ghi (anchor_mode = immediate)
+              có leaf_index = 0 và merkle_proof rỗng (task T2.C3, báo cáo T2.3b).
           merkle_proof:
             type: array
             description: Đường dẫn Merkle từ record_hash tới merkle_root của lô. Mảng rỗng với anchor_mode
@@ -532,6 +718,7 @@ components:
       - record_type
       - record_hash
       - primary_network
+      - anchor_status
       - anchors
       description: Bằng chứng ghi mốc của MỘT bản ghi trên MỌI lớp đã ghi nó. Dual-write của Phase 2a
         cần một bản ghi trỏ tới nhiều lô (một lô cho mỗi lớp), nên anchors là mảng, không phải một đối
@@ -555,14 +742,30 @@ components:
             trên các lớp khác nhau dùng chung giá trị này.
         anchors:
           type: array
-          minItems: 1
-          description: Một phần tử cho mỗi lớp sổ cái đã ghi mốc bản ghi này. Ở Phase 2a (dual-write)
-            có hai phần tử cùng merkle_root (QT-LG4). Client phải xử lý được mảng nhiều phần tử, kể cả
-            ở Phase 1 khi mảng chỉ có một phần tử.
+          minItems: 0
+          description: |
+            Một phần tử cho mỗi lớp sổ cái đã ghi mốc bản ghi này. Ở Phase 2a (dual-write) có hai phần tử
+            cùng merkle_root (QT-LG4). Mảng rỗng khi anchor_status = pending: bản ghi đã nối chuỗi băm nội
+            bộ nhưng chưa vào lô nào (task T2.C3, báo cáo T2.3b). Không bao giờ có phần tử giả.
           items:
             $ref: '#/components/schemas/AnchorProofEntry'
         verification_hint:
           type: string
+        anchor_status:
+          type: string
+          enum:
+          - pending
+          - anchored
+          description: |
+            pending: có record_hash và hash_chain_seq nhưng chưa có lô trên lớp primary; giao diện hiển thị "đang chờ
+            ghi mốc" (CLAUDE.md ràng buộc 6). anchored: có ít nhất một phần tử trong anchors. Bản ghi không thuộc
+            diện ghi mốc (không có ledger_record) trả 404 LEDGER_RECORD_NOT_APPLICABLE. Task T2.C3.
+        hash_chain_seq:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: transaction_hash_chain.seq của bản ghi; có cả khi pending.
     VerificationCodeResult:
       type: object
       required:
@@ -742,5 +945,98 @@ components:
         details:
           type: object
           additionalProperties: true
+          description: |-
+            Với người gọi không có can_view_case_content (quản trị hệ thống), service bỏ các khoá chứa nội dung
+            hồ sơ khỏi details; target_label (mã hồ sơ) vẫn trả (docs/09 mục 9.5: nhật ký kỹ thuật quản trị hệ
+            thống xem chỉ chứa mã hồ sơ, không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK.
         anchor:
-          $ref: common.yaml#/components/schemas/AnchorRef
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AnchorRef
+          - type: 'null'
+          description: |
+            Lô ghi mốc trên lớp primary. null khi bản ghi không thuộc diện ghi mốc hoặc chưa vào lô; khi đó
+            anchor_status cho biết lý do (task T2.C3, báo cáo T2.3b). Không bao giờ có mã giả.
+        anchor_status:
+          type: string
+          enum:
+          - not_applicable
+          - pending
+          - anchored
+          description: not_applicable khi bản ghi không có ledger_record_type. Task T2.C3.
+    SecurityAlert:
+      type: object
+      required:
+      - id
+      - alert_code
+      - title
+      - severity
+      - occurred_at
+      - review
+      description: |
+        Một cảnh báo bảo mật (task T2.C3, theo báo cáo T2.3b và T2.9, đề xuất của tài liệu). Nguồn:
+        blockchain-service nhận security.alert_raised (v2) và ghi một dòng blockchain.audit_log
+        action_code = security.alert.<alert_code>, source_event_id = event_id; id ở đây là audit_log.id.
+        Danh mục alert_code, title, severity: docs/09 mục 9.5 (danh mục mã cảnh báo). Ghi nhận đã xem ở
+        blockchain.security_alert_review (V004), không xoá, không ẩn cảnh báo. Không có IP dạng rõ:
+        client_ip_hash là HMAC của bên phát (CC-123).
+      properties:
+        id:
+          type: string
+          format: uuid
+        alert_code:
+          type: string
+          examples:
+          - ip_out_of_range
+        title:
+          type: string
+          description: Nhãn tiếng Việt theo danh mục docs/09 mục 9.5 (danh mục mã cảnh báo) (audit_log.action_label).
+        detail:
+          type:
+          - string
+          - 'null'
+        severity:
+          type: string
+          enum:
+          - info
+          - warning
+          - critical
+        occurred_at:
+          type: string
+          format: date-time
+        actor_label:
+          type:
+          - string
+          - 'null'
+        source_service:
+          type: string
+        client_ip_hash:
+          type:
+          - string
+          - 'null'
+        review:
+          oneOf:
+          - $ref: '#/components/schemas/SecurityAlertReview'
+          - type: 'null'
+          description: null khi chưa ai ghi nhận.
+    SecurityAlertReview:
+      type: object
+      required:
+      - reviewed_by
+      - reviewed_at
+      - outcome
+      - note
+      properties:
+        reviewed_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        reviewed_at:
+          type: string
+          format: date-time
+        outcome:
+          type: string
+          enum:
+          - false_positive
+          - handled
+          - escalated
+        note:
+          type: string
+          minLength: 1

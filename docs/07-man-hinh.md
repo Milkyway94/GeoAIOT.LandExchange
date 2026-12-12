@@ -212,7 +212,7 @@ Mục đích: 5 bước — chọn thửa đất, khai thông tin giao dịch, t
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
 POST   /api/v1/cases
@@ -383,7 +383,7 @@ Mục đích: 5 bước khai — chọn thửa đất, khai thông tin thế ch�
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
 POST   /api/v1/cases
@@ -427,7 +427,7 @@ Mục đích: 5 bước khai — chọn thửa đất, khai thông tin cho thuê
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
@@ -481,10 +481,10 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 | 1 | C-01, C-02 | **Đã đóng ở task T1.C6** (đề xuất của tài liệu): `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` | — |
 | 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
-| 4 | C-09, C-17, C-18, C-19, C-20 | Danh mục thành phần hồ sơ, cơ quan giải quyết và thời hạn từng bước theo hình thức giao dịch ở vùng công dân | Bước tải giấy tờ không biết cần những giấy gì cho từng hình thức trong năm hình thức (QĐ-3); màn hình chọn hình thức không có nguồn cho ba khối cơ quan giải quyết, giấy tờ chính và số bước |
+| 4 | C-09, C-17, C-18, C-19, C-20 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/document-types?case_type=` (`document-service`) cho thành phần hồ sơ và `GET /api/v1/case-procedures?case_type=` (`transaction-service`) cho các bước và thời hạn; cơ quan đang giải quyết một hồ sơ cụ thể ở `handling_agency` của `GET /api/v1/cases/{id}` | — |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |
 | 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
-| 7 | C-15 | Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
+| 7 | C-15 | Phần phiên **đã đóng ở task T2.C3** (đề xuất): `GET /api/v1/me/sessions`; đăng xuất từ xa phiên công dân chờ `CC-155`. Còn lại: Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
 | 8 | C-18 | Danh mục tổ chức tín dụng đã kết nối với sàn, dùng làm bên nhận thế chấp. Danh mục do Văn phòng Đăng ký đất đai thành phố quản lý | Công dân không chọn được bên nhận thế chấp từ danh mục; nếu nhập tự do thì bước đăng ký biện pháp bảo đảm không đối chiếu được tên tổ chức |
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
 | 10 | C-22 | Đăng ký và bỏ nhận thông báo tin tức cho người **chưa đăng nhập**, theo loại tin và theo phường, xã; lược đồ chưa có bảng nguồn (`CC-135`) | Khối đăng ký nhận thông báo trên trang tin không có nguồn. Dữ liệu liên hệ thu ở đây là dữ liệu cá nhân, phải có mục đích và cơ chế rút lại theo Nghị định 13/2023/NĐ-CP |
@@ -511,7 +511,7 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 | A-08 | `UserManagement.dc.html` | Người dùng và phân quyền | `/admin/nguoi-dung` | `system_admin`; `unit_leader` chỉ xem danh sách trong phạm vi | `user.list`, `user.manage`, `user.scope.assign`, `user.review.open`, `session.read_any`, `session.revoke_any` |
 | A-09 | `Reports.dc.html` | Báo cáo và thống kê | `/admin/bao-cao` | Tất cả vai trò cán bộ, nội dung lọc theo phạm vi dữ liệu | `report.read`, `export.small`, `export.large`, `export.approve`, `periodic_report.read` |
 | A-10 | `AuditLog.dc.html` | Nhật ký kiểm toán và bảo mật | `/admin/nhat-ky` | `unit_leader` (phạm vi), `system_admin` | `audit.read`, `audit.export`, `security.alert.read` |
-| A-11 | `Integrations.dc.html` | Tích hợp hệ thống | `/admin/tich-hop` | `system_admin`; `unit_leader` chỉ xem | `config.integration`, `integration.log.read`, `integration.log.verbose_enable`, `integration.log.export`, `parcel.sync.resolve`, `data_quality.read`, `data_quality.resolve` |
+| A-11 | `Integrations.dc.html` | Tích hợp hệ thống | `/admin/tich-hop` | `system_admin` cấu hình đầu nối và xem nhật ký gọi, không xử lý hàng đợi lỗi; `verification_officer`, `unit_leader` xử lý hàng đợi lỗi đồng bộ trong phạm vi (`parcel.sync.resolve`); `unit_leader` xem nhật ký gọi và lịch sử phiên trong phạm vi (`integration.log.read`). Sửa ở task T2.C3 theo ma trận quyền chương 06 mục 2.2, 2.6 (bản trước ghi `unit_leader` chỉ xem) | `config.integration`, `integration.log.read`, `integration.log.verbose_enable`, `integration.log.export`, `parcel.sync.resolve`, `data_quality.read`, `data_quality.resolve` |
 | A-12 | `Settings.dc.html` | Cài đặt hệ thống | `/admin/cai-dat` | `system_admin` | `config.business_rule`, `config.automation`, `config.admin_unit`, `config.land_price`, `config.template`, `template.read`, `template.draft`, `template.publish` |
 | A-13 | `AddressMapping.dc.html` | Bản đồ chuyển đổi địa chỉ hành chính | `/admin/ban-do-dia-chi` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi; `system_admin` | `admin_unit_mapping.read`, `admin_unit_mapping.update`, `admin_unit_mapping.import`, `parcel.admin_unit.resolve` |
 | A-14 | `ApiCallLog.dc.html` | Nhật ký gọi kết nối | `/admin/nhat-ky-ket-noi` | `unit_leader` (phạm vi), `system_admin` | `integration.log.read`, `integration.log.export`, `integration.log.verbose_enable` |
@@ -1018,10 +1018,10 @@ Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../spe
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
-| 1 | A-03 | Kết xuất bản in của một hồ sơ (`case.print`) | Mã quyền `case.print` đã chốt nhưng không có endpoint nào thực thi |
-| 2 | A-06 | Nhập thửa đất theo lô từ tệp | Không có đường nạp dữ liệu ban đầu ngoài đồng bộ iLIS |
-| 3 | A-08 | Danh sách các đợt rà soát quyền đã mở. Hiện chỉ có `POST /api/v1/admin/access-reviews` để mở đợt mới | Màn hình không hiển thị được trạng thái rà soát quyền theo `AC-034` |
-| 4 | A-10, A-16 | Ghi nhận đã xem một cảnh báo bảo mật | Danh sách cảnh báo không phân biệt được cảnh báo đã xử lý với cảnh báo mới |
+| 1 | A-03 | Kết xuất bản in của một hồ sơ (`case.print`). Mẫu bản in chưa có: `[CẦN CHỐT]` `CC-170` (task T2.C3) | Mã quyền `case.print` đã chốt nhưng không có endpoint nào thực thi |
+| 2 | A-06 | Nhập thửa đất theo lô từ tệp. Định dạng tệp, nguồn và việc có cho nhập ngoài iLIS hay không: `[CẦN CHỐT]` `CC-173` (task T2.C3) | Không có đường nạp dữ liệu ban đầu ngoài đồng bộ iLIS |
+| 3 | A-08 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/admin/access-reviews`, bảng `access_review` | — |
+| 4 | A-10, A-16 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge`, bảng `security_alert_review` | — |
 | 5 | A-16 | Danh sách phiên đang hoạt động của **toàn bộ** tài khoản cán bộ, và lệnh buộc đăng xuất toàn hệ thống. Hiện chỉ có phiên của chính mình (`GET /api/v1/admin/me/sessions`) và phiên của một tài khoản (`GET /api/v1/admin/users/{id}/sessions`) | Bảng phiên toàn hệ thống không dựng được; không có đường thực hiện lệnh đóng toàn bộ phiên khi nghi có sự cố an toàn thông tin |
 | 6 | A-18, A-19 | Lịch sử các lần chạy tác vụ định kỳ và lệnh chạy ngay một tác vụ (rà soát thời hạn lưu, kiểm chất lượng dữ liệu), cùng xu hướng theo tháng của kết quả | Hai màn hình hiển thị bảng tác vụ với lần chạy gần nhất, kết quả và nút chạy ngay mà không có nguồn dữ liệu |
 | 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |

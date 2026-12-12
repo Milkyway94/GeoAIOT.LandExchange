@@ -5,9 +5,9 @@ PostgreSQL (`db/README.md`). `specs/schema.sql` là bản gộp sinh từ `db/` 
 Từ task T0.7, `db/` cũng là nguồn chuẩn của mọi enum; `specs/schema.sql` không sửa tay.
 Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả bốn mươi chín phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8; T28–T37 thêm ở task T1.C1, chạy dưới tài khoản ứng dụng; T38–T40 thêm ở task T1.C5; T41 thêm ở task T1.C8, phần (d) viết lại ở task T2.C1; T42 thêm ở task T2.C1; T43–T49 thêm ở task T2.C2).
 
-<!-- ci:so-loi-ky-vong=96 -->
+<!-- ci:so-loi-ky-vong=108 -->
 
-Số dòng `ERROR` kỳ vọng khi chạy `specs/kiem-thu-rang-buoc.sql` trên cơ sở dữ liệu vừa nạp: **96** (42 của T1–T27, 24 của T28–T37, 7 của T38–T40, 1 của T41, 3 của T42, 5 của T43, 2 của T44, 5 của T45, 1 của T46, 4 của T47, 1 của T48, 1 của T49). Từ T2.C2, T39 ghi `sync_error_queue` dưới phiên `app.actor_kind = system` vì bảng có chính sách hàng (land_parcel V008). Dòng chú thích máy đọc ở trên là nguồn cho `.github/scripts/dem-loi-rang-buoc.py`; đổi số phép thử BI CHAN thì đổi cả hai.
+Số dòng `ERROR` kỳ vọng khi chạy `specs/kiem-thu-rang-buoc.sql` trên cơ sở dữ liệu vừa nạp: **108** (42 của T1–T27, 24 của T28–T37, 7 của T38–T40, 1 của T41, 3 của T42, 5 của T43, 2 của T44, 5 của T45, 1 của T46, 4 của T47, 1 của T48, 1 của T49, 3 của T50, 4 của T51, 2 của T52, 3 của T53). T50–T53 thêm ở T2.C3: từ chối không lý do tự do và ghi chú của cán bộ (`action_code = note`), `verification_check` chỉ thêm (BR-015), kiểm bổ sung thứ năm tách khỏi Điều 55, đợt rà soát quyền và ghi nhận đã xem cảnh báo bảo mật. Từ T2.C2, T39 ghi `sync_error_queue` dưới phiên `app.actor_kind = system` vì bảng có chính sách hàng (land_parcel V008). Dòng chú thích máy đọc ở trên là nguồn cho `.github/scripts/dem-loi-rang-buoc.py`; đổi số phép thử BI CHAN thì đổi cả hai.
 
 ## Kết quả đã đạt
 

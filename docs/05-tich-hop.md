@@ -421,11 +421,23 @@ Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publi
 | Nội dung | Quy tắc |
 |---|---|
 | Đối tượng phải ký | Mọi quyết định duyệt, từ chối, sửa dữ liệu pháp lý; văn bản do cơ quan phát hành; dữ liệu trả về iLIS sau đăng bộ. Xem [phân quyền](06-phan-quyen.md) và [API](04-api.md) mục 1.5 mã `AUTH_SIGNATURE_REQUIRED` |
-| Hình thức ký | `[CẦN CHỐT]` ký bằng USB token tại máy cán bộ, ký từ xa (remote signing) qua dịch vụ của nhà cung cấp, hay cả hai. Ký từ xa bỏ được việc phát và quản lý token vật lý cho hàng trăm cán bộ ở 28 chi nhánh, nhưng đưa khoá bí mật ra ngoài phạm vi quản lý của cơ quan. Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin |
+| Hình thức ký | `[CẦN CHỐT]` ký bằng USB token tại máy cán bộ, ký từ xa (remote signing) qua dịch vụ của nhà cung cấp, hay cả hai. Ký từ xa bỏ được việc phát và quản lý token vật lý cho hàng trăm cán bộ ở 28 chi nhánh, nhưng đưa khoá bí mật ra ngoài phạm vi quản lý của cơ quan. Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin. Mã `CC-169` (task T2.C3, gồm cả đường lấy `signature_id` cho thân `Signature` của API) |
 | Định dạng chữ ký trên tệp | **PAdES** với tệp PDF (văn bản phát hành, biên nhận, thông báo); **XAdES** với dữ liệu XML trao đổi với hệ thống ngoài. Không dùng chữ ký nội tại riêng của sàn trên tệp phát hành ra ngoài |
 | Kiểm chứng thư | Kiểm đủ: chuỗi chứng thư tới chứng thư gốc của nhà cung cấp, thời hạn hiệu lực, **trạng thái thu hồi qua OCSP** (có CRL làm phương án dự phòng khi OCSP không phản hồi), và mục đích sử dụng khoá |
 | Lưu bằng chứng | Lưu **toàn bộ** chuỗi chứng thư, phản hồi OCSP và dấu thời gian cùng với chữ ký, không chỉ lưu giá trị chữ ký. Lý do: chứng thư hết hạn sau vài năm, nhưng văn bản phải kiểm chứng được sau nhiều năm |
 | Ghi nhật ký | Mỗi lần ký ghi `audit_log` kèm `certificate_serial` và người ký; **không** ghi nội dung khoá, không ghi mã PIN |
+
+**Đầu nối ký từ xa — đề xuất của tài liệu** (task T2.C3, theo hiện thực T2.5b; chưa phải bản chốt vì hình thức ký còn `CC-169`). Giả lập ở `infra/mocks/ca`; nhà cung cấp thật có API khác thì sửa bộ chuyển đổi của `document-service`, không sửa service gọi.
+
+| Phương thức | Đường dẫn ở đầu nối CA | Nội dung |
+|---|---|---|
+| POST | `/ca/v1/signatures` | Gửi mã băm (không gửi tệp) và định danh khoá của người ký; trả `signature_id`. |
+| GET | `/ca/v1/signatures/{signature_id}` | Trả `{signature_id, key_id, hash_algorithm, hash, signature, certificate_pem, chain_pem, signed_at}` để `document-service` kiểm chữ ký, đối chiếu mã băm với bản băm dạng chuẩn của thao tác ([bảo mật](09-bao-mat.md) mục 9.4a) và lưu bằng chứng (chuỗi chứng thư, OCSP) theo bảng trên. Sai thì `403 AUTH_SIGNATURE_INVALID`. |
+| POST | `/ca/v1/ocsp`, GET `/ca/v1/crl/{name}` | Kiểm trạng thái thu hồi; CRL là dự phòng khi OCSP không phản hồi. |
+
+`[CẦN CHỐT]` `CC-176` Gắn chứng thư cá nhân với tài khoản cán bộ: trường nào của chứng thư (số định danh cá nhân trong `subject`, số sê-ri ghi sẵn ở `officer.signing_certificate_serial`, hay cả hai) dùng để khẳng định chữ ký là của chính cán bộ đang gọi API. Tới khi chốt, `document-service` so số sê-ri với `officer.signing_certificate_serial` (mã `T2.5b-SIGNER-BINDING`). Ai trả lời: Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin.
+
+**Lựa chọn lưu trữ của `document-service` — đề xuất của tài liệu** (task T2.C3 ghi nhận theo hiện thực T2.5b): phiếu quyết định đã ký và bản scan văn bản giấy dùng chung bucket `gddd-case-docs`, tách bằng tiền tố khoá; khoá chống lặp của thao tác tải lên lưu dạng băm trong metadata của đối tượng S3, không có bảng riêng. Hai lựa chọn này đổi được mà không đổi hợp đồng API.
 
 **Quan hệ với đầu nối công chứng.** Mục 5.7 đã có `[CẦN CHỐT]` về tiêu chuẩn chữ ký số trên tệp hợp đồng công chứng (PAdES, XAdES hay CAdES) và cách kiểm chuỗi chứng thư. Hai câu hỏi đó và mục này cùng một việc: đặt một lớp kiểm chữ ký dùng chung, không viết riêng cho từng đầu nối.
 

@@ -76,14 +76,45 @@ paths:
       tags:
       - identity
       summary: Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
+      description: |
+        Task T2.C3 (đề xuất). Không gọi iLIS đồng bộ: ghi một mục vào hàng chờ đối chiếu của
+        integration-gateway (sync_error_queue, error_code e_cert_not_found) để cán bộ xử lý; trả
+        request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
+        scan Giấy chứng nhận là tuỳ chọn.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - certificate_no
+              properties:
+                certificate_no:
+                  type: string
+                  minLength: 1
+                  description: Số phát hành hoặc số vào sổ cấp Giấy chứng nhận, ghi như trên giấy.
+                map_sheet_no:
+                  type:
+                  - string
+                  - 'null'
+                parcel_no:
+                  type:
+                  - string
+                  - 'null'
+                admin_unit_code:
+                  type:
+                  - string
+                  - 'null'
+                  description: Mã phường, xã hiện hành nếu công dân biết; địa chỉ cũ ghi ở note.
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
       responses:
         '200':
           description: Thành công
@@ -91,9 +122,26 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - request_id
+                    - status
+                    properties:
+                      request_id:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                        - open
+                        - investigating
+                        - resolved
+                        - ignored
+                        description: Giá trị sync_error_status.
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -463,6 +511,12 @@ paths:
           type: integer
           minimum: 1
           maximum: 365
+      - name: document_no
+        in: query
+        description: Tìm theo số văn bản, khớp một phần, không phân biệt hoa thường (task T2.C3, báo cáo T2.9).
+        schema:
+          type: string
+          minLength: 2
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -583,6 +637,14 @@ paths:
           description: |
             RESTRICTION_INVALID_TRANSITION: văn bản đã gỡ hoặc ở trạng thái không cho gỡ
             (task T2.C2).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '502':
+          description: |
+            INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số (dịch vụ CA, OCSP) hoặc không đọc được
+            iLIS để xác nhận gỡ (task T2.C3, báo cáo T2.7b). Văn bản giữ nguyên trạng thái.
           content:
             application/json:
               schema:
@@ -853,8 +915,23 @@ paths:
       tags:
       - parcels
       summary: Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính
+      description: |
+        Mã quyền parcel.admin_unit.resolve, trong phạm vi dữ liệu. Thửa có address_resolution_status khác
+        confirmed (shared.land_parcel). Lược đồ theo hiện thực T2.7 (task T2.C3, đề xuất).
       security:
       - officerToken: []
+      parameters:
+      - name: address_resolution_status
+        in: query
+        schema:
+          type: string
+          enum:
+          - pending
+          - auto_matched
+          - needs_manual
+          - unresolved
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
       responses:
         '200':
           description: Thành công
@@ -862,9 +939,29 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - items
+                    - count_by_status
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: common.yaml#/components/schemas/AdminParcel
+                      count_by_status:
+                        type: object
+                        description: Khoá là address_resolution_status (pending, auto_matched, needs_manual, unresolved).
+                        additionalProperties:
+                          type: integer
+                          minimum: 0
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -1284,6 +1381,22 @@ components:
           - 'null'
         impact:
           $ref: common.yaml#/components/schemas/RestrictionImpact
+        affected_area_m2:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          multipleOf: 0.01
+          description: |
+            Thêm ở task T2.C3 (báo cáo T2.7b). Bắt buộc khác null khi impact (sau khi áp thân) là
+            partial_limit, như RestrictionCreateRequest. Mốc so sánh diện tích: CẦN CHỐT CC-165.
+        affects_condition:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: common.yaml#/components/schemas/VerificationConditionCode
+          description: Thêm ở task T2.C3 (báo cáo T2.7b). Thay toàn bộ danh sách điều kiện Điều 55 bị ảnh hưởng.
         status:
           type: string
           const: active
@@ -1308,6 +1421,11 @@ components:
             - string
             - 'null'
             format: date-time
+          ilis_available:
+            type: boolean
+            description: |
+              false khi lần đọc iLIS của yêu cầu này lỗi và danh sách lấy từ bản sao của sàn (task T2.C3,
+              báo cáo T2.8). Giao diện hiện cảnh báo dữ liệu có thể chưa mới, kèm ilis_synced_at.
     RestrictionCreateRequest:
       type: object
       required:
@@ -1674,5 +1792,12 @@ components:
             type: integer
           by_source:
             type: object
+            additionalProperties:
+              type: integer
+          by_type:
+            type: object
+            description: |
+              Văn bản đang hiệu lực theo restriction_type, khoá là giá trị enum (task T2.C3, báo cáo
+              T2.9). Loại không có văn bản có thể vắng mặt (hiểu là 0).
             additionalProperties:
               type: integer

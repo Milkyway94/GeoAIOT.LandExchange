@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "parcel.unlocked v1",
-  "description": "Sự kiện parcel.unlocked theo docs/04-api.md mục 4.2.",
+  "description": "Sự kiện parcel.unlocked theo docs/04-api.md mục 4.2. Phát khi khoá do lệch dữ liệu (sync_error_queue.locked_parcel) được gỡ, kể cả khi thửa vẫn còn restricted vì văn bản ngăn chặn đang hiệu lực: sự kiện nói về khoá do lệch, không nói thửa đã giao dịch được. Trạng thái giao dịch thật đọc ở parcel.trade_status_changed. Task T2.C3 (báo cáo T2.7b), đề xuất của tài liệu.",
   "allOf": [
     {
       "$ref": "../common/envelope.v1.schema.json"

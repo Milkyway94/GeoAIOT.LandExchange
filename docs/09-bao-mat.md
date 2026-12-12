@@ -284,7 +284,44 @@ Yêu cầu kỹ thuật:
 - Thông báo lỗi trả về cho người dùng không chứa chi tiết kỹ thuật, tên bảng, câu truy vấn hay đường dẫn tệp.
 - Nhật ký kiểm toán là ngoại lệ có kiểm soát: nó được ghi mã đối tượng nghiệp vụ nhưng vẫn không ghi dữ liệu cá nhân nguyên bản, chỉ ghi tham chiếu. Xem mục 9.5.
 
+## 9.4a. Dạng chuẩn của dữ liệu ký số khi thao tác qua API
+
+**Đề xuất của tài liệu** (task T2.C3, từ báo cáo T2.7b mã `T2.7b-SIGNED-DIGEST`), chưa phải bản chốt; áp chung cho mọi thao tác có khối `signature` trong thân yêu cầu (duyệt, từ chối, sửa dữ liệu pháp lý, gỡ và xác nhận văn bản ngăn chặn, quyết định hàng đợi lỗi đồng bộ, phê duyệt kết xuất). Hình thức ký còn `[CẦN CHỐT]` `CC-169`; quy tắc dưới đây đúng cho cả ký bằng USB token và ký từ xa vì chỉ quy định **cái gì được băm**.
+
+| Phần | Quy tắc |
+|---|---|
+| Đối tượng được ký | Một đối tượng JSON gồm đúng các khoá `action_code` (mã thao tác, ví dụ `case.reject`), `target_type`, `target_id`, `target_version` (giá trị `If-Match`, `null` khi thao tác không dùng khoá lạc quan) và `body` (thân yêu cầu **bỏ khối `signature`**). Không có thời điểm: thời điểm ký do TSA chứng nhận (mục 9.3, [tích hợp](05-tich-hop.md) mục 5.17). |
+| Tuần tự hoá | **RFC 8785 (JSON Canonicalization Scheme, JCS)**: khoá sắp theo đơn vị mã UTF-16, không khoảng trắng, số theo cách viết của ECMAScript, chuỗi UTF-8. Chọn JCS vì có thư viện ở cả .NET, Go và trình duyệt, nên client tính được cùng một mã băm. |
+| Băm | SHA-256 của chuỗi byte JCS. Giá trị này là thứ gửi cho đầu nối CA (`POST /ca/v1/signatures`) và là thứ service kiểm lại; không khớp thì `403 AUTH_SIGNATURE_INVALID` ([API](04-api.md) mục 1.5). |
+| Lưu | Lưu chuỗi JCS đã băm cùng chữ ký (mục 9.3, nguyên tắc 2), kèm ghi chú phiên bản cách tuần tự hoá `jcs-v1`. |
+
+Cách tuần tự hoá này **khác** cách tuần tự hoá `audit_log` để tính `record_hash` ở mục 9.6 (cách đó có trước, theo hiện thực của `blockchain-service`, và không được đổi). Hai mã băm phục vụ hai việc: một chứng minh người ký đồng ý với đúng nội dung thao tác, một chứng minh bản ghi nhật ký không bị sửa.
+
 ## 9.5. Nhật ký kiểm toán
+
+### Danh mục mã cảnh báo và mã thao tác
+
+**Đề xuất của tài liệu** (task T2.C3, gom từ hiện thực của T2.2c, T2.3b và báo cáo T2.9). Lược đồ không có bảng danh mục cho hai loại mã này; danh sách dưới là nguồn đối chiếu. Thêm mã mới thì thêm vào đây trước.
+
+Cảnh báo bảo mật đi qua sự kiện `security.alert_raised` (v2, không mang IP dạng rõ, `client_ip_hash` là HMAC với muối của bên phát, muối còn `[CẦN CHỐT]` `CC-123`). `blockchain-service` ghi mỗi cảnh báo thành một dòng `audit_log` có `action_code = security.alert.<alert_code>`; `GET /api/v1/admin/audit-logs/security-alerts` đọc các dòng đó (quyền `security.alert.read`) và `security_alert_review` ghi nhận đã xem.
+
+| `alert_code` | Bên phát | Khi nào | Mức (`severity`, đề xuất) |
+|---|---|---|---|
+| `verification_code_scanning` | `blockchain-service` | Dò quét trang tra mã xác minh (`QT-VC5`) | `warning` |
+| `ip_out_of_range` | `identity-service` | Token cán bộ dùng từ địa chỉ ngoài dải mạng cơ quan | `warning` |
+| `second_factor_reset` | `identity-service` | Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ | `info` |
+
+Ba trường hợp ở danh mục sự kiện ([API](04-api.md) mục 4.2: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường) **chưa có mã**: đăng nhập sai do Keycloak đếm và khoá (D-08), ngưỡng "ngoài giờ" và "bất thường" chưa có số. Không tự đặt mã tới khi có ngưỡng.
+
+Mã thao tác (`audit_log.action_code`) đang được hiện thực dùng, ngoài các mã trùng mã quyền (`case.approve`, `user.lock`...):
+
+| Nhóm | Mã |
+|---|---|
+| Phiên cán bộ | `login.succeeded`, `session.logout`, `session.ip_out_of_range` (phiên bị cắt vì IP ngoài dải), `session.read_own`, `session.read_any`, `session.revoke_own`, `session.revoke_any`, `session.revoke_all` |
+| Tài khoản | `user.create`, `user.update`, `user.lock`, `user.unlock`, `user.password_reset`, `user.second_factor_reset`, `user.scope.assign`, `user.case_type.assign`, `user.list` |
+| Công dân | `citizen.onboarding`, `account.contact.update`, `privacy.consent.grant`, `privacy.consent.withdraw` |
+| Cảnh báo | `security.alert.<alert_code>` theo bảng trên |
+| Kiểm chữ ký webhook | `webhook.signature_invalid` (`QT-F6`) |
 
 ### Hành vi bắt buộc ghi
 
@@ -327,6 +364,8 @@ Màn hình nhật ký hiển thị: thời gian, người dùng, hành động, 
 Ai được xem: quản trị hệ thống xem toàn bộ nhật ký kỹ thuật và nhật ký bảo mật. Lãnh đạo đơn vị xem nhật ký nghiệp vụ trong phạm vi đơn vị mình. Cán bộ xác thực xem nhật ký của hồ sơ mình xử lý. Công dân xem nhật ký xử lý hồ sơ của chính mình (bản dành cho công dân, không có địa chỉ IP và chi tiết kỹ thuật). Cán bộ thống kê không xem nhật ký.
 
 Lưu ý nguyên tắc phân quyền đã tuyên bố: quản trị hệ thống **không được xem nội dung hồ sơ nghiệp vụ**. Vậy nhật ký kỹ thuật mà quản trị hệ thống xem được chỉ chứa mã hồ sơ, không chứa nội dung hồ sơ. Việc xem nhật ký là hành vi được ghi nhật ký.
+
+Hệ quả cho hiện thực (task T2.C3, trả lời ba mã `CẦN CHỐT` của T2.3b bằng chính đoạn trên và ma trận quyền, không phải quyết định mới): `T2.3b-AUDIT-SCOPE` — `audit.read` của `system_admin` là "Có" ở [phân quyền](06-phan-quyen.md) mục 2.4, tức toàn thành phố, không lọc địa bàn; `unit_leader` là "Phạm vi". `T2.3b-AUDIT-ADMIN-MASK` — với người gọi không có `can_view_case_content`, `target_label` (mã hồ sơ) vẫn trả, `details` bỏ các khoá chứa nội dung hồ sơ; và mỗi lần đọc `GET /api/v1/admin/audit-logs`, `/security-alerts`, `/{id}/proof` ghi một dòng `audit_log` nhóm `data_access` (`AC-056` áp cho đọc dữ liệu cá nhân; việc ghi lần đọc nhật ký là theo câu cuối đoạn trên). Dòng ghi lần đọc không tự sinh dòng ghi lần đọc khác.
 
 ### Chống sửa
 
@@ -452,6 +491,17 @@ Quy trình kiểm tra lại:
 2. Tuần tự hoá theo đúng cách đã dùng khi ghi mốc (cách tuần tự hoá phải được tài liệu hoá và **không được đổi**; nếu phải đổi, lưu `canonicalization_version` trên từng bản ghi ghi mốc).
 3. Băm lại và so với `record_hash` đọc từ sổ cái.
 4. Khớp: bản ghi chưa bị sửa kể từ lúc ghi mốc. Không khớp: có sửa đổi, phải điều tra.
+
+**Cách tuần tự hoá `audit_log` để tính `record_hash`** — đề xuất của task T2.3 (phiên bản 1) và T2.3b (phiên bản 2), ghi lại hiện thực `services-go/blockchain/internal/canon` ở task T2.C3; chưa phải bản chốt nhưng đã thuộc nhóm "không được đổi" vì đã có dòng băm theo nó.
+
+| Phiên bản | Quy tắc |
+|---|---|
+| 1 | Đối tượng JSON gồm mọi cột của `audit_log` trừ `record_hash`, `anchor_id`, `merkle_proof` (ba cột kết quả), cộng khoá `canonicalization_version = 1`. Khoá sắp theo thứ tự byte, không khoảng trắng, chuỗi UTF-8 không thoát HTML, thời điểm RFC 3339 giờ UTC tới nano giây, giá trị rỗng là `null`, `details` chuẩn hoá lại theo cùng quy tắc (số giữ dạng văn bản). Băm SHA-256 của chuỗi byte. |
+| 2 | Như phiên bản 1, thêm hai khoá `ledger_record_type`, `ledger_record_id` (cột thêm ở `blockchain` V003) và `canonicalization_version = 2`. Áp khi hai cột có giá trị. |
+
+`audit_log` không có cột `canonicalization_version`: phiên bản suy ra từ chính dòng (hai cột ledger có giá trị thì 2, rỗng thì 1). Dòng ghi trước T2.3b (bản ghi ghi mốc nằm trong `details`) giữ phiên bản 1 và băm lại được. Cách này khác dạng chuẩn RFC 8785 của dữ liệu ký số ở mục 9.4a.
+
+Bản ghi đã nối chuỗi mà chưa vào lô ghi mốc có `record_hash` và `hash_chain_seq` nhưng chưa có `anchors`: API trả `anchor_status = pending` và giao diện hiển thị "đang chờ ghi mốc", không bao giờ hiển thị mã giả. Lô một bản ghi có `leaf_index = 0`.
 
 Cán bộ: màn hình chi tiết hồ sơ hiển thị mã ghi mốc, lô ghi mốc, số sự kiện trong lô, lớp ghi mốc (`network`) và vai trò của lớp đó (`anchor_role`), kèm chức năng kiểm tra lại ngay trên giao diện. Từ Pha 2a, khi đang ghi kép, màn hình hiển thị **cả hai lớp** cùng kết quả đối chiếu (`cross_check_status`) — ẩn lớp secondary thì cán bộ không thấy được lúc hai lớp lệch nhau.
 

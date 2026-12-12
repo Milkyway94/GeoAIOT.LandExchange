@@ -340,6 +340,8 @@ Hai ô `ĐƯỢC` đều kèm điều kiện về diện tích: cả hai hồ s�
 
 Tác động lên trạng thái thửa đất: `land_parcel.trade_status = in_case` chỉ nói thửa đang có hồ sơ mở, không còn đồng nghĩa với chặn mọi hồ sơ mới. Giao diện phải nêu rõ đang có hồ sơ nào mở, hình thức nào, phần diện tích nào, để công dân biết mình còn mở được hồ sơ gì.
 
+"Hồ sơ mở" ở đây **không** gồm hồ sơ nháp (`draft`) chưa nộp: hồ sơ nháp không giữ thửa, không làm thửa chuyển `in_case`. Đề xuất của tài liệu (task T2.C3, theo hiện thực T2.6b mã `T2.6b-DRAFT-HOLD`), không phải bản chốt: nếu hồ sơ nháp giữ thửa thì bất kỳ ai tạo nháp trên thửa của mình cũng chặn được hình thức không tương thích của người đồng sở hữu mà không qua bước tiếp nhận nào. Thửa chuyển `in_case` từ khi hồ sơ được nộp (`submitted`).
+
 `[CẦN CHỐT]` Toàn bộ ma trận trên cần Văn phòng Đăng ký đất đai thành phố duyệt trước khi nạp vào `transaction_type_compatibility`. Năm nguyên tắc đã được chủ đầu tư chốt (hai hồ sơ chuyển nhượng: không; chuyển nhượng và thế chấp: không; thế chấp và cho thuê: được; nhiều hợp đồng thuê trên các phần khác nhau: được; thừa kế hoặc tặng cho đồng thời với bất kỳ hình thức nào: không). Bốn ô còn lại do tài liệu này suy ra và cần xác nhận: `transfer` với `lease`, `mortgage` với `mortgage`, `lease` với `lease` khi cho thuê toàn bộ thửa, và cách xác định hai phần diện tích có chồng lấn hay không khi phần cho thuê chỉ được mô tả bằng lời chứ không có ranh giới trên bản đồ. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
 ### 3.5 Đường đi theo từng hình thức giao dịch

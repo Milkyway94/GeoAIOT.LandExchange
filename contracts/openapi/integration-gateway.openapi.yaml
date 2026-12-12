@@ -97,6 +97,12 @@ paths:
         ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
         trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
         hoặc ignored.
+
+        Hành động hợp lệ theo error_code: docs/04 QT-I7 (task T2.C3, đề xuất). Hành động không hợp lệ
+        với mã lỗi trả 400 VALIDATION_FAILED. manual_assign cho e_treasury_ref chưa nhận ở đây: thiếu
+        trường đích (khoản thu, hồ sơ) và integration-gateway không sở hữu fee_item; CẦN CHỐT CC-175.
+        Tới khi chốt, gán thủ công dòng sao kê dùng POST /admin/reconciliations/{id}/resolve của
+        transaction-service.
       security:
       - officerToken: []
       parameters:
@@ -455,6 +461,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -502,6 +510,10 @@ paths:
       tags:
       - integrations
       summary: Lịch sử phiên đồng bộ
+      description: |
+        Mã quyền integration.log.read (quản trị hệ thống toàn thành phố, lãnh đạo đơn vị trong phạm vi,
+        khớp cột vai trò của docs/04 mục 3.15). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy
+        phiên mới vẫn là parcel.sync.trigger.
       security:
       - officerToken: []
       parameters:
@@ -864,6 +876,16 @@ components:
           description: Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành
           items:
             $ref: common.yaml#/components/schemas/AdminUnitRef
+        anchor:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AnchorRef
+          - type: 'null'
+          description: |
+            Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
+            (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
+            của blockchain-service. null khi chưa có quyết định hoặc không đọc được; quyết định đã ghi mà
+            chưa vào lô thì AnchorRef có status = pending. Giao diện hiển thị "đang chờ ghi mốc", không
+            bao giờ mã giả (CLAUDE.md ràng buộc 6).
         version:
           type: integer
     SyncJobCreate:
@@ -987,6 +1009,10 @@ components:
           - 'null'
         latency_warning_ms:
           type: integer
+          description: |
+            Ngưỡng cảnh báo độ trễ của riêng đầu nối này (integration_endpoint.latency_warning_ms). Không
+            có ngưỡng chung: giao diện so avg_latency_ms của từng đầu nối với ngưỡng của chính nó (task
+            T2.C3, báo cáo T2.11).
         last_sync_at:
           type:
           - string

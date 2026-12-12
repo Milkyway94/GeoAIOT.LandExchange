@@ -136,6 +136,7 @@ thư viện kiểm thử đọc thẳng cột cuối, như cách đọc [`contra
 | `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. | Mật khẩu mới chưa đạt chính sách độ mạnh hoặc trùng mật khẩu đã dùng. |
 | `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. | Thao tác này cần tài khoản định danh điện tử VNeID mức 2. |
 | `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. | Thao tác này cần chữ ký số cá nhân. |
+| `AUTH_SIGNATURE_INVALID` | 403 | Có chữ ký số nhưng không hợp lệ: sai chữ ký, chứng thư hết hạn hoặc bị thu hồi, chứng thư không thuộc người gọi, hoặc chữ ký không khớp bản băm dạng chuẩn của thao tác ([bảo mật](09-bao-mat.md) mục 9.4a). Thêm ở task T2.C3 (báo cáo T2.7b), đề xuất của tài liệu. | Không thử lại với cùng chữ ký; ký lại hoặc kiểm chứng thư. | Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại. |
 | `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. | Tài khoản không có quyền thực hiện thao tác này. |
 | `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. |
 | `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. | Địa chỉ mạng không thuộc dải mạng cơ quan được phép. |
@@ -171,6 +172,7 @@ thư viện kiểm thử đọc thẳng cột cuối, như cách đọc [`contra
 | `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. | Khoản này đã nộp và đã đối soát. |
 | `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. | Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc. |
 | `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. | Kết xuất vượt số bản ghi cho phép, cần lãnh đạo phê duyệt. |
+| `LEDGER_RECORD_NOT_APPLICABLE` | 404 | Bản ghi nhật ký không thuộc diện ghi mốc (không có `ledger_record_type`), nên không có bằng chứng ghi mốc. Bản ghi thuộc diện mà chưa vào lô thì **không** dùng mã này: `GET /admin/audit-logs/{id}/proof` trả 200 với `anchor_status = pending`. Thêm ở task T2.C3 (báo cáo T2.3b), đề xuất của tài liệu. | Hiện "bản ghi này không ghi mốc lên sổ cái". | Bản ghi này không thuộc diện ghi mốc lên sổ cái. |
 | `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. | Lớp sổ cái đích chưa đủ điều kiện chuyển đổi. |
 | `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. | Đã quá thời hạn khiếu nại 30 ngày kể từ ngày nhận quyết định. |
 | `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. | Yêu cầu quá nhiều trong thời gian ngắn. Vui lòng thử lại sau. |
@@ -191,6 +193,18 @@ Quy tắc bắt buộc cho chín mã này:
 | QT-ER3 | Tầng API ánh xạ `SQLSTATE` và chuỗi lý do sang `code`. Không nhận ra được thì trả `INTERNAL_ERROR` kèm `reason` nguyên văn, **không** trả một mã trong chín mã trên cho chắc. |
 | QT-ER4 | Mỗi lần trả một trong chín mã này ghi nhật ký kỹ thuật kèm `request_id` và `reason`. Không ghi vào `audit_log`: đây là thao tác bị chặn, không phải quyết định hành chính. |
 
+**Ánh xạ lỗi cơ sở dữ liệu dùng chung** (đề xuất của tài liệu, task T2.C3 theo báo cáo T2.6; thư viện dùng chung `libs/` hiện thực một lần cho mọi service). Ngoài chín mã trên, lỗi ràng buộc thường gặp ánh xạ theo `SQLSTATE` như sau, áp sau khi đã thử khớp chín mã:
+
+| `SQLSTATE` | Tên | Mã trả | Ghi chú |
+|---|---|---|---|
+| `23505` | `unique_violation` | `409 CONFLICT_DUPLICATE` | Trùng khoá duy nhất. Không đưa tên ràng buộc vào `message`. |
+| `23503` | `foreign_key_violation` | `400 VALIDATION_FAILED` | Tham chiếu tới đối tượng không tồn tại. |
+| `23514` | `check_violation` | `400 VALIDATION_FAILED` | Vi phạm `CHECK` không thuộc chín mã; `reason` nguyên văn tên ràng buộc. |
+| `23502` | `not_null_violation` | `400 VALIDATION_FAILED` | Thiếu trường bắt buộc mà tầng ứng dụng chưa chặn. |
+| `23000`, `P0001` | `integrity_constraint_violation`, `raise_exception` | theo chuỗi lý do, không nhận ra thì `500 INTERNAL_ERROR` | Trigger chặn (bảng bất biến, chỉ thêm). Theo `QT-ER3`. |
+| `40001`, `40P01` | `serialization_failure`, `deadlock_detected` | thử lại trong service, hết lượt thì `409 CONFLICT_STALE_VERSION` | |
+| `42501` | `insufficient_privilege` | `500 INTERNAL_ERROR` | Chính sách hàng hoặc `GRANT` chặn là lỗi cấu hình, không phải lỗi của người gọi; không trả 403. |
+
 **Lỗi qua gRPC nội bộ.** Khi một service trả lỗi cho service khác qua gRPC, mã ở bảng trên đi trong `google.rpc.ErrorInfo.reason` (domain `gddd-cantho`), `reason` của nhóm ràng buộc cơ sở dữ liệu đi trong `ErrorInfo.metadata["db_reason"]`, lỗi theo trường đi trong `google.rpc.BadRequest`; mã gRPC chọn theo ngữ nghĩa chuẩn của gRPC. Quy ước và bảng ánh xạ đầy đủ ở [`contracts/proto/LOI.md`](../contracts/proto/LOI.md). Đây là **đề xuất của tài liệu** (task T1.C3), bản Technical Design không quy định; `CẦN CHỐT: T0.5-GO-MODULE` cho tên domain.
 
 ### 1.6 Idempotency
@@ -207,6 +221,9 @@ Bắt buộc header `Idempotency-Key` (chuỗi UUID v4 hoặc ULID, tối đa 64
 | `POST /api/v1/admin/restrictions` | Tránh ghi trùng văn bản ngăn chặn. |
 | `POST /api/v1/admin/escrow/{id}/movements` | Biến động tiền, không được lặp. |
 | `POST /api/v1/complaints` | Tránh gửi trùng văn bản. |
+| `POST /api/v1/admin/users` | Tránh tạo hai tài khoản cán bộ. Thêm ở task T2.C3 (báo cáo T2.2c). |
+| `POST /api/v1/me/privacy-requests`, `POST /api/v1/me/deletion-request` | Thời hạn 72 giờ tính từ lần nhận đầu; không sinh hai yêu cầu. |
+| `POST /api/v1/me/parcels/reconcile-request` | Không xếp hai yêu cầu đối chiếu cho cùng lần bấm. Thêm ở task T2.C3. |
 
 Hành vi: lưu khoá cùng băm của thân yêu cầu trong 24 giờ.
 
@@ -221,7 +238,7 @@ Hành vi: lưu khoá cùng băm của thân yêu cầu trong 24 giờ.
 Ngoại lệ về thân phản hồi phát lại (đề xuất của tài liệu, task T2.C2 theo báo cáo T2.2): phản hồi có
 bí mật dùng một lần — `one_time_password` của `POST /api/v1/admin/users` và
 `POST /api/v1/admin/users/{id}/reset-password` — **không** lưu cùng khoá chống lặp và **không** có trong
-bản phát lại; bản phát lại giữ mọi trường khác, thêm `one_time_password_redelivered: false`. Muốn mật
+bản phát lại; bản phát lại giữ mọi trường khác, thêm `one_time_password_redelivered: false`. Lần xử lý đầu trả `one_time_password_redelivered: true` (task T2.C3: trường có mặt ở cả hai, lược đồ `OfficerAccountCreateResult` và `PasswordResetResult`). Muốn mật
 khẩu tạm mới thì gọi lại `reset-password` với khoá mới. Lý do: lưu mật khẩu tạm 24 giờ trong kho khoá
 chống lặp là lưu bí mật dạng rõ ngoài Keycloak.
 
@@ -316,6 +333,8 @@ Hai quy tắc đi kèm bảng trên:
 | `/market-prices/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]`: nguồn là ClickHouse do `reporting-service` truy vấn, nhưng theo nghiệp vụ giá có thể thuộc `pricing-service`. Ai trả lời: kiến trúc trưởng dự án |
 | `/digitization-coverage` | `reporting-service` | Đề xuất của tài liệu, thêm ở task T1.C2 cho khối "Phạm vi triển khai" của trang chủ: số liệu tổng hợp theo địa bàn là việc của `reporting-service` (`QT-RP1`), cùng nguồn với khối số hoá của `/admin/dashboard`. Tử số đếm `land_parcel.is_digitized` qua dữ liệu đồng bộ sang kho báo cáo; mẫu số chờ D-07 và `CC-39` (câu hỏi về số liệu, không phải về định tuyến) |
 | `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
+| `/case-procedures` | `transaction-service` | Đề xuất của tài liệu, thêm ở task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4): bước và thời hạn dự kiến theo hình thức, đọc `system_setting` do `transaction-service` sở hữu. Đường dẫn công khai |
+| `/document-types` | `document-service` | Đề xuất của tài liệu, thêm ở task T2.C3 (cùng mục 4): thành phần hồ sơ theo hình thức, bảng `document_type` do `document-service` sở hữu. Đường dẫn công khai, khác `/admin/document-types` |
 | `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
 | `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
 | `/admin/data-quality/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (cùng câu hỏi cấu hình). `reporting-service` sở hữu `data_quality_threshold` |
@@ -507,6 +526,7 @@ Quy ước cho cả mục 3: câu "ghi `audit_log`" trong các bảng quy tắc 
 | DELETE | `/api/v1/me/delegations/{id}` | citizen | Thu hồi uỷ quyền. |
 | GET | `/api/v1/me/privacy-requests` | citizen | Yêu cầu của chính mình với tư cách chủ thể dữ liệu, kèm hạn trả lời 72 giờ. Xem mục 3.21. |
 | POST | `/api/v1/me/privacy-requests` | citizen | Gửi yêu cầu với tư cách chủ thể dữ liệu. Xem mục 3.21. |
+| GET | `/api/v1/me/sessions` | citizen | Phiên đăng nhập đang mở của chính công dân, đọc từ realm công dân của Keycloak; quyền `session.read_own`. Thêm ở task T2.C3 ([màn hình](07-man-hinh.md) mục 2, endpoint còn thiếu mục 7), đề xuất của tài liệu. Đăng xuất từ xa phiên công dân: chưa có, `CC-155`. |
 | GET | `/api/v1/.well-known/jwks.json` | guest | Khoá công khai xác minh token. |
 
 Nhóm tài khoản cán bộ. Theo D-08 đăng nhập, yếu tố thứ hai, đổi mật khẩu của cán bộ diễn ra trên trang của Keycloak (mục 2.2), nên nhóm này không còn đường dẫn đăng nhập. Bảy đường dẫn của bản trước (đăng nhập, xác minh yếu tố thứ hai, mã dự phòng, đổi mật khẩu, ba đường đăng ký yếu tố thứ hai) đã bỏ ở task T0.7. Toàn bộ nhóm chỉ nhận kết nối từ dải IP mạng cơ quan.
@@ -865,10 +885,13 @@ Thân phản hồi (200):
 | DELETE | `/api/v1/cases/{id}/documents/{doc_id}` | citizen | Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp. |
 | GET | `/api/v1/cases/{id}/fee-estimate` | citizen | Phí và thuế tạm tính theo giá vừa khai. |
 | POST | `/api/v1/cases/{id}/submit` | citizen | Ký số và gửi hồ sơ. Idempotency bắt buộc. |
-| POST | `/api/v1/cases/{id}/cancel` | citizen | Thu hồi hồ sơ khi còn ở `draft` hoặc `submitted`. |
+| POST | `/api/v1/cases/{id}/cancel` | citizen | Thu hồi hồ sơ. Trạng thái được thu hồi: `[CẦN CHỐT]` `CC-119` (mục 3.2 chương 01 và mục 6.1 chương 03 nói khác nhau); tới khi chốt theo cạnh của chương 01 mục 3.3. Thân chỉ có `reason_text` tuỳ chọn (lời của công dân, không phải quyết định hành chính). |
 | GET | `/api/v1/cases/{id}/supplements` | citizen | Yêu cầu bổ sung đang mở, kèm hạn 15 ngày. |
 | POST | `/api/v1/cases/{id}/supplements/{sup_id}/fulfil` | citizen | Nộp hồ sơ bổ sung. |
 | GET | `/api/v1/cases/{id}/timeline` | citizen | Nhật ký xử lý, chỉ mục hiển thị cho công dân. |
+| GET | `/api/v1/cases/{id}/intake-receipt` | citizen | Giấy tiếp nhận hồ sơ điện tử (chương 01 bước 2), tải qua presigned URL. Mẫu giấy: `[CẦN CHỐT]` `CC-170`. Thêm ở task T2.C3, đề xuất. |
+| GET | `/api/v1/case-procedures?case_type=` | guest | Các bước và thời hạn dự kiến theo hình thức giao dịch, thời hạn đọc từ `system_setting`. Thêm ở task T2.C3 ([màn hình](07-man-hinh.md) mục 2, endpoint còn thiếu mục 4), đề xuất. |
+| GET | `/api/v1/document-types?case_type=` | guest | Thành phần hồ sơ theo hình thức (`document_type`, `document-service`). Không có giấy tờ nhân thân. Thêm ở task T2.C3 (cùng mục 4), đề xuất. |
 
 #### `POST /api/v1/cases`
 
@@ -1305,11 +1328,12 @@ Phản hồi (200):
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
-| GET | `/api/v1/admin/cases` | recv, verif, leader | Danh sách hồ sơ, lọc nhiều chiều, trong phạm vi phụ trách. |
+| GET | `/api/v1/admin/cases` | recv, verif, leader | Danh sách hồ sơ, lọc nhiều chiều, trong phạm vi phụ trách. Tham số `case_code` tra đúng một hồ sơ theo mã (task T2.C3; `GET /api/v1/cases` của công dân cũng có). |
 | GET | `/api/v1/admin/cases/summary` | recv, verif, leader | Phân bố hồ sơ theo bước, số quá hạn, số chờ bổ sung, số chưa phân công. |
 | GET | `/api/v1/admin/cases/{id}` | recv, verif, leader | Toàn bộ dữ liệu hồ sơ: thửa đất, các bên, giá và thuế, 4 điều kiện, giấy tờ, nhật ký, cờ rủi ro, bản ghi ghi mốc trên sổ cái đang là primary. |
 | POST | `/api/v1/admin/cases/{id}/receive` | recv | Tiếp nhận hồ sơ, bước 2. Áp giới hạn hình thức giao dịch được giao. |
 | POST | `/api/v1/admin/cases/{id}/assign` | leader, verif | Phân công hoặc chuyển cán bộ khác. |
+| GET | `/api/v1/admin/cases/{id}/assignable-officers` | leader, verif | Cán bộ nhận được phân công cho hồ sơ (địa bàn, hình thức được giao, vai trò), kèm số hồ sơ đang phụ trách; nguồn `AccessService.ListOfficersForAssignment`. Thêm ở task T2.C3 (báo cáo T2.9), đề xuất. |
 | POST | `/api/v1/admin/cases/bulk-assign` | leader | Phân công hàng loạt. |
 | POST | `/api/v1/admin/cases/{id}/approve` | verif | Duyệt, chuyển bước. Idempotency và ký số bắt buộc. Áp giới hạn hình thức giao dịch được giao. |
 | POST | `/api/v1/admin/cases/{id}/reject` | verif | Từ chối. Bắt buộc mã lý do theo mẫu, ký số, Idempotency. Áp giới hạn hình thức giao dịch được giao. |
@@ -1317,7 +1341,7 @@ Phản hồi (200):
 | POST | `/api/v1/admin/cases/{id}/suspend` | verif | Tạm dừng do tranh chấp hoặc ngăn chặn. |
 | POST | `/api/v1/admin/cases/{id}/resume` | verif | Tiếp tục xử lý sau khi đã gỡ ngăn chặn. |
 | POST | `/api/v1/admin/cases/{id}/leader-approve` | leader | Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị. |
-| POST | `/api/v1/admin/cases/{id}/notes` | recv, verif, leader | Ghi chú nội bộ hoặc trao đổi với công dân. |
+| POST | `/api/v1/admin/cases/{id}/notes` | recv, verif, leader | Ghi chú nội bộ (`visibility = internal`) hoặc trao đổi với công dân (`citizen`). Ghi một dòng `case_state_history` `action_code = note`, không đổi trạng thái (task T2.C3). Không thay được lý do từ chối. |
 | GET | `/api/v1/admin/cases/{id}/history` | recv, verif, leader | Lịch sử trạng thái và quyết định đầy đủ. |
 | GET | `/api/v1/admin/workload` | leader | Khối lượng công việc theo cán bộ và thời gian xử lý trung bình theo bước. |
 | POST | `/api/v1/admin/workload/rebalance` | leader | Cân đối lại tải giữa cán bộ cùng khu vực. |
@@ -1468,7 +1492,6 @@ Vai trò: `verif`. Header: `Idempotency-Key`, `If-Match`.
 ```json
 {
   "reject_reason_code": "under_dispute",
-  "reason_text": "Ủy ban nhân dân Xã Phong Điền xác nhận có đơn tranh chấp ranh giới đang thụ lý.",
   "signature": { "signature_id": "sig-01JF8K2M...", "certificate_serial": "54:A1:..:9F" }
 }
 ```
@@ -1494,7 +1517,7 @@ Phản hồi (200):
 
 | Quy tắc | Nội dung |
 |---|---|
-| QT-AC10 | `reject_reason_code` bắt buộc; thiếu trả `CASE_REJECT_REASON_REQUIRED`. Không có đường dẫn nào cho phép từ chối bằng lý do tự do. |
+| QT-AC10 | `reject_reason_code` bắt buộc; thiếu trả `CASE_REJECT_REASON_REQUIRED`. Không có đường dẫn nào cho phép từ chối bằng lý do tự do: thân không có trường lý do tự do (task T2.C3 bỏ `reason_text`, gửi kèm trả `400 VALIDATION_FAILED`), và cơ sở dữ liệu chặn `reason_text` trên dòng `reject` (`chk_csh_reject_no_free_text`). Áp cả cho `decision = reject` của `/leader-approve`: không nhận `note` khi từ chối. Diễn giải cụ thể cho công dân nằm ở `reject_reason.remediation_hint` của mẫu. |
 | QT-AC11 | `legal_basis_snapshot` sao từ `reject_reason.legal_basis` tại thời điểm quyết định, để sau này danh mục đổi không làm sai lịch sử. |
 | QT-AC12 | Sinh phiếu quyết định PDF đã ký số, lưu `case_state_history.signed_document_key`, và gửi thông báo cho công dân kèm quyền khiếu nại trong 30 ngày. |
 
@@ -1546,7 +1569,8 @@ Vai trò: `verif`.
 |---|---|---|---|
 | GET | `/api/v1/admin/verifications` | verif | Hàng chờ xác thực của cán bộ đăng nhập. |
 | GET | `/api/v1/admin/cases/{id}/verification` | verif, leader | Bảng 4 điều kiện Điều 55 kèm nguồn dữ liệu và thời điểm đối chiếu, và riêng khối kiểm bổ sung thứ năm. |
-| POST | `/api/v1/admin/cases/{id}/verification/refresh` | verif | Đọc lại trực tiếp VNPT iLIS và các nguồn, cập nhật kết quả tự kiểm. |
+| POST | `/api/v1/admin/cases/{id}/verification/claim` | verif | Nhận việc xác thực: cạnh `received → verifying` của chương 01 mục 3.3, quyền `case.verify.claim`; tự phân công người gọi nếu chưa có cán bộ xác thực. Thêm ở task T2.C3 (báo cáo T2.6), đề xuất của tài liệu. |
+| POST | `/api/v1/admin/cases/{id}/verification/refresh` | verif | Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, `BR-015`; bản cũ giữ lại với `superseded_at`). Chỉ khi `verifying`, **không** đổi trạng thái (task T2.C3). |
 | PATCH | `/api/v1/admin/cases/{id}/verification/{condition_code}` | verif | Ghi kết quả chính thức cho một điều kiện. |
 | GET | `/api/v1/admin/cases/{id}/risk-flags` | verif, leader | Cờ rủi ro của hồ sơ. |
 | POST | `/api/v1/admin/cases/{id}/risk-flags/{flag_id}/review` | verif, leader | Ghi kết luận rà soát cờ rủi ro. |
@@ -1675,13 +1699,13 @@ Phản hồi (201):
 |---|---|
 | QT-R1 | Khi `status = 'active'` và `impact = 'block_all'`, hệ thống tự đặt `land_parcel.trade_status = 'restricted'` và chuyển mọi hồ sơ đang mở của thửa sang `suspended`, không chờ cán bộ phát hiện. Danh sách hồ sơ bị dừng trả trong `side_effects`. |
 | QT-R2 | Nguồn `court_manual`, `bank_manual`, `officer_manual` bắt buộc có `entered_by` và `scanned_document_key`. |
-| QT-R3 | Hết hiệu lực chuyển `status = 'expired'` nhưng **không** tự mở lại giao dịch; cần `POST /release` của lãnh đạo đơn vị. |
+| QT-R3 | Hết hiệu lực chuyển `status = 'expired'` nhưng **không** tự mở lại giao dịch; cần `POST /release` của cán bộ có quyền `restriction.release`. |
 | QT-R4 | Trùng `document_no` trên cùng thửa trả `CONFLICT_DUPLICATE`. |
 | QT-R5 | Phát sự kiện `restriction.created`; ghi `audit_log` với `anchor_mode = 'immediate'`. |
 
 #### `POST /api/v1/admin/restrictions/{id}/release`
 
-Vai trò: `leader`. Quyền: `restriction.release`.
+Vai trò: `verif`, `leader`. Quyền: `restriction.release`. Sửa ở task T2.C3 theo ma trận quyền ([phân quyền](06-phan-quyen.md) mục 2.2 và dữ liệu nạp `role_permission`, nguồn chuẩn của quyền): bản trước ghi chỉ `leader`.
 
 ```json
 {
@@ -2046,8 +2070,9 @@ Phản hồi của `GET /api/v1/admin/dashboard` (lược đồ `AdminDashboard`
 |---|---|---|---|
 | GET | `/api/v1/admin/audit-logs` | leader, admin | Nhật ký, phân trang theo con trỏ, lọc theo hành động, người dùng, đối tượng, thời gian. |
 | GET | `/api/v1/admin/audit-logs/summary` | leader, admin | Số sự kiện hôm nay, đăng nhập thất bại, cảnh báo bất thường, thao tác nhạy cảm. |
-| GET | `/api/v1/admin/audit-logs/security-alerts` | leader, admin | Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường. |
-| GET | `/api/v1/admin/audit-logs/{id}/proof` | leader, admin | Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập. |
+| GET | `/api/v1/admin/audit-logs/security-alerts` | leader, admin | Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường. Quyền `security.alert.read`. Danh mục mã ở [bảo mật](09-bao-mat.md) mục 9.5 (danh mục mã cảnh báo). |
+| POST | `/api/v1/admin/audit-logs/security-alerts/{id}/acknowledge` | leader, admin | Ghi nhận đã xem, đã xử lý một cảnh báo (`security_alert_review`, bất biến). Không xoá, không ẩn cảnh báo. Thêm ở task T2.C3 ([màn hình](07-man-hinh.md) mục 3, endpoint còn thiếu mục 4), đề xuất. |
+| GET | `/api/v1/admin/audit-logs/{id}/proof` | leader, admin | Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập. Bản ghi đã nối chuỗi mà chưa vào lô: 200, `anchor_status = pending`, `anchors` rỗng; không thuộc diện ghi mốc: `404 LEDGER_RECORD_NOT_APPLICABLE`. Lô một bản ghi: `leaf_index = 0`, `merkle_proof` rỗng (task T2.C3). |
 | GET | `/api/v1/admin/anchors` | leader, admin | Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái. |
 | GET | `/api/v1/admin/ledger/status` | leader, admin | Lớp sổ cái nào đang là primary và lớp nào đang ghi kép, trạng thái từng lớp, số bản ghi còn chờ ghi mốc. Quyền đọc: `audit.read`. |
 | POST | `/api/v1/admin/audit-logs/export` | leader | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất. |
@@ -2190,7 +2215,7 @@ Hệ quả bắt buộc với đặc tả API:
 | GET | `/api/v1/admin/integrations/{code}` | admin, leader | Chi tiết một đầu nối, lịch đồng bộ, ghi chú rủi ro. |
 | PATCH | `/api/v1/admin/integrations/{code}` | admin | Sửa lịch đồng bộ, ngưỡng cảnh báo độ trễ. |
 | POST | `/api/v1/admin/sync-jobs` | admin, leader | Chạy đồng bộ thủ công. Idempotency bắt buộc. |
-| GET | `/api/v1/admin/sync-jobs` | admin, leader | Lịch sử phiên đồng bộ. |
+| GET | `/api/v1/admin/sync-jobs` | admin, leader | Lịch sử phiên đồng bộ. Quyền `integration.log.read` (đề xuất của tài liệu, task T2.C3; khớp hai vai trò của cột này). |
 | GET | `/api/v1/admin/sync-errors` | verif, leader | Hàng đợi lỗi đồng bộ, gom theo mã lỗi. Mã quyền `parcel.sync.resolve`, lọc theo phạm vi phường xã (`RLS-07`). |
 | GET | `/api/v1/admin/sync-errors/{id}` | verif, leader | Chi tiết một bản ghi lỗi: giá trị theo sàn và theo hệ thống ngoài. Mã quyền `parcel.sync.resolve`. |
 | POST | `/api/v1/admin/sync-errors/{id}/resolve` | verif, leader | Quyết định cách xử lý lệch dữ liệu. |
@@ -2243,6 +2268,8 @@ Vai trò: `verif`, `leader`.
 | QT-I4 | `unlock_parcel = true` đặt lại `land_parcel.trade_status` về `tradable` khi không còn lỗi mở và không còn văn bản ngăn chặn đang hiệu lực. |
 | QT-I5 | Mọi quyết định xử lý lỗi ghi `audit_log` kèm người quyết định. |
 | QT-I6 | Đề xuất của tài liệu (task T2.C2): `integration-gateway` không sửa bảng của `land-parcel-service`; sau khi ghi quyết định nó phát `sync.error_resolved` (mục 4.2) trong cùng giao dịch, `land-parcel-service` thực hiện QT-I2, QT-I3, QT-I4 trên bản sao thửa đất. |
+| QT-I7 | Đề xuất của tài liệu (task T2.C3, báo cáo T2.11), dựng từ "Hành động cán bộ được phép" của [tích hợp](05-tich-hop.md) mục 5.9 từng mã lỗi. `resolution_action` hợp lệ theo `error_code`, sai tổ hợp trả `400 VALIDATION_FAILED`: `e_mismatch_owner` nhận `confirm_external` (cùng một người, bản sao theo iLIS) và `confirm_platform` (người khác, giữ khoá, đề nghị làm thủ tục ở nguồn); `e_area_diff` nhận `confirm_external` (chấp nhận giá trị trên Giấy chứng nhận) và `confirm_platform` (cần đo đạc, chỉnh lý ở nguồn); `e_addr_unresolved` chỉ nhận `select_admin_unit` (QT-I3); `e_treasury_ref` chưa nhận hành động nào ở đường dẫn này, gán thủ công đi qua `POST /api/v1/admin/reconciliations/{id}/resolve` (trường đích khoản thu và hồ sơ: `[CẦN CHỐT]` `CC-175`); `e_cert_not_found` và `e_other` nhận `confirm_external`, `confirm_platform`, `no_action` (tạm theo đề xuất, `CC-175`). Yêu cầu công dân bổ sung và chuyển cán bộ khác không phải `resolution_action`: lỗi giữ `open` hoặc `investigating`. |
+| QT-I8 | `no_action` nghĩa là lỗi không cần sửa ở đâu (đợt đồng bộ sau đã khớp, hoặc lệch nằm trong sai số cán bộ ghi nhận); bản ghi chuyển `ignored`, vẫn bắt buộc `resolution_note` (`chk_seq_resolution`), vẫn ghi `audit_log` (QT-I5). Mọi hành động khác chuyển `resolved`. Không có `no_action` cho `e_addr_unresolved`: thửa chưa có phường, xã hiện hành thì không đóng được lỗi. Đề xuất của tài liệu, task T2.C3. |
 
 ### 3.15 Cấu hình
 
@@ -2259,12 +2286,13 @@ Vai trò: `verif`, `leader`.
 | PUT | `/api/v1/admin/reject-reasons/{code}` | admin | Cập nhật mẫu lý do. Căn cứ pháp lý không được để rỗng. |
 | GET | `/api/v1/admin/document-types` | admin, verif | Danh mục loại giấy tờ. |
 | GET | `/api/v1/admin/users` | admin | Danh sách tài khoản cán bộ. Không trả công dân (sửa ở task T2.C2: quản trị hệ thống không xem dữ liệu nhân thân công dân, ràng buộc 9). |
-| POST | `/api/v1/admin/users` | admin | Thêm cán bộ. |
+| POST | `/api/v1/admin/users` | admin | Thêm cán bộ. `Idempotency-Key` bắt buộc; `email`, `unit_name` bắt buộc (task T2.C3). |
 | PATCH | `/api/v1/admin/users/{id}` | admin | Sửa thông tin, vai trò, phạm vi dữ liệu. |
 | POST | `/api/v1/admin/users/{id}/lock` | admin | Khoá tài khoản. |
 | POST | `/api/v1/admin/users/{id}/unlock` | admin | Mở khoá. |
 | GET | `/api/v1/admin/roles` | admin | Vai trò và ma trận quyền. |
-| POST | `/api/v1/admin/access-reviews` | admin | Mở đợt rà soát quyền định kỳ. |
+| GET | `/api/v1/admin/access-reviews` | admin | Danh sách đợt rà soát quyền, số tài khoản đã và chưa rà soát. Thêm ở task T2.C3 ([màn hình](07-man-hinh.md) mục 3, endpoint còn thiếu mục 3), đề xuất. |
+| POST | `/api/v1/admin/access-reviews` | admin | Mở đợt rà soát quyền định kỳ (bảng `access_review`, task T2.C3). Mỗi phạm vi một đợt đang mở. |
 
 Bản đồ chuyển đổi địa chỉ (`/api/v1/admin/admin-units/mappings**`) nằm ở mục 3.17. Đặt lại mật khẩu, đặt lại yếu tố thứ hai, phiên và thiết bị của tài khoản cán bộ nằm ở mục 3.1 và mục 3.20.
 
@@ -2804,8 +2832,8 @@ Vỏ chung của mọi sự kiện:
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |
 | `audit.anchor_failed` | Ghi mốc thất bại sau khi hết số lần thử lại | notification (quản trị hệ thống) | `anchor_id`, `network`, `last_error`, `retry_count` |
 | `audit.ledger_primary_changed` | Lớp sổ cái đang là primary đã đổi (cutover theo lộ trình ở mục 3.13a) | notification (quản trị hệ thống và lãnh đạo đơn vị) | `from_network`, `to_network`, `changed_by`, `effective_at` |
-| `security.alert_raised` | Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường | notification (lãnh đạo, quản trị hệ thống) | `alert_code`, `actor_label`, `client_ip_hash`, `details` (v2 từ task T2.C2: băm HMAC của IP thay IP dạng rõ, theo QT-VC6 và QT-E3) |
-| `security.session_revoked` | Phiên cán bộ bị thu hồi: thu hồi một phiên, mọi phiên, khoá tài khoản, đăng xuất | mọi service kiểm token cán bộ (danh sách thu hồi, QT-SS7), notification (chủ tài khoản, QT-SS8) | `sid`, `officer_id`, `revoked_until`, `revoked_by_self`, `reason` (đề xuất của tài liệu, thêm ở task T2.C2) |
+| `security.alert_raised` | Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường | notification (lãnh đạo, quản trị hệ thống); blockchain (ghi `audit_log` để xem lại và ghi nhận đã xem, task T2.C3) | `alert_code`, `actor_label`, `client_ip_hash`, `details` (v2 từ task T2.C2: băm HMAC của IP thay IP dạng rõ, theo QT-VC6 và QT-E3) |
+| `security.session_revoked` | Phiên cán bộ bị thu hồi: thu hồi một phiên, mọi phiên, khoá tài khoản, đăng xuất | mọi service kiểm token cán bộ (danh sách thu hồi, QT-SS7), notification (chủ tài khoản, QT-SS8) | `sid`, `officer_id`, `revoked_until`, `revoked_by_self`, `reason`, `revoked_by` (đề xuất của tài liệu, thêm ở task T2.C2; trường cuối không bắt buộc, thêm ở task T2.C3. Cận trên chấp nhận được của thời điểm giữ trong danh sách thu hồi: hạn phiên cộng thời hạn access token) |
 | `setting.changed` | Thay đổi cấu hình | audit, các service đọc lại cấu hình | `setting_key`, `old_value`, `new_value`, `changed_by_officer_id` |
 
 Quy tắc tiêu thụ:
