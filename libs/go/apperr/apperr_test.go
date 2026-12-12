@@ -63,8 +63,8 @@ func docsTable(t *testing.T) map[Code]docRow {
 
 func TestTableMatchesDocs04(t *testing.T) {
 	docs := docsTable(t)
-	if len(docs) != 49 {
-		t.Errorf("docs/04 mục 1.5 có %d mã, cần 49", len(docs))
+	if len(docs) != 50 {
+		t.Errorf("docs/04 mục 1.5 có %d mã, cần 50", len(docs))
 	}
 	for code, row := range docs {
 		if !code.Known() {

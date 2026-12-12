@@ -243,6 +243,57 @@ public sealed class AuditRecorderTests
     }
 
     [Fact]
+    public void Source_service_is_written_when_set_and_validates_against_schema()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+            SourceService = "identity-service",
+        };
+
+        var json = EventEnvelope.Serialize(RecordAndGet(db, entry));
+        var result = EventSchemas.Evaluate("schemas/audit.entry_recorded.v1.schema.json", json);
+
+        Assert.True(result.IsValid, EventSchemas.Describe(result));
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("identity-service", doc.RootElement.GetProperty("payload").GetProperty("source_service").GetString());
+    }
+
+    [Fact]
+    public void Source_service_is_omitted_when_not_set()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+        };
+
+        var json = EventEnvelope.Serialize(RecordAndGet(db, entry));
+        using var doc = JsonDocument.Parse(json);
+        Assert.False(doc.RootElement.GetProperty("payload").TryGetProperty("source_service", out _));
+    }
+
+    [Fact]
+    public void Unknown_source_service_is_rejected()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+            SourceService = "audit-service",
+        };
+
+        Assert.Throws<ArgumentException>(() => AuditRecorder.Record(db, entry, EventActor.System("x"), null, At));
+    }
+
+    [Fact]
     public void Ledger_record_validates_hash_and_table()
     {
         Assert.Throws<ArgumentException>(() => new LedgerRecord(LedgerRecordType.CaseApproval, Guid.CreateVersion7(), "case_state_history", "ABC"));

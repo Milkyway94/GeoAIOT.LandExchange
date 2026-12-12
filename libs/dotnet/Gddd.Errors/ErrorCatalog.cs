@@ -113,6 +113,7 @@ public static class ErrorCatalog
         Add(ErrorCodes.ParcelNotTradable, 422, StatusCode.FailedPrecondition, "Thửa đất hiện không đủ điều kiện giao dịch.");
         Add(ErrorCodes.ParcelDataLocked, 422, StatusCode.FailedPrecondition, "Thửa đất tạm khoá vì dữ liệu chưa khớp với cơ sở dữ liệu địa chính.");
         Add(ErrorCodes.RestrictionActive, 422, StatusCode.FailedPrecondition, "Thửa đất có văn bản ngăn chặn đang hiệu lực.");
+        Add(ErrorCodes.RestrictionInvalidTransition, 422, StatusCode.FailedPrecondition, "Văn bản ngăn chặn đang ở trạng thái không cho phép thao tác này.");
         Add(ErrorCodes.PriceReferenceUnavailable, 422, StatusCode.FailedPrecondition, "Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này.");
         Add(ErrorCodes.PaymentAmountMismatch, 422, StatusCode.FailedPrecondition, "Số tiền không khớp khoản phải nộp.");
         Add(ErrorCodes.PaymentAlreadySettled, 409, StatusCode.FailedPrecondition, "Khoản này đã nộp và đã đối soát.");

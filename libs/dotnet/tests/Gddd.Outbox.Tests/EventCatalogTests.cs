@@ -32,8 +32,20 @@ public sealed class EventCatalogTests
             .OrderBy(e => e.Name, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(44, fromYaml.Length);
+        Assert.Equal(47, fromYaml.Length);
         Assert.Equal(fromYaml, EventCatalog.All.OrderBy(e => e.Name, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public void Service_list_matches_contracts_events_catalog_yaml()
+    {
+        var root = LoadCatalog();
+        var fromYaml = ((YamlSequenceNode)root.Children[new YamlScalarNode("services")]).Children
+            .Select(n => ((YamlScalarNode)n).Value!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(fromYaml, EventCatalog.Services.Order(StringComparer.Ordinal).ToArray());
     }
 
     [Fact]
