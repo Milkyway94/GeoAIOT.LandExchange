@@ -424,6 +424,15 @@ Những chỉ số này phản ánh công việc chứ không phản ánh máy, 
 
 `[CẦN CHỐT]` Có đội trực kỹ thuật ngoài giờ hành chính không, và liên hệ như thế nào? Ai trả lời: Sở Nông nghiệp và Môi trường. Nếu không có đội trực ngoài giờ, mức SLA 99,9% cho cổng quản trị không khả thi và phải điều chỉnh mục 10.3.
 
+### Phân vùng theo tháng
+
+**Đề xuất của tài liệu** (task T2.C2), chưa phải bản chốt. Bốn bảng phân vùng theo tháng (`blockchain.audit_log`, `notification.notification`, `land_parcel.integration_call_log`, `transaction.listing_view`) chỉ có phân vùng nạp sẵn cho vài tháng đầu; thiếu phân vùng thì câu ghi lỗi. Cơ chế:
+
+- **Hàm tạo phân vùng** common.create_monthly_partition(bảng, ngày) và common.ensure_monthly_partitions(bảng, số tháng tới) (`db/common/migrations/V005__monthly_partitions.sql`). Ranh giới tháng theo giờ `Asia/Ho_Chi_Minh`, tên `<bảng>_<yyyy>m<mm>`. Mỗi service sở hữu bảng gọi hàm bọc của mình (blockchain.ensure_audit_log_partitions, notification.ensure_notification_partitions, land_parcel.ensure_integration_call_log_partitions, transaction.ensure_listing_view_partitions) **mỗi ngày một lần và khi khởi động**, tạo trước ba tháng; hàm trả số phân vùng đã tạo, gọi lại không tạo trùng. Không dùng pg_partman: bảng 13.3 không có phần mở rộng này, và cụm do Sở vận hành.
+- **Phân vùng DEFAULT** cho mỗi bảng: nếu tác vụ không chạy, dòng rơi vào `<bảng>_default` thay vì lỗi ghi. Nhật ký kiểm toán không được mất dòng nào.
+- **Cảnh báo**: phân vùng DEFAULT có dòng là sự cố vận hành, cảnh báo mức cao (mục 10.6 "Nguyên tắc cảnh báo"); số tháng đã có phân vùng phía trước dưới hai cũng cảnh báo.
+- **Xử lý tay khi DEFAULT có dòng**: khi đó create_monthly_partition cho tháng trùng khoảng báo lỗi check_violation (PostgreSQL không cho tạo phân vùng khi DEFAULT đang giữ dòng thuộc khoảng mới), hàm không tự chuyển dòng. Người quản trị cụm, có biên bản: trong một giao dịch, tách bảng DEFAULT, tạo phân vùng tháng, chép dòng sang, gắn lại DEFAULT rỗng. Với `audit_log` phải kiểm lại chuỗi băm sau khi chép (mục [bảo mật](09-bao-mat.md) 9.5 "Chống sửa").
+
 ### Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi
 
 **Đề xuất của tài liệu** (task T1.C4, theo hiện thực `libs/dotnet/Gddd.Errors` ở task T1.2b), chưa phải bản chốt: cụm PostgreSQL nghiệp vụ giữ tham số lc_messages ở giá trị mặc định (`C` hoặc một locale tiếng Anh), không đổi sang tiếng Việt hay ngôn ngữ khác.

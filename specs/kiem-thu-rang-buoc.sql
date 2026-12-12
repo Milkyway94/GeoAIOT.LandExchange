@@ -486,6 +486,8 @@ SELECT count(*) FROM land_parcel.admin_unit;
 \echo ''
 \echo '### T39. svc_integration_gateway: hai loi cung loai cua hai thua chua co tren san (ilis_parcel_id khac nhau) -> 2 dong rieng; lap lai thua thu nhat -> BI CHAN (uq_sync_error_target); webhook trung tham chieu -> BI CHAN (uq_webhook_receipt_ref); webhook tu nhan chua che -> BI CHAN (chk_iwr_masking)'
 SET SESSION AUTHORIZATION svc_integration_gateway;
+-- Từ T2.C2 sync_error_queue có chính sách hàng: bộ đồng bộ ghi dưới phiên system (land_parcel V008).
+SET app.actor_kind = 'system';
 INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
 VALUES ('ilis', 'e_mismatch_owner', 'Lech chu su dung gia lap', 'GL-ILIS-001'),
        ('ilis', 'e_mismatch_owner', 'Lech chu su dung gia lap', 'GL-ILIS-002');
@@ -702,3 +704,244 @@ LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN RAISE NOTICE '%', ST_AsText(g); RETU
 SET SESSION AUTHORIZATION svc_transaction;
 CREATE TEMP TABLE tam (x int);
 :xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T43: hai bên cùng hồ sơ tải cùng loại giấy tờ (task T2.C2, document V003). Chính sách
+-- p_case_document_citizen giấu bản của bên kia; hàm case_document_version_head trả đầu chuỗi
+-- phiên bản (không trả nội dung) nên bên sau đặt được version_no kế tiếp. Rút giấy tờ là
+-- đặt withdrawn_at, không xoá, không bỏ rút. 5 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\set cong_dan_x 'SET app.actor_kind = ''citizen''; SET app.actor_id = ''00000000-0000-0000-0000-0000000c0001'';'
+\set cong_dan_w 'SET app.actor_kind = ''citizen''; SET app.actor_id = ''00000000-0000-0000-0000-0000000c0002'';'
+\echo ''
+\echo '### T43. (a) Cong dan X tai v1 trich luc; cong dan W khong thay ban cua X nhung ham dau chuoi tra latest 1, next 2; W tai v2 -> THANH CONG'
+SET SESSION AUTHORIZATION svc_document;
+:cong_dan_x
+INSERT INTO document.case_document (id, case_id, document_type_code, version_no, file_name, storage_key, mime_type, size_bytes, sha256, uploaded_by_citizen_id)
+VALUES ('00000000-0000-0000-0000-0000000d0c01','00000000-0000-0000-0000-00000000ca11','cadastral_extract',1,'x.pdf','gia-lap/x','application/pdf',10, sha256('x'::bytea),'00000000-0000-0000-0000-0000000c0001');
+RESET ALL;
+:cong_dan_w
+SELECT count(*) AS w_thay_ban_cua_x FROM document.case_document WHERE document_type_code = 'cadastral_extract';
+SELECT latest_id, latest_version_no, next_version_no
+  FROM document.case_document_version_head('00000000-0000-0000-0000-00000000ca11', 'cadastral_extract');
+SELECT latest_id IS NULL AS chua_co, latest_version_no, next_version_no
+  FROM document.case_document_version_head('00000000-0000-0000-0000-00000000ca11', 'death_certificate');
+INSERT INTO document.case_document (id, case_id, document_type_code, version_no, supersedes_id, file_name, storage_key, mime_type, size_bytes, sha256, uploaded_by_citizen_id)
+VALUES ('00000000-0000-0000-0000-0000000d0c02','00000000-0000-0000-0000-00000000ca11','cadastral_extract',2,'00000000-0000-0000-0000-0000000d0c01','w.pdf','gia-lap/w','application/pdf',10, sha256('w'::bytea),'00000000-0000-0000-0000-0000000c0002');
+\echo ''
+\echo '### T43. (b) W tinh version_no tu ban minh thay (1) nhu truoc T2.C2 -> BI CHAN (uq_case_document_version)'
+INSERT INTO document.case_document (case_id, document_type_code, version_no, file_name, storage_key, mime_type, size_bytes, sha256, uploaded_by_citizen_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','cadastral_extract',1,'w2.pdf','gia-lap/w2','application/pdf',10, sha256('w2'::bytea),'00000000-0000-0000-0000-0000000c0002');
+:xoa_ngu_canh
+\echo ''
+\echo '### T43. (c) svc_document goi ham dau chuoi khi khong co bien phien -> BI CHAN'
+SET SESSION AUTHORIZATION svc_document;
+SELECT * FROM document.case_document_version_head('00000000-0000-0000-0000-00000000ca11', 'cadastral_extract');
+:xoa_ngu_canh
+\echo ''
+\echo '### T43. (d) svc_transaction goi ham dau chuoi cua document -> BI CHAN (khong co quyen)'
+SET SESSION AUTHORIZATION svc_transaction;
+:can_bo_a
+SELECT * FROM document.case_document_version_head('00000000-0000-0000-0000-00000000ca11', 'cadastral_extract');
+:xoa_ngu_canh
+\echo ''
+\echo '### T43. (e) W rut ban cua minh -> THANH CONG; W rut ban cua X -> UPDATE 0; W bo rut -> BI CHAN; X rut thieu nguoi rut -> BI CHAN'
+SET SESSION AUTHORIZATION svc_document;
+:cong_dan_w
+UPDATE document.case_document SET withdrawn_at = '2026-12-13 10:00:00+07', withdrawn_by_citizen_id = '00000000-0000-0000-0000-0000000c0002'
+ WHERE id = '00000000-0000-0000-0000-0000000d0c02';
+UPDATE document.case_document SET withdrawn_at = '2026-12-13 10:00:00+07', withdrawn_by_citizen_id = '00000000-0000-0000-0000-0000000c0002'
+ WHERE id = '00000000-0000-0000-0000-0000000d0c01';
+UPDATE document.case_document SET withdrawn_at = NULL, withdrawn_by_citizen_id = NULL
+ WHERE id = '00000000-0000-0000-0000-0000000d0c02';
+RESET ALL;
+:cong_dan_x
+UPDATE document.case_document SET withdrawn_at = now() WHERE id = '00000000-0000-0000-0000-0000000d0c01';
+:xoa_ngu_canh
+SELECT id, version_no, withdrawn_at IS NOT NULL AS da_rut FROM document.case_document
+ WHERE document_type_code = 'cadastral_extract' ORDER BY version_no;
+
+-- -----------------------------------------------------------------------------
+-- T44: seq của chuỗi băm cấp SAU khoá khuyến nghị (task T2.C2, blockchain V003); audit_log
+-- mang ledger_record_type, ledger_record_id theo cặp. 2 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T44. (a) svc_blockchain chen ba mat, mot mat ep seq = 1000000 bang OVERRIDING SYSTEM VALUE -> THANH CONG, trigger cap lai seq; toan chuoi tinh lai khop'
+SET SESSION AUTHORIZATION svc_blockchain;
+INSERT INTO blockchain.transaction_hash_chain (record_type, record_id, source_table, record_hash, prev_chain_hash, chain_hash, occurred_at)
+VALUES ('case_approval','00000000-0000-0000-0000-0000000e0001','case_state_history', sha256('r1'::bytea), sha256('z'::bytea), sha256('z'::bytea), '2026-12-13 09:00:00+07');
+INSERT INTO blockchain.transaction_hash_chain (seq, record_type, record_id, source_table, record_hash, prev_chain_hash, chain_hash, occurred_at)
+OVERRIDING SYSTEM VALUE
+VALUES (1000000, 'case_rejection','00000000-0000-0000-0000-0000000e0002','case_state_history', sha256('r2'::bytea), sha256('z'::bytea), sha256('z'::bytea), '2026-12-13 09:01:00+07');
+INSERT INTO blockchain.transaction_hash_chain (record_type, record_id, source_table, record_hash, prev_chain_hash, chain_hash, occurred_at)
+VALUES ('legal_data_change','00000000-0000-0000-0000-0000000e0003','parcel_restriction', sha256('r3'::bytea), sha256('z'::bytea), sha256('z'::bytea), '2026-12-13 09:02:00+07');
+:xoa_ngu_canh
+DO $$
+DECLARE
+  r record;
+  truoc bytea := '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea;
+  so int := 0;
+BEGIN
+  FOR r IN SELECT seq, record_hash, prev_chain_hash, chain_hash FROM blockchain.transaction_hash_chain ORDER BY seq LOOP
+    IF r.prev_chain_hash <> truoc OR r.chain_hash <> sha256(r.prev_chain_hash || r.record_hash || int8send(r.seq)) THEN
+      RAISE EXCEPTION 'T44a: chuoi vo tai seq %', r.seq;
+    END IF;
+    truoc := r.chain_hash;
+    so := so + 1;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM blockchain.transaction_hash_chain WHERE seq = 1000000) THEN
+    RAISE EXCEPTION 'T44a: seq do nguoi goi ep (1000000) khong bi trigger cap lai';
+  END IF;
+  RAISE NOTICE 'T44a dat: % mat, chuoi khop theo thu tu seq, seq ep bi cap lai', so;
+END $$;
+\echo ''
+\echo '### T44. (b) svc_blockchain dat lai sequence seq (setval) -> BI CHAN; audit_log co ledger_record_type ma thieu ledger_record_id -> BI CHAN'
+SET SESSION AUTHORIZATION svc_blockchain;
+SELECT setval(pg_get_serial_sequence('blockchain.transaction_hash_chain', 'seq'), 1);
+INSERT INTO blockchain.audit_log (occurred_at, category, action_code, action_label, actor_kind, actor_label, record_hash, ledger_record_type)
+VALUES ('2026-12-13 09:00:00+07','case_decision','case.approve','Duyet ho so','system','Gia lap', sha256('a'::bytea), 'case_approval');
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T45: bảng phân vùng theo tháng có phân vùng DEFAULT, hàm tạo phân vùng tháng chỉ gọi được
+-- qua hàm bọc của schema sở hữu (task T2.C2, common V005). 5 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T45. (a) Moi bang phan vung deu co phan vung DEFAULT'
+SELECT p.relnamespace::regnamespace AS schema, p.relname AS bang, c.relname AS phan_vung_default
+  FROM pg_partitioned_table pt
+  JOIN pg_class p ON p.oid = pt.partrelid
+  LEFT JOIN pg_class c ON c.oid = pt.partdefid
+ ORDER BY 1, 2;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_partitioned_table WHERE partdefid = 0) THEN
+    RAISE EXCEPTION 'T45a: con bang phan vung khong co DEFAULT';
+  END IF;
+  RAISE NOTICE 'T45a dat: moi bang phan vung co DEFAULT';
+END $$;
+\echo ''
+\echo '### T45. (b) svc_blockchain ghi audit_log thang 05/2031 (chua co phan vung) -> THANH CONG, vao audit_log_default; goi ensure_audit_log_partitions -> THANH CONG'
+SET SESSION AUTHORIZATION svc_blockchain;
+INSERT INTO blockchain.audit_log (occurred_at, category, action_code, action_label, actor_kind, actor_label, record_hash)
+VALUES ('2031-05-10 09:00:00+07','auth','auth.login','Dang nhap','system','Gia lap', sha256('p'::bytea));
+SELECT tableoid::regclass AS phan_vung FROM blockchain.audit_log WHERE occurred_at = '2031-05-10 09:00:00+07';
+SELECT blockchain.ensure_audit_log_partitions(3) >= 0 AS goi_duoc;
+:xoa_ngu_canh
+\echo ''
+\echo '### T45. (c) Tao phan vung 05/2031 khi DEFAULT dang co dong cua thang do -> BI CHAN (khong tu chuyen dong)'
+SELECT common.create_monthly_partition('blockchain.audit_log'::regclass, '2031-05-01');
+\echo ''
+\echo '### T45. (d) svc_blockchain goi thang common.ensure_monthly_partitions -> BI CHAN; svc_notification goi ham boc cua blockchain -> BI CHAN; so thang 99 -> BI CHAN'
+SET SESSION AUTHORIZATION svc_blockchain;
+SELECT common.ensure_monthly_partitions('blockchain.audit_log'::regclass, 1);
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_notification;
+SELECT blockchain.ensure_audit_log_partitions(1);
+:xoa_ngu_canh
+SET SESSION AUTHORIZATION svc_notification;
+SELECT notification.ensure_notification_partitions(99);
+:xoa_ngu_canh
+\echo ''
+\echo '### T45. (e) svc_blockchain xoa dong trong audit_log_default -> BI CHAN'
+SET SESSION AUTHORIZATION svc_blockchain;
+DELETE FROM blockchain.audit_log WHERE occurred_at = '2031-05-10 09:00:00+07';
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T46: vai trò gán rồi thu hồi trong cùng ngày (task T2.C2, identity V003). 1 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+INSERT INTO identity.officer (id, username, full_name, email, unit_name, external_id)
+VALUES ('00000000-0000-0000-0000-0000000b0f46','cb-9046','Gia lap T46','cb9046@example.invalid','Chi nhanh gia lap','gia-lap-sub-9046');
+\echo ''
+\echo '### T46. officer_role valid_to = valid_from -> THANH CONG (khoang rong); valid_to < valid_from -> BI CHAN'
+INSERT INTO identity.officer_role (officer_id, role_code, valid_from, valid_to)
+VALUES ('00000000-0000-0000-0000-0000000b0f46','receiving_officer','2026-12-13','2026-12-13');
+INSERT INTO identity.officer_role (officer_id, role_code, valid_from, valid_to)
+VALUES ('00000000-0000-0000-0000-0000000b0f46','verification_officer','2026-12-13','2026-12-12');
+
+-- -----------------------------------------------------------------------------
+-- T47: mẫu thông báo theo phiên bản và khoá khử trùng (task T2.C2, notification V003). 4 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T47. (a) svc_notification tao mau, ban nhap, phat hanh boi nguoi khac -> THANH CONG'
+SET SESSION AUTHORIZATION svc_notification;
+INSERT INTO notification.notification_template (code, name, topic, channels)
+VALUES ('gia_lap_case_received', 'Mau gia lap', 'case_state', '{in_app,sms}');
+INSERT INTO notification.notification_template_version (id, template_code, version_no, title, body, short_body, placeholders, drafted_by_officer_id)
+VALUES ('00000000-0000-0000-0000-0000000f4701','gia_lap_case_received',1,'Tieu de','Noi dung {case_code}','Ngan {case_code}','{case_code}','00000000-0000-0000-0000-0000000b0a01');
+UPDATE notification.notification_template_version
+   SET status = 'published', published_by_officer_id = '00000000-0000-0000-0000-0000000b0a02', published_at = '2026-12-13 10:00:00+07'
+ WHERE id = '00000000-0000-0000-0000-0000000f4701';
+\echo ''
+\echo '### T47. (b) Sua noi dung phien ban da phat hanh -> BI CHAN; nguoi soan tu phat hanh -> BI CHAN; ban nhap v2 -> THANH CONG; ban nhap thu hai (v3) -> BI CHAN'
+UPDATE notification.notification_template_version SET body = 'Noi dung khac' WHERE id = '00000000-0000-0000-0000-0000000f4701';
+INSERT INTO notification.notification_template_version (template_code, version_no, title, body, drafted_by_officer_id, status, published_by_officer_id, published_at)
+VALUES ('gia_lap_case_received',2,'Tieu de','Noi dung','00000000-0000-0000-0000-0000000b0a01','published','00000000-0000-0000-0000-0000000b0a01','2026-12-13 11:00:00+07');
+INSERT INTO notification.notification_template_version (template_code, version_no, title, body, drafted_by_officer_id)
+VALUES ('gia_lap_case_received',2,'Tieu de','Noi dung','00000000-0000-0000-0000-0000000b0a01');
+INSERT INTO notification.notification_template_version (template_code, version_no, title, body, drafted_by_officer_id)
+VALUES ('gia_lap_case_received',3,'Tieu de','Noi dung','00000000-0000-0000-0000-0000000b0a01');
+\echo ''
+\echo '### T47. (c) Cung dedup_key o hai thoi diem khac nhau: notification_dedup_key -> BI CHAN; ON CONFLICT DO NOTHING -> INSERT 0'
+INSERT INTO notification.notification_dedup_key (dedup_key, notification_id, notification_created_at)
+VALUES ('gia_lap_case_received:ca11:1:in_app:c0001', gen_random_uuid(), '2026-12-13 10:00:00+07');
+INSERT INTO notification.notification_dedup_key (dedup_key, notification_id, notification_created_at)
+VALUES ('gia_lap_case_received:ca11:1:in_app:c0001', gen_random_uuid(), '2026-12-20 10:00:00+07');
+INSERT INTO notification.notification_dedup_key (dedup_key, notification_id, notification_created_at)
+VALUES ('gia_lap_case_received:ca11:1:in_app:c0001', gen_random_uuid(), '2026-12-20 10:00:00+07')
+ON CONFLICT (dedup_key) DO NOTHING;
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T48: hàng đợi lỗi đồng bộ theo phạm vi phường xã ở tầng cơ sở dữ liệu (task T2.C2,
+-- land_parcel V008). 1 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T48. (a) svc_integration_gateway phien system ghi ba loi: dia ban A, dia ban B, dia ban tam ung vien {B, A}, va mot loi chua biet dia ban -> THANH CONG'
+SET SESSION AUTHORIZATION svc_integration_gateway;
+SET app.actor_kind = 'system';
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id, admin_unit_code, admin_unit_candidate_codes)
+VALUES ('ilis', 'e_area_diff', 'Gia lap A', 'GL-ILIS-481', 'GL-9101', '{}'),
+       ('ilis', 'e_area_diff', 'Gia lap B', 'GL-ILIS-482', 'GL-9102', '{}'),
+       ('ilis', 'e_addr_unresolved', 'Gia lap tam', 'GL-ILIS-483', 'GL-9102', '{GL-9102,GL-9101}'),
+       ('ilis', 'e_area_diff', 'Gia lap chua biet', 'GL-ILIS-484', NULL, '{}');
+SELECT count(*) AS system_thay FROM land_parcel.sync_error_queue WHERE ilis_parcel_id LIKE 'GL-ILIS-48_';
+:xoa_ngu_canh
+\echo ''
+\echo '### T48. (b) Can bo xa A (svc_land_parcel): thay loi A va loi dia ban tam, khong thay B, khong thay loi chua biet dia ban; system_admin toan thanh pho: 0; thieu bien phien: 0'
+SET SESSION AUTHORIZATION svc_land_parcel;
+:can_bo_a
+SELECT ilis_parcel_id FROM land_parcel.sync_error_queue WHERE ilis_parcel_id LIKE 'GL-ILIS-48_' ORDER BY 1;
+RESET ALL;
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0ad1';
+SET app.roles = '{system_admin}';
+SET app.admin_unit_codes = '{}';
+SET app.city_wide = 'on';
+SET app.can_view_case_content = 'on';
+SELECT count(*) AS system_admin_thay FROM land_parcel.sync_error_queue;
+RESET ALL;
+SELECT count(*) AS thieu_bien_thay FROM land_parcel.sync_error_queue;
+:xoa_ngu_canh
+\echo ''
+\echo '### T48. (c) Can bo xa A (svc_integration_gateway) xu ly loi cua B -> UPDATE 0; ghi loi dia ban B -> BI CHAN'
+SET SESSION AUTHORIZATION svc_integration_gateway;
+:can_bo_a
+UPDATE land_parcel.sync_error_queue SET status = 'ignored', resolution_note = 'Gia lap' WHERE ilis_parcel_id = 'GL-ILIS-482';
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id, admin_unit_code)
+VALUES ('ilis', 'e_area_diff', 'Gia lap B2', 'GL-ILIS-485', 'GL-9102');
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T49: anchor_immediate có restriction_add trong tập tối thiểu (task T2.C2, transaction V004,
+-- QT-R5). 1 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T49. anchor_immediate sau V004 co restriction_add va restriction_remove; bo restriction_add -> BI CHAN; bo restriction_remove -> THANH CONG (rollback)'
+SELECT value @> '["restriction_add","restriction_remove"]'::jsonb AS co_hai_loai_ngan_chan
+  FROM "transaction".system_setting WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_remove"]' WHERE key = 'anchor_immediate';
+BEGIN;
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+ROLLBACK;

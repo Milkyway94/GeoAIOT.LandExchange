@@ -482,6 +482,440 @@ func (x *LinkSupplementDocumentsResponse) GetDocuments() []*CaseDocument {
 	return nil
 }
 
+type SignDocumentRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// shared.transaction_case.id.
+	CaseId string `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	// transaction.case_state_history.id của quyết định.
+	CaseStateHistoryId string `protobuf:"bytes,2,opt,name=case_state_history_id,json=caseStateHistoryId,proto3" json:"case_state_history_id,omitempty"`
+	// identity.officer.id của người quyết định (ghi vào lý do ký, không thay người ký, CC-150).
+	DecidedByOfficerId string `protobuf:"bytes,3,opt,name=decided_by_officer_id,json=decidedByOfficerId,proto3" json:"decided_by_officer_id,omitempty"`
+	// Nội dung PDF chưa ký của phiếu quyết định.
+	Pdf []byte `protobuf:"bytes,4,opt,name=pdf,proto3" json:"pdf,omitempty"`
+	// Tên tệp hiển thị.
+	FileName string `protobuf:"bytes,5,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	// Khoá chống lặp của bên gọi.
+	IdempotencyKey string `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SignDocumentRequest) Reset() {
+	*x = SignDocumentRequest{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignDocumentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignDocumentRequest) ProtoMessage() {}
+
+func (x *SignDocumentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignDocumentRequest.ProtoReflect.Descriptor instead.
+func (*SignDocumentRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SignDocumentRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
+}
+
+func (x *SignDocumentRequest) GetCaseStateHistoryId() string {
+	if x != nil {
+		return x.CaseStateHistoryId
+	}
+	return ""
+}
+
+func (x *SignDocumentRequest) GetDecidedByOfficerId() string {
+	if x != nil {
+		return x.DecidedByOfficerId
+	}
+	return ""
+}
+
+func (x *SignDocumentRequest) GetPdf() []byte {
+	if x != nil {
+		return x.Pdf
+	}
+	return nil
+}
+
+func (x *SignDocumentRequest) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *SignDocumentRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type SignDocumentResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Khoá lưu tệp đã ký, ghi vào case_state_history.signed_document_key. Chỉ transaction-service
+	// và document-service dùng; không trả ra ngoài API (QT-C11).
+	SignedDocumentKey string `protobuf:"bytes,1,opt,name=signed_document_key,json=signedDocumentKey,proto3" json:"signed_document_key,omitempty"`
+	// SHA-256 của tệp đã ký, đúng 32 byte.
+	Sha256 []byte `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	// Thời điểm ký theo dấu thời gian TSA.
+	SignedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=signed_at,json=signedAt,proto3" json:"signed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignDocumentResponse) Reset() {
+	*x = SignDocumentResponse{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignDocumentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignDocumentResponse) ProtoMessage() {}
+
+func (x *SignDocumentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignDocumentResponse.ProtoReflect.Descriptor instead.
+func (*SignDocumentResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *SignDocumentResponse) GetSignedDocumentKey() string {
+	if x != nil {
+		return x.SignedDocumentKey
+	}
+	return ""
+}
+
+func (x *SignDocumentResponse) GetSha256() []byte {
+	if x != nil {
+		return x.Sha256
+	}
+	return nil
+}
+
+func (x *SignDocumentResponse) GetSignedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SignedAt
+	}
+	return nil
+}
+
+type StoreRestrictionScanRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// land_parcel.parcel_restriction.id.
+	RestrictionId string `protobuf:"bytes,1,opt,name=restriction_id,json=restrictionId,proto3" json:"restriction_id,omitempty"`
+	// Nội dung tệp scan (PDF hoặc ảnh).
+	Content []byte `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
+	// Kiểu MIME.
+	MimeType string `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	// Tên tệp gốc.
+	FileName string `protobuf:"bytes,4,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	// identity.officer.id của người nhập.
+	EnteredByOfficerId string `protobuf:"bytes,5,opt,name=entered_by_officer_id,json=enteredByOfficerId,proto3" json:"entered_by_officer_id,omitempty"`
+	// Khoá chống lặp của bên gọi.
+	IdempotencyKey string `protobuf:"bytes,6,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *StoreRestrictionScanRequest) Reset() {
+	*x = StoreRestrictionScanRequest{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreRestrictionScanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreRestrictionScanRequest) ProtoMessage() {}
+
+func (x *StoreRestrictionScanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreRestrictionScanRequest.ProtoReflect.Descriptor instead.
+func (*StoreRestrictionScanRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *StoreRestrictionScanRequest) GetRestrictionId() string {
+	if x != nil {
+		return x.RestrictionId
+	}
+	return ""
+}
+
+func (x *StoreRestrictionScanRequest) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
+func (x *StoreRestrictionScanRequest) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *StoreRestrictionScanRequest) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *StoreRestrictionScanRequest) GetEnteredByOfficerId() string {
+	if x != nil {
+		return x.EnteredByOfficerId
+	}
+	return ""
+}
+
+func (x *StoreRestrictionScanRequest) GetIdempotencyKey() string {
+	if x != nil {
+		return x.IdempotencyKey
+	}
+	return ""
+}
+
+type StoreRestrictionScanResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Khoá lưu, ghi vào parcel_restriction.scanned_document_key. Không trả ra ngoài API (QT-C11).
+	ScannedDocumentKey string `protobuf:"bytes,1,opt,name=scanned_document_key,json=scannedDocumentKey,proto3" json:"scanned_document_key,omitempty"`
+	// SHA-256 của tệp, đúng 32 byte.
+	Sha256        []byte `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StoreRestrictionScanResponse) Reset() {
+	*x = StoreRestrictionScanResponse{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreRestrictionScanResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreRestrictionScanResponse) ProtoMessage() {}
+
+func (x *StoreRestrictionScanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreRestrictionScanResponse.ProtoReflect.Descriptor instead.
+func (*StoreRestrictionScanResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *StoreRestrictionScanResponse) GetScannedDocumentKey() string {
+	if x != nil {
+		return x.ScannedDocumentKey
+	}
+	return ""
+}
+
+func (x *StoreRestrictionScanResponse) GetSha256() []byte {
+	if x != nil {
+		return x.Sha256
+	}
+	return nil
+}
+
+type VerifySignatureRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Mã chữ ký do luồng ký từ xa trả về (Signature.signature_id ở common.yaml).
+	SignatureId string `protobuf:"bytes,1,opt,name=signature_id,json=signatureId,proto3" json:"signature_id,omitempty"`
+	// Số sê-ri chứng thư (Signature.certificate_serial).
+	CertificateSerial string `protobuf:"bytes,2,opt,name=certificate_serial,json=certificateSerial,proto3" json:"certificate_serial,omitempty"`
+	// identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
+	OfficerId string `protobuf:"bytes,3,opt,name=officer_id,json=officerId,proto3" json:"officer_id,omitempty"`
+	// SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte.
+	SignedDigest  []byte `protobuf:"bytes,4,opt,name=signed_digest,json=signedDigest,proto3" json:"signed_digest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifySignatureRequest) Reset() {
+	*x = VerifySignatureRequest{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifySignatureRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifySignatureRequest) ProtoMessage() {}
+
+func (x *VerifySignatureRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifySignatureRequest.ProtoReflect.Descriptor instead.
+func (*VerifySignatureRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *VerifySignatureRequest) GetSignatureId() string {
+	if x != nil {
+		return x.SignatureId
+	}
+	return ""
+}
+
+func (x *VerifySignatureRequest) GetCertificateSerial() string {
+	if x != nil {
+		return x.CertificateSerial
+	}
+	return ""
+}
+
+func (x *VerifySignatureRequest) GetOfficerId() string {
+	if x != nil {
+		return x.OfficerId
+	}
+	return ""
+}
+
+func (x *VerifySignatureRequest) GetSignedDigest() []byte {
+	if x != nil {
+		return x.SignedDigest
+	}
+	return nil
+}
+
+type VerifySignatureResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Chữ ký hợp lệ: chuỗi chứng thư tới gốc tin cậy, còn hiệu lực, chưa thu hồi, đúng người ký và
+	// đúng nội dung.
+	Valid bool `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
+	// Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch".
+	FailureReason *string `protobuf:"bytes,2,opt,name=failure_reason,json=failureReason,proto3,oneof" json:"failure_reason,omitempty"`
+	// Thời điểm ký.
+	SignedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=signed_at,json=signedAt,proto3,oneof" json:"signed_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VerifySignatureResponse) Reset() {
+	*x = VerifySignatureResponse{}
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VerifySignatureResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VerifySignatureResponse) ProtoMessage() {}
+
+func (x *VerifySignatureResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VerifySignatureResponse.ProtoReflect.Descriptor instead.
+func (*VerifySignatureResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *VerifySignatureResponse) GetValid() bool {
+	if x != nil {
+		return x.Valid
+	}
+	return false
+}
+
+func (x *VerifySignatureResponse) GetFailureReason() string {
+	if x != nil && x.FailureReason != nil {
+		return *x.FailureReason
+	}
+	return ""
+}
+
+func (x *VerifySignatureResponse) GetSignedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SignedAt
+	}
+	return nil
+}
+
 // Giấy tờ của hồ sơ, ứng với bảng document.case_document. Không có storage_key (QT-C11);
 // không có ocr_* vì giai đoạn 1 luôn null (QT-C13a).
 type CaseDocument struct {
@@ -523,14 +957,16 @@ type CaseDocument struct {
 	// case_document.uploaded_at.
 	UploadedAt *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=uploaded_at,json=uploadedAt,proto3" json:"uploaded_at,omitempty"`
 	// case_document.version.
-	Version       int32 `protobuf:"varint,19,opt,name=version,proto3" json:"version,omitempty"`
+	Version int32 `protobuf:"varint,19,opt,name=version,proto3" json:"version,omitempty"`
+	// case_document.withdrawn_at (xoá mềm, task T2.C2). ListCaseDocuments không trả giấy tờ đã rút.
+	WithdrawnAt   *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=withdrawn_at,json=withdrawnAt,proto3,oneof" json:"withdrawn_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CaseDocument) Reset() {
 	*x = CaseDocument{}
-	mi := &file_gddd_document_v1_document_service_proto_msgTypes[8]
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -542,7 +978,7 @@ func (x *CaseDocument) String() string {
 func (*CaseDocument) ProtoMessage() {}
 
 func (x *CaseDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_document_v1_document_service_proto_msgTypes[8]
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -555,7 +991,7 @@ func (x *CaseDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaseDocument.ProtoReflect.Descriptor instead.
 func (*CaseDocument) Descriptor() ([]byte, []int) {
-	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{8}
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CaseDocument) GetId() string {
@@ -691,6 +1127,13 @@ func (x *CaseDocument) GetVersion() int32 {
 	return 0
 }
 
+func (x *CaseDocument) GetWithdrawnAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.WithdrawnAt
+	}
+	return nil
+}
+
 // Loại giấy tờ, ứng với bảng document.document_type.
 type DocumentType struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -720,7 +1163,7 @@ type DocumentType struct {
 
 func (x *DocumentType) Reset() {
 	*x = DocumentType{}
-	mi := &file_gddd_document_v1_document_service_proto_msgTypes[9]
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -732,7 +1175,7 @@ func (x *DocumentType) String() string {
 func (*DocumentType) ProtoMessage() {}
 
 func (x *DocumentType) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_document_v1_document_service_proto_msgTypes[9]
+	mi := &file_gddd_document_v1_document_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -745,7 +1188,7 @@ func (x *DocumentType) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentType.ProtoReflect.Descriptor instead.
 func (*DocumentType) Descriptor() ([]byte, []int) {
-	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{9}
+	return file_gddd_document_v1_document_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *DocumentType) GetCode() string {
@@ -842,7 +1285,41 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\x15supplement_request_id\x18\x02 \x01(\tR\x13supplementRequestId\x12!\n" +
 	"\fdocument_ids\x18\x03 \x03(\tR\vdocumentIds\"_\n" +
 	"\x1fLinkSupplementDocumentsResponse\x12<\n" +
-	"\tdocuments\x18\x01 \x03(\v2\x1e.gddd.document.v1.CaseDocumentR\tdocuments\"\xe4\a\n" +
+	"\tdocuments\x18\x01 \x03(\v2\x1e.gddd.document.v1.CaseDocumentR\tdocuments\"\xec\x01\n" +
+	"\x13SignDocumentRequest\x12\x17\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\x121\n" +
+	"\x15case_state_history_id\x18\x02 \x01(\tR\x12caseStateHistoryId\x121\n" +
+	"\x15decided_by_officer_id\x18\x03 \x01(\tR\x12decidedByOfficerId\x12\x10\n" +
+	"\x03pdf\x18\x04 \x01(\fR\x03pdf\x12\x1b\n" +
+	"\tfile_name\x18\x05 \x01(\tR\bfileName\x12'\n" +
+	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"\x97\x01\n" +
+	"\x14SignDocumentResponse\x12.\n" +
+	"\x13signed_document_key\x18\x01 \x01(\tR\x11signedDocumentKey\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\x127\n" +
+	"\tsigned_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\bsignedAt\"\xf4\x01\n" +
+	"\x1bStoreRestrictionScanRequest\x12%\n" +
+	"\x0erestriction_id\x18\x01 \x01(\tR\rrestrictionId\x12\x18\n" +
+	"\acontent\x18\x02 \x01(\fR\acontent\x12\x1b\n" +
+	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1b\n" +
+	"\tfile_name\x18\x04 \x01(\tR\bfileName\x121\n" +
+	"\x15entered_by_officer_id\x18\x05 \x01(\tR\x12enteredByOfficerId\x12'\n" +
+	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"h\n" +
+	"\x1cStoreRestrictionScanResponse\x120\n" +
+	"\x14scanned_document_key\x18\x01 \x01(\tR\x12scannedDocumentKey\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xae\x01\n" +
+	"\x16VerifySignatureRequest\x12!\n" +
+	"\fsignature_id\x18\x01 \x01(\tR\vsignatureId\x12-\n" +
+	"\x12certificate_serial\x18\x02 \x01(\tR\x11certificateSerial\x12\x1d\n" +
+	"\n" +
+	"officer_id\x18\x03 \x01(\tR\tofficerId\x12#\n" +
+	"\rsigned_digest\x18\x04 \x01(\fR\fsignedDigest\"\xba\x01\n" +
+	"\x17VerifySignatureResponse\x12\x14\n" +
+	"\x05valid\x18\x01 \x01(\bR\x05valid\x12*\n" +
+	"\x0efailure_reason\x18\x02 \x01(\tH\x00R\rfailureReason\x88\x01\x01\x12<\n" +
+	"\tsigned_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampH\x01R\bsignedAt\x88\x01\x01B\x11\n" +
+	"\x0f_failure_reasonB\f\n" +
+	"\n" +
+	"_signed_at\"\xb9\b\n" +
 	"\fCaseDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12,\n" +
@@ -869,14 +1346,16 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\x16uploaded_by_officer_id\x18\x11 \x01(\tH\x06R\x13uploadedByOfficerId\x88\x01\x01\x12;\n" +
 	"\vuploaded_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"uploadedAt\x12\x18\n" +
-	"\aversion\x18\x13 \x01(\x05R\aversionB\x10\n" +
+	"\aversion\x18\x13 \x01(\x05R\aversion\x12B\n" +
+	"\fwithdrawn_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampH\aR\vwithdrawnAt\x88\x01\x01B\x10\n" +
 	"\x0e_supersedes_idB\x0e\n" +
 	"\f_review_noteB\x0e\n" +
 	"\f_reviewed_byB\x0e\n" +
 	"\f_reviewed_atB\x18\n" +
 	"\x16_supplement_request_idB\x19\n" +
 	"\x17_uploaded_by_citizen_idB\x19\n" +
-	"\x17_uploaded_by_officer_id\"\xc3\x03\n" +
+	"\x17_uploaded_by_officer_idB\x0f\n" +
+	"\r_withdrawn_at\"\xc3\x03\n" +
 	"\fDocumentType\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12K\n" +
@@ -898,12 +1377,15 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\x1eDOCUMENT_REVIEW_STATUS_PENDING\x10\x01\x12#\n" +
 	"\x1fDOCUMENT_REVIEW_STATUS_ACCEPTED\x10\x02\x12#\n" +
 	"\x1fDOCUMENT_REVIEW_STATUS_REJECTED\x10\x03\x12,\n" +
-	"(DOCUMENT_REVIEW_STATUS_RESUBMIT_REQUIRED\x10\x042\xd5\x03\n" +
+	"(DOCUMENT_REVIEW_STATUS_RESUBMIT_REQUIRED\x10\x042\x93\x06\n" +
 	"\x0fDocumentService\x12l\n" +
 	"\x11ListCaseDocuments\x12*.gddd.document.v1.ListCaseDocumentsRequest\x1a+.gddd.document.v1.ListCaseDocumentsResponse\x12f\n" +
 	"\x0fGetCaseDocument\x12(.gddd.document.v1.GetCaseDocumentRequest\x1a).gddd.document.v1.GetCaseDocumentResponse\x12l\n" +
 	"\x11ListDocumentTypes\x12*.gddd.document.v1.ListDocumentTypesRequest\x1a+.gddd.document.v1.ListDocumentTypesResponse\x12~\n" +
-	"\x17LinkSupplementDocuments\x120.gddd.document.v1.LinkSupplementDocumentsRequest\x1a1.gddd.document.v1.LinkSupplementDocumentsResponseB\xc9\x01\n" +
+	"\x17LinkSupplementDocuments\x120.gddd.document.v1.LinkSupplementDocumentsRequest\x1a1.gddd.document.v1.LinkSupplementDocumentsResponse\x12]\n" +
+	"\fSignDocument\x12%.gddd.document.v1.SignDocumentRequest\x1a&.gddd.document.v1.SignDocumentResponse\x12u\n" +
+	"\x14StoreRestrictionScan\x12-.gddd.document.v1.StoreRestrictionScanRequest\x1a..gddd.document.v1.StoreRestrictionScanResponse\x12f\n" +
+	"\x0fVerifySignature\x12(.gddd.document.v1.VerifySignatureRequest\x1a).gddd.document.v1.VerifySignatureResponseB\xc9\x01\n" +
 	"\x14com.gddd.document.v1B\x14DocumentServiceProtoP\x01Z9gddd-cantho/libs/go/gen/proto/gddd/document/v1;documentv1\xa2\x02\x03GDX\xaa\x02\x10Gddd.Document.V1\xca\x02\x10Gddd\\Document\\V1\xe2\x02\x1cGddd\\Document\\V1\\GPBMetadata\xea\x02\x12Gddd::Document::V1b\x06proto3"
 
 var (
@@ -919,7 +1401,7 @@ func file_gddd_document_v1_document_service_proto_rawDescGZIP() []byte {
 }
 
 var file_gddd_document_v1_document_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_gddd_document_v1_document_service_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_gddd_document_v1_document_service_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_gddd_document_v1_document_service_proto_goTypes = []any{
 	(DocumentReviewStatus)(0),               // 0: gddd.document.v1.DocumentReviewStatus
 	(*ListCaseDocumentsRequest)(nil),        // 1: gddd.document.v1.ListCaseDocumentsRequest
@@ -930,36 +1412,51 @@ var file_gddd_document_v1_document_service_proto_goTypes = []any{
 	(*ListDocumentTypesResponse)(nil),       // 6: gddd.document.v1.ListDocumentTypesResponse
 	(*LinkSupplementDocumentsRequest)(nil),  // 7: gddd.document.v1.LinkSupplementDocumentsRequest
 	(*LinkSupplementDocumentsResponse)(nil), // 8: gddd.document.v1.LinkSupplementDocumentsResponse
-	(*CaseDocument)(nil),                    // 9: gddd.document.v1.CaseDocument
-	(*DocumentType)(nil),                    // 10: gddd.document.v1.DocumentType
-	(v1.CaseType)(0),                        // 11: gddd.common.v1.CaseType
-	(v1.DocumentSignatureStatus)(0),         // 12: gddd.common.v1.DocumentSignatureStatus
-	(*timestamppb.Timestamp)(nil),           // 13: google.protobuf.Timestamp
+	(*SignDocumentRequest)(nil),             // 9: gddd.document.v1.SignDocumentRequest
+	(*SignDocumentResponse)(nil),            // 10: gddd.document.v1.SignDocumentResponse
+	(*StoreRestrictionScanRequest)(nil),     // 11: gddd.document.v1.StoreRestrictionScanRequest
+	(*StoreRestrictionScanResponse)(nil),    // 12: gddd.document.v1.StoreRestrictionScanResponse
+	(*VerifySignatureRequest)(nil),          // 13: gddd.document.v1.VerifySignatureRequest
+	(*VerifySignatureResponse)(nil),         // 14: gddd.document.v1.VerifySignatureResponse
+	(*CaseDocument)(nil),                    // 15: gddd.document.v1.CaseDocument
+	(*DocumentType)(nil),                    // 16: gddd.document.v1.DocumentType
+	(v1.CaseType)(0),                        // 17: gddd.common.v1.CaseType
+	(*timestamppb.Timestamp)(nil),           // 18: google.protobuf.Timestamp
+	(v1.DocumentSignatureStatus)(0),         // 19: gddd.common.v1.DocumentSignatureStatus
 }
 var file_gddd_document_v1_document_service_proto_depIdxs = []int32{
-	9,  // 0: gddd.document.v1.ListCaseDocumentsResponse.documents:type_name -> gddd.document.v1.CaseDocument
-	9,  // 1: gddd.document.v1.GetCaseDocumentResponse.document:type_name -> gddd.document.v1.CaseDocument
-	11, // 2: gddd.document.v1.ListDocumentTypesRequest.case_type:type_name -> gddd.common.v1.CaseType
-	10, // 3: gddd.document.v1.ListDocumentTypesResponse.document_types:type_name -> gddd.document.v1.DocumentType
-	9,  // 4: gddd.document.v1.LinkSupplementDocumentsResponse.documents:type_name -> gddd.document.v1.CaseDocument
-	12, // 5: gddd.document.v1.CaseDocument.signature_status:type_name -> gddd.common.v1.DocumentSignatureStatus
-	0,  // 6: gddd.document.v1.CaseDocument.review_status:type_name -> gddd.document.v1.DocumentReviewStatus
-	13, // 7: gddd.document.v1.CaseDocument.reviewed_at:type_name -> google.protobuf.Timestamp
-	13, // 8: gddd.document.v1.CaseDocument.uploaded_at:type_name -> google.protobuf.Timestamp
-	11, // 9: gddd.document.v1.DocumentType.applies_to_case_types:type_name -> gddd.common.v1.CaseType
-	1,  // 10: gddd.document.v1.DocumentService.ListCaseDocuments:input_type -> gddd.document.v1.ListCaseDocumentsRequest
-	3,  // 11: gddd.document.v1.DocumentService.GetCaseDocument:input_type -> gddd.document.v1.GetCaseDocumentRequest
-	5,  // 12: gddd.document.v1.DocumentService.ListDocumentTypes:input_type -> gddd.document.v1.ListDocumentTypesRequest
-	7,  // 13: gddd.document.v1.DocumentService.LinkSupplementDocuments:input_type -> gddd.document.v1.LinkSupplementDocumentsRequest
-	2,  // 14: gddd.document.v1.DocumentService.ListCaseDocuments:output_type -> gddd.document.v1.ListCaseDocumentsResponse
-	4,  // 15: gddd.document.v1.DocumentService.GetCaseDocument:output_type -> gddd.document.v1.GetCaseDocumentResponse
-	6,  // 16: gddd.document.v1.DocumentService.ListDocumentTypes:output_type -> gddd.document.v1.ListDocumentTypesResponse
-	8,  // 17: gddd.document.v1.DocumentService.LinkSupplementDocuments:output_type -> gddd.document.v1.LinkSupplementDocumentsResponse
-	14, // [14:18] is the sub-list for method output_type
-	10, // [10:14] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	15, // 0: gddd.document.v1.ListCaseDocumentsResponse.documents:type_name -> gddd.document.v1.CaseDocument
+	15, // 1: gddd.document.v1.GetCaseDocumentResponse.document:type_name -> gddd.document.v1.CaseDocument
+	17, // 2: gddd.document.v1.ListDocumentTypesRequest.case_type:type_name -> gddd.common.v1.CaseType
+	16, // 3: gddd.document.v1.ListDocumentTypesResponse.document_types:type_name -> gddd.document.v1.DocumentType
+	15, // 4: gddd.document.v1.LinkSupplementDocumentsResponse.documents:type_name -> gddd.document.v1.CaseDocument
+	18, // 5: gddd.document.v1.SignDocumentResponse.signed_at:type_name -> google.protobuf.Timestamp
+	18, // 6: gddd.document.v1.VerifySignatureResponse.signed_at:type_name -> google.protobuf.Timestamp
+	19, // 7: gddd.document.v1.CaseDocument.signature_status:type_name -> gddd.common.v1.DocumentSignatureStatus
+	0,  // 8: gddd.document.v1.CaseDocument.review_status:type_name -> gddd.document.v1.DocumentReviewStatus
+	18, // 9: gddd.document.v1.CaseDocument.reviewed_at:type_name -> google.protobuf.Timestamp
+	18, // 10: gddd.document.v1.CaseDocument.uploaded_at:type_name -> google.protobuf.Timestamp
+	18, // 11: gddd.document.v1.CaseDocument.withdrawn_at:type_name -> google.protobuf.Timestamp
+	17, // 12: gddd.document.v1.DocumentType.applies_to_case_types:type_name -> gddd.common.v1.CaseType
+	1,  // 13: gddd.document.v1.DocumentService.ListCaseDocuments:input_type -> gddd.document.v1.ListCaseDocumentsRequest
+	3,  // 14: gddd.document.v1.DocumentService.GetCaseDocument:input_type -> gddd.document.v1.GetCaseDocumentRequest
+	5,  // 15: gddd.document.v1.DocumentService.ListDocumentTypes:input_type -> gddd.document.v1.ListDocumentTypesRequest
+	7,  // 16: gddd.document.v1.DocumentService.LinkSupplementDocuments:input_type -> gddd.document.v1.LinkSupplementDocumentsRequest
+	9,  // 17: gddd.document.v1.DocumentService.SignDocument:input_type -> gddd.document.v1.SignDocumentRequest
+	11, // 18: gddd.document.v1.DocumentService.StoreRestrictionScan:input_type -> gddd.document.v1.StoreRestrictionScanRequest
+	13, // 19: gddd.document.v1.DocumentService.VerifySignature:input_type -> gddd.document.v1.VerifySignatureRequest
+	2,  // 20: gddd.document.v1.DocumentService.ListCaseDocuments:output_type -> gddd.document.v1.ListCaseDocumentsResponse
+	4,  // 21: gddd.document.v1.DocumentService.GetCaseDocument:output_type -> gddd.document.v1.GetCaseDocumentResponse
+	6,  // 22: gddd.document.v1.DocumentService.ListDocumentTypes:output_type -> gddd.document.v1.ListDocumentTypesResponse
+	8,  // 23: gddd.document.v1.DocumentService.LinkSupplementDocuments:output_type -> gddd.document.v1.LinkSupplementDocumentsResponse
+	10, // 24: gddd.document.v1.DocumentService.SignDocument:output_type -> gddd.document.v1.SignDocumentResponse
+	12, // 25: gddd.document.v1.DocumentService.StoreRestrictionScan:output_type -> gddd.document.v1.StoreRestrictionScanResponse
+	14, // 26: gddd.document.v1.DocumentService.VerifySignature:output_type -> gddd.document.v1.VerifySignatureResponse
+	20, // [20:27] is the sub-list for method output_type
+	13, // [13:20] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_gddd_document_v1_document_service_proto_init() }
@@ -967,15 +1464,16 @@ func file_gddd_document_v1_document_service_proto_init() {
 	if File_gddd_document_v1_document_service_proto != nil {
 		return
 	}
-	file_gddd_document_v1_document_service_proto_msgTypes[8].OneofWrappers = []any{}
-	file_gddd_document_v1_document_service_proto_msgTypes[9].OneofWrappers = []any{}
+	file_gddd_document_v1_document_service_proto_msgTypes[13].OneofWrappers = []any{}
+	file_gddd_document_v1_document_service_proto_msgTypes[14].OneofWrappers = []any{}
+	file_gddd_document_v1_document_service_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_document_v1_document_service_proto_rawDesc), len(file_gddd_document_v1_document_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

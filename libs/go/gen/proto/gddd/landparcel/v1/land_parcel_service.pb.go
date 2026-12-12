@@ -406,6 +406,123 @@ func (x *GetParcelTradeStatusRequest) GetParcelId() string {
 	return ""
 }
 
+type SetParcelCaseHoldRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// shared.land_parcel.id.
+	ParcelId string `protobuf:"bytes,1,opt,name=parcel_id,json=parcelId,proto3" json:"parcel_id,omitempty"`
+	// true khi thửa còn ít nhất một hồ sơ chưa kết thúc.
+	HasOpenCase bool `protobuf:"varint,2,opt,name=has_open_case,json=hasOpenCase,proto3" json:"has_open_case,omitempty"`
+	// shared.transaction_case.id gây ra lời gọi (ghi vào trade_status_reason, nhật ký).
+	CaseId        *string `protobuf:"bytes,3,opt,name=case_id,json=caseId,proto3,oneof" json:"case_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetParcelCaseHoldRequest) Reset() {
+	*x = SetParcelCaseHoldRequest{}
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetParcelCaseHoldRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetParcelCaseHoldRequest) ProtoMessage() {}
+
+func (x *SetParcelCaseHoldRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetParcelCaseHoldRequest.ProtoReflect.Descriptor instead.
+func (*SetParcelCaseHoldRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SetParcelCaseHoldRequest) GetParcelId() string {
+	if x != nil {
+		return x.ParcelId
+	}
+	return ""
+}
+
+func (x *SetParcelCaseHoldRequest) GetHasOpenCase() bool {
+	if x != nil {
+		return x.HasOpenCase
+	}
+	return false
+}
+
+func (x *SetParcelCaseHoldRequest) GetCaseId() string {
+	if x != nil && x.CaseId != nil {
+		return *x.CaseId
+	}
+	return ""
+}
+
+type SetParcelCaseHoldResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// land_parcel.trade_status sau lời gọi.
+	TradeStatus ParcelTradeStatus `protobuf:"varint,1,opt,name=trade_status,json=tradeStatus,proto3,enum=gddd.landparcel.v1.ParcelTradeStatus" json:"trade_status,omitempty"`
+	// true khi trade_status đã đổi.
+	Changed       bool `protobuf:"varint,2,opt,name=changed,proto3" json:"changed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetParcelCaseHoldResponse) Reset() {
+	*x = SetParcelCaseHoldResponse{}
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetParcelCaseHoldResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetParcelCaseHoldResponse) ProtoMessage() {}
+
+func (x *SetParcelCaseHoldResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetParcelCaseHoldResponse.ProtoReflect.Descriptor instead.
+func (*SetParcelCaseHoldResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetParcelCaseHoldResponse) GetTradeStatus() ParcelTradeStatus {
+	if x != nil {
+		return x.TradeStatus
+	}
+	return ParcelTradeStatus_PARCEL_TRADE_STATUS_UNSPECIFIED
+}
+
+func (x *SetParcelCaseHoldResponse) GetChanged() bool {
+	if x != nil {
+		return x.Changed
+	}
+	return false
+}
+
 type GetParcelTradeStatusResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// shared.land_parcel.id.
@@ -426,7 +543,7 @@ type GetParcelTradeStatusResponse struct {
 
 func (x *GetParcelTradeStatusResponse) Reset() {
 	*x = GetParcelTradeStatusResponse{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[7]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -438,7 +555,7 @@ func (x *GetParcelTradeStatusResponse) String() string {
 func (*GetParcelTradeStatusResponse) ProtoMessage() {}
 
 func (x *GetParcelTradeStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[7]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -451,7 +568,7 @@ func (x *GetParcelTradeStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetParcelTradeStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetParcelTradeStatusResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{7}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GetParcelTradeStatusResponse) GetParcelId() string {
@@ -506,7 +623,7 @@ type ListActiveRestrictionsRequest struct {
 
 func (x *ListActiveRestrictionsRequest) Reset() {
 	*x = ListActiveRestrictionsRequest{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[8]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +635,7 @@ func (x *ListActiveRestrictionsRequest) String() string {
 func (*ListActiveRestrictionsRequest) ProtoMessage() {}
 
 func (x *ListActiveRestrictionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[8]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +648,7 @@ func (x *ListActiveRestrictionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActiveRestrictionsRequest.ProtoReflect.Descriptor instead.
 func (*ListActiveRestrictionsRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{8}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListActiveRestrictionsRequest) GetParcelId() string {
@@ -551,7 +668,7 @@ type ListActiveRestrictionsResponse struct {
 
 func (x *ListActiveRestrictionsResponse) Reset() {
 	*x = ListActiveRestrictionsResponse{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[9]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -563,7 +680,7 @@ func (x *ListActiveRestrictionsResponse) String() string {
 func (*ListActiveRestrictionsResponse) ProtoMessage() {}
 
 func (x *ListActiveRestrictionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[9]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -576,7 +693,7 @@ func (x *ListActiveRestrictionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListActiveRestrictionsResponse.ProtoReflect.Descriptor instead.
 func (*ListActiveRestrictionsResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{9}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListActiveRestrictionsResponse) GetRestrictions() []*Restriction {
@@ -596,7 +713,7 @@ type ListParcelOwnersRequest struct {
 
 func (x *ListParcelOwnersRequest) Reset() {
 	*x = ListParcelOwnersRequest{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[10]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -608,7 +725,7 @@ func (x *ListParcelOwnersRequest) String() string {
 func (*ListParcelOwnersRequest) ProtoMessage() {}
 
 func (x *ListParcelOwnersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[10]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -621,7 +738,7 @@ func (x *ListParcelOwnersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListParcelOwnersRequest.ProtoReflect.Descriptor instead.
 func (*ListParcelOwnersRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{10}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListParcelOwnersRequest) GetParcelId() string {
@@ -641,7 +758,7 @@ type ListParcelOwnersResponse struct {
 
 func (x *ListParcelOwnersResponse) Reset() {
 	*x = ListParcelOwnersResponse{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[11]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -653,7 +770,7 @@ func (x *ListParcelOwnersResponse) String() string {
 func (*ListParcelOwnersResponse) ProtoMessage() {}
 
 func (x *ListParcelOwnersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[11]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -666,7 +783,7 @@ func (x *ListParcelOwnersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListParcelOwnersResponse.ProtoReflect.Descriptor instead.
 func (*ListParcelOwnersResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{11}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListParcelOwnersResponse) GetOwners() []*ParcelOwner {
@@ -686,7 +803,7 @@ type GetAdminUnitRequest struct {
 
 func (x *GetAdminUnitRequest) Reset() {
 	*x = GetAdminUnitRequest{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[12]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -698,7 +815,7 @@ func (x *GetAdminUnitRequest) String() string {
 func (*GetAdminUnitRequest) ProtoMessage() {}
 
 func (x *GetAdminUnitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[12]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -711,7 +828,7 @@ func (x *GetAdminUnitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminUnitRequest.ProtoReflect.Descriptor instead.
 func (*GetAdminUnitRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{12}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetAdminUnitRequest) GetCode() string {
@@ -734,7 +851,7 @@ type GetAdminUnitResponse struct {
 
 func (x *GetAdminUnitResponse) Reset() {
 	*x = GetAdminUnitResponse{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[13]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -746,7 +863,7 @@ func (x *GetAdminUnitResponse) String() string {
 func (*GetAdminUnitResponse) ProtoMessage() {}
 
 func (x *GetAdminUnitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[13]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -759,7 +876,7 @@ func (x *GetAdminUnitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAdminUnitResponse.ProtoReflect.Descriptor instead.
 func (*GetAdminUnitResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{13}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetAdminUnitResponse) GetAdminUnit() *AdminUnit {
@@ -837,7 +954,7 @@ type Parcel struct {
 
 func (x *Parcel) Reset() {
 	*x = Parcel{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[14]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -849,7 +966,7 @@ func (x *Parcel) String() string {
 func (*Parcel) ProtoMessage() {}
 
 func (x *Parcel) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[14]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -862,7 +979,7 @@ func (x *Parcel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Parcel.ProtoReflect.Descriptor instead.
 func (*Parcel) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{14}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Parcel) GetId() string {
@@ -1075,7 +1192,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[15]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1087,7 +1204,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[15]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1100,7 +1217,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{15}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Certificate) GetId() string {
@@ -1234,7 +1351,7 @@ type Restriction struct {
 
 func (x *Restriction) Reset() {
 	*x = Restriction{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[16]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1363,7 @@ func (x *Restriction) String() string {
 func (*Restriction) ProtoMessage() {}
 
 func (x *Restriction) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[16]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1376,7 @@ func (x *Restriction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Restriction.ProtoReflect.Descriptor instead.
 func (*Restriction) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{16}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Restriction) GetId() string {
@@ -1404,7 +1521,7 @@ type ParcelOwner struct {
 
 func (x *ParcelOwner) Reset() {
 	*x = ParcelOwner{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[17]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1416,7 +1533,7 @@ func (x *ParcelOwner) String() string {
 func (*ParcelOwner) ProtoMessage() {}
 
 func (x *ParcelOwner) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[17]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1429,7 +1546,7 @@ func (x *ParcelOwner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ParcelOwner.ProtoReflect.Descriptor instead.
 func (*ParcelOwner) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{17}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ParcelOwner) GetId() string {
@@ -1555,7 +1672,7 @@ type AdminUnit struct {
 
 func (x *AdminUnit) Reset() {
 	*x = AdminUnit{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[18]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +1684,7 @@ func (x *AdminUnit) String() string {
 func (*AdminUnit) ProtoMessage() {}
 
 func (x *AdminUnit) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[18]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +1697,7 @@ func (x *AdminUnit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminUnit.ProtoReflect.Descriptor instead.
 func (*AdminUnit) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{18}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *AdminUnit) GetCode() string {
@@ -1683,7 +1800,7 @@ type AdminUnitMapping struct {
 
 func (x *AdminUnitMapping) Reset() {
 	*x = AdminUnitMapping{}
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[19]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1695,7 +1812,7 @@ func (x *AdminUnitMapping) String() string {
 func (*AdminUnitMapping) ProtoMessage() {}
 
 func (x *AdminUnitMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[19]
+	mi := &file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1708,7 +1825,7 @@ func (x *AdminUnitMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdminUnitMapping.ProtoReflect.Descriptor instead.
 func (*AdminUnitMapping) Descriptor() ([]byte, []int) {
-	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{19}
+	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *AdminUnitMapping) GetId() string {
@@ -1785,7 +1902,16 @@ const file_gddd_landparcel_v1_land_parcel_service_proto_rawDesc = "" +
 	"\x14requested_admin_unit\x18\x01 \x01(\v2\x1d.gddd.landparcel.v1.AdminUnitR\x12requestedAdminUnit\x124\n" +
 	"\aparcels\x18\x02 \x03(\v2\x1a.gddd.landparcel.v1.ParcelR\aparcels\":\n" +
 	"\x1bGetParcelTradeStatusRequest\x12\x1b\n" +
-	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\"\xff\x02\n" +
+	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\"\x85\x01\n" +
+	"\x18SetParcelCaseHoldRequest\x12\x1b\n" +
+	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\x12\"\n" +
+	"\rhas_open_case\x18\x02 \x01(\bR\vhasOpenCase\x12\x1c\n" +
+	"\acase_id\x18\x03 \x01(\tH\x00R\x06caseId\x88\x01\x01B\n" +
+	"\n" +
+	"\b_case_id\"\x7f\n" +
+	"\x19SetParcelCaseHoldResponse\x12H\n" +
+	"\ftrade_status\x18\x01 \x01(\x0e2%.gddd.landparcel.v1.ParcelTradeStatusR\vtradeStatus\x12\x18\n" +
+	"\achanged\x18\x02 \x01(\bR\achanged\"\xff\x02\n" +
 	"\x1cGetParcelTradeStatusResponse\x12\x1b\n" +
 	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\x12H\n" +
 	"\ftrade_status\x18\x02 \x01(\x0e2%.gddd.landparcel.v1.ParcelTradeStatusR\vtradeStatus\x123\n" +
@@ -1967,12 +2093,13 @@ const file_gddd_landparcel_v1_land_parcel_service_proto_rawDesc = "" +
 	"\vlegal_basis\x18\a \x01(\tH\x01R\n" +
 	"legalBasis\x88\x01\x01B\x12\n" +
 	"\x10_resolution_hintB\x0e\n" +
-	"\f_legal_basis2\x9f\x06\n" +
+	"\f_legal_basis2\x91\a\n" +
 	"\x11LandParcelService\x12X\n" +
 	"\tGetParcel\x12$.gddd.landparcel.v1.GetParcelRequest\x1a%.gddd.landparcel.v1.GetParcelResponse\x12j\n" +
 	"\x0fGetParcelByCode\x12*.gddd.landparcel.v1.GetParcelByCodeRequest\x1a+.gddd.landparcel.v1.GetParcelByCodeResponse\x12v\n" +
 	"\x13GetParcelByLocation\x12..gddd.landparcel.v1.GetParcelByLocationRequest\x1a/.gddd.landparcel.v1.GetParcelByLocationResponse\x12y\n" +
-	"\x14GetParcelTradeStatus\x12/.gddd.landparcel.v1.GetParcelTradeStatusRequest\x1a0.gddd.landparcel.v1.GetParcelTradeStatusResponse\x12\x7f\n" +
+	"\x14GetParcelTradeStatus\x12/.gddd.landparcel.v1.GetParcelTradeStatusRequest\x1a0.gddd.landparcel.v1.GetParcelTradeStatusResponse\x12p\n" +
+	"\x11SetParcelCaseHold\x12,.gddd.landparcel.v1.SetParcelCaseHoldRequest\x1a-.gddd.landparcel.v1.SetParcelCaseHoldResponse\x12\x7f\n" +
 	"\x16ListActiveRestrictions\x121.gddd.landparcel.v1.ListActiveRestrictionsRequest\x1a2.gddd.landparcel.v1.ListActiveRestrictionsResponse\x12m\n" +
 	"\x10ListParcelOwners\x12+.gddd.landparcel.v1.ListParcelOwnersRequest\x1a,.gddd.landparcel.v1.ListParcelOwnersResponse\x12a\n" +
 	"\fGetAdminUnit\x12'.gddd.landparcel.v1.GetAdminUnitRequest\x1a(.gddd.landparcel.v1.GetAdminUnitResponseB\xd9\x01\n" +
@@ -1990,7 +2117,7 @@ func file_gddd_landparcel_v1_land_parcel_service_proto_rawDescGZIP() []byte {
 	return file_gddd_landparcel_v1_land_parcel_service_proto_rawDescData
 }
 
-var file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_gddd_landparcel_v1_land_parcel_service_proto_goTypes = []any{
 	(*GetParcelRequest)(nil),               // 0: gddd.landparcel.v1.GetParcelRequest
 	(*GetParcelResponse)(nil),              // 1: gddd.landparcel.v1.GetParcelResponse
@@ -1999,98 +2126,103 @@ var file_gddd_landparcel_v1_land_parcel_service_proto_goTypes = []any{
 	(*GetParcelByLocationRequest)(nil),     // 4: gddd.landparcel.v1.GetParcelByLocationRequest
 	(*GetParcelByLocationResponse)(nil),    // 5: gddd.landparcel.v1.GetParcelByLocationResponse
 	(*GetParcelTradeStatusRequest)(nil),    // 6: gddd.landparcel.v1.GetParcelTradeStatusRequest
-	(*GetParcelTradeStatusResponse)(nil),   // 7: gddd.landparcel.v1.GetParcelTradeStatusResponse
-	(*ListActiveRestrictionsRequest)(nil),  // 8: gddd.landparcel.v1.ListActiveRestrictionsRequest
-	(*ListActiveRestrictionsResponse)(nil), // 9: gddd.landparcel.v1.ListActiveRestrictionsResponse
-	(*ListParcelOwnersRequest)(nil),        // 10: gddd.landparcel.v1.ListParcelOwnersRequest
-	(*ListParcelOwnersResponse)(nil),       // 11: gddd.landparcel.v1.ListParcelOwnersResponse
-	(*GetAdminUnitRequest)(nil),            // 12: gddd.landparcel.v1.GetAdminUnitRequest
-	(*GetAdminUnitResponse)(nil),           // 13: gddd.landparcel.v1.GetAdminUnitResponse
-	(*Parcel)(nil),                         // 14: gddd.landparcel.v1.Parcel
-	(*Certificate)(nil),                    // 15: gddd.landparcel.v1.Certificate
-	(*Restriction)(nil),                    // 16: gddd.landparcel.v1.Restriction
-	(*ParcelOwner)(nil),                    // 17: gddd.landparcel.v1.ParcelOwner
-	(*AdminUnit)(nil),                      // 18: gddd.landparcel.v1.AdminUnit
-	(*AdminUnitMapping)(nil),               // 19: gddd.landparcel.v1.AdminUnitMapping
-	(ParcelTradeStatus)(0),                 // 20: gddd.landparcel.v1.ParcelTradeStatus
-	(ParcelSyncStatus)(0),                  // 21: gddd.landparcel.v1.ParcelSyncStatus
-	(*timestamppb.Timestamp)(nil),          // 22: google.protobuf.Timestamp
-	(OwnershipForm)(0),                     // 23: gddd.landparcel.v1.OwnershipForm
-	(v1.LandUseTermType)(0),                // 24: gddd.common.v1.LandUseTermType
-	(*v1.CalendarDate)(nil),                // 25: gddd.common.v1.CalendarDate
-	(CertificateStatus)(0),                 // 26: gddd.landparcel.v1.CertificateStatus
-	(RestrictionType)(0),                   // 27: gddd.landparcel.v1.RestrictionType
-	(RestrictionStatus)(0),                 // 28: gddd.landparcel.v1.RestrictionStatus
-	(RestrictionImpact)(0),                 // 29: gddd.landparcel.v1.RestrictionImpact
-	(v1.VerificationConditionCode)(0),      // 30: gddd.common.v1.VerificationConditionCode
-	(RestrictionSource)(0),                 // 31: gddd.landparcel.v1.RestrictionSource
-	(v1.PartyKind)(0),                      // 32: gddd.common.v1.PartyKind
-	(AdminUnitLevel)(0),                    // 33: gddd.landparcel.v1.AdminUnitLevel
-	(AdminUnitStatus)(0),                   // 34: gddd.landparcel.v1.AdminUnitStatus
+	(*SetParcelCaseHoldRequest)(nil),       // 7: gddd.landparcel.v1.SetParcelCaseHoldRequest
+	(*SetParcelCaseHoldResponse)(nil),      // 8: gddd.landparcel.v1.SetParcelCaseHoldResponse
+	(*GetParcelTradeStatusResponse)(nil),   // 9: gddd.landparcel.v1.GetParcelTradeStatusResponse
+	(*ListActiveRestrictionsRequest)(nil),  // 10: gddd.landparcel.v1.ListActiveRestrictionsRequest
+	(*ListActiveRestrictionsResponse)(nil), // 11: gddd.landparcel.v1.ListActiveRestrictionsResponse
+	(*ListParcelOwnersRequest)(nil),        // 12: gddd.landparcel.v1.ListParcelOwnersRequest
+	(*ListParcelOwnersResponse)(nil),       // 13: gddd.landparcel.v1.ListParcelOwnersResponse
+	(*GetAdminUnitRequest)(nil),            // 14: gddd.landparcel.v1.GetAdminUnitRequest
+	(*GetAdminUnitResponse)(nil),           // 15: gddd.landparcel.v1.GetAdminUnitResponse
+	(*Parcel)(nil),                         // 16: gddd.landparcel.v1.Parcel
+	(*Certificate)(nil),                    // 17: gddd.landparcel.v1.Certificate
+	(*Restriction)(nil),                    // 18: gddd.landparcel.v1.Restriction
+	(*ParcelOwner)(nil),                    // 19: gddd.landparcel.v1.ParcelOwner
+	(*AdminUnit)(nil),                      // 20: gddd.landparcel.v1.AdminUnit
+	(*AdminUnitMapping)(nil),               // 21: gddd.landparcel.v1.AdminUnitMapping
+	(ParcelTradeStatus)(0),                 // 22: gddd.landparcel.v1.ParcelTradeStatus
+	(ParcelSyncStatus)(0),                  // 23: gddd.landparcel.v1.ParcelSyncStatus
+	(*timestamppb.Timestamp)(nil),          // 24: google.protobuf.Timestamp
+	(OwnershipForm)(0),                     // 25: gddd.landparcel.v1.OwnershipForm
+	(v1.LandUseTermType)(0),                // 26: gddd.common.v1.LandUseTermType
+	(*v1.CalendarDate)(nil),                // 27: gddd.common.v1.CalendarDate
+	(CertificateStatus)(0),                 // 28: gddd.landparcel.v1.CertificateStatus
+	(RestrictionType)(0),                   // 29: gddd.landparcel.v1.RestrictionType
+	(RestrictionStatus)(0),                 // 30: gddd.landparcel.v1.RestrictionStatus
+	(RestrictionImpact)(0),                 // 31: gddd.landparcel.v1.RestrictionImpact
+	(v1.VerificationConditionCode)(0),      // 32: gddd.common.v1.VerificationConditionCode
+	(RestrictionSource)(0),                 // 33: gddd.landparcel.v1.RestrictionSource
+	(v1.PartyKind)(0),                      // 34: gddd.common.v1.PartyKind
+	(AdminUnitLevel)(0),                    // 35: gddd.landparcel.v1.AdminUnitLevel
+	(AdminUnitStatus)(0),                   // 36: gddd.landparcel.v1.AdminUnitStatus
 }
 var file_gddd_landparcel_v1_land_parcel_service_proto_depIdxs = []int32{
-	14, // 0: gddd.landparcel.v1.GetParcelResponse.parcel:type_name -> gddd.landparcel.v1.Parcel
-	15, // 1: gddd.landparcel.v1.GetParcelResponse.certificates:type_name -> gddd.landparcel.v1.Certificate
-	14, // 2: gddd.landparcel.v1.GetParcelByCodeResponse.parcel:type_name -> gddd.landparcel.v1.Parcel
-	15, // 3: gddd.landparcel.v1.GetParcelByCodeResponse.certificates:type_name -> gddd.landparcel.v1.Certificate
-	18, // 4: gddd.landparcel.v1.GetParcelByLocationResponse.requested_admin_unit:type_name -> gddd.landparcel.v1.AdminUnit
-	14, // 5: gddd.landparcel.v1.GetParcelByLocationResponse.parcels:type_name -> gddd.landparcel.v1.Parcel
-	20, // 6: gddd.landparcel.v1.GetParcelTradeStatusResponse.trade_status:type_name -> gddd.landparcel.v1.ParcelTradeStatus
-	21, // 7: gddd.landparcel.v1.GetParcelTradeStatusResponse.sync_status:type_name -> gddd.landparcel.v1.ParcelSyncStatus
-	22, // 8: gddd.landparcel.v1.GetParcelTradeStatusResponse.synced_at:type_name -> google.protobuf.Timestamp
-	16, // 9: gddd.landparcel.v1.ListActiveRestrictionsResponse.restrictions:type_name -> gddd.landparcel.v1.Restriction
-	17, // 10: gddd.landparcel.v1.ListParcelOwnersResponse.owners:type_name -> gddd.landparcel.v1.ParcelOwner
-	18, // 11: gddd.landparcel.v1.GetAdminUnitResponse.admin_unit:type_name -> gddd.landparcel.v1.AdminUnit
-	19, // 12: gddd.landparcel.v1.GetAdminUnitResponse.successor_mappings:type_name -> gddd.landparcel.v1.AdminUnitMapping
-	23, // 13: gddd.landparcel.v1.Parcel.ownership_form:type_name -> gddd.landparcel.v1.OwnershipForm
-	24, // 14: gddd.landparcel.v1.Parcel.term_type:type_name -> gddd.common.v1.LandUseTermType
-	25, // 15: gddd.landparcel.v1.Parcel.term_end_date:type_name -> gddd.common.v1.CalendarDate
-	20, // 16: gddd.landparcel.v1.Parcel.trade_status:type_name -> gddd.landparcel.v1.ParcelTradeStatus
-	21, // 17: gddd.landparcel.v1.Parcel.sync_status:type_name -> gddd.landparcel.v1.ParcelSyncStatus
-	22, // 18: gddd.landparcel.v1.Parcel.synced_at:type_name -> google.protobuf.Timestamp
-	22, // 19: gddd.landparcel.v1.Parcel.source_updated_at:type_name -> google.protobuf.Timestamp
-	25, // 20: gddd.landparcel.v1.Certificate.issued_date:type_name -> gddd.common.v1.CalendarDate
-	26, // 21: gddd.landparcel.v1.Certificate.status:type_name -> gddd.landparcel.v1.CertificateStatus
-	24, // 22: gddd.landparcel.v1.Certificate.term_type:type_name -> gddd.common.v1.LandUseTermType
-	25, // 23: gddd.landparcel.v1.Certificate.term_end_date:type_name -> gddd.common.v1.CalendarDate
-	22, // 24: gddd.landparcel.v1.Certificate.synced_at:type_name -> google.protobuf.Timestamp
-	27, // 25: gddd.landparcel.v1.Restriction.restriction_type:type_name -> gddd.landparcel.v1.RestrictionType
-	25, // 26: gddd.landparcel.v1.Restriction.issued_date:type_name -> gddd.common.v1.CalendarDate
-	25, // 27: gddd.landparcel.v1.Restriction.effective_from:type_name -> gddd.common.v1.CalendarDate
-	25, // 28: gddd.landparcel.v1.Restriction.effective_to:type_name -> gddd.common.v1.CalendarDate
-	28, // 29: gddd.landparcel.v1.Restriction.status:type_name -> gddd.landparcel.v1.RestrictionStatus
-	29, // 30: gddd.landparcel.v1.Restriction.impact:type_name -> gddd.landparcel.v1.RestrictionImpact
-	30, // 31: gddd.landparcel.v1.Restriction.affects_condition:type_name -> gddd.common.v1.VerificationConditionCode
-	31, // 32: gddd.landparcel.v1.Restriction.source:type_name -> gddd.landparcel.v1.RestrictionSource
-	22, // 33: gddd.landparcel.v1.Restriction.last_checked_at:type_name -> google.protobuf.Timestamp
-	22, // 34: gddd.landparcel.v1.Restriction.synced_at:type_name -> google.protobuf.Timestamp
-	32, // 35: gddd.landparcel.v1.ParcelOwner.owner_kind:type_name -> gddd.common.v1.PartyKind
-	25, // 36: gddd.landparcel.v1.ParcelOwner.valid_from:type_name -> gddd.common.v1.CalendarDate
-	25, // 37: gddd.landparcel.v1.ParcelOwner.valid_to:type_name -> gddd.common.v1.CalendarDate
-	33, // 38: gddd.landparcel.v1.AdminUnit.level:type_name -> gddd.landparcel.v1.AdminUnitLevel
-	34, // 39: gddd.landparcel.v1.AdminUnit.status:type_name -> gddd.landparcel.v1.AdminUnitStatus
-	25, // 40: gddd.landparcel.v1.AdminUnit.valid_from:type_name -> gddd.common.v1.CalendarDate
-	25, // 41: gddd.landparcel.v1.AdminUnit.valid_to:type_name -> gddd.common.v1.CalendarDate
-	25, // 42: gddd.landparcel.v1.AdminUnitMapping.effective_date:type_name -> gddd.common.v1.CalendarDate
-	0,  // 43: gddd.landparcel.v1.LandParcelService.GetParcel:input_type -> gddd.landparcel.v1.GetParcelRequest
-	2,  // 44: gddd.landparcel.v1.LandParcelService.GetParcelByCode:input_type -> gddd.landparcel.v1.GetParcelByCodeRequest
-	4,  // 45: gddd.landparcel.v1.LandParcelService.GetParcelByLocation:input_type -> gddd.landparcel.v1.GetParcelByLocationRequest
-	6,  // 46: gddd.landparcel.v1.LandParcelService.GetParcelTradeStatus:input_type -> gddd.landparcel.v1.GetParcelTradeStatusRequest
-	8,  // 47: gddd.landparcel.v1.LandParcelService.ListActiveRestrictions:input_type -> gddd.landparcel.v1.ListActiveRestrictionsRequest
-	10, // 48: gddd.landparcel.v1.LandParcelService.ListParcelOwners:input_type -> gddd.landparcel.v1.ListParcelOwnersRequest
-	12, // 49: gddd.landparcel.v1.LandParcelService.GetAdminUnit:input_type -> gddd.landparcel.v1.GetAdminUnitRequest
-	1,  // 50: gddd.landparcel.v1.LandParcelService.GetParcel:output_type -> gddd.landparcel.v1.GetParcelResponse
-	3,  // 51: gddd.landparcel.v1.LandParcelService.GetParcelByCode:output_type -> gddd.landparcel.v1.GetParcelByCodeResponse
-	5,  // 52: gddd.landparcel.v1.LandParcelService.GetParcelByLocation:output_type -> gddd.landparcel.v1.GetParcelByLocationResponse
-	7,  // 53: gddd.landparcel.v1.LandParcelService.GetParcelTradeStatus:output_type -> gddd.landparcel.v1.GetParcelTradeStatusResponse
-	9,  // 54: gddd.landparcel.v1.LandParcelService.ListActiveRestrictions:output_type -> gddd.landparcel.v1.ListActiveRestrictionsResponse
-	11, // 55: gddd.landparcel.v1.LandParcelService.ListParcelOwners:output_type -> gddd.landparcel.v1.ListParcelOwnersResponse
-	13, // 56: gddd.landparcel.v1.LandParcelService.GetAdminUnit:output_type -> gddd.landparcel.v1.GetAdminUnitResponse
-	50, // [50:57] is the sub-list for method output_type
-	43, // [43:50] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	16, // 0: gddd.landparcel.v1.GetParcelResponse.parcel:type_name -> gddd.landparcel.v1.Parcel
+	17, // 1: gddd.landparcel.v1.GetParcelResponse.certificates:type_name -> gddd.landparcel.v1.Certificate
+	16, // 2: gddd.landparcel.v1.GetParcelByCodeResponse.parcel:type_name -> gddd.landparcel.v1.Parcel
+	17, // 3: gddd.landparcel.v1.GetParcelByCodeResponse.certificates:type_name -> gddd.landparcel.v1.Certificate
+	20, // 4: gddd.landparcel.v1.GetParcelByLocationResponse.requested_admin_unit:type_name -> gddd.landparcel.v1.AdminUnit
+	16, // 5: gddd.landparcel.v1.GetParcelByLocationResponse.parcels:type_name -> gddd.landparcel.v1.Parcel
+	22, // 6: gddd.landparcel.v1.SetParcelCaseHoldResponse.trade_status:type_name -> gddd.landparcel.v1.ParcelTradeStatus
+	22, // 7: gddd.landparcel.v1.GetParcelTradeStatusResponse.trade_status:type_name -> gddd.landparcel.v1.ParcelTradeStatus
+	23, // 8: gddd.landparcel.v1.GetParcelTradeStatusResponse.sync_status:type_name -> gddd.landparcel.v1.ParcelSyncStatus
+	24, // 9: gddd.landparcel.v1.GetParcelTradeStatusResponse.synced_at:type_name -> google.protobuf.Timestamp
+	18, // 10: gddd.landparcel.v1.ListActiveRestrictionsResponse.restrictions:type_name -> gddd.landparcel.v1.Restriction
+	19, // 11: gddd.landparcel.v1.ListParcelOwnersResponse.owners:type_name -> gddd.landparcel.v1.ParcelOwner
+	20, // 12: gddd.landparcel.v1.GetAdminUnitResponse.admin_unit:type_name -> gddd.landparcel.v1.AdminUnit
+	21, // 13: gddd.landparcel.v1.GetAdminUnitResponse.successor_mappings:type_name -> gddd.landparcel.v1.AdminUnitMapping
+	25, // 14: gddd.landparcel.v1.Parcel.ownership_form:type_name -> gddd.landparcel.v1.OwnershipForm
+	26, // 15: gddd.landparcel.v1.Parcel.term_type:type_name -> gddd.common.v1.LandUseTermType
+	27, // 16: gddd.landparcel.v1.Parcel.term_end_date:type_name -> gddd.common.v1.CalendarDate
+	22, // 17: gddd.landparcel.v1.Parcel.trade_status:type_name -> gddd.landparcel.v1.ParcelTradeStatus
+	23, // 18: gddd.landparcel.v1.Parcel.sync_status:type_name -> gddd.landparcel.v1.ParcelSyncStatus
+	24, // 19: gddd.landparcel.v1.Parcel.synced_at:type_name -> google.protobuf.Timestamp
+	24, // 20: gddd.landparcel.v1.Parcel.source_updated_at:type_name -> google.protobuf.Timestamp
+	27, // 21: gddd.landparcel.v1.Certificate.issued_date:type_name -> gddd.common.v1.CalendarDate
+	28, // 22: gddd.landparcel.v1.Certificate.status:type_name -> gddd.landparcel.v1.CertificateStatus
+	26, // 23: gddd.landparcel.v1.Certificate.term_type:type_name -> gddd.common.v1.LandUseTermType
+	27, // 24: gddd.landparcel.v1.Certificate.term_end_date:type_name -> gddd.common.v1.CalendarDate
+	24, // 25: gddd.landparcel.v1.Certificate.synced_at:type_name -> google.protobuf.Timestamp
+	29, // 26: gddd.landparcel.v1.Restriction.restriction_type:type_name -> gddd.landparcel.v1.RestrictionType
+	27, // 27: gddd.landparcel.v1.Restriction.issued_date:type_name -> gddd.common.v1.CalendarDate
+	27, // 28: gddd.landparcel.v1.Restriction.effective_from:type_name -> gddd.common.v1.CalendarDate
+	27, // 29: gddd.landparcel.v1.Restriction.effective_to:type_name -> gddd.common.v1.CalendarDate
+	30, // 30: gddd.landparcel.v1.Restriction.status:type_name -> gddd.landparcel.v1.RestrictionStatus
+	31, // 31: gddd.landparcel.v1.Restriction.impact:type_name -> gddd.landparcel.v1.RestrictionImpact
+	32, // 32: gddd.landparcel.v1.Restriction.affects_condition:type_name -> gddd.common.v1.VerificationConditionCode
+	33, // 33: gddd.landparcel.v1.Restriction.source:type_name -> gddd.landparcel.v1.RestrictionSource
+	24, // 34: gddd.landparcel.v1.Restriction.last_checked_at:type_name -> google.protobuf.Timestamp
+	24, // 35: gddd.landparcel.v1.Restriction.synced_at:type_name -> google.protobuf.Timestamp
+	34, // 36: gddd.landparcel.v1.ParcelOwner.owner_kind:type_name -> gddd.common.v1.PartyKind
+	27, // 37: gddd.landparcel.v1.ParcelOwner.valid_from:type_name -> gddd.common.v1.CalendarDate
+	27, // 38: gddd.landparcel.v1.ParcelOwner.valid_to:type_name -> gddd.common.v1.CalendarDate
+	35, // 39: gddd.landparcel.v1.AdminUnit.level:type_name -> gddd.landparcel.v1.AdminUnitLevel
+	36, // 40: gddd.landparcel.v1.AdminUnit.status:type_name -> gddd.landparcel.v1.AdminUnitStatus
+	27, // 41: gddd.landparcel.v1.AdminUnit.valid_from:type_name -> gddd.common.v1.CalendarDate
+	27, // 42: gddd.landparcel.v1.AdminUnit.valid_to:type_name -> gddd.common.v1.CalendarDate
+	27, // 43: gddd.landparcel.v1.AdminUnitMapping.effective_date:type_name -> gddd.common.v1.CalendarDate
+	0,  // 44: gddd.landparcel.v1.LandParcelService.GetParcel:input_type -> gddd.landparcel.v1.GetParcelRequest
+	2,  // 45: gddd.landparcel.v1.LandParcelService.GetParcelByCode:input_type -> gddd.landparcel.v1.GetParcelByCodeRequest
+	4,  // 46: gddd.landparcel.v1.LandParcelService.GetParcelByLocation:input_type -> gddd.landparcel.v1.GetParcelByLocationRequest
+	6,  // 47: gddd.landparcel.v1.LandParcelService.GetParcelTradeStatus:input_type -> gddd.landparcel.v1.GetParcelTradeStatusRequest
+	7,  // 48: gddd.landparcel.v1.LandParcelService.SetParcelCaseHold:input_type -> gddd.landparcel.v1.SetParcelCaseHoldRequest
+	10, // 49: gddd.landparcel.v1.LandParcelService.ListActiveRestrictions:input_type -> gddd.landparcel.v1.ListActiveRestrictionsRequest
+	12, // 50: gddd.landparcel.v1.LandParcelService.ListParcelOwners:input_type -> gddd.landparcel.v1.ListParcelOwnersRequest
+	14, // 51: gddd.landparcel.v1.LandParcelService.GetAdminUnit:input_type -> gddd.landparcel.v1.GetAdminUnitRequest
+	1,  // 52: gddd.landparcel.v1.LandParcelService.GetParcel:output_type -> gddd.landparcel.v1.GetParcelResponse
+	3,  // 53: gddd.landparcel.v1.LandParcelService.GetParcelByCode:output_type -> gddd.landparcel.v1.GetParcelByCodeResponse
+	5,  // 54: gddd.landparcel.v1.LandParcelService.GetParcelByLocation:output_type -> gddd.landparcel.v1.GetParcelByLocationResponse
+	9,  // 55: gddd.landparcel.v1.LandParcelService.GetParcelTradeStatus:output_type -> gddd.landparcel.v1.GetParcelTradeStatusResponse
+	8,  // 56: gddd.landparcel.v1.LandParcelService.SetParcelCaseHold:output_type -> gddd.landparcel.v1.SetParcelCaseHoldResponse
+	11, // 57: gddd.landparcel.v1.LandParcelService.ListActiveRestrictions:output_type -> gddd.landparcel.v1.ListActiveRestrictionsResponse
+	13, // 58: gddd.landparcel.v1.LandParcelService.ListParcelOwners:output_type -> gddd.landparcel.v1.ListParcelOwnersResponse
+	15, // 59: gddd.landparcel.v1.LandParcelService.GetAdminUnit:output_type -> gddd.landparcel.v1.GetAdminUnitResponse
+	52, // [52:60] is the sub-list for method output_type
+	44, // [44:52] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_gddd_landparcel_v1_land_parcel_service_proto_init() }
@@ -2100,19 +2232,20 @@ func file_gddd_landparcel_v1_land_parcel_service_proto_init() {
 	}
 	file_gddd_landparcel_v1_enums_proto_init()
 	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[7].OneofWrappers = []any{}
-	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[14].OneofWrappers = []any{}
-	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[15].OneofWrappers = []any{}
+	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[9].OneofWrappers = []any{}
 	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[16].OneofWrappers = []any{}
 	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[17].OneofWrappers = []any{}
 	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[18].OneofWrappers = []any{}
 	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[19].OneofWrappers = []any{}
+	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[20].OneofWrappers = []any{}
+	file_gddd_landparcel_v1_land_parcel_service_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_landparcel_v1_land_parcel_service_proto_rawDesc), len(file_gddd_landparcel_v1_land_parcel_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

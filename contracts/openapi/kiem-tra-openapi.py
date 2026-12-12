@@ -56,6 +56,10 @@ ADDED_AFTER_T07 = (
     "/tiles/parcels/{z}/{x}/{y}.mvt",  # T1.C6: lop hinh hoc thua, ham geo_tile.parcels cua T1.9
     "/admin-units",  # T1.C6: danh muc phuong, xa cong khai (docs/07 muc 2, muc 1)
     "/land-types",  # T1.C6: danh muc loai dat cong khai (docs/07 muc 2, muc 1)
+    "/notifications",  # T2.C2: thong bao trong ung dung cua cong dan (de xuat, tu T2.4)
+    "/notifications/{id}/read",  # T2.C2
+    "/admin/notifications",  # T2.C2: thong bao trong ung dung cua can bo
+    "/admin/notifications/{id}/read",  # T2.C2
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

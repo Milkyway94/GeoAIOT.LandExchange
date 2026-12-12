@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "security.alert_raised v1",
-  "description": "Sự kiện security.alert_raised theo docs/04-api.md mục 4.2.",
+  "title": "security.alert_raised v2",
+  "description": "Sự kiện security.alert_raised theo docs/04-api.md mục 4.2. v2 (task T2.C2) thay client_ip dạng rõ bằng client_ip_hash: QT-VC6 cấm ghi IP dạng rõ của người tra mã xác minh, và QT-E3 cấm dữ liệu cá nhân dạng rõ trong payload. Thay đổi phá tương thích, catalog_version tăng lên 2; v1 bỏ vì chưa có môi trường vận hành phát v1 (ngoại lệ QT-E4, ghi ở catalog.yaml).",
   "allOf": [
     {
       "$ref": "../common/envelope.v1.schema.json"
@@ -12,7 +12,7 @@
       "const": "security.alert_raised"
     },
     "event_version": {
-      "const": 1
+      "const": 2
     },
     "aggregate_type": {
       "const": "audit_log"
@@ -22,7 +22,7 @@
       "required": [
         "alert_code",
         "actor_label",
-        "client_ip",
+        "client_ip_hash",
         "details"
       ],
       "properties": {
@@ -36,17 +36,16 @@
           "minLength": 1,
           "description": "Nhãn tác nhân (audit_log.actor_label). CẦN CHỐT: EV-03."
         },
-        "client_ip": {
-          "type": "string",
-          "anyOf": [
+        "client_ip_hash": {
+          "oneOf": [
             {
-              "format": "ipv4"
+              "$ref": "../common/types.v1.schema.json#/$defs/sha256_hex"
             },
             {
-              "format": "ipv6"
+              "type": "null"
             }
           ],
-          "description": "Địa chỉ IP nguồn. Là dữ liệu cá nhân; chương 04 yêu cầu. CẦN CHỐT: EV-03."
+          "description": "HMAC-SHA256 dạng hex của địa chỉ IP nguồn với muối hệ thống của service phát (cùng cách băm ip_hash của QT-VC6); null khi không có IP. Không bao giờ gửi IP dạng rõ. Bên xử lý cần IP thật thì đọc audit_log theo quyền audit.read. CẦN CHỐT: EV-03 (che actor_label)."
         },
         "details": {
           "type": "object",

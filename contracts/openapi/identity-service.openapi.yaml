@@ -42,7 +42,8 @@ paths:
       description: |
         Trả về địa chỉ chuyển hướng tới điểm uỷ quyền của realm công dân trên Keycloak, kèm
         state, code_challenge theo PKCE S256 và kc_idp_hint trỏ VNeID, nên công dân đi thẳng
-        sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08).
+        sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08). code_verifier do
+        identity-service giữ theo state, không trả cho trình duyệt (task T2.C2).
       security: []
       parameters:
       - name: redirect_uri
@@ -94,7 +95,6 @@ paths:
               required:
               - code
               - state
-              - code_verifier
               properties:
                 code:
                   type: string
@@ -102,6 +102,12 @@ paths:
                   type: string
                 code_verifier:
                   type: string
+                  deprecated: true
+                  description: |
+                    Không dùng (task T2.C2). identity-service sinh code_verifier khi trả
+                    authorize-url và giữ phía máy chủ theo state (một lần dùng, hết hạn theo
+                    phiên đăng nhập); callback lấy lại theo state. Trình duyệt không cầm
+                    code_verifier. Gửi kèm thì bị bỏ qua.
       responses:
         '200':
           description: Đăng nhập thành công
@@ -234,9 +240,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ConsentGrantRequest'
       responses:
         '201':
           description: Thành công
@@ -987,7 +991,10 @@ paths:
     get:
       tags:
       - officer-auth
-      summary: Danh sách cán bộ và công dân đã xác thực
+      summary: Danh sách tài khoản cán bộ
+      description: |
+        Chỉ trả cán bộ (task T2.C2). Công dân không nằm trong danh sách quản trị: quản trị hệ
+        thống không xem dữ liệu nhân thân công dân (ràng buộc 9). Mã quyền user.list.
       security:
       - officerToken: []
       parameters:
@@ -1004,7 +1011,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/OfficerSelf'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -1022,9 +1029,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/OfficerAccountCreate'
       responses:
         '201':
           description: Thành công
@@ -1058,9 +1063,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/OfficerAccountUpdate'
       responses:
         '200':
           description: Thành công
@@ -1097,9 +1100,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ReasonRequest'
       responses:
         '200':
           description: Thành công
@@ -1134,9 +1135,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ReasonRequest'
       responses:
         '200':
           description: Thành công
@@ -1163,13 +1162,11 @@ paths:
       - identity
       summary: Thu hồi phiên hiện tại
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
         '201':
           description: Thành công
@@ -1201,9 +1198,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ContactUpdateRequest'
       responses:
         '200':
           description: Thành công
@@ -1501,6 +1496,198 @@ components:
       - sms
       - email
       - in_app
+    OfficerDataScopeInput:
+      type: object
+      additionalProperties: false
+      required:
+      - scope_kind
+      description: Một dòng officer_data_scope (task T2.C2 theo hiện thực T2.2).
+      properties:
+        scope_kind:
+          type: string
+          enum:
+          - city
+          - branch
+          - admin_unit
+          - self
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: Bắt buộc khi scope_kind = admin_unit.
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Bắt buộc khi scope_kind = branch.
+        allow_personal_data:
+          type: boolean
+          default: true
+    OfficerAccountCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - username
+      - full_name
+      - roles
+      - data_scopes
+      - reason
+      description: |
+        Thân POST /admin/users, tên trường theo cột identity.officer, officer_role,
+        officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Phản hồi kèm
+        one_time_password đúng một lần; bản phát lại theo Idempotency-Key không có
+        one_time_password (docs/04 mục 1.6).
+      properties:
+        username:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 1
+        email:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        unit_name:
+          type:
+          - string
+          - 'null'
+        account_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: role.code.
+        data_scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfficerDataScopeInput'
+        reason:
+          type: string
+          minLength: 1
+    OfficerAccountUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      minProperties: 2
+      description: |
+        Thân PATCH /admin/users/{id}: trường vắng mặt giữ nguyên; roles, data_scopes khi có
+        là danh sách thay thế toàn bộ (task T2.C2 theo hiện thực T2.2, đề xuất).
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+        email:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        unit_name:
+          type:
+          - string
+          - 'null'
+        account_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        roles:
+          type: array
+          items:
+            type: string
+        data_scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfficerDataScopeInput'
+        reason:
+          type: string
+          minLength: 1
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      description: Lý do khoá, mở khoá tài khoản; ghi audit_log (task T2.C2).
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    ConsentGrantRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - purpose
+      - policy_version
+      description: Thân POST /me/consents (cột consent.purpose, consent.policy_version; task T2.C2).
+      properties:
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        policy_version:
+          type: string
+          examples:
+          - '2026.1'
+    ContactUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        Thân PATCH /me/contact (cột citizen.phone_*, email_*, notification_channels,
+        notification_topics; task T2.C2). notification_topics luôn chứa supplement (QT-ID3).
+      properties:
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+        notification_channels:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/NotificationChannel'
+        notification_topics:
+          type: array
+          items:
+            type: string
+            enum:
+            - case_state
+            - supplement
+            - financial
+            - area_news
+    LogoutRequest:
+      type: object
+      additionalProperties: false
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      properties:
+        refresh_token:
+          type: string
+          description: Thu hồi luôn refresh token này ở Keycloak.
     TokenPair:
       type: object
       required:

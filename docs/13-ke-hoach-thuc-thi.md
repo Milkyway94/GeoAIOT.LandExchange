@@ -305,8 +305,11 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1c' | T1.2e | Đã hợp nhất vào `moc-1` | `m1/T1.2e` | Sửa L1: thêm `ilis.parcel_snapshot_synced` vào `EventCatalog` |
 | 1 | 1c' | T1.C9 | Đã hợp nhất vào `moc-1` | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xử lý ở T2.C1 (quy ước `catalog_version`) |
 | 1 | 1c | V1 lần 2 | **Đạt** | `moc-1` | `reports/V1-lan-2.md`; hợp nhất `moc-1` vào `main` (commit `52b1603`). Ghi nhận còn mở G1, G4–G12; G1, G9 gom vào T2.C1 |
-| 2 | 2a | T2.1, T2.2, T2.3, T2.4, T2.5 | Đang làm | `m2/T2.1`–`m2/T2.5` | Keycloak và VNeID giả lập; `identity-service`; `blockchain-service` lớp 1; `notification-service`; `document-service` |
-| 2 | 2a | T2.C1 | Chờ hợp nhất vào `moc-2` | `m2/T2.C1` | Gom "Cần sửa hợp đồng" của Mốc 1: `QD-TEMP-01` (thu `TEMP`, T42); G1 (`catalog_version`); G9, CC của T1.6b và hai lệch artboard (`CC-139`–`CC-147`); hợp đồng `pricing-service`, `integration-gateway`, `land-parcel-service` từ báo cáo T1.6b, T1.7b, T1.8b, T1.10b; `GetParcelByCode` |
+| 2 | 2a | T2.1, T2.2, T2.3, T2.4, T2.5 | Đã hợp nhất vào `moc-2` | `m2/T2.1`–`m2/T2.5` | Keycloak và VNeID giả lập; `identity-service`; `blockchain-service` lớp 1; `notification-service`; `document-service` |
+| 2 | 2a | T2.C1 | Đã hợp nhất vào `moc-2` | `m2/T2.C1` | Gom "Cần sửa hợp đồng" của Mốc 1: `QD-TEMP-01` (thu `TEMP`, T42); G1 (`catalog_version`); G9, CC của T1.6b và hai lệch artboard (`CC-139`–`CC-147`); hợp đồng `pricing-service`, `integration-gateway`, `land-parcel-service` từ báo cáo T1.6b, T1.7b, T1.8b, T1.10b; `GetParcelByCode` |
+| 2 | 2a | T2.1b, T2.7, T2.10 | Đã hợp nhất vào `moc-2` | `m2/T2.1b`, `m2/T2.7`, `m2/T2.10` | Keycloak qua gateway; văn bản ngăn chặn (`land-parcel-service`); tuyến quản trị hàng đợi lỗi đồng bộ (`integration-gateway`, `QD-V1-01`) |
+| 2 | 2a | T2.6 | Đang làm | `m2/T2.6` | |
+| 2 | 2a | T2.C2 | Chờ hợp nhất vào `moc-2` | `m2/T2.C2` | Gom "Cần sửa hợp đồng" của T2.1–T2.5, T2.7, T2.10: phân vùng tháng (hàm, DEFAULT), trigger `seq` chuỗi băm, đầu chuỗi phiên bản và xoá mềm giấy tờ, mẫu thông báo, khoá khử trùng, chính sách hàng `sync_error_queue` (`RLS-07`), `restriction_add` vào `anchor_immediate`; RPC mới (`GetOfficerAccessContextByExternalId`, `ResolveCitizenBySubject`, `GetCitizenContactPreferences`, `SignDocument`, `StoreRestrictionScan`, `VerifySignature`, `SetParcelCaseHold`, `HasOpenCases`); sự kiện `security.alert_raised` v2 (`catalog_version` 2), `security.session_revoked`, `sync.error_resolved`, `parcel.trade_status_changed`; thông điệp tác vụ `notification.dispatch` v1; OpenAPI 220 đường dẫn; `CC-148`–`CC-163` |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 

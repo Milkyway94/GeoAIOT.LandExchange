@@ -365,6 +365,29 @@
       "type": "string",
       "pattern": "^(0\\.[0-9]{1,4}|1(\\.0{1,4})?)$",
       "description": "Tỷ lệ sở hữu trong (0, 1], chuỗi thập phân tối đa bốn chữ số, tương ứng numeric(6,4)."
+    },
+    "notification_channel": {
+      "type": "string",
+      "enum": [
+        "zalo",
+        "sms",
+        "email",
+        "in_app"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE notification_channel",
+      "description": "Kênh gửi thông báo (notification.channel). Thêm ở task T2.C2 cho thông điệp tác vụ notification.dispatch."
+    },
+    "parcel_trade_status": {
+      "type": "string",
+      "enum": [
+        "tradable",
+        "restricted",
+        "in_case",
+        "locked",
+        "not_digitized"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE parcel_trade_status",
+      "description": "Enum parcel_trade_status (db/shared/migrations), cột land_parcel.trade_status."
     }
   }
 }

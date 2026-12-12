@@ -297,13 +297,14 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 ### Chính sách hàng
 
-`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 26 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
-`land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`;
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 27 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
+`sync_error_queue` (T2.C2, hai chính sách);
 `document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
 `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
-`complaint`, `complaint_response`. 35 chính sách.
+`complaint`, `complaint_response`. 37 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`).
 
 Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
 `notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
@@ -471,3 +472,36 @@ số ERROR kỳ vọng 74 → 77.
   - **Việc của `land-parcel-service`**: ghi `source_updated_at` khi áp ảnh dữ liệu, bỏ qua ảnh có
     `source_updated_at` cũ hơn giá trị đang lưu; `GET /map/parcels/{parcel_code}/planning` đọc
     `planning_affected_area_m2` từ view công khai thay vì trả `null`.
+
+## Thay đổi ở T2.C2 (gom "Cần sửa hợp đồng" của đợt 2a)
+
+Chín tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T43–T49 mới (`specs/kiem-thu-rang-buoc.sql`), T39 ghi
+dưới phiên `system`, số ERROR kỳ vọng 77 → 96. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `common/migrations/V005__monthly_partitions.sql` — `common.create_monthly_partition`,
+  `common.ensure_monthly_partitions` (SECURITY DEFINER, chủ `gddd_owner`, không cấp `PUBLIC`). Cách chạy định
+  kỳ và xử lý khi DEFAULT có dòng: `docs/10` mục 10.6 "Phân vùng theo tháng".
+- Bốn bảng phân vùng có phân vùng DEFAULT và hàm bọc riêng, cấp `EXECUTE` cho đúng service sở hữu:
+  `blockchain.ensure_audit_log_partitions` (`svc_blockchain`, trong `blockchain` V003),
+  `notification.ensure_notification_partitions` (`svc_notification`, `notification` V003),
+  `land_parcel.ensure_integration_call_log_partitions` (`svc_integration_gateway`, `land_parcel` V007),
+  `transaction.ensure_listing_view_partitions` (`svc_transaction`, `transaction` V003).
+- `identity/migrations/V003__officer_role_same_day.sql` — `chk_officer_role_validity` cho `valid_to = valid_from`
+  (gán rồi bỏ cùng ngày).
+- `document/migrations/V003__version_head_withdraw.sql` — hàm `document.case_document_version_head` (chủ
+  `gddd_integrity`, chỉ `svc_document` gọi) cho số phiên bản kế tiếp mà bên đồng hồ sơ không thấy hết dòng;
+  xoá mềm `withdrawn_at`, `withdrawn_by_citizen_id`, trigger `trg_case_document_withdrawn`; `CC-151`.
+- `blockchain/migrations/V003__chain_seq_audit_ledger.sql` — trigger chuỗi băm cấp lại `seq` sau khoá
+  tư vấn (thứ tự `seq` bằng thứ tự nối chuỗi); `svc_blockchain` có `USAGE` trên sequence; `audit_log`
+  thêm `ledger_record_type`, `ledger_record_id`; `blockchain_anchor` thêm `tsa_token`, `tsa_authority`,
+  `tsa_timestamp`. Không thêm cột mã xác minh (`CC-103` chưa chốt).
+- `notification/migrations/V003__templates_dedup_partitions.sql` — `notification_template`,
+  `notification_template_version`, `notification_dedup_key` (S/I/U hai bảng mẫu, S/I bảng khoá cho
+  `svc_notification`), `notification.template_version_no`; `CC-152`.
+- `land_parcel/migrations/V008__sync_error_scope.sql` — `sync_error_queue.admin_unit_code`,
+  `admin_unit_candidate_codes`; `ENABLE`, `FORCE ROW LEVEL SECURITY` với `p_sync_error_scope` (theo
+  `common.app_case_unit_in_scope`) và `p_sync_error_system` (`app.actor_kind = system`). Chính sách hàng
+  nay trên 27 bảng, 37 chính sách (`docs/06` `RLS-07`).
+- `transaction/migrations/V004__anchor_immediate_restriction.sql` — `anchor_immediate` thêm
+  `restriction_add` (vào tập tối thiểu trigger giữ, QT-R5) và `restriction_remove` (chỉ giá trị, `CC-160`);
+  ghi một dòng `system_setting_history`.

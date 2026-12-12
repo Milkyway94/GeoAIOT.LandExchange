@@ -37,7 +37,9 @@ paths:
       summary: Hàng đợi lỗi đồng bộ
       description: |
         Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
-        Hệ thống không tự ghi đè dữ liệu gốc.
+        Hệ thống không tự ghi đè dữ liệu gốc. Mã quyền parcel.sync.resolve; system_admin
+        không đọc (ràng buộc 9). Lọc theo phạm vi phường xã ở tầng truy vấn (RLS-07,
+        task T2.C2).
       security:
       - officerToken: []
       parameters:
@@ -77,6 +79,10 @@ paths:
                       $ref: '#/components/schemas/SyncError'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
   /admin/sync-errors/{id}/resolve:
@@ -87,7 +93,10 @@ paths:
       description: |
         confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
         confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
-        sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+        sàn không ghi về VNPT iLIS trong cả hai trường hợp. integration-gateway
+        ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
+        trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
+        hoặc ignored.
       security:
       - officerToken: []
       parameters:
@@ -129,8 +138,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/integrations:
@@ -450,17 +467,19 @@ paths:
       - integrations
       summary: Chạy đồng bộ thủ công
       description: |
-        Chạy đồng bộ thủ công. Idempotency bắt buộc.
+        Chạy đồng bộ thủ công. Idempotency bắt buộc. Mã quyền parcel.sync.trigger.
+        Thân yêu cầu là đề xuất theo hiện thực T2.10 (CẦN CHỐT T2.10-SYNC-JOB-BODY):
+        chỉ đầu nối ilis có bộ đồng bộ, nhận ilis_full hoặc ilis_delta.
       security:
       - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/SyncJobCreate'
       responses:
         '201':
           description: Thành công
@@ -470,7 +489,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/SyncError'
+                    $ref: '#/components/schemas/SyncJob'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -499,9 +518,11 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/SyncError'
+                      $ref: '#/components/schemas/SyncJob'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -777,6 +798,22 @@ components:
           type:
           - string
           - 'null'
+        parcel_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: sync_error_queue.parcel_id; null khi thửa chưa có trên sàn (thêm ở task T2.C2).
+        ilis_parcel_id:
+          type:
+          - string
+          - 'null'
+          description: Mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, thêm ở task T2.C2).
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: Phường, xã của thửa (sync_error_queue.admin_unit_code, thêm ở task T2.C2).
         payment_transaction_id:
           type:
           - string
@@ -807,7 +844,15 @@ components:
           - string
           - 'null'
         resolved_by:
-          $ref: common.yaml#/components/schemas/OfficerRef
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+          description: null khi chưa có người quyết định (task T2.C2).
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
         resolution_note:
           type:
           - string
@@ -819,6 +864,94 @@ components:
           description: Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành
           items:
             $ref: common.yaml#/components/schemas/AdminUnitRef
+        version:
+          type: integer
+    SyncJobCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - endpoint_code
+      - job_type
+      description: Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2).
+      properties:
+        endpoint_code:
+          type: string
+          examples:
+          - ilis
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+    SyncJobType:
+      type: string
+      description: Enum sync_job_type (db/land_parcel/migrations).
+      enum:
+      - ilis_full
+      - ilis_delta
+      - treasury_reconcile
+      - planning_layer
+      - tax_obligation
+      - notary_contract
+      - population_check
+    SyncJob:
+      type: object
+      description: Một phiên đồng bộ, các cột của sync_job (task T2.C2 theo hiện thực T2.10).
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+        trigger_kind:
+          type: string
+          description: schedule, manual hoặc event (cột text có CHECK).
+        triggered_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          description: Enum sync_job_status.
+          enum:
+          - queued
+          - running
+          - succeeded
+          - failed
+          - partial
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        records_read:
+          type: integer
+        records_matched:
+          type: integer
+        records_updated:
+          type: integer
+        records_error:
+          type: integer
+        cursor_from:
+          type:
+          - string
+          - 'null'
+        cursor_to:
+          type:
+          - string
+          - 'null'
+        error_summary:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
         version:
           type: integer
     IntegrationEndpoint:

@@ -38,6 +38,23 @@ service AccessService {
   // Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
   // Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
   rpc CheckDataScope(CheckDataScopeRequest) returns (CheckDataScopeResponse);
+
+  // Thêm ở task T2.C2 (CC-106, đề xuất của tài liệu). Như GetOfficerAccessContext nhưng tra theo
+  // claim sub của token realm cán bộ (officer.external_id với identity_source = 'keycloak'), vì token
+  // không mang officer.id. Kèm trạng thái phiên khi bên gọi gửi sid (QT-SS7, KC-03): service kiểm
+  // token gọi một lần cho cả ba chặng tài khoản, quyền, phiên. Không có cán bộ: NOT_FOUND.
+  rpc GetOfficerAccessContextByExternalId(GetOfficerAccessContextByExternalIdRequest) returns (GetOfficerAccessContextByExternalIdResponse);
+
+  // Thêm ở task T2.C2 (CC-154, đề xuất của tài liệu). Kênh và địa chỉ nhận thông báo của một công
+  // dân cho notification-service (citizen.notification_channels, notification_topics, phone_enc,
+  // email_enc giải mã trong identity-service). Chỉ tài khoản dịch vụ notification-service được gọi
+  // (mTLS, docs/09). Không ghi nhật ký giá trị trả về. Không có công dân: NOT_FOUND.
+  rpc GetCitizenContactPreferences(GetCitizenContactPreferencesRequest) returns (GetCitizenContactPreferencesResponse);
+
+  // Thêm ở task T2.C2 (CC-106, theo báo cáo T2.7, đề xuất của tài liệu). Tra công dân theo claim
+  // vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
+  // citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
+  rpc ResolveCitizenBySubject(ResolveCitizenBySubjectRequest) returns (ResolveCitizenBySubjectResponse);
 }
 
 // Postgres: account_status (db/identity/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
@@ -80,6 +97,57 @@ message GetOfficerAccessContextResponse {
   // thống luôn false (CLAUDE.md ràng buộc 9, AC-010, AC-012); service sở hữu dữ liệu vẫn phải chặn
   // ở tầng truy vấn.
   bool can_view_case_content = 10;
+}
+
+message GetOfficerAccessContextByExternalIdRequest {
+  // Claim sub của token realm cán bộ, bằng officer.external_id.
+  string external_id = 1;
+  // Claim sid của token. Trống thì không kiểm phiên (session_status UNSPECIFIED).
+  optional string sid = 2;
+}
+
+message GetOfficerAccessContextByExternalIdResponse {
+  // Cùng nội dung GetOfficerAccessContext của cán bộ tìm được.
+  GetOfficerAccessContextResponse access_context = 1;
+  // Có khi yêu cầu có sid. true khi có dòng officer_session của chính cán bộ với sid này, ended_at
+  // trống, chưa quá idle_expires_at và expires_at. false (thu hồi, đăng xuất, khoá, quá hạn, không có
+  // dòng, dòng của cán bộ khác): bên gọi trả 401. Không dùng enum vì kiem-tra-enum.py chỉ nhận enum
+  // ánh xạ 1-1 Postgres.
+  optional bool session_active = 2;
+}
+
+message ResolveCitizenBySubjectRequest {
+  // Claim vneid_subject_id của token realm công dân.
+  string vneid_subject_id = 1;
+}
+
+message ResolveCitizenBySubjectResponse {
+  // identity.citizen.id.
+  string citizen_id = 1;
+  // citizen.account_status.
+  AccountStatus account_status = 2;
+  // citizen.represented_organization_id.
+  optional string represented_organization_id = 3;
+}
+
+message GetCitizenContactPreferencesRequest {
+  // identity.citizen.id.
+  string citizen_id = 1;
+}
+
+message GetCitizenContactPreferencesResponse {
+  // identity.citizen.id.
+  string citizen_id = 1;
+  // citizen.account_status. Khác ACTIVE thì chỉ gửi trong ứng dụng.
+  AccountStatus account_status = 2;
+  // citizen.notification_channels (enum notification_channel dạng chuỗi: zalo, sms, email, in_app).
+  repeated string notification_channels = 3;
+  // citizen.notification_topics.
+  repeated string notification_topics = 4;
+  // Số điện thoại đã giải mã từ phone_enc; vắng mặt khi chưa có. Dùng cho zalo, sms.
+  optional string phone = 5;
+  // Thư điện tử đã giải mã từ email_enc; vắng mặt khi chưa có.
+  optional string email = 6;
 }
 
 // Một vai trò đang hiệu lực của cán bộ, ứng với officer_role nối role.

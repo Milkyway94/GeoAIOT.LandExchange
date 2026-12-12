@@ -47,7 +47,7 @@ queues:
     delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["zalo"]
-    message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
+    message_schema: "tasks/notification.dispatch.v1.schema.json"   # đề xuất, task T2.C2 (từ T2.4)
   - name: "notification.dispatch.sms"
     consumer: "notification-service"
     exchange: "gddd.tasks"
@@ -57,7 +57,7 @@ queues:
     delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["sms"]
-    message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
+    message_schema: "tasks/notification.dispatch.v1.schema.json"   # đề xuất, task T2.C2 (từ T2.4)
   - name: "notification.dispatch.email"
     consumer: "notification-service"
     exchange: "gddd.tasks"
@@ -67,7 +67,7 @@ queues:
     delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["email"]
-    message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
+    message_schema: "tasks/notification.dispatch.v1.schema.json"   # đề xuất, task T2.C2 (từ T2.4)
   - name: "notification.dispatch.in_app"
     consumer: "notification-service"
     exchange: "gddd.tasks"
@@ -77,7 +77,7 @@ queues:
     delivery_limit: 5
     status: "de_xuat"   # kênh lấy từ enum notification_channel
     bindings: ["in_app"]
-    message_schema: null   # chương 04 chưa định nghĩa thông điệp tác vụ gửi thông báo
+    message_schema: "tasks/notification.dispatch.v1.schema.json"   # đề xuất, task T2.C2 (từ T2.4)
   - name: "gddd.tasks.dlq"
     consumer: "notification-service"
     exchange: "gddd.dlx"

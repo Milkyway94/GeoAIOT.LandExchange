@@ -46,6 +46,7 @@ const (
 	LandParcelService_GetParcelByCode_FullMethodName        = "/gddd.landparcel.v1.LandParcelService/GetParcelByCode"
 	LandParcelService_GetParcelByLocation_FullMethodName    = "/gddd.landparcel.v1.LandParcelService/GetParcelByLocation"
 	LandParcelService_GetParcelTradeStatus_FullMethodName   = "/gddd.landparcel.v1.LandParcelService/GetParcelTradeStatus"
+	LandParcelService_SetParcelCaseHold_FullMethodName      = "/gddd.landparcel.v1.LandParcelService/SetParcelCaseHold"
 	LandParcelService_ListActiveRestrictions_FullMethodName = "/gddd.landparcel.v1.LandParcelService/ListActiveRestrictions"
 	LandParcelService_ListParcelOwners_FullMethodName       = "/gddd.landparcel.v1.LandParcelService/ListParcelOwners"
 	LandParcelService_GetAdminUnit_FullMethodName           = "/gddd.landparcel.v1.LandParcelService/GetAdminUnit"
@@ -72,6 +73,11 @@ type LandParcelServiceClient interface {
 	GetParcelByLocation(ctx context.Context, in *GetParcelByLocationRequest, opts ...grpc.CallOption) (*GetParcelByLocationResponse, error)
 	// Trạng thái giao dịch của thửa (parcel_trade_status) kèm trạng thái đồng bộ iLIS.
 	GetParcelTradeStatus(ctx context.Context, in *GetParcelTradeStatusRequest, opts ...grpc.CallOption) (*GetParcelTradeStatusResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu, docs/04 QT-R8): transaction-service
+	// báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
+	// not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
+	// đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+	SetParcelCaseHold(ctx context.Context, in *SetParcelCaseHoldRequest, opts ...grpc.CallOption) (*SetParcelCaseHoldResponse, error)
 	// Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
 	// (docs/02 mục 5.2).
 	ListActiveRestrictions(ctx context.Context, in *ListActiveRestrictionsRequest, opts ...grpc.CallOption) (*ListActiveRestrictionsResponse, error)
@@ -133,6 +139,16 @@ func (c *landParcelServiceClient) GetParcelTradeStatus(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *landParcelServiceClient) SetParcelCaseHold(ctx context.Context, in *SetParcelCaseHoldRequest, opts ...grpc.CallOption) (*SetParcelCaseHoldResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetParcelCaseHoldResponse)
+	err := c.cc.Invoke(ctx, LandParcelService_SetParcelCaseHold_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *landParcelServiceClient) ListActiveRestrictions(ctx context.Context, in *ListActiveRestrictionsRequest, opts ...grpc.CallOption) (*ListActiveRestrictionsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListActiveRestrictionsResponse)
@@ -184,6 +200,11 @@ type LandParcelServiceServer interface {
 	GetParcelByLocation(context.Context, *GetParcelByLocationRequest) (*GetParcelByLocationResponse, error)
 	// Trạng thái giao dịch của thửa (parcel_trade_status) kèm trạng thái đồng bộ iLIS.
 	GetParcelTradeStatus(context.Context, *GetParcelTradeStatusRequest) (*GetParcelTradeStatusResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu, docs/04 QT-R8): transaction-service
+	// báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
+	// not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
+	// đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+	SetParcelCaseHold(context.Context, *SetParcelCaseHoldRequest) (*SetParcelCaseHoldResponse, error)
 	// Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
 	// (docs/02 mục 5.2).
 	ListActiveRestrictions(context.Context, *ListActiveRestrictionsRequest) (*ListActiveRestrictionsResponse, error)
@@ -216,6 +237,9 @@ func (UnimplementedLandParcelServiceServer) GetParcelByLocation(context.Context,
 }
 func (UnimplementedLandParcelServiceServer) GetParcelTradeStatus(context.Context, *GetParcelTradeStatusRequest) (*GetParcelTradeStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetParcelTradeStatus not implemented")
+}
+func (UnimplementedLandParcelServiceServer) SetParcelCaseHold(context.Context, *SetParcelCaseHoldRequest) (*SetParcelCaseHoldResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetParcelCaseHold not implemented")
 }
 func (UnimplementedLandParcelServiceServer) ListActiveRestrictions(context.Context, *ListActiveRestrictionsRequest) (*ListActiveRestrictionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListActiveRestrictions not implemented")
@@ -319,6 +343,24 @@ func _LandParcelService_GetParcelTradeStatus_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _LandParcelService_SetParcelCaseHold_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetParcelCaseHoldRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(LandParcelServiceServer).SetParcelCaseHold(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: LandParcelService_SetParcelCaseHold_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(LandParcelServiceServer).SetParcelCaseHold(ctx, req.(*SetParcelCaseHoldRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _LandParcelService_ListActiveRestrictions_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListActiveRestrictionsRequest)
 	if err := dec(in); err != nil {
@@ -395,6 +437,10 @@ var LandParcelService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetParcelTradeStatus",
 			Handler:    _LandParcelService_GetParcelTradeStatus_Handler,
+		},
+		{
+			MethodName: "SetParcelCaseHold",
+			Handler:    _LandParcelService_SetParcelCaseHold_Handler,
 		},
 		{
 			MethodName: "ListActiveRestrictions",

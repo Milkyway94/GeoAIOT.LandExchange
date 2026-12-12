@@ -38,6 +38,9 @@ const (
 	DocumentService_GetCaseDocument_FullMethodName         = "/gddd.document.v1.DocumentService/GetCaseDocument"
 	DocumentService_ListDocumentTypes_FullMethodName       = "/gddd.document.v1.DocumentService/ListDocumentTypes"
 	DocumentService_LinkSupplementDocuments_FullMethodName = "/gddd.document.v1.DocumentService/LinkSupplementDocuments"
+	DocumentService_SignDocument_FullMethodName            = "/gddd.document.v1.DocumentService/SignDocument"
+	DocumentService_StoreRestrictionScan_FullMethodName    = "/gddd.document.v1.DocumentService/StoreRestrictionScan"
+	DocumentService_VerifySignature_FullMethodName         = "/gddd.document.v1.DocumentService/VerifySignature"
 )
 
 // DocumentServiceClient is the client API for DocumentService service.
@@ -57,6 +60,21 @@ type DocumentServiceClient interface {
 	// (case_document.supplement_request_id). Không đổi review_status, không tạo phiên bản mới.
 	// Idempotent: gắn lại đúng cặp đã gắn không lỗi.
 	LinkSupplementDocuments(ctx context.Context, in *LinkSupplementDocumentsRequest, opts ...grpc.CallOption) (*LinkSupplementDocumentsResponse, error)
+	// Thêm ở task T2.C2 (QT-AC12, đề xuất của tài liệu): ký PAdES phiếu quyết định do
+	// transaction-service dựng, đóng dấu thời gian RFC 3161, lưu vào kho đối tượng và trả khoá lưu cho
+	// case_state_history.signed_document_key. Người ký và chứng thư dùng: CẦN CHỐT CC-150.
+	// Idempotent theo idempotency_key: gọi lại trả đúng kết quả lần đầu.
+	SignDocument(ctx context.Context, in *SignDocumentRequest, opts ...grpc.CallOption) (*SignDocumentResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): lưu bản scan văn bản ngăn chặn nhập
+	// tay (QT-R2) vào kho đối tượng của document-service, trả khoá cho
+	// parcel_restriction.scanned_document_key. land-parcel-service không ghi thẳng kho đối tượng.
+	// Tệp lớn hơn giới hạn gRPC: CẦN CHỐT CC-163. Idempotent theo idempotency_key.
+	StoreRestrictionScan(ctx context.Context, in *StoreRestrictionScanRequest, opts ...grpc.CallOption) (*StoreRestrictionScanResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): kiểm một chữ ký số cá nhân của cán
+	// bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
+	// dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
+	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+	VerifySignature(ctx context.Context, in *VerifySignatureRequest, opts ...grpc.CallOption) (*VerifySignatureResponse, error)
 }
 
 type documentServiceClient struct {
@@ -107,6 +125,36 @@ func (c *documentServiceClient) LinkSupplementDocuments(ctx context.Context, in 
 	return out, nil
 }
 
+func (c *documentServiceClient) SignDocument(ctx context.Context, in *SignDocumentRequest, opts ...grpc.CallOption) (*SignDocumentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignDocumentResponse)
+	err := c.cc.Invoke(ctx, DocumentService_SignDocument_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *documentServiceClient) StoreRestrictionScan(ctx context.Context, in *StoreRestrictionScanRequest, opts ...grpc.CallOption) (*StoreRestrictionScanResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StoreRestrictionScanResponse)
+	err := c.cc.Invoke(ctx, DocumentService_StoreRestrictionScan_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *documentServiceClient) VerifySignature(ctx context.Context, in *VerifySignatureRequest, opts ...grpc.CallOption) (*VerifySignatureResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(VerifySignatureResponse)
+	err := c.cc.Invoke(ctx, DocumentService_VerifySignature_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DocumentServiceServer is the server API for DocumentService service.
 // All implementations must embed UnimplementedDocumentServiceServer
 // for forward compatibility.
@@ -124,6 +172,21 @@ type DocumentServiceServer interface {
 	// (case_document.supplement_request_id). Không đổi review_status, không tạo phiên bản mới.
 	// Idempotent: gắn lại đúng cặp đã gắn không lỗi.
 	LinkSupplementDocuments(context.Context, *LinkSupplementDocumentsRequest) (*LinkSupplementDocumentsResponse, error)
+	// Thêm ở task T2.C2 (QT-AC12, đề xuất của tài liệu): ký PAdES phiếu quyết định do
+	// transaction-service dựng, đóng dấu thời gian RFC 3161, lưu vào kho đối tượng và trả khoá lưu cho
+	// case_state_history.signed_document_key. Người ký và chứng thư dùng: CẦN CHỐT CC-150.
+	// Idempotent theo idempotency_key: gọi lại trả đúng kết quả lần đầu.
+	SignDocument(context.Context, *SignDocumentRequest) (*SignDocumentResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): lưu bản scan văn bản ngăn chặn nhập
+	// tay (QT-R2) vào kho đối tượng của document-service, trả khoá cho
+	// parcel_restriction.scanned_document_key. land-parcel-service không ghi thẳng kho đối tượng.
+	// Tệp lớn hơn giới hạn gRPC: CẦN CHỐT CC-163. Idempotent theo idempotency_key.
+	StoreRestrictionScan(context.Context, *StoreRestrictionScanRequest) (*StoreRestrictionScanResponse, error)
+	// Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): kiểm một chữ ký số cá nhân của cán
+	// bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
+	// dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
+	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+	VerifySignature(context.Context, *VerifySignatureRequest) (*VerifySignatureResponse, error)
 	mustEmbedUnimplementedDocumentServiceServer()
 }
 
@@ -145,6 +208,15 @@ func (UnimplementedDocumentServiceServer) ListDocumentTypes(context.Context, *Li
 }
 func (UnimplementedDocumentServiceServer) LinkSupplementDocuments(context.Context, *LinkSupplementDocumentsRequest) (*LinkSupplementDocumentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method LinkSupplementDocuments not implemented")
+}
+func (UnimplementedDocumentServiceServer) SignDocument(context.Context, *SignDocumentRequest) (*SignDocumentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignDocument not implemented")
+}
+func (UnimplementedDocumentServiceServer) StoreRestrictionScan(context.Context, *StoreRestrictionScanRequest) (*StoreRestrictionScanResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StoreRestrictionScan not implemented")
+}
+func (UnimplementedDocumentServiceServer) VerifySignature(context.Context, *VerifySignatureRequest) (*VerifySignatureResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method VerifySignature not implemented")
 }
 func (UnimplementedDocumentServiceServer) mustEmbedUnimplementedDocumentServiceServer() {}
 func (UnimplementedDocumentServiceServer) testEmbeddedByValue()                         {}
@@ -239,6 +311,60 @@ func _DocumentService_LinkSupplementDocuments_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DocumentService_SignDocument_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignDocumentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DocumentServiceServer).SignDocument(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DocumentService_SignDocument_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DocumentServiceServer).SignDocument(ctx, req.(*SignDocumentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DocumentService_StoreRestrictionScan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StoreRestrictionScanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DocumentServiceServer).StoreRestrictionScan(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DocumentService_StoreRestrictionScan_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DocumentServiceServer).StoreRestrictionScan(ctx, req.(*StoreRestrictionScanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _DocumentService_VerifySignature_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(VerifySignatureRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DocumentServiceServer).VerifySignature(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DocumentService_VerifySignature_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DocumentServiceServer).VerifySignature(ctx, req.(*VerifySignatureRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DocumentService_ServiceDesc is the grpc.ServiceDesc for DocumentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -261,6 +387,18 @@ var DocumentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "LinkSupplementDocuments",
 			Handler:    _DocumentService_LinkSupplementDocuments_Handler,
+		},
+		{
+			MethodName: "SignDocument",
+			Handler:    _DocumentService_SignDocument_Handler,
+		},
+		{
+			MethodName: "StoreRestrictionScan",
+			Handler:    _DocumentService_StoreRestrictionScan_Handler,
+		},
+		{
+			MethodName: "VerifySignature",
+			Handler:    _DocumentService_VerifySignature_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

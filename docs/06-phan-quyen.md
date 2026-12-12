@@ -381,7 +381,7 @@ Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn
 
 **Thư viện đặt biến phiên** — **đề xuất của tài liệu** theo hiện thực task T1.2b (chi tiết ở `../db/README.md` mục "Gddd.DataScope phải đặt biến phiên thế nào"): `ScopedDbContext` gắn interceptor chạy set_config đầu mỗi giao dịch và tự bọc giao dịch quanh câu lệnh chạy ngoài giao dịch tường minh. Với **công dân**, `app.actor_kind = citizen` và `app.actor_id` là mã công dân; các biến phạm vi để rỗng hoặc `off`, quyền đọc ghi do `RLS-04` quyết. Với **đường công khai**, thư viện chạy lệnh SET LOCAL ROLE sang vai trò gddd_public_read trong cùng giao dịch trước khi đặt biến, `app.actor_kind = public`; vai trò này chỉ đọc hai view (`RLS-05`), mọi ghi bị chặn ở cả hai lớp. Lỗi `42501` của cơ sở dữ liệu ánh xạ về mã chương 04, không lộ 500: thông điệp chính sách hàng ("row-level security") thành `DATA_SCOPE_DENIED`, `42501` khác thành `PERMISSION_DENIED`. Việc nhận theo thông điệp đòi cụm giữ tham số lc_messages mặc định ([phi chức năng](10-phi-chuc-nang.md)).
 
-**Quy tắc chính sách** (26 bảng, `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
+**Quy tắc chính sách** (27 bảng từ task T2.C2, `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
 
 | Mã | Quy tắc |
 |---|---|
@@ -391,6 +391,7 @@ Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn
 | `RLS-04` | Công dân: hồ sơ mình lập hoặc mình là một bên; khiếu nại mình gửi; tin đã lưu của mình; chủ sử dụng, Giấy chứng nhận, ngăn chặn của thửa mình đứng tên. Người được uỷ quyền thấy hồ sơ chính mình lập; phạm vi `delegation` còn hiệu lực rộng hơn thế chưa xét ở lớp 2 mà ở lớp 1 (mục 6) |
 | `RLS-05` | Đường công khai (`AC-004`): tin rao bán `published`, chưa xoá mềm, đọc được với mọi phiên có `app.actor_kind`; thửa đất đọc được với `public` và `citizen`. Cột công khai lấy qua hai view dưới vai trò chỉ đọc view |
 | `RLS-06` | Hàm kiểm ràng buộc liên dòng (ma trận tương thích, đủ bên tham gia, tổng phần nhận thừa kế, thời hạn thuê) không chịu chính sách hàng: chạy bằng quyền của một vai trò riêng chỉ đọc đúng bảng cần, để phiên có phạm vi hẹp không lách được ma trận tương thích |
+| `RLS-07` | Hàng đợi lỗi đồng bộ `sync_error_queue` (thêm ở task T2.C2, đề xuất của tài liệu theo ràng buộc 9, 10): cán bộ thấy lỗi có `admin_unit_code` thuộc phạm vi hoặc có đơn vị ứng viên giao phạm vi (`AC-002`); lỗi chưa biết địa bàn chỉ cán bộ toàn thành phố thấy; `system_admin` không thấy dòng nào (bảng chứa tên chủ sử dụng); tiến trình nền của `integration-gateway` và `land-parcel-service` (`app.actor_kind = system`) đọc ghi không theo địa bàn. Mã quyền đọc là `parcel.sync.resolve` (mục 2.2) |
 
 Tên vai trò và view (đề xuất):
 

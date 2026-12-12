@@ -39,3 +39,15 @@ shared/migrations/V004__parcel_source_time.sql
 common/migrations/V003__cdc.sql
 # T2.C1 (QD-TEMP-01): thu TEMP của PUBLIC trên cơ sở dữ liệu hiện tại; chạy bằng siêu người dùng.
 common/migrations/V004__temp_privilege.sql
+# T2.C2 (gom "Cần sửa hợp đồng" của đợt 2a): hàm tạo phân vùng tháng (common V005) trước bốn tệp
+# thêm phân vùng DEFAULT; sửa trigger seq chuỗi băm, đầu chuỗi phiên bản giấy tờ, mẫu thông báo,
+# khoá khử trùng, vai trò gán-bỏ cùng ngày.
+common/migrations/V005__monthly_partitions.sql
+identity/migrations/V003__officer_role_same_day.sql
+document/migrations/V003__version_head_withdraw.sql
+blockchain/migrations/V003__chain_seq_audit_ledger.sql
+notification/migrations/V003__templates_dedup_partitions.sql
+land_parcel/migrations/V007__call_log_partitions.sql
+transaction/migrations/V003__listing_view_partitions.sql
+land_parcel/migrations/V008__sync_error_scope.sql
+transaction/migrations/V004__anchor_immediate_restriction.sql

@@ -224,7 +224,7 @@ Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` v�
 
 - **Chủ sở hữu tách khỏi tài khoản ứng dụng.** Mọi schema, bảng, hàm thuộc vai trò không đăng nhập `gddd_owner`. Chín tài khoản ứng dụng (`svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway`) không là chủ bảng nào, không là siêu người dùng, không `BYPASSRLS`, nên không `ALTER TABLE`, không gỡ trigger hay ràng buộc, không tắt chính sách hàng, không đặt `session_replication_role`. Đây là lời giải cho giới hạn "chủ bảng bỏ qua được trigger" đã ghi ở mục 10.6.
 - **Quyền tối thiểu.** `SELECT`, `INSERT`, `UPDATE` trên bảng của schema mình; bảng bất biến (trigger `forbid_update_delete`) chỉ `SELECT`, `INSERT`; `DELETE` chỉ ở năm bảng nghiệp vụ cần; không `TRUNCATE` ở đâu. Không đọc chéo schema, trừ vùng `shared` cho `svc_transaction` và `svc_land_parcel` (`ADR-001` hệ quả 2).
-- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 26 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `case_document`; và 20 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction`. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
+- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 27 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `sync_error_queue` (thêm ở task T2.C2); `case_document`; và 20 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction`. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
 - **Hàm kiểm ràng buộc liên dòng chạy bằng quyền riêng.** `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total` là `SECURITY DEFINER`, chủ là `gddd_integrity` (`BYPASSRLS`, không đăng nhập, chỉ `SELECT` đúng bảng hàm đọc). Lý do: ma trận tương thích phải thấy mọi hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi của phiên đang ghi; nếu chịu chính sách hàng thì câu đọc rỗng và ma trận bị lách (phép thử T35).
 - **Đường công khai.** Bốn view chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên bốn view): `shared.public_land_parcel`, `transaction.public_listing` (T1.C1), `land_parcel.public_parcel_geometry` (hình học `parcel_id`, `geom`, `centroid` của đúng các thửa view thứ nhất cho thấy) và `land_parcel.public_admin_unit` (ranh giới phường, xã mọi phiên bản kèm `valid_from`, `valid_to`) (T1.C5, cho `pg_tileserv` theo `ADR-010`). Lọc hình học thửa theo khung dùng hàm `land_parcel.public_parcel_geometry_in_bbox(bbox)` (T1.C8, đề xuất của tài liệu): `SECURITY DEFINER`, trả đúng ba cột và đúng các dòng của `public_parcel_geometry`, chỉ `gddd_public_read` được gọi. Lý do: `public_parcel_geometry` tự lọc dòng bằng JOIN trên bảng không có chính sách hàng nên phải giữ `security_barrier`, mà barrier chặn đẩy `geom && <khung>` (toán tử không leakproof) vào view, mất chỉ mục GiST; hàm đặt điều kiện khung bên trong nên dùng `idx_parcel_geom`. Hai view không tự lọc dòng (`public_admin_unit`: không WHERE, bảng nền không có chính sách hàng; `shared.public_land_parcel`: không WHERE, dòng do chính sách hàng của `shared.land_parcel` lọc) bỏ `security_barrier` để dùng chỉ mục trực tiếp. Luật: view công khai tự lọc dòng bằng WHERE hoặc JOIN phải giữ `security_barrier`. Phân tích và phép thử: `db/README.md` mục "Thay đổi ở T1.C8", `specs/kiem-thu-rang-buoc.sql` T41. Task T2.C1 thêm cột `planning_affected_area_m2` vào cuối `shared.public_land_parcel` (đề xuất của tài liệu: cùng loại thông tin quy hoạch với `planning_status` đã công khai; vẫn thuộc `T1.C1-PUBLIC-COLUMNS`).
 - **Không ai có quyền `TEMP`** (task T2.C1, `QD-TEMP-01`: đề xuất của task T1.C8, người điều hành dự án đồng ý ngày 12/12/2026, không phải quyết định của chủ đầu tư). `db/common/migrations/V004__temp_privilege.sql` thu `TEMPORARY` của `PUBLIC` trên cơ sở dữ liệu hiện tại và không cấp lại cho tài khoản nào, vì không mã nguồn nào dùng bảng tạm. Tài khoản ứng dụng, kể cả sau `SET ROLE gddd_public_read`, không tạo được bảng tạm hay hàm `pg_temp` (phép thử T42). Việc này bớt một đường tạo hàm rò rỉ, không thay `security_barrier`.
@@ -727,7 +727,7 @@ Bảng `permission` nạp đủ 90 mã quyền ở `../specs/schema.sql` mục 1
 | `assigned_by` | `uuid` FK → `officer.id` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: chỉ mục duy nhất một phần `UNIQUE (officer_id, role_code) WHERE valid_to IS NULL`.
+Ràng buộc: chỉ mục duy nhất một phần `UNIQUE (officer_id, role_code) WHERE valid_to IS NULL`. `chk_officer_role_validity`: `valid_to IS NULL OR valid_to >= valid_from` (task T2.C2, sửa lỗi; trước là `>`). `valid_to = valid_from` là khoảng rỗng: vai trò gán rồi thu hồi trong cùng ngày, không hiệu lực ngày nào; dòng giữ lại làm lịch sử vì `svc_identity` không có quyền `DELETE` trên bảng này.
 
 ### 5.8 `officer_data_scope` — Phạm vi dữ liệu theo đơn vị hành chính
 
@@ -1117,9 +1117,15 @@ Tổng phần nhận không đặt được thành `CHECK` vì là ràng buộc 
 | `uploaded_by_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | |
 | `uploaded_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Khi cán bộ nhập hộ tại quầy. |
 | `uploaded_at` | `timestamptz` | có | `now()` | sàn | |
+| `withdrawn_at` | `timestamptz` | không | — | sàn | Thời điểm công dân rút giấy tờ (`DELETE /cases/{id}/documents/{doc_id}`). Dòng và tệp giữ lại; thêm ở task T2.C2, đề xuất của tài liệu. |
+| `withdrawn_by_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Công dân rút. Có khi và chỉ khi có `withdrawn_at`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (case_id, document_type_code, version_no)`, `CHECK (size_bytes > 0)`.
+Ràng buộc: `UNIQUE (case_id, document_type_code, version_no)`, `CHECK (size_bytes > 0)`, `chk_doc_withdrawn` (`withdrawn_at` và `withdrawn_by_citizen_id` cùng có hoặc cùng rỗng). Trigger `trg_case_document_withdrawn` chặn bỏ rút và đổi người rút.
+
+Đầu chuỗi phiên bản (task T2.C2, sửa lỗi): chính sách hàng cho công dân chỉ mở tệp chính người đó tải, nên bên thứ hai của cùng hồ sơ không thấy phiên bản của bên kia và tính sai `version_no`. Hàm `document.case_document_version_head(case_id, document_type_code)` (`SECURITY DEFINER`, chủ `gddd_integrity`, chỉ `svc_document` gọi được, phiên phải có ngữ cảnh) trả `latest_id`, `latest_version_no`, `next_version_no` của mọi phiên bản, kể cả bản đã rút, không trả cột nội dung nào. `document-service` dùng hàm này để đặt `version_no` và `supersedes_id`. Lý do chọn hàm thay vì mở chính sách đọc cho mọi bên: `db/document/migrations/V003__version_head_withdraw.sql`.
+
+`[CẦN CHỐT]` `CC-151`: thêm `admin_unit_code` (chép từ hồ sơ khi tạo) để lọc theo địa bàn ở tầng cơ sở dữ liệu, hay giữ lọc địa bàn ở lớp 1 (`CẦN CHỐT: T1.C1-DOC-SCOPE`).
 
 ### 6.5 `case_state_history` — Lịch sử trạng thái và quyết định
 
@@ -1703,8 +1709,10 @@ Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. K
 | `anchor_id` | `uuid` | không | — | sàn | Trỏ tới `blockchain_anchor.id`. Không đặt khoá ngoài để không chặn ghi khi ghi mốc chưa xong. **Chỉ đặt được tại thời điểm `INSERT`** vì bảng này bất biến, nên chỉ dùng với `anchor_mode = 'immediate'`, khi bản ghi `blockchain_anchor` đã tạo trước ở trạng thái `pending`. |
 | `merkle_proof` | `jsonb` | không | — | sàn | Đường dẫn Merkle chứng minh bản ghi thuộc lô đã ghi mốc. Cùng giới hạn như `anchor_id`: chỉ đặt được lúc `INSERT`. |
 | `record_hash` | `bytea` | có | — | sàn | `sha256` của nội dung bản ghi, là lá của cây Merkle. |
+| `ledger_record_type` | `ledger_record_type` | không | — | sàn | `ledger_record.record_type` của sự kiện `audit.entry_recorded`; rỗng khi hành động không thuộc loại bắt buộc ghi mốc. Thêm ở task T2.C2, đề xuất của tài liệu. |
+| `ledger_record_id` | `uuid` | không | — | sàn | `ledger_record.record_id`. Cùng `ledger_record_type` trỏ tới `transaction_hash_chain (record_type, record_id)`. `chk_audit_ledger_record`: hai cột cùng có hoặc cùng rỗng. |
 
-Phân vùng `PARTITION BY RANGE (occurred_at)`, mỗi tháng một phân vùng, tạo trước 3 tháng bằng job. Giữ tối thiểu `[CẦN CHỐT]` thời hạn lưu nhật ký kiểm toán theo quy định lưu trữ của thành phố — Sở Nông nghiệp và Môi trường và cơ quan lưu trữ trả lời. Không gỡ phân vùng khi chưa có quyết định này.
+Phân vùng `PARTITION BY RANGE (occurred_at)`, mỗi tháng một phân vùng, tạo trước 3 tháng bằng job, cộng phân vùng `DEFAULT` để không mất bản ghi khi job chưa chạy (mục 13). Giữ tối thiểu `[CẦN CHỐT]` thời hạn lưu nhật ký kiểm toán theo quy định lưu trữ của thành phố — Sở Nông nghiệp và Môi trường và cơ quan lưu trữ trả lời. Không gỡ phân vùng khi chưa có quyết định này.
 
 Trigger `trg_audit_log_immutable` chặn `UPDATE` và `DELETE`. Chỉ tài khoản cơ sở dữ liệu của `blockchain-service` có quyền `INSERT`; tài khoản đọc nhật ký chỉ có `SELECT`.
 
@@ -1719,7 +1727,7 @@ Khác với `audit_log`: `audit_log` ghi mọi hành vi để tra cứu và giá
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | Khoá chính. |
-| `seq` | `bigint` | có | `GENERATED ALWAYS AS IDENTITY` | sàn | Thứ tự tuyệt đối trong chuỗi, `UNIQUE`. Là mốc neo để đối chiếu ba lớp. |
+| `seq` | `bigint` | có | `GENERATED ALWAYS AS IDENTITY` | sàn | Thứ tự tuyệt đối trong chuỗi, `UNIQUE`. Là mốc neo để đối chiếu ba lớp. Trigger `trg_thc_chain_link` cấp lại giá trị bằng `nextval()` **sau** khi lấy khoá khuyến nghị (task T2.C2, sửa lỗi), nên thứ tự `seq` trùng thứ tự nối chuỗi; `seq` có thể có khoảng trống. |
 | `record_type` | `ledger_record_type` | có | — | sàn | Loại bản ghi được ghi lên sổ cái. Danh sách đóng, đúng bằng danh sách hành vi bắt buộc ghi mốc. |
 | `record_id` | `uuid` | có | — | sàn | Bản ghi nguồn. Không đặt khoá ngoài vì trỏ tới nhiều bảng. |
 | `source_table` | `text` | có | — | sàn | Tên bảng chứa bản ghi nguồn, để truy ngược. |
@@ -1739,7 +1747,7 @@ Khác với `audit_log`: `audit_log` ghi mọi hành vi để tra cứu và giá
 Ràng buộc chống sửa, bốn thứ dùng đồng thời:
 
 1. Trigger `trg_thc_immutable` chặn `UPDATE` và `DELETE`. Tài khoản ứng dụng chỉ có quyền `INSERT` và `SELECT`.
-2. Trigger `trg_thc_chain_link` (`BEFORE INSERT`) **tự tính** `prev_chain_hash` và `chain_hash` từ bản ghi cuối chuỗi. Ứng dụng không đặt được hai giá trị này, nên không tự dựng được một chuỗi giả.
+2. Trigger `trg_thc_chain_link` (`BEFORE INSERT`) lấy khoá khuyến nghị `761001`, cấp `seq`, rồi **tự tính** `prev_chain_hash` và `chain_hash` từ bản ghi cuối chuỗi. Ứng dụng không đặt được hai giá trị này, nên không tự dựng được một chuỗi giả.
 3. `UNIQUE (prev_chain_hash)` chặn chuỗi phân nhánh: không có hai bản ghi cùng nhận một bản ghi trước.
 4. WAL của PostgreSQL, cộng tác vụ cron kiểm toàn vẹn chạy lại toàn chuỗi theo chu kỳ.
 
@@ -1775,6 +1783,9 @@ Cùng một lô logic ghi lên nhiều lớp thì có **nhiều bản ghi cùng 
 | `confirmed_at` | `timestamptz` | không | — | sàn | |
 | `retry_count` | `smallint` | có | `0` | sàn | |
 | `last_error` | `text` | không | — | sàn | |
+| `tsa_token` | `bytea` | không | — | sàn | `TimeStampToken` RFC 3161 trên `merkle_root` của lô. Thêm ở task T2.C2, đề xuất của tài liệu. |
+| `tsa_authority` | `text` | không | — | sàn | Tổ chức cấp dấu thời gian của lô. |
+| `tsa_timestamp` | `timestamptz` | không | — | sàn | Thời điểm trên dấu thời gian của lô. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Ràng buộc:
@@ -1782,6 +1793,7 @@ Ràng buộc:
 | Tên | Nội dung |
 |---|---|
 | `chk_anchor_event_count` | `event_count > 0`. |
+| `chk_anchor_tsa` | Có `tsa_token` thì phải có `tsa_authority` và `tsa_timestamp` (như `chk_thc_tsa`). |
 | `chk_anchor_local_no_block` | Lớp `local_hash_chain` không có `block_number` và không có `chain_id`: hai cột đó chỉ thuộc hai lớp EVM. |
 | `chk_anchor_cross_check` | Chỉ `anchor_role = 'secondary'` được có `cross_check_status` khác `not_applicable`. |
 | `chk_anchor_cross_checked_at` | `matched` và `mismatched` buộc có `cross_checked_at`. |
@@ -1905,7 +1917,11 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `resolved_at` | `timestamptz` | không | — | sàn | |
 | `resolution_note` | `text` | không | — | sàn | Bắt buộc khi `status` là `resolved` hoặc `ignored`. |
 | `locked_parcel` | `boolean` | có | `false` | sàn | Lỗi này đã làm `land_parcel.trade_status = 'locked'`. |
+| `admin_unit_code` | `text` | không | — | sàn | Phường, xã nơi có thửa (`AC-001`). Rỗng khi chưa biết (thửa chưa có trên sàn): chỉ cán bộ có phạm vi toàn thành phố thấy. Thêm ở task T2.C2, đề xuất của tài liệu. |
+| `admin_unit_candidate_codes` | `text[]` | có | `'{}'` | sàn | Đơn vị ứng viên khi địa chỉ cũ chưa giải được (`e_addr_unresolved`): cán bộ của mọi đơn vị ứng viên đều thấy (`AC-002`). Thêm ở task T2.C2. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Chính sách hàng (task T2.C2, `land_parcel/migrations/V008__sync_error_scope.sql`): bảng chứa tên chủ sử dụng theo sàn và theo iLIS nên lọc phạm vi ở tầng cơ sở dữ liệu. `p_sync_error_scope` theo `common.app_case_unit_in_scope(admin_unit_code, cardinality(admin_unit_candidate_codes) > 0, admin_unit_candidate_codes)` (loại phiên mang `system_admin`, ràng buộc 9); `p_sync_error_system` cho tiến trình nền (`app.actor_kind = system`) của `integration-gateway` và `land-parcel-service`.
 
 Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction_id, ilis_parcel_id)` dưới dạng chỉ mục duy nhất `uq_sync_error_target` với `COALESCE` để gom lỗi lặp (thêm `ilis_parcel_id` ở T1.C5: trước đó mọi lỗi cùng loại của các thửa chưa có trên sàn gộp thành một bản ghi); `CHECK (status NOT IN ('resolved','ignored') OR resolution_note IS NOT NULL)`.
 
@@ -1955,7 +1971,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `ledger_primary_network` | `automation` | `"local_hash_chain"` | — | Lớp sổ cái **primary** của pha hiện tại. Nhận đúng ba giá trị của enum `anchor_network`, kiểm bằng `chk_setting_ledger_primary` ở tầng cơ sở dữ liệu. **Mã xác minh hiển thị cho công dân là mã trên lớp này**, nên đổi khoá này là đổi nguồn đối chiếu của trang tra cứu mã xác minh. `is_editable = true`, `requires_leader_approval = true`. |
 | `ledger_secondary_network` | `automation` | `"none"` | — | Lớp sổ cái **secondary** khi ghi kép. `"none"` là không ghi kép. Giai đoạn 2a đặt `"besu"` để ghi kép: lớp 1 primary, Besu secondary. `is_editable = true`, `requires_leader_approval = true`. |
 | `anchor_batch_interval_seconds` | `automation` | `600` | giây | Chu kỳ gom lô ghi mốc. |
-| `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change"]` | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt ba quyết định pháp lý mặc định: trigger `trg_system_setting_guard_ins`, `trg_system_setting_guard_upd` chặn ở tầng cơ sở dữ liệu mọi giá trị không phải mảng chứa đủ `case_approval`, `case_rejection`, `legal_data_change`, và chặn đổi `is_editable` của khoá này. `requires_leader_approval = true`. `[CẦN CHỐT]` Danh sách mặc định suy từ nguyên tắc "quyết định pháp lý ghi mốc ngay"; có thêm loại nào ghi ngay không (ví dụ thêm, gỡ văn bản ngăn chặn)? Ai trả lời: Sở Nông nghiệp và Môi trường. |
+| `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change","restriction_add","restriction_remove"]` (từ task T2.C2) | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt tập tối thiểu: trigger `trg_system_setting_guard_ins`, `trg_system_setting_guard_upd` chặn ở tầng cơ sở dữ liệu mọi giá trị không phải mảng chứa đủ `case_approval`, `case_rejection`, `legal_data_change`, `restriction_add`, và chặn đổi `is_editable` của khoá này. `restriction_add` vào tập tối thiểu ở task T2.C2 (`transaction` V004) vì `QT-R5` đòi ghi nhận văn bản ngăn chặn ghi mốc ngay; `restriction_remove` có trong giá trị mặc định nhưng chưa vào tập tối thiểu, là đề xuất của tài liệu: `[CẦN CHỐT]` `CC-160`. `requires_leader_approval = true`. |
 | `admin_catalog_version` | `admin_catalog` | `"NQ-1668-2025-07-01"` | — | Phiên bản danh mục hành chính đang áp dụng. |
 | `province_code` | `admin_catalog` | `"92"` | — | Mã địa bàn triển khai. **Tham số của bản triển khai**, đổi khi nhân bản sang tỉnh khác. |
 | `province_name` | `admin_catalog` | `"Thành phố Cần Thơ"` | — | Tên địa bàn triển khai, dùng trong tiêu đề, biểu mẫu và tệp kết xuất. **Tham số của bản triển khai.** |
@@ -1969,7 +1985,7 @@ Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. T
 
 - không xoá dòng nào (`DELETE`, `TRUNCATE`), đúng chính sách "không xoá" ở mục 2.4; không đổi `key` của dòng đã có;
 - dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
-- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, không đổi được `is_editable`;
+- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý và `restriction_add` (từ task T2.C2), không đổi được `is_editable`;
 - `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác;
 - tên khoá là định danh snake_case ASCII (`chk_setting_key_format`, `key ~ '^[a-z][a-z0-9_]*$'`, mọi dòng; task T1.C1, ghi nhận G1 của V0 lần 3): chặn khoá giả dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình, dấu cách chen giữa, vốn trông y hệt một khoá sổ cái mà lọt qua danh sách cho phép bên dưới;
 - **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar`, `tsa`, `timestamp` (không phân biệt hoa thường; `tsa`, `timestamp` thêm ở task T1.C1 theo ghi nhận G2 vì lớp một của sổ cái gồm cả dấu thời gian TSA; không thêm `sign` vì trùng khoá nạp sẵn `auto_assign_by_area`) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
@@ -2007,7 +2023,8 @@ Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
 | `recipient_kind` | `text` | có | — | sàn | `citizen`, `officer`. |
 | `recipient_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | |
 | `recipient_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | |
-| `template_code` | `text` | có | — | sàn | Mã mẫu, ví dụ `case_state_changed`, `supplement_requested`, `supplement_reminder`, `fee_due`, `case_rejected`, `sla_breach`, `restriction_applied`, `listing_price_changed`, `escrow_overdue`. |
+| `template_code` | `text` | có | — | sàn | Mã mẫu, ví dụ `case_state_changed`, `supplement_requested`, `supplement_reminder`, `fee_due`, `case_rejected`, `sla_breach`, `restriction_applied`, `listing_price_changed`, `escrow_overdue`. Từ task T2.C2 là `notification_template.code` (mục 10.27). |
+| `template_version_no` | `integer` | không | — | sàn | Phiên bản mẫu (`notification_template_version.version_no`) đã dựng `title`, `body`, để tái lập thông báo đã gửi. Rỗng với dòng trước T2.C2. Thêm ở task T2.C2, đề xuất của tài liệu. |
 | `channel` | `notification_channel` | có | — | sàn | `zalo`, `sms`, `email`, `in_app`. |
 | `topic` | `text` | có | — | sàn | Nhóm thông báo để công dân bật tắt: `case_state`, `supplement`, `financial`, `area_news`. |
 | `title` | `text` | có | — | sàn | |
@@ -2015,7 +2032,7 @@ Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
 | `case_id` | `uuid` FK → `transaction_case.id` | không | — | sàn | |
 | `deep_link` | `text` | không | — | sàn | Đường dẫn mở trực tiếp màn hình liên quan. |
 | `status` | `notification_status` | có | `queued` | sàn | `queued`, `sent`, `delivered`, `failed`, `read`. |
-| `dedup_key` | `text` | có | — | sàn | `UNIQUE`. Khoá chống gửi trùng, dạng `<template_code>:<đối tượng>:<mốc>`. |
+| `dedup_key` | `text` | có | — | sàn | Khoá chống gửi trùng, dạng `<template_code>:<đối tượng>:<mốc>`. Chỉ mục `uq_notification_dedup` là `(dedup_key, created_at)` vì khoá duy nhất của bảng phân vùng phải chứa khoá phân vùng, nên **không** chặn được trùng ở hai thời điểm; khử trùng thật nằm ở `notification_dedup_key` (mục 10.29). |
 | `sent_at` | `timestamptz` | không | — | sàn | |
 | `delivered_at` | `timestamptz` | không | — | sàn | |
 | `read_at` | `timestamptz` | không | — | sàn | |
@@ -2024,7 +2041,9 @@ Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
 | `deleted_at` | `timestamptz` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `CHECK ((recipient_citizen_id IS NOT NULL) <> (recipient_officer_id IS NOT NULL))`.
+Ràng buộc: `CHECK ((recipient_citizen_id IS NOT NULL) <> (recipient_officer_id IS NOT NULL))`, `chk_notif_template_version` (`template_version_no` rỗng hoặc từ 1).
+
+Phân vùng `RANGE (created_at)` theo tháng, có phân vùng `DEFAULT` (mục 13).
 
 Thông báo chủ đề `supplement` luôn được gửi, không phụ thuộc `citizen.notification_topics`, vì có thời hạn phản hồi 15 ngày.
 
@@ -2224,7 +2243,7 @@ Nhóm chức năng 6. **Hệ thống không bao giờ tự tiêu huỷ** (`QT-RT
 
 ### 10.16 `document_template` — Biểu mẫu và mẫu thông báo
 
-Nhóm chức năng 3. Bản ghi này là đầu mục; nội dung nằm ở `document_template_version`. Danh sách biến thay thế được phép là **cố định trong mã nguồn**, không lưu ở đây ([bảo mật](09-bao-mat.md) mục 9.11), vì cho biểu mẫu truy cập tuỳ ý dữ liệu hồ sơ qua cú pháp biến là để người soạn biểu mẫu đọc được dữ liệu ngoài quyền của mình.
+Nhóm chức năng 3. Từ task T2.C2, mẫu thông báo có bảng riêng ở schema `notification` (mục 10.27, đề xuất của tài liệu, `CC-152`); bảng này giữ biểu mẫu hành chính, giá trị `notification_template` của `kind` giữ lại tới khi `CC-152` có câu trả lời. Bản ghi này là đầu mục; nội dung nằm ở `document_template_version`. Danh sách biến thay thế được phép là **cố định trong mã nguồn**, không lưu ở đây ([bảo mật](09-bao-mat.md) mục 9.11), vì cho biểu mẫu truy cập tuỳ ý dữ liệu hồ sơ qua cú pháp biến là để người soạn biểu mẫu đọc được dữ liệu ngoài quyền của mình.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
@@ -2478,6 +2497,65 @@ Thêm ở task T1.C5, theo [API](04-api.md) mục 4.1 QT-W2 (tham chiếu duy nh
 Ràng buộc: chỉ mục duy nhất `uq_webhook_receipt_ref` trên `(endpoint_code, webhook_ref)`; `chk_iwr_ref`, `chk_iwr_masking`. Chỉ mục một phần `idx_webhook_receipt_pending` cho bản ghi chưa xử lý.
 
 ---
+
+### 10.27 `notification_template` — Mẫu thông báo
+
+Schema `notification`, thêm ở task T2.C2. **Đề xuất của tài liệu**, chờ `CC-152`: `/admin/templates/**` định tuyến tới `notification-service` ([đặc tả API](04-api.md) mục 1.9) nhưng mẫu nằm ở schema `document`, `notification-service` không đọc được ([kiến trúc](02-kien-truc.md) `ADR-001` hệ quả 1). Đầu mục; nội dung ở `notification_template_version`.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `code` | `text` PK | có | — | sàn | Mã mẫu, `^[a-z][a-z0-9_]*$`; là `notification.template_code`. |
+| `name` | `text` | có | — | sàn | |
+| `topic` | `text` | có | — | sàn | Nhóm thông báo, cùng tập giá trị với `notification.topic`. |
+| `channels` | `notification_channel[]` | có | `'{in_app}'` | sàn | Kênh mẫu dùng được, ít nhất một. |
+| `description` | `text` | không | — | sàn | |
+| `status` | `publishable_content_status` | có | `draft` | sàn | |
+| `published_version_no` | `integer` | không | — | sàn | Bắt buộc khi `status = 'published'`. |
+| `published_at` | `timestamptz` | không | — | sàn | |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Ràng buộc: `chk_nt_code`, `chk_nt_topic`, `chk_nt_channels`, `chk_nt_published`.
+
+### 10.28 `notification_template_version` — Phiên bản mẫu thông báo
+
+Schema `notification`, thêm ở task T2.C2, đề xuất của tài liệu. Cùng quy tắc tách người soạn và người phát hành như `document_template_version` (`AC-006`, `QT-TP2`, `QT-TP6`), và chặt hơn: trigger `trg_ntv_content_frozen` chặn sửa `title`, `body`, `short_body`, `placeholders` khi phiên bản đã rời trạng thái nháp, và chặn phát hành lại phiên bản đã thu hồi (`AC-007`).
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `template_code` | `text` FK → `notification_template.code` | có | — | sàn | |
+| `version_no` | `integer` | có | — | sàn | `UNIQUE (template_code, version_no)`, từ 1. |
+| `title` | `text` | có | — | sàn | Tiêu đề cho `in_app`, `email`. |
+| `body` | `text` | có | — | sàn | Nội dung đầy đủ cho `in_app`, `email`. |
+| `short_body` | `text` | không | — | sàn | Bản ngắn cho `sms`, `zalo`. Giới hạn độ dài theo nhà cung cấp chưa chốt (`CẦN CHỐT: T2.4-SMS-PROVIDER`, `T2.4-ZALO-API`). |
+| `placeholders` | `text[]` | có | `'{}'` | sàn | Biến thay thế; phải nằm trong danh sách cố định của mã nguồn ([bảo mật](09-bao-mat.md) mục 9.11). |
+| `sample_data` | `jsonb` | có | `'{}'` | sàn | Dữ liệu mẫu cho kết xuất thử. |
+| `status` | `publishable_content_status` | có | `draft` | sàn | |
+| `change_note` | `text` | không | — | sàn | |
+| `drafted_by_officer_id` | `uuid` FK → `officer.id` | có | — | sàn | |
+| `drafted_at` | `timestamptz` | có | `now()` | sàn | |
+| `published_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Buộc khác `drafted_by_officer_id`. |
+| `published_at` | `timestamptz` | không | — | sàn | |
+| `effective_from` | `timestamptz` | không | — | sàn | |
+| `withdrawn_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | |
+| `withdrawn_at` | `timestamptz` | không | — | sàn | |
+| `withdraw_reason` | `text` | không | — | sàn | Bắt buộc khi `status = 'withdrawn'`. |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Ràng buộc: `uq_ntv_version`, `chk_ntv_version_no`, `chk_ntv_title`, `chk_ntv_body`, `chk_ntv_short_body`, `chk_ntv_no_self_publish`, `chk_ntv_published`, `chk_ntv_withdrawn`; chỉ mục duy nhất một phần `uq_ntv_open_draft` (một bản nháp mở mỗi mẫu). Ghi `content_publication_log` khi phát hành, thu hồi: enum `content_kind` chưa có giá trị cho mẫu thông báo, thêm khi `CC-152` có câu trả lời.
+
+### 10.29 `notification_dedup_key` — Khoá khử trùng thông báo
+
+Schema `notification`, thêm ở task T2.C2 (sửa lỗi). Bảng **không phân vùng**, khoá chính `dedup_key`: một khoá sinh tối đa một thông báo dù sự kiện được giao lại lúc nào. `notification-service` chèn vào đây cùng giao dịch với dòng `notification` (`INSERT ... ON CONFLICT (dedup_key) DO NOTHING`; không có dòng nào được chèn thì bỏ qua thông báo). `svc_notification` chỉ có `SELECT`, `INSERT`.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `dedup_key` | `text` PK | có | — | sàn | Như `notification.dedup_key`. |
+| `notification_id` | `uuid` | có | — | sàn | `notification.id`; không khoá ngoại vì bảng đích phân vùng. |
+| `notification_created_at` | `timestamptz` | có | — | sàn | `notification.created_at`, cùng `notification_id` là khoá chính của dòng thông báo. |
+| `created_at` | `timestamptz` | có | `now()` | sàn | |
+
+Dọn khoá cũ đi theo thời hạn lưu trữ của `notification` (mục 13), chưa làm.
 
 ## 11. Toàn bộ enum
 
@@ -2995,7 +3073,14 @@ Không dùng `to_tsvector` tiếng Việt vì PostgreSQL không có bộ phân t
 | `integration_call_log` | `RANGE (occurred_at)` | Theo tháng | 90 ngày, theo [phi chức năng](10-phi-chuc-nang.md) mục 10.5 | Bảng tăng nhanh thứ hai sau `audit_log`: mỗi lần gọi ra tám hệ thống ngoài sinh một dòng. Phân vùng theo tháng cho phép gỡ dữ liệu quá hạn bằng `DETACH` rồi `DROP` thay vì `DELETE` hàng loạt, và cho phép truy vấn khoảng thời gian chỉ quét một vài phân vùng. Số liệu tổng hợp theo ngày giữ 24 tháng trong ClickHouse. |
 | `notification` | `RANGE (created_at)` | Theo tháng | 36 tháng | Khối lượng lớn, truy vấn hầu như chỉ theo khoảng gần. |
 
-Bốn bảng trên được tạo phân vùng trước 3 tháng bởi job `partition_maintenance` chạy hằng ngày, để không bao giờ có lần chèn nào thất bại vì thiếu phân vùng. Job dùng `CREATE TABLE ... PARTITION OF ... FOR VALUES FROM ... TO ...`.
+Bốn bảng trên được tạo phân vùng trước 3 tháng bởi job `partition_maintenance` chạy hằng ngày, để không bao giờ có lần chèn nào thất bại vì thiếu phân vùng.
+
+Cách làm từ task T2.C2 (**đề xuất của tài liệu**; `common/migrations/V005__monthly_partitions.sql`):
+
+- Mỗi bảng có phân vùng `DEFAULT` (`<bảng>_default`): dòng ngoài mọi phân vùng tháng vẫn ghi được. Với `audit_log` đây là điều kiện của ràng buộc 6 (mất ghi là mất nhật ký kiểm toán).
+- Hàm `common.create_monthly_partition(bảng, tháng)` và `common.ensure_monthly_partitions(bảng, số tháng tới)` (`SECURITY DEFINER`, chủ `gddd_owner`, không cấp cho tài khoản ứng dụng nào) tạo `<bảng>_<yyyy>m<mm>` với ranh giới tháng theo giờ `+07`. Mỗi schema có hàm bọc cấp cho đúng tài khoản sở hữu bảng: `blockchain.ensure_audit_log_partitions` (`svc_blockchain`), `notification.ensure_notification_partitions` (`svc_notification`), `land_parcel.ensure_integration_call_log_partitions` (`svc_integration_gateway`), `"transaction".ensure_listing_view_partitions` (`svc_transaction`). Job `partition_maintenance` là tác vụ định kỳ của chính service sở hữu bảng, mặc định tạo trước 3 tháng.
+- Khi `DEFAULT` đã có dòng thuộc tháng cần tạo, PostgreSQL từ chối tạo phân vùng đó; hàm báo lỗi rõ và **không tự chuyển dòng**. Xử lý theo [phi chức năng](10-phi-chuc-nang.md) mục "Phân vùng theo tháng".
+- Không dùng `pg_partman`: bảng 13.3 của [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) không có, ảnh `postgis/postgis:16-3.4` không cài sẵn.
 
 `transaction_hash_chain` và `anchor_record_link` **không phân vùng**, và đây là quyết định có ý thức, không phải bỏ sót. `transaction_hash_chain` là một chuỗi liên tục: nối chuỗi phải đọc bản ghi cuối và `UNIQUE (prev_chain_hash)` phải kiểm trên toàn bảng, nên cắt bảng thành nhiều phân vùng làm hai việc đó đắt hơn mà không giải quyết được gì. Khối lượng cũng nhỏ hơn `audit_log` nhiều bậc, vì bảng này chỉ ghi các hành vi thuộc danh sách bắt buộc ghi mốc, không ghi mọi hành vi. Nếu về sau phải phân vùng thì khoá phân vùng là `RANGE (seq)`, không phải theo thời gian, để một phân vùng không bao giờ chứa hai đoạn chuỗi rời nhau.
 

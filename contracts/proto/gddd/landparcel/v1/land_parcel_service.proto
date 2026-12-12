@@ -50,6 +50,12 @@ service LandParcelService {
   // Trạng thái giao dịch của thửa (parcel_trade_status) kèm trạng thái đồng bộ iLIS.
   rpc GetParcelTradeStatus(GetParcelTradeStatusRequest) returns (GetParcelTradeStatusResponse);
 
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu, docs/04 QT-R8): transaction-service
+  // báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
+  // not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
+  // đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+  rpc SetParcelCaseHold(SetParcelCaseHoldRequest) returns (SetParcelCaseHoldResponse);
+
   // Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
   // (docs/02 mục 5.2).
   rpc ListActiveRestrictions(ListActiveRestrictionsRequest) returns (ListActiveRestrictionsResponse);
@@ -108,6 +114,22 @@ message GetParcelByLocationResponse {
 message GetParcelTradeStatusRequest {
   // shared.land_parcel.id.
   string parcel_id = 1;
+}
+
+message SetParcelCaseHoldRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+  // true khi thửa còn ít nhất một hồ sơ chưa kết thúc.
+  bool has_open_case = 2;
+  // shared.transaction_case.id gây ra lời gọi (ghi vào trade_status_reason, nhật ký).
+  optional string case_id = 3;
+}
+
+message SetParcelCaseHoldResponse {
+  // land_parcel.trade_status sau lời gọi.
+  ParcelTradeStatus trade_status = 1;
+  // true khi trade_status đã đổi.
+  bool changed = 2;
 }
 
 message GetParcelTradeStatusResponse {

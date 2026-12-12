@@ -34,6 +34,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	CaseAccessService_GetCaseAccessContext_FullMethodName = "/gddd.transaction.v1.CaseAccessService/GetCaseAccessContext"
+	CaseAccessService_HasOpenCases_FullMethodName         = "/gddd.transaction.v1.CaseAccessService/HasOpenCases"
 )
 
 // CaseAccessServiceClient is the client API for CaseAccessService service.
@@ -44,6 +45,11 @@ const (
 type CaseAccessServiceClient interface {
 	// Khoá kiểm quyền của một hồ sơ: đơn vị hành chính, trạng thái, hình thức, các bên.
 	GetCaseAccessContext(ctx context.Context, in *GetCaseAccessContextRequest, opts ...grpc.CallOption) (*GetCaseAccessContextResponse, error)
+	// Thêm ở task T2.C2 (đề xuất của tài liệu): công dân có hồ sơ chưa kết thúc không (lập hoặc là một
+	// bên), để identity-service chặn rút đồng ý xử lý dữ liệu khi còn hồ sơ đang xử lý. Hồ sơ kết thúc
+	// là hồ sơ ở trạng thái cuối của case_state (completed, rejected, returned, cancelled
+	// theo enum Postgres; danh sách đúng do transaction-service giữ).
+	HasOpenCases(ctx context.Context, in *HasOpenCasesRequest, opts ...grpc.CallOption) (*HasOpenCasesResponse, error)
 }
 
 type caseAccessServiceClient struct {
@@ -64,6 +70,16 @@ func (c *caseAccessServiceClient) GetCaseAccessContext(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *caseAccessServiceClient) HasOpenCases(ctx context.Context, in *HasOpenCasesRequest, opts ...grpc.CallOption) (*HasOpenCasesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HasOpenCasesResponse)
+	err := c.cc.Invoke(ctx, CaseAccessService_HasOpenCases_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CaseAccessServiceServer is the server API for CaseAccessService service.
 // All implementations must embed UnimplementedCaseAccessServiceServer
 // for forward compatibility.
@@ -72,6 +88,11 @@ func (c *caseAccessServiceClient) GetCaseAccessContext(ctx context.Context, in *
 type CaseAccessServiceServer interface {
 	// Khoá kiểm quyền của một hồ sơ: đơn vị hành chính, trạng thái, hình thức, các bên.
 	GetCaseAccessContext(context.Context, *GetCaseAccessContextRequest) (*GetCaseAccessContextResponse, error)
+	// Thêm ở task T2.C2 (đề xuất của tài liệu): công dân có hồ sơ chưa kết thúc không (lập hoặc là một
+	// bên), để identity-service chặn rút đồng ý xử lý dữ liệu khi còn hồ sơ đang xử lý. Hồ sơ kết thúc
+	// là hồ sơ ở trạng thái cuối của case_state (completed, rejected, returned, cancelled
+	// theo enum Postgres; danh sách đúng do transaction-service giữ).
+	HasOpenCases(context.Context, *HasOpenCasesRequest) (*HasOpenCasesResponse, error)
 	mustEmbedUnimplementedCaseAccessServiceServer()
 }
 
@@ -84,6 +105,9 @@ type UnimplementedCaseAccessServiceServer struct{}
 
 func (UnimplementedCaseAccessServiceServer) GetCaseAccessContext(context.Context, *GetCaseAccessContextRequest) (*GetCaseAccessContextResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCaseAccessContext not implemented")
+}
+func (UnimplementedCaseAccessServiceServer) HasOpenCases(context.Context, *HasOpenCasesRequest) (*HasOpenCasesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method HasOpenCases not implemented")
 }
 func (UnimplementedCaseAccessServiceServer) mustEmbedUnimplementedCaseAccessServiceServer() {}
 func (UnimplementedCaseAccessServiceServer) testEmbeddedByValue()                           {}
@@ -124,6 +148,24 @@ func _CaseAccessService_GetCaseAccessContext_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _CaseAccessService_HasOpenCases_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HasOpenCasesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CaseAccessServiceServer).HasOpenCases(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: CaseAccessService_HasOpenCases_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CaseAccessServiceServer).HasOpenCases(ctx, req.(*HasOpenCasesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // CaseAccessService_ServiceDesc is the grpc.ServiceDesc for CaseAccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -134,6 +176,10 @@ var CaseAccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCaseAccessContext",
 			Handler:    _CaseAccessService_GetCaseAccessContext_Handler,
+		},
+		{
+			MethodName: "HasOpenCases",
+			Handler:    _CaseAccessService_HasOpenCases_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -298,6 +298,105 @@ func (x *CasePartyRef) GetDelegationId() string {
 	return ""
 }
 
+type HasOpenCasesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// identity.citizen.id.
+	CitizenId     string `protobuf:"bytes,1,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HasOpenCasesRequest) Reset() {
+	*x = HasOpenCasesRequest{}
+	mi := &file_gddd_transaction_v1_case_access_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HasOpenCasesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HasOpenCasesRequest) ProtoMessage() {}
+
+func (x *HasOpenCasesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_transaction_v1_case_access_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HasOpenCasesRequest.ProtoReflect.Descriptor instead.
+func (*HasOpenCasesRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_transaction_v1_case_access_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *HasOpenCasesRequest) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
+}
+
+type HasOpenCasesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// true khi có ít nhất một hồ sơ chưa kết thúc.
+	HasOpenCases bool `protobuf:"varint,1,opt,name=has_open_cases,json=hasOpenCases,proto3" json:"has_open_cases,omitempty"`
+	// Số hồ sơ chưa kết thúc.
+	OpenCaseCount int32 `protobuf:"varint,2,opt,name=open_case_count,json=openCaseCount,proto3" json:"open_case_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HasOpenCasesResponse) Reset() {
+	*x = HasOpenCasesResponse{}
+	mi := &file_gddd_transaction_v1_case_access_service_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HasOpenCasesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HasOpenCasesResponse) ProtoMessage() {}
+
+func (x *HasOpenCasesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_transaction_v1_case_access_service_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HasOpenCasesResponse.ProtoReflect.Descriptor instead.
+func (*HasOpenCasesResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_transaction_v1_case_access_service_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *HasOpenCasesResponse) GetHasOpenCases() bool {
+	if x != nil {
+		return x.HasOpenCases
+	}
+	return false
+}
+
+func (x *HasOpenCasesResponse) GetOpenCaseCount() int32 {
+	if x != nil {
+		return x.OpenCaseCount
+	}
+	return 0
+}
+
 var File_gddd_transaction_v1_case_access_service_proto protoreflect.FileDescriptor
 
 const file_gddd_transaction_v1_case_access_service_proto_rawDesc = "" +
@@ -330,9 +429,16 @@ const file_gddd_transaction_v1_case_access_service_proto_rawDesc = "" +
 	"\rdelegation_id\x18\x06 \x01(\tH\x02R\fdelegationId\x88\x01\x01B\r\n" +
 	"\v_citizen_idB\x12\n" +
 	"\x10_organization_idB\x10\n" +
-	"\x0e_delegation_id2\x90\x01\n" +
+	"\x0e_delegation_id\"4\n" +
+	"\x13HasOpenCasesRequest\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x01 \x01(\tR\tcitizenId\"d\n" +
+	"\x14HasOpenCasesResponse\x12$\n" +
+	"\x0ehas_open_cases\x18\x01 \x01(\bR\fhasOpenCases\x12&\n" +
+	"\x0fopen_case_count\x18\x02 \x01(\x05R\ropenCaseCount2\xf5\x01\n" +
 	"\x11CaseAccessService\x12{\n" +
-	"\x14GetCaseAccessContext\x120.gddd.transaction.v1.GetCaseAccessContextRequest\x1a1.gddd.transaction.v1.GetCaseAccessContextResponseB\xe0\x01\n" +
+	"\x14GetCaseAccessContext\x120.gddd.transaction.v1.GetCaseAccessContextRequest\x1a1.gddd.transaction.v1.GetCaseAccessContextResponse\x12c\n" +
+	"\fHasOpenCases\x12(.gddd.transaction.v1.HasOpenCasesRequest\x1a).gddd.transaction.v1.HasOpenCasesResponseB\xe0\x01\n" +
 	"\x17com.gddd.transaction.v1B\x16CaseAccessServiceProtoP\x01Z?gddd-cantho/libs/go/gen/proto/gddd/transaction/v1;transactionv1\xa2\x02\x03GTX\xaa\x02\x13Gddd.Transaction.V1\xca\x02\x13Gddd\\Transaction\\V1\xe2\x02\x1fGddd\\Transaction\\V1\\GPBMetadata\xea\x02\x15Gddd::Transaction::V1b\x06proto3"
 
 var (
@@ -347,26 +453,30 @@ func file_gddd_transaction_v1_case_access_service_proto_rawDescGZIP() []byte {
 	return file_gddd_transaction_v1_case_access_service_proto_rawDescData
 }
 
-var file_gddd_transaction_v1_case_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_gddd_transaction_v1_case_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_gddd_transaction_v1_case_access_service_proto_goTypes = []any{
 	(*GetCaseAccessContextRequest)(nil),  // 0: gddd.transaction.v1.GetCaseAccessContextRequest
 	(*GetCaseAccessContextResponse)(nil), // 1: gddd.transaction.v1.GetCaseAccessContextResponse
 	(*CasePartyRef)(nil),                 // 2: gddd.transaction.v1.CasePartyRef
-	(v1.CaseType)(0),                     // 3: gddd.common.v1.CaseType
-	(v1.CaseState)(0),                    // 4: gddd.common.v1.CaseState
-	(v1.CasePartyRole)(0),                // 5: gddd.common.v1.CasePartyRole
-	(v1.PartyKind)(0),                    // 6: gddd.common.v1.PartyKind
+	(*HasOpenCasesRequest)(nil),          // 3: gddd.transaction.v1.HasOpenCasesRequest
+	(*HasOpenCasesResponse)(nil),         // 4: gddd.transaction.v1.HasOpenCasesResponse
+	(v1.CaseType)(0),                     // 5: gddd.common.v1.CaseType
+	(v1.CaseState)(0),                    // 6: gddd.common.v1.CaseState
+	(v1.CasePartyRole)(0),                // 7: gddd.common.v1.CasePartyRole
+	(v1.PartyKind)(0),                    // 8: gddd.common.v1.PartyKind
 }
 var file_gddd_transaction_v1_case_access_service_proto_depIdxs = []int32{
-	3, // 0: gddd.transaction.v1.GetCaseAccessContextResponse.case_type:type_name -> gddd.common.v1.CaseType
-	4, // 1: gddd.transaction.v1.GetCaseAccessContextResponse.state:type_name -> gddd.common.v1.CaseState
+	5, // 0: gddd.transaction.v1.GetCaseAccessContextResponse.case_type:type_name -> gddd.common.v1.CaseType
+	6, // 1: gddd.transaction.v1.GetCaseAccessContextResponse.state:type_name -> gddd.common.v1.CaseState
 	2, // 2: gddd.transaction.v1.GetCaseAccessContextResponse.parties:type_name -> gddd.transaction.v1.CasePartyRef
-	5, // 3: gddd.transaction.v1.CasePartyRef.role:type_name -> gddd.common.v1.CasePartyRole
-	6, // 4: gddd.transaction.v1.CasePartyRef.party_kind:type_name -> gddd.common.v1.PartyKind
+	7, // 3: gddd.transaction.v1.CasePartyRef.role:type_name -> gddd.common.v1.CasePartyRole
+	8, // 4: gddd.transaction.v1.CasePartyRef.party_kind:type_name -> gddd.common.v1.PartyKind
 	0, // 5: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:input_type -> gddd.transaction.v1.GetCaseAccessContextRequest
-	1, // 6: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:output_type -> gddd.transaction.v1.GetCaseAccessContextResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
+	3, // 6: gddd.transaction.v1.CaseAccessService.HasOpenCases:input_type -> gddd.transaction.v1.HasOpenCasesRequest
+	1, // 7: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:output_type -> gddd.transaction.v1.GetCaseAccessContextResponse
+	4, // 8: gddd.transaction.v1.CaseAccessService.HasOpenCases:output_type -> gddd.transaction.v1.HasOpenCasesResponse
+	7, // [7:9] is the sub-list for method output_type
+	5, // [5:7] is the sub-list for method input_type
 	5, // [5:5] is the sub-list for extension type_name
 	5, // [5:5] is the sub-list for extension extendee
 	0, // [0:5] is the sub-list for field type_name
@@ -385,7 +495,7 @@ func file_gddd_transaction_v1_case_access_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_transaction_v1_case_access_service_proto_rawDesc), len(file_gddd_transaction_v1_case_access_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
