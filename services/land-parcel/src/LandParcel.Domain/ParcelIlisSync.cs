@@ -42,6 +42,9 @@ public sealed partial class Parcel
         /// <summary>synced_at</summary>
         public const string SyncedAt = "synced_at";
 
+        /// <summary>source_updated_at</summary>
+        public const string SourceUpdatedAt = "source_updated_at";
+
         /// <summary>trade_status</summary>
         public const string TradeStatus = "trade_status";
 
@@ -56,10 +59,21 @@ public sealed partial class Parcel
     }
 
     /// <summary>
+    /// Ảnh dữ liệu cũ hơn bản sao: source_updated_at của ảnh trước giá trị đang lưu (docs/05 mục 5.11
+    /// nguyên tắc 4). Một trong hai vắng (CC-08) thì không so được, không suy đoán thứ tự, không lấy
+    /// synced_at thay: coi là không cũ hơn.
+    /// </summary>
+    public bool IsOlderThanReplica(DateTimeOffset? sourceUpdatedAt) =>
+        sourceUpdatedAt is { } incoming && SourceUpdatedAt is { } stored && incoming < stored;
+
+    /// <summary>
     /// Sao thuộc tính thửa từ ảnh dữ liệu iLIS. Không đổi admin_unit_code (sàn xác định qua
     /// admin_unit_mapping, docs/03 mục 4.1), trade_status (sàn tính) hay sync_status đang báo lệch
-    /// (chỉ cán bộ đóng lỗi mới mở lại). Diện tích của ảnh dữ liệu vào area_m2_cadastral theo
-    /// contracts/proto IlisParcel.area_m2 (CẦN CHỐT: T1.6b-SNAPSHOT-AREA).
+    /// (chỉ cán bộ đóng lỗi mới mở lại). Diện tích của ảnh dữ liệu vào area_m2_cadastral, không vào
+    /// area_m2 (contracts/events ilis.parcel_snapshot_synced payload.parcel.area_m2, task T2.C1).
+    /// source_updated_at ghi đúng giá trị của ảnh, kể cả null khi iLIS không trả (CC-08).
+    /// CẦN CHỐT: T2.C1-DIGITIZED-TRADABLE (CC-145) — thửa not_digitized không tự chuyển tradable khi
+    /// ảnh dữ liệu đồng bộ khớp; giữ nguyên tới khi chủ đầu tư chọn cách chuyển.
     /// </summary>
     /// <returns>Tên trường đã đổi.</returns>
     public IReadOnlyList<string> ApplyIlisData(
@@ -71,6 +85,7 @@ public sealed partial class Parcel
         string landTypeCode,
         LandUseTermType termType,
         DateOnly? termEndDate,
+        DateTimeOffset? sourceUpdatedAt,
         DateTimeOffset fetchedAt)
     {
         if (areaM2Cadastral <= 0)
@@ -118,6 +133,12 @@ public sealed partial class Parcel
         {
             SyncStatus = ParcelSyncStatus.Matched;
             changed.Add(Fields.SyncStatus);
+        }
+
+        if (SourceUpdatedAt != sourceUpdatedAt)
+        {
+            SourceUpdatedAt = sourceUpdatedAt;
+            changed.Add(Fields.SourceUpdatedAt);
         }
 
         SyncedAt = fetchedAt;
@@ -269,7 +290,7 @@ public sealed partial class ParcelRestriction
     /// <summary>
     /// Văn bản mới thấy trên iLIS (source = ilis_sync). Đã hết hiệu lực khi nhận thì ghi expired (chưa
     /// từng chặn), còn lại active, impact mặc định của db (block_all).
-    /// CẦN CHỐT: T1.6b-RESTRICTION-CONDITION — điều kiện Điều 55 bị tác động theo loại văn bản. Mặc định:
+    /// CẦN CHỐT: CC-143 (mã cũ T1.6b-RESTRICTION-CONDITION) — điều kiện Điều 55 bị tác động theo loại văn bản. Mặc định:
     /// seizure tác động no_seizure (docs/03 mục 5.5 "thường {no_seizure}"), loại khác để rỗng; thế chấp
     /// và quy hoạch thu hồi đi vào kiểm bổ sung thứ năm "không bị hạn chế quyền", không phải một khoản.
     /// </summary>

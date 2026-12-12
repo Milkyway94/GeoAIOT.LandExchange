@@ -48,9 +48,10 @@ public sealed record LandTypePublicDto(string Code, string Name, string GroupCod
 public sealed record GeocodeResultDto(string Kind, string Label, AdminUnitRefDto? AdminUnit, string? ParcelCode, PointDto Point, int Zoom, string? Bbox);
 
 /// <summary>
-/// ParcelPlanning (GET /map/parcels/{parcel_code}/planning). Đường công khai chỉ đọc view công khai: có
-/// planning_status; planning_affected_area_m2 không có trong view nên null, kéo theo is_affected null
-/// (không được hiển thị thành "không vướng quy hoạch"). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS, T1.9-PLANNING-LAYER.
+/// ParcelPlanning (GET /map/parcels/{parcel_code}/planning). Đường công khai chỉ đọc view công khai
+/// shared.public_land_parcel: planning_status và planning_affected_area_m2 (cột thêm ở db/shared V004, task
+/// T2.C1). is_affected null khi chưa có dữ liệu diện tích (không được hiển thị thành "không vướng quy
+/// hoạch"). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS, T1.9-PLANNING-LAYER.
 /// </summary>
 public sealed record ParcelPlanningDto(string ParcelCode, string? PlanningStatus, decimal? PlanningAffectedAreaM2, bool? IsAffected);
 
@@ -176,9 +177,8 @@ public sealed record ResolveCandidateDto(AdminUnitRefDto CurrentUnit, string Con
 public sealed record AdminUnitResolveResultDto(string Query, IReadOnlyList<ResolveCandidateDto> Candidates, bool RequiresOfficerConfirmation);
 
 /// <summary>
-/// MapCluster: cụm theo phường, xã (không trả vị trí từng thửa). status và status_counts là giá trị
-/// listing_status của tin rao bán (transaction-service); service này không có dữ liệu tin rao nên để null,
-/// không ghi ra (không bịa). Xem mục Cần sửa hợp đồng của báo cáo T1.6b.
+/// MapCluster: cụm theo phường, xã (không trả vị trí từng thửa). Không có status, status_counts: hai trường
+/// đã đánh dấu deprecated ở hợp đồng (task T2.C1, CC-147), listing_status là dữ liệu của transaction-service.
 /// </summary>
 public sealed record MapClusterDto(
     double Lon,
@@ -187,12 +187,37 @@ public sealed record MapClusterDto(
     long? PriceMinVnd,
     long? PriceMaxVnd,
     double? RadiusM,
-    string AdminUnitCode,
-    string? Status = null,
-    IReadOnlyDictionary<string, int>? StatusCounts = null);
+    string AdminUnitCode);
 
 /// <summary>Meta của /map/clusters.</summary>
 public sealed record MapClusterMetaDto(int Zoom, string Bbox, int TotalInViewport);
 
 /// <summary>Hàng chờ đối chiếu địa chỉ (GET /admin/parcels/address-resolution).</summary>
 public sealed record AddressResolutionQueueDto(IReadOnlyList<ParcelDto> Items, IReadOnlyDictionary<string, int> CountByStatus);
+
+/// <summary>
+/// RestrictionCreateResult.side_effects. Chỉ ghi điều service này biết chắc: trade_status vừa đặt.
+/// suspended_cases, notified_officers không trả: hồ sơ mở do transaction-service tự tìm và tạm dừng khi nhận
+/// restriction.created, thông báo do notification-service gửi (không bịa danh sách).
+/// </summary>
+public sealed record RestrictionSideEffectsDto(string? ParcelTradeStatusSetTo);
+
+/// <summary>RestrictionCreateResult = ParcelRestriction + side_effects.</summary>
+public sealed record RestrictionCreateResultDto(RestrictionDto Restriction, RestrictionSideEffectsDto SideEffects);
+
+/// <summary>Số liệu tổng hợp văn bản trong phạm vi (RestrictionListMeta, GET /admin/restrictions/summary).</summary>
+/// <param name="ActiveCount">Văn bản đang hiệu lực (active, expiring).</param>
+/// <param name="AffectedParcelCount">Số thửa có văn bản đang hiệu lực.</param>
+/// <param name="NewLast7d">Văn bản ghi nhận trong 7 ngày gần nhất.</param>
+/// <param name="ExpiringIn30d">Văn bản đang hiệu lực hết hiệu lực trong 30 ngày tới (BR-034).</param>
+/// <param name="BySource">Văn bản đang hiệu lực theo nguồn.</param>
+public sealed record RestrictionSummaryDto(int ActiveCount, int AffectedParcelCount, int NewLast7d, int ExpiringIn30d, IReadOnlyDictionary<string, int> BySource);
+
+/// <summary>Một nguồn tiếp nhận văn bản (GET /admin/restrictions/sources).</summary>
+/// <param name="Source">restriction_source.</param>
+/// <param name="Label">Tên hiển thị.</param>
+/// <param name="Mechanism">manual (nhập tay kèm bản scan) hoặc automatic (đầu nối).</param>
+/// <param name="ActiveCount">Văn bản đang hiệu lực.</param>
+/// <param name="PendingReviewCount">Văn bản chờ cán bộ rà.</param>
+/// <param name="TotalCount">Mọi văn bản của nguồn trong phạm vi.</param>
+public sealed record RestrictionSourceDto(string Source, string Label, string Mechanism, int ActiveCount, int PendingReviewCount, int TotalCount);

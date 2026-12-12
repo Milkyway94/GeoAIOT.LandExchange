@@ -57,10 +57,17 @@ public sealed partial class IlisSnapshotCommands(
         var parcel = await FindParcelAsync(evt, cancellationToken);
         if (parcel is null)
         {
-            // CẦN CHỐT: T1.6b-SNAPSHOT-NEW-PARCEL — tạo thửa mới từ iLIS cần quy tắc sinh parcel_code và xác
-            // định phường, xã qua admin_unit_mapping; chưa có tài liệu, nên chưa tạo.
+            // CẦN CHỐT: CC-141 (mã cũ T1.6b-SNAPSHOT-NEW-PARCEL) — tạo thửa mới từ iLIS cần quy tắc sinh
+            // parcel_code và xác định phường, xã qua admin_unit_mapping; chưa có tài liệu, nên chưa tạo.
             LogParcelNotFound(logger, evt.EventId, evt.IlisParcelId);
             return IlisSnapshotHandling.ParcelNotFound;
+        }
+
+        if (parcel.IsOlderThanReplica(evt.SourceUpdatedAt))
+        {
+            // docs/05 mục 5.11 nguyên tắc 4: ảnh cũ hơn bản sao không áp, không phát sự kiện, không ghi mốc.
+            LogStale(logger, evt.EventId, evt.IlisParcelId);
+            return IlisSnapshotHandling.Stale;
         }
 
         var catalog = await catalogProvider.GetAsync(cancellationToken);
@@ -119,7 +126,8 @@ public sealed partial class IlisSnapshotCommands(
     {
         var s = evt.Parcel;
         var fields = new List<string>(parcel.ApplyIlisData(
-            evt.IlisParcelId, s.MapSheetNo, s.ParcelNo, s.AddressText, s.AreaM2, s.LandTypeCode, s.TermType, s.TermEndDate, evt.FetchedAt));
+            evt.IlisParcelId, s.MapSheetNo, s.ParcelNo, s.AddressText, s.AreaM2, s.LandTypeCode, s.TermType, s.TermEndDate,
+            evt.SourceUpdatedAt, evt.FetchedAt));
         var today = DateOnly.FromDateTime(VietnamTime.ToDisplay(evt.FetchedAt).DateTime);
 
         if (ApplyCertificates(parcel, evt))
@@ -236,7 +244,8 @@ public sealed partial class IlisSnapshotCommands(
                 continue;
             }
 
-            // CẦN CHỐT: T1.6b-OWNER-PRIMARY — iLIS không có cờ chủ sử dụng chính; mặc định người đầu danh sách.
+            // CẦN CHỐT: CC-144 (mã cũ T1.6b-OWNER-PRIMARY) — iLIS không có cờ chủ sử dụng chính; mặc định người
+            // đầu danh sách.
             db.ParcelOwners.Add(ParcelOwner.FromIlis(parcel.Id, d.OwnerKind, d.FullName, d.NationalIdHash, masked, d.ShareRatio, i == 0, today, evt.FetchedAt));
             added++;
         }
@@ -285,7 +294,8 @@ public sealed partial class IlisSnapshotCommands(
             RecordRestrictionCreated(parcel, r, evt, eventActor);
         }
 
-        var legal = changes.Fields.Where(f => f is not (Parcel.Fields.SyncedAt or Parcel.Fields.SyncStatus)).Distinct(StringComparer.Ordinal).ToList();
+        var legal = changes.Fields.Where(f => f is not (Parcel.Fields.SyncedAt or Parcel.Fields.SyncStatus or Parcel.Fields.SourceUpdatedAt))
+            .Distinct(StringComparer.Ordinal).ToList();
         if (legal.Count == 0)
         {
             return;
@@ -328,16 +338,17 @@ public sealed partial class IlisSnapshotCommands(
                 ["admin_unit_code_differs"] = evt.Parcel.AdminUnitCode is { } code && !string.Equals(code, parcel.AdminUnitCode, StringComparison.Ordinal),
             },
 
-            // CẦN CHỐT: T1.6b-SNAPSHOT-LEDGER — cập nhật bản sao theo iLIS có phải "sửa dữ liệu pháp lý" theo
-            // ràng buộc 6 không. Mặc định ghi mốc legal_data_change (ghi thừa không vi phạm, ghi thiếu thì có thể).
+            // CẦN CHỐT: CC-142 (mã cũ T1.6b-SNAPSHOT-LEDGER) — cập nhật bản sao theo iLIS có phải "sửa dữ liệu
+            // pháp lý" theo ràng buộc 6 không. Mặc định ghi mốc legal_data_change (ghi thừa không vi phạm, ghi
+            // thiếu thì có thể).
             LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, parcel.Id, "land_parcel", RecordHash.Of(record)),
         }, eventActor, evt.RequestId, now);
     }
 
     private void RecordRestrictionCreated(Parcel parcel, ParcelRestriction r, IlisParcelSnapshotEvent evt, EventActor eventActor)
     {
-        // affected_case_ids: svc_land_parcel không đọc được shared.transaction_case (db/shared V002), nên để
-        // rỗng; transaction-service tự tìm hồ sơ mở theo parcel_id (ghi ở mục Cần sửa hợp đồng).
+        // affected_case_ids để rỗng theo hợp đồng (restriction.created v1, task T2.C1): svc_land_parcel không
+        // đọc shared.transaction_case; transaction-service tự tìm hồ sơ mở theo parcel_id.
         OutboxWriter.Enqueue(db.Context, "restriction.created", OutboxWriter.FormatAggregateId(r.Id), eventActor, evt.RequestId, evt.FetchedAt,
             new JsonObject
             {
@@ -384,6 +395,9 @@ public sealed partial class IlisSnapshotCommands(
 
         return false;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Ảnh dữ liệu iLIS {EventId} của thửa {IlisParcelId} cũ hơn bản sao (source_updated_at), không áp")]
+    private static partial void LogStale(ILogger logger, Guid eventId, string ilisParcelId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Ảnh dữ liệu iLIS {EventId}: không có thửa {IlisParcelId} trên sàn, bỏ qua")]
     private static partial void LogParcelNotFound(ILogger logger, Guid eventId, string ilisParcelId);

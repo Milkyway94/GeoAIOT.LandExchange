@@ -248,4 +248,30 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal("ODT", await fx.ScalarAsync<string>(
             "SELECT land_type_code FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotRedeliver)));
     }
+
+    [Fact]
+    public async Task Snapshot_older_than_stored_source_updated_at_is_not_applied()
+    {
+        // docs/05 mục 5.11 nguyên tắc 4: so theo source_updated_at; ảnh cũ hơn bản đang lưu thì bỏ qua.
+        var payload = Payload(Seed.IlisSnapshotStale, null, "Địa chỉ cũ hơn (giả lập)", Seed.NewOwnerHash);
+        payload["parcel"]!["parcel_no"] = "23";
+        payload["source_updated_at"] = "2026-12-04T02:00:00Z";
+        Assert.Equal(IlisSnapshotHandling.Stale, await HandleAsync(Parse(Guid.CreateVersion7(), payload)));
+
+        Assert.Equal("Số 23 đường Giả Lập", await fx.ScalarAsync<string>(
+            "SELECT address_text FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotStale)));
+        Assert.Equal(0L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE payload->>'parcel_id' = @p OR payload->>'target_id' = @p",
+            ("p", Seed.ParcelSnapshotStale.ToString("D"))));
+
+        // Ảnh mới hơn thì áp và ghi lại source_updated_at.
+        payload["source_updated_at"] = "2026-12-06T02:00:00Z";
+        payload["restrictions"] = new JsonArray();
+        payload["certificates"] = new JsonArray();
+        payload["parcel"]!["area_m2"] = "120.00";
+        payload["land_users"] = new JsonArray();
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(Parse(Guid.CreateVersion7(), payload)));
+        Assert.Equal(new DateTime(2026, 12, 6, 2, 0, 0, DateTimeKind.Utc), await fx.ScalarAsync<DateTime>(
+            "SELECT source_updated_at FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotStale)));
+    }
 }

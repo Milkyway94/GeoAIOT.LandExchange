@@ -118,6 +118,12 @@ public sealed partial class Parcel : IAdminUnitScoped
     /// <summary>land_parcel.synced_at.</summary>
     public DateTimeOffset? SyncedAt { get; private set; }
 
+    /// <summary>
+    /// land_parcel.source_updated_at: thời điểm VNPT iLIS cập nhật bản ghi (docs/05 mục 5.11 nguyên tắc 4);
+    /// null khi iLIS không trả (CC-08). So thứ tự ảnh dữ liệu theo cột này, không theo synced_at.
+    /// </summary>
+    public DateTimeOffset? SourceUpdatedAt { get; private set; }
+
     /// <summary>land_parcel.is_digitized.</summary>
     public bool IsDigitized { get; private set; }
 
@@ -293,6 +299,26 @@ public static class ParcelLockPolicy
                 return true;
             default:
                 status = default;
+                return false;
+        }
+    }
+
+    /// <summary>Mã lỗi đồng bộ ứng với sync_status đang báo lệch; false khi không lệch.</summary>
+    public static bool TryGetErrorCode(ParcelSyncStatus status, out SyncErrorCode code)
+    {
+        switch (status)
+        {
+            case ParcelSyncStatus.MismatchedOwner:
+                code = SyncErrorCode.MismatchOwner;
+                return true;
+            case ParcelSyncStatus.MismatchedArea:
+                code = SyncErrorCode.AreaDiff;
+                return true;
+            case ParcelSyncStatus.MismatchedAddress:
+                code = SyncErrorCode.AddrUnresolved;
+                return true;
+            default:
+                code = default;
                 return false;
         }
     }
@@ -589,4 +615,7 @@ public sealed class PublicParcelRow
 
     /// <summary>trade_status.</summary>
     public ParcelTradeStatus TradeStatus { get; set; }
+
+    /// <summary>planning_affected_area_m2 (thêm vào view ở db/shared V004, task T2.C1).</summary>
+    public decimal? PlanningAffectedAreaM2 { get; set; }
 }

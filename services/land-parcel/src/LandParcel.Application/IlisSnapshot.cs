@@ -76,8 +76,13 @@ public enum IlisSnapshotHandling
     /// <summary>Sự kiện đã xử lý trước đó (khử trùng theo event_id).</summary>
     AlreadyApplied,
 
-    /// <summary>Không có thửa tương ứng trên sàn (CẦN CHỐT: T1.6b-SNAPSHOT-NEW-PARCEL).</summary>
+    /// <summary>Không có thửa tương ứng trên sàn (CẦN CHỐT: CC-141, mã cũ T1.6b-SNAPSHOT-NEW-PARCEL).</summary>
     ParcelNotFound,
+
+    /// <summary>
+    /// Ảnh dữ liệu có source_updated_at cũ hơn giá trị đang lưu: không áp (docs/05 mục 5.11 nguyên tắc 4).
+    /// </summary>
+    Stale,
 
     /// <summary>Ảnh dữ liệu không áp được vào bản sao (mã danh mục lạ, vi phạm ràng buộc); không thử lại.</summary>
     Rejected,
