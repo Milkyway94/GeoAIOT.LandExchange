@@ -170,6 +170,24 @@ paths:
             schema:
               $ref: '#/components/schemas/IssuePricePeriodRequest'
       responses:
+        '200':
+          description: |
+            Gọi lại cùng Idempotency-Key và cùng thân yêu cầu (docs/04 mục 1.6): trả lại kết quả
+            của lần đầu, không ghi thêm. Header Idempotent-Replay = true. Đề xuất của tài liệu
+            (task T2.C1, theo hiện thực T1.8b).
+          headers:
+            Idempotent-Replay:
+              description: Luôn là true ở phản hồi này.
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IssuedPricePeriod'
         '201':
           description: Thành công
           content:
@@ -185,6 +203,14 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          description: |
+            IDEMPOTENCY_KEY_REUSED khi cùng khoá nhưng thân yêu cầu khác lần trước;
+            CONFLICT_DUPLICATE khi kỳ đã ghi mà không đọc lại được nội dung để so (docs/04 mục 1.6).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /land-prices:
@@ -248,7 +274,10 @@ paths:
                             position_code:
                               $ref: '#/components/schemas/LandPricePosition'
                             position_desc:
-                              type: string
+                              type:
+                              - string
+                              - 'null'
+                              description: Mô tả vị trí (land_price_table.position_desc, cột không bắt buộc). Có thể null hoặc vắng khi kỳ bảng giá không ghi mô tả; client dùng nhãn của position_code.
                             price_per_m2:
                               type: integer
                               format: int64
@@ -275,6 +304,11 @@ paths:
       description: |
         Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
         phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
+
+        Thống nhất với GET /land-prices (task T2.C1, theo hiện thực T1.8b và docs/04 mục 3.10):
+        không xác định được kỳ bảng giá thì 404; có kỳ nhưng chưa có hệ số K hiệu lực thì 422
+        PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân K và không trả k_coefficient null.
+        Phường, xã không có vùng giá nào cho loại đất, vị trí đã chọn thì 200 với data rỗng.
       security: []
       parameters:
       - name: admin_unit_code
@@ -318,9 +352,7 @@ paths:
                           type: integer
                           format: int64
                         price_after_k_per_m2:
-                          type:
-                          - integer
-                          - 'null'
+                          type: integer
                           format: int64
                   meta:
                     allOf:
@@ -332,9 +364,8 @@ paths:
                         position_code:
                           $ref: '#/components/schemas/LandPricePosition'
                         k_coefficient:
-                          type:
-                          - number
-                          - 'null'
+                          type: number
+                          description: Hệ số K đã nhân (numeric(6,4)). Thiếu hệ số hiệu lực thì cả endpoint trả 422.
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '404':
@@ -373,6 +404,9 @@ paths:
         CC-105 — quy tắc làm tròn. Không xác định được vùng, vị trí, dòng giá, hệ số K hoặc
         quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
         thiếu; không trả một con số thay thế và không đoán vị trí 1.
+
+        Tra thửa theo parcel_code qua gRPC LandParcelService.GetParcelByCode (thêm ở task
+        T2.C1); không có thửa thì 404. effective_on sai định dạng thì 400.
       security: []
       parameters:
       - name: parcel_code
@@ -398,6 +432,8 @@ paths:
                     $ref: '#/components/schemas/ParcelLandPrice'
                   meta:
                     $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '429':
           $ref: common.yaml#/components/responses/RateLimited
         '404':
@@ -412,6 +448,9 @@ paths:
       description: |
         Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
         xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
+        Không có kỳ bảng giá hiệu lực tại effective_on thì 404 NOT_FOUND kèm details issue
+        no_effective_period (task T2.C1, theo hiện thực T1.8b); có kỳ mà phường, xã không có
+        vùng nào thì 200 với data rỗng.
       security: []
       parameters:
       - name: admin_unit_code
@@ -451,6 +490,8 @@ paths:
                     - $ref: '#/components/schemas/LandPriceMeta'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
         '429':
           $ref: common.yaml#/components/responses/RateLimited
 components:

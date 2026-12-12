@@ -3,11 +3,11 @@
 Từ task T0.3, nguồn chuẩn của lược đồ là các migration trong `db/`, mỗi service một schema
 PostgreSQL (`db/README.md`). `specs/schema.sql` là bản gộp sinh từ `db/` bằng `db/gop-schema.sh`.
 Từ task T0.7, `db/` cũng là nguồn chuẩn của mọi enum; `specs/schema.sql` không sửa tay.
-Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả bốn mươi mốt phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8; T28–T37 thêm ở task T1.C1, chạy dưới tài khoản ứng dụng; T38–T40 thêm ở task T1.C5; T41 thêm ở task T1.C8).
+Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả bốn mươi hai phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8; T28–T37 thêm ở task T1.C1, chạy dưới tài khoản ứng dụng; T38–T40 thêm ở task T1.C5; T41 thêm ở task T1.C8, phần (d) viết lại ở task T2.C1; T42 thêm ở task T2.C1).
 
-<!-- ci:so-loi-ky-vong=74 -->
+<!-- ci:so-loi-ky-vong=77 -->
 
-Số dòng `ERROR` kỳ vọng khi chạy `specs/kiem-thu-rang-buoc.sql` trên cơ sở dữ liệu vừa nạp: **74** (42 của T1–T27, 24 của T28–T37, 7 của T38–T40, 1 của T41). Dòng chú thích máy đọc ở trên là nguồn cho `.github/scripts/dem-loi-rang-buoc.py`; đổi số phép thử BI CHAN thì đổi cả hai.
+Số dòng `ERROR` kỳ vọng khi chạy `specs/kiem-thu-rang-buoc.sql` trên cơ sở dữ liệu vừa nạp: **77** (42 của T1–T27, 24 của T28–T37, 7 của T38–T40, 1 của T41, 3 của T42). Dòng chú thích máy đọc ở trên là nguồn cho `.github/scripts/dem-loi-rang-buoc.py`; đổi số phép thử BI CHAN thì đổi cả hai.
 
 ## Kết quả đã đạt
 
@@ -104,6 +104,26 @@ trực tiếp được với bảng T1.C1 ở trên. Nạp `specs/schema.sql` v�
 Cột mới: `sync_error_queue.ilis_parcel_id`. Cảnh báo `wal_level is insufficient to publish logical changes`
 khi nạp trên cụm mặc định là cảnh báo, không phải lỗi; cụm thật đặt `wal_level = logical`.
 
+### Sau T2.C1 (thu `TEMP`, `land_parcel.source_updated_at`, cột view công khai)
+
+Đo trên `postgis/postgis:16-3.4`, cơ sở dữ liệu trống nạp bằng `db/nap-thu.sh` (28 tệp), lọc 10 schema của sàn,
+cùng cách đếm với bảng T1.C5 (T1.C8 không đổi số đối tượng). `pg_dump -s` của bản nạp migration và bản nạp
+`specs/schema.sql` giống hệt (11457 dòng mỗi bên, `diff` 0 dòng). Quyền trên cơ sở dữ liệu không nằm trong
+`pg_dump -s`; đo riêng bằng `aclexplode(pg_database.datacl)`.
+
+| Đối tượng | Sau T1.C5 | Sau T2.C1 | Chênh lệch |
+|---|---|---|---|
+| Bảng (gồm phân vùng) | 101 | 101 | 0 |
+| View | 4 | 4 | 0 |
+| Chỉ mục | 311 | 311 | 0 |
+| Ràng buộc | 491 | 491 | 0 |
+| Trigger | 96 | 96 | 0 |
+| Chính sách hàng | 35 | 35 | 0 |
+| Kiểu enum | 85 | 85 | 0 |
+| Cột `shared.land_parcel` | 29 | 30 | +1: `source_updated_at` |
+| Cột `shared.public_land_parcel` | 11 | 12 | +1: `planning_affected_area_m2` |
+| Quyền `TEMPORARY` của `PUBLIC` trên cơ sở dữ liệu | có (mặc định) | không | `common/migrations/V004__temp_privilege.sql` (`QD-TEMP-01`) |
+
 ## Hai lỗi đã phát hiện khi chạy thật
 
 **Trigger nhiều sự kiện không có bảng chuyển tiếp.** Trigger `trg_heir_share_total` ban đầu khai
@@ -152,7 +172,7 @@ psql -d sandat -f specs/kiem-thu-rang-buoc.sql
 Lưu ý: lớp giả định nghĩa `geometry` là `text`, nên **không kiểm được gì về không gian**.
 Phần hình học, diện tích, chồng lấn phải kiểm trên môi trường có PostGIS thật.
 
-## Bốn mươi phép thử và kết quả
+## Bốn mươi hai phép thử và kết quả
 
 T1–T8 là bộ phép thử trước T0.3, chỉ đổi tên bảng sang có tiền tố schema. T9–T11 là ba phép thử tài
 khoản cán bộ, viết lại ở T0.7 theo D-08 (cán bộ đăng nhập qua Keycloak, sàn không lưu mật khẩu);
@@ -209,7 +229,8 @@ T21 đã dùng thời điểm cố định từ T0.7. Các câu còn dùng `now(
 | T38. Cột của hai view hình học; `svc_land_parcel` `SET ROLE gddd_public_read` đọc `public_parcel_geometry` khi thiếu biến, rồi với `app.actor_kind = public`; đọc `public_admin_unit`; đọc bảng gốc `parcel_geometry`, `admin_unit` | Đúng 3 cột (`parcel_id`, `geom`, `centroid`) và 9 cột ranh giới; 0 dòng khi thiếu biến; 1 thửa, 2 phường xã giả lập kèm `valid_from`; hai lệnh đọc bảng gốc bị chặn | Đạt: không lộ `geom_3405`, `computed_area_m2`, `source_srid`, `synced_at`; `permission denied for table` × 2 |
 | T39. `svc_integration_gateway`: hai lỗi `e_mismatch_owner` của hai thửa chưa có trên sàn (`ilis_parcel_id` khác nhau); lặp lại thửa thứ nhất; webhook trùng tham chiếu; webhook tự nhận chưa che | 2 dòng riêng; ba lệnh sau bị chặn | Đạt: `uq_sync_error_target`, `uq_webhook_receipt_ref`, `chk_iwr_masking` |
 | T40. `gddd_cdc`: thuộc tính vai trò, bảng của publication; đọc `transaction_case` không đặt biến phiên; ghi `shared.land_parcel`; đọc `identity.citizen` | NOLOGIN, REPLICATION, BYPASSRLS, không SUPERUSER, 0 vai trò cha; 16 bảng, 0 bảng cấm; thấy đủ 3 hồ sơ giả lập; hai lệnh sau bị chặn | Đạt: `permission denied for table` × 2 |
-| T41. (a) `security_barrier` của ba view công khai, WHERE/JOIN của view đã bỏ barrier, chính sách hàng của bảng nền; (b) thân hàm `public_parcel_geometry_in_bbox` `EXPLAIN` dưới chủ hàm `gddd_owner`, `enable_seqscan = off`; (c) `svc_land_parcel` `SET ROLE gddd_public_read`, `app.actor_kind = public`: `EXPLAIN` `&&` trên `public_admin_unit` và phép nối kết quả hàm với `shared.public_land_parcel` theo `id`, rồi gọi hàm trong và ngoài khung; (d) hàm rò rỉ `pg_temp` của `gddd_public_read` khi thiếu biến phiên, qua view hình học, qua hàm, qua `public_land_parcel`; (e) `svc_land_parcel` không `SET ROLE` gọi hàm | (a) chỉ `public_parcel_geometry` giữ barrier, hai view kia không WHERE, không JOIN; (b) `idx_parcel_geom`, `land_parcel_pkey`; (c) `idx_admin_unit_boundary`, `land_parcel_pkey`; 1 thửa trong khung, 0 ngoài khung; (d) 0 dòng mỗi đường, hàm rò rỉ nhận 0 giá trị; (e) bị chặn | Đạt: `Index Scan using idx_parcel_geom`, `Index Scan using land_parcel_pkey`, `Index Scan using idx_admin_unit_boundary`; `permission denied for function public_parcel_geometry_in_bbox`. Phản chứng chạy tay (không nằm trong tệp): bỏ barrier của `public_parcel_geometry` trong một giao dịch thì hàm rò rỉ nhận 1 hình học dù view trả 0 dòng |
+| T41. (a) `security_barrier` của ba view công khai, WHERE/JOIN của view đã bỏ barrier, chính sách hàng của bảng nền; (b) thân hàm `public_parcel_geometry_in_bbox` `EXPLAIN` dưới chủ hàm `gddd_owner`, `enable_seqscan = off`; (c) `svc_land_parcel` `SET ROLE gddd_public_read`, `app.actor_kind = public`: `EXPLAIN` `&&` trên `public_admin_unit` và phép nối kết quả hàm với `shared.public_land_parcel` theo `id`, rồi gọi hàm trong và ngoài khung; (d) hàm rò rỉ (plpgsql, không leakproof) gọi dưới `gddd_public_read` khi thiếu biến phiên, qua view hình học, qua hàm, qua `public_land_parcel`. Từ T2.C1 (`QD-TEMP-01`) `gddd_public_read` không tự tạo được hàm `pg_temp`, nên siêu người dùng tạo hàm trong schema tạm `kiem_thu_ro_ri`, cấp `EXECUTE` cho `gddd_public_read`, xoá sau phép thử; với planner, hàm này giống hàm `pg_temp` cũ; (e) `svc_land_parcel` không `SET ROLE` gọi hàm | (a) chỉ `public_parcel_geometry` giữ barrier, hai view kia không WHERE, không JOIN; (b) `idx_parcel_geom`, `land_parcel_pkey`; (c) `idx_admin_unit_boundary`, `land_parcel_pkey`; 1 thửa trong khung, 0 ngoài khung; (d) 0 dòng mỗi đường, hàm rò rỉ nhận 0 giá trị; (e) bị chặn | Đạt: `Index Scan using idx_parcel_geom`, `Index Scan using land_parcel_pkey`, `Index Scan using idx_admin_unit_boundary`; `permission denied for function public_parcel_geometry_in_bbox`. Phản chứng chạy tay (không nằm trong tệp): bỏ barrier của `public_parcel_geometry` trong một giao dịch thì hàm rò rỉ nhận 1 hình học dù view trả 0 dòng |
+| T42. (a) Vai trò `gddd_*`, `svc_*` có `TEMPORARY` trên cơ sở dữ liệu hiện tại (`has_database_privilege`); (b) `svc_land_parcel` `SET ROLE gddd_public_read`: `CREATE TEMP TABLE`; (c) cùng vai trò: `CREATE FUNCTION pg_temp.ro_ri`; (d) `svc_transaction`: `CREATE TEMP TABLE` | (a) 0 vai trò; (b), (c), (d) bị chặn | Đạt (T2.C1): (a) 13 vai trò đều `f`; (b), (c), (d) `permission denied to create temporary tables in database`. Phản chứng chạy tay cho T41d mới (không nằm trong tệp): trong một giao dịch, bỏ barrier của `public_parcel_geometry`, hàm rò rỉ do siêu người dùng tạo vẫn nhận 1 hình học dù view trả 0 dòng — phép thử còn bắt được lỗi |
 
 Ba điều đáng lưu ý từ kết quả:
 

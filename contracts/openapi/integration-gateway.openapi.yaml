@@ -514,6 +514,15 @@ paths:
       description: |
         Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
         cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
+
+        Đề xuất của tài liệu (task T2.C1, theo hiện thực của integration-gateway task T1.7b);
+        nội dung thông báo và cách xác thực còn CẦN CHỐT: CC-08 (iLIS có webhook không, nội dung
+        ra sao), CC-12 (mTLS hay chữ ký). Tới khi chốt: xác thực trước khi đọc thân (QT-W1;
+        sai trả 401 và ghi kiểm toán webhook.signature_invalid); thân là đối tượng JSON tối đa
+        64 KiB, bắt buộc có webhook_ref (QT-W2). Thông báo chỉ là tín hiệu: service ghi biên nhận
+        (integration_webhook_receipt, nội dung đã che, QT-W4) và xếp một phiên ilis_delta trong
+        cùng giao dịch (QT-W3), trả 201. Cùng webhook_ref đến lại thì không xếp phiên mới, trả
+        200 với status = duplicate để bên gửi không thử lại.
       security: []
       requestBody:
         required: true
@@ -521,20 +530,68 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              required:
+              - webhook_ref
+              properties:
+                webhook_ref:
+                  type: string
+                  minLength: 1
+                  description: |
+                    Tham chiếu duy nhất của thông báo phía iLIS (QT-W2), lưu ở
+                    integration_webhook_receipt.webhook_ref với UNIQUE (endpoint_code,
+                    webhook_ref). Tên trường là đề xuất phía sàn (CẦN CHỐT: CC-08).
+              additionalProperties: true
+              description: 'Các trường khác theo tài liệu webhook của iLIS khi có (CẦN CHỐT: CC-08); lưu sau khi che.'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Thông báo trùng webhook_ref đã nhận trước đó; bỏ qua về mặt nghiệp vụ (QT-W2)
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - webhook_ref
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      status:
+                        type: string
+                        const: duplicate
+        '201':
+          description: Đã ghi biên nhận và xếp phiên đồng bộ ilis_delta
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - webhook_ref
+                    - sync_job_id
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      sync_job_id:
+                        type: string
+                        format: uuid
+                        description: sync_job.id của phiên ilis_delta vừa xếp (trigger_kind = event)
+                      status:
+                        type: string
+                        const: queued
         '400':
           $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /webhooks/notary:

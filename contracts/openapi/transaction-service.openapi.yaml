@@ -3332,6 +3332,10 @@ components:
         Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
         và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
         mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+
+        Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
+        verification_code khác null. status = confirmed mà verification_code null (hiện tại,
+        vì CC-103) thì vẫn hiển thị "đang chờ ghi mốc".
       properties:
         status:
           $ref: common.yaml#/components/schemas/AnchorStatus
