@@ -1,0 +1,11 @@
+{
+  "code": "case_rejected",
+  "version_no": 1,
+  "status": "published",
+  "topic": "case_state",
+  "effective_from": "2026-12-12T00:00:00+07:00",
+  "placeholders": ["case_code", "legal_basis", "appeal_deadline"],
+  "title": "Hồ sơ {{case_code}} bị từ chối",
+  "body": "Hồ sơ {{case_code}} của Ông/Bà bị từ chối. Căn cứ pháp lý: {{legal_basis}}. Ông/Bà có quyền khiếu nại đến hết ngày {{appeal_deadline}}. Lý do chi tiết xem tại mục Hồ sơ của tôi.",
+  "short_body": "Sàn GDĐĐ Cần Thơ: hồ sơ {{case_code}} bị từ chối. Hạn khiếu nại: {{appeal_deadline}}."
+}
