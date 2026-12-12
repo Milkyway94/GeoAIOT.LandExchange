@@ -181,6 +181,8 @@ func PartitionKey(eventName, aggregateID string, payload json.RawMessage) (strin
 		field = "sync_error_id"
 	case IntegrationDegraded:
 		field = "endpoint_code"
+	case IlisParcelSnapshotSynced:
+		field = "ilis_parcel_id"
 	case AuditEntryRecorded:
 		return aggregateID, nil // envelope.aggregate_id
 	default:

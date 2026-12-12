@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"gddd-cantho/libs/go/requestid"
+	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
 	"gddd-cantho/services-go/integration-gateway/internal/reconcile"
@@ -49,6 +50,8 @@ type JobStore interface {
 	FinishJob(ctx context.Context, r store.JobResult) error
 	QueueError(ctx context.Context, in store.ErrorInput) (store.QueuedError, error)
 	RecoverStale(ctx context.Context, endpoint string, startedBefore, now time.Time) (int, error)
+	// InsertOutbox ghi sự kiện vào hộp thư ra (ilis.parcel_snapshot_synced).
+	InsertOutbox(ctx context.Context, evs ...events.Outbox) error
 }
 
 // Syncer điều phối phiên đồng bộ.
@@ -308,7 +311,7 @@ func (s *Syncer) processParcel(ctx context.Context, job store.Job, p ilis.Parcel
 	for _, f := range findings {
 		q, err := s.Store.QueueError(ctx, store.ErrorInput{
 			Endpoint: ilis.EndpointCode, JobID: job.ID, Code: f.Code, Message: f.Message,
-			ParcelID: parcelID, AdminUnitCode: addr.AdminUnitCode, TargetLabel: p.IlisParcelID,
+			ParcelID: parcelID, IlisParcelID: p.IlisParcelID, AdminUnitCode: addr.AdminUnitCode, TargetLabel: p.IlisParcelID,
 			PlatformValue: f.PlatformValue, ExternalValue: f.ExternalValue, At: s.now(),
 		})
 		if err != nil {
@@ -318,7 +321,27 @@ func (s *Syncer) processParcel(ctx context.Context, job store.Job, p ilis.Parcel
 			slog.String("ilis_parcel_id", p.IlisParcelID), slog.String("parcel_id", parcelID),
 			slog.String("sync_error_id", q.ID), slog.Bool("new", q.New), slog.Bool("skipped_resolved", q.Skipped))
 	}
+	if len(findings) == 0 {
+		if err := s.publishSnapshot(ctx, job, p, addr.AdminUnitCode, parcelID); err != nil {
+			return false, false, err
+		}
+	}
 	return plat != nil && len(findings) == 0, len(findings) > 0, nil
+}
+
+// publishSnapshot phát ilis.parcel_snapshot_synced qua hộp thư ra cho thửa đồng bộ thành công
+// (không có lệch). Thửa có lệch không phát: land-parcel-service áp ảnh mới sẽ là tự hoà giải,
+// trong khi lệch phải chờ cán bộ xác minh (docs/05 mục 5.11 nguyên tắc 2).
+func (s *Syncer) publishSnapshot(ctx context.Context, job store.Job, p ilis.Parcel, adminUnitCode, parcelID string) error {
+	now := s.now()
+	ev, err := events.NewIlisParcelSnapshotSynced(ctx, BuildSnapshot(p, adminUnitCode, parcelID, job.ID, s.Pepper, now), now)
+	if err != nil {
+		return err
+	}
+	if err := s.Store.InsertOutbox(ctx, ev); err != nil {
+		return fmt.Errorf("ghi ilis.parcel_snapshot_synced: %w", err)
+	}
+	return nil
 }
 
 // findPlatform tìm bản sao của thửa trên sàn. Nhiều kết quả (đơn vị cũ tách nhiều nơi) thì chỉ

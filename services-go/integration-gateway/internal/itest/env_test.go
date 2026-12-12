@@ -32,6 +32,7 @@ import (
 const (
 	pgImage    = "postgis/postgis:16-3.4"
 	kafkaImage = "confluentinc/confluent-local:7.7.1"
+	redisImage = "redis:7-alpine"
 	// Mật khẩu tạm đặt trong test cho svc_integration_gateway (db tạo role với PASSWORD NULL).
 	svcPassword = "mat-khau-tam-kiem-thu"
 	mockToken   = "ma-gia-lap-kiem-thu"
@@ -43,6 +44,7 @@ var (
 	adminPool *pgxpool.Pool // tài khoản postgres, chỉ để dọn bảng và kiểm kết quả
 	svcURL    string
 	brokers   []string
+	redisURL  string
 	mockURL   string
 	lpAddr    string
 	lpFake    *fakeLandParcel
@@ -112,6 +114,24 @@ func setup(m *testing.M) (int, error) {
 	if brokers, err = kc.Brokers(ctx); err != nil {
 		return 0, err
 	}
+
+	rc, err := testcontainers.Run(ctx, redisImage, testcontainers.WithExposedPorts("6379/tcp"),
+		testcontainers.WithWaitStrategyAndDeadline(time.Minute, wait.ForListeningPort("6379/tcp")))
+	if rc != nil {
+		defer func() { _ = testcontainers.TerminateContainer(rc) }()
+	}
+	if err != nil {
+		return 0, fmt.Errorf("khởi động Redis: %w", err)
+	}
+	rhost, err := rc.Host(ctx)
+	if err != nil {
+		return 0, err
+	}
+	rport, err := rc.MappedPort(ctx, "6379/tcp")
+	if err != nil {
+		return 0, err
+	}
+	redisURL = "redis://" + net.JoinHostPort(rhost, rport.Port()) + "/0"
 
 	stopMock, err := startMock(ctx)
 	if err != nil {
@@ -187,7 +207,7 @@ func startMock(ctx context.Context) (func(), error) {
 // reset dọn các bảng tích hợp giữa các test (tài khoản postgres; service không có quyền DELETE).
 func reset(t *testing.T) {
 	t.Helper()
-	_, err := adminPool.Exec(context.Background(), `TRUNCATE land_parcel.integration_call_log,
+	_, err := adminPool.Exec(context.Background(), `TRUNCATE land_parcel.integration_webhook_receipt, land_parcel.integration_call_log,
 		land_parcel.integration_outbox_event, land_parcel.sync_error_queue, land_parcel.sync_job CASCADE;
 		UPDATE land_parcel.integration_endpoint SET status = 'not_connected', circuit_state = 'closed',
 		avg_latency_ms = NULL, pending_error_count = 0 WHERE code = 'ilis'`)

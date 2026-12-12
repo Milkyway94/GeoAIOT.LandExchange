@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,23 +26,29 @@ type Job struct {
 // phiên trùng.
 func (s *Store) EnqueueJob(ctx context.Context, endpoint, jobType, trigger string) (id string, created bool, err error) {
 	err = s.tx(ctx, func(t pgx.Tx) error {
-		qerr := t.QueryRow(ctx, `SELECT id::text FROM land_parcel.sync_job
-			WHERE endpoint_code = $1 AND job_type = $2 AND status = 'queued'
-			ORDER BY created_at LIMIT 1 FOR UPDATE`, endpoint, jobType).Scan(&id)
-		if qerr == nil {
-			return nil
-		}
-		if !errors.Is(qerr, pgx.ErrNoRows) {
-			return fmt.Errorf("tìm phiên đang chờ: %w", qerr)
-		}
-		id, created = events.NewID(), true
-		if _, ierr := t.Exec(ctx, `INSERT INTO land_parcel.sync_job (id, endpoint_code, job_type, trigger_kind, status)
-			VALUES ($1, $2, $3, $4, 'queued')`, id, endpoint, jobType, trigger); ierr != nil {
-			return fmt.Errorf("tạo phiên đồng bộ: %w", ierr)
-		}
-		return nil
+		var e error
+		id, created, e = enqueueJob(ctx, t, endpoint, jobType, trigger)
+		return e
 	})
 	return id, created, err
+}
+
+func enqueueJob(ctx context.Context, t pgx.Tx, endpoint, jobType, trigger string) (id string, created bool, err error) {
+	qerr := t.QueryRow(ctx, `SELECT id::text FROM land_parcel.sync_job
+		WHERE endpoint_code = $1 AND job_type = $2 AND status = 'queued'
+		ORDER BY created_at LIMIT 1 FOR UPDATE`, endpoint, jobType).Scan(&id)
+	if qerr == nil {
+		return id, false, nil
+	}
+	if !errors.Is(qerr, pgx.ErrNoRows) {
+		return "", false, fmt.Errorf("tìm phiên đang chờ: %w", qerr)
+	}
+	id = events.NewID()
+	if _, ierr := t.Exec(ctx, `INSERT INTO land_parcel.sync_job (id, endpoint_code, job_type, trigger_kind, status)
+		VALUES ($1, $2, $3, $4, 'queued')`, id, endpoint, jobType, trigger); ierr != nil {
+		return "", false, fmt.Errorf("tạo phiên đồng bộ: %w", ierr)
+	}
+	return id, true, nil
 }
 
 // ClaimJob nhận phiên queued cũ nhất của đầu nối khi không có phiên nào đang chạy, chuyển sang
@@ -192,11 +199,14 @@ func (s *Store) FinishJob(ctx context.Context, r JobResult) error {
 
 // ErrorInput là một phát hiện lệch dữ liệu cần đưa vào hàng đợi.
 type ErrorInput struct {
-	Endpoint      string
-	JobID         string
-	Code          string // enum sync_error_code
-	Message       string
-	ParcelID      string // rỗng khi chưa xác định được thửa trên sàn
+	Endpoint string
+	JobID    string
+	Code     string // enum sync_error_code
+	Message  string
+	ParcelID string // rỗng khi chưa xác định được thửa trên sàn
+	// IlisParcelID là mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, V005); rỗng khi không
+	// biết. Ghi cả khi đã có ParcelID để khoá gộp uq_sync_error_target ổn định.
+	IlisParcelID  string
 	AdminUnitCode string
 	TargetLabel   string
 	PlatformValue map[string]any
@@ -214,7 +224,8 @@ type QueuedError struct {
 	Skipped bool
 }
 
-// QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target.
+// QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target
+// (V005: năm biểu thức, gồm COALESCE(ilis_parcel_id, ”)).
 // Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch.
 func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, error) {
 	var q QueuedError
@@ -230,18 +241,20 @@ func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, err
 		newID := events.NewID()
 		row := t.QueryRow(ctx, `INSERT INTO land_parcel.sync_error_queue
 			(id, endpoint_code, sync_job_id, error_code, error_message, parcel_id, platform_value,
-			 external_value, first_seen_at, last_seen_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)
+			 external_value, first_seen_at, last_seen_at, ilis_parcel_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10)
 			ON CONFLICT (endpoint_code, error_code,
 			  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
-			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid))
+			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+			  COALESCE(ilis_parcel_id, ''))
 			DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1,
 			  last_seen_at = EXCLUDED.last_seen_at, sync_job_id = EXCLUDED.sync_job_id,
 			  error_message = EXCLUDED.error_message, platform_value = EXCLUDED.platform_value,
 			  external_value = EXCLUDED.external_value, version = sync_error_queue.version + 1
 			WHERE sync_error_queue.status IN ('open', 'investigating')
 			RETURNING id::text, occurrence_count, (xmax = 0)`,
-			newID, in.Endpoint, nullable(in.JobID), in.Code, in.Message, nullable(in.ParcelID), pv, ev, in.At)
+			newID, in.Endpoint, nullable(in.JobID), in.Code, in.Message, nullable(in.ParcelID), pv, ev, in.At,
+			nullable(strings.TrimSpace(in.IlisParcelID)))
 		err := row.Scan(&q.ID, &q.Occurrences, &q.New)
 		if errors.Is(err, pgx.ErrNoRows) {
 			q.Skipped = true

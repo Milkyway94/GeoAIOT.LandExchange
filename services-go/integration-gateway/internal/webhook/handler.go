@@ -19,14 +19,15 @@ import (
 	"gddd-cantho/libs/go/apperr"
 	"gddd-cantho/libs/go/requestid"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
+	"gddd-cantho/services-go/integration-gateway/internal/store"
 )
 
 // maxBody giới hạn thân thông báo.
 const maxBody = 64 << 10
 
-// Enqueuer xếp phiên đồng bộ.
-type Enqueuer interface {
-	Enqueue(ctx context.Context, jobType, trigger string) (string, error)
+// Receiver ghi biên nhận webhook và xếp phiên đồng bộ trong cùng giao dịch (QT-W2, QT-W3).
+type Receiver interface {
+	ReceiveWebhook(ctx context.Context, in store.WebhookReceipt) (store.WebhookResult, error)
 }
 
 // AuditWriter ghi bản ghi kiểm toán qua hộp thư ra.
@@ -36,12 +37,12 @@ type AuditWriter interface {
 
 // Handler là http.Handler của service.
 type Handler struct {
-	Token  string
-	Sync   Enqueuer
-	Audit  AuditWriter
-	Ready  func(ctx context.Context) error
-	Logger *slog.Logger
-	Now    func() time.Time
+	Token    string
+	Receipts Receiver
+	Audit    AuditWriter
+	Ready    func(ctx context.Context) error
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // Routes trả mux.
@@ -75,6 +76,11 @@ func (h *Handler) now() time.Time {
 func (h *Handler) ilis(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	reqID := requestid.From(ctx)
+	if reqID == "" {
+		// Không đi qua middleware gắn mã truy vết: sinh mã để biên nhận và nhật ký truy được.
+		reqID = requestid.New()
+		ctx = requestid.With(ctx, reqID)
+	}
 	// QT-W1: xác minh trước khi đọc nội dung. CẦN CHỐT: CC-08, CC-12 — mTLS hay chữ ký; tạm dùng
 	// mã chia sẻ trong header Authorization: Bearer.
 	got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -99,14 +105,33 @@ func (h *Handler) ilis(w http.ResponseWriter, r *http.Request) {
 			apperr.WithDetails(apperr.FieldDetail{Field: "body", Issue: "phải là đối tượng JSON, tối đa 64 KiB"})), reqID)
 		return
 	}
-	// Không ghi nội dung thông báo vào nhật ký: có thể chứa dữ liệu cá nhân.
-	id, err := h.Sync.Enqueue(ctx, "ilis_delta", "event")
+	ref, ok := webhookRef(body)
+	if !ok {
+		apperr.WriteHTTP(w, apperr.New(apperr.ValidationFailed,
+			apperr.WithDetails(apperr.FieldDetail{Field: refField, Issue: "bắt buộc, chuỗi không rỗng"})), reqID)
+		return
+	}
+	masked, err := MaskPayload(body)
 	if err != nil {
-		h.Logger.ErrorContext(ctx, "không xếp được phiên đồng bộ theo sự kiện", slog.Any("err", err))
+		apperr.WriteHTTP(w, apperr.New(apperr.ValidationFailed,
+			apperr.WithDetails(apperr.FieldDetail{Field: "body", Issue: "phải là đối tượng JSON"})), reqID)
+		return
+	}
+	// Không ghi nội dung thông báo vào nhật ký kỹ thuật; biên nhận chỉ lưu bản đã che (V005).
+	res, err := h.Receipts.ReceiveWebhook(ctx, store.WebhookReceipt{Endpoint: "ilis", WebhookRef: ref,
+		PayloadMasked: masked, RequestID: reqID, JobType: "ilis_delta", Trigger: "event", At: h.now()})
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "không ghi được biên nhận webhook", slog.Any("err", err))
 		apperr.WriteHTTP(w, apperr.New(apperr.InternalError, apperr.WithCause(err)), reqID)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"sync_job_id": id, "status": "queued"}})
+	if res.Duplicate {
+		// QT-W2: lần đến trùng bị bỏ qua về mặt nghiệp vụ, trả thành công để bên gửi không thử lại.
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"webhook_ref": ref, "status": "duplicate"}})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"webhook_ref": ref,
+		"sync_job_id": res.SyncJobID, "status": "queued"}})
 }
 
 func isObject(b []byte) bool {

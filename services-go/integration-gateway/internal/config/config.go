@@ -38,6 +38,10 @@ type Config struct {
 	// OutboxBatchSize là số sự kiện tối đa mỗi lượt phát.
 	OutboxBatchSize int `env:"GDDD_OUTBOX_BATCH_SIZE" default:"100"`
 
+	// RedisURL là chuỗi kết nối Redis của kho khử trùng sự kiện tiêu thụ theo event_id
+	// (libs/go/dedup, QT-E1), ví dụ redis://:mat-khau@host:6379/0.
+	RedisURL string `env:"GDDD_REDIS_URL" required:"true" secret:"true"`
+
 	// LandParcelGRPCAddr là địa chỉ gRPC của land-parcel-service (đọc bản sao và danh mục
 	// hành chính theo phiên bản để so khớp).
 	LandParcelGRPCAddr string `env:"GDDD_LAND_PARCEL_GRPC_ADDR" required:"true"`
@@ -85,6 +89,10 @@ type Ilis struct {
 	// CẦN CHỐT: CC-08 — iLIS có webhook không (ADR-002 mục 3). Mã chia sẻ để xác minh lời gọi
 	// POST /api/v1/webhooks/ilis trong lúc chưa có mTLS; bắt buộc để webhook không bao giờ mở.
 	WebhookToken string `env:"WEBHOOK_TOKEN" required:"true" secret:"true"`
+	// CẦN CHỐT: T1.7b-GRPC-DEADLINE-MARGIN — khoảng dự phòng trừ khỏi thời hạn còn lại của lời
+	// gọi gRPC IlisService khi đặt thời hạn gọi iLIS (contracts/proto/LOI.md mục 6). Tài liệu chưa
+	// có giá trị nên bắt buộc khai.
+	GRPCDeadlineMargin time.Duration `env:"GRPC_DEADLINE_MARGIN" required:"true"`
 	// WorkerPollInterval là chu kỳ nhận phiên đồng bộ đang chờ (queued).
 	WorkerPollInterval time.Duration `env:"WORKER_POLL_INTERVAL" default:"2s"`
 	// StaleJobAfter: phiên running quá thời lượng này coi là bị gián đoạn (service dừng giữa
@@ -114,6 +122,12 @@ func (c Config) Validate() error {
 	}
 	if c.Ilis.JitterPercent < 0 || c.Ilis.JitterPercent > 100 {
 		errs = append(errs, errors.New("GDDD_ILIS_JITTER_PERCENT trong khoảng 0–100"))
+	}
+	if c.Ilis.GRPCDeadlineMargin < 0 {
+		errs = append(errs, errors.New("GDDD_ILIS_GRPC_DEADLINE_MARGIN không được âm"))
+	}
+	if u, err := url.Parse(c.RedisURL); err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") {
+		errs = append(errs, errors.New("GDDD_REDIS_URL phải có dạng redis:// hoặc rediss://"))
 	}
 	if c.Ilis.PageSize <= 0 {
 		errs = append(errs, errors.New("GDDD_ILIS_PAGE_SIZE phải > 0"))
