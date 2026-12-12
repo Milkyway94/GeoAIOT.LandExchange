@@ -21,6 +21,7 @@ const (
 	SyncCompleted       = "sync.completed"
 	SyncFailed          = "sync.failed"
 	SyncErrorQueued     = "sync.error_queued"
+	SyncErrorResolved   = "sync.error_resolved"
 	IntegrationDegraded = "integration.degraded"
 	AuditEntryRecorded  = "audit.entry_recorded"
 )
@@ -107,6 +108,35 @@ func NewSyncErrorQueued(ctx context.Context, errorID, code, parcelID string, occ
 	return newOutbox(ctx, SyncErrorQueued, "sync_error_queue", errorID, at, map[string]any{
 		"sync_error_id": errorID, "error_code": code, "parcel_id": pid, "occurrence_count": occurrences,
 	})
+}
+
+// SyncErrorResolution là quyết định của cán bộ trên một lỗi đồng bộ, mang sang land-parcel-service
+// qua sync.error_resolved (QT-I6). Không mang giá trị đối chiếu (dữ liệu cá nhân).
+type SyncErrorResolution struct {
+	SyncErrorID  string
+	ParcelID     string // rỗng thì null
+	IlisParcelID string // rỗng thì null
+	Action       string // resolution_action (chk_seq_action)
+	// AdminUnitCode là đơn vị cán bộ chọn khi Action = select_admin_unit; rỗng thì null.
+	AdminUnitCode string
+	UnlockParcel  bool
+}
+
+// NewSyncErrorResolved dựng sync.error_resolved do cán bộ gây ra (envelope.actor kind = officer).
+func NewSyncErrorResolved(ctx context.Context, by Officer, r SyncErrorResolution, at time.Time) (Outbox, error) {
+	if by.ID == "" || by.Label == "" {
+		return Outbox{}, fmt.Errorf("sync.error_resolved thiếu mã hoặc nhãn tác nhân")
+	}
+	o, err := newOutbox(ctx, SyncErrorResolved, "sync_error_queue", r.SyncErrorID, at, map[string]any{
+		"sync_error_id": r.SyncErrorID, "parcel_id": optString(r.ParcelID), "ilis_parcel_id": optString(r.IlisParcelID),
+		"resolution_action": r.Action, "admin_unit_code": optString(r.AdminUnitCode), "unlock_parcel": r.UnlockParcel,
+	})
+	if err != nil {
+		return o, err
+	}
+	id := by.ID
+	o.ActorKind, o.ActorID, o.ActorLabel = "officer", &id, by.Label
+	return o, nil
 }
 
 // NewIntegrationDegraded dựng integration.degraded. aggregate_id là integration_endpoint.code
@@ -243,7 +273,7 @@ func PartitionKey(eventName, aggregateID string, payload json.RawMessage) (strin
 	switch eventName {
 	case SyncStarted, SyncCompleted, SyncFailed:
 		field = "sync_job_id"
-	case SyncErrorQueued:
+	case SyncErrorQueued, SyncErrorResolved:
 		field = "sync_error_id"
 	case IntegrationDegraded:
 		field = "endpoint_code"

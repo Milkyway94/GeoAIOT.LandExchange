@@ -64,6 +64,16 @@ func TestEventsMatchContractSchemas(t *testing.T) {
 		func() (events.Outbox, error) {
 			return events.NewSyncErrorQueued(ctx, errID, "e_mismatch_owner", events.NewID(), 3, at)
 		},
+		// T2.10b: quyết định của cán bộ sang land-parcel-service (QT-I6).
+		func() (events.Outbox, error) {
+			return events.NewSyncErrorResolved(ctx, events.Officer{ID: events.NewID(), Label: "Cán bộ"},
+				events.SyncErrorResolution{SyncErrorID: errID, ParcelID: events.NewID(), IlisParcelID: "ILIS-GL-000001",
+					Action: "confirm_external", UnlockParcel: true}, at)
+		},
+		func() (events.Outbox, error) {
+			return events.NewSyncErrorResolved(ctx, events.Officer{ID: events.NewID(), Label: "Cán bộ"},
+				events.SyncErrorResolution{SyncErrorID: errID, Action: "select_admin_unit", AdminUnitCode: "92TA"}, at)
+		},
 		func() (events.Outbox, error) { return events.NewIntegrationDegraded(ctx, "ilis", &lat, "closed", at) },
 		func() (events.Outbox, error) { return events.NewIntegrationDegraded(ctx, "ilis", nil, "open", at) },
 		func() (events.Outbox, error) {

@@ -13,16 +13,13 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/events"
 )
 
-// Truy cập của tuyến quản trị (task T2.10): giao dịch mang biến phiên của CÁN BỘ, không phải
-// system, và lọc phạm vi phường xã ở tầng truy vấn bằng hàm common.app_case_unit_in_scope đọc
-// chính các biến phiên đó (docs/06 mục 3.2, 3.3; CLAUDE.md ràng buộc 10). Hàm loại phiên mang
-// system_admin (RLS-02, ràng buộc 9).
-//
-// CẦN CHỐT: T2.10-SYNC-ERROR-SCOPE — sync_error_queue không có cột admin_unit_code và chưa bật
-// row level security (db/land_parcel V001, V003). Phường xã của bản ghi lấy từ
-// platform_value.admin_unit_code (service ghi khi phát hiện lệch, theo nơi có thửa đất, AC-001)
-// và platform_value.candidate_admin_unit_codes (lỗi e_addr_unresolved: cán bộ của mọi đơn vị
-// ứng viên đều thấy, AC-002). Bản ghi không có hai khoá này chỉ cán bộ toàn thành phố thấy.
+// Truy cập của tuyến quản trị (task T2.10, T2.10b): giao dịch mang biến phiên của CÁN BỘ, không
+// phải system. Phạm vi phường xã thực thi bằng chính sách hàng p_sync_error_scope của
+// sync_error_queue (land_parcel V008, RLS-07) trên hai cột admin_unit_code và
+// admin_unit_candidate_codes, theo common.app_case_unit_in_scope đọc các biến phiên đó (docs/06
+// mục 3.2, 3.3; CLAUDE.md ràng buộc 10; AC-002 cho địa bàn tạm). Hàm loại phiên mang system_admin
+// (RLS-02, ràng buộc 9). Câu truy vấn không tự lọc phạm vi: bản ghi ngoài phạm vi không hiện ra
+// với phiên cán bộ.
 
 // Scope là ngữ cảnh phạm vi của cán bộ cho một giao dịch.
 type Scope struct {
@@ -91,15 +88,10 @@ func (s *Store) officerTx(ctx context.Context, sc Scope, fn func(pgx.Tx) error) 
 	return nil
 }
 
-// scopeFilter là điều kiện phạm vi trên sync_error_queue q, đọc biến phiên.
-const scopeFilter = `common.app_case_unit_in_scope(q.platform_value->>'admin_unit_code', true,
-  ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(q.platform_value->'candidate_admin_unit_codes') = 'array'
-        THEN q.platform_value->'candidate_admin_unit_codes' ELSE '[]'::jsonb END))) IS TRUE`
-
 const syncErrorCols = `q.id::text, q.endpoint_code, q.error_code::text, q.error_message, q.parcel_id::text,
   q.case_id::text, q.payment_transaction_id::text, q.platform_value, q.external_value, q.occurrence_count,
   q.first_seen_at, q.last_seen_at, q.status::text, q.resolution_action, q.resolved_by::text, q.resolved_at,
-  q.resolution_note, q.locked_parcel, q.version`
+  q.resolution_note, q.locked_parcel, q.version, q.ilis_parcel_id, q.admin_unit_code, q.admin_unit_candidate_codes`
 
 // SyncError là một dòng sync_error_queue.
 type SyncError struct {
@@ -122,33 +114,29 @@ type SyncError struct {
 	ResolutionNote       *string
 	LockedParcel         bool
 	Version              int
-}
-
-// AdminUnitCode trả platform_value.admin_unit_code; rỗng khi không có.
-func (e SyncError) AdminUnitCode() string {
-	s, _ := e.PlatformValue["admin_unit_code"].(string)
-	return s
-}
-
-// Candidates trả platform_value.candidate_admin_unit_codes.
-func (e SyncError) Candidates() []string {
-	raw, _ := e.PlatformValue["candidate_admin_unit_codes"].([]any)
-	out := make([]string, 0, len(raw))
-	for _, v := range raw {
-		if s, ok := v.(string); ok && s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
+	// IlisParcelID là mã thửa phía iLIS; nil khi không biết.
+	IlisParcelID *string
+	// AdminUnitCode là phường, xã của thửa (cột admin_unit_code); rỗng khi chưa biết.
+	AdminUnitCode string
+	// CandidateCodes là đơn vị ứng viên (cột admin_unit_candidate_codes, AC-002).
+	CandidateCodes []string
 }
 
 func scanSyncError(row pgx.Row) (SyncError, error) {
 	var e SyncError
 	var pv, ev []byte
+	var unit *string
 	if err := row.Scan(&e.ID, &e.EndpointCode, &e.ErrorCode, &e.ErrorMessage, &e.ParcelID, &e.CaseID,
 		&e.PaymentTransactionID, &pv, &ev, &e.OccurrenceCount, &e.FirstSeenAt, &e.LastSeenAt, &e.Status,
-		&e.ResolutionAction, &e.ResolvedBy, &e.ResolvedAt, &e.ResolutionNote, &e.LockedParcel, &e.Version); err != nil {
+		&e.ResolutionAction, &e.ResolvedBy, &e.ResolvedAt, &e.ResolutionNote, &e.LockedParcel, &e.Version,
+		&e.IlisParcelID, &unit, &e.CandidateCodes); err != nil {
 		return SyncError{}, err
+	}
+	if unit != nil {
+		e.AdminUnitCode = *unit
+	}
+	if e.CandidateCodes == nil {
+		e.CandidateCodes = []string{}
 	}
 	for _, x := range []struct {
 		raw []byte
@@ -182,8 +170,7 @@ type ReadHook func(rows []SyncError) ([]events.Outbox, error)
 func (s *Store) ListSyncErrors(ctx context.Context, sc Scope, f SyncErrorFilter, hook ReadHook) ([]SyncError, int, error) {
 	var out []SyncError
 	total := 0
-	where := `WHERE ` + scopeFilter + `
-	  AND ($1::text IS NULL OR q.endpoint_code = $1)
+	where := `WHERE ($1::text IS NULL OR q.endpoint_code = $1)
 	  AND (cardinality($2::text[]) = 0 OR q.error_code::text = ANY ($2))
 	  AND (cardinality($3::text[]) = 0 OR q.status::text = ANY ($3))`
 	var endpoint *string
@@ -242,7 +229,7 @@ func (s *Store) GetSyncError(ctx context.Context, sc Scope, id string, hook Read
 	err := s.officerTx(ctx, sc, func(t pgx.Tx) error {
 		var err error
 		e, err = scanSyncError(t.QueryRow(ctx, `SELECT `+syncErrorCols+`
-			FROM land_parcel.sync_error_queue q WHERE q.id = $1::uuid AND `+scopeFilter, id))
+			FROM land_parcel.sync_error_queue q WHERE q.id = $1::uuid`, id))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -269,6 +256,24 @@ type Decider func(cur SyncError) (Resolution, error)
 // AuditBuilder dựng sự kiện kiểm toán từ bản ghi đã cập nhật, trong cùng giao dịch.
 type AuditBuilder func(updated SyncError) ([]events.Outbox, error)
 
+// recountPending đếm lại pending_error_count của đầu nối trên MỌI bản ghi, không chỉ bản ghi
+// trong phạm vi của cán bộ: câu đếm chạy dưới biến phiên system của tài khoản dịch vụ
+// (p_sync_error_system). Chỉ gọi ở cuối giao dịch, sau mọi câu đọc ghi sync_error_queue dưới
+// phiên cán bộ; phần còn lại chỉ ghi hộp thư ra (không có chính sách hàng). Câu đếm không trả
+// dòng nào cho cán bộ.
+func recountPending(ctx context.Context, t pgx.Tx, endpoint string) error {
+	if _, err := t.Exec(ctx, sessionSQL); err != nil {
+		return fmt.Errorf("đặt biến phiên system để đếm lỗi chờ: %w", err)
+	}
+	if _, err := t.Exec(ctx, `UPDATE land_parcel.integration_endpoint SET
+		pending_error_count = (SELECT count(*) FROM land_parcel.sync_error_queue
+		  WHERE endpoint_code = $1 AND status IN ('open', 'investigating')),
+		version = version + 1 WHERE code = $1`, endpoint); err != nil {
+		return fmt.Errorf("cập nhật số lỗi chờ của đầu nối: %w", err)
+	}
+	return nil
+}
+
 // ResolveSyncError khoá bản ghi trong phạm vi, gọi decide, ghi phán quyết (chỉ các cột phán
 // quyết; không cột giá trị nào của iLIS hay bản sao bị sửa), cập nhật pending_error_count của
 // đầu nối và ghi sự kiện kiểm toán vào hộp thư ra trong CÙNG giao dịch (AC-053).
@@ -276,7 +281,7 @@ func (s *Store) ResolveSyncError(ctx context.Context, sc Scope, id string, at ti
 	var out SyncError
 	err := s.officerTx(ctx, sc, func(t pgx.Tx) error {
 		cur, err := scanSyncError(t.QueryRow(ctx, `SELECT `+syncErrorCols+`
-			FROM land_parcel.sync_error_queue q WHERE q.id = $1::uuid AND `+scopeFilter+` FOR UPDATE`, id))
+			FROM land_parcel.sync_error_queue q WHERE q.id = $1::uuid FOR UPDATE`, id))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -299,11 +304,8 @@ func (s *Store) ResolveSyncError(ctx context.Context, sc Scope, id string, at ti
 		if err != nil {
 			return fmt.Errorf("ghi phán quyết lỗi đồng bộ: %w", err)
 		}
-		if _, err := t.Exec(ctx, `UPDATE land_parcel.integration_endpoint SET
-			pending_error_count = (SELECT count(*) FROM land_parcel.sync_error_queue
-			  WHERE endpoint_code = $1 AND status IN ('open', 'investigating')),
-			version = version + 1 WHERE code = $1`, out.EndpointCode); err != nil {
-			return fmt.Errorf("cập nhật số lỗi chờ của đầu nối: %w", err)
+		if err := recountPending(ctx, t, out.EndpointCode); err != nil {
+			return err
 		}
 		evs, err := audit(out)
 		if err != nil {

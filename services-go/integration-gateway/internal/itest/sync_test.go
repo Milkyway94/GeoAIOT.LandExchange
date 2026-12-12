@@ -213,11 +213,13 @@ func TestDriftScenarios(t *testing.T) {
 			if !found {
 				t.Fatalf("muốn %s cho %s, được %v", tc.code, tc.parcelID(), got)
 			}
-			// T2.10: lỗi gắn thửa trên sàn mang phường xã để lọc phạm vi ở tầng truy vấn.
+			// T2.10b: lỗi gắn thửa trên sàn mang phường xã ở cột admin_unit_code (land_parcel V008) để
+			// chính sách hàng lọc phạm vi; platform_value không còn khoá admin_unit_code.
 			if tc.parcelID() != "-" {
 				if n := queryInt(t, `SELECT count(*) FROM land_parcel.sync_error_queue WHERE error_code = $1
-					AND parcel_id = $2::uuid AND platform_value->>'admin_unit_code' <> ''`, tc.code, tc.parcelID()); n != 1 {
-					t.Fatalf("thiếu platform_value.admin_unit_code: %d", n)
+					AND parcel_id = $2::uuid AND admin_unit_code <> '' AND NOT (platform_value ? 'admin_unit_code')`,
+					tc.code, tc.parcelID()); n != 1 {
+					t.Fatalf("thiếu cột admin_unit_code: %d", n)
 				}
 			}
 			if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'sync.error_queued'

@@ -33,6 +33,9 @@ type Finding struct {
 	Message       string
 	PlatformValue map[string]any
 	ExternalValue map[string]any
+	// Candidates là đơn vị ứng viên của e_addr_unresolved (sync_error_queue.admin_unit_candidate_codes,
+	// AC-002); rỗng với mã lỗi khác.
+	Candidates []string
 }
 
 // HashNationalID băm số định danh theo ADR-011: sha256(value || pepper).
@@ -99,6 +102,7 @@ func ResolveAddress(p ilis.Parcel, legacy *platform.AdminUnit) AddressResult {
 			"legacy_address_text":    p.LegacyAddressText,
 		},
 		PlatformValue: map[string]any{"candidate_admin_unit_codes": candidates},
+		Candidates:    candidates,
 	}
 	return res
 }

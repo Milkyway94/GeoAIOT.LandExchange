@@ -314,7 +314,8 @@ func (s *Syncer) processParcel(ctx context.Context, job store.Job, p ilis.Parcel
 	for _, f := range findings {
 		q, err := s.Store.QueueError(ctx, store.ErrorInput{
 			Endpoint: ilis.EndpointCode, JobID: job.ID, Code: f.Code, Message: f.Message,
-			ParcelID: parcelID, IlisParcelID: p.IlisParcelID, AdminUnitCode: scopeCode, TargetLabel: p.IlisParcelID,
+			ParcelID: parcelID, IlisParcelID: p.IlisParcelID, AdminUnitCode: scopeCode,
+			AdminUnitCandidateCodes: f.Candidates, TargetLabel: p.IlisParcelID,
 			PlatformValue: f.PlatformValue, ExternalValue: f.ExternalValue, At: s.now(),
 		})
 		if err != nil {

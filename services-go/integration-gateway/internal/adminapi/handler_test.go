@@ -31,15 +31,27 @@ func (fakeVerifier) FromRequest(r *http.Request) (auth.Principal, error) {
 	case "":
 		return auth.Principal{}, auth.ErrMissingToken
 	case "Bearer ok":
-		return auth.Principal{OfficerID: officerA, SessionID: "sid-1", Name: "Cán bộ A"}, nil
+		return auth.Principal{Subject: "kc-a1", SessionID: "sid-1", Name: "Cán bộ A"}, nil
 	default:
 		return auth.Principal{}, auth.ErrInvalidToken
 	}
 }
 
-type fakeAccess struct{ ctx access.Context }
+type fakeAccess struct {
+	ctx access.Context
+	err error
+}
 
-func (f fakeAccess) OfficerAccess(context.Context, string) (access.Context, error) { return f.ctx, nil }
+// OfficerAccess chỉ nhận sub, sid của token giả "ok" (tra theo sub, không theo officer.id).
+func (f fakeAccess) OfficerAccess(_ context.Context, subject, sid string) (access.Context, error) {
+	if f.err != nil {
+		return access.Context{}, f.err
+	}
+	if subject != "kc-a1" || sid != "sid-1" {
+		return access.Context{}, access.ErrOfficerNotFound
+	}
+	return f.ctx, nil
+}
 
 type memIdem struct {
 	mu sync.Mutex
@@ -155,12 +167,14 @@ func (f *fakeStore) EnqueueManualJob(_ context.Context, sc store.Scope, endpoint
 }
 
 func newTest(perms ...string) (*Handler, *fakeStore, http.Handler) {
-	pid := "0193b8a4-7c1e-7d2a-9f3b-0000000000p1"
+	pid := "0193b8a4-7c1e-7d2a-9f3b-0000000000f1"
+	ilisID := "ILIS-KT-1"
 	fs := &fakeStore{row: store.SyncError{ID: errID, EndpointCode: "ilis", ErrorCode: "e_mismatch_owner", Status: "open",
-		ParcelID: &pid, PlatformValue: map[string]any{"admin_unit_code": "92TA", "owners": []any{"x"}},
+		ParcelID: &pid, IlisParcelID: &ilisID, AdminUnitCode: "92TA", CandidateCodes: []string{},
+		PlatformValue: map[string]any{"owners": []any{"x"}},
 		ExternalValue: map[string]any{"land_users": []any{"y"}}, Version: 1}}
 	h := &Handler{Verifier: fakeVerifier{}, Store: fs,
-		Access: fakeAccess{access.Context{OfficerID: officerA, Active: true, RoleCodes: []string{"verification_officer"},
+		Access: fakeAccess{ctx: access.Context{OfficerID: officerA, Active: true, RoleCodes: []string{"verification_officer"},
 			PermissionCodes: perms, AdminUnitCodes: []string{"92TA"}, CanViewCaseContent: true, AllowPersonalData: true}},
 		Idempotency: &memIdem{m: map[string]struct {
 			hash string
@@ -218,10 +232,26 @@ func TestAuthAndPermission(t *testing.T) {
 
 func TestInactiveAccountDenied(t *testing.T) {
 	h, _, mux := newTest(access.PermSyncResolve)
-	h.Access = fakeAccess{access.FromResponse(nil)}
+	h.Access = fakeAccess{ctx: access.FromResponse(nil)}
 	rec, body := do(t, mux, "GET", "/api/v1/admin/sync-errors", "ok", "", nil)
 	if rec.Code != 403 || errCode(body) != "PERMISSION_DENIED" {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Tra cán bộ theo sub; không có cán bộ hoặc phiên (sid) hết hiệu lực trả 401 (CC-106, QT-SS7).
+func TestSubjectLookupAndSession(t *testing.T) {
+	h, _, mux := newTest(access.PermSyncResolve)
+	rec, _ := do(t, mux, "GET", "/api/v1/admin/sync-errors", "ok", "", nil)
+	if rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	for _, e := range []error{access.ErrSessionInactive, access.ErrOfficerNotFound} {
+		h.Access = fakeAccess{err: e}
+		rec, body := do(t, mux, "GET", "/api/v1/admin/sync-errors", "ok", "", nil)
+		if rec.Code != 401 || errCode(body) != "AUTH_TOKEN_INVALID" {
+			t.Fatalf("%v: %d %s", e, rec.Code, rec.Body.String())
+		}
 	}
 }
 
@@ -240,14 +270,17 @@ func TestListRedactsPersonalDataWithoutPermission(t *testing.T) {
 	}
 	ac := h.Access.(fakeAccess).ctx
 	ac.AllowPersonalData = false
-	h.Access = fakeAccess{ac}
+	h.Access = fakeAccess{ctx: ac}
 	_, body = do(t, mux, "GET", "/api/v1/admin/sync-errors", "ok", "", nil)
 	item = body["data"].([]any)[0].(map[string]any)
 	if item["platform_value"] != nil || item["external_value"] != nil || len(fs.outbox) != 1 {
 		t.Fatalf("AC-003: phải che giá trị đối chiếu: %v", item)
 	}
-	if _, ok := item["resolved_by"]; ok {
-		t.Fatal("resolved_by chưa có người quyết định thì bỏ trường")
+	if v, ok := item["resolved_by"]; !ok || v != nil {
+		t.Fatal("resolved_by chưa có người quyết định thì null")
+	}
+	if item["admin_unit_code"] != "92TA" || item["ilis_parcel_id"] != "ILIS-KT-1" || item["parcel_id"] == nil {
+		t.Fatalf("cột mới của SyncError (T2.C2): %v", item)
 	}
 }
 
@@ -267,8 +300,20 @@ func TestResolve(t *testing.T) {
 	if rec.Code != 200 || body["data"].(map[string]any)["status"] != "resolved" {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
-	if len(fs.outbox) != 1 {
-		t.Fatalf("muốn một bản ghi kiểm toán, được %d", len(fs.outbox))
+	if len(fs.outbox) != 2 || fs.outbox[1].EventName != events.SyncErrorResolved {
+		t.Fatalf("muốn audit.entry_recorded và sync.error_resolved, được %d", len(fs.outbox))
+	}
+	var r map[string]any
+	if err := json.Unmarshal(fs.outbox[1].Payload, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r["sync_error_id"] != errID || r["resolution_action"] != "confirm_external" || r["unlock_parcel"] != true ||
+		r["ilis_parcel_id"] != "ILIS-KT-1" || r["admin_unit_code"] != nil || fs.outbox[1].ActorKind != "officer" ||
+		*fs.outbox[1].ActorID != officerA {
+		t.Fatalf("sync.error_resolved: %v", r)
+	}
+	if d := body["data"].(map[string]any); d["resolved_at"] == nil {
+		t.Fatalf("resolved_at: %v", d)
 	}
 	var p map[string]any
 	if err := json.Unmarshal(fs.outbox[0].Payload, &p); err != nil {
@@ -302,6 +347,13 @@ func TestTriggerIdempotency(t *testing.T) {
 	rec, b = do(t, mux, "POST", "/api/v1/admin/sync-jobs", "ok", `{"endpoint_code":"treasury","job_type":"treasury_reconcile"}`, key)
 	if rec.Code != 400 || errCode(b) != "VALIDATION_FAILED" {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	for _, bad := range []string{`{"endpoint_code":"ilis","job_type":"ilis_delta","extra":1}`,
+		`{"endpoint_code":"ilis","job_type":"ilis_x"}`, `{"job_type":"ilis_delta"}`, `[]`} {
+		rec, b = do(t, mux, "POST", "/api/v1/admin/sync-jobs", "ok", bad, key)
+		if rec.Code != 400 || errCode(b) != "VALIDATION_FAILED" {
+			t.Fatalf("SyncJobCreate %s: %d %s", bad, rec.Code, rec.Body.String())
+		}
 	}
 	rec, b = do(t, mux, "POST", "/api/v1/admin/sync-jobs", "ok", body, key)
 	if rec.Code != 201 || b["data"].(map[string]any)["trigger_kind"] != "manual" || fs.jobs != 1 || len(fs.outbox) != 1 {

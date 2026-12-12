@@ -69,11 +69,8 @@ type OfficerRealm struct {
 	Audience string `env:"AUDIENCE" default:"gddd-admin-api"`
 	// JWKSURL là địa chỉ JWKS của realm.
 	JWKSURL string `env:"JWKS_URL" required:"true"`
-	// IDClaim là claim mang identity.officer.id.
-	// CẦN CHỐT: CC-106 (T1.6-TOKEN-ID-CLAIM) — token realm cán bộ mang sub = officer.external_id
-	// (docs/06 AC-063) còn AccessService.GetOfficerAccessContext nhận officer.id và chưa có RPC tra
-	// theo external_id. Không đặt mặc định: thiếu khoá thì service không khởi động.
-	IDClaim string `env:"ID_CLAIM" required:"true"`
+	// Không có khoá chọn claim mang officer.id: cán bộ tra bằng sub (officer.external_id, AC-063)
+	// qua AccessService.GetOfficerAccessContextByExternalId (CC-106, task T2.C2).
 }
 
 // Ilis là cấu hình đầu nối VNPT iLIS. Ở máy phát triển và kiểm thử, BaseURL trỏ tới giả lập
@@ -175,8 +172,8 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("%s không hợp lệ: %q", name, raw))
 		}
 	}
-	if strings.TrimSpace(c.OfficerRealm.Audience) == "" || strings.TrimSpace(c.OfficerRealm.IDClaim) == "" {
-		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE và GDDD_OFFICER_REALM_ID_CLAIM không được rỗng"))
+	if strings.TrimSpace(c.OfficerRealm.Audience) == "" {
+		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE không được rỗng"))
 	}
 	if len(c.NationalIDPepper) < 16 {
 		errs = append(errs, errors.New("GDDD_NATIONAL_ID_PEPPER quá ngắn (tối thiểu 16 ký tự)"))

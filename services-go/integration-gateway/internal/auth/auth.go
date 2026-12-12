@@ -5,9 +5,9 @@
 // Token không mang mã quyền hay phạm vi dữ liệu (docs/06 mục 5.3): hai thứ đó đọc từ
 // identity-service ở mỗi yêu cầu (gói access).
 //
-// CẦN CHỐT: CC-106 (T1.6-TOKEN-ID-CLAIM) — token realm cán bộ mang sub = officer.external_id
-// (AC-063), còn AccessService nhận officer.id và chưa có RPC tra theo external_id. Claim mang
-// officer.id đặt trong cấu hình (GDDD_OFFICER_REALM_ID_CLAIM), không có mặc định.
+// Token realm cán bộ mang sub = officer.external_id (AC-063), không mang officer.id: gói access
+// tra cán bộ bằng AccessService.GetOfficerAccessContextByExternalId với sub và sid (CC-106,
+// task T2.C2).
 package auth
 
 import (
@@ -19,19 +19,21 @@ import (
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 )
+
+// maxSubjectLen giới hạn độ dài sub (Keycloak dùng UUID; giới hạn để không gửi chuỗi tuỳ ý sang
+// identity-service).
+const maxSubjectLen = 255
 
 // Realm là cấu hình realm cán bộ.
 type Realm struct {
 	Issuer   string
 	Audience string
 	JWKSURL  string
-	IDClaim  string
 }
 
 // ErrMissingToken là thiếu token (AUTH_REQUIRED); ErrInvalidToken là token sai chữ ký, sai
-// realm, sai aud, hết hạn hay thiếu mã nội bộ (AUTH_TOKEN_INVALID).
+// realm, sai aud, hết hạn hay thiếu sub (AUTH_TOKEN_INVALID).
 var (
 	ErrMissingToken = errors.New("thiếu token truy cập")
 	ErrInvalidToken = errors.New("token truy cập không hợp lệ")
@@ -39,9 +41,7 @@ var (
 
 // Principal là người gọi đã xác thực.
 type Principal struct {
-	// OfficerID là identity.officer.id (UUID chữ thường).
-	OfficerID string
-	// Subject là sub của token (officer.external_id).
+	// Subject là sub của token (officer.external_id), không rỗng.
 	Subject string
 	// SessionID là sid của Keycloak (audit_log.session_id); rỗng khi token không có.
 	SessionID string
@@ -88,12 +88,11 @@ func (v *Verifier) FromRequest(r *http.Request) (Principal, error) {
 	if _, err := v.parser.ParseWithClaims(raw, claims, v.kf); err != nil {
 		return Principal{}, fmt.Errorf("%w: %v", ErrInvalidToken, err)
 	}
-	id, _ := claims[v.realm.IDClaim].(string)
-	if uuid.Validate(id) != nil {
-		return Principal{}, fmt.Errorf("%w: thiếu claim %s dạng UUID", ErrInvalidToken, v.realm.IDClaim)
+	sub, _ := claims["sub"].(string)
+	if strings.TrimSpace(sub) == "" || len(sub) > maxSubjectLen {
+		return Principal{}, fmt.Errorf("%w: thiếu claim sub", ErrInvalidToken)
 	}
-	p := Principal{OfficerID: strings.ToLower(id)}
-	p.Subject, _ = claims["sub"].(string)
+	p := Principal{Subject: sub}
 	p.SessionID, _ = claims["sid"].(string)
 	if n, _ := claims["name"].(string); strings.TrimSpace(n) != "" {
 		p.Name = strings.TrimSpace(n)
