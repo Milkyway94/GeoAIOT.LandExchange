@@ -2,6 +2,8 @@
 # tính từ thư mục db/. Dòng bắt đầu bằng # là chú thích.
 # db/nap-thu.sh và db/gop-schema.sh đều đọc tệp này; đổi thứ tự thì đổi ở đây.
 common/migrations/V001__init.sql
+# Vai trò cơ sở dữ liệu và hàm ngữ cảnh phiên (T1.C1); phải chạy bằng siêu người dùng.
+common/migrations/V002__roles.sql
 identity/migrations/V001__init.sql
 land_parcel/migrations/V001__init.sql
 pricing/migrations/V001__init.sql
@@ -12,3 +14,23 @@ document/migrations/V001__init.sql
 blockchain/migrations/V001__init.sql
 notification/migrations/V001__init.sql
 reporting/migrations/V001__init.sql
+# Quyền, chính sách hàng, chuyển chủ sở hữu (T1.C1). Nạp sau khi mọi bảng đã có, vì
+# chính sách của schema này đọc bảng của schema kia (shared <-> transaction, land_parcel).
+identity/migrations/V002__access.sql
+land_parcel/migrations/V003__access.sql
+pricing/migrations/V002__access.sql
+shared/migrations/V002__access.sql
+transaction/migrations/V002__access.sql
+document/migrations/V002__access.sql
+blockchain/migrations/V002__access.sql
+notification/migrations/V002__access.sql
+reporting/migrations/V002__access.sql
+# Sau T1.C1: view công khai cho hình học (T1.C5, cần shared V002), bảng tích hợp (T1.C5).
+land_parcel/migrations/V004__public_geo.sql
+land_parcel/migrations/V005__integration_sync.sql
+# Đường công khai hình học dùng được chỉ mục (T1.C8): bỏ security_barrier ở hai view không
+# lọc dòng, thêm hàm public_parcel_geometry_in_bbox. shared V003 trước land_parcel V006.
+shared/migrations/V003__public_view_index.sql
+land_parcel/migrations/V006__public_geo_bbox.sql
+# Debezium: quyền đọc và publication (T1.C5); chạy bằng siêu người dùng, sau mọi bảng.
+common/migrations/V003__cdc.sql

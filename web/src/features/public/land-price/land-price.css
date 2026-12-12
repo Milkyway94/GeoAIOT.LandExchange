@@ -1,0 +1,314 @@
+/* C-12 Tra cứu giá đất và quy hoạch — LandPriceLookup.dc.html. */
+
+/* ── C-12 Giá đất ── */
+.lp-period {
+  margin-top: var(--sp-3);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.lp-block {
+  padding: var(--sp-6);
+}
+
+.lp-block__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+
+.lp-block__title {
+  font-size: var(--fs-18);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.lp-block__sub {
+  margin-top: 2px;
+  font-size: var(--fs-13);
+  color: var(--tx3);
+}
+
+.lp-pos {
+  font-weight: 600;
+  color: var(--pri);
+}
+
+.lp-table__k {
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.lp-note {
+  margin-top: var(--sp-4);
+  display: flex;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--infol);
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  line-height: 1.6;
+}
+
+.lp-note svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--info);
+}
+
+.lp-stats {
+  margin: 0 0 var(--sp-5);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-4);
+}
+
+.lp-stats dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-16);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.lp-stats__mid {
+  color: var(--pri) !important;
+}
+
+.lp-chart {
+  margin: 0 0 var(--sp-5);
+}
+
+.lp-chart__bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.lp-chart__col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.lp-chart__val {
+  font-size: var(--fs-11, 11px);
+  color: var(--tx3);
+  white-space: nowrap;
+}
+
+.lp-chart__track {
+  width: 100%;
+  max-width: 44px;
+  height: 120px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--bg);
+  border-radius: var(--r-4) var(--r-4) 0 0;
+}
+
+.lp-chart__track i {
+  display: block;
+  width: 100%;
+  background: var(--pri);
+  border-radius: var(--r-4) var(--r-4) 0 0;
+}
+
+.lp-chart__x {
+  font-size: var(--fs-12);
+  color: var(--tx2);
+}
+
+.lp-caption {
+  caption-side: top;
+  text-align: left;
+  padding-bottom: var(--sp-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.lp-plan__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.lp-plan__row {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.lp-plan__row .field__control {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .lp-block__sub,
+  .lp-chart__x,
+  .lp-period {
+    font-size: var(--fs-13);
+  }
+  .lp-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .lp-block {
+    padding: var(--sp-4);
+  }
+  .lp-chart__val {
+    display: none;
+  }
+}
+
+/* ── Bộ lọc khu vực và tra theo thửa (T1.10b) ── */
+.lp-form {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-5) var(--sp-6);
+}
+
+.lp-form__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--sp-4);
+  align-items: end;
+}
+
+.lp-form__row .field {
+  margin: 0;
+}
+
+.lp-form__alt {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--bd2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.lp-parcel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.lp-parcel__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.lp-parcel__label {
+  font-size: var(--fs-13);
+  color: var(--tx3);
+}
+
+.lp-parcel__form .field__control {
+  max-width: 320px;
+}
+
+.lp-parcel__msg {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--warnl);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r-4);
+}
+
+.lp-parcel__result {
+  max-width: 560px;
+}
+
+.lp-compare {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.lp-compare__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin-bottom: 5px;
+  font-size: var(--fs-14);
+}
+
+.lp-compare__name {
+  color: var(--tx);
+  font-weight: 500;
+}
+
+.lp-compare__val {
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.lp-compare__row.on .lp-compare__name,
+.lp-compare__row.on .lp-compare__val {
+  color: var(--pri);
+  font-weight: 700;
+}
+
+.lp-compare__cur {
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.lp-compare__track {
+  height: 7px;
+  border-radius: var(--r-4);
+  background: var(--bd);
+  overflow: hidden;
+}
+
+.lp-compare__track i {
+  display: block;
+  height: 100%;
+  background: var(--pri);
+  border-radius: var(--r-4);
+}
+
+.lp-compare__row:not(.on) .lp-compare__track i {
+  opacity: 0.55;
+}
+
+@media (max-width: 1023px) {
+  .lp-form__row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .lp-form {
+    padding: var(--sp-4);
+  }
+  .lp-form__row {
+    grid-template-columns: 1fr;
+  }
+  .lp-parcel__form .field__control {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+}

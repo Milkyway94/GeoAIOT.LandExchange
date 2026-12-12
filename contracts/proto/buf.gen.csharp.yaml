@@ -1,0 +1,23 @@
+# Sinh mã C# (message và gRPC) từ contracts/proto/ (đề xuất của task T0.5, tách thành tệp
+# riêng ở task T1.C3). Đích: libs/dotnet/Gddd.Contracts.Grpc/Generated (docs/02-kien-truc.md
+# mục 7). Thư mục libs/ do platform-infra sở hữu; tệp này chỉ khai báo đích, không tạo mã.
+# Build .NET sinh mã bằng Grpc.Tools trong csproj; Generated/ chỉ để xem trên máy, không
+# biên dịch.
+#
+# Chỉ dùng plugin cục bộ (protoc_builtin, local), không dùng plugin remote của buf.build:
+# plugin remote gửi tệp .proto ra dịch vụ bên ngoài để sinh mã. Cần có trên PATH: protoc
+# (phần C# dựng sẵn) và grpc_csharp_plugin.
+#
+# managed bật như tệp chung cũ (buf.gen.yaml trước T1.C3) để tên namespace C# không đổi.
+#
+# Chạy từ contracts/proto/:  buf generate --template buf.gen.csharp.yaml
+version: v2
+managed:
+  enabled: true
+inputs:
+  - directory: .
+plugins:
+  - protoc_builtin: csharp
+    out: ../../libs/dotnet/Gddd.Contracts.Grpc/Generated
+  - local: grpc_csharp_plugin
+    out: ../../libs/dotnet/Gddd.Contracts.Grpc/Generated

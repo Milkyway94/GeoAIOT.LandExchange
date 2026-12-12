@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Sinh bộ dữ liệu GIẢ LẬP cho giả lập iLIS: parcels.json và admin-units.json.
+
+Chạy: python3 -I infra/mocks/ilis/data/sinh-du-lieu.py
+Ghi đè hai tệp JSON cạnh script này. Chỉ dùng thư viện chuẩn.
+
+Mọi tên người, số định danh, địa chỉ, số Giấy chứng nhận đều là giả lập.
+Số định danh dạng 999xxxxxxxxx không thuộc dải mã tỉnh nào.
+Hình học là hình vuông quanh một điểm, cạnh tính để diện tích hình học xấp xỉ area_m2,
+để giả lập không tự gây lệch diện tích khi service so diện tích hình học.
+"""
+import json
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OFFICE = "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)"
+LEGACY_SUFFIX = " (giả lập, địa chỉ trước 01/7/2025)"
+
+
+def square(lon, lat, area):
+    side = math.sqrt(area)
+    dlat = side / 110574.0
+    dlon = side / (111320.0 * math.cos(math.radians(lat)))
+
+    def r(v):
+        return round(v, 7)
+
+    ring = [[r(lon), r(lat)], [r(lon + dlon), r(lat)], [r(lon + dlon), r(lat + dlat)],
+            [r(lon), r(lat + dlat)], [r(lon), r(lat)]]
+    return {"type": "MultiPolygon", "coordinates": [[ring]]}
+
+
+def owner(n, name, share=None, primary=True, kind="citizen"):
+    nid = "999%09d" % n
+    return {"owner_kind": kind, "full_name": name, "national_id": nid,
+            "national_id_masked": nid[:3] + "******" + nid[-3:],
+            "share_ratio": share, "is_primary": primary}
+
+
+def cert(no, date, addr, unit, area, term, term_end=None, status="issued"):
+    return {"ilis_certificate_id": "ILIS-GCN-" + no.replace(" ", ""), "certificate_no": no,
+            "issued_date": date, "issued_by": OFFICE, "status": status,
+            "issued_address_text": addr, "issued_admin_unit_code": unit, "area_m2": area,
+            "term_type": term, "term_end_date": term_end}
+
+
+def restriction(doc, rtype, authority, issued, eff_from, eff_to):
+    return {"document_no": doc, "restriction_type": rtype, "issuing_authority": authority,
+            "issued_date": issued, "effective_from": eff_from, "effective_to": eff_to,
+            "status": "active", "impact": "block_all", "source": "ilis_sync"}
+
+
+PARCELS = []
+
+
+def parcel(i, sheet, no, unit, addr, legacy, lt, area, term, term_end, form, origin,
+           updated, pos, certificate, owners, restrictions, drift_owner):
+    legacy_addr, legacy_unit = legacy if legacy else (None, None)
+    PARCELS.append({
+        "ilis_parcel_id": "ILIS-GL-%06d" % i, "map_sheet_no": sheet, "parcel_no": no,
+        "admin_unit_code": unit, "address_text": addr,
+        "legacy_address_text": legacy_addr, "legacy_admin_unit_code": legacy_unit,
+        "land_type_code": lt, "area_m2": area, "term_type": term, "term_end_date": term_end,
+        "ownership_form": form, "use_origin": origin, "source_updated_at": updated,
+        "srid": 4326, "geometry": square(pos[0], pos[1], area),
+        "certificate": certificate, "land_users": owners, "restrictions": restrictions,
+        "drift": {"owner_full_name": drift_owner},
+    })
+
+
+def build():
+    a1 = "Số 15 Trần Hưng Đạo, Phường Tân An, TP Cần Thơ (giả lập)"
+    parcel(1, "25", "148", "92TA", a1, None, "ODT", 120.5, "indefinite", None, "sole",
+           "Nhận chuyển nhượng", "2026-11-20T08:15:00+07:00", (105.7801, 10.0301),
+           cert("GL 000101", "2025-09-12", a1, "92TA", 120.5, "indefinite"),
+           [owner(1, "Nguyễn Văn A (giả lập)")], [], "Nguyễn Văn Á (giả lập)")
+    a2 = "Số 88 Nguyễn Văn Cừ, Phường Ninh Kiều, TP Cần Thơ (giả lập)"
+    parcel(2, "12", "37", "92NK", a2, None, "ODT", 86.0, "indefinite", None, "co_owned",
+           "Nhận tặng cho", "2026-11-25T10:00:00+07:00", (105.7702, 10.0402),
+           cert("GL 000102", "2025-10-03", a2, "92NK", 86.0, "indefinite"),
+           [owner(2, "Trần Thị B (giả lập)", 0.5), owner(3, "Lê Văn C (giả lập)", 0.5, False)],
+           [restriction("TC-GL-0002", "mortgage", "Ngân hàng giả lập", "2026-01-10",
+                        "2026-01-10", "2031-01-10")],
+           "Trần Thị Bê (giả lập)")
+    a3 = "Ấp Giả Lập 1, Xã Phong Điền, TP Cần Thơ (giả lập)"
+    parcel(3, "7", "512", "92PD", a3, None, "LUA", 2450.0, "fixed_term", "2063-10-15",
+           "joint_household", "Được Nhà nước giao đất", "2026-12-01T07:30:00+07:00",
+           (105.6601, 10.0101),
+           cert("GL 000103", "2025-12-20", a3, "92PD", 2450.0, "fixed_term", "2063-10-15"),
+           [owner(4, "Phạm Văn D (giả lập)"), owner(5, "Phạm Thị E (giả lập)", None, False)], [],
+           "Phạm Văn Đ (giả lập)")
+    # Địa chỉ cũ, đơn vị cũ sáp nhập trọn vào một phường mới: tự xác định được.
+    l4 = "Số 3 Hẻm Giả Lập, Phường Cũ A, TP Cần Thơ" + LEGACY_SUFFIX
+    parcel(4, "31", "90", "92TA", "Số 3 Hẻm Giả Lập, Phường Tân An, TP Cần Thơ (giả lập)",
+           (l4, "92L01"), "ODT", 64.3, "indefinite", None, "sole", "Nhận thừa kế",
+           "2026-11-28T14:00:00+07:00", (105.7811, 10.0311),
+           cert("GL 000104", "2019-05-17", l4, "92L01", 64.3, "indefinite"),
+           [owner(6, "Võ Văn G (giả lập)")], [], "Võ Văn Giang (giả lập)")
+    # Địa chỉ cũ, đơn vị cũ tách vào hai phường mới: iLIS không trả phường mới -> e_addr_unresolved.
+    l5 = "Số 40 Đường Giả Lập, Phường Cũ B, TP Cần Thơ" + LEGACY_SUFFIX
+    parcel(5, "18", "221", None, None, (l5, "92L02"), "ODT", 150.0, "indefinite", None, "sole",
+           "Nhận chuyển nhượng", "2026-12-02T09:45:00+07:00", (105.7751, 10.0351),
+           cert("GL 000105", "2018-03-02", l5, "92L02", 150.0, "indefinite"),
+           [owner(7, "Đặng Thị H (giả lập)")], [], "Đặng Thị Hạnh (giả lập)")
+    l6 = "Ấp Giả Lập 2, Xã Cũ D, tỉnh Hậu Giang cũ" + LEGACY_SUFFIX
+    parcel(6, "4", "1033", None, None, (l6, "92L04"), "CLN", 1820.75, "fixed_term", "2054-06-30",
+           "sole", "Được Nhà nước công nhận quyền sử dụng đất", "2026-12-03T16:20:00+07:00",
+           (105.7001, 9.9501),
+           cert("GL 000106", "2014-06-30", l6, "92L04", 1820.75, "fixed_term", "2054-06-30"),
+           [owner(8, "Huỳnh Văn K (giả lập)")], [], "Huỳnh Văn Khang (giả lập)")
+    a7 = "Số 7 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)"
+    parcel(7, "40", "15", "92CR", a7, None, "ODT", 95.2, "indefinite", None, "sole",
+           "Nhận chuyển nhượng", "2026-12-05T11:10:00+07:00", (105.7901, 10.0001),
+           cert("GL 000107", None, a7, "92CR", 95.2, "indefinite", None, "processing"),
+           [owner(9, "Bùi Thị L (giả lập)")], [], "Bùi Thị Lan (giả lập)")
+    a8 = "Số 9 Đường Giả Lập, Phường Cái Răng, TP Cần Thơ (giả lập)"
+    parcel(8, "41", "16", "92CR", a8, None, "TMD", 310.0, "fixed_term", "2070-12-31", "sole",
+           "Được Nhà nước cho thuê đất", "2026-12-06T08:00:00+07:00", (105.7911, 10.0011),
+           cert("GL 000108", "2025-08-08", a8, "92CR", 310.0, "fixed_term", "2070-12-31"),
+           [owner(10, "Công ty Giả Lập M", None, True, "organization")],
+           [restriction("KB-GL-0008", "seizure", "Cơ quan thi hành án dân sự (giả lập)",
+                        "2026-11-30", "2026-11-30", None)],
+           "Công ty Giả Lập N")
+
+
+UNITS = {
+    "_note": ("DỮ LIỆU GIẢ LẬP cho giả lập iLIS, không phải danh mục hành chính thật. Mã 92xx "
+              "theo dạng ví dụ ở docs/04 (92TA, 92PD); danh mục thật 103 phường, xã do T1.6 nạp. "
+              "Đơn vị cũ 92Lxx là tên giả. Chỉ có cấp thành phố và cấp xã."),
+    "current": [
+        {"code": "92TA", "name": "Phường Tân An", "level": "ward", "valid_from": "2025-07-01"},
+        {"code": "92NK", "name": "Phường Ninh Kiều", "level": "ward", "valid_from": "2025-07-01"},
+        {"code": "92CR", "name": "Phường Cái Răng", "level": "ward", "valid_from": "2025-07-01"},
+        {"code": "92PD", "name": "Xã Phong Điền", "level": "commune", "valid_from": "2025-07-01"},
+    ],
+    "legacy": [
+        {"code": "92L01", "name": "Phường Cũ A (giả lập)", "level": "ward", "status": "merged",
+         "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
+        {"code": "92L02", "name": "Phường Cũ B (giả lập)", "level": "ward", "status": "merged",
+         "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
+        {"code": "92L03", "name": "Phường Cũ C (giả lập)", "level": "ward", "status": "merged",
+         "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
+        {"code": "92L04", "name": "Xã Cũ D (giả lập), tỉnh Hậu Giang cũ", "level": "commune",
+         "status": "merged", "valid_from": "2008-01-01", "valid_to": "2025-07-01"},
+    ],
+    "mapping": [
+        {"old_unit_code": "92L01", "new_unit_code": "92TA", "is_ambiguous": False},
+        {"old_unit_code": "92L02", "new_unit_code": "92NK", "is_ambiguous": True},
+        {"old_unit_code": "92L02", "new_unit_code": "92TA", "is_ambiguous": True},
+        {"old_unit_code": "92L03", "new_unit_code": "92CR", "is_ambiguous": False},
+        {"old_unit_code": "92L04", "new_unit_code": "92PD", "is_ambiguous": True},
+        {"old_unit_code": "92L04", "new_unit_code": "92CR", "is_ambiguous": True},
+    ],
+}
+
+
+def write(name, obj):
+    with open(os.path.join(HERE, name), "w", encoding="utf-8") as fh:
+        json.dump(obj, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+
+
+if __name__ == "__main__":
+    build()
+    write("parcels.json", {
+        "_note": ("DỮ LIỆU GIẢ LẬP. Không phải dữ liệu địa chính thật, không phải dữ liệu dân cư "
+                  "thật. Số định danh dạng 999xxxxxxxxx là số giả. Khối drift chỉ dùng nội bộ "
+                  "giả lập để sinh kịch bản lệch dữ liệu, không trả ra API."),
+        "parcels": PARCELS,
+    })
+    write("admin-units.json", UNITS)

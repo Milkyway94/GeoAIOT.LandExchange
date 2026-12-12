@@ -1,0 +1,120 @@
+{
+  "_comment": "SINH TỰ ĐỘNG từ contracts/events/rabbitmq.yaml bằng infra/compose/scripts/sinh-cau-hinh-su-kien.py. Không sửa tay. Không chứa người dùng hay mật khẩu; rabbitmq-init nạp qua HTTP API.",
+  "exchanges": [
+    {
+      "name": "gddd.tasks",
+      "vhost": "/",
+      "type": "direct",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "gddd.dlx",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "notification.dispatch.zalo",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 5,
+        "x-dead-letter-exchange": "gddd.dlx"
+      }
+    },
+    {
+      "name": "notification.dispatch.sms",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 5,
+        "x-dead-letter-exchange": "gddd.dlx"
+      }
+    },
+    {
+      "name": "notification.dispatch.email",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 5,
+        "x-dead-letter-exchange": "gddd.dlx"
+      }
+    },
+    {
+      "name": "notification.dispatch.in_app",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-delivery-limit": 5,
+        "x-dead-letter-exchange": "gddd.dlx"
+      }
+    },
+    {
+      "name": "gddd.tasks.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-queue-type": "quorum"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "gddd.tasks",
+      "vhost": "/",
+      "destination": "notification.dispatch.zalo",
+      "destination_type": "queue",
+      "routing_key": "zalo",
+      "arguments": {}
+    },
+    {
+      "source": "gddd.tasks",
+      "vhost": "/",
+      "destination": "notification.dispatch.sms",
+      "destination_type": "queue",
+      "routing_key": "sms",
+      "arguments": {}
+    },
+    {
+      "source": "gddd.tasks",
+      "vhost": "/",
+      "destination": "notification.dispatch.email",
+      "destination_type": "queue",
+      "routing_key": "email",
+      "arguments": {}
+    },
+    {
+      "source": "gddd.tasks",
+      "vhost": "/",
+      "destination": "notification.dispatch.in_app",
+      "destination_type": "queue",
+      "routing_key": "in_app",
+      "arguments": {}
+    },
+    {
+      "source": "gddd.dlx",
+      "vhost": "/",
+      "destination": "gddd.tasks.dlq",
+      "destination_type": "queue",
+      "routing_key": "#",
+      "arguments": {}
+    }
+  ]
+}

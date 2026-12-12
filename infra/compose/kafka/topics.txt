@@ -1,0 +1,28 @@
+# SINH TỰ ĐỘNG từ contracts/events/catalog.yaml bằng infra/compose/scripts/sinh-cau-hinh-su-kien.py.
+# Không sửa tay. Mỗi dòng một topic.
+# Topic sự kiện nghiệp vụ: transport.kafka.topic_pattern, trường kafka_topic của từng sự kiện.
+# Topic dead letter: transport.kafka.dead_letter_topic_pattern, mỗi service tiêu thụ một topic (đề xuất, QT-E2).
+# Số phân vùng, hệ số nhân bản, thời gian giữ: CẦN CHỐT: EV-02 (catalog để null).
+# Máy phát triển dùng KAFKA_TOPIC_PARTITIONS trong .env, hệ số nhân bản 1.
+gddd.domain.audit
+gddd.domain.case
+gddd.domain.complaint
+gddd.domain.escrow
+gddd.domain.ilis
+gddd.domain.integration
+gddd.domain.listing
+gddd.domain.parcel
+gddd.domain.payment
+gddd.domain.restriction
+gddd.domain.security
+gddd.domain.setting
+gddd.domain.sync
+gddd.domain.dlt.blockchain-service
+gddd.domain.dlt.document-service
+gddd.domain.dlt.identity-service
+gddd.domain.dlt.integration-gateway
+gddd.domain.dlt.land-parcel-service
+gddd.domain.dlt.notification-service
+gddd.domain.dlt.pricing-service
+gddd.domain.dlt.reporting-service
+gddd.domain.dlt.transaction-service

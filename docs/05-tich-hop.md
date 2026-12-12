@@ -135,12 +135,12 @@ Hệ quả thiết kế: giấy tờ nhân thân của cả hai bên giao dịch
 |---|---|---|
 | Đối soát thu | `treasury_reconcile` | 06:00 và 18:00 hằng ngày |
 | Đề nghị giải ngân | không sinh `sync_job`; ghi `escrow_movement` loại `release_out` | Theo hồ sơ, sau khi hợp đồng công chứng được ghi nhận |
-| Đề nghị hoàn trả | không sinh `sync_job`; ghi `escrow_movement` loại `refund_out` | Theo hồ sơ, khi giao dịch dừng hoặc quá hạn giữ cọc |
+| Đề nghị hoàn trả | không sinh `sync_job`; ghi `escrow_movement` loại `refund_out` | Theo lệnh của cán bộ có thẩm quyền. Hồ sơ tạm dừng không tự sinh đề nghị hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`) |
 
 **Quy tắc tiền đặt cọc (giữ đúng thiết kế, không được viết khác):**
 - Ký hợp đồng thành công: giải ngân cho bên bán trong 2 ngày làm việc.
 - Quá 30 ngày chưa ký: hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
-- Giao dịch dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn cho bên đặt cọc.
+- Hồ sơ tạm dừng (`suspended`) vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS): tiền **giữ nguyên tại Kho bạc**, sàn không tự đề nghị hoàn trả. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`; khi có lệnh hoàn trả thì hoàn trả nguyên vẹn cho bên đặt cọc. Dòng này thay quy tắc cũ "giao dịch dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn" theo quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`; đây không phải bản chốt của chủ đầu tư.
 - Hai bên tranh chấp về tiền cọc: tiền **giữ nguyên tại Kho bạc** đến khi có thoả thuận giữa các bên hoặc phán quyết của cơ quan có thẩm quyền. Sàn không phán quyết.
 
 ## 5.6. `tax` — Chi cục Thuế
@@ -238,7 +238,7 @@ Hàng đợi lỗi chứa bản ghi không tự đồng bộ được, cần cá
 
 **Hành động cán bộ được phép:** (a) xác nhận là cùng một người, ghi căn cứ và mở lại giao dịch cho thửa đất; (b) xác nhận là người khác, giữ khoá giao dịch và yêu cầu công dân làm thủ tục đăng ký biến động trên iLIS trước; (c) yêu cầu công dân bổ sung giấy tờ (thời hạn 15 ngày); (d) chuyển cho cán bộ hoặc chi nhánh khác nếu không thuộc địa bàn. Cán bộ **không được** sửa tên chủ sử dụng trong dữ liệu gốc từ sàn.
 
-**Hệ quả lên hồ sơ đang mở:** mọi hồ sơ đang mở trên thửa đất bị **tạm dừng**, đồng hồ thời hạn xử lý dừng đếm. Nếu hồ sơ đã sang bước 5 (đặt cọc), tiền giữ nguyên tại Kho bạc; nếu kết luận là người khác thì hồ sơ dừng và tiền hoàn trả nguyên vẹn cho bên đặt cọc.
+**Hệ quả lên hồ sơ đang mở:** mọi hồ sơ đang mở trên thửa đất bị **tạm dừng**, đồng hồ thời hạn xử lý dừng đếm. Nếu hồ sơ đã sang bước 5 (đặt cọc), tiền giữ nguyên tại Kho bạc, kể cả khi kết luận là người khác; hệ thống không tự hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Xử lý tiền cọc sau đó theo `CC-121`, `CC-30` `[CẦN CHỐT]`.
 
 ### `e_area_diff` — Lệch diện tích quá 0,5%
 
@@ -355,6 +355,8 @@ Ba thực thể chính. Chi tiết trường, kiểu dữ liệu, chỉ mục v�
 
 Cần thêm hai bảng phục vụ vận hành, chi tiết cũng ở chương mô hình dữ liệu: `integration_call_log` (nhật ký gọi API, phục vụ nút "Nhật ký gọi API" trên màn hình Tích hợp hệ thống — lưu ý quy tắc không ghi dữ liệu cá nhân nguyên bản vào log, xem [bảo mật](09-bao-mat.md)) và `admin_unit_mapping` (bản đồ chuyển đổi địa chỉ cũ sang 103 phường, xã, phục vụ `e_addr_unresolved`).
 
+Từ task T1.C5 có thêm `integration_webhook_receipt` (biên nhận webhook vào đã xác minh, tham chiếu duy nhất, nội dung đã che; [API](04-api.md) mục 4.1 QT-W2, QT-W4) và cột `sync_error_queue.ilis_parcel_id` (mã thửa phía iLIS, để lỗi của các thửa chưa có trên sàn không gộp làm một). Dữ liệu iLIS sang bản sao của `land-parcel-service` đi bằng sự kiện ilis.parcel_snapshot_synced (đề xuất, `contracts/events/`): chủ sử dụng trong sự kiện chỉ ở dạng băm có muối và dạng che; họ tên đầy đủ lấy qua gRPC `IlisService`. Lỗi lệch dữ liệu: `integration-gateway` phát sync.error_queued, `land-parcel-service` khoá thửa và phát `parcel.locked`, `integration-gateway` đánh dấu `locked_parcel` (nguyên tắc 2 mục 5.11).
+
 Thao tác "Chạy đồng bộ thủ công" trên màn hình Tích hợp hệ thống tạo một `sync_job` với `trigger_kind = manual` và `triggered_by` là người bấm; đây là thao tác phải ghi nhật ký kiểm toán.
 
 ## 5.14. Môi trường thử nghiệm và cách giả lập đối tác
@@ -405,6 +407,8 @@ Bốn quy tắc bắt buộc, vì CDC đọc thẳng dữ liệu gốc nên sai 
 | Dòng thay đổi dữ liệu | Debezium đọc WAL | `gddd.<schema>.<table>` | ETL sang Data Lake và ClickHouse. Không service nghiệp vụ nào ra quyết định dựa trên luồng này |
 | Sự kiện nghiệp vụ | Service nguồn, qua `outbox_event` trong cùng giao dịch nghiệp vụ | `gddd.domain.<tiền tố>`, dead letter `gddd.domain.dlt.<service>` | Service khác phản ứng; `blockchain-service` ghi `audit_log` và mốc từ sự kiện kiểm toán audit.entry_recorded ([API](04-api.md) mục 4.2 QT-E5) |
 | Tác vụ gửi thông báo | `notification-service` và service nguồn | RabbitMQ `gddd.tasks`, dead letter `gddd.dlx` | Gửi Zalo, SMS, Email, trong ứng dụng; thử lại theo từng thông điệp |
+
+**Tài khoản và publication** (đề xuất, task T1.C5): Debezium đăng nhập bằng vai trò gddd_cdc (`REPLICATION`, `BYPASSRLS` vì câu đọc của lần chụp đầu chịu chính sách hàng; chỉ đọc), đọc publication gddd_cdc_publication do migration tạo sẵn. Danh sách bảng `[CẦN CHỐT]` ([việc cần chốt](12-viec-can-chot.md) `CC-125`); chi tiết ở `db/README.md`.
 
 Bảng `outbox_event` của mọi service **không** theo dõi bằng CDC: publisher của chính service đọc bảng đó và đẩy lên topic `gddd.domain.*`, nên theo dõi thêm bằng CDC là phát một sự kiện hai lần.
 

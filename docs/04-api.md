@@ -115,57 +115,67 @@ Mọi lỗi trả cùng một cấu trúc:
 
 ### 1.5 Bảng mã lỗi
 
-| Mã lỗi | HTTP | Nghĩa | Việc client phải làm |
-|---|---|---|---|
-| `VALIDATION_FAILED` | 400 | Dữ liệu đầu vào không hợp lệ. | Hiện lỗi theo từng trường trong `details`. |
-| `VALIDATION_UNKNOWN_FILTER` | 400 | Tham số lọc không được hỗ trợ. | Sửa truy vấn. |
-| `VALIDATION_SORT_NOT_ALLOWED` | 400 | Không cho sắp xếp theo trường này. | Sửa truy vấn. |
-| `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. |
-| `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. |
-| `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. |
-| — | — | Bảy mã lỗi của luồng đăng nhập cán bộ bằng mật khẩu lưu trong sàn (`AUTH_MFA_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SECOND_FACTOR_INVALID`, `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`, `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_PENDING_TOKEN_EXPIRED`) **đã bỏ theo D-08**: sai mật khẩu, sai yếu tố thứ hai, đổi mật khẩu bắt buộc diễn ra trên trang của Keycloak, không qua API của sàn (mục 2.2). | — |
-| `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. |
-| `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. |
-| `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. |
-| `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. |
-| `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. |
-| `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. |
-| `CASE_TYPE_NOT_ASSIGNED` | 403 | Hình thức giao dịch của hồ sơ nằm ngoài danh sách hình thức được giao cho tài khoản này (chiều giới hạn thứ ba ở [phân quyền](06-phan-quyen.md) mục 1.4). Chỉ áp cho hành động quyết định, không áp cho hành động đọc. | Hiện thông báo kèm đề nghị chuyển cán bộ được giao hình thức đó. Không thử lại. |
-| `PUBLISH_SELF_APPROVAL_FORBIDDEN` | 403 | Người phát hành là chính người soạn bản nháp (`AC-006`). | Chuyển cho người khác phát hành. Không thử lại. |
-| `SESSION_REVOKE_REASON_REQUIRED` | 422 | Buộc đăng xuất phiên của tài khoản khác mà thiếu trường lý do. | Bắt nhập lý do. |
-| `CONSENT_REQUIRED` | 403 | Chưa đồng ý xử lý dữ liệu cá nhân cho mục đích bắt buộc. | Đưa về bước hoàn thiện hồ sơ. |
-| `NOT_FOUND` | 404 | Không tìm thấy đối tượng, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại. | Hiện thông báo. |
-| `CONFLICT_STALE_VERSION` | 409 | `version` gửi lên đã cũ, có người khác vừa sửa. | Tải lại dữ liệu, hiện thay đổi, yêu cầu người dùng xác nhận lại. |
-| `CONFLICT_DUPLICATE` | 409 | Vi phạm ràng buộc duy nhất. | Hiện lỗi, không thử lại. |
-| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu header `Idempotency-Key`. | Sinh khoá rồi gọi lại. |
-| `IDEMPOTENCY_KEY_REUSED` | 409 | Cùng khoá nhưng thân yêu cầu khác lần trước. | Sinh khoá mới. |
-| `CASE_INVALID_TRANSITION` | 422 | Chuyển trạng thái không có trong máy trạng thái. | Tải lại hồ sơ. |
-| `CASE_ARTICLE55_FAILED` | 422 | Còn điều kiện Điều 55 chưa đạt. | Hiện bảng 4 điều kiện kèm lý do. |
-| `CASE_REJECT_REASON_REQUIRED` | 422 | Từ chối hồ sơ mà thiếu mã lý do theo mẫu. | Bắt chọn lý do. |
-| `CASE_SUPPLEMENT_EXPIRED` | 422 | Quá hạn 15 ngày bổ sung hồ sơ. | Hiện thông báo hồ sơ đã bị trả lại. |
-| `CASE_TWO_LEVEL_APPROVAL_REQUIRED` | 422 | Giá trị vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. | Hiện trạng thái chờ lãnh đạo. |
-| `CASE_TYPE_INCOMPATIBLE` | 422 | Thửa đất đang có hồ sơ mở của một hình thức không tương thích với hình thức đang mở thêm, theo `transaction_type_compatibility`. | Hiện mã hồ sơ đang mở, hình thức của nó và `reason`. Gọi `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types` để biết còn mở được hình thức nào. |
-| `CASE_PARTIAL_SCOPE_REQUIRED` | 422 | Cặp hình thức tương thích nhưng `requires_disjoint_area = true`: cả hai hồ sơ phải là hồ sơ một phần. Một trong hai đang là hồ sơ toàn bộ thửa. | Bắt đặt `is_partial = true` và khai phần diện tích cho hồ sơ đang tạo. |
-| `CASE_PARTIAL_SCOPE_UNDEFINED` | 422 | `is_partial = true` mà không xác định được phần nào: thiếu `partial_area_m2` hoặc thiếu `partial_description`. | Bắt nhập đủ hai trường. |
-| `CASE_PARTIAL_AREA_EXCEEDED` | 422 | Tổng diện tích các phần đang bị ràng buộc trên thửa vượt diện tích thửa; hai phần chồng lấn. | Hiện tổng đã bị ràng buộc, diện tích thửa và `reason`. |
-| `CASE_LEASE_TERM_EXCEEDS_LAND_TERM` | 422 | `lease_to` vượt `land_parcel.term_end_date` của thửa có thời hạn. | Hiện thời hạn sử dụng đất còn lại, bắt sửa `lease_to`. |
-| `CASE_INHERITANCE_SHARE_INVALID` | 422 | Tổng phần nhận của các bên vai `heir` không đủ: không bằng 100 khi `share_mode = 'percentage'`, hoặc không bằng diện tích thửa khi `share_mode = 'area'`. | Hiện tổng hiện tại và phần còn thiếu; bắt sửa trước khi gửi. |
-| `CASE_PARTY_ROLE_MISSING` | 422 | Thiếu cặp vai bắt buộc theo hình thức giao dịch tại thời điểm gửi hồ sơ. | Hiện danh sách vai còn thiếu trong `details`. |
-| `CASE_TYPE_DETAIL_MISSING` | 422 | Thiếu bảng chi tiết bắt buộc theo hình thức: `case_mortgage_detail`, `case_lease_detail` hoặc `case_inheritance_detail`. | Đưa về bước khai điều khoản tương ứng. |
-| `COMPATIBILITY_MATRIX_NOT_LOADED` | 500 | Chưa nạp dòng ma trận tương thích cho cặp hình thức đang xét. Đây là lỗi cấu hình của bản triển khai, không phải lỗi của người nộp. | Hiện `request_id` và đề nghị báo đơn vị vận hành. Không thử lại. |
-| `PARCEL_NOT_TRADABLE` | 422 | Thửa đất đang bị hạn chế, đang có hồ sơ, hoặc tạm khoá do lệch dữ liệu. | Hiện `trade_status_reason`. |
-| `PARCEL_DATA_LOCKED` | 422 | Thửa đất tạm khoá vì lệch dữ liệu với VNPT iLIS. | Hiện hướng dẫn gửi yêu cầu đối chiếu. |
-| `RESTRICTION_ACTIVE` | 422 | Có văn bản ngăn chặn đang hiệu lực. | Hiện danh sách văn bản. |
-| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền không khớp khoản phải nộp. | Tải lại khoản phải nộp. |
-| `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. |
-| `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. |
-| `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. |
-| `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. |
-| `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. |
-| `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. |
-| `INTEGRATION_UNAVAILABLE` | 502 | Hệ thống ngoài không phản hồi. | Hiện thông báo tạm thời, cho thử lại. |
-| `INTEGRATION_NOT_CONNECTED` | 503 | Đầu nối chưa kết nối (Toà án nhân dân, Cơ sở dữ liệu quốc gia về doanh nghiệp). | Hiện hướng dẫn xử lý thủ công. |
-| `INTERNAL_ERROR` | 500 | Lỗi không lường trước. | Hiện `request_id` và đề nghị báo lại. |
+Cột **"Câu hiển thị"** là giá trị `message` mặc định của mỗi mã, ánh xạ một-một theo QT-ER2.
+Đây là **đề xuất của tài liệu** (task T1.C4), không phải bản chốt: chọn từ câu đã có trong
+`libs/go/apperr` và `libs/dotnet/Gddd.Errors` để hai thư viện nói cùng một câu; nội dung câu
+chờ Văn phòng Đăng ký đất đai rà khi nghiệm thu giao diện. Quy tắc viết câu: tiếng Việt có dấu,
+không lộ tên bảng, tên cột hay chi tiết kỹ thuật, dùng thuật ngữ thống nhất (thửa đất, hồ sơ,
+cán bộ, công dân, phường xã), không ghi con số còn là tham số cấu hình. Bảng máy đọc được: mỗi
+dòng mã có dạng ``| `MÃ` | HTTP | Nghĩa | Việc client | Câu hiển thị |``, câu không chứa ký tự `|`;
+thư viện kiểm thử đọc thẳng cột cuối, như cách đọc [`contracts/proto/LOI.md`](../contracts/proto/LOI.md).
+
+| Mã lỗi | HTTP | Nghĩa | Việc client phải làm | Câu hiển thị |
+|---|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | Dữ liệu đầu vào không hợp lệ. | Hiện lỗi theo từng trường trong `details`. | Dữ liệu đầu vào không hợp lệ. |
+| `VALIDATION_UNKNOWN_FILTER` | 400 | Tham số lọc không được hỗ trợ. | Sửa truy vấn. | Tham số lọc không được hỗ trợ. |
+| `VALIDATION_SORT_NOT_ALLOWED` | 400 | Không cho sắp xếp theo trường này. | Sửa truy vấn. | Không cho phép sắp xếp theo trường này. |
+| `VALIDATION_INVALID_CURSOR` | 400 | Con trỏ phân trang không hợp lệ. | Tải lại từ trang đầu. | Con trỏ phân trang không hợp lệ. Vui lòng tải lại từ trang đầu. |
+| `AUTH_REQUIRED` | 401 | Chưa đăng nhập hoặc token hết hạn. | Làm mới token, nếu không được thì đưa về trang đăng nhập VNeID. | Chưa đăng nhập hoặc phiên đăng nhập đã hết hạn. |
+| `AUTH_TOKEN_INVALID` | 401 | Token sai chữ ký hoặc đã bị thu hồi. | Đăng nhập lại. | Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại. |
+| — | — | Bảy mã lỗi của luồng đăng nhập cán bộ bằng mật khẩu lưu trong sàn (`AUTH_MFA_REQUIRED`, `AUTH_INVALID_CREDENTIALS`, `AUTH_SECOND_FACTOR_REQUIRED`, `AUTH_SECOND_FACTOR_INVALID`, `AUTH_SECOND_FACTOR_ENROLLMENT_REQUIRED`, `AUTH_PASSWORD_CHANGE_REQUIRED`, `AUTH_PENDING_TOKEN_EXPIRED`) **đã bỏ theo D-08**: sai mật khẩu, sai yếu tố thứ hai, đổi mật khẩu bắt buộc diễn ra trên trang của Keycloak, không qua API của sàn (mục 2.2). | — | — |
+| `AUTH_PASSWORD_POLICY_VIOLATION` | 422 | Mật khẩu mới không đạt chính sách độ mạnh (`AC-064`) hoặc trùng mật khẩu cũ trong lịch sử (`AC-067`). | Hiện từng điều kiện chưa đạt trong `details`. Không bao giờ hiện lại mật khẩu đã nhập. | Mật khẩu mới chưa đạt chính sách độ mạnh hoặc trùng mật khẩu đã dùng. |
+| `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. | Thao tác này cần tài khoản định danh điện tử VNeID mức 2. |
+| `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. | Thao tác này cần chữ ký số cá nhân. |
+| `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. | Tài khoản không có quyền thực hiện thao tác này. |
+| `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. |
+| `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. | Địa chỉ mạng không thuộc dải mạng cơ quan được phép. |
+| `CASE_TYPE_NOT_ASSIGNED` | 403 | Hình thức giao dịch của hồ sơ nằm ngoài danh sách hình thức được giao cho tài khoản này (chiều giới hạn thứ ba ở [phân quyền](06-phan-quyen.md) mục 1.4). Chỉ áp cho hành động quyết định, không áp cho hành động đọc. | Hiện thông báo kèm đề nghị chuyển cán bộ được giao hình thức đó. Không thử lại. | Hình thức giao dịch của hồ sơ không thuộc danh sách được giao cho tài khoản này. |
+| `PUBLISH_SELF_APPROVAL_FORBIDDEN` | 403 | Người phát hành là chính người soạn bản nháp (`AC-006`). | Chuyển cho người khác phát hành. Không thử lại. | Người soạn bản nháp không được tự phát hành. |
+| `SESSION_REVOKE_REASON_REQUIRED` | 422 | Buộc đăng xuất phiên của tài khoản khác mà thiếu trường lý do. | Bắt nhập lý do. | Cần nhập lý do buộc đăng xuất. |
+| `CONSENT_REQUIRED` | 403 | Chưa đồng ý xử lý dữ liệu cá nhân cho mục đích bắt buộc. | Đưa về bước hoàn thiện hồ sơ. | Cần đồng ý xử lý dữ liệu cá nhân trước khi tiếp tục. |
+| `NOT_FOUND` | 404 | Không tìm thấy đối tượng, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại. | Hiện thông báo. | Không tìm thấy đối tượng. |
+| `CONFLICT_STALE_VERSION` | 409 | `version` gửi lên đã cũ, có người khác vừa sửa. | Tải lại dữ liệu, hiện thay đổi, yêu cầu người dùng xác nhận lại. | Dữ liệu vừa được người khác cập nhật. Vui lòng tải lại và xác nhận lại. |
+| `CONFLICT_DUPLICATE` | 409 | Vi phạm ràng buộc duy nhất. | Hiện lỗi, không thử lại. | Dữ liệu bị trùng. |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Thiếu header `Idempotency-Key`. | Sinh khoá rồi gọi lại. | Thiếu khoá chống gửi trùng của yêu cầu. |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Cùng khoá nhưng thân yêu cầu khác lần trước. | Sinh khoá mới. | Khoá chống gửi trùng đã dùng cho một yêu cầu khác. |
+| `CASE_INVALID_TRANSITION` | 422 | Chuyển trạng thái không có trong máy trạng thái. | Tải lại hồ sơ. | Hồ sơ đang ở trạng thái không cho phép thao tác này. |
+| `CASE_ARTICLE55_FAILED` | 422 | Còn điều kiện Điều 55 chưa đạt. | Hiện bảng 4 điều kiện kèm lý do. | Hồ sơ còn điều kiện theo Điều 55 Luật Kinh doanh bất động sản 2023 chưa đạt. |
+| `CASE_REJECT_REASON_REQUIRED` | 422 | Từ chối hồ sơ mà thiếu mã lý do theo mẫu. | Bắt chọn lý do. | Cần chọn lý do từ chối theo mẫu. |
+| `CASE_SUPPLEMENT_EXPIRED` | 422 | Quá hạn 15 ngày bổ sung hồ sơ. | Hiện thông báo hồ sơ đã bị trả lại. | Đã quá hạn bổ sung hồ sơ; hồ sơ đã bị trả lại. |
+| `CASE_TWO_LEVEL_APPROVAL_REQUIRED` | 422 | Giá trị vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. | Hiện trạng thái chờ lãnh đạo. | Giá trị giao dịch vượt ngưỡng, cần lãnh đạo đơn vị duyệt thêm. |
+| `CASE_TYPE_INCOMPATIBLE` | 422 | Thửa đất đang có hồ sơ mở của một hình thức không tương thích với hình thức đang mở thêm, theo `transaction_type_compatibility`. | Hiện mã hồ sơ đang mở, hình thức của nó và `reason`. Gọi `GET /api/v1/me/parcels/{parcel_code}/allowed-case-types` để biết còn mở được hình thức nào. | Thửa đất đang có hồ sơ mở với hình thức giao dịch không tương thích. |
+| `CASE_PARTIAL_SCOPE_REQUIRED` | 422 | Cặp hình thức tương thích nhưng `requires_disjoint_area = true`: cả hai hồ sơ phải là hồ sơ một phần. Một trong hai đang là hồ sơ toàn bộ thửa. | Bắt đặt `is_partial = true` và khai phần diện tích cho hồ sơ đang tạo. | Cả hai hồ sơ trên thửa đất phải là hồ sơ một phần thửa đất. |
+| `CASE_PARTIAL_SCOPE_UNDEFINED` | 422 | `is_partial = true` mà không xác định được phần nào: thiếu `partial_area_m2` hoặc thiếu `partial_description`. | Bắt nhập đủ hai trường. | Cần nhập đủ diện tích và mô tả phần thửa đất. |
+| `CASE_PARTIAL_AREA_EXCEEDED` | 422 | Tổng diện tích các phần đang bị ràng buộc trên thửa vượt diện tích thửa; hai phần chồng lấn. | Hiện tổng đã bị ràng buộc, diện tích thửa và `reason`. | Tổng diện tích các phần đang giao dịch vượt diện tích thửa đất. |
+| `CASE_LEASE_TERM_EXCEEDS_LAND_TERM` | 422 | `lease_to` vượt `land_parcel.term_end_date` của thửa có thời hạn. | Hiện thời hạn sử dụng đất còn lại, bắt sửa `lease_to`. | Thời hạn cho thuê vượt thời hạn sử dụng đất còn lại. |
+| `CASE_INHERITANCE_SHARE_INVALID` | 422 | Tổng phần nhận của các bên vai `heir` không đủ: không bằng 100 khi `share_mode = 'percentage'`, hoặc không bằng diện tích thửa khi `share_mode = 'area'`. | Hiện tổng hiện tại và phần còn thiếu; bắt sửa trước khi gửi. | Tổng phần nhận thừa kế của các bên chưa đúng. |
+| `CASE_PARTY_ROLE_MISSING` | 422 | Thiếu cặp vai bắt buộc theo hình thức giao dịch tại thời điểm gửi hồ sơ. | Hiện danh sách vai còn thiếu trong `details`. | Hồ sơ còn thiếu bên tham gia bắt buộc theo hình thức giao dịch. |
+| `CASE_TYPE_DETAIL_MISSING` | 422 | Thiếu bảng chi tiết bắt buộc theo hình thức: `case_mortgage_detail`, `case_lease_detail` hoặc `case_inheritance_detail`. | Đưa về bước khai điều khoản tương ứng. | Hồ sơ còn thiếu điều khoản bắt buộc theo hình thức giao dịch. |
+| `COMPATIBILITY_MATRIX_NOT_LOADED` | 500 | Chưa nạp dòng ma trận tương thích cho cặp hình thức đang xét. Đây là lỗi cấu hình của bản triển khai, không phải lỗi của người nộp. | Hiện `request_id` và đề nghị báo đơn vị vận hành. Không thử lại. | Hệ thống chưa sẵn sàng xử lý hình thức giao dịch này. Vui lòng báo đơn vị vận hành kèm mã truy vết. |
+| `PARCEL_NOT_TRADABLE` | 422 | Thửa đất đang bị hạn chế, đang có hồ sơ, hoặc tạm khoá do lệch dữ liệu. | Hiện `trade_status_reason`. | Thửa đất hiện không đủ điều kiện giao dịch. |
+| `PARCEL_DATA_LOCKED` | 422 | Thửa đất tạm khoá vì lệch dữ liệu với VNPT iLIS. | Hiện hướng dẫn gửi yêu cầu đối chiếu. | Thửa đất tạm khoá vì dữ liệu chưa khớp với cơ sở dữ liệu địa chính. |
+| `RESTRICTION_ACTIVE` | 422 | Có văn bản ngăn chặn đang hiệu lực. | Hiện danh sách văn bản. | Thửa đất có văn bản ngăn chặn đang hiệu lực. |
+| `PRICE_REFERENCE_UNAVAILABLE` | 422 | Chưa xác định được giá tham chiếu nhà nước của thửa đất: thiếu vùng giá hoặc vị trí của thửa (`CC-104`), hoặc chưa có bảng giá, hệ số K hiệu lực tại ngày tra. Đề xuất của tài liệu (task T1.C6, theo báo cáo T1.8); qua gRPC nội bộ là `FAILED_PRECONDITION`. | Hiện thông báo, không hiển thị con số thay thế; công dân vẫn khai giá được, cán bộ đối chiếu thủ công. | Chưa xác định được giá tham chiếu theo bảng giá đất cho thửa đất này. |
+| `PAYMENT_AMOUNT_MISMATCH` | 422 | Số tiền không khớp khoản phải nộp. | Tải lại khoản phải nộp. | Số tiền không khớp khoản phải nộp. |
+| `PAYMENT_ALREADY_SETTLED` | 409 | Khoản này đã nộp và đã đối soát. | Tải lại trạng thái. | Khoản này đã nộp và đã đối soát. |
+| `ESCROW_DISPUTED` | 422 | Tiền cọc đang tranh chấp, giữ nguyên tại Kho bạc. | Hiện thông báo; sàn không phán quyết tranh chấp. | Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc. |
+| `EXPORT_APPROVAL_REQUIRED` | 422 | Kết xuất vượt 500 bản ghi, cần lãnh đạo phê duyệt. | Chuyển sang luồng xin phê duyệt. | Kết xuất vượt số bản ghi cho phép, cần lãnh đạo phê duyệt. |
+| `LEDGER_CUTOVER_NOT_READY` | 409 | Yêu cầu đổi lớp sổ cái primary (`ledger_primary_network`) không đạt điều kiện cutover: lớp đích chưa `healthy`, còn bản ghi chờ ghi mốc, hoặc lớp đích chưa kết nối. | Hiện trạng thái từng lớp từ `GET /api/v1/admin/ledger/status`; không thử lại tự động. | Lớp sổ cái đích chưa đủ điều kiện chuyển đổi. |
+| `COMPLAINT_APPEAL_WINDOW_CLOSED` | 422 | Quá 30 ngày kể từ ngày nhận quyết định. | Hiện thông báo; hướng dẫn khởi kiện hành chính. | Đã quá thời hạn khiếu nại 30 ngày kể từ ngày nhận quyết định. |
+| `RATE_LIMITED` | 429 | Vượt giới hạn tần suất. | Chờ theo header `Retry-After`. | Yêu cầu quá nhiều trong thời gian ngắn. Vui lòng thử lại sau. |
+| `INTEGRATION_UNAVAILABLE` | 502 | Hệ thống ngoài không phản hồi. | Hiện thông báo tạm thời, cho thử lại. | Hệ thống liên thông tạm thời không phản hồi. Vui lòng thử lại sau. |
+| `INTEGRATION_NOT_CONNECTED` | 503 | Đầu nối chưa kết nối (Toà án nhân dân, Cơ sở dữ liệu quốc gia về doanh nghiệp). | Hiện hướng dẫn xử lý thủ công. | Hệ thống liên thông chưa kết nối. Vui lòng xử lý thủ công theo hướng dẫn. |
+| `INTERNAL_ERROR` | 500 | Lỗi không lường trước. | Hiện `request_id` và đề nghị báo lại. | Đã có lỗi không lường trước. Vui lòng báo đơn vị vận hành kèm mã truy vết. |
 
 **Nhóm ràng buộc cơ sở dữ liệu.** Chín mã sau được sinh từ trigger và ràng buộc ở cơ sở dữ liệu, không từ kiểm tra ở tầng ứng dụng: `CASE_TYPE_INCOMPATIBLE`, `CASE_PARTIAL_SCOPE_REQUIRED`, `CASE_PARTIAL_SCOPE_UNDEFINED`, `CASE_PARTIAL_AREA_EXCEEDED`, `CASE_LEASE_TERM_EXCEEDS_LAND_TERM`, `CASE_INHERITANCE_SHARE_INVALID`, `CASE_PARTY_ROLE_MISSING`, `CASE_TYPE_DETAIL_MISSING`, `COMPATIBILITY_MATRIX_NOT_LOADED`.
 
@@ -179,6 +189,8 @@ Quy tắc bắt buộc cho chín mã này:
 | QT-ER2 | `message` là câu tiếng Việt có dấu do tầng API viết cho người dùng, ánh xạ một-một từ `code`. Không ghép chuỗi cơ sở dữ liệu vào `message`, vì chuỗi đó không dấu và chứa tên bảng, tên cột. |
 | QT-ER3 | Tầng API ánh xạ `SQLSTATE` và chuỗi lý do sang `code`. Không nhận ra được thì trả `INTERNAL_ERROR` kèm `reason` nguyên văn, **không** trả một mã trong chín mã trên cho chắc. |
 | QT-ER4 | Mỗi lần trả một trong chín mã này ghi nhật ký kỹ thuật kèm `request_id` và `reason`. Không ghi vào `audit_log`: đây là thao tác bị chặn, không phải quyết định hành chính. |
+
+**Lỗi qua gRPC nội bộ.** Khi một service trả lỗi cho service khác qua gRPC, mã ở bảng trên đi trong `google.rpc.ErrorInfo.reason` (domain `gddd-cantho`), `reason` của nhóm ràng buộc cơ sở dữ liệu đi trong `ErrorInfo.metadata["db_reason"]`, lỗi theo trường đi trong `google.rpc.BadRequest`; mã gRPC chọn theo ngữ nghĩa chuẩn của gRPC. Quy ước và bảng ánh xạ đầy đủ ở [`contracts/proto/LOI.md`](../contracts/proto/LOI.md). Đây là **đề xuất của tài liệu** (task T1.C3), bản Technical Design không quy định; `CẦN CHỐT: T0.5-GO-MODULE` cho tên domain.
 
 ### 1.6 Idempotency
 
@@ -207,11 +219,13 @@ Hành vi: lưu khoá cùng băm của thân yêu cầu trong 24 giờ.
 
 ### 1.7 Giới hạn tần suất
 
-Giới hạn tần suất **do API Gateway thực thi**, không do service; xem mục 1.9 quy tắc `QT-GW2`. Đếm theo cửa sổ trượt trong Redis. Khoá đếm: với người đã đăng nhập là `citizen_id` hoặc `officer_id`; với khách là băm của địa chỉ IP.
+Giới hạn tần suất **do API Gateway thực thi**, không do service; xem mục 1.9 quy tắc `QT-GW2`. Bộ đếm đặt trong Redis. Khoá đếm: với người đã đăng nhập là `citizen_id` hoặc `officer_id`; với khách là băm của địa chỉ IP.
+
+**Giới hạn của gateway đang dựng (task T1.9, đề xuất Apache APISIX bản mã nguồn mở, `infra/gateway/README.md`).** Bản trước của mục này ghi "đếm theo cửa sổ trượt" và đặt hai mức đồng thời cho mã xác minh. Plugin `limit-count` của APISIX bản mã nguồn mở đếm theo **cửa sổ cố định**, và mỗi tuyến chỉ gắn **một** `limit-count`, nên: (1) đầu và cuối hai cửa sổ liền nhau có thể lọt tới gần gấp đôi ngưỡng trong một khoảng ngắn; (2) mức 200 yêu cầu mỗi giờ của `GET /verification-codes/{verification_code}` chưa thực thi, chỉ mức 20 mỗi phút (`CẦN CHỐT: T1.9-VERIFY-HOURLY`); (3) người đã đăng nhập vẫn đếm theo băm IP (`CẦN CHỐT: T2.1-RL-KEY`). Chấp nhận cửa sổ cố định và một mức mỗi tuyến, hay viết plugin riêng cho cửa sổ trượt và hai mức: `CC-130` ở [việc cần chốt](12-viec-can-chot.md). Tới khi chốt, bảng dưới là ngưỡng mục tiêu; ngưỡng 20 mỗi phút vẫn thực thi.
 
 | Nhóm đường dẫn | Giới hạn | Lý do |
 |---|---|---|
-| Tra cứu công khai (`GET /listings`, `/parcels/{code}/public`, `/land-prices`) | 120 yêu cầu mỗi phút cho mỗi IP | Chịu được người dùng thật, chặn thu thập dữ liệu hàng loạt. |
+| Tra cứu công khai (`GET /listings`, `/parcels/{parcel_code}`, `/land-prices`) | 120 yêu cầu mỗi phút cho mỗi IP | Chịu được người dùng thật, chặn thu thập dữ liệu hàng loạt. |
 | Tile bản đồ (`GET /tiles/**`) | 600 yêu cầu mỗi phút cho mỗi IP | Một lần kéo bản đồ sinh nhiều tile. |
 | Đăng nhập VNeID (`POST /auth/vneid/**`) | 10 yêu cầu mỗi phút cho mỗi IP | Chống thử lại hàng loạt. |
 | Đăng nhập cán bộ (trang của realm cán bộ trên Keycloak) | Cấu hình chống dò của Keycloak, không phải giới hạn của API sàn | Theo D-08 sàn không nhận mật khẩu cán bộ. Ngưỡng 5 lần sai liên tiếp (`AC-035`, tính cả yếu tố thứ hai) đặt ở realm cán bộ; gateway cụm quản trị vẫn giới hạn 20 yêu cầu mỗi 15 phút cho mỗi IP tới trang đăng nhập (đề xuất). |
@@ -228,7 +242,7 @@ Khi vượt: HTTP 429, `RATE_LIMITED`, header `Retry-After` (giây) và `X-RateL
 |---|---|---|
 | `Authorization: Bearer <token>` | gửi | Token truy cập. |
 | `Idempotency-Key` | gửi | Theo mục 1.6. |
-| `If-Match: "<version>"` | gửi | Khoá lạc quan cho `PATCH` và `PUT`. Thiếu thì trả `VALIDATION_FAILED`. |
+| `If-Match: "<version>"` | gửi | Khoá lạc quan cho `PATCH` và `PUT`. Thiếu thì trả `VALIDATION_FAILED`. Ngoại lệ (đề xuất của tài liệu, task T1.C6): `PUT /api/v1/me/saved-listings/{listing_id}` không nhận `If-Match`, vì bảng `saved_listing` không có cột `version`, bản ghi chỉ do chính công dân đó sửa, và PUT ở đây là thao tác tạo hoặc cập nhật idempotent. |
 | `X-Request-Id` | gửi, nhận | Mã truy vết. Client tự sinh thì server dùng lại; không có thì server sinh. |
 | `ETag: "<version>"` | nhận | Giá trị `version` của bản ghi. |
 | `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `Retry-After` | nhận | Giới hạn tần suất. |
@@ -249,7 +263,7 @@ Hai cụm gateway tách nhau, không dùng chung một cụm: cụm **công khai
 |---|---|---|
 | Kết thúc TLS, chứng thư máy chủ, HSTS | Có | Không |
 | Định tuyến đường dẫn tới service (bảng ở dưới) | Có | Không |
-| Kiểm chữ ký và thời hạn của token truy cập, từ chối token hỏng hoặc hết hạn bằng `401 UNAUTHENTICATED` | Có | Không |
+| Kiểm chữ ký và thời hạn của token truy cập, từ chối theo mã ở mục 1.5: thiếu token hoặc token hết hạn trả `401 AUTH_REQUIRED`, token sai chữ ký, sai realm hoặc đã thu hồi trả `401 AUTH_TOKEN_INVALID`. Nền tảng gateway không tách được hai nhánh thì trả `AUTH_REQUIRED` cho cả hai (đề xuất, task T1.C6; gateway của task T1.9 đang làm vậy); client xử lý hai mã như nhau ở bước đầu: làm mới token, không được thì đăng nhập lại | Có | Không |
 | Phát hành, làm mới, thu hồi token; luồng VNeID; luồng đăng nhập cán bộ và yếu tố thứ hai | Không | `identity-service` (mục 2.1, 2.2) |
 | Kiểm **mã quyền** và **phạm vi dữ liệu** của người gọi trên từng bản ghi | Không | Service sở hữu dữ liệu, theo [phân quyền](06-phan-quyen.md) mục 7.1 |
 | Giới hạn tần suất theo bảng ở mục 1.7, sinh `429 RATE_LIMITED` kèm `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` | Có | Không |
@@ -276,7 +290,8 @@ Hai quy tắc đi kèm bảng trên:
 |---|---|---|
 | `/auth/**`, `/me/**`, `/admin/users/**`, `/admin/roles`, `/admin/access-reviews` | `identity-service` | Bảng trước T0.7. Bỏ ba mẫu không khớp đường dẫn nào: nhóm xác thực cán bộ dưới `admin/auth` (bỏ theo D-08, cán bộ đăng nhập trên trang của Keycloak, mục 2.2), `authorizations` (uỷ quyền nằm ở `/me/delegations`), `admin/sessions` (phiên nằm ở `/admin/me/sessions` và `/admin/users/{id}/sessions`) |
 | `/.well-known/jwks.json`, `/admin/me/**`, `/admin/registry-branches`, `/admin/privacy-requests/**` | `identity-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung của T0.6). `identity-service` sở hữu `registry_branch`, `data_subject_request`, phiên cán bộ |
-| `/parcels/**`, `/admin/parcels/**`, `/admin/restrictions/**`, `/tiles/admin-units/**`, `/tiles/planning/**`, `/admin/admin-units/**` | `land-parcel-service` | Bảng trước T0.7. Bỏ mẫu `restrictions` phía công dân (không có đường dẫn). `/tiles/**` tách theo lớp, xem ba dòng đề xuất dưới |
+| `/parcels/**`, `/admin/parcels/**`, `/admin/restrictions/**`, `/tiles/admin-units/**`, `/tiles/planning/**`, `/admin/admin-units/**` | `land-parcel-service` | Bảng trước T0.7. Bỏ mẫu `restrictions` phía công dân (không có đường dẫn). `/tiles/**` tách theo lớp, xem ba dòng đề xuất dưới và đoạn "Tile bản đồ" sau bảng |
+| `/tiles/parcels/**`, `/admin-units`, `/land-types` | `land-parcel-service` | Đề xuất của tài liệu, thêm ở T1.C6: lớp hình học thửa (`land_parcel`, `parcel_geometry`), danh mục phường xã (`admin_unit`) và loại đất (`land_type`) công khai. `/admin-units` là đường dẫn công khai, không thuộc nhóm `/admin/**` của cụm quản trị |
 | `/me/parcels/**`, `/map/**` | `land-parcel-service` | Đề xuất, sửa ở T0.7. Thửa của công dân đọc từ `land_parcel`, `parcel_owner` do `land-parcel-service` sở hữu; trước đây nằm trong `/me/**` của `identity-service`, lệch với bảng sở hữu dữ liệu |
 | `/cases/**`, `/admin/cases/**`, `/listings/**`, `/admin/listings/**`, `/admin/verifications/**`, `/complaints/**`, `/admin/complaints/**` | `transaction-service` | Bảng trước T0.7 |
 | `/payment-orders/**`, `/admin/escrow/**`, `/admin/reconciliations/**`, `/admin/workload/**`, `/transaction-type-compatibility` | `transaction-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `transaction-service` sở hữu `payment_order`, `escrow_deposit`, `treasury_reconciliation`, `case_assignment`, `transaction_type_compatibility` |
@@ -290,6 +305,7 @@ Hai quy tắc đi kèm bảng trên:
 | `/admin/reports/**`, `/admin/exports/**`, `/admin/periodic-reports/**` | `reporting-service` | Bảng trước T0.7. Bỏ mẫu `admin/statistics` (không có đường dẫn) |
 | `/admin/dashboard`, `/admin/periodic-report-schedules/**` | `reporting-service` | Đề xuất, thêm ở T0.7 (trước ở tệp định tuyến bổ sung). `reporting-service` sở hữu `periodic_report_schedule` |
 | `/market-prices/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]`: nguồn là ClickHouse do `reporting-service` truy vấn, nhưng theo nghiệp vụ giá có thể thuộc `pricing-service`. Ai trả lời: kiến trúc trưởng dự án |
+| `/digitization-coverage` | `reporting-service` | Đề xuất của tài liệu, thêm ở task T1.C2 cho khối "Phạm vi triển khai" của trang chủ: số liệu tổng hợp theo địa bàn là việc của `reporting-service` (`QT-RP1`), cùng nguồn với khối số hoá của `/admin/dashboard`. Tử số đếm `land_parcel.is_digitized` qua dữ liệu đồng bộ sang kho báo cáo; mẫu số chờ D-07 và `CC-39` (câu hỏi về số liệu, không phải về định tuyến) |
 | `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
 | `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
 | `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
@@ -297,6 +313,8 @@ Hai quy tắc đi kèm bảng trên:
 | `/admin/retention-policies/**`, `/admin/retention-due-items/**` | `document-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (cùng câu hỏi cấu hình). Thay mẫu `admin/retention` của bản trước, mẫu đó không khớp đường dẫn nào. `document-service` sở hữu `retention_policy`, `retention_due_item` |
 
 Đường dẫn của realm cán bộ và realm công dân trên Keycloak (trang đăng nhập, điểm cấp và làm mới token) không phải API của sàn và không có trong bảng: gateway chuyển thẳng tới Keycloak, cụm quản trị áp giới hạn dải IP cho realm cán bộ ([phân quyền](06-phan-quyen.md) mục 5.6).
+
+**Tile bản đồ.** Theo `ADR-010` ([kiến trúc](02-kien-truc.md)), ba lớp `/tiles/listings/**`, `/tiles/admin-units/**`, `/tiles/parcels/**` do **pg_tileserv** sinh trực tiếp từ hàm `geo_tile.*` trong `infra/geo-tile` (task T1.9); gateway đổi đường dẫn sang pg_tileserv, không đi qua service. Bảng trên vẫn ghi service sở hữu dữ liệu của từng lớp, vì service đó giữ hợp đồng (đường dẫn nằm trong tệp OpenAPI của nó), quyết định cột nào được công khai và chịu trách nhiệm khi dữ liệu sai. Hai lớp `/tiles/planning/**` và `/tiles/price-zones/**` chưa có hàm MVT: lớp quy hoạch chưa có bảng nguồn trong `db/` (`CẦN CHỐT: T1.9-PLANNING-LAYER`), lớp vùng giá chưa chốt do pg_tileserv hay `pricing-service` sinh (`CẦN CHỐT: T1.9-PRICE-ZONE-LAYER`); tới khi chốt, gateway chuyển hai lớp này tới service sở hữu theo bảng. Phản hồi của mọi lớp: `200` với `Content-Type: application/vnd.mapbox-vector-tile`, `z`, `x`, `y` là số nguyên.
 
 `[CẦN CHỐT]` Cấu hình tập trung vào một `settings` service riêng hay mỗi service giữ nhóm khoá của mình. Ba dòng cấu hình trong bảng theo đề xuất "mỗi service giữ nhóm của mình" ở [kiến trúc](02-kien-truc.md) mục 3.3; `identity-service` giữ bảng `permission`. Ai trả lời: kiến trúc trưởng dự án.
 
@@ -600,7 +618,7 @@ Thân phản hồi (200):
 | GET | `/api/v1/me/parcels` | citizen | Thửa đất công dân đang đứng tên, lấy từ VNPT iLIS. |
 | GET | `/api/v1/me/parcels/{parcel_code}` | citizen | Chi tiết một thửa của mình, kèm điều kiện giao dịch và văn bản ngăn chặn. |
 | POST | `/api/v1/me/parcels/reconcile-request` | citizen | Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình. |
-| GET | `/api/v1/admin/parcels` | recv, verif, leader | Danh sách thửa đất trong phạm vi phụ trách. |
+| GET | `/api/v1/admin/parcels` | recv, verif, leader | Danh sách thửa đất trong phạm vi phụ trách. Lọc không gian `bbox`, `lon` + `lat` (thửa chứa điểm), `radius_m` (bán kính quanh điểm, cận trên là cấu hình), `within_admin_unit` (giao ranh giới phường, xã): đề xuất theo hiện thực task T1.6, ghi vào hợp đồng ở task T1.C6. Lọc không gian không nới phạm vi dữ liệu: kết quả luôn giao với phạm vi phụ trách. |
 | GET | `/api/v1/admin/parcels/{id}` | recv, verif, leader | Chi tiết thửa đất kèm Giấy chứng nhận, chủ sử dụng, ngăn chặn, lịch sử giao dịch. |
 | PATCH | `/api/v1/admin/parcels/{id}` | verif | Sửa dữ liệu thửa đất. Bắt buộc ký số và nêu lý do. |
 | POST | `/api/v1/admin/parcels/{id}/confirm-admin-unit` | verif | Xác nhận đơn vị hành chính đúng cho thửa có địa chỉ cũ tách vào nhiều đơn vị mới. |
@@ -608,6 +626,8 @@ Thân phản hồi (200):
 | GET | `/api/v1/admin/parcels/address-resolution` | verif, leader | Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính. |
 | GET | `/api/v1/me/parcels/{parcel_code}/allowed-case-types` | citizen | Hình thức giao dịch nào còn mở được trên thửa này, theo ma trận tương thích và các hồ sơ đang mở. Xem mục 3.5. |
 | GET | `/api/v1/admin/parcels/{id}/allowed-case-types` | recv, verif, leader | Như trên, phía cán bộ, kèm mã hồ sơ đang mở và phần diện tích đã bị ràng buộc. |
+| GET | `/api/v1/admin-units` | guest | Danh mục phường, xã công khai (chỉ cấp `ward`, `commune`), lọc theo `level`, `legacy_province_code`, `valid_on`; không phân trang. Đề xuất của tài liệu, task T1.C6. Đường dẫn công khai, không thuộc nhóm `/admin/**`. |
+| GET | `/api/v1/land-types` | guest | Danh mục loại đất công khai (`code`, `name`, `group_code`, `is_tradable`), chỉ dòng `is_active`. Đề xuất của tài liệu, task T1.C6. |
 | GET | `/api/v1/transaction-type-compatibility` | guest | Ma trận tương thích 5x5 dạng dữ liệu tra cứu, để giao diện hiện trước khi công dân chọn hình thức. Xem mục 3.5. |
 | GET | `/api/v1/admin/transaction-type-compatibility` | admin, leader, verif | Ma trận kèm căn cứ pháp lý, người duyệt và thời điểm duyệt. |
 | PUT | `/api/v1/admin/transaction-type-compatibility/{type_a}/{type_b}` | admin | Cập nhật một ô ma trận sau khi Văn phòng Đăng ký đất đai duyệt. Ghi cả hai ô đối xứng trong một giao dịch. |
@@ -714,11 +734,11 @@ Mã lỗi: `PERMISSION_DENIED`, `DATA_SCOPE_DENIED`, `AUTH_SIGNATURE_REQUIRED`, 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
 | GET | `/api/v1/listings` | guest | Tra cứu tin rao bán. |
-| GET | `/api/v1/listings/{id}` | guest | Chi tiết tin, kèm trạng thái 4 điều kiện Điều 55 và bản ghi ghi mốc trên sổ cái đang là primary. |
+| GET | `/api/v1/listings/{id}` | guest | Chi tiết tin, kèm trạng thái 4 điều kiện Điều 55, kiểm bổ sung thứ năm trong mảng riêng `supplementary_checks` và mốc ghi trên sổ cái đang là primary ở dạng công khai (`PublicAnchorRef`). |
 | GET | `/api/v1/listings/{id}/similar` | guest | Tin tương đồng cùng phường, xã và loại đất. Lọc theo điều kiện cố định (cùng `admin_unit_code`, cùng `land_type_code`, diện tích lệch không quá 30%), xếp theo `published_at` giảm dần. **Không** phải gợi ý tìm kiếm bằng mô hình: khối gợi ý tìm kiếm đã ngoài phạm vi giai đoạn 1. |
-| POST | `/api/v1/listings/{id}/views` | guest | Ghi lượt xem. Không lưu địa chỉ IP của khách. |
+| POST | `/api/v1/listings/{id}/views` | guest | Ghi lượt xem. Không lưu địa chỉ IP của khách. Thân yêu cầu không bắt buộc, chỉ nhận `source` (`search`, `map`, `direct`, `saved`); trả `204`. |
 | GET | `/api/v1/me/saved-listings` | citizen | Tin đã lưu. |
-| PUT | `/api/v1/me/saved-listings/{listing_id}` | citizen | Lưu tin, đặt tuỳ chọn thông báo. |
+| PUT | `/api/v1/me/saved-listings/{listing_id}` | citizen | Lưu tin, đặt tuỳ chọn thông báo (`notify_price_change`, `notify_delisted`, `note`). Tạo hoặc cập nhật idempotent, trả `201` lần đầu và `200` các lần sau; không nhận `If-Match` (mục 1.8). |
 | DELETE | `/api/v1/me/saved-listings/{listing_id}` | citizen | Bỏ lưu. |
 | GET | `/api/v1/admin/listings` | verif, leader | Danh sách tin trong phạm vi phụ trách. |
 | PATCH | `/api/v1/admin/listings/{id}` | verif | Sửa tiêu đề, mô tả, ảnh. |
@@ -780,6 +800,9 @@ Thân phản hồi (200):
 | QT-L2 | Số điện thoại liên hệ chỉ trả khi `listing.show_contact_phone = true`, và luôn ở dạng che một phần. |
 | QT-L3 | Phản hồi được cache ở CDN 60 giây theo khoá gồm toàn bộ tham số truy vấn. |
 | QT-L4 | `price_per_m2` do server tính, không nhận từ client. |
+| QT-L5 | Đề xuất của tài liệu (task T1.C6). `GET /api/v1/listings/{id}` trả `blockchain_anchor` theo lược đồ công khai `PublicAnchorRef` gồm đúng ba trường `status`, `verification_code`, `anchored_at`; không có mã băm, `tx_hash`, số khối hay tên lớp sổ cái ([bảo mật](09-bao-mat.md)). Lô chưa được lớp primary xác nhận thì `verification_code` và `anchored_at` là `null`, giao diện hiện "đang chờ ghi mốc". **Không bao giờ trả hay hiển thị mã giả**. Nguồn của mã xác minh còn `CC-103`; tới khi chốt, service trả `null`. |
+| QT-L6 | Đề xuất của tài liệu (task T1.C6). `GET /api/v1/listings/{id}` trả `supplementary_checks` (mã kiểm, căn cứ, kết quả, nguồn, thời điểm), tách khỏi `article55` và không cộng vào `article55_passed_count`. Mảng rỗng là chưa kiểm, không phải đạt. |
+| QT-L7 | Route giao diện của chi tiết tin là `/tin/:id` theo `listing.id` (uuid): bảng `listing` không có mã tin đọc được ([màn hình](07-man-hinh.md) `C-04`). |
 
 ### 3.4 Bản đồ
 
@@ -789,9 +812,10 @@ Thân phản hồi (200):
 | GET | `/api/v1/tiles/admin-units/{z}/{x}/{y}.mvt` | guest | Lớp ranh giới phường, xã. |
 | GET | `/api/v1/tiles/planning/{z}/{x}/{y}.mvt` | guest | Lớp quy hoạch sử dụng đất. |
 | GET | `/api/v1/tiles/price-zones/{z}/{x}/{y}.mvt` | guest | Lớp bản đồ giá đất theo vùng. |
+| GET | `/api/v1/tiles/parcels/{z}/{x}/{y}.mvt` | guest | Lớp hình học thửa đất, thuộc tính chỉ từ view công khai `shared.public_land_parcel`. Dưới mức thu phóng nhỏ nhất trả tile rỗng (`CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM`, mặc định 15). Đề xuất của tài liệu, task T1.C6. |
 | GET | `/api/v1/map/clusters` | guest | Cụm gom thửa ở mức thu nhỏ. Trả tâm cụm, số thửa, khoảng giá. |
-| GET | `/api/v1/map/geocode` | guest | Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị. |
-| GET | `/api/v1/map/parcels/{parcel_code}/planning` | guest | Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không. |
+| GET | `/api/v1/map/geocode` | guest | Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị. Tham số `q` (bắt buộc), `admin_unit_code`, `limit` (1–10, mặc định 5); trả mảng ứng viên `GeocodeResult` (`kind`, `label`, `admin_unit`, `parcel_code`, `point`, `zoom`, `bbox`), mảng rỗng khi không thấy. |
+| GET | `/api/v1/map/parcels/{parcel_code}/planning` | guest | Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không. Trả `ParcelPlanning`: `planning_status` nguyên văn từ VNPT iLIS, `planning_affected_area_m2`, `is_affected` (null khi chưa có dữ liệu, không được hiển thị thành "không vướng"). Chưa có bảng quy hoạch nên chưa trả loại quy hoạch hay tên dự án (`CẦN CHỐT: T1.9-PLANNING-LAYER`). |
 
 `GET /api/v1/map/clusters` phản hồi:
 
@@ -799,7 +823,9 @@ Thân phản hồi (200):
 {
   "data": [
     { "lon": 105.7721, "lat": 10.0344, "parcel_count": 12,
-      "price_min_vnd": 950000000, "price_max_vnd": 4200000000, "radius_m": 480 }
+      "price_min_vnd": 950000000, "price_max_vnd": 4200000000, "radius_m": 480,
+      "status": null,
+      "status_counts": { "published": 10, "pending_verification": 1, "restricted": 1 } }
   ],
   "meta": { "zoom": 13, "bbox": "105.74,10.02,105.79,10.06", "total_in_viewport": 34 }
 }
@@ -811,6 +837,8 @@ Thân phản hồi (200):
 | QT-M2 | Khoá cache tile gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau. |
 | QT-M3 | Mức thu phóng nhỏ hơn 12 không trả hình học từng thửa, chỉ trả cụm, để không đẩy hàng nghìn hình học về trình duyệt. |
 | QT-M4 | `geo-tile` đọc trên read replica, không đọc trên primary. |
+| QT-M5 | Đề xuất của tài liệu (task T1.C6). Phần tử của `/map/clusters` có `status` (giá trị `listing_status`, chỉ khi `parcel_count = 1`) và `status_counts` (số thửa theo `listing_status`) để dựng chú giải trạng thái của `MapSearch.dc.html`. |
+| QT-M6 | Ba lớp `listings`, `admin-units`, `parcels` do pg_tileserv phục vụ qua gateway (mục 1.9, đoạn "Tile bản đồ"); `z`, `x`, `y` là số nguyên, phản hồi `200 application/vnd.mapbox-vector-tile`. |
 
 ### 3.5 Hồ sơ giao dịch — phía công dân
 
@@ -909,7 +937,7 @@ Vai trò: `citizen`. Chỉ khi `state = 'draft'`. Header `If-Match` bắt buộc
   "is_partial": false,
   "partial_area_m2": null,
   "partial_description": null,
-  "declared_price_vnd": 3950000000,
+  "declared_price_vnd": 4620000000,
   "payment_mode": "through_platform",
   "publish_listing": true,
   "allow_price_publication": true,
@@ -966,12 +994,12 @@ Phản hồi 200 kèm kết quả đối chiếu giá:
   "data": {
     "id": "01932b80-2002-7b3c-9d4e-5f60718293a4",
     "state": "draft",
-    "declared_price_vnd": 3950000000,
-    "declared_price_per_m2": 9404762,
-    "reference_price_vnd": 3528000000,
-    "price_deviation_pct": 11.96,
+    "declared_price_vnd": 4620000000,
+    "declared_price_per_m2": 11000000,
+    "reference_price_vnd": 4057200000,
+    "price_deviation_pct": 13.87,
     "price_assessment": "above_table",
-    "price_message": "Giá khai cao hơn giá tham chiếu nhà nước 11,96%. Giá khai thấp hơn bảng giá có thể bị cơ quan thuế ấn định lại.",
+    "price_message": "Giá khai cao hơn giá tham chiếu nhà nước 13,87%. Giá khai thấp hơn bảng giá có thể bị cơ quan thuế ấn định lại.",
     "risk_flags": [],
     "version": 4
   }
@@ -981,7 +1009,7 @@ Phản hồi 200 kèm kết quả đối chiếu giá:
 | Quy tắc | Nội dung |
 |---|---|
 | QT-C6 | `price_assessment` nhận `above_table`, `near_table`, `below_table`. `below_table` khi `price_deviation_pct < -price_underreport_pct` (mặc định âm 10%), và sinh `case_risk_flag` mã `low_price`. |
-| QT-C7 | `reference_price_vnd` chốt theo bảng giá và hệ số K đang hiệu lực tại thời điểm cập nhật; lưu kèm `reference_price_period_id`. |
+| QT-C7 | `reference_price_vnd` chốt theo bảng giá và hệ số K đang hiệu lực tại thời điểm cập nhật; lưu kèm `reference_price_period_id`. Công thức theo [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 3.6: giá bảng × hệ số K × diện tích. Ví dụ trên là thửa 420,00 m² đất ở tại đô thị vị trí 1, giá bảng 8.400.000 đồng/m², K = 1,15: 8.400.000 × 1,15 × 420 = 4.057.200.000 đồng (khớp `reference_price.total_vnd` ở mục 3.2); làm tròn còn `CC-105`. Không xác định được giá tham chiếu (thiếu vùng giá, vị trí hoặc hệ số K hiệu lực) thì `reference_price_vnd` là null và thao tác cần giá tham chiếu trả `422 PRICE_REFERENCE_UNAVAILABLE` (mục 1.5), không dùng giá bảng chưa nhân K thay thế. |
 | QT-C8 | Bên nhận chuyển nhượng xác định bằng số định danh; hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư qua `vneid-connector`. Công dân **không** phải tải ảnh Căn cước của bên nhận. |
 | QT-C9 | `allow_price_publication = true` thì hệ thống tạo bản ghi `consent` mục đích `price_publication`. |
 | QT-C9a | Đổi `case_type` trên hồ sơ nháp chạy lại toàn bộ phép kiểm tương thích với các hồ sơ đang mở trên thửa. Đổi sang một hình thức không tương thích trả `422 CASE_TYPE_INCOMPATIBLE`. |
@@ -1501,7 +1529,7 @@ Vai trò: `verif`.
 }
 ```
 
-`reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng do tranh chấp hoặc ngăn chặn thì tiền cọc (nếu đã có) chuyển sang hoàn trả nguyên vẹn, trừ khi hai bên tranh chấp về chính tiền cọc: khi đó `escrow_deposit.status = 'disputed'` và tiền giữ nguyên tại Kho bạc.
+`reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng vì bất kỳ lý do nào thì tiền cọc (nếu đã có) giữ nguyên tại Kho bạc: hệ thống không tự hoàn trả và không tự sinh `escrow_movement` loại `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Hai bên tranh chấp về chính tiền cọc thì `escrow_deposit.status = 'disputed'`. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`, Văn phòng Đăng ký đất đai thành phố trả lời.
 
 ### 3.7 Xác thực pháp lý
 
@@ -1802,7 +1830,7 @@ Vai trò: `leader`. Header: `Idempotency-Key`.
 | QT-F9 | `treasury_ref` bắt buộc và duy nhất: không có mã giao dịch Kho bạc thì không được ghi biến động. Bảng chỉ `INSERT`. |
 | QT-F10 | Sàn không ra lệnh chuyển tiền; endpoint này **ghi nhận** biến động đã xảy ra ở Kho bạc. |
 | QT-F11 | `escrow_deposit.status = 'disputed'` thì trả `ESCROW_DISPUTED`: tiền giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà. Sàn không phán quyết tranh chấp. |
-| QT-F12 | `release_out` chỉ cho phép khi hồ sơ đã có `notarized_at`. `refund_out` chỉ cho phép khi hồ sơ ở `suspended`, `rejected`, `returned` hoặc `cancelled`. |
+| QT-F12 | `release_out` chỉ cho phép khi hồ sơ đã có `notarized_at`. `refund_out` chỉ cho phép khi hồ sơ ở `suspended`, `rejected`, `returned` hoặc `cancelled`, và chỉ theo lệnh của cán bộ có thẩm quyền; hồ sơ chuyển `suspended` không tự sinh `refund_out` (`QD-COC-01`), tiền cọc của hồ sơ tạm dừng xử lý theo `CC-121`, `CC-30` `[CẦN CHỐT]`. |
 
 #### `POST /api/v1/admin/reconciliations/{id}/resolve`
 
@@ -1856,11 +1884,41 @@ Quy tắc: không tự sửa số tiền. Với `amount_mismatch`, cán bộ ch�
         "price_per_m2": 2520000, "price_after_k_per_m2": 2898000 }
     ],
     "notice": "Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá thị trường."
-  }
+  },
+  "meta": { "period": { "period_name": "Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026",
+                        "valid_from": "2026-01-01", "valid_to": null },
+            "effective_on": "2026-12-10" }
 }
 ```
 
+Tham số và lược đồ của bốn endpoint tra giá bảng (đề xuất của tài liệu, task T1.C6, lược đồ ở `contracts/openapi/pricing-service.openapi.yaml`). `effective_on` (ngày, mặc định hôm nay theo giờ `Asia/Ho_Chi_Minh`; tên tham số theo hiện thực của `pricing-service`, task T1.8) chọn kỳ bảng giá và hệ số K ở cả bốn endpoint. Không xác định được kỳ thì trả `404`; có kỳ nhưng thiếu hệ số K hiệu lực, vùng giá hoặc vị trí thì trả `422 PRICE_REFERENCE_UNAVAILABLE` kèm `details` nêu phần thiếu. Không trả một con số không rõ kỳ hay chưa nhân K (màn hình `C-12`).
+
+| Endpoint | Tham số | Phản hồi |
+|---|---|---|
+| `GET /api/v1/land-prices` | `zone_code`, `land_type_code` (bắt buộc; `zone_code` duy nhất trong một kỳ), `effective_on` | `data` như mẫu trên: `zone` (`LandPriceZone`: `zone_code`, `name`, `admin_unit`, `street_name`, `segment_desc`), `land_type`, `period` (`LandPricePeriod`: `period_id`, `period_name`, `valid_from`, `valid_to`, `legal_basis`), `k_coefficient`, `positions[]`, `notice`; `meta` (`LandPriceMeta`: `period`, `effective_on`) |
+| `GET /api/v1/land-prices/zones` | `admin_unit_code` (bắt buộc), `land_type_code`, `effective_on`, `page`, `page_size` | `data[]` là `LandPriceZone`, dựng ô chọn "Đường / Khu vực"; `meta` gồm phân trang và kỳ |
+| `GET /api/v1/land-prices/compare` | `admin_unit_code`, `land_type_code` (bắt buộc), `position_code` (mặc định `position_1`), `effective_on` | `data[]` gồm `zone`, `price_per_m2`, `price_after_k_per_m2`, xếp theo giá giảm dần; `meta` gồm kỳ, `land_type`, `position_code`, `k_coefficient` |
+| `GET /api/v1/land-prices/parcel/{parcel_code}` | `effective_on` | `ParcelLandPrice`: `parcel_code`, `admin_unit`, `land_type`, `area_m2`, `zone`, `position_code`, `price_per_m2`, `k_coefficient`, `price_after_k_per_m2`, `total_vnd` (giá bảng × K × diện tích, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 3.6), `period`. Quy tắc xác định vùng giá và vị trí của một thửa còn `CC-104`, làm tròn còn `CC-105`; không xác định được thì trả `422 PRICE_REFERENCE_UNAVAILABLE`, không đoán vị trí 1 |
+| `POST /api/v1/admin/land-prices/periods` | Header `Idempotency-Key`; thân `IssuePricePeriodRequest`: `period_name`, `valid_from` (bắt buộc), `legal_basis`, `zones[]` (`zone_code`, `name`, `admin_unit_code`, `street_name`, `segment_desc`), `prices[]` (`zone_code`, `land_type_code`, `position_code`, `position_desc`, `price_per_m2` nguyên đồng), `k_coefficients[]` (`land_type_code`, `admin_unit_code` null là toàn thành phố, `coefficient`, `legal_basis`) | `201`, `data` gồm `period` (kèm `price_row_count`), `zone_count`, `k_coefficient_count`. Lược đồ theo hiện thực của task T1.8, tên trường lấy từ cột `db/pricing` |
+
+Chọn "tất cả các đường" trên `LandPriceLookup.dc.html` gọi `compare`, không gọi `GET /api/v1/land-prices` thiếu `zone_code`.
+
 `GET /api/v1/market-prices` chỉ trả số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố giá, **không kèm thông tin cá nhân**. Nguồn là bảng `fact_published_price` trong ClickHouse.
+
+Tham số và phản hồi của `GET /api/v1/market-prices` (lược đồ `MarketPriceSummary` ở `contracts/openapi/reporting-service.openapi.yaml`, thêm ở task T1.C2 theo khối "Giá giao dịch thực tế đã công bố" của `LandPriceLookup.dc.html`; đây là đề xuất của tài liệu, không phải bản chốt):
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `admin_unit_code`, `land_type_code` (tham số) | string | Lọc theo phường, xã hiện hành và loại đất; không truyền thì tính toàn thành phố |
+| `period_from`, `period_to` (tham số) | date | Kỳ tính, theo quy ước mục 1.3. `[CẦN CHỐT]` kỳ mặc định khi không truyền; tới khi chốt, client truyền tường minh |
+| `recent_limit` (tham số) | integer 0–50 | Số giao dịch đã công bố gần nhất trả kèm; mặc định 0 là không trả |
+| `transaction_count` | integer | Số giao dịch đã công bố trong phạm vi lọc |
+| `min_price_per_m2_vnd`, `median_price_per_m2_vnd`, `max_price_per_m2_vnd` | integer \| null | Đơn giá thấp nhất, trung vị, cao nhất, đồng trên mét vuông; null khi không có giao dịch |
+| `monthly_medians[]` | `month` (`YYYY-MM`), `median_price_per_m2_vnd` | Trung vị theo tháng |
+| `recent_transactions[]` | `completed_month`, `land_type`, `area_m2`, `price_per_m2_vnd` | Thời điểm chỉ ở mức tháng |
+| `meta.aggregated_at` | date-time | Mốc tổng hợp (`QT-RP2`) |
+
+Mức chênh giữa giá giao dịch và giá bảng (dòng "cao hơn giá bảng khoảng 9%" trên artboard) do giao diện tính từ phản hồi này và `GET /api/v1/land-prices`, không có trường riêng. `[CẦN CHỐT]` Số giao dịch tối thiểu trong một phạm vi lọc để được công bố mức giá, để không suy ra được giá của một giao dịch cụ thể khi phạm vi chỉ có một hai giao dịch. Ai trả lời: bộ phận an toàn thông tin cùng phòng giá đất của Sở Nông nghiệp và Môi trường.
 
 ### 3.11 Phản ánh, kiến nghị, khiếu nại
 
@@ -1920,6 +1978,7 @@ Phản hồi (201):
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
 |---|---|---|---|
 | GET | `/api/v1/admin/dashboard` | recv, verif, leader | Tổng quan: khối lượng, thời hạn, cảnh báo, theo đơn vị. |
+| GET | `/api/v1/digitization-coverage` | guest | Phạm vi triển khai và tỷ lệ số hoá thửa đất theo địa bàn: toàn thành phố, theo địa bàn trước sắp xếp, theo phường và xã. Đề xuất của tài liệu (T1.C2). |
 | GET | `/api/v1/admin/reports/case-volume` | leader | Tổng giao dịch và tổng giá trị theo kỳ, xu hướng 12 tháng. |
 | GET | `/api/v1/admin/reports/by-admin-unit` | leader | Thống kê theo 103 phường, xã; theo 28 khu vực đăng ký; theo địa bàn trước sắp xếp. |
 | GET | `/api/v1/admin/reports/by-case-type` | leader | Theo loại giao dịch. |
@@ -1939,6 +1998,23 @@ Phản hồi (201):
 | QT-RP4 | Mỗi lần tải tệp kết xuất ghi `audit_log` mã `report.download` với `is_sensitive = true` khi `includes_personal_data = true`. |
 | QT-RP5 | Cán bộ có `officer_data_scope.allow_personal_data = false` chỉ nhận số liệu tổng hợp; endpoint lọc bỏ mọi trường nhận dạng, không chỉ ẩn trên giao diện. |
 
+Phản hồi của `GET /api/v1/admin/dashboard` (lược đồ `AdminDashboard`) và `GET /api/v1/admin/reports/by-admin-unit` (lược đồ `AdminUnitReportRow`). Trường lấy theo `AdminDashboard.dc.html`, `Reports.dc.html` và [màn hình](07-man-hinh.md) `A-01`, `A-09`; thêm ở task T1.C2, là đề xuất của tài liệu. Giá trị `null` nghĩa là chưa tính được hoặc chưa chốt định nghĩa: giao diện hiển thị dấu gạch, không hiển thị số 0. Mức thay đổi so với kỳ trước do giao diện tính từ cặp giá trị kỳ này và kỳ trước; API không trả phần trăm thay đổi.
+
+| Trường của `AdminDashboard` | Kiểu | Ý nghĩa |
+|---|---|---|
+| `case_count`, `previous_case_count` | integer \| null | Số hồ sơ trong kỳ và kỳ liền trước cùng độ dài, đếm theo `submitted_at`. `[CẦN CHỐT]` có tính hồ sơ đã thu hồi, bị từ chối, bị trả lại hay không — Văn phòng Đăng ký đất đai thành phố |
+| `awaiting_verification_count` | integer \| null | Nhãn "Chờ xác thực". `[CẦN CHỐT]` tập `case_state` được tính — Văn phòng Đăng ký đất đai thành phố |
+| `avg_processing_days` | number \| null, một chữ số thập phân | Nhãn "TB: … ngày". `[CẦN CHỐT]` đo ở bước nào, ngày làm việc hay ngày lịch — Văn phòng Đăng ký đất đai thành phố |
+| `user_count`, `new_user_count` | integer \| null | Nhãn "Người dùng" và số mới trong kỳ. `[CẦN CHỐT]` có gồm cán bộ hay không — Sở Nông nghiệp và Môi trường |
+| `total_value_vnd`, `previous_total_value_vnd` | integer \| null | Tổng giá trị, số nguyên đồng; giao diện quy đổi sang tỷ đồng. `[CẦN CHỐT]` giá khai hay giá trên hợp đồng đã công chứng |
+| `overdue_case_count` | integer \| null | Hồ sơ đang mở vượt thời hạn bước hiện tại |
+| `digitization` | `DigitizationTotals` \| null | Dòng "Số hoá đất đai" ở chân màn. Mẫu số `[CẦN CHỐT]` theo D-07 và `CC-39`; tới khi chốt, `total_parcel_count` và `digitized_rate_pct` trả `null` |
+| `meta.aggregated_at` | date-time | Mốc tổng hợp (`QT-RP2`), nhãn "Cập nhật: …" |
+
+`GET /api/v1/digitization-coverage` (vùng công khai, lược đồ `DigitizationCoverage`) trả `totals` (số thửa đã số hoá, tổng số thửa, tỷ lệ phần trăm hai chữ số thập phân, số phường và xã triển khai), `by_legacy_province[]` (cùng các chỉ số theo ba địa bàn trước sắp xếp, kèm số phường và số xã) và `by_admin_unit[]` (cùng các chỉ số theo từng phường, xã, kèm chi nhánh Văn phòng Đăng ký đất đai phụ trách, sắp xếp giảm dần theo tỷ lệ). Đây là nguồn của khối "Phạm vi triển khai" và ba chỉ số của khối số liệu trang chủ trên `Main.dc.html`. Số liệu trên artboard (3.218.470 thửa, 55,09%, 64%, 51%, 47%…) là số minh hoạ, không phải dữ liệu nạp sẵn (`P5-17`). `[CẦN CHỐT]` mẫu số của tỷ lệ số hoá theo D-07 và `CC-39`; tới khi chốt, tổng số thửa và tỷ lệ trả `null` ở mọi mức và giao diện hiển thị dấu gạch.
+
+`GET /api/v1/admin/reports/by-admin-unit` nhận `group_by` (`admin_unit` mặc định, `registry_branch`, `legacy_province`), `legacy_province_code`, `registry_branch_id`, `case_type`, `period_from`, `period_to`, phân trang theo trang và `sort` (cho phép `case_count`, `total_value_vnd`; mặc định `-case_count`, dùng cho khối "Top phường/xã"). Mỗi dòng có `admin_unit`, `registry_branch`, `legacy_province_code`, `legacy_province_name`, `ward_count`, `commune_count` (hai trường cuối chỉ khi nhóm theo khu vực đăng ký hoặc địa bàn trước sắp xếp), `case_count`, `total_value_vnd`, `previous_case_count`, `previous_total_value_vnd`. `meta` gồm `PageMeta` cộng `aggregated_at`, `group_by`, `scope_filtered`. `[CẦN CHỐT]` cột "Tăng trưởng" của `Reports.dc.html` tính trên số giao dịch hay trên giá trị — Sở Nông nghiệp và Môi trường.
+
 ### 3.13 Nhật ký kiểm toán
 
 | Phương thức | Đường dẫn | Vai trò | Mô tả |
@@ -1950,6 +2026,8 @@ Phản hồi (201):
 | GET | `/api/v1/admin/anchors` | leader, admin | Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái. |
 | GET | `/api/v1/admin/ledger/status` | leader, admin | Lớp sổ cái nào đang là primary và lớp nào đang ghi kép, trạng thái từng lớp, số bản ghi còn chờ ghi mốc. Quyền đọc: `audit.read`. |
 | POST | `/api/v1/admin/audit-logs/export` | leader | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất. |
+
+`GET /api/v1/admin/audit-logs/summary` nhận tham số `day` (ngày theo giờ `Asia/Ho_Chi_Minh`, mặc định ngày hiện tại) và trả lược đồ `AuditLogSummary`, thêm ở task T1.C2 theo bốn thẻ của `AuditLog.dc.html` (đề xuất của tài liệu): `day`, `event_count` (số bản ghi `audit_log` trong ngày), `failed_login_count` (`category = auth`, `result = failure`), `anomaly_alert_count` (cảnh báo bảo mật phát sinh trong ngày), `sensitive_action_count` (`is_sensitive = true`), `computed_at`. Số liệu tính trong phạm vi dữ liệu của người gọi. Hai điểm `[CẦN CHỐT]`: sau D-08 lần đăng nhập sai của cán bộ xảy ra trên Keycloak, nên chỉ vào `audit_log` nếu sự kiện đăng nhập của Keycloak được chuyển về sàn — cách chuyển chưa chốt (kiến trúc trưởng cùng bộ phận an toàn thông tin); và `anomaly_alert_count` đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý (cùng người trả lời). Danh sách hoạt động gần đây của `A-01` lấy từ `GET /api/v1/admin/audit-logs`, không nằm trong phản hồi này.
 
 `GET /api/v1/admin/audit-logs/{id}/proof` phản hồi. Một bản ghi có thể đã được ghi mốc trên **nhiều lớp sổ cái** cùng lúc, nên `anchors` là một mảng, mỗi phần tử một lớp; các phần tử của cùng một lô logic dùng chung `anchor_group_id` và phải có **cùng `merkle_root`**. Nguồn dữ liệu: bảng `anchor_record_link` cùng `blockchain_anchor`:
 
@@ -2145,7 +2223,7 @@ Vai trò: `verif`, `leader`.
 | PUT | `/api/v1/admin/settings/{key}` | admin | Cập nhật. Khoá có `requires_leader_approval` cần phê duyệt. |
 | GET | `/api/v1/admin/settings/history` | admin, leader | Lịch sử thay đổi cấu hình. |
 | GET | `/api/v1/admin/admin-units` | admin, recv, verif, leader | Danh mục 103 phường, xã đang hiệu lực. |
-| GET | `/api/v1/admin/admin-units/versions` | admin | Danh mục theo phiên bản, kể cả đơn vị đã hết hiệu lực. |
+| GET | `/api/v1/admin/admin-units/versions` | admin | Danh mục theo phiên bản, kể cả đơn vị đã hết hiệu lực. Chưa có endpoint tạo phiên bản mới của danh mục: bản triển khai đang nạp bằng lệnh nhập của `land-parcel-service` (task T1.6), xem `CC-133`. |
 | GET | `/api/v1/admin/registry-branches` | admin, leader | 28 chi nhánh và địa bàn phụ trách. |
 | GET | `/api/v1/admin/reject-reasons` | admin, verif | Mẫu lý do từ chối kèm căn cứ pháp lý. |
 | PUT | `/api/v1/admin/reject-reasons/{code}` | admin | Cập nhật mẫu lý do. Căn cứ pháp lý không được để rỗng. |
@@ -2265,7 +2343,7 @@ Nhóm chức năng 1 trong chín nhóm ở [phân quyền](06-phan-quyen.md) m�
 | POST | `/api/v1/admin/admin-units/mappings` | admin | `admin_unit_mapping.update` | Thêm một dòng ánh xạ. |
 | PATCH | `/api/v1/admin/admin-units/mappings/{id}` | verif, leader | `admin_unit_mapping.update` | Sửa một dòng ánh xạ. Header `If-Match` bắt buộc. |
 | POST | `/api/v1/admin/admin-units/mappings/import` | admin | `admin_unit_mapping.import` | Nhập một **phiên bản** bản đồ chuyển đổi mới theo lô, dạng tệp. Idempotency bắt buộc. |
-| GET | `/api/v1/admin/admin-units/mappings/resolve` | recv, verif, leader, admin | `admin_unit_mapping.read` | Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng ứng viên. |
+| GET | `/api/v1/admin/admin-units/mappings/resolve` | recv, verif, leader, admin | `admin_unit_mapping.read` | Tra một chuỗi địa chỉ cũ ra danh sách đơn vị hiện hành ứng viên, kèm độ chắc chắn của từng ứng viên. Tham số `q` (bắt buộc), `as_of` (ngày tra danh mục), `document_date` (ngày cấp giấy tờ ghi địa chỉ cũ), theo hiện thực task T1.6. |
 
 | Quy tắc | Nội dung |
 |---|---|
@@ -2510,8 +2588,8 @@ Nhóm chức năng 8. Như nhóm biểu mẫu: **soạn và phát hành là hai 
 
 | Phương thức | Đường dẫn | Vai trò | Mã quyền | Mô tả |
 |---|---|---|---|---|
-| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. |
-| GET | `/api/v1/news/{slug}` | guest | `news.read_public` | Chi tiết một tin đã phát hành. |
+| GET | `/api/v1/news` | guest | `news.read_public` | Tin đã phát hành. Phân trang theo trang. Lọc loại tin bằng tham số `category`, nhận một hoặc nhiều giá trị của enum `news_category` (`policy`, `guide`, `announcement`, `price_notice`). Đề xuất của tài liệu (task T1.C6): tìm theo `q` (tiêu đề, tóm tắt), sắp xếp `sort` (`-published_at` mặc định, `published_at`), `meta.category_counts` là số tin theo từng loại để dựng số trên chip. |
+| GET | `/api/v1/news/{slug}` | guest | `news.read_public` | Chi tiết một tin đã phát hành, kèm `version_history` (các phiên bản đã phát hành). Tham số `version_no` mở một phiên bản cũ đã phát hành (đề xuất, task T1.C6). Tin đã thu hồi vẫn mở được, kèm `withdrawn_at`, `withdraw_reason`, `withdrawn_by` (`AC-007`). |
 | GET | `/api/v1/admin/news` | leader, admin | `news.draft` | Danh sách tin kể cả bản nháp và tin đã thu hồi. |
 | POST | `/api/v1/admin/news/drafts` | leader, admin | `news.draft` | Tạo bản nháp tin. |
 | PATCH | `/api/v1/admin/news/drafts/{id}` | leader, admin | `news.draft` | Sửa bản nháp. Header `If-Match` bắt buộc. |
@@ -2527,6 +2605,7 @@ Nhóm chức năng 8. Như nhóm biểu mẫu: **soạn và phát hành là hai 
 | QT-NW5 | Mỗi lần phát hành, thu hồi, gỡ tin ghi `audit_log` kèm cả người soạn và người phát hành. |
 | QT-NW6 | `GET /api/v1/news` không cần đăng nhập, cache CDN 300 giây. Phản hồi **không** chứa mã hồ sơ, tên công dân hay số định danh: tin tức là nội dung chính sách và hướng dẫn, không phải thông báo về một hồ sơ cụ thể. Thông báo về một hồ sơ đi qua `notification`, không đi qua nhóm này. |
 | QT-NW7 | Thu hồi tin **không** xoá bản ghi: tin chuyển sang trạng thái đã thu hồi, giữ nguyên nội dung và lịch sử, vì tin đã phát hành trên cổng của cơ quan nhà nước là một văn bản đã công bố. |
+| QT-NW8 | Đề xuất của tài liệu (task T1.C6). Bốn trường của `NewsItem` chưa có cột nguồn trong `db/notification`: `effective_from` (ngày hiệu lực của văn bản, khác ngày phát hành, dùng ở `C-16`), `issuing_unit_name` (đơn vị phát hành, dùng ở `C-22` và cách sắp xếp "theo đơn vị phát hành"), `pdf_url` (bản PDF của `C-16`), và định dạng của `body`. Bốn trường trả `null` tới khi `CC-134` được chốt; giao diện không lấy ngày phát hành thay ngày hiệu lực. |
 
 ---
 
@@ -2609,7 +2688,7 @@ Quy tắc chung cho webhook vào:
 | Topic | Một topic cho mỗi tiền tố tên sự kiện: `gddd.domain.<tiền tố>`, ví dụ `gddd.domain.case`, `gddd.domain.audit`. Không gian tên `gddd.domain.*` tách khỏi topic CDC `gddd.<schema>.<bảng>` của Debezium ([tích hợp](05-tich-hop.md) mục 5.15) |
 | Khoá phân vùng | Theo từng sự kiện ở `catalog.yaml` (`partition_key`), thường là khoá bản ghi gốc, để mọi sự kiện của một hồ sơ hay một thửa giữ đúng thứ tự |
 | Nhóm tiêu thụ | Mỗi service tiêu thụ một nhóm, tên bằng tên service |
-| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`) |
+| Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`). Tên service giữ nguyên văn, kể cả hậu tố `-service`, ví dụ `gddd.domain.dlt.notification-service` (đề xuất của tài liệu, ghi ở `contracts/events/catalog.yaml`) |
 | Số phân vùng, hệ số nhân bản, thời hạn giữ | `[CẦN CHỐT]` (`EV-02`). Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường |
 
 Mẫu transactional outbox là bắt buộc: service ghi `outbox_event` trong schema của chính nó, trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên Kafka. Bảng `outbox_event` có đủ cột của vỏ chung dưới đây ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.9). `aggregate_id` là chuỗi: `uuid` dạng chuẩn, hoặc khoá text nguyên văn với bản ghi gốc khoá text như `integration_endpoint`.
@@ -2647,7 +2726,7 @@ Vỏ chung của mọi sự kiện:
 | `listing.price_changed` | Đổi giá rao | notification (người đã lưu tin) | `listing_id`, `old_price_vnd`, `new_price_vnd` |
 | `listing.delisted` | Gỡ tin | notification (người đã lưu tin) | `listing_id`, `delist_reason` |
 | `parcel.synced` | Đồng bộ xong một thửa | — | `parcel_id`, `sync_status`, `changed_fields` |
-| `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case | `parcel_id`, `sync_status`, `sync_error_id` |
+| `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case, integration-gateway | `parcel_id`, `sync_status`, `sync_error_id` |
 | `parcel.unlocked` | Mở lại sau khi xử lý lệch | notification | `parcel_id`, `resolved_by` |
 | `restriction.created` | Ghi nhận văn bản ngăn chặn | case (tự tạm dừng hồ sơ), notification, audit | `restriction_id`, `parcel_id`, `restriction_type`, `impact`, `affected_case_ids` |
 | `restriction.expiring` | Sắp hết hiệu lực trong 30 ngày | notification (cán bộ) | `restriction_id`, `effective_to` |
@@ -2667,7 +2746,8 @@ Vỏ chung của mọi sự kiện:
 | `sync.started` | Bắt đầu phiên đồng bộ | — | `sync_job_id`, `endpoint_code`, `job_type` |
 | `sync.completed` | Kết thúc phiên đồng bộ | reporting | `sync_job_id`, `status`, `records_read`, `records_error` |
 | `sync.failed` | Phiên đồng bộ lỗi | notification (quản trị hệ thống) | `sync_job_id`, `endpoint_code`, `error_summary` |
-| `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính) | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
+| `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính), land-parcel | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
+| `ilis.parcel_snapshot_synced` | Lấy về ảnh dữ liệu của một thửa từ iLIS | land-parcel (cập nhật bản sao đọc) | `ilis_parcel_id`, `parcel_id`, `sync_job_id`, `source_updated_at`, `fetched_at`, `parcel`, `certificates`, `land_users`, `restrictions` |
 | `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
 | `audit.entry_recorded` | Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động | audit | `category`, `action_code`, `action_label`, `actor_role_code`, `target_type`, `target_id`, `target_label`, `result`, `admin_unit_code`, `client_ip`, `user_agent`, `session_id`, `details`, `is_sensitive`, `anchor_mode`, `ledger_record` |
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |

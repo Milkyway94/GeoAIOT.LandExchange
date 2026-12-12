@@ -1,0 +1,230 @@
+/* Khung chung các màn công khai (T1.10): khung trang, cột phụ, đường dẫn phân cấp, nhóm nút. */
+
+.p-wide,
+.p-narrow {
+  margin: 0 auto;
+  padding: var(--sp-8) var(--sp-12) var(--sp-12);
+}
+
+.p-narrow {
+  max-width: 1200px;
+  padding-left: var(--sp-6);
+  padding-right: var(--sp-6);
+}
+
+.p-head {
+  margin-bottom: var(--sp-6);
+}
+
+.p-head--row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.p-head__aside {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.p-lead {
+  margin-top: var(--sp-2);
+  max-width: 72ch;
+  font-size: var(--fs-14);
+  color: var(--tx2);
+  line-height: 1.6;
+}
+
+.p-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--sp-6);
+  margin-top: var(--sp-5);
+  align-items: start;
+}
+
+.p-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.p-panel {
+  margin-top: var(--sp-5);
+}
+
+.p-anchors {
+  margin-bottom: var(--sp-2);
+}
+
+.p-side {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  line-height: 1.6;
+}
+
+.p-side--info {
+  background: var(--pril);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.p-side__note {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+.p-doclist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.p-doclist li,
+.p-doclist__row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.p-doclist svg,
+.p-doclist__row svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--pri);
+}
+
+.p-doclist strong {
+  display: block;
+  color: var(--tx);
+  font-weight: 600;
+}
+
+.p-doclist__note {
+  display: block;
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+.p-downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.p-downloads .btn {
+  justify-content: flex-start;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.crumbs a {
+  color: var(--tx2);
+}
+
+.crumbs a:hover {
+  color: var(--pri);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--pri);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+/* Nhóm nút chuyển cách hiển thị */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-6);
+  overflow: hidden;
+  background: var(--sf);
+}
+
+.seg__btn {
+  min-height: var(--h-btn-sm);
+  padding: 0 var(--sp-3);
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-right: 1px solid var(--bd);
+  background: transparent;
+  color: var(--tx2);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.seg__btn:last-child {
+  border-right: 0;
+}
+
+.seg__btn:hover {
+  color: var(--pri);
+}
+
+.seg__btn.on {
+  background: var(--pril);
+  color: var(--pri);
+  font-weight: 600;
+}
+
+/* Tab trên nền trang: chữ --tx2 để đạt tương phản 4,5:1 (8.8) */
+.tabs .tb {
+  color: var(--tx2);
+}
+
+.tabs .tb.on {
+  color: var(--pri);
+}
+
+@media (max-width: 1279px) {
+  .p-wide {
+    padding: var(--sp-6);
+  }
+  .p-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .p-wide,
+  .p-narrow {
+    padding: var(--sp-5) 14px var(--sp-8);
+  }
+  .p-lead,
+  .p-side,
+  .p-side__note,
+  .p-doclist__note {
+    font-size: var(--fs-13);
+  }
+  .seg__btn {
+    min-height: 44px;
+  }
+}

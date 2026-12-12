@@ -320,6 +320,51 @@
       ],
       "x-source": "specs/schema.sql: CREATE TYPE ledger_record_type",
       "description": "Loại bản ghi bắt buộc ghi mốc. Danh sách đóng theo docs/09-bao-mat.md mục 9.6; không có giá trị nào nghĩa là bỏ ghi mốc."
+    },
+    "certificate_status": {
+      "type": "string",
+      "enum": [
+        "issued",
+        "processing",
+        "not_issued",
+        "revoked",
+        "replaced"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE certificate_status",
+      "description": "Trạng thái Giấy chứng nhận."
+    },
+    "land_use_term_type": {
+      "type": "string",
+      "enum": [
+        "indefinite",
+        "fixed_term"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE land_use_term_type",
+      "description": "Thời hạn sử dụng đất: lâu dài hoặc có thời hạn."
+    },
+    "party_kind": {
+      "type": "string",
+      "enum": [
+        "citizen",
+        "organization"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE party_kind",
+      "description": "Loại chủ thể: cá nhân hoặc tổ chức."
+    },
+    "area_m2": {
+      "type": "string",
+      "pattern": "^[0-9]{1,12}\\.[0-9]{2}$",
+      "description": "Diện tích mét vuông, chuỗi thập phân đúng hai chữ số sau dấu chấm, tương ứng numeric(14,2). Không dùng số thực."
+    },
+    "sha256_hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Băm SHA-256 dạng hex chữ thường (băm có muối theo ADR-011, cùng cách băm với cột *_hash)."
+    },
+    "share_ratio": {
+      "type": "string",
+      "pattern": "^(0\\.[0-9]{1,4}|1(\\.0{1,4})?)$",
+      "description": "Tỷ lệ sở hữu trong (0, 1], chuỗi thập phân tối đa bốn chữ số, tương ứng numeric(6,4)."
     }
   }
 }

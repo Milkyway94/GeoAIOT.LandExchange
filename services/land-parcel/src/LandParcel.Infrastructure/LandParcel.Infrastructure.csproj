@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hạ tầng của land-parcel-service: EF Core 10 ánh xạ vào db/land_parcel và db/shared (không sinh
+    migration; migration thuộc contract-owner), Kafka, Elasticsearch 8, gRPC tới identity-service.
+  -->
+  <PropertyGroup>
+    <RootNamespace>LandParcel.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" />
+    <PackageReference Include="Confluent.Kafka" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../LandParcel.Application/LandParcel.Application.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LandParcel.IntegrationTests" />
+  </ItemGroup>
+</Project>

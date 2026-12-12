@@ -3,7 +3,11 @@
 Từ task T0.3, nguồn chuẩn của lược đồ là các migration trong `db/`, mỗi service một schema
 PostgreSQL (`db/README.md`). `specs/schema.sql` là bản gộp sinh từ `db/` bằng `db/gop-schema.sh`.
 Từ task T0.7, `db/` cũng là nguồn chuẩn của mọi enum; `specs/schema.sql` không sửa tay.
-Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả hai mươi bảy phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8).
+Tài liệu này ghi cách chạy lại, số đối tượng đo được, và kết quả bốn mươi mốt phép thử ràng buộc nghiệp vụ (T22–T27 thêm ở task T0.8; T28–T37 thêm ở task T1.C1, chạy dưới tài khoản ứng dụng; T38–T40 thêm ở task T1.C5; T41 thêm ở task T1.C8).
+
+<!-- ci:so-loi-ky-vong=74 -->
+
+Số dòng `ERROR` kỳ vọng khi chạy `specs/kiem-thu-rang-buoc.sql` trên cơ sở dữ liệu vừa nạp: **74** (42 của T1–T27, 24 của T28–T37, 7 của T38–T40, 1 của T41). Dòng chú thích máy đọc ở trên là nguồn cho `.github/scripts/dem-loi-rang-buoc.py`; đổi số phép thử BI CHAN thì đổi cả hai.
 
 ## Kết quả đã đạt
 
@@ -50,6 +54,55 @@ Phân bổ theo schema sau T0.7:
 | `notification` | 7 | 4 | 15 |
 | `reporting` | 5 | 5 | 20 |
 | Cộng | 100 | 85 | 379 |
+
+### Sau T1.C1 (tài khoản theo service, chính sách hàng, ghi nhận V0 lần 3)
+
+Đo trên cơ sở dữ liệu trống nạp bằng `db/nap-thu.sh` (21 tệp), lọc 10 schema của sàn; nạp
+`specs/schema.sql` vào cơ sở dữ liệu trống khác cho `pg_dump --schema-only --no-owner` giống hệt
+(10678 dòng mỗi bên, 0 dòng khác; bản dump gồm cả `GRANT` và chính sách hàng).
+
+| Đối tượng | Sau T0.8b | Sau T1.C1 | Chênh lệch |
+|---|---|---|---|
+| Kiểu enum | 85 | 85 | 0 |
+| Giá trị enum | 379 | 379 | 0 |
+| Bảng (gồm phân vùng) | 100 | 100 | 0 |
+| View | 0 | 2 | +2: `shared.public_land_parcel`, `transaction.public_listing` |
+| Chỉ mục | 326 | 327 | +1: `idx_case_provisional_units` (GIN một phần) |
+| Trigger | 95 | 95 | 0 |
+| Hàm, thủ tục | 11 | 25 | +12 hàm `common.app_*` đọc biến phiên, +1 thủ tục `common.transfer_schema_ownership`, +1 `shared.is_case_party`. 5 hàm `SECURITY DEFINER` (bốn hàm kiểm ràng buộc liên dòng đổi sang, cộng `is_case_party`) |
+| Ràng buộc CHECK | 240 | 251 | +11: 9 `chk_outbox_traceparent` / `chk_ioutbox_traceparent`, `chk_setting_key_format`, `chk_case_provisional_unit` |
+| Khoá chính và UNIQUE | 137 | 137 | 0 |
+| Khoá ngoại | 98 | 98 | 0 |
+| Chính sách hàng (`pg_policy`) | 0 | 35 | `transaction` 23, `land_parcel` 6, `shared` 4, `document` 2 |
+| Bảng bật và `FORCE ROW LEVEL SECURITY` | 0 | 26 | |
+| Vai trò `svc_*`, `gddd_*` | 0 | 12 | 9 tài khoản service, `gddd_owner`, `gddd_integrity`, `gddd_public_read` |
+| Khoá `system_setting` | 34 | 34 | 0 |
+
+Cột mới (không đổi số bảng): `traceparent` ở 9 bảng hộp thư ra; `admin_unit_provisional`,
+`admin_unit_candidate_codes` ở `shared.transaction_case`.
+
+### Sau T1.C5 (view công khai hình học, bảng tích hợp, tài khoản Debezium)
+
+Đo trên `postgis/postgis:16-3.4`, cơ sở dữ liệu trống nạp bằng `db/nap-thu.sh` (24 tệp), lọc 10 schema
+của sàn. Cách đếm của bảng này: `pg_class` theo `relkind` (bảng gồm `r`, `p`; chỉ mục `i` gồm cả chỉ mục
+của phân vùng), `pg_constraint` mọi loại, `pg_trigger` không nội bộ; nên số chỉ mục và ràng buộc không so
+trực tiếp được với bảng T1.C1 ở trên. Nạp `specs/schema.sql` vào cơ sở dữ liệu trống khác cho
+`pg_dump -s` giống hệt (11416 dòng mỗi bên, `diff` không ra dòng nào).
+
+| Đối tượng | Trước T1.C5 | Sau T1.C5 | Chênh lệch |
+|---|---|---|---|
+| Bảng (gồm phân vùng) | 100 | 101 | +1: `land_parcel.integration_webhook_receipt` |
+| View | 2 | 4 | +2: `land_parcel.public_parcel_geometry`, `land_parcel.public_admin_unit` |
+| Chỉ mục | 308 | 311 | +3: khoá chính và `uq_webhook_receipt_ref`, `idx_webhook_receipt_pending`; `uq_sync_error_target` tạo lại thêm cột |
+| Ràng buộc | 486 | 491 | +5: khoá chính, khoá ngoại, `chk_iwr_ref`, `chk_iwr_masking` của bảng mới; `chk_seq_ilis_parcel_id` |
+| Trigger | 95 | 96 | +1: `trg_set_updated_at` của bảng mới |
+| Chính sách hàng | 35 | 35 | 0 |
+| Kiểu enum | 85 | 85 | 0 |
+| Vai trò `svc_*`, `gddd_*` | 12 | 13 | +1: `gddd_cdc` |
+| Publication | 0 | 1 | `gddd_cdc_publication`, 16 bảng |
+
+Cột mới: `sync_error_queue.ilis_parcel_id`. Cảnh báo `wal_level is insufficient to publish logical changes`
+khi nạp trên cụm mặc định là cảnh báo, không phải lỗi; cụm thật đặt `wal_level = logical`.
 
 ## Hai lỗi đã phát hiện khi chạy thật
 
@@ -99,7 +152,7 @@ psql -d sandat -f specs/kiem-thu-rang-buoc.sql
 Lưu ý: lớp giả định nghĩa `geometry` là `text`, nên **không kiểm được gì về không gian**.
 Phần hình học, diện tích, chồng lấn phải kiểm trên môi trường có PostGIS thật.
 
-## Hai mươi bảy phép thử và kết quả
+## Bốn mươi phép thử và kết quả
 
 T1–T8 là bộ phép thử trước T0.3, chỉ đổi tên bảng sang có tiền tố schema. T9–T11 là ba phép thử tài
 khoản cán bộ, viết lại ở T0.7 theo D-08 (cán bộ đăng nhập qua Keycloak, sàn không lưu mật khẩu);
@@ -143,6 +196,20 @@ T21 đã dùng thời điểm cố định từ T0.7. Các câu còn dùng `now(
 | T25. `case_code_province_prefix` (`is_editable = false`): chuyển `is_editable` sang `true`, `DELETE`; `DELETE` một khoá thường; sửa giá trị khoá thường (rollback) | Ba lệnh đầu bị chặn; sửa giá trị thành công | Đạt |
 | T26. `admin_unit` `GL-9001`: sửa tên, cấp, đơn vị cha, ranh giới; `DELETE`; `TRUNCATE admin_unit CASCADE` | Cả sáu bị chặn | Đạt: trigger `trg_admin_unit_versioned` và `trg_admin_unit_no_truncate` |
 | T27. `admin_unit` `GL-9001`: đóng hiệu lực (`status = merged`, `valid_to`); mở lại `valid_to`; dời `valid_to`; quay về `active`; `merged` sang `dissolved` | Lệnh đầu thành công; bốn lệnh sau bị chặn | Đạt: còn `merged`, `valid_to = 2025-07-01` |
+| T28. Cán bộ xã A (`svc_transaction`, `receiving_officer`, phạm vi `GL-9101`): đọc hồ sơ `CT-GL-91*`; bên tham gia hồ sơ xã B; sửa hồ sơ B; lập hồ sơ ở B. Rồi `svc_land_parcel`: thửa, Giấy chứng nhận, ngăn chặn | Thấy hồ sơ A và hồ sơ địa bàn tạm có A là ứng viên, không thấy hồ sơ B; 0 bên; `UPDATE 0`; lập hồ sơ bị chặn; chỉ thấy thửa và Giấy chứng nhận xã A, 0 ngăn chặn của B | Đạt: `CT-GL-911-001`, `CT-GL-912-002` (`admin_unit_provisional = t`); lỗi "new row violates row-level security policy" |
+| T29. Ba tài khoản (`svc_transaction`, `svc_land_parcel`, `svc_document`) không đặt biến phiên | 0 dòng ở mọi bảng có chính sách hàng | Đạt: 0 ở hồ sơ, thửa, bên, tin, khiếu nại, cọc, Giấy chứng nhận, chủ sử dụng, ngăn chặn, giấy tờ |
+| T30. Phiên mang `system_admin`, gán sai phạm vi toàn thành phố, `can_view_case_content = on` | 0 dòng nội dung hồ sơ (ràng buộc 9) | Đạt: 0 ở cả ba tài khoản |
+| T31. `svc_pricing` đọc `transaction`, `svc_land_parcel` đọc `shared.transaction_case`, `svc_transaction` đọc `identity`, `svc_integration_gateway` đọc `parcel_owner`, `svc_document` đọc `blockchain` | Năm lệnh bị chặn | Đạt: `permission denied for schema` × 3, `permission denied for table` × 2 |
+| T32. (a) thuộc tính vai trò `svc_*`, chủ sở hữu, thành viên `gddd_owner`/`gddd_integrity`; (b) `SET session_replication_role = replica`; tắt chính sách hàng; tắt trigger `system_setting`; gỡ `chk_setting_ledger_keys_allowlist`; `SET row_security = off` rồi đọc; `TRUNCATE outbox_event`; `UPDATE audit_log` (`svc_blockchain`); `SET ROLE gddd_owner` | (a) 0 dòng; (b) tám lệnh bị chặn | Đạt: `permission denied to set parameter`, `must be owner` × 3, "query would be affected by row-level security policy", `permission denied for table` × 2, `permission denied to set role` |
+| T33. `svc_transaction` thêm khoá `аnchor_enabled` (chữ `а` Kirin), `anc hor_enabled`, `tsa_enabled`, `timestamping_enabled` | Bốn lệnh bị chặn, còn 34 khoá, 0 khoá sai dạng | Đạt: `chk_setting_key_format` × 2 (G1), `chk_setting_ledger_keys_allowlist` × 2 (G2) |
+| T34. `svc_transaction` `SET ROLE gddd_public_read`: đọc `public_listing` khi thiếu biến; đặt `app.actor_kind = public` rồi đọc hai view; đọc bảng gốc `listing`, `land_parcel` | 0 dòng khi thiếu biến; 1 tin, 2 thửa giả lập; hai lệnh đọc bảng gốc bị chặn | Đạt: số điện thoại rỗng vì người đăng không cho phép; `permission denied for table` × 2 |
+| T35. Công dân Y (người lập hồ sơ A) và X (không liên quan): đọc hồ sơ; X lập hồ sơ đứng tên Y; X mở thế chấp `received` trên thửa có chuyển nhượng của Y mà X không thấy | Y thấy hồ sơ A và 1 bên; X thấy 0; hai lệnh ghi bị chặn | Đạt: lỗi chính sách hàng; ma trận tương thích chặn "Phải giải chấp trước khi chuyển nhượng" dù X không thấy hồ sơ của Y (hàm `SECURITY DEFINER`) |
+| T36. Hồ sơ địa bàn tạm có danh sách ứng viên không chứa `admin_unit_code` | Bị chặn | Đạt: `chk_case_provisional_unit` |
+| T37. `outbox_event.traceparent` sai dạng W3C; rồi đúng dạng | Lệnh đầu bị chặn, lệnh sau thành công | Đạt: `chk_outbox_traceparent`; `INSERT 0 1` |
+| T38. Cột của hai view hình học; `svc_land_parcel` `SET ROLE gddd_public_read` đọc `public_parcel_geometry` khi thiếu biến, rồi với `app.actor_kind = public`; đọc `public_admin_unit`; đọc bảng gốc `parcel_geometry`, `admin_unit` | Đúng 3 cột (`parcel_id`, `geom`, `centroid`) và 9 cột ranh giới; 0 dòng khi thiếu biến; 1 thửa, 2 phường xã giả lập kèm `valid_from`; hai lệnh đọc bảng gốc bị chặn | Đạt: không lộ `geom_3405`, `computed_area_m2`, `source_srid`, `synced_at`; `permission denied for table` × 2 |
+| T39. `svc_integration_gateway`: hai lỗi `e_mismatch_owner` của hai thửa chưa có trên sàn (`ilis_parcel_id` khác nhau); lặp lại thửa thứ nhất; webhook trùng tham chiếu; webhook tự nhận chưa che | 2 dòng riêng; ba lệnh sau bị chặn | Đạt: `uq_sync_error_target`, `uq_webhook_receipt_ref`, `chk_iwr_masking` |
+| T40. `gddd_cdc`: thuộc tính vai trò, bảng của publication; đọc `transaction_case` không đặt biến phiên; ghi `shared.land_parcel`; đọc `identity.citizen` | NOLOGIN, REPLICATION, BYPASSRLS, không SUPERUSER, 0 vai trò cha; 16 bảng, 0 bảng cấm; thấy đủ 3 hồ sơ giả lập; hai lệnh sau bị chặn | Đạt: `permission denied for table` × 2 |
+| T41. (a) `security_barrier` của ba view công khai, WHERE/JOIN của view đã bỏ barrier, chính sách hàng của bảng nền; (b) thân hàm `public_parcel_geometry_in_bbox` `EXPLAIN` dưới chủ hàm `gddd_owner`, `enable_seqscan = off`; (c) `svc_land_parcel` `SET ROLE gddd_public_read`, `app.actor_kind = public`: `EXPLAIN` `&&` trên `public_admin_unit` và phép nối kết quả hàm với `shared.public_land_parcel` theo `id`, rồi gọi hàm trong và ngoài khung; (d) hàm rò rỉ `pg_temp` của `gddd_public_read` khi thiếu biến phiên, qua view hình học, qua hàm, qua `public_land_parcel`; (e) `svc_land_parcel` không `SET ROLE` gọi hàm | (a) chỉ `public_parcel_geometry` giữ barrier, hai view kia không WHERE, không JOIN; (b) `idx_parcel_geom`, `land_parcel_pkey`; (c) `idx_admin_unit_boundary`, `land_parcel_pkey`; 1 thửa trong khung, 0 ngoài khung; (d) 0 dòng mỗi đường, hàm rò rỉ nhận 0 giá trị; (e) bị chặn | Đạt: `Index Scan using idx_parcel_geom`, `Index Scan using land_parcel_pkey`, `Index Scan using idx_admin_unit_boundary`; `permission denied for function public_parcel_geometry_in_bbox`. Phản chứng chạy tay (không nằm trong tệp): bỏ barrier của `public_parcel_geometry` trong một giao dịch thì hàm rò rỉ nhận 1 hình học dù view trả 0 dòng |
 
 Ba điều đáng lưu ý từ kết quả:
 
@@ -163,7 +230,7 @@ Ba điều đáng lưu ý từ kết quả:
   `value_type` phải khớp kiểu thật; `anchor_immediate` không bớt được ba quyết định pháp lý và không
   xoá được. Câu SQL thuần, không qua API. Giới hạn: siêu người dùng hoặc chủ bảng bỏ qua được trigger
   (`session_replication_role = replica`) hoặc gỡ ràng buộc bằng `ALTER TABLE`; giải bằng tài khoản
-  CSDL riêng từng service, không phải chủ bảng — việc còn mở trước V2 (`docs/13` mục 13.14). Danh
+  CSDL riêng từng service, không phải chủ bảng — đã làm ở T1.C1, xem T32. Danh
   sách cho phép theo tên không bắt được công tắc đặt tên ngoài nhóm; bảo đảm chính vẫn là mã ghi mốc
   không đọc khoá cấu hình nào.
 - **Danh mục hành chính không sửa thẳng được** (T26–T27): chỉ đóng hiệu lực được, mọi thay đổi khác

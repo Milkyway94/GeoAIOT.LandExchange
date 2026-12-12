@@ -200,7 +200,7 @@ Chi tiết biện pháp và rủi ro còn lại ở [phân quyền](06-phan-quye
 
 ### M-10 — Tài chính: thanh toán, thuế, tiền cọc, đối soát
 
-**Phạm vi:** adapter `payment_gateway` và webhook; adapter `tax` (bất đồng bộ); adapter `treasury`; khoản phải thu; tiền đặt cọc giữ tại Kho bạc; đối soát 06:00 và 18:00; xử lý lệch khi đối soát và gán thủ công; đề nghị giải ngân và hoàn trả; quy tắc 2 ngày làm việc giải ngân, cảnh báo quá 30 ngày, hoàn trả nguyên vẹn khi giao dịch dừng, giữ nguyên tiền khi tranh chấp; cơ cấu thu ngân sách.
+**Phạm vi:** adapter `payment_gateway` và webhook; adapter `tax` (bất đồng bộ); adapter `treasury`; khoản phải thu; tiền đặt cọc giữ tại Kho bạc; đối soát 06:00 và 18:00; xử lý lệch khi đối soát và gán thủ công; đề nghị giải ngân và hoàn trả; quy tắc 2 ngày làm việc giải ngân, cảnh báo quá 30 ngày, giữ nguyên tiền tại Kho bạc khi hồ sơ tạm dừng hoặc tranh chấp, không tự hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`; xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`), hoàn trả nguyên vẹn khi có lệnh của cán bộ có thẩm quyền; cơ cấu thu ngân sách.
 
 **Phụ thuộc:** M-01, M-08, M-09. Phụ thuộc bên ngoài: tài liệu kết nối của Cổng thanh toán Dịch vụ công quốc gia, Kho bạc Nhà nước và Chi cục Thuế.
 
@@ -562,6 +562,8 @@ M-22 (khả năng nhân bản) và M-23 (mạng Hyperledger Besu cấp thành ph
 **Module:** M-01, M-02, M-05, M-07, một phần M-17.
 
 **Giao được gì dùng được thật:** công dân tra cứu được thửa đất và xem bản đồ đất đai với lớp thửa, ranh giới 103 phường xã và lớp quy hoạch; tra được giá đất theo bảng giá, hệ số K và 486 vùng giá trị; tra được địa chỉ cũ trên Giấy chứng nhận cấp trước 01/7/2025 ra đơn vị hành chính hiện hành. Cán bộ xem được dữ liệu thửa đất đồng bộ từ iLIS và xử lý được hàng đợi lỗi đồng bộ.
+
+*Ghi chú:* tiêu chí "cán bộ xử lý được hàng đợi lỗi đồng bộ" nghiệm thu ở V2 (Mốc 2) theo `QD-V1-01` (chương 13 mục 13.2), vì cần đăng nhập cán bộ, quyền `parcel.sync.resolve` và phạm vi phường xã. Đây là quyết định của người điều hành dự án, không phải của chủ đầu tư; nội dung tiêu chí không đổi.
 
 Đây là giai đoạn có giá trị độc lập: ngay cả khi dự án dừng sau giai đoạn này, thành phố vẫn có một công cụ tra cứu đất đai dùng được, và việc chuyển đổi địa chỉ sau sắp xếp đơn vị hành chính đã được giải quyết.
 

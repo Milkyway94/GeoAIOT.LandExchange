@@ -157,31 +157,58 @@ paths:
       tags:
       - identity
       summary: Lưu tin, đặt tuỳ chọn thông báo
+      description: |
+        PUT là thao tác idempotent tạo hoặc cập nhật bản ghi saved_listing của chính công
+        dân đăng nhập; gọi lại cùng thân yêu cầu cho cùng kết quả. KHÔNG cần If-Match:
+        bảng saved_listing không có cột version và mỗi bản ghi chỉ do một công dân sửa,
+        nên khoá lạc quan không áp dụng (ngoại lệ của docs/04-api.md mục 1.8, đề xuất của
+        task T1.C6). Lưu lại tin đã bỏ lưu thì khôi phục bản ghi. price_at_save_vnd do máy
+        chủ ghi bằng giá tin lúc lưu lần đầu, không nhận từ client.
       parameters:
       - name: listing_id
         in: path
         required: true
         schema:
           type: string
-      - $ref: common.yaml#/components/parameters/IfMatch
+          format: uuid
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                notify_price_change:
+                  type: boolean
+                  default: true
+                notify_delisted:
+                  type: boolean
+                  default: true
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 500
       responses:
         '200':
-          description: Thành công
+          description: Đã cập nhật bản ghi đang có
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/SavedListing'
+        '201':
+          description: Đã lưu tin lần đầu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SavedListing'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -190,10 +217,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
-        '409':
-          $ref: common.yaml#/components/responses/Conflict
-        '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
     delete:
       tags:
       - identity
@@ -204,6 +227,7 @@ paths:
         required: true
         schema:
           type: string
+          format: uuid
       responses:
         '200':
           description: Thành công
@@ -227,7 +251,9 @@ paths:
       summary: Tile vector lớp thửa đất đang rao bán
       description: |
         Khoá cache gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau.
-        Đọc trên read replica.
+        Đọc trên read replica. Do pg_tileserv phục vụ qua gateway (ADR-010), hàm
+        geo_tile.listings của infra/geo-tile đọc view transaction.public_listing;
+        transaction-service sở hữu dữ liệu listing.
       security: []
       parameters:
       - name: z
@@ -2915,28 +2941,33 @@ paths:
       - listings
       summary: Ghi lượt xem
       description: |
-        Ghi lượt xem. Không lưu địa chỉ IP của khách.
-      security: []
+        Ghi lượt xem vào listing_view. Không lưu địa chỉ IP của khách. Thân yêu cầu không
+        bắt buộc; có thì chỉ nhận trường source (giá trị theo ràng buộc chk_view_source của
+        listing_view). Người đã đăng nhập được ghi kèm citizen_id lấy từ token, không nhận
+        từ thân yêu cầu. Đề xuất của task T1.C6.
+      security:
+      - {}
+      - citizenToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                source:
+                  type: string
+                  enum:
+                  - search
+                  - map
+                  - direct
+                  - saved
       responses:
-        '200':
-          description: Thành công
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+        '204':
+          description: Đã ghi nhận
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '429':
@@ -3266,6 +3297,84 @@ components:
           - string
           - 'null'
           format: date-time
+    SupplementaryCheckPublic:
+      type: object
+      description: Bản công khai của SupplementaryCheck, không có người kiểm và ghi chú chứng cứ.
+      properties:
+        check_code:
+          $ref: '#/components/schemas/SupplementaryCheckCode'
+        legal_clause:
+          type: string
+          description: Không viện dẫn khoản nào của Điều 55 (QT-V55-3).
+        result:
+          $ref: common.yaml#/components/schemas/VerificationResult
+        source_reference:
+          type:
+          - string
+          - 'null'
+        checked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PublicAnchorRef:
+      type: object
+      required:
+      - status
+      - verification_code
+      - anchored_at
+      description: |
+        Đề xuất (task T1.C6). Mốc ghi trên lớp sổ cái đang là primary, bản cho vùng công
+        khai. Không có mã băm, tx_hash, số khối, chain ID hay tên lớp sổ cái: người xem
+        không được biết hệ thống đang ở pha nào của lộ trình (docs/09-bao-mat.md, phần "Hệ quả cho lập trình: mã xác minh không cố định một mạng").
+        Bản đầy đủ AnchorRef chỉ dùng ở cổng quản trị.
+
+        Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
+        và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
+        mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+      properties:
+        status:
+          $ref: common.yaml#/components/schemas/AnchorStatus
+        verification_code:
+          type:
+          - string
+          - 'null'
+          description: |
+            Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
+            status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
+            cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
+            mốc", không sinh mã.
+        anchored_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thời điểm lớp primary xác nhận lô; null khi chưa xác nhận.
+    SavedListing:
+      type: object
+      properties:
+        listing_id:
+          type: string
+          format: uuid
+        notify_price_change:
+          type: boolean
+        notify_delisted:
+          type: boolean
+        price_at_save_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        note:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     VerificationDataSource:
       type: string
       enum:
@@ -3428,6 +3537,15 @@ components:
             type: array
             items:
               $ref: common.yaml#/components/schemas/VerificationCheckPublic
+          supplementary_checks:
+            type: array
+            description: |
+              Đề xuất (task T1.C6). Kiểm bổ sung thứ năm "không bị hạn chế quyền", NGOÀI Điều
+              55: mảng riêng, không nằm trong article55 và không cộng vào
+              article55_passed_count (QT-V55-2). Mảng rỗng khi chưa kiểm; giao diện không được
+              hiểu mảng rỗng là đạt.
+            items:
+              $ref: '#/components/schemas/SupplementaryCheckPublic'
           case_progress:
             type: object
             properties:
@@ -3438,7 +3556,7 @@ components:
               step_label:
                 type: string
           blockchain_anchor:
-            $ref: common.yaml#/components/schemas/AnchorRef
+            $ref: '#/components/schemas/PublicAnchorRef'
           view_count:
             type: integer
     CaseParty:

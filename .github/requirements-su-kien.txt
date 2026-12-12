@@ -1,0 +1,5 @@
+# Môi trường riêng cho contracts/events/kiem-tra-su-kien.py.
+# Script giải $ref bằng thư viện referencing (từ T1.C2), chạy được với jsonschema mới.
+jsonschema==4.26.0
+referencing==0.37.0
+pyyaml==6.0.4

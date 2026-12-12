@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+  </ItemGroup>
+</Project>

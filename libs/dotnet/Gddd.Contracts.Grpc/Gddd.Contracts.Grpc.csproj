@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Client và server gRPC sinh từ contracts/proto (ADR-006, task T0.5) bằng Grpc.Tools lúc build.
+    Tham chiếu .proto theo đường dẫn tương đối, không chép tệp. Mã sinh nằm trong obj/.
+    Thư mục Generated/ là đích của `buf generate` (contracts/proto/buf.gen.csharp.yaml); không biên dịch
+    để tránh trùng kiểu khi ai đó chạy buf generate trên máy.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Contracts.Grpc</RootNamespace>
+    <ProtoRoot>$(MSBuildThisFileDirectory)../../../contracts/proto</ProtoRoot>
+    <!-- Mã sinh tự động không theo quy tắc phân tích của kho. -->
+    <NoWarn>$(NoWarn);CA1001;CA1034;CA1062;CA1707;CA1716;CA1720;CA1724;CA2227;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Generated/**" />
+    <None Remove="Generated/**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Core.Api" />
+    <PackageReference Include="Grpc.Tools">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="$(ProtoRoot)/gddd/**/*.proto" ProtoRoot="$(ProtoRoot)" GrpcServices="Both" Access="Public" />
+  </ItemGroup>
+</Project>

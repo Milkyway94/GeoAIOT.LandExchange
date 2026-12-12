@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Transactional outbox (ADR-006) theo bảng outbox_event của từng schema (db/<schema>/migrations,
+    docs/03 mục 10.9); bộ phát đẩy Kafka theo contracts/events/catalog.yaml; ghi kiểm toán qua
+    sự kiện audit.entry_recorded (docs/13 mục 13.2, ADR-009).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Outbox</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Confluent.Kafka" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Gddd.Outbox.Tests" />
+  </ItemGroup>
+</Project>

@@ -4,7 +4,12 @@
 Chay: python3 -I contracts/events/kiem-tra-su-kien.py
 Thoat 0 khi sach, 1 khi co loi. Chi dung thu vien chuan; neu co san goi
 jsonschema thi kiem them metaschema 2020-12 va nap thu mot ban ghi mau cho
-moi su kien (khong co goi thi bo qua phan nay va bao ro).
+moi su kien (khong co goi thi bo qua phan nay va bao ro). Giai $ref giua cac
+tep bang thu vien referencing (jsonschema >= 4.18, T1.C2); jsonschema.RefResolver
+chi con la duong du phong cho jsonschema < 4.18 khong co referencing.
+Kiem voi jsonschema moi nhat:
+  docker run --rm -v "$PWD:/w" -w /w python:3.12-slim sh -c \
+    "pip install -q jsonschema referencing pyyaml && python -I contracts/events/kiem-tra-su-kien.py"
 
 Cac viec kiem:
   1. Moi su kien o chuong 04 muc 4.2 co dung mot schema trong schemas/, khong thua.
@@ -16,7 +21,11 @@ Cac viec kiem:
   6. Khong co kieu number (tien la so nguyen dong), truong *_vnd dung kieu tien,
      ten truong snake_case, khong co ten truong du lieu ca nhan tho.
   7. catalog.yaml khop tep schema va chuong 04; su kien nghiep vu di Kafka (topic
-     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ);
+     gddd.domain.<tien to>, transport.kafka.active = true, khong khoa dinh tuyen RabbitMQ;
+     dead letter gddd.domain.dlt.<ten service nguyen van, giu hau to -service>);
+     su kien doc_status = "cho_chuong_04" (de xuat, chua co o chuong 04, T1.C5) duoc
+     vang mat o chuong 04: payload doi chieu voi payload_fields khai trong catalog; khi
+     chuong 04 da co dong thi doi chieu chuong 04 nhu moi su kien khac.
      rabbitmq.yaml chi con tac vu nen va gui thong bao, moi queue co dead letter,
      khong queue nao gan ten su kien nghiep vu (T0.7, EV-01).
 """
@@ -314,6 +323,19 @@ def main():
         elif not src.startswith("docs/04-api.md"):
             err(f"types $defs/{name}: enum không ghi nguồn x-source hợp lệ")
 
+    # Su kien de xuat chua co o chuong 04 (doc_status = cho_chuong_04, T1.C5)
+    try:
+        pre_catalog = load_yaml_subset(os.path.join(HERE, "catalog.yaml"))
+    except (OSError, ValueError):
+        pre_catalog = {}
+    pending = {e.get("name"): e for e in pre_catalog.get("events") or []
+               if e.get("doc_status") == "cho_chuong_04"}
+    for n in pending:
+        if n in doc_events:
+            print(f"Ghi chú: {n} đã có ở docs/04-api.md mục 4.2, bỏ doc_status cho_chuong_04 ở catalog.yaml")
+        elif not isinstance(pending[n].get("payload_fields"), list):
+            err(f"catalog[{n}]: doc_status cho_chuong_04 phải khai payload_fields")
+
     # 1. Mot schema cho moi su kien
     sdir = os.path.join(HERE, "schemas")
     files = sorted(os.listdir(sdir)) if os.path.isdir(sdir) else []
@@ -330,7 +352,7 @@ def main():
         elif len(by_event[name]) != 1:
             err(f"sự kiện {name} có {len(by_event[name])} schema, cần đúng một: {by_event[name]}")
     for name in by_event:
-        if name not in doc_events:
+        if name not in doc_events and name not in pending:
             err(f"schema thừa: {name} không có ở docs/04-api.md mục 4.2")
 
     # 7. catalog
@@ -363,7 +385,7 @@ def main():
         if n not in cat_events:
             err(f"catalog: thiếu sự kiện {n}")
     for n in cat_events:
-        if n not in doc_events:
+        if n not in doc_events and n not in pending:
             err(f"catalog: sự kiện thừa {n}")
 
     env_path = os.path.join(HERE, "common", "envelope.v1.schema.json")
@@ -374,6 +396,10 @@ def main():
 
     for n, e in cat_events.items():
         d = doc_events.get(n)
+        if d is None and n in pending:
+            e0 = pending[n]
+            d = {"when": e0.get("emitted_when"), "consumers": e0.get("consumers_doc"),
+                 "fields": list(e0.get("payload_fields") or [])}
         if d is None:
             continue
         where = f"catalog[{n}]"
@@ -446,8 +472,14 @@ def main():
         err("catalog.transport: sự kiện nghiệp vụ phải đi Kafka (default = kafka, kafka.active = true)")
     if kt.get("topic_pattern") != "gddd.domain.<tiền tố tên sự kiện>":
         err("catalog.transport.kafka.topic_pattern phải là gddd.domain.<tiền tố tên sự kiện>")
-    if not kt.get("dead_letter_topic_pattern"):
-        err("catalog.transport.kafka thiếu dead_letter_topic_pattern (QT-E2)")
+    if kt.get("dead_letter_topic_pattern") != "gddd.domain.dlt.<tên service tiêu thụ>":
+        err("catalog.transport.kafka.dead_letter_topic_pattern phải là gddd.domain.dlt.<tên service tiêu thụ> (QT-E2)")
+    # Quy uoc ten (T1.C2): ten service giu nguyen van trong danh sach services, ke ca hau to -service.
+    for ex in kt.get("dead_letter_topic_examples") or []:
+        if not (isinstance(ex, str) and ex.startswith("gddd.domain.dlt.")
+                and ex[len("gddd.domain.dlt."):] in services):
+            err(f"catalog.transport.kafka.dead_letter_topic_examples: {ex!r} không phải "
+                "gddd.domain.dlt.<tên nguyên văn trong services>")
     for key in ("partitions", "replication_factor", "retention"):
         if kt.get(key) is not None:
             err(f"catalog.transport.kafka.{key} phải để null tới khi EV-02 có kết quả")
@@ -478,11 +510,20 @@ def main():
             err(f"rabbitmq.yaml: queue {qn} có consumer ngoài chín service")
         if qd.get("exchange") == rt.get("task_exchange") and dlx != rt.get("dead_letter_exchange"):
             err(f"rabbitmq.yaml: queue {qn} phải dead letter về {rt.get('dead_letter_exchange')} (QT-E2)")
+        # T1.C3: khai tuong minh, khong dua vao mac dinh 20 lan giao lai cua quorum queue (4.x)
+        if qd.get("queue_type") != "quorum" or not isinstance(qd.get("delivery_limit"), int):
+            err(f"rabbitmq.yaml: queue {qn} phải khai queue_type quorum và delivery_limit số nguyên")
+        elif dlx is None and qd.get("delivery_limit") != -1:
+            err(f"rabbitmq.yaml: queue {qn} không có dead letter nên delivery_limit phải là -1 (QT-E2 không bỏ thông điệp)")
+        elif dlx is not None and qd.get("delivery_limit") != (rabbit.get("consumer_policy") or {}).get("delivery_limit"):
+            err(f"rabbitmq.yaml: queue {qn} delivery_limit lệch consumer_policy.delivery_limit")
         for b in qd.get("bindings") or []:
             if b in cat_events:
                 err(f"rabbitmq.yaml: queue {qn} gắn sự kiện nghiệp vụ {b}; sự kiện đi Kafka (EV-01)")
     if not any(qd.get("exchange") == rt.get("dead_letter_exchange") for qd in rabbit.get("queues") or []):
         err("rabbitmq.yaml: không có queue nào đọc dead letter exchange")
+    if not (rabbit.get("broker") or {}).get("min_version"):
+        err("rabbitmq.yaml: thiếu broker.min_version")
     policy = rabbit.get("consumer_policy") or {}
     if policy.get("max_retries") != 5 or policy.get("dedup_key") != "event_id" or policy.get("dedup_ttl_hours") != 24:
         err("rabbitmq.yaml consumer_policy phải khớp QT-E1 (event_id, 24 giờ) và QT-E2 (5 lần)")
@@ -518,6 +559,8 @@ SAMPLE_BY_DEF = {
     "uuid": "01932b90-4004-7d5e-bf60-718293a4b5c6",
     "timestamp": "2026-12-08T14:32:08+07:00",
     "date": "2026-12-31",
+    "area_m2": "150.00",
+    "share_ratio": "0.5000",
 }
 
 
@@ -570,6 +613,32 @@ def sample(node, base, cache, name=""):
     return {}
 
 
+def make_validator_builder(jsonschema, store):
+    """Tra ve (ham dung validator cho mot tep schema, ten co che giai $ref).
+
+    Uu tien referencing (jsonschema >= 4.18): moi tep la mot Resource dang ky theo URI
+    file://<duong dan tuyet doi>; validator bat dau tu {"$ref": <URI tep>} nen $ref tuong
+    doi trong tep giai theo dung vi tri tep. RefResolver da hong tu jsonschema 4.18 nen
+    chi dung khi khong co referencing (jsonschema < 4.18).
+    """
+    from jsonschema import Draft202012Validator
+    try:
+        from referencing import Registry, Resource
+        from referencing.jsonschema import DRAFT202012
+    except ImportError:
+        def build_legacy(sp, sch):
+            resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
+            return Draft202012Validator(sch, resolver=resolver)
+        return build_legacy, "jsonschema.RefResolver (jsonschema < 4.18, không có referencing)"
+    registry = Registry().with_resources(
+        (uri, Resource.from_contents(doc, default_specification=DRAFT202012))
+        for uri, doc in store.items())
+
+    def build(sp, sch):
+        return Draft202012Validator({"$ref": "file://" + sp}, registry=registry)
+    return build, "referencing"
+
+
 def jsonschema_checks(cat_events, cache):
     try:
         import jsonschema
@@ -580,6 +649,7 @@ def jsonschema_checks(cat_events, cache):
     for p, d in cache.items():
         if d is not None:
             store["file://" + p] = d
+    build, how = make_validator_builder(jsonschema, store)
     for p, d in cache.items():
         if d is None:
             continue
@@ -593,8 +663,7 @@ def jsonschema_checks(cat_events, cache):
         sch = cache.get(sp)
         if not sch:
             continue
-        resolver = jsonschema.RefResolver(base_uri="file://" + sp, referrer=sch, store=store)
-        v = Draft202012Validator(sch, resolver=resolver)
+        v = build(sp, sch)
         env = cache[os.path.join(HERE, "common", "envelope.v1.schema.json")]
         inst = sample(env, os.path.join(HERE, "common", "envelope.v1.schema.json"), cache)
         inst["event_name"] = n
@@ -614,7 +683,8 @@ def jsonschema_checks(cat_events, cache):
             if v.is_valid(b):
                 err(f"{rel(sp)}: schema chấp nhận bản ghi sai (ca âm)")
         tried += 1
-    return f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện (1 ca dương, 4 ca âm mỗi sự kiện)"
+    return (f"có jsonschema, đã kiểm metaschema {len(cache)} tệp và nạp thử {tried} sự kiện "
+            f"(1 ca dương, 4 ca âm mỗi sự kiện), giải $ref bằng {how}")
 
 
 if __name__ == "__main__":

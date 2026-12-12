@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    land-parcel-service: REST theo contracts/openapi/land-parcel-service.openapi.yaml, gRPC theo
+    contracts/proto/gddd/landparcel/v1. NativeAOT chưa bật: EF Core 10 với NetTopologySuite và truy vấn
+    LINQ động cần mô hình biên dịch sẵn và kiểm thử riêng (ghi ở báo cáo T1.6); publish thường.
+  -->
+  <PropertyGroup>
+    <RootNamespace>LandParcel.Api</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.Server" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../LandParcel.Infrastructure/LandParcel.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LandParcel.IntegrationTests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Phạm vi dữ liệu theo đơn vị hành chính ở tầng truy vấn (docs/06 mục 3.2 lớp 1, ràng buộc 10) và
+    chặn quản trị hệ thống đọc nội dung hồ sơ nghiệp vụ (docs/06 mục 4, ràng buộc 9).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.DataScope</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+    <ProjectReference Include="../Gddd.Errors/Gddd.Errors.csproj" />
+  </ItemGroup>
+</Project>

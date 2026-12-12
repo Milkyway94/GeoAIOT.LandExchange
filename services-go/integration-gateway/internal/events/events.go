@@ -1,0 +1,200 @@
+// Package events dựng sự kiện integration-gateway phát qua hộp thư ra
+// land_parcel.integration_outbox_event, khớp contracts/events/catalog.yaml và schema từng sự
+// kiện. Tác nhân của mọi sự kiện do service tự sinh là system (actor.id null).
+package events
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/propagation"
+
+	"gddd-cantho/libs/go/requestid"
+)
+
+// Tên sự kiện do integration-gateway phát (catalog.yaml, producers: [integration-gateway]).
+const (
+	SyncStarted         = "sync.started"
+	SyncCompleted       = "sync.completed"
+	SyncFailed          = "sync.failed"
+	SyncErrorQueued     = "sync.error_queued"
+	IntegrationDegraded = "integration.degraded"
+	AuditEntryRecorded  = "audit.entry_recorded"
+)
+
+// ActorLabel là nhãn tác nhân system của service.
+const ActorLabel = "integration-gateway"
+
+// Outbox là một dòng integration_outbox_event.
+type Outbox struct {
+	ID            string
+	EventName     string
+	EventVersion  int
+	AggregateType string
+	AggregateID   string
+	OccurredAt    time.Time
+	ActorKind     string
+	ActorID       *string
+	ActorLabel    string
+	RequestID     *string
+	Traceparent   *string
+	Payload       json.RawMessage
+}
+
+// NewID sinh UUID v7 chữ thường (ADR-009, ADR-012).
+func NewID() string {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.NewString()
+	}
+	return id.String()
+}
+
+func newOutbox(ctx context.Context, name, aggType, aggID string, at time.Time, payload any) (Outbox, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return Outbox{}, fmt.Errorf("tuần tự hoá payload %s: %w", name, err)
+	}
+	o := Outbox{
+		ID: NewID(), EventName: name, EventVersion: 1, AggregateType: aggType, AggregateID: aggID,
+		OccurredAt: at, ActorKind: "system", ActorLabel: ActorLabel, Payload: raw,
+	}
+	if id := requestid.From(ctx); id != "" {
+		o.RequestID = &id
+	}
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	if tp := carrier.Get("traceparent"); tp != "" {
+		o.Traceparent = &tp
+	}
+	return o, nil
+}
+
+// NewSyncStarted dựng sync.started.
+func NewSyncStarted(ctx context.Context, jobID, endpoint, jobType string, at time.Time) (Outbox, error) {
+	return newOutbox(ctx, SyncStarted, "sync_job", jobID, at, map[string]any{
+		"sync_job_id": jobID, "endpoint_code": endpoint, "job_type": jobType,
+	})
+}
+
+// NewSyncCompleted dựng sync.completed. status thuộc enum sync_job_status.
+func NewSyncCompleted(ctx context.Context, jobID, status string, read, errCount int, at time.Time) (Outbox, error) {
+	return newOutbox(ctx, SyncCompleted, "sync_job", jobID, at, map[string]any{
+		"sync_job_id": jobID, "status": status, "records_read": read, "records_error": errCount,
+	})
+}
+
+// NewSyncFailed dựng sync.failed. summary không chứa dữ liệu cá nhân.
+func NewSyncFailed(ctx context.Context, jobID, endpoint, summary string, at time.Time) (Outbox, error) {
+	var s any
+	if summary != "" {
+		s = summary
+	}
+	return newOutbox(ctx, SyncFailed, "sync_job", jobID, at, map[string]any{
+		"sync_job_id": jobID, "endpoint_code": endpoint, "error_summary": s,
+	})
+}
+
+// NewSyncErrorQueued dựng sync.error_queued. Chỉ mang khoá, không mang giá trị đối chiếu.
+func NewSyncErrorQueued(ctx context.Context, errorID, code, parcelID string, occurrences int, at time.Time) (Outbox, error) {
+	var pid any
+	if parcelID != "" {
+		pid = parcelID
+	}
+	return newOutbox(ctx, SyncErrorQueued, "sync_error_queue", errorID, at, map[string]any{
+		"sync_error_id": errorID, "error_code": code, "parcel_id": pid, "occurrence_count": occurrences,
+	})
+}
+
+// NewIntegrationDegraded dựng integration.degraded. aggregate_id là integration_endpoint.code
+// (EV-06: khoá text ghi nguyên).
+func NewIntegrationDegraded(ctx context.Context, endpoint string, avgLatencyMs *int, circuit string, at time.Time) (Outbox, error) {
+	var lat any
+	if avgLatencyMs != nil {
+		lat = *avgLatencyMs
+	}
+	return newOutbox(ctx, IntegrationDegraded, "integration_endpoint", endpoint, at, map[string]any{
+		"endpoint_code": endpoint, "avg_latency_ms": lat, "circuit_state": circuit,
+	})
+}
+
+// Audit là nội dung một bản ghi kiểm toán gửi blockchain-service qua audit.entry_recorded
+// (docs/13 mục 13.2). Không có trường nào bỏ được việc ghi mốc; với hành động của service này
+// (category integration) ledger_record là null vì không thuộc danh sách bắt buộc ghi mốc
+// (ledger_record_type, docs/09 mục 9.6). Quyết định xử lý lỗi của cán bộ
+// (sync_error_resolution) không do service này sinh ở Mốc 1.
+type Audit struct {
+	ActionCode    string
+	ActionLabel   string
+	TargetType    string
+	TargetID      string // uuid hoặc rỗng
+	TargetLabel   string
+	Result        string // enum audit_result
+	AdminUnitCode string
+	Details       map[string]any // không chứa dữ liệu cá nhân dạng rõ
+	IsSensitive   bool
+}
+
+// NewAuditEntry dựng audit.entry_recorded, category integration, anchor_mode batch.
+func NewAuditEntry(ctx context.Context, a Audit, at time.Time) (Outbox, error) {
+	auditID := NewID()
+	opt := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	details := a.Details
+	if details == nil {
+		details = map[string]any{}
+	}
+	return newOutbox(ctx, AuditEntryRecorded, "audit_log", auditID, at, map[string]any{
+		"category":        "integration",
+		"action_code":     a.ActionCode,
+		"action_label":    a.ActionLabel,
+		"actor_role_code": nil,
+		"target_type":     opt(a.TargetType),
+		"target_id":       opt(a.TargetID),
+		"target_label":    opt(a.TargetLabel),
+		"result":          a.Result,
+		"admin_unit_code": opt(a.AdminUnitCode),
+		"client_ip":       nil,
+		"user_agent":      nil,
+		"session_id":      nil,
+		"details":         details,
+		"is_sensitive":    a.IsSensitive,
+		"anchor_mode":     "batch",
+		"ledger_record":   nil,
+	})
+}
+
+// PartitionKey trả khoá phân vùng Kafka theo partition_key của catalog.yaml.
+func PartitionKey(eventName, aggregateID string, payload json.RawMessage) (string, error) {
+	field := ""
+	switch eventName {
+	case SyncStarted, SyncCompleted, SyncFailed:
+		field = "sync_job_id"
+	case SyncErrorQueued:
+		field = "sync_error_id"
+	case IntegrationDegraded:
+		field = "endpoint_code"
+	case IlisParcelSnapshotSynced:
+		field = "ilis_parcel_id"
+	case AuditEntryRecorded:
+		return aggregateID, nil // envelope.aggregate_id
+	default:
+		return "", fmt.Errorf("sự kiện %q không thuộc danh mục phát của integration-gateway", eventName)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(payload, &m); err != nil {
+		return "", fmt.Errorf("đọc payload %s: %w", eventName, err)
+	}
+	v, ok := m[field].(string)
+	if !ok || v == "" {
+		return "", fmt.Errorf("payload %s thiếu %s", eventName, field)
+	}
+	return v, nil
+}

@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ilis.parcel_snapshot_synced v1",
+  "description": "Đề xuất của tài liệu (task T1.C5, từ báo cáo T1.7); CHƯA có ở docs/04-api.md mục 4.2, chờ task sửa chương 04. integration-gateway phát khi phiên ilis_full, ilis_delta hoặc webhook iLIS lấy về ảnh dữ liệu của một thửa; land-parcel-service tiêu thụ để cập nhật bản sao đọc (docs/05 mục 5.2, 5.11 nguyên tắc 1 và 4). Không mang dữ liệu cá nhân nguyên bản (QT-E3): chủ sử dụng chỉ có băm có muối và dạng che. Họ tên đầy đủ và số định danh để ghi parcel_owner lấy qua gRPC IlisService.GetIlisParcelSnapshot (kênh nội bộ, không lưu ở Kafka).",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "ilis.parcel_snapshot_synced"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "ilis_parcel"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "ilis_parcel_id",
+        "parcel_id",
+        "sync_job_id",
+        "source_updated_at",
+        "fetched_at",
+        "parcel",
+        "certificates",
+        "land_users",
+        "restrictions"
+      ],
+      "properties": {
+        "ilis_parcel_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã thửa phía iLIS, ứng với land_parcel.ilis_parcel_id. Khoá phân vùng."
+        },
+        "parcel_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Bản sao trên sàn nếu integration-gateway đã biết; null khi thửa chưa có trên sàn."
+        },
+        "sync_job_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Phiên đồng bộ phát sinh; null khi do webhook không gắn phiên."
+        },
+        "source_updated_at": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Thời điểm iLIS cập nhật bản ghi (docs/05 mục 5.11 nguyên tắc 4). null khi iLIS không trả trường này (CẦN CHỐT: CC-08); khi đó bên tiêu thụ không được suy đoán thứ tự."
+        },
+        "fetched_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        },
+        "parcel": {
+          "type": "object",
+          "required": [
+            "map_sheet_no",
+            "parcel_no",
+            "admin_unit_code",
+            "address_text",
+            "area_m2",
+            "land_type_code",
+            "term_type",
+            "term_end_date"
+          ],
+          "properties": {
+            "map_sheet_no": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parcel_no": {
+              "type": "string",
+              "minLength": 1
+            },
+            "admin_unit_code": {
+              "oneOf": [
+                {
+                  "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Mã phường, xã adapter đã giải; null khi chưa giải được (e_addr_unresolved)."
+            },
+            "address_text": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Địa chỉ thửa nguyên văn trên iLIS (địa chỉ thửa đất, không phải nơi ở của người)."
+            },
+            "area_m2": {
+              "$ref": "../common/types.v1.schema.json#/$defs/area_m2"
+            },
+            "land_type_code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "term_type": {
+              "$ref": "../common/types.v1.schema.json#/$defs/land_use_term_type"
+            },
+            "term_end_date": {
+              "oneOf": [
+                {
+                  "$ref": "../common/types.v1.schema.json#/$defs/date"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "certificates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "ilis_certificate_id",
+              "certificate_no",
+              "issued_date",
+              "status"
+            ],
+            "properties": {
+              "ilis_certificate_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "certificate_no": {
+                "type": "string",
+                "minLength": 1
+              },
+              "issued_date": {
+                "oneOf": [
+                  {
+                    "$ref": "../common/types.v1.schema.json#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "$ref": "../common/types.v1.schema.json#/$defs/certificate_status"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "land_users": {
+          "type": "array",
+          "description": "Chủ sử dụng chỉ ở dạng băm và che (QT-E3, ADR-011).",
+          "items": {
+            "type": "object",
+            "required": [
+              "owner_kind",
+              "owner_ref_hash",
+              "owner_ref_masked",
+              "owner_name_masked",
+              "share_ratio"
+            ],
+            "properties": {
+              "owner_kind": {
+                "$ref": "../common/types.v1.schema.json#/$defs/party_kind"
+              },
+              "owner_ref_hash": {
+                "oneOf": [
+                  {
+                    "$ref": "../common/types.v1.schema.json#/$defs/sha256_hex"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Băm có muối số định danh (cá nhân) hoặc mã số thuế (tổ chức), cùng cách băm với parcel_owner.national_id_hash. null khi iLIS không có số."
+              },
+              "owner_ref_masked": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Dạng che như parcel_owner.national_id_masked, ví dụ 0920•••••417."
+              },
+              "owner_name_masked": {
+                "type": "string",
+                "description": "Họ tên đã che (chữ cái đầu mỗi từ). Không phải họ tên đầy đủ."
+              },
+              "share_ratio": {
+                "oneOf": [
+                  {
+                    "$ref": "../common/types.v1.schema.json#/$defs/share_ratio"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "restrictions": {
+          "type": "array",
+          "description": "Thế chấp, kê biên, hạn chế quyền iLIS đang ghi nhận.",
+          "items": {
+            "type": "object",
+            "required": [
+              "document_no",
+              "restriction_type",
+              "issuing_authority",
+              "effective_from",
+              "effective_to"
+            ],
+            "properties": {
+              "document_no": {
+                "type": "string",
+                "minLength": 1
+              },
+              "restriction_type": {
+                "$ref": "../common/types.v1.schema.json#/$defs/restriction_type"
+              },
+              "issuing_authority": {
+                "type": "string",
+                "minLength": 1
+              },
+              "effective_from": {
+                "$ref": "../common/types.v1.schema.json#/$defs/date"
+              },
+              "effective_to": {
+                "oneOf": [
+                  {
+                    "$ref": "../common/types.v1.schema.json#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

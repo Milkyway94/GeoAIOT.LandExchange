@@ -13,7 +13,8 @@ Cac viec kiem:
   2. Khong $ref treo: moi $ref tro toi tep co that trong thu muc nay va JSON pointer co
      that; khong $ref ra ngoai thu muc.
   3. Tong duong dan = EXPECTED_PATHS; khong duong dan nao nam o hai tep; common.yaml khong
-     co duong dan; khong con duong dan xac thuc can bo da bo theo D-08.
+     co duong dan; khong con duong dan xac thuc can bo da bo theo D-08; moi duong dan them
+     sau T0.7 (ADDED_AFTER_T07) co that.
   4. Ban gop specs/openapi.yaml co dong "KHONG SUA TAY" va bang dung ket qua cua
      gop-openapi.py tren cac tep tach (so noi dung YAML, khong so khoang trang).
   5. Thanh phan: moi thanh phan o dung mot tep; dung o >= 2 service thi o common.yaml, mot
@@ -49,7 +50,14 @@ REMOVED_D08 = (
     "/admin/auth/second-factor/enroll/confirm",
     "/admin/auth/second-factor/re-enroll",
 )
-EXPECTED_PATHS = 219 - len(REMOVED_D08)
+# Duong dan them sau T0.7, moi dong ghi task them. Tong = 219 - 7 (D-08) + so duong dan them.
+ADDED_AFTER_T07 = (
+    "/digitization-coverage",  # T1.C2: khoi "Pham vi trien khai" cua trang chu (de xuat)
+    "/tiles/parcels/{z}/{x}/{y}.mvt",  # T1.C6: lop hinh hoc thua, ham geo_tile.parcels cua T1.9
+    "/admin-units",  # T1.C6: danh muc phuong, xa cong khai (docs/07 muc 2, muc 1)
+    "/land-types",  # T1.C6: danh muc loai dat cong khai (docs/07 muc 2, muc 1)
+)
+EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 COMPONENT_KINDS = ("schemas", "parameters", "responses", "securitySchemes")
 
@@ -309,11 +317,14 @@ def main():
             owner[p] = s
     total = len(owner)
     if total != EXPECTED_PATHS:
-        errors.append("tong duong dan %d, can %d (219 - %d bo theo D-08)"
-                      % (total, EXPECTED_PATHS, len(REMOVED_D08)))
+        errors.append("tong duong dan %d, can %d (219 - %d bo theo D-08 + %d them sau T0.7)"
+                      % (total, EXPECTED_PATHS, len(REMOVED_D08), len(ADDED_AFTER_T07)))
     for p in REMOVED_D08:
         if p in owner:
             errors.append("duong dan da bo theo D-08 van con: %s" % p)
+    for p in ADDED_AFTER_T07:
+        if p not in owner:
+            errors.append("duong dan them sau T0.7 khong co trong tep nao: %s" % p)
     print("  tong %d duong dan (can %d)" % (total, EXPECTED_PATHS))
 
     print("4. Ban gop specs/openapi.yaml khop cac tep tach")

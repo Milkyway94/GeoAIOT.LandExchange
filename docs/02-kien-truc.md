@@ -143,7 +143,7 @@ Cổng công dân phải ra Internet. Cổng quản trị chứa dữ liệu cá
 
 Bốn chức năng mà bản chốt giao cho tầng API Gateway — xác thực, rate limiting, routing, logging — đặt ở cả hai thực thể. Việc kiểm quyền chi tiết theo vai trò và phạm vi dữ liệu **không** đặt ở gateway mà ở từng service, vì gateway không biết phạm vi đơn vị hành chính của cán bộ (xem [phân quyền](06-phan-quyen.md)).
 
-`[CẦN CHỐT]` Chọn Kong hay Apache APISIX. Bản chốt nêu cả hai và không chọn. Căn cứ cần có để chọn: thành phố đã có sản phẩm nào đang vận hành, và yêu cầu về giấy phép. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
+`[CẦN CHỐT]` Chọn Kong hay Apache APISIX (`GW-PLATFORM`). Bản chốt nêu cả hai và không chọn. Khung ở `infra/gateway/` (task T1.9) dựng bằng APISIX chế độ không cơ sở dữ liệu cho hai cụm công khai và quản trị: đây là **đề xuất** để có môi trường chạy được, không phải lựa chọn đã chốt; chọn Kong thì viết lại cấu hình route, không đổi hợp đồng `contracts/openapi/`. Căn cứ cần có để chọn: thành phố đã có sản phẩm nào đang vận hành, và yêu cầu về giấy phép. Ai trả lời: chủ đầu tư, tham vấn đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường.
 
 Ứng dụng di động dùng **React Native, theo bản Technical Design** (xem [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.3). Bản chốt trước đó nêu React Native hoặc Flutter và chưa chọn; câu hỏi này đã đóng.
 
@@ -424,7 +424,7 @@ Quy tắc phân định, **đề xuất của tài liệu này**, dùng khi khô
 
 Ranh giới bắt buộc với ghi mốc sổ cái (ràng buộc NT-4 và `ADR-005`): thao tác duyệt, từ chối, sửa dữ liệu pháp lý ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi sự kiện đi Kafka tới `blockchain-service`. Thao tác duyệt **không chờ** một lời gọi gRPC tới `AnchorService` thành công; nếu sổ cái hoặc `blockchain-service` không khả dụng thì bản ghi nằm chờ, nghiệp vụ vẫn chạy. Phương thức nào của `AnchorService` gọi đồng bộ (ví dụ tra trạng thái ghi mốc) do `contracts/proto/` định nghĩa.
 
-Chi tiết Kafka và RabbitMQ (đề xuất, hợp đồng ở `contracts/events/catalog.yaml` và `rabbitmq.yaml`): sự kiện nghiệp vụ đi topic `gddd.domain.<tiền tố>`, tiêu thụ lỗi quá số lần thử thì sang dead letter topic `gddd.domain.dlt.<service>`; RabbitMQ chỉ còn exchange tác vụ `gddd.tasks` (gửi thông báo) và dead letter exchange `gddd.dlx`. Tác vụ đồng bộ với hệ thống ngoài lỗi thì `integration-gateway` ghi vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống; ai đọc hàng đợi dead letter của RabbitMQ là `[CẦN CHỐT]` EV-05 ([API](04-api.md) mục 4.2 QT-E2). Mẫu **transactional outbox** giữ nguyên và là bắt buộc: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi một job của chính service đó đọc và publish. Mẫu này cần cho cả Kafka và RabbitMQ, vì cả hai đều nằm ngoài giao dịch cơ sở dữ liệu.
+Chi tiết Kafka và RabbitMQ (đề xuất, hợp đồng ở `contracts/events/catalog.yaml` và `rabbitmq.yaml`): sự kiện nghiệp vụ đi topic `gddd.domain.<tiền tố>`, tiêu thụ lỗi quá số lần thử thì sang dead letter topic `gddd.domain.dlt.<service>`; RabbitMQ (bản 4.1, hàng đợi quorum) chỉ còn exchange tác vụ `gddd.tasks` (gửi thông báo) và dead letter exchange `gddd.dlx`; mỗi hàng đợi khai delivery_limit theo `rabbitmq.yaml` (5 lần giao lại rồi sang dead letter, khớp QT-E2). Tác vụ đồng bộ với hệ thống ngoài lỗi thì `integration-gateway` ghi vào `sync_error_queue` để hiện trên màn hình Tích hợp hệ thống; ai đọc hàng đợi dead letter của RabbitMQ là `[CẦN CHỐT]` EV-05 ([API](04-api.md) mục 4.2 QT-E2). Mẫu **transactional outbox** giữ nguyên và là bắt buộc: service ghi `outbox_event` trong cùng giao dịch nghiệp vụ, rồi một job của chính service đó đọc và publish. Mẫu này cần cho cả Kafka và RabbitMQ, vì cả hai đều nằm ngoài giao dịch cơ sở dữ liệu.
 
 **Phương án đã loại.**
 - *Chỉ RabbitMQ, không Kafka*: loại vì trái bản chốt và bản Technical Design, và vì CDC qua RabbitMQ mất khả năng phát lại dòng thay đổi để dựng lại Data Lake và ClickHouse.
@@ -494,6 +494,8 @@ Chi tiết Kafka và RabbitMQ (đề xuất, hợp đồng ở `contracts/events
 **Phương án đã loại.**
 - *GeoServer*: loại vì cấu hình lớp theo tham số lọc động phức tạp hơn, và thêm một runtime Java phải vận hành.
 - *Sinh tile tĩnh trước (tile seeding)*: loại vì bộ lọc động làm số tổ hợp tile bùng nổ.
+
+**Hiện thực (đề xuất, task T1.9 và T1.C5).** `pg_tileserv` đăng nhập bằng một tài khoản chỉ có quyền gọi các hàm sinh MVT trong schema geo_tile (`infra/geo-tile/`); hàm chạy bằng quyền chủ hàm, cố định biến phiên ở đường công khai, và chỉ đọc dữ liệu qua bốn view công khai đọc dưới vai trò gddd_public_read: shared.public_land_parcel, transaction.public_listing, land_parcel.public_parcel_geometry (hình học của đúng các thửa công khai) và land_parcel.public_admin_unit (ranh giới phường, xã mọi phiên bản, lọc theo ngày hiệu lực). Không cấp quyền đọc cột trên bảng gốc cho `pg_tileserv`. Danh sách cột công khai còn `CẦN CHỐT: T1.C1-PUBLIC-COLUMNS`. Để mỗi tile dùng chỉ mục GiST mà không lộ hình học của thửa bị che (đề xuất, task T1.C8): hình học thửa lọc theo khung tile qua một hàm `SECURITY DEFINER` nhận khung (view hình học thửa tự lọc dòng nên giữ thuộc tính chặn đẩy điều kiện của PostgreSQL, và thuộc tính này làm điều kiện `&&` không dùng được chỉ mục); ranh giới lọc `&&` thẳng trên land_parcel.public_admin_unit vì view này không tự lọc dòng. Tên hàm, phân tích an toàn và phép thử ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục đường công khai và `db/README.md` mục "Thay đổi ở T1.C8".
 
 **Hệ quả.** Tải đọc đổ vào PostgreSQL. Bắt buộc `geo-tile` đọc trên read replica, và giới hạn tần suất ở ingress. `[CẦN CHỐT]` Nguồn ảnh vệ tinh và lớp nền được phép dùng cho cổng dịch vụ công của tỉnh (bản quyền và điều kiện sử dụng). Ai trả lời: Sở Nông nghiệp và Môi trường.
 
@@ -626,6 +628,8 @@ Toàn bộ phần xác thực cán bộ đặt **sau một interface** tên `Off
 **Phương án đã loại.** *Chỉ dùng tìm kiếm toàn văn của PostgreSQL*: loại vì trái bản Technical Design. Ghi nhận để đối chiếu: phương án này bớt một thành phần vận hành.
 
 **Hệ quả.** Thêm một cụm phải vận hành và giám sát. Độ trễ từ lúc dữ liệu đổi đến lúc tìm được phụ thuộc đường sự kiện; giao diện không được coi kết quả tìm kiếm là trạng thái pháp lý hiện thời của thửa đất.
+
+Tài liệu đã đề nghị chủ đầu tư cân nhắc lại việc giữ Elasticsearch hay dùng tìm kiếm có sẵn của PostgreSQL (đề xuất của tài liệu, [việc cần chốt](12-viec-can-chot.md) `CC-138`); tới khi có trả lời, quyết định trên giữ nguyên theo bản chốt.
 
 ---
 
@@ -808,7 +812,7 @@ sequenceDiagram
   Note over PAY,KB: Đặt cọc (bước 5): escrow_deposit → holding, giữ 30 ngày
   PAY->>PAY: Hết 30 ngày chưa ký hợp đồng → escrow_status = overdue, cảnh báo cán bộ
   PAY->>PAY: Hợp đồng công chứng xong → escrow_movement release_out trong 2 ngày làm việc
-  PAY->>PAY: Hồ sơ bị dừng do tranh chấp hoặc ngăn chặn → refund_out nguyên vẹn
+  PAY->>PAY: Hồ sơ chuyển suspended → tiền giữ nguyên tại Kho bạc, không tự refund_out (QD-COC-01)
 ```
 
 Quy tắc nghiệp vụ gắn với luồng này:
@@ -816,7 +820,7 @@ Quy tắc nghiệp vụ gắn với luồng này:
 | Quy tắc | Nội dung |
 |---|---|
 | QT-12 | Sàn không có quyền rút tiền. `escrow_movement` chỉ ghi nhận biến động đã xảy ra ở Kho bạc, không phải lệnh chuyển tiền. Mỗi bản ghi phải có `treasury_ref`. |
-| QT-13 | Tiền cọc của hồ sơ có tranh chấp không tự hoàn trả: `escrow_status = disputed`, giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà. Sàn không phán quyết. |
+| QT-13 | Tiền cọc của hồ sơ có tranh chấp không tự hoàn trả: `escrow_status = disputed`, giữ nguyên tại Kho bạc đến khi hai bên thoả thuận hoặc có phán quyết của toà. Sàn không phán quyết. Hồ sơ chuyển `suspended` vì bất kỳ lý do nào cũng không tự hoàn trả cọc (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`); xử lý sau tạm dừng theo `CC-121`, `CC-30`. |
 | QT-14 | Biên lai điện tử lưu vĩnh viễn trong tài khoản công dân, không xoá theo yêu cầu rút lại sự đồng ý (tài liệu lưu trữ nhà nước). |
 | QT-15 | Số tiền do Chi cục Thuế xác định. Sàn không tự tính lại; nếu công dân không đồng ý thì gửi kiến nghị qua `complaint` loại `feedback`, thời hạn trả lời 15 ngày. |
 
@@ -1030,7 +1034,7 @@ Argon2id cho mật khẩu cán bộ lưu trong cơ sở dữ liệu của sàn, 
 | .NET | 10 | Bản Technical Design | Sáu service nghiệp vụ |
 | C# | 14 | Bản Technical Design | Đi cùng .NET 10 |
 | EF Core | 10 | Bản Technical Design | Truy cập dữ liệu; lược đồ vẫn lấy từ `db/` |
-| NativeAOT | theo .NET 10 | Bản Technical Design | Thư viện nào không tương thích biên dịch trước phải thay hoặc ghi rõ ngoại lệ |
+| NativeAOT | theo .NET 10 | Bản Technical Design | Thư viện nào không tương thích biên dịch trước phải thay hoặc ghi rõ ngoại lệ. Ghi chú (T1.C5): EF Core 10, Npgsql.EntityFrameworkCore.PostgreSQL, Confluent.Kafka chưa qua được bản phát hành NativeAOT; người điều hành dự án quyết tạm cho service .NET chạy JIT (`QD-AOT-01`, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2), chủ đầu tư quyết lại ở [việc cần chốt](12-viec-can-chot.md) `CC-126`. Quyết định NativeAOT của bản Technical Design giữ nguyên ở đây |
 | Go | 1.23 trở lên | Đề xuất | `blockchain-service`, `notification-service`, `integration-gateway`: mức dùng bộ nhớ ổn định, nhiều kết nối ra ngoài, dễ đóng gói tĩnh |
 | go-ethereum | bản hiện hành tương thích Besu v24.x | Đề xuất D-04, chờ xác nhận | Client JSON-RPC và ABI cho adapter Besu |
 | gRPC, Protocol Buffers | proto3; `buf` cho lint và kiểm phá tương thích | Đề xuất (gRPC theo bản Technical Design) | Hợp đồng ở `contracts/proto/` |
@@ -1048,7 +1052,7 @@ Argon2id cho mật khẩu cán bộ lưu trong cơ sở dữ liệu của sàn, 
 | pg_tileserv | 1.0 | Đề xuất | Sinh ô ảnh vector từ hàm SQL, `ADR-010` |
 | ClickHouse | 24 (đề xuất bản 24.8 LTS) | Bản Technical Design; số bản nhỏ là đề xuất | `ADR-004` |
 | Redis | 7 (đề xuất bản 7.4) | Bản Technical Design; số bản nhỏ là đề xuất | Cache ô ảnh và tra cứu, giới hạn tần suất |
-| RabbitMQ | 3.13 | Đề xuất | `ADR-006`, phần tác vụ nền và gửi thông báo |
+| RabbitMQ | 4.1 | Đề xuất | `ADR-006`, phần tác vụ nền và gửi thông báo. Hàng đợi quorum, mỗi hàng đợi khai delivery_limit tường minh (5 với hàng đợi có dead letter, -1 với hàng đợi đọc dead letter) theo `contracts/events/rabbitmq.yaml`, không dựa vào mặc định 20 lần giao lại của bản 4.x |
 | Apache Kafka | 3.7, chạy chế độ KRaft | Bản Technical Design; KRaft là đề xuất | `ADR-006`. KRaft để không phải vận hành thêm ZooKeeper |
 | Debezium | 2.7 | Đề xuất | CDC PostgreSQL sang Kafka |
 | MinIO | RELEASE.2024-08 trở lên | Đề xuất (MinIO theo bản Technical Design) | Lưu tệp tương thích S3, có object lock, `ADR-007` |

@@ -1,0 +1,378 @@
+/* Bố cục cổng công dân — Main.dc.html (máy tính 1440px), M-Main.dc.html (điện thoại 390px).
+   Điểm ngắt docs/07 mục 6.2: < 768px điện thoại; 768–1279px máy tính bảng; >= 1280px máy tính. */
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: var(--r-8);
+  /* Ngoại lệ gradient đã có trong thiết kế: ô biểu tượng hệ thống (8.1). */
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  color: var(--on-brand);
+}
+
+.brand-mark--36 {
+  width: 36px;
+  height: 36px;
+}
+
+.brand-mark--32 {
+  width: 32px;
+  height: 32px;
+}
+
+.c-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.c-main {
+  flex: 1;
+}
+
+/* ── Đầu trang ── */
+.c-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--h-header);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 0 var(--sp-12);
+  background: var(--sf);
+  box-shadow: var(--sh2);
+}
+
+.c-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-shrink: 0;
+}
+
+.c-brand__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.c-brand__name {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--tx);
+  letter-spacing: -0.02em;
+}
+
+.c-brand__city {
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: var(--tx3);
+  letter-spacing: 0.03em;
+}
+
+.c-nav {
+  display: flex;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.c-nav__link {
+  padding: var(--sp-2) 14px;
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--tx2);
+  transition: color var(--dur-base), background var(--dur-base);
+}
+
+.c-nav__link:hover {
+  color: var(--pri);
+}
+
+.c-nav__link--on {
+  color: var(--pri);
+  font-weight: 600;
+  background: var(--pril);
+}
+
+.c-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ── Nội dung trang ── */
+.c-section {
+  padding: 0 var(--sp-12) var(--sp-10);
+}
+
+.c-section--band {
+  padding: 44px var(--sp-12);
+  border-top: 1px solid var(--bd);
+}
+
+.c-section--band-sf {
+  background: var(--sf);
+}
+
+.c-h2 {
+  font-size: var(--fs-20);
+  font-weight: 700;
+  color: var(--tx);
+  letter-spacing: -0.01em;
+  margin-bottom: var(--sp-1);
+}
+
+.c-lead {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  margin-bottom: var(--sp-6);
+}
+
+.c-page-head {
+  padding: var(--sp-10) var(--sp-12) var(--sp-6);
+}
+
+.c-page-title {
+  font-size: var(--fs-28);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--tx);
+}
+
+/* ── Chân trang ── */
+.c-footer {
+  background: var(--ft-bg);
+  color: var(--ft-tx);
+  padding: 44px var(--sp-12) var(--sp-8);
+}
+
+.c-footer__grid {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1.2fr;
+  gap: 36px;
+  margin-bottom: 36px;
+}
+
+.c-footer__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--sp-4);
+}
+
+.c-footer__name {
+  font-size: var(--fs-15);
+  font-weight: 600;
+  color: var(--ft-head);
+}
+
+.c-footer__agency {
+  font-size: var(--fs-13);
+  color: var(--ft-tx2);
+  line-height: 1.7;
+}
+
+.c-footer__head {
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--ft-head);
+  margin-bottom: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.c-footer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c-footer__link {
+  font-size: var(--fs-13);
+  color: var(--ft-tx);
+  transition: color var(--dur-base);
+}
+
+.c-footer__link:hover {
+  color: var(--ft-head);
+}
+
+.c-footer__bottom {
+  border-top: 1px solid var(--ft-bd);
+  padding-top: var(--sp-5);
+  font-size: var(--fs-12);
+  color: var(--ft-tx2);
+}
+
+/* ── Thanh tab dưới (chỉ điện thoại) ── */
+.c-tabbar {
+  display: none;
+}
+
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 56px;
+  color: var(--tx3);
+  transition: color 0.18s;
+}
+
+.tab:hover {
+  color: var(--tx2);
+}
+
+.tabi {
+  width: 54px;
+  height: 30px;
+  border-radius: var(--r-tabi);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: background 0.18s;
+}
+
+.tab.on {
+  color: var(--pri);
+}
+
+.tab.on .tabi {
+  background: var(--pril);
+}
+
+.tab > span:last-child {
+  font-size: var(--fs-12);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tab.on > span:last-child {
+  font-weight: 700;
+}
+
+/* ── Máy tính bảng ── */
+@media (max-width: 1279px) {
+  .c-header {
+    gap: var(--sp-4);
+    padding: 0 var(--sp-6);
+  }
+  .c-nav__link {
+    padding: var(--sp-2) 10px;
+  }
+  .c-section,
+  .c-page-head {
+    padding-left: var(--sp-6);
+    padding-right: var(--sp-6);
+  }
+  .c-section--band,
+  .c-footer {
+    padding-left: var(--sp-6);
+    padding-right: var(--sp-6);
+  }
+  .c-footer__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Máy tính bảng hẹp: sáu mục điều hướng không đủ chỗ trên đầu trang, chuyển sang thanh tab dưới như điện thoại. */
+@media (max-width: 1023px) {
+  .c-shell {
+    padding-bottom: 72px;
+  }
+  .c-nav {
+    display: none;
+  }
+  .c-header__actions {
+    margin-left: auto;
+  }
+  .c-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    background: var(--sf);
+    border-top: 1px solid var(--bd);
+    padding: 6px 4px 8px;
+  }
+}
+
+/* ── Điện thoại (M-Main.dc.html): thanh ứng dụng 56px, sàn chữ 13px, thanh tab dưới ── */
+@media (max-width: 767px) {
+  .c-shell {
+    padding-bottom: 72px;
+  }
+  .c-header {
+    height: var(--h-appbar);
+    padding: 0 14px;
+    box-shadow: none;
+    border-bottom: 1px solid var(--bd);
+  }
+  .c-brand__name {
+    font-size: var(--fs-14);
+    font-weight: 700;
+  }
+  .c-brand__city {
+    font-size: var(--fs-13);
+  }
+  .c-nav,
+  .c-header__actions .btn {
+    display: none;
+  }
+  .c-header__actions {
+    margin-left: auto;
+  }
+  .c-section,
+  .c-page-head {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .c-section--band {
+    padding: var(--sp-8) 14px;
+  }
+  .c-page-title {
+    font-size: 21px;
+  }
+  .c-footer {
+    padding: var(--sp-8) 14px var(--sp-6);
+  }
+  .c-footer__grid {
+    grid-template-columns: 1fr;
+    gap: var(--sp-6);
+  }
+  .c-footer__link,
+  .c-footer__head,
+  .c-footer__bottom {
+    font-size: var(--fs-13);
+  }
+  .c-tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 100;
+    background: var(--sf);
+    border-top: 1px solid var(--bd);
+    padding: 6px 4px 8px;
+  }
+  .tab > span:last-child {
+    font-size: var(--fs-13);
+  }
+}

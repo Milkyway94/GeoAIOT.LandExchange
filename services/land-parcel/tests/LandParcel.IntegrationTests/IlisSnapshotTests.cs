@@ -1,0 +1,251 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Confluent.Kafka;
+using LandParcel.Application;
+using LandParcel.Application.Commands;
+using LandParcel.Domain;
+using LandParcel.Infrastructure;
+using LandParcel.Infrastructure.Messaging;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LandParcel.IntegrationTests;
+
+/// <summary>
+/// Giả lập IlisService của integration-gateway: họ tên đầy đủ chủ sử dụng theo ilis_parcel_id (dữ liệu giả lập).
+/// Ghi số lần gọi để kiểm chỉ gọi khi tập chủ sử dụng đổi.
+/// </summary>
+public sealed class FakeIlisLandUsers : IIlisLandUserSource
+{
+    private readonly ConcurrentDictionary<string, IReadOnlyList<IlisLandUserDetail>> _users = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, int> _calls = new(StringComparer.Ordinal);
+
+    public void Set(string ilisParcelId, params IlisLandUserDetail[] users) => _users[ilisParcelId] = users;
+
+    public int Calls(string ilisParcelId) => _calls.GetValueOrDefault(ilisParcelId);
+
+    public Task<IReadOnlyList<IlisLandUserDetail>> GetLandUsersAsync(string ilisParcelId, CancellationToken cancellationToken)
+    {
+        _calls.AddOrUpdate(ilisParcelId, 1, (_, n) => n + 1);
+        return _users.TryGetValue(ilisParcelId, out var users)
+            ? Task.FromResult(users)
+            : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.NotFound);
+    }
+}
+
+/// <summary>
+/// ilis.parcel_snapshot_synced qua Kafka: bản sao đọc cập nhật theo cột db, không ghi bảng của
+/// integration-gateway, khử trùng theo event_id, kiểm toán và ghi mốc qua outbox, chỉ mục công khai cập nhật.
+/// </summary>
+public sealed class IlisSnapshotTests(ServiceFixture fx)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static JsonObject Payload(string ilisParcelId, Guid? parcelId, string address, string ownerHash, string landType = "ODT") => new()
+    {
+        ["ilis_parcel_id"] = ilisParcelId,
+        ["parcel_id"] = parcelId?.ToString("D"),
+        ["sync_job_id"] = null,
+        ["source_updated_at"] = "2026-12-01T03:00:00Z",
+        ["fetched_at"] = "2026-12-02T03:00:00Z",
+        ["parcel"] = new JsonObject
+        {
+            ["map_sheet_no"] = "30",
+            ["parcel_no"] = "21",
+            ["admin_unit_code"] = "92TA",
+            ["address_text"] = address,
+            ["area_m2"] = "100.40",
+            ["land_type_code"] = landType,
+            ["term_type"] = "indefinite",
+            ["term_end_date"] = null,
+        },
+        ["certificates"] = new JsonArray(new JsonObject
+        {
+            ["ilis_certificate_id"] = "GL-ILIS-CERT-21",
+            ["certificate_no"] = "GL-CERT-021",
+            ["issued_date"] = "2016-03-04",
+            ["status"] = "issued",
+        }),
+        ["land_users"] = new JsonArray(new JsonObject
+        {
+            ["owner_kind"] = "citizen",
+            ["owner_ref_hash"] = ownerHash,
+            ["owner_ref_masked"] = "0920•••••221",
+            ["owner_name_masked"] = "T. T. G. L.",
+            ["share_ratio"] = null,
+        }),
+        ["restrictions"] = new JsonArray(new JsonObject
+        {
+            ["document_no"] = "GL-KB-21",
+            ["restriction_type"] = "seizure",
+            ["issuing_authority"] = "Cơ quan thi hành án Giả Lập",
+            ["effective_from"] = "2026-11-20",
+            ["effective_to"] = null,
+        }),
+    };
+
+    private static byte[] Envelope(Guid eventId, JsonObject payload) =>
+        Encoding.UTF8.GetBytes(new JsonObject
+        {
+            ["event_id"] = eventId.ToString("D"),
+            ["event_name"] = "ilis.parcel_snapshot_synced",
+            ["event_version"] = 1,
+            ["occurred_at"] = "2026-12-02T03:00:01Z",
+            ["aggregate_type"] = "ilis_parcel",
+            ["aggregate_id"] = payload["ilis_parcel_id"]!.GetValue<string>(),
+            ["actor"] = new JsonObject { ["kind"] = "system", ["id"] = null, ["label"] = "ilis-sync" },
+            ["request_id"] = "req-ilis-snapshot",
+            ["payload"] = payload,
+        }.ToJsonString());
+
+    private static IlisParcelSnapshotEvent Parse(Guid eventId, JsonObject payload) =>
+        IlisSnapshotConsumer.Parse(ReceivedEvent.Parse(Envelope(eventId, payload.DeepClone().AsObject()))!)
+        ?? throw new InvalidOperationException("payload thử sai lược đồ");
+
+    private async Task<IlisSnapshotHandling> HandleAsync(IlisParcelSnapshotEvent evt)
+    {
+        var scopes = fx.Factory.Services.GetRequiredService<IServiceScopeFactory>();
+        await using var scope = SystemScopes.Create(scopes, IlisSnapshotConsumer.ProcessName, evt.RequestId);
+        return await scope.ServiceProvider.GetRequiredService<IlisSnapshotCommands>().HandleAsync(evt, Ct);
+    }
+
+    private static async Task<T> EventuallyAsync<T>(Func<Task<T>> probe, Func<T, bool> done, string what)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        T value;
+        do
+        {
+            value = await probe();
+            if (done(value))
+            {
+                return value;
+            }
+
+            await Task.Delay(250, Ct);
+        }
+        while (DateTime.UtcNow < deadline);
+
+        Assert.Fail("Hết thời gian chờ: " + what);
+        return value;
+    }
+
+    [Fact]
+    public async Task Snapshot_over_kafka_updates_replica_audits_and_reindexes()
+    {
+        fx.LandUsers.Set(Seed.IlisSnapshot, new IlisLandUserDetail(PartyKind.Citizen, "Trần Văn Mới Giả Lập", Convert.FromHexString(Seed.NewOwnerHash), null));
+        var eventId = Guid.CreateVersion7();
+        var integrationRowsBefore = await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.sync_error_queue");
+        using (var producer = new ProducerBuilder<string, byte[]>(new ProducerConfig { BootstrapServers = fx.KafkaBootstrap }).Build())
+        {
+            await producer.ProduceAsync("gddd.domain.ilis", new Message<string, byte[]>
+            {
+                Key = Seed.IlisSnapshot,
+                Value = Envelope(eventId, Payload(Seed.IlisSnapshot, Seed.ParcelSnapshot, "Số 21A đường Giả Lập", Seed.NewOwnerHash)),
+            }, Ct);
+        }
+
+        var id = ("id", (object)Seed.ParcelSnapshot);
+        await EventuallyAsync(() => fx.ScalarAsync<string>("SELECT address_text FROM shared.land_parcel WHERE id = @id", id),
+            v => v == "Số 21A đường Giả Lập", "bản sao nhận địa chỉ mới");
+
+        // Thuộc tính thửa theo cột db; diện tích ảnh dữ liệu vào area_m2_cadastral, area_m2 giữ nguyên.
+        Assert.Equal(100.40m, await fx.ScalarAsync<decimal>("SELECT area_m2_cadastral FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal(100.00m, await fx.ScalarAsync<decimal>("SELECT area_m2 FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal("matched", await fx.ScalarAsync<string>("SELECT sync_status::text FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal("restricted", await fx.ScalarAsync<string>("SELECT trade_status::text FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal("92TA", await fx.ScalarAsync<string>("SELECT admin_unit_code FROM shared.land_parcel WHERE id = @id", id));
+
+        // Giấy chứng nhận, văn bản ngăn chặn.
+        Assert.Equal("GL-ILIS-CERT-21", await fx.ScalarAsync<string>(
+            "SELECT ilis_certificate_id FROM land_parcel.certificate WHERE parcel_id = @id AND certificate_no = 'GL-CERT-021'", id));
+        Assert.Equal("active/ilis_sync/{no_seizure}", await fx.ScalarAsync<string>(
+            "SELECT status::text || '/' || source::text || '/' || affects_condition::text FROM land_parcel.parcel_restriction WHERE parcel_id = @id AND document_no = 'GL-KB-21'", id));
+        Assert.Equal("pending_review", await fx.ScalarAsync<string>(
+            "SELECT status::text FROM land_parcel.parcel_restriction WHERE parcel_id = @id AND document_no = 'GL-ILIS-OLD-1'", id));
+        Assert.Equal("expired", await fx.ScalarAsync<string>(
+            "SELECT status::text FROM land_parcel.parcel_restriction WHERE parcel_id = @id AND document_no = 'GL-TOA-1'", id));
+
+        // Chủ sử dụng: người cũ đóng hiệu lực (không xoá), người mới lấy họ tên qua IlisService.
+        Assert.Equal(2L, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.parcel_owner WHERE parcel_id = @id", id));
+        Assert.NotNull(await fx.ScalarAsync<DateTime?>(
+            "SELECT valid_to::timestamp FROM land_parcel.parcel_owner WHERE parcel_id = @id AND full_name = 'Lê Văn Cũ Giả Lập'", id));
+        Assert.Equal("0920•••••221", await fx.ScalarAsync<string>(
+            "SELECT national_id_masked FROM land_parcel.parcel_owner WHERE parcel_id = @id AND valid_to IS NULL AND full_name = 'Trần Văn Mới Giả Lập'", id));
+
+        // Khử trùng: parcel.synced có mã suy từ event_id; kiểm toán ghi mốc legal_data_change; restriction.created.
+        var synced = IlisSnapshotCommands.DedupEventId(eventId);
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE id = @e AND event_name = 'parcel.synced'", ("e", synced)));
+        var audit = await fx.ScalarAsync<string>(
+            "SELECT payload::text FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'parcel.ilis_snapshot_apply' AND payload->>'target_id' = @p",
+            ("p", Seed.ParcelSnapshot.ToString("D")));
+        Assert.NotNull(audit);
+        using (var doc = JsonDocument.Parse(audit))
+        {
+            var root = doc.RootElement;
+            Assert.Equal("legal_data_change", root.GetProperty("ledger_record").GetProperty("record_type").GetString());
+            Assert.Equal("immediate", root.GetProperty("anchor_mode").GetString());
+            Assert.DoesNotContain("Trần Văn Mới", root.GetRawText(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'restriction.created' AND payload->>'parcel_id' = @p",
+            ("p", Seed.ParcelSnapshot.ToString("D"))));
+
+        // iLIS là nguồn gốc: không ghi bảng tích hợp, không ghi ngược.
+        Assert.Equal(integrationRowsBefore, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.sync_error_queue"));
+
+        // Chỉ mục công khai nhận parcel.synced qua relay outbox và ghi lại địa chỉ.
+        using var es = new HttpClient { BaseAddress = fx.ElasticsearchUrl };
+        await EventuallyAsync(async () =>
+        {
+            using var r = await es.GetAsync(new Uri($"{ServiceFixture.IndexName}/_source/{Seed.ParcelSnapshot:D}", UriKind.Relative), Ct);
+            if (!r.IsSuccessStatusCode)
+            {
+                return (Address: (string?)null, Trade: (string?)null);
+            }
+
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(Ct));
+            return (Address: doc.RootElement.GetProperty("address_text").GetString(), Trade: doc.RootElement.GetProperty("trade_status").GetString());
+        }, d => d.Address == "Số 21A đường Giả Lập" && d.Trade == "restricted", "chỉ mục công khai cập nhật");
+    }
+
+    [Fact]
+    public async Task Redelivered_snapshot_is_applied_once_and_unchanged_owners_skip_grpc()
+    {
+        var payload = Payload(Seed.IlisSnapshotRedeliver, null, "Số 22 đường Giả Lập", "3333333333333333333333333333333333333333333333333333333333333333");
+        payload["parcel"]!["parcel_no"] = "22";
+        payload["restrictions"] = new JsonArray();
+        payload["certificates"] = new JsonArray();
+        var evt = Parse(Guid.CreateVersion7(), payload);
+
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(evt));
+        Assert.Equal(IlisSnapshotHandling.AlreadyApplied, await HandleAsync(evt));
+
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'parcel.synced' AND payload->>'parcel_id' = @p",
+            ("p", Seed.ParcelSnapshotRedeliver.ToString("D"))));
+        Assert.Equal(0, fx.LandUsers.Calls(Seed.IlisSnapshotRedeliver));
+
+        // Ảnh dữ liệu không đổi dữ liệu pháp lý: không ghi kiểm toán.
+        Assert.Equal(0L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'target_id' = @p",
+            ("p", Seed.ParcelSnapshotRedeliver.ToString("D"))));
+
+        // Sự kiện khác cùng nội dung vẫn xử lý (khử trùng theo event_id, không theo nội dung).
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(Parse(Guid.CreateVersion7(), payload)));
+    }
+
+    [Fact]
+    public async Task Unknown_parcel_and_unknown_land_type_are_not_applied()
+    {
+        Assert.Equal(IlisSnapshotHandling.ParcelNotFound,
+            await HandleAsync(Parse(Guid.CreateVersion7(), Payload("GL-ILIS-KHONG-CO", null, "Giả lập", Seed.NewOwnerHash))));
+
+        var bad = Payload(Seed.IlisSnapshotRedeliver, Seed.ParcelSnapshotRedeliver, "Giả lập", Seed.NewOwnerHash, landType: "XXX");
+        Assert.Equal(IlisSnapshotHandling.Rejected, await HandleAsync(Parse(Guid.CreateVersion7(), bad)));
+        Assert.Equal("ODT", await fx.ScalarAsync<string>(
+            "SELECT land_type_code FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotRedeliver)));
+    }
+}

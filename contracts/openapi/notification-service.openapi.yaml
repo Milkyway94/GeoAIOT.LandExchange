@@ -498,9 +498,37 @@ paths:
       - news
       summary: Tin đã phát hành
       description: |
-        Tin đã phát hành. Phân trang theo trang.
+        Tin đã phát hành. Phân trang theo trang. Lọc theo loại tin bằng category,
+        nhận một hoặc nhiều giá trị của enum news_category (db/notification),
+        ví dụ category=announcement ở trang chủ C-01.
       security: []
       parameters:
+      - name: category
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsCategory'
+        style: form
+        explode: false
+      - name: q
+        in: query
+        description: Tìm theo tiêu đề và tóm tắt của phiên bản đang phát hành. Đề xuất (task T1.C6).
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+      - name: sort
+        in: query
+        description: |
+          Đề xuất (task T1.C6). Tin ghim (is_pinned) luôn đứng đầu. Sắp xếp "theo đơn vị
+          phát hành" trên News.dc.html chưa có cột nguồn, xem CẦN CHỐT: CC-134.
+        schema:
+          type: string
+          enum:
+          - -published_at
+          - published_at
+          default: -published_at
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -516,7 +544,9 @@ paths:
                     items:
                       $ref: '#/components/schemas/NewsItem'
                   meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
+                    $ref: '#/components/schemas/NewsListMeta'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /news/{slug}:
@@ -524,6 +554,11 @@ paths:
       tags:
       - news
       summary: Chi tiết một tin đã phát hành
+      description: |
+        Trả phiên bản đang phát hành kèm version_history. Tin đã thu hồi vẫn mở được bằng
+        đường dẫn cũ, kèm withdrawn_at, withdraw_reason, withdrawn_by (AC-007).
+        Tham số version_no (đề xuất, task T1.C6) mở một phiên bản đã phát hành trước đây,
+        nguồn news_article_version; bản nháp và bản chưa phát hành trả 404.
       security: []
       parameters:
       - name: slug
@@ -531,6 +566,11 @@ paths:
         required: true
         schema:
           type: string
+      - name: version_no
+        in: query
+        schema:
+          type: integer
+          minimum: 1
       responses:
         '200':
           description: Thành công
@@ -552,6 +592,20 @@ components:
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
   schemas:
+    NewsCategory:
+      type: string
+      enum:
+      - policy
+      - guide
+      - announcement
+      - price_notice
+      description: |
+        Enum news_category của db/notification/migrations (cột news_article.category):
+        chính sách và văn bản mới; hướng dẫn; thông báo chính thức; thông báo về
+        bảng giá đất. CẦN CHỐT: artboard News.dc.html có bốn thẻ "Thông báo của cơ
+        quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá" — thẻ "Thông tin đấu
+        giá" không có giá trị enum tương ứng và price_notice không có thẻ (xem
+        docs/12-viec-can-chot.md, CC-117).
     PublishableContentStatus:
       type: string
       enum:
@@ -691,13 +745,11 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Toàn văn. CẦN CHỐT: CC-134 — định dạng (văn bản thuần, Markdown hay HTML đã lọc);
+            tới khi chốt client đọc như văn bản thuần và không chèn HTML.
         category:
-          type: string
-          enum:
-          - policy
-          - guide
-          - announcement
-          - price_notice
+          $ref: '#/components/schemas/NewsCategory'
         status:
           $ref: '#/components/schemas/PublishableContentStatus'
         drafted_by:
@@ -718,5 +770,69 @@ components:
           type:
           - string
           - 'null'
+        withdrawn_by:
+          description: Người quyết định thu hồi (news_article_version.withdrawn_by_officer_id); null khi tin chưa thu hồi.
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        version_no:
+          type:
+          - integer
+          - 'null'
+          description: Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu)
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Ngày hiệu lực của văn bản (C-16 "Hiệu lực từ"), khác ngày phát hành. CẦN CHỐT:
+            CC-134 — db/notification chưa có cột; tới khi chốt trả null, giao diện không lấy
+            ngày phát hành thay cho ngày hiệu lực.
+        issuing_unit_name:
+          type:
+          - string
+          - 'null'
+          description: |
+            Đơn vị phát hành hiển thị trên News.dc.html (ví dụ Văn phòng Đăng ký đất đai).
+            CẦN CHỐT: CC-134 — db/notification chưa có cột; tới khi chốt trả null.
+        pdf_url:
+          type:
+          - string
+          - 'null'
+          description: |
+            Bản PDF tải về (C-16). CẦN CHỐT: CC-134 — lấy từ attachment_keys của phiên bản
+            hay sinh từ body; tới khi chốt trả null và giao diện ẩn nút tải.
+        version_history:
+          type:
+          - array
+          - 'null'
+          description: Chỉ có ở GET /news/{slug}; null ở danh sách. Chỉ các phiên bản đã phát hành.
+          items:
+            type: object
+            properties:
+              version_no:
+                type: integer
+              published_at:
+                type: string
+                format: date-time
+              withdrawn_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
         version:
           type: integer
+    NewsListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        properties:
+          category_counts:
+            type: object
+            description: |
+              Đề xuất (task T1.C6). Số tin đang phát hành theo từng giá trị news_category,
+              tính theo q nhưng bỏ qua tham số category, để dựng số trên chip chuyên mục.
+            additionalProperties:
+              type: integer
+              minimum: 0

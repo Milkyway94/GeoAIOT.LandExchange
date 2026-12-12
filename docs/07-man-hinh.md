@@ -22,7 +22,7 @@ Hồ sơ thiết kế còn một artboard rỗng do người dùng tự tạo (`
 
 ## 2. Cổng công dân (22 màn hình)
 
-Thanh điều hướng 6 mục: Trang chủ, Tra cứu, Bản đồ, Thửa đất của tôi, Hồ sơ của tôi, Hướng dẫn. Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng.
+Thanh điều hướng 6 mục: Trang chủ (`/`), Tra cứu (`/tra-cuu`), Bản đồ (`/ban-do`), Thửa đất của tôi (`/thua-dat-cua-toi`), Hồ sơ của tôi (`/ho-so`), Hướng dẫn (`/huong-dan`). Màn hình Tài khoản vào từ khối người dùng ở góc phải, không chiếm một mục trên thanh điều hướng. Route `/ho-so` của mục thứ năm là đề xuất của tài liệu (task T1.C2), xem `C-07` bên dưới.
 
 Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu mã xác minh (`C-21`) cũng không chiếm mục trên thanh điều hướng: vào từ trang chủ và từ chân trang. Bốn màn hình nộp hồ sơ theo hình thức giao dịch (`C-09`, `C-18`, `C-19`, `C-20`) chỉ vào được qua màn hình chọn hình thức giao dịch (`C-17`).
 
@@ -31,10 +31,10 @@ Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu 
 | C-01 | `Main.dc.html` | Trang chủ | `/` | Công khai | `listing.read_public`, `news.read_public` |
 | C-02 | `Search.dc.html` | Tra cứu tin rao bán | `/tra-cuu` | Công khai | `listing.read_public` |
 | C-03 | `MapSearch.dc.html` | Bản đồ đất đai | `/ban-do` | Công khai | `listing.read_public` |
-| C-04 | `PropertyDetail.dc.html` | Chi tiết thửa đất và tin rao bán | `/tin/:listing_code` | Công khai | `listing.read_public`, `parcel.read` |
+| C-04 | `PropertyDetail.dc.html` | Chi tiết thửa đất và tin rao bán | `/tin/:id` | Công khai | `listing.read_public`, `parcel.read` |
 | C-05 | `Login.dc.html` | Đăng nhập | `/dang-nhap` | Công khai | — (trang công khai, không kiểm quyền) |
 | C-06 | `Onboarding.dc.html` | Hoàn thiện hồ sơ lần đầu | `/hoan-thien-ho-so` | `citizen`, `organization_rep` chưa hoàn thiện | `account.identity.read`, `account.contact.update`, `authorization.manage` |
-| C-07 | `CitizenDashboard.dc.html` | Bảng điều khiển công dân | `/tong-quan` | `citizen`, `organization_rep` | `case.list` |
+| C-07 | `CitizenDashboard.dc.html` | Bảng điều khiển công dân; danh sách Hồ sơ của tôi | `/tong-quan`, `/ho-so` | `citizen`, `organization_rep` | `case.list` |
 | C-08 | `MyParcels.dc.html` | Thửa đất của tôi | `/thua-dat-cua-toi` | `citizen`, `organization_rep` | `parcel.read` |
 | C-09 | `SubmitTransaction.dc.html` | Nộp hồ sơ chuyển nhượng và tặng cho | `/ho-so/tao` | `citizen`, `organization_rep` | `case.create` |
 | C-10 | `CitizenCaseDetail.dc.html` | Chi tiết hồ sơ của tôi | `/ho-so/:case_code` | `citizen`, `organization_rep` (chủ hồ sơ hoặc được uỷ quyền) | `case.read`, `case.document.download`, `case.withdraw` |
@@ -51,6 +51,23 @@ Hai trang công khai mới là Tin tức và thông báo (`C-22`) và Tra cứu 
 | C-21 | `VerifyCode.dc.html` | Tra cứu mã xác minh | `/tra-cuu-ma-xac-minh` | Công khai, không cần đăng nhập | — (không có mã quyền, xem [phân quyền](06-phan-quyen.md) mục 2.7) |
 | C-22 | `News.dc.html` | Tin tức và thông báo | `/tin-tuc`, `/tin-tuc/:slug` | Công khai | `news.read_public` |
 
+### Tám bước hiển thị và bảy bước nghiệp vụ
+
+Trang chủ (`C-01`, dòng "8 bước hoàn tất giao dịch"), `C-10`, `C-17` và hai màn quản trị `A-02`, `A-03` hiển thị tiến trình hồ sơ thành **8 bước**, còn [nghiệp vụ](01-nghiep-vu.md) mục 1 mô tả **quy trình 7 bước**. Hai cách đếm là của cùng một quy trình; số bước nghiệp vụ không đổi. Bảng dưới đây chép từ [nghiệp vụ](01-nghiep-vu.md) mục 1, gốc ánh xạ bước hiển thị và `case_state` là [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1; giao diện tính bước hiển thị từ `case_state` (và `step_no`) trả về trong phản hồi, không tự suy luận.
+
+| Bước hiển thị | Nhãn trên `Main`, `CaseDetail`, `TransactionCases` | Nhãn trên `CitizenCaseDetail`, `TransactionTypeSelect` | Bước nghiệp vụ ([nghiệp vụ](01-nghiep-vu.md) mục 1) | `case_state` khi hồ sơ đang ở bước hiển thị đó |
+|---|---|---|---|---|
+| 1 | Nháp | Lập hồ sơ | Bước 1 — phần khai | `draft` |
+| 2 | Gửi duyệt | Cơ quan tiếp nhận | Cuối bước 1 (ký số và gửi) và bước 2 — tiếp nhận | `submitted`, `received` |
+| 3 | Xác thực PL | Xác thực pháp lý | Bước 3 | `verifying`, `pending_leader_approval` |
+| 4 | Đăng sàn | Công bố trên sàn, công bố tin rao bán | Bước 4 | `published` |
+| 5 | Đặt cọc | Đặt cọc, đặt cọc qua sàn | Bước 5 | `deposit_held` |
+| 6 | Ký hợp đồng | Công chứng hợp đồng | Bước 6 | `contract_signing` |
+| 7 | Đăng bộ | Nộp thuế và đăng bộ | Bước 7 — phần nộp nghĩa vụ tài chính, đăng bộ | `registering` |
+| 8 | Hoàn tất | Nhận GCN mới | Bước 7 — kết quả | `completed` |
+
+`awaiting_supplement`, `suspended` hiển thị tại bước nơi hồ sơ đang dừng kèm nhãn trạng thái; `rejected`, `returned`, `cancelled` hiển thị tại bước nơi hồ sơ đóng, mỗi trạng thái một nhãn riêng. Bốn hình thức không phải chuyển nhượng không có bước 4 và bước 5; giao diện đánh số lại thành 6 bước như `TransactionTypeSelect.dc.html`. Chọn bộ nhãn nào cho cổng nào là `CC-118` ở [việc cần chốt](12-viec-can-chot.md); tới khi chốt, mỗi màn dùng đúng bộ nhãn trên artboard của nó.
+
 ### Chi tiết từng màn hình
 
 **C-01 — Trang chủ (`/`)**
@@ -60,8 +77,9 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET /api/v1/listings?sort=-published_at&page_size=6
 GET /api/v1/news?category=announcement&page_size=3
-GET /api/v1/market-prices
+GET /api/v1/digitization-coverage
 ```
+Khối "Phạm vi triển khai" (theo ba địa bàn trước sắp xếp và theo phường, xã có tỷ lệ số hoá cao nhất) và ba chỉ số của khối số liệu tổng hợp (thửa đất đã số hoá, phường và xã triển khai, tỷ lệ số hoá) lấy từ `GET /api/v1/digitization-coverage` của `reporting-service`; endpoint này là đề xuất của tài liệu, thêm ở task T1.C2. Mẫu số của tỷ lệ số hoá còn `[CẦN CHỐT]` theo D-07 và `CC-39`: tới khi chốt, tỷ lệ hiển thị dấu gạch, không hiển thị con số minh hoạ của artboard. Chỉ số "giao dịch trên sàn" chưa có định nghĩa nên chưa có endpoint (`CC-131` ở [việc cần chốt](12-viec-can-chot.md)), xem mục 2 của bảng endpoint còn thiếu ở cuối mục này. Trang chủ không gọi `GET /api/v1/market-prices`: artboard `Main.dc.html` không có khối giá giao dịch; giá giao dịch thực tế nằm ở `C-12`.
 Trạng thái rỗng: không có tin rao bán nào thì ẩn khối tin mới, không hiển thị khối trống. Số liệu tổng hợp chưa tính được thì hiển thị dấu gạch, không hiển thị số 0.
 Trạng thái lỗi: API số liệu lỗi thì vẫn dựng trang và ô tra cứu, chỉ khối số liệu báo không tải được kèm nút thử lại. Không để lỗi một khối làm trắng cả trang.
 
@@ -72,9 +90,11 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET /api/v1/listings
 GET /api/v1/map/geocode
+GET /api/v1/admin-units
+GET /api/v1/land-types
 ```
 
-Toàn bộ tham số lọc, sắp xếp và phân trang của `GET /api/v1/listings` nằm ở [đặc tả API](04-api.md) mục 3.3; chương này không nhắc lại. Hai điểm màn hình cần biết: bộ lọc nhóm phường, xã theo địa bàn trước sắp xếp là một tham số của chính endpoint này, không phải một endpoint riêng; và bộ lọc chỉ lấy tin đã đạt đủ 4 điều kiện Điều 55 cũng là một tham số.
+Danh sách lựa chọn phường, xã (nhóm theo địa bàn trước sắp xếp) và loại đất của bộ lọc lấy từ hai danh mục công khai `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` (đề xuất của tài liệu, task T1.C6); `/admin-units` là đường dẫn công khai, không thuộc cổng quản trị. Toàn bộ tham số lọc, sắp xếp và phân trang của `GET /api/v1/listings` nằm ở [đặc tả API](04-api.md) mục 3.3; chương này không nhắc lại. Hai điểm màn hình cần biết: bộ lọc nhóm phường, xã theo địa bàn trước sắp xếp là một tham số của chính endpoint này, không phải một endpoint riêng; và bộ lọc chỉ lấy tin đã đạt đủ 4 điều kiện Điều 55 cũng là một tham số.
 Trạng thái rỗng: không có kết quả thì nêu rõ bộ lọc nào đang áp và gợi ý nới lỏng, kèm nút xoá bộ lọc. Không hiển thị bảng trống.
 Trạng thái lỗi: lỗi tải kết quả thì giữ nguyên bộ lọc đã chọn và báo lỗi tại vùng kết quả, không đặt lại bộ lọc.
 
@@ -87,16 +107,18 @@ GET /api/v1/tiles/listings/{z}/{x}/{y}.mvt
 GET /api/v1/tiles/admin-units/{z}/{x}/{y}.mvt
 GET /api/v1/tiles/planning/{z}/{x}/{y}.mvt
 GET /api/v1/tiles/price-zones/{z}/{x}/{y}.mvt
+GET /api/v1/tiles/parcels/{z}/{x}/{y}.mvt
 GET /api/v1/map/clusters
 GET /api/v1/map/geocode
 GET /api/v1/listings/{id}
+GET /api/v1/land-types
 ```
 
-Lớp ảnh vệ tinh là lớp nền của dịch vụ bản đồ ngoài, không phải endpoint của sàn.
+Ba lớp tin rao bán, ranh giới phường xã và hình học thửa do pg_tileserv phục vụ qua gateway; lớp quy hoạch và lớp vùng giá chưa có nguồn tile ([đặc tả API](04-api.md) mục 1.9, đoạn "Tile bản đồ"), nên tới khi chốt hai lớp đó hiển thị là không tải được theo trạng thái lỗi dưới đây, không vẽ dữ liệu minh hoạ. Chú giải trạng thái của pin và cụm lấy từ trạng thái tin trong phản hồi `GET /api/v1/map/clusters` ([đặc tả API](04-api.md) mục 3.4, QT-M5). Lớp ảnh vệ tinh là lớp nền của dịch vụ bản đồ ngoài, không phải endpoint của sàn.
 Trạng thái rỗng: khung nhìn không có thửa đất nào thì hiển thị nhắc thu nhỏ hoặc di chuyển bản đồ, không để bản đồ im lặng.
 Trạng thái lỗi: một lớp lỗi thì tắt lớp đó và ghi rõ lớp nào không tải được, các lớp còn lại vẫn hiển thị. Lớp nền lỗi thì hiển thị khung xám kèm thông báo, không để màn hình trắng.
 
-**C-04 — Chi tiết thửa đất và tin rao bán (`/tin/:listing_code`)**
+**C-04 — Chi tiết thửa đất và tin rao bán (`/tin/:id`)**
 Mục đích: thông tin pháp lý thửa đất, kết quả 4 điều kiện Điều 55 kèm ngày và đơn vị xác thực, tiến trình giao dịch, mốc ghi trên chuỗi khối, liên hệ người đăng.
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
@@ -109,7 +131,7 @@ GET /api/v1/map/parcels/{parcel_code}/planning
 GET /api/v1/verification-codes/{verification_code}
 ```
 
-Kết quả 4 điều kiện Điều 55 và mốc ghi trên chuỗi khối nằm **trong phản hồi** của `GET /api/v1/listings/{id}`, không có endpoint riêng. Khối tin tương đồng dùng `/similar` với điều kiện lọc cố định, **không** phải gợi ý tìm kiếm bằng mô hình (QĐ-2).
+Route dùng `id` của tin (uuid), không dùng mã tin: bảng `listing` không có cột mã tin, và đường dẫn API là `GET /api/v1/listings/{id}` (task T1.C6). Kết quả 4 điều kiện Điều 55, kiểm bổ sung thứ năm "không bị hạn chế quyền" (mảng riêng, không cộng vào số khoản đạt) và mốc ghi trên chuỗi khối nằm **trong phản hồi** của `GET /api/v1/listings/{id}`, không có endpoint riêng. Khối mốc dùng lược đồ công khai chỉ gồm trạng thái, mã xác minh và thời điểm ghi mốc ([đặc tả API](04-api.md) mục 3.3, QT-L5): chưa ghi mốc thì mã xác minh rỗng và màn hình hiện "đang chờ ghi mốc", **không bao giờ hiển thị mã giả**; nguồn của mã xác minh còn `CC-103`. Khối tin tương đồng dùng `/similar` với điều kiện lọc cố định, **không** phải gợi ý tìm kiếm bằng mô hình (QĐ-2).
 Trạng thái rỗng: tin đã gỡ hoặc đã hết hạn thì hiển thị trang với nhãn "tin không còn hiệu lực" và lối sang tra cứu, không trả lỗi 404 trần.
 Trạng thái lỗi: không tra được mốc chuỗi khối thì hiển thị mã xác minh kèm ghi chú chưa đối chiếu được, không ẩn khối đi. Không bao giờ hiển thị điều kiện `manual_check` thành đã đạt.
 
@@ -156,6 +178,18 @@ GET /api/v1/me/privacy-requests
 Số hồ sơ theo nhóm trạng thái lấy từ `meta` của `GET /api/v1/cases`. Việc cần làm có hạn hiện nay suy ra từ ba nguồn: yêu cầu bổ sung trong `GET /api/v1/cases/{id}/supplements`, hạn trả lời khiếu nại trong `GET /api/v1/complaints`, hạn 72 giờ trong `GET /api/v1/me/privacy-requests`. Xem `[CẦN CHỐT]` ở cuối mục 2 về khối thông báo và khối việc cần làm.
 Trạng thái rỗng: người dùng mới chưa có hồ sơ thì thay bảng hồ sơ bằng khối chỉ dẫn ba bước đầu tiên, kèm nút nộp hồ sơ và nút tra cứu.
 Trạng thái lỗi: lỗi từng khối hiển thị độc lập; khối việc cần làm lỗi thì phải báo rõ, vì việc cần làm có thời hạn và người dân có thể mất quyền nếu không biết.
+
+**C-07 — Danh sách Hồ sơ của tôi (`/ho-so`)** — đề xuất của tài liệu, task T1.C2
+Mục đích: đích của mục "Hồ sơ của tôi" trên thanh điều hướng và của liên kết "Xem tất cả" ở khối giao dịch gần đây trên `CitizenDashboard.dc.html`; cũng là trang cha trong đường dẫn phân cấp "Hồ sơ của tôi / mã hồ sơ" của `CitizenCaseDetail.dc.html`. Không có artboard riêng: trang dùng lại bảng giao dịch gần đây của `CitizenDashboard.dc.html` (mã hồ sơ, thửa đất, địa chỉ, giá, trạng thái) ở dạng đầy đủ, có phân trang và bộ lọc nhóm trạng thái, mỗi dòng dẫn sang `C-10`. Việc có cần vẽ artboard riêng hay không là `CC-116` ở [việc cần chốt](12-viec-can-chot.md).
+API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
+
+```http
+GET /api/v1/cases
+```
+
+Không thêm endpoint mới: `GET /api/v1/cases` của `transaction-service` đã là danh sách hồ sơ của chính người đăng nhập, lọc theo `state`, phân trang theo trang, kèm việc cần làm và hạn. Cột trạng thái và bước hiện tại hiển thị theo bảng ánh xạ bước hiển thị ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1.
+Trạng thái rỗng: chưa có hồ sơ nào thì nêu rõ và đưa nút sang `/ho-so/chon-hinh-thuc`; bộ lọc không cho kết quả thì nêu bộ lọc đang áp, kèm nút xoá bộ lọc.
+Trạng thái lỗi: giữ nguyên bộ lọc và báo lỗi tại vùng danh sách, không làm trắng trang.
 
 **C-08 — Thửa đất của tôi (`/thua-dat-cua-toi`)**
 Mục đích: danh sách thửa đất đứng tên, lấy từ VNPT iLIS, kèm trạng thái khả năng giao dịch và lý do khi chưa giao dịch được, giá tham chiếu nhà nước, nút nộp hồ sơ.
@@ -243,6 +277,8 @@ Mục đích: ba cách tra — giá đất theo khu vực và vị trí, quy ho�
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
+GET /api/v1/admin-units
+GET /api/v1/land-types
 GET /api/v1/land-prices
 GET /api/v1/land-prices/zones
 GET /api/v1/land-prices/compare
@@ -253,7 +289,7 @@ GET /api/v1/market-prices
 GET /api/v1/market-prices/export
 ```
 
-Kỳ bảng giá đang áp dụng và ngày hiệu lực nằm trong `meta` của `GET /api/v1/land-prices`. Danh sách kỳ bảng giá chỉ có ở cổng quản trị (`GET /api/v1/admin/land-prices/periods`).
+Luồng tra theo khu vực: chọn phường, xã từ `GET /api/v1/admin-units`, chọn đường từ `GET /api/v1/land-prices/zones`, chọn loại đất từ `GET /api/v1/land-types`, rồi gọi `GET /api/v1/land-prices`; lựa chọn "tất cả các đường" gọi `GET /api/v1/land-prices/compare`. Tham số và lược đồ ở [đặc tả API](04-api.md) mục 3.10. Kỳ bảng giá đang áp dụng và ngày hiệu lực nằm trong `meta` (và `period`) của `GET /api/v1/land-prices`. Chưa xác định được giá tham chiếu của một thửa thì API trả lỗi `PRICE_REFERENCE_UNAVAILABLE` và màn hình nêu rõ chưa có giá, không hiển thị số thay thế. Danh sách kỳ bảng giá chỉ có ở cổng quản trị (`GET /api/v1/admin/land-prices/periods`).
 Trạng thái rỗng: tuyến đường chưa có trong bảng giá thì nêu rõ và hướng sang tra theo thửa đất hoặc trên bản đồ. Chưa có giao dịch thực tế nào được công bố cho khu vực thì nêu rõ, kèm giải thích việc công bố giá cần sự đồng ý của người giao dịch (`BR-027`).
 Trạng thái lỗi: luôn hiển thị kỳ bảng giá đang áp dụng và ngày hiệu lực; nếu không xác định được kỳ thì chặn hiển thị số, vì một con số giá không rõ kỳ là thông tin sai.
 
@@ -266,7 +302,7 @@ GET /api/v1/news?category=guide
 GET /api/v1/news/{slug}
 ```
 
-Bốn phần của màn hình này hiện chỉ có nguồn là chuyên trang tin tức loại `guide`. Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về và điểm tiếp nhận hồ sơ chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 2.
+Bốn phần của màn hình này hiện chỉ có nguồn là chuyên trang tin tức loại `guide`. Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về và điểm tiếp nhận hồ sơ chưa có bảng dữ liệu trong lược đồ nên chưa có endpoint; đặc tả không đặt endpoint khi chưa có nguồn (`CC-132` ở [việc cần chốt](12-viec-can-chot.md)). Điểm tiếp nhận trên artboard là Trung tâm Phục vụ hành chính công cấp xã, không phải 28 chi nhánh Văn phòng Đăng ký đất đai, nên không dùng danh mục chi nhánh thay thế.
 Trạng thái rỗng: lĩnh vực được chọn chưa có thủ tục nào công bố thì nêu rõ, không hiển thị danh sách trống.
 Trạng thái lỗi: tải biểu mẫu lỗi thì vẫn giữ phần mô tả thành phần hồ sơ, vì đây là nội dung phải công khai theo quy định.
 
@@ -320,9 +356,10 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET /api/v1/news?category=policy
 GET /api/v1/news/{slug}
+GET /api/v1/news/{slug}?version_no={version_no}
 ```
 
-Điều khoản sử dụng, chính sách bảo mật và thông báo xử lý dữ liệu cá nhân hiện lưu như ba tin loại `policy`, nên có phiên bản và người phát hành khác người soạn. Bản PDF và cách chọn một phiên bản cũ chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 2.
+Điều khoản sử dụng, chính sách bảo mật và thông báo xử lý dữ liệu cá nhân hiện lưu như ba tin loại `policy`, nên có phiên bản và người phát hành khác người soạn. Lịch sử phiên bản đã phát hành nằm trong phản hồi của `GET /api/v1/news/{slug}`, và tham số `version_no` mở một phiên bản cũ (đề xuất của tài liệu, task T1.C6). Ngày hiệu lực của văn bản, đơn vị phát hành và bản PDF đã khai trong đặc tả nhưng chưa có cột nguồn trong lược đồ (`CC-134`): tới khi chốt API trả rỗng, màn hình ghi "chưa công bố ngày hiệu lực" thay vì lấy ngày phát hành, và ẩn nút tải PDF.
 Trạng thái rỗng: không áp dụng, nội dung luôn có.
 Trạng thái lỗi: không tải được bản hiện hành thì không được hiển thị bản cũ mà không ghi rõ phiên bản. Khi điều khoản thay đổi, hệ thống thông báo trước ít nhất 15 ngày và không áp dụng hồi tố với hồ sơ đã nộp.
 
@@ -431,26 +468,26 @@ GET /api/v1/news
 GET /api/v1/news/{slug}
 ```
 
-Loại tin, đơn vị phát hành, cách sắp xếp và trạng thái thu hồi đều là tham số hoặc trường của hai endpoint này, không có endpoint riêng cho từng loại tin. Nội dung do cán bộ soạn và phát hành ở `A-21`, với người soạn và người phát hành là hai người khác nhau (`AC-006`). Tin đã phát hành **không bị xoá**: tin đã thu hồi biến khỏi danh sách nhưng đường dẫn cũ vẫn mở được và phải hiển thị dải thông báo đã thu hồi kèm ngày thu hồi, lý do và người quyết định (`AC-007`). Đăng ký và bỏ nhận thông báo cho người chưa đăng nhập chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 2.
+Loại tin, đơn vị phát hành, cách sắp xếp và trạng thái thu hồi đều là tham số hoặc trường của hai endpoint này, không có endpoint riêng cho từng loại tin. Loại tin lọc bằng tham số `category` theo enum `news_category`: `policy`, `guide`, `announcement`, `price_notice`. Bốn thẻ trên artboard ("Thông báo của cơ quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá") không khớp một đối một với bốn giá trị đó: thẻ "Thông tin đấu giá" chưa có giá trị enum và `price_notice` chưa có thẻ, xem `CC-117` ở [việc cần chốt](12-viec-can-chot.md). Tới khi chốt, giao diện chỉ dựng thẻ cho bốn giá trị enum đang có. Nội dung do cán bộ soạn và phát hành ở `A-21`, với người soạn và người phát hành là hai người khác nhau (`AC-006`). Tin đã phát hành **không bị xoá**: tin đã thu hồi biến khỏi danh sách nhưng đường dẫn cũ vẫn mở được và phải hiển thị dải thông báo đã thu hồi kèm ngày thu hồi, lý do và người quyết định (`AC-007`). Tìm theo từ khoá, sắp xếp mới nhất hoặc cũ nhất trước, và số tin theo từng loại trên thẻ là tham số và trường của `GET /api/v1/news` (đề xuất của tài liệu, task T1.C6). Sắp xếp "theo đơn vị phát hành" chờ cột đơn vị phát hành (`CC-134`). Người quyết định thu hồi nằm trong phản hồi của `GET /api/v1/news/{slug}`. Đăng ký và bỏ nhận thông báo cho người chưa đăng nhập chưa có bảng dữ liệu nên chưa có endpoint (`CC-135`), xem `[CẦN CHỐT]` ở cuối mục 2.
 Trạng thái rỗng: loại tin được chọn chưa có tin nào đã phát hành thì nêu rõ, không hiển thị danh sách trống.
 Trạng thái lỗi: không tải được danh sách thì giữ nguyên bộ lọc loại tin và báo lỗi tại vùng danh sách, không làm trắng cả trang. Bản nháp và tin chờ duyệt không bao giờ xuất hiện trên trang này. Số lượt xem là số liệu quản trị, chỉ hiển thị ở `A-21`, không hiển thị trên cổng công dân.
 
 ### Endpoint màn hình cổng công dân cần nhưng đặc tả chưa có
 
-Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng.
+Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../specs/openapi.yaml` và [đặc tả API](04-api.md) chưa định nghĩa endpoint. Chương này **không tự đặt tên endpoint mới**, để không sinh ra một tên thứ hai lệch với tên sẽ chốt ở đặc tả. Toàn bộ đường dẫn của đặc tả (218 đường dẫn lúc rà; nay nguồn chuẩn là `../contracts/openapi/` với 212 đường dẫn sau D-08) đã được rà lại trong đợt đó; không có mục nào trong bảng dưới đây đã được bổ sung, nên không mục nào bị xoá khỏi bảng. Task T1.C2 thêm `GET /api/v1/digitization-coverage` (213 đường dẫn), đóng một phần mục 2; phần còn lại của mục 2 giữ trong bảng. Task T1.C6 thêm `GET /api/v1/admin-units` và `GET /api/v1/land-types` (đóng mục 1) cùng lớp `GET /api/v1/tiles/parcels/{z}/{x}/{y}.mvt` (216 đường dẫn); mục 1 giữ trong bảng với ghi chú đã đóng để giữ số thứ tự.
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
-| 1 | C-01, C-02 | Danh mục phường, xã và danh mục loại đất **ở vùng công khai**. Hiện chỉ có `GET /api/v1/admin/admin-units` và `GET /api/v1/admin/document-types` cho cán bộ | Bộ lọc tra cứu không dựng được danh sách lựa chọn; không thể nhóm phường xã theo địa bàn trước sắp xếp |
-| 2 | C-01 | Số liệu tổng hợp công khai ở trang chủ | Khối số liệu trang chủ không có nguồn; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
+| 1 | C-01, C-02 | **Đã đóng ở task T1.C6** (đề xuất của tài liệu): `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` | — |
+| 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
 | 4 | C-09, C-17, C-18, C-19, C-20 | Danh mục thành phần hồ sơ, cơ quan giải quyết và thời hạn từng bước theo hình thức giao dịch ở vùng công dân | Bước tải giấy tờ không biết cần những giấy gì cho từng hình thức trong năm hình thức (QĐ-3); màn hình chọn hình thức không có nguồn cho ba khối cơ quan giải quyết, giấy tờ chính và số bước |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |
-| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
+| 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
 | 7 | C-15 | Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
 | 8 | C-18 | Danh mục tổ chức tín dụng đã kết nối với sàn, dùng làm bên nhận thế chấp. Danh mục do Văn phòng Đăng ký đất đai thành phố quản lý | Công dân không chọn được bên nhận thế chấp từ danh mục; nếu nhập tự do thì bước đăng ký biện pháp bảo đảm không đối chiếu được tên tổ chức |
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
-| 10 | C-22 | Đăng ký và bỏ nhận thông báo tin tức cho người **chưa đăng nhập**, theo loại tin và theo phường, xã | Khối đăng ký nhận thông báo trên trang tin không có nguồn. Dữ liệu liên hệ thu ở đây là dữ liệu cá nhân, phải có mục đích và cơ chế rút lại theo Nghị định 13/2023/NĐ-CP |
+| 10 | C-22 | Đăng ký và bỏ nhận thông báo tin tức cho người **chưa đăng nhập**, theo loại tin và theo phường, xã; lược đồ chưa có bảng nguồn (`CC-135`) | Khối đăng ký nhận thông báo trên trang tin không có nguồn. Dữ liệu liên hệ thu ở đây là dữ liệu cá nhân, phải có mục đích và cơ chế rút lại theo Nghị định 13/2023/NĐ-CP |
 
 `[CẦN CHỐT]` Mười nhóm endpoint trên thuộc giai đoạn 1 hay giai đoạn sau; nếu thuộc giai đoạn 1 thì bổ sung vào [đặc tả API](04-api.md) và `../contracts/openapi/` (rồi sinh lại bản gộp `../specs/openapi.yaml`) **trước** khi dựng các màn hình liên quan. Ai trả lời: người viết đặc tả API cùng chủ nhiệm thiết kế.
 
@@ -496,10 +533,24 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 GET /api/v1/admin/dashboard
 GET /api/v1/admin/reports/by-admin-unit
 GET /api/v1/admin/audit-logs/summary
+GET /api/v1/admin/audit-logs
 GET /api/v1/admin/integrations
 ```
 
 Xem theo địa bàn trước sắp xếp là tham số `legacy_province_code` của `GET /api/v1/admin/reports/by-admin-unit`, không phải một endpoint riêng. Khối trạng thái thành phần hệ thống lấy từ `GET /api/v1/admin/integrations`.
+
+Nguồn từng khối (đề xuất của tài liệu, task T1.C2; trường chi tiết ở [đặc tả API](04-api.md) mục 3.12 và 3.13):
+
+| Khối trên `AdminDashboard.dc.html` | Nguồn |
+|---|---|
+| Bốn thẻ số liệu: giao dịch trong kỳ, chờ xác thực và thời gian xử lý trung bình, người dùng, tổng giá trị | `GET /api/v1/admin/dashboard`, kèm giá trị kỳ trước để giao diện tính mức thay đổi |
+| Dòng "Số hoá đất đai" ở chân màn | `GET /api/v1/admin/dashboard`, khối số hoá; mẫu số `[CẦN CHỐT]` theo D-07 và `CC-39` |
+| Giao dịch theo địa bàn, theo địa bàn trước sáp nhập | `GET /api/v1/admin/reports/by-admin-unit`, nhóm theo địa bàn trước sắp xếp |
+| Top phường, xã | `GET /api/v1/admin/reports/by-admin-unit`, nhóm theo phường, xã, sắp xếp giảm dần theo số giao dịch |
+| Trạng thái hệ thống | `GET /api/v1/admin/integrations` |
+| Hoạt động gần đây | `GET /api/v1/admin/audit-logs` (vài bản ghi mới nhất). `GET /api/v1/admin/audit-logs/summary` chỉ trả bốn số đếm của `A-10` |
+
+`GET /api/v1/admin/dashboard` mở cho cả ba vai trò nghiệp vụ, còn hai endpoint nhật ký kiểm toán chỉ mở cho `unit_leader` và `system_admin`: với cán bộ tiếp nhận và cán bộ xác thực, khối hoạt động gần đây báo không có quyền xem tại chỗ, các khối khác vẫn hiển thị.
 Trạng thái rỗng: cán bộ phụ trách địa bàn chưa có hồ sơ nào trong kỳ thì hiển thị số 0 kèm nhãn kỳ, vì ở đây số 0 là thông tin có nghĩa.
 Trạng thái lỗi: khối trạng thái hệ thống lỗi thì hiển thị "không xác định", không hiển thị "hoạt động". Tuyệt đối không hiển thị số liệu suy đoán khi nguồn lỗi.
 
@@ -989,7 +1040,7 @@ Năm thẻ ở thanh dưới: Trang chủ, Tra cứu, Thửa đất, Hồ sơ, T
 | M-02 | `M-Login.dc.html` | C-05 Đăng nhập | `/dang-nhap` | Có |
 | M-03 | `M-Search.dc.html` | C-02 Tra cứu tin rao bán | `/tra-cuu` | Có |
 | M-04 | `M-MapSearch.dc.html` | C-03 Bản đồ đất đai | `/ban-do` | Có |
-| M-05 | `M-PropertyDetail.dc.html` | C-04 Chi tiết thửa đất và tin rao bán | `/tin/:listing_code` | Có |
+| M-05 | `M-PropertyDetail.dc.html` | C-04 Chi tiết thửa đất và tin rao bán | `/tin/:id` | Có |
 | M-06 | `M-CitizenDashboard.dc.html` | C-07 Bảng điều khiển công dân | `/tong-quan` | Có |
 | M-07 | `M-MyParcels.dc.html` | C-08 Thửa đất của tôi | `/thua-dat-cua-toi` | Có |
 | M-08 | `M-SubmitTransaction.dc.html` | C-09 Nộp hồ sơ chuyển nhượng và tặng cho | `/ho-so/tao` | Có |
@@ -1018,7 +1069,7 @@ flowchart TD
     HOME["/ Trang chủ"]
     SEARCH["/tra-cuu Tra cứu tin rao bán"]
     MAP["/ban-do Bản đồ đất đai"]
-    DETAIL["/tin/:listing_code Chi tiết thửa đất"]
+    DETAIL["/tin/:id Chi tiết thửa đất"]
     PRICE["/gia-dat Tra giá đất"]
     GUIDE["/huong-dan Hướng dẫn và thủ tục"]
     NEWS["/tin-tuc Tin tức và thông báo"]
@@ -1027,6 +1078,7 @@ flowchart TD
     LOGIN["/dang-nhap Đăng nhập VNeID"]
     ONBOARD["/hoan-thien-ho-so Hoàn thiện hồ sơ"]
     DASH["/tong-quan Bảng điều khiển"]
+    CASES["/ho-so Hồ sơ của tôi"]
     PARCELS["/thua-dat-cua-toi Thửa đất của tôi"]
     TYPESEL["/ho-so/chon-hinh-thuc Chọn hình thức giao dịch"]
     SUBMIT["/ho-so/tao Nộp chuyển nhượng, tặng cho"]
@@ -1057,6 +1109,8 @@ flowchart TD
     ONBOARD --> DASH
     LOGIN --> DASH
     DASH --> PARCELS
+    DASH --> CASES
+    CASES --> CASE
     DASH --> CASE
     DASH --> ACCOUNT
     DASH --> TYPESEL
@@ -1079,7 +1133,7 @@ flowchart TD
 
 Luồng nộp hồ sơ: không vào trực tiếp màn hình khai hồ sơ. Công dân luôn qua `/ho-so/chon-hinh-thuc` trước, rồi rẽ sang một trong năm hình thức giao dịch trên bốn màn hình nộp — chuyển nhượng và tặng cho dùng chung `/ho-so/tao`, ba hình thức còn lại có màn hình riêng. Lý do đặt bước 0: năm hình thức khác nhau về số bước, danh mục giấy tờ và cơ quan giải quyết, nên chọn sai hình thức là khai lại từ đầu.
 
-Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Hai route `/tin-tuc` và `/tra-cuu-ma-xac-minh` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
+Quy tắc chặn: các route `/tong-quan`, `/thua-dat-cua-toi`, `/ho-so` và `/ho-so/*` (kể cả `/ho-so/chon-hinh-thuc` và ba route nộp theo hình thức), `/phan-anh`, `/tai-khoan` yêu cầu phiên đăng nhập. Chưa đăng nhập thì chuyển sang `/dang-nhap` kèm tham số quay lại. Đã đăng nhập nhưng chưa hoàn thiện hồ sơ thì chuyển sang `/hoan-thien-ho-so`, trừ route `/tai-khoan` và `/dieu-khoan`. Hai route `/tin-tuc` và `/tra-cuu-ma-xac-minh` là route công khai, không bao giờ chuyển sang `/dang-nhap`.
 
 ### 5.2 Cổng quản trị
 
@@ -1157,7 +1211,7 @@ Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xá
 |---|---|
 | Tiền tố | Cổng công dân ở gốc `/`. Cổng quản trị ở `/admin`. API ở `/api/v1` |
 | Ngôn ngữ đường dẫn | Đường dẫn giao diện viết tiếng Việt không dấu, nối bằng dấu gạch nối, ví dụ `/thua-dat-cua-toi`. Đường dẫn API viết tiếng Anh, ví dụ `/api/v1/me/parcels` |
-| Khoá trong đường dẫn | Dùng mã nghiệp vụ đọc được khi người dân cần dẫn lại (`:case_code`, `:listing_code`), dùng khoá nội bộ khi chỉ cán bộ dùng (`:parcel_id`, `:user_id`) |
+| Khoá trong đường dẫn | Dùng mã nghiệp vụ đọc được khi người dân cần dẫn lại (`:case_code`), dùng khoá nội bộ khi chỉ cán bộ dùng (`:parcel_id`, `:user_id`). Ngoại lệ: chi tiết tin rao bán dùng `:id` (uuid của tin), vì bảng `listing` không có mã tin đọc được và đặc tả chỉ có `GET /api/v1/listings/{id}` (task T1.C6, đề xuất của tài liệu) |
 | Không lộ khoá tăng dần | Mã hồ sơ và mã tin không được là số tăng dần đoán được |
 | Phiên bản API | Đặt trong đường dẫn: `/api/v1`. Thay đổi phá vỡ tương thích thì lên `v2`, không sửa `v1` |
 | Danh sách và chi tiết | `GET /api/v1/<tài nguyên>` cho danh sách, `GET /api/v1/<tài nguyên>/:id` cho chi tiết, `POST /api/v1/<tài nguyên>/:id/<hành động>` cho hành động nghiệp vụ không phải CRUD |

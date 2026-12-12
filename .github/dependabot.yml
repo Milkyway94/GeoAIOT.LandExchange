@@ -1,0 +1,45 @@
+# Dependabot: đề xuất nâng phiên bản theo tuần, gộp bản vá và bản nhỏ thành một PR
+# mỗi hệ. Thư mục chưa tồn tại (libs/, services/, services-go/, web/ đang dựng ở
+# Mốc 1) thì Dependabot bỏ qua cho đến khi có.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directories:
+      - "/libs/dotnet"
+      - "/services/*"
+    schedule:
+      interval: weekly
+    groups:
+      nuget-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gomod
+    directories:
+      - "/libs/go"
+      - "/services-go/*"
+    schedule:
+      interval: weekly
+    groups:
+      gomod-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: "/.github"
+    schedule:
+      interval: weekly

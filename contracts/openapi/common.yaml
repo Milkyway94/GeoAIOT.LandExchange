@@ -160,6 +160,28 @@ components:
       description: Giá trị version của bản ghi, dùng cho khoá lạc quan.
       schema:
         type: string
+    TileZ:
+      name: z
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 22
+    TileX:
+      name: x
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    TileY:
+      name: y
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
   responses:
     ValidationError:
       description: Dữ liệu đầu vào không hợp lệ
@@ -220,6 +242,17 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
+    VectorTile:
+      description: Tile vector (Mapbox Vector Tile). Tile không có đối tượng nào vẫn trả 200 với thân rỗng.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+      content:
+        application/vnd.mapbox-vector-tile:
+          schema:
+            type: string
+            format: binary
   schemas:
     CaseType:
       type: string
@@ -564,7 +597,6 @@ components:
       type: object
       required:
       - code
-      - name
       properties:
         code:
           type: string
@@ -574,6 +606,11 @@ components:
           type: string
           examples:
           - Đất ở tại đô thị
+          description: |
+            Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+            thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+            CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+            đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
     RegistryBranchRef:
       type: object
       properties:
@@ -843,7 +880,13 @@ components:
           type: integer
     PublicParcel:
       type: object
-      description: Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng.
+      description: |
+        Thông tin công khai; không chứa thông tin cá nhân chủ sử dụng. Đối chiếu view
+        shared.public_land_parcel (task T1.C6): view có parcel_code, map_sheet_no, parcel_no,
+        admin_unit_code, address_text, land_type_code, area_m2, term_type, planning_status,
+        trade_status. Các trường còn lại không có trong view nên không bắt buộc và chỉ trả khi
+        được chốt là công khai: CẦN CHỐT: T1.C1-PUBLIC-COLUMNS. centroid chờ view hình học
+        công khai (task T1.C5).
       properties:
         parcel_code:
           type: string
@@ -868,31 +911,42 @@ components:
           - string
           - 'null'
           format: date
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         certificate_no:
           type:
           - string
           - 'null'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         certificate_issued_date:
           type:
           - string
           - 'null'
           format: date
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         ownership_form:
-          $ref: '#/components/schemas/OwnershipForm'
+          allOf:
+          - $ref: '#/components/schemas/OwnershipForm'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         use_origin:
           type:
           - string
           - 'null'
+          description: 'Không có trong view shared.public_land_parcel. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
         planning_status:
           type:
           - string
           - 'null'
         article55:
           type: array
+          description: 'Không lấy từ view thửa đất; kết quả Điều 55 của tin đang rao. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
           items:
             $ref: '#/components/schemas/VerificationCheckPublic'
         centroid:
-          $ref: '#/components/schemas/Point'
+          allOf:
+          - $ref: '#/components/schemas/Point'
+          description: 'Chờ view hình học công khai (task T1.C5). CẦN CHỐT: T1.C1-PUBLIC-COLUMNS'
+        trade_status:
+          $ref: '#/components/schemas/ParcelTradeStatus'
     AdminParcel:
       allOf:
       - $ref: '#/components/schemas/MyParcel'

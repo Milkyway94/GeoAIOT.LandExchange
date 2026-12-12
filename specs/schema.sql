@@ -101,6 +101,274 @@ BEGIN
 END;
 $$;
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V002__roles.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V002__roles.sql
+--
+-- Tài khoản cơ sở dữ liệu và hàm đọc ngữ cảnh phiên cho chính sách hàng (task T1.C1).
+-- Căn cứ: docs/02 ADR-001 hệ quả 1 (mỗi service một tài khoản, chỉ quyền trên schema
+-- của mình; ngoại lệ vùng shared ở hệ quả 2); docs/06 mục 3.2 lớp 2, mục 4 (AC-010,
+-- AC-011); CLAUDE.md ràng buộc 6, 9, 10.
+--
+-- PHẢI CHẠY BẰNG SIÊU NGƯỜI DÙNG: tạo vai trò BYPASSRLS chỉ siêu người dùng làm được.
+-- Vai trò là đối tượng của cả cụm, nên câu tạo viết lặp lại được (nạp cơ sở dữ liệu thứ
+-- hai trên cùng cụm không lỗi) và luôn đặt lại thuộc tính cho đúng, kể cả khi vai trò
+-- đã có từ trước với thuộc tính khác.
+--
+-- Không có mật khẩu nào trong tệp này. Chín vai trò đăng nhập tạo với PASSWORD NULL
+-- (không đăng nhập bằng mật khẩu được cho tới khi đặt); mật khẩu đặt lúc triển khai từ
+-- kho bí mật, cách làm ở db/README.md mục "Tài khoản cơ sở dữ liệu".
+--
+-- Vai trò:
+--   gddd_owner        NOLOGIN. Chủ mọi schema, bảng, hàm của sàn. Công cụ di trú đăng
+--                     nhập bằng một vai trò thành viên của gddd_owner rồi SET ROLE.
+--                     Không BYPASSRLS: bảng bật FORCE ROW LEVEL SECURITY nên chủ bảng
+--                     cũng chịu chính sách hàng.
+--   gddd_integrity    NOLOGIN, BYPASSRLS. Chỉ làm chủ các hàm SECURITY DEFINER kiểm ràng
+--                     buộc liên dòng (ma trận tương thích, đủ bên tham gia, phần nhận
+--                     thừa kế, thời hạn thuê) và hàm is_case_party. Các hàm này phải thấy
+--                     mọi dòng, không phụ thuộc phạm vi của phiên gọi; nếu chịu chính sách
+--                     hàng thì phép kiểm trở thành rỗng và bị lách. Chỉ được SELECT trên
+--                     đúng các bảng các hàm đọc.
+--   gddd_public_read  NOLOGIN. Chỉ SELECT trên hai view công khai (shared.public_land_parcel,
+--                     transaction.public_listing). Service phục vụ đường công khai
+--                     SET LOCAL ROLE sang vai trò này trước câu truy vấn công khai.
+--   gddd_cdc          NOLOGIN khi nạp, REPLICATION, BYPASSRLS (task T1.C5). Tài khoản của
+--                     Debezium (CDC sang Kafka, docs/05 mục 5.15). Thuộc tính vai trò
+--                     (REPLICATION, BYPASSRLS) KHÔNG thừa hưởng qua thành viên, nên Debezium
+--                     phải đăng nhập bằng chính gddd_cdc: lúc triển khai hạ tầng chuyển
+--                     LOGIN và đặt mật khẩu SCRAM (cách làm như svc_*, db/README.md). Quyền
+--                     đọc bảng và publication ở common/migrations/V003__cdc.sql.
+--   svc_<service>     LOGIN, chín vai trò ứng dụng, một cho mỗi service. NOSUPERUSER,
+--                     NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION, không là chủ
+--                     bảng nào, không là thành viên của gddd_owner hay gddd_integrity.
+--                     Quyền trên bảng cấp ở tệp V<n>__access.sql của từng schema.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+-- -----------------------------------------------------------------------------
+-- 1. Vai trò
+-- -----------------------------------------------------------------------------
+
+DO $$
+DECLARE
+  r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['gddd_owner', 'gddd_integrity', 'gddd_public_read'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('CREATE ROLE %I NOLOGIN', r);
+    END IF;
+  END LOOP;
+
+  FOREACH r IN ARRAY ARRAY['svc_identity', 'svc_land_parcel', 'svc_transaction', 'svc_pricing',
+                           'svc_blockchain', 'svc_notification', 'svc_reporting', 'svc_document',
+                           'svc_integration_gateway'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      EXECUTE format('CREATE ROLE %I LOGIN PASSWORD NULL', r);
+    END IF;
+    -- Đặt lại thuộc tính mỗi lần nạp: vai trò ứng dụng không bao giờ là siêu người dùng,
+    -- không bỏ qua chính sách hàng, không sao chép (session_replication_role, slot).
+    EXECUTE format('ALTER ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE '
+                   'NOREPLICATION INHERIT', r);
+  END LOOP;
+END;
+$$;
+
+ALTER ROLE gddd_owner       NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+ALTER ROLE gddd_integrity   NOLOGIN NOSUPERUSER BYPASSRLS   NOCREATEDB NOCREATEROLE NOREPLICATION;
+ALTER ROLE gddd_public_read NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+-- Debezium (T1.C5). Tạo NOLOGIN; câu ALTER dưới KHÔNG đặt LOGIN/NOLOGIN để chạy lại tệp này
+-- không tắt đăng nhập mà hạ tầng đã mở. BYPASSRLS cần cho lần chụp đầu (snapshot): câu SELECT
+-- của lần chụp chịu chính sách hàng như mọi câu đọc khác (26 bảng FORCE ROW LEVEL SECURITY),
+-- không đặt biến phiên app.* thì đọc ra 0 dòng và bản sao ClickHouse thiếu dữ liệu mà không
+-- báo lỗi. Đọc WAL logic (pgoutput) không chịu chính sách hàng. Giới hạn bù lại: chỉ SELECT
+-- đúng danh sách bảng trong V003__cdc.sql, không quyền ghi, không là thành viên vai trò nào.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'gddd_cdc') THEN
+    CREATE ROLE gddd_cdc NOLOGIN PASSWORD NULL;
+  END IF;
+END;
+$$;
+ALTER ROLE gddd_cdc NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE REPLICATION NOINHERIT;
+
+-- Chủ schema cần quyền CREATE trên cơ sở dữ liệu để công cụ di trú chạy được
+-- CREATE SCHEMA IF NOT EXISTS ở đầu mỗi tệp khi đã SET ROLE gddd_owner.
+DO $$
+BEGIN
+  EXECUTE format('GRANT CREATE ON DATABASE %I TO gddd_owner', current_database());
+END;
+$$;
+
+-- Đường công khai: hai service có tuyến công khai được SET ROLE sang gddd_public_read,
+-- nhưng không thừa hưởng quyền của nó (INHERIT FALSE).
+GRANT gddd_public_read TO svc_transaction WITH INHERIT FALSE, SET TRUE;
+GRANT gddd_public_read TO svc_land_parcel WITH INHERIT FALSE, SET TRUE;
+
+-- Mọi vai trò dùng enum và hàm dùng chung ở common.
+GRANT USAGE ON SCHEMA common TO
+  svc_identity, svc_land_parcel, svc_transaction, svc_pricing, svc_blockchain,
+  svc_notification, svc_reporting, svc_document, svc_integration_gateway,
+  gddd_integrity, gddd_public_read;
+
+-- -----------------------------------------------------------------------------
+-- 2. Ngữ cảnh phiên cho chính sách hàng (docs/06 mục 3.2 lớp 2)
+--
+-- Service đặt sáu biến bằng set_config(<tên>, <giá trị>, true) — tương đương SET LOCAL —
+-- ở đầu MỖI giao dịch, từ cùng ngữ cảnh phạm vi mà tầng truy cập dữ liệu dùng (lớp 1):
+--   app.actor_kind             officer | citizen | system | public
+--   app.actor_id               uuid của cán bộ (identity.officer.id) hoặc công dân
+--                              (identity.citizen.id); rỗng với system, public
+--   app.roles                  mảng mã vai trò, cú pháp mảng PostgreSQL: {receiving_officer}
+--   app.admin_unit_codes       mảng mã phường, xã được phép (đã giải từ chi nhánh): {31117,31120}
+--   app.city_wide              on | off  (phạm vi toàn thành phố)
+--   app.can_view_case_content  on | off  (role.can_view_case_content)
+-- Biến thiếu hoặc rỗng: hàm dưới trả giá trị đóng (không thấy gì). Mảng sai cú pháp: câu
+-- truy vấn lỗi, cũng là đóng. Biến đặt bằng SET LOCAL hết hiệu lực khi giao dịch kết thúc,
+-- nên dùng được với PgBouncer chế độ giao dịch.
+-- -----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION app_setting(p_name text) RETURNS text
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT nullif(btrim(current_setting(p_name, true)), '')
+$$;
+COMMENT ON FUNCTION app_setting(text) IS 'Biến phiên app.*; NULL khi chưa đặt hoặc rỗng (SET LOCAL hết hạn để lại chuỗi rỗng).';
+
+CREATE OR REPLACE FUNCTION app_flag(p_name text) RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT coalesce(lower(common.app_setting(p_name)) IN ('on', 'true'), false)
+$$;
+
+CREATE OR REPLACE FUNCTION app_actor_kind() RETURNS text
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN common.app_setting('app.actor_kind') IN ('officer', 'citizen', 'system', 'public')
+              THEN common.app_setting('app.actor_kind') END
+$$;
+
+CREATE OR REPLACE FUNCTION app_actor_id() RETURNS uuid
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT common.app_setting('app.actor_id')::uuid
+$$;
+
+CREATE OR REPLACE FUNCTION app_roles() RETURNS text[]
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT coalesce(common.app_setting('app.roles')::text[], '{}'::text[])
+$$;
+
+CREATE OR REPLACE FUNCTION app_admin_unit_codes() RETURNS text[]
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT coalesce(common.app_setting('app.admin_unit_codes')::text[], '{}'::text[])
+$$;
+
+-- Công dân đang đăng nhập; NULL với mọi loại khác.
+CREATE OR REPLACE FUNCTION app_citizen_id() RETURNS uuid
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN common.app_actor_kind() = 'citizen' THEN common.app_actor_id() END
+$$;
+
+-- Có ngữ cảnh địa bàn nghiệp vụ: tiến trình nền, hoặc cán bộ có mã, có vai trò và KHÔNG
+-- mang vai trò system_admin (CLAUDE.md ràng buộc 9, docs/06 AC-010). Cán bộ mang
+-- system_admin không đọc được dữ liệu nghiệp vụ kể cả khi phạm vi ghi toàn thành phố.
+CREATE OR REPLACE FUNCTION app_scope_reader() RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT CASE common.app_actor_kind()
+           WHEN 'system'  THEN true
+           WHEN 'officer' THEN common.app_actor_id() IS NOT NULL
+                               AND cardinality(common.app_roles()) > 0
+                               AND NOT ('system_admin' = ANY (common.app_roles()))
+           ELSE false
+         END
+$$;
+
+-- Được đọc nội dung hồ sơ nghiệp vụ (dữ liệu cá nhân của các bên).
+CREATE OR REPLACE FUNCTION app_content_reader() RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT common.app_scope_reader() AND common.app_flag('app.can_view_case_content')
+$$;
+
+CREATE OR REPLACE FUNCTION app_is_city_wide() RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT common.app_scope_reader() AND common.app_flag('app.city_wide')
+$$;
+
+-- Mã phường, xã thuộc phạm vi của phiên (docs/06 mục 3.2, CLAUDE.md ràng buộc 10).
+CREATE OR REPLACE FUNCTION app_unit_in_scope(p_code text) RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT common.app_scope_reader()
+         AND (common.app_flag('app.city_wide') OR p_code = ANY (common.app_admin_unit_codes()))
+$$;
+
+-- Hồ sơ thuộc phạm vi, kể cả hồ sơ có địa bàn tạm: cán bộ của MỌI đơn vị ứng viên đều
+-- thấy (docs/06 AC-002).
+CREATE OR REPLACE FUNCTION app_case_unit_in_scope(p_code text, p_provisional boolean, p_candidates text[])
+RETURNS boolean
+LANGUAGE sql STABLE PARALLEL SAFE AS $$
+  SELECT common.app_unit_in_scope(p_code)
+         OR (p_provisional IS TRUE
+             AND common.app_scope_reader()
+             AND p_candidates && common.app_admin_unit_codes())
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 3. Chuyển quyền chủ sở hữu một schema sang gddd_owner
+--
+-- Gọi ở cuối tệp V<n>__access.sql của từng schema. Đổi chủ schema, bảng (kể cả phân
+-- vùng), view, chuỗi số độc lập, hàm, kiểu enum. Bỏ qua đối tượng đã thuộc gddd_owner
+-- hoặc gddd_integrity. Chỉ chủ hiện tại hoặc siêu người dùng chạy được.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE transfer_schema_ownership(p_schema name)
+LANGUAGE plpgsql AS $$
+DECLARE
+  o record;
+BEGIN
+  EXECUTE format('ALTER SCHEMA %I OWNER TO gddd_owner', p_schema);
+
+  FOR o IN
+    SELECT c.relname, c.relkind
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = p_schema
+       AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S')
+       AND pg_get_userbyid(c.relowner) NOT IN ('gddd_owner', 'gddd_integrity')
+       AND NOT (c.relkind = 'S' AND EXISTS (
+             SELECT 1 FROM pg_depend d
+              WHERE d.objid = c.oid AND d.classid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')))
+  LOOP
+    EXECUTE format('ALTER %s %I.%I OWNER TO gddd_owner',
+                   CASE o.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW'
+                                  WHEN 'f' THEN 'FOREIGN TABLE' WHEN 'S' THEN 'SEQUENCE'
+                                  ELSE 'TABLE' END,
+                   p_schema, o.relname);
+  END LOOP;
+
+  FOR o IN
+    SELECT p.oid::regprocedure AS sig, p.prokind
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = p_schema
+       AND pg_get_userbyid(p.proowner) NOT IN ('gddd_owner', 'gddd_integrity')
+  LOOP
+    EXECUTE format('ALTER %s %s OWNER TO gddd_owner',
+                   CASE o.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END, o.sig);
+  END LOOP;
+
+  FOR o IN
+    SELECT t.typname
+      FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+     WHERE n.nspname = p_schema
+       AND t.typtype IN ('e', 'd')
+       AND pg_get_userbyid(t.typowner) NOT IN ('gddd_owner', 'gddd_integrity')
+  LOOP
+    EXECUTE format('ALTER TYPE %I.%I OWNER TO gddd_owner', p_schema, o.typname);
+  END LOOP;
+END;
+$$;
+REVOKE ALL ON PROCEDURE transfer_schema_ownership(name) FROM PUBLIC;
+
+CALL transfer_schema_ownership('common');
+
 -- >>>>>>>>>>>>>>>>>>>> nguồn: db/identity/migrations/V001__init.sql
 
 -- =============================================================================
@@ -793,12 +1061,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -1620,12 +1890,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -1654,12 +1926,14 @@ CREATE TABLE integration_outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_ioutbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_ioutbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_ioutbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_ioutbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_ioutbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -1837,12 +2111,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -1992,8 +2268,10 @@ CREATE TABLE transaction_case (
   step_no                       smallint NOT NULL DEFAULT 1,
   parcel_id                     uuid NOT NULL REFERENCES land_parcel(id),
   admin_unit_code               text NOT NULL,  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
+  admin_unit_provisional        boolean NOT NULL DEFAULT false,
+  admin_unit_candidate_codes    text[],  -- tham chiếu land_parcel.admin_unit(code), đồng bộ qua sự kiện, không khoá ngoại
   registry_branch_id            uuid,  -- tham chiếu identity.registry_branch(id), đồng bộ qua sự kiện, không khoá ngoại
-  declared_price_vnd            numeric(18,0),
+  declared_price_vnd           numeric(18,0),
   declared_price_per_m2         numeric(18,0),
   reference_price_vnd           numeric(18,0),
   reference_price_period_id     uuid,
@@ -2030,6 +2308,16 @@ CREATE TABLE transaction_case (
   version                       integer NOT NULL DEFAULT 1,
   CONSTRAINT chk_case_code_format CHECK (case_code ~ '^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$'),
   CONSTRAINT chk_case_step CHECK (step_no BETWEEN 1 AND 8),
+  -- Địa bàn tạm (docs/06 AC-002): thửa đất chưa xác định được phường, xã mới. Hồ sơ gắn tạm
+  -- admin_unit_code suy từ bản đồ chuyển đổi, kèm danh sách mọi đơn vị ứng viên (ít nhất hai
+  -- phần tử, không phần tử rỗng, chứa admin_unit_code). Hết tạm thì bỏ danh sách. Chính sách
+  -- hàng (V002__access.sql) cho cán bộ của mọi đơn vị ứng viên thấy hồ sơ.
+  CONSTRAINT chk_case_provisional_unit CHECK (
+    (admin_unit_provisional = false AND admin_unit_candidate_codes IS NULL)
+    OR (admin_unit_provisional = true
+        AND cardinality(admin_unit_candidate_codes) >= 2
+        AND array_position(admin_unit_candidate_codes, NULL) IS NULL
+        AND admin_unit_code = ANY (admin_unit_candidate_codes))),
   CONSTRAINT chk_case_price CHECK (declared_price_vnd IS NULL OR declared_price_vnd > 0),
   CONSTRAINT chk_case_draft_not_submitted CHECK (state <> 'draft' OR submitted_at IS NULL),
   CONSTRAINT chk_case_rejected_at CHECK (state <> 'rejected' OR rejected_at IS NOT NULL),
@@ -2055,6 +2343,8 @@ COMMENT ON COLUMN transaction_case.case_type IS 'Hình thức giao dịch. Cả 
 CREATE INDEX idx_case_state_due ON transaction_case (state, current_step_due_at);
 CREATE INDEX idx_case_unit_state ON transaction_case (admin_unit_code, state);
 CREATE INDEX idx_case_branch_state ON transaction_case (registry_branch_id, state);
+CREATE INDEX idx_case_provisional_units ON transaction_case USING GIN (admin_unit_candidate_codes)
+  WHERE admin_unit_provisional = true;
 CREATE INDEX idx_case_parcel_history ON transaction_case (parcel_id, created_at DESC);
 CREATE INDEX idx_case_citizen ON transaction_case (created_by_citizen_id, created_at DESC);
 CREATE INDEX idx_case_sla_breached ON transaction_case (sla_breached, state) WHERE sla_breached = true;
@@ -3250,6 +3540,10 @@ CREATE TABLE system_setting (
   created_at                timestamptz NOT NULL DEFAULT now(),
   updated_at                timestamptz NOT NULL DEFAULT now(),
   version                   integer NOT NULL DEFAULT 1,
+  -- Tên khoá là định danh snake_case ASCII (CLAUDE.md, quy ước mã nguồn). Chặn khoá giả
+  -- dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình hay dấu cách chen giữa, vốn lọt qua
+  -- danh sách cho phép theo tên bên dưới (T1.C1, V0 lần 3, G1). Áp cho mọi dòng.
+  CONSTRAINT chk_setting_key_format CHECK (key ~ '^[a-z][a-z0-9_]*$'),
   CONSTRAINT chk_setting_value_type CHECK (value_type IN
     ('integer', 'decimal', 'boolean', 'string', 'array', 'object', 'enum')),
   CONSTRAINT chk_setting_group CHECK (group_code IN
@@ -3284,8 +3578,10 @@ CREATE TABLE system_setting (
   -- phải danh sách cấm: khoá có tên thuộc nhóm ghi mốc, sổ cái chỉ được là một trong bốn
   -- khoá nạp sẵn dưới đây, mỗi khoá đúng một value_type. Thêm khoá mới thuộc nhóm này phải
   -- sửa migration (qua duyệt hợp đồng), không INSERT được lúc chạy.
+  -- tsa, timestamp thêm ở T1.C1 (V0 lần 3, G2): lớp một của sổ cái gồm cả dấu thời gian
+  -- TSA. Không thêm sign vì trùng khoá nạp sẵn auto_assign_by_area.
   CONSTRAINT chk_setting_ledger_keys_allowlist CHECK (
-    key !~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar)'
+    key !~* '(anchor|ledger|blockchain|chain|besu|ndachain|merkle|notar|tsa|timestamp)'
     OR (key, value_type) IN (('anchor_batch_interval_seconds', 'integer'),
                              ('anchor_immediate', 'array'),
                              ('ledger_primary_network', 'enum'),
@@ -3390,12 +3686,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -3829,12 +4127,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -4208,12 +4508,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -4407,12 +4709,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -4617,12 +4921,14 @@ CREATE TABLE outbox_event (
   actor_id          uuid,
   actor_label       text NOT NULL,
   request_id        text,
+  traceparent       text,  -- ngữ cảnh truy vết W3C của yêu cầu gốc (docs/10 mục 10.6); rỗng khi do tác vụ nền không có ngữ cảnh
   payload           jsonb NOT NULL,
   published_at      timestamptz,
   publish_attempts  smallint NOT NULL DEFAULT 0,
   last_error        text,
   created_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_outbox_event_version CHECK (event_version >= 1),
+  CONSTRAINT chk_outbox_traceparent CHECK (traceparent IS NULL OR traceparent ~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}(-.*)?$'),
   CONSTRAINT chk_outbox_aggregate_id CHECK (btrim(aggregate_id) <> ''),
   CONSTRAINT chk_outbox_actor_kind CHECK (actor_kind IN ('officer', 'citizen', 'system', 'unknown')),
   CONSTRAINT chk_outbox_actor_id CHECK (actor_kind IN ('officer', 'citizen') OR actor_id IS NULL)
@@ -4645,6 +4951,822 @@ INSERT INTO data_quality_threshold
   ('area_diff_pct', 'Mức lệch diện tích giữa trích lục bản đồ và Giấy chứng nhận',
    'percent', 0.5, 0.1, 5.0, 'high', 'e_area_diff', true,
    'Theo nghĩa của sync_error_code e_area_diff trong lược đồ chuẩn');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/identity/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/identity/migrations/V002__access.sql
+--
+-- Quyền của tài khoản svc_identity trên schema identity (task T1.C1, ADR-001 hệ quả 1).
+-- Không service nào khác có quyền trên schema này: dữ liệu cán bộ, công dân, phạm vi
+-- đọc qua gRPC AccessService, không đọc thẳng bảng.
+-- Chưa bật chính sách hàng ở schema này (docs/06 mục 3.2 không nêu bảng nào của
+-- identity); xem db/README.md mục "Chính sách hàng".
+-- Phụ thuộc: common V002 (vai trò), identity V001.
+-- =============================================================================
+
+SET search_path TO identity, common, public;
+
+GRANT USAGE ON SCHEMA identity TO svc_identity;
+
+GRANT SELECT, INSERT, UPDATE ON
+  registry_branch, registry_branch_coverage, organization, citizen, role, permission,
+  officer, role_permission, officer_role, officer_data_scope, consent, delegation,
+  officer_second_factor, officer_session, officer_assigned_case_type, admin_ip_allowlist,
+  data_subject_request, personal_data_field_catalog, outbox_event
+  TO svc_identity;
+
+-- Bảng bất biến (trigger forbid_update_delete): chỉ đọc và thêm.
+GRANT SELECT, INSERT ON admin_ip_allowlist_history, data_subject_request_action TO svc_identity;
+
+-- DELETE chỉ nơi nghiệp vụ cần: bỏ quyền khỏi vai trò, bỏ một dòng phạm vi dữ liệu,
+-- bỏ một hình thức giao dịch được giao (docs/06 mục 1.4), bỏ một xã khỏi địa bàn chi nhánh.
+GRANT DELETE ON role_permission, officer_data_scope, officer_assigned_case_type,
+  registry_branch_coverage TO svc_identity;
+
+CALL common.transfer_schema_ownership('identity');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V003__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V003__access.sql
+--
+-- Quyền trên schema land_parcel và chính sách hàng cho certificate, parcel_owner,
+-- parcel_restriction (task T1.C1; docs/06 mục 3.2 lớp 2; CLAUDE.md ràng buộc 9, 10).
+--
+-- Hai tài khoản dùng schema này (db/README.md mục "Bảng của integration-gateway"):
+--   svc_land_parcel           bảng của land-parcel-service; chỉ ĐỌC sync_error_queue (màn
+--                             hình chất lượng dữ liệu).
+--   svc_integration_gateway   đúng sáu bảng tích hợp và integration_outbox_event, cấp theo
+--                             bảng; không bảng nào khác.
+--
+-- Chính sách hàng: ba bảng con của thửa đất thừa hưởng phạm vi của shared.land_parcel qua
+-- EXISTS (câu con chịu chính sách của shared.land_parcel), cộng điều kiện loại phiên:
+-- chính sách công khai của shared.land_parcel KHÔNG mở ba bảng này.
+-- Phụ thuộc: common V002, land_parcel V001, V002, shared V001.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+GRANT USAGE ON SCHEMA land_parcel TO svc_land_parcel, svc_integration_gateway;
+
+GRANT SELECT, INSERT, UPDATE ON admin_unit, admin_unit_mapping, land_type, parcel_geometry,
+  certificate, parcel_owner, parcel_restriction, outbox_event
+  TO svc_land_parcel;
+GRANT SELECT ON sync_error_queue TO svc_land_parcel;
+
+GRANT SELECT, INSERT, UPDATE ON integration_endpoint, sync_job, sync_error_queue,
+  integration_verbose_window, integration_outbox_event
+  TO svc_integration_gateway;
+-- Nhật ký gọi kết nối chỉ thêm, không sửa.
+GRANT SELECT, INSERT ON integration_call_log TO svc_integration_gateway;
+
+-- -----------------------------------------------------------------------------
+-- Chính sách hàng
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE certificate        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE certificate        FORCE ROW LEVEL SECURITY;
+ALTER TABLE parcel_owner       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE parcel_owner       FORCE ROW LEVEL SECURITY;
+ALTER TABLE parcel_restriction ENABLE ROW LEVEL SECURITY;
+ALTER TABLE parcel_restriction FORCE ROW LEVEL SECURITY;
+
+-- Chủ sử dụng là dữ liệu cá nhân: cán bộ phải được xem nội dung hồ sơ (docs/06 AC-003).
+CREATE POLICY p_parcel_owner_scope ON parcel_owner
+  USING (common.app_content_reader()
+         AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_owner.parcel_id))
+  WITH CHECK (common.app_content_reader()
+              AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_owner.parcel_id));
+-- Công dân đọc dòng chủ sử dụng của chính mình.
+CREATE POLICY p_parcel_owner_citizen ON parcel_owner FOR SELECT
+  USING (citizen_id = common.app_citizen_id());
+
+CREATE POLICY p_certificate_scope ON certificate
+  USING (common.app_scope_reader()
+         AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = certificate.parcel_id))
+  WITH CHECK (common.app_scope_reader()
+              AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = certificate.parcel_id));
+CREATE POLICY p_certificate_citizen ON certificate FOR SELECT
+  USING (EXISTS (SELECT 1 FROM parcel_owner o
+                  WHERE o.parcel_id = certificate.parcel_id
+                    AND o.citizen_id = common.app_citizen_id()
+                    AND o.valid_to IS NULL));
+
+CREATE POLICY p_parcel_restriction_scope ON parcel_restriction
+  USING (common.app_scope_reader()
+         AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_restriction.parcel_id))
+  WITH CHECK (common.app_scope_reader()
+              AND EXISTS (SELECT 1 FROM shared.land_parcel p WHERE p.id = parcel_restriction.parcel_id));
+CREATE POLICY p_parcel_restriction_citizen ON parcel_restriction FOR SELECT
+  USING (EXISTS (SELECT 1 FROM parcel_owner o
+                  WHERE o.parcel_id = parcel_restriction.parcel_id
+                    AND o.citizen_id = common.app_citizen_id()
+                    AND o.valid_to IS NULL));
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/pricing/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/pricing/migrations/V002__access.sql
+--
+-- Quyền của svc_pricing trên schema pricing (task T1.C1, ADR-001 hệ quả 1). Bảng giá,
+-- hệ số K là dữ liệu công khai theo kỳ, không có chính sách hàng.
+-- Phụ thuộc: common V002, pricing V001.
+-- =============================================================================
+
+SET search_path TO pricing, common, public;
+
+GRANT USAGE ON SCHEMA pricing TO svc_pricing;
+GRANT SELECT, INSERT, UPDATE ON land_price_zone, land_price_table, k_coefficient, outbox_event
+  TO svc_pricing;
+
+CALL common.transfer_schema_ownership('pricing');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/shared/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/shared/migrations/V002__access.sql
+--
+-- Quyền trên vùng dùng chung shared, chính sách hàng cho land_parcel và transaction_case,
+-- view công khai, hàm kiểm ràng buộc chạy bằng quyền gddd_integrity (task T1.C1;
+-- ADR-001 hệ quả 1 và 2; docs/06 mục 3.2 lớp 2, AC-002, AC-004, mục 4; CLAUDE.md ràng
+-- buộc 9, 10).
+--
+-- Chỉ svc_transaction và svc_land_parcel có quyền trên shared (ADR-001 hệ quả 2):
+--   svc_land_parcel   ghi land_parcel; không đọc hồ sơ.
+--   svc_transaction   ghi transaction_case, transaction_type_compatibility; ĐỌC land_parcel
+--                     (thửa của hồ sơ, cùng vùng dùng chung).
+-- Phụ thuộc: common V002, shared V001, transaction V001 (hàm đọc transaction.case_party).
+-- =============================================================================
+
+SET search_path TO shared, common, public;
+
+GRANT USAGE ON SCHEMA shared TO svc_transaction, svc_land_parcel, gddd_integrity, gddd_public_read;
+
+GRANT SELECT, INSERT, UPDATE ON land_parcel TO svc_land_parcel;
+GRANT SELECT ON land_parcel TO svc_transaction;
+GRANT SELECT, INSERT, UPDATE ON transaction_case, transaction_type_compatibility TO svc_transaction;
+
+-- -----------------------------------------------------------------------------
+-- Hàm kiểm ràng buộc liên dòng: SECURITY DEFINER, chủ là gddd_integrity (BYPASSRLS).
+-- Ma trận tương thích phải thấy MỌI hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi
+-- của phiên đang ghi (ví dụ phiên công dân chỉ thấy hồ sơ của mình). Nếu hàm chạy với
+-- quyền phiên gọi thì chính sách hàng làm câu đọc rỗng và ma trận bị lách.
+-- -----------------------------------------------------------------------------
+GRANT SELECT ON land_parcel, transaction_case, transaction_type_compatibility TO gddd_integrity;
+-- check_case_type_compatibility khoá dòng thửa bằng FOR UPDATE: cần quyền UPDATE trên ít nhất
+-- một cột. Hàm không ghi gì.
+GRANT UPDATE (version) ON land_parcel TO gddd_integrity;
+
+ALTER FUNCTION check_case_type_compatibility() SECURITY DEFINER;
+ALTER FUNCTION check_case_type_compatibility() OWNER TO gddd_integrity;
+ALTER FUNCTION check_case_submit_requirements() SECURITY DEFINER;
+ALTER FUNCTION check_case_submit_requirements() OWNER TO gddd_integrity;
+REVOKE ALL ON FUNCTION check_case_type_compatibility() FROM PUBLIC;
+REVOKE ALL ON FUNCTION check_case_submit_requirements() FROM PUBLIC;
+
+-- Công dân có là một bên của hồ sơ không. Chính sách của transaction_case gọi hàm này;
+-- đọc thẳng transaction.case_party trong chính sách sẽ đệ quy vì chính sách của
+-- case_party lại đọc transaction_case.
+CREATE OR REPLACE FUNCTION is_case_party(p_case_id uuid, p_citizen_id uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = "transaction", common, public
+AS $$
+  SELECT p_citizen_id IS NOT NULL
+         AND EXISTS (SELECT 1 FROM case_party WHERE case_id = p_case_id AND citizen_id = p_citizen_id)
+$$;
+ALTER FUNCTION is_case_party(uuid, uuid) OWNER TO gddd_integrity;
+REVOKE ALL ON FUNCTION is_case_party(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION is_case_party(uuid, uuid) TO svc_transaction;
+
+-- -----------------------------------------------------------------------------
+-- Chính sách hàng
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE land_parcel      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE land_parcel      FORCE ROW LEVEL SECURITY;
+ALTER TABLE transaction_case ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transaction_case FORCE ROW LEVEL SECURITY;
+
+-- Thửa đất: cán bộ và tiến trình nền theo phạm vi địa bàn (giống bộ lọc lớp 1 của
+-- Gddd.DataScope: thửa không phải nội dung hồ sơ).
+CREATE POLICY p_land_parcel_scope ON land_parcel
+  USING (common.app_unit_in_scope(admin_unit_code))
+  WITH CHECK (common.app_unit_in_scope(admin_unit_code));
+-- Tra cứu công khai và công dân: chỉ đọc. Cột công khai lấy qua view public_land_parcel
+-- dưới vai trò gddd_public_read (đề xuất, CẦN CHỐT: T1.C1-PUBLIC-COLUMNS).
+CREATE POLICY p_land_parcel_public ON land_parcel FOR SELECT
+  USING (common.app_actor_kind() IN ('public', 'citizen'));
+
+-- Hồ sơ: nội dung hồ sơ, theo phạm vi, kể cả địa bàn tạm (AC-002).
+CREATE POLICY p_transaction_case_scope ON transaction_case
+  USING (common.app_content_reader()
+         AND common.app_case_unit_in_scope(admin_unit_code, admin_unit_provisional, admin_unit_candidate_codes))
+  WITH CHECK (common.app_content_reader()
+              AND common.app_case_unit_in_scope(admin_unit_code, admin_unit_provisional, admin_unit_candidate_codes));
+-- Công dân: hồ sơ mình lập (kể cả lập thay theo uỷ quyền) hoặc mình là một bên. Chỉ áp cho
+-- svc_transaction: đường công khai (view, quyền chủ view) không cần và không được gọi
+-- is_case_party (hàm chỉ cấp EXECUTE cho svc_transaction).
+CREATE POLICY p_transaction_case_citizen ON transaction_case TO svc_transaction
+  USING (created_by_citizen_id = common.app_citizen_id()
+         OR is_case_party(id, common.app_citizen_id()))
+  WITH CHECK (created_by_citizen_id = common.app_citizen_id()
+              OR is_case_party(id, common.app_citizen_id()));
+
+-- -----------------------------------------------------------------------------
+-- View công khai (docs/06 AC-004). Chạy bằng quyền chủ view (gddd_owner), chủ bảng cũng
+-- chịu chính sách hàng (FORCE), nên dòng lộ ra là dòng chính sách p_land_parcel_public cho
+-- phép với app.actor_kind = public. security_barrier: điều kiện của người gọi không chạy
+-- trước điều kiện của view.
+-- Danh sách cột là đề xuất tối thiểu của tài liệu. CẦN CHỐT: T1.C1-PUBLIC-COLUMNS — những
+-- cột thửa đất nào được công khai cho tra cứu không đăng nhập. Người trả lời: Văn phòng
+-- Đăng ký đất đai thành phố.
+-- -----------------------------------------------------------------------------
+CREATE VIEW public_land_parcel WITH (security_barrier = true) AS
+  SELECT id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text,
+         land_type_code, area_m2, term_type, planning_status, trade_status
+    FROM land_parcel;
+COMMENT ON VIEW public_land_parcel IS 'Cột thửa đất công khai cho tra cứu không đăng nhập; đọc dưới vai trò gddd_public_read.';
+GRANT SELECT ON public_land_parcel TO gddd_public_read;
+
+CALL common.transfer_schema_ownership('shared');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V002__access.sql
+--
+-- Quyền của svc_transaction trên schema transaction, chính sách hàng cho nội dung hồ sơ,
+-- tin rao bán, tài chính, khiếu nại, view tin rao bán công khai (task T1.C1; ADR-001 hệ
+-- quả 1; docs/06 mục 3.2 lớp 2, AC-004, mục 4; CLAUDE.md ràng buộc 6, 9, 10).
+--
+-- Bảng con của hồ sơ thừa hưởng phạm vi của shared.transaction_case qua EXISTS: câu con
+-- chịu chính sách của transaction_case (cán bộ theo địa bàn, công dân theo hồ sơ của
+-- mình), nên không phải lặp điều kiện địa bàn ở từng bảng.
+-- Phụ thuộc: common V002, shared V001, V002, transaction V001.
+-- =============================================================================
+
+SET search_path TO "transaction", common, public;
+
+GRANT USAGE ON SCHEMA "transaction" TO svc_transaction, gddd_integrity, gddd_public_read;
+
+GRANT SELECT, INSERT, UPDATE ON
+  reject_reason, case_code_sequence, case_party, case_mortgage_detail, case_lease_detail,
+  case_inheritance_detail, supplement_request, case_assignment, verification_check,
+  case_risk_flag, listing, listing_media, saved_listing, payment_order, fee_item,
+  payment_transaction, escrow_deposit, treasury_reconciliation, complaint, complaint_response,
+  system_setting, outbox_event
+  TO svc_transaction;
+-- Bảng bất biến (trigger forbid_update_delete) và nhật ký lượt xem: chỉ đọc và thêm.
+GRANT SELECT, INSERT ON case_state_history, escrow_movement, system_setting_history, listing_view
+  TO svc_transaction;
+-- DELETE chỉ nơi nghiệp vụ cần: bỏ một bên khỏi hồ sơ nháp (trigger trg_heir_share_total_del
+-- kiểm lại tổng phần nhận). Không cấp TRUNCATE ở đâu cả; system_setting không DELETE được.
+GRANT DELETE ON case_party TO svc_transaction;
+
+-- Hàm kiểm ràng buộc liên dòng chạy bằng quyền gddd_integrity (xem shared V002).
+GRANT SELECT ON case_party, case_mortgage_detail, case_lease_detail, case_inheritance_detail
+  TO gddd_integrity;
+ALTER FUNCTION check_lease_within_parcel_term() SECURITY DEFINER;
+ALTER FUNCTION check_lease_within_parcel_term() OWNER TO gddd_integrity;
+ALTER FUNCTION check_heir_share_total() SECURITY DEFINER;
+ALTER FUNCTION check_heir_share_total() OWNER TO gddd_integrity;
+REVOKE ALL ON FUNCTION check_lease_within_parcel_term() FROM PUBLIC;
+REVOKE ALL ON FUNCTION check_heir_share_total() FROM PUBLIC;
+
+-- -----------------------------------------------------------------------------
+-- Chính sách hàng
+-- -----------------------------------------------------------------------------
+
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'case_party', 'case_mortgage_detail', 'case_lease_detail', 'case_inheritance_detail',
+    'supplement_request', 'case_state_history', 'case_assignment', 'verification_check',
+    'case_risk_flag', 'listing', 'listing_media', 'saved_listing', 'payment_order', 'fee_item',
+    'payment_transaction', 'escrow_deposit', 'escrow_movement', 'treasury_reconciliation',
+    'complaint', 'complaint_response']
+  LOOP
+    EXECUTE format('ALTER TABLE "transaction".%I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE "transaction".%I FORCE ROW LEVEL SECURITY', t);
+  END LOOP;
+END;
+$$;
+
+-- Nhóm 1: bảng con của hồ sơ, ai thấy hồ sơ thì thấy (cán bộ theo phạm vi, công dân của hồ sơ).
+CREATE POLICY p_case_party_case ON case_party
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_party.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_party.case_id));
+CREATE POLICY p_case_mortgage_detail_case ON case_mortgage_detail
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_mortgage_detail.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_mortgage_detail.case_id));
+CREATE POLICY p_case_lease_detail_case ON case_lease_detail
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_lease_detail.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_lease_detail.case_id));
+CREATE POLICY p_case_inheritance_detail_case ON case_inheritance_detail
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_inheritance_detail.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_inheritance_detail.case_id));
+CREATE POLICY p_supplement_request_case ON supplement_request
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = supplement_request.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = supplement_request.case_id));
+CREATE POLICY p_case_state_history_case ON case_state_history
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_state_history.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_state_history.case_id));
+CREATE POLICY p_verification_check_case ON verification_check
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = verification_check.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = verification_check.case_id));
+CREATE POLICY p_payment_order_case ON payment_order
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = payment_order.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = payment_order.case_id));
+CREATE POLICY p_fee_item_case ON fee_item
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = fee_item.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = fee_item.case_id));
+CREATE POLICY p_escrow_deposit_case ON escrow_deposit
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = escrow_deposit.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = escrow_deposit.case_id));
+CREATE POLICY p_payment_transaction_order ON payment_transaction
+  USING (EXISTS (SELECT 1 FROM payment_order o WHERE o.id = payment_transaction.payment_order_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM payment_order o WHERE o.id = payment_transaction.payment_order_id));
+CREATE POLICY p_escrow_movement_deposit ON escrow_movement
+  USING (EXISTS (SELECT 1 FROM escrow_deposit d WHERE d.id = escrow_movement.escrow_deposit_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM escrow_deposit d WHERE d.id = escrow_movement.escrow_deposit_id));
+
+-- Nhóm 2: việc nội bộ của cơ quan, chỉ cán bộ được xem nội dung hồ sơ và tiến trình nền.
+CREATE POLICY p_case_assignment_officer ON case_assignment
+  USING (common.app_content_reader()
+         AND EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_assignment.case_id))
+  WITH CHECK (common.app_content_reader()
+              AND EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_assignment.case_id));
+CREATE POLICY p_case_risk_flag_officer ON case_risk_flag
+  USING (common.app_content_reader()
+         AND EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_risk_flag.case_id))
+  WITH CHECK (common.app_content_reader()
+              AND EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = case_risk_flag.case_id));
+-- Đối soát Kho bạc: dòng gắn hồ sơ theo hồ sơ; dòng chưa gắn hồ sơ chỉ phạm vi toàn thành phố.
+CREATE POLICY p_treasury_reconciliation_officer ON treasury_reconciliation
+  USING (common.app_content_reader()
+         AND ((case_id IS NULL AND common.app_is_city_wide())
+              OR EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = treasury_reconciliation.case_id)))
+  WITH CHECK (common.app_content_reader()
+              AND ((case_id IS NULL AND common.app_is_city_wide())
+                   OR EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = treasury_reconciliation.case_id)));
+
+-- Nhóm 3: khiếu nại. Cán bộ: theo hồ sơ; khiếu nại không gắn hồ sơ chỉ phạm vi toàn thành
+-- phố. Công dân: khiếu nại mình gửi.
+CREATE POLICY p_complaint_officer ON complaint
+  USING (common.app_content_reader()
+         AND ((case_id IS NULL AND common.app_is_city_wide())
+              OR EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = complaint.case_id)))
+  WITH CHECK (common.app_content_reader()
+              AND ((case_id IS NULL AND common.app_is_city_wide())
+                   OR EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = complaint.case_id)));
+CREATE POLICY p_complaint_citizen ON complaint
+  USING (reporter_citizen_id = common.app_citizen_id())
+  WITH CHECK (reporter_citizen_id = common.app_citizen_id());
+CREATE POLICY p_complaint_response_complaint ON complaint_response
+  USING (EXISTS (SELECT 1 FROM complaint k WHERE k.id = complaint_response.complaint_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM complaint k WHERE k.id = complaint_response.complaint_id));
+
+-- Nhóm 4: tin rao bán. Ghi theo hồ sơ; đọc thêm tin đã công bố với mọi phiên có ngữ cảnh
+-- (AC-004: danh sách tin công khai không áp phạm vi dữ liệu). Phiên không đặt
+-- app.actor_kind vẫn không thấy gì.
+CREATE POLICY p_listing_case ON listing
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = listing.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = listing.case_id));
+CREATE POLICY p_listing_published ON listing FOR SELECT
+  USING (status = 'published' AND deleted_at IS NULL AND common.app_actor_kind() IS NOT NULL);
+CREATE POLICY p_listing_media_case ON listing_media
+  USING (EXISTS (SELECT 1 FROM listing l JOIN shared.transaction_case c ON c.id = l.case_id
+                  WHERE l.id = listing_media.listing_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM listing l JOIN shared.transaction_case c ON c.id = l.case_id
+                       WHERE l.id = listing_media.listing_id));
+CREATE POLICY p_listing_media_published ON listing_media FOR SELECT
+  USING (deleted_at IS NULL AND EXISTS (SELECT 1 FROM listing l WHERE l.id = listing_media.listing_id));
+CREATE POLICY p_saved_listing_citizen ON saved_listing
+  USING (citizen_id = common.app_citizen_id())
+  WITH CHECK (citizen_id = common.app_citizen_id());
+
+-- -----------------------------------------------------------------------------
+-- View tin rao bán công khai (AC-004): không có case_id, không có dữ liệu người đăng; số
+-- điện thoại đã che chỉ hiện khi người đăng cho phép. Đề xuất tối thiểu,
+-- CẦN CHỐT: T1.C1-PUBLIC-COLUMNS (cùng mã với shared.public_land_parcel).
+-- -----------------------------------------------------------------------------
+CREATE VIEW public_listing WITH (security_barrier = true) AS
+  SELECT id, parcel_id, admin_unit_code, land_type_code, title, description, address_display,
+         area_m2, price_vnd, price_per_m2, article55_passed_count, verified_by_agency, verified_at,
+         CASE WHEN show_contact_phone THEN contact_phone_masked END AS contact_phone_masked,
+         view_count, saved_count, published_at, expires_at
+    FROM listing
+   WHERE status = 'published' AND deleted_at IS NULL;
+COMMENT ON VIEW public_listing IS 'Tin rao bán đã công bố, cột công khai; đọc dưới vai trò gddd_public_read.';
+GRANT SELECT ON public_listing TO gddd_public_read;
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V002__access.sql
+--
+-- Quyền của svc_document trên schema document và chính sách hàng cho case_document
+-- (task T1.C1; docs/06 mục 3.2 lớp 2, mục 4; CLAUDE.md ràng buộc 9).
+--
+-- case_document là nội dung hồ sơ nhưng không mang mã phường, xã và không có khoá ngoại
+-- sang shared.transaction_case (document-service không được đọc schema khác). Nên chính
+-- sách ở đây chỉ chặn được: phiên không có ngữ cảnh, quản trị hệ thống, vai trò không xem
+-- nội dung hồ sơ; chưa lọc theo địa bàn.
+-- CẦN CHỐT: T1.C1-DOC-SCOPE — thêm cột admin_unit_code (chép từ hồ sơ khi tạo) để lọc theo
+-- địa bàn ở tầng cơ sở dữ liệu, hay giữ lọc địa bàn ở lớp 1. Người trả lời: kiến trúc trưởng.
+-- Phụ thuộc: common V002, document V001.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+GRANT USAGE ON SCHEMA document TO svc_document;
+GRANT SELECT, INSERT, UPDATE ON document_type, case_document, retention_policy, retention_due_item,
+  document_template, document_template_version, outbox_event
+  TO svc_document;
+
+ALTER TABLE case_document ENABLE ROW LEVEL SECURITY;
+ALTER TABLE case_document FORCE ROW LEVEL SECURITY;
+
+-- Cán bộ được xem nội dung hồ sơ, và tiến trình nền.
+CREATE POLICY p_case_document_content ON case_document
+  USING (common.app_content_reader())
+  WITH CHECK (common.app_content_reader());
+
+-- Công dân: tệp chính mình tải lên.
+CREATE POLICY p_case_document_citizen ON case_document
+  USING (uploaded_by_citizen_id = common.app_citizen_id())
+  WITH CHECK (uploaded_by_citizen_id = common.app_citizen_id());
+
+CALL common.transfer_schema_ownership('document');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V002__access.sql
+--
+-- Quyền của svc_blockchain trên schema blockchain (task T1.C1, ADR-001 hệ quả 1).
+-- Ba bảng bất biến (audit_log, transaction_hash_chain, anchor_record_link) chỉ cấp SELECT,
+-- INSERT: tài khoản ứng dụng không có cả quyền UPDATE lẫn DELETE, ngoài trigger
+-- forbid_update_delete. Không cấp TRUNCATE ở đâu cả. Tài khoản này không phải chủ bảng
+-- nên không gỡ được trigger, không ALTER TABLE, không đặt session_replication_role
+-- (CLAUDE.md ràng buộc 6; giới hạn ghi ở docs/13 mục 13.14).
+-- Phụ thuộc: common V002, blockchain V001.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+GRANT USAGE ON SCHEMA blockchain TO svc_blockchain;
+GRANT SELECT, INSERT, UPDATE ON blockchain_anchor, outbox_event TO svc_blockchain;
+GRANT SELECT, INSERT ON audit_log, transaction_hash_chain, anchor_record_link TO svc_blockchain;
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/notification/migrations/V002__access.sql
+--
+-- Quyền của svc_notification trên schema notification (task T1.C1, ADR-001 hệ quả 1).
+-- content_publication_log bất biến: chỉ SELECT, INSERT.
+-- Phụ thuộc: common V002, notification V001.
+-- =============================================================================
+
+SET search_path TO notification, common, public;
+
+GRANT USAGE ON SCHEMA notification TO svc_notification;
+GRANT SELECT, INSERT, UPDATE ON notification, news_article, news_article_version, outbox_event
+  TO svc_notification;
+GRANT SELECT, INSERT ON content_publication_log TO svc_notification;
+
+CALL common.transfer_schema_ownership('notification');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/reporting/migrations/V002__access.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/reporting/migrations/V002__access.sql
+--
+-- Quyền của svc_reporting trên schema reporting (task T1.C1, ADR-001 hệ quả 1).
+-- reporting-service lấy số liệu từ ClickHouse (docs/03 mục 14), không đọc schema của
+-- service khác.
+-- Phụ thuộc: common V002, reporting V001.
+-- =============================================================================
+
+SET search_path TO reporting, common, public;
+
+GRANT USAGE ON SCHEMA reporting TO svc_reporting;
+GRANT SELECT, INSERT, UPDATE ON report_export_request, periodic_report_schedule, periodic_report,
+  data_quality_threshold, outbox_event
+  TO svc_reporting;
+
+CALL common.transfer_schema_ownership('reporting');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V004__public_geo.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V004__public_geo.sql
+--
+-- Hai view công khai cho hình học (task T1.C5, từ báo cáo T1.9): pg_tileserv và mọi đường
+-- công khai đọc hình học qua đây dưới vai trò gddd_public_read, không cần quyền đọc cột
+-- trên bảng gốc land_parcel.parcel_geometry, land_parcel.admin_unit nữa (ADR-010; docs/06
+-- AC-004; CLAUDE.md ràng buộc 1, 2).
+--
+--   public_parcel_geometry   hình học của đúng những thửa view shared.public_land_parcel
+--                            cho thấy. Chỉ parcel_id, geom, centroid; thuộc tính công khai
+--                            lấy từ shared.public_land_parcel (cùng danh sách cột, cùng mã
+--                            CẦN CHỐT: T1.C1-PUBLIC-COLUMNS). Không có geom_3405,
+--                            computed_area_m2, source_srid, synced_at.
+--   public_admin_unit        ranh giới phường, xã MỌI phiên bản (valid_from, valid_to), để
+--                            tra được địa chỉ ghi trên Giấy chứng nhận cấp trước 01/7/2025.
+--                            Người đọc tự lọc theo ngày hiệu lực. Chỉ cấp city, ward,
+--                            commune (enum admin_unit_level không có cấp huyện).
+--
+-- View chạy bằng quyền chủ view (gddd_owner). shared.land_parcel bật FORCE ROW LEVEL
+-- SECURITY nên chủ view cũng chịu chính sách: public_parcel_geometry chỉ ra dòng khi phiên
+-- đặt app.actor_kind = public hoặc citizen (chính sách p_land_parcel_public), giống
+-- shared.public_land_parcel. admin_unit không có chính sách hàng (danh mục công khai).
+-- security_barrier: điều kiện của người gọi không chạy trước điều kiện của view.
+--
+-- Phụ thuộc: land_parcel V001, V002, V003; shared V002 (view public_land_parcel).
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+CREATE VIEW public_parcel_geometry WITH (security_barrier = true) AS
+  SELECT g.parcel_id, g.geom, g.centroid
+    FROM shared.public_land_parcel p
+    JOIN parcel_geometry g ON g.parcel_id = p.id;
+COMMENT ON VIEW public_parcel_geometry IS
+  'Hình học thửa công khai (chỉ thửa có trong shared.public_land_parcel); đọc dưới vai trò gddd_public_read.';
+
+CREATE VIEW public_admin_unit WITH (security_barrier = true) AS
+  SELECT code, name, level, parent_code, status, valid_from, valid_to, centroid, boundary
+    FROM admin_unit;
+COMMENT ON VIEW public_admin_unit IS
+  'Ranh giới đơn vị hành chính mọi phiên bản (valid_from, valid_to); đọc dưới vai trò gddd_public_read.';
+
+GRANT USAGE ON SCHEMA land_parcel TO gddd_public_read;
+GRANT SELECT ON public_parcel_geometry, public_admin_unit TO gddd_public_read;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V005__integration_sync.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V005__integration_sync.sql
+--
+-- Bảng của integration-gateway (đặt ở schema land_parcel, CẦN CHỐT:
+-- T0.3-INTEGRATION-SCHEMA). Task T1.C5, từ báo cáo T1.7:
+--
+-- 1. sync_error_queue.ilis_parcel_id: mã thửa phía iLIS. Lỗi đồng bộ của thửa CHƯA có bản
+--    sao trên sàn (parcel_id rỗng) trước đây gộp chung một bản ghi theo uq_sync_error_target
+--    (mọi parcel_id rỗng COALESCE về cùng một giá trị), nên lệch của hai thửa khác nhau bị
+--    đếm thành một. Chỉ mục duy nhất thêm ilis_parcel_id. integration-gateway ghi cột này cho
+--    mọi lỗi của đầu nối ilis khi biết mã thửa phía iLIS, kể cả khi đã có parcel_id, để khoá
+--    gộp ổn định. Mệnh đề ON CONFLICT của service phải liệt kê đúng năm biểu thức dưới.
+-- 2. integration_webhook_receipt: biên nhận webhook vào (docs/04 mục 4.1 QT-W2, QT-W4;
+--    docs/09 mục 9.11). UNIQUE (endpoint_code, webhook_ref) để lần đến trùng bị bỏ qua về
+--    mặt nghiệp vụ; nội dung lưu jsonb ĐÃ CHE trước khi ghi (masking_applied = true), không
+--    lưu dữ liệu cá nhân nguyên bản, cùng nguyên tắc với integration_call_log. Chỉ lưu
+--    webhook đã xác minh (QT-W1: xác minh sai trả 401, ghi audit_log, không lưu nội dung).
+--    CẦN CHỐT: T1.C5-INTEGRATION-PAYLOAD-STORE (docs/12 CC-124) — thời hạn giữ nội dung
+--    payload_masked; cùng mục với vùng lưu riêng của integration_verbose_window.
+--
+-- Phụ thuộc: land_parcel V001, V003.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+-- 1. sync_error_queue ----------------------------------------------------------
+ALTER TABLE sync_error_queue
+  ADD COLUMN ilis_parcel_id text,
+  ADD CONSTRAINT chk_seq_ilis_parcel_id CHECK (ilis_parcel_id IS NULL OR btrim(ilis_parcel_id) <> '');
+COMMENT ON COLUMN sync_error_queue.ilis_parcel_id IS
+  'Mã thửa phía iLIS (đầu nối ilis). Phân biệt lỗi của các thửa chưa có bản sao trên sàn.';
+
+DROP INDEX uq_sync_error_target;
+-- Gom các lần lặp cùng loại lỗi trên cùng đối tượng thành một bản ghi; thửa chưa có trên sàn
+-- phân biệt bằng ilis_parcel_id.
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''));
+
+-- 2. integration_webhook_receipt --------------------------------------------------
+CREATE TABLE integration_webhook_receipt (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint_code     text NOT NULL REFERENCES integration_endpoint(code),
+  webhook_ref       text NOT NULL,
+  received_at       timestamptz NOT NULL DEFAULT now(),
+  payload_masked    jsonb NOT NULL,
+  masking_applied   boolean NOT NULL DEFAULT true,
+  request_id        text,
+  processed_at      timestamptz,
+  process_error     text,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  version           integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_iwr_ref CHECK (btrim(webhook_ref) <> ''),
+  CONSTRAINT chk_iwr_masking CHECK (masking_applied = true)
+);
+CREATE UNIQUE INDEX uq_webhook_receipt_ref ON integration_webhook_receipt (endpoint_code, webhook_ref);
+CREATE INDEX idx_webhook_receipt_pending ON integration_webhook_receipt (received_at)
+  WHERE processed_at IS NULL;
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON integration_webhook_receipt
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+COMMENT ON TABLE integration_webhook_receipt IS
+  'Biên nhận webhook vào đã xác minh (QT-W2, QT-W4). Nội dung đã che trước khi ghi.';
+COMMENT ON COLUMN integration_webhook_receipt.webhook_ref IS
+  'Tham chiếu duy nhất do hệ thống gửi cấp (mã giao dịch, mã thông báo). iLIS chưa có tài liệu: CẦN CHỐT CC-08.';
+
+GRANT SELECT, INSERT, UPDATE ON integration_webhook_receipt TO svc_integration_gateway;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/shared/migrations/V003__public_view_index.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/shared/migrations/V003__public_view_index.sql
+--
+-- Bỏ security_barrier ở view shared.public_land_parcel (task T1.C8, từ báo cáo T1.9b) để câu
+-- truy vấn công khai nối theo id (geo-tile: public_parcel_geometry JOIN public_land_parcel
+-- ON p.id = g.parcel_id) dùng được khoá chính land_parcel_pkey thay vì quét cả bảng.
+--
+-- Vì sao an toàn (đề xuất của tài liệu, phân tích đầy đủ ở db/README.md mục "View công khai
+-- và security_barrier"):
+--   - View không có WHERE, không nối bảng khác: không tự loại dòng nào. Dòng lộ ra do chính
+--     sách hàng của shared.land_parcel quyết (FORCE ROW LEVEL SECURITY, p_land_parcel_public).
+--   - PostgreSQL luôn chạy điều kiện của chính sách hàng trước mọi điều kiện không leakproof
+--     của người gọi (security qual), có hay không có security_barrier ở view phía trên. Hàm
+--     "rò rỉ" của người gọi (vd hàm tạm pg_temp RAISE NOTICE) chỉ nhận dòng chính sách cho
+--     qua, và chỉ nhận cột của view.
+--   - Không đổi danh sách cột (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS giữ nguyên).
+-- Luật giữ từ nay: view công khai nào tự lọc dòng bằng WHERE hoặc JOIN thì PHẢI giữ
+-- security_barrier. Thêm WHERE vào view này thì phải bật lại security_barrier cùng lúc.
+-- specs/kiem-thu-rang-buoc.sql T41 kiểm cả hai điều.
+--
+-- Phụ thuộc: shared V002.
+-- =============================================================================
+
+SET search_path TO shared, common, public;
+
+ALTER VIEW public_land_parcel RESET (security_barrier);
+COMMENT ON VIEW public_land_parcel IS
+  'Cột thửa đất công khai cho tra cứu không đăng nhập; đọc dưới vai trò gddd_public_read. Không WHERE: '
+  'dòng do chính sách hàng của shared.land_parcel lọc, nên không cần security_barrier (T1.C8). Thêm WHERE thì bật lại security_barrier.';
+
+CALL common.transfer_schema_ownership('shared');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V006__public_geo_bbox.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V006__public_geo_bbox.sql
+--
+-- Đường công khai cho hình học dùng được chỉ mục GiST (task T1.C8, từ báo cáo T1.9b). T1.9b
+-- đo dưới geo_tile_owner (enable_seqscan = off): điều kiện `geom && <khung tile>` không đẩy
+-- được vào view có security_barrier vì toán tử && của PostGIS không leakproof, nên mỗi tile
+-- quét cả bảng. Cách chọn (đề xuất của tài liệu; phân tích ở db/README.md mục "View công khai
+-- và security_barrier"):
+--
+-- 1. public_admin_unit: BỎ security_barrier. View không WHERE, không JOIN, bảng nền
+--    land_parcel.admin_unit không bật chính sách hàng: mọi dòng của bảng đều là dòng của view,
+--    hàm rò rỉ của người gọi không thấy thêm được dòng nào, và chỉ nhận cột của view.
+--
+-- 2. public_parcel_geometry: GIỮ security_barrier. View tự lọc dòng bằng JOIN với
+--    shared.public_land_parcel; bảng nền parcel_geometry KHÔNG có chính sách hàng. Bỏ barrier
+--    thì điều kiện không leakproof của người gọi trên geom bị đẩy xuống lần quét
+--    parcel_geometry, chạy trên cả hình học của thửa mà chính sách của shared.land_parcel che
+--    (vai trò gddd_public_read tạo được hàm rò rỉ: mặc định PUBLIC có quyền TEMP trên cơ sở dữ
+--    liệu, nên CREATE FUNCTION pg_temp.<hàm> làm được, plpgsql là ngôn ngữ tin cậy).
+--    Thay vào đó thêm hàm public_parcel_geometry_in_bbox(bbox): SECURITY DEFINER, chủ
+--    gddd_owner (chủ view), điều kiện && nằm TRONG câu truy vấn của hàm nên dùng
+--    idx_parcel_geom; người gọi chỉ truyền một giá trị hình học, không đưa được hàm nào vào
+--    trong. Dòng ra đúng bằng dòng view public_parcel_geometry cho thấy với cùng biến phiên
+--    (nối shared.public_land_parcel, chính sách hàng của shared.land_parcel áp cho chủ hàm vì
+--    FORCE); cột ra đúng ba cột của view (kiểu trả về là kiểu dòng của view).
+--    Hàm KHÔNG cố định app.actor_kind: như view, kết quả theo biến phiên của người gọi
+--    (geo-tile tự cố định app.* = public trong hàm MVT của nó).
+--
+-- Không có hàm cho ranh giới: sau bước 1, `boundary && <khung>` đẩy thẳng vào view và dùng
+-- idx_admin_unit_boundary.
+--
+-- Phụ thuộc: land_parcel V004; shared V003 (public_land_parcel không còn security_barrier để
+-- phép nối theo id trong hàm dùng land_parcel_pkey).
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+-- 1. Ranh giới: view không lọc dòng -----------------------------------------------
+ALTER VIEW public_admin_unit RESET (security_barrier);
+COMMENT ON VIEW public_admin_unit IS
+  'Ranh giới đơn vị hành chính mọi phiên bản (valid_from, valid_to); đọc dưới vai trò gddd_public_read. '
+  'Không WHERE, bảng nền không có chính sách hàng: không cần security_barrier, && dùng idx_admin_unit_boundary (T1.C8).';
+
+-- 2. Hình học thửa: giữ barrier ở view, thêm hàm theo khung --------------------------
+COMMENT ON VIEW public_parcel_geometry IS
+  'Hình học thửa công khai (chỉ thửa có trong shared.public_land_parcel); đọc dưới vai trò gddd_public_read. '
+  'Giữ security_barrier (view tự lọc dòng bằng JOIN). Lọc theo khung dùng public_parcel_geometry_in_bbox (T1.C8).';
+
+CREATE FUNCTION public_parcel_geometry_in_bbox(bbox geometry)
+RETURNS SETOF land_parcel.public_parcel_geometry
+LANGUAGE sql STABLE PARALLEL SAFE SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $fn$
+  SELECT g.parcel_id, g.geom, g.centroid
+    FROM land_parcel.parcel_geometry g
+    JOIN shared.public_land_parcel p ON p.id = g.parcel_id
+   WHERE g.geom && $1
+$fn$;
+COMMENT ON FUNCTION public_parcel_geometry_in_bbox(geometry) IS
+  'Dòng của view public_parcel_geometry có geom giao khung bbox (EPSG:4326), dùng idx_parcel_geom. '
+  'SECURITY DEFINER chủ gddd_owner; chính sách hàng của shared.land_parcel theo biến phiên của người gọi (T1.C8).';
+
+REVOKE ALL ON FUNCTION public_parcel_geometry_in_bbox(geometry) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public_parcel_geometry_in_bbox(geometry) TO gddd_public_read;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V003__cdc.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V003__cdc.sql
+--
+-- Quyền đọc và publication cho Debezium (CDC sang Kafka; task T1.C5). Căn cứ: docs/02
+-- ADR-004 (theo bản chốt: Debezium đọc WAL → Kafka → Data Lake → ClickHouse); docs/05 mục
+-- 5.15 (pgoutput, bốn quy tắc cdc_*); docs/03 mục 14.1–14.2 (bảng nguồn của ClickHouse).
+--
+-- PHẢI CHẠY BẰNG SIÊU NGƯỜI DÙNG, sau mọi tệp V<n>__access.sql (cần đủ bảng và chủ sở hữu
+-- gddd_owner). Chạy lại không lỗi.
+--
+-- Danh sách bảng là ĐỀ XUẤT của tài liệu: đúng các bảng nguồn docs/03 mục 14.1–14.2 nêu tên,
+-- trừ bảng có số định danh hoặc dữ liệu nhân thân nguyên bản (quy tắc cdc_no_pii_topics:
+-- citizen, case_party, parcel_owner...) và mọi outbox_event (docs/05 mục 5.15: theo dõi
+-- outbox bằng CDC là phát sự kiện hai lần). audit_log, blockchain_anchor chưa đưa vào (quy
+-- tắc cdc_audit_read_only cho phép nhưng chưa có bảng ClickHouse nào đọc).
+-- CẦN CHỐT: T1.C5-CDC-TABLES — danh sách bảng theo dõi bằng CDC. Người trả lời: kiến trúc
+-- trưởng cùng người phụ trách bảo vệ dữ liệu cá nhân (docs/12 CC-125).
+--
+-- Thêm bảng: thêm vào CẢ câu GRANT lẫn câu publication dưới đây, trong một migration mới.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+GRANT USAGE ON SCHEMA land_parcel, shared, "transaction", identity TO gddd_cdc;
+
+GRANT SELECT ON
+  shared.land_parcel, shared.transaction_case,
+  land_parcel.admin_unit, land_parcel.admin_unit_mapping, land_parcel.land_type,
+  land_parcel.parcel_restriction,
+  identity.registry_branch_coverage,
+  "transaction".case_state_history, "transaction".verification_check,
+  "transaction".case_risk_flag, "transaction".case_assignment, "transaction".listing,
+  "transaction".fee_item, "transaction".payment_transaction,
+  "transaction".escrow_deposit, "transaction".escrow_movement
+  TO gddd_cdc;
+
+-- Debezium cấu hình publication.name = gddd_cdc_publication và publication.autocreate.mode =
+-- disabled: gddd_cdc không là chủ bảng nên không tự tạo được publication.
+DO $$
+DECLARE
+  tables text := 'shared.land_parcel, shared.transaction_case, '
+    'land_parcel.admin_unit, land_parcel.admin_unit_mapping, land_parcel.land_type, '
+    'land_parcel.parcel_restriction, identity.registry_branch_coverage, '
+    '"transaction".case_state_history, "transaction".verification_check, '
+    '"transaction".case_risk_flag, "transaction".case_assignment, "transaction".listing, '
+    '"transaction".fee_item, "transaction".payment_transaction, '
+    '"transaction".escrow_deposit, "transaction".escrow_movement';
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'gddd_cdc_publication') THEN
+    EXECUTE 'ALTER PUBLICATION gddd_cdc_publication SET TABLE ' || tables;
+  ELSE
+    -- wal_level = logical là cấu hình của cụm (docs/10); thiếu thì PostgreSQL chỉ cảnh báo.
+    EXECUTE 'CREATE PUBLICATION gddd_cdc_publication FOR TABLE ' || tables;
+  END IF;
+END;
+$$;
+ALTER PUBLICATION gddd_cdc_publication OWNER TO gddd_owner;
 
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem

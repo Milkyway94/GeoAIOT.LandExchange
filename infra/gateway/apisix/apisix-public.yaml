@@ -1,0 +1,404 @@
+# Cụm gateway CÔNG KHAI (api-gateway-public, docs/02 mục 2): phục vụ /api/v1/** không có tiền tố
+# admin. Đường dẫn /api/v1/admin/** KHÔNG được khai ở tệp này (docs/04 mục 1.9): mọi đường dẫn
+# không khớp tuyến nào trả 404 NOT_FOUND do gateway sinh.
+#
+# Bảng định tuyến theo docs/04 mục 1.9 (gán nhóm đường dẫn cho service là đề xuất của tài liệu);
+# giới hạn tần suất theo docs/04 mục 1.7, số đọc từ .env.example (GATEWAY_RL_*).
+# Nguồn đường dẫn: contracts/openapi/*.openapi.yaml.
+#
+# Giới hạn của APISIX bản mã nguồn mở so với docs/04 mục 1.7, ghi ở báo cáo T1.9:
+# - limit-count đếm theo cửa sổ cố định, không phải cửa sổ trượt.
+# - Mỗi tuyến chỉ gắn được một limit-count: mức 200 yêu cầu mỗi giờ của tra cứu mã xác minh
+#   chưa thực thi. CẦN CHỐT: T1.9-VERIFY-HOURLY.
+# - Khoá đếm của người đã đăng nhập phải là citizen_id; hiện đếm theo băm IP vì realm công dân
+#   chưa có (T2.1). CẦN CHỐT: T2.1-RL-KEY.
+#
+# Upstream: chín service chưa chạy trong Compose; nút trỏ tên service dự kiến, cổng HTTP 8080 là
+# đề xuất (chưa tài liệu nào chốt cổng). Gọi tới service chưa chạy trả 503 INTERNAL_ERROR.
+# Biến ${{...}} do APISIX thay từ môi trường khi nạp tệp; tên biến phải có trong config.yaml envs.
+
+upstreams:
+  - id: identity-service
+    type: roundrobin
+    nodes: { "identity-service:8080": 1 }
+  - id: land-parcel-service
+    type: roundrobin
+    nodes: { "land-parcel-service:8080": 1 }
+  - id: transaction-service
+    type: roundrobin
+    nodes: { "transaction-service:8080": 1 }
+  - id: pricing-service
+    type: roundrobin
+    nodes: { "pricing-service:8080": 1 }
+  - id: blockchain-service
+    type: roundrobin
+    nodes: { "blockchain-service:8080": 1 }
+  - id: notification-service
+    type: roundrobin
+    nodes: { "notification-service:8080": 1 }
+  - id: reporting-service
+    type: roundrobin
+    nodes: { "reporting-service:8080": 1 }
+  - id: document-service
+    type: roundrobin
+    nodes: { "document-service:8080": 1 }
+  - id: integration-gateway
+    type: roundrobin
+    nodes: { "integration-gateway:8080": 1 }
+  # pg_tileserv (infra/geo-tile), chỉ hàm MVT trong schema geo_tile.
+  - id: geo-tile
+    type: roundrobin
+    nodes: { "pg-tileserv:7800": 1 }
+  # Keycloak, chỉ realm công dân. Realm cán bộ KHÔNG đi qua cụm công khai.
+  - id: keycloak
+    type: roundrobin
+    nodes: { "keycloak:8080": 1 }
+
+global_rules:
+  - id: public-edge
+    plugins:
+      request-id:
+        header_name: X-Request-Id
+        include_in_response: true
+        algorithm: uuid
+      gddd-edge: {}
+      cors:
+        allow_origins: "${{GATEWAY_CORS_ALLOW_ORIGINS}}"
+        allow_methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+        allow_headers: "Authorization,Content-Type,Idempotency-Key,If-Match,X-Request-Id"
+        expose_headers: "X-Request-Id,ETag,Retry-After,X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset,Idempotent-Replay,Deprecation,Sunset"
+        max_age: 600
+        allow_credential: false
+
+routes:
+  # ---------------------------------------------------------------------------------------------
+  # Tile bản đồ: GET /tiles/** — 600 yêu cầu mỗi phút cho mỗi IP (docs/04 mục 1.7).
+  # Lớp có hàm trong infra/geo-tile đi thẳng pg_tileserv (ADR-010); lớp chưa có hàm đi tới service
+  # sở hữu theo bảng 1.9. TTL cache theo ADR-010: 5 phút tin rao bán, 24 giờ ranh giới.
+  # ---------------------------------------------------------------------------------------------
+  - id: tiles-listings
+    uri: /api/v1/tiles/listings/*
+    methods: [GET, OPTIONS]
+    vars: [["uri", "~~", "^/api/v1/tiles/listings/[0-9]+/[0-9]+/[0-9]+\\.mvt$"]]
+    upstream_id: geo-tile
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/api/v1/tiles/listings/([0-9]+)/([0-9]+)/([0-9]+)\\.mvt$", "/geo_tile.listings/$1/$2/$3.pbf"]
+      response-rewrite:
+        vars: [["status", "==", 200]]
+        headers:
+          set:
+            Cache-Control: "public, max-age=300"
+      limit-count: &rl_tiles
+        count: "${{GATEWAY_RL_TILES_PER_MIN}}"
+        time_window: 60
+        group: tiles
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: tiles-admin-units
+    uri: /api/v1/tiles/admin-units/*
+    methods: [GET, OPTIONS]
+    vars: [["uri", "~~", "^/api/v1/tiles/admin-units/[0-9]+/[0-9]+/[0-9]+\\.mvt$"]]
+    upstream_id: geo-tile
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/api/v1/tiles/admin-units/([0-9]+)/([0-9]+)/([0-9]+)\\.mvt$", "/geo_tile.admin_units/$1/$2/$3.pbf"]
+      response-rewrite:
+        vars: [["status", "==", 200]]
+        headers:
+          set:
+            Cache-Control: "public, max-age=86400"
+      limit-count: *rl_tiles
+
+  # Lớp hình học thửa (T1.C6, docs/04 bảng 1.9): hàm geo_tile.parcels, từ z >= 15 (dưới mức đó
+  # tile rỗng, CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM). ADR-010 không nêu TTL cho lớp này; đề xuất bằng
+  # lớp tin rao bán (5 phút) vì thuộc tính trade_status đổi theo hồ sơ. CẦN CHỐT: T1.9b-PARCEL-TILE-TTL.
+  - id: tiles-parcels
+    uri: /api/v1/tiles/parcels/*
+    methods: [GET, OPTIONS]
+    vars: [["uri", "~~", "^/api/v1/tiles/parcels/[0-9]+/[0-9]+/[0-9]+\\.mvt$"]]
+    upstream_id: geo-tile
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/api/v1/tiles/parcels/([0-9]+)/([0-9]+)/([0-9]+)\\.mvt$", "/geo_tile.parcels/$1/$2/$3.pbf"]
+      response-rewrite:
+        vars: [["status", "==", 200]]
+        headers:
+          set:
+            Cache-Control: "public, max-age=300"
+      limit-count: *rl_tiles
+
+  # Lớp quy hoạch: db/ chưa có bảng quy hoạch nên chưa có hàm MVT.
+  # CẦN CHỐT: T1.9-PLANNING-LAYER. Tạm định tuyến tới service sở hữu theo bảng 1.9.
+  - id: tiles-planning
+    uri: /api/v1/tiles/planning/*
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      limit-count: *rl_tiles
+
+  # Lớp vùng giá: chưa giao hàm MVT ở T1.9. CẦN CHỐT: T1.9-PRICE-ZONE-LAYER.
+  - id: tiles-price-zones
+    uri: /api/v1/tiles/price-zones/*
+    methods: [GET, OPTIONS]
+    upstream_id: pricing-service
+    plugins:
+      limit-count: *rl_tiles
+
+  # ---------------------------------------------------------------------------------------------
+  # Tra cứu công khai: 120 yêu cầu mỗi phút cho mỗi IP (docs/04 mục 1.7), chung một bộ đếm.
+  # ---------------------------------------------------------------------------------------------
+  - id: public-listings
+    uris: [/api/v1/listings, /api/v1/listings/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: transaction-service
+    plugins:
+      limit-count: &rl_public_lookup
+        count: "${{GATEWAY_RL_PUBLIC_LOOKUP_PER_MIN}}"
+        time_window: 60
+        group: public-lookup
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: public-parcels
+    uri: /api/v1/parcels/*
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      limit-count: *rl_public_lookup
+
+  - id: public-land-prices
+    uris: [/api/v1/land-prices, /api/v1/land-prices/*]
+    methods: [GET, OPTIONS]
+    upstream_id: pricing-service
+    plugins:
+      limit-count: *rl_public_lookup
+
+  # ---------------------------------------------------------------------------------------------
+  # Đăng nhập VNeID: 10 yêu cầu mỗi phút cho mỗi IP (docs/04 mục 1.7).
+  # ---------------------------------------------------------------------------------------------
+  - id: auth-vneid
+    uri: /api/v1/auth/vneid/*
+    methods: [GET, POST, OPTIONS]
+    upstream_id: identity-service
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_VNEID_PER_MIN}}"
+        time_window: 60
+        group: auth-vneid
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  # ---------------------------------------------------------------------------------------------
+  # Tra cứu mã xác minh: 20 yêu cầu mỗi phút cho mỗi IP (docs/04 mục 1.7). Mức 200 mỗi giờ:
+  # CẦN CHỐT: T1.9-VERIFY-HOURLY (xem đầu tệp).
+  # ---------------------------------------------------------------------------------------------
+  - id: verification-codes
+    uri: /api/v1/verification-codes/*
+    methods: [GET, OPTIONS]
+    upstream_id: blockchain-service
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_VERIFICATION_PER_MIN}}"
+        time_window: 60
+        group: verification-codes
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  # ---------------------------------------------------------------------------------------------
+  # Đường dẫn công khai khác: docs/04 mục 1.7 không nêu mức riêng. Đề xuất dùng chung bộ đếm
+  # GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN. CẦN CHỐT: T1.9-RL-ANONYMOUS-OTHER.
+  # ---------------------------------------------------------------------------------------------
+  - id: identity-anonymous
+    uris: [/api/v1/auth/refresh, /api/v1/.well-known/jwks.json]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: identity-service
+    plugins:
+      limit-count: &rl_anonymous_other
+        count: "${{GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN}}"
+        time_window: 60
+        group: anonymous-other
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: map
+    uri: /api/v1/map/*
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  - id: news
+    uris: [/api/v1/news, /api/v1/news/*]
+    methods: [GET, OPTIONS]
+    upstream_id: notification-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  - id: reporting-public
+    uris: [/api/v1/digitization-coverage, /api/v1/market-prices, /api/v1/market-prices/*]
+    methods: [GET, OPTIONS]
+    upstream_id: reporting-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Danh mục công khai của land-parcel-service (T1.C6, docs/04 bảng 1.9). /api/v1/admin-units
+  # là đường dẫn công khai, KHÔNG thuộc nhóm /api/v1/admin/** của cụm quản trị (khớp đúng, không
+  # có ký tự đại diện). docs/04 mục 1.7 không nêu mức riêng: dùng bộ đếm anonymous-other.
+  - id: public-catalogs
+    uris: [/api/v1/admin-units, /api/v1/land-types]
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  - id: transaction-type-compatibility
+    uri: /api/v1/transaction-type-compatibility
+    methods: [GET, OPTIONS]
+    upstream_id: transaction-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Webhook của hệ thống ngoài. Xác thực chữ ký do integration-gateway làm (docs/05).
+  # CẦN CHỐT: T1.9-WEBHOOK-SOURCE — webhook vào qua cụm công khai hay mạng riêng với từng bên.
+  - id: webhooks
+    uri: /api/v1/webhooks/*
+    methods: [POST]
+    upstream_id: integration-gateway
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Trang của realm công dân trên Keycloak (docs/04 mục 1.9: gateway chuyển thẳng tới Keycloak).
+  # Tên realm "citizens" là đề xuất ở docs/06 mục 5.2; realm dựng ở T2.1.
+  - id: keycloak-citizens
+    uris: [/realms/citizens/*, /resources/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: keycloak
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # ---------------------------------------------------------------------------------------------
+  # Đường dẫn cần token công dân: gateway kiểm chữ ký, hạn và bên phát hành (realm công dân), từ
+  # chối bằng 401 (docs/04 mục 1.9). Không kiểm mã quyền, không kiểm phạm vi (QT-GW1).
+  # Mặc định 300 yêu cầu mỗi phút (docs/04 mục 1.7). Realm công dân dựng ở T2.1:
+  # CẦN CHỐT: T2.1-OIDC-CITIZEN (URL discovery, client, hostname phát hành iss).
+  # ---------------------------------------------------------------------------------------------
+  - id: citizen-identity
+    uris: [/api/v1/me, /api/v1/me/*, /api/v1/auth/logout]
+    methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+    upstream_id: identity-service
+    plugins:
+      openid-connect: &oidc_citizen
+        discovery: "${{GATEWAY_OIDC_CITIZEN_DISCOVERY}}"
+        client_id: "${{GATEWAY_OIDC_CITIZEN_CLIENT_ID}}"
+        client_secret: "${{GATEWAY_OIDC_CITIZEN_CLIENT_SECRET}}"
+        realm: citizens
+        bearer_only: true
+        use_jwks: true
+        set_access_token_header: false
+        set_id_token_header: false
+        set_userinfo_header: false
+      limit-count: &rl_authenticated
+        count: "${{GATEWAY_RL_AUTHENTICATED_PER_MIN}}"
+        time_window: 60
+        group: authenticated
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: citizen-parcels
+    uris: [/api/v1/me/parcels, /api/v1/me/parcels/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+
+  - id: citizen-transaction-me
+    # Cụ thể hơn /api/v1/me/parcels/*: ưu tiên cao hơn khi cùng khớp.
+    priority: 10
+    uris:
+      - /api/v1/me/parcels/:parcel_code/allowed-case-types
+      - /api/v1/me/receipts
+      - /api/v1/me/receipts/*
+      - /api/v1/me/saved-listings
+      - /api/v1/me/saved-listings/*
+    methods: [GET, PUT, DELETE, OPTIONS]
+    upstream_id: transaction-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+
+  - id: citizen-cases
+    uris:
+      - /api/v1/cases
+      - /api/v1/cases/*
+      - /api/v1/payment-orders
+      - /api/v1/payment-orders/*
+      - /api/v1/complaints
+      - /api/v1/complaints/*
+    methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+    upstream_id: transaction-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+
+  # Tải tệp: 30 yêu cầu mỗi giờ cho mỗi công dân (docs/04 mục 1.7); khoá: CẦN CHỐT T2.1-RL-KEY.
+  - id: citizen-documents-upload
+    uri: /api/v1/cases/:id/documents
+    priority: 10
+    methods: [POST]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count:
+        count: "${{GATEWAY_RL_UPLOAD_PER_HOUR}}"
+        time_window: 3600
+        group: document-upload
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: citizen-documents
+    priority: 10
+    uris: [/api/v1/cases/:id/documents, /api/v1/cases/:id/documents/*]
+    methods: [GET, DELETE, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+#END

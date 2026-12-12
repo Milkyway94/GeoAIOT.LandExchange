@@ -1,5 +1,5 @@
 # Danh mục sự kiện nội bộ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
-# Nguồn: docs/04-api.md mục 4.2 (43 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
+# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
 # Kiểm bằng: python3 -I contracts/events/kiem-tra-su-kien.py
 #
 # Quy ước đánh dấu nguồn của từng giá trị:
@@ -34,6 +34,13 @@ transport:
     consumer_group_pattern: "<tên service tiêu thụ>"   # đề xuất: mỗi service tiêu thụ một nhóm
     dead_letter_topic_pattern: "gddd.domain.dlt.<tên service tiêu thụ>"   # đề xuất, QT-E2
     dead_letter_status: "de_xuat"
+    # Quy ước tên (đề xuất, T1.C2): <tên service tiêu thụ> lấy NGUYÊN VĂN một phần tử của danh sách
+    # services ở dưới, giữ hậu tố -service, không rút gọn: gddd.domain.dlt.notification-service,
+    # gddd.domain.dlt.blockchain-service; riêng integration-gateway không có hậu tố nên là
+    # gddd.domain.dlt.integration-gateway. infra/compose/kafka/topics.txt (T1.1) đã sinh đủ chín
+    # topic theo đúng dạng này. Một topic dead letter cho mỗi service tiêu thụ, không theo tiền tố
+    # sự kiện.
+    dead_letter_topic_examples: ["gddd.domain.dlt.notification-service", "gddd.domain.dlt.integration-gateway"]
     partitions: null        # CẦN CHỐT: EV-02
     replication_factor: null  # CẦN CHỐT: EV-02
     retention: null         # CẦN CHỐT: EV-02
@@ -267,8 +274,10 @@ events:
     emitted_when: "Tạm khoá do lệch dữ liệu"
     producers: [land-parcel-service]
     producers_status: "de_xuat"
-    consumers_doc: "notification (cán bộ), case"
-    consumers: [notification-service, transaction-service]
+    consumers_doc: "notification (cán bộ), case, integration-gateway"
+    # integration-gateway thêm ở T1.C5 (báo cáo T1.7): đặt sync_error_queue.locked_parcel = true cho
+    # bản ghi lỗi đã gây khoá (docs/05 mục 5.11 nguyên tắc 2). Chương 04 ghi từ T1.C7.
+    consumers: [notification-service, transaction-service, integration-gateway]
     consumers_status: "de_xuat"
     kafka_topic: "gddd.domain.parcel"
     partition_key: "payload.parcel_id"
@@ -527,11 +536,29 @@ events:
     emitted_when: "Thêm bản ghi vào hàng đợi lỗi"
     producers: [integration-gateway]
     producers_status: "de_xuat"
-    consumers_doc: "notification (cán bộ địa chính)"
-    consumers: [notification-service]
+    consumers_doc: "notification (cán bộ địa chính), land-parcel"
+    # land-parcel-service thêm ở T1.C5 (báo cáo T1.7): lỗi lệch dữ liệu iLIS tạm khoá giao dịch thửa
+    # (CLAUDE.md ràng buộc 3; docs/05 mục 5.2, 5.11 nguyên tắc 2); land-parcel-service là chủ
+    # land_parcel.trade_status nên đặt khoá và phát parcel.locked. Bỏ qua khi parcel_id rỗng (thửa chưa
+    # có trên sàn). Chương 04 ghi từ T1.C7.
+    consumers: [notification-service, land-parcel-service]
     consumers_status: "de_xuat"
     kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_error_id"
+    partition_key_status: "de_xuat"
+  - name: "ilis.parcel_snapshot_synced"
+    # Đề xuất của tài liệu (T1.C5, báo cáo T1.7); docs/04 mục 4.2 có dòng từ T1.C7, đối chiếu như mọi sự kiện.
+    version: 1
+    schema: "schemas/ilis.parcel_snapshot_synced.v1.schema.json"
+    aggregate_type: "ilis_parcel"
+    emitted_when: "Lấy về ảnh dữ liệu của một thửa từ iLIS"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"
+    consumers_doc: "land-parcel (cập nhật bản sao đọc)"
+    consumers: [land-parcel-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.ilis"
+    partition_key: "payload.ilis_parcel_id"
     partition_key_status: "de_xuat"
   - name: "integration.degraded"
     version: 1

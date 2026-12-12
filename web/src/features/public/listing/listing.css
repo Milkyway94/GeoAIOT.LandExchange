@@ -1,0 +1,373 @@
+/* C-04 Chi tiết thửa đất và tin rao bán — PropertyDetail.dc.html. */
+
+/* ── C-04 Chi tiết thửa đất ── */
+.ld-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.ld-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.ld-inactive {
+  padding: var(--sp-4) var(--sp-5);
+  font-size: var(--fs-14);
+  color: var(--tx2);
+}
+
+.ld-gallery__main {
+  width: 100%;
+  height: 360px;
+  object-fit: cover;
+  border-radius: var(--r-8);
+  display: block;
+}
+
+.ld-gallery__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 220px;
+  background: var(--bg2);
+  border: 1px dashed var(--bd);
+  color: var(--tx2);
+  font-size: var(--fs-13);
+}
+
+.ld-block {
+  padding: var(--sp-6);
+}
+
+.ld-block__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  font-size: var(--fs-16);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.ld-block__title svg {
+  color: var(--pri);
+}
+
+.ld-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.ld-title {
+  font-size: var(--fs-25);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--tx);
+}
+
+.ld-addr {
+  margin-top: var(--sp-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-14);
+  color: var(--tx2);
+}
+
+.ld-facts {
+  margin: var(--sp-5) 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--bd2);
+}
+
+.ld-facts > div {
+  padding: var(--sp-4) var(--sp-4) 0 0;
+}
+
+.ld-facts > div + div {
+  padding-left: var(--sp-4);
+  border-left: 1px solid var(--bd2);
+}
+
+.ld-facts dt,
+.ld-kv dt,
+.ld-kv-rows dt,
+.ld-aside__kv dt,
+.lp-stats dt {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+}
+
+.ld-facts dd {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-18);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.ld-text {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-14);
+  color: var(--tx2);
+  line-height: 1.7;
+}
+
+.ld-kv {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-4) var(--sp-6);
+}
+
+.ld-kv__row--wide {
+  grid-column: 1 / -1;
+}
+
+.ld-kv dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.ld-kv-rows {
+  margin: 0;
+}
+
+.ld-kv-rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--bd2);
+}
+
+.ld-kv-rows dd {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--tx);
+  text-align: right;
+}
+
+.ld-conds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ld-cond {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-6);
+  background: var(--bg);
+}
+
+.ld-cond--ok .ld-cond__icon {
+  color: var(--ok);
+}
+
+.ld-cond--e .ld-cond__icon {
+  color: var(--err);
+}
+
+.ld-cond--w .ld-cond__icon {
+  color: var(--warn);
+}
+
+.ld-cond--i .ld-cond__icon,
+.ld-cond--m .ld-cond__icon {
+  color: var(--tx3);
+}
+
+.ld-cond__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.ld-cond__title {
+  font-size: var(--fs-14);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.ld-cond__src {
+  font-size: var(--fs-12);
+  color: var(--tx2);
+}
+
+.ld-sub {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--tx2);
+}
+
+.ld-note {
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 3px solid var(--warn);
+  background: var(--warnl);
+  border-radius: var(--r-4);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.ld-summary {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--bd2);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.ld-summary__by {
+  font-weight: 400;
+  color: var(--tx3);
+}
+
+.ld-info {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.ld-similar {
+  margin-top: var(--sp-2);
+}
+
+.ld-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  position: sticky;
+  top: calc(var(--h-header) + var(--sp-4));
+}
+
+.ld-aside__block {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.ld-price {
+  font-size: var(--fs-28);
+  font-weight: 700;
+  color: var(--pri);
+  letter-spacing: -0.02em;
+}
+
+.ld-price__unit {
+  font-size: var(--fs-13);
+  color: var(--tx3);
+}
+
+.ld-aside__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ld-aside__actions .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.ld-aside__msg {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.ld-aside__lead {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  line-height: 1.6;
+}
+
+.ld-aside__kv {
+  margin: 0;
+}
+
+.ld-aside__kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--bd2);
+}
+
+.ld-aside__kv dd {
+  margin: 0;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.ld-aside__warn {
+  color: var(--warn) !important;
+}
+
+.ld-aside__note {
+  font-size: var(--fs-12);
+  color: var(--tx3);
+  line-height: 1.6;
+}
+
+@media (max-width: 1279px) {
+  .ld-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ld-aside {
+    position: static;
+  }
+  .ld-kv {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .ld-aside__note,
+  .ld-cond__src {
+    font-size: var(--fs-13);
+  }
+  .ld-facts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ld-facts > div + div {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .ld-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ld-title {
+    font-size: 21px;
+  }
+  .ld-block {
+    padding: var(--sp-4);
+  }
+  .ld-gallery__main {
+    height: 220px;
+  }
+}

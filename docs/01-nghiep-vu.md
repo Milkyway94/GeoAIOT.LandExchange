@@ -10,7 +10,20 @@ Khái niệm và tên gọi dùng trong file này lấy từ [chương tổng qu
 
 Giai đoạn 1 làm cả **năm hình thức giao dịch**: chuyển nhượng (`transfer`), tặng cho (`gift`), thừa kế (`inheritance`), thế chấp (`mortgage`), cho thuê (`lease`). Bảy bước dưới đây mô tả hình thức **chuyển nhượng**, là hình thức đi đủ cả bảy bước và được dùng làm đường tham chiếu. Bốn hình thức còn lại dùng chung bộ bước và chung tập trạng thái, nhưng bỏ một số bước: bảng so sánh ở cuối mục này nói rõ hình thức nào qua bước nào. Trường phân biệt là `transaction_case.case_type`.
 
-Bảy bước dưới đây là quy trình nghiệp vụ chính thức. Lưu ý về cách đánh số: giao diện công dân (`CitizenCaseDetail.dc.html`) và giao diện quản trị (`CaseDetail.dc.html`, `TransactionCases.dc.html`) hiển thị 8 mốc, vì tách bước 1 thành "lập hồ sơ" và "gửi duyệt" rồi thêm mốc "hoàn tất". Số bước nghiệp vụ dùng trong mã nguồn là 7, trường `transaction_case.step_no` nhận giá trị 1 đến 7; mốc hiển thị là việc của tầng giao diện.
+Bảy bước dưới đây là quy trình nghiệp vụ chính thức. Lưu ý về cách đánh số: trang chủ (`Main.dc.html`, dòng "8 bước hoàn tất giao dịch"), giao diện công dân (`CitizenCaseDetail.dc.html`, `TransactionTypeSelect.dc.html`) và giao diện quản trị (`CaseDetail.dc.html`, `TransactionCases.dc.html`) hiển thị **8 bước**. Đây là hai cách đếm của **cùng một quy trình**, không phải hai quy trình: phần khai của bước 1 thành bước hiển thị 1; việc gửi (cuối bước 1) cùng bước 2 tiếp nhận thành bước hiển thị 2; bước 3 đến bước 7 giữ số; trạng thái hoàn tất của bước 7 thành bước hiển thị 8. Số bước nghiệp vụ vẫn là **7**; bảng ánh xạ chính thức giữa bước hiển thị và `case_state` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1, trường `transaction_case.step_no` lưu **bước hiển thị** 1 đến 8 theo bảng đó. Bảng dưới đây ghép thêm cột bước nghiệp vụ.
+
+| Bước hiển thị | Nhãn trên `Main`, `CaseDetail`, `TransactionCases` | Nhãn trên `CitizenCaseDetail`, `TransactionTypeSelect` | Bước nghiệp vụ (mục này) | `case_state` khi hồ sơ đang ở bước hiển thị đó |
+|---|---|---|---|---|
+| 1 | Nháp | Lập hồ sơ | Bước 1 — phần khai | `draft` |
+| 2 | Gửi duyệt | Cơ quan tiếp nhận | Cuối bước 1 (ký số và gửi) và bước 2 — tiếp nhận | `submitted`, `received` |
+| 3 | Xác thực PL | Xác thực pháp lý | Bước 3 | `verifying`, `pending_leader_approval` |
+| 4 | Đăng sàn | Công bố trên sàn, công bố tin rao bán | Bước 4 | `published` |
+| 5 | Đặt cọc | Đặt cọc, đặt cọc qua sàn | Bước 5 | `deposit_held` |
+| 6 | Ký hợp đồng | Công chứng hợp đồng | Bước 6 | `contract_signing` |
+| 7 | Đăng bộ | Nộp thuế và đăng bộ | Bước 7 — phần nộp nghĩa vụ tài chính, đăng bộ | `registering` |
+| 8 | Hoàn tất | Nhận GCN mới | Bước 7 — kết quả | `completed` |
+
+Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supplement` (bước nghiệp vụ 2 hoặc 3, hiển thị tại bước 2 hoặc 3 kèm nhãn chờ bổ sung), `suspended` (tại bước đang dừng), và ba trạng thái đóng `rejected`, `returned`, `cancelled` (tại bước nơi hồ sơ đóng, kèm nhãn riêng; không gộp `rejected` với `returned`). Bốn hình thức không phải chuyển nhượng bỏ bước 4 và bước 5 (mục 3.5); `TransactionTypeSelect.dc.html` đánh số lại thành 6 bước cho các hình thức này, đó là việc của giao diện, `step_no` và số bước nghiệp vụ không đổi. Hai bộ nhãn khác nhau cho cùng một bước hiển thị là việc phải chốt ở `CC-118` ([việc cần chốt](12-viec-can-chot.md)); bảng ánh xạ trên không phụ thuộc kết quả của mục đó.
 
 ### Bước 1 — Công dân khai và gửi hồ sơ
 
@@ -179,7 +192,7 @@ flowchart TD
     S1 -->|"Nộp lại trong hạn"| E
     S1 -->|"Quá 15 ngày không phản hồi"| R2["Trả lại hồ sơ"]
     R --> Q["Công dân khiếu nại trong 30 ngày"]
-    X["Có văn bản ngăn chặn<br/>hoặc tranh chấp"] -.->|"tự tạm dừng mọi<br/>hồ sơ đang mở"| Y["Tạm dừng, hoàn trả cọc<br/>nguyên vẹn nếu đang giữ"]
+    X["Có văn bản ngăn chặn<br/>hoặc tranh chấp"] -.->|"tự tạm dừng mọi<br/>hồ sơ đang mở"| Y["Tạm dừng; tiền cọc nếu có<br/>giữ nguyên tại Kho bạc"]
 ```
 
 ---
@@ -207,7 +220,7 @@ Một lưu ý về cách đọc tên trạng thái: với bốn hình thức kh�
 | `contract_signing` | 6 | Hợp đồng đã công chứng |
 | `registering` | 7 | Đang nộp nghĩa vụ tài chính và đăng bộ sang tên |
 | `completed` | 7 | Đã cấp Giấy chứng nhận mới, hồ sơ đóng |
-| `cancelled` | bất kỳ trước 6 | Công dân rút hồ sơ |
+| `cancelled` | trước 6, trạng thái cụ thể `[CẦN CHỐT: CC-119]` | Công dân rút hồ sơ |
 | `suspended` | bất kỳ | Tạm dừng do ngăn chặn, tranh chấp hoặc lệch dữ liệu với iLIS |
 
 Trạng thái đóng (không còn hành động nghiệp vụ): `completed`, `rejected`, `returned`, `cancelled`. Hồ sơ `suspended` là trạng thái mở, vẫn tính vào tồn.
@@ -230,26 +243,36 @@ Cột tác dụng phụ dưới đây nhắc hai việc luôn đi kèm mỗi bư
 | `verifying` | `published` | Cán bộ xác thực | 4/4 điều kiện `pass`; giấy tờ hợp lệ; giá trị giao dịch không vượt 10 tỷ đồng | Bắt buộc ký số; sinh `listing` nếu công dân chọn công khai; bắt đầu đếm SLA bước 4; ghi nhật ký và ghi mốc sổ cái |
 | `verifying` | `pending_leader_approval` | Cán bộ xác thực | 4/4 điều kiện `pass`; giá trị giao dịch trên 10 tỷ đồng | Đưa vào hàng chờ duyệt của lãnh đạo đơn vị; SLA tiếp tục đếm |
 | `pending_leader_approval` | `published` | Lãnh đạo đơn vị | Đã xem kết luận của cán bộ xác thực | Bắt buộc ký số của lãnh đạo; ghi nhật ký và ghi mốc sổ cái kèm cả hai người quyết định |
-| `pending_leader_approval` | `verifying` | Lãnh đạo đơn vị | Lãnh đạo trả lại để xác thực thêm | Bắt buộc ghi lý do trả lại |
+| `pending_leader_approval` | `verifying` | Lãnh đạo đơn vị | Lãnh đạo trả lại để xác thực thêm `[CẦN CHỐT: CC-120]` | Bắt buộc ghi lý do trả lại |
+| `pending_leader_approval` | `rejected` | Lãnh đạo đơn vị | Lãnh đạo từ chối trực tiếp `[CẦN CHỐT: CC-120]` | Bắt buộc `reject_reason_code` và căn cứ pháp lý; ký số của lãnh đạo; mở quyền khiếu nại 30 ngày; ghi nhật ký và ghi mốc sổ cái |
 | `verifying` | `awaiting_supplement` | Cán bộ xác thực | Thiếu hoặc không hợp lệ giấy tờ cụ thể | Đặt hạn 15 ngày, tạm dừng đếm SLA, nêu rõ giấy tờ nào và vì sao |
 | `verifying` | `rejected` | Cán bộ xác thực | Có điều kiện Điều 55 ở mức `fail`, hoặc giấy tờ không hợp lệ không khắc phục được | Bắt buộc `reject_reason_code` và căn cứ pháp lý; ký số; mở quyền khiếu nại 30 ngày; ghi nhật ký và ghi mốc sổ cái |
-| `awaiting_supplement` | `verifying` | Công dân (nộp lại) | Nộp đủ giấy tờ trong 15 ngày | Tiếp tục đếm SLA từ chỗ đã dừng; thông báo cán bộ phụ trách |
+| `awaiting_supplement` | `verifying` | Công dân (nộp lại) | Nộp đủ giấy tờ trong 15 ngày; yêu cầu bổ sung phát sinh ở bước xác thực (`verifying`) `[CẦN CHỐT: CC-122]` | Tiếp tục đếm SLA từ chỗ đã dừng; thông báo cán bộ phụ trách |
+| `awaiting_supplement` | `submitted` | Công dân (nộp lại) | Nộp đủ giấy tờ trong 15 ngày; yêu cầu bổ sung phát sinh ở bước tiếp nhận (`submitted`). Đề xuất của tài liệu `[CẦN CHỐT: CC-122]` | Tiếp tục đếm SLA bước 2 từ chỗ đã dừng; hồ sơ quay về hàng chờ tiếp nhận; thông báo cán bộ tiếp nhận |
 | `awaiting_supplement` | `returned` | Hệ thống | Quá 15 ngày không phản hồi | Trả lại hồ sơ, **không phải quyết định từ chối về nội dung**: công dân nộp lại hồ sơ mới mà không phải khiếu nại. Thông báo công dân; ghi nhật ký và ghi mốc sổ cái |
 | `published` | `deposit_held` | Hệ thống | Đối soát Kho bạc khớp mã hồ sơ và số tiền cọc | `escrow_deposit.status = held`; đặt mốc giữ 30 ngày; `listing.status = reserved` |
 | `published` | `contract_signing` | Hệ thống | Hình thức thanh toán không qua sàn và tổ chức công chứng đã trả kết quả | Ghi rõ hồ sơ không có cọc giữ tại Kho bạc |
-| `published` | `cancelled` | Công dân | — | Gỡ tin rao bán; phí đã nộp không hoàn |
+| `published` | `cancelled` | Công dân | Chưa có cọc; tập trạng thái được rút `[CẦN CHỐT: CC-119]` | Gỡ tin rao bán; phí đã nộp không hoàn |
 | `deposit_held` | `contract_signing` | Hệ thống | Tổ chức công chứng trả kết quả có số hợp đồng và bản ký số | Sinh lệnh giải ngân cọc cho bên chuyển nhượng, hạn 2 ngày làm việc; bắt đầu đếm SLA bước 7 |
 | `deposit_held` | `cancelled` | Công dân | Trước khi công chứng; cả hai bên xác nhận `[CẦN CHỐT]` xem ghi chú ngay sau bảng | Hoàn trả cọc theo `BR-043` |
 | `contract_signing` | `registering` | Cán bộ xác thực | Đã có thông báo nghĩa vụ tài chính từ cơ quan thuế | Thông báo công dân các khoản phải nộp và hạn nộp |
 | `registering` | `completed` | Cán bộ xác thực | Hai bên đã hoàn thành nghĩa vụ tài chính; iLIS xác nhận cập nhật biến động và cấp Giấy chứng nhận mới | Đóng hồ sơ; `listing.status = delisted`; cập nhật chủ sử dụng từ iLIS; ghi nhật ký và ghi mốc sổ cái |
 | `registering` | `rejected` | Cán bộ xác thực | iLIS từ chối cập nhật biến động | Bắt buộc `reject_reason_code`; mở quyền khiếu nại 30 ngày |
-| bất kỳ trạng thái mở | `suspended` | Hệ thống | Thửa đất có văn bản ngăn chặn mới, hoặc có tranh chấp đang được thụ lý, hoặc lệch dữ liệu với iLIS | Gỡ tin rao bán; dừng đếm SLA; hoàn trả cọc nguyên vẹn nếu đang giữ; thông báo cán bộ phụ trách; cơ quan phải ra văn bản trả lời công dân trong 3 ngày làm việc |
-| `suspended` | trạng thái trước đó | Cán bộ xác thực | Căn cứ tạm dừng đã được giải quyết và cán bộ xác nhận gỡ chặn | Bắt buộc ghi căn cứ gỡ; tiếp tục đếm SLA; ghi nhật ký và ghi mốc sổ cái |
+| bất kỳ trạng thái mở (`submitted`, `received`, `verifying`, `pending_leader_approval`, `awaiting_supplement`, `published`, `deposit_held`, `contract_signing`, `registering`; theo định nghĩa hồ sơ mở ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.14 và `BR-030`) | `suspended` | Hệ thống | Thửa đất có văn bản ngăn chặn mới, hoặc có tranh chấp đang được thụ lý, hoặc lệch dữ liệu với iLIS | Gỡ tin rao bán; dừng đếm SLA; tiền cọc nếu đang giữ thì **giữ nguyên tại Kho bạc, hệ thống không tự hoàn trả** (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`); xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30`; thông báo cán bộ phụ trách; cơ quan phải ra văn bản trả lời công dân trong 3 ngày làm việc |
+| `suspended` | trạng thái trước đó `[CẦN CHỐT: CC-121]` | Cán bộ xác thực | Căn cứ tạm dừng đã được giải quyết và cán bộ xác nhận gỡ chặn | Bắt buộc ghi căn cứ gỡ; tiếp tục đếm SLA; ghi nhật ký và ghi mốc sổ cái |
 | `suspended` | `rejected` | Cán bộ xác thực | Căn cứ tạm dừng làm hồ sơ không còn đủ điều kiện | Bắt buộc `reject_reason_code` |
 
-Quy tắc chung: không có đường nào ra khỏi `completed`, `rejected`, `cancelled`. Mọi chuyển trạng thái do cán bộ thực hiện đều phải ghi `actor_officer_id`, `actor_role_code`, `admin_unit_code`, thời điểm, và lý do nếu bảng trên yêu cầu.
+Quy tắc chung: không có đường nào ra khỏi `completed`, `rejected`, `returned`, `cancelled`. Mọi chuyển trạng thái do cán bộ thực hiện đều phải ghi `actor_officer_id`, `actor_role_code`, `admin_unit_code`, thời điểm, và lý do nếu bảng trên yêu cầu.
 
-`[CẦN CHỐT]` Rút hồ sơ sau khi đã đặt cọc: màn hình `CitizenCaseDetail.dc.html` nói công dân được rút hồ sơ trước khi công chứng hợp đồng, nhưng không nói ai được quyết định khi bên đặt cọc không đồng ý rút. Câu hỏi: bên chuyển nhượng rút đơn phương có được không, hay phải có xác nhận của bên đặt cọc, và cọc xử lý thế nào trong trường hợp đó. Ai trả lời: Sở Nông nghiệp và Môi trường, có ý kiến pháp chế.
+`[CẦN CHỐT: CC-119]` Công dân được rút hồ sơ ở những trạng thái nào: bảng trên chỉ có `draft`, `published`, `deposit_held`; [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1 lại có `submitted` và không có `deposit_held`; mục 3.1 ghi "trước bước 6", tức gồm cả khi cơ quan đang xử lý. Đề xuất của tài liệu cho tới khi có trả lời: chỉ mở `draft → cancelled` và `published → cancelled`, tập trạng thái được rút để trong cấu hình. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-119`).
+
+`[CẦN CHỐT: CC-120]` Ở `pending_leader_approval`, lãnh đạo đơn vị có những lựa chọn nào ngoài duyệt: trả lại cán bộ xác thực (`→ verifying`), từ chối trực tiếp (`→ rejected`), hay cả hai. [Phân quyền](06-phan-quyen.md) mục 2.1 cấp `case.reject` cho `unit_leader`, còn [API](04-api.md) chỉ có `/leader-approve` cho lãnh đạo. Cho tới khi có trả lời, hai sơ đồ ở mục 3.3, 3.5 và [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.1 cùng vẽ cả hai cạnh, đánh dấu chưa chốt. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-120`).
+
+`[CẦN CHỐT: CC-121]` Gỡ tạm dừng đưa hồ sơ về đâu: bảng trên ghi "trạng thái trước đó", hai sơ đồ chỉ vẽ `suspended → verifying`. Hồ sơ tạm dừng từ `published`, `deposit_held`, `contract_signing` hay `registering` mà quay về `verifying` là xác thực lại từ đầu. Tiền cọc không hoàn trả lúc tạm dừng (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`), nên câu hỏi còn lại là tiền cọc đang giữ đi tiếp thế nào khi gỡ tạm dừng hoặc khi hồ sơ từ `suspended` chuyển `rejected`, và mốc giữ 30 ngày (`hold_until`) có dừng đếm trong lúc tạm dừng không. Đề xuất của tài liệu cho tới khi có trả lời: về trạng thái trước đó (lấy từ `case_state_history`), sơ đồ vẽ đại diện bằng cạnh `suspended → verifying`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-121`).
+
+`[CẦN CHỐT: CC-122]` Công dân nộp bổ sung xong thì hồ sơ quay về đâu khi yêu cầu bổ sung phát sinh lúc tiếp nhận (`submitted → awaiting_supplement`): đi thẳng `verifying` là bỏ qua bước tiếp nhận và phân công (`received`), trái điều kiện của `received → verifying`. Đề xuất của tài liệu cho tới khi có trả lời: quay về trạng thái nơi yêu cầu phát sinh, tức `submitted` (tiếp nhận lại) hoặc `verifying`. Ai trả lời: Văn phòng Đăng ký đất đai thành phố ([việc cần chốt](12-viec-can-chot.md) `CC-122`).
+
+`[CẦN CHỐT: CC-30]` Rút hồ sơ sau khi đã đặt cọc: màn hình `CitizenCaseDetail.dc.html` nói công dân được rút hồ sơ trước khi công chứng hợp đồng, nhưng không nói ai được quyết định khi bên đặt cọc không đồng ý rút. Câu hỏi: bên chuyển nhượng rút đơn phương có được không, hay phải có xác nhận của bên đặt cọc, và cọc xử lý thế nào trong trường hợp đó. Ai trả lời: Sở Nông nghiệp và Môi trường, có ý kiến pháp chế.
 
 ### 3.3 Sơ đồ máy trạng thái
 
@@ -267,23 +290,29 @@ stateDiagram-v2
     verifying --> awaiting_supplement: yêu cầu bổ sung
     verifying --> rejected: không đủ điều kiện
     pending_leader_approval --> published: lãnh đạo duyệt
-    pending_leader_approval --> verifying: lãnh đạo trả lại
-    awaiting_supplement --> verifying: nộp lại trong 15 ngày
+    pending_leader_approval --> verifying: lãnh đạo trả lại [CẦN CHỐT CC-120]
+    pending_leader_approval --> rejected: lãnh đạo từ chối [CẦN CHỐT CC-120]
+    awaiting_supplement --> verifying: nộp lại trong 15 ngày [CẦN CHỐT CC-122]
+    awaiting_supplement --> submitted: nộp lại, bổ sung từ bước tiếp nhận [CẦN CHỐT CC-122]
     awaiting_supplement --> returned: quá 15 ngày không phản hồi
     published --> deposit_held: đối soát Kho bạc khớp
     published --> contract_signing: thanh toán ngoài sàn
-    published --> cancelled: công dân rút
+    published --> cancelled: công dân rút [CẦN CHỐT CC-119]
     deposit_held --> contract_signing: tổ chức công chứng trả kết quả
-    deposit_held --> cancelled: rút trước công chứng
+    deposit_held --> cancelled: rút trước công chứng [CẦN CHỐT CC-30]
     contract_signing --> registering: có thông báo nghĩa vụ tài chính
     registering --> completed: iLIS cập nhật, cấp GCN mới
     registering --> rejected: iLIS từ chối biến động
     submitted --> suspended: ngăn chặn hoặc tranh chấp
     received --> suspended: ngăn chặn hoặc tranh chấp
     verifying --> suspended: ngăn chặn hoặc tranh chấp
+    pending_leader_approval --> suspended: ngăn chặn hoặc tranh chấp
+    awaiting_supplement --> suspended: ngăn chặn hoặc tranh chấp
     published --> suspended: ngăn chặn hoặc tranh chấp
     deposit_held --> suspended: ngăn chặn hoặc tranh chấp
-    suspended --> verifying: cán bộ xác nhận gỡ chặn
+    contract_signing --> suspended: ngăn chặn hoặc tranh chấp
+    registering --> suspended: ngăn chặn hoặc tranh chấp
+    suspended --> verifying: cán bộ xác nhận gỡ chặn [CẦN CHỐT CC-121]
     suspended --> rejected: không còn đủ điều kiện
     completed --> [*]
     returned --> [*]
@@ -331,19 +360,25 @@ stateDiagram-v2
     verifying --> awaiting_supplement: yêu cầu bổ sung
     verifying --> rejected: không đủ điều kiện
     pending_leader_approval --> published: lãnh đạo duyệt
-    pending_leader_approval --> verifying: lãnh đạo trả lại
-    awaiting_supplement --> verifying: nộp lại trong 15 ngày
+    pending_leader_approval --> verifying: lãnh đạo trả lại [CẦN CHỐT CC-120]
+    pending_leader_approval --> rejected: lãnh đạo từ chối [CẦN CHỐT CC-120]
+    awaiting_supplement --> verifying: nộp lại trong 15 ngày [CẦN CHỐT CC-122]
+    awaiting_supplement --> submitted: nộp lại, bổ sung từ bước tiếp nhận [CẦN CHỐT CC-122]
     awaiting_supplement --> returned: quá 15 ngày không phản hồi
     published --> contract_signing: hợp đồng thế chấp đã công chứng
-    published --> cancelled: công dân rút trước công chứng
+    published --> cancelled: công dân rút trước công chứng [CẦN CHỐT CC-119]
     contract_signing --> registering: đăng ký thế chấp
     registering --> completed: đã ghi nhận thế chấp trên Giấy chứng nhận
     registering --> rejected: iLIS từ chối biến động
     submitted --> suspended: ngăn chặn hoặc tranh chấp
     received --> suspended: ngăn chặn hoặc tranh chấp
     verifying --> suspended: ngăn chặn hoặc tranh chấp
+    pending_leader_approval --> suspended: ngăn chặn hoặc tranh chấp
+    awaiting_supplement --> suspended: ngăn chặn hoặc tranh chấp
     published --> suspended: ngăn chặn hoặc tranh chấp
-    suspended --> verifying: cán bộ xác nhận gỡ chặn
+    contract_signing --> suspended: ngăn chặn hoặc tranh chấp
+    registering --> suspended: ngăn chặn hoặc tranh chấp
+    suspended --> verifying: cán bộ xác nhận gỡ chặn [CẦN CHỐT CC-121]
     suspended --> rejected: không còn đủ điều kiện
     completed --> [*]
     returned --> [*]
@@ -531,7 +566,7 @@ Mỗi `parcel_restriction` lưu: `restriction_type`, `document_no`, `issuing_aut
 |---|---|
 | `BR-030` | Khi ghi nhận một `parcel_restriction` mới đang hiệu lực trên một thửa đất, hệ thống tự chuyển mọi `transaction_case` đang mở của thửa đất đó sang `suspended`, không chờ cán bộ phát hiện |
 | `BR-031` | Đồng thời: gỡ tin rao bán về `suspended`, dừng đếm SLA, thông báo cán bộ phụ trách và lãnh đạo khu vực, và tạo việc "ra văn bản trả lời công dân trong 3 ngày làm việc" |
-| `BR-032` | Nếu hồ sơ đang ở `deposit_held`, tiền cọc chuyển sang quy trình hoàn trả nguyên vẹn cho bên đặt cọc (`BR-043`) |
+| `BR-032` | Nếu hồ sơ đang có tiền cọc giữ tại Kho bạc, tiền cọc **giữ nguyên**, hệ thống không tự hoàn trả và không tự sinh lệnh `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`, Văn phòng Đăng ký đất đai thành phố trả lời |
 | `BR-033` | Văn bản hết hiệu lực **không tự gỡ chặn**. Hệ thống chuyển `parcel_restriction.status = expired` và đưa vào danh sách cần rà; cán bộ phải xác nhận gỡ trước khi thửa đất trở lại `tradable` |
 | `BR-034` | Hệ thống cảnh báo trước 30 ngày với các văn bản sắp hết hiệu lực |
 | `BR-035` | Loại `planning_recovery` có thể ở mức hạn chế một phần (`impact = partial_limit`): thửa đất vẫn giao dịch được nhưng hồ sơ phải ghi rõ phần diện tích thuộc quy hoạch (`affected_area_m2`) và cán bộ phải xác nhận riêng |
@@ -583,7 +618,7 @@ Giai đoạn trước khi tiền về và các lệnh về tiền không phải 
 | `BR-040` | Số tiền cọc do hai bên thoả thuận. Hệ thống không ấn định mức cọc `[CẦN CHỐT]` — có áp mức cọc tối thiểu hoặc tối đa theo tỷ lệ giá trị giao dịch không. Ai trả lời: Sở Nông nghiệp và Môi trường |
 | `BR-041` | Ký hợp đồng công chứng thành công: sinh lệnh giải ngân cho bên chuyển nhượng, thực hiện trong 2 ngày làm việc |
 | `BR-042` | Quá 30 ngày giữ mà chưa ký hợp đồng: chuyển `overdue`, hệ thống cảnh báo, cán bộ liên hệ hai bên trước khi xử lý. Hệ thống **không tự** giải ngân cũng **không tự** hoàn trả |
-| `BR-043` | Giao dịch bị dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn cho bên đặt cọc, không trừ phí |
+| `BR-043` | Hồ sơ chuyển `suspended` vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ lý, lệch dữ liệu với iLIS): tiền cọc giữ nguyên tại Kho bạc, hệ thống không tự hoàn trả (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`; thay quy tắc cũ "giao dịch bị dừng do tranh chấp hoặc ngăn chặn: hoàn trả nguyên vẹn"). Khi có lệnh hoàn trả theo kết quả `CC-121`, `CC-30` thì hoàn trả nguyên vẹn cho bên đặt cọc, không trừ phí |
 | `BR-044` | Hai bên không thống nhất về tiền cọc: chuyển `disputed`. Tiền giữ nguyên tại Kho bạc đến khi có thoả thuận giữa hai bên hoặc phán quyết của cơ quan có thẩm quyền. Sàn không phán quyết |
 | `BR-045` | Ra khỏi `disputed` chỉ bằng hai đường: văn bản thoả thuận của hai bên có công chứng, hoặc bản án, quyết định của toà án. Cả hai đường đều do cán bộ ghi nhận kèm tệp văn bản và ký số |
 | `BR-046` | Giao dịch nộp tiền không khớp mã hồ sơ: vào hàng đợi `e_treasury_ref`, cán bộ gán thủ công, ghi nhật ký kiểm toán |

@@ -1,0 +1,93 @@
+# Build, test, format cho .NET 10: libs/dotnet và mỗi services/<tên>/ (docs/02 mục 7,
+# docs/13 bảng 13.3). Ma trận theo thư mục; thư mục chưa có .csproj thì bỏ qua.
+# Mỗi thư mục cần đúng một .slnx/.sln (hoặc một .csproj) ở gốc.
+name: dotnet
+
+on:
+  pull_request:
+    paths:
+      - "libs/dotnet/**"
+      - "services/**"
+      - "contracts/proto/**"
+      - "global.json"
+      - "Directory.*.props"
+      - "Directory.*.targets"
+      - "NuGet.config"
+      - ".github/workflows/dotnet.yml"
+      - ".github/scripts/tim-thu-muc.sh"
+  push:
+    branches: [main, "moc-*"]
+    paths:
+      - "libs/dotnet/**"
+      - "services/**"
+      - "contracts/proto/**"
+      - "global.json"
+      - "Directory.*.props"
+      - "Directory.*.targets"
+      - "NuGet.config"
+      - ".github/workflows/dotnet.yml"
+      - ".github/scripts/tim-thu-muc.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  tim:
+    name: Tìm thư mục .NET
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.tim.outputs.matrix }}
+      co_ma: ${{ steps.tim.outputs.co_ma }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tim
+        run: bash .github/scripts/tim-thu-muc.sh dotnet
+
+  build-test:
+    name: ${{ matrix.dir }}
+    needs: tim
+    if: needs.tim.outputs.co_ma == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.tim.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: dotnet restore
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dotnet restore "$TARGET"
+      - name: dotnet build -c Release
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dotnet build "$TARGET" -c Release --no-restore
+      - name: dotnet test
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dotnet test "$TARGET" -c Release --no-build
+      - name: dotnet format --verify-no-changes
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dotnet format "$TARGET" --verify-no-changes --no-restore

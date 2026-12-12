@@ -1,0 +1,209 @@
+# Kiểm hợp đồng: các lệnh ở CLAUDE.md mục "Lệnh kiểm tra hiện có", buf lint/breaking,
+# bản gộp không sửa tay, nạp migration lên PostgreSQL 16 + PostGIS thật và chạy
+# specs/kiem-thu-rang-buoc.sql (task T1.4, docs/13 mục 13.7, docs/02 mục 6.3).
+# Không có bước deploy.
+name: contracts
+
+on:
+  pull_request:
+    paths:
+      - "db/**"
+      - "contracts/**"
+      - "specs/**"
+      - "docs/**"
+      - "kiem-tra-*.py"
+      - ".github/workflows/contracts.yml"
+      - ".github/scripts/**"
+      - ".github/requirements-*.txt"
+  push:
+    branches: [main, "moc-*"]
+    paths:
+      - "db/**"
+      - "contracts/**"
+      - "specs/**"
+      - "docs/**"
+      - "kiem-tra-*.py"
+      - ".github/workflows/contracts.yml"
+      - ".github/scripts/**"
+      - ".github/requirements-*.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BUF_VERSION: "1.76.0"
+  # sha256 của buf-Linux-x86_64 lấy từ sha256.txt của bản phát hành v1.76.0.
+  BUF_SHA256: "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  doi-chieu:
+    name: Đối chiếu tài liệu, sự kiện, enum, OpenAPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Cài gói Python đã ghim
+        run: python -m pip install --disable-pip-version-check -q -r .github/requirements-contracts.txt
+      - name: kiem-tra-ten.py
+        run: python3 -I kiem-tra-ten.py
+      - name: kiem-tra-doi-chieu.py
+        run: python3 -I kiem-tra-doi-chieu.py
+      - name: kiem-tra-su-kien.py (môi trường riêng, jsonschema + referencing)
+        run: |
+          python -m venv "$RUNNER_TEMP/venv-su-kien"
+          "$RUNNER_TEMP/venv-su-kien/bin/python" -m pip install --disable-pip-version-check -q -r .github/requirements-su-kien.txt
+          "$RUNNER_TEMP/venv-su-kien/bin/python" -I contracts/events/kiem-tra-su-kien.py
+      - name: kiem-tra-enum.py
+        run: python3 -I contracts/proto/kiem-tra-enum.py
+      - name: kiem-tra-openapi.py
+        run: python3 -I contracts/openapi/kiem-tra-openapi.py
+
+  ban-gop:
+    name: Bản gộp specs/ khớp nguồn chuẩn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Cài gói Python đã ghim
+        run: python -m pip install --disable-pip-version-check -q -r .github/requirements-contracts.txt
+      - name: Sinh lại specs/schema.sql
+        run: bash db/gop-schema.sh
+      - name: Sinh lại specs/openapi.yaml
+        run: python3 contracts/openapi/gop-openapi.py
+      - name: Bản gộp không được sửa tay
+        run: |
+          if ! git diff --exit-code -- specs/; then
+            echo "::error::specs/schema.sql hoặc specs/openapi.yaml lệch nguồn chuẩn. Chạy bash db/gop-schema.sh và python3 contracts/openapi/gop-openapi.py rồi commit."
+            exit 1
+          fi
+
+  proto:
+    name: buf lint và buf breaking
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Cài buf (ghim phiên bản và sha256)
+        run: |
+          dir="$RUNNER_TEMP/buf-bin"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/buf" "https://github.com/bufbuild/buf/releases/download/v${BUF_VERSION}/buf-Linux-x86_64"
+          echo "${BUF_SHA256}  $dir/buf" | sha256sum -c -
+          chmod +x "$dir/buf"
+          echo "$dir" >> "$GITHUB_PATH"
+      - name: buf lint
+        working-directory: contracts/proto
+        run: buf lint
+      - name: buf build
+        working-directory: contracts/proto
+        run: buf build -o /dev/null
+      - name: Chọn commit gốc để so
+        id: goc
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          # PR: so với nhánh đích. Đẩy lên main: so với commit trước lần đẩy.
+          # Đẩy lên nhánh khác hoặc chạy tay: so với main.
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            ref="origin/$BASE_REF"
+          elif [[ "$EVENT_NAME" == "push" && "$REF_NAME" == "main" ]]; then
+            ref="$BEFORE_SHA"
+          else
+            ref="origin/main"
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: buf breaking
+        env:
+          GOC: ${{ steps.goc.outputs.ref }}
+        run: bash .github/scripts/buf-breaking.sh "$GOC"
+
+  nap-postgis:
+    name: Nạp migration và kiểm thử ràng buộc trên PostGIS
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          # Mật khẩu của container kiểm thử dùng một lần, không phải bí mật.
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: sandat
+        # Cổng máy chủ ngẫu nhiên, đọc lại qua job.services (không đụng cổng đang dùng).
+        ports:
+          - 5432/tcp
+        # pg_isready qua TCP: máy chủ tạm lúc khởi tạo không nghe TCP, nên chỉ
+        # khoẻ khi máy chủ thật đã lên.
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d sandat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: dev
+      # Số dòng ERROR kỳ vọng đọc từ dấu <!-- ci:so-loi-ky-vong=N --> trong
+      # specs/kiem-thu-rang-buoc.md (xem .github/scripts/dem-loi-rang-buoc.py).
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cổng PostgreSQL
+        env:
+          CONG: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          if [[ -z "$CONG" ]]; then
+            echo "::error::Không đọc được cổng ánh xạ của service postgres."
+            exit 1
+          fi
+          echo "PGPORT=$CONG" >> "$GITHUB_ENV"
+      - name: Có psql
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-client
+          fi
+          psql --version
+      - name: Tạo cơ sở dữ liệu trống từ template0
+        run: |
+          for _ in $(seq 1 30); do
+            pg_isready -d sandat && break
+            sleep 2
+          done
+          psql -X -v ON_ERROR_STOP=1 -d sandat -c "CREATE DATABASE trong TEMPLATE template0"
+      - name: Nạp migration (db/nap-thu.sh, ON_ERROR_STOP)
+        env:
+          PSQL: psql -d trong
+        run: bash db/nap-thu.sh
+      - name: Chạy specs/kiem-thu-rang-buoc.sql
+        run: |
+          # ON_ERROR_STOP off trong tệp: lỗi "BI CHAN" không dừng psql; psql chỉ
+          # thoát khác 0 khi mất kết nối.
+          rc=0
+          psql -X -d trong < specs/kiem-thu-rang-buoc.sql > "$RUNNER_TEMP/kiem-thu.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/kiem-thu.txt"
+          exit "$rc"
+      - name: Số dòng ERROR đúng kỳ vọng
+        run: python3 -I .github/scripts/dem-loi-rang-buoc.py "$RUNNER_TEMP/kiem-thu.txt"

@@ -1,0 +1,106 @@
+// Handler MSW dựng theo contracts/openapi (đường dẫn, dạng phản hồi, ErrorEnvelope).
+import { http } from "msw";
+import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
+import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
+import { catalogHandlers } from "./handlers-catalog";
+import { publicHandlers } from "./handlers-public";
+import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
+import { getMockOfficerRole, getMockScenario } from "./scenario";
+
+const MOCK_AUDIT = [
+  {
+    id: "4a1d8e5c-0000-4000-8000-000000000001",
+    occurred_at: "2026-12-08T12:48:00+07:00",
+    category: "case_decision",
+    action_code: "case.approve",
+    action_label: "Duyệt hồ sơ",
+    actor_kind: "officer",
+    actor_label: "Cán bộ giả lập",
+    target_label: "GL-HS-0001",
+    result: "success",
+    is_sensitive: false,
+  },
+  {
+    id: "4a1d8e5c-0000-4000-8000-000000000002",
+    occurred_at: "2026-12-08T12:15:00+07:00",
+    category: "data_edit",
+    action_code: "case.create",
+    action_label: "Tạo hồ sơ giao dịch",
+    actor_kind: "citizen",
+    actor_label: "Công dân giả lập",
+    target_label: "GL-HS-0002",
+    result: "success",
+    is_sensitive: false,
+  },
+] as const;
+
+export const handlers = [
+  ...publicHandlers,
+  ...catalogHandlers,
+
+  // identity-service: GET /auth/vneid/authorize-url — trỏ về realm công dân của Keycloak giả lập.
+  http.get(`${BASE}/auth/vneid/authorize-url`, async ({ request }) => {
+    const r = await scenarioResponse(false);
+    if (r) return r;
+    const redirect = new URL(request.url).searchParams.get("redirect_uri") ?? "";
+    // CẦN CHỐT: T2.1 — địa chỉ realm công dân Keycloak trên máy phát triển (infra/keycloak).
+    const authorize = new URL("http://localhost:8180/realms/citizen/protocol/openid-connect/auth");
+    authorize.searchParams.set("kc_idp_hint", "vneid");
+    authorize.searchParams.set("redirect_uri", redirect);
+    authorize.searchParams.set("state", "gia-lap-state");
+    return json({
+      data: {
+        authorize_url: authorize.toString(),
+        state: "gia-lap-state",
+        code_challenge: "gia-lap-code-challenge",
+        code_challenge_method: "S256",
+      },
+    });
+  }),
+
+  // identity-service: GET /admin/me — khung cổng quản trị chỉ chịu kịch bản "unauthorized",
+  // để các kịch bản còn lại thể hiện trạng thái ở cấp khối trong trang.
+  http.get(`${BASE}/admin/me`, async () => {
+    if (getMockScenario() === "unauthorized") return (await scenarioResponse(true)) ?? undefined;
+    return json({ data: mockOfficer(getMockOfficerRole()) });
+  }),
+
+  // reporting-service: GET /admin/dashboard
+  http.get(`${BASE}/admin/dashboard`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    return json({ data: MOCK_DASHBOARD, meta: { ...reportMeta(), period_from: "2026-12-01", period_to: "2026-12-08" } });
+  }),
+
+  // reporting-service: GET /admin/reports/by-admin-unit — group_by legacy_province hoặc admin_unit
+  http.get(`${BASE}/admin/reports/by-admin-unit`, async ({ request }) => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    const params = new URL(request.url).searchParams;
+    const groupBy = params.get("group_by") ?? "admin_unit";
+    const pageSize = Number(params.get("page_size") ?? "20");
+    const rows = isEmpty() ? [] : (groupBy === "legacy_province" ? MOCK_BY_LEGACY : MOCK_BY_UNIT).slice(0, pageSize);
+    return json({
+      data: rows,
+      meta: { ...reportMeta(), page: 1, page_size: pageSize, total_items: rows.length, total_pages: 1, group_by: groupBy },
+    });
+  }),
+
+  // blockchain-service: GET /admin/audit-logs — phân trang theo con trỏ
+  http.get(`${BASE}/admin/audit-logs`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    return json({ data: isEmpty() ? [] : MOCK_AUDIT, meta: { limit: 5, next_cursor: null } });
+  }),
+
+  // integration-gateway: GET /admin/integrations
+  http.get(`${BASE}/admin/integrations`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    const data = isEmpty() ? [] : MOCK_INTEGRATIONS;
+    return json({
+      data,
+      meta: { total_connectors: data.length, active_connectors: data.filter((d) => d.status !== "not_connected").length },
+    });
+  }),
+];

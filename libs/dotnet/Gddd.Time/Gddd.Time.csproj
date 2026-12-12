@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tiện ích thời gian (timestamptz, giờ hiển thị Asia/Ho_Chi_Minh), tiền nguyên đồng, diện tích m2. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Time</RootNamespace>
+  </PropertyGroup>
+</Project>
