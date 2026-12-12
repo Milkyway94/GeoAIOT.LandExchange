@@ -10,7 +10,7 @@ namespace Transaction.Application;
 /// Việc của tiến trình nền (người gọi system, phạm vi tài khoản dịch vụ): tạm dừng theo văn bản ngăn chặn và theo
 /// khoá thửa do lệch dữ liệu iLIS, trả lại hồ sơ quá hạn bổ sung, đánh dấu quá hạn xử lý.
 /// </summary>
-public sealed class SystemCaseCommands(ITransactionDb db, CaseWorkflow workflow, OfficerCaseCommands officer)
+public sealed class SystemCaseCommands(ITransactionDb db, CaseWorkflow workflow, OfficerCaseCommands officer, IParcelCaseHold parcelHold)
 {
     /// <summary>
     /// restriction.created: tự tìm hồ sơ mở trên thửa theo parcel_id (không dựa affected_case_ids) và chuyển suspended
@@ -40,6 +40,38 @@ public sealed class SystemCaseCommands(ITransactionDb db, CaseWorkflow workflow,
 
         await db.SaveAsync(cancellationToken);
         return count;
+    }
+
+    /// <summary>
+    /// restriction.released (QT-R8): land-parcel-service đã đặt thửa về tradable vì không đọc được hồ sơ mở; nếu thửa còn
+    /// hồ sơ chưa kết thúc (kể cả đang tạm dừng) thì gọi SetParcelCaseHold đặt lại in_case. Không còn hồ sơ mở thì không
+    /// gọi. Trả true khi đã gọi. Không đổi dữ liệu của transaction-service nên không ghi kiểm toán ở đây; land-parcel-service
+    /// ghi nhật ký và phát parcel.trade_status_changed khi trạng thái đổi.
+    /// </summary>
+    public async Task<bool> OnRestrictionReleasedAsync(Guid parcelId, CancellationToken cancellationToken)
+    {
+        var open = await OpenCaseIdsHoldingParcelAsync(db, parcelId, cancellationToken);
+        if (open.Count == 0)
+        {
+            return false;
+        }
+
+        await parcelHold.SetAsync(parcelId, true, open[0], cancellationToken);
+        return true;
+    }
+
+    /// <summary>
+    /// Hồ sơ đang giữ thửa ở in_case: trạng thái mở (CaseStateMachine.IsOpen, gồm suspended), cũ nhất trước.
+    /// CẦN CHỐT: T2.6b-DRAFT-HOLD — hồ sơ nháp (draft) chưa nộp không giữ thửa (đề xuất của tài liệu: nếu không, bất kỳ ai
+    /// lập nháp cũng khoá được thửa).
+    /// </summary>
+    public static async Task<List<Guid>> OpenCaseIdsHoldingParcelAsync(ITransactionDb db, Guid parcelId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var open = CaseStateMachine.OpenStates.Append(CaseState.Suspended).ToArray();
+        return await db.Cases.AsNoTracking()
+            .Where(c => c.ParcelId == parcelId && open.Contains(c.State))
+            .OrderBy(c => c.CreatedAt).Select(c => c.Id).ToListAsync(cancellationToken);
     }
 
     /// <summary>parcel.locked: lệch dữ liệu với VNPT iLIS, tạm dừng hồ sơ mở trên thửa (ràng buộc 3, không tự hoà giải).</summary>

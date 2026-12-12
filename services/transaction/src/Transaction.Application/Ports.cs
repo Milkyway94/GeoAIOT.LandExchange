@@ -141,3 +141,13 @@ public interface INationalIdHasher
     /// <summary>SHA-256(số định danh + muối).</summary>
     byte[] Hash(string nationalId);
 }
+
+/// <summary>
+/// Báo land-parcel-service thửa còn hay hết hồ sơ mở (LandParcelService.SetParcelCaseHold, QT-R8). land-parcel-service
+/// tự đặt trade_status theo thứ tự ưu tiên; lời gọi idempotent.
+/// </summary>
+public interface IParcelCaseHold
+{
+    /// <summary>Trả trade_status sau lời gọi (null khi phản hồi không mang giá trị).</summary>
+    Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken);
+}

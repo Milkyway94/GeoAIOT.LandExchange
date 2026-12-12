@@ -160,6 +160,8 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
             AdminUnitCode = c.AdminUnitCode,
             ClientIp = actor.ClientIp,
             UserAgent = actor.UserAgent,
+            SessionId = actor.SessionId,
+            SourceService = AuditSource.ServiceName,
             Details = details,
             LedgerRecord = ledger,
         };
@@ -182,6 +184,8 @@ public sealed class CaseWorkflow(ITransactionDb db, ActorContext actor, TimeProv
             AdminUnitCode = c.AdminUnitCode,
             ClientIp = actor.ClientIp,
             UserAgent = actor.UserAgent,
+            SessionId = actor.SessionId,
+            SourceService = AuditSource.ServiceName,
             Details = details,
         };
         return AuditRecorder.Record(db.Context, entry, actor.ToEventActor(), actor.RequestId, Now());

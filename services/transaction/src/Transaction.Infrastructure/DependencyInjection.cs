@@ -63,11 +63,22 @@ public static class DependencyInjection
         services.TryAddScoped<IAnchorStatusSource, GrpcAnchorStatusSource>();
         services.TryAddScoped<IOfficerScopeChecker, GrpcOfficerScopeChecker>();
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
+        services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
+        services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
-        services.AddHostedService<RestrictionCreatedConsumer>();
+        // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
+        services.AddDistributedMemoryCache();
+        services.AddSingleton<ProcessedEvents>();
+        services.AddSingleton<RestrictionEventProcessor>();
+        services.AddHostedService<RestrictionEventsConsumer>();
         services.AddHostedService<ParcelLockedConsumer>();
         services.AddHostedService<CaseTimersService>();
+
+        // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).
+        services.Configure<PartitionOptions>(configuration.GetSection(PartitionOptions.SectionName));
+        services.AddSingleton<ListingViewPartitionService>();
+        services.AddHostedService(sp => sp.GetRequiredService<ListingViewPartitionService>());
         return services;
     }
 

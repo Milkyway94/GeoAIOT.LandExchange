@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -8,18 +9,15 @@ using Transaction.Application;
 namespace Transaction.Infrastructure.Messaging;
 
 /// <summary>
-/// Tiêu thụ gddd.domain.restriction: restriction.created. Tự tìm hồ sơ mở theo parcel_id (không dựa
-/// affected_case_ids, vì land-parcel-service không đọc được hồ sơ) và chuyển suspended; không hoàn cọc (QD-COC-01).
+/// Tiêu thụ gddd.domain.restriction qua <see cref="RestrictionEventProcessor"/>: restriction.created (tạm dừng hồ sơ mở)
+/// và restriction.released (đặt lại in_case cho thửa còn hồ sơ mở, QT-R8).
 /// </summary>
-public sealed class RestrictionCreatedConsumer(
-    IServiceScopeFactory scopeFactory,
+public sealed class RestrictionEventsConsumer(
+    RestrictionEventProcessor handler,
     IOptions<ConsumerOptions> options,
     IOptions<Gddd.Outbox.OutboxOptions> outboxOptions,
-    ILogger<RestrictionCreatedConsumer> logger) : KafkaEventConsumer(options, outboxOptions, logger)
+    ILogger<RestrictionEventsConsumer> logger) : KafkaEventConsumer(options, outboxOptions, logger)
 {
-    /// <summary>Tên tiến trình nền.</summary>
-    public const string ProcessName = "restriction-consumer";
-
     /// <inheritdoc />
     protected override string Topic => "gddd.domain.restriction";
 
@@ -27,24 +25,57 @@ public sealed class RestrictionCreatedConsumer(
     protected override string GroupSuffix => "restriction";
 
     /// <inheritdoc />
-    protected override async Task HandleAsync(ReceivedEvent received, CancellationToken cancellationToken)
+    protected override Task HandleAsync(ReceivedEvent received, CancellationToken cancellationToken) =>
+        handler.HandleAsync(received, cancellationToken);
+}
+
+/// <summary>
+/// Xử lý sự kiện của topic gddd.domain.restriction. Khử trùng theo event_id (QT-E1): sự kiện đã xử lý xong thì bỏ qua;
+/// đánh dấu chỉ sau khi xử lý thành công, lỗi thì bộ tiêu thụ thử lại.
+/// </summary>
+public sealed class RestrictionEventProcessor(IServiceScopeFactory scopeFactory, ProcessedEvents processed)
+{
+    /// <summary>Tên tiến trình nền.</summary>
+    public const string ProcessName = "restriction-consumer";
+
+    /// <summary>Xử lý một sự kiện; trả true khi đã chạy bộ xử lý (không phải trùng, không phải sự kiện bỏ qua).</summary>
+    public async Task<bool> HandleAsync(ReceivedEvent received, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(received);
-        if (received.EventName != "restriction.created" || received.EventVersion != 1)
+        if (received.EventVersion != 1 || received.EventName is not ("restriction.created" or "restriction.released"))
         {
-            return;
+            return false;
         }
 
         var p = received.Payload;
         if (!TryGuid(p, "parcel_id", out var parcelId) || !TryGuid(p, "restriction_id", out var restrictionId))
         {
-            return;
+            return false;
         }
 
-        await using var scope = SystemScopes.Create(scopeFactory, ProcessName, received.RequestId);
-        await scope.ServiceProvider.GetRequiredService<SystemCaseCommands>().OnRestrictionCreatedAsync(
-            parcelId, restrictionId, Str(p, "restriction_type"), Str(p, "impact"), cancellationToken);
+        if (await processed.SeenAsync(GroupKey, received.EventId, cancellationToken))
+        {
+            return false;
+        }
+
+        await using (var scope = SystemScopes.Create(scopeFactory, ProcessName, received.RequestId))
+        {
+            var commands = scope.ServiceProvider.GetRequiredService<SystemCaseCommands>();
+            if (received.EventName == "restriction.created")
+            {
+                await commands.OnRestrictionCreatedAsync(parcelId, restrictionId, Str(p, "restriction_type"), Str(p, "impact"), cancellationToken);
+            }
+            else
+            {
+                await commands.OnRestrictionReleasedAsync(parcelId, cancellationToken);
+            }
+        }
+
+        await processed.MarkAsync(GroupKey, received.EventId, cancellationToken);
+        return true;
     }
+
+    private const string GroupKey = "restriction";
 
     internal static bool TryGuid(JsonElement e, string name, out Guid value)
     {
@@ -54,6 +85,28 @@ public sealed class RestrictionCreatedConsumer(
 
     internal static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? string.Empty : string.Empty;
+}
+
+/// <summary>
+/// Tập event_id đã xử lý, giữ 24 giờ (QT-E1). CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — bộ nhớ đệm phân tán là Redis khi chạy
+/// nhiều bản; hiện là bộ nhớ trong tiến trình (AddDistributedMemoryCache).
+/// </summary>
+public sealed class ProcessedEvents(IDistributedCache cache)
+{
+    /// <summary>Thời gian giữ event_id (QT-E1).</summary>
+    public static readonly TimeSpan Retention = TimeSpan.FromHours(24);
+
+    private static readonly byte[] Marker = [1];
+
+    /// <summary>event_id đã xử lý trong nhóm <paramref name="group"/>.</summary>
+    public async Task<bool> SeenAsync(string group, Guid eventId, CancellationToken cancellationToken) =>
+        await cache.GetAsync(Key(group, eventId), cancellationToken) is not null;
+
+    /// <summary>Đánh dấu đã xử lý.</summary>
+    public Task MarkAsync(string group, Guid eventId, CancellationToken cancellationToken) =>
+        cache.SetAsync(Key(group, eventId), Marker, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = Retention }, cancellationToken);
+
+    private static string Key(string group, Guid eventId) => "gddd.transaction.event." + group + "." + eventId.ToString("N");
 }
 
 /// <summary>Tiêu thụ gddd.domain.parcel: parcel.locked (docs/04 mục 4.2: case tiêu thụ). Tạm dừng hồ sơ mở, lý do data_mismatch.</summary>
@@ -77,7 +130,7 @@ public sealed class ParcelLockedConsumer(
     {
         ArgumentNullException.ThrowIfNull(received);
         if (received.EventName != "parcel.locked" || received.EventVersion != 1
-            || !RestrictionCreatedConsumer.TryGuid(received.Payload, "parcel_id", out var parcelId))
+            || !RestrictionEventProcessor.TryGuid(received.Payload, "parcel_id", out var parcelId))
         {
             return;
         }

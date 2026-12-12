@@ -91,6 +91,9 @@ public sealed class ActorContext
     /// <summary>User-Agent.</summary>
     public string? UserAgent { get; set; }
 
+    /// <summary>Claim sid của token (cán bộ: đã kiểm còn hiệu lực ở identity-service), ghi vào nhật ký kiểm toán.</summary>
+    public string? SessionId { get; set; }
+
     /// <summary>Có mã quyền.</summary>
     public bool Has(string permission) => _permissions.Contains(permission);
 
@@ -187,4 +190,11 @@ public sealed class ActorContext
             throw new InvalidOperationException("Người gọi đã đặt cho yêu cầu này.");
         }
     }
+}
+
+/// <summary>Nguồn của bản ghi kiểm toán (payload source_service của audit.entry_recorded).</summary>
+public static class AuditSource
+{
+    /// <summary>Tên service, đúng một phần tử của Gddd.Outbox.EventCatalog.Services.</summary>
+    public const string ServiceName = "transaction-service";
 }
