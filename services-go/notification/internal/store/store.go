@@ -1,10 +1,11 @@
-// Package store đọc ghi bảng notification.notification bằng tài khoản svc_notification
-// (db/notification V002: SELECT, INSERT, UPDATE; không DELETE).
+// Package store đọc ghi schema notification bằng tài khoản svc_notification (db/notification
+// V002, V003): notification, notification_dedup_key, notification_template(_version), outbox_event.
+// Không có quyền DELETE.
 //
-// Chống gửi trùng: chỉ mục uq_notification_dedup là (dedup_key, created_at) vì bảng phân vùng
-// theo created_at, nên KHÔNG chặn được hai dòng cùng dedup_key khác thời điểm. Claim khoá tư
-// vấn theo dedup_key trong giao dịch rồi tìm dòng cũ trước khi chèn: hai bản giao trùng chạy
-// song song cũng chỉ ra một dòng. Xem "Cần sửa hợp đồng" trong báo cáo T2.4.
+// Chống gửi trùng (db/notification V003 mục 2): notification_dedup_key không phân vùng, khoá
+// chính dedup_key. Claim chèn khoá trước (ON CONFLICT DO NOTHING) rồi mới chèn dòng notification
+// trong cùng giao dịch; không chèn được khoá thì đọc lại dòng đã có. Hai bản giao trùng chạy song
+// song: bản sau chờ khoá chính của bản trước, rồi thấy khoá đã có.
 package store
 
 import (
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -67,13 +69,15 @@ type Recipient struct {
 type New struct {
 	Recipient    Recipient
 	TemplateCode string
-	Channel      string
-	Topic        string
-	Title        string
-	Body         string
-	CaseID       *string
-	DeepLink     *string
-	DedupKey     string
+	// TemplateVersionNo là phiên bản mẫu đã dựng title, body (notification.template_version_no).
+	TemplateVersionNo int
+	Channel           string
+	Topic             string
+	Title             string
+	Body              string
+	CaseID            *string
+	DeepLink          *string
+	DedupKey          string
 }
 
 // Claimed là dòng thông báo ứng với dedup_key sau Claim.
@@ -108,19 +112,24 @@ func (s *Store) Claim(ctx context.Context, n New) (Claimed, error) {
 	if err != nil {
 		return Claimed{}, err
 	}
+	if n.TemplateVersionNo < 1 {
+		return Claimed{}, fmt.Errorf("thiếu template_version_no")
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Claimed{}, fmt.Errorf("sinh mã thông báo: %w", err)
+	}
 	var out Claimed
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "notification:"+n.DedupKey); err != nil {
-			return fmt.Errorf("khoá dedup_key: %w", err)
+		var createdAt time.Time
+		err := tx.QueryRow(ctx, `INSERT INTO notification.notification_dedup_key (dedup_key, notification_id, notification_created_at)
+			VALUES ($1, $2::uuid, now()) ON CONFLICT (dedup_key) DO NOTHING RETURNING notification_created_at`,
+			n.DedupKey, id.String()).Scan(&createdAt)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return existing(ctx, tx, n.DedupKey, &out)
 		}
-		err := tx.QueryRow(ctx, `SELECT id::text, created_at, status::text, retry_count FROM notification.notification
-			WHERE dedup_key = $1 ORDER BY created_at LIMIT 1`, n.DedupKey).
-			Scan(&out.ID, &out.CreatedAt, &out.Status, &out.RetryCount)
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("tìm thông báo theo dedup_key: %w", err)
+		if err != nil {
+			return fmt.Errorf("ghi khoá chống trùng: %w", err)
 		}
 		status := StatusQueued
 		if n.Channel == "in_app" {
@@ -128,20 +137,51 @@ func (s *Store) Claim(ctx context.Context, n New) (Claimed, error) {
 		}
 		out.Inserted = true
 		return tx.QueryRow(ctx, `INSERT INTO notification.notification
-			(recipient_kind, recipient_citizen_id, recipient_officer_id, template_code, channel, topic, title, body,
-			 case_id, deep_link, status, dedup_key, sent_at, delivered_at)
-			VALUES ($1, $2::uuid, $3::uuid, $4, $5::common.notification_channel, $6, $7, $8, $9::uuid, $10,
-			 $11::notification.notification_status, $12,
-			 CASE WHEN $13::boolean THEN now() END, CASE WHEN $13::boolean THEN now() END)
+			(id, created_at, recipient_kind, recipient_citizen_id, recipient_officer_id, template_code, template_version_no,
+			 channel, topic, title, body, case_id, deep_link, status, dedup_key, sent_at, delivered_at)
+			VALUES ($1::uuid, $2, $3, $4::uuid, $5::uuid, $6, $7, $8::common.notification_channel, $9, $10, $11, $12::uuid, $13,
+			 $14::notification.notification_status, $15,
+			 CASE WHEN $16::boolean THEN now() END, CASE WHEN $16::boolean THEN now() END)
 			RETURNING id::text, created_at, status::text, retry_count`,
-			n.Recipient.Kind, citizen, officer, n.TemplateCode, n.Channel, n.Topic, n.Title, n.Body,
-			n.CaseID, n.DeepLink, status, n.DedupKey, status == StatusDelivered).
+			id.String(), createdAt, n.Recipient.Kind, citizen, officer, n.TemplateCode, n.TemplateVersionNo, n.Channel, n.Topic,
+			n.Title, n.Body, n.CaseID, n.DeepLink, status, n.DedupKey, status == StatusDelivered).
 			Scan(&out.ID, &out.CreatedAt, &out.Status, &out.RetryCount)
 	})
 	if err != nil {
 		return Claimed{}, fmt.Errorf("ghi thông báo: %w", err)
 	}
 	return out, nil
+}
+
+// existing đọc dòng notification ứng với khoá chống trùng đã có.
+func existing(ctx context.Context, tx pgx.Tx, key string, out *Claimed) error {
+	err := tx.QueryRow(ctx, `SELECT n.id::text, n.created_at, n.status::text, n.retry_count
+		FROM notification.notification_dedup_key k
+		JOIN notification.notification n ON n.id = k.notification_id AND n.created_at = k.notification_created_at
+		WHERE k.dedup_key = $1`, key).Scan(&out.ID, &out.CreatedAt, &out.Status, &out.RetryCount)
+	if err != nil {
+		return fmt.Errorf("đọc thông báo theo khoá chống trùng: %w", err)
+	}
+	return nil
+}
+
+// EnsurePartitions gọi notification.ensure_notification_partitions (db/notification V003 mục 4):
+// tạo phân vùng tháng hiện tại và monthsAhead tháng kế. Trả số phân vùng vừa tạo.
+func (s *Store) EnsurePartitions(ctx context.Context, monthsAhead int) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT notification.ensure_notification_partitions($1)`, monthsAhead).Scan(&n); err != nil {
+		return 0, fmt.Errorf("tạo phân vùng notification: %w", err)
+	}
+	return n, nil
+}
+
+// DefaultPartitionRows đếm dòng trong phân vùng DEFAULT (phải bằng 0 khi vận hành bình thường).
+func (s *Store) DefaultPartitionRows(ctx context.Context) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM notification.notification WHERE tableoid = 'notification.notification_default'::regclass`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("đếm phân vùng DEFAULT: %w", err)
+	}
+	return n, nil
 }
 
 // MarkSent ghi đã gửi tới nhà cung cấp.

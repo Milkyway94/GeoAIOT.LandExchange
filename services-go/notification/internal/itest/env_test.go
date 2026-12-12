@@ -3,7 +3,9 @@
 // Package itest chạy notification-service đầy đủ trong tiến trình với hạ tầng thật:
 // PostgreSQL 16 + PostGIS nạp bằng db/nap-thu.sh (kết nối bằng svc_notification), RabbitMQ 4.1,
 // Redis 7, Kafka (confluent-local), mailpit (SMTP), giả lập Zalo và SMS dựng từ mã nguồn
-// infra/mocks/zalo, infra/mocks/sms, một CaseAccessService giả và một JWKS giả trong tiến trình.
+// infra/mocks/zalo, infra/mocks/sms, một CaseAccessService và AccessService (identity) giả và một
+// JWKS giả trong tiến trình. Mẫu thông báo nạp bằng app.SeedTemplates (bản nháp do cán bộ soạn)
+// rồi phát hành qua POST /admin/templates/.../publish bằng token cán bộ khác (QT-TP2).
 // Không map cổng cố định; mọi container dọn sau test.
 package itest
 
@@ -23,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,8 +39,11 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	libcfg "gddd-cantho/libs/go/config"
+	idv1 "gddd-cantho/libs/go/gen/proto/gddd/identity/v1"
 	txv1 "gddd-cantho/libs/go/gen/proto/gddd/transaction/v1"
 	"gddd-cantho/libs/go/kafka"
 	golog "gddd-cantho/libs/go/log"
@@ -56,6 +62,8 @@ const (
 	smsToken     = "ma-sms-kiem-thu"
 	brandname    = "STNMT-CANTHO"
 	issuer       = "http://keycloak-gia-lap/realms/cong-dan"
+	officerIss   = issuer + "-can-bo"
+	adminAud     = "gddd-admin-api"
 )
 
 var (
@@ -189,7 +197,7 @@ func setup(m *testing.M) (int, error) {
 	if smsURL, err = startMock(ctx, &cl, "sms", map[string]string{"SMS_MOCK_TOKEN": smsToken, "SMS_MOCK_BRANDNAME": brandname}); err != nil {
 		return 0, err
 	}
-	txAddr, err := startCases(&cl)
+	txAddr, err := startGRPC(&cl)
 	if err != nil {
 		return 0, err
 	}
@@ -202,13 +210,13 @@ func setup(m *testing.M) (int, error) {
 		"GDDD_SERVICE_NAME": "notification-service", "GDDD_ENV": "dev", "GDDD_LOG_LEVEL": "debug",
 		"GDDD_HTTP_ADDR": "127.0.0.1:0", "GDDD_PG_URL": pgURL, "GDDD_RABBITMQ_URL": rabbitURL,
 		"GDDD_REDIS_URL": "redis://" + redisAddr + "/0", "GDDD_KAFKA_BROKERS": brokers[0],
-		"GDDD_TRANSACTION_GRPC_ADDR": txAddr,
-		"GDDD_ZALO_BASE_URL":         zaloURL, "GDDD_ZALO_ACCESS_TOKEN": zaloToken, "GDDD_ZALO_TIMEOUT": "3s",
+		"GDDD_TRANSACTION_GRPC_ADDR": txAddr, "GDDD_IDENTITY_GRPC_ADDR": txAddr, "GDDD_OUTBOX_INTERVAL": "300ms",
+		"GDDD_ZALO_BASE_URL": zaloURL, "GDDD_ZALO_ACCESS_TOKEN": zaloToken, "GDDD_ZALO_TIMEOUT": "3s",
 		"GDDD_SMS_BASE_URL": smsURL, "GDDD_SMS_TOKEN": smsToken, "GDDD_SMS_BRANDNAME": brandname, "GDDD_SMS_TIMEOUT": "3s",
 		"GDDD_EMAIL_SMTP_ADDR": smtpAddr, "GDDD_EMAIL_FROM": "khong-tra-loi@sangiaodichdatdai.cantho.gov.vn",
 		"GDDD_EMAIL_REQUIRE_TLS": "false", "GDDD_EMAIL_TIMEOUT": "5s",
-		"GDDD_AUTH_CITIZEN_ISSUER": issuer, "GDDD_AUTH_CITIZEN_JWKS_URL": jwksURL, "GDDD_AUTH_CITIZEN_ID_CLAIM": "citizen_id",
-		"GDDD_AUTH_OFFICER_ISSUER": issuer + "-can-bo", "GDDD_AUTH_OFFICER_JWKS_URL": jwksURL, "GDDD_AUTH_OFFICER_ID_CLAIM": "officer_id",
+		"GDDD_AUTH_CITIZEN_ISSUER": issuer, "GDDD_AUTH_CITIZEN_JWKS_URL": jwksURL,
+		"GDDD_AUTH_OFFICER_ISSUER": officerIss, "GDDD_AUTH_OFFICER_JWKS_URL": jwksURL, "GDDD_AUTH_OFFICER_AUDIENCE": adminAud,
 	})
 	if err != nil {
 		return 0, err
@@ -216,6 +224,12 @@ func setup(m *testing.M) (int, error) {
 	logger, err := golog.New(io.MultiWriter(logs), golog.Options{Service: "notification-service", Environment: "dev", Level: "debug"})
 	if err != nil {
 		return 0, err
+	}
+	if err := app.SeedTemplates(ctx, cfg, officerAdmin, logger); err != nil {
+		return 0, fmt.Errorf("nạp mẫu khởi tạo: %w", err)
+	}
+	if err := app.SeedTemplates(ctx, cfg, officerAdmin, logger); err != nil {
+		return 0, fmt.Errorf("nạp mẫu khởi tạo lần hai phải không lỗi: %w", err)
 	}
 	runCtx, stop := context.WithCancel(ctx)
 	a, err := app.New(runCtx, cfg, logger)
@@ -233,7 +247,49 @@ func setup(m *testing.M) (int, error) {
 		}
 		a.Close()
 	})
+	if err := publishSeeds(ctx); err != nil {
+		return 0, err
+	}
 	return m.Run(), nil
+}
+
+// publishSeeds phát hành bản nháp khởi tạo bằng token lãnh đạo (người soạn là quản trị).
+func publishSeeds(ctx context.Context) error {
+	rows, err := adminPool.Query(ctx, `SELECT template_code, id::text FROM notification.notification_template_version WHERE status = 'draft'`)
+	if err != nil {
+		return err
+	}
+	drafts := map[string]string{}
+	for rows.Next() {
+		var code, id string
+		if err := rows.Scan(&code, &id); err != nil {
+			return err
+		}
+		drafts[code] = id
+	}
+	rows.Close()
+	if len(drafts) != 4 {
+		return fmt.Errorf("phải có bốn bản nháp khởi tạo, có %d", len(drafts))
+	}
+	tok, err := signOfficer("kc-leader", "sid-leader")
+	if err != nil {
+		return err
+	}
+	for code, id := range drafts {
+		req, _ := http.NewRequest("POST", apiURL+"/api/v1/admin/templates/"+code+"/drafts/"+id+"/publish",
+			bytes.NewReader([]byte(`{"effective_from":null,"publish_note":"Phát hành mẫu khởi tạo"}`)))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("phát hành %s: %d %s", code, resp.StatusCode, body)
+		}
+	}
+	return nil
 }
 
 // createTopic tạo gddd.domain.case trước khi service đăng ký nhóm tiêu thụ, bằng một sự kiện
@@ -249,9 +305,16 @@ func createTopic(ctx context.Context) error {
 		return err
 	}
 	id := "0193b8a4-7c1e-7d2a-9f3b-0000000000ff"
-	return prod.Publish(ctx, id, kafka.Envelope{EventID: kafka.NewEventID(), EventName: "case.created", EventVersion: 1,
-		OccurredAt: time.Now().UTC(), AggregateType: "transaction_case", AggregateID: id,
-		Actor: kafka.Actor{Kind: kafka.ActorSystem, Label: "Hệ thống"}, Payload: json.RawMessage(`{"case_id":"` + id + `"}`)})
+	// Một sự kiện service bỏ qua trên mỗi topic: gddd.domain.case, gddd.domain.security (tiêu thụ),
+	// gddd.domain.audit (service phát audit.entry_recorded).
+	for _, name := range []string{"case.created", "security.alert_raised", "audit.anchor_confirmed"} {
+		if err := prod.Publish(ctx, id, kafka.Envelope{EventID: kafka.NewEventID(), EventName: name, EventVersion: 1,
+			OccurredAt: time.Now().UTC(), AggregateType: "transaction_case", AggregateID: id,
+			Actor: kafka.Actor{Kind: kafka.ActorSystem, Label: "Hệ thống"}, Payload: json.RawMessage(`{"case_id":"` + id + `"}`)}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func loadConfig(env map[string]string) (config.Config, error) {
@@ -276,8 +339,8 @@ func startPostgres(ctx context.Context, cl *cleanup) (string, error) {
 	pg, err := testcontainers.Run(ctx, pgImage,
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "dev", "POSTGRES_DB": "sandat"}),
 		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
+		testcontainers.WithWaitStrategyAndDeadline(5*time.Minute,
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(5*time.Minute),
 			wait.ForListeningPort("5432/tcp")))
 	if pg != nil {
 		cl.add(func() { _ = testcontainers.TerminateContainer(pg) })
@@ -363,13 +426,68 @@ func (fakeCases) GetCaseAccessContext(_ context.Context, r *txv1.GetCaseAccessCo
 		Parties: []*txv1.CasePartyRef{{Id: "p1", CitizenId: &a}, {Id: "p2", CitizenId: &b}}}, nil
 }
 
-func startCases(cl *cleanup) (string, error) {
+// Cán bộ giả (sub → officer.id, mã quyền). kc-both có cả template.draft và template.publish để
+// kiểm chặn tự phát hành (QT-TP2).
+const (
+	officerAdmin  = "0193b8a4-7c1e-7d2a-9f3b-00000000e001"
+	officerLeader = "0193b8a4-7c1e-7d2a-9f3b-00000000e002"
+	officerBoth   = "0193b8a4-7c1e-7d2a-9f3b-00000000e003"
+	officerOwner  = "0193b8a4-7c1e-7d2a-9f3b-00000000e004"
+)
+
+var officers = map[string]struct {
+	id    string
+	perms []string
+}{
+	"kc-admin":  {officerAdmin, []string{"template.read", "template.draft"}},
+	"kc-leader": {officerLeader, []string{"template.read", "template.publish"}},
+	"kc-both":   {officerBoth, []string{"template.read", "template.draft", "template.publish"}},
+	"kc-owner":  {officerOwner, nil},
+}
+
+// fakeIdentity là AccessService giả. Công dân A chọn sms, email cho chủ đề case_state; công dân B
+// không có lựa chọn kênh ngoài (NOT_FOUND ở GetCitizenContactPreferences).
+type fakeIdentity struct {
+	idv1.UnimplementedAccessServiceServer
+}
+
+func (fakeIdentity) GetOfficerAccessContextByExternalId(_ context.Context, r *idv1.GetOfficerAccessContextByExternalIdRequest) (*idv1.GetOfficerAccessContextByExternalIdResponse, error) {
+	o, ok := officers[r.GetExternalId()]
+	if !ok {
+		return nil, status.Error(codes.NotFound, "không có cán bộ")
+	}
+	active := r.GetSid() != "sid-revoked"
+	return &idv1.GetOfficerAccessContextByExternalIdResponse{SessionActive: &active,
+		AccessContext: &idv1.GetOfficerAccessContextResponse{OfficerId: o.id, AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE,
+			Roles: []*idv1.OfficerRole{{RoleCode: "unit_leader"}}, PermissionCodes: o.perms}}, nil
+}
+
+func (fakeIdentity) ResolveCitizenBySubject(_ context.Context, r *idv1.ResolveCitizenBySubjectRequest) (*idv1.ResolveCitizenBySubjectResponse, error) {
+	id, ok := map[string]string{"vneid-a": citizenA, "vneid-b": citizenB}[r.GetVneidSubjectId()]
+	if !ok {
+		return nil, status.Error(codes.NotFound, "không có công dân")
+	}
+	return &idv1.ResolveCitizenBySubjectResponse{CitizenId: id, AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE}, nil
+}
+
+func (fakeIdentity) GetCitizenContactPreferences(_ context.Context, r *idv1.GetCitizenContactPreferencesRequest) (*idv1.GetCitizenContactPreferencesResponse, error) {
+	if r.GetCitizenId() != citizenA {
+		return nil, status.Error(codes.NotFound, "không có công dân")
+	}
+	p, e := phone, email
+	return &idv1.GetCitizenContactPreferencesResponse{CitizenId: citizenA, AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE,
+		NotificationChannels: []string{"in_app", "sms", "email"}, NotificationTopics: []string{"case_state"}, Phone: &p, Email: &e}, nil
+}
+
+// startGRPC phục vụ CaseAccessService và AccessService giả trên một cổng.
+func startGRPC(cl *cleanup) (string, error) {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", err
 	}
 	gs := grpc.NewServer()
 	txv1.RegisterCaseAccessServiceServer(gs, cases)
+	idv1.RegisterAccessServiceServer(gs, fakeIdentity{})
 	go func() { _ = gs.Serve(lis) }()
 	cl.add(gs.Stop)
 	return lis.Addr().String(), nil
@@ -394,12 +512,30 @@ func startJWKS(cl *cleanup) (string, error) {
 	return ts.URL, nil
 }
 
-func citizenToken(t *testing.T, id string) string {
-	t.Helper()
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{"iss": issuer, "exp": time.Now().Add(5 * time.Minute).Unix(),
-		"citizen_id": id})
+func sign(claims jwt.MapClaims) (string, error) {
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	tok.Header["kid"] = "k1"
-	s, err := tok.SignedString(signKey)
+	return tok.SignedString(signKey)
+}
+
+// citizenToken ký token realm công dân mang vneid_subject_id (không mang citizen.id).
+func citizenToken(t *testing.T, subject string) string {
+	t.Helper()
+	s, err := sign(jwt.MapClaims{"iss": issuer, "exp": time.Now().Add(5 * time.Minute).Unix(), "vneid_subject_id": subject})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func signOfficer(sub, sid string) (string, error) {
+	return sign(jwt.MapClaims{"iss": officerIss, "aud": adminAud, "exp": time.Now().Add(5 * time.Minute).Unix(),
+		"sub": sub, "sid": sid, "name": "Cán bộ " + sub})
+}
+
+func officerToken(t *testing.T, sub string) string {
+	t.Helper()
+	s, err := signOfficer(sub, "sid-"+strings.TrimPrefix(sub, "kc-"))
 	if err != nil {
 		t.Fatal(err)
 	}

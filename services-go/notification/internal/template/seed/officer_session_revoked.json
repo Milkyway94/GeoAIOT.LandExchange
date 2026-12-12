@@ -1,0 +1,13 @@
+{
+  "code": "officer_session_revoked",
+  "name": "Phiên làm việc bị buộc đăng xuất",
+  "topic": "case_state",
+  "channels": ["in_app"],
+  "description": "Báo cán bộ khi phiên của mình bị người khác buộc đăng xuất (QT-SS8, sự kiện security.session_revoked). CẦN CHỐT: T2.4b-SECURITY-TOPIC — chk_nt_topic chưa có chủ đề cho thông báo an toàn tài khoản; tạm dùng case_state.",
+  "placeholders": ["actor_label", "revoked_at", "reason"],
+  "title": "Phiên làm việc của Ông/Bà đã bị buộc đăng xuất",
+  "body": "Một phiên làm việc của Ông/Bà trên Sàn giao dịch đất đai thành phố Cần Thơ đã bị buộc đăng xuất lúc {{revoked_at}}. Người thực hiện: {{actor_label}}. Lý do: {{reason}}. Nếu Ông/Bà không biết về việc này, đề nghị báo ngay cho quản trị hệ thống của đơn vị.",
+  "short_body": "",
+  "sample_data": {"actor_label": "Lãnh đạo đơn vị", "revoked_at": "14:10 09/12/2026", "reason": "Cán bộ báo mất máy tính làm việc."},
+  "change_note": "Đề xuất của task T2.4b, chờ duyệt câu chữ."
+}

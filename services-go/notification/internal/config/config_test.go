@@ -12,12 +12,12 @@ func base() map[string]string {
 	return map[string]string{
 		"GDDD_SERVICE_NAME": "notification-service", "GDDD_ENV": "dev", "GDDD_HTTP_ADDR": ":8080",
 		"GDDD_PG_URL": "postgres://x", "GDDD_RABBITMQ_URL": "amqp://x", "GDDD_REDIS_URL": "redis://x",
-		"GDDD_KAFKA_BROKERS": "k:9092", "GDDD_TRANSACTION_GRPC_ADDR": "t:9093",
+		"GDDD_KAFKA_BROKERS": "k:9092", "GDDD_TRANSACTION_GRPC_ADDR": "t:9093", "GDDD_IDENTITY_GRPC_ADDR": "i:9091",
 		"GDDD_ZALO_BASE_URL": "http://z", "GDDD_ZALO_ACCESS_TOKEN": "t", "GDDD_ZALO_TIMEOUT": "5s",
 		"GDDD_SMS_BASE_URL": "http://s", "GDDD_SMS_BRANDNAME": "B", "GDDD_SMS_TIMEOUT": "5s",
 		"GDDD_EMAIL_SMTP_ADDR": "m:1025", "GDDD_EMAIL_FROM": "a@b.vn", "GDDD_EMAIL_TIMEOUT": "5s", "GDDD_EMAIL_REQUIRE_TLS": "false",
-		"GDDD_AUTH_CITIZEN_ISSUER": "i", "GDDD_AUTH_CITIZEN_JWKS_URL": "http://k/c", "GDDD_AUTH_CITIZEN_ID_CLAIM": "citizen_id",
-		"GDDD_AUTH_OFFICER_ISSUER": "i", "GDDD_AUTH_OFFICER_JWKS_URL": "http://k/o", "GDDD_AUTH_OFFICER_ID_CLAIM": "officer_id",
+		"GDDD_AUTH_CITIZEN_ISSUER": "i", "GDDD_AUTH_CITIZEN_JWKS_URL": "http://k/c",
+		"GDDD_AUTH_OFFICER_ISSUER": "i", "GDDD_AUTH_OFFICER_JWKS_URL": "http://k/o",
 	}
 }
 
@@ -33,6 +33,10 @@ func TestLoadAndBackoff(t *testing.T) {
 	c, err := load(m)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.CitizenSubjectClaim() != "vneid_subject_id" || c.OfficerSubjectClaim() != "sub" || c.OfficerAudience() != "gddd-admin-api" ||
+		c.PartitionInterval != 24*time.Hour || c.PartitionMonthsAhead != 3 {
+		t.Fatalf("mặc định sai: %+v", c)
 	}
 	b, _ := c.Backoff()
 	if b(1) != time.Second || b(2) != 2*time.Second || b(5) != 2*time.Second || b(0) != 0 || c.RabbitPrefetch != 1 {
@@ -52,6 +56,9 @@ func TestValidateRejects(t *testing.T) {
 		"URL sai":             {"GDDD_ZALO_BASE_URL", "zalo"},
 		"http ngoài dev":      {"GDDD_ENV", "prod"},
 		"thiếu khoá bắt buộc": {"GDDD_SMS_BRANDNAME", ""},
+		"thiếu identity":      {"GDDD_IDENTITY_GRPC_ADDR", ""},
+		"chu kỳ phân vùng":    {"GDDD_PARTITION_INTERVAL", "1s"},
+		"tháng tạo trước":     {"GDDD_PARTITION_MONTHS_AHEAD", "0"},
 	}
 	for name, kv := range cases {
 		m := base()

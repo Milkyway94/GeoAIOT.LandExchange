@@ -37,6 +37,18 @@ type Config struct {
 	KafkaBrokers []string `env:"GDDD_KAFKA_BROKERS" required:"true"`
 	// TransactionGRPCAddr là CaseAccessService của transaction-service.
 	TransactionGRPCAddr string `env:"GDDD_TRANSACTION_GRPC_ADDR" required:"true"`
+	// IdentityGRPCAddr là AccessService của identity-service: tra cán bộ theo sub, công dân theo
+	// vneid_subject_id, kênh và địa chỉ nhận thông báo của công dân (CC-106, CC-154).
+	IdentityGRPCAddr string `env:"GDDD_IDENTITY_GRPC_ADDR" required:"true"`
+
+	// PartitionInterval là chu kỳ gọi notification.ensure_notification_partitions (ngoài lần gọi
+	// lúc khởi động). Đề xuất của task T2.4b: hằng ngày (docs/10 mục 10.6).
+	PartitionInterval time.Duration `env:"GDDD_PARTITION_INTERVAL" default:"24h"`
+	// PartitionMonthsAhead là số tháng tạo trước (mặc định của hàm trong db/notification V003).
+	PartitionMonthsAhead int `env:"GDDD_PARTITION_MONTHS_AHEAD" default:"3"`
+	// OutboxInterval, OutboxBatch: job phát notification.outbox_event lên Kafka.
+	OutboxInterval time.Duration `env:"GDDD_OUTBOX_INTERVAL" default:"2s"`
+	OutboxBatch    int           `env:"GDDD_OUTBOX_BATCH" default:"100"`
 
 	Zalo  Zalo  `prefix:"GDDD_ZALO_"`
 	SMS   SMS   `prefix:"GDDD_SMS_"`
@@ -44,6 +56,37 @@ type Config struct {
 
 	CitizenRealm Realm `prefix:"GDDD_AUTH_CITIZEN_"`
 	OfficerRealm Realm `prefix:"GDDD_AUTH_OFFICER_"`
+}
+
+// Mặc định claim tra người gọi và aud của realm cán bộ (cùng integration-gateway).
+const (
+	DefaultCitizenSubjectClaim = "vneid_subject_id"
+	DefaultOfficerSubjectClaim = "sub"
+	DefaultOfficerAudience     = "gddd-admin-api"
+)
+
+// CitizenSubjectClaim trả claim tra công dân.
+func (c Config) CitizenSubjectClaim() string {
+	if s := strings.TrimSpace(c.CitizenRealm.SubjectClaim); s != "" {
+		return s
+	}
+	return DefaultCitizenSubjectClaim
+}
+
+// OfficerSubjectClaim trả claim tra cán bộ.
+func (c Config) OfficerSubjectClaim() string {
+	if s := strings.TrimSpace(c.OfficerRealm.SubjectClaim); s != "" {
+		return s
+	}
+	return DefaultOfficerSubjectClaim
+}
+
+// OfficerAudience trả aud bắt buộc của token cán bộ.
+func (c Config) OfficerAudience() string {
+	if s := strings.TrimSpace(c.OfficerRealm.Audience); s != "" {
+		return s
+	}
+	return DefaultOfficerAudience
 }
 
 // Zalo là kênh ZNS. Máy phát triển trỏ tới infra/mocks/zalo. CẦN CHỐT: T2.4-ZALO-API.
@@ -71,12 +114,14 @@ type Email struct {
 	Timeout    time.Duration `env:"TIMEOUT" required:"true"`
 }
 
-// Realm là một realm Keycloak. CẦN CHỐT: T1.6-TOKEN-ID-CLAIM cho IDClaim.
+// Realm là một realm Keycloak. SubjectClaim là claim mang khoá tra người gọi ở identity-service:
+// realm công dân "vneid_subject_id" (ResolveCitizenBySubject), realm cán bộ "sub"
+// (GetOfficerAccessContextByExternalId). Token không mang citizen.id, officer.id (CC-106).
 type Realm struct {
-	Issuer   string `env:"ISSUER" required:"true"`
-	Audience string `env:"AUDIENCE"`
-	JWKSURL  string `env:"JWKS_URL" required:"true"`
-	IDClaim  string `env:"ID_CLAIM" required:"true"`
+	Issuer       string `env:"ISSUER" required:"true"`
+	Audience     string `env:"AUDIENCE"`
+	JWKSURL      string `env:"JWKS_URL" required:"true"`
+	SubjectClaim string `env:"SUBJECT_CLAIM"`
 }
 
 // Load nạp cấu hình từ tệp KEY=VALUE rồi biến môi trường.
@@ -99,6 +144,12 @@ func (c Config) Validate() error {
 	}
 	if c.RabbitPrefetch < 1 {
 		p = append(p, "GDDD_RABBITMQ_PREFETCH phải ≥ 1")
+	}
+	if c.PartitionInterval < time.Minute || c.PartitionMonthsAhead < 1 || c.PartitionMonthsAhead > 24 {
+		p = append(p, "GDDD_PARTITION_INTERVAL phải ≥ 1m, GDDD_PARTITION_MONTHS_AHEAD trong 1–24")
+	}
+	if c.OutboxInterval <= 0 || c.OutboxBatch < 1 {
+		p = append(p, "GDDD_OUTBOX_INTERVAL phải > 0, GDDD_OUTBOX_BATCH phải ≥ 1")
 	}
 	for k, v := range map[string]string{"GDDD_ZALO_BASE_URL": c.Zalo.BaseURL, "GDDD_SMS_BASE_URL": c.SMS.BaseURL,
 		"GDDD_AUTH_CITIZEN_JWKS_URL": c.CitizenRealm.JWKSURL, "GDDD_AUTH_OFFICER_JWKS_URL": c.OfficerRealm.JWKSURL} {

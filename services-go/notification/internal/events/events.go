@@ -1,16 +1,18 @@
 // Package events tiêu thụ sự kiện nghiệp vụ trên Kafka mà catalog.yaml ghi notification-service
 // là bên tiêu thụ, và đổi thành tác vụ gửi thông báo trên RabbitMQ (gddd.tasks).
 //
-// Phạm vi task T2.4 (đề xuất): ba sự kiện của hồ sơ cần báo cho công dân — case.state_changed,
-// case.supplement_requested, case.rejected — chỉ kênh trong ứng dụng. Lý do chỉ in_app:
-//   - Sự kiện không mang người nhận; mã công dân của các bên lấy qua gRPC CaseAccessService của
-//     transaction-service (chỉ có khoá định danh, không họ tên, không số định danh).
-//   - Kênh ngoài (Zalo, SMS, email) cần địa chỉ liên hệ, lựa chọn kênh, chủ đề và đồng ý xử lý dữ
-//     liệu (citizen.notification_channels, notification_topics, consent) do identity-service giữ,
-//     chưa có gRPC hay sự kiện nào đưa sang (CẦN CHỐT: T2.4-RECIPIENT-CONTACT). Trong ứng dụng
-//     không cần địa chỉ và vẫn gửi khi công dân rút đồng ý (docs/09 mục căn cứ xử lý).
+// Phạm vi (task T2.4, T2.4b; đề xuất của tài liệu):
+//   - Ba sự kiện hồ sơ trên gddd.domain.case — case.state_changed, case.supplement_requested,
+//     case.rejected — báo cho mọi công dân là bên của hồ sơ (CaseAccessService của
+//     transaction-service, chỉ khoá định danh). Kênh trong ứng dụng luôn gửi (cả khi công dân rút
+//     đồng ý, docs/09 mục căn cứ xử lý). Kênh ngoài (zalo, sms, email) gửi theo lựa chọn của công
+//     dân lấy qua AccessService.GetCitizenContactPreferences (CC-154): kênh thuộc
+//     notification_channels của công dân và channels của mẫu, chủ đề của mẫu thuộc
+//     notification_topics, tài khoản ACTIVE, có địa chỉ hợp lệ.
+//   - security.session_revoked trên gddd.domain.security: báo chủ tài khoản trong ứng dụng khi
+//     phiên bị người khác thu hồi (revoked_by_self = false), kèm lý do và người thực hiện (QT-SS8).
 //
-// Các sự kiện khác trên cùng topic bị bỏ qua. Khử trùng theo event_id, thử lại, dead letter
+// Các sự kiện khác trên hai topic bị bỏ qua. Khử trùng theo event_id, thử lại, dead letter
 // gddd.domain.dlt.notification-service do libs/go/kafka.Consumer đảm nhận.
 package events
 
@@ -20,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 	_ "time/tzdata" // image distroless không có dữ liệu múi giờ
 
@@ -27,11 +30,14 @@ import (
 
 	"gddd-cantho/libs/go/kafka"
 	"gddd-cantho/libs/go/retry"
+	"gddd-cantho/services-go/notification/internal/channel"
 	"gddd-cantho/services-go/notification/internal/dispatch"
+	"gddd-cantho/services-go/notification/internal/identity"
+	"gddd-cantho/services-go/notification/internal/template"
 )
 
-// Topic là topic Kafka của ba sự kiện hồ sơ (catalog.yaml kafka_topic).
-var Topic = kafka.TopicForEvent("case.state_changed")
+// Topics là các topic Kafka service tiêu thụ (catalog.yaml kafka_topic).
+var Topics = []string{kafka.TopicForEvent("case.state_changed"), kafka.TopicForEvent("security.session_revoked")}
 
 // ErrCaseNotFound là hồ sơ không có: không thử lại.
 var ErrCaseNotFound = errors.New("không có hồ sơ")
@@ -41,9 +47,21 @@ type CaseRecipients interface {
 	Resolve(ctx context.Context, caseID string) (caseCode string, citizenIDs []string, err error)
 }
 
+// Contacts trả lựa chọn kênh và địa chỉ nhận của công dân (identity.Client).
+type Contacts interface {
+	ContactOf(ctx context.Context, citizenID string) (identity.Contact, error)
+}
+
+// TemplateInfo trả topic và kênh của mẫu (store.TemplateTopic).
+type TemplateInfo interface {
+	TemplateTopic(ctx context.Context, code string) (topic string, channels []string, err error)
+}
+
 // Handler đổi sự kiện thành tác vụ.
 type Handler struct {
 	Cases     CaseRecipients
+	Contacts  Contacts
+	Templates TemplateInfo
 	Publisher dispatch.Publisher
 	Logger    *slog.Logger
 }
@@ -85,6 +103,9 @@ type planned struct {
 
 // Handle là kafka.Handler.
 func (h *Handler) Handle(ctx context.Context, env kafka.Envelope) error {
+	if env.EventName == "security.session_revoked" {
+		return h.sessionRevoked(ctx, env)
+	}
 	var (
 		p      *planned
 		caseID string
@@ -109,6 +130,13 @@ func (h *Handler) Handle(ctx context.Context, env kafka.Envelope) error {
 	if env.EventVersion != 1 {
 		return retry.Permanent(fmt.Errorf("%s phiên bản %d chưa hỗ trợ", env.EventName, env.EventVersion))
 	}
+	topic, tplChannels, err := h.Templates.TemplateTopic(ctx, p.template)
+	if err != nil {
+		if template.IsDataError(err) {
+			return retry.Permanent(err)
+		}
+		return err
+	}
 	code, citizens, err := h.Cases.Resolve(ctx, caseID)
 	if errors.Is(err, ErrCaseNotFound) {
 		return retry.Permanent(err)
@@ -117,21 +145,83 @@ func (h *Handler) Handle(ctx context.Context, env kafka.Envelope) error {
 		return err
 	}
 	link := "/ho-so/" + caseID // CẦN CHỐT: T2.4-DEEP-LINK — đường dẫn màn CitizenCaseDetail.
+	external := 0
 	for _, cid := range citizens {
-		t := dispatch.Task{SchemaVersion: dispatch.TaskSchemaVersion, DedupKey: p.template + ":" + caseID + ":" + env.EventID,
-			TemplateCode: p.template, Channel: "in_app", Recipient: dispatch.Recipient{Kind: "citizen", ID: cid},
+		base := dispatch.Task{SchemaVersion: dispatch.TaskSchemaVersion, DedupKey: p.template + ":" + caseID + ":" + env.EventID,
+			TemplateCode: p.template, Recipient: dispatch.Recipient{Kind: "citizen", ID: cid},
 			Variables: p.vars(code), CaseID: &caseID, DeepLink: &link}
-		// message_id ổn định theo (sự kiện, người nhận, kênh): phát lại sự kiện không sinh tác vụ mới.
-		mid := uuid.NewSHA1(uuid.NameSpaceOID, []byte(env.EventID+"|"+p.template+"|"+cid+"|in_app")).String()
-		if err := dispatch.Enqueue(ctx, h.Publisher, mid, t); err != nil {
-			if errors.Is(err, dispatch.ErrInvalidTask) {
-				return retry.Permanent(err)
+		addrs, err := h.externalAddresses(ctx, cid, topic, tplChannels)
+		if err != nil {
+			return err
+		}
+		addrs["in_app"] = ""
+		for _, ch := range template.Channels {
+			addr, ok := addrs[ch]
+			if !ok {
+				continue
 			}
-			return fmt.Errorf("xếp tác vụ gửi thông báo: %w", err)
+			t := base
+			t.Channel, t.Address = ch, addr
+			if err := enqueue(ctx, h.Publisher, env.EventID, p.template, cid, t); err != nil {
+				return err
+			}
+			if ch != "in_app" {
+				external++
+			}
 		}
 	}
 	h.Logger.InfoContext(ctx, "đã xếp thông báo từ sự kiện", slog.String("event_name", env.EventName),
-		slog.String("event_id", env.EventID), slog.String("case_id", caseID), slog.Int("recipients", len(citizens)))
+		slog.String("event_id", env.EventID), slog.String("case_id", caseID), slog.Int("recipients", len(citizens)),
+		slog.Int("external_tasks", external))
+	return nil
+}
+
+// externalAddresses trả địa chỉ theo kênh ngoài công dân đã chọn cho chủ đề của mẫu. Không có
+// công dân ở identity-service: không gửi kênh ngoài (vẫn gửi trong ứng dụng). Địa chỉ là dữ liệu
+// cá nhân: chỉ đi vào thông điệp tác vụ, không ghi nhật ký.
+func (h *Handler) externalAddresses(ctx context.Context, citizenID, topic string, tplChannels []string) (map[string]string, error) {
+	out := map[string]string{}
+	if h.Contacts == nil {
+		return out, nil
+	}
+	c, err := h.Contacts.ContactOf(ctx, citizenID)
+	if errors.Is(err, identity.ErrNotFound) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !c.Active || !slices.Contains(c.Topics, topic) {
+		return out, nil
+	}
+	for _, ch := range []string{"zalo", "sms", "email"} {
+		if !slices.Contains(c.Channels, ch) || !slices.Contains(tplChannels, ch) {
+			continue
+		}
+		addr := c.Phone
+		if ch == "email" {
+			addr = c.Email
+		}
+		if !channel.ValidAddress(ch, addr) {
+			h.Logger.WarnContext(ctx, "công dân chọn kênh nhưng chưa có địa chỉ hợp lệ, bỏ kênh",
+				slog.String("citizen_id", citizenID), slog.String("channel", ch))
+			continue
+		}
+		out[ch] = addr
+	}
+	return out, nil
+}
+
+// enqueue phát một tác vụ; message_id ổn định theo (sự kiện, mẫu, người nhận, kênh): phát lại sự
+// kiện không sinh tác vụ mới.
+func enqueue(ctx context.Context, pub dispatch.Publisher, eventID, tpl, recipient string, t dispatch.Task) error {
+	mid := uuid.NewSHA1(uuid.NameSpaceOID, []byte(eventID+"|"+tpl+"|"+recipient+"|"+t.Channel)).String()
+	if err := dispatch.Enqueue(ctx, pub, mid, t); err != nil {
+		if errors.Is(err, dispatch.ErrInvalidTask) {
+			return retry.Permanent(err)
+		}
+		return fmt.Errorf("xếp tác vụ gửi thông báo: %w", err)
+	}
 	return nil
 }
 
