@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    document-service (task T2.5). Dùng chung cấu hình build của building blocks .NET (libs/dotnet, bảng 13.3:
+    .NET 10, C# 14, cảnh báo là lỗi, phân tích AOT và trimming cho thư viện), không chép lại.
+    Publish theo QD-AOT-01 (docs/13 mục 13.2): runtime thường, không NativeAOT; Domain và Application vẫn
+    bật phân tích AOT.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)../../libs/dotnet/Directory.Build.props" />
+
+  <PropertyGroup>
+    <GdddLibsDir>$(MSBuildThisFileDirectory)../../libs/dotnet/</GdddLibsDir>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hạ tầng của document-service: EF Core 10 ánh xạ vào schema document (db/document/migrations; không sinh
+    migration), outbox và kiểm toán (Gddd.Outbox), kho đối tượng MinIO qua S3 SigV4, kiểm và tạo chữ ký
+    PAdES (CMS, OCSP, CRL) qua giả lập CA, client gRPC AccessService và CaseAccessService.
+    Phân tích AOT tắt ở tầng này theo QD-AOT-01 (docs/13 mục 13.2): EF Core 10 chưa tương thích NativeAOT.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Document.Infrastructure</RootNamespace>
+    <AssemblyName>Gddd.Document.Infrastructure</AssemblyName>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Document.Application/Document.Application.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Observability/Gddd.Observability.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Document.Unit.Tests" />
+    <InternalsVisibleTo Include="Document.Integration.Tests" />
+  </ItemGroup>
+</Project>

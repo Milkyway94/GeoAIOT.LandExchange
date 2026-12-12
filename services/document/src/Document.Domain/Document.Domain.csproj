@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Miền của document-service: loại giấy tờ, giấy tờ của hồ sơ theo phiên bản, quy tắc nhận tệp. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Document.Domain</RootNamespace>
+    <AssemblyName>Gddd.Document.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Document.Unit.Tests" />
+  </ItemGroup>
+</Project>
