@@ -111,6 +111,8 @@ Biện pháp bù đã đưa vào thiết kế (`AC-070`, `AC-071`, `AC-068` ở 
 
 **Rủi ro 5 — Keycloak là phần mềm phải vận hành và vá.** Giữ thông tin đăng nhập nghĩa là phải vận hành đủ: cập nhật bản vá bảo mật của Keycloak, quay vòng khoá ký token của từng realm, nâng tham số băm khi khuyến nghị thay đổi, xử lý yêu cầu đặt lại mật khẩu, xử lý trường hợp mất thiết bị chứa yếu tố thứ hai. Đây là chi phí vận hành thường xuyên, không phải chi phí một lần, và phải tính vào kế hoạch vận hành.
 
+**Rủi ro 6 — nhân thân VNeID nằm trong cơ sở dữ liệu của Keycloak.** Realm công dân môi giới sang VNeID nên Keycloak tạo bản ghi người dùng môi giới và lưu các thuộc tính ánh xạ từ VNeID (họ tên, `vneid_subject_id`, và số định danh nếu cấu hình ánh xạ) **dạng rõ** trong cơ sở dữ liệu của Keycloak, ngoài lớp mã hoá cột của `identity.citizen` (mục 9.4 "Trường cần mã hoá khi lưu"). Một bản sao cơ sở dữ liệu Keycloak bị lấy đi làm lộ danh tính công dân dù cơ sở dữ liệu nghiệp vụ không lộ. Đề xuất của tài liệu (task T2.C2, từ báo cáo T2.1): chỉ ánh xạ `vneid_subject_id` và mức định danh vào Keycloak, không ánh xạ số định danh và ngày sinh (identity-service lấy từ token VNeID trong luồng callback rồi mã hoá vào `citizen`); mã hoá ổ lưu trữ của cơ sở dữ liệu Keycloak; quyền đọc cơ sở dữ liệu Keycloak tách như cơ sở dữ liệu nghiệp vụ. Phương án chọn: `[CẦN CHỐT]` `CC-156`, bộ phận an toàn thông tin của Sở Nông nghiệp và Môi trường trả lời.
+
 ### Thời hạn phiên
 
 Giá trị đề xuất theo thông lệ hệ thống dịch vụ công, cần xác nhận:
@@ -454,6 +456,19 @@ Quy trình kiểm tra lại:
 Cán bộ: màn hình chi tiết hồ sơ hiển thị mã ghi mốc, lô ghi mốc, số sự kiện trong lô, lớp ghi mốc (`network`) và vai trò của lớp đó (`anchor_role`), kèm chức năng kiểm tra lại ngay trên giao diện. Từ Pha 2a, khi đang ghi kép, màn hình hiển thị **cả hai lớp** cùng kết quả đối chiếu (`cross_check_status`) — ẩn lớp secondary thì cán bộ không thấy được lúc hai lớp lệch nhau.
 
 Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạng blockchain: với `besu` thì hiển thị IBFT 2.0 và số validator đang trực tuyến (ít nhất 3 trên 4 thì mạng còn đồng thuận), với `ndachain` thì theo thông tin do mạng quốc gia cung cấp. Với `local_hash_chain` thì **không hiển thị cơ chế đồng thuận và không hiển thị số validator**, vì lớp 1 không phải một mạng blockchain — hiển thị số validator cho lớp 1 là sai sự thật. Đây đúng là lỗi mà bản thiết kế đầu tiên đã mắc: sáu màn hình hiển thị mã giao dịch, số khối và số validator cho một thứ chưa tồn tại.
+
+**Định dạng cây Merkle và bằng chứng** — đề xuất của tài liệu (task T2.C2, ghi lại hiện thực `services-go/blockchain/internal/merkle` của task T2.3), chưa phải bản chốt. Định dạng này thuộc nhóm "không được đổi" như cách tuần tự hoá ở bước 2; đổi thì phải mang phiên bản trên từng lô.
+
+| Phần | Quy tắc |
+|---|---|
+| Lá | `record_hash` của bản ghi (32 byte, SHA-256 của bản tuần tự hoá chuẩn), dùng nguyên, không băm lại. Lô một bản ghi (lớp tức thời) có `merkle_root` bằng đúng `record_hash`. |
+| Nút trong | SHA-256(`0x01` ‖ trái ‖ phải). |
+| Chia cây | Theo RFC 9162 mục 2.1.1: với n > 1 lá, k là luỹ thừa của 2 lớn nhất nhỏ hơn n; cây trái là k lá đầu, cây phải là phần còn lại. Không nhân đôi lá cuối. |
+| Thứ tự lá | Thứ tự `seq` của `transaction_hash_chain`. |
+| Bằng chứng | `anchor_record_link.leaf_index` cùng `merkle_proof`: danh sách mã băm anh em từ lá lên gốc (RFC 9162 mục 2.1.3.1). Kiểm theo RFC 9162 mục 2.1.3.2 khi biết `leaf_index`, kích thước lô (`blockchain_anchor.event_count`) và `merkle_root`. |
+| Dấu thời gian | Mức lô: `blockchain_anchor.tsa_token`, `tsa_authority`, `tsa_timestamp` (thêm ở task T2.C2) đóng dấu `merkle_root` theo RFC 3161. |
+
+Khác RFC 9162 ở một điểm có chủ ý: lá không mang tiền tố `0x00` vì lá đã là mã băm của bản ghi chuẩn hoá, không phải dữ liệu thô; tách miền giữa lá và nút trong vẫn giữ nhờ nút trong luôn có tiền tố `0x01` và mọi lá có độ dài cố định 32 byte.
 
 ### Xử lý khi sổ cái không khả dụng
 

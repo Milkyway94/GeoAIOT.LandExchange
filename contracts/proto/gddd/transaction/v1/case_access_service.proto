@@ -21,6 +21,12 @@ import "gddd/common/v1/enums.proto";
 service CaseAccessService {
   // Khoá kiểm quyền của một hồ sơ: đơn vị hành chính, trạng thái, hình thức, các bên.
   rpc GetCaseAccessContext(GetCaseAccessContextRequest) returns (GetCaseAccessContextResponse);
+
+  // Thêm ở task T2.C2 (đề xuất của tài liệu): công dân có hồ sơ chưa kết thúc không (lập hoặc là một
+  // bên), để identity-service chặn rút đồng ý xử lý dữ liệu khi còn hồ sơ đang xử lý. Hồ sơ kết thúc
+  // là hồ sơ ở trạng thái cuối của case_state (completed, rejected, returned, cancelled
+  // theo enum Postgres; danh sách đúng do transaction-service giữ).
+  rpc HasOpenCases(HasOpenCasesRequest) returns (HasOpenCasesResponse);
 }
 
 message GetCaseAccessContextRequest {
@@ -65,4 +71,16 @@ message CasePartyRef {
   optional string organization_id = 5;
   // case_party.delegation_id: uỷ quyền mà bên này dùng. Bên gọi kiểm hiệu lực uỷ quyền.
   optional string delegation_id = 6;
+}
+
+message HasOpenCasesRequest {
+  // identity.citizen.id.
+  string citizen_id = 1;
+}
+
+message HasOpenCasesResponse {
+  // true khi có ít nhất một hồ sơ chưa kết thúc.
+  bool has_open_cases = 1;
+  // Số hồ sơ chưa kết thúc.
+  int32 open_case_count = 2;
 }

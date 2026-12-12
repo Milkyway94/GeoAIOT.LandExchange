@@ -106,6 +106,8 @@ tags:
   description: Biểu mẫu và mẫu thông báo
 - name: news
   description: Tin tức và thông báo chính thức
+- name: notifications
+  description: Thông báo trong ứng dụng của chính người đăng nhập (task T2.C2, đề xuất)
 - name: reports
   description: Báo cáo và thống kê
 - name: data-quality
@@ -127,7 +129,8 @@ paths:
       description: |
         Trả về địa chỉ chuyển hướng tới điểm uỷ quyền của realm công dân trên Keycloak, kèm
         state, code_challenge theo PKCE S256 và kc_idp_hint trỏ VNeID, nên công dân đi thẳng
-        sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08).
+        sang VNeID. Đây là cách đăng nhập duy nhất cho công dân (D-08). code_verifier do
+        identity-service giữ theo state, không trả cho trình duyệt (task T2.C2).
       security: []
       parameters:
       - name: redirect_uri
@@ -179,7 +182,6 @@ paths:
               required:
               - code
               - state
-              - code_verifier
               properties:
                 code:
                   type: string
@@ -187,6 +189,12 @@ paths:
                   type: string
                 code_verifier:
                   type: string
+                  deprecated: true
+                  description: |
+                    Không dùng (task T2.C2). identity-service sinh code_verifier khi trả
+                    authorize-url và giữ phía máy chủ theo state (một lần dùng, hết hạn theo
+                    phiên đăng nhập); callback lấy lại theo state. Trình duyệt không cầm
+                    code_verifier. Gửi kèm thì bị bỏ qua.
       responses:
         '200':
           description: Đăng nhập thành công
@@ -319,9 +327,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ConsentGrantRequest'
       responses:
         '201':
           description: Thành công
@@ -1072,7 +1078,10 @@ paths:
     get:
       tags:
       - officer-auth
-      summary: Danh sách cán bộ và công dân đã xác thực
+      summary: Danh sách tài khoản cán bộ
+      description: |
+        Chỉ trả cán bộ (task T2.C2). Công dân không nằm trong danh sách quản trị: quản trị hệ
+        thống không xem dữ liệu nhân thân công dân (ràng buộc 9). Mã quyền user.list.
       security:
       - officerToken: []
       parameters:
@@ -1089,7 +1098,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/OfficerSelf'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
         '401':
@@ -1107,9 +1116,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/OfficerAccountCreate'
       responses:
         '201':
           description: Thành công
@@ -1143,9 +1150,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/OfficerAccountUpdate'
       responses:
         '200':
           description: Thành công
@@ -1182,9 +1187,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ReasonRequest'
       responses:
         '200':
           description: Thành công
@@ -1219,9 +1222,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ReasonRequest'
       responses:
         '200':
           description: Thành công
@@ -1248,13 +1249,11 @@ paths:
       - identity
       summary: Thu hồi phiên hiện tại
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/LogoutRequest'
       responses:
         '201':
           description: Thành công
@@ -1286,9 +1285,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ContactUpdateRequest'
       responses:
         '200':
           description: Thành công
@@ -1989,6 +1986,17 @@ paths:
             schema:
               $ref: '#/components/schemas/RestrictionCreateRequest'
       responses:
+        '200':
+          description: |
+            Phát lại theo Idempotency-Key (cùng khoá, cùng thân): trả đúng kết quả lần đầu,
+            không ghi nhận lần nữa (docs/04 mục 1.6; task T2.C2 theo hiện thực T2.7).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RestrictionCreateResult'
         '201':
           description: Đã ghi nhận
           content:
@@ -2011,7 +2019,9 @@ paths:
       summary: Xác nhận gỡ chặn
       description: |
         Hết hiệu lực không tự gỡ chặn: cán bộ có thẩm quyền phải xác nhận trước
-        khi thửa đất được giao dịch lại.
+        khi thửa đất được giao dịch lại. Nhận văn bản active, expired và
+        pending_review; đã released trả 422 RESTRICTION_INVALID_TRANSITION.
+        Kiểm chữ ký số qua DocumentService.VerifySignature (task T2.C2, đề xuất).
       security:
       - officerToken: []
       parameters:
@@ -2042,10 +2052,24 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ParcelRestriction'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+          description: |
+            RESTRICTION_INVALID_TRANSITION: văn bản đã gỡ hoặc ở trạng thái không cho gỡ
+            (task T2.C2).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /admin/admin-units:
     get:
       tags:
@@ -2454,7 +2478,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ParcelRestriction'
+              $ref: '#/components/schemas/RestrictionUpdateRequest'
       responses:
         '200':
           description: Thành công
@@ -6448,6 +6472,130 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của công dân
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của cán bộ
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: '#/components/schemas/PageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+  /admin/notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /admin/news:
     get:
       tags:
@@ -8066,6 +8214,10 @@ paths:
       tags:
       - cases-citizen
       summary: Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp
+      description: |
+        Xoá mềm (task T2.C2): ghi case_document.withdrawn_at, withdrawn_by_citizen_id; tệp và
+        bản ghi giữ lại, không xoá dòng, không xoá đối tượng trong kho. Giấy tờ đã rút không
+        còn trong danh sách giấy tờ của hồ sơ và không bỏ rút được (trg_case_document_withdrawn).
       parameters:
       - $ref: '#/components/parameters/IdPath'
       - name: doc_id
@@ -8096,7 +8248,9 @@ paths:
       summary: Hàng đợi lỗi đồng bộ
       description: |
         Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
-        Hệ thống không tự ghi đè dữ liệu gốc.
+        Hệ thống không tự ghi đè dữ liệu gốc. Mã quyền parcel.sync.resolve; system_admin
+        không đọc (ràng buộc 9). Lọc theo phạm vi phường xã ở tầng truy vấn (RLS-07,
+        task T2.C2).
       security:
       - officerToken: []
       parameters:
@@ -8136,6 +8290,10 @@ paths:
                       $ref: '#/components/schemas/SyncError'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
   /admin/sync-errors/{id}/resolve:
@@ -8146,7 +8304,10 @@ paths:
       description: |
         confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
         confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
-        sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+        sàn không ghi về VNPT iLIS trong cả hai trường hợp. integration-gateway
+        ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
+        trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
+        hoặc ignored.
       security:
       - officerToken: []
       parameters:
@@ -8188,8 +8349,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/integrations:
@@ -8509,17 +8678,19 @@ paths:
       - integrations
       summary: Chạy đồng bộ thủ công
       description: |
-        Chạy đồng bộ thủ công. Idempotency bắt buộc.
+        Chạy đồng bộ thủ công. Idempotency bắt buộc. Mã quyền parcel.sync.trigger.
+        Thân yêu cầu là đề xuất theo hiện thực T2.10 (CẦN CHỐT T2.10-SYNC-JOB-BODY):
+        chỉ đầu nối ilis có bộ đồng bộ, nhận ilis_full hoặc ilis_delta.
       security:
       - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/SyncJobCreate'
       responses:
         '201':
           description: Thành công
@@ -8529,7 +8700,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/SyncError'
+                    $ref: '#/components/schemas/SyncJob'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -8558,9 +8729,11 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/SyncError'
+                      $ref: '#/components/schemas/SyncJob'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -10013,6 +10186,198 @@ components:
       - sms
       - email
       - in_app
+    OfficerDataScopeInput:
+      type: object
+      additionalProperties: false
+      required:
+      - scope_kind
+      description: Một dòng officer_data_scope (task T2.C2 theo hiện thực T2.2).
+      properties:
+        scope_kind:
+          type: string
+          enum:
+          - city
+          - branch
+          - admin_unit
+          - self
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: Bắt buộc khi scope_kind = admin_unit.
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Bắt buộc khi scope_kind = branch.
+        allow_personal_data:
+          type: boolean
+          default: true
+    OfficerAccountCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - username
+      - full_name
+      - roles
+      - data_scopes
+      - reason
+      description: |
+        Thân POST /admin/users, tên trường theo cột identity.officer, officer_role,
+        officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Phản hồi kèm
+        one_time_password đúng một lần; bản phát lại theo Idempotency-Key không có
+        one_time_password (docs/04 mục 1.6).
+      properties:
+        username:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 1
+        email:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        unit_name:
+          type:
+          - string
+          - 'null'
+        account_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        roles:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          description: role.code.
+        data_scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfficerDataScopeInput'
+        reason:
+          type: string
+          minLength: 1
+    OfficerAccountUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      minProperties: 2
+      description: |
+        Thân PATCH /admin/users/{id}: trường vắng mặt giữ nguyên; roles, data_scopes khi có
+        là danh sách thay thế toàn bộ (task T2.C2 theo hiện thực T2.2, đề xuất).
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+        email:
+          type:
+          - string
+          - 'null'
+        phone:
+          type:
+          - string
+          - 'null'
+        registry_branch_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        unit_name:
+          type:
+          - string
+          - 'null'
+        account_valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        roles:
+          type: array
+          items:
+            type: string
+        data_scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfficerDataScopeInput'
+        reason:
+          type: string
+          minLength: 1
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      description: Lý do khoá, mở khoá tài khoản; ghi audit_log (task T2.C2).
+      properties:
+        reason:
+          type: string
+          minLength: 1
+    ConsentGrantRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - purpose
+      - policy_version
+      description: Thân POST /me/consents (cột consent.purpose, consent.policy_version; task T2.C2).
+      properties:
+        purpose:
+          $ref: '#/components/schemas/ConsentPurpose'
+        policy_version:
+          type: string
+          examples:
+          - '2026.1'
+    ContactUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        Thân PATCH /me/contact (cột citizen.phone_*, email_*, notification_channels,
+        notification_topics; task T2.C2). notification_topics luôn chứa supplement (QT-ID3).
+      properties:
+        phone:
+          type:
+          - string
+          - 'null'
+        email:
+          type:
+          - string
+          - 'null'
+        notification_channels:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/NotificationChannel'
+        notification_topics:
+          type: array
+          items:
+            type: string
+            enum:
+            - case_state
+            - supplement
+            - financial
+            - area_news
+    LogoutRequest:
+      type: object
+      additionalProperties: false
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      properties:
+        refresh_token:
+          type: string
+          description: Thu hồi luôn refresh token này ở Keycloak.
     TokenPair:
       type: object
       required:
@@ -10439,6 +10804,46 @@ components:
           type: boolean
         version:
           type: integer
+    RestrictionUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        Thân PATCH /admin/restrictions/{id} (task T2.C2 theo hiện thực T2.7, đề xuất). Chỉ các
+        trường thông tin văn bản; status chỉ nhận active để xác nhận một mục pending_review
+        (iLIS không còn ghi nhận) vẫn còn hiệu lực. Gỡ chặn dùng POST /release. Mã quyền:
+        restriction.create (CẦN CHỐT CC-161).
+      properties:
+        document_no:
+          type: string
+          minLength: 1
+        restriction_type:
+          $ref: '#/components/schemas/RestrictionType'
+        issuing_authority:
+          type: string
+          minLength: 1
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_to_note:
+          type:
+          - string
+          - 'null'
+        impact:
+          $ref: '#/components/schemas/RestrictionImpact'
+        status:
+          type: string
+          const: active
     PageMetaWithParcelSummary:
       allOf:
       - $ref: '#/components/schemas/PageMeta'
@@ -13679,6 +14084,25 @@ components:
           enum:
           - administrative_form
           - notification_template
+          description: |
+            notification_template ở bảng notification_template của notification-service (task
+            T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
+            phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+        topic:
+          type:
+          - string
+          - 'null'
+          description: notification_template.topic; null với biểu mẫu hành chính.
+        channels:
+          type: array
+          description: notification_template.channels; rỗng với biểu mẫu hành chính.
+          items:
+            type: string
+            enum:
+            - zalo
+            - sms
+            - email
+            - in_app
         published_version_no:
           type:
           - integer
@@ -13709,6 +14133,56 @@ components:
           description: Lịch sử phiên bản, chỉ trả ở endpoint chi tiết
         version:
           type: integer
+    InAppNotification:
+      type: object
+      description: Một dòng notification kênh in_app (task T2.C2, đề xuất).
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_code:
+          type: string
+        template_version_no:
+          type:
+          - integer
+          - 'null'
+        topic:
+          type: string
+          enum:
+          - case_state
+          - supplement
+          - financial
+          - area_news
+        title:
+          type: string
+        body:
+          type: string
+        case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        deep_link:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: Enum notification_status.
+          enum:
+          - queued
+          - sent
+          - delivered
+          - failed
+          - read
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
     ContentTemplateVersion:
       type: object
       description: |
@@ -13719,8 +14193,25 @@ components:
       properties:
         version_no:
           type: integer
+        title:
+          type: string
+          description: notification_template_version.title (task T2.C2).
         body:
           type: string
+        short_body:
+          type:
+          - string
+          - 'null'
+          description: Bản ngắn cho sms, zalo (notification_template_version.short_body, task T2.C2).
+        change_note:
+          type:
+          - string
+          - 'null'
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
         placeholders:
           type: array
           items:
@@ -14675,6 +15166,22 @@ components:
           type:
           - string
           - 'null'
+        parcel_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: sync_error_queue.parcel_id; null khi thửa chưa có trên sàn (thêm ở task T2.C2).
+        ilis_parcel_id:
+          type:
+          - string
+          - 'null'
+          description: Mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, thêm ở task T2.C2).
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: Phường, xã của thửa (sync_error_queue.admin_unit_code, thêm ở task T2.C2).
         payment_transaction_id:
           type:
           - string
@@ -14705,7 +15212,15 @@ components:
           - string
           - 'null'
         resolved_by:
-          $ref: '#/components/schemas/OfficerRef'
+          oneOf:
+          - $ref: '#/components/schemas/OfficerRef'
+          - type: 'null'
+          description: null khi chưa có người quyết định (task T2.C2).
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
         resolution_note:
           type:
           - string
@@ -14717,6 +15232,94 @@ components:
           description: Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành
           items:
             $ref: '#/components/schemas/AdminUnitRef'
+        version:
+          type: integer
+    SyncJobCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - endpoint_code
+      - job_type
+      description: Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2).
+      properties:
+        endpoint_code:
+          type: string
+          examples:
+          - ilis
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+    SyncJobType:
+      type: string
+      description: Enum sync_job_type (db/land_parcel/migrations).
+      enum:
+      - ilis_full
+      - ilis_delta
+      - treasury_reconcile
+      - planning_layer
+      - tax_obligation
+      - notary_contract
+      - population_check
+    SyncJob:
+      type: object
+      description: Một phiên đồng bộ, các cột của sync_job (task T2.C2 theo hiện thực T2.10).
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+        trigger_kind:
+          type: string
+          description: schedule, manual hoặc event (cột text có CHECK).
+        triggered_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          description: Enum sync_job_status.
+          enum:
+          - queued
+          - running
+          - succeeded
+          - failed
+          - partial
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        records_read:
+          type: integer
+        records_matched:
+          type: integer
+        records_updated:
+          type: integer
+        records_error:
+          type: integer
+        cursor_from:
+          type:
+          - string
+          - 'null'
+        cursor_to:
+          type:
+          - string
+          - 'null'
+        error_summary:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
         version:
           type: integer
     IntegrationEndpoint:

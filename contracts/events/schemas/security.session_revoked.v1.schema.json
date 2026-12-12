@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "security.session_revoked v1",
+  "description": "Sự kiện security.session_revoked theo docs/04-api.md mục 4.2, thêm ở task T2.C2 (đề xuất của tài liệu). identity-service phát khi một phiên cán bộ (officer_session) bị thu hồi: thu hồi một phiên, thu hồi mọi phiên, khoá tài khoản, đăng xuất. Service kiểm token cán bộ giữ sid trong danh sách thu hồi của mình tới revoked_until (QT-SS7); notification-service báo cho chủ tài khoản khi người thu hồi là người khác (QT-SS8). Phiên công dân không có bảng phiên trên sàn: CẦN CHỐT CC-155.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "security.session_revoked"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "officer_session"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "sid",
+        "officer_id",
+        "revoked_until",
+        "revoked_by_self",
+        "reason"
+      ],
+      "properties": {
+        "sid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "officer_session.sid, cũng là claim sid của token."
+        },
+        "officer_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "officer_session.officer_id (officer.id), chủ tài khoản của phiên."
+        },
+        "revoked_until": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp",
+          "description": "Thời điểm token cuối cùng của phiên hết hạn (exp lớn nhất đã cấp); giữ sid trong danh sách thu hồi tới thời điểm này."
+        },
+        "revoked_by_self": {
+          "type": "boolean",
+          "description": "true khi chủ tài khoản tự thu hồi hoặc đăng xuất; false khi người khác thu hồi (QT-SS8 chỉ báo khi false)."
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Lý do người thu hồi ghi (QT-SS2); null khi tự thu hồi (QT-SS3). Không chứa dữ liệu cá nhân của người khác."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

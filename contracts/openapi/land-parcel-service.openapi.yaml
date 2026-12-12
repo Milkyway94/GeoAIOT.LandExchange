@@ -503,6 +503,17 @@ paths:
             schema:
               $ref: '#/components/schemas/RestrictionCreateRequest'
       responses:
+        '200':
+          description: |
+            Phát lại theo Idempotency-Key (cùng khoá, cùng thân): trả đúng kết quả lần đầu,
+            không ghi nhận lần nữa (docs/04 mục 1.6; task T2.C2 theo hiện thực T2.7).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RestrictionCreateResult'
         '201':
           description: Đã ghi nhận
           content:
@@ -525,7 +536,9 @@ paths:
       summary: Xác nhận gỡ chặn
       description: |
         Hết hiệu lực không tự gỡ chặn: cán bộ có thẩm quyền phải xác nhận trước
-        khi thửa đất được giao dịch lại.
+        khi thửa đất được giao dịch lại. Nhận văn bản active, expired và
+        pending_review; đã released trả 422 RESTRICTION_INVALID_TRANSITION.
+        Kiểm chữ ký số qua DocumentService.VerifySignature (task T2.C2, đề xuất).
       security:
       - officerToken: []
       parameters:
@@ -556,10 +569,24 @@ paths:
                 properties:
                   data:
                     $ref: common.yaml#/components/schemas/ParcelRestriction
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
+          description: |
+            RESTRICTION_INVALID_TRANSITION: văn bản đã gỡ hoặc ở trạng thái không cho gỡ
+            (task T2.C2).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
   /admin/admin-units:
     get:
       tags:
@@ -968,7 +995,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/ParcelRestriction
+              $ref: '#/components/schemas/RestrictionUpdateRequest'
       responses:
         '200':
           description: Thành công
@@ -1220,6 +1247,46 @@ components:
     officerToken:
       $ref: common.yaml#/components/securitySchemes/officerToken
   schemas:
+    RestrictionUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        Thân PATCH /admin/restrictions/{id} (task T2.C2 theo hiện thực T2.7, đề xuất). Chỉ các
+        trường thông tin văn bản; status chỉ nhận active để xác nhận một mục pending_review
+        (iLIS không còn ghi nhận) vẫn còn hiệu lực. Gỡ chặn dùng POST /release. Mã quyền:
+        restriction.create (CẦN CHỐT CC-161).
+      properties:
+        document_no:
+          type: string
+          minLength: 1
+        restriction_type:
+          $ref: common.yaml#/components/schemas/RestrictionType
+        issuing_authority:
+          type: string
+          minLength: 1
+        issued_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_from:
+          type: string
+          format: date
+        effective_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        effective_to_note:
+          type:
+          - string
+          - 'null'
+        impact:
+          $ref: common.yaml#/components/schemas/RestrictionImpact
+        status:
+          type: string
+          const: active
     PageMetaWithParcelSummary:
       allOf:
       - $ref: common.yaml#/components/schemas/PageMeta

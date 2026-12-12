@@ -43,8 +43,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccessService_GetOfficerAccessContext_FullMethodName = "/gddd.identity.v1.AccessService/GetOfficerAccessContext"
-	AccessService_CheckDataScope_FullMethodName          = "/gddd.identity.v1.AccessService/CheckDataScope"
+	AccessService_GetOfficerAccessContext_FullMethodName             = "/gddd.identity.v1.AccessService/GetOfficerAccessContext"
+	AccessService_CheckDataScope_FullMethodName                      = "/gddd.identity.v1.AccessService/CheckDataScope"
+	AccessService_GetOfficerAccessContextByExternalId_FullMethodName = "/gddd.identity.v1.AccessService/GetOfficerAccessContextByExternalId"
+	AccessService_GetCitizenContactPreferences_FullMethodName        = "/gddd.identity.v1.AccessService/GetCitizenContactPreferences"
+	AccessService_ResolveCitizenBySubject_FullMethodName             = "/gddd.identity.v1.AccessService/ResolveCitizenBySubject"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -60,6 +63,20 @@ type AccessServiceClient interface {
 	// Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
 	// Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
 	CheckDataScope(ctx context.Context, in *CheckDataScopeRequest, opts ...grpc.CallOption) (*CheckDataScopeResponse, error)
+	// Thêm ở task T2.C2 (CC-106, đề xuất của tài liệu). Như GetOfficerAccessContext nhưng tra theo
+	// claim sub của token realm cán bộ (officer.external_id với identity_source = 'keycloak'), vì token
+	// không mang officer.id. Kèm trạng thái phiên khi bên gọi gửi sid (QT-SS7, KC-03): service kiểm
+	// token gọi một lần cho cả ba chặng tài khoản, quyền, phiên. Không có cán bộ: NOT_FOUND.
+	GetOfficerAccessContextByExternalId(ctx context.Context, in *GetOfficerAccessContextByExternalIdRequest, opts ...grpc.CallOption) (*GetOfficerAccessContextByExternalIdResponse, error)
+	// Thêm ở task T2.C2 (CC-154, đề xuất của tài liệu). Kênh và địa chỉ nhận thông báo của một công
+	// dân cho notification-service (citizen.notification_channels, notification_topics, phone_enc,
+	// email_enc giải mã trong identity-service). Chỉ tài khoản dịch vụ notification-service được gọi
+	// (mTLS, docs/09). Không ghi nhật ký giá trị trả về. Không có công dân: NOT_FOUND.
+	GetCitizenContactPreferences(ctx context.Context, in *GetCitizenContactPreferencesRequest, opts ...grpc.CallOption) (*GetCitizenContactPreferencesResponse, error)
+	// Thêm ở task T2.C2 (CC-106, theo báo cáo T2.7, đề xuất của tài liệu). Tra công dân theo claim
+	// vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
+	// citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
+	ResolveCitizenBySubject(ctx context.Context, in *ResolveCitizenBySubjectRequest, opts ...grpc.CallOption) (*ResolveCitizenBySubjectResponse, error)
 }
 
 type accessServiceClient struct {
@@ -90,6 +107,36 @@ func (c *accessServiceClient) CheckDataScope(ctx context.Context, in *CheckDataS
 	return out, nil
 }
 
+func (c *accessServiceClient) GetOfficerAccessContextByExternalId(ctx context.Context, in *GetOfficerAccessContextByExternalIdRequest, opts ...grpc.CallOption) (*GetOfficerAccessContextByExternalIdResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetOfficerAccessContextByExternalIdResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetOfficerAccessContextByExternalId_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) GetCitizenContactPreferences(ctx context.Context, in *GetCitizenContactPreferencesRequest, opts ...grpc.CallOption) (*GetCitizenContactPreferencesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCitizenContactPreferencesResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetCitizenContactPreferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ResolveCitizenBySubject(ctx context.Context, in *ResolveCitizenBySubjectRequest, opts ...grpc.CallOption) (*ResolveCitizenBySubjectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveCitizenBySubjectResponse)
+	err := c.cc.Invoke(ctx, AccessService_ResolveCitizenBySubject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccessServiceServer is the server API for AccessService service.
 // All implementations must embed UnimplementedAccessServiceServer
 // for forward compatibility.
@@ -103,6 +150,20 @@ type AccessServiceServer interface {
 	// Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
 	// Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
 	CheckDataScope(context.Context, *CheckDataScopeRequest) (*CheckDataScopeResponse, error)
+	// Thêm ở task T2.C2 (CC-106, đề xuất của tài liệu). Như GetOfficerAccessContext nhưng tra theo
+	// claim sub của token realm cán bộ (officer.external_id với identity_source = 'keycloak'), vì token
+	// không mang officer.id. Kèm trạng thái phiên khi bên gọi gửi sid (QT-SS7, KC-03): service kiểm
+	// token gọi một lần cho cả ba chặng tài khoản, quyền, phiên. Không có cán bộ: NOT_FOUND.
+	GetOfficerAccessContextByExternalId(context.Context, *GetOfficerAccessContextByExternalIdRequest) (*GetOfficerAccessContextByExternalIdResponse, error)
+	// Thêm ở task T2.C2 (CC-154, đề xuất của tài liệu). Kênh và địa chỉ nhận thông báo của một công
+	// dân cho notification-service (citizen.notification_channels, notification_topics, phone_enc,
+	// email_enc giải mã trong identity-service). Chỉ tài khoản dịch vụ notification-service được gọi
+	// (mTLS, docs/09). Không ghi nhật ký giá trị trả về. Không có công dân: NOT_FOUND.
+	GetCitizenContactPreferences(context.Context, *GetCitizenContactPreferencesRequest) (*GetCitizenContactPreferencesResponse, error)
+	// Thêm ở task T2.C2 (CC-106, theo báo cáo T2.7, đề xuất của tài liệu). Tra công dân theo claim
+	// vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
+	// citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
+	ResolveCitizenBySubject(context.Context, *ResolveCitizenBySubjectRequest) (*ResolveCitizenBySubjectResponse, error)
 	mustEmbedUnimplementedAccessServiceServer()
 }
 
@@ -118,6 +179,15 @@ func (UnimplementedAccessServiceServer) GetOfficerAccessContext(context.Context,
 }
 func (UnimplementedAccessServiceServer) CheckDataScope(context.Context, *CheckDataScopeRequest) (*CheckDataScopeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckDataScope not implemented")
+}
+func (UnimplementedAccessServiceServer) GetOfficerAccessContextByExternalId(context.Context, *GetOfficerAccessContextByExternalIdRequest) (*GetOfficerAccessContextByExternalIdResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOfficerAccessContextByExternalId not implemented")
+}
+func (UnimplementedAccessServiceServer) GetCitizenContactPreferences(context.Context, *GetCitizenContactPreferencesRequest) (*GetCitizenContactPreferencesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCitizenContactPreferences not implemented")
+}
+func (UnimplementedAccessServiceServer) ResolveCitizenBySubject(context.Context, *ResolveCitizenBySubjectRequest) (*ResolveCitizenBySubjectResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveCitizenBySubject not implemented")
 }
 func (UnimplementedAccessServiceServer) mustEmbedUnimplementedAccessServiceServer() {}
 func (UnimplementedAccessServiceServer) testEmbeddedByValue()                       {}
@@ -176,6 +246,60 @@ func _AccessService_CheckDataScope_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_GetOfficerAccessContextByExternalId_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOfficerAccessContextByExternalIdRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetOfficerAccessContextByExternalId(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetOfficerAccessContextByExternalId_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetOfficerAccessContextByExternalId(ctx, req.(*GetOfficerAccessContextByExternalIdRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_GetCitizenContactPreferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCitizenContactPreferencesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetCitizenContactPreferences(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetCitizenContactPreferences_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetCitizenContactPreferences(ctx, req.(*GetCitizenContactPreferencesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ResolveCitizenBySubject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveCitizenBySubjectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ResolveCitizenBySubject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ResolveCitizenBySubject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ResolveCitizenBySubject(ctx, req.(*ResolveCitizenBySubjectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccessService_ServiceDesc is the grpc.ServiceDesc for AccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +314,18 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckDataScope",
 			Handler:    _AccessService_CheckDataScope_Handler,
+		},
+		{
+			MethodName: "GetOfficerAccessContextByExternalId",
+			Handler:    _AccessService_GetOfficerAccessContextByExternalId_Handler,
+		},
+		{
+			MethodName: "GetCitizenContactPreferences",
+			Handler:    _AccessService_GetCitizenContactPreferences_Handler,
+		},
+		{
+			MethodName: "ResolveCitizenBySubject",
+			Handler:    _AccessService_ResolveCitizenBySubject_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

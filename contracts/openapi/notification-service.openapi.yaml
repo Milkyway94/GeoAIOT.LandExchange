@@ -29,7 +29,133 @@ tags:
   description: Biểu mẫu và mẫu thông báo
 - name: news
   description: Tin tức và thông báo chính thức
+- name: notifications
+  description: Thông báo trong ứng dụng của chính người đăng nhập (task T2.C2, đề xuất)
 paths:
+  /notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của công dân
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của cán bộ
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+  /admin/notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /admin/news:
     get:
       tags:
@@ -628,6 +754,25 @@ components:
           enum:
           - administrative_form
           - notification_template
+          description: |
+            notification_template ở bảng notification_template của notification-service (task
+            T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
+            phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+        topic:
+          type:
+          - string
+          - 'null'
+          description: notification_template.topic; null với biểu mẫu hành chính.
+        channels:
+          type: array
+          description: notification_template.channels; rỗng với biểu mẫu hành chính.
+          items:
+            type: string
+            enum:
+            - zalo
+            - sms
+            - email
+            - in_app
         published_version_no:
           type:
           - integer
@@ -658,6 +803,56 @@ components:
           description: Lịch sử phiên bản, chỉ trả ở endpoint chi tiết
         version:
           type: integer
+    InAppNotification:
+      type: object
+      description: Một dòng notification kênh in_app (task T2.C2, đề xuất).
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_code:
+          type: string
+        template_version_no:
+          type:
+          - integer
+          - 'null'
+        topic:
+          type: string
+          enum:
+          - case_state
+          - supplement
+          - financial
+          - area_news
+        title:
+          type: string
+        body:
+          type: string
+        case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        deep_link:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: Enum notification_status.
+          enum:
+          - queued
+          - sent
+          - delivered
+          - failed
+          - read
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
     ContentTemplateVersion:
       type: object
       description: |
@@ -668,8 +863,25 @@ components:
       properties:
         version_no:
           type: integer
+        title:
+          type: string
+          description: notification_template_version.title (task T2.C2).
         body:
           type: string
+        short_body:
+          type:
+          - string
+          - 'null'
+          description: Bản ngắn cho sms, zalo (notification_template_version.short_body, task T2.C2).
+        change_note:
+          type:
+          - string
+          - 'null'
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
         placeholders:
           type: array
           items:

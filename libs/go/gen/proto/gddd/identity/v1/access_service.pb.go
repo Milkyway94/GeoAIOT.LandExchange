@@ -278,6 +278,360 @@ func (x *GetOfficerAccessContextResponse) GetCanViewCaseContent() bool {
 	return false
 }
 
+type GetOfficerAccessContextByExternalIdRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Claim sub của token realm cán bộ, bằng officer.external_id.
+	ExternalId string `protobuf:"bytes,1,opt,name=external_id,json=externalId,proto3" json:"external_id,omitempty"`
+	// Claim sid của token. Trống thì không kiểm phiên (session_status UNSPECIFIED).
+	Sid           *string `protobuf:"bytes,2,opt,name=sid,proto3,oneof" json:"sid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOfficerAccessContextByExternalIdRequest) Reset() {
+	*x = GetOfficerAccessContextByExternalIdRequest{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOfficerAccessContextByExternalIdRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOfficerAccessContextByExternalIdRequest) ProtoMessage() {}
+
+func (x *GetOfficerAccessContextByExternalIdRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOfficerAccessContextByExternalIdRequest.ProtoReflect.Descriptor instead.
+func (*GetOfficerAccessContextByExternalIdRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetOfficerAccessContextByExternalIdRequest) GetExternalId() string {
+	if x != nil {
+		return x.ExternalId
+	}
+	return ""
+}
+
+func (x *GetOfficerAccessContextByExternalIdRequest) GetSid() string {
+	if x != nil && x.Sid != nil {
+		return *x.Sid
+	}
+	return ""
+}
+
+type GetOfficerAccessContextByExternalIdResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Cùng nội dung GetOfficerAccessContext của cán bộ tìm được.
+	AccessContext *GetOfficerAccessContextResponse `protobuf:"bytes,1,opt,name=access_context,json=accessContext,proto3" json:"access_context,omitempty"`
+	// Có khi yêu cầu có sid. true khi có dòng officer_session của chính cán bộ với sid này, ended_at
+	// trống, chưa quá idle_expires_at và expires_at. false (thu hồi, đăng xuất, khoá, quá hạn, không có
+	// dòng, dòng của cán bộ khác): bên gọi trả 401. Không dùng enum vì kiem-tra-enum.py chỉ nhận enum
+	// ánh xạ 1-1 Postgres.
+	SessionActive *bool `protobuf:"varint,2,opt,name=session_active,json=sessionActive,proto3,oneof" json:"session_active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOfficerAccessContextByExternalIdResponse) Reset() {
+	*x = GetOfficerAccessContextByExternalIdResponse{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOfficerAccessContextByExternalIdResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOfficerAccessContextByExternalIdResponse) ProtoMessage() {}
+
+func (x *GetOfficerAccessContextByExternalIdResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOfficerAccessContextByExternalIdResponse.ProtoReflect.Descriptor instead.
+func (*GetOfficerAccessContextByExternalIdResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetOfficerAccessContextByExternalIdResponse) GetAccessContext() *GetOfficerAccessContextResponse {
+	if x != nil {
+		return x.AccessContext
+	}
+	return nil
+}
+
+func (x *GetOfficerAccessContextByExternalIdResponse) GetSessionActive() bool {
+	if x != nil && x.SessionActive != nil {
+		return *x.SessionActive
+	}
+	return false
+}
+
+type ResolveCitizenBySubjectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Claim vneid_subject_id của token realm công dân.
+	VneidSubjectId string `protobuf:"bytes,1,opt,name=vneid_subject_id,json=vneidSubjectId,proto3" json:"vneid_subject_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ResolveCitizenBySubjectRequest) Reset() {
+	*x = ResolveCitizenBySubjectRequest{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCitizenBySubjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCitizenBySubjectRequest) ProtoMessage() {}
+
+func (x *ResolveCitizenBySubjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCitizenBySubjectRequest.ProtoReflect.Descriptor instead.
+func (*ResolveCitizenBySubjectRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ResolveCitizenBySubjectRequest) GetVneidSubjectId() string {
+	if x != nil {
+		return x.VneidSubjectId
+	}
+	return ""
+}
+
+type ResolveCitizenBySubjectResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// identity.citizen.id.
+	CitizenId string `protobuf:"bytes,1,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
+	// citizen.account_status.
+	AccountStatus AccountStatus `protobuf:"varint,2,opt,name=account_status,json=accountStatus,proto3,enum=gddd.identity.v1.AccountStatus" json:"account_status,omitempty"`
+	// citizen.represented_organization_id.
+	RepresentedOrganizationId *string `protobuf:"bytes,3,opt,name=represented_organization_id,json=representedOrganizationId,proto3,oneof" json:"represented_organization_id,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *ResolveCitizenBySubjectResponse) Reset() {
+	*x = ResolveCitizenBySubjectResponse{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveCitizenBySubjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveCitizenBySubjectResponse) ProtoMessage() {}
+
+func (x *ResolveCitizenBySubjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveCitizenBySubjectResponse.ProtoReflect.Descriptor instead.
+func (*ResolveCitizenBySubjectResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ResolveCitizenBySubjectResponse) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
+}
+
+func (x *ResolveCitizenBySubjectResponse) GetAccountStatus() AccountStatus {
+	if x != nil {
+		return x.AccountStatus
+	}
+	return AccountStatus_ACCOUNT_STATUS_UNSPECIFIED
+}
+
+func (x *ResolveCitizenBySubjectResponse) GetRepresentedOrganizationId() string {
+	if x != nil && x.RepresentedOrganizationId != nil {
+		return *x.RepresentedOrganizationId
+	}
+	return ""
+}
+
+type GetCitizenContactPreferencesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// identity.citizen.id.
+	CitizenId     string `protobuf:"bytes,1,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCitizenContactPreferencesRequest) Reset() {
+	*x = GetCitizenContactPreferencesRequest{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCitizenContactPreferencesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCitizenContactPreferencesRequest) ProtoMessage() {}
+
+func (x *GetCitizenContactPreferencesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCitizenContactPreferencesRequest.ProtoReflect.Descriptor instead.
+func (*GetCitizenContactPreferencesRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetCitizenContactPreferencesRequest) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
+}
+
+type GetCitizenContactPreferencesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// identity.citizen.id.
+	CitizenId string `protobuf:"bytes,1,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
+	// citizen.account_status. Khác ACTIVE thì chỉ gửi trong ứng dụng.
+	AccountStatus AccountStatus `protobuf:"varint,2,opt,name=account_status,json=accountStatus,proto3,enum=gddd.identity.v1.AccountStatus" json:"account_status,omitempty"`
+	// citizen.notification_channels (enum notification_channel dạng chuỗi: zalo, sms, email, in_app).
+	NotificationChannels []string `protobuf:"bytes,3,rep,name=notification_channels,json=notificationChannels,proto3" json:"notification_channels,omitempty"`
+	// citizen.notification_topics.
+	NotificationTopics []string `protobuf:"bytes,4,rep,name=notification_topics,json=notificationTopics,proto3" json:"notification_topics,omitempty"`
+	// Số điện thoại đã giải mã từ phone_enc; vắng mặt khi chưa có. Dùng cho zalo, sms.
+	Phone *string `protobuf:"bytes,5,opt,name=phone,proto3,oneof" json:"phone,omitempty"`
+	// Thư điện tử đã giải mã từ email_enc; vắng mặt khi chưa có.
+	Email         *string `protobuf:"bytes,6,opt,name=email,proto3,oneof" json:"email,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCitizenContactPreferencesResponse) Reset() {
+	*x = GetCitizenContactPreferencesResponse{}
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCitizenContactPreferencesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCitizenContactPreferencesResponse) ProtoMessage() {}
+
+func (x *GetCitizenContactPreferencesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCitizenContactPreferencesResponse.ProtoReflect.Descriptor instead.
+func (*GetCitizenContactPreferencesResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetAccountStatus() AccountStatus {
+	if x != nil {
+		return x.AccountStatus
+	}
+	return AccountStatus_ACCOUNT_STATUS_UNSPECIFIED
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetNotificationChannels() []string {
+	if x != nil {
+		return x.NotificationChannels
+	}
+	return nil
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetNotificationTopics() []string {
+	if x != nil {
+		return x.NotificationTopics
+	}
+	return nil
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetPhone() string {
+	if x != nil && x.Phone != nil {
+		return *x.Phone
+	}
+	return ""
+}
+
+func (x *GetCitizenContactPreferencesResponse) GetEmail() string {
+	if x != nil && x.Email != nil {
+		return *x.Email
+	}
+	return ""
+}
+
 // Một vai trò đang hiệu lực của cán bộ, ứng với officer_role nối role.
 type OfficerRole struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -297,7 +651,7 @@ type OfficerRole struct {
 
 func (x *OfficerRole) Reset() {
 	*x = OfficerRole{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[2]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -309,7 +663,7 @@ func (x *OfficerRole) String() string {
 func (*OfficerRole) ProtoMessage() {}
 
 func (x *OfficerRole) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[2]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -322,7 +676,7 @@ func (x *OfficerRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OfficerRole.ProtoReflect.Descriptor instead.
 func (*OfficerRole) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{2}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *OfficerRole) GetRoleCode() string {
@@ -384,7 +738,7 @@ type DataScope struct {
 
 func (x *DataScope) Reset() {
 	*x = DataScope{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[3]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -396,7 +750,7 @@ func (x *DataScope) String() string {
 func (*DataScope) ProtoMessage() {}
 
 func (x *DataScope) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[3]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -409,7 +763,7 @@ func (x *DataScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DataScope.ProtoReflect.Descriptor instead.
 func (*DataScope) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{3}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DataScope) GetId() string {
@@ -482,7 +836,7 @@ type CheckDataScopeRequest struct {
 
 func (x *CheckDataScopeRequest) Reset() {
 	*x = CheckDataScopeRequest{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[4]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -494,7 +848,7 @@ func (x *CheckDataScopeRequest) String() string {
 func (*CheckDataScopeRequest) ProtoMessage() {}
 
 func (x *CheckDataScopeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[4]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -507,7 +861,7 @@ func (x *CheckDataScopeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDataScopeRequest.ProtoReflect.Descriptor instead.
 func (*CheckDataScopeRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{4}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CheckDataScopeRequest) GetOfficerId() string {
@@ -569,7 +923,7 @@ type CheckDataScopeResponse struct {
 
 func (x *CheckDataScopeResponse) Reset() {
 	*x = CheckDataScopeResponse{}
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[5]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -581,7 +935,7 @@ func (x *CheckDataScopeResponse) String() string {
 func (*CheckDataScopeResponse) ProtoMessage() {}
 
 func (x *CheckDataScopeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[5]
+	mi := &file_gddd_identity_v1_access_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -594,7 +948,7 @@ func (x *CheckDataScopeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckDataScopeResponse.ProtoReflect.Descriptor instead.
 func (*CheckDataScopeResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{5}
+	return file_gddd_identity_v1_access_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CheckDataScopeResponse) GetAllowed() bool {
@@ -669,7 +1023,37 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x13assigned_case_types\x18\t \x03(\x0e2\x18.gddd.common.v1.CaseTypeR\x11assignedCaseTypes\x121\n" +
 	"\x15can_view_case_content\x18\n" +
 	" \x01(\bR\x12canViewCaseContentB\x15\n" +
-	"\x13_registry_branch_id\"\x95\x02\n" +
+	"\x13_registry_branch_id\"l\n" +
+	"*GetOfficerAccessContextByExternalIdRequest\x12\x1f\n" +
+	"\vexternal_id\x18\x01 \x01(\tR\n" +
+	"externalId\x12\x15\n" +
+	"\x03sid\x18\x02 \x01(\tH\x00R\x03sid\x88\x01\x01B\x06\n" +
+	"\x04_sid\"\xc6\x01\n" +
+	"+GetOfficerAccessContextByExternalIdResponse\x12X\n" +
+	"\x0eaccess_context\x18\x01 \x01(\v21.gddd.identity.v1.GetOfficerAccessContextResponseR\raccessContext\x12*\n" +
+	"\x0esession_active\x18\x02 \x01(\bH\x00R\rsessionActive\x88\x01\x01B\x11\n" +
+	"\x0f_session_active\"J\n" +
+	"\x1eResolveCitizenBySubjectRequest\x12(\n" +
+	"\x10vneid_subject_id\x18\x01 \x01(\tR\x0evneidSubjectId\"\xed\x01\n" +
+	"\x1fResolveCitizenBySubjectResponse\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x01 \x01(\tR\tcitizenId\x12F\n" +
+	"\x0eaccount_status\x18\x02 \x01(\x0e2\x1f.gddd.identity.v1.AccountStatusR\raccountStatus\x12C\n" +
+	"\x1brepresented_organization_id\x18\x03 \x01(\tH\x00R\x19representedOrganizationId\x88\x01\x01B\x1e\n" +
+	"\x1c_represented_organization_id\"D\n" +
+	"#GetCitizenContactPreferencesRequest\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x01 \x01(\tR\tcitizenId\"\xbd\x02\n" +
+	"$GetCitizenContactPreferencesResponse\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x01 \x01(\tR\tcitizenId\x12F\n" +
+	"\x0eaccount_status\x18\x02 \x01(\x0e2\x1f.gddd.identity.v1.AccountStatusR\raccountStatus\x123\n" +
+	"\x15notification_channels\x18\x03 \x03(\tR\x14notificationChannels\x12/\n" +
+	"\x13notification_topics\x18\x04 \x03(\tR\x12notificationTopics\x12\x19\n" +
+	"\x05phone\x18\x05 \x01(\tH\x00R\x05phone\x88\x01\x01\x12\x19\n" +
+	"\x05email\x18\x06 \x01(\tH\x01R\x05email\x88\x01\x01B\b\n" +
+	"\x06_phoneB\b\n" +
+	"\x06_email\"\x95\x02\n" +
 	"\vOfficerRole\x12\x1b\n" +
 	"\trole_code\x18\x01 \x01(\tR\broleCode\x121\n" +
 	"\x15can_view_case_content\x18\x02 \x01(\bR\x12canViewCaseContent\x12.\n" +
@@ -712,10 +1096,13 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x15ACCOUNT_STATUS_ACTIVE\x10\x01\x12\x19\n" +
 	"\x15ACCOUNT_STATUS_LOCKED\x10\x02\x12\x1c\n" +
 	"\x18ACCOUNT_STATUS_SUSPENDED\x10\x03\x12\x1a\n" +
-	"\x16ACCOUNT_STATUS_REVOKED\x10\x042\xf4\x01\n" +
+	"\x16ACCOUNT_STATUS_REVOKED\x10\x042\xa9\x05\n" +
 	"\rAccessService\x12~\n" +
 	"\x17GetOfficerAccessContext\x120.gddd.identity.v1.GetOfficerAccessContextRequest\x1a1.gddd.identity.v1.GetOfficerAccessContextResponse\x12c\n" +
-	"\x0eCheckDataScope\x12'.gddd.identity.v1.CheckDataScopeRequest\x1a(.gddd.identity.v1.CheckDataScopeResponseB\xc7\x01\n" +
+	"\x0eCheckDataScope\x12'.gddd.identity.v1.CheckDataScopeRequest\x1a(.gddd.identity.v1.CheckDataScopeResponse\x12\xa2\x01\n" +
+	"#GetOfficerAccessContextByExternalId\x12<.gddd.identity.v1.GetOfficerAccessContextByExternalIdRequest\x1a=.gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse\x12\x8d\x01\n" +
+	"\x1cGetCitizenContactPreferences\x125.gddd.identity.v1.GetCitizenContactPreferencesRequest\x1a6.gddd.identity.v1.GetCitizenContactPreferencesResponse\x12~\n" +
+	"\x17ResolveCitizenBySubject\x120.gddd.identity.v1.ResolveCitizenBySubjectRequest\x1a1.gddd.identity.v1.ResolveCitizenBySubjectResponseB\xc7\x01\n" +
 	"\x14com.gddd.identity.v1B\x12AccessServiceProtoP\x01Z9gddd-cantho/libs/go/gen/proto/gddd/identity/v1;identityv1\xa2\x02\x03GIX\xaa\x02\x10Gddd.Identity.V1\xca\x02\x10Gddd\\Identity\\V1\xe2\x02\x1cGddd\\Identity\\V1\\GPBMetadata\xea\x02\x12Gddd::Identity::V1b\x06proto3"
 
 var (
@@ -731,38 +1118,53 @@ func file_gddd_identity_v1_access_service_proto_rawDescGZIP() []byte {
 }
 
 var file_gddd_identity_v1_access_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_gddd_identity_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_gddd_identity_v1_access_service_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_gddd_identity_v1_access_service_proto_goTypes = []any{
-	(AccountStatus)(0),                      // 0: gddd.identity.v1.AccountStatus
-	(*GetOfficerAccessContextRequest)(nil),  // 1: gddd.identity.v1.GetOfficerAccessContextRequest
-	(*GetOfficerAccessContextResponse)(nil), // 2: gddd.identity.v1.GetOfficerAccessContextResponse
-	(*OfficerRole)(nil),                     // 3: gddd.identity.v1.OfficerRole
-	(*DataScope)(nil),                       // 4: gddd.identity.v1.DataScope
-	(*CheckDataScopeRequest)(nil),           // 5: gddd.identity.v1.CheckDataScopeRequest
-	(*CheckDataScopeResponse)(nil),          // 6: gddd.identity.v1.CheckDataScopeResponse
-	(v1.CaseType)(0),                        // 7: gddd.common.v1.CaseType
-	(*v1.CalendarDate)(nil),                 // 8: gddd.common.v1.CalendarDate
+	(AccountStatus)(0),                                  // 0: gddd.identity.v1.AccountStatus
+	(*GetOfficerAccessContextRequest)(nil),              // 1: gddd.identity.v1.GetOfficerAccessContextRequest
+	(*GetOfficerAccessContextResponse)(nil),             // 2: gddd.identity.v1.GetOfficerAccessContextResponse
+	(*GetOfficerAccessContextByExternalIdRequest)(nil),  // 3: gddd.identity.v1.GetOfficerAccessContextByExternalIdRequest
+	(*GetOfficerAccessContextByExternalIdResponse)(nil), // 4: gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse
+	(*ResolveCitizenBySubjectRequest)(nil),              // 5: gddd.identity.v1.ResolveCitizenBySubjectRequest
+	(*ResolveCitizenBySubjectResponse)(nil),             // 6: gddd.identity.v1.ResolveCitizenBySubjectResponse
+	(*GetCitizenContactPreferencesRequest)(nil),         // 7: gddd.identity.v1.GetCitizenContactPreferencesRequest
+	(*GetCitizenContactPreferencesResponse)(nil),        // 8: gddd.identity.v1.GetCitizenContactPreferencesResponse
+	(*OfficerRole)(nil),                                 // 9: gddd.identity.v1.OfficerRole
+	(*DataScope)(nil),                                   // 10: gddd.identity.v1.DataScope
+	(*CheckDataScopeRequest)(nil),                       // 11: gddd.identity.v1.CheckDataScopeRequest
+	(*CheckDataScopeResponse)(nil),                      // 12: gddd.identity.v1.CheckDataScopeResponse
+	(v1.CaseType)(0),                                    // 13: gddd.common.v1.CaseType
+	(*v1.CalendarDate)(nil),                             // 14: gddd.common.v1.CalendarDate
 }
 var file_gddd_identity_v1_access_service_proto_depIdxs = []int32{
 	0,  // 0: gddd.identity.v1.GetOfficerAccessContextResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	3,  // 1: gddd.identity.v1.GetOfficerAccessContextResponse.roles:type_name -> gddd.identity.v1.OfficerRole
-	4,  // 2: gddd.identity.v1.GetOfficerAccessContextResponse.data_scopes:type_name -> gddd.identity.v1.DataScope
-	7,  // 3: gddd.identity.v1.GetOfficerAccessContextResponse.assigned_case_types:type_name -> gddd.common.v1.CaseType
-	8,  // 4: gddd.identity.v1.OfficerRole.valid_from:type_name -> gddd.common.v1.CalendarDate
-	8,  // 5: gddd.identity.v1.OfficerRole.valid_to:type_name -> gddd.common.v1.CalendarDate
-	8,  // 6: gddd.identity.v1.DataScope.valid_from:type_name -> gddd.common.v1.CalendarDate
-	8,  // 7: gddd.identity.v1.DataScope.valid_to:type_name -> gddd.common.v1.CalendarDate
-	7,  // 8: gddd.identity.v1.CheckDataScopeRequest.case_type:type_name -> gddd.common.v1.CaseType
-	0,  // 9: gddd.identity.v1.CheckDataScopeResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
-	1,  // 10: gddd.identity.v1.AccessService.GetOfficerAccessContext:input_type -> gddd.identity.v1.GetOfficerAccessContextRequest
-	5,  // 11: gddd.identity.v1.AccessService.CheckDataScope:input_type -> gddd.identity.v1.CheckDataScopeRequest
-	2,  // 12: gddd.identity.v1.AccessService.GetOfficerAccessContext:output_type -> gddd.identity.v1.GetOfficerAccessContextResponse
-	6,  // 13: gddd.identity.v1.AccessService.CheckDataScope:output_type -> gddd.identity.v1.CheckDataScopeResponse
-	12, // [12:14] is the sub-list for method output_type
-	10, // [10:12] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	9,  // 1: gddd.identity.v1.GetOfficerAccessContextResponse.roles:type_name -> gddd.identity.v1.OfficerRole
+	10, // 2: gddd.identity.v1.GetOfficerAccessContextResponse.data_scopes:type_name -> gddd.identity.v1.DataScope
+	13, // 3: gddd.identity.v1.GetOfficerAccessContextResponse.assigned_case_types:type_name -> gddd.common.v1.CaseType
+	2,  // 4: gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse.access_context:type_name -> gddd.identity.v1.GetOfficerAccessContextResponse
+	0,  // 5: gddd.identity.v1.ResolveCitizenBySubjectResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
+	0,  // 6: gddd.identity.v1.GetCitizenContactPreferencesResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
+	14, // 7: gddd.identity.v1.OfficerRole.valid_from:type_name -> gddd.common.v1.CalendarDate
+	14, // 8: gddd.identity.v1.OfficerRole.valid_to:type_name -> gddd.common.v1.CalendarDate
+	14, // 9: gddd.identity.v1.DataScope.valid_from:type_name -> gddd.common.v1.CalendarDate
+	14, // 10: gddd.identity.v1.DataScope.valid_to:type_name -> gddd.common.v1.CalendarDate
+	13, // 11: gddd.identity.v1.CheckDataScopeRequest.case_type:type_name -> gddd.common.v1.CaseType
+	0,  // 12: gddd.identity.v1.CheckDataScopeResponse.account_status:type_name -> gddd.identity.v1.AccountStatus
+	1,  // 13: gddd.identity.v1.AccessService.GetOfficerAccessContext:input_type -> gddd.identity.v1.GetOfficerAccessContextRequest
+	11, // 14: gddd.identity.v1.AccessService.CheckDataScope:input_type -> gddd.identity.v1.CheckDataScopeRequest
+	3,  // 15: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:input_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdRequest
+	7,  // 16: gddd.identity.v1.AccessService.GetCitizenContactPreferences:input_type -> gddd.identity.v1.GetCitizenContactPreferencesRequest
+	5,  // 17: gddd.identity.v1.AccessService.ResolveCitizenBySubject:input_type -> gddd.identity.v1.ResolveCitizenBySubjectRequest
+	2,  // 18: gddd.identity.v1.AccessService.GetOfficerAccessContext:output_type -> gddd.identity.v1.GetOfficerAccessContextResponse
+	12, // 19: gddd.identity.v1.AccessService.CheckDataScope:output_type -> gddd.identity.v1.CheckDataScopeResponse
+	4,  // 20: gddd.identity.v1.AccessService.GetOfficerAccessContextByExternalId:output_type -> gddd.identity.v1.GetOfficerAccessContextByExternalIdResponse
+	8,  // 21: gddd.identity.v1.AccessService.GetCitizenContactPreferences:output_type -> gddd.identity.v1.GetCitizenContactPreferencesResponse
+	6,  // 22: gddd.identity.v1.AccessService.ResolveCitizenBySubject:output_type -> gddd.identity.v1.ResolveCitizenBySubjectResponse
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_gddd_identity_v1_access_service_proto_init() }
@@ -774,13 +1176,17 @@ func file_gddd_identity_v1_access_service_proto_init() {
 	file_gddd_identity_v1_access_service_proto_msgTypes[2].OneofWrappers = []any{}
 	file_gddd_identity_v1_access_service_proto_msgTypes[3].OneofWrappers = []any{}
 	file_gddd_identity_v1_access_service_proto_msgTypes[5].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[7].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[8].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[9].OneofWrappers = []any{}
+	file_gddd_identity_v1_access_service_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_identity_v1_access_service_proto_rawDesc), len(file_gddd_identity_v1_access_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

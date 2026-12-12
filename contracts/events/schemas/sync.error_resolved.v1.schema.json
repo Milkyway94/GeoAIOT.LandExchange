@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "sync.error_resolved v1",
+  "description": "Sự kiện sync.error_resolved theo docs/04-api.md mục 4.2 (QT-I6). Thêm ở task T2.C2 theo báo cáo T2.10, đề xuất của tài liệu. integration-gateway phát trong cùng giao dịch ghi quyết định xử lý một lỗi đồng bộ; land-parcel-service thực hiện QT-I2, QT-I3, QT-I4 trên bản sao thửa đất. Không mang giá trị đối chiếu (dữ liệu cá nhân), bên nhận đọc sync_error_queue theo sync_error_id.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "sync.error_resolved"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "sync_error_queue"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "sync_error_id",
+        "parcel_id",
+        "ilis_parcel_id",
+        "resolution_action",
+        "admin_unit_code",
+        "unlock_parcel"
+      ],
+      "properties": {
+        "sync_error_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "parcel_id": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "sync_error_queue.parcel_id; null khi thửa chưa có trên sàn."
+        },
+        "ilis_parcel_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "sync_error_queue.ilis_parcel_id."
+        },
+        "resolution_action": {
+          "enum": [
+            "confirm_external",
+            "confirm_platform",
+            "select_admin_unit",
+            "manual_assign",
+            "no_action"
+          ],
+          "description": "sync_error_queue.resolution_action (chk_seq_action)."
+        },
+        "admin_unit_code": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Đơn vị cán bộ chọn khi resolution_action = select_admin_unit (QT-I3); null với hành động khác."
+        },
+        "unlock_parcel": {
+          "type": "boolean",
+          "description": "Yêu cầu mở lại giao dịch thửa (QT-I4); land-parcel-service chỉ mở khi không còn lỗi mở và không còn ngăn chặn hiệu lực."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

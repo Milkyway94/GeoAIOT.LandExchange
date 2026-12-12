@@ -277,6 +277,10 @@ paths:
       tags:
       - cases-citizen
       summary: Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp
+      description: |
+        Xoá mềm (task T2.C2): ghi case_document.withdrawn_at, withdrawn_by_citizen_id; tệp và
+        bản ghi giữ lại, không xoá dòng, không xoá đối tượng trong kho. Giấy tờ đã rút không
+        còn trong danh sách giấy tờ của hồ sơ và không bỏ rút được (trg_case_document_withdrawn).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - name: doc_id

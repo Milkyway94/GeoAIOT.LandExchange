@@ -35,6 +35,24 @@ service DocumentService {
   // (case_document.supplement_request_id). Không đổi review_status, không tạo phiên bản mới.
   // Idempotent: gắn lại đúng cặp đã gắn không lỗi.
   rpc LinkSupplementDocuments(LinkSupplementDocumentsRequest) returns (LinkSupplementDocumentsResponse);
+
+  // Thêm ở task T2.C2 (QT-AC12, đề xuất của tài liệu): ký PAdES phiếu quyết định do
+  // transaction-service dựng, đóng dấu thời gian RFC 3161, lưu vào kho đối tượng và trả khoá lưu cho
+  // case_state_history.signed_document_key. Người ký và chứng thư dùng: CẦN CHỐT CC-150.
+  // Idempotent theo idempotency_key: gọi lại trả đúng kết quả lần đầu.
+  rpc SignDocument(SignDocumentRequest) returns (SignDocumentResponse);
+
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): lưu bản scan văn bản ngăn chặn nhập
+  // tay (QT-R2) vào kho đối tượng của document-service, trả khoá cho
+  // parcel_restriction.scanned_document_key. land-parcel-service không ghi thẳng kho đối tượng.
+  // Tệp lớn hơn giới hạn gRPC: CẦN CHỐT CC-163. Idempotent theo idempotency_key.
+  rpc StoreRestrictionScan(StoreRestrictionScanRequest) returns (StoreRestrictionScanResponse);
+
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): kiểm một chữ ký số cá nhân của cán
+  // bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
+  // dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
+  // Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+  rpc VerifySignature(VerifySignatureRequest) returns (VerifySignatureResponse);
 }
 
 // Postgres: document_review_status (db/document/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
@@ -93,6 +111,74 @@ message LinkSupplementDocumentsResponse {
   repeated CaseDocument documents = 1;
 }
 
+message SignDocumentRequest {
+  // shared.transaction_case.id.
+  string case_id = 1;
+  // transaction.case_state_history.id của quyết định.
+  string case_state_history_id = 2;
+  // identity.officer.id của người quyết định (ghi vào lý do ký, không thay người ký, CC-150).
+  string decided_by_officer_id = 3;
+  // Nội dung PDF chưa ký của phiếu quyết định.
+  bytes pdf = 4;
+  // Tên tệp hiển thị.
+  string file_name = 5;
+  // Khoá chống lặp của bên gọi.
+  string idempotency_key = 6;
+}
+
+message SignDocumentResponse {
+  // Khoá lưu tệp đã ký, ghi vào case_state_history.signed_document_key. Chỉ transaction-service
+  // và document-service dùng; không trả ra ngoài API (QT-C11).
+  string signed_document_key = 1;
+  // SHA-256 của tệp đã ký, đúng 32 byte.
+  bytes sha256 = 2;
+  // Thời điểm ký theo dấu thời gian TSA.
+  google.protobuf.Timestamp signed_at = 3;
+}
+
+message StoreRestrictionScanRequest {
+  // land_parcel.parcel_restriction.id.
+  string restriction_id = 1;
+  // Nội dung tệp scan (PDF hoặc ảnh).
+  bytes content = 2;
+  // Kiểu MIME.
+  string mime_type = 3;
+  // Tên tệp gốc.
+  string file_name = 4;
+  // identity.officer.id của người nhập.
+  string entered_by_officer_id = 5;
+  // Khoá chống lặp của bên gọi.
+  string idempotency_key = 6;
+}
+
+message StoreRestrictionScanResponse {
+  // Khoá lưu, ghi vào parcel_restriction.scanned_document_key. Không trả ra ngoài API (QT-C11).
+  string scanned_document_key = 1;
+  // SHA-256 của tệp, đúng 32 byte.
+  bytes sha256 = 2;
+}
+
+message VerifySignatureRequest {
+  // Mã chữ ký do luồng ký từ xa trả về (Signature.signature_id ở common.yaml).
+  string signature_id = 1;
+  // Số sê-ri chứng thư (Signature.certificate_serial).
+  string certificate_serial = 2;
+  // identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
+  string officer_id = 3;
+  // SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte.
+  bytes signed_digest = 4;
+}
+
+message VerifySignatureResponse {
+  // Chữ ký hợp lệ: chuỗi chứng thư tới gốc tin cậy, còn hiệu lực, chưa thu hồi, đúng người ký và
+  // đúng nội dung.
+  bool valid = 1;
+  // Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch".
+  optional string failure_reason = 2;
+  // Thời điểm ký.
+  optional google.protobuf.Timestamp signed_at = 3;
+}
+
 // Giấy tờ của hồ sơ, ứng với bảng document.case_document. Không có storage_key (QT-C11);
 // không có ocr_* vì giai đoạn 1 luôn null (QT-C13a).
 message CaseDocument {
@@ -134,6 +220,8 @@ message CaseDocument {
   google.protobuf.Timestamp uploaded_at = 18;
   // case_document.version.
   int32 version = 19;
+  // case_document.withdrawn_at (xoá mềm, task T2.C2). ListCaseDocuments không trả giấy tờ đã rút.
+  optional google.protobuf.Timestamp withdrawn_at = 20;
 }
 
 // Loại giấy tờ, ứng với bảng document.document_type.

@@ -205,6 +205,20 @@
             }
           ],
           "description": "Bản ghi phải ghi mốc lên sổ cái. Bắt buộc khác null với mọi hành động thuộc danh sách bắt buộc ghi mốc (docs/09-bao-mat.md mục 9.6); schema chặn null khi category = case_decision. null chỉ với hành động không thuộc danh sách đó."
+        },
+        "source_service": {
+          "enum": [
+            "identity-service",
+            "land-parcel-service",
+            "transaction-service",
+            "pricing-service",
+            "blockchain-service",
+            "notification-service",
+            "reporting-service",
+            "document-service",
+            "integration-gateway"
+          ],
+          "description": "Service đã thực hiện hành động và phát sự kiện (audit_log.source_service). Thêm ở task T2.C2, đề xuất của tài liệu; không bắt buộc trong v1 để bên phát cũ vẫn hợp lệ (QT-E4), vắng mặt thì blockchain-service ghi 'unknown' (CẦN CHỐT: T2.3-AUDIT-SOURCE-SERVICE). Bên phát mới phải gửi. Tên đúng một phần tử của catalog.services."
         }
       },
       "additionalProperties": false,
