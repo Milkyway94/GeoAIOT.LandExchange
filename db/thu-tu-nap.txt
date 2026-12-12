@@ -32,5 +32,10 @@ land_parcel/migrations/V005__integration_sync.sql
 # lọc dòng, thêm hàm public_parcel_geometry_in_bbox. shared V003 trước land_parcel V006.
 shared/migrations/V003__public_view_index.sql
 land_parcel/migrations/V006__public_geo_bbox.sql
+# T2.C1: land_parcel.source_updated_at (docs/05 mục 5.11 nguyên tắc 4), view công khai thêm
+# planning_affected_area_m2. Sau land_parcel V006 vì public_parcel_geometry nối view này.
+shared/migrations/V004__parcel_source_time.sql
 # Debezium: quyền đọc và publication (T1.C5); chạy bằng siêu người dùng, sau mọi bảng.
 common/migrations/V003__cdc.sql
+# T2.C1 (QD-TEMP-01): thu TEMP của PUBLIC trên cơ sở dữ liệu hiện tại; chạy bằng siêu người dùng.
+common/migrations/V004__temp_privilege.sql

@@ -311,7 +311,7 @@ Ba nguyên tắc sau là tuyên bố thiết kế, code phải thực thi đư�
 
 Nguyên tắc bổ sung để code xử lý được trường hợp cụ thể:
 
-4. **Thời điểm dữ liệu quyết định cách xử lý.** Mỗi bản ghi đồng bộ lưu `source_updated_at` (thời điểm đối tác cập nhật) và `synced_at` (thời điểm sàn lấy về). Khi so sánh, luôn so theo `source_updated_at`. Nếu đối tác không trả về trường này, ghi `[CẦN CHỐT]` trong adapter chứ không suy đoán.
+4. **Thời điểm dữ liệu quyết định cách xử lý.** Mỗi bản ghi đồng bộ lưu `source_updated_at` (thời điểm đối tác cập nhật) và `synced_at` (thời điểm sàn lấy về). Khi so sánh, luôn so theo `source_updated_at`. Nếu đối tác không trả về trường này, ghi `[CẦN CHỐT]` trong adapter chứ không suy đoán. Với thửa đất, cột là `land_parcel.source_updated_at` (thêm ở task T2.C1, đề xuất của tài liệu), lấy từ `payload.source_updated_at` của `ilis.parcel_snapshot_synced`; ảnh dữ liệu có `source_updated_at` cũ hơn giá trị đang lưu thì không áp.
 5. **Hết hiệu lực không tự gỡ chặn.** Văn bản ngăn chặn hết hiệu lực không làm thửa đất tự mở lại giao dịch; cán bộ phải xác nhận trước. Hiện có 46 văn bản hết hiệu lực trong 30 ngày tới cần rà soát.
 6. **Văn bản ngăn chặn mới làm tạm dừng mọi hồ sơ đang mở liên quan**, tự động, không chờ cán bộ phát hiện.
 
@@ -355,7 +355,7 @@ Ba thực thể chính. Chi tiết trường, kiểu dữ liệu, chỉ mục v�
 
 Cần thêm hai bảng phục vụ vận hành, chi tiết cũng ở chương mô hình dữ liệu: `integration_call_log` (nhật ký gọi API, phục vụ nút "Nhật ký gọi API" trên màn hình Tích hợp hệ thống — lưu ý quy tắc không ghi dữ liệu cá nhân nguyên bản vào log, xem [bảo mật](09-bao-mat.md)) và `admin_unit_mapping` (bản đồ chuyển đổi địa chỉ cũ sang 103 phường, xã, phục vụ `e_addr_unresolved`).
 
-Từ task T1.C5 có thêm `integration_webhook_receipt` (biên nhận webhook vào đã xác minh, tham chiếu duy nhất, nội dung đã che; [API](04-api.md) mục 4.1 QT-W2, QT-W4) và cột `sync_error_queue.ilis_parcel_id` (mã thửa phía iLIS, để lỗi của các thửa chưa có trên sàn không gộp làm một). Dữ liệu iLIS sang bản sao của `land-parcel-service` đi bằng sự kiện ilis.parcel_snapshot_synced (đề xuất, `contracts/events/`): chủ sử dụng trong sự kiện chỉ ở dạng băm có muối và dạng che; họ tên đầy đủ lấy qua gRPC `IlisService`. Lỗi lệch dữ liệu: `integration-gateway` phát sync.error_queued, `land-parcel-service` khoá thửa và phát `parcel.locked`, `integration-gateway` đánh dấu `locked_parcel` (nguyên tắc 2 mục 5.11).
+Từ task T1.C5 có thêm `integration_webhook_receipt` (biên nhận webhook vào đã xác minh, tham chiếu duy nhất, nội dung đã che; [API](04-api.md) mục 4.1 QT-W2, QT-W4) và cột `sync_error_queue.ilis_parcel_id` (mã thửa phía iLIS, để lỗi của các thửa chưa có trên sàn không gộp làm một). Dữ liệu iLIS sang bản sao của `land-parcel-service` đi bằng sự kiện ilis.parcel_snapshot_synced (đề xuất, `contracts/events/`), **chỉ phát khi thửa đối chiếu không lệch** (task T2.C1, theo hiện thực T1.7b; thửa lệch chỉ vào hàng đợi lỗi, không tự hoà giải); diện tích trong sự kiện ghi vào `area_m2_cadastral`; chủ sử dụng trong sự kiện chỉ ở dạng băm có muối và dạng che; họ tên đầy đủ lấy qua gRPC `IlisService`. Lỗi lệch dữ liệu: `integration-gateway` phát sync.error_queued, `land-parcel-service` khoá thửa và phát `parcel.locked`, `integration-gateway` đánh dấu `locked_parcel` (nguyên tắc 2 mục 5.11).
 
 Thao tác "Chạy đồng bộ thủ công" trên màn hình Tích hợp hệ thống tạo một `sync_job` với `trigger_kind = manual` và `triggered_by` là người bấm; đây là thao tác phải ghi nhật ký kiểm toán.
 

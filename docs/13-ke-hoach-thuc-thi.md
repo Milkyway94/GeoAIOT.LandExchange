@@ -51,6 +51,13 @@ Bản Technical Design và bộ tài liệu này khác nhau ở các điểm dư
 | `QD-AOT-01` | 10/12/2026 | Tạm thời các service .NET publish runtime thường (JIT, image `aspnet:10.0`, chạy non-root), không NativeAOT; thư viện dùng chung và tầng Domain, Application vẫn bật phân tích AOT | Bản phát hành NativeAOT của `pricing-service` (T1.8) không biên dịch được vì EF Core 10, Npgsql.EntityFrameworkCore.PostgreSQL, Confluent.Kafka còn cảnh báo cắt tỉa và AOT (lỗi nguyên văn ở `CC-126`) | Quyết định tạm của người điều hành dự án, **chờ chủ đầu tư quyết lại** (`CC-126`). Bảng 13.3 vẫn ghi NativeAOT theo bản Technical Design |
 | `QD-V1-01` | 12/12/2026 | Tiêu chí Giai đoạn 1 "cán bộ xử lý được hàng đợi lỗi đồng bộ" (chương 11 mục 11.4) **nghiệm thu ở V2**, không ở V1. Nội dung tiêu chí giữ nguyên. Việc làm giao ở T2.10 và T2.11 (mục 13.8), V2 kiểm | V1 lần 1 (`reports/V1.md`, lỗi L2): `integration-gateway` chưa có tuyến quản trị `/admin/sync-errors`, `/admin/sync-jobs`, chưa có màn hàng đợi. Xử lý hàng đợi cần cán bộ đăng nhập (T2.1), quyền `parcel.sync.resolve` (chương 06 mục 2.2) và lọc phạm vi phường xã (ràng buộc 10), đều thuộc Mốc 2 | Quyết định của người điều hành dự án (người dùng chốt 12/12/2026), không phải quyết định của chủ đầu tư. Chỉ dời thời điểm nghiệm thu, không đổi tiêu chí giai đoạn |
 
+
+**Quyết định của người điều hành dự án trong Mốc 2** (không phải bản chốt của chủ đầu tư; ghi ở task T2.C1):
+
+| Mã | Ngày | Quyết định | Căn cứ | Loại |
+|---|---|---|---|---|
+| `QD-TEMP-01` | 12/12/2026 | Thu quyền `TEMP` (tạo bảng tạm, hàm tạm) của `PUBLIC` trên cơ sở dữ liệu của sàn; chỉ cấp lại cho vai trò thật sự cần. Hiện không service nào dùng bảng tạm nên không cấp cho ai. Hiện thực: `db/common/migrations/V004__temp_privilege.sql`, phép thử T41(d) viết lại và T42 (`specs/kiem-thu-rang-buoc.sql`), số `ERROR` kỳ vọng 77 | Đề xuất "làm cứng thêm" của task T1.C8 (`db/README.md` mục "Thay đổi ở T1.C8"): mặc định mọi tài khoản tạo được hàm tạm plpgsql để rò rỉ giá trị qua điều kiện của view công khai. Thu `TEMP` bớt đường này, không thay `security_barrier` | Quyết định của người điều hành dự án (người dùng đồng ý 12/12/2026), không phải quyết định của chủ đầu tư |
+
 Ghi `audit_log` khi tách lược đồ (quyết định 10/12/2026, người chịu trách nhiệm dự án): service nghiệp vụ ghi bản ghi kiểm toán vào `outbox_event` **trong cùng giao dịch** với hành động; `blockchain-service` tiêu thụ sự kiện và ghi `blockchain.audit_log` cùng chuỗi băm. Không cấp quyền ghi chéo schema, không mỗi service một `audit_log`. Task sửa hợp đồng sau đợt 0b cập nhật NT-4 chương 02, `ADR-009`, chương 03 và 09 theo quyết định này.
 
 Vai trò `statistics_officer` (cán bộ thống kê): D-01 không trả lời phạm vi quyền và việc nạp dòng `role`; để sau Mốc 0, giữ `[CẦN CHỐT]` ở chương 03 mục 5.4 và chương 06 mục 1.3.
@@ -296,7 +303,10 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 1 | 1b'' | T1.10b | Đã hợp nhất vào `moc-1` | `m1/T1.10b` | Màn công khai theo hợp đồng T1.C6 |
 | 1 | 1c | V1 lần 1 | **Không đạt** | `moc-1` | `reports/V1.md`: L1 (`Gddd.Outbox.Tests` hỏng, danh mục sự kiện thư viện 43, hợp đồng 44) đã sửa ở T1.2e; L2 (cán bộ chưa xử lý được hàng đợi lỗi đồng bộ) dời sang V2 theo `QD-V1-01`. Ghi nhận G1–G12 không chặn |
 | 1 | 1c' | T1.2e | Đã hợp nhất vào `moc-1` | `m1/T1.2e` | Sửa L1: thêm `ilis.parcel_snapshot_synced` vào `EventCatalog` |
-| 1 | 1c' | T1.C9 | Đã hợp nhất vào `moc-1` | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xem báo cáo T1.C9 |
+| 1 | 1c' | T1.C9 | Đã hợp nhất vào `moc-1` | `m1/T1.C9` | `QD-V1-01` (mục 13.2, 13.7, 13.8, chương 11 mục 11.4); G2 (README 216 đường dẫn), G3 (bảng này); G1 xử lý ở T2.C1 (quy ước `catalog_version`) |
+| 1 | 1c | V1 lần 2 | **Đạt** | `moc-1` | `reports/V1-lan-2.md`; hợp nhất `moc-1` vào `main` (commit `52b1603`). Ghi nhận còn mở G1, G4–G12; G1, G9 gom vào T2.C1 |
+| 2 | 2a | T2.1, T2.2, T2.3, T2.4, T2.5 | Đang làm | `m2/T2.1`–`m2/T2.5` | Keycloak và VNeID giả lập; `identity-service`; `blockchain-service` lớp 1; `notification-service`; `document-service` |
+| 2 | 2a | T2.C1 | Chờ hợp nhất vào `moc-2` | `m2/T2.C1` | Gom "Cần sửa hợp đồng" của Mốc 1: `QD-TEMP-01` (thu `TEMP`, T42); G1 (`catalog_version`); G9, CC của T1.6b và hai lệch artboard (`CC-139`–`CC-147`); hợp đồng `pricing-service`, `integration-gateway`, `land-parcel-service` từ báo cáo T1.6b, T1.7b, T1.8b, T1.10b; `GetParcelByCode` |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 

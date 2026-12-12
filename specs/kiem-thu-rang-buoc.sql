@@ -620,32 +620,85 @@ SELECT count(*) AS ngoai_khung
 :xoa_ngu_canh
 
 \echo ''
-\echo '### T41. (d) Ham ro ri pg_temp cua gddd_public_read, thieu bien phien (chinh sach che moi thua): qua view hinh hoc, qua ham theo khung, qua public_land_parcel -> 0 dong, ham ro ri ghi nhan 0 lan goi'
+\echo '### T41. (d) Ham ro ri goi duoi gddd_public_read, thieu bien phien (chinh sach che moi thua): qua view hinh hoc, qua ham theo khung, qua public_land_parcel -> 0 dong, ham ro ri ghi nhan 0 lan goi'
+-- Từ T2.C1 (QD-TEMP-01, common V004) PUBLIC không còn TEMP: gddd_public_read không tự tạo được
+-- pg_temp.<hàm> (T42 kiểm). View vẫn phải an toàn trước người gọi có hàm rò rỉ, nên siêu người
+-- dùng tạo hàm rò rỉ (plpgsql, SECURITY INVOKER, không leakproof, COST rất nhỏ để planner muốn
+-- chạy trước) trong schema tạm của phép thử, cấp EXECUTE cho gddd_public_read, rồi gọi dưới
+-- svc_land_parcel SET ROLE gddd_public_read. Với planner, hàm này giống hệt hàm pg_temp cũ.
+CREATE SCHEMA kiem_thu_ro_ri;
+CREATE TABLE kiem_thu_ro_ri.ro_ri_log (gia_tri text);
+CREATE FUNCTION kiem_thu_ro_ri.ro_ri(g geometry) RETURNS boolean
+LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO kiem_thu_ro_ri.ro_ri_log VALUES (ST_AsText(g)); RETURN true; END $$;
+CREATE FUNCTION kiem_thu_ro_ri.ro_ri_text(t text) RETURNS boolean
+LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO kiem_thu_ro_ri.ro_ri_log VALUES (t); RETURN true; END $$;
+GRANT USAGE ON SCHEMA kiem_thu_ro_ri TO gddd_public_read;
+GRANT INSERT ON kiem_thu_ro_ri.ro_ri_log TO gddd_public_read;
+GRANT EXECUTE ON FUNCTION kiem_thu_ro_ri.ro_ri(geometry), kiem_thu_ro_ri.ro_ri_text(text) TO gddd_public_read;
 SET SESSION AUTHORIZATION svc_land_parcel;
 SET ROLE gddd_public_read;
-CREATE TEMP TABLE ro_ri_log (gia_tri text);
-CREATE FUNCTION pg_temp.ro_ri(g geometry) RETURNS boolean
-LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO ro_ri_log VALUES (ST_AsText(g)); RETURN true; END $$;
-CREATE FUNCTION pg_temp.ro_ri_text(t text) RETURNS boolean
-LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN INSERT INTO ro_ri_log VALUES (t); RETURN true; END $$;
-SELECT count(*) AS qua_view FROM land_parcel.public_parcel_geometry WHERE pg_temp.ro_ri(geom);
+SELECT count(*) AS qua_view FROM land_parcel.public_parcel_geometry WHERE kiem_thu_ro_ri.ro_ri(geom);
 SELECT count(*) AS qua_ham
-  FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326)) WHERE pg_temp.ro_ri(geom);
-SELECT count(*) AS qua_public_land_parcel FROM shared.public_land_parcel WHERE pg_temp.ro_ri_text(parcel_code);
+  FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326)) WHERE kiem_thu_ro_ri.ro_ri(geom);
+SELECT count(*) AS qua_public_land_parcel FROM shared.public_land_parcel WHERE kiem_thu_ro_ri.ro_ri_text(parcel_code);
+:xoa_ngu_canh
 DO $$
 BEGIN
-  IF (SELECT count(*) FROM ro_ri_log) <> 0 THEN
-    RAISE EXCEPTION 'T41d: ham ro ri nhan duoc % gia tri cua dong bi che', (SELECT count(*) FROM ro_ri_log);
+  IF (SELECT count(*) FROM kiem_thu_ro_ri.ro_ri_log) <> 0 THEN
+    RAISE EXCEPTION 'T41d: ham ro ri nhan duoc % gia tri cua dong bi che', (SELECT count(*) FROM kiem_thu_ro_ri.ro_ri_log);
   END IF;
   RAISE NOTICE 'T41d dat: ham ro ri nhan 0 gia tri';
 END $$;
-DROP FUNCTION pg_temp.ro_ri(geometry);
-DROP FUNCTION pg_temp.ro_ri_text(text);
-DROP TABLE ro_ri_log;
-:xoa_ngu_canh
+DROP SCHEMA kiem_thu_ro_ri CASCADE;
 
 \echo ''
 \echo '### T41. (e) svc_land_parcel khong SET ROLE goi public_parcel_geometry_in_bbox -> BI CHAN (chi gddd_public_read co EXECUTE)'
 SET SESSION AUTHORIZATION svc_land_parcel;
 SELECT count(*) FROM land_parcel.public_parcel_geometry_in_bbox(ST_MakeEnvelope(105.69, 9.99, 105.71, 10.01, 4326));
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T42: không tài khoản ứng dụng nào có TEMP trên cơ sở dữ liệu (task T2.C1, QD-TEMP-01,
+-- db/common/migrations/V004__temp_privilege.sql). 3 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T42. (a) Khong vai tro gddd_* / svc_* nao co TEMP tren co so du lieu hien tai (PUBLIC da bi thu)'
+SELECT r.rolname, has_database_privilege(r.rolname, current_database(), 'TEMPORARY') AS co_temp
+  FROM pg_roles r
+ WHERE r.rolname LIKE 'gddd\_%' OR r.rolname LIKE 'svc\_%'
+ ORDER BY 1;
+DO $$
+DECLARE
+  co text;
+BEGIN
+  SELECT string_agg(r.rolname, ', ' ORDER BY r.rolname) INTO co
+    FROM pg_roles r
+   WHERE (r.rolname LIKE 'gddd\_%' OR r.rolname LIKE 'svc\_%')
+     AND NOT r.rolsuper
+     AND has_database_privilege(r.rolname, current_database(), 'TEMPORARY');
+  IF co IS NOT NULL THEN
+    RAISE EXCEPTION 'T42a: vai tro con TEMP: %', co;
+  END IF;
+  RAISE NOTICE 'T42a dat: 0 vai tro ung dung co TEMP';
+END $$;
+
+\echo ''
+\echo '### T42. (b) svc_land_parcel SET ROLE gddd_public_read: CREATE TEMP TABLE -> BI CHAN'
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET ROLE gddd_public_read;
+CREATE TEMP TABLE ro_ri_log (gia_tri text);
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T42. (c) svc_land_parcel SET ROLE gddd_public_read: CREATE FUNCTION pg_temp.ro_ri -> BI CHAN'
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET ROLE gddd_public_read;
+CREATE FUNCTION pg_temp.ro_ri(g geometry) RETURNS boolean
+LANGUAGE plpgsql COST 0.0000001 AS $$ BEGIN RAISE NOTICE '%', ST_AsText(g); RETURN true; END $$;
+:xoa_ngu_canh
+
+\echo ''
+\echo '### T42. (d) svc_transaction (khong SET ROLE): CREATE TEMP TABLE -> BI CHAN'
+SET SESSION AUTHORIZATION svc_transaction;
+CREATE TEMP TABLE tam (x int);
 :xoa_ngu_canh

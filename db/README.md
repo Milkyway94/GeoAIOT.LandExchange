@@ -176,7 +176,11 @@ common V001 → common V002 (vai trò) → identity V001 → land_parcel V001 �
             → land_parcel V004 (view công khai hình học) → land_parcel V005 (bảng tích hợp)
             → common V003 (Debezium)                                                  (T1.C5)
             → shared V003 → land_parcel V006 (view công khai dùng được chỉ mục)        (T1.C8)
+            → shared V004 (source_updated_at, cột view công khai)                     (T2.C1)
+            → common V003 (Debezium) → common V004 (thu TEMP của PUBLIC)               (T2.C1)
 ```
+
+Từ T1.C8, `common V003` nạp sau `land_parcel V006` (xem `db/thu-tu-nap.txt`, tệp đó thắng sơ đồ này).
 
 Chín tệp `V<n>__access.sql` nạp sau khi mọi bảng đã có, vì chính sách hàng của schema này đọc bảng
 của schema kia (`transaction` ↔ `shared`, `land_parcel` ↔ `shared`).
@@ -432,10 +436,38 @@ thêm WHERE vào `public_admin_unit` hay `public_land_parcel` thì bật lại b
 khung nếu muốn dùng chỉ mục). Phép thử T41 (`specs/kiem-thu-rang-buoc.sql`) kiểm luật này, kiểm kế hoạch
 dùng chỉ mục và kiểm hàm rò rỉ `pg_temp` nhận 0 giá trị.
 
-Đề xuất làm cứng thêm, chưa làm (không đổi được hành vi đã có mà không hỏi): `REVOKE TEMP ON DATABASE ...
-FROM PUBLIC` rồi chỉ cấp `TEMP` cho vai trò cần; bớt đường tạo hàm rò rỉ nhưng không thay được barrier.
+Đề xuất làm cứng thêm `REVOKE TEMP ON DATABASE ... FROM PUBLIC`: **đã làm ở T2.C1** (`QD-TEMP-01`, mục
+"Thay đổi ở T2.C1" dưới); bớt đường tạo hàm rò rỉ nhưng không thay được barrier.
 
 **Việc của `platform-infra`** (`infra/geo-tile/sql/020-ham-mvt.sql`): trong `geo_tile.parcels` và
 `geo_tile.listings`, thay `JOIN land_parcel.public_parcel_geometry g ON g.geom && b.env_4326` bằng
 `CROSS JOIN LATERAL land_parcel.public_parcel_geometry_in_bbox(b.env_4326) g`. `geo_tile.admin_units`
 không phải đổi. `geo_tile_owner` có `EXECUTE` qua tư cách thành viên `gddd_public_read`.
+
+## Thay đổi ở T2.C1 (gom "Cần sửa hợp đồng" của Mốc 1)
+
+Hai tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T41(d) viết lại, T42 mới (`specs/kiem-thu-rang-buoc.sql`),
+số ERROR kỳ vọng 74 → 77.
+
+- `common/migrations/V004__temp_privilege.sql` — **quyết định của người điều hành dự án** `QD-TEMP-01`
+  (12/12/2026, đồng ý đề xuất của T1.C8; ghi ở `docs/13` mục 13.2), không phải quyết định của chủ đầu tư.
+  `REVOKE TEMPORARY ON DATABASE <current_database()> FROM PUBLIC` trong khối `DO`. Không cấp lại `TEMP` cho
+  vai trò nào: tìm `CREATE TEMP`, `CREATE TEMPORARY`, `pg_temp`, `ON COMMIT DROP` trong `services/`,
+  `services-go/`, `libs/`, `infra/` ra 0 kết quả. Service nào sau này cần bảng tạm thì thêm migration
+  `GRANT TEMP ON DATABASE ... TO svc_<tên>` kèm lý do. Quyền trên cơ sở dữ liệu không đi theo lược đồ:
+  dựng cơ sở dữ liệu mới thì chạy lại tệp này (siêu người dùng hoặc chủ cơ sở dữ liệu).
+  - T41(d): `gddd_public_read` không còn tự tạo được `pg_temp.<hàm>`, nhưng view vẫn phải an toàn trước
+    người gọi có hàm rò rỉ. Phép thử dựng hàm rò rỉ bằng siêu người dùng trong schema tạm `kiem_thu_ro_ri`,
+    cấp `EXECUTE` cho `gddd_public_read`, gọi dưới `svc_land_parcel SET ROLE gddd_public_read`, rồi xoá
+    schema. Phản chứng (chạy tay): bỏ barrier của `public_parcel_geometry` thì hàm vẫn nhận 1 hình học.
+  - T42: 13 vai trò `gddd_*`, `svc_*` không có `TEMP`; ba lệnh tạo bảng tạm, hàm `pg_temp` bị chặn.
+- `shared/migrations/V004__parcel_source_time.sql` — đề xuất của tài liệu, từ báo cáo T1.6b:
+  - Cột `shared.land_parcel.source_updated_at timestamptz` (`docs/05` mục 5.11 nguyên tắc 4; `docs/03`
+    mục 4.1). Nguồn: `payload.source_updated_at` của `ilis.parcel_snapshot_synced`; `null` khi iLIS không
+    trả (`CC-08`). Quyền cấp ở mức bảng nên `svc_land_parcel` ghi được ngay; publication CDC theo bảng
+    nên Debezium thấy cột mới.
+  - View `shared.public_land_parcel` thêm `planning_affected_area_m2` ở cuối (`CREATE OR REPLACE VIEW`,
+    giữ quyền, không barrier vì vẫn không WHERE, không JOIN). Vẫn thuộc `T1.C1-PUBLIC-COLUMNS`.
+  - **Việc của `land-parcel-service`**: ghi `source_updated_at` khi áp ảnh dữ liệu, bỏ qua ảnh có
+    `source_updated_at` cũ hơn giá trị đang lưu; `GET /map/parcels/{parcel_code}/planning` đọc
+    `planning_affected_area_m2` từ view công khai thay vì trả `null`.

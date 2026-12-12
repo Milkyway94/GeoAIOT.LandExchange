@@ -11,6 +11,15 @@
 # chuỗi trong nháy kép, số nguyên, true/false/null. kiem-tra-su-kien.py đọc tệp bằng bộ đọc
 # riêng cho tập con này để không phụ thuộc gói ngoài.
 
+# Quy ước catalog_version (đề xuất của tài liệu, task T2.C1, ghi nhận G1 của V1; không phải bản chốt):
+#   - TĂNG 1 khi danh mục đổi phá tương thích: xoá một sự kiện; đổi tên sự kiện; đổi topic,
+#     partition_key, aggregate_type của sự kiện đã có; bỏ một phiên bản schema đang phát.
+#   - KHÔNG tăng khi thêm sự kiện mới, thêm người tiêu thụ, thêm phiên bản schema mới phát song
+#     song phiên bản cũ (QT-E4), hoặc sửa chú thích. Bên tiêu thụ gặp sự kiện chưa biết thì bỏ qua.
+#   Thư viện (libs/dotnet Gddd.Outbox EventCatalog.CatalogVersion, test so từng dòng với tệp này)
+#   phát hiện thêm sự kiện bằng so danh sách, không bằng số phiên bản.
+#   Giữ 1: từ bản đầu (T0.4) tới nay chỉ thêm sự kiện (sự kiện thứ 44 ilis.parcel_snapshot_synced
+#   ở T1.C5), chưa có thay đổi phá tương thích. Quy ước này cũng ở docs/04-api.md mục 4.2.
 catalog_version: 1
 
 transport:
@@ -299,6 +308,8 @@ events:
     version: 1
     schema: "schemas/restriction.created.v1.schema.json"
     aggregate_type: "parcel_restriction"
+    # payload.affected_case_ids có thể rỗng (T2.C1, báo cáo T1.6b): land-parcel-service không đọc
+    # shared.transaction_case; transaction-service tự tìm hồ sơ mở theo parcel_id.
     emitted_when: "Ghi nhận văn bản ngăn chặn"
     producers: [land-parcel-service]
     producers_status: "de_xuat"
@@ -548,10 +559,13 @@ events:
     partition_key_status: "de_xuat"
   - name: "ilis.parcel_snapshot_synced"
     # Đề xuất của tài liệu (T1.C5, báo cáo T1.7); docs/04 mục 4.2 có dòng từ T1.C7, đối chiếu như mọi sự kiện.
+    # Chỉ phát khi thửa đối chiếu không lệch (T2.C1, theo hiện thực T1.7b): thửa lệch chỉ đi
+    # sync.error_queued, không phát ảnh dữ liệu, để land-parcel-service không tự hoà giải (ràng buộc 3).
+    # payload.parcel.area_m2 ghi vào land_parcel.area_m2_cadastral (mô tả trong schema).
     version: 1
     schema: "schemas/ilis.parcel_snapshot_synced.v1.schema.json"
     aggregate_type: "ilis_parcel"
-    emitted_when: "Lấy về ảnh dữ liệu của một thửa từ iLIS"
+    emitted_when: "Lấy về ảnh dữ liệu của một thửa từ iLIS và đối chiếu không lệch"
     producers: [integration-gateway]
     producers_status: "de_xuat"
     consumers_doc: "land-parcel (cập nhật bản sao đọc)"

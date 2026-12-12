@@ -314,7 +314,7 @@ Hai quy tắc đi kèm bảng trên:
 
 Đường dẫn của realm cán bộ và realm công dân trên Keycloak (trang đăng nhập, điểm cấp và làm mới token) không phải API của sàn và không có trong bảng: gateway chuyển thẳng tới Keycloak, cụm quản trị áp giới hạn dải IP cho realm cán bộ ([phân quyền](06-phan-quyen.md) mục 5.6).
 
-**Tile bản đồ.** Theo `ADR-010` ([kiến trúc](02-kien-truc.md)), ba lớp `/tiles/listings/**`, `/tiles/admin-units/**`, `/tiles/parcels/**` do **pg_tileserv** sinh trực tiếp từ hàm `geo_tile.*` trong `infra/geo-tile` (task T1.9); gateway đổi đường dẫn sang pg_tileserv, không đi qua service. Bảng trên vẫn ghi service sở hữu dữ liệu của từng lớp, vì service đó giữ hợp đồng (đường dẫn nằm trong tệp OpenAPI của nó), quyết định cột nào được công khai và chịu trách nhiệm khi dữ liệu sai. Hai lớp `/tiles/planning/**` và `/tiles/price-zones/**` chưa có hàm MVT: lớp quy hoạch chưa có bảng nguồn trong `db/` (`CẦN CHỐT: T1.9-PLANNING-LAYER`), lớp vùng giá chưa chốt do pg_tileserv hay `pricing-service` sinh (`CẦN CHỐT: T1.9-PRICE-ZONE-LAYER`); tới khi chốt, gateway chuyển hai lớp này tới service sở hữu theo bảng. Phản hồi của mọi lớp: `200` với `Content-Type: application/vnd.mapbox-vector-tile`, `z`, `x`, `y` là số nguyên.
+**Tile bản đồ.** Theo `ADR-010` ([kiến trúc](02-kien-truc.md)), ba lớp `/tiles/listings/**`, `/tiles/admin-units/**`, `/tiles/parcels/**` do **pg_tileserv** sinh trực tiếp từ hàm `geo_tile.*` trong `infra/geo-tile` (task T1.9); gateway đổi đường dẫn sang pg_tileserv, không đi qua service. Bảng trên vẫn ghi service sở hữu dữ liệu của từng lớp, vì service đó giữ hợp đồng (đường dẫn nằm trong tệp OpenAPI của nó), quyết định cột nào được công khai và chịu trách nhiệm khi dữ liệu sai. Hai lớp `/tiles/planning/**` và `/tiles/price-zones/**` chưa có hàm MVT: lớp quy hoạch chưa có bảng nguồn trong `db/` (`CẦN CHỐT: T1.9-PLANNING-LAYER`, `CC-139`), lớp vùng giá chưa có dữ liệu hình học và chưa chốt do pg_tileserv hay `pricing-service` sinh (`CẦN CHỐT: T1.9-PRICE-ZONE-LAYER`, `CC-140`); tới khi chốt, gateway chuyển hai lớp này tới service sở hữu theo bảng. Phản hồi của mọi lớp: `200` với `Content-Type: application/vnd.mapbox-vector-tile`, `z`, `x`, `y` là số nguyên.
 
 `[CẦN CHỐT]` Cấu hình tập trung vào một `settings` service riêng hay mỗi service giữ nhóm khoá của mình. Ba dòng cấu hình trong bảng theo đề xuất "mỗi service giữ nhóm của mình" ở [kiến trúc](02-kien-truc.md) mục 3.3; `identity-service` giữ bảng `permission`. Ai trả lời: kiến trúc trưởng dự án.
 
@@ -800,7 +800,7 @@ Thân phản hồi (200):
 | QT-L2 | Số điện thoại liên hệ chỉ trả khi `listing.show_contact_phone = true`, và luôn ở dạng che một phần. |
 | QT-L3 | Phản hồi được cache ở CDN 60 giây theo khoá gồm toàn bộ tham số truy vấn. |
 | QT-L4 | `price_per_m2` do server tính, không nhận từ client. |
-| QT-L5 | Đề xuất của tài liệu (task T1.C6). `GET /api/v1/listings/{id}` trả `blockchain_anchor` theo lược đồ công khai `PublicAnchorRef` gồm đúng ba trường `status`, `verification_code`, `anchored_at`; không có mã băm, `tx_hash`, số khối hay tên lớp sổ cái ([bảo mật](09-bao-mat.md)). Lô chưa được lớp primary xác nhận thì `verification_code` và `anchored_at` là `null`, giao diện hiện "đang chờ ghi mốc". **Không bao giờ trả hay hiển thị mã giả**. Nguồn của mã xác minh còn `CC-103`; tới khi chốt, service trả `null`. |
+| QT-L5 | Đề xuất của tài liệu (task T1.C6). `GET /api/v1/listings/{id}` trả `blockchain_anchor` theo lược đồ công khai `PublicAnchorRef` gồm đúng ba trường `status`, `verification_code`, `anchored_at`; không có mã băm, `tx_hash`, số khối hay tên lớp sổ cái ([bảo mật](09-bao-mat.md)). Lô chưa được lớp primary xác nhận thì `verification_code` và `anchored_at` là `null`, giao diện hiện "đang chờ ghi mốc". **Không bao giờ trả hay hiển thị mã giả**. Nguồn của mã xác minh còn `CC-103`; tới khi chốt, service trả `null`. Quy tắc hiển thị (task T2.C1, từ báo cáo T1.10b): giao diện chỉ hiện mã khi `status = confirmed` **và** `verification_code` khác `null`; `status = confirmed` mà `verification_code` là `null` (trường hợp hiện tại vì `CC-103`) vẫn hiện "đang chờ ghi mốc", không hiện "đã ghi mốc" trơn và không sinh mã. |
 | QT-L6 | Đề xuất của tài liệu (task T1.C6). `GET /api/v1/listings/{id}` trả `supplementary_checks` (mã kiểm, căn cứ, kết quả, nguồn, thời điểm), tách khỏi `article55` và không cộng vào `article55_passed_count`. Mảng rỗng là chưa kiểm, không phải đạt. |
 | QT-L7 | Route giao diện của chi tiết tin là `/tin/:id` theo `listing.id` (uuid): bảng `listing` không có mã tin đọc được ([màn hình](07-man-hinh.md) `C-04`). |
 
@@ -815,7 +815,7 @@ Thân phản hồi (200):
 | GET | `/api/v1/tiles/parcels/{z}/{x}/{y}.mvt` | guest | Lớp hình học thửa đất, thuộc tính chỉ từ view công khai `shared.public_land_parcel`. Dưới mức thu phóng nhỏ nhất trả tile rỗng (`CẦN CHỐT: T1.9-PARCEL-MIN-ZOOM`, mặc định 15). Đề xuất của tài liệu, task T1.C6. |
 | GET | `/api/v1/map/clusters` | guest | Cụm gom thửa ở mức thu nhỏ. Trả tâm cụm, số thửa, khoảng giá. |
 | GET | `/api/v1/map/geocode` | guest | Tìm theo địa chỉ hoặc mã thửa, trả toạ độ và mức thu phóng đề nghị. Tham số `q` (bắt buộc), `admin_unit_code`, `limit` (1–10, mặc định 5); trả mảng ứng viên `GeocodeResult` (`kind`, `label`, `admin_unit`, `parcel_code`, `point`, `zoom`, `bbox`), mảng rỗng khi không thấy. |
-| GET | `/api/v1/map/parcels/{parcel_code}/planning` | guest | Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không. Trả `ParcelPlanning`: `planning_status` nguyên văn từ VNPT iLIS, `planning_affected_area_m2`, `is_affected` (null khi chưa có dữ liệu, không được hiển thị thành "không vướng"). Chưa có bảng quy hoạch nên chưa trả loại quy hoạch hay tên dự án (`CẦN CHỐT: T1.9-PLANNING-LAYER`). |
+| GET | `/api/v1/map/parcels/{parcel_code}/planning` | guest | Tra cứu thửa đất có thuộc quy hoạch thu hồi hay giao thông không. Trả `ParcelPlanning`: `planning_status` nguyên văn từ VNPT iLIS, `planning_affected_area_m2`, `is_affected` (null khi chưa có dữ liệu, không được hiển thị thành "không vướng"). Chưa có bảng quy hoạch nên chưa trả loại quy hoạch hay tên dự án (`CẦN CHỐT: T1.9-PLANNING-LAYER`, `CC-139`). `planning_affected_area_m2` đọc từ view công khai `shared.public_land_parcel` (cột thêm ở task T2.C1). |
 
 `GET /api/v1/map/clusters` phản hồi:
 
@@ -837,7 +837,7 @@ Thân phản hồi (200):
 | QT-M2 | Khoá cache tile gồm cả tham số lọc; không trộn tile của hai bộ lọc khác nhau. |
 | QT-M3 | Mức thu phóng nhỏ hơn 12 không trả hình học từng thửa, chỉ trả cụm, để không đẩy hàng nghìn hình học về trình duyệt. |
 | QT-M4 | `geo-tile` đọc trên read replica, không đọc trên primary. |
-| QT-M5 | Đề xuất của tài liệu (task T1.C6). Phần tử của `/map/clusters` có `status` (giá trị `listing_status`, chỉ khi `parcel_count = 1`) và `status_counts` (số thửa theo `listing_status`) để dựng chú giải trạng thái của `MapSearch.dc.html`. |
+| QT-M5 | Đề xuất của tài liệu (task T1.C6, sửa ở T2.C1). Lược đồ `MapCluster` của `/map/clusters` còn hai trường `status`, `status_counts` (giá trị `listing_status`) nhưng **`land-parcel-service` không trả** và hai trường đánh dấu bỏ (`deprecated`): `listing_status` là dữ liệu của `transaction-service`, `land-parcel-service` không đọc chéo schema `transaction` (`ADR-001` hệ quả 1; báo cáo T1.6b). Trạng thái tin trên bản đồ lấy từ lớp `/tiles/listings` (chỉ tin đã công bố, view `transaction.public_listing`). Chú giải các trạng thái khác trên `MapSearch.dc.html`: `CC-147`. |
 | QT-M6 | Ba lớp `listings`, `admin-units`, `parcels` do pg_tileserv phục vụ qua gateway (mục 1.9, đoạn "Tile bản đồ"); `z`, `x`, `y` là số nguyên, phản hồi `200 application/vnd.mapbox-vector-tile`. |
 
 ### 3.5 Hồ sơ giao dịch — phía công dân
@@ -1903,6 +1903,16 @@ Tham số và lược đồ của bốn endpoint tra giá bảng (đề xuất c
 
 Chọn "tất cả các đường" trên `LandPriceLookup.dc.html` gọi `compare`, không gọi `GET /api/v1/land-prices` thiếu `zone_code`.
 
+Bổ sung ở task T2.C1 (đề xuất của tài liệu, theo hiện thực `pricing-service` task T1.8b):
+
+- `compare` theo đúng quy tắc chung trên: thiếu hệ số K hiệu lực thì `422 PRICE_REFERENCE_UNAVAILABLE`, không trả `price_after_k_per_m2` hay `k_coefficient` bằng `null`.
+- `zones`: không có kỳ bảng giá hiệu lực tại `effective_on` thì `404` (`details` issue `no_effective_period`); có kỳ mà phường, xã không có vùng thì `200` với `data` rỗng.
+- `parcel/{parcel_code}`: tra thửa qua gRPC `LandParcelService.GetParcelByCode` (thêm ở T2.C1); không có thửa `404`, tham số sai định dạng `400`.
+- `POST /admin/land-prices/periods`: gọi lại cùng `Idempotency-Key`, cùng thân trả `200` với header `Idempotent-Replay: true` và kết quả lần đầu; cùng khoá khác thân trả `409 IDEMPOTENCY_KEY_REUSED` (mục 1.6).
+- `positions[].position_desc` có thể `null` hoặc vắng (cột `land_price_table.position_desc` không bắt buộc).
+- `AdminUnitRef.name` có thể `null` khi service chưa tra được tên đơn vị; client hiển thị mã. `AdminUnitRef.legacy_province_name` (mới) là tên địa bàn trước 01/7/2025, lấy từ cấu hình của bản triển khai tới khi chốt `CC-99`.
+- Tra giá theo số tờ, số thửa và phường, xã như ô nhập trên `LandPriceLookup.dc.html`: chưa có tham số; xem `CC-146`. Tới khi chốt, ô tra giá theo thửa nhận mã thửa (`parcel_code`).
+
 `GET /api/v1/market-prices` chỉ trả số liệu tổng hợp từ các giao dịch đã hoàn tất mà công dân đồng ý công bố giá, **không kèm thông tin cá nhân**. Nguồn là bảng `fact_published_price` trong ClickHouse.
 
 Tham số và phản hồi của `GET /api/v1/market-prices` (lược đồ `MarketPriceSummary` ở `contracts/openapi/reporting-service.openapi.yaml`, thêm ở task T1.C2 theo khối "Giá giao dịch thực tế đã công bố" của `LandPriceLookup.dc.html`; đây là đề xuất của tài liệu, không phải bản chốt):
@@ -2673,9 +2683,9 @@ Quy tắc chung cho webhook vào:
 | Quy tắc | Nội dung |
 |---|---|
 | QT-W1 | Xác minh chữ ký trước khi đọc nội dung. Chữ ký sai trả 401 và ghi `audit_log` mã `webhook.signature_invalid`. |
-| QT-W2 | Mỗi webhook có trường tham chiếu duy nhất lưu với ràng buộc `UNIQUE`, để lần đến trùng bị bỏ qua về mặt nghiệp vụ. |
+| QT-W2 | Mỗi webhook có trường tham chiếu duy nhất lưu với ràng buộc `UNIQUE`, để lần đến trùng bị bỏ qua về mặt nghiệp vụ. Lần đến trùng trả `200` (không phải lỗi) để bên gửi không thử lại. Với `/webhooks/ilis` (đề xuất của tài liệu, task T2.C1, theo hiện thực T1.7b): trường tham chiếu là `webhook_ref` (bắt buộc; tên trường còn `CC-08`), lần đầu trả `201` với `status = queued` và `sync_job_id`, lần trùng trả `200` với `status = duplicate`; lược đồ ở `contracts/openapi/integration-gateway.openapi.yaml`. |
 | QT-W3 | Trả 200 nhanh (dưới 1 giây), ghi việc cần xử lý vào outbox trong cùng giao dịch nhận webhook rồi xử lý bất đồng bộ (sự kiện nghiệp vụ qua Kafka, mục 4.2), để hệ thống ngoài không thử lại vô ích. |
-| QT-W4 | Nội dung thô lưu nguyên vào cột `jsonb` để truy vết. |
+| QT-W4 | Nội dung thông báo lưu vào cột `jsonb` để truy vết, **sau khi che dữ liệu cá nhân**, không lưu bản thô (sửa ở task T2.C1 cho khớp `integration_webhook_receipt` của `db/land_parcel/migrations/V005__integration_sync.sql`: cột `payload_masked`, `CHECK (masking_applied = true)`; [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.26, [bảo mật](09-bao-mat.md) mục 9.11). Bản trước ghi "nội dung thô lưu nguyên", trái với ràng buộc của bảng. Đề xuất của tài liệu. |
 
 ### 4.2 Sự kiện nội bộ
 
@@ -2690,6 +2700,7 @@ Quy tắc chung cho webhook vào:
 | Nhóm tiêu thụ | Mỗi service tiêu thụ một nhóm, tên bằng tên service |
 | Dead letter | Thất bại sau 5 lần thử lại thì chuyển sang topic `gddd.domain.dlt.<service tiêu thụ>` (`QT-E2`). Tên service giữ nguyên văn, kể cả hậu tố `-service`, ví dụ `gddd.domain.dlt.notification-service` (đề xuất của tài liệu, ghi ở `contracts/events/catalog.yaml`) |
 | Số phân vùng, hệ số nhân bản, thời hạn giữ | `[CẦN CHỐT]` (`EV-02`). Ai trả lời: đơn vị quản trị hạ tầng của Sở Nông nghiệp và Môi trường |
+| Phiên bản danh mục (`catalog_version` ở `catalog.yaml`) | Đề xuất của tài liệu (task T2.C1): tăng 1 khi danh mục đổi phá tương thích (xoá hoặc đổi tên sự kiện; đổi topic, khoá phân vùng, `aggregate_type` của sự kiện đã có; bỏ một phiên bản schema đang phát). Thêm sự kiện mới, thêm người tiêu thụ, thêm phiên bản schema phát song song theo QT-E4 thì **không** tăng; bên tiêu thụ bỏ qua sự kiện chưa biết. Hiện là `1`: từ T0.4 tới nay chỉ thêm sự kiện. `event_version` của từng sự kiện theo QT-E4, độc lập với số này |
 
 Mẫu transactional outbox là bắt buộc: service ghi `outbox_event` trong schema của chính nó, trong cùng giao dịch nghiệp vụ; một job của chính service đọc và phát lên Kafka. Bảng `outbox_event` có đủ cột của vỏ chung dưới đây ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.9). `aggregate_id` là chuỗi: `uuid` dạng chuẩn, hoặc khoá text nguyên văn với bản ghi gốc khoá text như `integration_endpoint`.
 
@@ -2728,7 +2739,7 @@ Vỏ chung của mọi sự kiện:
 | `parcel.synced` | Đồng bộ xong một thửa | — | `parcel_id`, `sync_status`, `changed_fields` |
 | `parcel.locked` | Tạm khoá do lệch dữ liệu | notification (cán bộ), case, integration-gateway | `parcel_id`, `sync_status`, `sync_error_id` |
 | `parcel.unlocked` | Mở lại sau khi xử lý lệch | notification | `parcel_id`, `resolved_by` |
-| `restriction.created` | Ghi nhận văn bản ngăn chặn | case (tự tạm dừng hồ sơ), notification, audit | `restriction_id`, `parcel_id`, `restriction_type`, `impact`, `affected_case_ids` |
+| `restriction.created` | Ghi nhận văn bản ngăn chặn | case (tự tạm dừng hồ sơ), notification, audit | `restriction_id`, `parcel_id`, `restriction_type`, `impact`, `affected_case_ids` (có thể rỗng; case tự tìm hồ sơ mở theo mã thửa) |
 | `restriction.expiring` | Sắp hết hiệu lực trong 30 ngày | notification (cán bộ) | `restriction_id`, `effective_to` |
 | `restriction.released` | Xác nhận gỡ chặn | case, notification | `restriction_id`, `parcel_id`, `released_by` |
 | `payment.order_created` | Tạo đơn nộp tiền | notification | `payment_order_id`, `order_code`, `total_amount_vnd`, `transfer_memo` |
@@ -2747,7 +2758,7 @@ Vỏ chung của mọi sự kiện:
 | `sync.completed` | Kết thúc phiên đồng bộ | reporting | `sync_job_id`, `status`, `records_read`, `records_error` |
 | `sync.failed` | Phiên đồng bộ lỗi | notification (quản trị hệ thống) | `sync_job_id`, `endpoint_code`, `error_summary` |
 | `sync.error_queued` | Thêm bản ghi vào hàng đợi lỗi | notification (cán bộ địa chính), land-parcel | `sync_error_id`, `error_code`, `parcel_id`, `occurrence_count` |
-| `ilis.parcel_snapshot_synced` | Lấy về ảnh dữ liệu của một thửa từ iLIS | land-parcel (cập nhật bản sao đọc) | `ilis_parcel_id`, `parcel_id`, `sync_job_id`, `source_updated_at`, `fetched_at`, `parcel`, `certificates`, `land_users`, `restrictions` |
+| `ilis.parcel_snapshot_synced` | Lấy về ảnh dữ liệu của một thửa từ iLIS và đối chiếu không lệch | land-parcel (cập nhật bản sao đọc) | `ilis_parcel_id`, `parcel_id`, `sync_job_id`, `source_updated_at`, `fetched_at`, `parcel`, `certificates`, `land_users`, `restrictions` |
 | `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
 | `audit.entry_recorded` | Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động | audit | `category`, `action_code`, `action_label`, `actor_role_code`, `target_type`, `target_id`, `target_label`, `result`, `admin_unit_code`, `client_ip`, `user_agent`, `session_id`, `details`, `is_sensitive`, `anchor_mode`, `ledger_record` |
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |

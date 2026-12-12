@@ -5792,6 +5792,24 @@ paths:
             schema:
               $ref: '#/components/schemas/IssuePricePeriodRequest'
       responses:
+        '200':
+          description: |
+            Gọi lại cùng Idempotency-Key và cùng thân yêu cầu (docs/04 mục 1.6): trả lại kết quả
+            của lần đầu, không ghi thêm. Header Idempotent-Replay = true. Đề xuất của tài liệu
+            (task T2.C1, theo hiện thực T1.8b).
+          headers:
+            Idempotent-Replay:
+              description: Luôn là true ở phản hồi này.
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IssuedPricePeriod'
         '201':
           description: Thành công
           content:
@@ -5807,6 +5825,14 @@ paths:
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            IDEMPOTENCY_KEY_REUSED khi cùng khoá nhưng thân yêu cầu khác lần trước;
+            CONFLICT_DUPLICATE khi kỳ đã ghi mà không đọc lại được nội dung để so (docs/04 mục 1.6).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /land-prices:
@@ -5873,7 +5899,12 @@ paths:
                             position_code:
                               $ref: '#/components/schemas/LandPricePosition'
                             position_desc:
-                              type: string
+                              type:
+                              - string
+                              - 'null'
+                              description: Mô tả vị trí (land_price_table.position_desc, cột không bắt
+                                buộc). Có thể null hoặc vắng khi kỳ bảng giá không ghi mô tả; client dùng
+                                nhãn của position_code.
                             price_per_m2:
                               type: integer
                               format: int64
@@ -5900,6 +5931,11 @@ paths:
       description: |
         Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
         phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
+
+        Thống nhất với GET /land-prices (task T2.C1, theo hiện thực T1.8b và docs/04 mục 3.10):
+        không xác định được kỳ bảng giá thì 404; có kỳ nhưng chưa có hệ số K hiệu lực thì 422
+        PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân K và không trả k_coefficient null.
+        Phường, xã không có vùng giá nào cho loại đất, vị trí đã chọn thì 200 với data rỗng.
       security: []
       parameters:
       - name: admin_unit_code
@@ -5943,9 +5979,7 @@ paths:
                           type: integer
                           format: int64
                         price_after_k_per_m2:
-                          type:
-                          - integer
-                          - 'null'
+                          type: integer
                           format: int64
                   meta:
                     allOf:
@@ -5957,9 +5991,9 @@ paths:
                         position_code:
                           $ref: '#/components/schemas/LandPricePosition'
                         k_coefficient:
-                          type:
-                          - number
-                          - 'null'
+                          type: number
+                          description: Hệ số K đã nhân (numeric(6,4)). Thiếu hệ số hiệu lực thì cả endpoint
+                            trả 422.
         '400':
           $ref: '#/components/responses/ValidationError'
         '404':
@@ -5998,6 +6032,9 @@ paths:
         CC-105 — quy tắc làm tròn. Không xác định được vùng, vị trí, dòng giá, hệ số K hoặc
         quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
         thiếu; không trả một con số thay thế và không đoán vị trí 1.
+
+        Tra thửa theo parcel_code qua gRPC LandParcelService.GetParcelByCode (thêm ở task
+        T2.C1); không có thửa thì 404. effective_on sai định dạng thì 400.
       security: []
       parameters:
       - name: parcel_code
@@ -6023,6 +6060,8 @@ paths:
                     $ref: '#/components/schemas/ParcelLandPrice'
                   meta:
                     $ref: '#/components/schemas/LandPriceMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/RateLimited'
         '404':
@@ -6037,6 +6076,9 @@ paths:
       description: |
         Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
         xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
+        Không có kỳ bảng giá hiệu lực tại effective_on thì 404 NOT_FOUND kèm details issue
+        no_effective_period (task T2.C1, theo hiện thực T1.8b); có kỳ mà phường, xã không có
+        vùng nào thì 200 với data rỗng.
       security: []
       parameters:
       - name: admin_unit_code
@@ -6076,6 +6118,8 @@ paths:
                     - $ref: '#/components/schemas/LandPriceMeta'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
   /admin/audit-logs:
@@ -8529,6 +8573,15 @@ paths:
       description: |
         Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
         cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
+
+        Đề xuất của tài liệu (task T2.C1, theo hiện thực của integration-gateway task T1.7b);
+        nội dung thông báo và cách xác thực còn CẦN CHỐT: CC-08 (iLIS có webhook không, nội dung
+        ra sao), CC-12 (mTLS hay chữ ký). Tới khi chốt: xác thực trước khi đọc thân (QT-W1;
+        sai trả 401 và ghi kiểm toán webhook.signature_invalid); thân là đối tượng JSON tối đa
+        64 KiB, bắt buộc có webhook_ref (QT-W2). Thông báo chỉ là tín hiệu: service ghi biên nhận
+        (integration_webhook_receipt, nội dung đã che, QT-W4) và xếp một phiên ilis_delta trong
+        cùng giao dịch (QT-W3), trả 201. Cùng webhook_ref đến lại thì không xếp phiên mới, trả
+        200 với status = duplicate để bên gửi không thử lại.
       security: []
       requestBody:
         required: true
@@ -8536,20 +8589,69 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              required:
+              - webhook_ref
+              properties:
+                webhook_ref:
+                  type: string
+                  minLength: 1
+                  description: |
+                    Tham chiếu duy nhất của thông báo phía iLIS (QT-W2), lưu ở
+                    integration_webhook_receipt.webhook_ref với UNIQUE (endpoint_code,
+                    webhook_ref). Tên trường là đề xuất phía sàn (CẦN CHỐT: CC-08).
+              additionalProperties: true
+              description: 'Các trường khác theo tài liệu webhook của iLIS khi có (CẦN CHỐT: CC-08); lưu
+                sau khi che.'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Thông báo trùng webhook_ref đã nhận trước đó; bỏ qua về mặt nghiệp vụ (QT-W2)
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - webhook_ref
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      status:
+                        type: string
+                        const: duplicate
+        '201':
+          description: Đã ghi biên nhận và xếp phiên đồng bộ ilis_delta
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - webhook_ref
+                    - sync_job_id
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      sync_job_id:
+                        type: string
+                        format: uuid
+                        description: sync_job.id của phiên ilis_delta vừa xếp (trigger_kind = event)
+                      status:
+                        type: string
+                        const: queued
         '400':
           $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
   /webhooks/notary:
@@ -9203,9 +9305,16 @@ components:
           examples:
           - 92TA
         name:
-          type: string
+          type:
+          - string
+          - 'null'
           examples:
           - Phường Tân An
+          description: |
+            Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+            từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+            có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+            (task T2.C1). Trường vẫn luôn có mặt.
         level:
           type: string
           enum:
@@ -9217,6 +9326,19 @@ components:
           - string
           - 'null'
           description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
+        legacy_province_name:
+          type:
+          - string
+          - 'null'
+          examples:
+          - Hậu Giang cũ
+          description: |
+            Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+            T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+            chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+            hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+            QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+            suy tên. CẦN CHỐT: CC-99.
     LandTypeRef:
       type: object
       required:
@@ -10476,13 +10598,19 @@ components:
           - expired
           - restricted
           - null
+          deprecated: true
           description: |
-            Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
-            khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
-            chú giải trạng thái trên MapSearch.dc.html.
+            KHÔNG được land-parcel-service trả (task T2.C1, từ báo cáo T1.6b): listing_status là
+            dữ liệu của transaction-service (schema transaction); land-parcel-service không đọc
+            chéo schema đó (ADR-001 hệ quả 1). Trường giữ lại để không phá tương thích lược đồ,
+            luôn vắng; bỏ ở phiên bản API sau. Trạng thái tin trên bản đồ lấy từ lớp
+            /tiles/listings (geo_tile.listings đọc transaction.public_listing, chỉ tin đã công
+            bố). Chú giải các trạng thái khác trên MapSearch.dc.html: CC-147.
         status_counts:
           type: object
-          description: Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status.
+          deprecated: true
+          description: |
+            KHÔNG được land-parcel-service trả, cùng lý do với status (task T2.C1, CC-147).
           additionalProperties:
             type: integer
             minimum: 0
@@ -10542,7 +10670,10 @@ components:
           type:
           - number
           - 'null'
-          description: Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân.
+          description: |
+            Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. Đọc từ cột
+            planning_affected_area_m2 của view công khai shared.public_land_parcel (thêm ở task
+            T2.C1, db/shared V004; CẦN CHỐT: T1.C1-PUBLIC-COLUMNS); null khi iLIS chưa có dữ liệu.
         is_affected:
           type:
           - boolean
@@ -10974,6 +11105,10 @@ components:
         Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
         và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
         mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+
+        Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
+        verification_code khác null. status = confirmed mà verification_code null (hiện tại,
+        vì CC-103) thì vẫn hiển thị "đang chờ ghi mốc".
       properties:
         status:
           $ref: '#/components/schemas/AnchorStatus'

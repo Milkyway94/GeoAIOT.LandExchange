@@ -404,7 +404,9 @@ gddd_public_read    chỉ SELECT trên shared.public_land_parcel, transaction.pu
                     land_parcel.public_parcel_geometry, land_parcel.public_admin_unit (T1.C5)
 ```
 
-`[CẦN CHỐT]` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch; tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+Không vai trò nào ở trên có quyền `TEMP` trên cơ sở dữ liệu (task T2.C1, `QD-TEMP-01`, quyết định của người điều hành dự án ngày 12/12/2026, không phải của chủ đầu tư): `PUBLIC` bị thu `TEMPORARY`, không cấp lại cho ai vì không service nào dùng bảng tạm. Tài khoản ứng dụng không tạo được hàm tạm để rò rỉ giá trị qua điều kiện của view công khai; tuỳ chọn chặn đẩy điều kiện (barrier) của view vẫn giữ theo luật ở `db/README.md` mục "Thay đổi ở T1.C8".
+
+`[CẦN CHỐT]` Danh sách cột công khai của hai view (mã `T1.C1-PUBLIC-COLUMNS`). Tài liệu đề xuất tối thiểu: thửa đất gồm mã thửa, số tờ, số thửa, phường xã, địa chỉ, loại đất, diện tích, loại thời hạn, tình trạng quy hoạch, trạng thái giao dịch, diện tích bị quy hoạch (thêm ở T2.C1); tin rao bán gồm mọi cột hiển thị trên tin trừ mã hồ sơ, số điện thoại đã che chỉ khi người đăng cho phép. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
 `[CẦN CHỐT]` `AC-011` đòi một tài khoản cơ sở dữ liệu riêng cho chức năng quản trị (mã `T1.C1-AC011`). Lược đồ hiện có chín tài khoản theo service; chức năng quản trị chạy trong `identity-service` và các service khác bằng tài khoản của service đó, và lớp 2 chặn `system_admin` bằng biến `app.roles` (`RLS-02`). Câu hỏi: có cần tài khoản thứ mười riêng cho quản trị (một service mở hai kết nối) hay chặn theo vai trò ở lớp 2 là đủ. Ai trả lời: bộ phận an toàn thông tin của Sở.
 

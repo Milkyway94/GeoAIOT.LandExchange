@@ -1379,13 +1379,19 @@ components:
           - expired
           - restricted
           - null
+          deprecated: true
           description: |
-            Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
-            khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
-            chú giải trạng thái trên MapSearch.dc.html.
+            KHÔNG được land-parcel-service trả (task T2.C1, từ báo cáo T1.6b): listing_status là
+            dữ liệu của transaction-service (schema transaction); land-parcel-service không đọc
+            chéo schema đó (ADR-001 hệ quả 1). Trường giữ lại để không phá tương thích lược đồ,
+            luôn vắng; bỏ ở phiên bản API sau. Trạng thái tin trên bản đồ lấy từ lớp
+            /tiles/listings (geo_tile.listings đọc transaction.public_listing, chỉ tin đã công
+            bố). Chú giải các trạng thái khác trên MapSearch.dc.html: CC-147.
         status_counts:
           type: object
-          description: Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status.
+          deprecated: true
+          description: |
+            KHÔNG được land-parcel-service trả, cùng lý do với status (task T2.C1, CC-147).
           additionalProperties:
             type: integer
             minimum: 0
@@ -1444,7 +1450,10 @@ components:
           type:
           - number
           - 'null'
-          description: Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân.
+          description: |
+            Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. Đọc từ cột
+            planning_affected_area_m2 của view công khai shared.public_land_parcel (thêm ở task
+            T2.C1, db/shared V004; CẦN CHỐT: T1.C1-PUBLIC-COLUMNS); null khi iLIS chưa có dữ liệu.
         is_affected:
           type:
           - boolean
