@@ -61,6 +61,52 @@ public sealed class SystemCaseCommands(ITransactionDb db, CaseWorkflow workflow,
     }
 
     /// <summary>
+    /// Đồng bộ cờ giữ thửa sau khi hồ sơ rời draft (nộp) hoặc tới trạng thái cuối (QT-R8, SetParcelCaseHold). Chạy từ bộ
+    /// tiêu thụ case.state_changed, ngoài giao dịch CSDL của nghiệp vụ: sự kiện đã nằm trong outbox cùng giao dịch chuyển
+    /// trạng thái nên không mất khi land-parcel-service tạm lỗi; lỗi gọi thì ném ra để bộ tiêu thụ thử lại. Luôn gửi giá
+    /// trị đúng tại thời điểm xử lý (thửa còn hồ sơ mở hay không), không suy từ sự kiện, nên gọi lặp hay đến muộn đều vô
+    /// hại. Trả null khi không có hồ sơ.
+    /// </summary>
+    public async Task<bool?> SyncParcelHoldForCaseAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        var parcelId = await db.Cases.AsNoTracking().Where(c => c.Id == caseId).Select(c => (Guid?)c.ParcelId).FirstOrDefaultAsync(cancellationToken);
+        if (parcelId is not { } pid)
+        {
+            return null;
+        }
+
+        var open = await OpenCaseIdsHoldingParcelAsync(db, pid, cancellationToken);
+        var hasOpen = open.Count > 0;
+        await parcelHold.SetAsync(pid, hasOpen, hasOpen && !open.Contains(caseId) ? open[0] : caseId, cancellationToken);
+        return hasOpen;
+    }
+
+    /// <summary>
+    /// parcel.trade_status_changed: transaction-service không giữ bản sao trade_status (đọc trực tiếp land-parcel-service
+    /// lúc tạo và nộp hồ sơ, chặn locked, restricted, not_digitized). Việc còn lại là tự chữa lệch cờ giữ thửa: thửa về
+    /// tradable mà còn hồ sơ mở thì đặt lại in_case (như restriction.released, ví dụ sau khi mở khoá lệch dữ liệu); thửa ở
+    /// in_case mà không còn hồ sơ mở thì bỏ giữ. Trạng thái khác (locked, restricted, not_digitized) ưu tiên cao hơn in_case
+    /// nên không làm gì. Trả true khi đã gọi land-parcel-service.
+    /// </summary>
+    public async Task<bool> ReconcileParcelHoldAsync(Guid parcelId, ParcelTradeStatus toStatus, CancellationToken cancellationToken)
+    {
+        if (toStatus is not (ParcelTradeStatus.Tradable or ParcelTradeStatus.InCase))
+        {
+            return false;
+        }
+
+        var open = await OpenCaseIdsHoldingParcelAsync(db, parcelId, cancellationToken);
+        var hasOpen = open.Count > 0;
+        if (hasOpen == (toStatus == ParcelTradeStatus.InCase))
+        {
+            return false;
+        }
+
+        await parcelHold.SetAsync(parcelId, hasOpen, hasOpen ? open[0] : null, cancellationToken);
+        return true;
+    }
+
+    /// <summary>
     /// Hồ sơ đang giữ thửa ở in_case: trạng thái mở (CaseStateMachine.IsOpen, gồm suspended), cũ nhất trước.
     /// CẦN CHỐT: T2.6b-DRAFT-HOLD — hồ sơ nháp (draft) chưa nộp không giữ thửa (đề xuất của tài liệu: nếu không, bất kỳ ai
     /// lập nháp cũng khoá được thửa).
