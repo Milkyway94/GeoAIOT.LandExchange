@@ -63,6 +63,48 @@
   color: var(--tx3);
 }
 
+.mp-geo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-6);
+  overflow: hidden;
+}
+
+.mp-geo li + li {
+  border-top: 1px solid var(--bd2);
+}
+
+.mp-geo__btn {
+  width: 100%;
+  min-height: 36px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  background: var(--sf);
+  color: var(--tx);
+  font: inherit;
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mp-geo__btn:hover {
+  background: var(--pril);
+  color: var(--pri);
+}
+
+.mp-geo__btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.mp-geo__sub {
+  color: var(--tx3);
+}
+
 .mp-check__note {
   flex-basis: 100%;
   padding-left: 24px;
@@ -187,7 +229,37 @@
   height: 36px;
   padding: 0;
   border-radius: 50%;
-  background: var(--acc);
+  background: var(--pri);
+}
+
+/* Màu viền ghim theo chú giải trạng thái (MapSearch.dc.html, MapCluster.status / status_counts). */
+.mp-pin:not(.mp-pin--cluster) {
+  background: var(--sf);
+  color: var(--tx);
+  border: 2px solid var(--bd);
+}
+
+.mp-pin--ok {
+  border-color: var(--ok) !important;
+}
+
+.mp-pin--w {
+  border-color: var(--warn) !important;
+}
+
+.mp-pin--e {
+  border-color: var(--err) !important;
+}
+
+.mp-pin--cluster.mp-pin--ok,
+.mp-pin--cluster.mp-pin--w,
+.mp-pin--cluster.mp-pin--e {
+  border-width: 3px;
+  border-style: solid;
+}
+
+.mp-pin:hover {
+  transform: translateY(-1px);
 }
 
 .mp-pin:focus-visible {

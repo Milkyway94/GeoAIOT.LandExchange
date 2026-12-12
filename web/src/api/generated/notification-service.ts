@@ -627,6 +627,12 @@ export interface paths {
             parameters: {
                 query?: {
                     category?: components["schemas"]["NewsCategory"][];
+                    /** @description Tìm theo tiêu đề và tóm tắt của phiên bản đang phát hành. Đề xuất (task T1.C6). */
+                    q?: string;
+                    /** @description Đề xuất (task T1.C6). Tin ghim (is_pinned) luôn đứng đầu. Sắp xếp "theo đơn vị
+                     *     phát hành" trên News.dc.html chưa có cột nguồn, xem CẦN CHỐT: CC-134.
+                     *      */
+                    sort?: "-published_at" | "published_at";
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -644,10 +650,11 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["NewsItem"][];
-                            meta?: components["schemas"]["PageMeta"];
+                            meta?: components["schemas"]["NewsListMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -666,10 +673,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Chi tiết một tin đã phát hành */
+        /**
+         * Chi tiết một tin đã phát hành
+         * @description Trả phiên bản đang phát hành kèm version_history. Tin đã thu hồi vẫn mở được bằng
+         *     đường dẫn cũ, kèm withdrawn_at, withdraw_reason, withdrawn_by (AC-007).
+         *     Tham số version_no (đề xuất, task T1.C6) mở một phiên bản đã phát hành trước đây,
+         *     nguồn news_article_version; bản nháp và bản chưa phát hành trả 404.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    version_no?: number;
+                };
                 header?: never;
                 path: {
                     slug: string;
@@ -794,6 +810,9 @@ export interface components {
             slug?: string;
             title?: string;
             summary?: string;
+            /** @description Toàn văn. CẦN CHỐT: CC-134 — định dạng (văn bản thuần, Markdown hay HTML đã lọc);
+             *     tới khi chốt client đọc như văn bản thuần và không chèn HTML.
+             *      */
             body?: string | null;
             category?: components["schemas"]["NewsCategory"];
             status?: components["schemas"]["PublishableContentStatus"];
@@ -804,7 +823,43 @@ export interface components {
             /** Format: date-time */
             withdrawn_at?: string | null;
             withdraw_reason?: string | null;
+            /** @description Người quyết định thu hồi (news_article_version.withdrawn_by_officer_id); null khi tin chưa thu hồi. */
+            withdrawn_by?: components["schemas"]["OfficerRef"] | null;
+            /** @description Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu) */
+            version_no?: number | null;
+            /**
+             * Format: date
+             * @description Ngày hiệu lực của văn bản (C-16 "Hiệu lực từ"), khác ngày phát hành. CẦN CHỐT:
+             *     CC-134 — db/notification chưa có cột; tới khi chốt trả null, giao diện không lấy
+             *     ngày phát hành thay cho ngày hiệu lực.
+             *
+             */
+            effective_from?: string | null;
+            /** @description Đơn vị phát hành hiển thị trên News.dc.html (ví dụ Văn phòng Đăng ký đất đai).
+             *     CẦN CHỐT: CC-134 — db/notification chưa có cột; tới khi chốt trả null.
+             *      */
+            issuing_unit_name?: string | null;
+            /** @description Bản PDF tải về (C-16). CẦN CHỐT: CC-134 — lấy từ attachment_keys của phiên bản
+             *     hay sinh từ body; tới khi chốt trả null và giao diện ẩn nút tải.
+             *      */
+            pdf_url?: string | null;
+            /** @description Chỉ có ở GET /news/{slug}; null ở danh sách. Chỉ các phiên bản đã phát hành. */
+            version_history?: {
+                version_no?: number;
+                /** Format: date-time */
+                published_at?: string;
+                /** Format: date-time */
+                withdrawn_at?: string | null;
+            }[] | null;
             version?: number;
+        };
+        NewsListMeta: components["schemas"]["PageMeta"] & {
+            /** @description Đề xuất (task T1.C6). Số tin đang phát hành theo từng giá trị news_category,
+             *     tính theo q nhưng bỏ qua tham số category, để dựng số trên chip chuyên mục.
+             *      */
+            category_counts?: {
+                [key: string]: number;
+            };
         };
         OfficerRef: {
             /** Format: uuid */

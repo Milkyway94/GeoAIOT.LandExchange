@@ -13,18 +13,23 @@ import { categoryView, isWithdrawn, parseArticle, type NewsItem } from "./newsVi
 
 function Body({ item }: { item: NewsItem }) {
   const cat = categoryView(item.category);
+  // Người quyết định thu hồi (AC-007): họ tên và đơn vị, không hiển thị mã cán bộ.
+  const withdrawnBy = [item.withdrawn_by?.full_name, item.withdrawn_by?.unit_name].filter(Boolean).join(", ");
   return (
     <article className="cd nw-article">
       {isWithdrawn(item) ? (
         <div className="cd--alert-warn nw-withdrawn" role="status">
           <strong>Tin đã thu hồi</strong> lúc {formatDateTime(item.withdrawn_at)}.
-          {item.withdraw_reason ? ` Lý do: ${item.withdraw_reason}` : ""} Nội dung dưới đây giữ lại để tra cứu, không còn hiệu lực.
+          {item.withdraw_reason ? ` Lý do: ${item.withdraw_reason}` : ""}
+          {withdrawnBy ? ` Người quyết định: ${withdrawnBy}.` : ""} Nội dung dưới đây giữ lại để tra cứu, không còn hiệu lực.
         </div>
       ) : null}
       <div className="nw-featured__meta">
         <Badge tone={cat.tone}>{cat.label}</Badge>
         <span className="tn">{formatDate(item.published_at)}</span>
-        {item.published_by?.unit_name ? <span className="nw-row__by">{item.published_by.unit_name}</span> : null}
+        {(item.issuing_unit_name ?? item.published_by?.unit_name) ? (
+          <span className="nw-row__by">{item.issuing_unit_name ?? item.published_by?.unit_name}</span>
+        ) : null}
         <MockNote />
       </div>
       <h1 className="nw-article__title">{item.title}</h1>

@@ -454,6 +454,17 @@
     color var(--dur-fast);
 }
 
+.chip__n {
+  margin-left: var(--sp-2);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--tx3);
+}
+
+.chip.on .chip__n {
+  color: var(--pri);
+}
+
 .chip:hover {
   border-color: var(--pri);
   color: var(--pri);

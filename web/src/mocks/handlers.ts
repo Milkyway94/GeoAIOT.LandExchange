@@ -2,6 +2,7 @@
 import { http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
+import { catalogHandlers } from "./handlers-catalog";
 import { publicHandlers } from "./handlers-public";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
@@ -35,6 +36,7 @@ const MOCK_AUDIT = [
 
 export const handlers = [
   ...publicHandlers,
+  ...catalogHandlers,
 
   // identity-service: GET /auth/vneid/authorize-url — trỏ về realm công dân của Keycloak giả lập.
   http.get(`${BASE}/auth/vneid/authorize-url`, async ({ request }) => {

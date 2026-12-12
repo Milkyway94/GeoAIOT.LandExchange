@@ -12,9 +12,44 @@ import { formatArea } from "@/lib/format";
 const PARCEL_CODE_MAX = 40;
 
 /**
- * Khối "Quy hoạch thửa đất" (C-12). Thông tin thửa lấy GET /parcels/{parcel_code} (PublicParcel);
- * GET /map/parcels/{code}/planning trả object chưa đặc tả trường nên chưa dùng
- * (CẦN CHỐT, xem báo cáo T1.10 mục Cần sửa hợp đồng).
+ * Kết luận quy hoạch từ ParcelPlanning (task T1.C6). is_affected null là chưa có dữ liệu, không bao giờ
+ * hiển thị thành "không vướng quy hoạch". Loại quy hoạch, tên dự án chưa có nguồn (CẦN CHỐT: T1.9-PLANNING-LAYER).
+ */
+export function planningVerdict(p: { is_affected?: boolean | null; planning_affected_area_m2?: number | null } | undefined): string {
+  if (p?.is_affected === true) {
+    return `Vướng quy hoạch${p.planning_affected_area_m2 ? `, diện tích ảnh hưởng ${formatArea(p.planning_affected_area_m2)}` : ""}`;
+  }
+  if (p?.is_affected === false) return "Không vướng quy hoạch";
+  return "Chưa có dữ liệu quy hoạch";
+}
+
+function PlanningRow({ code }: { code: string }) {
+  const query = useQuery({
+    queryKey: ["map", "planning", code],
+    queryFn: () => unwrap(api.landParcel.GET("/map/parcels/{parcel_code}/planning", { params: { path: { parcel_code: code } } })),
+    retry: false,
+  });
+  const p = query.data?.data;
+  const text = query.isPending ? "Đang tra…" : query.isError ? "Không tra được thông tin quy hoạch" : planningVerdict(p);
+  return (
+    <>
+      <div>
+        <dt>Quy hoạch</dt>
+        <dd>{text}</dd>
+      </div>
+      {p?.planning_status ? (
+        <div>
+          <dt>Ghi chú quy hoạch (VNPT iLIS)</dt>
+          <dd>{p.planning_status}</dd>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Khối "Quy hoạch thửa đất" (C-12). Thông tin thửa lấy GET /parcels/{parcel_code} (PublicParcel), tình trạng
+ * quy hoạch lấy GET /map/parcels/{parcel_code}/planning (ParcelPlanning).
  */
 export function PlanningLookup() {
   const [draft, setDraft] = useState("");
@@ -79,10 +114,7 @@ export function PlanningLookup() {
                     <dt>Mục đích sử dụng</dt>
                     <dd>{p?.land_type?.name ?? "—"}</dd>
                   </div>
-                  <div>
-                    <dt>Quy hoạch</dt>
-                    <dd>{p?.planning_status ?? "—"}</dd>
-                  </div>
+                  <PlanningRow code={code} />
                 </dl>
                 <MockNote />
               </>

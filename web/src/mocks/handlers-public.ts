@@ -5,15 +5,18 @@ import {
   MOCK_CASES,
   MOCK_CLUSTERS,
   MOCK_COVERAGE,
-  MOCK_LAND_PRICE,
   MOCK_LISTINGS,
   MOCK_MARKET,
   MOCK_NEWS,
   mockListingDetail,
+  clusterMatchesLandType,
+  mockNewsVersion,
 } from "./fixtures-public";
 import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
 
 type ListingSummary = Transaction["schemas"]["ListingSummary"];
+
+const VIEW_SOURCES: readonly string[] = ["search", "map", "direct", "saved"];
 
 function num(v: string | null): number | null {
   if (v === null || v === "") return null;
@@ -35,6 +38,7 @@ export function filterListings(all: readonly ListingSummary[], params: URLSearch
   const areaMax = num(params.get("area_max"));
   const status = list(params, "status");
   const landType = list(params, "land_type_code");
+  const units = list(params, "admin_unit_code");
   const bbox = (params.get("bbox") ?? "").split(",").map(Number);
   const inBbox = (l: ListingSummary): boolean => {
     if (bbox.length !== 4 || bbox.some((n) => !Number.isFinite(n))) return true;
@@ -51,6 +55,7 @@ export function filterListings(all: readonly ListingSummary[], params: URLSearch
       (areaMax === null || l.area_m2 <= areaMax) &&
       (status.length === 0 || status.includes(l.status)) &&
       (landType.length === 0 || landType.includes(l.land_type?.code ?? "")) &&
+      (units.length === 0 || units.includes(l.admin_unit?.code ?? "")) &&
       inBbox(l),
   );
   const sort = params.get("sort") ?? "-published_at";
@@ -94,10 +99,30 @@ export const publicHandlers = [
     return json(paged(rows, new URL(request.url).searchParams, 3));
   }),
 
-  http.post(`${BASE}/listings/:id/views`, () => json({ data: {} })),
+  // Thân yêu cầu không bắt buộc, chỉ nhận `source` theo chk_view_source; trả 204 (task T1.C6).
+  http.post(`${BASE}/listings/:id/views`, async ({ request }) => {
+    const text = await request.text();
+    if (text.trim() !== "") {
+      let body: unknown;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu không đúng định dạng.");
+      }
+      const keys = typeof body === "object" && body !== null ? Object.keys(body) : ["?"];
+      const source = (body as { source?: unknown } | null)?.source;
+      if (keys.some((k) => k !== "source") || (source !== undefined && !VIEW_SOURCES.includes(source as string))) {
+        return envelope(400, "VALIDATION_FAILED", "Nguồn lượt xem không hợp lệ.");
+      }
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
 
-  http.put(`${BASE}/me/saved-listings/:listingId`, () =>
-    envelope(401, "AUTH_REQUIRED", "Cần đăng nhập bằng VNeID để lưu tin."),
+  // PUT không nhận If-Match (docs/04 mục 1.8, task T1.C6). Giả lập chưa có phiên công dân nên trả 401.
+  http.put(`${BASE}/me/saved-listings/:listingId`, ({ request }) =>
+    request.headers.has("If-Match")
+      ? envelope(400, "VALIDATION_FAILED", "Thao tác lưu tin không nhận If-Match.")
+      : envelope(401, "AUTH_REQUIRED", "Cần đăng nhập bằng VNeID để lưu tin."),
   ),
 
   http.get(`${BASE}/news`, async ({ request }) => {
@@ -105,18 +130,33 @@ export const publicHandlers = [
     if (r) return r;
     const params = new URL(request.url).searchParams;
     const cats = list(params, "category");
+    const q = (params.get("q") ?? "").trim().toLowerCase();
+    const asc = params.get("sort") === "published_at";
     // Bản nháp và tin đã thu hồi không xuất hiện trong danh sách (docs/07 C-22).
-    const rows = isEmpty()
+    const matching = isEmpty()
       ? []
-      : MOCK_NEWS.filter((n) => n.status === "published" && (cats.length === 0 || cats.includes(n.category ?? "")));
-    return json(paged(rows, params));
+      : MOCK_NEWS.filter((n) => n.status === "published" && (!q || `${n.title} ${n.summary ?? ""}`.toLowerCase().includes(q)));
+    // category_counts tính theo q, bỏ qua category (NewsListMeta, task T1.C6).
+    const counts = matching.reduce<Record<string, number>>(
+      (acc, n) => (n.category ? { ...acc, [n.category]: (acc[n.category] ?? 0) + 1 } : acc),
+      {},
+    );
+    const rows = matching
+      .filter((n) => cats.length === 0 || cats.includes(n.category ?? ""))
+      .sort((a, b) => (Date.parse(a.published_at ?? "") - Date.parse(b.published_at ?? "")) * (asc ? 1 : -1));
+    const page = paged(rows, params);
+    return json({ data: page.data.map((n) => ({ ...n, version_history: null })), meta: { ...page.meta, category_counts: counts } });
   }),
 
-  http.get(`${BASE}/news/:slug`, async ({ params }) => {
+  http.get(`${BASE}/news/:slug`, async ({ params, request }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
     const item = MOCK_NEWS.find((n) => n.slug === params.slug && n.status !== "draft");
-    return item ? json({ data: item }) : envelope(404, "NOT_FOUND", "Không tìm thấy tin.");
+    if (!item) return envelope(404, "NOT_FOUND", "Không tìm thấy tin.");
+    const wanted = num(new URL(request.url).searchParams.get("version_no"));
+    if (wanted === null) return json({ data: item });
+    const old = mockNewsVersion(item, wanted);
+    return old ? json({ data: old }) : envelope(404, "NOT_FOUND", "Không có phiên bản đã phát hành này.");
   }),
 
   http.get(`${BASE}/parcels/:code`, async ({ params }) => {
@@ -141,12 +181,6 @@ export const publicHandlers = [
     return json({ data, meta: reportMeta() });
   }),
 
-  http.get(`${BASE}/land-prices`, async () => {
-    const r = await scenarioResponse(false);
-    if (r) return r;
-    return json({ data: isEmpty() ? { ...MOCK_LAND_PRICE, positions: [] } : MOCK_LAND_PRICE });
-  }),
-
   http.get(`${BASE}/map/clusters`, async ({ request }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
@@ -155,8 +189,10 @@ export const publicHandlers = [
     const inside = (c: (typeof MOCK_CLUSTERS)[number]): boolean =>
       [w, so, e, n].some((x) => x === undefined || !Number.isFinite(x)) ||
       (c.lon !== undefined && c.lat !== undefined && c.lon >= (w as number) && c.lon <= (e as number) && c.lat >= (so as number) && c.lat <= (n as number));
-    const data = isEmpty() ? [] : MOCK_CLUSTERS.filter(inside);
-    return json({ data, meta: { zoom: num(params.get("zoom")) ?? 0, bbox: params.get("bbox") ?? "", total_in_viewport: data.length } });
+    const types = list(params, "land_type_code");
+    const data = isEmpty() ? [] : MOCK_CLUSTERS.filter((c) => inside(c) && clusterMatchesLandType(c, types));
+    const total = data.reduce((n, c) => n + (c.parcel_count ?? 0), 0);
+    return json({ data, meta: { zoom: num(params.get("zoom")) ?? 0, bbox: params.get("bbox") ?? "", total_in_viewport: total } });
   }),
 
   http.get(`${BASE}/cases`, async ({ request }) => {

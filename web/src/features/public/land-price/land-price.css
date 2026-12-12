@@ -171,3 +171,144 @@
     display: none;
   }
 }
+
+/* ── Bộ lọc khu vực và tra theo thửa (T1.10b) ── */
+.lp-form {
+  margin-bottom: var(--sp-5);
+  padding: var(--sp-5) var(--sp-6);
+}
+
+.lp-form__row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--sp-4);
+  align-items: end;
+}
+
+.lp-form__row .field {
+  margin: 0;
+}
+
+.lp-form__alt {
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--bd2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.lp-parcel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.lp-parcel__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.lp-parcel__label {
+  font-size: var(--fs-13);
+  color: var(--tx3);
+}
+
+.lp-parcel__form .field__control {
+  max-width: 320px;
+}
+
+.lp-parcel__msg {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--warnl);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--r-4);
+}
+
+.lp-parcel__result {
+  max-width: 560px;
+}
+
+.lp-compare {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.lp-compare__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin-bottom: 5px;
+  font-size: var(--fs-14);
+}
+
+.lp-compare__name {
+  color: var(--tx);
+  font-weight: 500;
+}
+
+.lp-compare__val {
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.lp-compare__row.on .lp-compare__name,
+.lp-compare__row.on .lp-compare__val {
+  color: var(--pri);
+  font-weight: 700;
+}
+
+.lp-compare__cur {
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.lp-compare__track {
+  height: 7px;
+  border-radius: var(--r-4);
+  background: var(--bd);
+  overflow: hidden;
+}
+
+.lp-compare__track i {
+  display: block;
+  height: 100%;
+  background: var(--pri);
+  border-radius: var(--r-4);
+}
+
+.lp-compare__row:not(.on) .lp-compare__track i {
+  opacity: 0.55;
+}
+
+@media (max-width: 1023px) {
+  .lp-form__row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .lp-form {
+    padding: var(--sp-4);
+  }
+  .lp-form__row {
+    grid-template-columns: 1fr;
+  }
+  .lp-parcel__form .field__control {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+}

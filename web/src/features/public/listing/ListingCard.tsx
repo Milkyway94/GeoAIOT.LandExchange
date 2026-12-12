@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge, listingStatusView } from "@/design";
 import { formatArea, formatDate, formatPricePerM2, formatPriceShort } from "@/lib/format";
+import { listingHref } from "./listingView";
 
 export type ListingSummary = components["schemas"]["ListingSummary"];
 
@@ -24,7 +25,7 @@ export function safeImageUrl(url: string | null | undefined): string | null {
 }
 
 /** Một dòng kết quả tra cứu (Search.dc.html). Dòng không phải thẻ lồng thẻ: nằm trong danh sách của một khối. */
-export function ListingCard({ listing: l }: { listing: ListingSummary }) {
+export function ListingCard({ listing: l, from }: { listing: ListingSummary; from?: "tra-cuu" | "ban-do" }) {
   const st = listingStatusView(l.status);
   const img = safeImageUrl(l.cover_image_url);
   return (
@@ -43,7 +44,7 @@ export function ListingCard({ listing: l }: { listing: ListingSummary }) {
       <div className="lc__body">
         <div className="lc__title-row">
           <h3 className="lc__title">
-            <Link href={`/tin/${l.id}`}>{listingHeading(l)}</Link>
+            <Link href={listingHref(l.id, from)}>{listingHeading(l)}</Link>
           </h3>
           <Badge tone={st.tone}>{st.label}</Badge>
         </div>

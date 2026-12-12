@@ -11,32 +11,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lớp bản đồ giá đất theo vùng */
+        /**
+         * Lớp bản đồ giá đất theo vùng
+         * @description Nguồn dữ liệu là land_price_zone.geom của pricing-service. CẦN CHỐT:
+         *     T1.9-PRICE-ZONE-LAYER — task T1.9 chưa sinh hàm MVT cho lớp này và chưa chốt lớp do
+         *     pg_tileserv phục vụ (như ba lớp listings, admin-units, parcels) hay do
+         *     pricing-service tự sinh. Tới khi chốt, gateway chuyển tới pricing-service.
+         *
+         */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    z: string;
-                    x: string;
-                    y: string;
+                    z: components["parameters"]["TileZ"];
+                    x: components["parameters"]["TileX"];
+                    y: components["parameters"]["TileY"];
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Thành công */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": {
-                            data?: Record<string, never>;
-                        };
-                    };
-                };
-                404: components["responses"]["NotFound"];
+                200: components["responses"]["VectorTile"];
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -188,19 +185,27 @@ export interface paths {
         put?: never;
         /**
          * Nhập bảng giá kỳ mới
-         * @description Nhập bảng giá kỳ mới. Idempotency bắt buộc.
+         * @description Nhập bảng giá kỳ mới. Idempotency bắt buộc. Lược đồ thân yêu cầu theo hiện thực của
+         *     pricing-service (task T1.8), tên trường lấy từ cột của land_price_zone,
+         *     land_price_table, k_coefficient (db/pricing); ghi vào hợp đồng ở task T1.C6. Lỗi theo
+         *     trường gom trong details của VALIDATION_FAILED.
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["IssuePricePeriodRequest"];
                 };
             };
             responses: {
@@ -211,7 +216,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["IssuedPricePeriod"];
                         };
                     };
                 };
@@ -239,10 +244,22 @@ export interface paths {
          * @description Giá bảng là căn cứ tính thuế, lệ phí và tiền sử dụng đất, không phải giá
          *     thị trường và không phải kết quả của một mô hình định giá.
          *
+         *     Đề xuất của tài liệu (task T1.C6) cho tham số và lược đồ. Một lần gọi trả giá bốn
+         *     vị trí của MỘT vùng giá (một đoạn đường) cho MỘT loại đất. Chọn đường: lấy danh sách
+         *     vùng của phường, xã bằng GET /land-prices/zones rồi truyền zone_code; "tất cả các
+         *     đường" của một khu vực dùng GET /land-prices/compare. Không xác định được kỳ bảng
+         *     giá thì trả 404, không trả số không rõ kỳ (docs/07 C-12).
+         *
          */
         get: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description Mã vùng giá (land_price_zone.zone_code), duy nhất trong một kỳ (uq_land_price_zone); lấy từ GET /land-prices/zones. */
+                    zone_code: string;
+                    land_type_code: string;
+                    /** @description Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    effective_on?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -257,9 +274,10 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: {
-                                zone?: Record<string, never>;
+                                zone?: components["schemas"]["LandPriceZone"];
                                 land_type?: components["schemas"]["LandTypeRef"];
-                                period?: Record<string, never>;
+                                period?: components["schemas"]["LandPricePeriod"];
+                                /** @description Hệ số K đang áp cho loại đất và địa bàn (numeric(6,4)). Chưa có hệ số hiệu lực thì trả 422 PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân K. */
                                 k_coefficient?: number;
                                 positions?: {
                                     position_code?: components["schemas"]["LandPricePosition"];
@@ -271,9 +289,13 @@ export interface paths {
                                 }[];
                                 notice?: string;
                             };
+                            meta?: components["schemas"]["LandPriceMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -292,10 +314,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** So sánh giá bảng giữa các đường trong cùng khu vực */
+        /**
+         * So sánh giá bảng giữa các đường trong cùng khu vực
+         * @description Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
+         *     phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query: {
+                    /** @description Mã phường, xã hiện hành. */
+                    admin_unit_code: string;
+                    land_type_code: string;
+                    /** @description Vị trí so sánh; không truyền thì dùng position_1 (mặt tiền đường). */
+                    position_code?: components["schemas"]["LandPricePosition"];
+                    /** @description Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    effective_on?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -309,10 +344,24 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: {
+                                zone?: components["schemas"]["LandPriceZone"];
+                                /** Format: int64 */
+                                price_per_m2?: number;
+                                /** Format: int64 */
+                                price_after_k_per_m2?: number | null;
+                            }[];
+                            meta?: components["schemas"]["LandPriceMeta"] & {
+                                land_type?: components["schemas"]["LandTypeRef"];
+                                position_code?: components["schemas"]["LandPricePosition"];
+                                k_coefficient?: number | null;
+                            };
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -370,10 +419,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Giá tham chiếu nhà nước của một thửa đất */
+        /**
+         * Giá tham chiếu nhà nước của một thửa đất
+         * @description Đề xuất của tài liệu (task T1.C6). Giá tham chiếu = giá bảng × hệ số K × diện tích
+         *     (docs/03 mục 3.6); là giá tham chiếu nhà nước, không phải giá thị trường (QT-P3).
+         *     CẦN CHỐT: CC-104 — quy tắc và nguồn xác định vùng giá, vị trí của một thửa chưa có;
+         *     CC-105 — quy tắc làm tròn. Không xác định được vùng, vị trí, dòng giá, hệ số K hoặc
+         *     quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
+         *     thiếu; không trả một con số thay thế và không đoán vị trí 1.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    effective_on?: string;
+                };
                 header?: never;
                 path: {
                     parcel_code: string;
@@ -389,11 +450,13 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["ParcelLandPrice"];
+                            meta?: components["schemas"]["LandPriceMeta"];
                         };
                     };
                 };
                 404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -412,10 +475,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Vùng giá trị trong một phường, xã */
+        /**
+         * Vùng giá trị trong một phường, xã
+         * @description Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
+         *     xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
+         *
+         */
         get: {
             parameters: {
-                query?: {
+                query: {
+                    /** @description Mã phường, xã hiện hành. */
+                    admin_unit_code: string;
+                    /** @description Chỉ lấy vùng có giá cho loại đất này. */
+                    land_type_code?: string;
+                    /** @description Ngày tra kỳ bảng giá và hệ số K, mặc định hôm nay theo giờ Asia/Ho_Chi_Minh. */
+                    effective_on?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -432,11 +506,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
-                            meta?: components["schemas"]["PageMeta"];
+                            data?: components["schemas"]["LandPriceZone"][];
+                            meta?: components["schemas"]["PageMeta"] & components["schemas"]["LandPriceMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -459,6 +534,100 @@ export interface components {
          * @enum {string}
          */
         LandPricePosition: "position_1" | "position_2" | "position_3" | "position_4";
+        LandPriceZone: {
+            /** @example TA-NVC-01 */
+            zone_code: string;
+            /** @example Đường Nguyễn Văn Cừ */
+            name: string;
+            admin_unit?: components["schemas"]["AdminUnitRef"];
+            street_name?: string | null;
+            /** @description Mô tả đoạn đường của vùng giá */
+            segment_desc?: string | null;
+        };
+        LandPricePeriod: {
+            /** Format: uuid */
+            period_id?: string;
+            /** @example Bảng giá đất TP Cần Thơ áp dụng từ 01/01/2026 */
+            period_name: string;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            legal_basis?: string | null;
+        };
+        /** @description Kỳ bảng giá dùng cho phản hồi. Không xác định được kỳ thì endpoint trả 404, không
+         *     trả số (docs/07 C-12).
+         *      */
+        LandPriceMeta: {
+            period?: components["schemas"]["LandPricePeriod"];
+            /**
+             * Format: date
+             * @description Ngày tra đã dùng
+             */
+            effective_on?: string;
+        };
+        ParcelLandPrice: {
+            parcel_code: string;
+            admin_unit?: components["schemas"]["AdminUnitRef"];
+            land_type?: components["schemas"]["LandTypeRef"];
+            area_m2?: number;
+            zone: components["schemas"]["LandPriceZone"];
+            position_code: components["schemas"]["LandPricePosition"];
+            /** Format: int64 */
+            price_per_m2: number;
+            k_coefficient: number;
+            /** Format: int64 */
+            price_after_k_per_m2: number;
+            /**
+             * Format: int64
+             * @description Giá bảng × K × diện tích, đồng; làm tròn theo CC-105
+             */
+            total_vnd: number;
+            period: components["schemas"]["LandPricePeriod"];
+        };
+        IssuePricePeriodRequest: {
+            period_name: string;
+            /** Format: date */
+            valid_from: string;
+            /** @description Nghị quyết, quyết định ban hành bảng giá */
+            legal_basis?: string | null;
+            /** @description Vùng giá trị của kỳ; zone_code không trùng trong một yêu cầu. */
+            zones: {
+                zone_code: string;
+                name: string;
+                admin_unit_code: string;
+                street_name?: string | null;
+                segment_desc?: string | null;
+            }[];
+            /** @description Dòng giá; zone_code phải có trong zones của cùng yêu cầu; một vùng, một loại đất, một vị trí chỉ một dòng. */
+            prices: {
+                zone_code: string;
+                land_type_code: string;
+                position_code: components["schemas"]["LandPricePosition"];
+                position_desc?: string | null;
+                /**
+                 * Format: int64
+                 * @description Số nguyên đồng trên mét vuông
+                 */
+                price_per_m2: number;
+            }[];
+            /** @description Hệ số K áp dụng từ valid_from của kỳ; không bắt buộc. */
+            k_coefficients?: {
+                land_type_code: string;
+                /** @description null là áp dụng toàn thành phố */
+                admin_unit_code?: string | null;
+                /** @description numeric(6,4), tối đa bốn chữ số thập phân */
+                coefficient: number;
+                legal_basis?: string | null;
+            }[];
+        };
+        IssuedPricePeriod: {
+            period?: components["schemas"]["LandPricePeriod"] & {
+                price_row_count?: number;
+            };
+            zone_count?: number;
+            k_coefficient_count?: number;
+        };
         ErrorEnvelope: {
             error: {
                 /** @example CASE_INVALID_TRANSITION */
@@ -495,16 +664,43 @@ export interface components {
             /** @description Có tham số địa bàn bị loại vì ngoài phạm vi dữ liệu của cán bộ */
             scope_filtered?: boolean;
         };
+        AdminUnitRef: {
+            /** @example 92TA */
+            code: string;
+            /** @example Phường Tân An */
+            name: string;
+            /** @enum {string} */
+            level?: "city" | "ward" | "commune";
+            /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
+            legacy_province_code?: string | null;
+        };
         LandTypeRef: {
             /** @example ODT */
             code: string;
-            /** @example Đất ở tại đô thị */
-            name: string;
+            /**
+             * @description Tên loại đất, bảng land_type do land-parcel-service sở hữu. Service khác có thể
+             *     thiếu trường này khi chưa có nguồn tra tên (pricing-service, báo cáo T1.8). CẦN
+             *     CHỐT: CC-136 — pricing-service lấy tên qua RPC của land-parcel-service hay bản sao
+             *     đồng bộ qua sự kiện; tới khi chốt client hiển thị tên từ GET /land-types theo code.
+             *
+             * @example Đất ở tại đô thị
+             */
+            name?: string;
         };
     };
     responses: {
-        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
-        NotFound: {
+        /** @description Tile vector (Mapbox Vector Tile). Tile không có đối tượng nào vẫn trả 200 với thân rỗng. */
+        VectorTile: {
+            headers: {
+                "Cache-Control"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/vnd.mapbox-vector-tile": string;
+            };
+        };
+        /** @description Dữ liệu đầu vào không hợp lệ */
+        ValidationError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -547,8 +743,8 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Dữ liệu đầu vào không hợp lệ */
-        ValidationError: {
+        /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
+        NotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -576,11 +772,18 @@ export interface components {
         };
     };
     parameters: {
+        TileZ: number;
+        TileX: number;
+        TileY: number;
         Page: number;
         PageSize: number;
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: never;

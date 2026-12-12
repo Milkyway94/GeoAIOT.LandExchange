@@ -14,7 +14,7 @@ import type { components } from "@/api/generated/transaction-service";
 import { ListingAside } from "./ListingAside";
 import { ListingCard, listingHeading, safeImageUrl } from "./ListingCard";
 import { AnchorBlock, Article55Block, ProgressBlock } from "./ListingLegal";
-import { OWNERSHIP_LABEL, TERM_LABEL, isListingInactive } from "./listingView";
+import { OWNERSHIP_LABEL, TERM_LABEL, isListingInactive, type ViewSource } from "./listingView";
 
 type ListingDetail = components["schemas"]["ListingDetail"];
 
@@ -96,14 +96,14 @@ function Similar({ id }: { id: string }) {
   );
 }
 
-function useRecordView(id: string, enabled: boolean) {
+function useRecordView(id: string, source: ViewSource, enabled: boolean) {
   const sent = useRef(false);
   useEffect(() => {
     if (!enabled || sent.current) return;
     sent.current = true;
-    // Ghi lượt xem; lỗi không ảnh hưởng hiển thị (POST /listings/{id}/views, không lưu IP).
-    void api.transaction.POST("/listings/{id}/views", { params: { path: { id } }, body: {} }).catch(() => undefined);
-  }, [id, enabled]);
+    // Ghi lượt xem, máy chủ trả 204; lỗi không ảnh hưởng hiển thị (POST /listings/{id}/views, không lưu IP).
+    void api.transaction.POST("/listings/{id}/views", { params: { path: { id } }, body: { source } }).catch(() => undefined);
+  }, [id, source, enabled]);
 }
 
 function Detail({ listing: l }: { listing: ListingDetail }) {
@@ -158,7 +158,7 @@ function Detail({ listing: l }: { listing: ListingDetail }) {
 }
 
 /** C-04 Chi tiết thửa đất và tin rao bán — PropertyDetail.dc.html. */
-export function ListingDetailPage({ id }: { id: string }) {
+export function ListingDetailPage({ id, source = "direct" }: { id: string; source?: ViewSource }) {
   const valid = UUID_RE.test(id);
   const query = useQuery({
     queryKey: ["listings", id],
@@ -166,7 +166,7 @@ export function ListingDetailPage({ id }: { id: string }) {
     enabled: valid,
     retry: (count, err) => !(err instanceof ApiError && err.kind === "not_found") && count < 1,
   });
-  useRecordView(id, query.isSuccess);
+  useRecordView(id, source, query.isSuccess);
 
   const notFound = !valid || (query.error instanceof ApiError && query.error.kind === "not_found");
   return (
