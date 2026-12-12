@@ -175,6 +175,7 @@ common V001 → common V002 (vai trò) → identity V001 → land_parcel V001 �
             → document V002 → blockchain V002 → notification V002 → reporting V002   (quyền, T1.C1)
             → land_parcel V004 (view công khai hình học) → land_parcel V005 (bảng tích hợp)
             → common V003 (Debezium)                                                  (T1.C5)
+            → shared V003 → land_parcel V006 (view công khai dùng được chỉ mục)        (T1.C8)
 ```
 
 Chín tệp `V<n>__access.sql` nạp sau khi mọi bảng đã có, vì chính sách hàng của schema này đọc bảng
@@ -235,7 +236,7 @@ của mình, ngoại lệ vùng `shared`); `docs/06` mục 3.2 lớp 2, mục 3.
 |---|---|---|---|
 | `gddd_owner` | không | không SUPERUSER, không BYPASSRLS | Chủ mọi schema, bảng, view, hàm (trừ dòng dưới). Có `CREATE` trên cơ sở dữ liệu |
 | `gddd_integrity` | không | **BYPASSRLS**, không SUPERUSER | Chủ năm hàm `SECURITY DEFINER`: `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total`, `is_case_party`. Chỉ `SELECT` đúng bảng hàm đọc, `UPDATE (version)` trên `shared.land_parcel` để khoá dòng `FOR UPDATE` |
-| `gddd_public_read` | không | không SUPERUSER, không BYPASSRLS | Chỉ `SELECT` trên `shared.public_land_parcel`, `transaction.public_listing`, `land_parcel.public_parcel_geometry`, `land_parcel.public_admin_unit` (hai view sau thêm ở T1.C5) |
+| `gddd_public_read` | không | không SUPERUSER, không BYPASSRLS | Chỉ `SELECT` trên `shared.public_land_parcel`, `transaction.public_listing`, `land_parcel.public_parcel_geometry`, `land_parcel.public_admin_unit` (hai view sau thêm ở T1.C5); `EXECUTE` hàm `land_parcel.public_parcel_geometry_in_bbox` (T1.C8) |
 | `gddd_cdc` | không khi nạp; hạ tầng mở `LOGIN` lúc triển khai | **REPLICATION**, **BYPASSRLS**, không SUPERUSER, `NOINHERIT`, không là thành viên vai trò nào | Debezium (T1.C5). Chỉ `SELECT` trên 16 bảng của publication `gddd_cdc_publication` (`common/migrations/V003__cdc.sql`), không quyền ghi |
 | `svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway` | có, `PASSWORD NULL` | NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOREPLICATION | Một tài khoản cho mỗi service. Không là chủ đối tượng nào, không là thành viên của `gddd_owner` hay `gddd_integrity` |
 
@@ -388,3 +389,53 @@ Ba tệp mới, nạp sau chín tệp quyền (`db/thu-tu-nap.txt`); phép thử
 Đếm đối tượng (cơ sở dữ liệu trống sau `db/nap-thu.sh`, mười schema của sàn): trước T1.C5 100 bảng (kể cả
 phân vùng), 2 view, 308 chỉ mục, 486 ràng buộc, 95 trigger, 35 chính sách hàng, 85 enum, 12 vai trò
 `gddd_*`/`svc_*`, 0 publication. Sau T1.C5: xem `specs/kiem-thu-rang-buoc.md`.
+
+## Thay đổi ở T1.C8: view công khai và security_barrier (từ báo cáo T1.9b)
+
+Vấn đề T1.9b đo được (dưới `geo_tile_owner`, `enable_seqscan = off`): `security_barrier = true` ở
+`land_parcel.public_parcel_geometry` và `land_parcel.public_admin_unit` chặn đẩy điều kiện
+`geom && <khung tile>` vào trong view, vì toán tử `&&` của PostGIS không `LEAKPROOF`; mỗi tile quét cả
+bảng. Cách sửa dưới đây là **đề xuất của tài liệu** (không có quyết định riêng của chủ đầu tư về chi
+tiết này); căn cứ: `ADR-010`, CLAUDE.md ràng buộc 9, 10.
+
+### Phân tích an toàn
+
+- **Vai trò công khai tạo được hàm rò rỉ.** Mặc định `PUBLIC` có quyền `TEMP` trên cơ sở dữ liệu, nên
+  `svc_land_parcel`, `svc_transaction` sau `SET ROLE gddd_public_read` tạo được
+  `pg_temp.<hàm>` bằng plpgsql (ngôn ngữ tin cậy) ghi lại mọi giá trị nó nhận. Vậy mọi view công khai
+  phải coi người gọi là có hàm rò rỉ.
+- **Barrier chỉ cần ở view tự loại dòng** (WHERE hoặc JOIN). Điều kiện của chính sách hàng luôn chạy
+  trước điều kiện không leakproof của người gọi, có hay không có barrier; và hàm của người gọi chỉ nhận
+  được cột của view.
+  - `land_parcel.public_admin_unit`: không WHERE, không JOIN, `admin_unit` không bật chính sách hàng →
+    mọi dòng bảng nền đều là dòng view. **Bỏ barrier** (`land_parcel/migrations/V006__public_geo_bbox.sql`).
+  - `shared.public_land_parcel`: không WHERE, không JOIN; dòng do chính sách `p_land_parcel_public`
+    của `shared.land_parcel` (FORCE) lọc. **Bỏ barrier** (`shared/migrations/V003__public_view_index.sql`),
+    để phép nối theo `id` dùng `land_parcel_pkey` thay vì quét cả bảng.
+  - `land_parcel.public_parcel_geometry`: tự lọc dòng bằng JOIN với `shared.public_land_parcel`, còn
+    `parcel_geometry` **không** có chính sách hàng. Bỏ barrier thì điều kiện của người gọi trên `geom`
+    bị đẩy xuống lần quét `parcel_geometry` và chạy trên hình học của thửa chính sách che. Đo thật: bỏ
+    barrier trong một giao dịch, phiên thiếu biến (view trả 0 dòng), hàm `pg_temp` vẫn nhận 1 hình học.
+    **Giữ barrier**, thêm hàm theo khung.
+- **Hàm `land_parcel.public_parcel_geometry_in_bbox(bbox geometry)`**: `SECURITY DEFINER`, chủ
+  `gddd_owner` (cùng chủ view), `STABLE`, `search_path = pg_catalog, public`, trả `SETOF
+  land_parcel.public_parcel_geometry` (đúng ba cột `parcel_id`, `geom`, `centroid`). Điều kiện `&&` nằm
+  trong câu truy vấn của hàm nên dùng `idx_parcel_geom`; người gọi chỉ truyền một giá trị hình học, không
+  đưa được hàm nào vào trong. Nối `shared.public_land_parcel`, nên dòng ra đúng bằng dòng view cho thấy
+  với cùng biến phiên (chính sách áp cho chủ hàm vì FORCE). Không cố định `app.actor_kind`: như view.
+  Chỉ `gddd_public_read` có `EXECUTE`.
+- Không thêm hàm cho ranh giới: sau khi bỏ barrier, `boundary && <khung>` trên `public_admin_unit` dùng
+  thẳng `idx_admin_unit_boundary`.
+
+**Luật giữ từ nay:** view công khai nào tự lọc dòng bằng WHERE hoặc JOIN thì phải có `security_barrier`;
+thêm WHERE vào `public_admin_unit` hay `public_land_parcel` thì bật lại barrier cùng lúc (và cần hàm theo
+khung nếu muốn dùng chỉ mục). Phép thử T41 (`specs/kiem-thu-rang-buoc.sql`) kiểm luật này, kiểm kế hoạch
+dùng chỉ mục và kiểm hàm rò rỉ `pg_temp` nhận 0 giá trị.
+
+Đề xuất làm cứng thêm, chưa làm (không đổi được hành vi đã có mà không hỏi): `REVOKE TEMP ON DATABASE ...
+FROM PUBLIC` rồi chỉ cấp `TEMP` cho vai trò cần; bớt đường tạo hàm rò rỉ nhưng không thay được barrier.
+
+**Việc của `platform-infra`** (`infra/geo-tile/sql/020-ham-mvt.sql`): trong `geo_tile.parcels` và
+`geo_tile.listings`, thay `JOIN land_parcel.public_parcel_geometry g ON g.geom && b.env_4326` bằng
+`CROSS JOIN LATERAL land_parcel.public_parcel_geometry_in_bbox(b.env_4326) g`. `geo_tile.admin_units`
+không phải đổi. `geo_tile_owner` có `EXECUTE` qua tư cách thành viên `gddd_public_read`.

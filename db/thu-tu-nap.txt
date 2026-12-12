@@ -28,5 +28,9 @@ reporting/migrations/V002__access.sql
 # Sau T1.C1: view công khai cho hình học (T1.C5, cần shared V002), bảng tích hợp (T1.C5).
 land_parcel/migrations/V004__public_geo.sql
 land_parcel/migrations/V005__integration_sync.sql
+# Đường công khai hình học dùng được chỉ mục (T1.C8): bỏ security_barrier ở hai view không
+# lọc dòng, thêm hàm public_parcel_geometry_in_bbox. shared V003 trước land_parcel V006.
+shared/migrations/V003__public_view_index.sql
+land_parcel/migrations/V006__public_geo_bbox.sql
 # Debezium: quyền đọc và publication (T1.C5); chạy bằng siêu người dùng, sau mọi bảng.
 common/migrations/V003__cdc.sql
