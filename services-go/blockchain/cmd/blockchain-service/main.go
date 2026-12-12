@@ -1,6 +1,8 @@
 // Lệnh blockchain-service: sổ cái ba lớp sau một interface Adapter/Strategy (lớp 1 chuỗi băm nội
 // bộ hiện thực; Besu và NDAChain chưa hiện thực), ghi audit_log từ audit.entry_recorded, gom Merkle,
-// dấu thời gian TSA RFC 3161, gRPC AnchorService, tra cứu mã xác minh công khai.
+// dấu thời gian TSA RFC 3161 (mắt chuỗi và gốc Merkle của lô), gRPC AnchorService, tra cứu mã xác
+// minh công khai, tuyến quản trị /api/v1/admin/** (nhật ký kiểm toán, lô ghi mốc, trạng thái lớp sổ
+// cái), giữ phân vùng tháng của audit_log.
 //
 // Chạy: blockchain-service [-config tệp.env ...]
 //
@@ -23,6 +25,8 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	libcfg "gddd-cantho/libs/go/config"
 	bcv1 "gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1"
@@ -30,7 +34,10 @@ import (
 	"gddd-cantho/libs/go/kafka"
 	golog "gddd-cantho/libs/go/log"
 	"gddd-cantho/libs/go/otel"
+	"gddd-cantho/services-go/blockchain/internal/access"
+	"gddd-cantho/services-go/blockchain/internal/adminapi"
 	"gddd-cantho/services-go/blockchain/internal/anchoring"
+	"gddd-cantho/services-go/blockchain/internal/auth"
 	"gddd-cantho/services-go/blockchain/internal/backoff"
 	"gddd-cantho/services-go/blockchain/internal/config"
 	"gddd-cantho/services-go/blockchain/internal/grpcapi"
@@ -39,6 +46,7 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/integrity"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/outbox"
+	"gddd-cantho/services-go/blockchain/internal/partition"
 	"gddd-cantho/services-go/blockchain/internal/store"
 	"gddd-cantho/services-go/blockchain/internal/tsa"
 	"gddd-cantho/services-go/blockchain/internal/verify"
@@ -124,6 +132,7 @@ type App struct {
 	Worker   *anchoring.Worker
 	Verifier *integrity.Verifier
 	Scanner  *verify.Scanner
+	Parts    *partition.Maintainer
 	closers  []func()
 }
 
@@ -181,9 +190,14 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 
 	app.Scanner = &verify.Scanner{Step: cfg.VerifyScanDelayStep, Max: cfg.VerifyScanDelayMax}
 	vh := &verify.Handler{Service: verifySvc, Scanner: app.Scanner, Alerts: st, Floor: cfg.VerifyResponseFloor,
-		IPPepper: []byte(cfg.VerifyIPPepper), TrustedProxies: proxies, Logger: logger}
+		IPPepper: []byte(cfg.VerifyIPPepper), IPHashKey: []byte(cfg.IPHashKey), TrustedProxies: proxies, Logger: logger}
+	admin, err := app.wireAdmin(cfg, st, registry, layers, logger)
+	if err != nil {
+		return nil, err
+	}
 	app.HTTP = &http.Server{Addr: cfg.HTTPAddr, ReadHeaderTimeout: 5 * time.Second,
-		Handler: otel.HTTPMiddleware(logger, "blockchain-service", httpapi.Routes(st.Ping, verify.Path, vh))}
+		Handler: otel.HTTPMiddleware(logger, "blockchain-service", httpapi.Routes(st.Ping, verify.Path, vh, admin.Register))}
+	app.Parts = &partition.Maintainer{Store: st, Logger: logger}
 
 	producerClient, err := kgo.NewClient(kafka.ProducerOptions(cfg.KafkaBrokers)...)
 	if err != nil {
@@ -210,11 +224,32 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		return nil, err
 	}
 
-	app.Worker = &anchoring.Worker{Store: st, Registry: registry, Layers: layers, BatchInterval: cfg.BatchInterval(),
+	app.Worker = &anchoring.Worker{Store: st, Registry: registry, TSA: tsaClient, Layers: layers, BatchInterval: cfg.BatchInterval(),
 		MaxRecords: cfg.AnchorBatchMaxRecords, PollInterval: cfg.AnchorPollInterval,
 		Backoff: backoff.Schedule(anchorSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
 	app.Verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: cfg.ChainVerifyInterval, Logger: logger}
 	return app, nil
+}
+
+// wireAdmin dựng tuyến /api/v1/admin/** (task T2.3b): token realm cán bộ kiểm theo JWKS, ngữ cảnh phân
+// quyền và trạng thái phiên đọc từ identity-service theo sub, sid ở mỗi yêu cầu.
+func (a *App) wireAdmin(cfg config.Config, st *store.Store, registry *ledger.Registry, layers []ledger.Layer,
+	logger *slog.Logger) (*adminapi.Handler, error) {
+	verifier, err := auth.NewVerifier(context.Background(), auth.Realm{Issuer: cfg.OfficerRealm.Issuer,
+		Audience: cfg.OfficerRealm.Audience, JWKSURL: cfg.OfficerRealm.JWKSURL})
+	if err != nil {
+		return nil, err
+	}
+	// CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực gRPC nội bộ; tạm kênh không mã hoá trong cụm.
+	conn, err := grpc.NewClient(cfg.IdentityGRPCAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), otel.GRPCClientOption(),
+		grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+	if err != nil {
+		return nil, fmt.Errorf("kết nối identity-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = conn.Close() })
+	return &adminapi.Handler{Verifier: verifier, Access: access.NewGRPCProvider(conn), Store: st, Registry: registry,
+		Layers: layers, Logger: logger}, nil
 }
 
 func (a *App) serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -240,6 +275,7 @@ func (a *App) serve(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	g.Go(func() error { return a.Consumer.Run(gctx) })
 	g.Go(func() error { return a.Worker.Run(gctx) })
 	g.Go(func() error { return a.Verifier.Run(gctx) })
+	g.Go(func() error { return a.Parts.Run(gctx) })
 	g.Go(func() error {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

@@ -14,8 +14,10 @@ func base() map[string]string {
 		"GDDD_SERVICE_NAME": "blockchain-service", "GDDD_ENV": "dev", "GDDD_GRPC_ADDR": ":9090",
 		"GDDD_HTTP_ADDR": ":8080", "GDDD_PG_URL": "postgres://x", "GDDD_KAFKA_BROKERS": "k:9092",
 		"GDDD_CHAIN_VERIFY_INTERVAL": "1h", "GDDD_TSA_URL": "http://tsa/tsa", "GDDD_TSA_TRUST_ROOTS_FILE": "/ca.pem",
-		"GDDD_DECIDED_BY_PEPPER": "muoi-kiem-thu-0123456789", "GDDD_VERIFY_IP_PEPPER": "muoi-ip-kiem-thu-0123456",
-		"GDDD_VERIFY_RESPONSE_FLOOR": "50ms", "GDDD_VERIFY_SCAN_DELAY_STEP": "100ms", "GDDD_VERIFY_SCAN_DELAY_MAX": "2s",
+		"GDDD_DECIDED_BY_PEPPER": "muoi-kiem-thu-0123456789", "GDDD_VERIFY_IP_PEPPER": "muoi-ip-kiem-thu-0123456", "GDDD_IP_HASH_KEY": "muoi-ip-chung-kiem-thu-0123",
+		"GDDD_IDENTITY_GRPC_ADDR": "identity:9090", "GDDD_OFFICER_REALM_ISSUER": "http://kc/realms/officers",
+		"GDDD_OFFICER_REALM_JWKS_URL": "http://kc/realms/officers/protocol/openid-connect/certs",
+		"GDDD_VERIFY_RESPONSE_FLOOR":  "50ms", "GDDD_VERIFY_SCAN_DELAY_STEP": "100ms", "GDDD_VERIFY_SCAN_DELAY_MAX": "2s",
 	}
 }
 

@@ -239,7 +239,7 @@ func newEnv(t *testing.T, primary ledger.Network, secondary *ledger.Network) *en
 	e.handler = &ingest.Handler{Store: st, TSA: client, Layers: layers,
 		Immediate: map[ledger.RecordType]bool{ledger.RecordCaseApproval: true, ledger.RecordCaseRejection: true, ledger.RecordLegalDataChange: true},
 		Pepper:    []byte(pepper), Backoff: func(int) time.Duration { return 20 * time.Millisecond }, Logger: discard()}
-	e.worker = &anchoring.Worker{Store: st, Registry: reg, Layers: layers, BatchInterval: time.Hour, MaxRecords: 1000,
+	e.worker = &anchoring.Worker{Store: st, Registry: reg, TSA: client, Layers: layers, BatchInterval: time.Hour, MaxRecords: 1000,
 		PollInterval: time.Hour, Backoff: func(int) time.Duration { return 0 }, Logger: discard()}
 	e.verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: time.Hour, Logger: discard()}
 	return e

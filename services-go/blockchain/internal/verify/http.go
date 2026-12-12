@@ -30,8 +30,12 @@ type Handler struct {
 	Scanner *Scanner
 	Alerts  AlertSink
 	// Floor là thời gian phản hồi tối thiểu (QT-VC1).
-	Floor          time.Duration
-	IPPepper       []byte
+	Floor    time.Duration
+	IPPepper []byte
+	// IPHashKey là muối HMAC của client_ip_hash trong security.alert_raised v2, chung nguồn với
+	// identity-service (GDDD_IP_HASH_KEY) để hai service băm cùng một IP ra cùng giá trị.
+	// CẦN CHỐT: T2.2c-IP-HASH-KEY — muối chung mọi service hay mỗi service một muối, nguồn bí mật (CC-123).
+	IPHashKey      []byte
 	TrustedProxies []*net.IPNet
 	Logger         *slog.Logger
 	Now            func() time.Time
@@ -142,15 +146,38 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]Result{"data": res})
 }
 
-// raiseAlert phát security.alert_raised với alert_code verification_code_scanning (QT-VC5). Hợp
-// đồng sự kiện bắt buộc client_ip dạng rõ (CẦN CHỐT: EV-03).
+// alertEventVersion là phiên bản security.alert_raised đang phát (contracts/events, catalog_version 2).
+const alertEventVersion = 2
+
+// ClientIPHash là client_ip_hash của security.alert_raised v2: HMAC-SHA256(muối, IP dạng chuẩn) hex
+// chữ thường; IPv4 ánh xạ trong IPv6 viết lại dạng IPv4 (cùng cách băm với identity-service).
+func ClientIPHash(key []byte, ip net.IP) *string {
+	if ip == nil {
+		return nil
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(ip.String()))
+	h := hex.EncodeToString(m.Sum(nil))
+	return &h
+}
+
+// raiseAlert phát security.alert_raised v2 với alert_code verification_code_scanning (QT-VC5). IP
+// chỉ đi dưới dạng băm (client_ip_hash), không bao giờ dạng rõ (QT-VC6, QT-E3). details.ip_hash là
+// băm của nhật ký kỹ thuật tra cứu (muối GDDD_VERIFY_IP_PEPPER) để đối chiếu với nhật ký đó.
+// CẦN CHỐT: EV-03 — che actor_label.
 func (h *Handler) raiseAlert(ctx context.Context, ip net.IP, ipHash string, failures int) {
 	payload, err := json.Marshal(map[string]any{
-		"alert_code": "verification_code_scanning", "actor_label": "Khách chưa đăng nhập", "client_ip": ip.String(),
-		"details": map[string]any{"ip_hash": ipHash, "failures_last_hour": failures, "blocked_for_seconds": int(blockDuration.Seconds())},
+		"alert_code": "verification_code_scanning", "actor_label": "Khách chưa đăng nhập",
+		"client_ip_hash": ClientIPHash(h.IPHashKey, ip),
+		"details":        map[string]any{"ip_hash": ipHash, "failures_last_hour": failures, "blocked_for_seconds": int(blockDuration.Seconds())},
 	})
 	if err == nil {
-		err = h.Alerts.InsertOutbox(ctx, store.NewSystemEvent("security.alert_raised", "audit_log", kafka.NewEventID(), h.now(), payload))
+		ev := store.NewSystemEvent("security.alert_raised", "audit_log", kafka.NewEventID(), h.now(), payload)
+		ev.EventVersion = alertEventVersion
+		err = h.Alerts.InsertOutbox(ctx, ev)
 	}
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "không ghi được cảnh báo dò quét mã xác minh", slog.String("error", err.Error()))

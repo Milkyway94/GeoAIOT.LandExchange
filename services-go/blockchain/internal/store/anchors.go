@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"gddd-cantho/services-go/blockchain/internal/ledger"
+	"gddd-cantho/services-go/blockchain/internal/tsa"
 )
 
 // BuildBatch gom tối đa maxRecords mắt chuỗi chưa thuộc lô nào (theo seq tăng dần) thành một lô
@@ -58,13 +59,96 @@ func (s *Store) BuildBatch(ctx context.Context, maxRecords int, layers []ledger.
 		if len(leaves) == 0 {
 			return nil
 		}
-		if _, err := createGroup(ctx, t, ledger.ModeBatch, leaves, from, to, layers); err != nil {
+		// Dấu thời gian mức lô không lấy trong giao dịch giữ khoá gom lô: TSA chậm hay ngừng không được
+		// chặn việc đóng lô. Tác vụ StampGroups của worker đóng dấu merkle_root sau khi lô đã tạo.
+		if _, err := createGroup(ctx, t, ledger.ModeBatch, leaves, from, to, layers, nil); err != nil {
 			return err
 		}
 		n = len(leaves)
 		return nil
 	})
 	return n, err
+}
+
+// GroupRoot là một lô logic chưa có dấu thời gian TSA mức lô.
+type GroupRoot struct {
+	GroupID    string
+	MerkleRoot []byte
+}
+
+// UnstampedGroups trả các lô logic chưa đóng dấu thời gian mức lô, lô cũ trước.
+func (s *Store) UnstampedGroups(ctx context.Context, limit int) ([]GroupRoot, error) {
+	rows, err := s.pool.Query(ctx, `SELECT anchor_group_id::text, merkle_root FROM blockchain.blockchain_anchor
+		WHERE tsa_token IS NULL GROUP BY anchor_group_id, merkle_root ORDER BY min(created_at) LIMIT $1`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("đọc lô chưa đóng dấu thời gian: %w", err)
+	}
+	defer rows.Close()
+	var out []GroupRoot
+	for rows.Next() {
+		var g GroupRoot
+		if err := rows.Scan(&g.GroupID, &g.MerkleRoot); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// StampGroup ghi dấu thời gian RFC 3161 của merkle_root vào mọi dòng của lô logic chưa có dấu
+// (chỉ đặt một lần: dòng đã có tsa_token không bị ghi đè). Trả số dòng đã ghi.
+func (s *Store) StampGroup(ctx context.Context, g GroupRoot, st tsa.Stamp) (int, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE blockchain.blockchain_anchor SET tsa_token = $3, tsa_authority = $4,
+		tsa_timestamp = $5, version = version + 1
+		WHERE anchor_group_id = $1 AND merkle_root = $2 AND tsa_token IS NULL`,
+		g.GroupID, g.MerkleRoot, st.Token, st.Authority, st.Time)
+	if err != nil {
+		return 0, fmt.Errorf("ghi dấu thời gian mức lô: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// AnchorStamp là dấu thời gian mức lô đã lưu của một dòng blockchain_anchor.
+type AnchorStamp struct {
+	AnchorID   string
+	MerkleRoot []byte
+	Token      []byte
+}
+
+// WalkAnchorStamps duyệt mọi dòng blockchain_anchor theo thứ tự tạo, từng trang pageSize dòng.
+func (s *Store) WalkAnchorStamps(ctx context.Context, pageSize int, fn func(AnchorStamp) error) (int, error) {
+	n := 0
+	var afterAt time.Time
+	afterID := ""
+	for {
+		rows, err := s.read.Query(ctx, `SELECT id::text, merkle_root, tsa_token, created_at FROM blockchain.blockchain_anchor
+			WHERE (created_at, id::text) > ($1, $2) ORDER BY created_at, id::text LIMIT $3`, afterAt, afterID, pageSize)
+		if err != nil {
+			return n, err
+		}
+		page := 0
+		for rows.Next() {
+			var a AnchorStamp
+			if err := rows.Scan(&a.AnchorID, &a.MerkleRoot, &a.Token, &afterAt); err != nil {
+				rows.Close()
+				return n, err
+			}
+			afterID = a.AnchorID
+			if err := fn(a); err != nil {
+				rows.Close()
+				return n, err
+			}
+			page++
+			n++
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return n, err
+		}
+		if page < pageSize {
+			return n, nil
+		}
+	}
 }
 
 // Anchor là một dòng blockchain_anchor cần gửi hoặc đối chiếu.

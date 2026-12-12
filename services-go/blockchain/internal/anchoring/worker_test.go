@@ -10,6 +10,7 @@ import (
 
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/store"
+	"gddd-cantho/services-go/blockchain/internal/tsa"
 )
 
 type failure struct {
@@ -23,6 +24,46 @@ type fakeStore struct {
 	failures []failure
 	cross    map[string]ledger.CrossCheck
 	primary  store.Anchor
+	groups   []store.GroupRoot
+	stamped  []string
+}
+
+func (f *fakeStore) UnstampedGroups(context.Context, int) ([]store.GroupRoot, error) {
+	return f.groups, nil
+}
+func (f *fakeStore) StampGroup(_ context.Context, g store.GroupRoot, _ tsa.Stamp) (int, error) {
+	f.stamped = append(f.stamped, g.GroupID)
+	return 1, nil
+}
+
+type fakeTSA struct {
+	failAfter int
+	digests   [][]byte
+}
+
+func (f *fakeTSA) Stamp(_ context.Context, d []byte) (tsa.Stamp, error) {
+	if f.failAfter >= 0 && len(f.digests) >= f.failAfter {
+		return tsa.Stamp{}, tsa.ErrUnavailable
+	}
+	f.digests = append(f.digests, d)
+	return tsa.Stamp{Token: []byte{1}, Authority: "TSA", Time: time.Now()}, nil
+}
+
+func TestStampOnceStampsMerkleRootsAndStopsOnTSAError(t *testing.T) {
+	st := &fakeStore{groups: []store.GroupRoot{{GroupID: "g1", MerkleRoot: []byte{1}}, {GroupID: "g2", MerkleRoot: []byte{2}},
+		{GroupID: "g3", MerkleRoot: []byte{3}}}}
+	ts := &fakeTSA{failAfter: 2}
+	w := &Worker{Store: st, TSA: ts, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	n, err := w.StampOnce(context.Background())
+	if n != 2 || !errors.Is(err, tsa.ErrUnavailable) {
+		t.Fatalf("đóng dấu 2 lô rồi dừng khi TSA lỗi: %d %v", n, err)
+	}
+	if len(st.stamped) != 2 || st.stamped[0] != "g1" || ts.digests[1][0] != 2 {
+		t.Fatalf("dấu thời gian phải trên đúng merkle_root, lô cũ trước: %v", st.stamped)
+	}
+	if _, err := (&Worker{Store: st}).StampOnce(context.Background()); err == nil {
+		t.Fatal("worker thiếu TSA phải báo lỗi, không bỏ qua dấu thời gian")
+	}
 }
 
 func (f *fakeStore) BuildBatch(context.Context, int, []ledger.Layer) (int, error) { return 0, nil }

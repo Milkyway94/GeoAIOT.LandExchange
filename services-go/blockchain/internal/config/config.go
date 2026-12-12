@@ -10,6 +10,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	libcfg "gddd-cantho/libs/go/config"
@@ -83,6 +85,10 @@ type Config struct {
 	DecidedByPepper string `env:"GDDD_DECIDED_BY_PEPPER" required:"true" secret:"true"`
 	// VerifyIPPepper là muối băm địa chỉ IP trong nhật ký kỹ thuật tra cứu mã (QT-VC6).
 	VerifyIPPepper string `env:"GDDD_VERIFY_IP_PEPPER" required:"true" secret:"true"`
+	// IPHashKey là muối HMAC của client_ip_hash trong security.alert_raised v2, cùng biến và cùng giá
+	// trị với identity-service để băm của một IP khớp giữa các service.
+	// CẦN CHỐT: T2.2c-IP-HASH-KEY — muối chung mọi service hay mỗi service một muối; nguồn bí mật (CC-123).
+	IPHashKey string `env:"GDDD_IP_HASH_KEY" required:"true" secret:"true"`
 	// VerifyResponseFloor là thời gian phản hồi tối thiểu của tra cứu mã, để hai nhánh hợp lệ và
 	// không hợp lệ cùng thời gian (QT-VC1). CẦN CHỐT: T2.3-VC1-FLOOR — tài liệu không có số.
 	VerifyResponseFloor time.Duration `env:"GDDD_VERIFY_RESPONSE_FLOOR" required:"true"`
@@ -90,8 +96,25 @@ type Config struct {
 	// tiếp (QT-VC5). CẦN CHỐT: T2.3-VC5-DELAY — tài liệu chỉ ghi "tăng dần".
 	VerifyScanDelayStep time.Duration `env:"GDDD_VERIFY_SCAN_DELAY_STEP" required:"true"`
 	VerifyScanDelayMax  time.Duration `env:"GDDD_VERIFY_SCAN_DELAY_MAX" required:"true"`
+	// IdentityGRPCAddr là địa chỉ gRPC của identity-service (AccessService.GetOfficerAccessContextByExternalId:
+	// mã quyền, phạm vi dữ liệu, trạng thái phiên của cán bộ, đọc ở mỗi yêu cầu theo docs/06 mục 5.3).
+	IdentityGRPCAddr string `env:"GDDD_IDENTITY_GRPC_ADDR" required:"true"`
+	// OfficerRealm là realm cán bộ của Keycloak cho tuyến /api/v1/admin/** (KC-01).
+	OfficerRealm OfficerRealm `prefix:"GDDD_OFFICER_REALM_"`
+
 	// TrustedProxyCIDRs là dải địa chỉ của API Gateway được tin X-Forwarded-For.
 	TrustedProxyCIDRs []string `env:"GDDD_TRUSTED_PROXY_CIDRS"`
+}
+
+// OfficerRealm là cấu hình kiểm token realm cán bộ (docs/06 mục 5.3 KC-01): khoá công khai lấy từ
+// JWKS, kiểm iss, aud, thời hạn. Token mang sub = officer.external_id (AC-063).
+type OfficerRealm struct {
+	// Issuer là giá trị iss, ví dụ http://keycloak:8080/realms/officers.
+	Issuer string `env:"ISSUER" required:"true"`
+	// Audience là aud bắt buộc (mapper audience-gddd-admin-api của client officer-portal).
+	Audience string `env:"AUDIENCE" default:"gddd-admin-api"`
+	// JWKSURL là địa chỉ JWKS của realm.
+	JWKSURL string `env:"JWKS_URL" required:"true"`
 }
 
 // minPepperLen là độ dài tối thiểu của muối.
@@ -138,8 +161,17 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("%s phải dương", key))
 		}
 	}
-	if len(c.DecidedByPepper) < minPepperLen || len(c.VerifyIPPepper) < minPepperLen {
-		errs = append(errs, fmt.Errorf("GDDD_DECIDED_BY_PEPPER, GDDD_VERIFY_IP_PEPPER phải dài ít nhất %d ký tự", minPepperLen))
+	if len(c.DecidedByPepper) < minPepperLen || len(c.VerifyIPPepper) < minPepperLen || len(c.IPHashKey) < minPepperLen {
+		errs = append(errs, fmt.Errorf("GDDD_DECIDED_BY_PEPPER, GDDD_VERIFY_IP_PEPPER, GDDD_IP_HASH_KEY phải dài ít nhất %d ký tự", minPepperLen))
+	}
+	for name, raw := range map[string]string{"GDDD_OFFICER_REALM_ISSUER": c.OfficerRealm.Issuer,
+		"GDDD_OFFICER_REALM_JWKS_URL": c.OfficerRealm.JWKSURL} {
+		if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("%s không hợp lệ: %q", name, raw))
+		}
+	}
+	if strings.TrimSpace(c.OfficerRealm.Audience) == "" {
+		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE không được rỗng"))
 	}
 	if c.OutboxBatchSize < 1 {
 		errs = append(errs, errors.New("GDDD_OUTBOX_BATCH_SIZE phải >= 1"))

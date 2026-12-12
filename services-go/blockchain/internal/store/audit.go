@@ -89,14 +89,15 @@ func (s *Store) RecordAudit(ctx context.Context, row canon.AuditRow, entry *Chai
 			(id, occurred_at, category, action_code, action_label, actor_kind, actor_officer_id, actor_citizen_id,
 			 actor_label, actor_role_code, target_type, target_id, target_label, result, admin_unit_code, client_ip,
 			 user_agent, session_id, request_id, source_service, source_event_id, details, is_sensitive,
-			 anchor_mode, anchor_id, merkle_proof, record_hash)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::inet,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
+			 anchor_mode, anchor_id, merkle_proof, record_hash, ledger_record_type, ledger_record_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::inet,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
+			        $28::blockchain.ledger_record_type,$29::uuid)
 			ON CONFLICT (source_event_id, occurred_at) DO NOTHING`,
 			row.ID, row.OccurredAt, row.Category, row.ActionCode, row.ActionLabel, row.ActorKind, row.ActorOfficerID,
 			row.ActorCitizenID, row.ActorLabel, row.ActorRoleCode, row.TargetType, row.TargetID, row.TargetLabel,
 			row.Result, row.AdminUnitCode, row.ClientIP, row.UserAgent, row.SessionID, row.RequestID,
 			row.SourceService, row.SourceEventID, []byte(row.Details), row.IsSensitive, row.AnchorMode, anchorID,
-			proof, hash)
+			proof, hash, row.LedgerRecordType, row.LedgerRecordID)
 		if err != nil {
 			return fmt.Errorf("ghi audit_log: %w", err)
 		}
@@ -108,13 +109,21 @@ func (s *Store) RecordAudit(ctx context.Context, row canon.AuditRow, entry *Chai
 	return out, err
 }
 
-// CategoryForRecord trả category của bản ghi kiểm toán mang bản ghi ghi mốc (khoá details
-// ledger_record do blockchain-service gắn khi ghi), nil khi không có.
+// CategoryForRecord trả category của bản ghi kiểm toán mang bản ghi ghi mốc, nil khi không có.
+// Đọc cột ledger_record_type, ledger_record_id (từ T2.3b); dòng ghi trước T2.3b mang bản ghi ghi mốc
+// trong khoá details.ledger_record nên vẫn đọc theo khoá đó (tương thích đọc).
 func (s *Store) CategoryForRecord(ctx context.Context, rt ledger.RecordType, id string) (*string, error) {
 	var c string
-	err := s.read.QueryRow(ctx, `SELECT category::text FROM blockchain.audit_log
-		WHERE details @> jsonb_build_object('ledger_record', jsonb_build_object('record_type', $1::text, 'record_id', $2::text))
-		ORDER BY occurred_at LIMIT 1`, string(rt), id).Scan(&c)
+	err := s.read.QueryRow(ctx, `SELECT category FROM (
+		  (SELECT category::text, occurred_at FROM blockchain.audit_log
+		   WHERE ledger_record_type = $1::text::blockchain.ledger_record_type AND ledger_record_id = $2::text::uuid
+		   ORDER BY occurred_at LIMIT 1)
+		  UNION ALL
+		  (SELECT category::text, occurred_at FROM blockchain.audit_log
+		   WHERE ledger_record_id IS NULL
+		     AND details @> jsonb_build_object('ledger_record', jsonb_build_object('record_type', $1::text, 'record_id', $2::text))
+		   ORDER BY occurred_at LIMIT 1)
+		) c ORDER BY occurred_at LIMIT 1`, string(rt), id).Scan(&c)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

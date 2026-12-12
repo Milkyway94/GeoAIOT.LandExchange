@@ -5,6 +5,10 @@
 //   - gửi: đưa từng lô chưa xác nhận tới hiện thực Adapter của lớp đó, theo thứ tự tạo; lỗi tạm thời
 //     hay lớp chưa hiện thực thì giữ pending và thử lại không giới hạn với giãn cách tăng dần; chỉ
 //     sai lệch toàn vẹn mới thành failed và phát audit.anchor_failed, vẫn tiếp tục thử lại về sau;
+//   - đóng dấu thời gian mức lô: merkle_root của mỗi lô chưa có dấu được gửi tới TSA (RFC 3161),
+//     token đã kiểm ghi vào blockchain_anchor.tsa_token, tsa_authority, tsa_timestamp (docs/09 mục 9.6
+//     "Định dạng cây Merkle và bằng chứng"); TSA không khả dụng thì lô vẫn gửi lên sổ cái, dấu thời
+//     gian đóng bổ sung ở lượt sau;
 //   - đối chiếu: lô secondary đã xác nhận được đối chiếu với lô primary cùng nhóm (cross_check_status).
 //
 // Không có nhánh nào đánh dấu "đã ghi mốc" khi lớp sổ cái chưa xác nhận (CLAUDE.md ràng buộc 6).
@@ -14,11 +18,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/store"
+	"gddd-cantho/services-go/blockchain/internal/tsa"
 )
 
 // Store là phần store mà worker dùng.
@@ -31,6 +37,13 @@ type Store interface {
 	MarkReceipt(ctx context.Context, a store.Anchor, r ledger.Receipt, now time.Time) error
 	MarkFailure(ctx context.Context, a store.Anchor, cause error, permanent bool, now time.Time) error
 	MarkCrossCheck(ctx context.Context, anchorID string, result ledger.CrossCheck, note string, now time.Time) error
+	UnstampedGroups(ctx context.Context, limit int) ([]store.GroupRoot, error)
+	StampGroup(ctx context.Context, g store.GroupRoot, st tsa.Stamp) (int, error)
+}
+
+// Stamper cấp dấu thời gian RFC 3161 trên một mã băm.
+type Stamper interface {
+	Stamp(ctx context.Context, digest []byte) (tsa.Stamp, error)
 }
 
 // pageSize là số lô xử lý mỗi lượt cho một lớp.
@@ -38,8 +51,10 @@ const pageSize = 100
 
 // Worker chạy gom lô, gửi và đối chiếu.
 type Worker struct {
-	Store         Store
-	Registry      *ledger.Registry
+	Store    Store
+	Registry *ledger.Registry
+	// TSA đóng dấu thời gian mức lô.
+	TSA           Stamper
 	Layers        []ledger.Layer
 	BatchInterval time.Duration
 	MaxRecords    int
@@ -132,6 +147,30 @@ func (w *Worker) submitLayer(ctx context.Context, network ledger.Network) error 
 	return nil
 }
 
+// StampOnce đóng dấu thời gian mức lô cho các lô chưa có dấu, lô cũ trước. TSA lỗi thì dừng lượt
+// này (lô còn lại đóng dấu ở lượt sau); không lô nào bị bỏ. Trả số lô đã đóng dấu.
+func (w *Worker) StampOnce(ctx context.Context) (int, error) {
+	if w.TSA == nil {
+		return 0, errors.New("worker thiếu TSA: dấu thời gian mức lô là bắt buộc")
+	}
+	groups, err := w.Store.UnstampedGroups(ctx, pageSize)
+	if err != nil {
+		return 0, err
+	}
+	done := 0
+	for _, g := range groups {
+		st, err := w.TSA.Stamp(ctx, g.MerkleRoot)
+		if err != nil {
+			return done, fmt.Errorf("đóng dấu thời gian lô %s: %w", g.GroupID, err)
+		}
+		if _, err := w.Store.StampGroup(ctx, g, st); err != nil {
+			return done, err
+		}
+		done++
+	}
+	return done, nil
+}
+
 // CrossCheckOnce đối chiếu lô secondary đã xác nhận với lô primary cùng nhóm: merkle_root phải
 // bằng nhau và lớp secondary phải xác minh được lô. Lệch là sự cố toàn vẹn, không tự hoà giải.
 func (w *Worker) CrossCheckOnce(ctx context.Context) error {
@@ -195,13 +234,21 @@ func (w *Worker) Run(ctx context.Context) error {
 			} else if n > 0 {
 				w.Logger.InfoContext(ctx, "đã gom lô ghi mốc", slog.Int("records", n))
 			}
+			w.stamp(ctx)
 		case <-pollTick.C:
 			if err := w.SubmitOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("error", err.Error()))
 			}
+			w.stamp(ctx)
 			if err := w.CrossCheckOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "đối chiếu lô ghi mốc lỗi", slog.String("error", err.Error()))
 			}
 		}
+	}
+}
+
+func (w *Worker) stamp(ctx context.Context) {
+	if _, err := w.StampOnce(ctx); err != nil && ctx.Err() == nil {
+		w.Logger.WarnContext(ctx, "chưa đóng được dấu thời gian mức lô, sẽ thử lại", slog.String("error", err.Error()))
 	}
 }
