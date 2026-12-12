@@ -6,13 +6,15 @@ using Gddd.Pricing.Application;
 using Gddd.Pricing.Application.Commands;
 using Gddd.Pricing.Application.Queries;
 using Gddd.Pricing.Domain;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Gddd.Pricing.Api.Endpoints;
 
 /// <summary>
 /// Đường dẫn REST của pricing-service theo contracts/openapi/pricing-service.openapi.yaml, gốc /api/v1.
-/// Chưa làm ở T1.8 (lý do ở báo cáo): /land-prices/compare, /land-prices/export,
-/// /land-prices/parcel/{parcel_code}, /tiles/price-zones/{z}/{x}/{y}.mvt, PUT /admin/k-coefficients/{id}.
+/// Chưa làm (lý do ở báo cáo T1.8, T1.8b): /land-prices/export, /tiles/price-zones/{z}/{x}/{y}.mvt,
+/// PUT /admin/k-coefficients/{id}. /land-prices/parcel/{parcel_code} trả PRICE_REFERENCE_UNAVAILABLE tới khi
+/// land-parcel-service có RPC tra thửa theo parcel_code.
 /// </summary>
 public static class PricingEndpoints
 {
@@ -28,6 +30,8 @@ public static class PricingEndpoints
         var api = app.MapGroup(Prefix);
         api.MapGet("/land-prices", LookupAsync);
         api.MapGet("/land-prices/zones", ListZonesAsync);
+        api.MapGet("/land-prices/compare", CompareAsync);
+        api.MapGet("/land-prices/parcel/{parcel_code}", ParcelPriceAsync);
 
         var admin = api.MapGroup("/admin");
         admin.MapGet("/land-prices/periods", ListPeriodsAsync).RequireOfficerPermission(PricingPermissions.ConfigLandPrice);
@@ -42,33 +46,102 @@ public static class PricingEndpoints
         var result = await handler.HandleAsync(
             new LandPriceLookupQuery(query["zone_code"].ToString(), query["land_type_code"].ToString(), ParseDate(query["effective_on"], "effective_on")),
             http.RequestAborted).ConfigureAwait(false);
+        var period = ToDto(result.Period, result.EffectiveOn).Period;
         var dto = new LandPriceDto(
-            new LookupZoneDto(result.Zone.ZoneCode, result.Zone.Name, new AdminUnitRefDto(result.Zone.AdminUnitCode, result.AdminUnitName)),
+            ToDto(result.Zone, result.AdminUnit),
             new LandTypeRefDto(result.LandTypeCode),
-            new LookupPeriodDto(result.Period.PeriodId, result.Period.PeriodName, result.Period.ValidFrom, result.Period.ValidTo),
+            period,
             result.KCoefficient,
             result.Positions.Select(p => new PositionPriceDto(LandPricePositions.ToText(p.Position), p.PositionDesc, p.PricePerM2.Dong, p.PriceAfterKPerM2.Dong)).ToList(),
             Notice);
-        return Results.Json(new DataEnvelope<LandPriceDto>(dto), PricingJsonContext.Default.DataEnvelopeLandPriceDto);
+        return Results.Json(
+            new DataMetaEnvelope<LandPriceDto, LandPriceMetaDto>(dto, new LandPriceMetaDto(period, result.EffectiveOn)),
+            PricingJsonContext.Default.DataMetaEnvelopeLandPriceDtoLandPriceMetaDto);
     }
 
     private static async Task<IResult> ListZonesAsync(HttpContext http, ListZonesHandler handler)
     {
         var query = http.Request.Query;
         var page = ParsePage(http);
-        var (_, zones) = await handler.HandleAsync(query["admin_unit_code"].ToString(), ParseDate(query["effective_on"], "effective_on"), page, http.RequestAborted)
+        var result = await handler.HandleAsync(
+                query["admin_unit_code"].ToString(), query["land_type_code"].ToString(), ParseDate(query["effective_on"], "effective_on"), page, http.RequestAborted)
             .ConfigureAwait(false);
-        var items = zones.Items.Select(z => new ZoneDto
+        IReadOnlyList<LandPriceZoneDto> items = result.Zones.Items.Select(z => ToDto(z, result.AdminUnit)).ToList();
+        var paging = Meta(page, result.Zones.TotalItems);
+        var meta = new ZoneListMetaDto
         {
-            Id = z.Id,
-            ZoneCode = z.ZoneCode,
-            Name = z.Name,
-            AdminUnitCode = z.AdminUnitCode,
-            StreetName = z.StreetName,
-            SegmentDesc = z.SegmentDesc,
-        }).ToList();
-        return Results.Json(new PageEnvelope<ZoneDto>(items, Meta(page, zones.TotalItems)), PricingJsonContext.Default.PageEnvelopeZoneDto);
+            Page = paging.Page,
+            PageSize = paging.PageSize,
+            TotalItems = paging.TotalItems,
+            TotalPages = paging.TotalPages,
+            Period = ToDto(result.Period, result.EffectiveOn).Period,
+            EffectiveOn = result.EffectiveOn,
+        };
+        return Results.Json(
+            new DataMetaEnvelope<IReadOnlyList<LandPriceZoneDto>, ZoneListMetaDto>(items, meta),
+            PricingJsonContext.Default.DataMetaEnvelopeIReadOnlyListLandPriceZoneDtoZoneListMetaDto);
     }
+
+    private static async Task<IResult> CompareAsync(HttpContext http, CompareLandPricesHandler handler)
+    {
+        var query = http.Request.Query;
+        var position = query.ContainsKey("position_code") ? query["position_code"].ToString() : null;
+        var result = await handler.HandleAsync(
+            new CompareLandPricesQuery(query["admin_unit_code"].ToString(), query["land_type_code"].ToString(), position, ParseDate(query["effective_on"], "effective_on")),
+            http.RequestAborted).ConfigureAwait(false);
+        IReadOnlyList<ComparedZoneDto> items = result.Items
+            .Select(i => new ComparedZoneDto(ToDto(i.Zone, result.AdminUnit), i.PricePerM2.Dong, i.PriceAfterKPerM2.Dong))
+            .ToList();
+        var meta = new CompareMetaDto(
+            ToDto(result.Period, result.EffectiveOn).Period,
+            result.EffectiveOn,
+            new LandTypeRefDto(result.LandTypeCode),
+            LandPricePositions.ToText(result.Position),
+            result.KCoefficient);
+        return Results.Json(
+            new DataMetaEnvelope<IReadOnlyList<ComparedZoneDto>, CompareMetaDto>(items, meta),
+            PricingJsonContext.Default.DataMetaEnvelopeIReadOnlyListComparedZoneDtoCompareMetaDto);
+    }
+
+    private static async Task<IResult> ParcelPriceAsync(HttpContext http, [FromRoute(Name = "parcel_code")] string parcelCode, ParcelLandPriceHandler handler)
+    {
+        var result = await handler.HandleAsync(parcelCode, ParseDate(http.Request.Query["effective_on"], "effective_on"), http.RequestAborted)
+            .ConfigureAwait(false);
+        var price = result.Price;
+        var meta = ToDto(price.Period, result.EffectiveOn);
+        var dto = new ParcelLandPriceDto
+        {
+            ParcelCode = price.Parcel.ParcelCode,
+            AdminUnit = ToDto(result.AdminUnit),
+            LandType = new LandTypeRefDto(price.Parcel.LandTypeCode),
+            AreaM2 = price.Price.Area.SquareMetres,
+            Zone = ToDto(price.Zone, result.AdminUnit),
+            PositionCode = LandPricePositions.ToText(price.Row.Position),
+            PricePerM2 = price.Price.PricePerM2.Dong,
+            KCoefficient = price.Price.KCoefficient,
+            PriceAfterKPerM2 = price.Price.PriceAfterKPerM2.Dong,
+            TotalVnd = price.Price.ReferencePrice.Dong,
+            Period = meta.Period,
+        };
+        return Results.Json(
+            new DataMetaEnvelope<ParcelLandPriceDto, LandPriceMetaDto>(dto, meta),
+            PricingJsonContext.Default.DataMetaEnvelopeParcelLandPriceDtoLandPriceMetaDto);
+    }
+
+    private static LandPriceMetaDto ToDto(PricePeriodSummary p, DateOnly effectiveOn) =>
+        new(new LandPricePeriodDto(p.PeriodId, p.PeriodName, p.ValidFrom, p.ValidTo, p.LegalBasis), effectiveOn);
+
+    private static AdminUnitRefDto? ToDto(AdminUnitInfo? unit) =>
+        unit is null ? null : new AdminUnitRefDto(unit.Code, unit.Name, unit.Level, unit.LegacyProvinceCode);
+
+    /// <summary>Vùng giá; admin_unit chỉ gắn khi đơn vị tra được trùng mã với vùng.</summary>
+    private static LandPriceZoneDto ToDto(LandPriceZone zone, AdminUnitInfo? unit) =>
+        new(
+            zone.ZoneCode,
+            zone.Name,
+            unit is not null && string.Equals(unit.Code, zone.AdminUnitCode, StringComparison.Ordinal) ? ToDto(unit) : null,
+            zone.StreetName,
+            zone.SegmentDesc);
 
     private static async Task<IResult> ListPeriodsAsync(HttpContext http, IPricingReadStore store)
     {

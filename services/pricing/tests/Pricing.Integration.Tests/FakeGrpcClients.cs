@@ -18,7 +18,7 @@ internal sealed class FakeLandParcelClient : LandParcelService.LandParcelService
 
     public override AsyncUnaryCall<GetAdminUnitResponse> GetAdminUnitAsync(GetAdminUnitRequest request, CallOptions options) =>
         request.Code == TestData.Ward
-            ? Ok(new GetAdminUnitResponse { AdminUnit = new AdminUnit { Code = TestData.Ward, Name = "Phường giả lập" } })
+            ? Ok(new GetAdminUnitResponse { AdminUnit = new AdminUnit { Code = TestData.Ward, Name = "Phường giả lập", Level = AdminUnitLevel.Ward } })
             : Fail<GetAdminUnitResponse>(StatusCode.NotFound);
 
     internal static AsyncUnaryCall<T> Ok<T>(T response) =>

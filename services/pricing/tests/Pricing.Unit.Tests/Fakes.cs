@@ -36,8 +36,17 @@ internal sealed class InMemoryPricingStore : IPricingReadStore
     public Task<PageResult<KCoefficient>> ListKCoefficientsPageAsync(PageRequest page, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<PageResult<LandPriceZone>> ListZonesAsync(Guid periodId, string adminUnitCode, PageRequest page, CancellationToken cancellationToken) =>
+    public Task<PageResult<LandPriceZone>> ListZonesAsync(
+        Guid periodId, string adminUnitCode, string? landTypeCode, PageRequest page, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<IReadOnlyList<ZonePriceRow>> ListZonePricesAsync(
+        Guid periodId, string adminUnitCode, string landTypeCode, LandPricePosition position, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ZonePriceRow>>(Zones
+            .Where(z => z.PricePeriodId == periodId && z.AdminUnitCode == adminUnitCode)
+            .SelectMany(z => Rows.Where(r => r.PeriodId == periodId && r.ZoneId == z.Id && r.LandTypeCode == landTypeCode && r.Position == position)
+                .Select(r => new ZonePriceRow(z, r)))
+            .ToList());
 
     public PricePeriodContent? Stored { get; set; }
 
@@ -54,11 +63,19 @@ internal sealed class InMemoryPricingStore : IPricingReadStore
 
 internal sealed class FakeParcels(params ParcelSnapshot[] parcels) : ILandParcelDirectory
 {
+    /// <summary>Giả lập land-parcel-service đã có RPC tra theo parcel_code.</summary>
+    public bool SupportsLookupByCode { get; init; } = true;
+
     public Task<ParcelSnapshot?> FindParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>
         Task.FromResult(parcels.SingleOrDefault(p => p.Id == parcelId));
 
-    public Task<string?> FindAdminUnitNameAsync(string adminUnitCode, CancellationToken cancellationToken) =>
-        Task.FromResult<string?>("Phường giả lập " + adminUnitCode);
+    public Task<ParcelByCodeLookup> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
+        Task.FromResult(SupportsLookupByCode
+            ? new ParcelByCodeLookup(true, parcels.SingleOrDefault(p => p.ParcelCode == parcelCode))
+            : ParcelByCodeLookup.NotSupported);
+
+    public Task<AdminUnitInfo?> FindAdminUnitAsync(string adminUnitCode, CancellationToken cancellationToken) =>
+        Task.FromResult<AdminUnitInfo?>(new AdminUnitInfo(adminUnitCode, "Phường giả lập " + adminUnitCode, "ward", null));
 }
 
 internal sealed class FixedZoneResolver(ParcelZoneAssignment? assignment) : IParcelPriceZoneResolver

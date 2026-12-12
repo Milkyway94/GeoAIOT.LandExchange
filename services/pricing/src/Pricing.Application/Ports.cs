@@ -12,14 +12,33 @@ namespace Gddd.Pricing.Application;
 /// <param name="Area">Diện tích (land_parcel.area_m2).</param>
 public sealed record ParcelSnapshot(Guid Id, string ParcelCode, string AdminUnitCode, string LandTypeCode, AreaM2 Area);
 
+/// <summary>Đơn vị hành chính rút gọn (common.yaml AdminUnitRef), lấy từ land-parcel-service.</summary>
+/// <param name="Code">admin_unit.code.</param>
+/// <param name="Name">admin_unit.name.</param>
+/// <param name="Level">admin_unit.level (city, ward, commune); null khi không rõ.</param>
+/// <param name="LegacyProvinceCode">admin_unit.legacy_province_code.</param>
+public sealed record AdminUnitInfo(string Code, string Name, string? Level, string? LegacyProvinceCode);
+
+/// <summary>Kết quả tra thửa theo mã thửa.</summary>
+/// <param name="Supported">false khi land-parcel-service chưa có RPC tra theo parcel_code.</param>
+/// <param name="Parcel">Thửa; null khi không có (chỉ có nghĩa khi <paramref name="Supported"/> là true).</param>
+public sealed record ParcelByCodeLookup(bool Supported, ParcelSnapshot? Parcel)
+{
+    /// <summary>Nguồn chưa hỗ trợ tra theo mã thửa.</summary>
+    public static ParcelByCodeLookup NotSupported { get; } = new(false, null);
+}
+
 /// <summary>Tra thửa đất và đơn vị hành chính ở land-parcel-service.</summary>
 public interface ILandParcelDirectory
 {
     /// <summary>Thửa theo id; null khi land-parcel-service trả NOT_FOUND.</summary>
     Task<ParcelSnapshot?> FindParcelAsync(Guid parcelId, CancellationToken cancellationToken);
 
-    /// <summary>Tên đơn vị hành chính theo mã; null khi không có.</summary>
-    Task<string?> FindAdminUnitNameAsync(string adminUnitCode, CancellationToken cancellationToken);
+    /// <summary>Thửa theo land_parcel.parcel_code.</summary>
+    Task<ParcelByCodeLookup> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken);
+
+    /// <summary>Đơn vị hành chính theo mã; null khi không có.</summary>
+    Task<AdminUnitInfo?> FindAdminUnitAsync(string adminUnitCode, CancellationToken cancellationToken);
 }
 
 /// <summary>Vùng giá trị và vị trí của một thửa trong một kỳ bảng giá.</summary>
@@ -69,6 +88,11 @@ public sealed record PageRequest(int Page, int PageSize)
 /// <param name="TotalItems">Tổng số phần tử.</param>
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalItems);
 
+/// <summary>Một vùng giá kèm dòng giá của nó.</summary>
+/// <param name="Zone">Vùng.</param>
+/// <param name="Row">Dòng giá.</param>
+public sealed record ZonePriceRow(LandPriceZone Zone, LandPriceTableRow Row);
+
 /// <summary>Đọc bảng giá, vùng giá và hệ số K.</summary>
 public interface IPricingReadStore
 {
@@ -93,8 +117,12 @@ public interface IPricingReadStore
     /// <summary>Danh sách hệ số K, mới nhất trước.</summary>
     Task<PageResult<KCoefficient>> ListKCoefficientsPageAsync(PageRequest page, CancellationToken cancellationToken);
 
-    /// <summary>Vùng giá trị của một phường, xã trong một kỳ.</summary>
-    Task<PageResult<LandPriceZone>> ListZonesAsync(Guid periodId, string adminUnitCode, PageRequest page, CancellationToken cancellationToken);
+    /// <summary>Vùng giá trị của một phường, xã trong một kỳ; có <paramref name="landTypeCode"/> thì chỉ vùng có giá cho loại đất đó.</summary>
+    Task<PageResult<LandPriceZone>> ListZonesAsync(Guid periodId, string adminUnitCode, string? landTypeCode, PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Dòng giá của mọi vùng thuộc một phường, xã trong một kỳ, cùng loại đất và vị trí.</summary>
+    Task<IReadOnlyList<ZonePriceRow>> ListZonePricesAsync(
+        Guid periodId, string adminUnitCode, string landTypeCode, LandPricePosition position, CancellationToken cancellationToken);
 
     /// <summary>Dựng lại nội dung đã ban hành của một kỳ (cho idempotency); null khi kỳ chưa có.</summary>
     Task<PricePeriodContent?> LoadPeriodContentAsync(Guid periodId, CancellationToken cancellationToken);

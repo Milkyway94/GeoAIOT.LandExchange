@@ -65,7 +65,8 @@ public sealed class GetParcelReferencePriceHandlerTests
     {
         var ex = await Assert.ThrowsAsync<GdddException>(() =>
             Handler(resolver: new FixedZoneResolver(null)).HandleAsync(new GetParcelReferencePriceQuery(Parcel.Id, Period2026, null, null), CancellationToken.None));
-        Assert.Equal(ErrorCodes.NotFound, ex.Code);
+        Assert.Equal(ErrorCodes.PriceReferenceUnavailable, ex.Code);
+        Assert.Equal(422, ex.Definition.HttpStatus);
         Assert.Equal("price_zone_unresolved", Assert.Single(ex.Details!).Issue);
     }
 
@@ -94,6 +95,7 @@ public sealed class GetParcelReferencePriceHandlerTests
         _store.Ks.Clear();
         var ex = await Assert.ThrowsAsync<GdddException>(() =>
             Handler().HandleAsync(new GetParcelReferencePriceQuery(Parcel.Id, Period2026, null, null), CancellationToken.None));
+        Assert.Equal(ErrorCodes.PriceReferenceUnavailable, ex.Code);
         Assert.Equal("k_coefficient_missing", Assert.Single(ex.Details!).Issue);
     }
 
@@ -116,6 +118,7 @@ public sealed class GetParcelReferencePriceHandlerTests
     {
         var ex = await Assert.ThrowsAsync<GdddException>(() =>
             Handler().HandleAsync(new GetParcelReferencePriceQuery(Guid.CreateVersion7(), Period2026, null, null), CancellationToken.None));
+        Assert.Equal(ErrorCodes.NotFound, ex.Code);
         Assert.Equal("parcel_id", Assert.Single(ex.Details!).Field);
     }
 
@@ -127,11 +130,52 @@ public sealed class GetParcelReferencePriceHandlerTests
         Assert.Equal("no_effective_period", Assert.Single(ex.Details!).Issue);
     }
 
+    [Fact]
+    public async Task Parcel_by_code_returns_reference_price_when_lookup_is_supported()
+    {
+        var result = await ByCodeHandler(new FakeParcels(Parcel)).HandleAsync(" GL-0001 ", new DateOnly(2026, 6, 1), CancellationToken.None);
+        Assert.Equal(600_000_000, result.Price.Price.ReferencePrice.Dong);
+        Assert.Equal(Period2026, result.Price.Period.PeriodId);
+        Assert.Equal(Ward, result.AdminUnit!.Code);
+        Assert.Equal(new DateOnly(2026, 6, 1), result.EffectiveOn);
+    }
+
+    [Fact]
+    public async Task Parcel_by_code_without_lookup_source_is_price_reference_unavailable()
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            ByCodeHandler(new FakeParcels(Parcel) { SupportsLookupByCode = false }).HandleAsync("GL-0001", new DateOnly(2026, 6, 1), CancellationToken.None));
+        Assert.Equal(ErrorCodes.PriceReferenceUnavailable, ex.Code);
+        Assert.Equal("parcel_lookup_by_code_unavailable", Assert.Single(ex.Details!).Issue);
+    }
+
+    [Fact]
+    public async Task Parcel_by_code_unknown_is_not_found()
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            ByCodeHandler(new FakeParcels(Parcel)).HandleAsync("GL-9999", new DateOnly(2026, 6, 1), CancellationToken.None));
+        Assert.Equal(ErrorCodes.NotFound, ex.Code);
+        Assert.Equal("parcel_code", Assert.Single(ex.Details!).Field);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Parcel_by_code_requires_code(string code)
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            ByCodeHandler(new FakeParcels(Parcel)).HandleAsync(code, null, CancellationToken.None));
+        Assert.Equal(ErrorCodes.ValidationFailed, ex.Code);
+    }
+
     private GetParcelReferencePriceHandler Handler(IParcelPriceZoneResolver? resolver = null, DateTimeOffset? now = null) =>
-        new(_store, new FakeParcels(Parcel),
-            resolver ?? new FixedZoneResolver(new ParcelZoneAssignment("Z-01", LandPricePosition.Position1)),
-            new PricingOptions(),
-            new FixedTime(now ?? new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
+        new(_store, new FakeParcels(Parcel), Evaluator(resolver), new FixedTime(now ?? new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
+
+    private ParcelLandPriceHandler ByCodeHandler(FakeParcels parcels) =>
+        new(_store, parcels, Evaluator(null), new FixedTime(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero)));
+
+    private ParcelPriceEvaluator Evaluator(IParcelPriceZoneResolver? resolver) =>
+        new(_store, resolver ?? new FixedZoneResolver(new ParcelZoneAssignment("Z-01", LandPricePosition.Position1)), new PricingOptions());
 
     private void AddPeriod(Guid periodId, string name, DateOnly from, long price)
     {

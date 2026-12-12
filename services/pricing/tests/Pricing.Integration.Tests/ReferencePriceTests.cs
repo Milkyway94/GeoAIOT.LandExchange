@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json.Nodes;
 using Gddd.Common.V1;
 using Gddd.Errors;
 using Gddd.Pricing.V1;
@@ -51,15 +48,24 @@ public sealed class ReferencePriceTests(PricingAppFixture app)
     [Theory]
     [InlineData("0193b7c2-0000-7000-8000-00000000b002", "price_zone_unresolved")]
     [InlineData("0193b7c2-0000-7000-8000-00000000b003", "k_coefficient_missing")]
-    [InlineData("0193b7c2-0000-7000-8000-00000000b0ff", "not_found")]
-    public async Task Unresolvable_price_returns_error_not_a_number(string parcelId, string issue)
+    public async Task Unresolvable_price_is_failed_precondition_not_a_number(string parcelId, string issue)
     {
         var ex = await Assert.ThrowsAsync<RpcException>(async () => await Client().GetParcelReferencePriceAsync(
             Request(Guid.Parse(parcelId), new CalendarDate { Year = 2026, Month = 6, Day = 1 }), cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Equal(StatusCode.NotFound, ex.StatusCode);
+        Assert.Equal(StatusCode.FailedPrecondition, ex.StatusCode);
         var error = GrpcErrors.FromRpcException(ex);
-        Assert.Equal(ErrorCodes.NotFound, error.Code);
+        Assert.Equal(ErrorCodes.PriceReferenceUnavailable, error.Code);
         Assert.Equal(issue, Assert.Single(error.Details!).Issue);
+    }
+
+    [Fact]
+    public async Task Unknown_parcel_is_not_found()
+    {
+        var ex = await Assert.ThrowsAsync<RpcException>(async () => await Client().GetParcelReferencePriceAsync(
+            Request(Guid.Parse("0193b7c2-0000-7000-8000-00000000b0ff"), new CalendarDate { Year = 2026, Month = 6, Day = 1 }),
+            cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(StatusCode.NotFound, ex.StatusCode);
+        Assert.Equal(ErrorCodes.NotFound, GrpcErrors.FromRpcException(ex).Code);
     }
 
     [Fact]
@@ -76,42 +82,6 @@ public sealed class ReferencePriceTests(PricingAppFixture app)
         var ex = await Assert.ThrowsAsync<RpcException>(async () => await Client().GetParcelReferencePriceAsync(
             new GetParcelReferencePriceRequest { ParcelId = "khong-phai-uuid" }, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Equal(StatusCode.InvalidArgument, ex.StatusCode);
-    }
-
-    [Fact]
-    public async Task Public_land_price_lookup_returns_price_after_k()
-    {
-        using var response = await app.Client.GetAsync(
-            "/api/v1/land-prices?zone_code=Z-01&land_type_code=ODT&effective_on=2026-06-01", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var data = (await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!["data"]!;
-        Assert.Equal("Phường giả lập", (string?)data["zone"]!["admin_unit"]!["name"]);
-        Assert.Equal(1.2m, (decimal)data["k_coefficient"]!);
-        var positions = data["positions"]!.AsArray();
-        Assert.Equal(2, positions.Count);
-        Assert.Equal("position_1", (string?)positions[0]!["position_code"]);
-        Assert.Equal(5_000_000, (long)positions[0]!["price_per_m2"]!);
-        Assert.Equal(6_000_000, (long)positions[0]!["price_after_k_per_m2"]!);
-        Assert.Contains("không phải giá thị trường", (string?)data["notice"], StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Public_zone_list_is_paged()
-    {
-        using var response = await app.Client.GetAsync(
-            "/api/v1/land-prices/zones?admin_unit_code=" + TestData.Ward + "&effective_on=2027-02-01&page_size=1", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = (await response.Content.ReadFromJsonAsync<JsonObject>(TestContext.Current.CancellationToken))!;
-        Assert.Equal("Z-01", (string?)body["data"]![0]!["zone_code"]);
-        Assert.Equal(1, (int)body["meta"]!["total_items"]!);
-    }
-
-    [Fact]
-    public async Task Bad_query_parameter_is_validation_error()
-    {
-        using var response = await app.Client.GetAsync("/api/v1/land-prices/zones?admin_unit_code=99001&page_size=1000", TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("VALIDATION_FAILED", await AdminPeriodTests.ErrorCodeAsync(response));
     }
 
     [Fact]

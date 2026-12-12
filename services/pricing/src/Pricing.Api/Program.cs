@@ -56,7 +56,10 @@ public static class Program
         var pricing = new PricingOptions();
         configuration.GetSection(PricingOptions.SectionName).Bind(pricing);
         services.AddSingleton(pricing);
+        services.AddScoped<ParcelPriceEvaluator>();
         services.AddScoped<GetParcelReferencePriceHandler>();
+        services.AddScoped<ParcelLandPriceHandler>();
+        services.AddScoped<CompareLandPricesHandler>();
         services.AddScoped<LandPriceLookupHandler>();
         services.AddScoped<ListZonesHandler>();
         services.AddScoped<IssuePricePeriodHandler>();
