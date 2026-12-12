@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh và truy vấn (CQRS) của document-service; cổng ra (port) cho hạ tầng hiện thực. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Document.Application</RootNamespace>
+    <AssemblyName>Gddd.Document.Application</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Document.Domain/Document.Domain.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Document.Unit.Tests" />
+    <InternalsVisibleTo Include="Document.Integration.Tests" />
+  </ItemGroup>
+</Project>

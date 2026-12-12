@@ -1,0 +1,113 @@
+using System.Text.Json.Serialization;
+using Gddd.Document.Application;
+using Gddd.Document.Domain;
+
+namespace Gddd.Document.Api.Contracts;
+
+/// <summary>Bao dữ liệu một đối tượng: <c>{ "data": ... }</c>.</summary>
+public sealed record DataEnvelope<T>(T Data);
+
+/// <summary>Bao danh sách phân trang: <c>{ "data": [...], "meta": PageMeta }</c>.</summary>
+public sealed record PageEnvelope<T>(IReadOnlyList<T> Data, PageMeta Meta);
+
+/// <summary>common.yaml#/components/schemas/PageMeta.</summary>
+public sealed record PageMeta(int Page, int PageSize, int TotalItems, int TotalPages)
+{
+    /// <summary>Dựng từ yêu cầu và tổng số.</summary>
+    public static PageMeta From(PageRequest request, int totalItems) =>
+        new(request.Page, request.PageSize, totalItems, totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)request.PageSize));
+}
+
+/// <summary>Loại giấy tờ rút gọn trong CaseDocument.</summary>
+public sealed record DocumentTypeRef(string Code, string Name);
+
+/// <summary>
+/// common.yaml#/components/schemas/CaseDocument. Không có storage_key, sha256, signature_info: khoá lưu trữ
+/// không bao giờ trả về client; tệp tải qua presigned URL thời hạn 5 phút.
+/// </summary>
+public sealed record CaseDocumentDto(
+    Guid Id,
+    DocumentTypeRef DocumentType,
+    string FileName,
+    int VersionNo,
+    long SizeBytes,
+    string MimeType,
+    string SignatureStatus,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? OcrConfidence,
+    string ReviewStatus,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? ReviewNote,
+    string DownloadUrl,
+    DateTimeOffset DownloadUrlExpiresAt,
+    DateTimeOffset UploadedAt,
+    int Version)
+{
+    /// <summary>Dựng từ kết quả lệnh tải lên.</summary>
+    public static CaseDocumentDto From(CaseDocumentView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var d = view.Document;
+        return new CaseDocumentDto(
+            d.Id,
+            new DocumentTypeRef(d.DocumentTypeCode, view.TypeName),
+            d.FileName,
+            d.VersionNo,
+            d.SizeBytes,
+            d.MimeType,
+            EnumText.ToText(d.SignatureStatus),
+            // Giai đoạn 1 luôn null (common.yaml CaseDocument.ocr_confidence).
+            null,
+            EnumText.ToText(d.ReviewStatus),
+            d.ReviewNote,
+            view.DownloadUrl.AbsoluteUri,
+            view.DownloadUrlExpiresAt,
+            d.UploadedAt,
+            d.Version);
+    }
+}
+
+/// <summary>Một loại giấy tờ trong danh mục quản trị (GET /admin/document-types; hợp đồng để mở phần tử).</summary>
+public sealed record DocumentTypeDto(
+    string Code,
+    string Name,
+    IReadOnlyList<string> AppliesToCaseTypes,
+    bool IsRequired,
+    bool RequiresDigitalSignature,
+    bool RequiresNotarization,
+    int MaxFileSizeMb,
+    IReadOnlyList<string> AllowedMimeTypes,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? LegalBasis,
+    int SortOrder,
+    bool IsActive,
+    int Version)
+{
+    /// <summary>Dựng từ thực thể.</summary>
+    public static DocumentTypeDto From(DocumentType type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return new DocumentTypeDto(
+            type.Code,
+            type.Name,
+            [.. type.AppliesToCaseTypes.Select(t => EnumText.ToText(t))],
+            type.IsRequired,
+            type.RequiresDigitalSignature,
+            type.RequiresNotarization,
+            type.MaxFileSizeMb,
+            type.AllowedMimeTypes,
+            type.LegalBasis,
+            type.SortOrder,
+            type.IsActive,
+            type.Version);
+    }
+}
+
+/// <summary>Trạng thái sống, sẵn sàng.</summary>
+public sealed record HealthDto(string Status);
+
+/// <summary>Bộ tuần tự hoá sinh sẵn, tên trường snake_case theo hợp đồng.</summary>
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(DataEnvelope<CaseDocumentDto>))]
+[JsonSerializable(typeof(PageEnvelope<DocumentTypeDto>))]
+[JsonSerializable(typeof(HealthDto))]
+public sealed partial class DocumentJsonContext : JsonSerializerContext;
