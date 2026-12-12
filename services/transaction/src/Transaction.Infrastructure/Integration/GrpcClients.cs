@@ -245,17 +245,75 @@ public sealed class GrpcOfficerScopeChecker(Idn.AccessService.AccessServiceClien
     }
 }
 
-/// <summary>Ngữ cảnh truy cập của cán bộ đọc ở mỗi yêu cầu (docs/06 mục 5.3).</summary>
+/// <summary>Cán bộ tra theo claim sub kèm trạng thái phiên (AccessService.GetOfficerAccessContextByExternalId).</summary>
+/// <param name="Access">Ngữ cảnh phân quyền hiện hành.</param>
+/// <param name="SessionActive">Trạng thái phiên khi đã gửi sid; null khi không gửi sid.</param>
+public sealed record OfficerAccessLookup(Idn.GetOfficerAccessContextResponse Access, bool? SessionActive);
+
+/// <summary>Ngữ cảnh truy cập của cán bộ đọc ở mỗi yêu cầu (docs/06 mục 5.3), tra theo sub của token (CC-106).</summary>
 public interface IOfficerAccessProvider
 {
-    /// <summary>GetOfficerAccessContext.</summary>
-    Task<Idn.GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken);
+    /// <summary>GetOfficerAccessContextByExternalId; không có cán bộ thì null.</summary>
+    Task<OfficerAccessLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
 }
 
-/// <summary>Gọi AccessService.GetOfficerAccessContext.</summary>
+/// <summary>Gọi AccessService.GetOfficerAccessContextByExternalId.</summary>
 public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : IOfficerAccessProvider
 {
     /// <inheritdoc />
-    public Task<Idn.GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
-        GrpcCall.RunAsync(o => client.GetOfficerAccessContextAsync(new Idn.GetOfficerAccessContextRequest { OfficerId = officerId.ToString("D") }, o), options.Value.Timeout, cancellationToken);
+    public async Task<OfficerAccessLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(externalId);
+        var request = new Idn.GetOfficerAccessContextByExternalIdRequest { ExternalId = externalId };
+        if (!string.IsNullOrEmpty(sid))
+        {
+            request.Sid = sid;
+        }
+
+        var r = await GrpcCall.RunAsync(o => client.GetOfficerAccessContextByExternalIdAsync(request, o), options.Value.Timeout, cancellationToken, true);
+        return r?.AccessContext is null ? null : new OfficerAccessLookup(r.AccessContext, r.HasSessionActive ? r.SessionActive : null);
+    }
+}
+
+/// <summary>Công dân tra theo claim vneid_subject_id (AccessService.ResolveCitizenBySubject).</summary>
+/// <param name="CitizenId">identity.citizen.id.</param>
+/// <param name="IsActive">account_status = active.</param>
+public sealed record CitizenLookup(Guid CitizenId, bool IsActive);
+
+/// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
+public interface ICitizenDirectory
+{
+    /// <summary>ResolveCitizenBySubject; không có công dân thì null.</summary>
+    Task<CitizenLookup?> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken);
+}
+
+/// <summary>Gọi AccessService.ResolveCitizenBySubject.</summary>
+public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : ICitizenDirectory
+{
+    /// <inheritdoc />
+    public async Task<CitizenLookup?> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(vneidSubjectId);
+        var r = await GrpcCall.RunAsync(
+            o => client.ResolveCitizenBySubjectAsync(new Idn.ResolveCitizenBySubjectRequest { VneidSubjectId = vneidSubjectId }, o),
+            options.Value.Timeout, cancellationToken, true);
+        return r is null || !Guid.TryParse(r.CitizenId, out var id) ? null : new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active);
+    }
+}
+
+/// <summary>IParcelCaseHold qua gddd.landparcel.v1.LandParcelService.SetParcelCaseHold (QT-R8).</summary>
+public sealed class GrpcParcelCaseHold(Lp.LandParcelService.LandParcelServiceClient client, IOptions<ServiceEndpointsOptions> options) : IParcelCaseHold
+{
+    /// <inheritdoc />
+    public async Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    {
+        var request = new Lp.SetParcelCaseHoldRequest { ParcelId = parcelId.ToString("D"), HasOpenCase = hasOpenCase };
+        if (caseId is { } id)
+        {
+            request.CaseId = id.ToString("D");
+        }
+
+        var r = await GrpcCall.RunAsync(o => client.SetParcelCaseHoldAsync(request, o), options.Value.Timeout, cancellationToken);
+        return r.TradeStatus == Lp.ParcelTradeStatus.Unspecified ? null : ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(r.TradeStatus);
+    }
 }

@@ -36,6 +36,10 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeParcels Parcels { get; } = new();
 
+    public FakeCitizens Citizens { get; } = new();
+
+    public FakeParcelHold ParcelHold { get; } = new();
+
     public FakeDocuments Documents { get; } = new();
 
     public FakeEventPublisher Events { get; } = new();
@@ -74,6 +78,10 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IEventPublisher>(Events);
             services.RemoveAll<IOfficerAccessProvider>();
             services.AddSingleton<IOfficerAccessProvider>(Officers);
+            services.RemoveAll<ICitizenDirectory>();
+            services.AddSingleton<ICitizenDirectory>(Citizens);
+            services.RemoveAll<IParcelCaseHold>();
+            services.AddSingleton<IParcelCaseHold>(ParcelHold);
             services.RemoveAll<IOfficerScopeChecker>();
             services.AddSingleton<IOfficerScopeChecker>(Officers);
             services.RemoveAll<IParcelDirectory>();
@@ -101,17 +109,43 @@ public sealed class ServiceFixture : IAsyncLifetime
         });
     }
 
-    public string Token(string scheme, Guid id)
+    /// <summary>
+    /// Token giả của realm: cán bộ mang sub = external_id và sid; công dân mang vneid_subject_id. Kèm claim mã nội bộ
+    /// (officer_id, citizen_id), service chỉ đối chiếu khi cấu hình Auth:*:IdClaim.
+    /// </summary>
+    public string Token(string scheme, Guid id, string? audience = Audience, string? sid = "default", Guid? idClaimValue = null)
     {
-        var claim = scheme == AuthOptions.OfficerScheme ? "officer_id" : "citizen_id";
+        var officer = scheme == AuthOptions.OfficerScheme;
+        var claims = new List<Claim>
+        {
+            new("sub", officer ? FakeOfficerAccess.ExternalId(id) : "kc-" + id.ToString("N")),
+            new(officer ? "officer_id" : "citizen_id", (idClaimValue ?? id).ToString("D")),
+        };
+        if (!officer)
+        {
+            claims.Add(new Claim("vneid_subject_id", FakeCitizens.Subject(id)));
+        }
+
+        if (sid is not null)
+        {
+            claims.Add(new Claim("sid", sid == "default" ? "sid-" + id.ToString("N") : sid));
+        }
+
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "test-" + scheme,
-            Audience = Audience,
-            Subject = new ClaimsIdentity([new Claim("sub", "external-" + id.ToString("N")), new Claim(claim, id.ToString("D"))]),
+            Audience = audience,
+            Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddMinutes(10),
             SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256),
         });
+    }
+
+    public HttpClient WithToken(string token)
+    {
+        var client = Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     public HttpClient Client(string? scheme = null, Guid? id = null)

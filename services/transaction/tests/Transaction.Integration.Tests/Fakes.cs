@@ -22,7 +22,10 @@ internal static class Seed
         """;
 }
 
-/// <summary>Giả lập identity-service AccessService (GetOfficerAccessContext, CheckDataScope).</summary>
+/// <summary>
+/// Giả lập identity-service AccessService (GetOfficerAccessContextByExternalId, CheckDataScope). external_id của cán bộ
+/// là "external-" + mã cán bộ dạng N; phiên còn hiệu lực trừ sid trong <see cref="RevokedSids"/>.
+/// </summary>
 public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChecker
 {
     public static readonly Guid OfficerTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a1");
@@ -50,8 +53,18 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
 
     public GetOfficerAccessContextResponse Get(Guid officerId) => _officers[officerId];
 
-    public Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
-        _officers.TryGetValue(officerId, out var value) ? Task.FromResult(value) : throw new GdddException(ErrorCodes.AuthRequired);
+    public ConcurrentDictionary<string, bool> RevokedSids { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentQueue<(string ExternalId, string? Sid)> Lookups { get; } = new();
+
+    public static string ExternalId(Guid officerId) => "external-" + officerId.ToString("N");
+
+    public Task<OfficerAccessLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken)
+    {
+        Lookups.Enqueue((externalId, sid));
+        var match = _officers.Values.FirstOrDefault(o => ExternalId(Guid.Parse(o.OfficerId)) == externalId);
+        return Task.FromResult(match is null ? null : new OfficerAccessLookup(match, sid is null ? null : !RevokedSids.ContainsKey(sid)));
+    }
 
     public Task<bool> IsAllowedAsync(Guid officerId, string permissionCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken) =>
         Task.FromResult(_officers.TryGetValue(officerId, out var o)
@@ -73,6 +86,41 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         response.EffectiveAdminUnitCodes.AddRange(units);
         response.AssignedCaseTypes.AddRange(caseTypes);
         return response;
+    }
+}
+
+/// <summary>
+/// Giả lập identity-service ResolveCitizenBySubject: vneid_subject_id là "vneid-" + mã công dân dạng N (DỮ LIỆU GIẢ LẬP).
+/// Công dân trong <see cref="Unknown"/> chưa có tài khoản, trong <see cref="Locked"/> bị khoá.
+/// </summary>
+public sealed class FakeCitizens : ICitizenDirectory
+{
+    public ConcurrentDictionary<Guid, bool> Unknown { get; } = new();
+
+    public ConcurrentDictionary<Guid, bool> Locked { get; } = new();
+
+    public static string Subject(Guid citizenId) => "vneid-" + citizenId.ToString("N");
+
+    public Task<CitizenLookup?> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken)
+    {
+        if (!vneidSubjectId.StartsWith("vneid-", StringComparison.Ordinal) || !Guid.TryParseExact(vneidSubjectId[6..], "N", out var id) || Unknown.ContainsKey(id))
+        {
+            return Task.FromResult<CitizenLookup?>(null);
+        }
+
+        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id)));
+    }
+}
+
+/// <summary>Giả lập LandParcelService.SetParcelCaseHold: ghi lại lời gọi.</summary>
+public sealed class FakeParcelHold : IParcelCaseHold
+{
+    public ConcurrentQueue<(Guid ParcelId, bool HasOpenCase, Guid? CaseId)> Calls { get; } = new();
+
+    public Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue((parcelId, hasOpenCase, caseId));
+        return Task.FromResult<ParcelTradeStatus?>(hasOpenCase ? ParcelTradeStatus.InCase : ParcelTradeStatus.Tradable);
     }
 }
 

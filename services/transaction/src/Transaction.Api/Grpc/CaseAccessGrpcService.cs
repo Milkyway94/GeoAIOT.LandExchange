@@ -12,8 +12,8 @@ namespace Transaction.Api.Grpc;
 
 /// <summary>
 /// gddd.transaction.v1.CaseAccessService: notification-service hỏi ai liên quan đến hồ sơ để gửi thông báo
-/// (services-go/notification đọc created_by_citizen_id và parties.citizen_id). Chỉ trả mã định danh, không trả họ
-/// tên hay số định danh.
+/// (services-go/notification đọc created_by_citizen_id và parties.citizen_id); identity-service hỏi công dân còn hồ sơ
+/// chưa kết thúc không (HasOpenCases, T2.C2). Chỉ trả mã định danh và số đếm, không trả họ tên hay số định danh.
 /// </summary>
 public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService.CaseAccessServiceBase
 {
@@ -77,6 +77,20 @@ public sealed class CaseAccessGrpcService(ITransactionDb db) : CaseAccessService
         }
 
         return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<HasOpenCasesResponse> HasOpenCases(HasOpenCasesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (!Guid.TryParse(request.CitizenId, out var citizenId))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("citizen_id", "invalid")]);
+        }
+
+        var count = await OpenCaseQueries.CountForCitizenAsync(db, citizenId, context.CancellationToken);
+        return new HasOpenCasesResponse { HasOpenCases = count > 0, OpenCaseCount = count };
     }
 }
 

@@ -15,8 +15,6 @@ builder.AddGdddObservability("transaction-service", o =>
 builder.Services.AddGdddErrors();
 builder.Services.AddTransactionService(builder.Configuration);
 
-// CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
-builder.Services.AddDistributedMemoryCache();
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
 
 var auth = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
@@ -55,14 +53,18 @@ await app.RunAsync();
 
 static void ConfigureRealm(JwtBearerOptions o, RealmOptions realm)
 {
+    // Kiểm aud bắt buộc (docs/04 mục 2.3, KC-01): hai realm chung một Keycloak, client khác cũng xin được token đúng iss.
+    if (string.IsNullOrWhiteSpace(realm.Audience))
+    {
+        throw new InvalidOperationException("Thiếu Auth:<realm>:Audience: service phải kiểm aud của token.");
+    }
+
     o.Authority = realm.Authority;
     o.Audience = realm.Audience;
     o.MapInboundClaims = false;
     o.RequireHttpsMetadata = realm.Authority?.StartsWith("https://", StringComparison.Ordinal) ?? true;
-    if (string.IsNullOrEmpty(realm.Audience))
-    {
-        o.TokenValidationParameters.ValidateAudience = false;
-    }
+    o.TokenValidationParameters.ValidateAudience = true;
+    o.TokenValidationParameters.ValidAudience = realm.Audience;
 }
 
 /// <summary>Điểm vào cho kiểm thử tích hợp (WebApplicationFactory).</summary>
