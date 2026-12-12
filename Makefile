@@ -9,7 +9,9 @@ ENV_FILE := $(if $(wildcard .env),--env-file .env,)
 COMPOSE_PROJECT ?= landexchange-dev
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
 WAIT_TIMEOUT ?= 300
-INIT_SERVICES := db-init kafka-init rabbitmq-init geo-tile-init dev-seed
+# Dịch vụ init theo đợt (dấu phẩy: cùng đợt). geo-tile-init, dev-seed cần db-init xong.
+INIT_PHASES := db-init,kafka-init,rabbitmq-init geo-tile-init,dev-seed
+RUN_INIT := COMPOSE="$(COMPOSE)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh
 LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse keycloak vneid-mock ilis-mock
 # Cần CSDL đã nạp và geo-tile-init xong: dựng sau bước init.
 EDGE_SERVICES := pg-tileserv gateway-public gateway-admin
@@ -19,7 +21,7 @@ GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
-	gen-events gen-events-check keycloak-reset keycloak-test
+	gen-events gen-events-check keycloak-reset keycloak-test gateway-test
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -32,6 +34,7 @@ help:
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS và VNeID"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
+	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
@@ -42,9 +45,11 @@ config:
 # Ba bước: "up --wait" coi container chạy một lần đã thoát là lỗi, nên dịch vụ chạy lâu chờ
 # healthcheck trước, rồi các dịch vụ init chạy tới khi thoát (init nào lỗi thì make lỗi), cuối cùng
 # pg_tileserv và hai gateway (--no-deps: không chạy lại init) chờ healthcheck.
+# Bước init không dùng "compose up" gắn đầu ra: lệnh đó treo vô hạn khi dockerd mất sự kiện thoát
+# của container lúc máy tải nặng (T2.1b); chay-init.sh hỏi trạng thái có hạn chờ WAIT_TIMEOUT.
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout $(WAIT_TIMEOUT) $(LONG_RUNNING)
-	$(COMPOSE) up --no-color --abort-on-container-failure $(INIT_SERVICES)
+	$(RUN_INIT) $(INIT_PHASES)
 	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(EDGE_SERVICES)
 
 down:
@@ -65,11 +70,11 @@ db-reset:
 	$(COMPOSE) rm -s -f postgres db-init
 	docker volume rm -f $(COMPOSE_PROJECT)_pg-data
 	$(COMPOSE) up -d --wait --wait-timeout $(WAIT_TIMEOUT) postgres
-	$(COMPOSE) up --no-color --abort-on-container-failure db-init geo-tile-init dev-seed
+	$(RUN_INIT) db-init geo-tile-init,dev-seed
 	$(COMPOSE) restart pg-tileserv
 
 geo-tile-reload:
-	$(COMPOSE) up --no-color --abort-on-container-failure --no-deps geo-tile-init
+	$(RUN_INIT) geo-tile-init
 	$(COMPOSE) restart pg-tileserv
 
 gateway-reload:
@@ -95,6 +100,9 @@ keycloak-reset:
 	$(COMPOSE) restart gateway-public gateway-admin
 
 # Kiểm realm trên hạ tầng đang chạy (make up trước). Đọc cổng và bí mật DEV từ .env.example rồi .env.
+gateway-test:
+	bash infra/gateway/tests/kiem-thu-header.sh
+
 keycloak-test:
 	python3 -I infra/keycloak/tests/kiem-thu-realm.py
 

@@ -3,7 +3,14 @@
 -- 1. Băm địa chỉ IP người gọi (docs/04 mục 1.7: khoá đếm của khách là băm của IP; mục 1.9:
 --    nhật ký truy cập ghi băm của IP). Kết quả đặt vào biến nginx $gddd_ip_hash; limit-count
 --    đếm theo biến này, access_log in biến này, không in $remote_addr.
--- 2. Header bảo mật cho mọi phản hồi.
+-- 2. Header bảo mật cho mọi phản hồi. Ngoại lệ (task T2.1b): phản hồi do chính Keycloak trả
+--    (tuyến có upstream nằm trong conf.browser_page_upstreams) giữ Content-Security-Policy và
+--    X-Frame-Options của Keycloak, và trang lỗi HTML của Keycloak không bị đổi sang vỏ lỗi JSON.
+--    CSP "default-src 'none'" của API chặn CSS, JS, ảnh QR TOTP của trang đăng nhập; Keycloak tự
+--    gửi CSP theo browserSecurityHeaders của realm, và cố ý không gửi frame-ancestors,
+--    X-Frame-Options cho login-status-iframe.html (ứng dụng web nhúng từ nguồn khác). Phản hồi
+--    Keycloak không có CSP (tài nguyên tĩnh /resources/*, chuyển hướng 30x) thì gateway gắn bản
+--    chỉ cấm nhúng từ nguồn khác, không chặn tài nguyên con. Header khác giữ như mọi tuyến.
 -- 3. Lỗi do chính gateway sinh (401, 403, 404, 429, 5xx không tới được service) đổi sang vỏ
 --    lỗi ErrorEnvelope của contracts/openapi/common.yaml; 429 kèm Retry-After (docs/04 mục 1.7).
 --    Phản hồi lỗi JSON của service giữ nguyên, gateway không sửa.
@@ -37,11 +44,17 @@ local FALLBACK_ERROR = { "INTERNAL_ERROR", "Dịch vụ tạm thời không ph�
 
 local SECURITY_HEADERS = {
     ["X-Content-Type-Options"] = "nosniff",
-    ["X-Frame-Options"] = "DENY",
     ["Referrer-Policy"] = "no-referrer",
-    ["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'",
     ["Cross-Origin-Opener-Policy"] = "same-origin",
 }
+
+-- Tuyến API và lỗi do gateway sinh: chặn mọi tài nguyên, cấm nhúng.
+local API_CSP = "default-src 'none'; frame-ancestors 'none'"
+local API_FRAME_OPTIONS = "DENY"
+-- Phản hồi của Keycloak không kèm CSP (tài nguyên tĩnh): chỉ cấm nhúng từ nguồn khác. Keycloak dùng
+-- iframe cùng nguồn (login-status-iframe, kiểm cookie bên thứ ba) nên không đặt 'none'/DENY.
+local UPSTREAM_FALLBACK_CSP = "frame-ancestors 'self'; object-src 'none'"
+local UPSTREAM_FALLBACK_FRAME_OPTIONS = "SAMEORIGIN"
 
 local UPSTREAM_CORS_HEADERS = {
     "Access-Control-Allow-Origin",
@@ -57,6 +70,14 @@ local schema = {
     properties = {
         -- Máy phát triển không có TLS; bật ở môi trường có TLS kết thúc tại gateway.
         hsts = { type = "boolean", default = false },
+        -- upstream_id phục vụ trang trình duyệt (Keycloak): CSP, X-Frame-Options và trang lỗi
+        -- HTML do upstream quyết.
+        browser_page_upstreams = {
+            type = "array",
+            items = { type = "string", minLength = 1 },
+            uniqueItems = true,
+            default = {},
+        },
     },
 }
 
@@ -94,6 +115,34 @@ local function utc_iso8601()
     return os.date("!%Y-%m-%dT%H:%M:%SZ", ngx.time())
 end
 
+local function is_browser_page_route(conf, ctx)
+    local route = ctx.matched_route
+    local upstream_id = route and route.value and route.value.upstream_id
+    if not upstream_id then
+        return false
+    end
+    for _, id in ipairs(conf.browser_page_upstreams) do
+        if id == upstream_id then
+            return true
+        end
+    end
+    return false
+end
+
+-- CSP và X-Frame-Options. Phản hồi gateway sinh hoặc thay bằng vỏ lỗi JSON dùng bản của API.
+local function set_frame_policy(keep_upstream)
+    if keep_upstream then
+        -- Keycloak gửi CSP thì giữ nguyên cả cặp (kể cả khi cố ý không có X-Frame-Options).
+        if not ngx.header["Content-Security-Policy"] then
+            core.response.set_header("Content-Security-Policy", UPSTREAM_FALLBACK_CSP)
+            core.response.set_header("X-Frame-Options", UPSTREAM_FALLBACK_FRAME_OPTIONS)
+        end
+        return
+    end
+    core.response.set_header("Content-Security-Policy", API_CSP)
+    core.response.set_header("X-Frame-Options", API_FRAME_OPTIONS)
+end
+
 function _M.header_filter(conf, ctx)
     -- Không lộ tên sản phẩm gateway.
     ngx.header["Server"] = nil
@@ -110,14 +159,16 @@ function _M.header_filter(conf, ctx)
     end
 
     local status = ngx.status
-    if status < 400 then
-        return
-    end
     local upstream_status = ngx.var.upstream_status
     local from_gateway = upstream_status == nil or upstream_status == ""
     -- Lỗi do gateway sinh, hoặc lỗi không phải JSON (trang lỗi mặc định, lỗi thô của
     -- pg_tileserv có thể chứa chi tiết SQL): đổi sang vỏ lỗi chuẩn.
-    if not from_gateway and is_json(ngx.header["Content-Type"]) then
+    -- Trang Keycloak (kể cả trang lỗi HTML) do upstream trả thì giữ nguyên.
+    local browser_page = not from_gateway and is_browser_page_route(conf, ctx)
+    local replace_with_envelope = status >= 400 and not browser_page
+        and (from_gateway or not is_json(ngx.header["Content-Type"]))
+    set_frame_policy(browser_page)
+    if not replace_with_envelope then
         return
     end
 

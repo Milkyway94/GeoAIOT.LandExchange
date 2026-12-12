@@ -45,13 +45,15 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
 
   # Nạp lược đồ db/ bằng db/nap-thu.sh, một lần rồi thoát. db/ mount chỉ đọc.
+  # Năm dịch vụ init in dòng "gddd-init-ok" khi lệnh init thoát 0: scripts/chay-init.sh (make up)
+  # dùng dòng này khi dockerd mất sự kiện thoát (container báo Up mà không còn tiến trình).
   db-init:
     <<: *env
     image: postgis/postgis:16-3.4
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec /scripts/db-init.sh"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; /scripts/db-init.sh && echo gddd-init-ok"]
     volumes:
       - ../../db:/db:ro
       - ./scripts/db-init.sh:/scripts/db-init.sh:ro
@@ -66,7 +68,7 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec /geo-tile/init.sh"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; /geo-tile/init.sh && echo gddd-init-ok"]
     volumes:
       - ../geo-tile:/geo-tile:ro
       - ./scripts/pg-scram.pl:/scripts/pg-scram.pl:ro
@@ -79,7 +81,7 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec psql -X -q -v ON_ERROR_STOP=1 -f /gia-lap/du-lieu-gia-lap.sql"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; psql -X -q -v ON_ERROR_STOP=1 -f /gia-lap/du-lieu-gia-lap.sql && echo gddd-init-ok"]
     volumes:
       - ./gia-lap:/gia-lap:ro
     restart: "no"
@@ -167,7 +169,7 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "/scripts/kafka-init.sh"]
+    entrypoint: ["/bin/bash", "-c", "/bin/bash /scripts/kafka-init.sh && echo gddd-init-ok"]
     volumes:
       - ./kafka/topics.txt:/config/topics.txt:ro
       - ./scripts/kafka-init.sh:/scripts/kafka-init.sh:ro
@@ -196,7 +198,7 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "/scripts/rabbitmq-init.sh"]
+    entrypoint: ["/bin/sh", "-c", "/bin/sh /scripts/rabbitmq-init.sh && echo gddd-init-ok"]
     volumes:
       - ./rabbitmq/definitions.json:/config/definitions.json:ro
       - ./scripts/rabbitmq-init.sh:/scripts/rabbitmq-init.sh:ro
