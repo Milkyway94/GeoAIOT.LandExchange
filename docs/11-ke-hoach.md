@@ -563,6 +563,8 @@ M-22 (khả năng nhân bản) và M-23 (mạng Hyperledger Besu cấp thành ph
 
 **Giao được gì dùng được thật:** công dân tra cứu được thửa đất và xem bản đồ đất đai với lớp thửa, ranh giới 103 phường xã và lớp quy hoạch; tra được giá đất theo bảng giá, hệ số K và 486 vùng giá trị; tra được địa chỉ cũ trên Giấy chứng nhận cấp trước 01/7/2025 ra đơn vị hành chính hiện hành. Cán bộ xem được dữ liệu thửa đất đồng bộ từ iLIS và xử lý được hàng đợi lỗi đồng bộ.
 
+*Ghi chú:* tiêu chí "cán bộ xử lý được hàng đợi lỗi đồng bộ" nghiệm thu ở V2 (Mốc 2) theo `QD-V1-01` (chương 13 mục 13.2), vì cần đăng nhập cán bộ, quyền `parcel.sync.resolve` và phạm vi phường xã. Đây là quyết định của người điều hành dự án, không phải của chủ đầu tư; nội dung tiêu chí không đổi.
+
 Đây là giai đoạn có giá trị độc lập: ngay cả khi dự án dừng sau giai đoạn này, thành phố vẫn có một công cụ tra cứu đất đai dùng được, và việc chuyển đổi địa chỉ sau sắp xếp đơn vị hành chính đã được giải quyết.
 
 **Phụ thuộc bên ngoài phải có trước:** tài liệu API và môi trường thử nghiệm của VNPT iLIS; dữ liệu danh mục hành chính và bản đồ chuyển đổi địa chỉ; dữ liệu bảng giá đất và vùng giá trị.
