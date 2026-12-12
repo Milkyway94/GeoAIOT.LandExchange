@@ -36,6 +36,26 @@ internal static class ParcelEndpoints
                 QueryArgs.Long(priceMin, "price_min"), QueryArgs.Long(priceMax, "price_max"), ct);
             return Results.Ok(new { data = clusters, meta });
         });
+        pub.MapGet("/map/geocode", async (
+            [FromQuery] string? q,
+            [FromQuery(Name = "admin_unit_code")] string? adminUnitCode,
+            [FromQuery] string? limit,
+            PublicQueries queries,
+            CancellationToken ct) =>
+            Results.Ok(new { data = await queries.GeocodeAsync(q, adminUnitCode, QueryArgs.Int(limit, "limit"), ct) }));
+        pub.MapGet("/map/parcels/{parcel_code}/planning", async ([FromRoute(Name = "parcel_code")] string parcelCode, ParcelQueries q, CancellationToken ct) =>
+            Results.Ok(new { data = await q.GetPlanningAsync(parcelCode, ct) }));
+        pub.MapGet("/admin-units", async (
+            [FromQuery] string? level,
+            [FromQuery(Name = "legacy_province_code")] string? legacyProvinceCode,
+            [FromQuery(Name = "valid_on")] string? validOn,
+            PublicQueries queries,
+            CancellationToken ct) =>
+            Results.Ok(new { data = await queries.AdminUnitsAsync(level, legacyProvinceCode, QueryArgs.Date(validOn, "valid_on"), ct) }));
+        pub.MapGet("/land-types", async (PublicQueries queries, CancellationToken ct) =>
+            Results.Ok(new { data = await queries.LandTypesAsync(ct) }));
+
+        // /tiles/{admin-units,parcels,planning}/{z}/{x}/{y}.mvt không phục vụ ở đây: pg_tileserv (ADR-010).
 
         var me = api.MapGroup("/me").AsCitizen();
         me.MapGet("/parcels", async (

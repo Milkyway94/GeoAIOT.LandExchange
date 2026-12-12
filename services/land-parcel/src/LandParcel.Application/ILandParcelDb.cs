@@ -36,6 +36,9 @@ public interface ILandParcelDb
     /// <summary>shared.public_land_parcel (view công khai, chỉ đọc).</summary>
     DbSet<PublicParcelRow> PublicParcels { get; }
 
+    /// <summary>land_parcel.public_parcel_geometry (view công khai, chỉ đọc).</summary>
+    DbSet<PublicParcelGeometryRow> PublicParcelGeometries { get; }
+
     /// <summary>land_parcel.sync_error_queue (chỉ đọc, của integration-gateway).</summary>
     DbSet<SyncErrorQueueEntry> SyncErrors { get; }
 

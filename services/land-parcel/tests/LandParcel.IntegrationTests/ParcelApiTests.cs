@@ -95,7 +95,7 @@ public sealed class ParcelApiTests(ServiceFixture fx)
         {
             // Cột của view shared.public_land_parcel (tên phường xã, loại đất lấy từ danh mục công khai).
             "parcel_code", "map_sheet_no", "parcel_no", "admin_unit", "address_text", "land_type", "area_m2",
-            "term_type", "planning_status", "trade_status",
+            "term_type", "planning_status", "trade_status", "centroid",
         };
         var keys = root.GetProperty("data").EnumerateObject().Select(p => p.Name).ToList();
         Assert.All(keys, k => Assert.Contains(k, allowed));

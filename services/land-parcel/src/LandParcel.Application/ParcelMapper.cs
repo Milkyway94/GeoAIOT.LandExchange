@@ -95,6 +95,12 @@ public static class ParcelMapper
         catalog.Units.TryGetValue(m.OldUnitCode, out var old);
         return new AdminUnitMappingDto(
             m.Id,
+            m.OldUnitCode,
+            m.NewUnitCode,
+            m.IsAmbiguous,
+            m.ResolutionHint,
+            m.EffectiveDate,
+            m.LegalBasis,
             old?.Name ?? m.OldUnitCode,
             m.OldUnitCode,
             old?.LegacyProvinceCode,
