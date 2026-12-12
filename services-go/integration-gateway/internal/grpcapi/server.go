@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"google.golang.org/grpc/codes"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/protoadapt"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"gddd-cantho/libs/go/apperr"
@@ -41,6 +43,11 @@ type Server struct {
 	Pepper  string
 	Logger  *slog.Logger
 	Now     func() time.Time
+	// CallTimeout là thời hạn gọi iLIS theo cấu hình (GDDD_ILIS_HTTP_TIMEOUT).
+	CallTimeout time.Duration
+	// DeadlineMargin là khoảng dự phòng trừ khỏi thời hạn còn lại của lời gọi gRPC (LOI.md
+	// mục 6). CẦN CHỐT: T1.7b-GRPC-DEADLINE-MARGIN — tài liệu chưa có giá trị.
+	DeadlineMargin time.Duration
 }
 
 // GetIlisParcelSnapshot trả ảnh dữ liệu hiện thời của một thửa trên iLIS.
@@ -49,6 +56,11 @@ func (s *Server) GetIlisParcelSnapshot(ctx context.Context, req *igv1.GetIlisPar
 		p   ilis.Parcel
 		err error
 	)
+	ctx, cancel, ok := s.boundDeadline(ctx)
+	defer cancel()
+	if !ok {
+		return nil, unavailable(&ilis.Error{Class: ilis.ClassTransport, Operation: "get_parcel", Deadline: true})
+	}
 	switch k := req.GetParcelKey().(type) {
 	case *igv1.GetIlisParcelSnapshotRequest_IlisParcelId:
 		id := strings.TrimSpace(k.IlisParcelId)
@@ -90,17 +102,72 @@ func invalid(field, issue string) error {
 	return apperr.New(apperr.ValidationFailed, apperr.WithDetails(apperr.FieldDetail{Field: field, Issue: issue}))
 }
 
-// mapErr ánh xạ lỗi adapter sang mã gRPC theo chú thích ilis_service.proto.
+// boundDeadline đặt thời hạn gọi iLIS bằng giá trị nhỏ hơn giữa CallTimeout và thời hạn còn lại
+// của lời gọi gRPC trừ DeadlineMargin (LOI.md mục 6), để hết hạn xảy ra ở phía service này và
+// được trả UNAVAILABLE thay vì DEADLINE_EXCEEDED. ok = false khi không còn thời gian gọi.
+func (s *Server) boundDeadline(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	now := time.Now()
+	var limit time.Time
+	if s.CallTimeout > 0 {
+		limit = now.Add(s.CallTimeout)
+	}
+	if dl, has := ctx.Deadline(); has {
+		dl = dl.Add(-s.DeadlineMargin)
+		if !dl.After(now) {
+			return ctx, func() {}, false
+		}
+		if limit.IsZero() || dl.Before(limit) {
+			limit = dl
+		}
+	}
+	if limit.IsZero() {
+		return ctx, func() {}, true
+	}
+	c, cancel := context.WithDeadline(ctx, limit)
+	return c, cancel, true
+}
+
+// mapErr ánh xạ lỗi adapter sang mã gRPC theo contracts/proto/LOI.md mục 6.
 func (s *Server) mapErr(ctx context.Context, err error) error {
 	if ilis.IsNotFound(err) {
 		return apperr.New(apperr.NotFound, apperr.WithCause(err))
 	}
-	e, ok := ilis.AsError(err)
-	if ok && e.Deadline {
-		return status.Error(codes.DeadlineExceeded, "Quá thời hạn đọc iLIS.")
-	}
 	s.Logger.WarnContext(ctx, "đọc iLIS theo yêu cầu lỗi", slog.String("class", string(ilis.ClassOf(err))), slog.Any("err", err))
-	return apperr.New(apperr.IntegrationUnavailable, apperr.WithCause(err))
+	e, ok := ilis.AsError(err)
+	if !ok {
+		e = &ilis.Error{Class: ilis.ClassTransport}
+	}
+	return unavailable(e)
+}
+
+// MetadataErrorClass là khoá ErrorInfo.metadata mang nhóm lỗi đầu nối (LOI.md mục 6).
+const MetadataErrorClass = "integration_error_class"
+
+// unavailable dựng UNAVAILABLE, ErrorInfo.reason = INTEGRATION_UNAVAILABLE, metadata
+// integration_error_class; rate_limit kèm RetryInfo khi iLIS trả Retry-After. Hết thời hạn của
+// chính service này là transport.
+func unavailable(e *ilis.Error) error {
+	class := e.Class
+	switch class {
+	case ilis.ClassTransport, ilis.ClassRateLimit, ilis.ClassAuth, ilis.ClassContract:
+	default:
+		class = ilis.ClassTransport
+	}
+	if e.Deadline {
+		class = ilis.ClassTransport
+	}
+	code := apperr.IntegrationUnavailable
+	st := status.New(code.GRPCCode(), code.Message())
+	details := []protoadapt.MessageV1{&errdetails.ErrorInfo{Reason: string(code), Domain: apperr.ErrorDomain,
+		Metadata: map[string]string{MetadataErrorClass: string(class)}}}
+	if class == ilis.ClassRateLimit && e.RetryAfter > 0 {
+		details = append(details, &errdetails.RetryInfo{RetryDelay: durationpb.New(e.RetryAfter)})
+	}
+	withDetails, err := st.WithDetails(details...)
+	if err != nil {
+		return st.Err()
+	}
+	return withDetails.Err()
 }
 
 func (s *Server) parcel(ctx context.Context, p ilis.Parcel) *igv1.IlisParcel {

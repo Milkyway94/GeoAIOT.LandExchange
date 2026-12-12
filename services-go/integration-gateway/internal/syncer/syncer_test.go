@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
 	"gddd-cantho/services-go/integration-gateway/internal/reconcile"
@@ -83,6 +84,12 @@ type fakeStore struct {
 	result   store.JobResult
 	queued   []store.ErrorInput
 	enqueued []string
+	outbox   []events.Outbox
+}
+
+func (s *fakeStore) InsertOutbox(_ context.Context, evs ...events.Outbox) error {
+	s.outbox = append(s.outbox, evs...)
+	return nil
 }
 
 func (s *fakeStore) EnqueueJob(_ context.Context, _, jobType, trigger string) (string, bool, error) {
@@ -161,6 +168,13 @@ func TestFullSyncAddressUnresolved(t *testing.T) {
 	}
 	if res.CursorTo != "2026-12-02T01:00:00Z" {
 		t.Fatal(res.CursorTo)
+	}
+	if st.queued[0].IlisParcelID != "ILIS-GL-000005" {
+		t.Fatalf("lỗi phải ghi mã thửa phía iLIS: %+v", st.queued[0])
+	}
+	// Chỉ thửa đồng bộ thành công (000001) phát ảnh dữ liệu; thửa có lệch (000005) không phát.
+	if len(st.outbox) != 1 || st.outbox[0].EventName != events.IlisParcelSnapshotSynced || st.outbox[0].AggregateID != "ILIS-GL-000001" {
+		t.Fatalf("%+v", st.outbox)
 	}
 }
 

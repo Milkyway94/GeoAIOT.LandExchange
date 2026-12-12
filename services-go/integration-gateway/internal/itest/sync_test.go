@@ -158,8 +158,17 @@ func TestNormalFullSync(t *testing.T) {
 		t.Fatalf("muốn %v, được %v", want, got)
 	}
 	events := queryStrings(t, `SELECT event_name FROM land_parcel.integration_outbox_event ORDER BY event_name`)
-	if joined(events) != "audit.entry_recorded,audit.entry_recorded,sync.completed,sync.error_queued,sync.error_queued,sync.started" {
+	if joined(events) != "audit.entry_recorded,audit.entry_recorded,"+strings.Repeat("ilis.parcel_snapshot_synced,", 6)+
+		"sync.completed,sync.error_queued,sync.error_queued,sync.started" {
 		t.Fatal(events)
+	}
+	if v := queryStrings(t, `SELECT ilis_parcel_id FROM land_parcel.sync_error_queue ORDER BY ilis_parcel_id`); joined(v) != "ILIS-GL-000005,ILIS-GL-000006" {
+		t.Fatalf("lỗi phải ghi mã thửa phía iLIS: %v", v)
+	}
+	// Thửa có lệch không phát ảnh dữ liệu.
+	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'ilis.parcel_snapshot_synced'
+		AND aggregate_id IN ('ILIS-GL-000005', 'ILIS-GL-000006')`); n != 0 {
+		t.Fatal(n)
 	}
 	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_call_log WHERE result_code = 'ok' AND correlated_sync_job_id IS NOT NULL`); n == 0 {
 		t.Fatal("nhật ký gọi phải gắn phiên đồng bộ")

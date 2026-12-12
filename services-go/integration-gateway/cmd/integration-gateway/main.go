@@ -20,12 +20,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
 	libcfg "gddd-cantho/libs/go/config"
+	"gddd-cantho/libs/go/dedup"
 	igv1 "gddd-cantho/libs/go/gen/proto/gddd/integrationgateway/v1"
 	"gddd-cantho/libs/go/grpcserver"
 	"gddd-cantho/libs/go/kafka"
@@ -34,6 +36,7 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/config"
 	"gddd-cantho/services-go/integration-gateway/internal/grpcapi"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
+	"gddd-cantho/services-go/integration-gateway/internal/lockconsumer"
 	"gddd-cantho/services-go/integration-gateway/internal/monitor"
 	"gddd-cantho/services-go/integration-gateway/internal/outbox"
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
@@ -116,13 +119,14 @@ func run(files []string) error {
 }
 
 type application struct {
-	syncer  *syncer.Syncer
-	grpc    *grpcserver.Server
-	http    *http.Server
-	relay   *outbox.Relay
-	kafka   *kgo.Client
-	lpConn  *grpc.ClientConn
-	closers []func()
+	syncer   *syncer.Syncer
+	grpc     *grpcserver.Server
+	http     *http.Server
+	relay    *outbox.Relay
+	consumer *kafka.Consumer
+	kafka    *kgo.Client
+	lpConn   *grpc.ClientConn
+	closers  []func()
 }
 
 func (a *application) close() {
@@ -172,9 +176,10 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 		return nil, err
 	}
 	igv1.RegisterIlisServiceServer(app.grpc.GRPC(), &grpcapi.Server{Ilis: client, Catalog: reader,
-		Pepper: cfg.NationalIDPepper, Logger: logger})
+		Pepper: cfg.NationalIDPepper, Logger: logger,
+		CallTimeout: cfg.Ilis.HTTPTimeout, DeadlineMargin: cfg.Ilis.GRPCDeadlineMargin})
 
-	h := &webhook.Handler{Token: cfg.Ilis.WebhookToken, Sync: app.syncer, Audit: st, Ready: st.Ping, Logger: logger}
+	h := &webhook.Handler{Token: cfg.Ilis.WebhookToken, Receipts: st, Audit: st, Ready: st.Ping, Logger: logger}
 	app.http = &http.Server{Addr: cfg.HTTPAddr, Handler: otel.HTTPMiddleware(logger, "integration-gateway", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 
@@ -189,7 +194,37 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	}
 	app.relay = &outbox.Relay{Store: st, Publisher: producer, Interval: cfg.OutboxPollInterval,
 		BatchSize: cfg.OutboxBatchSize, Logger: logger}
+	if err := app.wireLockConsumer(ctx, cfg, st, logger); err != nil {
+		return nil, err
+	}
 	return app, nil
+}
+
+// wireLockConsumer dựng bộ tiêu thụ parcel.locked: nhóm tiêu thụ là tên service, khử trùng theo
+// event_id trên Redis (libs/go/dedup), dead letter gddd.domain.dlt.<service>.
+func (a *application) wireLockConsumer(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.Logger) error {
+	opts, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return fmt.Errorf("đọc GDDD_REDIS_URL: %w", err)
+	}
+	rc := redis.NewClient(opts)
+	a.closers = append(a.closers, func() { _ = rc.Close() })
+	if err := rc.Ping(ctx).Err(); err != nil {
+		return fmt.Errorf("kết nối Redis: %w", err)
+	}
+	dd, err := dedup.NewRedis(rc, cfg.ServiceName)
+	if err != nil {
+		return err
+	}
+	cl, err := kgo.NewClient(kafka.ConsumerOptions(cfg.KafkaBrokers, cfg.ServiceName, lockconsumer.Topic)...)
+	if err != nil {
+		return fmt.Errorf("client Kafka tiêu thụ: %w", err)
+	}
+	a.closers = append(a.closers, cl.Close)
+	h := &lockconsumer.Handler{Store: st, Logger: logger}
+	a.consumer, err = kafka.NewConsumer(cl, kafka.ConsumerConfig{Service: cfg.ServiceName, Handler: h.Handle,
+		Dedup: dd, Logger: logger})
+	return err
 }
 
 func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
@@ -219,6 +254,7 @@ func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog
 		return a.http.Shutdown(sctx)
 	})
 	g.Go(func() error { return a.relay.Run(gctx) })
+	g.Go(func() error { return a.consumer.Run(gctx) })
 	g.Go(func() error { a.syncer.Work(gctx, cfg.Ilis.WorkerPollInterval); return nil })
 	logger.Info("integration-gateway sẵn sàng", slog.String("grpc", cfg.GRPCAddr), slog.String("http", cfg.HTTPAddr))
 	return g.Wait()

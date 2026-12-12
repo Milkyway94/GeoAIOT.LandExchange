@@ -30,7 +30,7 @@ func TestMissingRequiredKeys(t *testing.T) {
 	if err == nil {
 		t.Fatal("thiếu khoá bắt buộc phải lỗi")
 	}
-	for _, k := range []string{"GDDD_PG_URL", "GDDD_ILIS_HTTP_TIMEOUT", "GDDD_ILIS_RATE_LIMIT_PER_SECOND", "GDDD_ILIS_WEBHOOK_TOKEN", "GDDD_NATIONAL_ID_PEPPER"} {
+	for _, k := range []string{"GDDD_PG_URL", "GDDD_ILIS_HTTP_TIMEOUT", "GDDD_ILIS_RATE_LIMIT_PER_SECOND", "GDDD_ILIS_WEBHOOK_TOKEN", "GDDD_NATIONAL_ID_PEPPER", "GDDD_REDIS_URL", "GDDD_ILIS_GRPC_DEADLINE_MARGIN"} {
 		if !strings.Contains(err.Error(), k) {
 			t.Fatalf("lỗi phải nêu %s: %v", k, err)
 		}
