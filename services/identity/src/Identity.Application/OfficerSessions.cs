@@ -37,6 +37,18 @@ public sealed class OfficerAccessService(IIdentityStore store, TimeProvider time
     }
 
     /// <summary>
+    /// admin_unit_code của security.alert_raised v2 (task T2.C5, đề xuất, docs/09 mục 9.5 "Địa bàn của cảnh báo"): phường,
+    /// xã trong phạm vi đang hiệu lực của cán bộ bị ảnh hưởng nếu chỉ có đúng một; toàn thành phố, nhiều hoặc không có thì
+    /// null. Tính theo dòng phạm vi, không theo trạng thái tài khoản (tài khoản đang khoá vẫn có địa bàn).
+    /// </summary>
+    public async Task<string?> AlertAdminUnitAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var data = await store.LoadAccessDataAsync(officerId, cancellationToken).ConfigureAwait(false);
+        var (cityWide, units) = OfficerAccessBuilder.ScopeUnits(officerId, data, Today);
+        return !cityWide && units.Count == 1 ? units[0] : null;
+    }
+
+    /// <summary>
     /// Ngữ cảnh theo claim sub (officer.external_id, nguồn keycloak) kèm trạng thái phiên khi có sid
     /// (AccessService.GetOfficerAccessContextByExternalId, CC-106, QT-SS7, KC-03). Không có cán bộ: NOT_FOUND.
     /// Chỉ đọc: không mở phiên, không gia hạn idle (việc của identity-service ở chặng 1 của chính nó).
@@ -161,8 +173,9 @@ public sealed class OfficerSessionService(
                     system,
                     meta.RequestId,
                     now);
+                var alertUnit = await accessService.AlertAdminUnitAsync(officer.Id, cancellationToken).ConfigureAwait(false);
                 events.AlertRaised(auditId, "ip_out_of_range", officer.Username, meta.ClientIp,
-                    new JsonObject { ["officer_id"] = officer.Id.ToString("D"), ["sid"] = sid }, system, meta.RequestId, now);
+                    new JsonObject { ["officer_id"] = officer.Id.ToString("D"), ["sid"] = sid }, alertUnit, system, meta.RequestId, now);
                 await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await keycloak.RunAsync(k => k.DeleteSessionAsync(sid, cancellationToken), "delete_session").ConfigureAwait(false);
             }

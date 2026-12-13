@@ -101,17 +101,9 @@ public static class OfficerAccessBuilder
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var scopes = data.Scopes.Where(s => s.OfficerId == officer.Id && s.IsEffectiveOn(today)).ToList();
-        var cityWide = scopes.Any(s => s.ScopeKind == ScopeKinds.City);
-        var branchIds = scopes.Where(s => s.ScopeKind == ScopeKinds.Branch && s.RegistryBranchId is not null)
-            .Select(s => s.RegistryBranchId!.Value).Distinct().ToList();
-        var units = scopes.Where(s => s.ScopeKind == ScopeKinds.AdminUnit && s.AdminUnitCode is not null).Select(s => s.AdminUnitCode!)
-            .Concat(data.Coverage
-                .Where(c => branchIds.Contains(c.BranchId) && c.ValidFrom <= today && (c.ValidTo is null || c.ValidTo.Value > today))
-                .Select(c => c.AdminUnitCode))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        var scopes = EffectiveScopes(officer.Id, data, today);
+        var (cityWide, units) = ScopeUnits(officer.Id, data, today);
+        var branchIds = BranchIds(scopes);
 
         var isSystemAdmin = roleCodes.Contains(RoleCodes.SystemAdmin);
         return new OfficerAccess
@@ -130,6 +122,32 @@ public static class OfficerAccessBuilder
             CanViewCaseContent = !isSystemAdmin && roles.Any(r => r.CanViewCaseContent),
         };
     }
+
+    /// <summary>
+    /// Phạm vi toàn thành phố và các phường, xã hiệu lực ở ngày <paramref name="today"/> theo dòng officer_data_scope
+    /// (admin_unit, và địa bàn của chi nhánh với dòng branch), không xét trạng thái tài khoản.
+    /// </summary>
+    public static (bool CityWide, IReadOnlyList<string> Units) ScopeUnits(Guid officerId, AccessData data, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        var scopes = EffectiveScopes(officerId, data, today);
+        var branchIds = BranchIds(scopes);
+        var units = scopes.Where(s => s.ScopeKind == ScopeKinds.AdminUnit && s.AdminUnitCode is not null).Select(s => s.AdminUnitCode!)
+            .Concat(data.Coverage
+                .Where(c => branchIds.Contains(c.BranchId) && c.ValidFrom <= today && (c.ValidTo is null || c.ValidTo.Value > today))
+                .Select(c => c.AdminUnitCode))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        return (scopes.Any(s => s.ScopeKind == ScopeKinds.City), units);
+    }
+
+    private static List<OfficerDataScope> EffectiveScopes(Guid officerId, AccessData data, DateOnly today) =>
+        data.Scopes.Where(s => s.OfficerId == officerId && s.IsEffectiveOn(today)).ToList();
+
+    private static List<Guid> BranchIds(List<OfficerDataScope> scopes) =>
+        scopes.Where(s => s.ScopeKind == ScopeKinds.Branch && s.RegistryBranchId is not null)
+            .Select(s => s.RegistryBranchId!.Value).Distinct().ToList();
 }
 
 /// <summary>Kết quả kiểm phạm vi (AccessService.CheckDataScope).</summary>

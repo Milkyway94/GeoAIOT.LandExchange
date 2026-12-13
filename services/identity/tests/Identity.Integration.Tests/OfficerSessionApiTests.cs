@@ -211,6 +211,7 @@ public sealed class OfficerSessionApiTests(IdentityAppFixture app)
                 && e["payload"]?["details"]?["sid"]?.GetValue<string>() == sid);
             var alertResult = EventSchemas.Evaluate("schemas/security.alert_raised.v2.schema.json", Encoding.UTF8.GetBytes(alert.ToJsonString()));
             Assert.True(alertResult.IsValid, EventSchemas.Describe(alertResult));
+            Assert.Equal(TestData.WardB1, alert["payload"]!["admin_unit_code"]!.GetValue<string>());
             Assert.DoesNotContain("203.0.113.9", alert.ToJsonString(), StringComparison.Ordinal);
         }
         finally

@@ -49,13 +49,6 @@ public sealed record AccountPolicy
     /// Số tháng hiệu lực mặc định của tài khoản mới: theo chu kỳ rà soát quyền 6 tháng (AC-034, AC-070).
     /// </summary>
     public int DefaultValidityMonths { get; init; } = 6;
-
-    /// <summary>
-    /// Chu kỳ rà soát quyền theo tháng (AC-034). Nguồn chuẩn là system_setting access_review_months (mặc định 6, docs/03)
-    /// nằm ở schema transaction mà svc_identity không đọc được; identity-service nhận bản sao qua cấu hình
-    /// Gddd:Account:AccessReviewMonths (mục "Cần sửa hợp đồng" của báo cáo T2.2d).
-    /// </summary>
-    public int AccessReviewMonths { get; init; } = 6;
 }
 
 /// <summary>Kết quả khoá, mở khoá (OfficerAccountStatusResult).</summary>
@@ -74,6 +67,7 @@ public sealed partial class OfficerAccountService(
     KeycloakSync keycloak,
     SecurityEventWriter events,
     AccountPolicy policy,
+    ISystemSettings settings,
     TimeProvider time)
 {
     /// <summary>
@@ -90,8 +84,10 @@ public sealed partial class OfficerAccountService(
         }
 
         var today = accessService.Today;
+        // Chu kỳ rà soát (AC-034) đọc qua SettingService của transaction-service, có đệm (task T2.C5).
+        var reviewMonths = await settings.AccessReviewMonthsAsync(cancellationToken).ConfigureAwait(false);
         var result = await queries.ListOfficersAsync(
-            OfficerListScope.From(principal.Access), filter, today, today.AddMonths(-policy.AccessReviewMonths), page, pageSize, cancellationToken).ConfigureAwait(false);
+            OfficerListScope.From(principal.Access), filter, today, today.AddMonths(-reviewMonths), page, pageSize, cancellationToken).ConfigureAwait(false);
         store.RecordAudit(
             new AuditEntry
             {
@@ -382,13 +378,16 @@ public sealed partial class OfficerAccountService(
             principal.Actor,
             principal.Meta.RequestId,
             now);
-        // security.alert_raised v2: IP chỉ đi dưới dạng HMAC (client_ip_hash), aggregate là bản ghi kiểm toán vừa ghi.
+        // security.alert_raised v2: IP chỉ đi dưới dạng HMAC (client_ip_hash), aggregate là bản ghi kiểm toán vừa ghi;
+        // admin_unit_code là địa bàn của cán bộ bị đặt lại khi chỉ có một phường, xã (task T2.C5).
+        var alertUnit = await accessService.AlertAdminUnitAsync(officer.Id, cancellationToken).ConfigureAwait(false);
         events.AlertRaised(
             auditId,
             "second_factor_reset",
             principal.Officer.Username,
             principal.Meta.ClientIp,
             new JsonObject { ["target_officer_id"] = officer.Id.ToString("D"), ["approved_by_officer_id"] = approvedBy.Value.ToString("D") },
+            alertUnit,
             principal.Actor,
             principal.Meta.RequestId,
             now);
