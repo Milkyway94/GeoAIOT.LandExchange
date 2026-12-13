@@ -44,7 +44,7 @@ internal static class Api
 
     public static Task<ApiResponse> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url);
 
-    public static JsonObject Signature() => new() { ["signature_id"] = "sig-gia-lap-" + Guid.NewGuid().ToString("N"), ["certificate_serial"] = "GL-SERIAL-01" };
+    public static JsonObject Signature(string prefix = "sig-gia-lap-") => new() { ["signature_id"] = prefix + Guid.NewGuid().ToString("N"), ["certificate_serial"] = "GL-SERIAL-01" };
 }
 
 /// <summary>Nạp schema sự kiện trong contracts/events để kiểm vỏ và payload (cùng cách với libs/dotnet/tests).</summary>

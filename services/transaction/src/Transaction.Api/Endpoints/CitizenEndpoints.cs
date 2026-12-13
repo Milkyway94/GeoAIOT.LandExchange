@@ -91,7 +91,8 @@ internal static class CitizenEndpoints
                 throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("confirm_declaration", "must_be_true")]);
             }
 
-            var data = await commands.SubmitAsync(id, Signature(body), http.RequestAborted);
+            // QT-C18a: bước gửi không dùng If-Match, target_version = null.
+            var data = await commands.SubmitAsync(id, Signature(body, null), http.RequestAborted);
             await guard.StoreAsync(http, scope, key, body, data);
             return Http.Data(data);
         });
@@ -140,19 +141,32 @@ internal static class CitizenEndpoints
         });
     }
 
-    /// <summary>Chữ ký số bắt buộc: thiếu thì AUTH_SIGNATURE_REQUIRED (QT-AC7).</summary>
-    public static string Signature(JsonObject body)
+    /// <summary>
+    /// Khối chữ ký số của thân yêu cầu kèm phần đã ký (thân, If-Match nguyên văn) để kiểm qua DocumentService.VerifySignature
+    /// (docs/04 QT-SIG1, task T2.C10). Thiếu khối thì null; bên gọi trả AUTH_SIGNATURE_REQUIRED sau bốn chặng phân quyền
+    /// (QT-SIG4). Khối có mà thiếu signature_id hoặc certificate_serial thì AUTH_SIGNATURE_REQUIRED (QT-AC7).
+    /// </summary>
+    public static SignedRequest? Signature(JsonObject body, string? ifMatch)
     {
+        ArgumentNullException.ThrowIfNull(body);
+        if (body["signature"] is null)
+        {
+            return null;
+        }
+
         if (body["signature"] is not JsonObject sig
             || Http.Str(sig, "signature_id") is not { Length: > 0 } id
-            || Http.Str(sig, "certificate_serial") is not { Length: > 0 })
+            || Http.Str(sig, "certificate_serial") is not { Length: > 0 } serial)
         {
             throw new GdddException(ErrorCodes.AuthSignatureRequired);
         }
 
-        // CẦN CHỐT: T2.6-SIGNATURE-VERIFY — chưa có hợp đồng kiểm chữ ký với CA; chỉ lưu signature_id.
-        return id;
+        return new SignedRequest(id, serial, body, ifMatch);
     }
+
+    /// <summary>If-Match nguyên văn (đưa vào target_version của đối tượng được ký).</summary>
+    public static string? RawIfMatch(HttpContext http) =>
+        http.Request.Headers.IfMatch.ToString() is { Length: > 0 } raw ? raw : null;
 
     public static GdddException Required(string name) => new(ErrorCodes.ValidationFailed, details: [new ErrorDetail(name, "required")]);
 

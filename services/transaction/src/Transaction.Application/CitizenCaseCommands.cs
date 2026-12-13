@@ -4,6 +4,7 @@ using Gddd.Outbox;
 using Gddd.Time;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Transaction.Domain;
 
@@ -56,7 +57,7 @@ public sealed record PatchCaseInput
 }
 
 /// <summary>Lệnh của công dân trên hồ sơ (docs/04 mục 3.4). Mọi lệnh chạy dưới DataScopeContext.ForCitizen.</summary>
-public sealed class CitizenCaseCommands(
+public sealed partial class CitizenCaseCommands(
     ITransactionDb db,
     ActorContext actor,
     CaseStore store,
@@ -67,6 +68,8 @@ public sealed class CitizenCaseCommands(
     IDocumentDirectory documents,
     INationalIdHasher hasher,
     ISystemScope system,
+    SignatureGate signatures,
+    ILogger<CitizenCaseCommands> logger,
     IOptions<CaseOptions> options)
 {
     /// <summary>Họ tên tạm của bên khai bằng số định danh, chờ đối chiếu VNeID.</summary>
@@ -93,11 +96,7 @@ public sealed class CitizenCaseCommands(
         var owners = await parcels.ListOwnersAsync(parcel.Id, cancellationToken);
         var owner = owners.FirstOrDefault(o => o.IsCurrent && o.CitizenId == citizenId)
             ?? throw new GdddException(ErrorCodes.PermissionDenied);
-        var unit = await parcels.GetAdminUnitAsync(parcel.AdminUnitCode, cancellationToken);
-        if (unit?.ShortCode is not { } shortCode)
-        {
-            throw new GdddException(ErrorCodes.InternalError, "Đơn vị hành chính của thửa đất chưa có mã viết tắt để đánh mã hồ sơ.");
-        }
+        var (shortCode, sheetGroup) = await CaseCodePartsAsync(parcel, cancellationToken);
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var now = workflow.Now();
@@ -119,8 +118,8 @@ public sealed class CitizenCaseCommands(
         };
 
         await using var transaction = await db.Context.Database.BeginTransactionAsync(cancellationToken);
-        var sequence = await db.NextCaseSequenceAsync(parcel.AdminUnitCode, parcel.MapSheetNo, cancellationToken);
-        c.CaseCode = CaseCode.Format(settings.CaseCodePrefix, shortCode, parcel.MapSheetNo, sequence);
+        var sequence = await db.NextCaseSequenceAsync(parcel.AdminUnitCode, sheetGroup, cancellationToken);
+        c.CaseCode = CaseCode.Format(settings.CaseCodePrefix, shortCode, sheetGroup, sequence);
         db.Cases.Add(c);
         db.Parties.Add(new CaseParty
         {
@@ -205,8 +204,12 @@ public sealed class CitizenCaseCommands(
         return Article55Service.Summary(current.Conditions, Article55Service.SupplementaryNodes(current.Supplementary, run.Outcome.Supplementary), run.CheckedAt);
     }
 
-    /// <summary>POST /cases/{id}/submit.</summary>
-    public async Task<JsonObject> SubmitAsync(Guid id, string signatureId, CancellationToken cancellationToken)
+    /// <summary>
+    /// POST /cases/{id}/submit. Chữ ký của công dân kiểm theo QT-C18a, QT-SIG1–QT-SIG5 (action_code case.submit,
+    /// target_version null) sau mọi bước kiểm điều kiện và trước khi ghi; không hợp lệ 403, không kiểm được 502, hồ sơ
+    /// giữ draft.
+    /// </summary>
+    public async Task<JsonObject> SubmitAsync(Guid id, SignedRequest? signature, CancellationToken cancellationToken)
     {
         var c = await store.ForCitizenWriteAsync(id, cancellationToken);
         if (!CaseStateMachine.CanTransition(c.CaseType, c.State, CaseState.Submitted))
@@ -240,6 +243,11 @@ public sealed class CitizenCaseCommands(
         {
             await AssessPriceAsync(c, (long)declared, cancellationToken);
         }
+
+        // CẦN CHỐT: CC-189 — nộp hồ sơ có bắt buộc ký số không, gắn chứng thư với công dân thế nào. Theo đề xuất đang áp
+        // của tài liệu: khối signature bắt buộc như đặc tả (thiếu thì AUTH_SIGNATURE_REQUIRED), kiểm qua VerifySignature với
+        // citizen_id; document-service chưa kiểm chứng thư thuộc đúng công dân (evidence.signer_binding = not_checked_cc189).
+        var signatureId = await signatures.VerifyAsync(signature, "case.submit", c.Id, cancellationToken);
 
         await using var transaction = await Tx.BeginAsync(db, cancellationToken);
         await article55.AppendPreliminaryAsync(c, run, cancellationToken);
@@ -334,6 +342,37 @@ public sealed class CitizenCaseCommands(
         listing.Version++;
         workflow.Enqueue("listing.delisted", listing.Id, now, new JsonObject { ["listing_id"] = listing.Id.ToString("D"), ["delist_reason"] = reason });
     }
+
+    /// <summary>
+    /// QT-C4a (task T2.C10): thành phần mã hồ sơ lấy từ dữ liệu của thửa, kiểm trước khi mở giao dịch nên không tạo nháp, không
+    /// cấp số thứ tự khi lỗi. Không sinh được mã thì 422 PARCEL_NOT_TRADABLE (không 500), ghi nhật ký kỹ thuật kèm
+    /// admin_unit_code và map_sheet_no, không ghi audit_log.
+    /// </summary>
+    private async Task<(string ShortCode, string SheetGroup)> CaseCodePartsAsync(ParcelInfo parcel, CancellationToken cancellationToken)
+    {
+        var unit = await parcels.GetAdminUnitAsync(parcel.AdminUnitCode, cancellationToken);
+        if (unit?.ShortCode is not { } shortCode || !CaseCode.IsUnitShortCode(shortCode))
+        {
+            LogCaseCodeUnavailable(logger, "case_code_unit_short_code_missing", parcel.AdminUnitCode, parcel.MapSheetNo);
+            throw CaseCodeUnavailable("case_code_unit_short_code_missing");
+        }
+
+        // CẦN CHỐT: CC-190 — đánh mã cho số tờ có chữ, hậu tố hoặc lớn hơn 999; tới khi chốt thửa đó không mở được hồ sơ.
+        if (!CaseCode.TryNormalizeSheetGroup(parcel.MapSheetNo, out var sheetGroup))
+        {
+            LogCaseCodeUnavailable(logger, "case_code_map_sheet_unsupported", parcel.AdminUnitCode, parcel.MapSheetNo);
+            throw CaseCodeUnavailable("case_code_map_sheet_unsupported");
+        }
+
+        return (shortCode, sheetGroup);
+    }
+
+    private static GdddException CaseCodeUnavailable(string issue) =>
+        new(ErrorCodes.ParcelNotTradable, details: [new ErrorDetail("parcel_code", issue)]);
+
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "Không sinh được mã hồ sơ ({Issue}): admin_unit_code {AdminUnitCode}, map_sheet_no {MapSheetNo} (QT-C4a)")]
+    private static partial void LogCaseCodeUnavailable(ILogger logger, string issue, string adminUnitCode, string mapSheetNo);
 
     private static void EnsureTradable(ParcelInfo parcel)
     {

@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<CaseQueries>();
         services.AddScoped<CatalogQueries>();
         services.AddScoped<PublicQueries>();
+        services.AddScoped<SignatureGate>();
         services.AddScoped<ISystemScope, SystemScope>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
@@ -66,6 +67,8 @@ public static class DependencyInjection
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
+        // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
+        services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.

@@ -9,6 +9,7 @@
     <ProjectReference Include="../Transaction.Domain/Transaction.Domain.csproj" />
     <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
     <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Signing/Gddd.Signing.csproj" />
     <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
   </ItemGroup>
 

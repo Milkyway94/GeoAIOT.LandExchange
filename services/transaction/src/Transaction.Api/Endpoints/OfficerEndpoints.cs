@@ -74,7 +74,7 @@ internal static class OfficerEndpoints
                 return replay;
             }
 
-            var signature = CitizenEndpoints.Signature(body);
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
             var conditions = Conditions(body, "verification_results", "condition_code") ?? throw CitizenEndpoints.Required("verification_results");
             var supplementary = Conditions(body, "supplementary_check_results", "check_code") ?? [];
             if (supplementary.Any(s => s.Code != Article55.NoRightRestriction))
@@ -118,7 +118,7 @@ internal static class OfficerEndpoints
             // Không có đường từ chối bằng lý do tự do (ràng buộc 7, task T2.C3): thân đóng, reason_text hay trường lạ trả 400.
             Http.RequireOnly(body, "reject_reason_code", "signature");
             var reasonCode = Http.Str(body, "reject_reason_code");
-            var signature = body["signature"] is null ? null : CitizenEndpoints.Signature(body);
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
             var (c, reason, deadline, _) = await commands.RejectAsync(id, version, reasonCode, signature, http.RequestAborted);
             var data = new JsonObject
             {
@@ -196,7 +196,7 @@ internal static class OfficerEndpoints
                 throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("note", "not_allowed_when_reject")]);
             }
 
-            var signature = CitizenEndpoints.Signature(body);
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
             var (c, audit) = await commands.LeaderDecideAsync(id, version, decision, Http.Str(body, "reject_reason_code"), Http.Str(body, "note"), signature, http.RequestAborted);
             var data = Views.StateResult(c, audit);
             await guard.StoreAsync(http, scope, key, body, data);

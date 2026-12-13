@@ -48,6 +48,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeAnchors Anchors { get; } = new();
 
+    public FakeSignatures Signatures { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string ServiceConnectionString { get; private set; } = string.Empty;
@@ -98,6 +100,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerDirectory>(Directory);
             services.RemoveAll<IAnchorStatusSource>();
             services.AddSingleton<IAnchorStatusSource>(Anchors);
+            services.RemoveAll<ISignatureVerifier>();
+            services.AddSingleton<ISignatureVerifier>(Signatures);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>

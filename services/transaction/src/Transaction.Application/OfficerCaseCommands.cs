@@ -12,7 +12,7 @@ namespace Transaction.Application;
 public sealed record ConditionInput(string Code, VerificationResult Result, VerificationDataSource DataSource, string? SourceReference, string? EvidenceNote, Guid? RelatedRestrictionId = null);
 
 /// <summary>Thân POST /admin/cases/{id}/approve.</summary>
-public sealed record ApproveInput(IReadOnlyList<ConditionInput> Conditions, IReadOnlyList<ConditionInput> Supplementary, string? Note, string? SignatureId);
+public sealed record ApproveInput(IReadOnlyList<ConditionInput> Conditions, IReadOnlyList<ConditionInput> Supplementary, string? Note, SignedRequest? Signature);
 
 /// <summary>
 /// Lệnh của cán bộ trên hồ sơ (docs/04 mục 3.6, 3.7). Thứ tự kiểm theo docs/06 mục 1: mã quyền, nạp hồ sơ trong phạm
@@ -26,6 +26,7 @@ public sealed class OfficerCaseCommands(
     Article55Service article55,
     IParcelDirectory parcels,
     IOfficerScopeChecker scopeChecker,
+    SignatureGate signatures,
     IOptions<CaseOptions> options)
 {
     /// <summary>Vai của cán bộ xác thực trong case_assignment.</summary>
@@ -169,7 +170,7 @@ public sealed class OfficerCaseCommands(
     {
         ArgumentNullException.ThrowIfNull(input);
         var c = await LoadAsync(id, Permissions.CaseApprove, true, expectedVersion, cancellationToken);
-        if (string.IsNullOrWhiteSpace(input.SignatureId))
+        if (input.Signature is null)
         {
             throw new GdddException(ErrorCodes.AuthSignatureRequired);
         }
@@ -187,6 +188,8 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.CaseArticle55Failed, details: [.. failing.Select(f => Errors.Detail("condition_code", "not_pass", EnumText.Of(f)))]);
         }
 
+        // QT-SIG1: kiểm chữ ký trước mọi lần ghi (kể cả tạm dừng do ngăn chặn phát sinh ngay dưới đây).
+        var signatureId = await signatures.VerifyAsync(input.Signature, "case.approve", c.Id, cancellationToken);
         if (await BlockingRestrictionAsync(c, cancellationToken) is { } blocking)
         {
             await SuspendCoreAsync(c, "restriction", $"Phát sinh văn bản ngăn chặn {blocking.DocumentNo} khi duyệt hồ sơ.", blocking.Id, settings, cancellationToken);
@@ -221,7 +224,7 @@ public sealed class OfficerCaseCommands(
             c.RequiresTwoLevelApproval = true;
             c.VerifiedAt = now;
             var pending = await workflow.TransitionAsync(c, CaseState.PendingLeaderApproval, "approve", settings,
-                new TransitionInput { ReasonText = input.Note, SignatureId = input.SignatureId }, cancellationToken);
+                new TransitionInput { ReasonText = input.Note, SignatureId = signatureId }, cancellationToken);
             var pendingAudit = workflow.RecordDecision(c, pending, "case.approve", "Duyệt hồ sơ cấp cán bộ, chờ lãnh đạo duyệt thêm", LedgerRecordType.CaseApproval, settings, details);
             await db.SaveAsync(cancellationToken);
             await Tx.CommitAsync(transaction, cancellationToken);
@@ -230,7 +233,7 @@ public sealed class OfficerCaseCommands(
 
         c.VerifiedAt = now;
         var history = await workflow.TransitionAsync(c, CaseState.Published, "approve", settings,
-            new TransitionInput { ReasonText = input.Note, SignatureId = input.SignatureId }, cancellationToken);
+            new TransitionInput { ReasonText = input.Note, SignatureId = signatureId }, cancellationToken);
         var auditId = workflow.RecordDecision(c, history, "case.approve", "Duyệt hồ sơ", LedgerRecordType.CaseApproval, settings, details);
         var listing = await PublishListingAsync(c, results.Count(r => r.Value.Result == VerificationResult.Pass), now, cancellationToken);
         await db.SaveAsync(cancellationToken);
@@ -240,15 +243,16 @@ public sealed class OfficerCaseCommands(
 
     /// <summary>POST /admin/cases/{id}/reject: chỉ lý do theo mẫu (ràng buộc 7).</summary>
     public async Task<(TransactionCase Case, RejectReason Reason, DateTimeOffset AppealDeadline, Guid AuditId)> RejectAsync(
-        Guid id, int? expectedVersion, string? reasonCode, string? signatureId, CancellationToken cancellationToken)
+        Guid id, int? expectedVersion, string? reasonCode, SignedRequest? signature, CancellationToken cancellationToken)
     {
         var c = await LoadAsync(id, Permissions.CaseReject, true, expectedVersion, cancellationToken);
         var reason = await RequireReasonAsync(reasonCode, cancellationToken);
-        if (string.IsNullOrWhiteSpace(signatureId))
+        if (!CaseStateMachine.CanTransition(c.CaseType, c.State, CaseState.Rejected))
         {
-            throw new GdddException(ErrorCodes.AuthSignatureRequired);
+            throw Errors.InvalidTransition(c.State, CaseState.Rejected);
         }
 
+        var signatureId = await signatures.VerifyAsync(signature, "case.reject", c.Id, cancellationToken);
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var (deadline, audit) = await RejectCoreAsync(c, reason, signatureId, "case.reject", "Từ chối hồ sơ", settings, cancellationToken);
         await db.SaveAsync(cancellationToken);
@@ -257,7 +261,7 @@ public sealed class OfficerCaseCommands(
 
     /// <summary>POST /admin/cases/{id}/leader-approve.</summary>
     public async Task<(TransactionCase Case, Guid AuditId)> LeaderDecideAsync(
-        Guid id, int? expectedVersion, string decision, string? reasonCode, string? note, string? signatureId, CancellationToken cancellationToken)
+        Guid id, int? expectedVersion, string decision, string? reasonCode, string? note, SignedRequest? signature, CancellationToken cancellationToken)
     {
         var c = await LoadAsync(id, Permissions.CaseApproveDual, true, expectedVersion, cancellationToken);
         if (c.State != CaseState.PendingLeaderApproval)
@@ -265,7 +269,7 @@ public sealed class OfficerCaseCommands(
             throw Errors.InvalidTransition(c.State, decision == "approve" ? CaseState.Published : CaseState.Rejected);
         }
 
-        if (string.IsNullOrWhiteSpace(signatureId))
+        if (signature is null)
         {
             throw new GdddException(ErrorCodes.AuthSignatureRequired);
         }
@@ -280,11 +284,13 @@ public sealed class OfficerCaseCommands(
                 throw Errors.Validation("note", "not_allowed_when_reject");
             }
 
-            var (_, rejectAudit) = await RejectCoreAsync(c, reason, signatureId, "case.leader_reject", "Lãnh đạo từ chối hồ sơ", settings, cancellationToken);
+            var rejectSignatureId = await signatures.VerifyAsync(signature, "case.leader_reject", c.Id, cancellationToken);
+            var (_, rejectAudit) = await RejectCoreAsync(c, reason, rejectSignatureId, "case.leader_reject", "Lãnh đạo từ chối hồ sơ", settings, cancellationToken);
             await db.SaveAsync(cancellationToken);
             return (c, rejectAudit);
         }
 
+        var signatureId = await signatures.VerifyAsync(signature, "case.leader_approve", c.Id, cancellationToken);
         var now = workflow.Now();
         c.LeaderApprovedBy = actor.RequireOfficerId();
         c.LeaderApprovedAt = now;
