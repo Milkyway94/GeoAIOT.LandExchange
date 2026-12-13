@@ -20,6 +20,10 @@ apisix:
   status:
     ip: 127.0.0.1
     port: 7085
+  # Không khai trusted_addresses (task T2.17): mọi người gọi đều không tin cậy, lõi APISIX bỏ X-Forwarded-*
+  # của client và gửi upstream X-Forwarded-For = X-Real-IP = địa chỉ kết nối tới gateway. Môi trường thật có
+  # bộ cân bằng tải trước gateway thì khai đúng địa chỉ bộ cân bằng tải ở đây và ở nginx_config.http.real_ip_from,
+  # không khai dải rộng.
   ssl:
     # Máy phát triển không có TLS. Môi trường thật kết thúc TLS ở gateway (docs/04 mục 1.9).
     enable: false

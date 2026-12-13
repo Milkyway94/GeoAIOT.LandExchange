@@ -255,10 +255,18 @@ services:
   keycloak:
     <<: *env
     image: quay.io/keycloak/keycloak:26.4.7
+    # infra/keycloak/scripts/khoi-dong.sh tính KC_PROXY_TRUSTED_ADDRESSES từ dải của mạng keycloak-edge rồi
+    # chạy kc.sh với tham số của command (task T2.17).
+    entrypoint: ["/opt/gddd/khoi-dong.sh"]
     command: ["start-dev", "--import-realm"]
     environment:
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
+      # IP người dùng (phiên, sự kiện đăng nhập) lấy từ X-Forwarded-For do gateway đặt (T2.17). Chỉ tin header
+      # từ hai gateway qua mạng keycloak-edge: khoi-dong.sh đặt KC_PROXY_TRUSTED_ADDRESSES, không đặt ở đây.
+      # Yêu cầu từ nguồn khác (service trong mạng mặc định, cổng 127.0.0.1 của máy chủ) bị bỏ header proxy.
+      KC_PROXY_HEADERS: xforwarded
+      KC_EDGE_ALIAS: keycloak-edge
       # Hostname v2: URL trình duyệt (frontend) cố định, URL kênh sau (token, userinfo, JWKS trong
       # discovery) theo URL của yêu cầu. Thiếu dòng này thì gateway đọc discovery qua keycloak:8080 nhưng
       # nhận jwks_uri là localhost:<cổng gateway>, không gọi được từ trong container.
@@ -275,6 +283,13 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ../keycloak/realms:/opt/keycloak/data/import:ro
+      - ../keycloak/scripts/khoi-dong.sh:/opt/gddd/khoi-dong.sh:ro
+    networks:
+      default: {}
+      # Hai gateway gọi Keycloak qua bí danh keycloak-edge (chỉ có trên mạng này), nên địa chỉ nguồn luôn
+      # nằm trong dải tin cậy. Service khác gọi keycloak:8080 qua mạng mặc định, không được tin header proxy.
+      keycloak-edge:
+        aliases: [keycloak-edge]
     healthcheck:
       <<: *hc
       start_period: 30s
@@ -322,6 +337,8 @@ services:
       - ../gateway/apisix/plugins:/opt/gddd:ro
     ports:
       - "127.0.0.1:${GATEWAY_PUBLIC_HOST_PORT:-15485}:9080"
+    # keycloak-edge: đường duy nhất tới Keycloak mà Keycloak tin X-Forwarded-For (T2.17).
+    networks: [default, keycloak-edge]
     healthcheck: &apisix_hc
       <<: *hc
       # Image không có curl, sh là dash: dùng /dev/tcp của bash, đọc dòng trạng thái của /status.
@@ -343,6 +360,8 @@ services:
       - ../gateway/apisix/plugins:/opt/gddd:ro
     ports:
       - "127.0.0.1:${GATEWAY_ADMIN_HOST_PORT:-15486}:9080"
+    # keycloak-edge: đường duy nhất tới Keycloak mà Keycloak tin X-Forwarded-For (T2.17).
+    networks: [default, keycloak-edge]
     healthcheck: *apisix_hc
 
   # ---------------------------------------------------------------------------------------------
@@ -708,6 +727,14 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "/integration-gateway", "-healthcheck"]
+
+networks:
+  default: {}
+  # Mạng riêng gateway -> Keycloak (task T2.17): chỉ keycloak, gateway-public, gateway-admin. internal: không ra
+  # ngoài, không dùng để công bố cổng. Dải do Docker cấp (không cố định để nhiều dự án Compose chạy song song);
+  # infra/keycloak/scripts/khoi-dong.sh đọc dải lúc khởi động để đặt proxy tin cậy của Keycloak.
+  keycloak-edge:
+    internal: true
 
 volumes:
   pg-data:

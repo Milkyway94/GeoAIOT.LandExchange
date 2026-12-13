@@ -90,7 +90,12 @@ make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của d�
 được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
 (`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục token cán bộ của `smoke-v2` tính vào
 mức 20 yêu cầu mỗi 15 phút tới `/realms/officers/*` của `gateway-admin`, cùng bộ đếm với `make keycloak-test`
-(xem `infra/keycloak/README.md`).
+(xem `infra/keycloak/README.md`). Mục 7 (T2.17) gửi `X-Forwarded-For`, `X-Real-IP`, `Forwarded` giả qua hai
+gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối mạng mặc định của dự án), không
+ghi IP giả hay IP container gateway; mục này thêm 2 yêu cầu vào bộ đếm trên.
+
+Mạng `keycloak-edge` (T2.17, `internal`): chỉ `keycloak`, `gateway-public`, `gateway-admin`; đường duy nhất mà
+Keycloak tin `X-Forwarded-For` (`infra/keycloak/README.md`, mục "IP người dùng sau gateway").
 
 Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
 gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node

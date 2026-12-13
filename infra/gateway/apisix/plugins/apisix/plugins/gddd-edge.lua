@@ -15,6 +15,15 @@
 --    lỗi ErrorEnvelope của contracts/openapi/common.yaml; 429 kèm Retry-After (docs/04 mục 1.7).
 --    Phản hồi lỗi JSON của service giữ nguyên, gateway không sửa.
 --
+-- 4. Địa chỉ người gọi gửi cho upstream (task T2.17): X-Forwarded-For, X-Real-IP do lõi APISIX đặt bằng
+--    địa chỉ kết nối tới gateway ($remote_addr), giá trị client gửi bị bỏ (config.yaml không khai
+--    apisix.trusted_addresses, real_ip_from chỉ 127.0.0.1). Plugin này bỏ thêm header Forwarded (RFC 7239)
+--    của client để upstream đọc header đó cũng không bị giả IP.
+--    X-Forwarded-Host, X-Forwarded-Port lấy từ header Host (giữ cổng client đã gọi) thay cho mặc định của
+--    APISIX ($host không cổng, $server_port là cổng nghe 9080 trong container): Keycloak đọc header proxy
+--    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC) dựng token_endpoint, jwks_uri theo các giá trị này. Host vốn được
+--    chuyển nguyên cho upstream (pass_host mặc định) nên không mở thêm đường giả mạo nào.
+--
 -- Không đọc mã quyền, không đọc phạm vi dữ liệu (docs/04 QT-GW1).
 
 local core = require("apisix.core")
@@ -102,7 +111,41 @@ local function hash_ip(ip)
     return resty_str.to_hex(sha:final()):sub(1, 32)
 end
 
+-- Host hợp lệ: tên miền hoặc IPv4 (chữ, số, '.', '-'), hoặc IPv6 trong ngoặc vuông; cổng tuỳ chọn.
+local function split_host_port(value)
+    if not value then
+        return nil
+    end
+    local host, port = value:match("^([%w%.%-]+):(%d+)$")
+    if not host then
+        host, port = value:match("^(%[[%x:%.]+%]):(%d+)$")
+    end
+    if host then
+        return host, port
+    end
+    if value:match("^[%w%.%-]+$") or value:match("^%[[%x:%.]+%]$") then
+        return value, nil
+    end
+    return nil
+end
+
+local function set_forwarded_host(ctx)
+    local host, port = split_host_port(ngx.var.http_host)
+    if not host then
+        return
+    end
+    port = port or (ngx.var.scheme == "https" and "443" or "80")
+    core.request.set_header(ctx, "X-Forwarded-Host", host)
+    core.request.set_header(ctx, "X-Forwarded-Port", port)
+    -- Lõi APISIX chép http_x_forwarded_* sang biến upstream sau pha rewrite (set_upstream_x_forwarded_headers).
+    ctx.var.http_x_forwarded_host = host
+    ctx.var.http_x_forwarded_port = port
+end
+
 function _M.rewrite(conf, ctx)
+    -- Gateway là proxy đầu tiên do sàn kiểm soát: Forwarded từ client không có giá trị tin cậy.
+    core.request.set_header(ctx, "Forwarded", nil)
+    set_forwarded_host(ctx)
     ngx.var.gddd_ip_hash = hash_ip(ngx.var.remote_addr)
     ngx.var.gddd_path = ngx.var.uri
 end

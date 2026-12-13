@@ -16,6 +16,10 @@ Nội dung:
   6. Công dân đăng nhập qua identity-service (giả lập VNeID, task T2.16): GET /api/v1/auth/vneid/authorize-url,
      đi luồng trình duyệt qua realm citizens sang giả lập VNeID, POST /api/v1/auth/vneid/callback lấy token,
      rồi GET /api/v1/me/sessions: có đúng phiên của token (sid, is_current), không lộ token hay IP dạng rõ.
+  7. IP người gọi Keycloak ghi nhận (task T2.17): gửi X-Forwarded-For, X-Real-IP, Forwarded giả (203.0.113.77) qua
+     hai gateway. Phiên công dân và sự kiện đăng nhập sai của cán bộ (AC-035) phải ghi IP máy chủ gọi vào (cầu nối
+     mạng mặc định của dự án Compose), không ghi IP giả, không ghi IP container gateway. Gọi thẳng cổng Keycloak
+     kèm header giả: Keycloak bỏ header (nguồn không tin cậy).
 Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm.
 
 Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không tính là đạt). Thoát 1 nếu có LỖI.
@@ -240,6 +244,90 @@ def citizen_sessions():
           f"trường: {sorted(keys)}")
 
 
+# Địa chỉ dành cho tài liệu (RFC 5737), không thuộc mạng nào của Compose.
+SPOOFED_IP = "203.0.113.77"
+SPOOF_HEADERS = {"X-Forwarded-For": SPOOFED_IP, "X-Real-IP": SPOOFED_IP, "Forwarded": f"for={SPOOFED_IP}"}
+
+
+class SpoofBrowser(kc.Browser):
+    """Trình duyệt gửi kèm header IP giả ở mọi yêu cầu, kể cả khi theo chuyển hướng."""
+
+    def request(self, method, url, data=None, headers=None):
+        return super().request(method, url, data, dict(SPOOF_HEADERS, **(headers or {})))
+
+
+def _docker_json(*args):
+    r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
+    return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+
+
+def edge_addresses():
+    """(IP máy chủ nhìn từ gateway qua cổng công bố, tập IP container của hai gateway). Cổng công bố đi qua mạng
+    không internal của container (mạng mặc định); địa chỉ máy chủ là cầu nối (Gateway) của mạng đó."""
+    host_ip, gateway_ips = None, set()
+    for svc in ("gateway-public", "gateway-admin"):
+        cid = compose("ps", "-q", svc).stdout.strip()
+        info = _docker_json("inspect", cid) if cid else []
+        nets = info[0]["NetworkSettings"]["Networks"] if info else {}
+        for name, net in nets.items():
+            gateway_ips.add(net.get("IPAddress"))
+            detail = _docker_json("network", "inspect", name)
+            if detail and not detail[0].get("Internal"):
+                cfg = (detail[0].get("IPAM") or {}).get("Config") or [{}]
+                host_ip = host_ip or cfg[0].get("Gateway")
+    return host_ip, gateway_ips - {None, ""}
+
+
+def _ip_ok(name, got, host_ip, gateway_ips):
+    check(name, got == host_ip and got != SPOOFED_IP and got not in gateway_ips,
+          f"ghi nhận {got}, mong đợi {host_ip}; IP giả {SPOOFED_IP}; IP container gateway {sorted(gateway_ips)}")
+
+
+def client_ip(admin):
+    print("\n== 7. IP người gọi Keycloak ghi nhận qua gateway (T2.17)")
+    host_ip, gateway_ips = edge_addresses()
+    if not check("đọc được IP cầu nối mạng mặc định và IP hai container gateway", bool(host_ip and gateway_ips),
+                 f"{host_ip} {sorted(gateway_ips)}"):
+        return
+    # 7a. Phiên công dân (nguồn của client_ip_masked trong GET /api/v1/me/sessions).
+    b = SpoofBrowser()
+    verifier, challenge = kc.pkce()
+    params = {"client_id": "citizen-portal", "redirect_uri": kc.CITIZEN_REDIRECT, "response_type": "code",
+              "scope": "openid", "state": secrets.token_hex(8), "nonce": secrets.token_hex(8),
+              "code_challenge": challenge, "code_challenge_method": "S256"}
+    st, url, body, _ = b.follow("GET", kc.GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" +
+                                urllib.parse.urlencode(params), stop_prefix=kc.WEB)
+    req_id = kc.input_value(body, "request_id")
+    st, url, body, _ = b.follow("POST", kc.VNEID + "/authorize/decision", {
+        "request_id": req_id or "", "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"},
+        stop_prefix=kc.WEB)
+    code = kc.query_of(url).get("code") if url.startswith(kc.CITIZEN_REDIRECT) else None
+    st, tok = kc.citizen_token(code, verifier) if code else (st, url)
+    if check("công dân đăng nhập qua gateway công khai với header IP giả", st == 200 and isinstance(tok, dict),
+             f"{st} {str(tok)[:120]}"):
+        claims = kc.jwt_parts(tok["access_token"])[1]
+        _, _, sessions = admin.call("GET", f"/citizens/users/{claims['sub']}/sessions")
+        ip = next((x.get("ipAddress") for x in sessions if x.get("id") == claims.get("sid")), None) \
+            if isinstance(sessions, list) else None
+        _ip_ok("phiên công dân trong Keycloak ghi IP máy chủ gọi vào", ip, host_ip, gateway_ips)
+    # 7b. Đăng nhập sai ở realm cán bộ (sự kiện LOGIN_ERROR, nguồn IP của cảnh báo chống dò AC-035).
+    # Hai yêu cầu tính vào GATEWAY_RL_OFFICER_LOGIN_PER_15MIN.
+    username = "smoke-ip-" + secrets.token_hex(4)
+    page, _, note = kc.officer_start(SpoofBrowser(), username, "Sai-" + secrets.token_urlsafe(12))
+    if check("đăng nhập sai realm cán bộ qua gateway quản trị với header IP giả", page is not None, note):
+        _, _, events = admin.call("GET", "/officers/events?type=LOGIN_ERROR&max=50")
+        ip = next((e.get("ipAddress") for e in events if (e.get("details") or {}).get("username") == username), None) \
+            if isinstance(events, list) else None
+        _ip_ok("sự kiện LOGIN_ERROR của realm cán bộ ghi IP máy chủ gọi vào", ip, host_ip, gateway_ips)
+    # 7c. Gọi thẳng cổng Keycloak (không qua gateway): nguồn không tin cậy, header proxy bị bỏ.
+    st, _, _ = SpoofBrowser().request("POST", kc.KC_DIRECT + "/realms/citizens/protocol/openid-connect/token", {
+        "grant_type": "client_credentials", "client_id": "identity-service-citizen-sessions",
+        "client_secret": kc.ENV["KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET"]})
+    _, _, events = admin.call("GET", "/citizens/events?type=CLIENT_LOGIN&client=identity-service-citizen-sessions&max=1")
+    ip = events[0].get("ipAddress") if st == 200 and isinstance(events, list) and events else None
+    _ip_ok("gọi thẳng Keycloak kèm header giả: Keycloak bỏ header, ghi IP kết nối", ip, host_ip, gateway_ips)
+
+
 def _data(body):
     try:
         return json.loads(body).get("data")
@@ -264,6 +352,7 @@ def main():
         system_admin_cannot_read_cases(token, officer_id)
         verification_code()
         citizen_sessions()
+        client_ip(admin)
     finally:
         if officer_id:
             try:
