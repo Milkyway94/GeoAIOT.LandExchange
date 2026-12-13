@@ -88,7 +88,8 @@ make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của d�
 `smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
 `citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`
 được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
-(`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục 7 (T2.17) gửi `X-Forwarded-For`,
+(`${KC_WEB_ORIGIN}/dang-nhap/xu-ly`, docs/04 QT-VR1, task T2.22; cùng giá trị duy nhất trong Valid Redirect URIs của
+client `citizen-portal`, không ký tự đại diện). Giá trị cũ `/auth/callback` phải bị từ chối (400, smoke-v2 mục 6). Mục 7 (T2.17) gửi `X-Forwarded-For`,
 `X-Real-IP`, `Forwarded` giả qua hai gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối
 mạng mặc định của dự án), không ghi IP giả hay IP container gateway.
 
@@ -122,6 +123,19 @@ Mục 6c, 6d (T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11, docs/04 mục 3.6
   CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đã công bố. Lần chạy trước dừng sau bước gửi (hồ sơ còn
   `submitted`) thì lần sau chạy tiếp phía cán bộ trên chính hồ sơ đó; hồ sơ dở ở trạng thái khác thì báo CHƯA CÓ.
   Cán bộ gọi `GET /admin/me` trước (mở phiên ở identity-service, như cổng quản trị), rồi mới tiếp nhận.
+  T2.22 (docs/04 QT-AC10a, V2 lần 3 L10): khi hồ sơ ở `verifying`, cán bộ gửi `reject` với mẫu `supplement_expired`
+  và chữ ký giữ chỗ (không ký thật, để service còn hành vi cũ không từ chối nhầm hồ sơ của luồng), mong
+  `422 CASE_REJECT_REASON_REQUIRED`, `details` `reject_reason_code`/`inactive`, hồ sơ giữ `verifying`; `GET
+  /admin/reject-reasons` không liệt kê mẫu đó; CSDL `reject_reason.is_active = false` (transaction V007).
+- 6e (T2.22, docs/04 QT-SIG6 nhánh công dân, V2 lần 3 G-SEC1): hồ sơ nháp trên `GL-000004` (thửa riêng của dev seed:
+  service hành vi cũ nhận chữ ký thì hồ sơ thành `submitted`, công dân không huỷ được) đủ điều kiện nộp trừ chữ
+  ký; chữ ký lấy thẳng ở `ca-mock` trên mã băm JCS (RFC 8785, SHA-256) của đối tượng nộp: (a) `POST /ca/v1/signatures`
+  bằng `officer-gl-01` (chứng thư có dòng gắn `active`) → nộp phải `403 AUTH_SIGNATURE_INVALID`, `signer_mismatch`;
+  (b) `POST /ca/v1/sign-requests` kèm `X-Mock-Scenario: citizen_no_national_id` (chứng thư công dân không mang số định
+  danh) → `403 AUTH_SIGNATURE_INVALID`, `signer_identity_unverifiable`. Hồ sơ huỷ ở bước dọn.
+- Ca nào phụ thuộc `transaction-service`, `document-service` chưa sửa theo hợp đồng T2.C12 (hành vi cũ) thì báo
+  CHƯA CÓ kèm kết quả thật và tự chuyển ĐẠT khi có; hành vi sai không chấp nhận được (hồ sơ bị từ chối bằng lý do
+  ngừng dùng) là LỖI.
 
 Gắn chứng thư cán bộ của dev seed (T2.20): chèn thẳng bằng siêu người dùng (chính sách hàng chỉ cho `system_admin`
 khai); người khai là tác nhân dev seed giả lập `00000000-0000-4000-8000-0000000b0000`, không phải tài khoản. Không còn

@@ -40,6 +40,8 @@ Tài khoản ký của **công dân** (T2.20): `signer_ref` là số định dan
 ký đầu tiên, chủ thể mang thuộc tính UID (`0.9.2342.19200300.100.1.1`) = `CCCD:<12 chữ số>` lấy từ yêu cầu
 (`QT-SIG6`; dạng thật theo tổ chức cấp: `CẦN CHỐT: CC-192`), do CA cấp 2 cấp nên OCSP, CRL trả lời như mọi chứng thư.
 Có `CA_MOCK_STATE_FILE` thì lưu cùng tệp trạng thái.
+Kịch bản `citizen_no_national_id` (T2.22) sinh thêm cho cùng công dân một tài khoản ký có chứng thư **không** mang
+số định danh (xem bảng kịch bản), lưu cùng tệp trạng thái.
 
 ## Đường dẫn (đề xuất)
 
@@ -74,6 +76,7 @@ Mọi phản hồi dưới `/ca/` có `X-Mock-Simulated: true`.
 | `sign_mismatch` | dữ liệu lệch: giả lập ký một mã băm khác mã băm được gửi; bản ghi chữ ký mang mã băm thật đã ký (bên gọi phải phát hiện, `provider_mismatch`) |
 | `sign_no_account` | không có tài khoản ký cho `signer_ref`: 404 |
 | `sign_timeout` | yêu cầu ký, tra tài khoản ký không phản hồi trong `CA_MOCK_TIMEOUT_DELAY` rồi 504 |
+| `citizen_no_national_id` | (T2.22) `signer_ref` là số định danh công dân: giả lập ký bằng **tài khoản thứ hai** của công dân đó, chứng thư do CA cấp 2 cấp, hợp lệ về chuỗi, hiệu lực, thu hồi, nhưng chủ thể chỉ có `CN`, `C`, **không** có UID hay `serialNumber` mang số định danh. Dùng để kiểm `QT-SIG6` bước (c), `failure_reason = signer_identity_unverifiable`. `GET /ca/v1/signers/{số định danh}` kèm kịch bản trả chứng thư của tài khoản này (404 khi chưa sinh). Không áp cho tài khoản cán bộ, tổ chức; tài khoản thường của công dân không đổi |
 
 Kịch bản của yêu cầu ký chọn được cho từng lời gọi bằng header `X-Mock-Scenario` ở `POST /ca/v1/sign-requests`
 (kịch bản gắn với yêu cầu đó), hoặc toàn cục bằng `CA_MOCK_SCENARIO`, `PUT /ca/v1/scenario`.

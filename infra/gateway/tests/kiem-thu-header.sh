@@ -129,7 +129,7 @@ expect_api_headers "API /api/v1/tiles/admin-units/0/0/0.mvt (upstream pg_tileser
 enc() { printf '%s' "$1" | sed 's/:/%3A/g; s#/#%2F#g'; }
 PKCE="code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=kiem-thu"
 # Realm công dân chỉ có VNeID: trang auth chuyển thẳng sang môi giới VNeID, không có biểu mẫu.
-CIT_AUTH="/realms/citizens/protocol/openid-connect/auth?client_id=citizen-portal&response_type=code&scope=openid&redirect_uri=$(enc "$WEB/auth/callback")&$PKCE"
+CIT_AUTH="/realms/citizens/protocol/openid-connect/auth?client_id=citizen-portal&response_type=code&scope=openid&redirect_uri=$(enc "$WEB/dang-nhap/xu-ly")&$PKCE"
 CIT_BAD="/realms/citizens/protocol/openid-connect/auth?client_id=citizen-portal&response_type=code&scope=openid&redirect_uri=$(enc "http://khong-hop-le.example/cb")&$PKCE"
 CIT_IFRAME="/realms/citizens/protocol/openid-connect/login-status-iframe.html"
 expect_keycloak_redirect "Realm công dân /realms/citizens/.../auth (chuyển sang VNeID)" "$GW_PUB$CIT_AUTH"

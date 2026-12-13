@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 )
@@ -314,13 +315,40 @@ const citizenValidity = 2 * 365 * 24 * time.Hour
 // IsNationalID cho biết signer_ref có dạng số định danh cá nhân 12 chữ số.
 func IsNationalID(ref string) bool { return nationalIDFormat.MatchString(ref) }
 
+// citizenNoIDKeyPrefix là tiền tố tài khoản ký công dân KHÔNG mang số định danh trong chứng thư (task T2.22, kịch bản
+// citizen_no_national_id): để document-service kiểm nhánh (c) của QT-SIG6 (signer_identity_unverifiable). DỮ LIỆU GIẢ LẬP.
+const citizenNoIDKeyPrefix = "citizen-noid:"
+
+// isCitizenKey cho biết key_id nội bộ thuộc tài khoản ký công dân (có hoặc không có số định danh trong chứng thư).
+func isCitizenKey(id string) bool {
+	return strings.HasPrefix(id, citizenKeyPrefix) || strings.HasPrefix(id, citizenNoIDKeyPrefix)
+}
+
 // CitizenSigner trả tài khoản ký của công dân theo số định danh, sinh khoá và chứng thư khi chưa có (lưu vào tệp
 // trạng thái nếu có). Số định danh sai dạng trả errUnknownKey.
 func (a *Authority) CitizenSigner(nationalID string, now time.Time) (*signer, error) {
+	return a.citizenAccount(citizenKeyPrefix, nationalID, pkix.Name{
+		CommonName: "CÔNG DÂN GIẢ LẬP",
+		Country:    []string{"VN"},
+		ExtraNames: []pkix.AttributeTypeAndValue{{Type: oidUID, Value: "CCCD:" + nationalID}},
+	}, now)
+}
+
+// CitizenSignerWithoutNationalID trả tài khoản ký thứ hai của cùng công dân, chứng thư do CA cấp 2 cấp, hợp lệ về
+// chuỗi, hiệu lực, thu hồi nhưng chủ thể KHÔNG có UID hay serialNumber mang số định danh (kịch bản
+// citizen_no_national_id). Tách khỏi tài khoản thường nên không làm hỏng các lần ký khác của công dân đó.
+func (a *Authority) CitizenSignerWithoutNationalID(nationalID string, now time.Time) (*signer, error) {
+	return a.citizenAccount(citizenNoIDKeyPrefix, nationalID, pkix.Name{
+		CommonName: "CÔNG DÂN GIẢ LẬP (KHÔNG SỐ ĐỊNH DANH)",
+		Country:    []string{"VN"},
+	}, now)
+}
+
+func (a *Authority) citizenAccount(prefix, nationalID string, subject pkix.Name, now time.Time) (*signer, error) {
 	if !IsNationalID(nationalID) {
 		return nil, errUnknownKey
 	}
-	id := citizenKeyPrefix + nationalID
+	id := prefix + nationalID
 	if s, ok := a.signer(id); ok {
 		return s, nil
 	}
@@ -328,11 +356,6 @@ func (a *Authority) CitizenSigner(nationalID string, now time.Time) (*signer, er
 	defer a.mu.Unlock()
 	if s, ok := a.signers[id]; ok {
 		return s, nil
-	}
-	subject := pkix.Name{
-		CommonName: "CÔNG DÂN GIẢ LẬP",
-		Country:    []string{"VN"},
-		ExtraNames: []pkix.AttributeTypeAndValue{{Type: oidUID, Value: "CCCD:" + nationalID}},
 	}
 	s, err := a.newCert(id, subject, a.nextSerial(), now.Add(-time.Hour), now.Add(citizenValidity),
 		x509.KeyUsageDigitalSignature|x509.KeyUsageContentCommitment, a.intermediate)
@@ -354,8 +377,17 @@ func (a *Authority) signerByRef(ref string) (*signer, bool) {
 	if IsNationalID(ref) {
 		return a.signer(citizenKeyPrefix + ref)
 	}
-	if len(ref) > len(citizenKeyPrefix) && ref[:len(citizenKeyPrefix)] == citizenKeyPrefix {
+	if isCitizenKey(ref) {
 		return nil, false
 	}
 	return a.signer(ref)
+}
+
+// citizenSignerWithoutNationalIDByRef tìm tài khoản ký công dân không số định danh đã sinh (kịch bản
+// citizen_no_national_id ở GET /ca/v1/signers).
+func (a *Authority) citizenSignerWithoutNationalIDByRef(ref string) (*signer, bool) {
+	if !IsNationalID(ref) {
+		return nil, false
+	}
+	return a.signer(citizenNoIDKeyPrefix + ref)
 }

@@ -191,7 +191,7 @@
       "serviceAccountsEnabled": false,
       "frontchannelLogout": false,
       "fullScopeAllowed": false,
-      "redirectUris": ["${KC_WEB_ORIGIN:http://localhost:3000}/*"],
+      "redirectUris": ["${KC_WEB_ORIGIN:http://localhost:3000}/dang-nhap/xu-ly"],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",

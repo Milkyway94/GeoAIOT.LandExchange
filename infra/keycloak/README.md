@@ -38,7 +38,9 @@ và service kiểm token bằng JWKS lấy qua kênh này. Cổng `KEYCLOAK_HOST
 - Claim VNeID ghi vào thuộc tính người dùng (chỉ quản trị xem, không ai sửa được qua giao diện; đồng bộ
   lại mỗi lần đăng nhập, `syncMode FORCE`).
 - Client `citizen-portal` (bí mật, PKCE S256): identity-service đổi code lấy token ở
-  `POST /api/v1/auth/vneid/callback` (`docs/04` mục 2.1). Client `api-gateway-public`: không có luồng
+  `POST /api/v1/auth/vneid/callback` (`docs/04` mục 2.1). Valid Redirect URIs đúng một giá trị
+  `${KC_WEB_ORIGIN}/dang-nhap/xu-ly`, khớp tuyệt đối, không ký tự đại diện (`docs/04` QT-VR1, task T2.22); cùng giá
+  trị với `Gddd__CitizenLogin__AllowedRedirectUris__0` của identity-service trong Compose. Client `api-gateway-public`: không có luồng
   cấp token, chỉ để gateway khai `client_id`.
 - Client `identity-service-citizen-sessions` (client credentials, T2.15): identity-service đọc phiên của
   công dân cho `GET /api/v1/me/sessions` (`GET admin/realms/citizens/users/{id}/sessions`). Tài khoản dịch

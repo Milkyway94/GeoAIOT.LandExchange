@@ -34,11 +34,24 @@ Nội dung:
      xử lý, POST /admin/signing-requests rồi approve; chờ mã xác minh của quyết định và tra qua gateway công khai (G13).
      document-service chưa có đường ký thì mục ký báo CHƯA CÓ và tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi
      được: một stack chỉ chạy trọn luồng một lần; lần sau báo CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đó.
+  6 (T2.22, docs/04 QT-VR1, QT-VR2): authorize-url với redirect_uri = <origin>/dang-nhap/xu-ly 200; giá trị cũ
+     <origin>/auth/callback 400 VALIDATION_FAILED, details redirect_uri not_allowed.
+  6c (T2.22, docs/04 QT-AC10a, báo cáo V2 lần 3 L10): khi hồ sơ ở verifying, cán bộ từ chối bằng mẫu supplement_expired
+     (chữ ký giữ chỗ, không ký thật để hành vi cũ không từ chối nhầm hồ sơ) phải 422 CASE_REJECT_REASON_REQUIRED, issue
+     inactive; CSDL đã ngừng dùng mẫu đó (transaction V007).
+  6e (T2.22, docs/04 QT-SIG6 nhánh công dân, G-SEC1): trên một hồ sơ nháp ở GL-000004 (thửa riêng của dev seed),
+     chữ ký lấy thẳng ở ca-mock trên đúng mã băm JCS của đối tượng nộp: (a) chứng thư cán bộ officer-gl-01 (có dòng gắn active) → 403
+     AUTH_SIGNATURE_INVALID, signer_mismatch; (b) chứng thư công dân không số định danh (kịch bản ca-mock
+     citizen_no_national_id) → 403 AUTH_SIGNATURE_INVALID, signer_identity_unverifiable. Hồ sơ huỷ ở bước dọn.
+  Các ca của transaction-service, document-service chưa sửa (hành vi cũ) báo CHƯA CÓ kèm kết quả thật, tự chuyển ĐẠT
+  khi service có hành vi mới.
 Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm; trả external_id giữ chỗ cho cán bộ dev seed.
 
 Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không tính là đạt). Thoát 1 nếu có LỖI.
 """
 
+import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -222,9 +235,11 @@ def citizen_sessions():
     st, _, body = b.request("GET", kc.GW_PUB + "/api/v1/auth/vneid/authorize-url?" +
                             urllib.parse.urlencode({"redirect_uri": kc.CITIZEN_REDIRECT}))
     data = _data(body)
-    if not check("GET /api/v1/auth/vneid/authorize-url 200, có authorize_url và state", st == 200
+    if not check(f"GET /api/v1/auth/vneid/authorize-url (redirect_uri {kc.CITIZEN_REDIRECT}) 200, có authorize_url và state",
+                 st == 200
                  and isinstance(data, dict) and data.get("authorize_url") and data.get("state"), f"{st} {body[:200]}"):
         return
+    old_redirect_rejected()
     st, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.WEB)
     req_id = kc.input_value(body, "request_id")
     if not check("authorize_url (kc_idp_hint) chuyển thẳng tới giả lập VNeID", url.startswith(kc.VNEID + "/authorize")
@@ -259,6 +274,30 @@ def citizen_sessions():
     check("phiên không mang token hay địa chỉ IP dạng rõ (chỉ client_ip_masked)", st == 200 and not leaked,
           f"trường: {sorted(keys)}")
     return token
+
+
+def _error(body):
+    """(code, details) của ErrorEnvelope; thân không phải lỗi JSON thì ("", [])."""
+    try:
+        err = json.loads(body).get("error") or {}
+    except (ValueError, AttributeError):
+        return "", []
+    return err.get("code") or "", err.get("details") or []
+
+
+def old_redirect_uri_rejected_detail(st, body):
+    code, details = _error(body)
+    issues = {(d.get("field"), d.get("issue")) for d in details if isinstance(d, dict)}
+    return st == 400 and code == "VALIDATION_FAILED" and ("redirect_uri", "not_allowed") in issues
+
+
+def old_redirect_rejected():
+    """QT-VR1, QT-VR2 (T2.22): chỉ <origin>/dang-nhap/xu-ly được nhận; giá trị cũ /auth/callback, có chuỗi truy vấn: 400."""
+    for bad in (kc.CITIZEN_REDIRECT_OLD, kc.CITIZEN_REDIRECT + "?quay_lai=%2Ftong-quan"):
+        st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/auth/vneid/authorize-url?" +
+                                           urllib.parse.urlencode({"redirect_uri": bad}))
+        check(f"QT-VR2: authorize-url với redirect_uri {bad[len(kc.WEB):]}: 400 VALIDATION_FAILED, redirect_uri not_allowed",
+              old_redirect_uri_rejected_detail(st, body), f"{st} {body[:200]}")
 
 
 # Dev seed (infra/compose/gia-lap/du-lieu-gia-lap.sql): thửa GL-000002 tờ 901 của Phường Giả Lập Một (mã viết tắt GL),
@@ -379,14 +418,36 @@ TRANSFEREE = {"role": "transferee", "party_kind": "citizen", "national_id": "999
               "share_pct": None, "share_area_m2": None, "relation_to_subject": None}
 
 
-def ca_mock_get(path):
-    """GET tới ca-mock trong mạng Compose (ca-mock không lộ cổng máy chủ): chạy curl của ảnh trust-init."""
-    r = compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "curl", "trust-init", "-sS",
-                "-H", "Authorization: Bearer " + kc.ENV.get("CA_MOCK_TOKEN", ""), "http://ca-mock:8080" + path)
+CA_MOCK_ATTEMPTS = 2
+
+
+def ca_mock(method, path, body=None, scenario=None):
+    """Gọi ca-mock trong mạng Compose (ca-mock không lộ cổng máy chủ): chạy curl của ảnh trust-init. scenario đặt header
+    X-Mock-Scenario cho riêng lời gọi này (không đổi kịch bản toàn cục, không ảnh hưởng lời gọi của service)."""
+    args = ["run", "--rm", "--no-deps", "-T", "--entrypoint", "curl", "trust-init", "-sS", "-X", method,
+            "-H", "Authorization: Bearer " + kc.ENV.get("CA_MOCK_TOKEN", "")]
+    if scenario:
+        args += ["-H", "X-Mock-Scenario: " + scenario]
+    stdin = None
+    if body is not None:
+        args += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+        stdin = json.dumps(body)
+    # "compose run" tạo container mới mỗi lần; máy tải nặng có lúc treo: thử lại một lần, không làm đổ cả lượt kiểm.
+    for attempt in range(CA_MOCK_ATTEMPTS):
+        try:
+            r = compose(*args, "http://ca-mock:8080" + path, stdin=stdin)
+            break
+        except subprocess.TimeoutExpired:
+            if attempt == CA_MOCK_ATTEMPTS - 1:
+                return {"_raw": f"compose run curl quá {CA_MOCK_ATTEMPTS} lần chờ"}
     try:
         return json.loads(r.stdout)
     except ValueError:
         return {"_raw": (r.stdout or r.stderr)[:200]}
+
+
+def ca_mock_get(path):
+    return ca_mock("GET", path)
 
 
 def signer_bindings_match_ca():
@@ -542,6 +603,11 @@ def signed_case_flow(admin, citizen_token):
                      req is not None and req.get("status") == "signed" and bool(req.get("signature_id"))
                      and bool(req.get("certificate_serial")), detail):
             return
+        own = ca_mock_get("/ca/v1/signers/" + CITIZEN_NATIONAL_ID)
+        check("công dân ký bằng tài khoản ký công dân của ca-mock (signer_ref = số định danh, chứng thư UID CCCD:<số>)",
+              own.get("serial_number") == req.get("certificate_serial")
+              and _subject_has_national_id(own.get("subject"), "CCCD:"),
+              f"yêu cầu ký {req.get('certificate_serial')}, ca-mock {own.get('serial_number')} {own.get('subject')}")
         st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/submit", citizen_token,
                           dict(submit_body, signature=_signature(req)), {"Idempotency-Key": str(uuid.uuid4())})
         state = ((js.get("data") or {}).get("state")) if isinstance(js, dict) else None
@@ -601,6 +667,8 @@ def approve_with_signature(admin, citizen_token, case_id):
             return
         st, data, version = _admin_case(token, case_id)
         check("hồ sơ ở verifying sau khi nhận xử lý", data.get("state") == "verifying", str(data.get("state")))
+        reject_with_inactive_reason(token, case_id, version)
+        st, data, version = _admin_case(token, case_id)
         conds = {c.get("condition_code"): c for c in detail.get("conditions") or []}
         sups = detail.get("supplementary_checks") or [{"check_code": "no_right_restriction"}]
         body = {
@@ -644,6 +712,202 @@ def approve_with_signature(admin, citizen_token, case_id):
                 print(f"    cảnh báo: không trả external_id giữ chỗ cho cán bộ dev seed: {e}")
         if user_id:
             admin.call("DELETE", f"/officers/users/{user_id}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# T2.22: QT-AC10a (L10) và QT-SIG6 nhánh công dân (G-SEC1) của hợp đồng T2.C12.
+# ---------------------------------------------------------------------------------------------------------------
+INACTIVE_REASON = "supplement_expired"
+# Số định danh GIẢ LẬP của công dân vneid-gl-0001 (infra/mocks/vneid), signer_ref công dân ở ca-mock (QT-SR3).
+CITIZEN_NATIONAL_ID = "999000000001"
+OFFICER_SIGNER_REF = SEED_SIGNERS[0][0]
+CA_NO_ID_SCENARIO = "citizen_no_national_id"
+CA_POLL_LIMIT = 15
+# Thửa riêng của mục 6e (dev seed T2.22): service còn hành vi cũ nhận chữ ký không thuộc công dân thì hồ sơ thành
+# submitted và công dân không huỷ được nữa; chỉ thửa này bị giữ, mục 6b (GL-000002) không bị ảnh hưởng.
+NEG_PARCEL = "GL-000004"
+NEG_PARCEL_ID = "00000000-0000-4000-8000-00000000a004"
+
+
+def _subject_has_national_id(subject, prefix=""):
+    """Chủ thể RFC 4514 do Go in ra: thuộc tính UID không có tên ngắn nên in dạng OID=#<DER hex>. Tìm số định danh
+    (kèm tiền tố) ở cả dạng chữ lẫn dạng hex."""
+    text = (subject or "").lower()
+    needle = prefix + CITIZEN_NATIONAL_ID
+    return needle.lower() in text or needle.encode().hex() in text
+
+
+def _issue_of(body, field, issue):
+    code, details = _error(body)
+    return code, any(isinstance(d, dict) and d.get("field") == field and d.get("issue") == issue for d in details)
+
+
+def _pending_or_fail(name, ok, regression, detail):
+    """ĐẠT khi có hành vi mới; LỖI khi hành vi sai không thể chấp nhận (regression); còn lại CHƯA CÓ (service chưa sửa)."""
+    if ok:
+        mark("ĐẠT", name, detail)
+    elif regression:
+        mark("LỖI", name, detail)
+    else:
+        mark("CHƯA CÓ", name, "hành vi cũ, chờ service theo hợp đồng T2.C12; tự chuyển ĐẠT khi có — " + detail)
+
+
+def reject_with_inactive_reason(token, case_id, version):
+    """QT-AC10a: reject_reason_code ngừng dùng (supplement_expired) → 422 CASE_REJECT_REASON_REQUIRED, issue inactive,
+    kiểm trước VerifySignature. Gửi chữ ký giữ chỗ (signature_id ngẫu nhiên): hành vi cũ dừng ở bước kiểm chữ ký, không
+    từ chối nhầm hồ sơ đang dùng cho luồng duyệt."""
+    active = psql("SELECT is_active FROM \"transaction\".reject_reason WHERE code = '%s';" % INACTIVE_REASON)
+    check(f"CSDL: mẫu lý do {INACTIVE_REASON} đã ngừng dùng (transaction V007, is_active = false)", active == "f",
+          active or "không có dòng")
+    st, _, js = _json("GET", kc.GW_ADM + "/api/v1/admin/reject-reasons?page_size=100", token)
+    codes = [r.get("code") for r in ((js.get("data") or []) if isinstance(js, dict) else [])]
+    _pending_or_fail(f"GET /api/v1/admin/reject-reasons 200, không liệt kê {INACTIVE_REASON} (QT-AC10a)",
+                     st == 200 and bool(codes) and INACTIVE_REASON not in codes, False, f"{st} {codes}")
+    st, _, js = _json("POST", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}/reject", token,
+                      {"reject_reason_code": INACTIVE_REASON,
+                       "signature": {"signature_id": str(uuid.uuid4()), "certificate_serial": "7a0001"}},
+                      {"Idempotency-Key": str(uuid.uuid4()), "If-Match": f'"{version}"'})
+    body = json.dumps(js, ensure_ascii=False) if not isinstance(js, str) else js
+    code, inactive = _issue_of(body, "reject_reason_code", "inactive")
+    _, data, _ = _admin_case(token, case_id)
+    unchanged = data.get("state") == "verifying"
+    _pending_or_fail(f"từ chối bằng {INACTIVE_REASON}: 422 CASE_REJECT_REASON_REQUIRED, issue inactive, hồ sơ giữ verifying",
+                     st == 422 and code == "CASE_REJECT_REASON_REQUIRED" and inactive and unchanged,
+                     200 <= st < 300 or data.get("state") == "rejected", f"{st} {body[:300]}; state {data.get('state')}")
+
+
+def _jcs_digest_b64(obj):
+    """RFC 8785 cho đối tượng chỉ có khoá ASCII, chuỗi, bool, null (đối tượng nộp hồ sơ), SHA-256, base64."""
+    canon = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return base64.b64encode(hashlib.sha256(canon).digest()).decode()
+
+
+def _ca_sign_request(hash_b64, scenario):
+    """Yêu cầu ký của công dân thẳng ở ca-mock, thăm dò tới trạng thái cuối. Trả (signature_id, chi tiết)."""
+    req = ca_mock("POST", "/ca/v1/sign-requests", {"signer_ref": CITIZEN_NATIONAL_ID, "hash_algorithm": "SHA-256",
+                                                    "hash": hash_b64, "display_text": "Kiểm khói T2.22 (giả lập)"},
+                  scenario)
+    for _ in range(CA_POLL_LIMIT):
+        if req.get("status") != "pending" or not req.get("request_id"):
+            break
+        time.sleep(1)
+        req = ca_mock("GET", "/ca/v1/sign-requests/" + req["request_id"], scenario=scenario)
+    return req.get("signature_id"), str(req)[:200]
+
+
+def _new_submittable_case(token):
+    """Hồ sơ nháp trên NEG_PARCEL đủ điều kiện nộp trừ chữ ký: giá khai, bên nhận, giấy tờ bắt buộc. Trả id hoặc None."""
+    st, hd, js = _json("POST", kc.GW_PUB + "/api/v1/cases", token, {"parcel_code": NEG_PARCEL, "case_type": "transfer"},
+                       {"Idempotency-Key": str(uuid.uuid4())})
+    case = js.get("data") if isinstance(js, dict) else None
+    if not check(f"6e: POST /api/v1/cases trên {NEG_PARCEL} 201", st == 201 and isinstance(case, dict), f"{st} {str(js)[:200]}"):
+        return None
+    version = (hd.get("ETag") or "").strip('"') or str(case.get("version"))
+    st, _, js = _json("PATCH", kc.GW_PUB + f"/api/v1/cases/{case['id']}", token,
+                      {"declared_price_vnd": 1_000_000_000, "parties": [TRANSFEREE]}, {"If-Match": f'"{version}"'})
+    check("6e: PATCH giá khai và bên nhận 200", st == 200, f"{st} {str(js)[:200]}")
+    _, _, js = _json("GET", kc.GW_PUB + "/api/v1/document-types?case_type=transfer")
+    required = [t["code"] for t in ((js.get("data") or []) if isinstance(js, dict) else []) if t.get("is_required")]
+    uploaded = 0
+    for code in required:
+        raw, ctype = _multipart({"document_type_code": code}, f"{code}-gia-lap.pdf", SAMPLE_PDF)
+        st, _, _ = kc.Browser().request("POST", kc.GW_PUB + f"/api/v1/cases/{case['id']}/documents", raw, {
+            "Authorization": "Bearer " + token, "Content-Type": ctype, "Idempotency-Key": str(uuid.uuid4())})
+        uploaded += st == 201
+    check(f"6e: tải đủ {len(required)} giấy tờ bắt buộc (201)", uploaded == len(required) > 0, f"{uploaded}/{len(required)}")
+    return case["id"]
+
+
+def _cancel_case(token, case_id):
+    _, _, js = _json("GET", kc.GW_PUB + f"/api/v1/cases/{case_id}", token)
+    data = (js.get("data") or {}) if isinstance(js, dict) else {}
+    if data.get("state") not in ("draft", "submitted"):
+        return data.get("state")
+    st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/cancel", token, {},
+                      {"Idempotency-Key": str(uuid.uuid4()), "If-Match": f'"{data.get("version", "")}"'})
+    if data.get("state") == "draft":
+        check(f"6e dọn: huỷ hồ sơ nháp {data.get('case_code')}", st == 200, f"{st} {str(js)[:200]}")
+    elif st != 200:
+        # Chỉ xảy ra khi service còn hành vi cũ đã nhận chữ ký sai (hồ sơ submitted): không tính LỖI ở bước dọn.
+        mark("CHƯA CÓ", f"6e dọn: hồ sơ {data.get('case_code')} đã gửi do hành vi cũ, công dân không huỷ được",
+             f"{st}; thửa {NEG_PARCEL} bị giữ tới khi make down-v2")
+    return "cancelled" if st == 200 else data.get("state")
+
+
+def _neg_parcel_ready(token):
+    """Hồ sơ mở trên NEG_PARCEL từ lần chạy trước: nháp thì huỷ; đã gửi (hành vi cũ) thì không chạy được mục 6e."""
+    rows = psql("SELECT string_agg(c.id || '|' || c.state, ',') FROM shared.transaction_case c WHERE c.parcel_id = "
+                f"'{NEG_PARCEL_ID}' AND c.state NOT IN ('cancelled', 'published', 'rejected', 'returned');")
+    for row in filter(None, (rows or "").split(",")):
+        case_id, _, state = row.partition("|")
+        if state == "draft":
+            _cancel_case(token, case_id)
+            continue
+        mark("CHƯA CÓ", "mục 6e (QT-SIG6 nhánh công dân)",
+             f"thửa {NEG_PARCEL} có hồ sơ {case_id} ở {state} từ lần chạy trước (service hành vi cũ đã nhận chữ ký không "
+             "thuộc công dân); chạy trên stack mới (make down-v2, make up-v2)")
+        return False
+    return True
+
+
+def _submit_expect(token, case_id, signature, issue, name):
+    """Nộp với chữ ký cho trước, mong 403 AUTH_SIGNATURE_INVALID với details signature/<issue>. Trả True nếu hồ sơ đã
+    rời draft (hành vi cũ nhận chữ ký: phải huỷ và tạo hồ sơ mới cho ca sau)."""
+    st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/submit", token,
+                      {"confirm_declaration": True, "signature": signature}, {"Idempotency-Key": str(uuid.uuid4())})
+    body = json.dumps(js, ensure_ascii=False) if not isinstance(js, str) else js
+    code, has_issue = _issue_of(body, "signature", issue)
+    _pending_or_fail(name, st == 403 and code == "AUTH_SIGNATURE_INVALID" and has_issue, False, f"{st} {body[:300]}")
+    return 200 <= st < 300
+
+
+def citizen_signer_identity(token):
+    """6e. QT-SIG6 nhánh công dân (G-SEC1): chứng thư cán bộ và chứng thư không số định danh không dùng được để nộp."""
+    print(f"\n== 6e. Chữ ký công dân khi nộp (QT-SIG6 nhánh công dân, G-SEC1) trên hồ sơ nháp ở {NEG_PARCEL}")
+    if not token:
+        mark("LỖI", "không thử được vì thiếu token công dân")
+        return
+    if not _neg_parcel_ready(token):
+        return
+    case_id = _new_submittable_case(token)
+    try:
+        if not case_id:
+            return
+        signed_object = {"action_code": "case.submit", "target_type": "transaction_case", "target_id": case_id,
+                         "target_version": None, "body": {"confirm_declaration": True}}
+        digest = _jcs_digest_b64(signed_object)
+        # (a) Chứng thư cán bộ officer-gl-01 có dòng signer_certificate_binding active (dev seed): tái hiện G-SEC1.
+        sig = ca_mock("POST", "/ca/v1/signatures", {"key_id": OFFICER_SIGNER_REF, "hash_algorithm": "SHA-256",
+                                                    "hash": digest})
+        if check(f"ca-mock ký mã băm JCS của đối tượng nộp bằng {OFFICER_SIGNER_REF} (số sê-ri 7a0001)",
+                 bool(sig.get("signature_id")) and sig.get("serial_number") == "7a0001", str(sig)[:200]):
+            left = _submit_expect(token, case_id, {"signature_id": sig["signature_id"], "certificate_serial": "7a0001"},
+                                  "signer_mismatch", "công dân nộp bằng chữ ký cán bộ: 403 AUTH_SIGNATURE_INVALID, "
+                                  "signer_mismatch (QT-SIG6 bước a)")
+            if left and _cancel_case(token, case_id) != "cancelled":
+                mark("CHƯA CÓ", "công dân ký bằng chứng thư không số định danh: 403 signer_identity_unverifiable",
+                     f"không thử được: hồ sơ trên {NEG_PARCEL} đã gửi bằng chữ ký cán bộ (hành vi cũ ở ca trên)")
+                case_id = None
+                return
+            if left:
+                case_id = _new_submittable_case(token)
+                if not case_id:
+                    return
+                signed_object["target_id"] = case_id
+                digest = _jcs_digest_b64(signed_object)
+        # (b) Chứng thư công dân không mang số định danh (kịch bản ca-mock citizen_no_national_id).
+        signature_id, detail = _ca_sign_request(digest, CA_NO_ID_SCENARIO)
+        signer = ca_mock("GET", "/ca/v1/signers/" + CITIZEN_NATIONAL_ID, scenario=CA_NO_ID_SCENARIO)
+        subject = signer.get("subject") or ""
+        if check("ca-mock (kịch bản citizen_no_national_id): công dân ký được, chứng thư không mang số định danh",
+                 bool(signature_id) and bool(signer.get("serial_number")) and not _subject_has_national_id(subject),
+                 f"{detail}; chủ thể {subject}"):
+            _submit_expect(token, case_id, {"signature_id": signature_id, "certificate_serial": signer["serial_number"]},
+                           "signer_identity_unverifiable", "công dân ký bằng chứng thư không số định danh: 403 "
+                           "AUTH_SIGNATURE_INVALID, signer_identity_unverifiable (QT-SIG6 bước c)")
+    finally:
+        if case_id:
+            _cancel_case(token, case_id)
 
 
 # Địa chỉ dành cho tài liệu (RFC 5737), không thuộc mạng nào của Compose.
@@ -756,6 +1020,7 @@ def main():
         citizen = citizen_sessions()
         case_and_upload(citizen)
         signer_bindings_match_ca()
+        citizen_signer_identity(citizen)
         signed_case_flow(admin, citizen)
         client_ip(admin)
     finally:

@@ -24,6 +24,7 @@ var scenarios = map[string]bool{
 	ScenarioNormal: true, ScenarioOCSPDown: true, ScenarioRevocationDown: true, ScenarioSigningDown: true,
 	ScenarioSignDeclined: true, ScenarioSignProviderRejected: true, ScenarioSignExpired: true,
 	ScenarioSignMismatch: true, ScenarioSignNoAccount: true, ScenarioSignTimeout: true,
+	ScenarioCitizenNoNationalID: true,
 }
 
 const maxBody = 64 << 10
@@ -280,5 +281,5 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 func scenarioList() []string {
 	return []string{ScenarioNormal, ScenarioOCSPDown, ScenarioRevocationDown, ScenarioSigningDown,
 		ScenarioSignDeclined, ScenarioSignProviderRejected, ScenarioSignExpired, ScenarioSignMismatch,
-		ScenarioSignNoAccount, ScenarioSignTimeout}
+		ScenarioSignNoAccount, ScenarioSignTimeout, ScenarioCitizenNoNationalID}
 }

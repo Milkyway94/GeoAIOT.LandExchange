@@ -65,7 +65,7 @@ VALUES
    ST_Multi(ST_MakeEnvelope(105.78, 10.02, 105.80, 10.04, 4326)))
 ON CONFLICT (code) DO NOTHING;
 
--- Ba thửa đất giả lập trong Phường Giả Lập Một. Thời hạn sử dụng của thửa 3 là giá trị giả lập.
+-- Bốn thửa đất giả lập trong Phường Giả Lập Một. Thời hạn sử dụng của thửa 3 là giá trị giả lập.
 INSERT INTO shared.land_parcel
   (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text, land_type_code,
    area_m2, term_type, term_end_date, trade_status, sync_status, is_digitized)
@@ -75,7 +75,9 @@ VALUES
   ('00000000-0000-4000-8000-00000000a002', 'GL-000002', '901', '2', 'GL00001',
    'Thửa giả lập số 2, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true),
   ('00000000-0000-4000-8000-00000000a003', 'GL-000003', '901', '3', 'GL00001',
-   'Thửa giả lập số 3, Phường Giả Lập Một (giả lập)', 'CLN', 100.00, 'fixed_term', '2050-12-31', 'tradable', 'matched', true)
+   'Thửa giả lập số 3, Phường Giả Lập Một (giả lập)', 'CLN', 100.00, 'fixed_term', '2050-12-31', 'tradable', 'matched', true),
+  ('00000000-0000-4000-8000-00000000a004', 'GL-000004', '901', '4', 'GL00001',
+   'Thửa giả lập số 4, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO land_parcel.parcel_geometry (parcel_id, geom, centroid, source_srid)
@@ -83,7 +85,8 @@ SELECT v.id::uuid, ST_Multi(ST_MakeEnvelope(v.x0, 10.0300, v.x0 + 0.0001, 10.030
        ST_SetSRID(ST_MakePoint(v.x0 + 0.00005, 10.03005), 4326), 4326
   FROM (VALUES ('00000000-0000-4000-8000-00000000a001', 105.7700),
                ('00000000-0000-4000-8000-00000000a002', 105.7702),
-               ('00000000-0000-4000-8000-00000000a003', 105.7704)) AS v(id, x0)
+               ('00000000-0000-4000-8000-00000000a003', 105.7704),
+               ('00000000-0000-4000-8000-00000000a004', 105.7706)) AS v(id, x0)
 ON CONFLICT (parcel_id) DO NOTHING;
 
 -- Giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000002 (T2.18). Số giấy chứng nhận, số định danh che là
@@ -106,6 +109,16 @@ VALUES
    '2025-09-01', 'issued', 100.00, 'fixed_term', '2050-12-31')
 ON CONFLICT (id) DO NOTHING;
 
+-- T2.22: giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000004 (cùng công dân giả lập), riêng cho make smoke-v2
+-- mục 6e (nộp với chữ ký không thuộc công dân, docs/04 QT-SIG6 nhánh công dân). Tách khỏi GL-000002: service còn hành
+-- vi cũ nhận chữ ký đó thì hồ sơ thành submitted, công dân không huỷ được nữa, nên chỉ thửa này bị giữ.
+INSERT INTO land_parcel.certificate
+  (id, parcel_id, certificate_no, issued_date, status, area_m2, term_type)
+VALUES
+  ('00000000-0000-4000-8000-0000000ce004', '00000000-0000-4000-8000-00000000a004', 'GL 000004',
+   '2025-09-01', 'issued', 100.00, 'indefinite')
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO land_parcel.parcel_owner
   (id, parcel_id, certificate_id, owner_kind, full_name, national_id_masked, national_id_hash, is_primary, valid_from)
 VALUES
@@ -114,6 +127,9 @@ VALUES
    sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
   ('00000000-0000-4000-8000-0000000e0003', '00000000-0000-4000-8000-00000000a003',
    '00000000-0000-4000-8000-0000000ce003', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
+  ('00000000-0000-4000-8000-0000000e0004', '00000000-0000-4000-8000-00000000a004',
+   '00000000-0000-4000-8000-0000000ce004', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
    sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01')
 ON CONFLICT (id) DO NOTHING;
 
