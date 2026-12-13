@@ -7387,6 +7387,10 @@ paths:
         Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử.
         Task T2.C3: bản ghi đã nối chuỗi mà chưa vào lô trả 200 với anchor_status = pending và anchors rỗng;
         bản ghi không thuộc diện ghi mốc trả 404 với mã LEDGER_RECORD_NOT_APPLICABLE.
+        Mã quyền (task T2.C8, đề xuất, docs/04 mục 3.13; không thêm mã mới): audit.read theo phạm vi dữ
+        liệu như GET /admin/audit-logs, hoặc audit.read_own với dòng có actor_officer_id là người gọi
+        (cán bộ xác thực mở bằng chứng quyết định xử lý lỗi đồng bộ của chính mình, QT-I9). Không có mã
+        nào trong hai mã: 403 PERMISSION_DENIED. Dòng ngoài phạm vi đọc: 404 NOT_FOUND.
       security:
       - officerToken: []
       parameters:
@@ -11834,6 +11838,17 @@ components:
           - string
           - 'null'
           format: date-time
+        last_access_review_at:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            officer.last_access_review_at (AC-034): ngày rà soát quyền gần nhất theo Asia/Ho_Chi_Minh; null
+            khi chưa rà soát lần nào. Tài khoản đã rà soát trong một đợt đang mở khi giá trị này không trước
+            ngày của AccessReview.opened_at (Asia/Ho_Chi_Minh), cùng quy tắc đếm reviewed_count. Trả ngày
+            thay cho cờ "đã rà soát trong đợt đang mở" vì một tài khoản có thể thuộc hai đợt đang mở
+            (toàn thành phố và chi nhánh). Thêm ở task T2.C8 (báo cáo T2.13b), đề xuất (docs/04 mục 3.15).
     Citizen:
       type: object
       description: |
@@ -17575,6 +17590,17 @@ components:
             Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
             là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
             null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
+        reconcile_request_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            sync_error_queue.reconcile_request_id (land_parcel V009): request_id của yêu cầu đối chiếu do
+            công dân gửi (docs/04 QT-P5). null với bản ghi do đồng bộ phát hiện. Khác null thì
+            platform_value là nội dung công dân khai và giao diện ghi nhãn "Công dân khai". Thêm ở task
+            T2.C8 (báo cáo T2.15), đề xuất (docs/04 QT-I11). Không trả kèm danh tính công dân
+            (requested_by_citizen_id không có trong lược đồ này).
         version:
           type: integer
     SyncJobCreate:

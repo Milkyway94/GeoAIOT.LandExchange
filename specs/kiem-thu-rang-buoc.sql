@@ -1198,3 +1198,71 @@ VALUES ('ilis','e_cert_not_found','Gia lap thieu noi dung', '00000000-0000-0000-
 DELETE FROM land_parcel.sync_error_queue
  WHERE reconcile_request_id::text LIKE '00000000-0000-0000-0000-00000000c57_' OR ilis_parcel_id = 'GL-ILIS-575';
 RESET app.actor_kind;
+
+-- -----------------------------------------------------------------------------
+-- T58: bản ghi kiểm chữ ký số cá nhân của cán bộ, lưu chuỗi JCS (task T2.C8, document V004).
+-- 6 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T58. (a) svc_document, phien system: ghi lan kiem hop le -> THANH CONG; can bo ghi lan kiem khong hop le cua chinh minh -> THANH CONG; can bo ghi thay nguoi khac -> BI CHAN'
+SET app.actor_kind = 'system';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, target_version, signed_digest, canonical_json, canonical_sha256, is_valid, evidence)
+VALUES ('GL-SIG-581', 'GL-SERIAL-581', '00000000-0000-0000-0000-0000000b0a01', 'restriction.release',
+        'parcel_restriction', '00000000-0000-0000-0000-00000000d581', '3',
+        sha256(convert_to('{"action_code":"restriction.release","body":{},"target_id":"gia-lap","target_type":"parcel_restriction","target_version":"3"}', 'UTF8')),
+        convert_to('{"action_code":"restriction.release","body":{},"target_id":"gia-lap","target_type":"parcel_restriction","target_version":"3"}', 'UTF8'),
+        sha256(convert_to('{"action_code":"restriction.release","body":{},"target_id":"gia-lap","target_type":"parcel_restriction","target_version":"3"}', 'UTF8')),
+        true, '{"ocsp":"good"}');
+:xoa_ngu_canh
+:can_bo_a
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-582', 'GL-SERIAL-582', '00000000-0000-0000-0000-0000000b0a01', 'case.reject', 'transaction_case',
+        'gia-lap-582', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')),
+        false, 'digest_mismatch');
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-583', 'GL-SERIAL-583', '00000000-0000-0000-0000-0000000b0a02', 'case.reject', 'transaction_case',
+        'gia-lap-583', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')),
+        false, 'signer_mismatch');
+:xoa_ngu_canh
+\echo ''
+\echo '### T58. (b) Rang buoc: hop le ma ma bam lech -> BI CHAN; canonical_sha256 khong phai bam cua chuoi -> BI CHAN; target_version co so 0 dung dau -> BI CHAN'
+SET app.actor_kind = 'system';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid)
+VALUES ('GL-SIG-584', 'GL-SERIAL-584', '00000000-0000-0000-0000-0000000b0a01', 'case.approve', 'transaction_case',
+        'gia-lap-584', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')), true);
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-585', 'GL-SERIAL-585', '00000000-0000-0000-0000-0000000b0a01', 'case.approve', 'transaction_case',
+        'gia-lap-585', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256('khac'::bytea), false, 'digest_mismatch');
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, action_code,
+  target_type, target_id, target_version, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-586', 'GL-SERIAL-586', '00000000-0000-0000-0000-0000000b0a01', 'case.approve', 'transaction_case',
+        'gia-lap-586', '007', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')),
+        false, 'digest_mismatch');
+\echo ''
+\echo '### T58. (c) Bat bien: UPDATE -> BI CHAN; DELETE -> BI CHAN'
+UPDATE document.officer_signature_verification SET is_valid = true, failure_reason = NULL
+ WHERE signature_id = 'GL-SIG-582';
+DELETE FROM document.officer_signature_verification WHERE signature_id = 'GL-SIG-581';
+:xoa_ngu_canh
+\echo ''
+\echo '### T58. (d) Doc: can bo xem noi dung ho so -> 2 dong; system_admin -> 0 dong (rang buoc 9)'
+:can_bo_a
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS so_lan_kiem FROM document.officer_signature_verification;
+:xoa_ngu_canh
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0ad1';
+SET app.roles = '{system_admin}';
+SET app.city_wide = 'on';
+SET app.can_view_case_content = 'on';
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS so_lan_kiem_quan_tri FROM document.officer_signature_verification;
+:xoa_ngu_canh

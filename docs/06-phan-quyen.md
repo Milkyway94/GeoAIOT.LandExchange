@@ -149,6 +149,8 @@ Giá trị trong ô:
 | Xem nhật ký của chính mình | `audit.read_own` | Có | Có | Có | Có | Có | Của mình | Của mình |
 | Xem cảnh báo bảo mật | `security.alert.read` | Không | Không | Phạm vi | Có | Không | Không | Không |
 
+`audit.read_own` cho xem dòng nhật ký do chính người gọi thực hiện (`actor_officer_id` là người gọi), gồm cả bằng chứng ghi mốc của dòng đó qua `GET /api/v1/admin/audit-logs/{id}/proof` (task T2.C8, đề xuất của tài liệu; không thêm mã quyền mới). Cán bộ xác thực có `parcel.sync.resolve` nhưng không có `audit.read` vẫn mở được bằng chứng quyết định xử lý lỗi đồng bộ của chính mình; quyết định của cán bộ khác thì cần `audit.read` theo phạm vi ([API](04-api.md) mục 3.13).
+
 ### 2.5 Quản trị hệ thống
 
 | Chức năng | Mã quyền | `receiving_officer` | `verification_officer` | `unit_leader` | `system_admin` | `statistics_officer` | `citizen` | `organization_rep` |

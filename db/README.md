@@ -680,3 +680,29 @@ mở (bỏ giá trị `connected` không có trong enum; chương 04 `QT-P6`; g�
 `IlisService.QueueReconcileRequest`: cùng `request_id` khác `citizen_id` trả `ALREADY_EXISTS`
 (`IDEMPOTENCY_KEY_REUSED`), không lộ mục đã có (chương 04 `QT-P5`). OpenAPI `SyncError.platform_value`,
 `external_value`, `occurrence_count` thêm mô tả.
+
+## Thay đổi ở T2.C8 (gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T58 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ vọng
+120 → 126. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `document/migrations/V004__officer_signature_verification.sql`: bảng `officer_signature_verification` lưu chuỗi
+  JCS (`canonical_json`, `jcs-v1`) và bằng chứng của mỗi lần `DocumentService.VerifySignature` có `signed_object`
+  và có kết luận, hợp lệ lẫn không hợp lệ (chương 03 mục 6.4a, chương 09 mục 9.4a; gỡ
+  `CẦN CHỐT: T2.5d-JCS-STORAGE`). Bất biến (`forbid_update_delete`); `svc_document` chỉ `SELECT`, `INSERT`;
+  chính sách hàng: ghi dưới phiên `system` hoặc của chính cán bộ ký, đọc dưới phiên `system` hoặc cán bộ được xem
+  nội dung hồ sơ (quản trị hệ thống đọc 0 dòng). Ràng buộc: hợp lệ thì `canonical_sha256 = signed_digest`,
+  `canonical_sha256 = sha256(canonical_json)`, `target_version` dạng thập phân ngắn nhất. Thời hạn lưu `CC-188`.
+
+Không đổi lược đồ cho hai quy tắc lệch tái phát (chương 03 mục 10.5): phép tra dòng đóng gần nhất thêm vị từ
+`reconcile_request_id IS NULL` trong câu truy vấn (`idx_sync_error_target_closed` không chứa cột này); bước chỉ
+tăng `occurrence_count` cũng tăng `version`.
+
+**Service phải làm theo** (không phá câu lệnh đang chạy; phần việc mới):
+
+1. `document-service` (`VerifyOfficerSignature`): ghi một dòng `officer_signature_verification` cho mỗi lần kiểm có
+   `signed_object` và có kết luận, trước khi trả phản hồi; ghi không được thì trả `UNAVAILABLE`. Gỡ
+   `CẦN CHỐT: T2.5d-JCS-STORAGE`.
+2. `integration-gateway` (bộ đồng bộ, bước 2 lệch tái phát): câu tra dòng đóng gần nhất thêm
+   `AND reconcile_request_id IS NULL`; câu `UPDATE` chỉ tăng `occurrence_count` thêm `version = version + 1`,
+   `updated_at = now()`.

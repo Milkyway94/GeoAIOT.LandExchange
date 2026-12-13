@@ -99,6 +99,11 @@ SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 
 # Phan loai cac dinh danh hop le khong co trong schema
 ALLOW = {
+ # T2.C8: truong dau noi Kho bac phia san (de xuat theo gia lap infra/mocks/treasury, cho CC-15)
+ "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "beneficiary_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "client_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "expected_amount_vnd":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "request_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "value_date":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  # T2.C3
  "certificate_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)", "chain_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)",
  "hash_algorithm":"truong phan hoi dau noi CA (ch05 muc 5.16)", "key_id":"truong phan hoi dau noi CA (ch05 muc 5.16)",

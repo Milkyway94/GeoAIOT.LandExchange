@@ -910,6 +910,17 @@ components:
             Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
             là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
             null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
+        reconcile_request_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            sync_error_queue.reconcile_request_id (land_parcel V009): request_id của yêu cầu đối chiếu do
+            công dân gửi (docs/04 QT-P5). null với bản ghi do đồng bộ phát hiện. Khác null thì
+            platform_value là nội dung công dân khai và giao diện ghi nhãn "Công dân khai". Thêm ở task
+            T2.C8 (báo cáo T2.15), đề xuất (docs/04 QT-I11). Không trả kèm danh tính công dân
+            (requested_by_citizen_id không có trong lược đồ này).
         version:
           type: integer
     SyncJobCreate:
