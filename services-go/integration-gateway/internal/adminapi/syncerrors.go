@@ -292,6 +292,8 @@ func toSyncErrorDTO(e store.SyncError, personal bool, ref *anchor.Ref) map[strin
 		"resolution_note": strPtr(e.ResolutionNote), "locked_parcel": e.LockedParcel,
 		"admin_unit_candidates": candidates, "anchor": anchorDTO(ref), "version": e.Version,
 		"resolution_audit_log_id": strPtr(e.ResolutionAuditLogID),
+		// QT-I11 (T2.C8): khác null là yêu cầu đối chiếu của công dân; không trả danh tính công dân.
+		"reconcile_request_id": strPtr(e.ReconcileRequestID),
 	}
 	// resolved_by: OfficerRef hoặc null (T2.C2).
 	out["resolved_by"] = nil

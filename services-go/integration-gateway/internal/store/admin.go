@@ -92,7 +92,7 @@ const syncErrorCols = `q.id::text, q.endpoint_code, q.error_code::text, q.error_
   q.case_id::text, q.payment_transaction_id::text, q.platform_value, q.external_value, q.occurrence_count,
   q.first_seen_at, q.last_seen_at, q.status::text, q.resolution_action, q.resolved_by::text, q.resolved_at,
   q.resolution_note, q.locked_parcel, q.version, q.ilis_parcel_id, q.admin_unit_code, q.admin_unit_candidate_codes,
-  q.resolution_audit_log_id::text`
+  q.resolution_audit_log_id::text, q.reconcile_request_id::text`
 
 // SyncError là một dòng sync_error_queue.
 type SyncError struct {
@@ -124,6 +124,10 @@ type SyncError struct {
 	// ResolutionAuditLogID là id dòng nhật ký của quyết định, cũng là ledger_record.record_id của
 	// sync_error_resolution (land_parcel V010, docs/04 QT-I9); nil khi chưa có quyết định.
 	ResolutionAuditLogID *string
+	// ReconcileRequestID là request_id của yêu cầu đối chiếu do công dân gửi (land_parcel V009,
+	// docs/04 QT-I11); nil với bản ghi do đồng bộ phát hiện. Không đọc requested_by_citizen_id,
+	// request_payload_sha256: danh tính công dân không thuộc SyncError.
+	ReconcileRequestID *string
 }
 
 func scanSyncError(row pgx.Row) (SyncError, error) {
@@ -133,7 +137,7 @@ func scanSyncError(row pgx.Row) (SyncError, error) {
 	if err := row.Scan(&e.ID, &e.EndpointCode, &e.ErrorCode, &e.ErrorMessage, &e.ParcelID, &e.CaseID,
 		&e.PaymentTransactionID, &pv, &ev, &e.OccurrenceCount, &e.FirstSeenAt, &e.LastSeenAt, &e.Status,
 		&e.ResolutionAction, &e.ResolvedBy, &e.ResolvedAt, &e.ResolutionNote, &e.LockedParcel, &e.Version,
-		&e.IlisParcelID, &unit, &e.CandidateCodes, &e.ResolutionAuditLogID); err != nil {
+		&e.IlisParcelID, &unit, &e.CandidateCodes, &e.ResolutionAuditLogID, &e.ReconcileRequestID); err != nil {
 		return SyncError{}, err
 	}
 	if unit != nil {
