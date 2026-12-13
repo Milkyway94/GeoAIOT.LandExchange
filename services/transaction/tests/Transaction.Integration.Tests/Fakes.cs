@@ -141,6 +141,9 @@ public sealed class FakeCitizens : ICitizenDirectory
 
     public ConcurrentDictionary<Guid, bool> Locked { get; } = new();
 
+    /// <summary>citizen.represented_organization_id trả ở ResolveCitizenBySubject (docs/06 AC-060, task T2.C11).</summary>
+    public ConcurrentDictionary<Guid, Guid> RepresentedOrganizations { get; } = new();
+
     public static string Subject(Guid citizenId) => "vneid-" + citizenId.ToString("N");
 
     public Task<CitizenLookup?> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken)
@@ -150,7 +153,8 @@ public sealed class FakeCitizens : ICitizenDirectory
             return Task.FromResult<CitizenLookup?>(null);
         }
 
-        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id)));
+        Guid? organization = RepresentedOrganizations.TryGetValue(id, out var org) ? org : null;
+        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization));
     }
 }
 

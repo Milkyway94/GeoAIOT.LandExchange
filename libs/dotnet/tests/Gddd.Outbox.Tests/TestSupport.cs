@@ -17,37 +17,46 @@ public sealed class OutboxTestContext(DbContextOptions<OutboxTestContext> option
         new(new DbContextOptionsBuilder<OutboxTestContext>().UseNpgsql(connectionString).Options);
 }
 
-/// <summary>Nạp schema sự kiện trong contracts/events để kiểm vỏ và payload.</summary>
+/// <summary>
+/// Nạp schema sự kiện trong contracts/events để kiểm vỏ và payload.
+/// An toàn luồng (cùng cách T2.7f ở services/land-parcel/tests/LandParcel.IntegrationTests/EventSupport.cs, ghi nhận
+/// G12 của báo cáo V2 lần 2): mỗi lần kiểm dựng mới bộ <see cref="JsonSchema"/> bằng JsonSchema.FromFile và một registry
+/// mới, không dùng chung đối tượng schema giữa các test chạy song song. JsonSchema.Net lưu trạng thái đánh giá ngay trên
+/// đối tượng schema ở lần đánh giá đầu và khi đăng ký vào registry; hai luồng cùng làm trên một đối tượng thì có lúc
+/// báo sai "All values fail against the false schema".
+/// </summary>
 internal static class EventSchemas
 {
-    private static readonly Lazy<(Dictionary<string, JsonSchema> Schemas, int Count)> Loaded = new(Load);
+    private static readonly string Root = Path.Combine(RepoPaths.Contracts, "events");
 
-    // Mỗi schema có URI gốc là URI tệp; $ref tương đối giải theo URI đó trong registry riêng của kiểm thử.
-    private static (Dictionary<string, JsonSchema>, int) Load()
+    // Chỉ giữ danh sách đường dẫn tệp (bất biến); đối tượng schema dựng mới cho từng lần kiểm.
+    private static readonly Lazy<IReadOnlyList<string>> Files = new(() =>
+        Directory.EnumerateFiles(Root, "*.schema.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray());
+
+    // Mỗi schema có URI gốc là URI tệp; $ref tương đối giải theo URI đó trong registry riêng của lần kiểm.
+    private static Dictionary<string, JsonSchema> LoadFresh()
     {
-        var root = Path.Combine(RepoPaths.Contracts, "events");
         var result = new Dictionary<string, JsonSchema>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(root, "*.schema.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var file in Files.Value)
         {
-            var schema = JsonSchema.FromFile(file);
-            result[Path.GetRelativePath(root, file).Replace('\\', '/')] = schema;
+            result[Path.GetRelativePath(Root, file).Replace('\\', '/')] = JsonSchema.FromFile(file);
         }
 
-        return (result, result.Count);
+        return result;
     }
-
-    public static JsonSchema Get(string relativePath) => Loaded.Value.Schemas[relativePath];
 
     public static EvaluationResults Evaluate(string relativePath, ReadOnlySpan<byte> json)
     {
         var node = JsonNode.Parse(json.ToArray());
+        var schemas = LoadFresh();
+        Assert.True(schemas.ContainsKey(relativePath), "Không có schema " + relativePath);
         var options = new EvaluationOptions { RequireFormatValidation = true, OutputFormat = OutputFormat.List };
-        foreach (var schema in Loaded.Value.Schemas.Values)
+        foreach (var schema in schemas.Values)
         {
             options.SchemaRegistry.Register(schema);
         }
 
-        return Get(relativePath).Evaluate(node, options);
+        return schemas[relativePath].Evaluate(node, options);
     }
 
     public static string Describe(EvaluationResults results) =>

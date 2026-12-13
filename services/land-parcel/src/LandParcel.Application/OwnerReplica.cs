@@ -10,6 +10,9 @@ public sealed record OwnerChanges(bool Changed, int Added, int Closed)
 {
     /// <summary>Không đổi.</summary>
     public static OwnerChanges None { get; } = new(false, 0, 0);
+
+    /// <summary>Các dòng chủ sử dụng mới thêm (để gắn citizen_id theo docs/04 QT-P1a trước khi lưu).</summary>
+    public IReadOnlyList<ParcelOwner> AddedOwners { get; init; } = [];
 }
 
 /// <summary>
@@ -41,7 +44,8 @@ public static class OwnerReplica
         var current = parcel.Owners.Where(o => o.IsCurrent).ToList();
         var byKey = current.GroupBy(KeyOf, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
         var keep = new HashSet<string>(StringComparer.Ordinal);
-        int added = 0, closed = 0;
+        var addedOwners = new List<ParcelOwner>();
+        var closed = 0;
         for (var i = 0; i < details.Count; i++)
         {
             var d = details[i];
@@ -56,8 +60,9 @@ public static class OwnerReplica
 
             // CẦN CHỐT: CC-144 (mã cũ T1.6b-OWNER-PRIMARY) — iLIS không có cờ chủ sử dụng chính; mặc định người
             // đầu danh sách.
-            db.ParcelOwners.Add(ParcelOwner.FromIlis(parcel.Id, d.OwnerKind, d.FullName, d.NationalIdHash, masked, d.ShareRatio, i == 0, today, syncedAt));
-            added++;
+            var owner = ParcelOwner.FromIlis(parcel.Id, d.OwnerKind, d.FullName, d.NationalIdHash, masked, d.ShareRatio, i == 0, today, syncedAt);
+            db.ParcelOwners.Add(owner);
+            addedOwners.Add(owner);
         }
 
         foreach (var (key, owner) in byKey)
@@ -69,7 +74,8 @@ public static class OwnerReplica
             }
         }
 
-        return new OwnerChanges(added > 0 || closed > 0 || current.Count != byKey.Count, added, closed);
+        var added = addedOwners.Count;
+        return new OwnerChanges(added > 0 || closed > 0 || current.Count != byKey.Count, added, closed) { AddedOwners = addedOwners };
     }
 
     private static string KeyOf(ParcelOwner o) => Key(o.OwnerKind, o.NationalIdHash, o.FullName);

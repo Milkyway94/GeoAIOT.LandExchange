@@ -29,11 +29,48 @@ public sealed class GrpcSignatureVerifier(Doc.DocumentService.DocumentServiceCli
         }
         catch (RpcException ex) when (ex.StatusCode == StatusCode.InvalidArgument)
         {
-            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("signature", "invalid_argument")], innerException: ex);
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(SignatureField, InvalidArgumentIssue(ex))], innerException: ex);
         }
         catch (RpcException ex) when (ex.StatusCode != StatusCode.Cancelled || !cancellationToken.IsCancellationRequested)
         {
             throw new GdddException(ErrorCodes.IntegrationUnavailable, "Không kiểm được chữ ký số.", innerException: ex);
+        }
+    }
+
+    /// <summary>Trường của details lỗi 400 từ INVALID_ARGUMENT (docs/04 QT-SIG3, task T2.C11).</summary>
+    public const string SignatureField = "signature";
+
+    /// <summary>issue mặc định của lỗi 400 từ INVALID_ARGUMENT (QT-SIG3).</summary>
+    public const string InvalidArgument = "invalid_argument";
+
+    /// <summary>issue khi document-service từ chối vì có cả citizen_id và officer_id (QT-SIG3).</summary>
+    public const string ConflictsWithOfficerId = "conflicts_with_officer_id";
+
+    /// <summary>
+    /// issue của details theo QT-SIG3: <c>conflicts_with_officer_id</c> khi google.rpc.BadRequest có vi phạm trường
+    /// citizen_id mô tả conflicts_with_officer_id; còn lại <c>invalid_argument</c>.
+    /// </summary>
+    public static string InvalidArgumentIssue(RpcException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        var bytes = exception.Trailers.GetValueBytes(GrpcErrors.StatusDetailsKey);
+        if (bytes is null)
+        {
+            return InvalidArgument;
+        }
+
+        try
+        {
+            // Đọc thẳng google.rpc.BadRequest: có hay không ErrorInfo của sàn đi kèm đều nhận ra.
+            var conflict = Google.Rpc.Status.Parser.ParseFrom(bytes).Details
+                .Where(a => a.Is(Google.Rpc.BadRequest.Descriptor))
+                .SelectMany(a => a.Unpack<Google.Rpc.BadRequest>().FieldViolations)
+                .Any(v => v.Field == "citizen_id" && v.Description == ConflictsWithOfficerId);
+            return conflict ? ConflictsWithOfficerId : InvalidArgument;
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return InvalidArgument;
         }
     }
 

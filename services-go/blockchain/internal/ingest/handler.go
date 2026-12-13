@@ -1,8 +1,11 @@
 // Package ingest tiêu thụ audit.entry_recorded từ topic gddd.domain.audit (docs/09 mục 9.5 "Đường
 // ghi duy nhất"): ghi blockchain.audit_log và, khi sự kiện mang ledger_record, nối
-// transaction_hash_chain trong cùng một giao dịch, kèm dấu thời gian TSA RFC 3161 của mắt chuỗi.
+// transaction_hash_chain trong cùng một giao dịch, kèm dấu thời gian TSA RFC 3161 của mắt chuỗi khi TSA
+// phản hồi được. TSA ngừng thì audit_log và mắt chuỗi vẫn ghi ngay, mắt chuỗi không kèm token riêng;
+// thời điểm được chứng nhận bằng dấu mức lô trên merkle_root (docs/05 mục 5.17 dòng "TSA không phản
+// hồi — mắt chuỗi băm nội bộ", task T2.C11, CC-193). Không có nhánh nào giữ sự kiện chờ TSA.
 //
-// Lỗi hạ tầng (CSDL, TSA) không đẩy sự kiện vào dead letter: handler thử lại không giới hạn số lần
+// Lỗi hạ tầng (CSDL) không đẩy sự kiện vào dead letter: handler thử lại không giới hạn số lần
 // với giãn cách tăng dần, sự kiện nằm chờ trong Kafka (và trong outbox của service nguồn), nghiệp vụ
 // của service nguồn không bị chặn. Chỉ sự kiện vi phạm hợp đồng mới vào dead letter.
 package ingest
@@ -40,15 +43,15 @@ type Store interface {
 	FindChain(ctx context.Context, rt ledger.RecordType, id string) (*store.ChainRow, error)
 }
 
-// Stamper cấp dấu thời gian.
-type Stamper interface {
-	Stamp(ctx context.Context, digest []byte) (tsa.Stamp, error)
+// LinkStamper lấy dấu thời gian riêng cho mắt chuỗi; nil khi TSA ngừng (tsa.LinkStamper).
+type LinkStamper interface {
+	TryStamp(ctx context.Context, digest []byte) (*tsa.Stamp, error)
 }
 
 // Handler xử lý audit.entry_recorded.
 type Handler struct {
 	Store     Store
-	TSA       Stamper
+	TSA       LinkStamper
 	Layers    []ledger.Layer
 	Immediate map[ledger.RecordType]bool
 	Pepper    []byte
@@ -92,14 +95,19 @@ func (h *Handler) once(ctx context.Context, row canon.AuditRow, entry *store.Cha
 			return err
 		}
 		if existing == nil {
-			stamp, err := h.TSA.Stamp(ctx, entry.RecordHash)
-			if err != nil {
-				if errors.Is(err, tsa.ErrInvalidResponse) {
-					h.Logger.ErrorContext(ctx, "phản hồi TSA không qua kiểm, không dùng token", slog.String("error", err.Error()))
-				}
+			stamp, cause := h.TSA.TryStamp(ctx, entry.RecordHash)
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			entry.TSA = &stamp
+			if cause != nil {
+				lvl := slog.LevelWarn
+				if errors.Is(cause, tsa.ErrInvalidResponse) {
+					lvl = slog.LevelError // phản hồi không qua kiểm: không dùng token
+				}
+				h.Logger.Log(ctx, lvl, "TSA chưa cấp dấu cho mắt chuỗi: ghi ngay không kèm dấu riêng, chờ dấu mức lô",
+					slog.String("record_type", string(entry.RecordType)), slog.String("error", cause.Error()))
+			}
+			entry.TSA = stamp
 		}
 	}
 	out, err := h.Store.RecordAudit(ctx, row, entry, h.Layers)

@@ -32,7 +32,26 @@ public sealed class CaseStore(ITransactionDb db, ActorContext actor)
             throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.PermissionDenied);
         }
 
+        await ResolveActingOrganizationAsync(c.Id, cancellationToken);
         return c;
+    }
+
+    /// <summary>
+    /// docs/06 AC-060 (task T2.C11): công dân có represented_organization_id thì đối chiếu với bên tổ chức của hồ sơ để ghi
+    /// actor_role_code = organization_rep; không có thì không truy vấn.
+    /// </summary>
+    private async Task ResolveActingOrganizationAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        if (actor.RepresentedOrganizationId is not { } org)
+        {
+            return;
+        }
+
+        var organizations = await db.Parties.IgnoreQueryFilters()
+            .Where(p => p.CaseId == caseId && p.PartyKind == PartyKind.Organization && p.OrganizationId == org)
+            .Select(p => p.OrganizationId!.Value)
+            .ToListAsync(cancellationToken);
+        actor.ActForOrganizationParty(organizations);
     }
 
     /// <summary>Truy vấn hồ sơ công dân được xem.</summary>

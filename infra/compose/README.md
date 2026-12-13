@@ -88,15 +88,14 @@ make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của d�
 `smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
 `citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`
 được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
-(`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục token cán bộ của `smoke-v2` tính vào
-mức 20 yêu cầu mỗi 15 phút tới trang đăng nhập realm cán bộ của `gateway-admin`, cùng bộ đếm với `make keycloak-test`
-(xem `infra/keycloak/README.md`). Mục 7 (T2.17) gửi `X-Forwarded-For`, `X-Real-IP`, `Forwarded` giả qua hai
-gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối mạng mặc định của dự án), không
-ghi IP giả hay IP container gateway; mục này thêm 2 yêu cầu vào bộ đếm trên.
+(`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục 7 (T2.17) gửi `X-Forwarded-For`,
+`X-Real-IP`, `Forwarded` giả qua hai gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối
+mạng mặc định của dự án), không ghi IP giả hay IP container gateway.
 
-Mục token cán bộ (T2.18): từ T2.18 mức 20 mỗi 15 phút chỉ tính trang đăng nhập và các bước xác thực
-(`/realms/officers/protocol/openid-connect/auth`, `/realms/officers/login-actions/*`), không tính endpoint token
-và tài nguyên tĩnh (`infra/gateway/README.md`); một lượt đăng nhập cán bộ có đăng ký TOTP tính 4 yêu cầu (đo ở T2.18).
+Giới hạn đăng nhập cán bộ (T2.20, `docs/04` mục 1.7, đề xuất; `infra/gateway/README.md`): chỉ
+`POST login-actions/authenticate` và `POST login-actions/reset-credentials` của realm cán bộ đếm vào
+`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (60 mỗi 15 phút mỗi IP). Mỗi lượt đăng nhập cán bộ mới của `smoke-v2` (mật
+khẩu rồi đăng ký TOTP) tính 1; `smoke-v2` đăng nhập hai cán bộ tạm (mục 3, mục 6c) và gửi một lần sai (mục 7).
 
 Mục 6b (T2.18, V2 G6, L2, L3): tạo hồ sơ trên dev seed nguyên bản qua gateway công khai. Sau khi công dân
 giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` gắn chủ sử dụng giả lập của thửa `GL-000002` với
@@ -104,6 +103,25 @@ giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` gắn chủ sử dụng gi
 `GET /me/parcels`, `GET /document-types` (không token), `POST /cases` (mã `CT-GL-901-xxx`), `PATCH /cases/{id}`
 (giá tham chiếu từ kỳ bảng giá giả lập), `POST /cases/{id}/documents` dạng multipart (201 từ document-service)
 và cuối cùng huỷ hồ sơ. Kiểm tuyến gateway so với OpenAPI: `make gateway-route-test`.
+
+Mục 6c, 6d (T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11, docs/04 mục 3.6a): ký từ xa qua `ca-mock`.
+- 6d: ba dòng `document.signer_certificate_binding` của dev seed (cán bộ giả lập `gia-lap-can-bo-gl-01`, `-gl-02`,
+  `-gh-03`, tài khoản ký `officer-gl-01..03`) phải trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực của chứng thư ở
+  `ca-mock` (`GET /ca/v1/signers/{ref}`, gọi trong mạng Compose bằng ảnh `trust-init`).
+- 6c: trên thửa `GL-000003`, công dân tạo hồ sơ, tải đủ giấy tờ bắt buộc, `POST /api/v1/signing-requests`
+  (ca-mock tự xác nhận sau `CA_MOCK_SIGN_CONFIRM_DELAY`), thăm dò, `POST /cases/{id}/submit` với chữ ký; cán bộ
+  GL 01 của dev seed (không có tài khoản Keycloak cài sẵn, AC-069: `smoke-v2` gắn tạm `external_id` với một tài khoản
+  Keycloak tạm rồi trả lại) tiếp nhận, nhận xử lý (`verification/claim`), `POST /api/v1/admin/signing-requests`,
+  thăm dò, `approve` với chữ ký; kiểm `case_state_history.signature_id`, chờ mã xác minh của quyết định rồi tra qua
+  gateway công khai (G13: mục kiểm ĐẠT hoặc LỖI). `document-service` chưa có đường ký thì mục ký báo CHƯA CÓ và
+  tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi được nên mỗi stack chỉ chạy trọn luồng một lần; lần sau báo
+  CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đã công bố.
+
+Gắn chứng thư cán bộ của dev seed (T2.20): chèn thẳng bằng siêu người dùng (chính sách hàng chỉ cho `system_admin`
+khai); người khai là tác nhân dev seed giả lập `00000000-0000-4000-8000-0000000b0000`, không phải tài khoản. Không còn
+cấu hình `Signatures:SignerBindings` (QT-SIG6). `ca-mock` cấp chứng thư cán bộ với số sê-ri `7a0001..7a0003` và hiệu
+lực cố định 2026-01-01 đến 2031-01-01 (giả lập) nên dòng gắn vẫn khớp khi cây chứng thư sinh lại; tổ chức cấp, chủ
+thể ghi dạng RFC 4514 (`CN=...,O=...,C=VN`, không khoảng trắng sau dấu phẩy) như Go in ra.
 
 Dữ liệu giả lập cho luồng này (`gia-lap/du-lieu-gia-lap.sql`, T2.18): mã viết tắt `GL`, `GH` của hai đơn vị giả
 lập đang hiệu lực; tờ bản đồ `901` (mã hồ sơ cần số tối đa 3 chữ số, `CẦN CHỐT: T2.6-MAP-SHEET-FORMAT`); giấy

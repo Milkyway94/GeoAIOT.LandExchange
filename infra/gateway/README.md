@@ -54,18 +54,27 @@ công khai.
   phản hồi Keycloak không kèm CSP (tài nguyên tĩnh, chuyển hướng) nhận `frame-ancestors 'self';
   object-src 'none'` và `X-Frame-Options: SAMEORIGIN`. `nosniff`, `Referrer-Policy`,
   `Cross-Origin-Opener-Policy` và HSTS (khi bật `hsts`) áp cho mọi tuyến. Kiểm: `make gateway-test`.
-- Giới hạn đăng nhập cán bộ (T2.18, V2 G7): `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (20 mỗi 15 phút mỗi IP) chỉ
-  áp cho tuyến `keycloak-officers-login`: trang đăng nhập `/realms/officers/protocol/openid-connect/auth` và các
-  bước xác thực `/realms/officers/login-actions/*` (gửi mật khẩu, mã TOTP, đăng ký TOTP, đặt lại mật khẩu).
-  Lý do: `docs/04` mục 1.7 đặt mức này cho "trang đăng nhập"; đây là nơi dò mật khẩu và mã OTP được, nên vẫn
-  giữ chống dò (cộng với khoá tài khoản sau 5 lần sai của realm, AC-035). Trước T2.18 mức này áp cho mọi
-  `/realms/officers/*` và `/resources/*`: một lượt đăng nhập (trang, CSS, JS, ảnh, đổi code) cộng vài lần làm mới
-  token đã chạm 429, và lượt đầu `make gateway-test` sau `make keycloak-test` lỗi 11 mục. Endpoint token (đổi
-  code, `refresh_token`, `client_credentials` của service), discovery, JWKS, logout, `login-status-iframe.html`
-  và tài nguyên tĩnh `/resources/*` đi tuyến `keycloak-officers`, giới hạn theo IP bằng
-  `GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN` (nhóm đếm riêng `officer-realm-other`): realm cán bộ tắt cấp token bằng
-  mật khẩu (`directAccessGrantsEnabled: false`), nên endpoint token không dùng để dò mật khẩu được, và không có
-  đường nào tới Keycloak không bị giới hạn.
+- Giới hạn đăng nhập cán bộ (T2.20 theo hợp đồng T2.C11, `docs/04` mục 1.7 "Đếm lượt đăng nhập cán bộ", đề
+  xuất; ngưỡng thật `CC-130`, khoá đếm `T2.1-RL-KEY`): tuyến `keycloak-officers-login` chỉ khớp
+  `POST /realms/officers/login-actions/authenticate` (gửi mật khẩu, mã TOTP) và
+  `POST /realms/officers/login-actions/reset-credentials` (yêu cầu đặt lại mật khẩu), tức nơi dò được;
+  `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` = 60 mỗi 15 phút mỗi IP. Một lượt đăng nhập đủ hai yếu tố tốn 2 yêu cầu
+  đếm (khoảng 30 lượt mỗi IP mỗi 15 phút). Mọi `GET` tới `/protocol/openid-connect/auth` và `/login-actions/*`,
+  `POST /login-actions/required-action` (đăng ký TOTP sau khi đã qua mật khẩu), endpoint token (đổi code,
+  `refresh_token`, `client_credentials`), discovery, JWKS, logout, `login-status-iframe.html`, tài nguyên tĩnh
+  `/resources/*` đi tuyến `keycloak-officers`, giới hạn theo IP bằng `GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN` (nhóm
+  đếm `officer-realm-other`). Realm cán bộ tắt cấp token bằng mật khẩu (`directAccessGrantsEnabled: false`), nên
+  endpoint token không dùng để dò mật khẩu; chống dò theo tài khoản là khoá sau 5 lần sai của realm (AC-035).
+  Bản T2.18 (20 mỗi 15 phút, đếm mọi `GET`, `POST` của hai nhóm) tốn 4 yêu cầu mỗi lượt, một IP (cả cơ quan sau
+  NAT) chỉ đăng nhập được 5 lượt mỗi 15 phút (báo cáo V2 lần 2, G7).
+- Ký từ xa (T2.20 theo hợp đồng T2.C11, `docs/04` mục 3.6a, 1.7, đề xuất): cụm công khai
+  `POST /api/v1/signing-requests` (tuyến `citizen-signing-requests-create`, `GATEWAY_RL_SIGNING_CREATE_PER_MIN` = 10
+  mỗi phút) và `GET /api/v1/signing-requests/*` (`citizen-signing-requests-poll`,
+  `GATEWAY_RL_SIGNING_POLL_PER_MIN` = 60 mỗi phút), token công dân; cụm quản trị
+  `POST /api/v1/admin/signing-requests`, `GET /api/v1/admin/signing-requests/*` (cùng hai mức, nhóm đếm
+  `admin-signing-create`, `admin-signing-poll`) và `/api/v1/admin/signer-bindings`, `/api/v1/admin/signer-bindings/*`
+  (tuyến `admin-document`, mức mặc định của cán bộ), token cán bộ, tới `document-service`. Tài liệu đặt khoá đếm
+  theo người ký; hiện đếm theo băm IP như mọi tuyến (`CẦN CHỐT: T2.1-RL-KEY`).
 - CORS chỉ cho `GATEWAY_CORS_ALLOW_ORIGINS` (máy dev: `http://localhost:3000`).
 - IP người gọi gửi cho upstream (T2.17): `config.yaml` không khai `apisix.trusted_addresses` và
   `real_ip_from` chỉ 127.0.0.1, nên lõi APISIX coi mọi client là không tin cậy, bỏ `X-Forwarded-*` client gửi

@@ -462,6 +462,22 @@ public sealed partial class CitizenService(
     }
 
     /// <summary>
+    /// Danh tính người ký của công dân cho yêu cầu ký từ xa và đối chiếu chứng thư (AccessService.GetCitizenSignerIdentity,
+    /// task T2.C11). Chỉ document-service được gọi (bên gọi kiểm ở <see cref="InternalCallerPolicy"/>). Id sai dạng:
+    /// VALIDATION_FAILED; không có công dân: NOT_FOUND. Không lọc theo trạng thái: bên gọi quyết định theo account_status.
+    /// </summary>
+    public async Task<CitizenSignerIdentity> SignerIdentityAsync(string? citizenId, CancellationToken cancellationToken)
+    {
+        var id = Guid.TryParse(citizenId, out var parsed)
+            ? parsed
+            : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("citizen_id", "invalid_uuid")]);
+        var citizen = await store.FindCitizenAsync(id, cancellationToken).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var nationalId = await pii.DecryptAsync(citizen.NationalIdEnc, cancellationToken).ConfigureAwait(false);
+        return new CitizenSignerIdentity(citizen.Id, nationalId, citizen.FullName, citizen.AccountStatus);
+    }
+
+    /// <summary>
     /// Kênh, chủ đề và địa chỉ nhận thông báo đã giải mã (AccessService.GetCitizenContactPreferences, CC-154). Chỉ
     /// dùng cho notification-service; không ghi giá trị trả về vào nhật ký.
     /// </summary>

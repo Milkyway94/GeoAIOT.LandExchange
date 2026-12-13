@@ -69,6 +69,7 @@ public sealed partial class SyncResolutionCommands(
     ActorContext actor,
     ICatalogProvider catalogProvider,
     IIlisLandUserSource landUserSource,
+    CitizenOwnerLinker citizenLinks,
     TimeProvider timeProvider,
     ILogger<SyncResolutionCommands> logger)
 {
@@ -220,6 +221,9 @@ public sealed partial class SyncResolutionCommands(
         {
             return;
         }
+
+        // docs/04 QT-P1a (b): chủ sử dụng mới có băm số định danh thì gắn tài khoản công dân nếu đã có.
+        await citizenLinks.LinkNewOwnersAsync(changes.AddedOwners, cancellationToken);
 
         run.Fields.Add(Parcel.Fields.Owners);
         RecordChange(run, action, label, new JsonObject

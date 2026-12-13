@@ -25,6 +25,7 @@ public sealed partial class IlisSnapshotCommands(
     ActorContext actor,
     ICatalogProvider catalogProvider,
     IIlisLandUserSource landUserSource,
+    CitizenOwnerLinker citizenLinks,
     ILogger<IlisSnapshotCommands> logger)
 {
     private const string UniqueViolation = "23505";
@@ -229,8 +230,12 @@ public sealed partial class IlisSnapshotCommands(
 
         // Sự kiện không mang họ tên đầy đủ (QT-E3): đọc chủ sử dụng qua gRPC IlisService của integration-gateway.
         var details = await landUserSource.GetLandUsersAsync(evt.IlisParcelId, cancellationToken);
-        return OwnerReplica.Apply(db, parcel, details,
+        var changes = OwnerReplica.Apply(db, parcel, details,
             h => h is null ? null : maskedByHash.GetValueOrDefault(Convert.ToHexStringLower(h)), today, evt.FetchedAt);
+
+        // docs/04 QT-P1a (b): chủ sử dụng mới có băm số định danh thì gắn tài khoản công dân nếu đã có.
+        await citizenLinks.LinkNewOwnersAsync(changes.AddedOwners, cancellationToken);
+        return changes;
     }
 
     private static bool SameOwnerSet(IReadOnlyCollection<ParcelOwner> current, IReadOnlyList<IlisSnapshotLandUser> users)

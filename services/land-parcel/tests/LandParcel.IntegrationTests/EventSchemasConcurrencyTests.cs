@@ -48,4 +48,35 @@ public sealed class EventSchemasConcurrencyTests
 
         Assert.Equal(Calls, failures);
     }
+
+    [Fact]
+    public void OpenApi_error_envelope_check_is_stable_on_concurrent_calls()
+    {
+        // OpenApiContract (T2.2h): mỗi lần kiểm dựng lược đồ mới, chỉ giữ chung văn bản JSON.
+        static string ErrorBody(string occurredAt) =>
+            "{\"error\":{\"code\":\"VALIDATION_FAILED\",\"message\":\"Dữ liệu không hợp lệ.\",\"request_id\":\"req-gia-lap\"," +
+            "\"occurred_at\":\"" + occurredAt + "\"}}";
+        var valid = ErrorBody("2026-12-13T10:00:00+07:00");
+        var invalid = ErrorBody("khong-phai-thoi-diem");
+        var failures = 0;
+        Parallel.For(0, Calls, new ParallelOptions { MaxDegreeOfParallelism = Parallelism }, i =>
+        {
+            if (i % 2 == 0)
+            {
+                OpenApiContract.AssertError(valid, "VALIDATION_FAILED");
+                return;
+            }
+
+            try
+            {
+                OpenApiContract.AssertError(invalid, "VALIDATION_FAILED");
+            }
+            catch (TrueException)
+            {
+                Interlocked.Increment(ref failures);
+            }
+        });
+
+        Assert.Equal(Calls / 2, failures);
+    }
 }

@@ -122,6 +122,7 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                 services.AddSingleton<IEventPublisher>(Events);
                 services.AddSingleton<IAdminUnitDirectory, FakeAdminUnits>();
                 services.AddSingleton<IStartupFilter, TestClientIpFilter>();
+                services.AddSingleton<Identity.Api.Grpc.IGrpcCallerResolver, HeaderCallerResolver>();
             });
         await _app.StartAsync();
         var server = _app.GetTestServer();

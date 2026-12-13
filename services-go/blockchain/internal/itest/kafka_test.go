@@ -72,7 +72,7 @@ func TestKafkaIngestToAnchorConfirmed(t *testing.T) {
 	if _, err := e.worker.BuildOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	relay := &outbox.Relay{Store: e.st, Publisher: producer, Interval: time.Hour, BatchSize: 10, Logger: discard()}

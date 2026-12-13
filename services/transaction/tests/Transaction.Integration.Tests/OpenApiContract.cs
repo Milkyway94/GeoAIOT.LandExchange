@@ -15,17 +15,25 @@ internal static class OpenApiContract
 {
     private static readonly Uri ServiceUri = new("https://contracts.gddd.test/openapi/transaction-service.openapi.yaml");
     private static readonly Uri CommonUri = new("https://contracts.gddd.test/openapi/common.yaml");
-    private static readonly Lazy<(EvaluationOptions Options, JsonNode Service)> Loaded = new(Load);
+    // An toàn luồng (G12, cách sửa T2.7f áp ở T2.19): chỉ giữ chung văn bản JSON đã chuyển từ YAML (chuỗi bất biến).
+    // Mỗi lần kiểm dựng JsonNode, JsonNodeBaseDocument và EvaluationOptions mới: JsonNodeBaseDocument lưu lược đồ con
+    // đã giải, JsonSchema.Net 7 lưu trạng thái đánh giá ngay trên đối tượng lược đồ, JsonNode nạp lười ở lần đọc đầu;
+    // dùng chung các đối tượng đó giữa test chạy song song thì kết quả kiểm có lúc sai.
+    private static readonly Lazy<(string Service, string Common)> Texts = new(LoadTexts);
 
-    private static EvaluationOptions Options => Loaded.Value.Options;
-
-    private static (EvaluationOptions, JsonNode) Load()
+    private static (string, string) LoadTexts()
     {
-        var options = new EvaluationOptions { OutputFormat = OutputFormat.List, RequireFormatValidation = true };
         var dir = Path.Combine(RepoPaths.Contracts, "openapi");
-        var service = ReadYaml(Path.Combine(dir, "transaction-service.openapi.yaml"));
+        return (ReadYaml(Path.Combine(dir, "transaction-service.openapi.yaml")).ToJsonString(), ReadYaml(Path.Combine(dir, "common.yaml")).ToJsonString());
+    }
+
+    private static (EvaluationOptions Options, JsonNode Service) LoadFresh()
+    {
+        var (serviceText, commonText) = Texts.Value;
+        var options = new EvaluationOptions { OutputFormat = OutputFormat.List, RequireFormatValidation = true };
+        var service = JsonNode.Parse(serviceText)!;
         options.SchemaRegistry.Register(new JsonNodeBaseDocument(service, ServiceUri));
-        options.SchemaRegistry.Register(new JsonNodeBaseDocument(ReadYaml(Path.Combine(dir, "common.yaml")), CommonUri));
+        options.SchemaRegistry.Register(new JsonNodeBaseDocument(JsonNode.Parse(commonText)!, CommonUri));
         return (options, service);
     }
 
@@ -40,8 +48,9 @@ internal static class OpenApiContract
     /// <summary>Kiểm <paramref name="body"/> theo lược đồ phản hồi của một thao tác; sai thì ném lỗi kèm chi tiết.</summary>
     public static void AssertResponse(string path, string method, int status, string body)
     {
+        var (options, service) = LoadFresh();
         var code = status.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var response = Loaded.Value.Service["paths"]?[path]?[method]?["responses"]?[code]
+        var response = service["paths"]?[path]?[method]?["responses"]?[code]
             ?? throw new InvalidOperationException($"Hợp đồng không khai phản hồi {method} {path} {code}.");
         // Phản hồi dùng chung (common.yaml#/components/responses/...) thì theo tham chiếu.
         var target = response["$ref"]?.GetValue<string>() is { } shared
@@ -49,7 +58,7 @@ internal static class OpenApiContract
             : $"{ServiceUri}#{JsonPointer.Create("paths", path, method, "responses", code, "content", "application/json", "schema")}";
         var schema = JsonSchema.FromText($$"""{"$ref": "{{target}}"}""");
         using var doc = JsonDocument.Parse(body);
-        var result = schema.Evaluate(doc.RootElement, Options);
+        var result = schema.Evaluate(doc.RootElement, options);
         if (!result.IsValid)
         {
             var errors = string.Join("\n", (result.Details ?? []).Where(d => d.Errors is { Count: > 0 })
@@ -61,9 +70,10 @@ internal static class OpenApiContract
     /// <summary>Kiểm thân lỗi theo ErrorEnvelope của common.yaml.</summary>
     public static void AssertError(string body, string expectedCode)
     {
+        var (options, _) = LoadFresh();
         var schema = JsonSchema.FromText($$"""{"$ref": "{{CommonUri}}#/components/schemas/ErrorEnvelope"}""");
         using var doc = JsonDocument.Parse(body);
-        var result = schema.Evaluate(doc.RootElement, Options);
+        var result = schema.Evaluate(doc.RootElement, options);
         Assert.True(result.IsValid, "Thân lỗi không khớp ErrorEnvelope: " + body);
         Assert.Equal(expectedCode, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
     }

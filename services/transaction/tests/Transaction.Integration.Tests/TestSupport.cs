@@ -47,18 +47,28 @@ internal static class Api
     public static JsonObject Signature(string prefix = "sig-gia-lap-") => new() { ["signature_id"] = prefix + Guid.NewGuid().ToString("N"), ["certificate_serial"] = "GL-SERIAL-01" };
 }
 
-/// <summary>Nạp schema sự kiện trong contracts/events để kiểm vỏ và payload (cùng cách với libs/dotnet/tests).</summary>
+/// <summary>
+/// Nạp schema sự kiện trong contracts/events để kiểm vỏ và payload.
+/// An toàn luồng: mỗi lần kiểm nạp bộ <see cref="JsonSchema"/> và registry riêng, không dùng chung đối tượng schema
+/// giữa các test chạy song song. JsonSchema.Net 7 dựng và lưu trạng thái đánh giá (ràng buộc, URI gốc) ngay trên
+/// đối tượng schema ở lần đánh giá đầu và khi đăng ký vào registry; hai luồng làm việc đó cùng lúc trên cùng đối tượng
+/// thì $ref sang vỏ chung có lúc không ghi nhận thuộc tính đã đánh giá, unevaluatedProperties: false báo sai
+/// "All values fail against the false schema" (ghi nhận G12, báo cáo V2 lần 2; cách sửa theo T2.7f).
+/// </summary>
 internal static class EventSchemas
 {
-    private static readonly Lazy<Dictionary<string, JsonSchema>> Loaded = new(Load);
+    private static readonly string Root = Path.Combine(RepoPaths.Contracts, "events");
 
-    private static Dictionary<string, JsonSchema> Load()
+    // Chỉ giữ danh sách đường dẫn tệp (bất biến); đối tượng schema dựng mới cho từng lần kiểm.
+    private static readonly Lazy<IReadOnlyList<string>> Files = new(() =>
+        Directory.EnumerateFiles(Root, "*.schema.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray());
+
+    private static Dictionary<string, JsonSchema> LoadFresh()
     {
-        var root = Path.Combine(RepoPaths.Contracts, "events");
         var result = new Dictionary<string, JsonSchema>(StringComparer.Ordinal);
-        foreach (var file in Directory.EnumerateFiles(root, "*.schema.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        foreach (var file in Files.Value)
         {
-            result[Path.GetRelativePath(root, file).Replace('\\', '/')] = JsonSchema.FromFile(file);
+            result[Path.GetRelativePath(Root, file).Replace('\\', '/')] = JsonSchema.FromFile(file);
         }
 
         return result;
@@ -70,15 +80,16 @@ internal static class EventSchemas
         var name = e.Headers[EventEnvelope.EventNameHeader];
         var version = e.Headers[EventEnvelope.EventVersionHeader];
         var key = $"schemas/{name}.v{version}.schema.json";
-        Assert.True(Loaded.Value.ContainsKey(key), "Không có schema cho " + key);
+        var schemas = LoadFresh();
+        Assert.True(schemas.ContainsKey(key), "Không có schema cho " + key);
         var options = new EvaluationOptions { RequireFormatValidation = true, OutputFormat = OutputFormat.List };
-        foreach (var schema in Loaded.Value.Values)
+        foreach (var schema in schemas.Values)
         {
             options.SchemaRegistry.Register(schema);
         }
 
         var node = JsonNode.Parse(e.Value.Span);
-        var result = Loaded.Value[key].Evaluate(node, options);
+        var result = schemas[key].Evaluate(node, options);
         Assert.True(result.IsValid, $"{name} không khớp schema: " + string.Join("; ", (result.Details ?? [])
             .Where(d => d.Errors is { Count: > 0 }).SelectMany(d => d.Errors!.Select(x => d.InstanceLocation + ": " + x.Value))) + "\n" + Encoding.UTF8.GetString(e.Value.Span));
     }
