@@ -50,6 +50,7 @@ type Store interface {
 	ListAudit(ctx context.Context, sc store.AuditScope, f store.AuditFilter) ([]store.AuditEntry, bool, error)
 	GetAudit(ctx context.Context, sc store.AuditScope, id string) (store.AuditEntry, error)
 	CountAudit(ctx context.Context, sc store.AuditScope, from, to time.Time) (store.AuditCounts, error)
+	CountSecurityAlerts(ctx context.Context, sc store.AuditScope, from, to time.Time) (int64, error)
 	AnchorsOfRecords(ctx context.Context, keys []store.RecordKey) ([]store.AnchorDetail, error)
 	FindChain(ctx context.Context, rt ledger.RecordType, id string) (*store.ChainRow, error)
 	ListAnchors(ctx context.Context, network *ledger.Network, page, size int) ([]store.AnchorDetail, int, error)

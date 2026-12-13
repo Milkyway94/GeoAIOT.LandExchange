@@ -502,10 +502,9 @@ func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller)
 		for _, m := range missing {
 			details = append(details, apperr.FieldDetail{Field: "sample_data." + m, Issue: "thiếu giá trị cho placeholder"})
 		}
-		// CẦN CHỐT: T2.4c-PREVIEW-422-CODE — chương 04 chưa có mã lỗi 422 riêng cho placeholder thiếu
-		// khi xem thử; tạm dùng CASE_INVALID_TRANSITION như các lỗi 422 khác của mẫu (QT-TP4, QT-TP8).
-		h.fail(w, r, apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("thiếu giá trị cho placeholder: "+strings.Join(missing, ", ")),
-			apperr.WithDetails(details...)))
+		// Dữ liệu mẫu thiếu là lỗi đầu vào: 400 VALIDATION_FAILED, mỗi placeholder thiếu một phần tử details
+		// (OpenAPI preview, task T2.C5).
+		h.fail(w, r, apperr.New(apperr.ValidationFailed, apperr.WithDetails(details...)))
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{

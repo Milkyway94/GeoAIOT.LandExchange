@@ -118,6 +118,21 @@ func (s *Store) ListSecurityAlerts(ctx context.Context, sc AuditScope, f AlertFi
 	return out, more, nil
 }
 
+// CountSecurityAlerts đếm dòng cảnh báo (action_code security.alert.*) có occurred_at trong [from, to)
+// trong phạm vi cảnh báo của người gọi, kể cả cảnh báo đã ghi nhận đã xem (anomaly_alert_count,
+// docs/04 mục 3.13, đề xuất T2.C5; CẦN CHỐT: CC-182 — đếm phát sinh trong ngày hay chưa xử lý).
+func (s *Store) CountSecurityAlerts(ctx context.Context, sc AuditScope, from, to time.Time) (int64, error) {
+	a := &sqlArgs{}
+	where := sc.where(a)
+	q := `SELECT count(*) FROM blockchain.audit_log a WHERE ` + alertOnly + ` AND ` + where +
+		` AND a.occurred_at >= ` + a.add(from) + ` AND a.occurred_at < ` + a.add(to)
+	var n int64
+	if err := s.read.QueryRow(ctx, q, a.vals...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("đếm cảnh báo bảo mật: %w", err)
+	}
+	return n, nil
+}
+
 // GetSecurityAlert trả một cảnh báo trong phạm vi; ErrNotFound khi không có, ngoài phạm vi hoặc dòng
 // audit_log đó không phải cảnh báo.
 func (s *Store) GetSecurityAlert(ctx context.Context, sc AuditScope, id string) (SecurityAlert, error) {

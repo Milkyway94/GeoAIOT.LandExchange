@@ -16,11 +16,9 @@ import (
 // Mã thao tác của các lần đọc nhật ký (docs/09 mục 9.5: "Việc xem nhật ký là hành vi được ghi nhật ký";
 // task T2.C3 nêu ba đường dẫn audit-logs, security-alerts, proof). Dòng ghi thẳng vào audit_log của chính
 // service (db/blockchain V001: bản ghi kiểm toán của blockchain-service không qua outbox), category
-// data_access, không mang bản ghi ghi mốc.
-//
-// CẦN CHỐT: T2.3c-READ-ACTION-CODES — docs/09 mục 9.5 (danh mục mã thao tác) chưa có mã cho bốn thao
-// tác dưới. Mã của danh sách nhật ký trùng mã quyền (quy ước của bảng đó); ba mã còn lại là đề xuất của
-// task, KHÔNG dùng tiền tố security.alert. để không lẫn với dòng cảnh báo security.alert.<alert_code>.
+// data_access, target_type audit_log, không mang bản ghi ghi mốc. Năm mã theo danh mục mã thao tác của
+// docs/09 mục 9.5 (nhóm "Đọc nhật ký", thêm ở T2.C5); ba mã cuối không dùng tiền tố security.alert. để
+// không lẫn với dòng cảnh báo security.alert.<alert_code>.
 const (
 	actionAuditRead        = "audit.read"
 	actionAuditReadOwn     = "audit.read_own"
@@ -89,10 +87,8 @@ func (h *Handler) readRow(r *http.Request, c caller, action string, targetID *st
 		role := c.access.RoleCodes[0]
 		row.ActorRoleCode = &role
 	}
-	if targetID != nil {
-		tt := readTargetType
-		row.TargetType, row.TargetID = &tt, targetID
-	}
+	tt := readTargetType
+	row.TargetType, row.TargetID = &tt, targetID
 	if ip := verify.ClientIP(r, h.TrustedProxies); ip != nil {
 		s := ip.String()
 		row.ClientIP = &s
