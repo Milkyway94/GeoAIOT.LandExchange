@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -41,6 +42,14 @@ func LoadOrCreateAuthority(stateFile, publicURL string, now time.Time) (*Authori
 		a, err := NewAuthority(publicURL, now)
 		return a, "không đặt CA_MOCK_STATE_FILE", err
 	}
+	a, reason, err := loadOrCreate(stateFile, publicURL, now)
+	if a != nil {
+		a.stateFile = stateFile
+	}
+	return a, reason, err
+}
+
+func loadOrCreate(stateFile, publicURL string, now time.Time) (*Authority, string, error) {
 	reason := "chưa có tệp trạng thái"
 	data, err := os.ReadFile(stateFile)
 	switch {
@@ -74,7 +83,7 @@ func loadAuthority(data []byte, publicURL string, now time.Time) (*Authority, er
 	if st.PublicURL != publicURL {
 		return nil, fmt.Errorf("CA_MOCK_PUBLIC_URL đổi từ %q sang %q (AIA, CDP trong chứng thư phải theo)", st.PublicURL, publicURL)
 	}
-	a := &Authority{publicURL: publicURL, signers: map[string]*signer{}}
+	a := &Authority{publicURL: publicURL, signers: map[string]*signer{}, generatedAt: st.GeneratedAt}
 	issuers := map[string]**issuer{"root": &a.root, "intermediate": &a.intermediate, "rogue": &a.rogue}
 	for name, dst := range issuers {
 		e, ok := st.Issuers[name]
@@ -105,11 +114,32 @@ func loadAuthority(data []byte, publicURL string, now time.Time) (*Authority, er
 			a.serial = s
 		}
 	}
+	// Tài khoản ký của công dân đã sinh ở lần chạy trước (tuỳ có).
+	for id, e := range st.Signers {
+		if !strings.HasPrefix(id, citizenKeyPrefix) {
+			continue
+		}
+		key, cert, err := parseEntry(e)
+		if err != nil {
+			return nil, fmt.Errorf("tài khoản ký công dân %s: %w", id, err)
+		}
+		if cert.CheckSignatureFrom(a.intermediate.cert) != nil {
+			return nil, fmt.Errorf("tài khoản ký công dân %s không do CA cấp 2 cấp", id)
+		}
+		a.signers[id] = &signer{keyID: id, key: key, cert: cert, der: cert.Raw, issuer: a.intermediate}
+		if s := cert.SerialNumber.Int64(); s > a.serial {
+			a.serial = s
+		}
+	}
 	if a.intermediate.cert.CheckSignatureFrom(a.root.cert) != nil {
 		return nil, errors.New("CA cấp 2 không do gốc cấp")
 	}
 	// Chứng thư "hợp lệ" phải còn hạn, nếu không kịch bản officer-valid sai nghĩa: sinh lại cả cây.
-	for _, c := range []*x509.Certificate{a.root.cert, a.intermediate.cert, a.signers[KeyOfficerValid].cert, a.signers[KeyRegistryOffice].cert} {
+	valid := []*x509.Certificate{a.root.cert, a.intermediate.cert, a.signers[KeyOfficerValid].cert, a.signers[KeyRegistryOffice].cert}
+	for _, o := range OfficerAccounts {
+		valid = append(valid, a.signers[o.ref].cert)
+	}
+	for _, c := range valid {
 		if now.After(c.NotAfter) {
 			return nil, fmt.Errorf("chứng thư %q đã hết hạn", c.Subject.CommonName)
 		}

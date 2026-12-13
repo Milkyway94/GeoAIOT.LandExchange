@@ -20,7 +20,11 @@ const (
 	ScenarioSigningDown    = "signing_down"    // ký từ xa trả 503
 )
 
-var scenarios = map[string]bool{ScenarioNormal: true, ScenarioOCSPDown: true, ScenarioRevocationDown: true, ScenarioSigningDown: true}
+var scenarios = map[string]bool{
+	ScenarioNormal: true, ScenarioOCSPDown: true, ScenarioRevocationDown: true, ScenarioSigningDown: true,
+	ScenarioSignDeclined: true, ScenarioSignProviderRejected: true, ScenarioSignExpired: true,
+	ScenarioSignMismatch: true, ScenarioSignNoAccount: true, ScenarioSignTimeout: true,
+}
 
 const maxBody = 64 << 10
 
@@ -33,14 +37,27 @@ type Server struct {
 	scenario   string
 	signatures map[string]signatureRecord
 	sigOrder   []string
+	// Yêu cầu ký có xác nhận (signrequests.go). signMu tuần tự hoá việc chuyển trạng thái của yêu cầu ký.
+	signMu       sync.Mutex
+	signRequests map[string]*signRequest
+	signReqOrder []string
+	signOpts     SignOptions
 }
+
+// DefaultSignOptions: tự xác nhận sau 1 giây; kịch bản sign_timeout trễ 20 giây (quá hạn chờ 10 giây mặc định của
+// document-service, Signatures:HttpTimeout).
+var DefaultSignOptions = SignOptions{ConfirmDelay: time.Second, TimeoutDelay: 20 * time.Second}
+
+// SetSignOptions đổi cấu hình yêu cầu ký (gọi trước khi phục vụ).
+func (s *Server) SetSignOptions(o SignOptions) { s.signOpts = o }
 
 // NewServer tạo server với kịch bản mặc định.
 func NewServer(ca *Authority, token, scenario string, now func() time.Time) *Server {
 	if !scenarios[scenario] {
 		scenario = ScenarioNormal
 	}
-	return &Server{ca: ca, token: token, scenario: scenario, now: now, signatures: map[string]signatureRecord{}}
+	return &Server{ca: ca, token: token, scenario: scenario, now: now, signatures: map[string]signatureRecord{},
+		signRequests: map[string]*signRequest{}, signOpts: DefaultSignOptions}
 }
 
 func (s *Server) currentScenario() string {
@@ -62,6 +79,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ca/v1/keys/{key_id}", s.getKey)
 	mux.HandleFunc("POST /ca/v1/signatures", s.sign)
 	mux.HandleFunc("GET /ca/v1/signatures/{signature_id}", s.getSignature)
+	mux.HandleFunc("POST /ca/v1/sign-requests", s.createSignRequest)
+	mux.HandleFunc("GET /ca/v1/sign-requests/{request_id}", s.getSignRequest)
+	mux.HandleFunc("POST /ca/v1/sign-requests/{request_id}/cancel", s.cancelSignRequest)
+	mux.HandleFunc("GET /ca/v1/signers/{signer_ref}", s.getSigner)
 	mux.HandleFunc("POST /ca/v1/ocsp", s.ocspPost)
 	mux.HandleFunc("GET /ca/v1/crl/{file}", s.crl)
 	return simulated(mux)
@@ -115,6 +136,7 @@ type keyView struct {
 	KeyID          string   `json:"key_id"`
 	SerialNumber   string   `json:"serial_number"`
 	Subject        string   `json:"subject"`
+	Issuer         string   `json:"issuer"`
 	NotBefore      string   `json:"not_before"`
 	NotAfter       string   `json:"not_after"`
 	CertificatePEM string   `json:"certificate_pem"`
@@ -126,6 +148,7 @@ func (s *Server) view(sg *signer) keyView {
 		KeyID:          sg.keyID,
 		SerialNumber:   sg.cert.SerialNumber.Text(16),
 		Subject:        sg.cert.Subject.String(),
+		Issuer:         sg.cert.Issuer.String(),
 		NotBefore:      sg.cert.NotBefore.UTC().Format(time.RFC3339),
 		NotAfter:       sg.cert.NotAfter.UTC().Format(time.RFC3339),
 		CertificatePEM: toPEM(sg.der),
@@ -136,13 +159,14 @@ func (s *Server) view(sg *signer) keyView {
 func (s *Server) listKeys(w http.ResponseWriter, _ *http.Request) {
 	out := []keyView{}
 	for _, id := range KeyOrder {
-		out = append(out, s.view(s.ca.signers[id]))
+		sg, _ := s.ca.signer(id)
+		out = append(out, s.view(sg))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out})
 }
 
 func (s *Server) getKey(w http.ResponseWriter, r *http.Request) {
-	sg, ok := s.ca.signers[r.PathValue("key_id")]
+	sg, ok := s.ca.signer(r.PathValue("key_id"))
 	if !ok {
 		writeError(w, http.StatusNotFound, "not_found", "Không có hồ sơ khoá")
 		return
@@ -254,5 +278,7 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func scenarioList() []string {
-	return []string{ScenarioNormal, ScenarioOCSPDown, ScenarioRevocationDown, ScenarioSigningDown}
+	return []string{ScenarioNormal, ScenarioOCSPDown, ScenarioRevocationDown, ScenarioSigningDown,
+		ScenarioSignDeclined, ScenarioSignProviderRejected, ScenarioSignExpired, ScenarioSignMismatch,
+		ScenarioSignNoAccount, ScenarioSignTimeout}
 }

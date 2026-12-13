@@ -37,12 +37,20 @@ func main() {
 	} else {
 		logger.Info("dùng lại cây chứng thư đã lưu", "state_file", stateFile)
 	}
+	signOpts, err := signOptionsFromEnv()
+	if err != nil {
+		logger.Error("cấu hình yêu cầu ký sai", "error", err)
+		os.Exit(1)
+	}
+	server := NewServer(ca, os.Getenv("CA_MOCK_TOKEN"), env("CA_MOCK_SCENARIO", ScenarioNormal), func() time.Time { return time.Now().UTC() })
+	server.SetSignOptions(signOpts)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           NewServer(ca, os.Getenv("CA_MOCK_TOKEN"), env("CA_MOCK_SCENARIO", ScenarioNormal), func() time.Time { return time.Now().UTC() }).Handler(),
+		Handler:           server.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		// Dài hơn độ trễ của kịch bản sign_timeout để bên gọi tự hết hạn chờ, không phải giả lập cắt kết nối.
+		WriteTimeout: signOpts.TimeoutDelay + 15*time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -58,6 +66,26 @@ func main() {
 		logger.Error("server dừng vì lỗi", "error", err)
 		os.Exit(1)
 	}
+}
+
+// signOptionsFromEnv đọc CA_MOCK_SIGN_CONFIRM_DELAY, CA_MOCK_TIMEOUT_DELAY (dạng thời lượng Go, ví dụ "1s", "500ms").
+func signOptionsFromEnv() (SignOptions, error) {
+	o := DefaultSignOptions
+	for _, item := range []struct {
+		key string
+		dst *time.Duration
+	}{{"CA_MOCK_SIGN_CONFIRM_DELAY", &o.ConfirmDelay}, {"CA_MOCK_TIMEOUT_DELAY", &o.TimeoutDelay}} {
+		raw := os.Getenv(item.key)
+		if raw == "" {
+			continue
+		}
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < 0 {
+			return o, fmt.Errorf("%s=%q không phải thời lượng hợp lệ", item.key, raw)
+		}
+		*item.dst = d
+	}
+	return o, nil
 }
 
 func env(key, fallback string) string {

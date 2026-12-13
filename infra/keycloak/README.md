@@ -68,7 +68,7 @@ access_token 15 phút; phiên và refresh_token 30 ngày, quay vòng mỗi lần
   (`quickLoginCheckMilliSeconds` = 0, task T2.16): với giá trị 1000 cũ, hai lần sai cách nhau dưới 1 giây
   (bấm gửi hai lần, hoặc máy chậm làm Keycloak ghi hai lần sai sát nhau) khoá tạm 60 giây ngay từ lần
   sai thứ hai, trái ngưỡng đúng 5 lần của `AC-035`, và trong lúc khoá tạm các lần sai sau không được đếm.
-  Tần suất theo địa chỉ IP do gateway giới hạn (`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`), đúng phần "giới
+  Tần suất theo địa chỉ IP do gateway giới hạn (`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`, chỉ đếm hai `POST` gửi bí mật), đúng phần "giới
   hạn tần suất theo địa chỉ IP ở gateway trước Keycloak" của `AC-035`.
 - Chính sách mật khẩu đọc từ `KC_OFFICERS_PASSWORD_POLICY` (`.env.example`): băm argon2, không chứa
   tên đăng nhập, thư điện tử, lịch sử, buộc đổi định kỳ — số cụ thể dùng mặc định của Keycloak.
@@ -135,11 +135,10 @@ make keycloak-test
 Kiểm thử tạo một tài khoản cán bộ tạm qua API quản trị rồi xoá; xoá cả tài khoản công dân do lần chạy
 tạo trong Keycloak. Có đoạn chờ qua hai cửa sổ TOTP (khoảng một phút).
 
-Từ T2.18, chỉ yêu cầu tới trang đăng nhập và các bước xác thực của realm cán bộ qua `gateway-admin`
-(`/realms/officers/protocol/openid-connect/auth`, `/realms/officers/login-actions/*`) tính vào
-`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (20 mỗi 15 phút cho mỗi IP); endpoint token, tài nguyên tĩnh và các trang
-khác của realm đếm riêng theo `GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN` (`infra/gateway/README.md`). Đo ở T2.18 trên
-nhật ký truy cập (`route_id` = `keycloak-officers-login`): `make keycloak-test` rồi `make gateway-test` liền nhau
-dùng 16 yêu cầu; mỗi lượt đăng nhập cán bộ mới (trang đăng nhập, gửi mật khẩu, trang và biểu mẫu đăng ký TOTP)
-dùng 4. Chạy thêm `make smoke-v2` hoặc `make gateway-route-test` trong cùng 15 phút thì gateway trả 429 và kiểm
-thử cán bộ báo lỗi. Chờ hết cửa sổ, hoặc chạy trên một `COMPOSE_PROJECT` mới.
+Từ T2.20 (hợp đồng T2.C11, `docs/04` mục 1.7 "Đếm lượt đăng nhập cán bộ", đề xuất; ngưỡng thật `CC-130`), qua
+`gateway-admin` chỉ `POST /realms/officers/login-actions/authenticate` và
+`POST /realms/officers/login-actions/reset-credentials` tính vào `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (60 mỗi 15 phút
+cho mỗi IP). Các `GET` trang đăng nhập, `POST login-actions/required-action` (đăng ký TOTP), endpoint token, tài nguyên
+tĩnh đếm riêng theo `GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN` (`infra/gateway/README.md`). Một lượt đăng nhập cán bộ mới
+(gửi mật khẩu rồi đăng ký TOTP) tính 1 yêu cầu; đăng nhập lại có TOTP tính 2; mỗi lần gửi mật khẩu sai tính 1. Chạy
+`make keycloak-test`, `make gateway-test`, `make smoke-v2`, `make gateway-route-test` liền nhau không chạm 429.

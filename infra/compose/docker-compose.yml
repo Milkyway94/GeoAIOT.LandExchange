@@ -382,6 +382,8 @@ services:
       context: ../mocks/ca
     image: landexchange-dev/ca-mock:local
     # Cây chứng thư giả lập sinh lần đầu rồi lưu vào volume, khởi động lại không đổi gốc tin cậy (T2.15).
+    # Tài khoản ký officer-gl-01..03 của cán bộ dev seed có số sê-ri, hiệu lực cố định (khớp gia-lap/du-lieu-gia-lap.sql);
+    # tài khoản ký công dân sinh khi có yêu cầu ký đầu tiên (T2.20). Nhịp tự xác nhận: CA_MOCK_SIGN_CONFIRM_DELAY.
     environment:
       CA_MOCK_STATE_FILE: /data/ca-state.json
     volumes:
@@ -557,6 +559,10 @@ services:
       Auth__Officer__Audience: gddd-admin-api
       Auth__Citizen__Audience: gddd-public-api
       Storage__Endpoint: http://minio:9000
+      # Đầu nối CA (docs/05 mục 5.16): ký phiếu quyết định (/ca/v1/signatures), yêu cầu ký có xác nhận của cán bộ,
+      # công dân (/ca/v1/sign-requests, QT-SR8: chỉ ca-mock tự xác nhận) và chứng thư theo signer_ref
+      # (/ca/v1/signers/{ref}, QT-SB3) cùng một địa chỉ. Gắn chứng thư cán bộ: bảng document.signer_certificate_binding
+      # (dev seed, T2.20); không còn cấu hình Signatures:SignerBindings.
       Signatures__RemoteSigningUrl: http://ca-mock:8080
       Signatures__TsaUrl: http://tsa-mock:8080/tsa
       # Tập tin cậy: gốc CA giả lập (chữ ký PAdES) và gốc TSA giả lập (dấu thời gian); chứng thư ký TSA ghim

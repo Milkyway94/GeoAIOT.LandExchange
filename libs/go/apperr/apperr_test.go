@@ -63,8 +63,8 @@ func docsTable(t *testing.T) map[Code]docRow {
 
 func TestTableMatchesDocs04(t *testing.T) {
 	docs := docsTable(t)
-	if len(docs) != 52 {
-		t.Errorf("docs/04 mục 1.5 có %d mã, cần 52", len(docs))
+	if len(docs) != 53 {
+		t.Errorf("docs/04 mục 1.5 có %d mã, cần 53", len(docs))
 	}
 	for code, row := range docs {
 		if !code.Known() {
@@ -182,6 +182,23 @@ func TestGRPCRoundTrip(t *testing.T) {
 	}
 	back := FromStatus(st.Err())
 	if back.Code != orig.Code || back.Reason != orig.Reason || len(back.Details) != 1 {
+		t.Fatalf("mất thông tin khi qua gRPC: %+v", back)
+	}
+}
+
+// TestSignerCertificateNotRegistered: mã thêm ở T2.C11 (docs/04 mục 1.5, 3.6a QT-SB3) là 422, gRPC
+// FAILED_PRECONDITION theo dòng 422 mặc định của contracts/proto/LOI.md; details giữ nguyên qua gRPC.
+func TestSignerCertificateNotRegistered(t *testing.T) {
+	if SignerCertificateNotRegistered.HTTPStatus() != http.StatusUnprocessableEntity {
+		t.Fatalf("HTTP %d", SignerCertificateNotRegistered.HTTPStatus())
+	}
+	orig := New(SignerCertificateNotRegistered, WithDetails(FieldDetail{Field: "provider_signer_ref", Issue: "certificate_revoked"}))
+	st := ToStatus(orig)
+	if st.Code() != codes.FailedPrecondition {
+		t.Fatalf("mã gRPC %s", st.Code())
+	}
+	back := FromStatus(st.Err())
+	if back.Code != SignerCertificateNotRegistered || len(back.Details) != 1 || back.Details[0].Field != "provider_signer_ref" {
 		t.Fatalf("mất thông tin khi qua gRPC: %+v", back)
 	}
 }

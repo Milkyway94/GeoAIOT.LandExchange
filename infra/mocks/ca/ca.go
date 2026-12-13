@@ -7,9 +7,11 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"regexp"
 	"sync"
 	"time"
 )
@@ -27,8 +29,39 @@ const (
 	KeyRegistryOffice = "registry-office-org"
 )
 
-// KeyOrder là thứ tự liệt kê hồ sơ khoá ở GET /ca/v1/keys.
-var KeyOrder = []string{KeyOfficerValid, KeyOfficerRevoked, KeyOfficerExpired, KeyOfficerNoUsage, KeyNotaryValid, KeyUntrusted, KeyRegistryOffice}
+// officerAccount là tài khoản ký từ xa (signer_ref) của một cán bộ trong dev seed (task T2.20): mỗi cán bộ một khoá,
+// một chứng thư riêng. Số sê-ri và hiệu lực cố định để dòng document.signer_certificate_binding của dev seed
+// (infra/compose/gia-lap/du-lieu-gia-lap.sql) khớp chứng thư dù cây chứng thư sinh lại. DỮ LIỆU GIẢ LẬP.
+type officerAccount struct {
+	ref    string
+	cn     string
+	serial int64
+}
+
+// OfficerAccounts là tài khoản ký của cán bộ dev seed. Đổi ở đây thì đổi cùng du-lieu-gia-lap.sql (make smoke-v2
+// đối chiếu hai bên).
+var OfficerAccounts = []officerAccount{
+	{"officer-gl-01", "CÁN BỘ GIẢ LẬP GL 01", 0x7a0001},
+	{"officer-gl-02", "CÁN BỘ GIẢ LẬP GL 02", 0x7a0002},
+	{"officer-gl-03", "CÁN BỘ GIẢ LẬP GH 03", 0x7a0003},
+}
+
+// Hiệu lực cố định của chứng thư cán bộ dev seed (giả lập). Sau OfficerAccountNotAfter giả lập sinh lại cây chứng
+// thư nhưng chứng thư vẫn hết hạn: đổi hai mốc này cùng du-lieu-gia-lap.sql.
+var (
+	OfficerAccountNotBefore = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	OfficerAccountNotAfter  = time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
+// KeyOrder là thứ tự liệt kê hồ sơ khoá ở GET /ca/v1/keys (gồm tài khoản ký của cán bộ dev seed; không gồm tài khoản
+// ký của công dân, sinh khi có yêu cầu ký).
+var KeyOrder = func() []string {
+	out := []string{KeyOfficerValid, KeyOfficerRevoked, KeyOfficerExpired, KeyOfficerNoUsage, KeyNotaryValid, KeyUntrusted, KeyRegistryOffice}
+	for _, o := range OfficerAccounts {
+		out = append(out, o.ref)
+	}
+	return out
+}()
 
 // issuer là một CA của giả lập: khoá, chứng thư và danh sách thu hồi.
 type issuer struct {
@@ -58,6 +91,8 @@ type signer struct {
 type Authority struct {
 	mu           sync.RWMutex
 	publicURL    string
+	stateFile    string    // rỗng: chỉ trong bộ nhớ
+	generatedAt  time.Time // thời điểm sinh cây chứng thư (mốc thu hồi của officer-revoked)
 	root         *issuer
 	intermediate *issuer
 	rogue        *issuer
@@ -68,7 +103,7 @@ type Authority struct {
 // NewAuthority sinh gốc, CA cấp 2, CA lạ (không được tin cậy) và các chứng thư cuối.
 // publicURL là địa chỉ mà service gọi tới, ghi vào AIA/CDP của chứng thư.
 func NewAuthority(publicURL string, now time.Time) (*Authority, error) {
-	a := &Authority{publicURL: publicURL, signers: map[string]*signer{}, serial: 1000}
+	a := &Authority{publicURL: publicURL, signers: map[string]*signer{}, serial: 1000, generatedAt: now}
 	var err error
 	if a.root, err = a.newCA("CA GIẢ LẬP - GỐC", nil, now, false); err != nil {
 		return nil, fmt.Errorf("sinh CA gốc: %w", err)
@@ -105,6 +140,14 @@ func NewAuthority(publicURL string, now time.Time) (*Authority, error) {
 			return nil, fmt.Errorf("sinh chứng thư %s: %w", p.id, err)
 		}
 		a.signers[p.id] = s
+	}
+	for _, o := range OfficerAccounts {
+		s, err := a.newCert(o.ref, pkix.Name{CommonName: o.cn, Organization: []string{"VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP"}, Country: []string{"VN"}},
+			big.NewInt(o.serial), OfficerAccountNotBefore, OfficerAccountNotAfter, signing, a.intermediate)
+		if err != nil {
+			return nil, fmt.Errorf("sinh chứng thư %s: %w", o.ref, err)
+		}
+		a.signers[o.ref] = s
 	}
 	a.markRevoked(now)
 	return a, nil
@@ -159,6 +202,12 @@ func (a *Authority) newCA(cn string, parent *issuer, now time.Time, withRevocati
 }
 
 func (a *Authority) newSigner(id, cn, org string, notBefore, notAfter time.Time, usage x509.KeyUsage, iss *issuer) (*signer, error) {
+	subject := pkix.Name{CommonName: cn, Organization: []string{org}, Country: []string{"VN"}}
+	return a.newCert(id, subject, a.nextSerial(), notBefore, notAfter, usage, iss)
+}
+
+// newCert sinh khoá và chứng thư cuối do iss cấp, với chủ thể và số sê-ri cho trước.
+func (a *Authority) newCert(id string, subject pkix.Name, serial *big.Int, notBefore, notAfter time.Time, usage x509.KeyUsage, iss *issuer) (*signer, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return nil, err
@@ -168,8 +217,8 @@ func (a *Authority) newSigner(id, cn, org string, notBefore, notAfter time.Time,
 		issuerFile = "rogue"
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber:          a.nextSerial(),
-		Subject:               pkix.Name{CommonName: cn, Organization: []string{org}, Country: []string{"VN"}},
+		SerialNumber:          serial,
+		Subject:               subject,
 		NotBefore:             notBefore,
 		NotAfter:              notAfter,
 		KeyUsage:              usage,
@@ -199,9 +248,7 @@ func keyID(pub *rsa.PublicKey) []byte {
 // Sign ký giá trị băm SHA-256 bằng khoá của hồ sơ keyID (RSASSA-PKCS1-v1_5). Khoá không rời giả lập,
 // giống ký số từ xa: bên gọi chỉ gửi giá trị băm.
 func (a *Authority) Sign(keyID string, digest []byte) ([]byte, *signer, error) {
-	a.mu.RLock()
-	s, ok := a.signers[keyID]
-	a.mu.RUnlock()
+	s, ok := a.signer(keyID)
 	if !ok {
 		return nil, nil, errUnknownKey
 	}
@@ -213,6 +260,14 @@ func (a *Authority) Sign(keyID string, digest []byte) ([]byte, *signer, error) {
 		return nil, nil, fmt.Errorf("ký: %w", err)
 	}
 	return sig, s, nil
+}
+
+// signer trả hồ sơ khoá theo key_id (gồm tài khoản ký của công dân đã sinh); an toàn khi chạy song song.
+func (a *Authority) signer(keyID string) (*signer, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	s, ok := a.signers[keyID]
+	return s, ok
 }
 
 // issuerByName trả CA theo tên tệp (root, intermediate, rogue).
@@ -241,4 +296,66 @@ func (a *Authority) chainPEM(s *signer) []string {
 
 func toPEM(der []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// Tài khoản ký từ xa của công dân (task T2.20, docs/05 mục 5.16): signer_ref là số định danh 12 chữ số; chứng thư
+// mang số định danh trong thuộc tính UID dạng "CCCD:<12 chữ số>" để document-service kiểm được QT-SIG6 (dạng thuộc
+// tính thật theo từng tổ chức cấp: CẦN CHỐT: CC-192). Sinh khi có yêu cầu ký đầu tiên. DỮ LIỆU GIẢ LẬP.
+const citizenKeyPrefix = "citizen:"
+
+var (
+	oidUID           = asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 1}
+	nationalIDFormat = regexp.MustCompile(`^[0-9]{12}$`)
+)
+
+// citizenValidity là hiệu lực chứng thư công dân giả lập tính từ lúc sinh.
+const citizenValidity = 2 * 365 * 24 * time.Hour
+
+// IsNationalID cho biết signer_ref có dạng số định danh cá nhân 12 chữ số.
+func IsNationalID(ref string) bool { return nationalIDFormat.MatchString(ref) }
+
+// CitizenSigner trả tài khoản ký của công dân theo số định danh, sinh khoá và chứng thư khi chưa có (lưu vào tệp
+// trạng thái nếu có). Số định danh sai dạng trả errUnknownKey.
+func (a *Authority) CitizenSigner(nationalID string, now time.Time) (*signer, error) {
+	if !IsNationalID(nationalID) {
+		return nil, errUnknownKey
+	}
+	id := citizenKeyPrefix + nationalID
+	if s, ok := a.signer(id); ok {
+		return s, nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if s, ok := a.signers[id]; ok {
+		return s, nil
+	}
+	subject := pkix.Name{
+		CommonName: "CÔNG DÂN GIẢ LẬP",
+		Country:    []string{"VN"},
+		ExtraNames: []pkix.AttributeTypeAndValue{{Type: oidUID, Value: "CCCD:" + nationalID}},
+	}
+	s, err := a.newCert(id, subject, a.nextSerial(), now.Add(-time.Hour), now.Add(citizenValidity),
+		x509.KeyUsageDigitalSignature|x509.KeyUsageContentCommitment, a.intermediate)
+	if err != nil {
+		return nil, fmt.Errorf("sinh chứng thư công dân: %w", err)
+	}
+	a.signers[id] = s
+	if a.stateFile != "" {
+		if err := a.save(a.stateFile, a.generatedAt); err != nil {
+			delete(a.signers, id)
+			return nil, fmt.Errorf("lưu tài khoản ký công dân: %w", err)
+		}
+	}
+	return s, nil
+}
+
+// signerByRef tìm tài khoản ký theo signer_ref: hồ sơ khoá (cán bộ, tổ chức) hoặc công dân đã có tài khoản.
+func (a *Authority) signerByRef(ref string) (*signer, bool) {
+	if IsNationalID(ref) {
+		return a.signer(citizenKeyPrefix + ref)
+	}
+	if len(ref) > len(citizenKeyPrefix) && ref[:len(citizenKeyPrefix)] == citizenKeyPrefix {
+		return nil, false
+	}
+	return a.signer(ref)
 }

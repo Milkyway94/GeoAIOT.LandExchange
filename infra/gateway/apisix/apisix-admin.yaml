@@ -72,23 +72,21 @@ global_rules:
         allow_credential: false
 
 routes:
-  # Trang của realm cán bộ trên Keycloak: 20 yêu cầu mỗi 15 phút cho mỗi IP (docs/04 mục 1.7,
-  # đề xuất). Tên realm "officers" là đề xuất ở docs/06 mục 5.2. Bảng điều khiển quản trị của
-  # Keycloak (/admin/*) không định tuyến ra ngoài.
-  #
-  # T2.18 (V2 G7): giới hạn 20 mỗi 15 phút chỉ áp cho trang đăng nhập và các bước xác thực (nơi nhập mật khẩu,
-  # mã TOTP, đăng ký TOTP, đặt lại mật khẩu): /protocol/openid-connect/auth và /login-actions/*. Đây là nơi dò
-  # mật khẩu, mã OTP được; Keycloak còn khoá tài khoản sau 5 lần sai (AC-035). Endpoint token (đổi code, làm mới
-  # token, client_credentials của service), JWKS, discovery, logout, login-status-iframe và tài nguyên tĩnh
-  # /resources/* KHÔNG tính vào giới hạn này: trước đây một lượt đăng nhập và vài lần làm mới token đã chạm 429.
-  # Realm cán bộ tắt cấp token bằng mật khẩu (directAccessGrants), nên endpoint token không dùng để dò mật khẩu
-  # được; phần còn lại vẫn có giới hạn theo IP (bộ đếm anonymous-other, 120 mỗi phút), không có đường không giới hạn.
+  # Đếm lượt đăng nhập cán bộ (docs/04 mục 1.7 "Đếm lượt đăng nhập cán bộ", T2.C11, đề xuất; chờ CC-130 và
+  # T2.1-RL-KEY). Chỉ hai yêu cầu gửi bí mật được tính: POST login-actions/authenticate (mật khẩu, mã TOTP) và
+  # POST login-actions/reset-credentials (yêu cầu đặt lại mật khẩu) — nơi dò được. 60 mỗi 15 phút mỗi IP
+  # (GATEWAY_RL_OFFICER_LOGIN_PER_15MIN); một lượt đăng nhập đủ hai yếu tố tốn 2 yêu cầu đếm.
+  # GET mọi trang /protocol/openid-connect/auth, /login-actions/*, POST login-actions/required-action (đăng ký TOTP
+  # sau khi đã qua mật khẩu), endpoint token, discovery, JWKS, logout, /resources/* đi tuyến keycloak-officers
+  # (nhóm anonymous-other theo IP). Bản T2.18 đếm mọi GET/POST của hai nhóm, 20 mỗi 15 phút: 4 yêu cầu một lượt,
+  # một IP (cả cơ quan sau NAT) chỉ 5 lượt mỗi 15 phút (V2 lần 2, G7). Chống dò theo tài khoản: Keycloak (AC-035).
+  # Tên realm "officers" là đề xuất ở docs/06 mục 5.2. Bảng điều khiển quản trị Keycloak (/admin/*) không định tuyến.
   - id: keycloak-officers-login
     priority: 10
     uris:
-      - /realms/officers/protocol/openid-connect/auth
-      - /realms/officers/login-actions/*
-    methods: [GET, POST, OPTIONS]
+      - /realms/officers/login-actions/authenticate
+      - /realms/officers/login-actions/reset-credentials
+    methods: [POST]
     upstream_id: keycloak
     plugins:
       limit-count:
@@ -283,10 +281,51 @@ routes:
       - /api/v1/admin/retention-policies/*
       - /api/v1/admin/retention-due-items
       - /api/v1/admin/retention-due-items/*
+      # Gắn chứng thư người ký (T2.C11, docs/04 mục 3.6a QT-SB1-QT-SB5).
+      - /api/v1/admin/signer-bindings
+      - /api/v1/admin/signer-bindings/*
     upstream_id: document-service
     plugins:
       openid-connect: *oidc_officer
       limit-count: *rl_officer
+
+  # Yêu cầu ký từ xa của cán bộ (T2.C11, docs/04 mục 3.6a, 1.7 đề xuất): tạo 10 mỗi phút, thăm dò 60 mỗi phút.
+  # Khoá đếm theo người ký là CẦN CHỐT T2.1-RL-KEY; hiện băm IP như mọi tuyến.
+  - id: admin-signing-requests-create
+    uri: /api/v1/admin/signing-requests
+    methods: [POST, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_CREATE_PER_MIN}}"
+        time_window: 60
+        group: admin-signing-create
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: admin-signing-requests-poll
+    uri: /api/v1/admin/signing-requests/*
+    methods: [GET, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_officer
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_POLL_PER_MIN}}"
+        time_window: 60
+        group: admin-signing-poll
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
 
   - id: admin-integration
     uris:

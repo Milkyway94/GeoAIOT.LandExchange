@@ -421,6 +421,44 @@ routes:
         redis_port: 6379
         redis_password: "${{REDIS_PASSWORD}}"
 
+  # Yêu cầu ký từ xa của công dân (T2.C11, docs/04 mục 3.6a, 1.7 đề xuất): tạo 10 mỗi phút, thăm dò 60 mỗi phút.
+  # Khoá đếm theo người ký là CẦN CHỐT T2.1-RL-KEY; hiện băm IP như mọi tuyến.
+  - id: citizen-signing-requests-create
+    uri: /api/v1/signing-requests
+    methods: [POST, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_CREATE_PER_MIN}}"
+        time_window: 60
+        group: signing-create
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: citizen-signing-requests-poll
+    uri: /api/v1/signing-requests/*
+    methods: [GET, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_POLL_PER_MIN}}"
+        time_window: 60
+        group: signing-poll
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
   - id: citizen-documents
     priority: 10
     uris: [/api/v1/cases/:id/documents, /api/v1/cases/:id/documents/*]
