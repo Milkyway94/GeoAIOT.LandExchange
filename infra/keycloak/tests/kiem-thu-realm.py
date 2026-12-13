@@ -33,6 +33,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+# Keycloak ghi khoá vĩnh viễn (permanentLockout) bằng failedLoginNotBefore = Long.MAX_VALUE.
+PERMANENT_LOCK_NOT_BEFORE = 2 ** 63 - 1
 FORBIDDEN_SCOPE_CLAIMS = ("admin_unit_codes", "city_wide", "permissions", "data_scope", "registry_branch_id")
 
 
@@ -362,7 +364,11 @@ def test_officers(admin):
     st, _, realm = admin.call("GET", "/officers")
     check("realm officers: tắt đăng ký, quên mật khẩu qua thư; chống dò 5 lần, khoá đến khi mở (AC-035)",
           not realm["registrationAllowed"] and not realm["resetPasswordAllowed"] and realm["bruteForceProtected"]
-          and realm["failureFactor"] == 5 and realm["permanentLockout"])
+          and realm["failureFactor"] == 5 and realm["permanentLockout"] and realm.get("maxTemporaryLockouts") == 0)
+    # Kiểm "đăng nhập dồn dập" bật thì hai lần sai cách nhau dưới quickLoginCheckMilliSeconds khoá tạm từ lần thứ
+    # hai, trước ngưỡng 5 của AC-035 (T2.16). Tần suất theo IP do gateway giới hạn.
+    check("realm officers: tắt khoá tạm vì đăng nhập dồn dập (quickLoginCheckMilliSeconds = 0)",
+          realm.get("quickLoginCheckMilliSeconds") == 0, str(realm.get("quickLoginCheckMilliSeconds")))
     st, _, execs = admin.call("GET", "/officers/authentication/flows/officers-browser/executions")
     reqs = {e.get("providerId"): e["requirement"] for e in execs if e.get("providerId")}
     check("luồng trình duyệt: mật khẩu REQUIRED và OTP REQUIRED, không CONDITIONAL",
@@ -425,16 +431,19 @@ def test_officers(admin):
 
         b3 = Browser()
         page, _, _ = officer_start(b3, username, password)
-        locked_after = None
+        # Gửi liền nhau, không chờ: quickLoginCheckMilliSeconds = 0 nên tốc độ gửi không làm khoá sớm (T2.16).
+        # Khoá vĩnh viễn (permanentLockout) có failedLoginNotBefore = Long.MAX_VALUE; khoá tạm có mốc hữu hạn.
+        locked_after, trail = None, []
         for i in range(1, 6):
-            time.sleep(1.2)  # tránh ngưỡng "đăng nhập dồn dập" của Keycloak, chỉ đo đếm số lần sai
             st, url, body, _ = submit_otp(b3, page, "000000" if totp(raw) != "000000" else "111111")
             page = (st, url, body)
             _, _, bf = admin.call("GET", f"/officers/attack-detection/brute-force/users/{user_id}")
+            permanent = bool(bf.get("disabled")) and bf.get("failedLoginNotBefore", 0) >= PERMANENT_LOCK_NOT_BEFORE
+            trail.append(f"{i}:{st}/{bf.get('numFailures')}/{'khoá' if permanent else 'tạm' if bf.get('disabled') else 'mở'}")
             if bf.get("disabled") and locked_after is None:
-                locked_after = i
+                locked_after = i if permanent else -i
         check("5 lần sai TOTP thì tài khoản bị khoá, lần sai TOTP được đếm (AC-035)", locked_after == 5,
-              f"khoá sau lần sai thứ {locked_after}")
+              f"khoá sau lần sai thứ {locked_after} (số âm: khoá tạm); lần:HTTP/numFailures/trạng thái {' '.join(trail)}")
         b4 = Browser()
         page, _, _ = officer_start(b4, username, password)
         st, url, body = page
@@ -462,20 +471,27 @@ def test_gateway(citizen_tok, officer_tok):
         st, _, body = Browser().request("GET", base + path, headers=headers)
         return st, body
 
+    # Gateway từ chối token luôn trả 401 AUTH_REQUIRED (infra/gateway, plugin gddd-edge). Token đã qua gateway thì
+    # phản hồi do service quyết: 503 khi service chưa chạy (make up), hoặc mã của service khi chạy hồ sơ v2 — ví
+    # dụ identity-service trả 401 AUTH_TOKEN_INVALID cho cán bộ chưa có bản ghi identity.officer (T2.16).
+    def gateway_rejected(st, body):
+        return st == 401 and "AUTH_REQUIRED" in body
+
     st, body = get(GW_PUB, "/api/v1/me")
-    check("cụm công khai, không token: 401 AUTH_REQUIRED", st == 401 and "AUTH_REQUIRED" in body, str(st))
+    check("cụm công khai, không token: 401 AUTH_REQUIRED", gateway_rejected(st, body), str(st))
     if citizen_tok:
         st, body = get(GW_PUB, "/api/v1/me", citizen_tok)
-        check("cụm công khai, token công dân: qua kiểm token (identity-service chưa chạy nên 503)",
-              st != 401, f"{st} {body[:100]}")
+        check("cụm công khai, token công dân: qua kiểm token của gateway",
+              not gateway_rejected(st, body), f"{st} {body[:100]}")
     if officer_tok:
-        st, _ = get(GW_PUB, "/api/v1/me", officer_tok)
-        check("cụm công khai, token cán bộ: 401", st == 401, str(st))
+        st, body = get(GW_PUB, "/api/v1/me", officer_tok)
+        check("cụm công khai, token cán bộ: gateway trả 401 AUTH_REQUIRED", gateway_rejected(st, body), str(st))
         st, body = get(GW_ADM, "/api/v1/admin/me", officer_tok)
-        check("cụm quản trị, token cán bộ: qua kiểm token (503 vì service chưa chạy)", st != 401, f"{st} {body[:100]}")
+        check("cụm quản trị, token cán bộ: qua kiểm token của gateway",
+              not gateway_rejected(st, body), f"{st} {body[:100]}")
     if citizen_tok:
-        st, _ = get(GW_ADM, "/api/v1/admin/me", citizen_tok)
-        check("cụm quản trị, token công dân: 401", st == 401, str(st))
+        st, body = get(GW_ADM, "/api/v1/admin/me", citizen_tok)
+        check("cụm quản trị, token công dân: gateway trả 401 AUTH_REQUIRED", gateway_rejected(st, body), str(st))
     st, _ = get(GW_PUB, "/realms/officers/.well-known/openid-configuration")
     check("realm cán bộ không phục vụ qua cụm công khai", st == 404, str(st))
 

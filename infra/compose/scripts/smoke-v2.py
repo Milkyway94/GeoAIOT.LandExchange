@@ -13,6 +13,9 @@ Nội dung:
      identity-service. Gán vai trò system_admin rồi gọi /api/v1/admin/cases: phải 403 (AC-010).
   4c. /api/v1/admin/sync-errors tới integration-gateway: cán bộ chưa có parcel.sync.resolve bị 403.
   5. Tra mã xác minh công khai qua gateway công khai (/api/v1/verification-codes/{mã}).
+  6. Công dân đăng nhập qua identity-service (giả lập VNeID, task T2.16): GET /api/v1/auth/vneid/authorize-url,
+     đi luồng trình duyệt qua realm citizens sang giả lập VNeID, POST /api/v1/auth/vneid/callback lấy token,
+     rồi GET /api/v1/me/sessions: có đúng phiên của token (sid, is_current), không lộ token hay IP dạng rõ.
 Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm.
 
 Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không tính là đạt). Thoát 1 nếu có LỖI.
@@ -191,6 +194,59 @@ def verification_code():
     mark("CHƯA CÓ", "tra ra một mã thật", "blockchain-service dùng verify.Unassigned: chưa có nguồn mã (CẦN CHỐT: CC-103)")
 
 
+def citizen_sessions():
+    """Đăng nhập công dân đầu-cuối qua identity-service rồi đọc /me/sessions (T2.16). Công dân giả lập vneid-gl-0001
+    của infra/mocks/vneid; bản ghi citizen và phiên Keycloak để lại (cùng tài khoản make keycloak-test dùng)."""
+    print("\n== 6. Công dân: đăng nhập VNeID qua identity-service, GET /api/v1/me/sessions")
+    b = kc.Browser()
+    st, _, body = b.request("GET", kc.GW_PUB + "/api/v1/auth/vneid/authorize-url?" +
+                            urllib.parse.urlencode({"redirect_uri": kc.CITIZEN_REDIRECT}))
+    data = _data(body)
+    if not check("GET /api/v1/auth/vneid/authorize-url 200, có authorize_url và state", st == 200
+                 and isinstance(data, dict) and data.get("authorize_url") and data.get("state"), f"{st} {body[:200]}"):
+        return
+    st, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.WEB)
+    req_id = kc.input_value(body, "request_id")
+    if not check("authorize_url (kc_idp_hint) chuyển thẳng tới giả lập VNeID", url.startswith(kc.VNEID + "/authorize")
+                 and bool(req_id), f"{st} {url[:100]}"):
+        return
+    st, url, body, _ = b.follow("POST", kc.VNEID + "/authorize/decision", {
+        "request_id": req_id, "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"}, stop_prefix=kc.WEB)
+    q = kc.query_of(url) if url.startswith(kc.CITIZEN_REDIRECT) else {}
+    if not check("VNeID giả lập đồng ý: Keycloak trả code về redirect_uri, state khớp",
+                 bool(q.get("code")) and q.get("state") == data["state"], f"{st} {url[:100]}"):
+        return
+    st, _, body = kc.Browser().request("POST", kc.GW_PUB + "/api/v1/auth/vneid/callback",
+                                       json.dumps({"code": q["code"], "state": q["state"]}).encode(),
+                                       {"Content-Type": "application/json"})
+    tokens = _data(body)
+    token = tokens.get("access_token") if isinstance(tokens, dict) else None
+    if not check("POST /api/v1/auth/vneid/callback 200, có access_token", st == 200 and bool(token), f"{st} {body[:200]}"):
+        return
+    sid = kc.jwt_parts(token)[1].get("sid")
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/me/sessions")
+    check("GET /api/v1/me/sessions không token: 401 ở gateway", st == 401, str(st))
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/me/sessions",
+                                       headers={"Authorization": "Bearer " + token})
+    items = _data(body)
+    items = items if isinstance(items, list) else []
+    current = [s for s in items if s.get("sid") == sid]
+    check("GET /api/v1/me/sessions 200, có phiên của token với is_current = true",
+          st == 200 and len(current) == 1 and current[0].get("is_current") is True, f"{st} {body[:300]}")
+    # contracts/openapi (CitizenSession): không có trường token, chỉ IP đã che (client_ip_masked).
+    keys = {k for s in items for k in s}
+    leaked = sorted(k for k in keys if "token" in k or ("ip" in k.split("_") and k != "client_ip_masked"))
+    check("phiên không mang token hay địa chỉ IP dạng rõ (chỉ client_ip_masked)", st == 200 and not leaked,
+          f"trường: {sorted(keys)}")
+
+
+def _data(body):
+    try:
+        return json.loads(body).get("data")
+    except (ValueError, AttributeError):
+        return None
+
+
 def main():
     print("Lệnh Compose: " + " ".join(COMPOSE))
     health()
@@ -207,6 +263,7 @@ def main():
         sync_errors(token)
         system_admin_cannot_read_cases(token, officer_id)
         verification_code()
+        citizen_sessions()
     finally:
         if officer_id:
             try:

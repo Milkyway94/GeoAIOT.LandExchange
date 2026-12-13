@@ -85,6 +85,13 @@ make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
 make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
 ```
 
+`smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
+`citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`
+được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
+(`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục token cán bộ của `smoke-v2` tính vào
+mức 20 yêu cầu mỗi 15 phút tới `/realms/officers/*` của `gateway-admin`, cùng bộ đếm với `make keycloak-test`
+(xem `infra/keycloak/README.md`).
+
 Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
 gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node
 upstream trong `infra/gateway/apisix`). Cấu hình theo `appsettings.json` của từng service; giá trị bí mật

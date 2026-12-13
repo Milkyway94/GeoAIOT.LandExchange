@@ -448,6 +448,10 @@ services:
       # Đọc phiên công dân (GET /me/sessions) ở realm citizens, chỉ view-users (T2.15).
       Gddd__Keycloak__CitizenAdminClientId: identity-service-citizen-sessions
       Gddd__Keycloak__PublicBaseUrl: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/"
+      # redirect_uri được phép của GET /auth/vneid/authorize-url: đúng redirect URI của client citizen-portal trong
+      # realm citizens (infra/keycloak/realms). appsettings.json để trống nên thiếu dòng này thì đăng nhập công dân
+      # luôn 400 (T2.16).
+      Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:3000}/auth/callback"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
     healthcheck: &dotnet_hc
       <<: *hc
