@@ -1333,12 +1333,16 @@ export interface paths {
         put?: never;
         /**
          * Tiếp nhận hồ sơ (bước 2)
-         * @description Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+         * @description Thời hạn 1 ngày làm việc kể từ khi công dân gửi. If-Match bắt buộc; Idempotency-Key tuỳ chọn (docs/04 QT-RC1, task T2.C13).
          */
         post: {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+                     *     Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+                     *      */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKeyOptional"];
                     /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
                     "If-Match": components["parameters"]["IfMatch"];
                 };
@@ -1913,11 +1917,17 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Ghi kết quả chính thức cho một điều kiện Điều 55 */
+        /**
+         * Ghi kết quả chính thức cho một điều kiện Điều 55
+         * @description If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version), không phải VerificationCheck.version; thành công thì version hồ sơ tăng và trả trong ETag (docs/04 QT-VD1, task T2.C13). Chỉ bốn khoản Điều 55; kiểm bổ sung thứ năm ghi qua supplementary_check_results của /approve (QT-V55-6).
+         */
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                     condition_code: components["schemas"]["VerificationConditionCode"];
@@ -1940,6 +1950,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version mới của hồ sơ (transaction_case.version), dạng "<version>". */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1948,7 +1960,9 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -6115,6 +6129,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+         *     Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+         *      */
+        IdempotencyKeyOptional: string;
         Page: number;
         PageSize: number;
         IdPath: string;
