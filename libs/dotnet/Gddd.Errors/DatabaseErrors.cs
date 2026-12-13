@@ -11,9 +11,8 @@ namespace Gddd.Errors;
 /// <see cref="ErrorCodes.DataScopeDenied"/>.</item>
 /// <item>42501 khác (thiếu GRANT trên bảng, không được SET ROLE...) → <see cref="ErrorCodes.PermissionDenied"/>.</item>
 /// </list>
-/// CẦN CHỐT: T2.12-SQLSTATE-42501 — bảng "Ánh xạ lỗi cơ sở dữ liệu dùng chung" ở docs/04 mục 1.5 (T2.C3) ghi
-/// 42501 là 500 INTERNAL_ERROR, mâu thuẫn docs/06 mục 3.3 (DATA_SCOPE_DENIED, PERMISSION_DENIED) mà lớp này và
-/// service đang theo. Giữ hành vi docs/06 đến khi contract-owner thống nhất; bản Go (libs/go/apperr/pgerr) cùng.
+/// Quy tắc theo docs/06 mục 3.3 và bảng "Ánh xạ lỗi cơ sở dữ liệu dùng chung" ở docs/04 mục 1.5 (thống nhất ở
+/// task T2.C4); bản Go (libs/go/apperr/pgerr) cùng kết quả.
 /// Chỉ dựa vào <see cref="DbException.SqlState"/> và văn bản thông điệp, không phụ thuộc Npgsql. Văn
 /// bản "row-level security" là thông điệp tiếng Anh của máy chủ: cụm phải để <c>lc_messages</c> mặc
 /// định (C hoặc en), nếu không lỗi chính sách hàng sẽ rơi về PERMISSION_DENIED (vẫn là 403, vẫn đóng).

@@ -40,6 +40,10 @@ và service kiểm token bằng JWKS lấy qua kênh này. Cổng `KEYCLOAK_HOST
 - Client `citizen-portal` (bí mật, PKCE S256): identity-service đổi code lấy token ở
   `POST /api/v1/auth/vneid/callback` (`docs/04` mục 2.1). Client `api-gateway-public`: không có luồng
   cấp token, chỉ để gateway khai `client_id`.
+- Client `identity-service-citizen-sessions` (client credentials, T2.15): identity-service đọc phiên của
+  công dân cho `GET /api/v1/me/sessions` (`GET admin/realms/citizens/users/{id}/sessions`). Tài khoản dịch
+  vụ chỉ có `view-users` của `realm-management` ở realm `citizens`: không sửa, không xoá phiên, không chạm
+  realm `officers`. Bí mật `KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET` (`.env.example`, giá trị `dev-`).
 
 Token công dân (`docs/04` mục 2.3):
 

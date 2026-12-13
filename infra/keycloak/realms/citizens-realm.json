@@ -238,6 +238,40 @@
       "webOrigins": [],
       "defaultClientScopes": [],
       "optionalClientScopes": []
+    },
+    {
+      "clientId": "identity-service-citizen-sessions",
+      "name": "identity-service đọc phiên công dân",
+      "description": "T2.15: identity-service đọc phiên công dân cho GET /api/v1/me/sessions. Chỉ view-users của realm-management ở realm citizens.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "client_credentials.use_refresh_token": "false"
+      },
+      "defaultClientScopes": ["basic"],
+      "optionalClientScopes": []
+    }
+  ],
+
+  "users": [
+    {
+      "username": "service-account-identity-service-citizen-sessions",
+      "enabled": true,
+      "serviceAccountClientId": "identity-service-citizen-sessions",
+      "realmRoles": [],
+      "clientRoles": {
+        "realm-management": ["view-users"]
+      }
     }
   ]
 }

@@ -53,7 +53,8 @@ type signer struct {
 	issuer *issuer
 }
 
-// Authority giữ toàn bộ cây chứng thư giả lập, sinh khi khởi động (khoá chỉ nằm trong bộ nhớ).
+// Authority giữ toàn bộ cây chứng thư giả lập, sinh lần đầu khởi động; có CA_MOCK_STATE_FILE thì lưu ra tệp và
+// dùng lại ở các lần sau (persist.go).
 type Authority struct {
 	mu           sync.RWMutex
 	publicURL    string
@@ -105,9 +106,14 @@ func NewAuthority(publicURL string, now time.Time) (*Authority, error) {
 		}
 		a.signers[p.id] = s
 	}
-	// Chứng thư bị thu hồi vì lộ khoá từ 10 ngày trước (keyCompromise = 1).
-	a.intermediate.revoked[a.signers[KeyOfficerRevoked].cert.SerialNumber.String()] = revocation{at: now.Add(-10 * day), reason: 1}
+	a.markRevoked(now)
 	return a, nil
+}
+
+// markRevoked ghi chứng thư officer-revoked bị thu hồi vì lộ khoá (keyCompromise = 1) từ 10 ngày trước thời điểm
+// sinh cây chứng thư (generatedAt; đọc lại từ tệp trạng thái thì vẫn là thời điểm sinh ban đầu).
+func (a *Authority) markRevoked(generatedAt time.Time) {
+	a.intermediate.revoked[a.signers[KeyOfficerRevoked].cert.SerialNumber.String()] = revocation{at: generatedAt.Add(-10 * 24 * time.Hour), reason: 1}
 }
 
 func (a *Authority) nextSerial() *big.Int {

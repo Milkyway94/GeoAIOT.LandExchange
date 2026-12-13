@@ -1,5 +1,6 @@
 // Giả lập tổ chức chứng thực chữ ký số (CA) cho máy phát triển và kiểm thử tự động (docs/05 mục 5.16,
-// docs/13 mục 13.4 luật 6). Toàn bộ khoá và chứng thư sinh lúc khởi động, là DỮ LIỆU GIẢ LẬP.
+// docs/13 mục 13.4 luật 6). Toàn bộ khoá và chứng thư là DỮ LIỆU GIẢ LẬP, sinh lần đầu khởi động; có
+// CA_MOCK_STATE_FILE thì lưu ra tệp đó và dùng lại ở các lần khởi động sau.
 package main
 
 import (
@@ -25,10 +26,16 @@ func main() {
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	publicURL := env("CA_MOCK_PUBLIC_URL", "http://ca-mock:8080")
-	ca, err := NewAuthority(publicURL, time.Now().UTC())
+	stateFile := os.Getenv("CA_MOCK_STATE_FILE")
+	ca, regenerated, err := LoadOrCreateAuthority(stateFile, publicURL, time.Now().UTC())
 	if err != nil {
-		logger.Error("không sinh được cây chứng thư", "error", err)
+		logger.Error("không dựng được cây chứng thư", "error", err)
 		os.Exit(1)
+	}
+	if regenerated != "" {
+		logger.Warn("sinh cây chứng thư mới: chạy lại trust-init cho service", "state_file", stateFile, "reason", regenerated)
+	} else {
+		logger.Info("dùng lại cây chứng thư đã lưu", "state_file", stateFile)
 	}
 	srv := &http.Server{
 		Addr:              addr,

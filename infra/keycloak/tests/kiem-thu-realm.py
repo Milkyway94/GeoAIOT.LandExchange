@@ -480,10 +480,51 @@ def test_gateway(citizen_tok, officer_tok):
     check("realm cán bộ không phục vụ qua cụm công khai", st == 404, str(st))
 
 
+def test_citizen_sessions_client(admin, created):
+    """Client đọc phiên công dân của identity-service (T2.15): chỉ view-users ở realm citizens."""
+    print("\n== A2. Client đọc phiên công dân (identity-service-citizen-sessions)")
+    b = Browser()
+    st, _, body = b.request("POST", KC_DIRECT + "/realms/citizens/protocol/openid-connect/token", {
+        "grant_type": "client_credentials", "client_id": "identity-service-citizen-sessions",
+        "client_secret": ENV["KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET"]})
+    if not check("client credentials của client đọc phiên cấp token", st == 200, str(st)):
+        return
+    tok = json.loads(body)
+    _, _, clients = admin.call("GET", "/citizens/clients?clientId=identity-service-citizen-sessions")
+    _, _, svc = admin.call("GET", f"/citizens/clients/{clients[0]['id']}/service-account-user")
+    _, _, mappings = admin.call("GET", f"/citizens/users/{svc['id']}/role-mappings")
+    roles = [r["name"] for r in mappings.get("clientMappings", {}).get("realm-management", {}).get("mappings", [])]
+    check("tài khoản dịch vụ chỉ được gán view-users của realm-management, không vai trò realm",
+          roles == ["view-users"] and not mappings.get("realmMappings", [])
+          or roles == ["view-users"] and {r["name"] for r in mappings.get("realmMappings", [])} <= {"default-roles-citizens"},
+          f"{roles} {[r['name'] for r in mappings.get('realmMappings', [])]}")
+    check("không cấp refresh_token cho client credentials", "refresh_token" not in tok)
+    headers = {"Authorization": "Bearer " + tok["access_token"]}
+    # Công dân đã đăng nhập ở mục A (vneid-gl-0001); tài khoản có thể còn từ lần chạy trước nên tìm theo liên kết IdP.
+    _, _, linked = admin.call("GET", "/citizens/users?idpAlias=vneid&idpUserId=vneid-gl-0001&briefRepresentation=true")
+    user_id = (linked if isinstance(linked, list) and linked else created or [{}])[0].get("id")
+    if user_id:
+        st, _, body = b.request("GET", f"{KC_DIRECT}/admin/realms/citizens/users/{user_id}/sessions", None, headers)
+        check("đọc được phiên của công dân (GET users/{id}/sessions)",
+              st == 200 and isinstance(json.loads(body), list) and len(json.loads(body)) >= 1, f"{st} {body[:80]}")
+        st, _, _ = b.request("POST", f"{KC_DIRECT}/admin/realms/citizens/users/{user_id}/logout", b"", headers)
+        check("không đăng xuất được công dân (POST users/{id}/logout)", st == 403, str(st))
+        st, _, _ = b.request("PUT", f"{KC_DIRECT}/admin/realms/citizens/users/{user_id}",
+                             json.dumps({"enabled": False}).encode(), dict(headers, **{"Content-Type": "application/json"}))
+        check("không sửa được tài khoản công dân", st == 403, str(st))
+    else:
+        check("có công dân do lần chạy này tạo để đọc phiên", False, "đăng nhập VNeID ở mục A không thành công")
+    st, _, _ = b.request("GET", KC_DIRECT + "/admin/realms/citizens/clients", None, headers)
+    check("không xem được danh sách client realm citizens", st == 403, str(st))
+    st, _, _ = b.request("GET", KC_DIRECT + "/admin/realms/officers/users?max=1", None, headers)
+    check("không đọc được realm cán bộ", st in (401, 403), str(st))
+
+
 def main():
     print(f"gateway công khai {GW_PUB}, gateway quản trị {GW_ADM}, VNeID giả lập {VNEID}, Keycloak {KC_DIRECT}")
     admin = Admin()
     cit = test_citizens(admin)
+    test_citizen_sessions_client(admin, (cit or {}).get("created", []))
     off = test_officers(admin)
     test_gateway(cit and cit["token"], off and off["token"])
     for u in (cit or {}).get("created", []):
