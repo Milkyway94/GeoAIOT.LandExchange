@@ -168,7 +168,15 @@ public sealed class SignatureVerificationRecordTests(DocumentAppFixture app)
     {
         // Người ký đã băm "007": không chuẩn hoá thành "7" mà từ chối (docs/09 mục 9.4a, T2.C8).
         var targetId = Guid.CreateVersion7().ToString("D");
-        var digest = Digest(targetId, Body, "007");
+        // Gddd.Signing từ chối "007" (T2.16), nên dựng tay đối tượng năm khoá như một người ký không tuân quy tắc.
+        var digest = SHA256.HashData(JsonCanonicalizer.Canonicalize(new JsonObject
+        {
+            ["action_code"] = "restriction.release",
+            ["target_type"] = "parcel_restriction",
+            ["target_id"] = targetId,
+            ["target_version"] = "007",
+            ["body"] = JsonNode.Parse(Body),
+        }));
         var (signatureId, serial) = await app.SignAtCaAsync("officer-valid", digest);
 
         var ex = await Assert.ThrowsAsync<RpcException>(() => VerifyAsync(signatureId, serial, digest, Object(targetId, Body, "007")));
