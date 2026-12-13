@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"gddd-cantho/libs/go/apperr"
+	"gddd-cantho/services-go/integration-gateway/internal/anchor"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/resolution"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
@@ -79,9 +80,10 @@ func (h *Handler) listSyncErrors(w http.ResponseWriter, r *http.Request, c calle
 		h.fail(r.Context(), w, c.requestID, "đọc hàng đợi lỗi đồng bộ", err)
 		return
 	}
+	anchors := h.anchorsFor(r.Context(), rows)
 	data := make([]map[string]any, 0, len(rows))
 	for _, e := range rows {
-		data = append(data, toSyncErrorDTO(e, c.canSeePersonalData()))
+		data = append(data, toSyncErrorDTO(e, c.canSeePersonalData(), anchors[e.ID]))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data, "meta": pageMeta(page, size, total)})
 }
@@ -101,7 +103,8 @@ func (h *Handler) getSyncError(w http.ResponseWriter, r *http.Request, c caller)
 		h.fail(r.Context(), w, c.requestID, "đọc bản ghi lỗi đồng bộ", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": toSyncErrorDTO(e, c.canSeePersonalData())})
+	anchors := h.anchorsFor(r.Context(), []store.SyncError{e})
+	writeJSON(w, http.StatusOK, map[string]any{"data": toSyncErrorDTO(e, c.canSeePersonalData(), anchors[e.ID])})
 }
 
 // readAudit ghi một bản ghi kiểm toán data_access cho mỗi bản ghi có dữ liệu cá nhân mà cán bộ
@@ -158,7 +161,7 @@ func (h *Handler) resolveSyncError(w http.ResponseWriter, r *http.Request, c cal
 			return store.Resolution{}, err
 		}
 		decision = d
-		return store.Resolution{Action: d.Action, Status: d.Status, Note: d.Note, Final: d.Final}, nil
+		return store.Resolution{Action: d.Action, Status: d.Status, Note: d.Note}, nil
 	}
 	audit := func(u store.SyncError) ([]events.Outbox, error) {
 		return resolveAudit(ctx, c, u, decision, previousStatus, at)
@@ -180,7 +183,8 @@ func (h *Handler) resolveSyncError(w http.ResponseWriter, r *http.Request, c cal
 		h.fail(ctx, w, c.requestID, "ghi phán quyết lỗi đồng bộ", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": toSyncErrorDTO(updated, c.canSeePersonalData())})
+	// Quyết định vừa ghi: sự kiện ghi mốc còn trong hộp thư ra (cùng giao dịch), chưa thể thuộc lô nào.
+	writeJSON(w, http.StatusOK, map[string]any{"data": toSyncErrorDTO(updated, c.canSeePersonalData(), anchor.Pending())})
 }
 
 // resolveAudit dựng hai sự kiện ghi trong CÙNG giao dịch với phán quyết:
@@ -252,7 +256,9 @@ func strPtr(p *string) any {
 // transaction-service; service chỉ có parcel_id, case_id nên trả null (parcel_id trả riêng). resolved_by chỉ có id
 // (OfficerRef.full_name, unit_name thuộc identity-service). admin_unit_candidates trả name null
 // (AdminUnitRef cho phép, client hiển thị code).
-func toSyncErrorDTO(e store.SyncError, personal bool) map[string]any {
+//
+// anchor: lô ghi mốc trên lớp primary của quyết định (anchorsFor); nil thì null.
+func toSyncErrorDTO(e store.SyncError, personal bool, ref *anchor.Ref) map[string]any {
 	pv, ev := any(e.PlatformValue), any(e.ExternalValue)
 	if e.PlatformValue == nil {
 		pv = nil
@@ -275,7 +281,7 @@ func toSyncErrorDTO(e store.SyncError, personal bool) map[string]any {
 		"first_seen_at": ts(e.FirstSeenAt), "last_seen_at": ts(e.LastSeenAt), "status": e.Status,
 		"resolution_action": strPtr(e.ResolutionAction), "resolved_at": tsPtr(e.ResolvedAt),
 		"resolution_note": strPtr(e.ResolutionNote), "locked_parcel": e.LockedParcel,
-		"admin_unit_candidates": candidates, "version": e.Version,
+		"admin_unit_candidates": candidates, "anchor": anchorDTO(ref), "version": e.Version,
 	}
 	// resolved_by: OfficerRef hoặc null (T2.C2).
 	out["resolved_by"] = nil

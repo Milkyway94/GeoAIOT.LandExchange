@@ -52,6 +52,9 @@ var (
 
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
+// pgStartup là hạn khởi động PostGIS (khởi tạo cụm, nạp phần mở rộng); máy tải nặng có thể quá 3 phút.
+const pgStartup = 10 * time.Minute
+
 func TestMain(m *testing.M) {
 	code, err := setup(m)
 	if err != nil {
@@ -71,9 +74,10 @@ func setup(m *testing.M) (int, error) {
 	pg, err := testcontainers.Run(ctx, pgImage,
 		testcontainers.WithEnv(map[string]string{"POSTGRES_PASSWORD": "dev", "POSTGRES_DB": "sandat"}),
 		testcontainers.WithExposedPorts("5432/tcp"),
-		testcontainers.WithWaitStrategyAndDeadline(3*time.Minute,
-			wait.ForLog("database system is ready to accept connections").WithOccurrence(2),
-			wait.ForListeningPort("5432/tcp")))
+		testcontainers.WithWaitStrategyAndDeadline(pgStartup,
+			// Hạn riêng của từng chiến lược mặc định 60s; máy tải nặng thì PostGIS khởi tạo chậm hơn.
+			wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(pgStartup),
+			wait.ForListeningPort("5432/tcp").WithStartupTimeout(pgStartup)))
 	if pg != nil {
 		defer func() { _ = testcontainers.TerminateContainer(pg) }()
 	}

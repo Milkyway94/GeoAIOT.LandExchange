@@ -26,10 +26,12 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 
+	bcv1 "gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1"
 	idv1 "gddd-cantho/libs/go/gen/proto/gddd/identity/v1"
 	"gddd-cantho/libs/go/otel"
 	"gddd-cantho/services-go/integration-gateway/internal/access"
 	"gddd-cantho/services-go/integration-gateway/internal/adminapi"
+	"gddd-cantho/services-go/integration-gateway/internal/anchor"
 	"gddd-cantho/services-go/integration-gateway/internal/auth"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/idempotency"
@@ -48,6 +50,7 @@ const (
 	officerCity = "0193b8a4-7c1e-7d2a-9f3b-00000000d001"
 	officerSA   = "0193b8a4-7c1e-7d2a-9f3b-00000000e001"
 	officerGone = "0193b8a4-7c1e-7d2a-9f3b-00000000f001"
+	officerLog  = "0193b8a4-7c1e-7d2a-9f3b-00000000a101"
 	issuer      = "http://keycloak.kiem-thu/realms/officers"
 )
 
@@ -87,10 +90,11 @@ func officerCtx(id, role string, perms []string, cityWide bool, units ...string)
 }
 
 type adminEnv struct {
-	url   string
-	key   *rsa.PrivateKey
-	other *rsa.PrivateKey
-	ident *fakeIdentity
+	url    string
+	key    *rsa.PrivateKey
+	other  *rsa.PrivateKey
+	ident  *fakeIdentity
+	ledger *fakeLedger
 }
 
 func (a *adminEnv) token(t *testing.T, officer string, ttl time.Duration, k *rsa.PrivateKey) string {
@@ -173,6 +177,8 @@ func newAdminEnv(t *testing.T) *adminEnv {
 		// vấn vẫn không trả bản ghi nào (ràng buộc 9, RLS-02).
 		officerSA:   officerCtx(officerSA, "system_admin", resolveTrigger, true),
 		officerGone: gone,
+		// Quản trị hệ thống chỉ có integration.log.read: đọc lịch sử phiên đồng bộ (T2.C3).
+		officerLog: officerCtx(officerLog, "system_admin", []string{access.PermIntegrationLogRead}, true),
 	}, revoked: map[string]bool{}}
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -180,6 +186,8 @@ func newAdminEnv(t *testing.T) *adminEnv {
 	}
 	gs := grpc.NewServer()
 	idv1.RegisterAccessServiceServer(gs, fi)
+	fl := &fakeLedger{statuses: map[string]*bcv1.RecordAnchorStatus{}}
+	bcv1.RegisterAnchorServiceServer(gs, fl)
 	go func() { _ = gs.Serve(lis) }()
 	t.Cleanup(gs.Stop)
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -203,11 +211,12 @@ func newAdminEnv(t *testing.T) *adminEnv {
 		t.Fatal(err)
 	}
 	admin := &adminapi.Handler{Verifier: verifier, Access: access.NewGRPCProvider(conn), Store: st,
-		Idempotency: idempotency.NewRedis(rc, "integration-gateway"), Logger: discard()}
+		Idempotency: idempotency.NewRedis(rc, "integration-gateway"), Anchors: anchor.NewGRPCReader(conn),
+		AnchorTimeout: 5 * time.Second, Logger: discard()}
 	h := &webhook.Handler{Token: "x", Receipts: st, Audit: st, Ready: st.Ping, Logger: discard(), Extra: admin.Register}
 	srv := httptest.NewServer(otel.HTTPMiddleware(discard(), "itest", h.Routes()))
 	t.Cleanup(srv.Close)
-	return &adminEnv{url: srv.URL, key: key, other: other, ident: fi}
+	return &adminEnv{url: srv.URL, key: key, other: other, ident: fi, ledger: fl}
 }
 
 // seedErrors ghi bốn bản ghi lỗi bằng tài khoản postgres (dữ liệu giả lập), trả id theo nhãn.
@@ -605,7 +614,18 @@ func TestAdminSyncJobs(t *testing.T) {
 		AND payload->>'action_code' = 'sync_job.trigger' AND actor_id = $1::uuid`, officerA); n != 1 {
 		t.Fatalf("kiểm toán chạy đồng bộ thủ công: %d", n)
 	}
-	st, resp, _ = a.call(t, "GET", "/api/v1/admin/sync-jobs?page=1&page_size=10", tok, "", nil)
+	// GET dùng integration.log.read (T2.C3): parcel.sync.trigger không đủ.
+	st, resp, _ = a.call(t, "GET", "/api/v1/admin/sync-jobs", tok, "", nil)
+	if st != 403 || errorCode(resp) != "PERMISSION_DENIED" {
+		t.Fatalf("parcel.sync.trigger đọc lịch sử: %d %v", st, resp)
+	}
+	logTok := a.token(t, officerLog, time.Minute, a.key)
+	st, resp, _ = a.call(t, "POST", "/api/v1/admin/sync-jobs", logTok, body,
+		map[string]string{"Idempotency-Key": "0193b8a4-7c1e-7d2a-9f3b-0000000000ab"})
+	if st != 403 || errorCode(resp) != "PERMISSION_DENIED" {
+		t.Fatalf("integration.log.read không chạy được phiên: %d %v", st, resp)
+	}
+	st, resp, _ = a.call(t, "GET", "/api/v1/admin/sync-jobs?page=1&page_size=10", logTok, "", nil)
 	if st != 200 || len(resp["data"].([]any)) != 1 || resp["meta"].(map[string]any)["total_items"].(float64) != 1 {
 		t.Fatalf("%d %v", st, resp)
 	}

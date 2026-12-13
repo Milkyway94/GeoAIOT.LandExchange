@@ -16,11 +16,12 @@
 | `internal/outbox` | Chuyển hộp thư ra sang Kafka theo `libs/go/kafka` |
 | `internal/grpcapi` | `IlisService.GetIlisParcelSnapshot` |
 | `internal/webhook` | `GET /healthz`, `GET /readyz`, `POST /api/v1/webhooks/ilis`; gắn thêm tuyến quản trị |
-| `internal/adminapi` | Task T2.10: `GET /api/v1/admin/sync-errors`, `GET /api/v1/admin/sync-errors/{id}`, `POST /api/v1/admin/sync-errors/{id}/resolve` (`parcel.sync.resolve`), `GET`/`POST /api/v1/admin/sync-jobs` (`parcel.sync.trigger`, POST bắt buộc `Idempotency-Key`) |
+| `internal/adminapi` | Task T2.10: `GET /api/v1/admin/sync-errors`, `GET /api/v1/admin/sync-errors/{id}`, `POST /api/v1/admin/sync-errors/{id}/resolve` (`parcel.sync.resolve`), `GET /api/v1/admin/sync-jobs` (`integration.log.read`, task T2.10c), `POST /api/v1/admin/sync-jobs` (`parcel.sync.trigger`, bắt buộc `Idempotency-Key`); lỗi PostgreSQL ánh xạ qua `libs/go/apperr/pgerr` |
+| `internal/anchor` | Chỉ đọc trạng thái ghi mốc của quyết định (`AnchorService.BatchGetRecordAnchorStatus`, `sync_error_resolution`) cho `SyncError.anchor`: null khi chưa quyết định hoặc không đọc được, `pending` khi chưa vào lô; không mã giả |
 | `internal/auth` | Kiểm token realm cán bộ: JWKS, `iss`, `aud` (`gddd-admin-api`), thời hạn |
 | `internal/access` | Mã quyền, phạm vi phường xã và trạng thái phiên đọc từ `identity-service` (`AccessService.GetOfficerAccessContextByExternalId` với `sub`, `sid` của token) ở mỗi yêu cầu |
 | `internal/partition` | Tạo trước phân vùng tháng của `integration_call_log` (`land_parcel.ensure_integration_call_log_partitions`) khi khởi động và mỗi ngày |
-| `internal/resolution` | Quy tắc phán quyết lỗi đồng bộ (hành động theo mã lỗi, QT-I3), tuần tự hoá chuẩn và băm bản ghi ghi mốc `sync_error_resolution` |
+| `internal/resolution` | Quy tắc phán quyết lỗi đồng bộ (hành động theo mã lỗi QT-I7, `no_action` → `ignored` QT-I8, QT-I3), tuần tự hoá chuẩn và băm bản ghi ghi mốc `sync_error_resolution` |
 | `internal/idempotency` | Khoá `Idempotency-Key` trên Redis, 24 giờ (docs/04 mục 1.6) |
 
 Tuyến quản trị lọc phạm vi phường xã ở tầng truy vấn: giao dịch đặt sáu biến phiên `app.*` của

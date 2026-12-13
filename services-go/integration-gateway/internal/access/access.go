@@ -23,8 +23,10 @@ import (
 const (
 	// PermSyncResolve: xem và xử lý hàng đợi lỗi đồng bộ.
 	PermSyncResolve = "parcel.sync.resolve"
-	// PermSyncTrigger: chạy đồng bộ iLIS thủ công và xem lịch sử phiên.
+	// PermSyncTrigger: chạy đồng bộ iLIS thủ công.
 	PermSyncTrigger = "parcel.sync.trigger"
+	// PermIntegrationLogRead: xem lịch sử phiên đồng bộ GET /admin/sync-jobs (task T2.C3).
+	PermIntegrationLogRead = "integration.log.read"
 )
 
 // ErrOfficerNotFound báo identity-service không có cán bộ mang mã này.

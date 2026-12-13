@@ -137,9 +137,7 @@ func (f *fakeStore) ResolveSyncError(_ context.Context, sc store.Scope, id strin
 	u := f.row
 	u.Status, u.ResolutionAction, u.ResolutionNote, u.ResolvedBy = r.Status, &r.Action, &r.Note, &sc.OfficerID
 	u.Version++
-	if r.Final {
-		u.ResolvedAt = &at
-	}
+	u.ResolvedAt = &at
 	evs, err := audit(u)
 	if err != nil {
 		return store.SyncError{}, err

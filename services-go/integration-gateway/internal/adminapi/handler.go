@@ -5,7 +5,7 @@
 //	GET  /api/v1/admin/sync-errors                 parcel.sync.resolve
 //	GET  /api/v1/admin/sync-errors/{id}            parcel.sync.resolve
 //	POST /api/v1/admin/sync-errors/{id}/resolve    parcel.sync.resolve
-//	GET  /api/v1/admin/sync-jobs                   parcel.sync.trigger
+//	GET  /api/v1/admin/sync-jobs                   integration.log.read (task T2.C3)
 //	POST /api/v1/admin/sync-jobs                   parcel.sync.trigger, Idempotency-Key bắt buộc
 //
 // Thứ tự kiểm theo docs/06 mục 7.1: (1) token realm cán bộ (401), (2) mã quyền đọc từ
@@ -33,8 +33,10 @@ import (
 	"time"
 
 	"gddd-cantho/libs/go/apperr"
+	"gddd-cantho/libs/go/apperr/pgerr"
 	"gddd-cantho/libs/go/requestid"
 	"gddd-cantho/services-go/integration-gateway/internal/access"
+	"gddd-cantho/services-go/integration-gateway/internal/anchor"
 	"gddd-cantho/services-go/integration-gateway/internal/auth"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/idempotency"
@@ -62,8 +64,12 @@ type Handler struct {
 	Access      access.Provider
 	Store       Store
 	Idempotency idempotency.Store
-	Logger      *slog.Logger
-	Now         func() time.Time
+	// Anchors đọc trạng thái ghi mốc cho SyncError.anchor; nil thì anchor null (không đọc được).
+	Anchors anchor.Reader
+	// AnchorTimeout là hạn lời gọi Anchors; 0 thì defaultAnchorTimeout.
+	AnchorTimeout time.Duration
+	Logger        *slog.Logger
+	Now           func() time.Time
 }
 
 // Register gắn các tuyến vào mux.
@@ -71,7 +77,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/sync-errors", h.officer(access.PermSyncResolve, h.listSyncErrors))
 	mux.HandleFunc("GET /api/v1/admin/sync-errors/{id}", h.officer(access.PermSyncResolve, h.getSyncError))
 	mux.HandleFunc("POST /api/v1/admin/sync-errors/{id}/resolve", h.officer(access.PermSyncResolve, h.resolveSyncError))
-	mux.HandleFunc("GET /api/v1/admin/sync-jobs", h.officer(access.PermSyncTrigger, h.listSyncJobs))
+	mux.HandleFunc("GET /api/v1/admin/sync-jobs", h.officer(access.PermIntegrationLogRead, h.listSyncJobs))
 	mux.HandleFunc("POST /api/v1/admin/sync-jobs", h.officer(access.PermSyncTrigger, h.triggerSyncJob))
 }
 
@@ -148,9 +154,16 @@ func (h *Handler) officer(permission string, next func(http.ResponseWriter, *htt
 	}
 }
 
-// fail ghi lỗi không lường trước: nhật ký kỹ thuật chi tiết, phản hồi không lộ chuỗi kỹ thuật.
+// fail ghi lỗi không lường trước: nhật ký kỹ thuật chi tiết, phản hồi không lộ chuỗi kỹ thuật. Lỗi
+// PostgreSQL ánh xạ theo bảng dùng chung docs/04 mục 1.5 (libs/go/apperr/pgerr), không tự kiểm
+// SQLSTATE.
 func (h *Handler) fail(ctx context.Context, w http.ResponseWriter, reqID, what string, err error) {
 	if e, ok := apperr.As(err); ok && e.Code != apperr.InternalError {
+		apperr.WriteHTTP(w, e, reqID)
+		return
+	}
+	if e, ok := pgerr.Translate(err); ok && e.Code != apperr.InternalError {
+		h.Logger.InfoContext(ctx, what, slog.String("code", string(e.Code)), slog.Any("err", err))
 		apperr.WriteHTTP(w, e, reqID)
 		return
 	}

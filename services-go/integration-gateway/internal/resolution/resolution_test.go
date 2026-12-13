@@ -2,6 +2,7 @@ package resolution
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ const note = "Đã đối chiếu hồ sơ gốc, căn cứ biên bản."
 
 func TestDecide(t *testing.T) {
 	owner := Current{ID: "x", ErrorCode: "e_mismatch_owner", Status: "open", ParcelID: "p"}
+	cert := Current{ID: "z", ErrorCode: "e_cert_not_found", Status: "open", ParcelID: "p"}
 	addr := Current{ID: "y", ErrorCode: CodeAddrUnresolved, Status: "investigating", Candidates: []string{"92TA", "92AB"}}
 	tests := []struct {
 		name       string
@@ -22,20 +24,18 @@ func TestDecide(t *testing.T) {
 	}{
 		{"xác nhận theo iLIS, mở khoá", owner, Request{Action: ActionConfirmExternal, Note: note, UnlockParcel: true}, "resolved", "", false},
 		{"giữ dữ liệu sàn", owner, Request{Action: ActionConfirmPlatform, Note: note}, "resolved", "", false},
-		{"không xử lý", owner, Request{Action: ActionNoAction, Note: note}, "ignored", "", false},
-		{"chuyển người khác", owner, Request{Action: ActionManualAssign, Note: note}, "investigating", "", false},
+		{"không xử lý cho e_cert_not_found", cert, Request{Action: ActionNoAction, Note: note}, "ignored", "", false},
+		{"không xử lý cho e_other", Current{ErrorCode: CodeOther, Status: "open"}, Request{Action: ActionNoAction, Note: note}, "ignored", "", false},
 		{"chọn đơn vị trong ứng viên", addr, Request{Action: ActionSelectAdminUnit, AdminUnitCode: "92AB", Note: note}, "resolved", "", false},
-		{"ghi chú ngắn", owner, Request{Action: ActionNoAction, Note: " ngắn  "}, "", "resolution_note", false},
+		{"ghi chú ngắn", owner, Request{Action: ActionConfirmPlatform, Note: " ngắn  "}, "", "resolution_note", false},
 		{"hành động lạ", owner, Request{Action: "overwrite_ilis", Note: note}, "", "resolution_action", false},
-		{"chọn đơn vị cho lỗi chủ sử dụng", owner, Request{Action: ActionSelectAdminUnit, AdminUnitCode: "92TA", Note: note}, "", "resolution_action", false},
-		{"confirm_external cho địa chỉ", addr, Request{Action: ActionConfirmExternal, Note: note}, "", "resolution_action", false},
+		{"đơn vị thừa", owner, Request{Action: ActionConfirmPlatform, AdminUnitCode: "92TA", Note: note}, "", "admin_unit_code", false},
+		{"mở khoá khi không xử lý", cert, Request{Action: ActionNoAction, Note: note, UnlockParcel: true}, "", "unlock_parcel", false},
+		{"mở khoá khi không có thửa", Current{ErrorCode: "e_area_diff", Status: "open"}, Request{Action: ActionConfirmPlatform, Note: note, UnlockParcel: true}, "", "unlock_parcel", false},
 		{"thiếu đơn vị", addr, Request{Action: ActionSelectAdminUnit, Note: note}, "", "admin_unit_code", false},
 		{"đơn vị ngoài ứng viên", addr, Request{Action: ActionSelectAdminUnit, AdminUnitCode: "92XX", Note: note}, "", "admin_unit_code", false},
-		{"đơn vị thừa", owner, Request{Action: ActionNoAction, AdminUnitCode: "92TA", Note: note}, "", "admin_unit_code", false},
-		{"mở khoá khi không xử lý", owner, Request{Action: ActionNoAction, Note: note, UnlockParcel: true}, "", "unlock_parcel", false},
-		{"mở khoá khi không có thửa", Current{ErrorCode: "e_area_diff", Status: "open"}, Request{Action: ActionConfirmPlatform, Note: note, UnlockParcel: true}, "", "unlock_parcel", false},
-		{"đã xử lý", Current{ErrorCode: "e_area_diff", Status: "resolved"}, Request{Action: ActionNoAction, Note: note}, "", "", true},
-		{"đã bỏ qua", Current{ErrorCode: "e_area_diff", Status: "ignored"}, Request{Action: ActionNoAction, Note: note}, "", "", true},
+		{"đã xử lý", Current{ErrorCode: "e_area_diff", Status: "resolved"}, Request{Action: ActionConfirmPlatform, Note: note}, "", "", true},
+		{"đã bỏ qua", Current{ErrorCode: "e_other", Status: "ignored"}, Request{Action: ActionNoAction, Note: note}, "", "", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,11 +54,54 @@ func TestDecide(t *testing.T) {
 				if err != nil || d.Status != tc.wantStatus || d.Note != strings.TrimSpace(tc.req.Note) {
 					t.Fatalf("được %+v %v", d, err)
 				}
-				if d.Final != (d.Status != "investigating") {
-					t.Fatalf("Final sai: %+v", d)
-				}
 			}
 		})
+	}
+}
+
+// Bảng tổ hợp đầy đủ mã lỗi × hành động theo docs/04 QT-I7: tổ hợp ngoài bảng trả lỗi trường
+// resolution_action; no_action → ignored, còn lại → resolved (QT-I8).
+func TestActionMatrixQTI7(t *testing.T) {
+	valid := map[string][]string{
+		"e_mismatch_owner":  {ActionConfirmExternal, ActionConfirmPlatform},
+		"e_area_diff":       {ActionConfirmExternal, ActionConfirmPlatform},
+		"e_addr_unresolved": {ActionSelectAdminUnit},
+		"e_treasury_ref":    {},
+		"e_cert_not_found":  {ActionConfirmExternal, ActionConfirmPlatform, ActionNoAction},
+		"e_other":           {ActionConfirmExternal, ActionConfirmPlatform, ActionNoAction},
+	}
+	actions := []string{ActionConfirmExternal, ActionConfirmPlatform, ActionSelectAdminUnit, ActionManualAssign, ActionNoAction}
+	for code, ok := range valid {
+		for _, act := range actions {
+			cur := Current{ID: "x", ErrorCode: code, Status: "open", Candidates: []string{"92TA"}}
+			req := Request{Action: act, Note: note}
+			if act == ActionSelectAdminUnit {
+				req.AdminUnitCode = "92TA"
+			}
+			d, err := Decide(cur, req)
+			if !slices.Contains(ok, act) {
+				var fe *FieldError
+				if !errors.As(err, &fe) || fe.Field != "resolution_action" {
+					t.Errorf("%s + %s phải bị từ chối, được %+v %v", code, act, d, err)
+				}
+				continue
+			}
+			want := "resolved"
+			if act == ActionNoAction {
+				want = "ignored"
+			}
+			if err != nil || d.Status != want {
+				t.Errorf("%s + %s: muốn %s, được %+v %v", code, act, want, d, err)
+			}
+		}
+		if got := Allowed(code); !slices.Equal(got, ok) {
+			t.Errorf("Allowed(%s) = %v", code, got)
+		}
+	}
+	var fe *FieldError
+	if _, err := Decide(Current{ErrorCode: "e_treasury_ref", Status: "open"}, Request{Action: ActionManualAssign, Note: note}); !errors.As(err, &fe) ||
+		!strings.Contains(fe.Issue, "/admin/reconciliations/{id}/resolve") {
+		t.Fatalf("e_treasury_ref phải chỉ đường gán thủ công: %v", err)
 	}
 }
 
