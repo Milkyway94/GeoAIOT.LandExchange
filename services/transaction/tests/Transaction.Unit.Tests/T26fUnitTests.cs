@@ -280,3 +280,79 @@ internal sealed class FakeCallInvoker : CallInvoker
     public override AsyncDuplexStreamingCall<TRequest, TResponse> AsyncDuplexStreamingCall<TRequest, TResponse>(
         Method<TRequest, TResponse> method, string? host, CallOptions options) => throw new NotSupportedException();
 }
+
+/// <summary>Task T2.2h theo hợp đồng T2.C11: organization_rep (docs/06 AC-060) và details lỗi 400 của QT-SIG3.</summary>
+public sealed class T22hUnitTests
+{
+    private static readonly Guid CitizenId = Guid.Parse("0195f000-0000-7000-8000-0000000c2201");
+    private static readonly Guid Organization = Guid.Parse("0195f000-0000-7000-8000-0000000c2202");
+    private static readonly Guid CaseId = Guid.Parse("0195f000-0000-7000-8000-0000000c2203");
+
+    [Fact]
+    public void Citizen_RepresentingOrganizationParty_IsOrganizationRep()
+    {
+        var actor = new ActorContext();
+        actor.SetCitizen(CitizenId, Organization);
+        Assert.Equal("citizen", actor.ActorRoleCode);
+
+        Assert.True(actor.ActForOrganizationParty([Guid.NewGuid(), Organization]));
+        Assert.Equal("organization_rep", actor.ActorRoleCode);
+    }
+
+    [Fact]
+    public void Citizen_MissingEitherCondition_IsCitizen()
+    {
+        var noRepresentation = new ActorContext();
+        noRepresentation.SetCitizen(CitizenId);
+        Assert.False(noRepresentation.ActForOrganizationParty([Organization]));
+        Assert.Equal("citizen", noRepresentation.ActorRoleCode);
+
+        var noParty = new ActorContext();
+        noParty.SetCitizen(CitizenId, Organization);
+        Assert.False(noParty.ActForOrganizationParty([Guid.NewGuid()]));
+        Assert.Equal("citizen", noParty.ActorRoleCode);
+    }
+
+    [Fact]
+    public void Officer_NeverOrganizationRep()
+    {
+        var actor = new ActorContext();
+        actor.SetOfficer(CitizenId, ["verification_officer"], ["case.reject"], [CaseType.Transfer]);
+        Assert.False(actor.ActForOrganizationParty([Organization]));
+    }
+
+    [Theory]
+    [InlineData("citizen_id", "conflicts_with_officer_id", "conflicts_with_officer_id")]
+    [InlineData("target_version", "invalid_format", "invalid_argument")]
+    [InlineData("officer_id", "conflicts_with_officer_id", "invalid_argument")]
+    public async Task Client_InvalidArgument_DetailsFollowQtSig3(string field, string issue, string expected)
+    {
+        var invoker = new FakeCallInvoker();
+        invoker.On<VerifySignatureRequest, VerifySignatureResponse>("VerifySignature",
+            _ => throw GrpcErrors.ToRpcException(new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(field, issue)])));
+        var request = new SignedRequest("S-1", "SERIAL-1", new JsonObject { ["confirm_declaration"] = true }, null);
+        var verifier = new GrpcSignatureVerifier(new DocumentService.DocumentServiceClient(invoker), Options.Create(new ServiceEndpointsOptions()));
+
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            verifier.VerifyAsync(request, new Signer(null, CitizenId), SignatureGate.BuildAction(request, "case.submit", CaseId), CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.ValidationFailed, ex.Code);
+        var detail = Assert.Single(ex.Details!);
+        Assert.Equal("signature", detail.Field);
+        Assert.Equal(expected, detail.Issue);
+    }
+
+    [Fact]
+    public async Task Client_InvalidArgument_WithoutStatusDetails_IsInvalidArgument()
+    {
+        var invoker = new FakeCallInvoker();
+        invoker.On<VerifySignatureRequest, VerifySignatureResponse>("VerifySignature", _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "giả lập")));
+        var request = new SignedRequest("S-1", "SERIAL-1", new JsonObject(), null);
+        var verifier = new GrpcSignatureVerifier(new DocumentService.DocumentServiceClient(invoker), Options.Create(new ServiceEndpointsOptions()));
+
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            verifier.VerifyAsync(request, new Signer(null, CitizenId), SignatureGate.BuildAction(request, "case.submit", CaseId), CancellationToken.None));
+
+        Assert.Equal(("signature", "invalid_argument"), (Assert.Single(ex.Details!).Field, ex.Details![0].Issue));
+    }
+}

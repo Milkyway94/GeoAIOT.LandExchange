@@ -297,7 +297,8 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 /// <summary>Công dân tra theo claim vneid_subject_id (AccessService.ResolveCitizenBySubject).</summary>
 /// <param name="CitizenId">identity.citizen.id.</param>
 /// <param name="IsActive">account_status = active.</param>
-public sealed record CitizenLookup(Guid CitizenId, bool IsActive);
+/// <param name="RepresentedOrganizationId">citizen.represented_organization_id (docs/06 AC-060, task T2.C11).</param>
+public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null);
 
 /// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
 public interface ICitizenDirectory
@@ -316,7 +317,13 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
         var r = await GrpcCall.RunAsync(
             o => client.ResolveCitizenBySubjectAsync(new Idn.ResolveCitizenBySubjectRequest { VneidSubjectId = vneidSubjectId }, o),
             options.Value.Timeout, cancellationToken, true);
-        return r is null || !Guid.TryParse(r.CitizenId, out var id) ? null : new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active);
+        if (r is null || !Guid.TryParse(r.CitizenId, out var id))
+        {
+            return null;
+        }
+
+        Guid? organization = r.HasRepresentedOrganizationId && Guid.TryParse(r.RepresentedOrganizationId, out var org) ? org : null;
+        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization);
     }
 }
 
