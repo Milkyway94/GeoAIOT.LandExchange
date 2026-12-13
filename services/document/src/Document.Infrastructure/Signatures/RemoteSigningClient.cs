@@ -46,7 +46,7 @@ public interface IRemoteSignatureRegistry
 /// <para>
 /// Tra chữ ký theo mã (<c>GET /ca/v1/signatures/{signature_id}</c>, docs/05 mục 5.16): giả lập CA có từ T2.12,
 /// POST /ca/v1/signatures trả signature_id. Giá trị băm được ký là SHA-256 của dạng chuẩn JCS (docs/09 mục 9.4a,
-/// <see cref="Gddd.Document.Application.Signing.SignedAction"/>).
+/// <see cref="Gddd.Signing.SignedAction"/>).
 /// </para>
 public sealed class RemoteSigningClient(HttpClient http, IOptions<SignatureOptions> options) : IRemoteSigner, IRemoteSignatureRegistry
 {

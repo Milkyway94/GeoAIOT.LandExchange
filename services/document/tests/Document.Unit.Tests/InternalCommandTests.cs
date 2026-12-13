@@ -140,6 +140,27 @@ public sealed class SignDecisionHandlerTests
         Assert.Equal(history, audit.TargetId);
         Assert.Equal("0a1b", audit.Details!["certificate_serial"]!.GetValue<string>());
         Assert.Contains("người quyết định", _signer.LastReason, StringComparison.Ordinal);
+        Assert.Equal("phieu.pdf", _storage.Metadata[result.Key]["file-name"]);
+    }
+
+    [Theory]
+    [InlineData("Phiếu tiếp nhận hồ sơ.pdf", "Phi%E1%BA%BFu%20ti%E1%BA%BFp%20nh%E1%BA%ADn%20h%E1%BB%93%20s%C6%A1.pdf")]
+    [InlineData("thu-muc/../phieu.pdf", "phieu.pdf")]
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    public async Task File_name_is_percent_encoded_or_omitted(string? fileName, string? expected)
+    {
+        var command = Command(Guid.CreateVersion7(), Guid.CreateVersion7()) with { FileName = fileName };
+        var result = await Handler().HandleAsync(command, CancellationToken.None);
+        Assert.Equal(expected, _storage.Metadata[result.Key].GetValueOrDefault("file-name"));
+    }
+
+    [Fact]
+    public async Task Too_long_encoded_file_name_is_omitted_not_failing()
+    {
+        var command = Command(Guid.CreateVersion7(), Guid.CreateVersion7()) with { FileName = new string('ệ', 100) + ".pdf" };
+        var result = await Handler().HandleAsync(command, CancellationToken.None);
+        Assert.False(_storage.Metadata[result.Key].ContainsKey("file-name"));
     }
 
     [Fact]
