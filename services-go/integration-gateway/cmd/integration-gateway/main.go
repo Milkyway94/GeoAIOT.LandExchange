@@ -35,6 +35,7 @@ import (
 	"gddd-cantho/libs/go/otel"
 	"gddd-cantho/services-go/integration-gateway/internal/access"
 	"gddd-cantho/services-go/integration-gateway/internal/adminapi"
+	"gddd-cantho/services-go/integration-gateway/internal/anchor"
 	"gddd-cantho/services-go/integration-gateway/internal/auth"
 	"gddd-cantho/services-go/integration-gateway/internal/config"
 	"gddd-cantho/services-go/integration-gateway/internal/grpcapi"
@@ -249,8 +250,18 @@ func (a *application) wireAdmin(ctx context.Context, cfg config.Config, st *stor
 		return nil, fmt.Errorf("kết nối identity-service: %w", err)
 	}
 	a.closers = append(a.closers, func() { _ = conn.Close() })
+	// SyncError.anchor đọc qua AnchorService.BatchGetRecordAnchorStatus (chỉ đọc, task T2.10c).
+	// CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — như trên.
+	bcConn, err := grpc.NewClient(cfg.BlockchainGRPCAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), otel.GRPCClientOption(),
+		grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+	if err != nil {
+		return nil, fmt.Errorf("kết nối blockchain-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = bcConn.Close() })
 	return &adminapi.Handler{Verifier: verifier, Access: access.NewGRPCProvider(conn), Store: st,
-		Idempotency: idempotency.NewRedis(rc, cfg.ServiceName), Logger: logger}, nil
+		Idempotency: idempotency.NewRedis(rc, cfg.ServiceName), Anchors: anchor.NewGRPCReader(bcConn),
+		AnchorTimeout: cfg.AnchorReadTimeout, Logger: logger}, nil
 }
 
 // wireLockConsumer dựng bộ tiêu thụ parcel.locked: nhóm tiêu thụ là tên service, khử trùng theo

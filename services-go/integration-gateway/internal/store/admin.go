@@ -246,8 +246,6 @@ type Resolution struct {
 	Action string
 	Status string
 	Note   string
-	// Final: đặt resolved_at (resolved, ignored). false với manual_assign.
-	Final bool
 }
 
 // Decider kiểm bản ghi hiện hành (đã khoá FOR UPDATE) và trả thay đổi.
@@ -292,15 +290,12 @@ func (s *Store) ResolveSyncError(ctx context.Context, sc Scope, id string, at ti
 		if err != nil {
 			return err
 		}
-		var resolvedAt *time.Time
-		if r.Final {
-			resolvedAt = &at
-		}
+		// Mọi quyết định đều đóng bản ghi (resolved hoặc ignored, docs/04 QT-I8): đặt resolved_at.
 		out, err = scanSyncError(t.QueryRow(ctx, `UPDATE land_parcel.sync_error_queue q
 			SET status = $2::land_parcel.sync_error_status, resolution_action = $3, resolution_note = $4,
 			    resolved_by = $5::uuid, resolved_at = $6, version = q.version + 1
 			WHERE q.id = $1::uuid AND q.version = $7 RETURNING `+syncErrorCols,
-			cur.ID, r.Status, r.Action, r.Note, sc.OfficerID, resolvedAt, cur.Version))
+			cur.ID, r.Status, r.Action, r.Note, sc.OfficerID, at, cur.Version))
 		if err != nil {
 			return fmt.Errorf("ghi phán quyết lỗi đồng bộ: %w", err)
 		}

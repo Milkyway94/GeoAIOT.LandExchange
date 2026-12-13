@@ -27,10 +27,14 @@ const (
 	ActionNoAction        = "no_action"
 )
 
-// Mã lỗi (enum sync_error_code).
+// Mã lỗi (enum sync_error_code, db/common V001).
 const (
+	CodeMismatchOwner  = "e_mismatch_owner"
+	CodeAreaDiff       = "e_area_diff"
 	CodeAddrUnresolved = "e_addr_unresolved"
 	CodeTreasuryRef    = "e_treasury_ref"
+	CodeCertNotFound   = "e_cert_not_found"
+	CodeOther          = "e_other"
 )
 
 // MinNoteRunes là độ dài tối thiểu của resolution_note (OpenAPI minLength: 10).
@@ -60,9 +64,6 @@ type Decision struct {
 	Note          string
 	AdminUnitCode string
 	UnlockParcel  bool
-	// Final: quyết định đóng bản ghi (resolved, ignored); false với manual_assign (chuyển người
-	// khác, bản ghi vẫn trong hàng đợi ở investigating).
-	Final bool
 }
 
 // FieldError là lỗi một trường đầu vào.
@@ -76,21 +77,44 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Issue }
 // ErrClosed báo bản ghi đã được xử lý (resolved, ignored); không mở lại, không ghi đè phán quyết.
 var ErrClosed = fmt.Errorf("bản ghi lỗi đồng bộ đã được xử lý")
 
-// allowed là các hành động hợp lệ theo mã lỗi (docs/05 mục 5.10, "Hành động cán bộ được phép").
-// select_admin_unit chỉ cho e_addr_unresolved (QT-I3); e_addr_unresolved không có
-// confirm_external, confirm_platform vì không có giá trị hai phía để chọn.
-func allowed(code string) []string {
-	if code == CodeAddrUnresolved {
-		return []string{ActionSelectAdminUnit, ActionManualAssign, ActionNoAction}
-	}
-	return []string{ActionConfirmExternal, ActionConfirmPlatform, ActionManualAssign, ActionNoAction}
+// allowedActions là hành động hợp lệ theo mã lỗi, đúng docs/04 QT-I7 (đề xuất của tài liệu, task
+// T2.C3):
+//   - e_mismatch_owner, e_area_diff: confirm_external, confirm_platform;
+//   - e_addr_unresolved: chỉ select_admin_unit (QT-I3); không có no_action (QT-I8);
+//   - e_treasury_ref: không hành động nào ở đường dẫn này. CẦN CHỐT: CC-175 — gán thủ công dòng sao
+//     kê đi qua POST /admin/reconciliations/{id}/resolve của transaction-service;
+//   - e_cert_not_found, e_other: confirm_external, confirm_platform, no_action (tạm, CC-175).
+//
+// manual_assign không hợp lệ với mã nào: chuyển cán bộ khác và yêu cầu công dân bổ sung không phải
+// resolution_action, bản ghi giữ open hoặc investigating (QT-I7).
+var allowedActions = map[string][]string{
+	CodeMismatchOwner:  {ActionConfirmExternal, ActionConfirmPlatform},
+	CodeAreaDiff:       {ActionConfirmExternal, ActionConfirmPlatform},
+	CodeAddrUnresolved: {ActionSelectAdminUnit},
+	CodeTreasuryRef:    {},
+	CodeCertNotFound:   {ActionConfirmExternal, ActionConfirmPlatform, ActionNoAction},
+	CodeOther:          {ActionConfirmExternal, ActionConfirmPlatform, ActionNoAction},
 }
 
-// Decide kiểm yêu cầu với bản ghi hiện hành và trả quyết định.
-//
-// CẦN CHỐT: T2.10-ACTION-STATUS — ánh xạ hành động sang sync_error_status là đề xuất của
-// service: no_action → ignored; manual_assign → investigating (chuyển người hoặc chi nhánh khác,
-// lược đồ chưa có cột người được giao); các hành động còn lại → resolved.
+// Allowed trả bản sao danh sách hành động hợp lệ với mã lỗi; mã lạ trả rỗng.
+func Allowed(code string) []string { return slices.Clone(allowedActions[code]) }
+
+// actionIssue là thông điệp lỗi trường resolution_action không hợp lệ với mã lỗi.
+func actionIssue(code string) string {
+	if code == CodeTreasuryRef {
+		return "e_treasury_ref chưa nhận hành động nào ở đường dẫn này; gán thủ công dòng sao kê qua " +
+			"POST /admin/reconciliations/{id}/resolve (QT-I7, CC-175)"
+	}
+	acts := allowedActions[code]
+	if len(acts) == 0 {
+		return "mã lỗi " + code + " không có hành động hợp lệ"
+	}
+	return "không hợp lệ với mã lỗi " + code + "; chỉ nhận " + strings.Join(acts, ", ") + " (QT-I7)"
+}
+
+// Decide kiểm yêu cầu với bản ghi hiện hành và trả quyết định. Hành động sai tổ hợp với mã lỗi là
+// lỗi trường (400 VALIDATION_FAILED, QT-I7). no_action chuyển ignored, mọi hành động khác chuyển
+// resolved (QT-I8); cả hai bắt buộc resolution_note và đều ghi nhật ký kèm ghi mốc (QT-I5).
 func Decide(cur Current, req Request) (Decision, error) {
 	if cur.Status == "resolved" || cur.Status == "ignored" {
 		return Decision{}, ErrClosed
@@ -99,8 +123,8 @@ func Decide(cur Current, req Request) (Decision, error) {
 	if utf8.RuneCountInString(note) < MinNoteRunes {
 		return Decision{}, &FieldError{"resolution_note", fmt.Sprintf("bắt buộc, tối thiểu %d ký tự", MinNoteRunes)}
 	}
-	if !slices.Contains(allowed(cur.ErrorCode), req.Action) {
-		return Decision{}, &FieldError{"resolution_action", "không thuộc các hành động cho phép với mã lỗi " + cur.ErrorCode}
+	if !slices.Contains(allowedActions[cur.ErrorCode], req.Action) {
+		return Decision{}, &FieldError{"resolution_action", actionIssue(cur.ErrorCode)}
 	}
 	code := strings.TrimSpace(req.AdminUnitCode)
 	switch {
@@ -112,24 +136,21 @@ func Decide(cur Current, req Request) (Decision, error) {
 		return Decision{}, &FieldError{"admin_unit_code", "chỉ dùng với select_admin_unit"}
 	}
 	if req.UnlockParcel {
-		// Mở khoá chỉ khi phán quyết kết thúc lệch và có thửa trên sàn; "chuyển người khác" và
-		// "không xử lý" giữ khoá (docs/05 mục 5.11 nguyên tắc 2).
-		if cur.ParcelID == "" || cur.ErrorCode == CodeTreasuryRef {
+		// Mở khoá chỉ khi phán quyết kết thúc lệch và có thửa trên sàn; "không xử lý" giữ khoá
+		// (docs/05 mục 5.11 nguyên tắc 2).
+		if cur.ParcelID == "" {
 			return Decision{}, &FieldError{"unlock_parcel", "bản ghi lỗi không gắn thửa đất trên sàn"}
 		}
-		if req.Action == ActionManualAssign || req.Action == ActionNoAction {
-			return Decision{}, &FieldError{"unlock_parcel", "không mở khoá khi chuyển xử lý hoặc không xử lý"}
+		if req.Action == ActionNoAction {
+			return Decision{}, &FieldError{"unlock_parcel", "không mở khoá khi không xử lý"}
 		}
 	}
-	d := Decision{Action: req.Action, Note: note, AdminUnitCode: code, UnlockParcel: req.UnlockParcel,
-		Status: "resolved", Final: true}
-	switch req.Action {
-	case ActionNoAction:
-		d.Status = "ignored"
-	case ActionManualAssign:
-		d.Status, d.Final = "investigating", false
+	status := "resolved"
+	if req.Action == ActionNoAction {
+		status = "ignored"
 	}
-	return d, nil
+	return Decision{Action: req.Action, Note: note, AdminUnitCode: code, UnlockParcel: req.UnlockParcel,
+		Status: status}, nil
 }
 
 // Record là bản ghi quyết định được ghi mốc (ledger_record_type sync_error_resolution).

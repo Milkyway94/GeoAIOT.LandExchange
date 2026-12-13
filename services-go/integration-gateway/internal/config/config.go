@@ -52,6 +52,14 @@ type Config struct {
 	// dữ liệu của cán bộ, đọc ở mỗi yêu cầu theo docs/06 mục 5.3, AC-005).
 	IdentityGRPCAddr string `env:"GDDD_IDENTITY_GRPC_ADDR" required:"true"`
 
+	// BlockchainGRPCAddr là địa chỉ gRPC của blockchain-service (AnchorService: CHỈ đọc trạng thái
+	// ghi mốc cho SyncError.anchor, task T2.10c). Đường ghi mốc là sự kiện qua hộp thư ra, không
+	// phụ thuộc khoá này; không có khoá nào tắt ghi mốc (CLAUDE.md ràng buộc 6).
+	BlockchainGRPCAddr string `env:"GDDD_BLOCKCHAIN_GRPC_ADDR" required:"true"`
+	// AnchorReadTimeout là hạn lời gọi đọc trạng thái ghi mốc; quá hạn thì anchor null.
+	// CẦN CHỐT: T2.10c-ANCHOR-READ-TIMEOUT — tài liệu chưa có giá trị; mặc định đề xuất 2s.
+	AnchorReadTimeout time.Duration `env:"GDDD_BLOCKCHAIN_ANCHOR_READ_TIMEOUT" default:"2s"`
+
 	// OfficerRealm là realm cán bộ của Keycloak cho tuyến /api/v1/admin/** (KC-01).
 	OfficerRealm OfficerRealm `prefix:"GDDD_OFFICER_REALM_"`
 
@@ -174,6 +182,9 @@ func (c Config) Validate() error {
 	}
 	if strings.TrimSpace(c.OfficerRealm.Audience) == "" {
 		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE không được rỗng"))
+	}
+	if c.AnchorReadTimeout <= 0 {
+		errs = append(errs, errors.New("GDDD_BLOCKCHAIN_ANCHOR_READ_TIMEOUT phải > 0"))
 	}
 	if len(c.NationalIDPepper) < 16 {
 		errs = append(errs, errors.New("GDDD_NATIONAL_ID_PEPPER quá ngắn (tối thiểu 16 ký tự)"))
