@@ -211,8 +211,9 @@ test.describe("T2.8 trạng thái 1440px", () => {
     await visible("Phần bạn phải nộp")(page);
     await page.screenshot({ path: resolve(OUT, "c09-buoc-4-phi-1440.png"), fullPage: true });
     await page.getByRole("button", { name: "Tiếp tục" }).click();
-    await visible("Chức năng ký số hồ sơ trên sàn chưa mở.")(page);
-    await expect(page.getByRole("button", { name: /Gửi hồ sơ|Ký và gửi/ })).toHaveCount(0);
+    // Từ T2.13d bước 5 ký từ xa và gửi được (QT-SR9); chi tiết các trạng thái ký ở tests/screens/t213d.spec.ts.
+    await expect(page.getByRole("button", { name: /Ký số và gửi hồ sơ/ })).toBeVisible();
+    await expect(page.getByText("Chức năng ký số hồ sơ trên sàn chưa mở.")).toHaveCount(0);
     await page.screenshot({ path: resolve(OUT, "c09-buoc-5-ky-so-1440.png"), fullPage: true });
   });
 

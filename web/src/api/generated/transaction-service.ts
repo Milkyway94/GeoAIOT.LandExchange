@@ -549,6 +549,11 @@ export interface paths {
          *     Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
          *     hiệu lực có submit_case trong scope_actions.
          *
+         *     QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
+         *     PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
+         *     1-999 (details issue case_code_map_sheet_unsupported, CC-190) hoặc phường,
+         *     xã của thửa không có short_code (issue case_code_unit_short_code_missing).
+         *
          *     MỘT THỬA ĐẤT ĐƯỢC CÓ NHIỀU HỒ SƠ MỞ ĐỒNG THỜI, theo ma trận tương thích
          *     transaction_type_compatibility. Quy tắc cũ "một thửa một hồ sơ mở" đã bỏ;
          *     trường hợp này không còn trả CONFLICT_DUPLICATE nữa mà trả 422
@@ -764,6 +769,15 @@ export interface paths {
          *     Phân công tự động theo địa bàn phường, xã nơi có đất. Thời hạn tính theo
          *     lịch ngày làm việc.
          *
+         *     QT-C18a, QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): trước khi ghi, kiểm chữ ký
+         *     qua DocumentService.VerifySignature với citizen_id và signed_object
+         *     (action_code case.submit, target_type transaction_case, target_id là id hồ
+         *     sơ, target_version null; docs/09 mục 9.4a). Không hợp lệ: 403
+         *     AUTH_SIGNATURE_INVALID. Không kiểm được: 502 INTEGRATION_UNAVAILABLE. Hồ sơ
+         *     giữ draft. Gắn chứng thư với công dân: CC-189 (từ task T2.C11 đang áp đề xuất
+         *     mặc định: đối chiếu số định danh trong chứng thư, QT-SIG6). Lấy signature_id:
+         *     POST /signing-requests với signed_object như trên (docs/04 mục 3.6a).
+         *
          */
         post: {
             parameters: {
@@ -804,6 +818,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -1433,6 +1448,11 @@ export interface paths {
          *     chặn trước khi ghi. Giá trị vượt ngưỡng duyệt hai cấp thì chuyển sang
          *     chờ lãnh đạo đơn vị duyệt thêm thay vì công bố ngay.
          *
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): gọi
+         *     DocumentService.VerifySignature kèm signed_object (action_code case.approve)
+         *     trước khi ghi; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502
+         *     INTEGRATION_UNAVAILABLE. actor_role_code theo docs/06 AC-060.
+         *
          */
         post: {
             parameters: {
@@ -1495,6 +1515,10 @@ export interface paths {
          *     quyết định. Không có cách từ chối bằng lý do tự do. Công dân có quyền
          *     khiếu nại trong 30 ngày kể từ ngày nhận quyết định.
          *
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5, QT-AC13 (task T2.C10, đề xuất):
+         *     action_code case.reject; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không
+         *     kiểm được 502 INTEGRATION_UNAVAILABLE.
+         *
          */
         post: {
             parameters: {
@@ -1537,6 +1561,7 @@ export interface paths {
                 403: components["responses"]["ForbiddenDecision"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -1674,6 +1699,10 @@ export interface paths {
         /**
          * Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị
          * @description Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): action_code
+         *     case.leader_approve, hoặc case.leader_reject khi decision = reject; không
+         *     hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502 INTEGRATION_UNAVAILABLE.
+         *
          */
         post: {
             parameters: {
@@ -1719,6 +1748,7 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 403: components["responses"]["ForbiddenDecision"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -4382,15 +4412,16 @@ export interface components {
          *     mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
          *
          *     Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
-         *     verification_code khác null. status = confirmed mà verification_code null (hiện tại,
-         *     vì CC-103) thì vẫn hiển thị "đang chờ ghi mốc".
+         *     verification_code khác null. status = confirmed mà verification_code null (khoảng giữa
+         *     lúc lô được xác nhận và lúc gán mã) thì vẫn hiển thị "đang chờ ghi mốc".
          *      */
         PublicAnchorRef: {
             status: components["schemas"]["AnchorStatus"];
             /** @description Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
-             *     status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
-             *     cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
-             *     mốc", không sinh mã.
+             *     status khác confirmed hoặc chưa gán mã. Từ task T2.C10 (đề xuất mặc định, CC-103
+             *     còn mở): khoá tra cứu ngẫu nhiên 16 byte, base64url không đệm, đúng 22 ký tự, đọc
+             *     từ blockchain.verification_code qua AnchorService (QT-VC3, QT-VC9, QT-VC10); không
+             *     phải tx_hash. Hiển thị nguyên văn. Không bao giờ sinh mã ở service này.
              *      */
             verification_code: string | null;
             /**
@@ -5787,10 +5818,17 @@ export interface components {
          *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
          *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
          *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
-         *     (task T2.C3). Cách lấy signature_id: CẦN CHỐT CC-169.
+         *     (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+         *     xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+         *     ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+         *     với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+         *     nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+         *     đúng người gọi (docs/04 QT-SIG6).
          *      */
         Signature: {
+            /** @description SigningRequest.signature_id do nhà cung cấp cấp. */
             signature_id: string;
+            /** @description SigningRequest.certificate_serial. */
             certificate_serial: string;
             /** Format: date-time */
             signed_at?: string;
@@ -5942,7 +5980,8 @@ export interface components {
          *     hình thức được giao cho tài khoản này (chặng 2 của luồng kiểm quyền, ngay
          *     sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu);
          *     DATA_SCOPE_DENIED hồ sơ ngoài địa bàn phụ trách;
-         *     AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân.
+         *     AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân;
+         *     AUTH_SIGNATURE_INVALID chữ ký có nhưng không hợp lệ (QT-SIG2, task T2.C10).
          *      */
         ForbiddenDecision: {
             headers: {
@@ -5968,7 +6007,10 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Hệ thống ngoài không phản hồi */
+        /** @description INTEGRATION_UNAVAILABLE. Hệ thống ngoài không phản hồi, hoặc bước kiểm do
+         *     service khác của sàn thực hiện không đi tới kết luận được ghi lại (ví dụ
+         *     DocumentService.VerifySignature trả UNAVAILABLE; docs/04 mục 1.5, task T2.C10).
+         *      */
         IntegrationUnavailable: {
             headers: {
                 [name: string]: unknown;

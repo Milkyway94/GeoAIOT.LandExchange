@@ -21,6 +21,7 @@ import {
 import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { MOCK_LISTINGS } from "./fixtures-public";
 import { BASE, envelope, isEmpty, json, pageMeta, scenarioResponse } from "./respond";
+import { checkMockSignature } from "./handlers-signing";
 
 type CitizenCaseSummary = Transaction["schemas"]["CitizenCaseSummary"];
 type CitizenCaseDetail = Transaction["schemas"]["CitizenCaseDetail"];
@@ -293,6 +294,31 @@ const caseHandlers = [
             : "Giá khai hợp lệ so với bảng giá đất nhân hệ số K (giả lập).",
         risk_flags: [],
         version: next.version,
+      },
+    });
+  }),
+  // POST /cases/{id}/submit (QT-C18a, QT-SIG1): kiểm chữ ký case.submit, target_version null; hồ sơ nháp chuyển submitted.
+  http.post(`${BASE}/cases/:id/submit`, async ({ params, request }) => {
+    const d = findDetail(String(params.id));
+    if (!d) return notFound();
+    if (d.state !== "draft") return envelope(409, "CASE_INVALID_TRANSITION", "Hồ sơ không còn ở trạng thái nháp.");
+    const body = (await request.json()) as Record<string, unknown>;
+    if (body.confirm_declaration !== true) {
+      return envelope(400, "VALIDATION_FAILED", "Cần cam đoan nội dung trước khi gửi.", [{ field: "confirm_declaration", issue: "must_be_true" }]);
+    }
+    const sig = checkMockSignature(request, body, { actionCode: "case.submit", targetType: "transaction_case", targetId: String(params.id), useIfMatch: false });
+    if (sig) return sig;
+    const submittedAt = new Date().toISOString();
+    if (drafts.has(String(params.id))) drafts.set(String(params.id), { ...d, state: "submitted" });
+    return json({
+      data: {
+        id: d.id,
+        case_code: d.case_code,
+        state: "submitted",
+        step_no: 1,
+        submitted_at: submittedAt,
+        current_step_due_at: "2026-12-18T17:00:00+07:00",
+        assigned_branch: { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL-I", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I (giả lập)" },
       },
     });
   }),

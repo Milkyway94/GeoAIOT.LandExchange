@@ -442,6 +442,478 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/signing-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo yêu cầu ký từ xa (công dân)
+         * @description Task T2.C11 (docs/04 mục 3.6a, QT-SR1-QT-SR9), đề xuất của tài liệu; CC-169, CC-189 còn mở, đang áp
+         *     đề xuất mặc định "ký từ xa qua nhà cung cấp dịch vụ chứng thực" (docs/05 mục 5.16). Client dựng đối
+         *     tượng được ký theo docs/09 mục 9.4a (đúng đối tượng mà service nhận thao tác sẽ dựng lại); service
+         *     tuần tự hoá JCS, băm SHA-256 và gửi mã băm (không gửi thân yêu cầu) tới nhà cung cấp kèm định danh người
+         *     ký lấy từ VNeID qua identity-service. Người ký xác nhận trên ứng dụng ký số của mình; client thăm dò
+         *     GET /signing-requests/{id} tới khi có trạng thái cuối, rồi gửi signature_id, certificate_serial trong
+         *     khối signature của thao tác nghiệp vụ. Không có chữ ký giả: mọi signature_id do nhà cung cấp cấp.
+         *     Cùng người ký, cùng mã băm, yêu cầu cũ còn pending: trả 200 với yêu cầu cũ, không gửi lời mời mới.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SigningRequestCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã có yêu cầu pending cùng người ký và cùng mã băm, trả lại yêu cầu đó (QT-SR4) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                /** @description Đã gửi lời mời ký tới nhà cung cấp */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                /** @description SIGNER_CERTIFICATE_NOT_REGISTERED: nhà cung cấp không có tài khoản ký từ xa cho số định danh của
+                 *     công dân (QT-SR3). Client hướng dẫn công dân đăng ký dịch vụ ký số với nhà cung cấp.
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                429: components["responses"]["RateLimited"];
+                /** @description INTEGRATION_UNAVAILABLE. Nhà cung cấp ký số hoặc identity-service không phản hồi; chưa ghi yêu cầu nào. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signing-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái một yêu cầu ký từ xa (công dân)
+         * @description Task T2.C11 (QT-SR5, QT-SR6). Chỉ người ký đọc được yêu cầu của mình; khác người: 404. Khi yêu cầu còn
+         *     pending, service hỏi nhà cung cấp rồi cập nhật trạng thái trước khi trả (thăm dò không quá một lần mỗi
+         *     2 giây, đề xuất). Quá expires_at mà nhà cung cấp chưa xác nhận: expired. signature_id,
+         *     certificate_serial chỉ có khi signed.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description INTEGRATION_UNAVAILABLE. Nhà cung cấp không phản hồi khi yêu cầu còn pending; yêu cầu giữ pending,
+                 *     client thăm dò lại.
+                 *      */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signing-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tạo yêu cầu ký từ xa (cán bộ)
+         * @description Task T2.C11 (docs/04 mục 3.6a), như POST /signing-requests nhưng người ký là cán bộ theo token. Service
+         *     chọn dòng signer_certificate_binding active của chính cán bộ (QT-SR2); nhiều dòng thì client chỉ định
+         *     binding_id. Không cần mã quyền riêng: quyền của thao tác nghiệp vụ được kiểm ở bước thao tác (QT-SIG4).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SigningRequestCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã có yêu cầu pending cùng người ký và cùng mã băm, trả lại yêu cầu đó (QT-SR4) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                /** @description Đã gửi lời mời ký tới nhà cung cấp */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                /** @description SIGNER_CERTIFICATE_NOT_REGISTERED: cán bộ chưa có chứng thư cá nhân đang hiệu lực được quản trị hệ
+                 *     thống khai (QT-SR2), hoặc binding_id không phải của cán bộ, đã thu hồi hay chứng thư đã hết hạn.
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                429: components["responses"]["RateLimited"];
+                /** @description INTEGRATION_UNAVAILABLE. Nhà cung cấp ký số không phản hồi; chưa ghi yêu cầu nào. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signing-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trạng thái một yêu cầu ký từ xa (cán bộ)
+         * @description Task T2.C11 (QT-SR5, QT-SR6). Như GET /signing-requests/{id}; chỉ chính cán bộ ký đọc được.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SigningRequest"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
+                /** @description INTEGRATION_UNAVAILABLE. Nhà cung cấp không phản hồi; yêu cầu giữ pending. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signer-bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Danh sách gắn chứng thư cá nhân với tài khoản cán bộ
+         * @description Task T2.C11 (QT-SB1), đề xuất; CC-176 còn mở. Có user.manage: mọi dòng, lọc theo officer_id, status.
+         *     Không có: chỉ dòng của chính mình (officer_id khác mình bị bỏ qua, không lỗi).
+         *
+         */
+        get: {
+            parameters: {
+                query?: {
+                    officer_id?: string;
+                    status?: "active" | "revoked";
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SignerBinding"][];
+                            meta?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+            };
+        };
+        put?: never;
+        /**
+         * Khai chứng thư cá nhân cho một cán bộ
+         * @description Task T2.C11 (QT-SB2-QT-SB4), đề xuất; CC-176 còn mở. Quyền user.manage. Service lấy chứng thư từ nhà
+         *     cung cấp theo provider_signer_ref, kiểm chuỗi tới gốc tin cậy, hiệu lực, mục đích dùng khoá, thu hồi
+         *     (OCSP rồi CRL), rồi ghi số sê-ri, tổ chức cấp, chủ thể, hiệu lực lấy từ chứng thư. Không khai cho chính
+         *     mình. Ghi audit_log signer_binding.declare.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SignerBindingCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã khai */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SignerBinding"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                /** @description SIGNER_CERTIFICATE_NOT_REGISTERED: nhà cung cấp không có provider_signer_ref, hoặc chứng thư không
+                 *     hợp lệ, hết hạn, bị thu hồi, không có mục đích ký số (details: field provider_signer_ref, issue là mã
+                 *     lý do kiểm như failure_reason của VerifySignature).
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description INTEGRATION_UNAVAILABLE. Nhà cung cấp hoặc OCSP và CRL không phản hồi; chưa ghi. */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/signer-bindings/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thu hồi gắn chứng thư
+         * @description Task T2.C11 (QT-SB5). Quyền user.manage. Chỉ active -> revoked, có lý do; không mở lại (khai dòng mới).
+         *     Chữ ký tạo trước thời điểm thu hồi giữ nguyên giá trị (docs/09 mục 9.3 nguyên tắc 4); từ thời điểm thu
+         *     hồi, VerifySignature trả signer_mismatch với chứng thư này. Ghi audit_log signer_binding.revoke.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SignerBindingRevoke"];
+                };
+            };
+            responses: {
+                /** @description Đã thu hồi */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SignerBinding"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -508,6 +980,106 @@ export interface components {
             sort_order?: number;
             is_active?: boolean;
             version?: number;
+        };
+        /** @description Một dòng document.signer_certificate_binding (task T2.C11, docs/03 mục 6.4b). Đề xuất; CC-176 còn mở.
+         *      */
+        SignerBinding: {
+            /** Format: uuid */
+            id: string;
+            officer: components["schemas"]["OfficerRef"];
+            provider_code: string;
+            provider_signer_ref: string;
+            certificate_serial: string;
+            certificate_issuer: string;
+            certificate_subject: string;
+            /** Format: date-time */
+            certificate_valid_from: string;
+            /** Format: date-time */
+            certificate_valid_to: string;
+            /** @enum {string} */
+            status: "active" | "revoked";
+            declared_by?: components["schemas"]["OfficerRef"];
+            /** Format: date-time */
+            declared_at: string;
+            declare_reason?: string;
+            revoked_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
+            revoke_reason?: string | null;
+            version: number;
+        };
+        SignerBindingCreate: {
+            /** Format: uuid */
+            officer_id: string;
+            /** @description Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock). */
+            provider_code: string;
+            provider_signer_ref: string;
+            /** @description Căn cứ khai, ví dụ số văn bản cấp chứng thư. */
+            declare_reason: string;
+        };
+        SignerBindingRevoke: {
+            reason: string;
+        };
+        /** @description Đối tượng được ký theo docs/09 mục 9.4a, đúng đối tượng service nhận thao tác sẽ dựng lại từ yêu cầu
+         *     nghiệp vụ (QT-SIG1): body là thân yêu cầu nghiệp vụ đã bỏ khối signature. Service tuần tự hoá JCS (RFC
+         *     8785) và băm SHA-256; client không gửi mã băm.
+         *      */
+        SignedObjectInput: {
+            /** @example case.approve */
+            action_code: string;
+            /** @example transaction_case */
+            target_type: string;
+            target_id: string;
+            /** @description Giá trị If-Match đã chuẩn hoá (chuỗi số thập phân ngắn nhất); null khi thao tác không dùng If-Match. */
+            target_version: string | null;
+            /** @description Thân yêu cầu nghiệp vụ, bỏ khối signature. */
+            body: Record<string, never>;
+        };
+        SigningRequestCreate: {
+            signed_object: components["schemas"]["SignedObjectInput"];
+            /** @description Câu ngắn hiện trên thiết bị người ký, ví dụ "Duyệt hồ sơ CT-NK-025-148". Không chứa họ tên, số định
+             *     danh hay dữ liệu cá nhân khác. Vắng mặt thì service dùng nhãn của action_code.
+             *      */
+            display_text?: string;
+            /**
+             * Format: uuid
+             * @description Chỉ ở cổng quản trị; chọn chứng thư khi cán bộ có nhiều dòng gắn active. Công dân gửi trường này thì trả 400.
+             */
+            binding_id?: string;
+        };
+        /** @description Một yêu cầu ký từ xa (document.signing_request, docs/03 mục 6.4c; task T2.C11, đề xuất; CC-169 còn
+         *     mở). Trạng thái rejected ở đây là người ký từ chối trên thiết bị hoặc nhà cung cấp từ chối, không liên
+         *     quan tới trạng thái rejected của hồ sơ.
+         *      */
+        SigningRequest: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "signed" | "rejected" | "expired";
+            /** @description Mã lý do khi rejected, expired, ví dụ declined_by_signer, provider_rejected, expired_unconfirmed. */
+            status_reason?: string | null;
+            action_code: string;
+            target_type: string;
+            target_id: string;
+            target_version?: string | null;
+            /** @description SHA-256 của chuỗi JCS, hệ 16 chữ thường; client đối chiếu với mã băm tự tính nếu muốn. */
+            signed_digest: string;
+            display_text?: string | null;
+            provider_code?: string;
+            /** @description Chỉ có khi signed; gửi nguyên trong Signature.signature_id của thao tác nghiệp vụ. */
+            signature_id?: string | null;
+            /** @description Chỉ có khi signed; gửi nguyên trong Signature.certificate_serial. */
+            certificate_serial?: string | null;
+            /** Format: date-time */
+            signed_at?: string | null;
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** @description Khi pending, số giây client chờ trước lần thăm dò sau (đề xuất 2); null khi đã kết thúc. */
+            poll_after_seconds?: number | null;
         };
         /** @enum {string} */
         DocumentSignatureStatus: "valid" | "invalid" | "expired" | "not_applicable";
@@ -724,6 +1296,10 @@ export interface components {
         PageSize: number;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: never;

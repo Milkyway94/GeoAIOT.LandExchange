@@ -1154,6 +1154,9 @@ export interface paths {
          *     chỉnh ghi ở outcome; điều chỉnh vai trò, phạm vi làm bằng PATCH /admin/users/{id} trước khi đánh
          *     dấu. Ghi audit_log nhóm permission_change, action_code user.review.mark, details gồm
          *     access_review_id và outcome. Đánh dấu lại trong cùng ngày không lỗi (idempotent theo ngày).
+         *     Đánh dấu lại tài khoản đã rà soát trong cùng đợt (task T2.C10, đề xuất): cho phép, 200, ghi
+         *     lại last_access_review_at và một dòng audit_log user.review.mark mới mang outcome mới (outcome
+         *     hiệu lực là dòng mới nhất); số tài khoản đã rà soát của đợt không tăng; không trả 409.
          *
          */
         post: {

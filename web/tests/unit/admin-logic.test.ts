@@ -20,7 +20,6 @@ import { matrixCell } from "@/features/admin/users/UsersPage";
 import { findAdminScreen } from "@/layout/routes";
 import { MOCK_LEDGER, MOCK_REJECT_REASONS, ROLE_PERMISSIONS, mockVerification } from "@/mocks/fixtures-admin";
 
-const SIG = { signature_id: "s", certificate_serial: "c", signed_at: "2026-12-13T00:00:00+07:00" };
 const pass = (code: "has_certificate" | "no_dispute" | "no_seizure" | "within_term") => ({ condition_code: code, result: "pass" as const, data_source: "ilis" as const });
 
 function verification(over: Partial<VerificationDetail> = {}): VerificationDetail {
@@ -46,15 +45,15 @@ describe("từ chối theo mẫu (ràng buộc 7)", () => {
     expect(parsed.map((r) => r.code)).toEqual(["a", "z"]);
   });
 
-  it("thân yêu cầu chỉ có mã lý do và chữ ký, không có lý do tự do", () => {
-    const body = buildRejectBody({ reasonCode: "under_dispute" }, reasons, SIG);
-    expect(Object.keys(body).sort()).toEqual(["reject_reason_code", "signature"]);
+  it("phần được ký của từ chối chỉ có mã lý do, không có lý do tự do", () => {
+    const body = buildRejectBody({ reasonCode: "under_dispute" }, reasons);
+    expect(Object.keys(body)).toEqual(["reject_reason_code"]);
     expect(body).not.toHaveProperty("reason_text");
   });
 
   it("không cho từ chối khi chưa chọn mẫu hoặc mã lạ", () => {
     expect(rejectError({ reasonCode: "" }, reasons)).toMatch(/lý do theo mẫu/);
-    expect(() => buildRejectBody({ reasonCode: "tu-nhap" }, reasons, SIG)).toThrow();
+    expect(() => buildRejectBody({ reasonCode: "tu-nhap" }, reasons)).toThrow();
   });
 
   it("kiểm bổ sung thứ năm có căn cứ riêng, không gắn khoản Điều 55", () => {
@@ -102,7 +101,7 @@ describe("Điều 55: bốn khoản và kiểm bổ sung tách riêng", () => {
   });
 
   it("thân duyệt có đúng bốn kết quả và mảng kiểm bổ sung riêng", () => {
-    const body = buildApproveBody(verification(), SIG, "");
+    const body = buildApproveBody(verification(), "");
     expect(body.verification_results).toHaveLength(4);
     expect(body.verification_results.map((r) => r.condition_code)).not.toContain("no_right_restriction");
     expect(body.supplementary_check_results.map((r) => r.check_code)).toEqual(["no_right_restriction"]);

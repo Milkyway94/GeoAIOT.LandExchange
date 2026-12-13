@@ -303,3 +303,6 @@
 .a-filter-check { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-13); color: var(--tx2); white-space: nowrap; }
 .a-filter-check input { accent-color: var(--pri); }
 .a-preview__body { white-space: pre-wrap; }
+
+/* A-08 chứng thư ký số (T2.13d): biểu mẫu thu hồi tách khỏi dòng mô tả chứng thư */
+.a-binding-revoke { margin-top: var(--sp-3); }

@@ -1023,6 +1023,37 @@
   margin-top: var(--sp-2);
 }
 
+/* Bước 5 ký số và gửi (T2.13d) */
+.sb-confirm {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  font-size: var(--fs-14);
+  color: var(--tx);
+  margin-top: var(--sp-3);
+  cursor: pointer;
+}
+
+.sb-confirm input {
+  margin-top: 3px;
+  accent-color: var(--pri);
+}
+
+.sb-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.sb-done__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--ok);
+}
+
 .sb-precheck {
   display: flex;
   flex-direction: column;
