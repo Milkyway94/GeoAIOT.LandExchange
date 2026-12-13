@@ -340,7 +340,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tạo yêu cầu kết xuất */
+        /**
+         * Tạo yêu cầu kết xuất
+         * @description Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
+         *     thì status = pending_approval (QT-RP3).
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -350,7 +355,21 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /**
+                         * @description Tên báo cáo nguồn, trùng đoạn cuối đường dẫn /admin/reports/{report_code}.
+                         * @example by-admin-unit
+                         */
+                        report_code: string;
+                        /** @description Tham số truy vấn của báo cáo nguồn. */
+                        filters?: {
+                            [key: string]: unknown;
+                        };
+                        /** @enum {string} */
+                        format: "xlsx" | "pdf" | "csv";
+                        /** @description Mục đích kết xuất, hiển thị cho người duyệt. */
+                        purpose?: string | null;
+                    };
                 };
             };
             responses: {
@@ -361,7 +380,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                export_code: string;
+                                /** @enum {string} */
+                                status: "pending_approval" | "approved" | "rejected" | "completed" | "failed";
+                                estimated_record_count?: number | null;
+                                includes_personal_data?: boolean;
+                            };
                         };
                     };
                 };
@@ -994,10 +1021,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Thời gian xử lý trung bình theo bước, so với định mức */
+        /**
+         * Thời gian xử lý trung bình theo bước, so với định mức
+         * @description Mã quyền report.read, trong phạm vi dữ liệu. Lược đồ theo tên trường web đọc ở T2.9 (task T2.C3,
+         *     đề xuất). Số ngày là ngày làm việc; limit_days lấy từ system_setting sla_step*_days, null với
+         *     bước không có khoá. Không tự đặt định mức.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    from?: string;
+                    to?: string;
+                    case_type?: components["schemas"]["CaseType"];
+                    admin_unit_code?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1011,10 +1049,26 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                steps: {
+                                    step_no: number;
+                                    case_count: number;
+                                    avg_days?: number | null;
+                                    limit_days?: number | null;
+                                    breached_count?: number;
+                                }[];
+                            };
+                            meta?: {
+                                /**
+                                 * Format: date-time
+                                 * @description QT-RP2.
+                                 */
+                                aggregated_at?: string;
+                            };
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -1566,6 +1620,10 @@ export interface components {
             /** @example Chi nhánh Văn phòng Đăng ký đất đai khu vực I */
             name?: string;
         };
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -1710,7 +1768,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

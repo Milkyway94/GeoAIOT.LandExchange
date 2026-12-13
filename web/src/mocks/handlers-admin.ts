@@ -1,29 +1,33 @@
 // Handler MSW cho cổng quản trị (T2.9), dựng theo đường dẫn và dạng phản hồi trong contracts/openapi.
 // GET chịu kịch bản ?msw=; quyền mô phỏng theo bảng role_permission (?msw_role=), để thấy được
 // trạng thái "không có quyền" — ví dụ quản trị hệ thống không đọc được hồ sơ nghiệp vụ.
-import { http } from "msw";
+import { http, HttpResponse } from "msw";
 import {
+  MOCK_ACCESS_REVIEWS,
   MOCK_ADDRESS_RESOLUTION,
   MOCK_ADMIN_CASES,
   MOCK_ADMIN_PARCELS,
   MOCK_AUDIT_ENTRIES,
   MOCK_AUDIT_SUMMARY,
+  MOCK_BRANCHES,
   MOCK_CASE_FACETS,
-  MOCK_DOCUMENT_TYPES,
   MOCK_LEDGER,
   MOCK_PROCESSING_TIME,
   MOCK_REJECT_REASONS,
   MOCK_RESTRICTION_META,
   MOCK_RESTRICTIONS,
+  MOCK_REVIEW_OVERDUE_IDS,
   MOCK_ROLES,
   MOCK_SECURITY_ALERTS,
   MOCK_USERS,
   MOCK_VERIFY_QUEUE,
   MOCK_WORKLOAD,
   ROLE_PERMISSIONS,
+  mockAssignableOfficers,
   mockCaseDetail,
   mockVerification,
 } from "./fixtures-admin";
+import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
 import { getMockOfficerRole } from "./scenario";
 
@@ -42,6 +46,21 @@ function page(total: number, pageNo: number, size: number) {
 
 function findCase(caseId: string | readonly string[] | undefined) {
   return MOCK_ADMIN_CASES.find((c) => c.id === caseId);
+}
+
+const created = (data: unknown) => HttpResponse.json({ data }, { status: 201 });
+
+/** Cán bộ đang đăng nhập theo vai trò giả lập, dùng làm người quyết định trong phản hồi. */
+function me() {
+  return { id: "2d8b6e3a-0000-4000-8000-000000000001", full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" };
+}
+
+function officerById(officerId: string | undefined) {
+  return MOCK_WORKLOAD.officers.find((o) => o.officer.id === officerId)?.officer ?? null;
+}
+
+function missingKey(request: Request): Response | null {
+  return request.headers.get("Idempotency-Key") ? null : envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
 }
 
 export const adminHandlers = [
@@ -63,7 +82,11 @@ export const adminHandlers = [
     if (types.length) rows = rows.filter((c) => types.includes(c.case_type ?? ""));
     if (p.get("sla_breached") === "true") rows = rows.filter((c) => c.sla_breached);
     if (p.getAll("has_risk_flag").length) rows = rows.filter((c) => (c.risk_flags ?? []).length > 0);
-    if (p.get("officer_id") === "unassigned") rows = rows.filter((c) => !c.assigned_officer);
+    const officerId = p.get("officer_id");
+    if (officerId === "unassigned") rows = rows.filter((c) => !c.assigned_officer);
+    else if (officerId) rows = rows.filter((c) => c.assigned_officer?.id === officerId);
+    const caseCode = p.get("case_code");
+    if (caseCode) rows = rows.filter((c) => c.case_code === caseCode);
     const size = Number(p.get("page_size") ?? "20");
     return json({ data: rows, meta: { ...page(rows.length, 1, size), facets: isEmpty() ? {} : MOCK_CASE_FACETS } });
   }),
@@ -93,7 +116,11 @@ export const adminHandlers = [
   http.post(`${BASE}/admin/cases/:id/reject`, async ({ params, request }) => {
     const d = denied("case.reject");
     if (d) return d;
-    const body = (await request.json()) as { reject_reason_code?: string; reason_text?: unknown };
+    const body = (await request.json()) as Record<string, unknown>;
+    // Thân đóng (additionalProperties: false): chỉ reject_reason_code + signature, không có lý do tự do.
+    if (Object.keys(body).some((k) => k !== "reject_reason_code" && k !== "signature")) {
+      return envelope(400, "VALIDATION_ERROR", "Thân yêu cầu có trường không được phép.");
+    }
     const reason = MOCK_REJECT_REASONS.find((x) => x.code === body.reject_reason_code);
     if (!reason) return envelope(400, "VALIDATION_ERROR", "Mã lý do từ chối không có trong danh mục mẫu.");
     const c = findCase(params.id);
@@ -118,7 +145,67 @@ export const adminHandlers = [
   http.get(`${BASE}/admin/workload`, async () => {
     const r = await guard("case.bulk_assign");
     if (r) return r;
-    return json({ data: isEmpty() ? { officers: [] } : MOCK_WORKLOAD });
+    return json({ data: isEmpty() ? { officers: [], steps: [], computed_at: MOCK_WORKLOAD.computed_at } : MOCK_WORKLOAD });
+  }),
+  http.post(`${BASE}/admin/cases/:id/verification/claim`, async ({ params, request }) => {
+    const d = denied("case.verify.claim");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
+    if (request.headers.get("If-Match") !== String(c.version)) return envelope(409, "CONFLICT_STALE_VERSION", "Hồ sơ đã được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.");
+    if (c.state !== "received") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở trạng thái chờ nhận xử lý.");
+    return json({ data: { case_code: c.case_code, state: "verifying", version: (c.version ?? 1) + 1, assignment: { officer: me(), role_code: "verification_officer", assignment_reason: "manual", assigned_at: new Date().toISOString() } } });
+  }),
+  http.get(`${BASE}/admin/cases/:id/assignable-officers`, async ({ params, request }) => {
+    const r = await guard("case.reassign");
+    if (r) return r;
+    if (!findCase(params.id)) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
+    return json({ data: isEmpty() ? [] : mockAssignableOfficers(new URL(request.url).searchParams.get("role_code")) });
+  }),
+  http.post(`${BASE}/admin/cases/:id/assign`, async ({ params, request }) => {
+    const d = denied("case.reassign");
+    if (d) return d;
+    if (!findCase(params.id)) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
+    const body = (await request.json()) as { officer_id?: string; role_code?: string; assignment_reason?: string };
+    const officer = officerById(body.officer_id);
+    if (!officer) return envelope(422, "UNPROCESSABLE", "Cán bộ không thuộc danh sách phân công được.");
+    return created({ id: crypto.randomUUID(), officer, role_code: body.role_code, assignment_reason: body.assignment_reason, assigned_by: me(), assigned_at: new Date().toISOString() });
+  }),
+  http.post(`${BASE}/admin/cases/:id/notes`, async ({ params, request }) => {
+    const d = denied("case.internal_note");
+    if (d) return d;
+    if (!findCase(params.id)) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
+    const body = (await request.json()) as { text?: string; visibility?: string };
+    if (!body.text?.trim()) return envelope(400, "VALIDATION_FAILED", "Nội dung ghi chú trống.");
+    return created({ id: crypto.randomUUID(), action_code: "case.note", actor_kind: "officer", actor_label: me().full_name, reason_text: body.text, is_internal_note: body.visibility !== "citizen", occurred_at: new Date().toISOString() });
+  }),
+  http.post(`${BASE}/admin/cases/bulk-assign`, async ({ request }) => {
+    const d = denied("case.bulk_assign");
+    if (d) return d;
+    const body = (await request.json()) as { case_ids?: string[]; officer_id?: string; role_code?: string };
+    const officer = officerById(body.officer_id);
+    if (!officer) return envelope(422, "UNPROCESSABLE", "Cán bộ không thuộc danh sách phân công được.");
+    const ids = body.case_ids ?? [];
+    const closed = (caseId: string) => findCase(caseId)?.state === "completed";
+    return json({
+      data: {
+        assigned: ids.filter((x) => !closed(x)).map((x) => ({ id: crypto.randomUUID(), officer, role_code: body.role_code, assignment_reason: "manual", assigned_at: new Date().toISOString(), case_id: x })),
+        skipped: ids.filter(closed).map((x) => ({ case_id: x, error_code: "CASE_INVALID_TRANSITION" })),
+      },
+    });
+  }),
+  http.post(`${BASE}/admin/workload/rebalance`, async ({ request }) => {
+    const d = denied("case.bulk_assign");
+    if (d) return d;
+    const body = (await request.json()) as { moves?: { case_id: string; to_officer_id: string }[] };
+    const moves = body.moves ?? [];
+    if (moves.length === 0) return envelope(400, "VALIDATION_FAILED", "Chưa chọn hồ sơ cần chuyển.");
+    return json({
+      data: {
+        assigned: moves.map((m) => ({ id: crypto.randomUUID(), officer: officerById(m.to_officer_id) ?? undefined, assignment_reason: "auto_rebalance", assigned_at: new Date().toISOString() })),
+        skipped: [],
+      },
+    });
   }),
   // reporting-service
   http.get(`${BASE}/admin/reports/processing-time`, async () => {
@@ -145,6 +232,8 @@ export const adminHandlers = [
     if (statuses.length) rows = rows.filter((x) => statuses.includes(x.status));
     if (sources.length) rows = rows.filter((x) => sources.includes(x.source));
     if (p.get("parcel_code")) rows = rows.filter((x) => x.parcel?.parcel_code?.includes(p.get("parcel_code") ?? ""));
+    const docNo = p.get("document_no");
+    if (docNo) rows = rows.filter((x) => (x.document_no ?? "").toLowerCase().includes(docNo.toLowerCase()));
     if (p.get("expiring_within_days")) rows = rows.filter((x) => x.status === "expiring");
     const size = Number(p.get("page_size") ?? "20");
     return json({ data: rows.slice(0, size), meta: { ...page(rows.length, 1, size), ...(isEmpty() ? {} : MOCK_RESTRICTION_META) } });
@@ -160,10 +249,14 @@ export const adminHandlers = [
     const x = MOCK_RESTRICTIONS.find((y) => y.id === params.id);
     return json({ data: { ...x, status: "released" } });
   }),
-  http.get(`${BASE}/admin/parcels/address-resolution`, async () => {
+  http.get(`${BASE}/admin/parcels/address-resolution`, async ({ request }) => {
     const r = await guard("parcel.read");
     if (r) return r;
-    return json({ data: isEmpty() ? { examples: [] } : MOCK_ADDRESS_RESOLUTION });
+    if (isEmpty()) return json({ data: { items: [], count_by_status: {} }, meta: page(0, 1, 20) });
+    const status = new URL(request.url).searchParams.get("address_resolution_status");
+    const size = Number(new URL(request.url).searchParams.get("page_size") ?? "20");
+    const items = MOCK_ADDRESS_RESOLUTION.items.filter((x) => !status || x.address_resolution_status === status);
+    return json({ data: { items: items.slice(0, size), count_by_status: MOCK_ADDRESS_RESOLUTION.count_by_status }, meta: page(items.length, 1, size) });
   }),
   http.get(`${BASE}/admin/parcels`, async ({ request }) => {
     const r = await guard("parcel.read");
@@ -188,6 +281,10 @@ export const adminHandlers = [
     const cats = p.getAll("category");
     let rows = isEmpty() ? [] : [...MOCK_AUDIT_ENTRIES];
     if (cats.length) rows = rows.filter((x) => cats.includes(x.category ?? ""));
+    const network = p.get("network");
+    if (network) rows = rows.filter((x) => x.anchor?.network === network);
+    const anchorStatus = p.get("anchor_status");
+    if (anchorStatus) rows = rows.filter((x) => x.anchor_status === anchorStatus);
     const limit = Number(p.get("limit") ?? "50");
     return json({ data: rows.slice(0, limit), meta: { limit, next_cursor: null } });
   }),
@@ -196,10 +293,31 @@ export const adminHandlers = [
     if (r) return r;
     return json({ data: isEmpty() ? { ...MOCK_AUDIT_SUMMARY, event_count: 0, failed_login_count: 0, anomaly_alert_count: 0, sensitive_action_count: 0 } : MOCK_AUDIT_SUMMARY });
   }),
-  http.get(`${BASE}/admin/audit-logs/security-alerts`, async () => {
+  http.get(`${BASE}/admin/audit-logs/security-alerts`, async ({ request }) => {
     const r = await guard("security.alert.read");
     if (r) return r;
-    return json({ data: isEmpty() ? { alerts: [] } : MOCK_SECURITY_ALERTS });
+    const reviewed = new URL(request.url).searchParams.get("reviewed");
+    let rows = isEmpty() ? [] : [...MOCK_SECURITY_ALERTS];
+    if (reviewed === "true") rows = rows.filter((x) => x.review);
+    if (reviewed === "false") rows = rows.filter((x) => !x.review);
+    return json({ data: rows, meta: { limit: 20, next_cursor: null } });
+  }),
+  http.post(`${BASE}/admin/audit-logs/security-alerts/:id/acknowledge`, async ({ params, request }) => {
+    const d = denied("security.alert.read");
+    if (d) return d;
+    const alert = MOCK_SECURITY_ALERTS.find((x) => x.id === params.id);
+    if (!alert) return envelope(404, "NOT_FOUND", "Không tìm thấy cảnh báo.");
+    if (alert.review) return envelope(409, "CONFLICT", "Cảnh báo đã được ghi nhận.");
+    const body = (await request.json()) as { outcome?: "false_positive" | "handled" | "escalated"; note?: string };
+    if (!body.outcome || (body.note ?? "").trim().length < 10) return envelope(400, "VALIDATION_FAILED", "Cần chọn kết luận và ghi chú tối thiểu 10 ký tự.");
+    return json({ data: { ...alert, review: { reviewed_by: me(), reviewed_at: new Date().toISOString(), outcome: body.outcome, note: body.note } } });
+  }),
+  http.post(`${BASE}/admin/audit-logs/export`, async ({ request }) => {
+    const d = denied("audit.export");
+    if (d) return d;
+    const body = (await request.json()) as { reason?: string; occurred_from?: string; occurred_to?: string };
+    if (!body.reason?.trim() || !body.occurred_from || !body.occurred_to) return envelope(400, "VALIDATION_FAILED", "Cần khoảng thời gian và lý do xuất.");
+    return created({ export_id: crypto.randomUUID(), export_code: "GL-XNK-0001", status: "pending_approval" });
   }),
   http.get(`${BASE}/admin/ledger/status`, async () => {
     const r = await guard("audit.read");
@@ -210,9 +328,58 @@ export const adminHandlers = [
   http.get(`${BASE}/admin/users`, async ({ request }) => {
     const r = await guard("user.list");
     if (r) return r;
-    const size = Number(new URL(request.url).searchParams.get("page_size") ?? "20");
-    const rows = isEmpty() ? [] : MOCK_USERS;
-    return json({ data: rows.slice(0, size), meta: page(rows.length, 1, size) });
+    const p = new URL(request.url).searchParams;
+    const size = Number(p.get("page_size") ?? "20");
+    const all = isEmpty() ? [] : [...MOCK_USERS];
+    const q = (p.get("q") ?? "").toLowerCase();
+    const statuses = p.getAll("account_status");
+    const roles = p.getAll("role_code");
+    const branch = p.get("registry_branch_id");
+    let rows = all;
+    if (q) rows = rows.filter((u) => [u.full_name, u.username].some((v) => (v ?? "").toLowerCase().includes(q)));
+    if (statuses.length) rows = rows.filter((u) => statuses.includes(u.account_status ?? ""));
+    if (roles.length) rows = rows.filter((u) => (u.roles ?? []).some((x) => roles.includes(x)));
+    if (branch) rows = rows.filter((u) => u.registry_branch?.id === branch);
+    if (p.get("access_review_overdue") === "true") rows = rows.filter((u) => MOCK_REVIEW_OVERDUE_IDS.includes(u.id ?? ""));
+    // status_counts và access_review_overdue_count đếm trong phạm vi người gọi, không theo bộ lọc.
+    const statusCounts: Record<string, number> = {};
+    for (const u of all) if (u.account_status) statusCounts[u.account_status] = (statusCounts[u.account_status] ?? 0) + 1;
+    const overdue = all.filter((u) => MOCK_REVIEW_OVERDUE_IDS.includes(u.id ?? "")).length;
+    return json({ data: rows.slice(0, size), meta: { ...page(rows.length, 1, size), status_counts: statusCounts, access_review_overdue_count: overdue } });
+  }),
+  http.post(`${BASE}/admin/users`, async ({ request }) => {
+    const d = denied("user.manage") ?? missingKey(request);
+    if (d) return d;
+    const body = (await request.json()) as { username?: string; full_name?: string; unit_name?: string; roles?: string[]; reason?: string };
+    if (!body.username || !body.full_name || !body.roles?.length || !body.reason?.trim()) return envelope(400, "VALIDATION_FAILED", "Thiếu trường bắt buộc.");
+    if (MOCK_USERS.some((u) => u.username === body.username)) return envelope(409, "CONFLICT", "Tên đăng nhập đã tồn tại.");
+    return created({
+      id: crypto.randomUUID(), username: body.username, full_name: body.full_name, unit_name: body.unit_name, roles: body.roles, account_status: "active",
+      one_time_password: "GiaLap-Mk-0001", one_time_password_expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      must_change_on_first_login: true, one_time_password_redelivered: false,
+    });
+  }),
+  http.get(`${BASE}/admin/registry-branches`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    return json({ data: MOCK_BRANCHES });
+  }),
+  http.get(`${BASE}/admin/access-reviews`, async () => {
+    const r = await guard("user.list");
+    if (r) return r;
+    const rows = isEmpty() ? [] : MOCK_ACCESS_REVIEWS;
+    return json({ data: rows, meta: page(rows.length, 1, 20) });
+  }),
+  http.post(`${BASE}/admin/access-reviews`, async ({ request }) => {
+    const d = denied("user.review.open");
+    if (d) return d;
+    const body = (await request.json()) as { scope_kind?: "city" | "branch"; registry_branch_id?: string; due_date?: string; note?: string };
+    if (!body.scope_kind || !body.due_date) return envelope(400, "VALIDATION_FAILED", "Cần phạm vi và hạn hoàn thành.");
+    const branch = MOCK_BRANCHES.find((b) => b.id === body.registry_branch_id);
+    return created({
+      id: crypto.randomUUID(), scope_kind: body.scope_kind, registry_branch: branch ? { id: branch.id, branch_code: branch.branch_code, name: branch.name } : null,
+      status: "open", opened_by: me(), opened_at: new Date().toISOString(), due_date: body.due_date, note: body.note ?? null, account_count: MOCK_USERS.length, reviewed_count: 0,
+    });
   }),
   http.get(`${BASE}/admin/roles`, async () => {
     const r = await guard("user.list");

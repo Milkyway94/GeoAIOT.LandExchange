@@ -6,7 +6,8 @@ import { addCitizenSession } from "./citizen-session";
 
 // T2.8: tám màn cổng công dân (C-05, C-06, C-07, C-08, C-09, C-10, C-15, C-21). Dữ liệu giả lập (MSW).
 // Chạy riêng: pnpm screens tests/screens/citizen-t28.spec.ts — ảnh vào reports/screens/T2.8/.
-const OUT = resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.8");
+// SCREENS_OUT_DIR (cấu hình t213.config.ts) đổi thư mục ảnh để không ghi đè ảnh của task cũ.
+const OUT = process.env.SCREENS_OUT_DIR ? resolve(process.env.SCREENS_OUT_DIR, "citizen-t28") : resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.8");
 mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = [

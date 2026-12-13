@@ -27,6 +27,19 @@ export const CASE_GROUPS: readonly { key: CaseGroup; label: string; states: read
   { key: "closed", label: "Đã đóng", states: ["rejected", "returned", "cancelled", "suspended"] },
 ];
 
+/**
+ * Số hồ sơ mỗi nhóm, gộp từ meta.state_counts của GET /cases (đếm mọi hồ sơ của công dân, không theo bộ lọc).
+ * Trạng thái vắng mặt là 0. Không có state_counts thì trả null để giao diện hiện dấu gạch.
+ */
+export function groupCounts(stateCounts: Readonly<Record<string, number>> | undefined): Record<CaseGroup, number> | null {
+  if (!stateCounts) return null;
+  const sum = (states: readonly string[]) => states.reduce((n, st) => n + (stateCounts[st] ?? 0), 0);
+  const all = Object.values(stateCounts).reduce((n, v) => n + v, 0);
+  const out = {} as Record<CaseGroup, number>;
+  for (const g of CASE_GROUPS) out[g.key] = g.key === "all" ? all : sum(g.states);
+  return out;
+}
+
 export function readGroup(v: string | null): CaseGroup {
   return CASE_GROUPS.find((g) => g.key === v)?.key ?? "all";
 }

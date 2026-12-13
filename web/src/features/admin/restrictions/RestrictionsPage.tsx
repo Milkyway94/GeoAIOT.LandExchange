@@ -48,19 +48,21 @@ function useRestrictionFilters() {
   const srcRaw = p?.get("nguon") ?? "";
   const source: RestrictionSource | "" = (RESTRICTION_SOURCES as readonly string[]).includes(srcRaw) ? (srcRaw as RestrictionSource) : "";
   const parcel = p?.get("thua") ?? "";
+  const docNo = p?.get("so_vb") ?? "";
   const page = Math.max(1, Number(p?.get("trang")) || 1);
-  const update = (patch: Partial<{ tab: TypeTab; status: StatusFilter; source: RestrictionSource | ""; parcel: string; page: number }>) => {
-    const next = { tab, status, source, parcel, page: 1, ...patch };
+  const update = (patch: Partial<{ tab: TypeTab; status: StatusFilter; source: RestrictionSource | ""; parcel: string; docNo: string; page: number }>) => {
+    const next = { tab, status, source, parcel, docNo, page: 1, ...patch };
     const q = new URLSearchParams();
     if (next.tab !== "all") q.set("loai", next.tab);
     if (next.status !== "effective") q.set("trang_thai", next.status);
     if (next.source) q.set("nguon", next.source);
     if (next.parcel) q.set("thua", next.parcel);
+    if (next.docNo) q.set("so_vb", next.docNo);
     if (next.page > 1) q.set("trang", String(next.page));
     const s = q.toString();
     router.replace(`${pathname}${s ? `?${s}` : ""}`, { scroll: false });
   };
-  return { tab, status, source, parcel, page, update };
+  return { tab, status, source, parcel, docNo, page, update };
 }
 
 function columns(canRelease: boolean, onRelease: (r: ParcelRestriction) => void): Column<ParcelRestriction>[] {
@@ -214,13 +216,14 @@ function ExpiringPanel() {
 export function RestrictionsPage() {
   const f = useRestrictionFilters();
   const can = useCan();
-  const [draft, setDraft] = useState(f.parcel);
+  const [searchBy, setSearchBy] = useState<"doc" | "parcel">(f.parcel && !f.docNo ? "parcel" : "doc");
+  const [draft, setDraft] = useState(f.docNo || f.parcel);
   const [creating, setCreating] = useState<RestrictionSource | null>(null);
   const [releasing, setReleasing] = useState<ParcelRestriction | null>(null);
   const [created, setCreated] = useState<CreateResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const query = useQuery({
-    queryKey: ["admin", "restrictions", f.tab, f.status, f.source, f.parcel, f.page],
+    queryKey: ["admin", "restrictions", f.tab, f.status, f.source, f.parcel, f.docNo, f.page],
     queryFn: () =>
       unwrap(
         api.landParcel.GET("/admin/restrictions", {
@@ -230,6 +233,7 @@ export function RestrictionsPage() {
               ...(STATUS_FILTER[f.status] ? { status: STATUS_FILTER[f.status] } : {}),
               ...(f.source ? { source: [f.source] } : {}),
               ...(f.parcel ? { parcel_code: f.parcel } : {}),
+              ...(f.docNo ? { document_no: f.docNo } : {}),
               page: f.page,
               page_size: PAGE_SIZE,
             },
@@ -243,7 +247,8 @@ export function RestrictionsPage() {
 
   function search(e: FormEvent): void {
     e.preventDefault();
-    f.update({ parcel: draft.trim() });
+    const v = draft.trim();
+    f.update(searchBy === "doc" ? { docNo: v, parcel: "" } : { parcel: v, docNo: "" });
   }
 
   return (
@@ -305,7 +310,11 @@ export function RestrictionsPage() {
         <section className="cd a-block" aria-label="Danh sách văn bản ngăn chặn">
           <div className="a-block__head a-block__head--tabs">
             <Tabs<TypeTab>
-              items={[{ key: "all" as TypeTab, label: "Tất cả" }, ...RESTRICTION_TYPES.map((t) => ({ key: t as TypeTab, label: RESTRICTION_TYPE_LABEL[t] }))]}
+              items={[
+                { key: "all" as TypeTab, label: "Tất cả", count: meta?.active_count },
+                // by_type đếm văn bản đang hiệu lực; loại vắng mặt hiểu là 0 (RestrictionListMeta).
+                ...RESTRICTION_TYPES.map((t) => ({ key: t as TypeTab, label: RESTRICTION_TYPE_LABEL[t], count: meta?.by_type ? (meta.by_type[t] ?? 0) : undefined })),
+              ]}
               value={f.tab}
               onChange={(tab) => f.update({ tab })}
               label="Loại văn bản"
@@ -314,10 +323,23 @@ export function RestrictionsPage() {
             />
           </div>
           <form className="a-filters" role="search" onSubmit={search}>
-            <label className="sr-only" htmlFor="a-r-q">
-              Mã thửa đất
+            <label className="sr-only" htmlFor="a-r-by">
+              Tìm theo
             </label>
-            <input id="a-r-q" className="field__control field__control--dense a-filters__q" placeholder="Mã thửa đất" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <select id="a-r-by" className="field__control field__control--dense" value={searchBy} onChange={(e) => setSearchBy(e.target.value as "doc" | "parcel")}>
+              <option value="doc">Số văn bản</option>
+              <option value="parcel">Mã thửa đất</option>
+            </select>
+            <label className="sr-only" htmlFor="a-r-q">
+              {searchBy === "doc" ? "Số văn bản" : "Mã thửa đất"}
+            </label>
+            <input
+              id="a-r-q"
+              className="field__control field__control--dense a-filters__q"
+              placeholder={searchBy === "doc" ? "Số văn bản, khớp một phần" : "Mã thửa đất"}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
             <label className="sr-only" htmlFor="a-r-src">
               Nguồn
             </label>

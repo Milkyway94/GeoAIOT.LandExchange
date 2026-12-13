@@ -283,3 +283,15 @@
   .a-pagebar, .a-case-head__row { flex-direction: column; }
   .a-pagebar__actions { justify-content: flex-start; }
 }
+
+/* T2.13: ô chọn hồ sơ cho phân công hàng loạt, cảnh báo bảo mật đã ghi nhận, hộp thoại biểu mẫu. */
+.a-pick { width: 16px; height: 16px; accent-color: var(--pri); cursor: pointer; }
+.a-pick:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.a-alerts__review { margin-top: var(--sp-1); font-size: var(--fs-11); color: var(--tx2); }
+.a-alerts__actions { margin-top: var(--sp-2); display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.a-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.a-form-grid .field--wide { grid-column: 1 / -1; }
+.a-secret { font-family: "SF Mono", Consolas, monospace; background: var(--bg2); border: 1px solid var(--bd); border-radius: 6px; padding: var(--sp-2) var(--sp-3); user-select: all; }
+@media (max-width: 720px) { .a-form-grid { grid-template-columns: 1fr; } }
+.a-filter-check { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-13); color: var(--tx2); white-space: nowrap; }
+.a-filter-check input { accent-color: var(--pri); }

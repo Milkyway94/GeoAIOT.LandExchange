@@ -77,7 +77,7 @@ export const AREA_BANDS: readonly { value: string; label: string; min?: number; 
 /** Hai điểm coi là cùng vị trí khi lệch dưới khoảng này (độ), dùng để nối ghim giá với tin rao bán. */
 const SAME_POINT_EPS = 1e-4;
 
-export function samePoint(a: { lon?: number; lat?: number } | undefined, b: { lon?: number; lat?: number } | undefined): boolean {
+export function samePoint(a: { lon?: number; lat?: number } | null | undefined, b: { lon?: number; lat?: number } | null | undefined): boolean {
   if (a?.lon === undefined || a.lat === undefined || b?.lon === undefined || b.lat === undefined) return false;
   return Math.abs(a.lon - b.lon) < SAME_POINT_EPS && Math.abs(a.lat - b.lat) < SAME_POINT_EPS;
 }

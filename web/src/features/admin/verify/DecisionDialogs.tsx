@@ -179,13 +179,11 @@ export function SupplementDialog({ target, onClose, onDone }: DialogBaseProps) {
     queryKey: ["admin", "document-types"],
     queryFn: async () => {
       const res = await unwrap(api.document.GET("/admin/document-types", {}));
-      // CẦN CHỐT: T2.9-DOCTYPE-SCHEMA — phần tử danh mục loại giấy tờ chưa có lược đồ; đọc code, name.
-      return ((res.data ?? []) as unknown[]).flatMap((raw) => {
-        const r = raw as Record<string, unknown>;
-        return typeof r.code === "string" && typeof r.name === "string" && r.is_identity_document !== true
-          ? [{ code: r.code, name: r.name }]
-          : [];
-      });
+      // Danh mục document_type không có loại giấy tờ nhân thân (lấy từ VNeID, ràng buộc 8); bỏ loại đã ngừng dùng.
+      return (res.data ?? [])
+        .filter((t) => t.is_active !== false)
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+        .map((t) => ({ code: t.code, name: t.name }));
     },
   });
   const types = typesQ.data ?? SUPPLEMENT_DOC_TYPES_FALLBACK;

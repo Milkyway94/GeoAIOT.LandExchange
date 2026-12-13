@@ -488,7 +488,44 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /**
+         * Tạo phần đầu một mẫu thông báo mới
+         * @description Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
+         *     draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
+         *     thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
+         *     quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContentTemplateCreate"];
+                };
+            };
+            responses: {
+                /** @description Đã tạo */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["ContentTemplate"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -559,7 +596,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["TemplateDraftWrite"] & unknown;
                 };
             };
             responses: {
@@ -570,7 +607,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["ContentTemplateVersion"];
                         };
                     };
                 };
@@ -620,7 +657,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["TemplateDraftWrite"] & unknown;
                 };
             };
             responses: {
@@ -631,7 +668,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["ContentTemplateVersion"];
                         };
                     };
                 };
@@ -654,7 +691,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành */
+        /**
+         * Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
+         * @description Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 422 kèm details liệt
+         *     kê placeholder thiếu.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -665,9 +707,19 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody: {
+            requestBody?: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Giá trị thế chỗ placeholder; vắng mặt thì dùng sample_data đã lưu của bản nháp. */
+                        sample_data?: {
+                            [key: string]: unknown;
+                        };
+                        /**
+                         * @default in_app
+                         * @enum {string}
+                         */
+                        channel?: "zalo" | "sms" | "email" | "in_app";
+                    };
                 };
             };
             responses: {
@@ -678,7 +730,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["TemplatePreview"];
                         };
                     };
                 };
@@ -970,8 +1022,11 @@ export interface components {
             id?: string;
             template_code?: string;
             template_version_no?: number | null;
-            /** @enum {string} */
-            topic?: "case_state" | "supplement" | "financial" | "area_news";
+            /**
+             * @description account_security thêm ở task T2.C3 (notification V004), không tắt được.
+             * @enum {string}
+             */
+            topic?: "case_state" | "supplement" | "financial" | "area_news" | "account_security";
             title?: string;
             body?: string;
             /** Format: uuid */
@@ -993,7 +1048,16 @@ export interface components {
          *     template_code, để tái lập được văn bản đã phát ra.
          *      */
         ContentTemplateVersion: {
+            /**
+             * Format: uuid
+             * @description notification_template_version.id, là draft_id của các đường dẫn /drafts/{draft_id} (task T2.C3).
+             */
+            id?: string;
             version_no?: number;
+            /** @description notification_template_version.sample_data, dữ liệu mẫu cho xem trước (task T2.C3). */
+            sample_data?: {
+                [key: string]: unknown;
+            };
             /** @description notification_template_version.title (task T2.C2). */
             title?: string;
             body?: string;
@@ -1014,6 +1078,35 @@ export interface components {
             withdrawn_at?: string | null;
             withdraw_reason?: string | null;
         };
+        /** @description Thân POST /admin/templates, cột notification_template (task T2.C3, đề xuất). */
+        ContentTemplateCreate: {
+            code: string;
+            name: string;
+            /** @enum {string} */
+            topic: "case_state" | "supplement" | "financial" | "area_news" | "account_security";
+            channels: ("zalo" | "sms" | "email" | "in_app")[];
+            description?: string | null;
+        };
+        /** @description Thân tạo bản nháp (bắt buộc title, body) và sửa bản nháp, cột notification_template_version (task
+         *     T2.C3, đề xuất). placeholders không gửi: service tách từ title, body, short_body. Tạo bản nháp
+         *     thì title, body bắt buộc.
+         *      */
+        TemplateDraftWrite: {
+            title?: string;
+            body?: string;
+            short_body?: string | null;
+            change_note?: string | null;
+            sample_data?: {
+                [key: string]: unknown;
+            };
+        };
+        TemplatePreview: {
+            channel: string;
+            title: string;
+            /** @description Nội dung đã thế placeholder; với sms, zalo là short_body nếu có. */
+            body: string;
+            missing_placeholders?: string[];
+        };
         /** @description Phát hành là endpoint riêng và quyền riêng. KHÔNG có tham số publish trên
          *     endpoint soạn, vì một cờ như vậy gộp lại hai quyền mà thiết kế vừa tách ra.
          *     Hệ thống chặn người phát hành là chính người soạn bản nháp đó, kể cả khi
@@ -1023,6 +1116,10 @@ export interface components {
         PublishRequest: {
             /** Format: date-time */
             effective_from?: string | null;
+            /** @description Không có cột riêng (task T2.C3, báo cáo T2.4b): tin tức, biểu mẫu lưu ở
+             *     content_publication_log.reason của dòng action = published; mẫu thông báo chỉ lưu trong
+             *     audit_log.details của thao tác phát hành (nhóm config_change, tới khi chốt CC-152).
+             *      */
             publish_note?: string | null;
         };
         /** @description Tin tức hoặc thông báo chính thức. Soạn (news.draft) và phát hành
@@ -1131,6 +1228,10 @@ export interface components {
                 reason?: string;
             };
         };
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -1183,7 +1284,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

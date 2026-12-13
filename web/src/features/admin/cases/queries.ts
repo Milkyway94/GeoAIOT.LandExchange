@@ -9,12 +9,11 @@ export type OfficerCaseSummary = Tx["schemas"]["OfficerCaseSummary"];
 export type OfficerCaseDetail = Tx["schemas"]["OfficerCaseDetail"];
 
 /**
- * Route dùng mã hồ sơ đọc được (/admin/ho-so/:case_code, docs/07 mục 6.1) nhưng GET /admin/cases/{id}
- * nhận uuid. Tra uuid qua GET /admin/cases?q=<mã> và chỉ nhận dòng khớp đúng mã.
- * CẦN CHỐT: T2.9-CASE-BY-CODE — hợp đồng nên cho tra chi tiết theo case_code để bỏ bước này.
+ * Route dùng mã hồ sơ đọc được (/admin/ho-so/:case_code, docs/07 mục 6.1) còn GET /admin/cases/{id} nhận uuid.
+ * Tra uuid bằng GET /admin/cases?case_code= (khớp chính xác, 0 hoặc 1 phần tử trong phạm vi dữ liệu).
  */
 export async function resolveCaseId(caseCode: string): Promise<string> {
-  const res = await unwrap(api.transaction.GET("/admin/cases", { params: { query: { q: caseCode, page_size: 5 } } }));
+  const res = await unwrap(api.transaction.GET("/admin/cases", { params: { query: { case_code: caseCode, page_size: 1 } } }));
   const hit = (res.data ?? []).find((c) => c.case_code === caseCode);
   if (!hit?.id) throw new ApiError(404, "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.", "NOT_FOUND");
   return hit.id;

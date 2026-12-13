@@ -6,6 +6,7 @@ import { anchorView, type AnchorView } from "@/features/public/listing/listingVi
 
 type CaseTimelineEntry = components["schemas"]["CaseTimelineEntry"];
 type DocumentReviewStatus = components["schemas"]["DocumentReviewStatus"];
+type CitizenCaseDetail = components["schemas"]["CitizenCaseDetail"];
 
 /** Thời hạn khiếu nại quyết định từ chối theo docs/01 và CLAUDE.md: 30 ngày. */
 export const COMPLAINT_WINDOW_DAYS = 30;
@@ -16,6 +17,8 @@ export type ClosureView =
       decidedAt: string | null;
       reasonName: string | null;
       legalBasis: string | null;
+      /** Hạn khiếu nại do máy chủ tính theo appeal_days của mẫu lý do; null thì hiển thị quy tắc 30 ngày. */
+      appealDeadlineAt: string | null;
     }
   | { kind: "returned"; decidedAt: string | null; note: string | null }
   | { kind: "cancelled"; decidedAt: string | null }
@@ -31,15 +34,20 @@ function lastEntryTo(timeline: readonly CaseTimelineEntry[], state: CaseState): 
  * Khối giải thích khi hồ sơ dừng hoặc đóng. Lý do từ chối lấy đúng từ `reject_reason` (lý do mẫu kèm căn cứ pháp lý,
  * ràng buộc 7); không tự dựng lý do. Trạng thái luồng chính trả null.
  */
-export function closureView(state: CaseState | undefined, timeline: readonly CaseTimelineEntry[]): ClosureView | null {
+export function closureView(
+  state: CaseState | undefined,
+  timeline: readonly CaseTimelineEntry[],
+  rejectReason?: CitizenCaseDetail["reject_reason"],
+): ClosureView | null {
   if (!state) return null;
   if (state === "rejected") {
     const e = lastEntryTo(timeline, "rejected");
     return {
       kind: "rejected",
       decidedAt: e?.occurred_at ?? null,
-      reasonName: e?.reject_reason?.name ?? null,
-      legalBasis: e?.reject_reason?.legal_basis ?? null,
+      reasonName: rejectReason?.name ?? e?.reject_reason?.name ?? null,
+      legalBasis: rejectReason?.legal_basis ?? e?.reject_reason?.legal_basis ?? null,
+      appealDeadlineAt: rejectReason?.appeal_deadline_at ?? null,
     };
   }
   if (state === "returned") {
@@ -107,8 +115,8 @@ type PublicAnchorRef = components["schemas"]["PublicAnchorRef"];
 
 /**
  * Mốc sổ cái của hồ sơ theo quy tắc QT-L5 (dùng chung anchorView của C-04): chỉ hiện mã khi status = confirmed
- * VÀ có verification_code; không bao giờ dựng mã giả. CẦN CHỐT: T2.8-CASE-ANCHOR — CitizenCaseDetail chưa có trường
- * PublicAnchorRef nên hiện tại luôn ở nhánh "chưa có mã".
+ * VÀ có verification_code; không bao giờ dựng mã giả. Nguồn là CitizenCaseDetail.decision_anchor (mốc của quyết định
+ * gần nhất); null khi hồ sơ chưa có quyết định nào cần ghi mốc.
  */
 export function caseAnchorView(anchor: PublicAnchorRef | null | undefined): AnchorView {
   const v = anchorView(anchor);

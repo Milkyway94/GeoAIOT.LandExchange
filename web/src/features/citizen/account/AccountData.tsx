@@ -110,15 +110,27 @@ function Consents() {
   );
 }
 
+const DELETION_SCOPE = "notification_contact";
+
 function DataRequests() {
   const client = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
+  const [deleteKey] = useState(() => crypto.randomUUID());
   const exportReq = useMutation({
     mutationFn: () => unwrap(api.identity.GET("/me/data-export")),
     onSuccess: () => void client.invalidateQueries({ queryKey: PRIVACY_KEY }),
   });
   const deletion = useMutation({
-    mutationFn: () => unwrap(api.identity.POST("/me/deletion-request", { body: {} })),
+    mutationFn: () =>
+      unwrap(
+        api.identity.POST("/me/deletion-request", {
+          params: { header: { "Idempotency-Key": deleteKey } },
+          // CẦN CHỐT: T2.13-SUBJECT-SCOPE — chưa có danh mục subject_scope; dùng nhóm dữ liệu ví dụ của docs/03
+          // (notification_contact), phần công dân muốn xoá ghi ở request_text.
+          body: { subject_scope: DELETION_SCOPE, request_text: deleteText.trim() },
+        }),
+      ),
     onSuccess: () => {
       setConfirmDelete(false);
       void client.invalidateQueries({ queryKey: PRIVACY_KEY });
@@ -143,8 +155,14 @@ function DataRequests() {
         {confirmDelete ? (
           <div className="ac-confirm" role="group" aria-label="Xác nhận yêu cầu xoá">
             <p>Gửi yêu cầu xoá phần dữ liệu không bắt buộc lưu? Cán bộ phụ trách sẽ trả lời trong 72 giờ.</p>
+            <div className="field">
+              <label className="field__label" htmlFor="ac-del-text">
+                Dữ liệu bạn muốn xoá <span className="field__req">(bắt buộc)</span>
+              </label>
+              <textarea id="ac-del-text" className="field__control" rows={2} value={deleteText} onChange={(e) => setDeleteText(e.target.value)} />
+            </div>
             <div className="cc-actions">
-              <Button size="sm" onClick={() => deletion.mutate()} disabled={deletion.isPending}>
+              <Button size="sm" onClick={() => deletion.mutate()} disabled={deletion.isPending || deleteText.trim() === ""}>
                 Gửi yêu cầu xoá
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirmDelete(false)}>

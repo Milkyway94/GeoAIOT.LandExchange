@@ -26,6 +26,12 @@ export function CaseClosure({ view }: { view: ClosureView }) {
             <dt>Thời điểm quyết định</dt>
             <dd className="tn">{formatDateTime(view.decidedAt)}</dd>
           </div>
+          {view.appealDeadlineAt ? (
+            <div>
+              <dt>Hạn khiếu nại</dt>
+              <dd className="tn">{formatDateTime(view.appealDeadlineAt)}</dd>
+            </div>
+          ) : null}
         </dl>
         <p className="cc-alert__text">
           Bạn có quyền khiếu nại quyết định từ chối trong <strong>{COMPLAINT_WINDOW_DAYS} ngày</strong> kể từ ngày nhận

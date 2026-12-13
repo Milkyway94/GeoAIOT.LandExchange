@@ -8,7 +8,7 @@ export type SupplementaryCheck = Tx["schemas"]["SupplementaryCheck"];
 export type ParcelRestriction = Tx["schemas"]["ParcelRestriction"];
 export type Signature = Tx["schemas"]["Signature"];
 
-/** Mẫu lý do từ chối (bảng reject_reason, docs/03 mục 3.10). Hợp đồng trả `type: object`, nên đọc phòng thủ. */
+/** Mẫu lý do từ chối đã lọc để hiển thị (bảng reject_reason, docs/03 mục 3.10; lược đồ RejectReason). */
 export interface RejectReason {
   code: string;
   name: string;
@@ -19,35 +19,25 @@ export interface RejectReason {
   isAppealable: boolean;
 }
 
-function str(v: unknown): string | null {
-  return typeof v === "string" && v.trim() !== "" ? v : null;
-}
+type RejectReasonDto = Tx["schemas"]["RejectReason"];
 
 /**
- * Lọc mẫu lý do hợp lệ: bỏ mẫu thiếu mã, tên hoặc căn cứ pháp lý (CHECK length(legal_basis) > 0),
- * và mẫu đã ngừng dùng. CẦN CHỐT: T2.9-REJECT-REASON-SCHEMA — hợp đồng chưa có lược đồ phần tử.
+ * Lọc mẫu lý do hợp lệ: bỏ mẫu đã ngừng dùng và mẫu thiếu căn cứ pháp lý (CHECK length(legal_basis) > 0),
+ * xếp theo sort_order.
  */
-export function parseRejectReasons(items: readonly unknown[] | undefined): RejectReason[] {
-  const out: RejectReason[] = [];
-  for (const raw of items ?? []) {
-    if (typeof raw !== "object" || raw === null) continue;
-    const r = raw as Record<string, unknown>;
-    const code = str(r.code);
-    const name = str(r.name);
-    const legalBasis = str(r.legal_basis);
-    if (!code || !name || !legalBasis || r.is_active === false) continue;
-    const rc = str(r.related_condition);
-    out.push({
-      code,
-      name,
-      legalBasis,
-      description: str(r.description),
-      relatedCondition: rc && (ARTICLE55_ORDER as readonly string[]).includes(rc) ? (rc as ConditionCode) : null,
-      appealDays: typeof r.appeal_days === "number" ? r.appeal_days : null,
-      isAppealable: r.is_appealable !== false,
-    });
-  }
-  return out;
+export function parseRejectReasons(items: readonly RejectReasonDto[] | undefined): RejectReason[] {
+  return [...(items ?? [])]
+    .filter((r) => r.is_active && r.code.trim() !== "" && r.name.trim() !== "" && r.legal_basis.trim() !== "")
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map((r) => ({
+      code: r.code,
+      name: r.name,
+      legalBasis: r.legal_basis,
+      description: r.description?.trim() ? r.description : null,
+      relatedCondition: r.related_condition && (ARTICLE55_ORDER as readonly string[]).includes(r.related_condition) ? r.related_condition : null,
+      appealDays: r.appeal_days,
+      isAppealable: r.is_appealable,
+    }));
 }
 
 export interface RejectDraft {

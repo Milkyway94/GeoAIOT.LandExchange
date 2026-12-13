@@ -1,7 +1,8 @@
 // DỮ LIỆU GIẢ LẬP cho cổng quản trị (task T2.9) — không phải số liệu thật của TP Cần Thơ.
 // Mã hồ sơ, mã thửa, mã đơn vị mang tiền tố GL-; tên người là "giả lập". Kiểu lấy từ client sinh từ
-// contracts/openapi; phần hợp đồng chưa có lược đồ (data: object) theo đề xuất ở src/features/admin/common/untyped.ts.
+// contracts/openapi (lược đồ đủ từ task T2.C3).
 import type { components as Bc } from "@/api/generated/blockchain-service";
+import type { components as Id } from "@/api/generated/identity-service";
 import type { components as Lp } from "@/api/generated/land-parcel-service";
 import type { components as Tx } from "@/api/generated/transaction-service";
 import { NINH_KIEU, TAN_AN, VI_THANH, HUNG_PHU } from "./fixtures-public";
@@ -16,6 +17,15 @@ type AdminParcel = Lp["schemas"]["AdminParcel"];
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 type LedgerStatus = Bc["schemas"]["LedgerStatus"];
 type Signature = Tx["schemas"]["Signature"];
+type RejectReason = Tx["schemas"]["RejectReason"];
+type WorkloadReport = Tx["schemas"]["WorkloadReport"];
+type AssignableOfficer = Tx["schemas"]["AssignableOfficer"];
+type RestrictionListMeta = Lp["schemas"]["RestrictionListMeta"];
+type SecurityAlert = Bc["schemas"]["SecurityAlert"];
+type OfficerSelf = Id["schemas"]["OfficerSelf"];
+type RoleSummary = Id["schemas"]["RoleSummary"];
+type AccessReview = Id["schemas"]["AccessReview"];
+type RegistryBranch = Id["schemas"]["RegistryBranch"];
 
 /** Mã quyền theo vai trò, chép từ bảng role_permission nạp sẵn (db/identity/migrations/V001__init.sql). */
 export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[]>> = {
@@ -52,6 +62,7 @@ export function mockSign(summary: string): Signature {
 
 const OFFICER = { id: "2d8b6e3a-0000-4000-8000-000000000001", full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" };
 const OFFICER_2 = { id: "2d8b6e3a-0000-4000-8000-000000000002", full_name: "Cán bộ giả lập số 2", unit_name: OFFICER.unit_name };
+const OFFICER_3 = { id: "2d8b6e3a-0000-4000-8000-000000000003", full_name: "Cán bộ giả lập số 3", unit_name: "UBND phường giả lập" };
 
 const id = (n: number) => `7c1a0000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -160,8 +171,8 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       { id: id(602), role: "transferee", party_kind: "citizen", full_name: "Công dân giả lập B", national_id_masked: "0921******45", residence_admin_unit: NINH_KIEU, phone_masked: "09******88", vneid_verified: true },
     ],
     documents: [
-      { id: id(701), document_type: { code: "sale_contract", name: "Hợp đồng chuyển nhượng (bản thoả thuận)" }, file_name: "hop-dong-gia-lap.pdf", version_no: 1, size_bytes: 482_000, signature_status: "valid", review_status: "accepted" },
-      { id: id(702), document_type: { code: "land_certificate_scan", name: "Bản chụp Giấy chứng nhận" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
+      { id: id(701), document_type: { code: "notarized_contract", name: "Hợp đồng đã công chứng" }, file_name: "hop-dong-gia-lap.pdf", version_no: 1, size_bytes: 482_000, signature_status: "valid", review_status: "accepted" },
+      { id: id(702), document_type: { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
     ],
     active_restrictions: [],
     fees: { items: [], totals: {} },
@@ -178,7 +189,8 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
   };
 }
 
-export const MOCK_VERIFY_QUEUE: readonly VerificationQueueItem[] = MOCK_ADMIN_CASES.filter((c) => c.state === "verifying").map((c) => ({
+/** Hàng chờ xác thực: hồ sơ đã tiếp nhận (chờ nhận xử lý, bước "Nhận hồ sơ" của A-04) và đang xác thực. */
+export const MOCK_VERIFY_QUEUE: readonly VerificationQueueItem[] = MOCK_ADMIN_CASES.filter((c) => c.state === "verifying" || c.state === "received").map((c) => ({
   case_id: c.id, case_code: c.case_code, admin_unit: c.parcel?.admin_unit, area_m2: c.parcel?.area_m2,
   land_type: { code: "ODT", name: "Đất ở tại đô thị" }, submitted_at: c.submitted_at ?? undefined,
   current_step_due_at: c.current_step_due_at, sla_breached: c.sla_breached, article55_passed_count: c.id === id(1) ? 3 : 4,
@@ -186,7 +198,7 @@ export const MOCK_VERIFY_QUEUE: readonly VerificationQueueItem[] = MOCK_ADMIN_CA
 }));
 
 /** Mẫu lý do từ chối theo dữ liệu nạp sẵn bảng reject_reason (db/transaction V001), rút gọn. */
-export const MOCK_REJECT_REASONS = [
+export const MOCK_REJECT_REASONS: readonly RejectReason[] = [
   { code: "no_certificate", name: "Không có Giấy chứng nhận", legal_basis: "Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023", related_condition: "has_certificate", is_appealable: true, appeal_days: 30, is_active: true, sort_order: 10 },
   { code: "under_dispute", name: "Đất đang có tranh chấp", legal_basis: "Khoản 2 Điều 55 Luật Kinh doanh bất động sản 2023", related_condition: "no_dispute", is_appealable: true, appeal_days: 30, is_active: true, sort_order: 20 },
   { code: "seized_for_enforcement", name: "Quyền sử dụng đất bị kê biên", legal_basis: "Khoản 3 Điều 55 Luật Kinh doanh bất động sản 2023", related_condition: "no_seizure", is_appealable: true, appeal_days: 30, is_active: true, sort_order: 30 },
@@ -194,25 +206,32 @@ export const MOCK_REJECT_REASONS = [
   { code: "restricted_by_planning", name: "Thửa đất bị hạn chế quyền", legal_basis: "Luật Đất đai 2024 — kiểm bổ sung, không thuộc Điều 55", related_condition: null, is_appealable: true, appeal_days: 30, is_active: true, sort_order: 50 },
 ];
 
-export const MOCK_DOCUMENT_TYPES = [
-  { code: "sale_contract", name: "Hợp đồng chuyển nhượng" },
-  { code: "land_certificate_scan", name: "Bản chụp Giấy chứng nhận" },
-  { code: "ward_dispute_confirmation", name: "Xác nhận không tranh chấp của UBND phường, xã" },
-];
-
-export const MOCK_WORKLOAD = {
+export const MOCK_WORKLOAD: WorkloadReport = {
   officers: [
-    { officer: OFFICER, open_case_count: 12, breached_case_count: 1, avg_processing_days: 4.2 },
-    { officer: OFFICER_2, open_case_count: 9, breached_case_count: 0, avg_processing_days: 3.6 },
+    { officer: OFFICER, role_code: "verification_officer", open_case_count: 12, breached_case_count: 1, avg_processing_days: 4.2, case_load_limit: 15 },
+    { officer: OFFICER_2, role_code: "verification_officer", open_case_count: 9, breached_case_count: 0, avg_processing_days: 3.6, case_load_limit: 15 },
+    { officer: OFFICER_3, role_code: "receiving_officer", open_case_count: 4, breached_case_count: 0, avg_processing_days: 0.7, case_load_limit: null },
   ],
-};
-
-export const MOCK_PROCESSING_TIME = {
   steps: [
     { step_no: 2, avg_days: 0.8, limit_days: 1 },
     { step_no: 3, avg_days: 3.4, limit_days: 3 },
-    { step_no: 6, avg_days: 1.9, limit_days: 5 },
-    { step_no: 7, avg_days: 6.1, limit_days: 10 },
+  ],
+  computed_at: "2026-12-13T14:40:00+07:00",
+};
+
+/** Cán bộ phân công được theo vai trò (GET /admin/cases/{id}/assignable-officers). */
+export function mockAssignableOfficers(roleCode: string | null): AssignableOfficer[] {
+  return MOCK_WORKLOAD.officers
+    .filter((o) => !roleCode || o.role_code === roleCode)
+    .map((o) => ({ id: o.officer.id ?? "", full_name: o.officer.full_name ?? "", unit_name: o.officer.unit_name ?? null, open_case_count: o.open_case_count, case_load_limit: o.case_load_limit ?? null }));
+}
+
+export const MOCK_PROCESSING_TIME = {
+  steps: [
+    { step_no: 2, case_count: 14, avg_days: 0.8, limit_days: 1, breached_count: 1 },
+    { step_no: 3, case_count: 11, avg_days: 3.4, limit_days: 3, breached_count: 2 },
+    { step_no: 6, case_count: 6, avg_days: 1.9, limit_days: 5, breached_count: 0 },
+    { step_no: 7, case_count: 5, avg_days: 6.1, limit_days: 10, breached_count: 0 },
   ],
 };
 
@@ -227,9 +246,11 @@ function NHON_AI_REF() {
   return { code: "GL-NA", name: "Xã Nhơn Ái", level: "commune" as const };
 }
 
-export const MOCK_RESTRICTION_META = {
+export const MOCK_RESTRICTION_META: Omit<RestrictionListMeta, "page" | "page_size" | "total_items" | "total_pages"> = {
   active_count: 3, affected_parcel_count: 3, new_last_7d: 1, expiring_in_30d: 1,
   by_source: { enforcement_agency: 1, ilis_sync: 2, planning_db: 0, court_manual: 1, bank_manual: 0, officer_manual: 0 },
+  // Đếm văn bản đang hiệu lực theo loại; loại không có văn bản thì vắng mặt.
+  by_type: { seizure: 1, mortgage: 1, court_order: 1 },
 };
 
 export const MOCK_ADMIN_PARCELS: readonly AdminParcel[] = [
@@ -239,26 +260,33 @@ export const MOCK_ADMIN_PARCELS: readonly AdminParcel[] = [
   { id: id(404), parcel_code: "335-GL-2026", map_sheet_no: "29", admin_unit: VI_THANH, area_m2: 1204.2, trade_status: "tradable", sync_status: "syncing", certificate: { status: "processing" }, owners: [{ full_name: "Công dân giả lập E" }] },
 ];
 
+const RESOLUTION_ITEMS: AdminParcel[] = [
+  { id: id(411), parcel_code: "148-GL-2026", map_sheet_no: "42", admin_unit: TAN_AN, area_m2: 312.4, trade_status: "in_case", sync_status: "matched", address_resolution_status: "needs_manual", legacy_address_text: "Phường giả lập X (cũ)", certificate: { status: "issued" }, owners: [] },
+  { id: id(412), parcel_code: "072-GL-2018", map_sheet_no: "11", admin_unit: HUNG_PHU, area_m2: 140, trade_status: "tradable", sync_status: "matched", address_resolution_status: "needs_manual", legacy_address_text: "Phường giả lập Y (cũ)", certificate: { status: "issued" }, owners: [] },
+];
+
+/** GET /admin/parcels/address-resolution: thửa cần xác nhận đơn vị hành chính mới và số thửa theo trạng thái. */
 export const MOCK_ADDRESS_RESOLUTION = {
-  auto_matched_count: 1840, needs_manual_count: 212, unresolved_count: 9,
-  examples: [
-    { legacy_name: "Phường giả lập X (cũ)", candidate_names: ["Phường Tân An", "Phường Ninh Kiều"], parcel_count: 120 },
-    { legacy_name: "Phường giả lập Y (cũ)", candidate_names: ["Phường Hưng Phú"], parcel_count: 46, note: "tên cũ trùng với đơn vị khác" },
-  ],
+  items: RESOLUTION_ITEMS,
+  count_by_status: { auto_matched: 18, needs_manual: 2, unresolved: 1, pending: 3 },
 };
 
 export const MOCK_AUDIT_ENTRIES: readonly AuditLogEntry[] = [
-  { id: id(101), occurred_at: "2026-12-13T14:32:08+07:00", category: "case_decision", action_code: "case.approve", action_label: "Duyệt hồ sơ", actor_kind: "officer", actor_label: "Cán bộ giả lập", target_label: "GL-HS-2026-0005", client_ip: "10.0.0.21", result: "success", anchor: { network: "besu", status: "confirmed", tx_hash: "0x5f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f41", id: id(951) } },
-  { id: id(102), occurred_at: "2026-12-13T14:18:45+07:00", category: "case_decision", action_code: "case.reject", action_label: "Từ chối hồ sơ", actor_kind: "officer", actor_label: "Cán bộ giả lập số 2", target_label: "GL-HS-2026-0006", client_ip: "10.0.0.8", result: "success", anchor: { network: "besu", status: "pending", id: id(953) } },
-  { id: id(103), occurred_at: "2026-12-13T13:57:22+07:00", category: "auth", action_code: "auth.login_failed", action_label: "Đăng nhập thất bại", actor_kind: "unknown", target_label: "tk: canbo.gialap3", client_ip: "192.0.2.44", result: "failure" },
-  { id: id(104), occurred_at: "2026-12-13T12:05:33+07:00", category: "export", action_code: "export.small", action_label: "Xuất báo cáo", actor_kind: "officer", actor_label: "Cán bộ giả lập", target_label: "GL-BC-12", client_ip: "10.0.0.21", result: "success", is_sensitive: true },
+  { id: id(101), occurred_at: "2026-12-13T14:32:08+07:00", category: "case_decision", action_code: "case.approve", action_label: "Duyệt hồ sơ", actor_kind: "officer", actor_label: "Cán bộ giả lập", target_label: "GL-HS-2026-0005", client_ip: "10.0.0.21", result: "success", anchor: { network: "besu", status: "confirmed", tx_hash: "0x5f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f41", id: id(951) }, anchor_status: "anchored" },
+  { id: id(102), occurred_at: "2026-12-13T14:18:45+07:00", category: "case_decision", action_code: "case.reject", action_label: "Từ chối hồ sơ", actor_kind: "officer", actor_label: "Cán bộ giả lập số 2", target_label: "GL-HS-2026-0006", client_ip: "10.0.0.8", result: "success", anchor: null, anchor_status: "pending" },
+  { id: id(103), occurred_at: "2026-12-13T13:57:22+07:00", category: "auth", action_code: "auth.login_failed", action_label: "Đăng nhập thất bại", actor_kind: "unknown", target_label: "tk: canbo.gialap3", client_ip: "192.0.2.44", result: "failure", anchor: null, anchor_status: "not_applicable" },
+  { id: id(104), occurred_at: "2026-12-13T12:05:33+07:00", category: "export", action_code: "export.small", action_label: "Xuất báo cáo", actor_kind: "officer", actor_label: "Cán bộ giả lập", target_label: "GL-BC-12", client_ip: "10.0.0.21", result: "success", is_sensitive: true, anchor: null, anchor_status: "not_applicable" },
 ];
 
 export const MOCK_AUDIT_SUMMARY = { day: "2026-12-13", event_count: 4, failed_login_count: 1, anomaly_alert_count: 1, sensitive_action_count: 1, computed_at: "2026-12-13T14:40:00+07:00" };
 
-export const MOCK_SECURITY_ALERTS = {
-  alerts: [{ id: id(201), title: "Năm lần đăng nhập sai liên tiếp", detail: "Tài khoản giả lập canbo.gialap3 · đã tự động khoá", severity: "critical", occurred_at: "2026-12-13T13:57:22+07:00" }],
-};
+export const MOCK_SECURITY_ALERTS: readonly SecurityAlert[] = [
+  { id: id(201), alert_code: "auth.brute_force", title: "Năm lần đăng nhập sai liên tiếp", detail: "Tài khoản giả lập canbo.gialap3 · đã tự động khoá", severity: "critical", occurred_at: "2026-12-13T13:57:22+07:00", actor_label: null, review: null },
+  {
+    id: id(202), alert_code: "export.off_hours", title: "Xuất báo cáo ngoài giờ hành chính", detail: "Báo cáo giả lập GL-BC-11", severity: "warning", occurred_at: "2026-12-12T21:10:00+07:00", actor_label: "Cán bộ giả lập",
+    review: { reviewed_by: OFFICER_2, reviewed_at: "2026-12-13T08:15:00+07:00", outcome: "false_positive", note: "Xuất theo yêu cầu họp khẩn của lãnh đạo (giả lập)." },
+  },
+];
 
 export const MOCK_LEDGER: LedgerStatus = {
   primary_network: "besu",
@@ -266,22 +294,45 @@ export const MOCK_LEDGER: LedgerStatus = {
   phase_label: "Giai đoạn giả lập",
   layers: [
     { network: "local_hash_chain", role: "archive", status: "healthy", pending_count: 0, last_anchored_at: "2026-12-13T14:00:00+07:00" },
-    { network: "besu", role: "primary", status: "healthy", consensus: "IBFT 2.0", validator_count: 4, pending_count: 1, oldest_pending_at: "2026-12-13T14:18:45+07:00", last_anchored_at: "2026-12-13T14:00:00+07:00", chain_id: "gl-1337" },
+    { network: "besu", role: "primary", status: "healthy", consensus: "IBFT 2.0", validator_count: 4, validators_online: 4, pending_count: 1, oldest_pending_at: "2026-12-13T14:18:45+07:00", last_anchored_at: "2026-12-13T14:00:00+07:00", chain_id: "gl-1337" },
     { network: "ndachain", role: null, status: "not_connected", pending_count: 0 },
   ],
 };
 
-export const MOCK_USERS = [
-  { id: id(1001), user_kind: "officer", full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00" },
-  { id: id(1002), user_kind: "officer", full_name: "Cán bộ giả lập số 2", username: "canbo.gialap2", roles: ["verification_officer"], unit_name: OFFICER.unit_name, account_status: "active", last_login_at: "2026-12-13T07:45:00+07:00" },
-  { id: id(1003), user_kind: "officer", full_name: "Cán bộ giả lập số 3", username: "canbo.gialap3", roles: ["receiving_officer"], unit_name: "UBND phường giả lập", account_status: "locked", last_login_at: "2026-12-11T16:40:00+07:00" },
-  { id: id(1004), user_kind: "citizen", full_name: "Công dân giả lập A", username: null, roles: [], unit_name: null, account_status: "active", last_login_at: "2026-12-12T20:10:00+07:00" },
+export const MOCK_BRANCHES: readonly RegistryBranch[] = [
+  { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL-I", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I (giả lập)", region_no: 1, is_active: true, admin_unit_codes: [TAN_AN.code, NINH_KIEU.code] },
+  { id: "b1000000-0000-4000-8000-000000000002", branch_code: "KV-GL-II", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực II (giả lập)", region_no: 2, is_active: true, admin_unit_codes: [HUNG_PHU.code, VI_THANH.code] },
 ];
 
-export const MOCK_ROLES = (["receiving_officer", "verification_officer", "unit_leader", "system_admin"] as const).map((code) => ({
+const BRANCH_REF = { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL-I", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I (giả lập)" };
+
+export const MOCK_USERS: readonly OfficerSelf[] = [
+  { id: id(1001), full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00" },
+  { id: id(1002), full_name: "Cán bộ giả lập số 2", username: "canbo.gialap2", roles: ["verification_officer"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T07:45:00+07:00" },
+  { id: id(1003), full_name: "Cán bộ giả lập số 3", username: "canbo.gialap3", roles: ["receiving_officer"], unit_name: "UBND phường giả lập", scope_kind: "admin_unit", account_status: "locked", last_login_at: "2026-12-11T16:40:00+07:00" },
+  { id: id(1004), full_name: "Quản trị giả lập", username: "quantri.gialap", roles: ["system_admin"], unit_name: "Văn phòng Đăng ký đất đai (giả lập)", scope_kind: "city", account_status: "active", last_login_at: "2026-12-13T07:30:00+07:00" },
+];
+
+/** Tài khoản quá hạn rà soát quyền truy cập (giả lập): khớp bộ lọc access_review_overdue. */
+export const MOCK_REVIEW_OVERDUE_IDS: readonly string[] = [id(1003)];
+
+const ROLE_NAME: Readonly<Record<MockOfficerRole, string>> = {
+  receiving_officer: "Cán bộ tiếp nhận",
+  verification_officer: "Cán bộ xác thực",
+  unit_leader: "Lãnh đạo đơn vị",
+  system_admin: "Quản trị hệ thống",
+};
+
+export const MOCK_ROLES: readonly RoleSummary[] = (["receiving_officer", "verification_officer", "unit_leader", "system_admin"] as const).map((code) => ({
   code,
-  name: { receiving_officer: "Cán bộ tiếp nhận", verification_officer: "Cán bộ xác thực", unit_leader: "Lãnh đạo đơn vị", system_admin: "Quản trị hệ thống" }[code],
-  permissions: ROLE_PERMISSIONS[code],
-  default_scope_kind: code === "system_admin" ? "city" : code === "receiving_officer" ? "admin_unit" : "branch",
+  name: ROLE_NAME[code],
+  permissions: [...ROLE_PERMISSIONS[code]],
   can_view_case_content: code !== "system_admin",
+  requires_data_scope: code !== "system_admin",
+  is_system: true,
+  active_officer_count: MOCK_USERS.filter((u) => u.account_status === "active" && (u.roles ?? []).includes(code)).length,
 }));
+
+export const MOCK_ACCESS_REVIEWS: readonly AccessReview[] = [
+  { id: id(1101), scope_kind: "branch", registry_branch: BRANCH_REF, status: "open", opened_by: OFFICER, opened_at: "2026-12-01T09:00:00+07:00", due_date: "2026-12-31", note: null, account_count: 3, reviewed_count: 1 },
+];

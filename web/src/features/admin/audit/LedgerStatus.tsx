@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { ApiError, errorMessage, unwrap } from "@/api/errors";
 import { Badge, ErrorState, ForbiddenState, LoadingState } from "@/design";
 import { formatDateTime, formatInt } from "@/lib/format";
-import { checkLedger, type LedgerLayer } from "../common/anchor";
+import { checkLedger, validatorView, type LedgerLayer } from "../common/anchor";
 import { ANCHOR_ROLE_LABEL, NETWORK_LABEL } from "../common/labels";
 
 const LAYER_NO: Readonly<Record<string, number>> = { local_hash_chain: 1, besu: 2, ndachain: 3 };
@@ -27,6 +27,14 @@ export function pendingText(l: LedgerLayer): string {
   if (l.role === null || l.role === undefined) return "Theo lộ trình";
   if (!l.pending_count) return "Không còn bản ghi chờ";
   return `${formatInt(l.pending_count)} bản ghi chờ ghi mốc${l.oldest_pending_at ? `, cũ nhất ${formatDateTime(l.oldest_pending_at)}` : ""}`;
+}
+
+/** "3/4 validator trực tuyến"; chưa đọc được số đang trả lời thì nói rõ, không suy từ tổng số. */
+export function validatorText(l: LedgerLayer): string | null {
+  const v = validatorView(l);
+  if (v.kind === "none") return null;
+  if (v.kind === "unknown") return `${formatInt(v.total)} validator · chưa đọc được số đang trực tuyến`;
+  return `${formatInt(v.online)}/${formatInt(v.total)} validator trực tuyến`;
 }
 
 function roleText(l: LedgerLayer): string {
@@ -62,14 +70,27 @@ export function LedgerStatusTable() {
               </div>
               <p className="a-sub tn">
                 {l.consensus ? `${l.consensus} · ` : ""}
-                {l.validator_count ? `${formatInt(l.validator_count)} validator · ` : ""}
+                {validatorText(l) ? `${validatorText(l)} · ` : ""}
                 Ghi mốc gần nhất: {formatDateTime(l.last_anchored_at)} · {pendingText(l)}
               </p>
+              <QuorumAlert l={l} />
             </li>
           );
         })}
       </ul>
     </>
+  );
+}
+
+/** Dưới ngưỡng đồng thuận thì lớp không ghi được khối mới: cảnh báo mức cao, bản ghi nằm chờ trong hàng đợi. */
+function QuorumAlert({ l }: { l: LedgerLayer }) {
+  const v = validatorView(l);
+  if (v.kind !== "known" || !v.belowQuorum) return null;
+  return (
+    <p className="a-text-e" role="alert">
+      Chỉ {formatInt(v.online)}/{formatInt(v.total)} validator trực tuyến, dưới ngưỡng đồng thuận {formatInt(v.quorum)}: lớp này không ghi được
+      mốc mới. Bản ghi nằm chờ trong hàng đợi, nghiệp vụ vẫn chạy.
+    </p>
   );
 }
 
@@ -116,7 +137,8 @@ export function LedgerHealthRows() {
                 {NETWORK_LABEL[l.network]} ({roleText(l).toLowerCase()}){l.consensus ? ` — ${l.consensus}` : ""}
               </span>
               <span className={`a-health__status a-health__status--${tone}`}>
-                {v.label} · {pendingText(l)}
+                {v.label}
+                {validatorText(l) ? ` · ${validatorText(l)}` : ""} · {pendingText(l)}
               </span>
             </li>
           );

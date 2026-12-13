@@ -82,6 +82,21 @@ export function checkLedger(status: LedgerStatus): LedgerCheck {
   return { ok: true, layers: LAYER_ORDER.map((n) => byNet.get(n) as LedgerLayer) };
 }
 
-/** Mạng có validator dưới ngưỡng đồng thuận cần cảnh báo mức cao. CẦN CHỐT: T2.9-VALIDATOR-ONLINE —
- *  hợp đồng chỉ có tổng số validator, chưa có số validator đang trực tuyến. */
-export const IBFT_MIN_ONLINE = 3;
+export type ValidatorView =
+  | { kind: "none" }
+  | { kind: "unknown"; total: number }
+  | { kind: "known"; online: number; total: number; quorum: number; belowQuorum: boolean };
+
+/**
+ * Số validator đang trả lời trên tổng số (LedgerLayerStatus.validators_online, validator_count). Ngưỡng
+ * đồng thuận IBFT 2.0 là ceil(2n/3) validator (bốn validator thì cần ba). Không có validators_online thì
+ * nói rõ "chưa đọc được", không suy từ validator_count.
+ */
+export function validatorView(l: Pick<LedgerLayer, "validator_count" | "validators_online">): ValidatorView {
+  const total = l.validator_count ?? 0;
+  if (total <= 0) return { kind: "none" };
+  const online = l.validators_online;
+  if (online === null || online === undefined) return { kind: "unknown", total };
+  const quorum = Math.ceil((2 * total) / 3);
+  return { kind: "known", online, total, quorum, belowQuorum: online < quorum };
+}

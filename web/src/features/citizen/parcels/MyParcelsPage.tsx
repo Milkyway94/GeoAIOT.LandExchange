@@ -3,6 +3,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, CircleAlert, Info, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/land-parcel-service";
@@ -114,9 +115,36 @@ function ParcelCard({ p }: { p: MyParcel }) {
   );
 }
 
+export interface ReconcileDraft {
+  certificateNo: string;
+  mapSheetNo: string;
+  parcelNo: string;
+  note: string;
+}
+
+const EMPTY_RECONCILE: ReconcileDraft = { certificateNo: "", mapSheetNo: "", parcelNo: "", note: "" };
+
+/** Thân POST /me/parcels/reconcile-request: chỉ gửi trường công dân đã nhập; số GCN bắt buộc. */
+export function buildReconcileBody(d: ReconcileDraft): { certificate_no: string; map_sheet_no?: string; parcel_no?: string; note?: string } {
+  return {
+    certificate_no: d.certificateNo.trim(),
+    ...(d.mapSheetNo.trim() ? { map_sheet_no: d.mapSheetNo.trim() } : {}),
+    ...(d.parcelNo.trim() ? { parcel_no: d.parcelNo.trim() } : {}),
+    ...(d.note.trim() ? { note: d.note.trim() } : {}),
+  };
+}
+
 function MissingParcel() {
   const coverage = useQuery({ queryKey: ["coverage"], queryFn: () => unwrap(api.reporting.GET("/digitization-coverage")) });
-  const reconcile = useMutation({ mutationFn: () => unwrap(api.landParcel.POST("/me/parcels/reconcile-request", { body: {} })) });
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<ReconcileDraft>(EMPTY_RECONCILE);
+  const [touched, setTouched] = useState(false);
+  const [key] = useState(() => crypto.randomUUID());
+  const reconcile = useMutation({
+    mutationFn: () =>
+      unwrap(api.landParcel.POST("/me/parcels/reconcile-request", { params: { header: { "Idempotency-Key": key } }, body: buildReconcileBody(draft) })),
+  });
+  const invalid = draft.certificateNo.trim() === "";
   const rate = coverage.data?.data?.totals?.digitized_rate_pct;
   return (
     <section className="cd pc-missing" aria-labelledby="pc-missing">
@@ -137,11 +165,73 @@ function MissingParcel() {
           trước sắp xếp nên chưa khớp. Sàn không tự sửa dữ liệu đăng ký đất đai; bạn gửi yêu cầu đối chiếu để chi nhánh
           Văn phòng Đăng ký đất đai kiểm tra.
         </p>
-        <div className="cc-actions">
-          <Button variant="secondary" size="sm" onClick={() => reconcile.mutate()} disabled={reconcile.isPending || reconcile.isSuccess}>
-            {reconcile.isSuccess ? "Đã gửi yêu cầu đối chiếu" : "Gửi yêu cầu đối chiếu GCN"}
-          </Button>
-        </div>
+        {reconcile.isSuccess ? (
+          <p className="cc-sub" role="status">
+            Đã gửi yêu cầu đối chiếu. Chi nhánh Văn phòng Đăng ký đất đai sẽ kiểm tra và thông báo kết quả cho bạn.
+          </p>
+        ) : open ? (
+          <form
+            className="pc-reconcile"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setTouched(true);
+              if (!invalid) reconcile.mutate();
+            }}
+          >
+            <div className="field">
+              <label className="field__label" htmlFor="pc-rc-cert">
+                Số phát hành hoặc số vào sổ của Giấy chứng nhận <span className="field__req">(bắt buộc)</span>
+              </label>
+              <input
+                id="pc-rc-cert"
+                className="field__control"
+                value={draft.certificateNo}
+                aria-invalid={touched && invalid}
+                aria-describedby={touched && invalid ? "pc-rc-err" : undefined}
+                onChange={(e) => setDraft({ ...draft, certificateNo: e.target.value })}
+              />
+              {touched && invalid ? (
+                <span id="pc-rc-err" className="field__error">
+                  Nhập số Giấy chứng nhận ghi trên giấy.
+                </span>
+              ) : null}
+            </div>
+            <div className="pc-reconcile__row">
+              <div className="field">
+                <label className="field__label" htmlFor="pc-rc-sheet">
+                  Số tờ bản đồ
+                </label>
+                <input id="pc-rc-sheet" className="field__control" value={draft.mapSheetNo} onChange={(e) => setDraft({ ...draft, mapSheetNo: e.target.value })} />
+              </div>
+              <div className="field">
+                <label className="field__label" htmlFor="pc-rc-parcel">
+                  Số thửa
+                </label>
+                <input id="pc-rc-parcel" className="field__control" value={draft.parcelNo} onChange={(e) => setDraft({ ...draft, parcelNo: e.target.value })} />
+              </div>
+            </div>
+            <div className="field">
+              <label className="field__label" htmlFor="pc-rc-note">
+                Địa chỉ ghi trên giấy và ghi chú thêm
+              </label>
+              <textarea id="pc-rc-note" className="field__control" rows={2} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+            </div>
+            <div className="cc-actions">
+              <Button type="submit" size="sm" disabled={reconcile.isPending}>
+                {reconcile.isPending ? "Đang gửi…" : "Gửi yêu cầu đối chiếu"}
+              </Button>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setOpen(false)} disabled={reconcile.isPending}>
+                Huỷ
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="cc-actions">
+            <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+              Gửi yêu cầu đối chiếu GCN
+            </Button>
+          </div>
+        )}
         {reconcile.isError ? (
           <p className="field__error" role="alert">
             {errorMessage(reconcile.error)}
@@ -168,7 +258,13 @@ export function MyParcelsPage() {
           <p className="p-lead">
             Danh sách thửa đất bạn đang đứng tên trên Giấy chứng nhận, lấy trực tiếp từ hệ thống đăng ký đất đai của thành phố.
           </p>
-          {meta?.ilis_synced_at ? (
+          {meta?.ilis_available === false ? (
+            <p className="cc-note cc-note--warn" role="status">
+              Chưa đọc được hệ thống đăng ký đất đai lúc này; danh sách lấy từ bản sao của sàn
+              {meta.ilis_synced_at ? `, cập nhật lần cuối ${formatDateTime(meta.ilis_synced_at)}` : ""} và có thể chưa mới nhất.
+            </p>
+          ) : null}
+          {meta?.ilis_synced_at && meta.ilis_available !== false ? (
             <p className="pc-sync">
               <Check size={13} aria-hidden="true" /> Đồng bộ lúc <span className="tn">{formatDateTime(meta.ilis_synced_at)}</span> · Dữ
               liệu do Văn phòng Đăng ký đất đai thành phố quản lý <MockNote />

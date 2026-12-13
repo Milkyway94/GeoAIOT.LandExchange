@@ -322,7 +322,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Consent"];
                         };
                     };
                 };
@@ -992,9 +992,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Danh sách các đợt rà soát quyền định kỳ
+         * @description Task T2.C3 (docs/07 mục 3, bảng endpoint còn thiếu mục 3; AC-034). Đề xuất của tài liệu.
+         *     Mã quyền như POST.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "open" | "closed";
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AccessReview"][];
+                            meta?: components["schemas"]["PageMeta"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
         put?: never;
-        /** Mở đợt rà soát quyền định kỳ */
+        /**
+         * Mở đợt rà soát quyền định kỳ
+         * @description Mã quyền user.review.open (docs/06 mục 2.5). Mỗi phạm vi chỉ một đợt đang mở: trùng trả 409.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1004,24 +1040,25 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AccessReviewCreate"];
                 };
             };
             responses: {
-                /** @description Thành công */
-                200: {
+                /** @description Đã mở đợt */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["AccessReview"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1297,7 +1334,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["RegistryBranch"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -1341,7 +1378,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["RoleSummary"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -1374,6 +1411,13 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Tìm theo họ tên, tên đăng nhập, thư điện tử (task T2.C3). */
+                    q?: string;
+                    account_status?: components["schemas"]["AccountStatus"][];
+                    role_code?: string[];
+                    registry_branch_id?: string;
+                    /** @description true: chỉ tài khoản quá chu kỳ rà soát quyền (AC-034, access_review_months). */
+                    access_review_overdue?: boolean;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -1391,20 +1435,32 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["OfficerSelf"][];
-                            meta?: components["schemas"]["PageMeta"];
+                            meta?: components["schemas"]["OfficerListMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
         };
         put?: never;
-        /** Thêm cán bộ */
+        /**
+         * Thêm cán bộ
+         * @description Tạo tài khoản cán bộ ở sàn và người dùng ở realm cán bộ của Keycloak (D-08). Mã quyền
+         *     user.manage. Idempotency-Key bắt buộc (task T2.C3, docs/04 mục 1.6): mạng chậm bấm hai lần
+         *     không tạo hai tài khoản; bản phát lại không chứa mật khẩu tạm.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -1414,20 +1470,21 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Đã tạo */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["OfficerAccountCreateResult"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1476,7 +1533,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["OfficerSelf"];
                         };
                     };
                 };
@@ -1503,7 +1560,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -1522,7 +1582,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["OfficerAccountStatusResult"];
                         };
                     };
                 };
@@ -1530,6 +1590,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1552,7 +1613,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
@@ -1571,7 +1635,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["OfficerAccountStatusResult"];
                         };
                     };
                 };
@@ -1579,6 +1643,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1673,7 +1738,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Citizen"];
                         };
                     };
                 };
@@ -1693,7 +1758,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Yêu cầu kết xuất bản sao dữ liệu cá nhân */
+        /**
+         * Yêu cầu kết xuất bản sao dữ liệu cá nhân
+         * @description Đường rút gọn (QT-PR9): tạo đúng một yêu cầu request_type = export với thời hạn 72 giờ, hoặc trả
+         *     yêu cầu export đang mở của chính mình. Phản hồi là PrivacyRequest (task T2.C3).
+         *
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1710,7 +1780,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["PrivacyRequest"];
                         };
                     };
                 };
@@ -1753,7 +1823,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["Delegation"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -1773,7 +1843,18 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "multipart/form-data": {
+                        agent_national_id: string;
+                        relationship?: string;
+                        scope_parcel_code?: string;
+                        scope_actions: ("submit_case" | "upload_document" | "pay_fee")[];
+                        /** Format: date */
+                        valid_from: string;
+                        /** Format: date */
+                        valid_to: string;
+                        /** @description Văn bản uỷ quyền đã công chứng, PDF có chữ ký số của tổ chức công chứng. */
+                        deed_file: string;
+                    };
                 };
             };
             responses: {
@@ -1784,7 +1865,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Delegation"];
                         };
                     };
                 };
@@ -1829,7 +1910,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["Delegation"];
                         };
                     };
                 };
@@ -1856,13 +1937,21 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        subject_scope: string;
+                        request_text: string;
+                    };
                 };
             };
             responses: {
@@ -1873,7 +1962,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["PrivacyRequest"];
                         };
                     };
                 };
@@ -1939,13 +2028,18 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["PrivacyRequestCreate"];
                 };
             };
             responses: {
@@ -2015,6 +2109,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phiên đăng nhập đang mở của chính công dân
+         * @description Quyền session.read_own của công dân (docs/06 mục 2.6). Task T2.C3, đề xuất của tài liệu.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CitizenSession"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                /** @description Keycloak không phản hồi (INTEGRATION_UNAVAILABLE) */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2059,18 +2204,24 @@ export interface components {
             allow_personal_data: boolean;
         };
         /** @description Thân POST /admin/users, tên trường theo cột identity.officer, officer_role,
-         *     officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Phản hồi kèm
-         *     one_time_password đúng một lần; bản phát lại theo Idempotency-Key không có
-         *     one_time_password (docs/04 mục 1.6).
+         *     officer_data_scope (task T2.C2 theo hiện thực T2.2, đề xuất). Task T2.C3 (báo cáo T2.2c): email,
+         *     unit_name bắt buộc vì hai cột NOT NULL. Phản hồi OfficerAccountCreateResult kèm one_time_password
+         *     đúng một lần; bản phát lại theo Idempotency-Key không có one_time_password và có
+         *     one_time_password_redelivered = false (docs/04 mục 1.6).
          *      */
         OfficerAccountCreate: {
             username: string;
             full_name: string;
-            email?: string | null;
+            /**
+             * Format: email
+             * @description officer.email, NOT NULL UNIQUE (task T2.C3: bắt buộc, trước đây cho null).
+             */
+            email: string;
             phone?: string | null;
             /** Format: uuid */
             registry_branch_id?: string | null;
-            unit_name?: string | null;
+            /** @description officer.unit_name, NOT NULL (task T2.C3: bắt buộc). */
+            unit_name: string;
             /** Format: date */
             account_valid_to?: string | null;
             /** @description role.code. */
@@ -2083,11 +2234,16 @@ export interface components {
          *      */
         OfficerAccountUpdate: {
             full_name?: string;
-            email?: string | null;
+            /**
+             * Format: email
+             * @description Không nhận null: cột NOT NULL (task T2.C3).
+             */
+            email?: string;
             phone?: string | null;
             /** Format: uuid */
             registry_branch_id?: string | null;
-            unit_name?: string | null;
+            /** @description Không nhận null: cột NOT NULL (task T2.C3). */
+            unit_name?: string;
             /** Format: date */
             account_valid_to?: string | null;
             roles?: string[];
@@ -2161,16 +2317,24 @@ export interface components {
         };
         PasswordResetResult: {
             /** Format: uuid */
-            officer_id?: string;
-            /** @description Chỉ trả về MỘT LẦN trong phản hồi này, không lưu dạng rõ ở đâu, không
-             *     xuất hiện trong bất kỳ loại log nào.
+            officer_id: string;
+            /** @description Chỉ có trong phản hồi của lần xử lý đầu, không lưu dạng rõ ở đâu, không xuất hiện trong bất
+             *     kỳ loại log nào. Vắng mặt trong bản phát lại theo Idempotency-Key (docs/04 mục 1.6).
              *      */
             one_time_password?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Chỉ có khi bản triển khai đã cấu hình thời hạn mật khẩu tạm (CẦN CHỐT T2.2-OTP-EXPIRY).
+             */
             one_time_password_expires_at?: string;
             /** @constant */
-            must_change_on_first_login?: true;
-            sessions_revoked?: number;
+            must_change_on_first_login: true;
+            /** @description Thêm ở task T2.C3 (docs/04 mục 1.6, báo cáo T2.2c). true ở lần xử lý đầu (one_time_password
+             *     có trong phản hồi này); false ở bản phát lại (Idempotent-Replay: true), khi đó không có
+             *     one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
+             *      */
+            one_time_password_redelivered: boolean;
+            sessions_revoked: number;
         };
         OfficerSelf: {
             /** Format: uuid */
@@ -2349,6 +2513,163 @@ export interface components {
             is_overdue?: boolean;
             version?: number;
         };
+        /** @description Phản hồi POST /admin/users (task T2.C3, đề xuất): tài khoản vừa tạo và mật khẩu tạm một lần. */
+        OfficerAccountCreateResult: components["schemas"]["OfficerSelf"] & {
+            /** @description Chỉ có trong phản hồi của lần xử lý đầu, không lưu dạng rõ ở đâu, không xuất hiện trong bất
+             *     kỳ loại log nào. Vắng mặt trong bản phát lại theo Idempotency-Key (docs/04 mục 1.6).
+             *      */
+            one_time_password?: string;
+            /**
+             * Format: date-time
+             * @description Chỉ có khi bản triển khai đã cấu hình thời hạn mật khẩu tạm (CẦN CHỐT T2.2-OTP-EXPIRY).
+             */
+            one_time_password_expires_at?: string;
+            /** @constant */
+            must_change_on_first_login: true;
+            /** @description Thêm ở task T2.C3 (docs/04 mục 1.6, báo cáo T2.2c). true ở lần xử lý đầu (one_time_password
+             *     có trong phản hồi này); false ở bản phát lại (Idempotent-Replay: true), khi đó không có
+             *     one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
+             *      */
+            one_time_password_redelivered: boolean;
+        };
+        /**
+         * @description Enum account_status của db/identity.
+         * @enum {string}
+         */
+        AccountStatus: "active" | "locked" | "suspended" | "revoked";
+        OfficerListMeta: components["schemas"]["PageMeta"] & {
+            /** @description Khoá là giá trị account_status. */
+            status_counts: {
+                [key: string]: number;
+            };
+            /** @description Số tài khoản active có last_access_review_at trống hoặc cũ hơn access_review_months (AC-034). */
+            access_review_overdue_count: number;
+        };
+        /** @description Phản hồi khoá, mở khoá tài khoản (task T2.C3). Khoá tài khoản thu hồi mọi phiên (security.session_revoked). */
+        OfficerAccountStatusResult: {
+            /** Format: uuid */
+            officer_id: string;
+            account_status: components["schemas"]["AccountStatus"];
+            sessions_revoked: number;
+            version?: number;
+        };
+        /** @description Một dòng identity.role kèm mã quyền (role_permission) và số tài khoản đang giữ (task T2.C3). */
+        RoleSummary: {
+            /** @example verification_officer */
+            code: string;
+            name: string;
+            description?: string | null;
+            /** @description Mã quyền trong 90 mã của bảng permission. */
+            permissions: string[];
+            /** @description false với system_admin (CLAUDE.md ràng buộc 9). */
+            can_view_case_content: boolean;
+            requires_data_scope: boolean;
+            is_system?: boolean;
+            /** @description Số tài khoản active có vai trò này đang hiệu lực. */
+            active_officer_count?: number;
+        };
+        /** @description Một dòng identity.registry_branch kèm địa bàn đang phụ trách (registry_branch_coverage có valid_to trống). Task T2.C3. */
+        RegistryBranch: {
+            /** Format: uuid */
+            id: string;
+            /** @example KV-I */
+            branch_code: string;
+            name: string;
+            region_no: number;
+            address?: string | null;
+            phone?: string | null;
+            email?: string | null;
+            is_active: boolean;
+            /** @description Mã phường, xã chi nhánh đang phụ trách. */
+            admin_unit_codes: string[];
+        };
+        /** @description Thân POST /admin/access-reviews (task T2.C3, cột identity.access_review, đề xuất). */
+        AccessReviewCreate: {
+            /** @enum {string} */
+            scope_kind: "city" | "branch";
+            /**
+             * Format: uuid
+             * @description Bắt buộc khi scope_kind = branch.
+             */
+            registry_branch_id?: string | null;
+            /** Format: date */
+            due_date: string;
+            note?: string | null;
+        };
+        /** @description Một đợt rà soát quyền (AC-034, identity.access_review, task T2.C3, đề xuất). Tài khoản đã rà soát
+         *     trong đợt là tài khoản active trong phạm vi có last_access_review_at từ ngày mở đợt trở đi.
+         *      */
+        AccessReview: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope_kind: "city" | "branch";
+            registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
+            /** @enum {string} */
+            status: "open" | "closed";
+            opened_by?: components["schemas"]["OfficerRef"];
+            /** Format: date-time */
+            opened_at: string;
+            /** Format: date */
+            due_date: string;
+            /** Format: date-time */
+            closed_at?: string | null;
+            note?: string | null;
+            account_count: number;
+            reviewed_count: number;
+        };
+        /** @description Một dòng identity.delegation, nhìn từ phía công dân gọi (task T2.C3). Không có số định danh rõ. */
+        Delegation: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description granted là uỷ quyền mình cấp; received là uỷ quyền mình được nhận.
+             * @enum {string}
+             */
+            direction: "granted" | "received";
+            /** @description Họ tên bên kia (người được uỷ quyền hoặc người uỷ quyền). */
+            counterpart_name?: string;
+            counterpart_national_id_masked?: string;
+            relationship?: string | null;
+            scope_parcel_code?: string | null;
+            /** @description Không bao giờ có sign_contract (QT-ID6). */
+            scope_actions: ("submit_case" | "upload_document" | "pay_fee")[];
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string;
+            /** @enum {string} */
+            status: "pending_verification" | "active" | "expired" | "revoked";
+            deed_signature_status?: components["schemas"]["DocumentSignatureStatus"];
+            /** Format: date-time */
+            verified_at?: string | null;
+            /** Format: date-time */
+            revoked_at?: string | null;
+            version?: number;
+        };
+        /** @description Thân POST /me/privacy-requests (docs/04 mục 3.21, task T2.C3). */
+        PrivacyRequestCreate: {
+            request_type: components["schemas"]["PrivacyRequestType"];
+            /** @example notification_contact */
+            subject_scope: string;
+            request_text: string;
+            related_case_code?: string | null;
+        };
+        /** @description Một phiên đăng nhập của công dân ở realm công dân của Keycloak (task T2.C3, đề xuất; docs/07 mục 2,
+         *     bảng endpoint còn thiếu mục 7). Sàn không có bảng phiên công dân (CC-155): identity-service đọc phiên
+         *     qua API quản trị của Keycloak, không lưu lại. Không có token, không có IP dạng rõ.
+         *      */
+        CitizenSession: {
+            sid: string;
+            is_current: boolean;
+            device_label?: string | null;
+            /** @example 113.161.4.••• */
+            client_ip_masked?: string | null;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            last_seen_at?: string | null;
+        };
         ErrorEnvelope: {
             error: {
                 /** @example CASE_INVALID_TRANSITION */
@@ -2437,12 +2758,18 @@ export interface components {
             /** @description Có tham số địa bàn bị loại vì ngoài phạm vi dữ liệu của cán bộ */
             scope_filtered?: boolean;
         };
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
             full_name?: string;
             unit_name?: string;
         };
+        /** @enum {string} */
+        DocumentSignatureStatus: "valid" | "invalid" | "expired" | "not_applicable";
     };
     responses: {
         /** @description Vượt giới hạn tần suất */
@@ -2474,7 +2801,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

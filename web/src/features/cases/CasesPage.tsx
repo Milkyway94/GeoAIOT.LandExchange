@@ -11,7 +11,7 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { ButtonLink, CaseStateBadge, Pagination, Tabs, displayStep } from "@/design";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { components } from "@/api/generated/transaction-service";
-import { CASE_GROUPS, CASE_TYPE_LABEL, groupStates, readGroup, renumberStep, totalSteps, type CaseGroup } from "./caseListView";
+import { CASE_GROUPS, CASE_TYPE_LABEL, groupCounts, groupStates, readGroup, renumberStep, totalSteps, type CaseGroup } from "./caseListView";
 
 type CaseRow = components["schemas"]["CitizenCaseSummary"];
 const PAGE_SIZE = 10;
@@ -58,6 +58,8 @@ export function CasesPage() {
     placeholderData: keepPreviousData,
   });
 
+  const counts = groupCounts(query.data?.meta?.state_counts);
+
   function go(next: { group?: CaseGroup; page?: number }): void {
     const p = new URLSearchParams();
     const g = next.group ?? group;
@@ -78,7 +80,7 @@ export function CasesPage() {
           Lập hồ sơ mới
         </ButtonLink>
       </div>
-      <Tabs items={CASE_GROUPS} value={group} onChange={(k) => go({ group: k })} label="Nhóm hồ sơ" idPrefix="cs" />
+      <Tabs items={CASE_GROUPS.map((g) => ({ key: g.key, label: g.label, count: counts?.[g.key] }))} value={group} onChange={(k) => go({ group: k })} label="Nhóm hồ sơ" idPrefix="cs" />
       <section id="cs-panel" role="tabpanel" aria-labelledby={`cs-tab-${group}`} className="p-panel">
         <QueryBlock
           query={query}
