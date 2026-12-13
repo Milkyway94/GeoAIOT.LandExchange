@@ -940,6 +940,16 @@ type VerifySignatureRequest struct {
 	// serialNumber 2.5.4.5 cùng dạng; dạng chính xác CẦN CHỐT CC-192). Khớp: evidence.signer_binding =
 	// "national_id". Lệch: valid = false, failure_reason "signer_mismatch". Chứng thư không mang số định danh
 	// nhận ra được: như trước T2.C11, không kiểm gắn và ghi evidence.signer_binding = "not_checked_cc189".
+	// Sửa ở task T2.C12 (đề xuất mặc định, báo cáo V2 lần 3 G-SEC1; CC-189 vẫn mở; docs/04 QT-SIG6):
+	//
+	//	(a) chứng thư trùng (tổ chức cấp theo DN chuẩn hoá, số sê-ri) của một dòng signer_certificate_binding
+	//	    active của bất kỳ cán bộ nào: valid = false, failure_reason "signer_mismatch"; không tham số nào bỏ.
+	//	(b) có số định danh: so như trên.
+	//	(c) không mang số định danh nhận ra được, hoặc GetCitizenSignerIdentity không trả số định danh:
+	//	    valid = false, failure_reason "signer_identity_unverifiable" khi cấu hình
+	//	    Signatures:CitizenCertificateIdentity = "required" (mặc định). Chỉ khi cấu hình "when_present"
+	//	    (dùng khi CC-189 được chốt theo hướng đó) mới giữ cách cũ "not_checked_cc189". Tham số này không
+	//	    tắt được kiểm chữ ký, chuỗi, thu hồi, mã băm hay bước (a).
 	CitizenId     string `protobuf:"bytes,6,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1106,7 +1116,8 @@ type VerifySignatureResponse struct {
 	// Chữ ký hợp lệ: chuỗi chứng thư tới gốc tin cậy, còn hiệu lực, chưa thu hồi, đúng người ký và
 	// đúng nội dung.
 	Valid bool `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
-	// Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch".
+	// Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch". Danh mục
+	// đầy đủ ở docs/04 mục 3.6 (bảng failure_reason, task T2.C12), gồm "signer_identity_unverifiable".
 	// Từ task T2.C11 (đề xuất của tài liệu): bên gọi đưa nguyên giá trị này vào details của lỗi
 	// 403 AUTH_SIGNATURE_INVALID (docs/04 QT-SIG2), nên giá trị là mã dạng [a-z][a-z0-9_]*, không là câu.
 	FailureReason *string `protobuf:"bytes,2,opt,name=failure_reason,json=failureReason,proto3,oneof" json:"failure_reason,omitempty"`

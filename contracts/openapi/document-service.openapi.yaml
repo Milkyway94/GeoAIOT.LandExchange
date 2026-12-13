@@ -397,7 +397,13 @@ paths:
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
-          $ref: common.yaml#/components/responses/Forbidden
+          description: |
+            PERMISSION_DENIED: tài khoản công dân không ACTIVE, hoặc không có danh tính ký (GetCitizenSignerIdentity
+            không trả số định danh; details [{"field":"signer","issue":"no_signer_identity"}], QT-SR3, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
         '409':
           $ref: common.yaml#/components/responses/Conflict
         '422':
@@ -633,7 +639,13 @@ paths:
                   data:
                     $ref: '#/components/schemas/SignerBinding'
         '400':
-          $ref: common.yaml#/components/responses/ValidationError
+          description: |
+            VALIDATION_FAILED. Gồm provider_code không phải nhà cung cấp đã cấu hình ở document-service: details
+            [{"field":"provider_code","issue":"unknown_provider"}] (QT-SB2, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -698,7 +710,13 @@ paths:
         '404':
           $ref: common.yaml#/components/responses/NotFound
         '409':
-          $ref: common.yaml#/components/responses/Conflict
+          description: |
+            CONFLICT_STALE_VERSION khi If-Match cũ; CONFLICT_DUPLICATE khi dòng đã revoked, details
+            [{"field":"status","issue":"already_revoked"}] (QT-SB5, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
 components:
   securitySchemes:
     citizenToken:
@@ -922,7 +940,7 @@ components:
         provider_code:
           type: string
           pattern: ^[a-z][a-z0-9_]*$
-          description: Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock).
+          description: Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock). Mỗi bản triển khai một nhà cung cấp, không có endpoint liệt kê (QT-SB2); mã khác trả 400 unknown_provider.
         provider_signer_ref:
           type: string
           minLength: 1
@@ -977,7 +995,10 @@ components:
           description: Giá trị If-Match đã chuẩn hoá (chuỗi số thập phân ngắn nhất); null khi thao tác không dùng If-Match.
         body:
           type: object
-          description: Thân yêu cầu nghiệp vụ, bỏ khối signature.
+          additionalProperties: true
+          description: |
+            Thân yêu cầu nghiệp vụ, bỏ khối signature. Khoá do đặc tả của thao tác được ký quy định; service chỉ
+            cấm khoá signature ở mức trên cùng (QT-SR1, QT-SR10; task T2.C12).
     SigningRequestCreate:
       type: object
       additionalProperties: false
@@ -1027,7 +1048,7 @@ components:
           type:
           - string
           - 'null'
-          description: Mã lý do khi rejected, expired, ví dụ declined_by_signer, provider_rejected, expired_unconfirmed.
+          description: Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected, provider_mismatch, expired_unconfirmed, cancelled_by_relying_party).
         action_code:
           type: string
         target_type:

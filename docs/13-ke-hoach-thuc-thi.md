@@ -328,7 +328,16 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 2 | 2d'' | T2.6f, T2.3e, T2.5f | Đã hợp nhất vào `moc-2` (`f45083d`, `bf48bed`, `cfdcdd4`) | `m2/T2.6f`, `m2/T2.3e`, `m2/T2.5f` | Theo hợp đồng T2.C10: kiểm chữ ký trước khi ghi, lỗi mã hồ sơ, `AC-060` (T2.6f); mã xác minh thật, `restriction_add` tức thời (T2.3e); chữ ký công dân, `permission_codes` theo vai trò (T2.5f) |
 | 2 | 2e | V2 lần 2 | **Không đạt** | `moc-2` | `reports/V2-lan-2.md`: L4 gắn người ký trên Compose (`SignerBindings`), L5 web chưa có đường ký số (`CC-169`); ghi nhận G5–G12 |
 | 2 | 2e' | T2.7f | Đã hợp nhất vào `moc-2` (`bf0b813`) | `m2/T2.7f` | G12 của V2 lần 2: kiểm schema sự kiện an toàn luồng trong test tích hợp |
-| 2 | 2e' | T2.C11 | Đang làm | `m2/T2.C11` | Hợp đồng cho L4, L5: ký từ xa (`CC-169`, `CC-176`, `CC-189` áp đề xuất mặc định; `document.signing_request`, `document.signer_certificate_binding`, `QT-SIG6`, `QT-SR1`–`QT-SR9`, `QT-SB1`–`QT-SB5`), G7 (đếm lượt đăng nhập cán bộ), G8 (TSA ngừng, dấu mức lô), `QT-P1a`, `AC-060`, `QT-SIG3`; `CC-191`–`CC-194` |
+| 2 | 2e' | T2.C11 | Đã hợp nhất vào `moc-2` (`5da2e31`) | `m2/T2.C11` | Hợp đồng cho L4, L5: ký từ xa (`CC-169`, `CC-176`, `CC-189` áp đề xuất mặc định; `document.signing_request`, `document.signer_certificate_binding`, `QT-SIG6`, `QT-SR1`–`QT-SR9`, `QT-SB1`–`QT-SB5`), G7 (đếm lượt đăng nhập cán bộ), G8 (TSA ngừng, dấu mức lô), `QT-P1a`, `AC-060`, `QT-SIG3`; `CC-191`–`CC-194` |
+| 2 | 2e'' | T2.19 | Đã hợp nhất vào `moc-2` (`d87f88c`) | `m2/T2.19` | G12 của V2 lần 2 ở identity, transaction, document, pricing: kiểm schema sự kiện và OpenAPI an toàn luồng trong test tích hợp |
+| 2 | 2e'' | T2.3f | Đã hợp nhất vào `moc-2` (`7edb4a9`) | `m2/T2.3f` | Theo hợp đồng T2.C11 (G8): TSA ngừng không chặn nhật ký và mắt chuỗi; lô `local_hash_chain` chỉ `confirmed` khi có dấu mức lô |
+| 2 | 2e'' | T2.2h | Đã hợp nhất vào `moc-2` (`f70ebdb`) | `m2/T2.2h` | Theo hợp đồng T2.C11: `GetCitizenSignerIdentity`, `QT-P1a`, `AC-060` `organization_rep`, `details` lỗi 400 của `VerifySignature` |
+| 2 | 2e'' | T2.20 | Đã hợp nhất vào `moc-2` (`8affe5a`) | `m2/T2.20` | Ký từ xa qua `ca-mock`, gắn chứng thư cán bộ ở dev seed, tuyến gateway ký số |
+| 2 | 2e'' | T2.13d | Đã hợp nhất vào `moc-2` (`d5a716c`) | `m2/T2.13d` | Web: ký số từ xa ở bước 5 cổng công dân và `UI-11`, khai chứng thư `A-08` |
+| 2 | 2e'' | T2.5g | Đã hợp nhất vào `moc-2` (`ed99880`) | `m2/T2.5g` | `document-service`: ký từ xa, gắn chứng thư, `QT-SIG6`, so tổ chức cấp theo tên phân biệt chuẩn hoá |
+| 2 | 2f | V2 lần 3 | **Không đạt** | `moc-2` | `reports/V2-lan-3.md`: L1 smoke 6c thiếu bên nhận, L6 `redirect_uri` công dân, L7 chưa có tiếp nhận trên web, L8 chưa có kết luận thủ công Điều 55 trên web, L10 từ chối bằng lý do quá hạn bổ sung (luật phân biệt `rejected`/`returned`); ghi nhận G-SEC1, G-SEC2, G-ME, G-SEED và các mục khác |
+| 2 | 2f' | T2.21 | Đã hợp nhất vào `moc-2` (`a699f17`) | `m2/T2.21` | L1 (smoke 6c thêm bên nhận), G-SEED (dev seed có `national_id_hash` cho `QT-P1a`) |
+| 2 | 2f' | T2.C12 | Đang làm | `m2/T2.C12` | Hợp đồng cho L10 (`transaction` V007, `QT-AC10a`), L7 (`A-03` tiếp nhận, `CC-195`, `P5-23`), L6 (`QT-VR1`–`QT-VR4`), G-SEC1 (`QT-SIG6` nhánh công dân, `signer_identity_unverifiable`), G-ME (`QT-A20`), `QT-C9a`, danh mục `failure_reason`, `QT-SR10`, đầu nối CA, dạng lưu tên phân biệt, `P5-22`. Đề xuất của tài liệu |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 
