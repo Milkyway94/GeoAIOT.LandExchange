@@ -33,9 +33,10 @@ func NewSignedActionFromIfMatch(actionCode, targetType, targetID, ifMatch string
 	return SignedAction{ActionCode: actionCode, TargetType: targetType, TargetID: targetID, TargetVersion: version, Body: body}, nil
 }
 
-// NormalizeTargetVersion chuẩn hoá If-Match thành target_version (docs/09 mục 9.4a, task T2.C5): bỏ khoảng trắng
-// hai đầu, bỏ tiền tố W/ nếu có, bỏ cặp nháy kép nếu có; phần còn lại phải là chữ số thập phân. Rỗng → nil.
-// Ví dụ `"3"`, `W/"3"`, `3` đều cho "3".
+// NormalizeTargetVersion chuẩn hoá If-Match thành target_version (docs/09 mục 9.4a, task T2.C5, T2.C8): bỏ khoảng
+// trắng hai đầu, bỏ tiền tố W/ nếu có, bỏ cặp nháy kép nếu có; phần còn lại phải là số thập phân dạng ngắn nhất
+// ("0" hoặc chữ số đầu khác 0). Rỗng → nil. Ví dụ `"3"`, `W/"3"`, `3` đều cho "3"; `"007"`, `007` bị từ chối
+// (không chuẩn hoá thành "7": client đã ký "007" thì mã băm sẽ lệch).
 func NormalizeTargetVersion(ifMatch string) (*string, error) {
 	v := strings.TrimSpace(ifMatch)
 	if v == "" {
@@ -46,7 +47,7 @@ func NormalizeTargetVersion(ifMatch string) (*string, error) {
 		v = v[1 : len(v)-1]
 	}
 	if !isDecimal(v) {
-		return nil, fmt.Errorf("%w: If-Match phải là số phiên bản thập phân", ErrInvalid)
+		return nil, fmt.Errorf("%w: If-Match phải là số phiên bản thập phân, không có số 0 đứng đầu", ErrInvalid)
 	}
 	return &v, nil
 }
@@ -57,7 +58,7 @@ func (a SignedAction) CanonicalJSON() ([]byte, error) {
 	case strings.TrimSpace(a.ActionCode) == "", strings.TrimSpace(a.TargetType) == "", strings.TrimSpace(a.TargetID) == "":
 		return nil, fmt.Errorf("%w: thiếu action_code, target_type hoặc target_id", ErrInvalid)
 	case a.TargetVersion != nil && !isDecimal(*a.TargetVersion):
-		return nil, fmt.Errorf("%w: target_version phải là chuỗi số thập phân; dùng NormalizeTargetVersion", ErrInvalid)
+		return nil, fmt.Errorf("%w: target_version phải là chuỗi số thập phân dạng ngắn nhất; dùng NormalizeTargetVersion", ErrInvalid)
 	}
 	body := &object{values: map[string]any{}}
 	if trimmed := strings.TrimSpace(string(a.Body)); trimmed != "" && trimmed != "null" {
@@ -113,8 +114,9 @@ func (a SignedAction) Digest() ([sha256.Size]byte, error) {
 	return sha256.Sum256(data), nil
 }
 
+// isDecimal: chuỗi số thập phân dạng ngắn nhất, "0" hoặc chữ số đầu khác 0 (docs/09 mục 9.4a, T2.C8).
 func isDecimal(s string) bool {
-	if s == "" {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
 		return false
 	}
 	for i := 0; i < len(s); i++ {

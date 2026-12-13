@@ -64,7 +64,12 @@ access_token 15 phút; phiên và refresh_token 30 ngày, quay vòng mỗi lần
 - TOTP: `HmacSHA1`, 6 chữ số, 30 giây, cửa sổ lệch 1, không dùng lại mã — giá trị mặc định của
   Keycloak, không tự đặt. `CẦN CHỐT` (`docs/06` mục 5.9): yếu tố thứ hai dùng TOTP, khoá vật lý hay SMS.
 - Chống dò: khoá sau 5 lần sai liên tiếp, tính cả lần sai TOTP; khoá đến khi quản trị mở
-  (`permanentLockout`, `AC-035`).
+  (`permanentLockout`, `maxTemporaryLockouts` = 0, `AC-035`). Tắt kiểm "đăng nhập dồn dập" của Keycloak
+  (`quickLoginCheckMilliSeconds` = 0, task T2.16): với giá trị 1000 cũ, hai lần sai cách nhau dưới 1 giây
+  (bấm gửi hai lần, hoặc máy chậm làm Keycloak ghi hai lần sai sát nhau) khoá tạm 60 giây ngay từ lần
+  sai thứ hai, trái ngưỡng đúng 5 lần của `AC-035`, và trong lúc khoá tạm các lần sai sau không được đếm.
+  Tần suất theo địa chỉ IP do gateway giới hạn (`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`), đúng phần "giới
+  hạn tần suất theo địa chỉ IP ở gateway trước Keycloak" của `AC-035`.
 - Chính sách mật khẩu đọc từ `KC_OFFICERS_PASSWORD_POLICY` (`.env.example`): băm argon2, không chứa
   tên đăng nhập, thư điện tử, lịch sử, buộc đổi định kỳ — số cụ thể dùng mặc định của Keycloak.
   `CẦN CHỐT: T2.1-PASSWORD-POLICY` (`docs/06` mục 5.9). Danh sách mật khẩu bị cấm chưa có.
@@ -105,3 +110,8 @@ make keycloak-test
 
 Kiểm thử tạo một tài khoản cán bộ tạm qua API quản trị rồi xoá; xoá cả tài khoản công dân do lần chạy
 tạo trong Keycloak. Có đoạn chờ qua hai cửa sổ TOTP (khoảng một phút).
+
+Mỗi yêu cầu tới `/realms/officers/*` qua `gateway-admin` tính vào `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`
+(20 mỗi 15 phút cho mỗi IP). Một lần `make keycloak-test` dùng 19 yêu cầu (đo ở T2.16), `make smoke-v2` dùng 5;
+chạy lại liên tiếp, hoặc chạy sau `make smoke-v2`, trong cùng 15 phút thì gateway trả 429 và kiểm thử cán
+bộ báo lỗi. Chờ hết cửa sổ, hoặc chạy trên một `COMPOSE_PROJECT` mới.
