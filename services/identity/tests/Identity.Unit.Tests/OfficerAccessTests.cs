@@ -130,6 +130,38 @@ public sealed class OfficerAccessTests
         Assert.True(OfficerListScope.From(adminAccess).CityWide);
     }
 
+    [Fact]
+    public void EachRole_CarriesOnlyItsOwnPermissionCodes_AndUnionStaysOnAccess()
+    {
+        // proto OfficerRole.permission_codes (task T2.C10): mã quyền của riêng từng vai trò, để bên gọi chọn vai trò
+        // thẩm quyền theo AC-060; PermissionCodes của ngữ cảnh vẫn là hợp, sắp xếp.
+        var officer = NewOfficer();
+        var data = new AccessData(
+            [
+                (new OfficerRole { OfficerId = officer.Id, RoleCode = "verification_officer", ValidFrom = Today.AddDays(-30) }, Role("verification_officer", true)),
+                (new OfficerRole { OfficerId = officer.Id, RoleCode = "unit_leader", ValidFrom = Today.AddDays(-30) }, Role("unit_leader", true)),
+                (new OfficerRole { OfficerId = officer.Id, RoleCode = "receiving_officer", ValidFrom = Today.AddDays(-30), ValidTo = Today }, Role("receiving_officer", true)),
+            ],
+            [
+                new RoleGrant { RoleCode = "verification_officer", PermissionCode = "case.read" },
+                new RoleGrant { RoleCode = "verification_officer", PermissionCode = "case.approve" },
+                new RoleGrant { RoleCode = "unit_leader", PermissionCode = "case.read" },
+                new RoleGrant { RoleCode = "unit_leader", PermissionCode = "case.leader_approve" },
+                new RoleGrant { RoleCode = "receiving_officer", PermissionCode = "case.receive" },
+                new RoleGrant { RoleCode = "system_admin", PermissionCode = "user.manage" },
+            ],
+            [Scope(officer, ScopeKinds.City)],
+            [],
+            Enum.GetValues<CaseType>());
+
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+
+        Assert.Equal(["unit_leader", "verification_officer"], access.RoleCodes);
+        Assert.Equal(["case.leader_approve", "case.read"], access.Roles[0].PermissionCodes);
+        Assert.Equal(["case.approve", "case.read"], access.Roles[1].PermissionCodes);
+        Assert.Equal(["case.approve", "case.leader_approve", "case.read"], access.PermissionCodes);
+    }
+
     private static Officer NewOfficer() => new() { Id = Guid.CreateVersion7(), Username = "can-bo-gia-lap", AccountStatus = AccountStatus.Active };
 
     private static Role Role(string code, bool content) => new() { Code = code, Name = code, CanViewCaseContent = content, RequiresDataScope = code != "system_admin" };

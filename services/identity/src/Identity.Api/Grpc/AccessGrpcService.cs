@@ -231,6 +231,8 @@ public sealed class AccessGrpcService(OfficerAccessService access, CitizenServic
                 r.ValidTo = ToProto(to);
             }
 
+            // Mã quyền của riêng vai trò (proto trường 6, task T2.C10): bên gọi chọn vai trò thẩm quyền theo AC-060.
+            r.PermissionCodes.AddRange(role.PermissionCodes);
             response.Roles.Add(r);
         }
 

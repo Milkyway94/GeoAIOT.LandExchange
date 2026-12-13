@@ -206,8 +206,12 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
         }
 
         var leader = IdentityAppFixture.OfficerToken(TestData.LeaderA.ExternalId);
+
+        // Version hiện hành của VerifierB: lớp khác (rà soát quyền) có thể đã tăng version trước, kiểm phạm vi không phụ
+        // thuộc thứ tự chạy test (task T2.5f).
+        var outsideVersion = (int)(await app.ScalarAsync("SELECT version FROM identity.officer WHERE id = @id", ("id", TestData.VerifierB.Id)))!;
         using (var outside = await app.SendAsync(HttpMethod.Put, $"/api/v1/admin/users/{TestData.VerifierB.Id}/assigned-case-types", leader, body.DeepClone().AsObject(),
-            r => r.Headers.TryAddWithoutValidation("If-Match", "\"1\"")))
+            r => r.Headers.TryAddWithoutValidation("If-Match", $"\"{outsideVersion}\"")))
         {
             Assert.Equal(HttpStatusCode.Forbidden, outside.StatusCode);
             OpenApiContract.AssertError(await outside.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "DATA_SCOPE_DENIED");
