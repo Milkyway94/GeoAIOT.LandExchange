@@ -7,7 +7,8 @@ import { toOnboardingRequest, validateOnboarding, type OnboardingForm } from "@/
 import { parcelChecks, submitGate } from "@/features/citizen/parcels/parcelView";
 import { classifyCallbackError } from "@/features/citizen/session/LoginCallback";
 import { checkSession, readJwtExp, safeReturnPath } from "@/features/citizen/session/session";
-import { DOCUMENT_TYPES, documentTypesFor, validateFile } from "@/features/citizen/shared/documents";
+import { documentTypesFor, validateFile } from "@/features/citizen/shared/documents";
+import { MOCK_DOCUMENT_TYPES } from "@/mocks/fixtures-documents";
 import { documentRows, missingRequired, parsePriceInput, parseStep, precheckGate } from "@/features/citizen/submit/submitView";
 import { isCodeFormat, maskCode, normalizeCode, verifyOutcome } from "@/features/citizen/verify/verifyView";
 import {
@@ -112,20 +113,34 @@ describe("mã xác minh không bao giờ là mã giả", () => {
 describe("giấy tờ: không có ô tải giấy tờ nhân thân", () => {
   it("danh mục theo hình thức không chứa căn cước, hộ khẩu", () => {
     for (const t of ["transfer", "gift", "mortgage", "inheritance", "lease"] as const) {
-      expect(documentTypesFor(t).some((d) => IDENTITY_PATTERN.test(d.name))).toBe(false);
+      expect(documentTypesFor(t, MOCK_DOCUMENT_TYPES).some((d) => IDENTITY_PATTERN.test(d.name))).toBe(false);
     }
-    expect(DOCUMENT_TYPES.length).toBeGreaterThan(0);
+    const leaked = { ...MOCK_DOCUMENT_TYPES[0]!, code: "id_card", name: "Bản sao căn cước công dân" };
+    expect(documentTypesFor("transfer", [leaked]).map((d) => d.code)).toEqual([]);
+  });
+  it("bỏ loại ngừng dùng và loại không áp cho hình thức", () => {
+    const inactive = { ...MOCK_DOCUMENT_TYPES[0]!, code: "x", is_active: false };
+    const codes = documentTypesFor("mortgage", [...MOCK_DOCUMENT_TYPES, inactive]).map((d) => d.code);
+    expect(codes).not.toContain("x");
+    expect(codes).not.toContain("inheritance_document");
+    expect(codes).toContain("certificate_scan");
   });
   it("kiểm tệp: định dạng và dung lượng", () => {
     expect(validateFile({ size: 1000, type: "application/pdf" })).toBeNull();
     expect(validateFile({ size: 1000, type: "application/zip" })).toMatch(/định dạng/);
     expect(validateFile({ size: 11 * 1024 * 1024, type: "image/png" })).toMatch(/dung lượng/);
   });
+  it("kiểm tệp theo giới hạn riêng của loại giấy tờ", () => {
+    const pdfOnly = { allowed_mime_types: ["application/pdf"], max_file_size_mb: 2 };
+    expect(validateFile({ size: 1000, type: "image/png" }, pdfOnly)).toMatch(/Chỉ nhận tệp PDF/);
+    expect(validateFile({ size: 3 * 1024 * 1024, type: "application/pdf" }, pdfOnly)).toMatch(/Tối đa 2 MB/);
+    expect(validateFile({ size: 1000, type: "application/pdf" }, pdfOnly)).toBeNull();
+  });
   it("thiếu giấy tờ bắt buộc thì chặn tiếp tục", () => {
-    const rows = documentRows("transfer", []);
+    const rows = documentRows("transfer", [], MOCK_DOCUMENT_TYPES);
     expect(missingRequired(rows).length).toBeGreaterThan(0);
     const all = rows.map((r) => ({ document_type: { code: r.code }, file_name: "a.pdf" }));
-    expect(missingRequired(documentRows("transfer", all))).toHaveLength(0);
+    expect(missingRequired(documentRows("transfer", all, MOCK_DOCUMENT_TYPES))).toHaveLength(0);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   MOCK_DELEGATIONS,
   MOCK_ME,
   MOCK_PARCELS,
+  MOCK_SESSIONS,
   MOCK_PRECHECK,
   MOCK_PRIVACY_REQUESTS,
   MOCK_FEES,
@@ -17,6 +18,7 @@ import {
   mockJwt,
   mockVerification,
 } from "./fixtures-citizen";
+import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { MOCK_LISTINGS } from "./fixtures-public";
 import { BASE, envelope, isEmpty, json, pageMeta, scenarioResponse } from "./respond";
 
@@ -129,7 +131,27 @@ const identityHandlers = [
     );
   }),
   http.get(`${BASE}/me/data-export`, () => json({ data: { request_code: "YC-CTDL-GL-0010", status: "submitted" } })),
-  http.post(`${BASE}/me/deletion-request`, () => HttpResponse.json({ data: { request_code: "YC-CTDL-GL-0011" } }, { status: 201 })),
+  http.post(`${BASE}/me/deletion-request`, async ({ request }) => {
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    const body = (await request.json()) as { subject_scope?: string; request_text?: string };
+    if (!body.subject_scope || !body.request_text?.trim()) return envelope(400, "VALIDATION_FAILED", "Cần ghi rõ dữ liệu muốn xoá.");
+    const received = new Date();
+    return HttpResponse.json(
+      {
+        data: {
+          ...MOCK_PRIVACY_REQUESTS[0],
+          id: "aa000000-0000-4000-8000-000000000011",
+          request_code: "YC-CTDL-GL-0011",
+          request_type: "deletion",
+          status: "submitted",
+          received_at: received.toISOString(),
+          due_at: new Date(received.getTime() + 72 * 3600 * 1000).toISOString(),
+        },
+      },
+      { status: 201 },
+    );
+  }),
+  http.get(`${BASE}/me/sessions`, async () => (await scenarioResponse(false)) ?? json({ data: isEmpty() ? [] : MOCK_SESSIONS })),
   http.get(`${BASE}/me/saved-listings`, async ({ request }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
@@ -153,10 +175,17 @@ const parcelHandlers = [
         ...page.meta,
         summary: { tradable: count("tradable"), restricted: count("restricted"), in_case: count("in_case"), locked: count("locked") },
         ilis_synced_at: "2026-12-08T14:00:00+07:00",
+        // ?msw_ilis=down giả lập iLIS không đọc được: trả bản sao của sàn kèm ilis_available = false.
+        ilis_available: !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("msw_ilis") === "down"),
       },
     });
   }),
-  http.post(`${BASE}/me/parcels/reconcile-request`, () => json({ data: { request_code: "DC-GL-0001" } })),
+  http.post(`${BASE}/me/parcels/reconcile-request`, async ({ request }) => {
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    const body = (await request.json()) as { certificate_no?: string };
+    if (!body.certificate_no?.trim()) return envelope(400, "VALIDATION_FAILED", "Cần số Giấy chứng nhận.");
+    return HttpResponse.json({ data: { request_code: "DC-GL-0001" } }, { status: 201 });
+  }),
   http.get(`${BASE}/me/parcels/:code/allowed-case-types`, async ({ params }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
@@ -193,8 +222,14 @@ const caseHandlers = [
     if (r) return r;
     const params = new URL(request.url).searchParams;
     const states = list(params, "state");
-    const rows = isEmpty() ? [] : allCases().filter((c) => states.length === 0 || states.includes(c.state ?? ""));
-    return json(paged(rows, params));
+    const code = params.get("case_code");
+    const all = isEmpty() ? [] : allCases();
+    const rows = all.filter((c) => (states.length === 0 || states.includes(c.state ?? "")) && (!code || c.case_code === code));
+    // state_counts đếm mọi hồ sơ của công dân, không theo bộ lọc; trạng thái không có hồ sơ thì vắng mặt.
+    const stateCounts: Record<string, number> = {};
+    for (const c of all) if (c.state) stateCounts[c.state] = (stateCounts[c.state] ?? 0) + 1;
+    const page = paged(rows, params);
+    return json({ ...page, meta: { ...page.meta, state_counts: stateCounts } });
   }),
   http.post(`${BASE}/cases`, async ({ request }) => {
     const r = await scenarioResponse(false);
@@ -306,9 +341,24 @@ const caseHandlers = [
     const d = findDetail(String(params.id));
     return d ? json({ data: { ...MOCK_FEES, case_code: d.case_code } }) : notFound();
   }),
-  http.post(`${BASE}/cases/:id/cancel`, async ({ params }) => {
+  http.get(`${BASE}/cases/:id/intake-receipt`, async ({ params }) => {
+    const d = findDetail(String(params.id));
+    if (!d || !(d.timeline ?? []).some((e) => e.to_state === "received")) return notFound();
+    return json({
+      data: {
+        download_url: `/gia-lap/giay-tiep-nhan-${d.case_code}.pdf`,
+        expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        file_name: `giay-tiep-nhan-${d.case_code}.pdf`,
+        signed_at: (d.timeline ?? []).find((e) => e.to_state === "received")?.occurred_at ?? null,
+      },
+    });
+  }),
+  http.post(`${BASE}/cases/:id/cancel`, async ({ params, request }) => {
     const d = findDetail(String(params.id));
     if (!d) return notFound();
+    if (request.headers.get("If-Match") !== String(d.version)) {
+      return envelope(409, "CONFLICT_STALE_VERSION", "Hồ sơ đã được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.");
+    }
     if (d.state !== "draft" && d.state !== "submitted") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ đã qua bước có thể rút.");
     drafts.delete(d.id ?? "");
     return json({ data: { state: "cancelled" } });
@@ -317,6 +367,17 @@ const caseHandlers = [
     const r = await scenarioResponse(false);
     if (r) return r;
     return json(paged(isEmpty() ? [] : MOCK_COMPLAINTS, new URL(request.url).searchParams));
+  }),
+];
+
+const documentHandlers = [
+  // document-service: danh mục thành phần hồ sơ theo hình thức (applies_to_case_types rỗng là áp cho mọi hình thức).
+  http.get(`${BASE}/document-types`, async ({ request }) => {
+    const r = await scenarioResponse(false);
+    if (r) return r;
+    const t = new URL(request.url).searchParams.get("case_type");
+    const rows = MOCK_DOCUMENT_TYPES.filter((d) => !t || d.applies_to_case_types.length === 0 || d.applies_to_case_types.includes(t as CaseType));
+    return json({ data: rows });
   }),
 ];
 
@@ -332,7 +393,7 @@ const verificationHandlers = [
 ];
 
 /** Đăng ký TRƯỚC publicHandlers: GET /cases ở đây trả thêm hồ sơ trả lại, hoàn tất và nháp vừa tạo. */
-export const citizenHandlers = [...identityHandlers, ...parcelHandlers, ...caseHandlers, ...verificationHandlers];
+export const citizenHandlers = [...identityHandlers, ...parcelHandlers, ...caseHandlers, ...documentHandlers, ...verificationHandlers];
 
 /** Chỉ dùng trong kiểm thử: xoá hồ sơ nháp đã tạo. */
 export function resetCitizenDrafts(): void {

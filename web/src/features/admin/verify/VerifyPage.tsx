@@ -1,17 +1,18 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { unwrap } from "@/api/errors";
+import { errorMessage, unwrap } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, CaseStateBadge, EmptyState } from "@/design";
 import { formatArea, formatDate, unitName } from "@/lib/format";
 import { Article55Panel } from "../common/Article55Panel";
 import { approveGate } from "../common/decisions";
 import { useCan } from "../common/useCan";
-import { DisabledAction, Panel } from "../common/ui";
+import { Panel } from "../common/ui";
+import { AssignDialog, NoteDialog } from "../cases/AssignDialogs";
 import { useCaseDetail, useVerification, type OfficerCaseDetail } from "../cases/queries";
 import { ApproveDialog, LeaderApproveDialog, OutcomeNote, RejectDialog, SupplementDialog, type DecisionOutcome } from "./DecisionDialogs";
 
@@ -60,7 +61,44 @@ function VerifyQueue({ selected }: { selected: string | null }) {
   );
 }
 
-type OpenDialog = "approve" | "reject" | "supplement" | "leader" | null;
+type OpenDialog = "approve" | "reject" | "supplement" | "leader" | "assign" | "note" | null;
+
+/**
+ * Nhận việc xác thực (POST /admin/cases/{id}/verification/claim, mã quyền case.verify.claim): chuyển received sang
+ * verifying, tự phân công người gọi và chạy kiểm chính thức Điều 55 cùng kiểm bổ sung thứ năm.
+ */
+function ClaimButton({ detail, onDone }: { detail: OfficerCaseDetail; onDone: (o: DecisionOutcome) => void }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () =>
+      unwrap(
+        api.transaction.POST("/admin/cases/{id}/verification/claim", {
+          params: { path: { id: detail.id ?? "" }, header: { "If-Match": String(detail.version ?? "") } },
+        }),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "case"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "verifications"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "cases"] });
+      onDone({
+        title: `Đã nhận xác thực hồ sơ ${detail.case_code ?? ""}`,
+        lines: ["Hồ sơ chuyển sang bước xác thực pháp lý và được phân công cho bạn. Hệ thống đã chạy kiểm chính thức bốn khoản Điều 55 và kiểm bổ sung."],
+      });
+    },
+  });
+  return (
+    <>
+      <Button size="sm" disabled={m.isPending} onClick={() => m.mutate()}>
+        {m.isPending ? "Đang nhận hồ sơ…" : "Nhận hồ sơ để xác thực"}
+      </Button>
+      {m.isError ? (
+        <p className="field__error" role="alert">
+          {errorMessage(m.error)}
+        </p>
+      ) : null}
+    </>
+  );
+}
 
 function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
   const can = useCan();
@@ -74,6 +112,7 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
   };
   const gate = verification.data ? approveGate(verification.data, Boolean(detail.requires_two_level_approval)) : null;
   const isVerifying = detail.state === "verifying";
+  const isReceived = detail.state === "received";
 
   return (
     <>
@@ -82,6 +121,7 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
       </QueryBlock>
       {outcome ? <OutcomeNote outcome={outcome} onDismiss={() => setOutcome(null)} /> : null}
       <div className="a-actions" aria-label="Hành động xác thực">
+        {can("case.verify.claim") && isReceived ? <ClaimButton detail={detail} onDone={done} /> : null}
         {can("case.approve") && gate ? (
           <span className="a-disabled">
             <Button size="sm" disabled={!gate.allowed || !isVerifying} onClick={() => setOpen("approve")} aria-describedby={!gate.allowed ? "approve-why" : undefined}>
@@ -109,12 +149,20 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
             Từ chối
           </Button>
         ) : null}
-        {/* CẦN CHỐT: T2.9-OFFICER-LIST — POST /admin/cases/{id}/assign cần officer_id nhưng hợp đồng chưa có nguồn danh sách cán bộ cùng đơn vị cho vai trò này. */}
-        <DisabledAction label="Chuyển cán bộ" reason="Chưa có nguồn danh sách cán bộ cùng đơn vị trong đặc tả API." />
-        {/* CẦN CHỐT: T2.9-NOTE-BODY — POST /admin/cases/{id}/notes chưa có lược đồ thân yêu cầu. */}
-        <DisabledAction label="Ghi chú" reason="Lược đồ ghi chú nội bộ chưa chốt trong đặc tả API." />
+        {can("case.reassign") ? (
+          <Button variant="secondary" size="sm" onClick={() => setOpen("assign")}>
+            Chuyển cán bộ
+          </Button>
+        ) : null}
+        {can("case.internal_note") ? (
+          <Button variant="secondary" size="sm" onClick={() => setOpen("note")}>
+            Ghi chú
+          </Button>
+        ) : null}
       </div>
-      {!isVerifying ? (
+      {isReceived ? (
+        <p className="a-hint">Hồ sơ đã tiếp nhận, chưa có cán bộ nhận xác thực. Nhận hồ sơ để bắt đầu bước xác thực pháp lý.</p>
+      ) : !isVerifying ? (
         <p className="a-hint">Hồ sơ không ở bước xác thực pháp lý nên không có quyết định xác thực nào để thực hiện.</p>
       ) : null}
       <p className="a-hint">
@@ -123,6 +171,10 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
       </p>
       {open === "reject" ? <RejectDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open === "supplement" ? <SupplementDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
+      {open === "assign" ? (
+        <AssignDialog target={target} role="verification_officer" currentOfficerId={detail.assigned_officer?.id} onClose={() => setOpen(null)} onDone={done} />
+      ) : null}
+      {open === "note" ? <NoteDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open === "leader" ? <LeaderApproveDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open === "approve" && verification.data ? (
         <ApproveDialog

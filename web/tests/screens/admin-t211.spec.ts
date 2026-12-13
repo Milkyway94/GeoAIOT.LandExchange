@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 
 // T2.11: A-11 Tích hợp hệ thống (hàng đợi lỗi đồng bộ, phiên đồng bộ) và A-06 nối sang. Dữ liệu giả lập (MSW).
 // Chạy riêng: pnpm exec playwright test -c tests/screens/admin-t211.config.ts — ảnh vào reports/screens/T2.11/.
-const OUT = resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.11");
+// SCREENS_OUT_DIR (cấu hình t213.config.ts) đổi thư mục ảnh để không ghi đè ảnh của task cũ.
+const OUT = process.env.SCREENS_OUT_DIR ? resolve(process.env.SCREENS_OUT_DIR, "admin-t211") : resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.11");
 mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = [

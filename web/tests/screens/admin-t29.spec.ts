@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 
 // T2.9: tám màn cổng cán bộ (A-01..A-06, A-08, A-10). Dữ liệu giả lập (MSW).
 // Chạy riêng: pnpm exec playwright test -c tests/screens/admin-t29.config.ts — ảnh vào reports/screens/T2.9/.
-const OUT = resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.9");
+// SCREENS_OUT_DIR (cấu hình t213.config.ts) đổi thư mục ảnh để không ghi đè ảnh của task cũ.
+const OUT = process.env.SCREENS_OUT_DIR ? resolve(process.env.SCREENS_OUT_DIR, "admin-t29") : resolve(__dirname, "..", "..", "..", "reports", "screens", "T2.9");
 mkdirSync(OUT, { recursive: true });
 
 const VIEWPORTS = [
@@ -125,7 +126,7 @@ test.describe("T2.9 hộp thoại", () => {
   test("yêu cầu bổ sung và ghi nhận ngăn chặn", async ({ page }) => {
     await page.goto("/admin/xac-thuc/GL-HS-2026-0002");
     await page.getByRole("button", { name: "Yêu cầu bổ sung" }).click();
-    await expect(page.getByRole("dialog").getByText("Bản chụp Giấy chứng nhận")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("Giấy chứng nhận quyền sử dụng đất (bản scan)")).toBeVisible();
     await shoot(page, "a04-bo-sung-hop-thoai-1440");
     await page.goto("/admin/ngan-chan");
     await page.getByRole("button", { name: "Nhập từ văn bản giấy" }).click();

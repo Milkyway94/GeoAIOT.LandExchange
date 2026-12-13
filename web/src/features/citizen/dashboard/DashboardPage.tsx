@@ -7,26 +7,17 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { ButtonLink, CaseStateBadge, ErrorState, LoadingState, WipBlock } from "@/design";
-import { CASE_GROUPS } from "@/features/cases/caseListView";
+import { groupCounts } from "@/features/cases/caseListView";
 import { formatDateTime, formatInt, formatPriceShort } from "@/lib/format";
 import { useMe } from "../session/useCitizenSession";
 import { CitizenBlock, SessionExpiredState, isUnauthorized } from "../shared/CitizenBlock";
 import { buildTodos } from "./dashboardView";
 
-const processing = [...(CASE_GROUPS.find((g) => g.key === "processing")?.states ?? [])];
-
-/** Đếm tổng bản ghi theo meta.total_items của một lời gọi page_size=1. */
-function useCaseCount(key: string, states: string[]) {
+/** Một lời gọi GET /cases (page_size=1) lấy meta.state_counts rồi gộp theo nhóm hiển thị. */
+function useGroupCounts() {
   return useQuery({
-    queryKey: ["case-count", key],
-    queryFn: async () => {
-      const b = await unwrap(
-        api.transaction.GET("/cases", {
-          params: { query: { page: 1, page_size: 1, ...(states.length ? { state: states as never } : {}) } },
-        }),
-      );
-      return b.meta?.total_items ?? 0;
-    },
+    queryKey: ["case-group-counts"],
+    queryFn: async () => groupCounts((await unwrap(api.transaction.GET("/cases", { params: { query: { page: 1, page_size: 1 } } }))).meta?.state_counts),
   });
 }
 
@@ -41,18 +32,16 @@ function Stat({ label, sub, value, tone }: { label: string; sub: string; value: 
 }
 
 function Stats() {
-  const total = useCaseCount("all", []);
-  const waiting = useCaseCount("processing", processing);
-  const done = useCaseCount("completed", ["completed"]);
+  const counts = useGroupCounts().data ?? undefined;
   const saved = useQuery({
     queryKey: ["saved-count"],
     queryFn: async () => (await unwrap(api.transaction.GET("/me/saved-listings", { params: { query: { page: 1, page_size: 1 } } }))).meta?.total_items ?? 0,
   });
   return (
     <section className="cdb-stats" aria-label="Số hồ sơ theo nhóm trạng thái">
-      <Stat label="Tổng" sub="Hồ sơ giao dịch" value={total.data} tone="i" />
-      <Stat label="Đang xử lý" sub="Hồ sơ cơ quan đang xử lý" value={waiting.data} tone="w" />
-      <Stat label="Hoàn thành" sub="Giao dịch đã hoàn tất" value={done.data} tone="ok" />
+      <Stat label="Tổng" sub="Hồ sơ giao dịch" value={counts?.all} tone="i" />
+      <Stat label="Đang xử lý" sub="Hồ sơ cơ quan đang xử lý" value={counts?.processing} tone="w" />
+      <Stat label="Hoàn thành" sub="Giao dịch đã hoàn tất" value={counts?.done} tone="ok" />
       <Stat label="Đã lưu" sub="Tin đã lưu" value={saved.data} tone="acc" />
     </section>
   );

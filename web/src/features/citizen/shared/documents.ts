@@ -1,58 +1,57 @@
-// Giấy tờ kèm theo hồ sơ (POST /cases/{id}/documents, document-service). Không có loại giấy tờ nhân thân:
-// căn cước, hộ khẩu lấy từ VNeID (CLAUDE.md ràng buộc 8, BR-004).
+// Giấy tờ kèm theo hồ sơ (POST /cases/{id}/documents, document-service). Danh mục thành phần hồ sơ đọc từ
+// GET /document-types?case_type= (bảng document_type). Không có loại giấy tờ nhân thân: căn cước, hộ khẩu lấy
+// từ VNeID (CLAUDE.md ràng buộc 8, BR-004) — lọc thêm ở giao diện để chắc chắn không hiện ô tải lên.
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
+import type { components } from "@/api/generated/document-service";
 import type { CaseType } from "@/design";
 
-export interface DocumentTypeInfo {
-  code: string;
-  name: string;
-  /** Rỗng là áp cho mọi hình thức. */
-  appliesTo: readonly CaseType[];
-  isRequired: boolean;
-  requiresDigitalSignature: boolean;
-  requiresNotarization: boolean;
-}
+export type DocumentType = components["schemas"]["DocumentType"];
 
-/**
- * Danh mục loại giấy tờ chép đúng dữ liệu khởi tạo của bảng document_type (db/document/migrations/V001__init.sql).
- * CẦN CHỐT: docs/07 mục 2 bảng "Endpoint ... chưa có" mục 4 — vùng công dân chưa có endpoint đọc danh mục thành phần
- * hồ sơ theo hình thức (chỉ có GET /admin/document-types của cổng quản trị). Khi có endpoint thì thay hằng này.
- */
-export const DOCUMENT_TYPES: readonly DocumentTypeInfo[] = [
-  { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)", appliesTo: [], isRequired: true, requiresDigitalSignature: false, requiresNotarization: false },
-  { code: "change_registration_form", name: "Đơn đề nghị đăng ký biến động", appliesTo: [], isRequired: true, requiresDigitalSignature: true, requiresNotarization: false },
-  { code: "cadastral_extract", name: "Trích lục bản đồ địa chính", appliesTo: [], isRequired: true, requiresDigitalSignature: true, requiresNotarization: false },
-  { code: "marital_status_cert", name: "Giấy xác nhận tình trạng hôn nhân", appliesTo: ["transfer", "gift"], isRequired: true, requiresDigitalSignature: true, requiresNotarization: false },
-  { code: "delegation_deed", name: "Văn bản uỷ quyền đã công chứng", appliesTo: [], isRequired: false, requiresDigitalSignature: true, requiresNotarization: true },
-  { code: "notarized_contract", name: "Hợp đồng đã công chứng", appliesTo: ["transfer", "gift", "mortgage", "lease"], isRequired: false, requiresDigitalSignature: true, requiresNotarization: true },
-  { code: "mortgage_release", name: "Văn bản giải chấp", appliesTo: ["transfer", "gift"], isRequired: false, requiresDigitalSignature: true, requiresNotarization: false },
-  { code: "inheritance_document", name: "Văn bản phân chia di sản thừa kế", appliesTo: ["inheritance"], isRequired: true, requiresDigitalSignature: true, requiresNotarization: true },
-  { code: "death_certificate", name: "Giấy chứng tử của người để lại di sản", appliesTo: ["inheritance"], isRequired: true, requiresDigitalSignature: false, requiresNotarization: false },
-  { code: "partial_area_sketch", name: "Bản vẽ hoặc trích đo phần diện tích thế chấp, cho thuê", appliesTo: ["mortgage", "lease"], isRequired: false, requiresDigitalSignature: false, requiresNotarization: false },
-];
-
-/** Mặc định của cột document_type.max_file_size_mb và allowed_mime_types. */
+/** Giá trị mặc định của cột document_type.max_file_size_mb và allowed_mime_types khi chưa biết loại giấy tờ. */
 export const MAX_FILE_MB = 10;
 export const ALLOWED_MIME: readonly string[] = ["application/pdf", "image/jpeg", "image/png"];
 
 /** Từ khoá giấy tờ nhân thân không bao giờ được xuất hiện trong danh mục tải lên. */
 const IDENTITY_WORDS = /căn cước|chứng minh nhân dân|hộ khẩu|CCCD|CMND/i;
 
-export function documentTypesFor(caseType: CaseType): DocumentTypeInfo[] {
-  return DOCUMENT_TYPES.filter(
-    (d) => (d.appliesTo.length === 0 || d.appliesTo.includes(caseType)) && !IDENTITY_WORDS.test(d.name),
-  );
+export function useDocumentTypes(caseType: CaseType | undefined) {
+  return useQuery({
+    queryKey: ["document-types", caseType],
+    queryFn: async () => (await unwrap(api.document.GET("/document-types", { params: { query: { case_type: caseType as CaseType } } }))).data,
+    enabled: caseType !== undefined,
+    staleTime: 10 * 60 * 1000,
+  });
 }
 
-export function documentTypeName(code: string): string {
-  return DOCUMENT_TYPES.find((d) => d.code === code)?.name ?? code;
+/** Loại giấy tờ áp cho hình thức, đang dùng, không phải giấy tờ nhân thân; xếp theo sort_order. */
+export function documentTypesFor(caseType: CaseType, types: readonly DocumentType[]): DocumentType[] {
+  return types
+    .filter(
+      (d) =>
+        d.is_active !== false &&
+        (d.applies_to_case_types.length === 0 || d.applies_to_case_types.includes(caseType)) &&
+        !IDENTITY_WORDS.test(d.name),
+    )
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 }
 
-/** Kiểm tệp trước khi tải: lỗi báo tại chính dòng tệp đó (docs/07 C-09). */
-export function validateFile(file: { size: number; type: string }): string | null {
-  if (!ALLOWED_MIME.includes(file.type)) return "Sai định dạng. Chỉ nhận tệp PDF, JPG hoặc PNG.";
-  if (file.size > MAX_FILE_MB * 1024 * 1024) return `Tệp quá dung lượng. Tối đa ${MAX_FILE_MB} MB.`;
+export function documentTypeName(code: string, types: readonly DocumentType[] | undefined): string {
+  return types?.find((d) => d.code === code)?.name ?? code;
+}
+
+function mimeLabel(mimes: readonly string[]): string {
+  const names = mimes.map((m) => (m === "application/pdf" ? "PDF" : m === "image/jpeg" ? "JPG" : m === "image/png" ? "PNG" : m));
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} hoặc ${names[names.length - 1]}` : names.join("");
+}
+
+/** Kiểm tệp trước khi tải theo giới hạn của loại giấy tờ (nếu biết); lỗi báo tại chính dòng tệp đó (docs/07 C-09). */
+export function validateFile(file: { size: number; type: string }, type?: Pick<DocumentType, "allowed_mime_types" | "max_file_size_mb">): string | null {
+  const allowed = type?.allowed_mime_types.length ? type.allowed_mime_types : ALLOWED_MIME;
+  const maxMb = type?.max_file_size_mb ?? MAX_FILE_MB;
+  if (!allowed.includes(file.type)) return `Sai định dạng. Chỉ nhận tệp ${mimeLabel(allowed)}.`;
+  if (file.size > maxMb * 1024 * 1024) return `Tệp quá dung lượng. Tối đa ${maxMb} MB.`;
   return null;
 }
 

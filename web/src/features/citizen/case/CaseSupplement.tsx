@@ -8,13 +8,15 @@ import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { Button } from "@/design";
 import { formatDate } from "@/lib/format";
-import { documentTypeName, uploadDocument, validateFile } from "../shared/documents";
+import type { CaseType } from "@/design";
+import { documentTypeName, uploadDocument, useDocumentTypes, validateFile } from "../shared/documents";
 import { daysLeft } from "./caseDetailView";
 
 type SupplementRequest = components["schemas"]["SupplementRequest"];
 
 interface Props {
   caseId: string;
+  caseType: CaseType;
   supplement: SupplementRequest;
   now: Date;
 }
@@ -23,9 +25,10 @@ interface Props {
  * Yêu cầu bổ sung đang mở (CitizenCaseDetail.dc.html): việc cần làm, hạn và hậu quả nếu quá hạn.
  * Tải từng giấy tờ được yêu cầu rồi gửi bằng POST /cases/{id}/supplements/{sup_id}/fulfil.
  */
-export function CaseSupplement({ caseId, supplement, now }: Props) {
+export function CaseSupplement({ caseId, caseType, supplement, now }: Props) {
   const client = useQueryClient();
   const types = supplement.requested_document_types ?? [];
+  const catalog = useDocumentTypes(caseType).data;
   const [uploaded, setUploaded] = useState<Record<string, string>>({});
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const left = daysLeft(supplement.due_at, now);
@@ -51,7 +54,7 @@ export function CaseSupplement({ caseId, supplement, now }: Props) {
 
   function onPick(code: string, file: File | undefined): void {
     if (!file) return;
-    const problem = validateFile(file);
+    const problem = validateFile(file, catalog?.find((t) => t.code === code));
     if (problem) {
       setRowError((e) => ({ ...e, [code]: problem }));
       return;
@@ -79,7 +82,7 @@ export function CaseSupplement({ caseId, supplement, now }: Props) {
               const err = rowError[code];
               return (
                 <li key={code} className="cc-supp__row">
-                  <span className="cc-supp__name">{documentTypeName(code)}</span>
+                  <span className="cc-supp__name">{documentTypeName(code, catalog)}</span>
                   {uploaded[code] ? <span className="bd bd-ok">Đã tải: {uploaded[code]}</span> : null}
                   <label htmlFor={id} className="btn btn--primary btn--sm cc-file">
                     <Upload size={15} aria-hidden="true" />

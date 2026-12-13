@@ -1,22 +1,26 @@
 "use client";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components as Bc } from "@/api/generated/blockchain-service";
-import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, type Column } from "@/design";
-import { formatDateTime, formatInt } from "@/lib/format";
-import { anchorDisplay } from "../common/anchor";
-import { AUDIT_CATEGORY_LABEL, AUDIT_RESULT_VIEW, type AuditCategory } from "../common/labels";
-import { parseSecurityAlerts } from "../common/untyped";
-import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
+import { formatInt } from "@/lib/format";
+import { ANCHOR_PENDING_TEXT, anchorDisplay } from "../common/anchor";
+import { AUDIT_CATEGORY_LABEL, AUDIT_RESULT_VIEW, NETWORK_LABEL, type AnchorNetwork, type AuditCategory } from "../common/labels";
+import { useCan } from "../common/useCan";
+import { PageBar, Panel, StatRow } from "../common/ui";
+import { ExportAuditDialog, SecurityAlerts } from "./SecurityAlerts";
 import { LedgerStatusTable } from "./LedgerStatus";
 
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 const LIMIT = 50;
 const CATEGORIES = Object.keys(AUDIT_CATEGORY_LABEL) as AuditCategory[];
+const NETWORKS = Object.keys(NETWORK_LABEL) as AnchorNetwork[];
+type AnchorFilter = "" | "pending" | "anchored";
+const ANCHOR_FILTER_LABEL: Readonly<Record<Exclude<AnchorFilter, "">, string>> = { pending: "Đang chờ ghi mốc", anchored: "Đã vào lô ghi mốc" };
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
 /** Ngày hôm nay theo giờ Việt Nam, dạng YYYY-MM-DD. */
@@ -35,22 +39,30 @@ function useAuditFilters() {
   const pathname = usePathname();
   const catRaw = p?.get("nhom") ?? "";
   const dayRaw = p?.get("ngay") ?? "";
+  const netRaw = p?.get("lop") ?? "";
+  const ancRaw = p?.get("ghi_moc") ?? "";
   const f = {
     category: (CATEGORIES as string[]).includes(catRaw) ? (catRaw as AuditCategory) : ("" as const),
     day: /^\d{4}-\d{2}-\d{2}$/.test(dayRaw) ? dayRaw : todayVn(new Date()),
+    network: (NETWORKS as string[]).includes(netRaw) ? (netRaw as AnchorNetwork) : ("" as const),
+    anchor: (ancRaw === "pending" || ancRaw === "anchored" ? ancRaw : "") as AnchorFilter,
   };
   const update = (patch: Partial<typeof f>) => {
     const n = { ...f, ...patch };
     const q = new URLSearchParams();
     if (n.category) q.set("nhom", n.category);
     if (n.day) q.set("ngay", n.day);
+    if (n.network) q.set("lop", n.network);
+    if (n.anchor) q.set("ghi_moc", n.anchor);
     router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   };
   return { f, update };
 }
 
+/** Cột ghi mốc: not_applicable là không thuộc diện; thuộc diện mà chưa vào lô là "đang chờ ghi mốc", không mã giả. */
 function anchorCell(e: AuditLogEntry) {
-  if (!e.anchor) return <span className="a-sub">Không cần ghi mốc</span>;
+  if (e.anchor_status === "not_applicable" || (!e.anchor && !e.anchor_status)) return <span className="a-sub">Không cần ghi mốc</span>;
+  if (!e.anchor) return <Badge tone="w">{ANCHOR_PENDING_TEXT}</Badge>;
   const v = anchorDisplay(e.anchor);
   if (v.kind === "none") return <span className="a-sub">—</span>;
   return (
@@ -96,46 +108,27 @@ function Summary({ day }: { day: string }) {
   );
 }
 
-function SecurityAlerts() {
-  const q = useQuery({ queryKey: ["admin", "security-alerts"], queryFn: () => unwrap(api.blockchain.GET("/admin/audit-logs/security-alerts")) });
-  return (
-    <Panel title="Cảnh báo bảo mật" id="a-al-alerts">
-      <div className="a-pad">
-        <QueryBlock
-          query={q}
-          blockName="Cảnh báo bảo mật"
-          forbiddenWhat="xem cảnh báo bảo mật"
-          isEmpty={(d) => parseSecurityAlerts(d.data).length === 0}
-          empty={{ title: "Không có cảnh báo bảo mật", reason: "Chưa ghi nhận hành vi bất thường nào." }}
-        >
-          {(d) => (
-            <ul className="a-alerts">
-              {parseSecurityAlerts(d.data).map((a) => (
-                <li key={a.id} className={`a-alerts__row a-alerts__row--${a.severity}`}>
-                  <p className="a-alerts__title">{a.title}</p>
-                  {a.detail ? <p className="a-sub">{a.detail}</p> : null}
-                  {a.occurredAt ? <p className="a-sub tn">{formatDateTime(a.occurredAt)}</p> : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </QueryBlock>
-        {/* docs/07 cuối mục 3: chưa có endpoint xác nhận đã xử lý cảnh báo bảo mật. */}
-      </div>
-    </Panel>
-  );
-}
-
 /** A-10 Nhật ký kiểm toán và bảo mật — theo AuditLog.dc.html. Chỉ đọc; nhật ký bất biến. */
 export function AuditLogPage() {
   const { f, update } = useAuditFilters();
+  const can = useCan();
+  const [exporting, setExporting] = useState(false);
   const q = useInfiniteQuery({
     queryKey: ["admin", "audit-logs", f],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(
         api.blockchain.GET("/admin/audit-logs", {
-          params: { query: { ...(f.category ? { category: [f.category] } : {}), ...dayRange(f.day), limit: LIMIT, ...(pageParam ? { cursor: pageParam } : {}) } },
+          params: {
+            query: {
+              ...(f.category ? { category: [f.category] } : {}),
+              ...(f.network ? { network: f.network } : {}),
+              ...(f.anchor ? { anchor_status: f.anchor } : {}),
+              ...dayRange(f.day),
+              limit: LIMIT,
+              ...(pageParam ? { cursor: pageParam } : {}),
+            },
+          },
         }),
       ),
     getNextPageParam: (last) => last.meta?.next_cursor ?? undefined,
@@ -145,7 +138,13 @@ export function AuditLogPage() {
     <>
       <PageBar
         lead={<p className="a-sub">Nhật ký bất biến: không ai sửa hay xoá được, kể cả quản trị hệ thống.</p>}
-        actions={<DisabledAction label="Xuất nhật ký" reason="Lược đồ yêu cầu xuất nhật ký chưa chốt trong đặc tả API." />}
+        actions={
+          can("audit.export") ? (
+            <Button variant="secondary" size="sm" onClick={() => setExporting(true)}>
+              Xuất nhật ký
+            </Button>
+          ) : null
+        }
       />
       <Summary day={f.day} />
       <div className="a-cases">
@@ -166,6 +165,28 @@ export function AuditLogPage() {
               Ngày
             </label>
             <input id="a-al-day" type="date" className="field__control field__control--dense" value={f.day} onChange={(e) => update({ day: e.target.value })} />
+            <label className="sr-only" htmlFor="a-al-net">
+              Lớp sổ cái
+            </label>
+            <select id="a-al-net" className="field__control field__control--dense" value={f.network} onChange={(e) => update({ network: e.target.value as AnchorNetwork | "" })}>
+              <option value="">Mọi lớp sổ cái</option>
+              {NETWORKS.map((n) => (
+                <option key={n} value={n}>
+                  {NETWORK_LABEL[n]}
+                </option>
+              ))}
+            </select>
+            <label className="sr-only" htmlFor="a-al-anchor">
+              Trạng thái ghi mốc
+            </label>
+            <select id="a-al-anchor" className="field__control field__control--dense" value={f.anchor} onChange={(e) => update({ anchor: e.target.value as AnchorFilter })}>
+              <option value="">Mọi trạng thái ghi mốc</option>
+              {(Object.keys(ANCHOR_FILTER_LABEL) as Exclude<AnchorFilter, "">[]).map((k) => (
+                <option key={k} value={k}>
+                  {ANCHOR_FILTER_LABEL[k]}
+                </option>
+              ))}
+            </select>
           </div>
           <DataTable
             caption="Nhật ký kiểm toán"
@@ -177,7 +198,7 @@ export function AuditLogPage() {
             onRetry={() => void q.refetch()}
             unitLabel="sự kiện"
             dense
-            empty={{ title: "Không có sự kiện trong ngày đã chọn", reason: "Thử chọn ngày khác hoặc bỏ lọc nhóm hành động." }}
+            empty={{ title: "Không có sự kiện khớp bộ lọc", reason: "Thử chọn ngày khác hoặc bỏ lọc nhóm hành động, lớp sổ cái, trạng thái ghi mốc." }}
           />
           {q.hasNextPage ? (
             <div className="table__foot">
@@ -200,6 +221,12 @@ export function AuditLogPage() {
           </Panel>
         </div>
       </div>
+      {exporting ? (
+        <ExportAuditDialog
+          filters={{ ...dayRange(f.day), ...(f.category ? { category: [f.category] } : {}), ...(f.network ? { network: f.network } : {}) }}
+          onClose={() => setExporting(false)}
+        />
+      ) : null}
     </>
   );
 }

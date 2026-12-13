@@ -18,6 +18,7 @@ const base: Partial<SyncError> = {
   resolved_at: null,
   resolution_note: null,
   admin_unit_candidates: [],
+  anchor: null,
   version: 1,
 };
 
@@ -131,6 +132,8 @@ export const MOCK_SYNC_ERRORS: readonly SyncError[] = [
     resolved_by: { id: "2d8b6e3a-0000-4000-8000-000000000002", full_name: "Cán bộ giả lập số 2", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" },
     resolved_at: "2026-11-21T09:12:00+07:00",
     resolution_note: "Đã đối chiếu trích lục bản đồ, số liệu trên iLIS đúng. Cập nhật bản sao theo iLIS.",
+    // Mốc giả lập của quyết định xử lý lệch (lớp primary, đã xác nhận).
+    anchor: { id: "7c1a0000-0000-4000-8000-000000000961", network: "besu", anchor_role: "primary", status: "confirmed", tx_hash: "0x9a1c3e5b7d9f2a4c6e8b0d2f415f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f", block_number: 181_902, event_count: 12, confirmed_at: "2026-11-21T09:30:00+07:00" },
     version: 2,
   },
 ];

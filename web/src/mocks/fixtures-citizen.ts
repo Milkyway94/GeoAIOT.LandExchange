@@ -7,6 +7,8 @@ import type { components as Transaction } from "@/api/generated/transaction-serv
 import { HUNG_PHU, MOCK_CASES, NHON_AI, NINH_KIEU, TAN_AN } from "./fixtures-public";
 
 type Citizen = Identity["schemas"]["Citizen"];
+type Delegation = Identity["schemas"]["Delegation"];
+type CitizenSession = Identity["schemas"]["CitizenSession"];
 type Consent = Identity["schemas"]["Consent"];
 type PrivacyRequest = Identity["schemas"]["PrivacyRequest"];
 type MyParcel = LandParcel["schemas"]["MyParcel"];
@@ -330,8 +332,31 @@ export function mockCaseDetail(summary: CitizenCaseSummary, parcel: MyParcel | u
         : undefined,
     notary_organization_name: null,
     current_step_due_at: summary.state === "verifying" ? "2026-12-15T17:00:00+07:00" : null,
+    handling_agency:
+      summary.state === "draft"
+        ? null
+        : {
+            ...(parcel?.admin_unit ? { admin_unit: parcel.admin_unit } : {}),
+            registry_branch: { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực giả lập" },
+          },
+    decision_anchor: DECISION_ANCHORS[code] ?? null,
+    reject_reason:
+      summary.state === "rejected"
+        ? {
+            code: "GL-LD-02",
+            name: "Thửa đất đang có tranh chấp được cơ quan có thẩm quyền thụ lý (lý do mẫu giả lập)",
+            legal_basis: "Khoản 1 Điều 45 Luật Đất đai 2024 (căn cứ giả lập để minh hoạ)",
+            appeal_deadline_at: "2026-12-10T23:59:59+07:00",
+          }
+        : null,
   };
 }
+
+/** Mốc quyết định giả lập: hồ sơ hoàn tất đã có mã xác minh; hồ sơ từ chối đang chờ ghi mốc (không có mã). */
+const DECISION_ANCHORS: Readonly<Record<string, CitizenCaseDetail["decision_anchor"]>> = {
+  "GL-HS-0005": { status: "confirmed", verification_code: "GLxacminh0001hopLe-gia-lap", anchored_at: "2026-09-30T10:20:00+07:00" },
+  "GL-HS-0003": { status: "pending", verification_code: null, anchored_at: null },
+};
 
 const CONDITION = (code: "has_certificate" | "no_dispute" | "no_seizure" | "within_term", clause: string, result: "pass" | "manual_check", ref: string) => ({
   condition_code: code,
@@ -364,16 +389,27 @@ export const MOCK_CONSENTS: readonly Consent[] = [
   { id: "c-3", purpose: "policy_newsletter", purpose_text: "Gửi thông tin chính sách, quy hoạch", is_mandatory: false, policy_version: "2026.1", status: "withdrawn", granted_at: "2026-11-15T09:00:00+07:00", withdrawn_at: "2026-12-01T09:00:00+07:00" },
 ];
 
-/** GET /me/delegations trả mảng đối tượng chưa có lược đồ (hợp đồng: items type object); dạng dưới đây là giả định của web. */
-export const MOCK_DELEGATIONS: readonly Record<string, unknown>[] = [
+export const MOCK_DELEGATIONS: readonly Delegation[] = [
   {
     id: "9e3a4b5c-0000-4000-8000-000000000001",
     direction: "granted",
     counterpart_name: "Nguyễn Thị L (giả lập)",
-    scope_text: "Thực hiện thủ tục với thửa 205-GL-2019",
+    counterpart_national_id_masked: "0920•••••581",
+    relationship: "Con",
+    scope_parcel_code: "205-GL-2019",
+    scope_actions: ["submit_case", "upload_document"],
+    valid_from: "2026-07-01",
     valid_to: "2027-06-30",
     status: "active",
+    verified_at: "2026-07-02T10:00:00+07:00",
+    version: 1,
   },
+];
+
+/** Phiên đăng nhập giả lập (GET /me/sessions); IP đã che. */
+export const MOCK_SESSIONS: readonly CitizenSession[] = [
+  { sid: "s-gl-1", is_current: true, device_label: "Chrome trên Windows (giả lập)", client_ip_masked: "113.161.•••.•••", started_at: "2026-12-13T08:00:00+07:00", last_seen_at: "2026-12-13T08:40:00+07:00" },
+  { sid: "s-gl-2", is_current: false, device_label: "Ứng dụng trên điện thoại (giả lập)", client_ip_masked: "14.241.•••.•••", started_at: "2026-12-11T19:10:00+07:00", last_seen_at: "2026-12-11T19:35:00+07:00" },
 ];
 
 export const MOCK_PRIVACY_REQUESTS: readonly PrivacyRequest[] = [

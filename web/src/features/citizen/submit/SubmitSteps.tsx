@@ -6,10 +6,10 @@ import { useState } from "react";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
-import { Button, ButtonLink } from "@/design";
+import { Button, ButtonLink, ErrorState, LoadingState } from "@/design";
 import { formatArea, formatPriceShort, formatVnd } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
-import { ALLOWED_MIME, MAX_FILE_MB, uploadDocument, validateFile } from "../shared/documents";
+import { ALLOWED_MIME, uploadDocument, useDocumentTypes, validateFile } from "../shared/documents";
 import { SUBMIT_CASE_TYPE_LABEL, documentRows, missingRequired, type SubmitCaseType } from "./submitView";
 
 type Detail = components["schemas"]["CitizenCaseDetail"];
@@ -26,7 +26,8 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
   const client = useQueryClient();
   const caseId = detail.id ?? "";
   const [rowError, setRowError] = useState<Record<string, string>>({});
-  const rows = documentRows(caseType, detail.documents ?? []);
+  const typesQ = useDocumentTypes(caseType);
+  const rows = documentRows(caseType, detail.documents ?? [], typesQ.data ?? []);
   const missing = missingRequired(rows);
   const upload = useMutation({
     mutationFn: ({ code, file }: { code: string; file: File }) => uploadDocument(caseId, code, file),
@@ -38,7 +39,7 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
   });
   function onPick(code: string, file: File | undefined) {
     if (!file) return;
-    const problem = validateFile(file);
+    const problem = validateFile(file, rows.find((r) => r.code === code)?.type);
     if (problem) {
       setRowError((e) => ({ ...e, [code]: problem }));
       return;
@@ -51,9 +52,13 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
         Giấy tờ
       </h2>
       <p className="cc-sub">
-        Tệp PDF, JPG hoặc PNG, tối đa {MAX_FILE_MB} MB mỗi tệp. Giấy tờ nhân thân các bên lấy tự động từ VNeID, không cần tải
+        Định dạng và dung lượng tối đa theo từng loại giấy tờ. Giấy tờ nhân thân các bên lấy tự động từ VNeID, không cần tải
         lên.
       </p>
+      {typesQ.isPending ? <LoadingState label="Đang tải danh mục giấy tờ" lines={3} /> : null}
+      {typesQ.isError ? (
+        <ErrorState blockName="Danh mục giấy tờ" message={errorMessage(typesQ.error)} onRetry={() => void typesQ.refetch()} />
+      ) : null}
       <ul className="sb-docs">
         {rows.map((r) => (
           <li key={r.code} className="sb-doc">
@@ -61,6 +66,7 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
               <span>
                 {r.name}
                 {r.required ? <span className="field__req"> (bắt buộc)</span> : null}
+                <span className="cc-muted"> · tối đa {r.type.max_file_size_mb} MB</span>
               </span>
               {r.uploaded ? (
                 <span className="sb-doc__ok">
@@ -77,7 +83,7 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
               id={`sb-file-${r.code}`}
               type="file"
               className="sr-only"
-              accept={ALLOWED_MIME.join(",")}
+              accept={(r.type.allowed_mime_types.length ? r.type.allowed_mime_types : ALLOWED_MIME).join(",")}
               onChange={(e) => onPick(r.code, e.target.files?.[0])}
             />
             <label htmlFor={`sb-file-${r.code}`} className="btn btn--secondary btn--sm">
@@ -100,7 +106,7 @@ export function SubmitDocuments({ detail, caseType, onBack, onNext }: StepProps)
         <Button variant="secondary" onClick={onBack}>
           Quay lại
         </Button>
-        <Button onClick={onNext} disabled={missing.length > 0}>
+        <Button onClick={onNext} disabled={missing.length > 0 || !typesQ.isSuccess}>
           Tiếp tục
         </Button>
       </div>
@@ -192,7 +198,8 @@ export function FeeEstimate({ caseId, compact }: { caseId: string; compact?: boo
 
 /** Bước 4: xem lại thông tin đã khai và phí tạm tính. */
 export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
-  const rows = documentRows(caseType, detail.documents ?? []);
+  const typesQ = useDocumentTypes(caseType);
+  const rows = documentRows(caseType, detail.documents ?? [], typesQ.data ?? []);
   return (
     <section className="cd sb-sec" aria-labelledby="sb-review">
       <h2 id="sb-review" className="cc-h3">

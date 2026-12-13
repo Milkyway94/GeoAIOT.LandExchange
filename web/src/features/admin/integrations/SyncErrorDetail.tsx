@@ -6,7 +6,8 @@ import { ApiError, errorMessage } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button } from "@/design";
 import { formatDateTime, formatInt } from "@/lib/format";
-import { ANCHOR_PENDING_TEXT } from "../common/anchor";
+import { AnchorBlock } from "../common/AnchorBlock";
+import { ANCHOR_PENDING_TEXT, anchorDisplay } from "../common/anchor";
 import { useCan } from "../common/useCan";
 import { DisabledAction, Panel } from "../common/ui";
 import { useResolveSyncError, useSyncError } from "./queries";
@@ -93,10 +94,14 @@ function ResolvedOutcome({ error, justNow }: { error: SyncError; justNow: boolea
           <dd>{error.locked_parcel ? "Vẫn tạm khoá giao dịch" : "Không còn bị khoá bởi lỗi này"}</dd>
         </div>
       </dl>
-      {/* CẦN CHỐT: T2.11-SYNC-ERROR-ANCHOR — SyncError chưa có trường mốc sổ cái; không suy diễn trạng thái đã ghi. */}
-      <p>
-        Ghi mốc sổ cái: <span className="bd bd-w">{ANCHOR_PENDING_TEXT}</span>
-      </p>
+      {/* SyncError.anchor: lô ghi mốc trên lớp primary của quyết định; null nghĩa là chưa vào lô — "đang chờ ghi mốc". */}
+      {error.anchor && anchorDisplay(error.anchor).kind === "confirmed" ? (
+        <AnchorBlock anchor={error.anchor} />
+      ) : (
+        <p>
+          Ghi mốc sổ cái: <span className="bd bd-w">{ANCHOR_PENDING_TEXT}</span>
+        </p>
+      )}
       <p className="a-hint">
         Quyết định đã vào nhật ký kiểm toán kèm người quyết định. Trạng thái ghi mốc theo dõi ở{" "}
         <Link className="a-link" href="/admin/nhat-ky">

@@ -1,6 +1,6 @@
 // Logic màn Nộp hồ sơ giao dịch (C-09) cho chuyển nhượng và tặng cho. Hàm thuần, có kiểm thử đơn vị.
 import type { components } from "@/api/generated/transaction-service";
-import { documentTypesFor } from "../shared/documents";
+import { documentTypesFor, type DocumentType } from "../shared/documents";
 
 type CaseType = components["schemas"]["CaseType"];
 type VerificationSummary = components["schemas"]["VerificationSummary"];
@@ -84,15 +84,17 @@ export interface DocRow {
   code: string;
   name: string;
   required: boolean;
+  type: DocumentType;
   uploaded: CaseDocument | null;
 }
 
-/** Danh sách thành phần hồ sơ theo hình thức, không có loại giấy tờ nhân thân (lấy từ VNeID). */
-export function documentRows(t: SubmitCaseType, docs: readonly CaseDocument[]): DocRow[] {
-  return documentTypesFor(t).map((d) => ({
+/** Danh sách thành phần hồ sơ theo hình thức (GET /document-types), không có loại giấy tờ nhân thân (lấy từ VNeID). */
+export function documentRows(t: SubmitCaseType, docs: readonly CaseDocument[], types: readonly DocumentType[]): DocRow[] {
+  return documentTypesFor(t, types).map((d) => ({
     code: d.code,
     name: d.name,
-    required: d.isRequired,
+    required: d.is_required,
+    type: d,
     uploaded: docs.find((x) => x.document_type?.code === d.code) ?? null,
   }));
 }

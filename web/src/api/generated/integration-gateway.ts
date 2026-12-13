@@ -77,6 +77,12 @@ export interface paths {
          *     trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
          *     hoặc ignored.
          *
+         *     Hành động hợp lệ theo error_code: docs/04 QT-I7 (task T2.C3, đề xuất). Hành động không hợp lệ
+         *     với mã lỗi trả 400 VALIDATION_FAILED. manual_assign cho e_treasury_ref chưa nhận ở đây: thiếu
+         *     trường đích (khoản thu, hồ sơ) và integration-gateway không sở hữu fee_item; CẦN CHỐT CC-175.
+         *     Tới khi chốt, gán thủ công dòng sao kê dùng POST /admin/reconciliations/{id}/resolve của
+         *     transaction-service.
+         *
          */
         post: {
             parameters: {
@@ -554,6 +560,7 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
@@ -574,7 +581,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lịch sử phiên đồng bộ */
+        /**
+         * Lịch sử phiên đồng bộ
+         * @description Mã quyền integration.log.read (quản trị hệ thống toàn thành phố, lãnh đạo đơn vị trong phạm vi,
+         *     khớp cột vai trò của docs/04 mục 3.15). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy
+         *     phiên mới vẫn là parcel.sync.trigger.
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -934,6 +947,13 @@ export interface components {
             locked_parcel?: boolean;
             /** @description Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành */
             admin_unit_candidates?: components["schemas"]["AdminUnitRef"][];
+            /** @description Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
+             *     (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
+             *     của blockchain-service. null khi chưa có quyết định hoặc không đọc được; quyết định đã ghi mà
+             *     chưa vào lô thì AnchorRef có status = pending. Giao diện hiển thị "đang chờ ghi mốc", không
+             *     bao giờ mã giả (CLAUDE.md ràng buộc 6).
+             *      */
+            anchor?: components["schemas"]["AnchorRef"] | null;
             version?: number;
         };
         /** @description Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2). */
@@ -989,6 +1009,10 @@ export interface components {
             sync_mode?: "realtime" | "scheduled" | "manual_entry";
             sync_schedule_cron?: string | null;
             avg_latency_ms?: number | null;
+            /** @description Ngưỡng cảnh báo độ trễ của riêng đầu nối này (integration_endpoint.latency_warning_ms). Không
+             *     có ngưỡng chung: giao diện so avg_latency_ms của từng đầu nối với ngưỡng của chính nó (task
+             *     T2.C3, báo cáo T2.11).
+             *      */
             latency_warning_ms?: number;
             /** Format: date-time */
             last_sync_at?: string | null;
@@ -1009,6 +1033,10 @@ export interface components {
         SyncErrorCode: "e_mismatch_owner" | "e_area_diff" | "e_addr_unresolved" | "e_treasury_ref" | "e_cert_not_found" | "e_other";
         /** @enum {string} */
         SyncErrorStatus: "open" | "investigating" | "resolved" | "ignored";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -1042,6 +1070,90 @@ export interface components {
              * @example Hậu Giang cũ
              */
             legacy_province_name?: string | null;
+        };
+        /**
+         * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
+         *     blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
+         *     docs/03-mo-hinh-du-lieu.md mục 10.2, là nguồn chuẩn duy nhất cho enum này.
+         *     Mặc định local_hash_chain vì đó là lớp primary của pha hiện tại.
+         *
+         *     Ba lớp theo MỘT lộ trình, không phải ba phương án thay thế nhau:
+         *     local_hash_chain là chuỗi băm nội bộ trong PostgreSQL (bảng
+         *     transaction_hash_chain, mỗi bản ghi chứa mã băm của bản ghi trước), primary
+         *     ở Phase 1 và Phase 2a, archive từ Phase 2b trở đi và vẫn ghi; besu là mạng Hyperledger Besu riêng
+         *     cấp thành phố (4 validator cộng 1 boot node, đồng thuận IBFT 2.0, smart
+         *     contract Solidity, JSON-RPC chuẩn Ethereum), testnet ở Phase 1, secondary ở
+         *     Phase 2a và primary từ Phase 2b; ndachain là sổ cái quốc gia, đích đến ở
+         *     Phase 3+ và chưa có đầu nối.
+         *
+         *     Client KHÔNG được viết cứng một giá trị: "ghi mốc" luôn nghĩa là ghi lên lớp
+         *     đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
+         *
+         * @enum {string}
+         */
+        AnchorNetwork: "local_hash_chain" | "besu" | "ndachain";
+        /**
+         * @description Enum anchor_role của specs/schema.sql, cột blockchain_anchor.anchor_role. Vai trò của một lớp trong một lô ghi mốc: primary là sổ cái đối chiếu của pha hiện tại; secondary là lớp ghi kép của Phase 2a; archive là lớp giữ lịch sử, vẫn ghi, không còn là căn cứ đối chiếu. Đúng một lớp có giá trị primary ở mọi thời điểm (QT-AL1). Không có giá trị nào nghĩa là "đã tắt": không có cấu hình nào tắt được việc ghi mốc.
+         * @enum {string}
+         */
+        AnchorRole: "primary" | "secondary" | "archive";
+        /** @enum {string} */
+        AnchorStatus: "pending" | "submitted" | "confirmed" | "failed";
+        /**
+         * @description Enum anchor_cross_check_status của specs/schema.sql. Kết quả đối chiếu giữa lớp secondary và lớp primary của cùng một lô (cùng anchor_group_id). not_applicable dùng cho bản ghi primary và archive: không có gì để đối chiếu. mismatched là lỗi phải dừng cutover, không phải sai số chấp nhận được.
+         * @enum {string}
+         */
+        AnchorCrossCheckStatus: "not_applicable" | "pending" | "matched" | "mismatched";
+        /** @description Một lô ghi mốc trên MỘT lớp sổ cái (bảng blockchain_anchor, một bản ghi một
+         *     lớp). Hành động nghiệp vụ không chờ ghi mốc thành công: lớp primary gián
+         *     đoạn thì bản ghi ở status = pending và vào hàng đợi bền có thử lại, không
+         *     chặn duyệt, từ chối hay sửa dữ liệu pháp lý (QT-LG5). Đổi lại, giao diện
+         *     không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ
+         *     (AC-054).
+         *
+         *     Mã băm ghi lên sổ cái là mã băm của bản ghi, không bao giờ là nội dung hồ
+         *     sơ: không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên
+         *     chuỗi khối (QT-LG6).
+         *
+         *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
+         *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
+         *     (LedgerLayerStatus). Không đặc tả trùng.
+         *      */
+        AnchorRef: {
+            /** Format: uuid */
+            id?: string | null;
+            /**
+             * Format: uuid
+             * @description Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này. Đó là cách biểu diễn dual-write của Phase 2a.
+             */
+            anchor_group_id?: string | null;
+            /** @enum {string} */
+            anchor_mode?: "batch" | "immediate";
+            network?: components["schemas"]["AnchorNetwork"];
+            anchor_role?: components["schemas"]["AnchorRole"];
+            /** @description Gốc cây Merkle của lô. Với anchor_mode = immediate là mã băm của một bản ghi. Cutover không đổi giá trị này: hai lớp của cùng một lô phải ra cùng merkle_root. */
+            merkle_root?: string | null;
+            /** @description Chain ID của mạng EVM. null với network = local_hash_chain: chuỗi băm nội bộ không có chain ID (ràng buộc chk_anchor_local_no_block). */
+            chain_id?: string | null;
+            /** @description null với network = local_hash_chain (lớp đó không có giao dịch trên chuỗi). Chỉ duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network. */
+            tx_hash?: string | null;
+            /**
+             * Format: int64
+             * @description null với network = local_hash_chain (ràng buộc chk_anchor_local_no_block).
+             */
+            block_number?: number | null;
+            event_count?: number | null;
+            status?: components["schemas"]["AnchorStatus"];
+            cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
+            /** Format: date-time */
+            cross_checked_at?: string | null;
+            cross_check_note?: string | null;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            retry_count?: number | null;
+            last_error?: string | null;
         };
         PageMeta: {
             page: number;
@@ -1110,7 +1222,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

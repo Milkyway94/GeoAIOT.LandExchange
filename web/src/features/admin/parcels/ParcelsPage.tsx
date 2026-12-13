@@ -13,7 +13,6 @@ import { ARTICLE55_LABELS, ARTICLE55_ORDER } from "@/design/status/article55";
 import { useAdminUnits, useLandTypes } from "@/features/public/catalog/catalogs";
 import { formatArea, formatDateTime, formatInt, unitName } from "@/lib/format";
 import { CERT_STATUS_VIEW, SYNC_STATUS_VIEW, type ParcelSyncStatus } from "../common/labels";
-import { parseAddressResolution } from "../common/untyped";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
 import { RunSyncButton } from "../integrations/SyncJobs";
@@ -114,32 +113,44 @@ function SyncCard({ mismatched }: { mismatched: number | null | undefined }) {
   );
 }
 
+/** Số thửa theo trạng thái đối chiếu địa chỉ (count_by_status); khoá vắng mặt là 0 khi máy chủ đã trả phản hồi. */
+export function resolutionCount(counts: Readonly<Record<string, number>> | undefined, status: string): number | null {
+  if (!counts) return null;
+  return counts[status] ?? 0;
+}
+
 function AddressResolution() {
-  const q = useQuery({ queryKey: ["admin", "address-resolution"], queryFn: () => unwrap(api.landParcel.GET("/admin/parcels/address-resolution")) });
+  // Lấy vài thửa cần xác minh thủ công làm ví dụ; số đếm theo trạng thái là của toàn hàng chờ trong phạm vi.
+  const q = useQuery({
+    queryKey: ["admin", "address-resolution"],
+    queryFn: () => unwrap(api.landParcel.GET("/admin/parcels/address-resolution", { params: { query: { address_resolution_status: "needs_manual", page_size: 5 } } })),
+  });
   return (
     <Panel title="Chuyển đổi địa chỉ sau sáp nhập" id="a-p-addr" aside={<Badge tone="w">Đang xử lý</Badge>}>
       <div className="a-pad">
         <p className="a-sub">GCN đã cấp trước 01/7/2025 còn ghi địa chỉ theo đơn vị hành chính cũ · Nghị quyết 1668/NQ-UBTVQH15</p>
         <QueryBlock query={q} blockName="Chuyển đổi địa chỉ">
           {(d) => {
-            const s = parseAddressResolution(d.data);
+            const counts = d.data.count_by_status;
+            const examples = d.data.items;
             return (
               <div className="a-grid-2">
                 <dl className="a-kv">
-                  <div><dt>Đã đối chiếu tự động</dt><dd className="tn a-kv__big">{formatInt(s.autoMatched)}</dd></div>
-                  <div><dt>Cần xác minh thủ công — địa chỉ cũ tách vào 2+ đơn vị mới</dt><dd className="tn a-kv__big a-text-w">{formatInt(s.needsManual)}</dd></div>
-                  <div><dt>Không khớp — cần cán bộ địa chính xử lý</dt><dd className="tn a-kv__big a-text-e">{formatInt(s.unresolved)}</dd></div>
+                  <div><dt>Đã đối chiếu tự động</dt><dd className="tn a-kv__big">{formatInt(resolutionCount(counts, "auto_matched"))}</dd></div>
+                  <div><dt>Cần xác minh thủ công — địa chỉ cũ tách vào 2+ đơn vị mới</dt><dd className="tn a-kv__big a-text-w">{formatInt(resolutionCount(counts, "needs_manual"))}</dd></div>
+                  <div><dt>Không khớp — cần cán bộ địa chính xử lý</dt><dd className="tn a-kv__big a-text-e">{formatInt(resolutionCount(counts, "unresolved"))}</dd></div>
+                  <div><dt>Chờ đối chiếu</dt><dd className="tn">{formatInt(resolutionCount(counts, "pending"))}</dd></div>
                 </dl>
                 <div>
                   <p className="lb">Ví dụ trường hợp cần xác minh</p>
-                  {s.examples.length === 0 ? (
+                  {examples.length === 0 ? (
                     <p className="a-hint">Chưa có trường hợp nào cần xác minh.</p>
                   ) : (
                     <ul className="a-list">
-                      {s.examples.map((e) => (
-                        <li key={e.legacyName}>
-                          <strong>{e.legacyName}</strong> → {e.candidates.join(" hoặc ")}
-                          {e.note ? ` — ${e.note}` : ""} <span className="tn a-sub">· {formatInt(e.parcelCount)} thửa</span>
+                      {examples.map((e) => (
+                        <li key={e.id}>
+                          <strong>{e.legacy_address_text ?? e.legacy_admin_unit?.name ?? "Địa chỉ cũ chưa ghi"}</strong>{" "}
+                          <span className="tn a-sub">· thửa {e.parcel_code}</span>
                         </li>
                       ))}
                     </ul>

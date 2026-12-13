@@ -91,7 +91,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["DocumentType"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -376,8 +376,67 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                /** @description CASE_INVALID_TRANSITION: hồ sơ không ở draft hoặc awaiting_supplement, hoặc giấy tờ đã được cán
+                 *     bộ xem xét (task T2.C3, báo cáo T2.5b). Giấy tờ đã xem xét có được rút không: CẦN CHỐT CC-177
+                 *     (mã T2.5b-WITHDRAW-REVIEWED); tới khi chốt không cho rút.
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/document-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thành phần hồ sơ theo hình thức giao dịch
+         * @description Task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4; báo cáo T2.8). Công khai, không cần
+         *     đăng nhập. Chỉ loại giấy tờ is_active, có case_type trong applies_to_case_types. Không có giấy tờ
+         *     nhân thân: lấy từ VNeID (CLAUDE.md ràng buộc 8). Đề xuất của tài liệu.
+         *
+         */
+        get: {
+            parameters: {
+                query: {
+                    case_type: components["schemas"]["CaseType"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentType"][];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -433,6 +492,22 @@ export interface components {
             reason: string;
             /** @description Số văn bản quyết định tiêu huỷ */
             decision_document_no: string;
+        };
+        /** @description Một dòng document.document_type (task T2.C3). */
+        DocumentType: {
+            code: string;
+            name: string;
+            applies_to_case_types: components["schemas"]["CaseType"][];
+            is_required: boolean;
+            requires_digital_signature: boolean;
+            requires_notarization: boolean;
+            max_file_size_mb: number;
+            allowed_mime_types: string[];
+            ocr_enabled?: boolean;
+            legal_basis?: string | null;
+            sort_order?: number;
+            is_active?: boolean;
+            version?: number;
         };
         /** @enum {string} */
         DocumentSignatureStatus: "valid" | "invalid" | "expired" | "not_applicable";
@@ -496,6 +571,22 @@ export interface components {
                 reason?: string;
             };
         };
+        /**
+         * @description Enum case_type trong specs/schema.sql. Chuyển nhượng; tặng cho; thế chấp;
+         *     thừa kế; cho thuê quyền sử dụng đất.
+         *
+         *     CẢ NĂM giá trị đều thuộc giai đoạn 1. Đường đi qua các trạng thái khác
+         *     nhau theo giá trị này: transfer có bước đặt cọc và bước công bố tin rao
+         *     bán; bốn hình thức còn lại bỏ hai bước đó. Client không được giả định mọi
+         *     hồ sơ đều đi qua deposit_held.
+         *
+         *     Bảng chi tiết bắt buộc theo hình thức: mortgage cần case_mortgage_detail,
+         *     lease cần case_lease_detail, inheritance cần case_inheritance_detail.
+         *     Thiếu thì bước gửi hồ sơ trả 422 CASE_TYPE_DETAIL_MISSING.
+         *
+         * @enum {string}
+         */
+        CaseType: "transfer" | "gift" | "mortgage" | "inheritance" | "lease";
         PageMeta: {
             page: number;
             page_size: number;
@@ -533,6 +624,10 @@ export interface components {
              */
             legacy_province_name?: string | null;
         };
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -583,7 +678,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

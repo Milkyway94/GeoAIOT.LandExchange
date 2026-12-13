@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { CaseClosure } from "./CaseClosure";
 import { CaseDocuments, CaseFees, CaseInfo, CaseTimeline } from "./CaseSections";
-import { CaseAnchor, CaseDue, CaseRights } from "./CaseSide";
+import { CaseAgency, CaseAnchor, CaseDue, CaseRights, IntakeReceiptButton, hasIntakeReceipt } from "./CaseSide";
 import { CaseSupplement } from "./CaseSupplement";
 import { closureView } from "./caseDetailView";
 import { useCaseId } from "./useCaseByCode";
@@ -74,7 +74,7 @@ function CaseBody({ c, caseId, now }: { c: Detail; caseId: string; now: Date }) 
   const type = c.case_type ?? "transfer";
   const current = state ? displayStep(state, c.step_no) : null;
   const shown = renumberStep(type, current);
-  const closure = closureView(state, c.timeline ?? []);
+  const closure = closureView(state, c.timeline ?? [], c.reject_reason);
   const supplement = c.open_supplement?.status === "open" ? c.open_supplement : null;
 
   return (
@@ -96,10 +96,12 @@ function CaseBody({ c, caseId, now }: { c: Detail; caseId: string; now: Date }) 
           <ButtonLink href={`/ho-so/tao?ho_so=${encodeURIComponent(caseId)}`} size="sm">
             Tiếp tục khai hồ sơ
           </ButtonLink>
+        ) : hasIntakeReceipt(c) ? (
+          <IntakeReceiptButton caseId={caseId} />
         ) : null}
       </header>
 
-      {supplement ? <CaseSupplement caseId={caseId} supplement={supplement} now={now} /> : null}
+      {supplement ? <CaseSupplement caseId={caseId} caseType={type} supplement={supplement} now={now} /> : null}
       {closure ? <CaseClosure view={closure} /> : null}
 
       <section className="cd cc-block" aria-labelledby="cc-steps">
@@ -118,7 +120,8 @@ function CaseBody({ c, caseId, now }: { c: Detail; caseId: string; now: Date }) 
         </div>
         <aside className="p-col" aria-label="Thông tin bổ trợ">
           <CaseDue c={c} />
-          <CaseAnchor />
+          <CaseAgency c={c} />
+          <CaseAnchor anchor={c.decision_anchor} />
           <CaseRights c={c} caseId={caseId} />
         </aside>
       </div>

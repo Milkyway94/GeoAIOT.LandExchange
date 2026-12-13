@@ -62,17 +62,37 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình */
+        /**
+         * Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
+         * @description Task T2.C3 (đề xuất). Không gọi iLIS đồng bộ: ghi một mục vào hàng chờ đối chiếu của
+         *     integration-gateway (sync_error_queue, error_code e_cert_not_found) để cán bộ xử lý; trả
+         *     request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
+         *     scan Giấy chứng nhận là tuỳ chọn.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Số phát hành hoặc số vào sổ cấp Giấy chứng nhận, ghi như trên giấy. */
+                        certificate_no: string;
+                        map_sheet_no?: string | null;
+                        parcel_no?: string | null;
+                        /** @description Mã phường, xã hiện hành nếu công dân biết; địa chỉ cũ ghi ở note. */
+                        admin_unit_code?: string | null;
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -83,7 +103,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                /** Format: uuid */
+                                request_id: string;
+                                /**
+                                 * @description Giá trị sync_error_status.
+                                 * @enum {string}
+                                 */
+                                status: "open" | "investigating" | "resolved" | "ignored";
+                            };
                         };
                     };
                 };
@@ -468,6 +496,8 @@ export interface paths {
                     parcel_code?: string;
                     /** @description Sắp hết hiệu lực trong số ngày tới */
                     expiring_within_days?: number;
+                    /** @description Tìm theo số văn bản, khớp một phần, không phân biệt hoa thường (task T2.C3, báo cáo T2.9). */
+                    document_no?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -612,6 +642,17 @@ export interface paths {
                  *     (task T2.C2).
                  *      */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số (dịch vụ CA, OCSP) hoặc không đọc được
+                 *     iLIS để xác nhận gỡ (task T2.C3, báo cáo T2.7b). Văn bản giữ nguyên trạng thái.
+                 *      */
+                502: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -983,10 +1024,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính */
+        /**
+         * Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính
+         * @description Mã quyền parcel.admin_unit.resolve, trong phạm vi dữ liệu. Thửa có address_resolution_status khác
+         *     confirmed (shared.land_parcel). Lược đồ theo hiện thực T2.7 (task T2.C3, đề xuất).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    address_resolution_status?: "pending" | "auto_matched" | "needs_manual" | "unresolved";
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1000,10 +1050,18 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                items: components["schemas"]["AdminParcel"][];
+                                /** @description Khoá là address_resolution_status (pending, auto_matched, needs_manual, unresolved). */
+                                count_by_status: {
+                                    [key: string]: number;
+                                };
+                            };
+                            meta?: components["schemas"]["PageMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -1577,6 +1635,12 @@ export interface components {
             effective_to?: string | null;
             effective_to_note?: string | null;
             impact?: components["schemas"]["RestrictionImpact"];
+            /** @description Thêm ở task T2.C3 (báo cáo T2.7b). Bắt buộc khác null khi impact (sau khi áp thân) là
+             *     partial_limit, như RestrictionCreateRequest. Mốc so sánh diện tích: CẦN CHỐT CC-165.
+             *      */
+            affected_area_m2?: number | null;
+            /** @description Thêm ở task T2.C3 (báo cáo T2.7b). Thay toàn bộ danh sách điều kiện Điều 55 bị ảnh hưởng. */
+            affects_condition?: components["schemas"]["VerificationConditionCode"][];
             /** @constant */
             status?: "active";
         };
@@ -1589,6 +1653,10 @@ export interface components {
             };
             /** Format: date-time */
             ilis_synced_at?: string | null;
+            /** @description false khi lần đọc iLIS của yêu cầu này lỗi và danh sách lấy từ bản sao của sàn (task T2.C3,
+             *     báo cáo T2.8). Giao diện hiện cảnh báo dữ liệu có thể chưa mới, kèm ilis_synced_at.
+             *      */
+            ilis_available?: boolean;
         };
         RestrictionCreateRequest: {
             parcel_code: string;
@@ -1776,6 +1844,12 @@ export interface components {
             by_source?: {
                 [key: string]: number;
             };
+            /** @description Văn bản đang hiệu lực theo restriction_type, khoá là giá trị enum (task T2.C3, báo cáo
+             *     T2.9). Loại không có văn bản có thể vắng mặt (hiểu là 0).
+             *      */
+            by_type?: {
+                [key: string]: number;
+            };
         };
         /**
          * @description Đủ điều kiện giao dịch; đang bị hạn chế quyền; đang có hồ sơ xử lý;
@@ -1875,6 +1949,10 @@ export interface components {
         VerificationConditionCode: "has_certificate" | "no_dispute" | "no_seizure" | "within_term";
         /** @enum {string} */
         RestrictionSource: "ilis_sync" | "enforcement_agency" | "planning_db" | "court_manual" | "bank_manual" | "officer_manual";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -2111,7 +2189,10 @@ export interface components {
             }[];
         };
         /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
-         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu.
+         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+         *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+         *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+         *     (task T2.C3). Cách lấy signature_id: CẦN CHỐT CC-169.
          *      */
         Signature: {
             signature_id: string;
@@ -2140,7 +2221,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {
@@ -2215,6 +2297,10 @@ export interface components {
     parameters: {
         Page: number;
         PageSize: number;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
         /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
         Bbox: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
@@ -2222,10 +2308,6 @@ export interface components {
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
-        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
-         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
-         *      */
-        IdempotencyKey: string;
         TileZ: number;
         TileX: number;
         TileY: number;

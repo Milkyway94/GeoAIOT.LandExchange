@@ -12,7 +12,6 @@ import { STEP_LABELS } from "@/design/status/caseStep";
 import { useAdminUnits } from "@/features/public/catalog/catalogs";
 import { formatArea, formatDate, formatInt, formatPriceShort, unitName } from "@/lib/format";
 import { CASE_TYPE_LABEL, CASE_TYPES } from "../common/labels";
-import { parseProcessingTime, parseWorkload } from "../common/untyped";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel } from "../common/ui";
 import {
@@ -26,7 +25,9 @@ import {
   type CaseTab,
   type Facets,
 } from "./casesFilters";
+import { BulkAssignDialog, RebalanceDialog } from "./AssignDialogs";
 import { slaLabel, type OfficerCaseSummary } from "./queries";
+import { OutcomeNote, type DecisionOutcome } from "../verify/DecisionDialogs";
 
 const dayFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 
@@ -41,8 +42,31 @@ function useCaseFilters() {
   return { filters, update };
 }
 
-function columns(now: Date): Column<OfficerCaseSummary>[] {
+interface Selection {
+  ids: readonly string[];
+  toggle: (id: string) => void;
+}
+
+function selectColumn(sel: Selection): Column<OfficerCaseSummary> {
+  return {
+    key: "pick",
+    header: "Chọn",
+    render: (c) =>
+      c.id ? (
+        <input
+          type="checkbox"
+          className="a-pick"
+          aria-label={`Chọn hồ sơ ${c.case_code ?? ""}`}
+          checked={sel.ids.includes(c.id)}
+          onChange={() => sel.toggle(c.id as string)}
+        />
+      ) : null,
+  };
+}
+
+function columns(now: Date, sel: Selection | null): Column<OfficerCaseSummary>[] {
   return [
+    ...(sel ? [selectColumn(sel)] : []),
     {
       key: "code",
       header: "Mã hồ sơ",
@@ -150,19 +174,24 @@ function Pipeline({ facets, total, current, onPick }: { facets: Facets | undefin
   );
 }
 
-function Workload() {
+function Workload({ onDone }: { onDone: (o: DecisionOutcome) => void }) {
+  const [rebalancing, setRebalancing] = useState(false);
   const query = useQuery({ queryKey: ["admin", "workload"], queryFn: () => unwrap(api.transaction.GET("/admin/workload")) });
   return (
     <Panel
       title="Khối lượng công việc theo cán bộ"
       id="a-workload-title"
-      aside={<DisabledAction label="Cân đối lại" reason="Lược đồ yêu cầu cân đối tải chưa chốt trong đặc tả API." />}
+      aside={
+        <Button variant="secondary" size="sm" onClick={() => setRebalancing(true)}>
+          Cân đối lại
+        </Button>
+      }
     >
       <QueryBlock
         query={query}
         blockName="Khối lượng công việc"
         forbiddenWhat="xem khối lượng công việc theo cán bộ"
-        isEmpty={(d) => parseWorkload(d.data).length === 0}
+        isEmpty={(d) => (d.data?.officers ?? []).length === 0}
         empty={{ title: "Đơn vị chưa có cán bộ nào đang giữ hồ sơ", reason: "Nếu đơn vị có hồ sơ mở mà không có cán bộ, đây là thiếu sót cần phân công." }}
       >
         {(d) => (
@@ -177,18 +206,30 @@ function Workload() {
               </tr>
             </thead>
             <tbody>
-              {parseWorkload(d.data).map((r) => (
-                <tr key={r.officerId ?? r.officerName}>
-                  <td>{r.officerName}</td>
-                  <td className="num">{formatInt(r.openCount)}</td>
-                  <td className={r.breachedCount ? "num a-text-e" : "num"}>{formatInt(r.breachedCount)}</td>
-                  <td className="num">{r.avgDays === null ? "—" : `${dayFmt.format(r.avgDays)} ng`}</td>
+              {(d.data?.officers ?? []).map((r) => (
+                <tr key={`${r.officer.id ?? r.officer.full_name}-${r.role_code ?? ""}`}>
+                  <td>{r.officer.full_name ?? "—"}</td>
+                  <td className="num">
+                    {formatInt(r.open_case_count)}
+                    {r.case_load_limit ? <span className="a-sub">/{formatInt(r.case_load_limit)}</span> : null}
+                  </td>
+                  <td className={r.breached_case_count ? "num a-text-e" : "num"}>{formatInt(r.breached_case_count)}</td>
+                  <td className="num">{r.avg_processing_days === null || r.avg_processing_days === undefined ? "—" : `${dayFmt.format(r.avg_processing_days)} ng`}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </QueryBlock>
+      {rebalancing ? (
+        <RebalanceDialog
+          onClose={() => setRebalancing(false)}
+          onDone={(o) => {
+            setRebalancing(false);
+            onDone(o);
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }
@@ -201,28 +242,32 @@ function StepTimes() {
         query={query}
         blockName="Thời gian xử lý theo bước"
         forbiddenWhat="xem thời gian xử lý theo bước"
-        isEmpty={(d) => parseProcessingTime(d.data).length === 0}
+        isEmpty={(d) => d.data.steps.length === 0}
         empty={{ title: "Chưa có số liệu thời gian xử lý", reason: "Chưa có hồ sơ nào hoàn tất một bước trong phạm vi dữ liệu của bạn." }}
       >
         {(d) => (
           <ul className="a-steptime">
-            {parseProcessingTime(d.data).map((r) => {
-              const over = r.avgDays !== null && r.limitDays !== null && r.avgDays > r.limitDays;
-              const pct = r.avgDays !== null && r.limitDays ? Math.min(100, (r.avgDays / r.limitDays) * 100) : 0;
-              return (
-                <li key={r.stepNo} className="a-steptime__row">
-                  <span className="a-steptime__label">
-                    {r.stepNo}. {STEP_LABELS.main[r.stepNo - 1]}
-                  </span>
-                  <span className={over ? "tn a-text-e" : "tn"}>
-                    {r.avgDays === null ? "—" : dayFmt.format(r.avgDays)} / {r.limitDays === null ? "—" : dayFmt.format(r.limitDays)} ngày
-                  </span>
-                  <span className="a-bar" aria-hidden="true">
-                    <span className={over ? "a-bar__fill a-bar__fill--e" : "a-bar__fill"} style={{ width: `${pct}%` }} />
-                  </span>
-                </li>
-              );
-            })}
+            {d.data.steps
+              .filter((r) => r.step_no >= 1 && r.step_no <= 8)
+              .map((r) => {
+                const avg = r.avg_days ?? null;
+                const limit = r.limit_days ?? null;
+                const over = avg !== null && limit !== null && avg > limit;
+                const pct = avg !== null && limit ? Math.min(100, (avg / limit) * 100) : 0;
+                return (
+                  <li key={r.step_no} className="a-steptime__row">
+                    <span className="a-steptime__label">
+                      {r.step_no}. {STEP_LABELS.main[r.step_no - 1]}
+                    </span>
+                    <span className={over ? "tn a-text-e" : "tn"}>
+                      {avg === null ? "—" : dayFmt.format(avg)} / {limit === null ? "—" : dayFmt.format(limit)} ngày
+                    </span>
+                    <span className="a-bar" aria-hidden="true">
+                      <span className={over ? "a-bar__fill a-bar__fill--e" : "a-bar__fill"} style={{ width: `${pct}%` }} />
+                    </span>
+                  </li>
+                );
+              })}
           </ul>
         )}
       </QueryBlock>
@@ -236,6 +281,18 @@ export function CasesPage() {
   const can = useCan();
   const units = useAdminUnits();
   const [draftQ, setDraftQ] = useState(filters.q);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [outcome, setOutcome] = useState<DecisionOutcome | null>(null);
+  const canBulk = can("case.bulk_assign");
+  const selection: Selection | null = canBulk
+    ? { ids: picked, toggle: (id) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])) }
+    : null;
+  const done = (o: DecisionOutcome) => {
+    setBulkOpen(false);
+    setPicked([]);
+    setOutcome(o);
+  };
   const query = useQuery({
     queryKey: ["admin", "cases", filters],
     queryFn: () => unwrap(api.transaction.GET("/admin/cases", { params: { query: toApiQuery(filters) } })),
@@ -264,14 +321,24 @@ export function CasesPage() {
         lead={breached > 0 ? <Badge tone="e">{`${formatInt(breached)} quá hạn SLA`}</Badge> : null}
         actions={
           <>
-            {/* CẦN CHỐT: T2.9-EXPORT-BODY — POST /admin/exports chưa có lược đồ thân yêu cầu. */}
-            <DisabledAction label="Xuất danh sách" reason="Lược đồ yêu cầu kết xuất chưa chốt trong đặc tả API." />
-            {can("case.bulk_assign") ? (
-              <DisabledAction label="Phân công hàng loạt" variant="primary" reason="Lược đồ phân công hàng loạt chưa chốt trong đặc tả API." />
+            {/* CẦN CHỐT: T2.13-CASE-LIST-EXPORT — POST /admin/exports chỉ nhận report_code của báo cáo /admin/reports/*; chưa có mã báo cáo cho danh sách hồ sơ. */}
+            <DisabledAction label="Xuất danh sách" reason="Đặc tả kết xuất chưa có mã báo cáo cho danh sách hồ sơ." />
+            {canBulk ? (
+              <span className="a-disabled">
+                <Button size="sm" disabled={picked.length === 0} onClick={() => setBulkOpen(true)} aria-describedby={picked.length === 0 ? "bulk-why" : undefined}>
+                  {picked.length > 0 ? `Phân công hàng loạt (${formatInt(picked.length)})` : "Phân công hàng loạt"}
+                </Button>
+                {picked.length === 0 ? (
+                  <span id="bulk-why" className="a-disabled__why">
+                    Chọn hồ sơ ở cột Chọn trước.
+                  </span>
+                ) : null}
+              </span>
             ) : null}
           </>
         }
       />
+      {outcome ? <OutcomeNote outcome={outcome} onDismiss={() => setOutcome(null)} /> : null}
       <Pipeline facets={facets} total={meta?.total_items} current={filters.step} onPick={(step) => update({ step })} />
       {breached > 0 && filters.tab !== "sla" ? (
         <div className="cd cd--alert-err a-alert" role="alert">
@@ -328,7 +395,7 @@ export function CasesPage() {
           <div id="a-cases-panel" role="tabpanel" aria-labelledby={`a-cases-tab-${filters.tab}`}>
             <DataTable
               caption="Danh sách hồ sơ giao dịch"
-              columns={columns(now)}
+              columns={columns(now, selection)}
               rows={query.data?.data}
               rowKey={(c) => c.id ?? c.case_code ?? ""}
               isLoading={query.isPending}
@@ -355,10 +422,11 @@ export function CasesPage() {
           </div>
         </section>
         <div className="a-cases__side">
-          {can("case.bulk_assign") ? <Workload /> : null}
+          {canBulk ? <Workload onDone={done} /> : null}
           <StepTimes />
         </div>
       </div>
+      {bulkOpen ? <BulkAssignDialog caseIds={picked} onClose={() => setBulkOpen(false)} onDone={done} /> : null}
     </>
   );
 }

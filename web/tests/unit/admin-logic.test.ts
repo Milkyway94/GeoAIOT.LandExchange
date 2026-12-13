@@ -35,15 +35,15 @@ function verification(over: Partial<VerificationDetail> = {}): VerificationDetai
 describe("từ chối theo mẫu (ràng buộc 7)", () => {
   const reasons = parseRejectReasons(MOCK_REJECT_REASONS);
 
-  it("chỉ nhận mẫu có mã, tên và căn cứ pháp lý, bỏ mẫu ngừng dùng", () => {
+  it("chỉ nhận mẫu có mã, tên và căn cứ pháp lý, bỏ mẫu ngừng dùng, xếp theo sort_order", () => {
+    const base = { is_appealable: true, appeal_days: 30, is_active: true };
     const parsed = parseRejectReasons([
-      { code: "a", name: "A", legal_basis: "Khoản 1 Điều 55" },
-      { code: "b", name: "B", legal_basis: "" },
-      { code: "c", name: "C", legal_basis: "X", is_active: false },
-      "rác",
-      null,
+      { ...base, code: "z", name: "Z", legal_basis: "Khoản 2 Điều 55", sort_order: 20 },
+      { ...base, code: "a", name: "A", legal_basis: "Khoản 1 Điều 55", sort_order: 10 },
+      { ...base, code: "b", name: "B", legal_basis: "" },
+      { ...base, code: "c", name: "C", legal_basis: "X", is_active: false },
     ]);
-    expect(parsed.map((r) => r.code)).toEqual(["a"]);
+    expect(parsed.map((r) => r.code)).toEqual(["a", "z"]);
   });
 
   it("thân yêu cầu chỉ có mã lý do và chữ ký, không có lý do tự do", () => {

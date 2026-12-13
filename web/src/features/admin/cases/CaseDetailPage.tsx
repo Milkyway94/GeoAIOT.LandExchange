@@ -12,14 +12,16 @@ import { CASE_TYPE_LABEL, RISK_FLAG_LABEL } from "../common/labels";
 import { useCan } from "../common/useCan";
 import { DisabledAction, Panel } from "../common/ui";
 import { OutcomeNote, RejectDialog, SupplementDialog, type DecisionOutcome } from "../verify/DecisionDialogs";
+import { AssignDialog, NoteDialog, type AssignRole } from "./AssignDialogs";
 import { ConfirmUnitDialog, SuspendDialog } from "./CaseDialogs";
 import { DocumentsSection, HistorySection, ParcelHistory, ParcelSection, PartiesSection, PriceSection, RestrictionsNote } from "./CaseSections";
 import { slaLabel, useCaseDetail, useVerification, type OfficerCaseDetail } from "./queries";
 
-type Open = "reject" | "supplement" | "suspend" | "unit" | null;
+type Open = "reject" | "supplement" | "suspend" | "unit" | "assign" | "note" | null;
 const DECIDABLE: readonly string[] = ["verifying", "received", "submitted"];
 
-function Header({ d }: { d: OfficerCaseDetail }) {
+function Header({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void }) {
+  const can = useCan();
   const sla = slaLabel(d, new Date());
   const step = displayStep(d.state ?? "draft", d.step_no);
   return (
@@ -42,7 +44,16 @@ function Header({ d }: { d: OfficerCaseDetail }) {
         <div className="a-pagebar__actions">
           {/* docs/07 cuối mục 3, mục 1: kết xuất bản in (case.print) chưa có endpoint. */}
           <DisabledAction label="In hồ sơ" reason="Chưa có endpoint kết xuất bản in hồ sơ (docs/07 mục 3, CẦN CHỐT)." />
-          <DisabledAction label="Phân công lại" reason="Chưa có nguồn danh sách cán bộ cùng đơn vị trong đặc tả API." />
+          {can("case.internal_note") ? (
+            <Button variant="secondary" size="sm" onClick={() => onOpen("note")}>
+              Ghi chú
+            </Button>
+          ) : null}
+          {can("case.reassign") ? (
+            <Button variant="secondary" size="sm" onClick={() => onOpen("assign")}>
+              Phân công lại
+            </Button>
+          ) : null}
         </div>
       </div>
       {d.case_type ? <StepProgress steps={progressSteps(d.case_type, step, "main")} label="Các bước của hồ sơ" /> : null}
@@ -137,6 +148,13 @@ function Article55Block({ d }: { d: OfficerCaseDetail }) {
   );
 }
 
+/** Vai trò của phân công hiện hành; chưa có thì suy theo bước (tiếp nhận trước bước xác thực). */
+function assignRoleOf(d: OfficerCaseDetail): AssignRole {
+  const r = d.assignment?.role_code;
+  if (r === "receiving_officer" || r === "verification_officer") return r;
+  return d.state === "submitted" ? "receiving_officer" : "verification_officer";
+}
+
 /** A-03 Chi tiết hồ sơ (góc nhìn quản trị) — theo CaseDetail.dc.html. */
 export function CaseDetailPage({ caseCode }: { caseCode: string }) {
   const query = useCaseDetail(caseCode);
@@ -154,7 +172,7 @@ export function CaseDetailPage({ caseCode }: { caseCode: string }) {
         const candidates = (d.parcel_detail?.admin_unit_candidates ?? []).flatMap((c) => (c.admin_unit ? [{ code: c.admin_unit.code, name: c.admin_unit.name ?? c.admin_unit.code }] : []));
         return (
           <>
-            <Header d={d} />
+            <Header d={d} onOpen={setOpen} />
             {outcome ? <OutcomeNote outcome={outcome} onDismiss={() => setOutcome(null)} /> : null}
             <div className="a-case">
               <div className="a-case__main">
@@ -169,6 +187,16 @@ export function CaseDetailPage({ caseCode }: { caseCode: string }) {
             </div>
             {open === "reject" ? <RejectDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "supplement" ? <SupplementDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
+            {open === "assign" ? (
+              <AssignDialog
+                target={target}
+                role={assignRoleOf(d)}
+                currentOfficerId={d.assignment?.officer?.id ?? d.assigned_officer?.id}
+                onClose={() => setOpen(null)}
+                onDone={done}
+              />
+            ) : null}
+            {open === "note" ? <NoteDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "suspend" ? <SuspendDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "unit" && d.parcel_detail?.id ? (
               <ConfirmUnitDialog parcelId={d.parcel_detail.id} parcelCode={d.parcel_detail.parcel_code} candidates={candidates} onClose={() => setOpen(null)} onDone={done} />

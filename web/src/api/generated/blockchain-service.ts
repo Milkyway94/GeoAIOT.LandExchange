@@ -28,6 +28,10 @@ export interface paths {
                     result?: components["schemas"]["AuditResult"][];
                     occurred_from?: string;
                     occurred_to?: string;
+                    /** @description Chỉ bản ghi đã có lô ghi mốc trên lớp này (anchor_record_link). Task T2.C3, báo cáo T2.9. */
+                    network?: components["schemas"]["AnchorNetwork"];
+                    /** @description pending: bản ghi đã nối chuỗi nhưng chưa vào lô nào trên lớp primary. */
+                    anchor_status?: "pending" | "anchored";
                     /** @description Con trỏ phân trang do server sinh. Client không tự dựng con trỏ. */
                     cursor?: components["parameters"]["Cursor"];
                     limit?: components["parameters"]["Limit"];
@@ -247,7 +251,28 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** Format: date-time */
+                        occurred_from: string;
+                        /** Format: date-time */
+                        occurred_to: string;
+                        category?: components["schemas"]["AuditCategory"][];
+                        action_code?: string;
+                        /** Format: uuid */
+                        actor_officer_id?: string;
+                        target_type?: string;
+                        /** Format: uuid */
+                        target_id?: string;
+                        result?: components["schemas"]["AuditResult"];
+                        network?: components["schemas"]["AnchorNetwork"];
+                        /**
+                         * @default csv
+                         * @enum {string}
+                         */
+                        format?: "csv" | "xlsx";
+                        /** @description Mục đích kết xuất, bắt buộc để người duyệt quyết. */
+                        reason: string;
+                    };
                 };
             };
             responses: {
@@ -258,7 +283,20 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            /** @description Yêu cầu kết xuất được tạo ở reporting-service (report_export_request, report_code
+                             *     audit_log), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
+                             *     qua /admin/exports/{id}. Task T2.C3.
+                             *      */
+                            data?: {
+                                /** Format: uuid */
+                                export_id: string;
+                                export_code?: string;
+                                /**
+                                 * @description Giá trị export_request_status.
+                                 * @enum {string}
+                                 */
+                                status: "pending_approval" | "approved" | "rejected" | "completed" | "failed";
+                            };
                         };
                     };
                 };
@@ -281,10 +319,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường */
+        /**
+         * Cảnh báo bảo mật: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường
+         * @description Mã quyền security.alert.read (docs/06 mục 2.4): quản trị hệ thống toàn thành phố, lãnh đạo đơn vị
+         *     trong phạm vi. Mỗi lần đọc ghi audit_log category data_access (docs/09 mục 9.5: việc xem nhật ký
+         *     là hành vi được ghi nhật ký). Task T2.C3.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description false: chỉ cảnh báo chưa ghi nhận. */
+                    reviewed?: boolean;
+                    severity?: "info" | "warning" | "critical";
+                    alert_code?: string;
+                    occurred_from?: string;
+                    occurred_to?: string;
+                    /** @description Con trỏ phân trang do server sinh. Client không tự dựng con trỏ. */
+                    cursor?: components["parameters"]["Cursor"];
+                    limit?: components["parameters"]["Limit"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -298,10 +352,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: components["schemas"]["SecurityAlert"][];
+                            meta?: components["schemas"]["CursorMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -374,6 +430,9 @@ export interface paths {
         /**
          * Đường dẫn Merkle và thông tin các lô ghi mốc trên từng lớp sổ cái, để kiểm chứng độc lập
          * @description Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử.
+         *     Task T2.C3: bản ghi đã nối chuỗi mà chưa vào lô trả 200 với anchor_status = pending và anchors rỗng;
+         *     bản ghi không thuộc diện ghi mốc trả 404 với mã LEDGER_RECORD_NOT_APPLICABLE.
+         *
          */
         get: {
             parameters: {
@@ -404,6 +463,65 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/audit-logs/security-alerts/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi nhận đã xem, đã xử lý một cảnh báo bảo mật
+         * @description Task T2.C3 (docs/07 mục 3, bảng endpoint còn thiếu mục 4; báo cáo T2.9). Mã quyền
+         *     security.alert.read. Ghi một dòng security_alert_review, bất biến; ghi lần hai trả 409. Ghi
+         *     audit_log category data_access. Không xoá, không ẩn cảnh báo. Đề xuất của tài liệu.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        outcome: "false_positive" | "handled" | "escalated";
+                        note: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Đã ghi nhận */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["SecurityAlert"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -451,6 +569,10 @@ export interface components {
             oldest_pending_at?: string | null;
             /** @description Chain ID của mạng EVM (cột blockchain_anchor.chain_id). null với local_hash_chain. Phase 3+ migrate Besu sang NDAChain chỉ đổi RPC endpoint và chain ID. */
             chain_id?: string | null;
+            /** @description Số validator đang trả lời (eth_syncing/qbft getValidatorsByBlockNumber qua RPC, task T2.C3, báo cáo T2.9).
+             *     null với local_hash_chain và khi không đọc được. Không suy từ validator_count.
+             *      */
+            validators_online?: number | null;
         };
         LedgerStatus: {
             primary_network: components["schemas"]["AnchorNetwork"];
@@ -471,7 +593,8 @@ export interface components {
             };
         };
         AnchorProofEntry: components["schemas"]["AnchorRef"] & {
-            /** @description Vị trí lá của bản ghi trong cây Merkle của lô. */
+            /** @description Vị trí lá của bản ghi trong cây Merkle của lô, đánh từ 0. Lô một bản ghi (anchor_mode = immediate)
+             *     có leaf_index = 0 và merkle_proof rỗng (task T2.C3, báo cáo T2.3b). */
             leaf_index?: number | null;
             /** @description Đường dẫn Merkle từ record_hash tới merkle_root của lô. Mảng rỗng với anchor_mode = immediate (lô một bản ghi). */
             merkle_proof?: string[];
@@ -493,9 +616,25 @@ export interface components {
              * @description Mã lô logic (cột blockchain_anchor.anchor_group_id). Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này.
              */
             anchor_group_id?: string | null;
-            /** @description Một phần tử cho mỗi lớp sổ cái đã ghi mốc bản ghi này. Ở Phase 2a (dual-write) có hai phần tử cùng merkle_root (QT-LG4). Client phải xử lý được mảng nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử. */
+            /** @description Một phần tử cho mỗi lớp sổ cái đã ghi mốc bản ghi này. Ở Phase 2a (dual-write) có hai phần tử
+             *     cùng merkle_root (QT-LG4). Mảng rỗng khi anchor_status = pending: bản ghi đã nối chuỗi băm nội
+             *     bộ nhưng chưa vào lô nào (task T2.C3, báo cáo T2.3b). Không bao giờ có phần tử giả.
+             *      */
             anchors: components["schemas"]["AnchorProofEntry"][];
             verification_hint?: string;
+            /**
+             * @description pending: có record_hash và hash_chain_seq nhưng chưa có lô trên lớp primary; giao diện hiển thị "đang chờ
+             *     ghi mốc" (CLAUDE.md ràng buộc 6). anchored: có ít nhất một phần tử trong anchors. Bản ghi không thuộc
+             *     diện ghi mốc (không có ledger_record) trả 404 LEDGER_RECORD_NOT_APPLICABLE. Task T2.C3.
+             *
+             * @enum {string}
+             */
+            anchor_status: "pending" | "anchored";
+            /**
+             * Format: int64
+             * @description transaction_hash_chain.seq của bản ghi; có cả khi pending.
+             */
+            hash_chain_seq?: number | null;
         };
         /** @description LƯỢC ĐỒ ĐÓNG, ĐÚNG BỐN TRƯỜNG. Đây là endpoint công khai duy nhất chạm
          *     tới dữ liệu nhật ký nên lược đồ là danh sách đóng: thêm trường phải qua rà
@@ -598,10 +737,54 @@ export interface components {
             client_ip?: string | null;
             request_id?: string | null;
             is_sensitive?: boolean;
+            /** @description Với người gọi không có can_view_case_content (quản trị hệ thống), service bỏ các khoá chứa nội dung
+             *     hồ sơ khỏi details; target_label (mã hồ sơ) vẫn trả (docs/09 mục 9.5: nhật ký kỹ thuật quản trị hệ
+             *     thống xem chỉ chứa mã hồ sơ, không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK. */
             details?: {
                 [key: string]: unknown;
             };
-            anchor?: components["schemas"]["AnchorRef"];
+            /** @description Lô ghi mốc trên lớp primary. null khi bản ghi không thuộc diện ghi mốc hoặc chưa vào lô; khi đó
+             *     anchor_status cho biết lý do (task T2.C3, báo cáo T2.3b). Không bao giờ có mã giả.
+             *      */
+            anchor?: components["schemas"]["AnchorRef"] | null;
+            /**
+             * @description not_applicable khi bản ghi không có ledger_record_type. Task T2.C3.
+             * @enum {string}
+             */
+            anchor_status?: "not_applicable" | "pending" | "anchored";
+        };
+        /** @description Một cảnh báo bảo mật (task T2.C3, theo báo cáo T2.3b và T2.9, đề xuất của tài liệu). Nguồn:
+         *     blockchain-service nhận security.alert_raised (v2) và ghi một dòng blockchain.audit_log
+         *     action_code = security.alert.<alert_code>, source_event_id = event_id; id ở đây là audit_log.id.
+         *     Danh mục alert_code, title, severity: docs/09 mục 9.5 (danh mục mã cảnh báo). Ghi nhận đã xem ở
+         *     blockchain.security_alert_review (V004), không xoá, không ẩn cảnh báo. Không có IP dạng rõ:
+         *     client_ip_hash là HMAC của bên phát (CC-123).
+         *      */
+        SecurityAlert: {
+            /** Format: uuid */
+            id: string;
+            /** @example ip_out_of_range */
+            alert_code: string;
+            /** @description Nhãn tiếng Việt theo danh mục docs/09 mục 9.5 (danh mục mã cảnh báo) (audit_log.action_label). */
+            title: string;
+            detail?: string | null;
+            /** @enum {string} */
+            severity: "info" | "warning" | "critical";
+            /** Format: date-time */
+            occurred_at: string;
+            actor_label?: string | null;
+            source_service?: string;
+            client_ip_hash?: string | null;
+            /** @description null khi chưa ai ghi nhận. */
+            review: components["schemas"]["SecurityAlertReview"] | null;
+        };
+        SecurityAlertReview: {
+            reviewed_by: components["schemas"]["OfficerRef"];
+            /** Format: date-time */
+            reviewed_at: string;
+            /** @enum {string} */
+            outcome: "false_positive" | "handled" | "escalated";
+            note: string;
         };
         /**
          * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
@@ -729,10 +912,21 @@ export interface components {
         };
         /** @enum {string} */
         IntegrationStatus: "healthy" | "degraded" | "down" | "not_connected";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
+        OfficerRef: {
+            /** Format: uuid */
+            id?: string;
+            full_name?: string;
+            unit_name?: string;
+        };
     };
     responses: {
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {
@@ -786,6 +980,15 @@ export interface components {
         };
         /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
+        Conflict: {
             headers: {
                 [name: string]: unknown;
             };

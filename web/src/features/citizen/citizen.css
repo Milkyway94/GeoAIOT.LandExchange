@@ -1629,3 +1629,9 @@
     align-items: stretch;
   }
 }
+
+/* T2.13: biểu mẫu đối chiếu GCN (C-08), nút tải giấy tiếp nhận (C-10). */
+.pc-reconcile { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); max-width: 560px; }
+.pc-reconcile__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+@media (max-width: 560px) { .pc-reconcile__row { grid-template-columns: 1fr; } }
+.cc-receipt { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-1); }

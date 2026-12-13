@@ -166,7 +166,7 @@ export function mockListingDetail(id: string): ListingDetail | undefined {
       ownership_form: "sole",
       use_origin: "Nhà nước giao đất có thu tiền sử dụng đất (giả lập)",
       planning_status: "Phù hợp quy hoạch sử dụng đất (giả lập)",
-      centroid: base.centroid,
+      centroid: base.centroid ?? undefined,
     },
     media: [],
     contact_phone_masked: null,

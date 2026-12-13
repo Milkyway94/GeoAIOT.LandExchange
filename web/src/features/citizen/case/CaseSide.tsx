@@ -8,7 +8,7 @@ import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge, Button } from "@/design";
-import { formatDate } from "@/lib/format";
+import { formatDate, unitName } from "@/lib/format";
 import { COMPLAINT_WINDOW_DAYS, canWithdraw, caseAnchorView } from "./caseDetailView";
 
 type CitizenCaseDetail = components["schemas"]["CitizenCaseDetail"];
@@ -26,8 +26,68 @@ export function CaseDue({ c }: { c: CitizenCaseDetail }) {
   );
 }
 
-export function CaseAnchor() {
-  const v = caseAnchorView(undefined);
+/** Cơ quan đang xử lý (handling_agency): chi nhánh theo phường, xã của hồ sơ; hồ sơ nháp không có khối này. */
+export function CaseAgency({ c }: { c: CitizenCaseDetail }) {
+  const a = c.handling_agency;
+  if (!a) return null;
+  return (
+    <section className="cd cc-side" aria-labelledby="cc-agency">
+      <h2 id="cc-agency" className="cc-eyebrow">
+        Cơ quan đang xử lý
+      </h2>
+      <p className="cc-h3">{a.registry_branch?.name ?? "Chưa xác định chi nhánh phụ trách"}</p>
+      <p className="cc-sub">Sở Nông nghiệp và Môi trường TP. Cần Thơ</p>
+      {a.admin_unit ? <p className="cc-sub">Địa bàn hồ sơ: {unitName(a.admin_unit)}</p> : null}
+      {!a.registry_branch ? (
+        <p className="cc-sub">Phường, xã của hồ sơ chưa được gán chi nhánh. Liên hệ Văn phòng Đăng ký đất đai thành phố để được hướng dẫn.</p>
+      ) : null}
+      <Link href="/phan-anh" className="cc-link">
+        Hỏi về hồ sơ này
+      </Link>
+    </section>
+  );
+}
+
+function safeHttpUrl(url: string): string | null {
+  try {
+    const u = new URL(url, window.location.origin);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Đã qua bước tiếp nhận (có dòng diễn biến chuyển tới received) thì mới có giấy tiếp nhận. */
+export function hasIntakeReceipt(c: Pick<CitizenCaseDetail, "state" | "timeline">): boolean {
+  if (c.state === "draft" || c.state === "submitted") return false;
+  return (c.timeline ?? []).some((e) => e.to_state === "received");
+}
+
+/** "Tải giấy tiếp nhận" (GET /cases/{id}/intake-receipt): đường tải ngắn hạn, mở ở thẻ mới. */
+export function IntakeReceiptButton({ caseId }: { caseId: string }) {
+  const m = useMutation({
+    mutationFn: () => unwrap(api.transaction.GET("/cases/{id}/intake-receipt", { params: { path: { id: caseId } } })),
+    onSuccess: (res) => {
+      const url = safeHttpUrl(res.data.download_url);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    },
+  });
+  return (
+    <div className="cc-receipt">
+      <Button size="sm" variant="secondary" icon={<FileText size={15} aria-hidden="true" />} onClick={() => m.mutate()} disabled={m.isPending}>
+        {m.isPending ? "Đang lấy giấy tiếp nhận…" : "Tải giấy tiếp nhận"}
+      </Button>
+      {m.isError ? (
+        <p className="field__error" role="alert">
+          {errorMessage(m.error)}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function CaseAnchor({ anchor }: { anchor: CitizenCaseDetail["decision_anchor"] }) {
+  const v = caseAnchorView(anchor);
   return (
     <section className="cd cc-side" aria-labelledby="cc-anchor">
       <h2 id="cc-anchor" className="cc-h3">
@@ -56,7 +116,8 @@ export function CaseRights({ c, caseId }: { c: CitizenCaseDetail; caseId: string
   const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const withdraw = useMutation({
-    mutationFn: () => unwrap(api.transaction.POST("/cases/{id}/cancel", { params: { path: { id: caseId } }, body: {} })),
+    mutationFn: () =>
+      unwrap(api.transaction.POST("/cases/{id}/cancel", { params: { path: { id: caseId }, header: { "If-Match": String(c.version ?? "") } }, body: {} })),
     onSuccess: () => {
       setConfirming(false);
       void client.invalidateQueries({ queryKey: ["case", caseId] });
