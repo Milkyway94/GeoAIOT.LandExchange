@@ -17,8 +17,9 @@ Nội dung:
   6. Công dân đăng nhập qua identity-service (giả lập VNeID, task T2.16): GET /api/v1/auth/vneid/authorize-url,
      đi luồng trình duyệt qua realm citizens sang giả lập VNeID, POST /api/v1/auth/vneid/callback lấy token,
      rồi GET /api/v1/me/sessions: có đúng phiên của token (sid, is_current), không lộ token hay IP dạng rõ.
-  6b. Hồ sơ trên dev seed nguyên bản qua gateway công khai (task T2.18, V2 G6, L2, L3): gắn chủ sử dụng giả lập của
-     thửa GL-000002 với công dân vừa đăng nhập (identity.citizen.id chỉ có sau lần đăng nhập đầu), GET /me/parcels,
+  6b. Hồ sơ trên dev seed nguyên bản qua gateway công khai (task T2.18, V2 G6, L2, L3; T2.21 G-SEED): national_id_hash
+     của chủ sử dụng giả lập (dev seed) trùng băm của công dân vừa đăng nhập; GET /me/parcels và land-parcel-service
+     tự gắn parcel_owner.citizen_id theo docs/04 QT-P1a (không sửa CSDL bằng SQL), thấy GL-000002 và GL-000003;
      GET /document-types không token, POST /cases (mã CT-GL-901-xxx), PATCH giá khai (giá tham chiếu từ kỳ bảng giá
      giả lập), POST /cases/{id}/documents dạng multipart qua gateway phải 201 từ document-service, rồi huỷ hồ sơ.
   7. IP người gọi Keycloak ghi nhận (task T2.17): gửi X-Forwarded-For, X-Real-IP, Forwarded giả (203.0.113.77) qua
@@ -27,7 +28,8 @@ Nội dung:
      kèm header giả: Keycloak bỏ header (nguồn không tin cậy).
   6d. Dev seed (T2.20, V2 lần 2 L4): ba dòng document.signer_certificate_binding của cán bộ giả lập trùng số sê-ri,
      tổ chức cấp, chủ thể, hiệu lực của tài khoản ký officer-gl-01..03 ở ca-mock (GET /ca/v1/signers/{ref}).
-  6c. Luồng có ký thật (T2.20): thửa GL-000003, công dân tạo hồ sơ, tải đủ giấy tờ bắt buộc, POST /signing-requests
+  6c. Luồng có ký thật (T2.20, T2.21 L1): thửa GL-000003, công dân tạo hồ sơ, PATCH giá khai cùng bên nhận chuyển
+     nhượng (transferee, docs/04 PATCH /cases/{id}: transfer phải đủ transferor, transferee), tải đủ giấy tờ bắt buộc, POST /signing-requests
      (ca-mock tự xác nhận) rồi submit; cán bộ dev seed GL 01 (gắn tạm với một tài khoản Keycloak tạm) tiếp nhận, nhận
      xử lý, POST /admin/signing-requests rồi approve; chờ mã xác minh của quyết định và tra qua gateway công khai (G13).
      document-service chưa có đường ký thì mục ký báo CHƯA CÓ và tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi
@@ -260,7 +262,7 @@ def citizen_sessions():
 
 
 # Dev seed (infra/compose/gia-lap/du-lieu-gia-lap.sql): thửa GL-000002 tờ 901 của Phường Giả Lập Một (mã viết tắt GL),
-# chủ sử dụng giả lập trùng công dân vneid-gl-0001.
+# chủ sử dụng giả lập trùng công dân vneid-gl-0001 (national_id_hash giả lập cùng công thức identity-service, T2.21).
 SEED_PARCEL = "GL-000002"
 SEED_OWNER_ID = "00000000-0000-4000-8000-0000000e0002"
 # PDF tối giản một trang, nội dung giả lập.
@@ -293,19 +295,32 @@ def _json(method, url, token=None, body=None, headers=None):
         return st, hd, text
 
 
+def owners_linked_by_qt_p1a(token):
+    """G-SEED, QT-P1a: chỉ đọc CSDL. Băm của chủ sử dụng giả lập khớp công dân; /me/parcels tự gắn citizen_id."""
+    citizen = psql("SELECT id || '|' || encode(national_id_hash, 'hex') FROM identity.citizen "
+                   "WHERE vneid_subject_id = 'vneid-gl-0001';")
+    citizen_id, _, citizen_hash = citizen.partition("|")
+    owners = psql("SELECT string_agg(encode(national_id_hash, 'hex'), ',' ORDER BY id) FROM land_parcel.parcel_owner "
+                  f"WHERE id IN ('{SEED_OWNER_ID}', '{SIGNED_OWNER_ID}');")
+    hashes = set((owners or "").split(","))
+    check("dev seed: national_id_hash của hai chủ sử dụng giả lập trùng băm của công dân vneid-gl-0001 (G-SEED)",
+          bool(citizen_hash) and hashes == {citizen_hash}, "trùng" if hashes == {citizen_hash} else "khác hoặc rỗng")
+    st, _, js = _json("GET", kc.GW_PUB + "/api/v1/me/parcels", token)
+    codes = [p.get("parcel_code") for p in (js.get("data") or [])] if isinstance(js, dict) else []
+    check(f"GET /api/v1/me/parcels 200, có thửa {SEED_PARCEL}, {SIGNED_PARCEL} của dev seed (không gắn bằng SQL)",
+          st == 200 and SEED_PARCEL in codes and SIGNED_PARCEL in codes, f"{st} {codes}")
+    linked = psql("SELECT string_agg(coalesce(citizen_id::text, 'rỗng'), ',' ORDER BY id) FROM land_parcel.parcel_owner "
+                  f"WHERE id IN ('{SEED_OWNER_ID}', '{SIGNED_OWNER_ID}');")
+    check("QT-P1a: land-parcel-service tự gắn parcel_owner.citizen_id = identity.citizen.id cho hai dòng",
+          bool(citizen_id) and linked == f"{citizen_id},{citizen_id}", linked)
+
+
 def case_and_upload(token):
     print("\n== 6b. Hồ sơ trên dev seed qua gateway công khai: tạo hồ sơ, tải giấy tờ (multipart)")
     if not token:
         mark("LỖI", "không thử được vì thiếu token công dân")
         return
-    citizen_id = psql("SELECT id FROM identity.citizen WHERE vneid_subject_id = 'vneid-gl-0001';")
-    # DỮ LIỆU GIẢ LẬP: gắn chủ sử dụng giả lập của dev seed với công dân giả lập (chưa có luồng nào gắn tự động).
-    psql(f"UPDATE land_parcel.parcel_owner SET citizen_id = '{citizen_id}' WHERE id = '{SEED_OWNER_ID}' "
-         f"AND citizen_id IS DISTINCT FROM '{citizen_id}';")
-    st, _, js = _json("GET", kc.GW_PUB + "/api/v1/me/parcels", token)
-    codes = [p.get("parcel_code") for p in (js.get("data") or [])] if isinstance(js, dict) else []
-    check(f"GET /api/v1/me/parcels 200, có thửa {SEED_PARCEL} của dev seed", st == 200 and SEED_PARCEL in codes,
-          f"{st} {codes}")
+    owners_linked_by_qt_p1a(token)
     st, _, js = _json("GET", kc.GW_PUB + "/api/v1/document-types?case_type=transfer")
     types = (js.get("data") or []) if isinstance(js, dict) else []
     check("GET /api/v1/document-types không token: 200 từ document-service", st == 200 and len(types) > 0,
@@ -358,6 +373,10 @@ SIGNED_OWNER_ID = "00000000-0000-4000-8000-0000000e0003"
 SIGN_POLL_LIMIT_SECONDS = 60
 ANCHOR_POLL_LIMIT_SECONDS = 120
 CONDITIONS = ["has_certificate", "no_dispute", "no_seizure", "within_term"]
+# Bên nhận chuyển nhượng (docs/04 PATCH /cases/{id}, case_party): công dân giả lập vneid-gl-0002 của infra/mocks/vneid,
+# số định danh GIẢ 999000000002. Bên chuyển nhượng do transaction-service lấy từ chủ sử dụng của thửa.
+TRANSFEREE = {"role": "transferee", "party_kind": "citizen", "national_id": "999000000002",
+              "share_pct": None, "share_area_m2": None, "relation_to_subject": None}
 
 
 def ca_mock_get(path):
@@ -448,6 +467,15 @@ def _existing_published_case():
                 f"'{SIGNED_PARCEL_ID}' AND c.state = 'published' ORDER BY c.published_at DESC LIMIT 1;")
 
 
+def _leftover_open_case():
+    """Hồ sơ dở của một lần chạy trước bị ngắt sau bước gửi: (id, state) hoặc ("", "")."""
+    row = psql("SELECT c.id || '|' || c.state FROM shared.transaction_case c WHERE c.parcel_id = "
+               f"'{SIGNED_PARCEL_ID}' AND c.state NOT IN ('draft', 'cancelled', 'published') "
+               "ORDER BY c.submitted_at DESC NULLS LAST LIMIT 1;")
+    case_id, _, state = (row or "").partition("|")
+    return case_id, state
+
+
 def signed_case_flow(admin, citizen_token):
     """6c. Nộp → tiếp nhận → nhận xử lý → duyệt, mỗi chữ ký lấy qua POST /signing-requests (ca-mock tự xác nhận)."""
     print(f"\n== 6c. Luồng có ký thật qua ca-mock trên thửa {SIGNED_PARCEL}: nộp, tiếp nhận, nhận xử lý, duyệt")
@@ -462,9 +490,17 @@ def signed_case_flow(admin, citizen_token):
         code, anchor = _published_code(citizen_token, earlier)
         real_verification_code(code, f"hồ sơ {earlier}: decision_anchor {anchor}")
         return
-    citizen_id = psql("SELECT id FROM identity.citizen WHERE vneid_subject_id = 'vneid-gl-0001';")
-    psql(f"UPDATE land_parcel.parcel_owner SET citizen_id = '{citizen_id}' WHERE id = '{SIGNED_OWNER_ID}' "
-         f"AND citizen_id IS DISTINCT FROM '{citizen_id}';")
+    leftover, state = _leftover_open_case()
+    if leftover and state == "submitted":
+        # Lần chạy trước dừng sau bước gửi (phía cán bộ lỗi): đi tiếp phía cán bộ trên chính hồ sơ đó.
+        print(f"    hồ sơ {leftover} đã gửi từ lần chạy trước, chưa tiếp nhận: chạy tiếp phía cán bộ")
+        approve_with_signature(admin, citizen_token, leftover)
+        return
+    if leftover:
+        mark("CHƯA CÓ", f"luồng ký trên {SIGNED_PARCEL}",
+             f"thửa có hồ sơ dở {leftover} ở {state} từ lần chạy trước; chạy trên stack mới (make down-v2, make up-v2)")
+        real_verification_code_from_db()
+        return
     st, hd, js = _json("POST", kc.GW_PUB + "/api/v1/cases", citizen_token,
                        {"parcel_code": SIGNED_PARCEL, "case_type": "transfer"}, {"Idempotency-Key": str(uuid.uuid4())})
     case = js.get("data") if isinstance(js, dict) else None
@@ -474,8 +510,14 @@ def signed_case_flow(admin, citizen_token):
     try:
         version = (hd.get("ETag") or "").strip('"') or str(case.get("version"))
         st, _, js = _json("PATCH", kc.GW_PUB + f"/api/v1/cases/{case_id}", citizen_token,
-                          {"declared_price_vnd": 1_000_000_000}, {"If-Match": f'"{version}"'})
-        check("PATCH giá khai 200", st == 200, f"{st} {str(js)[:200]}")
+                          {"declared_price_vnd": 1_000_000_000, "parties": [TRANSFEREE]}, {"If-Match": f'"{version}"'})
+        check("PATCH giá khai và bên nhận chuyển nhượng (parties: transferee) 200", st == 200, f"{st} {str(js)[:200]}")
+        # Kết quả PATCH không mang parties; đọc chi tiết hồ sơ (CitizenCaseDetail.parties).
+        gst, _, gjs = _json("GET", kc.GW_PUB + f"/api/v1/cases/{case_id}", citizen_token)
+        roles = sorted(str(p.get("role")) for p in (((gjs.get("data") or {}).get("parties") or [])
+                                                      if isinstance(gjs, dict) else []))
+        check("GET /api/v1/cases/{id}: hồ sơ transfer có đủ cặp vai transferor, transferee",
+              gst == 200 and {"transferor", "transferee"} <= set(roles), f"{gst} vai {roles}")
         _, _, js = _json("GET", kc.GW_PUB + "/api/v1/document-types?case_type=transfer")
         required = [t["code"] for t in ((js.get("data") or []) if isinstance(js, dict) else []) if t.get("is_required")]
         uploaded = 0
@@ -540,6 +582,10 @@ def approve_with_signature(admin, citizen_token, case_id):
         # DỮ LIỆU GIẢ LẬP: cán bộ dev seed không có tài khoản Keycloak (AC-069); gắn tạm external_id rồi trả lại.
         psql(f"UPDATE identity.officer SET external_id = '{sub}' WHERE id = '{SIGNER_OFFICER_ID}';")
         linked = True
+        # Phiên cán bộ ở identity-service mở ở GET /admin/me (cổng quản trị gọi khi vào); gọi API khác trước là 401.
+        st, _, js = _json("GET", kc.GW_ADM + "/api/v1/admin/me", token)
+        if not check("GET /api/v1/admin/me 200 (cán bộ GL 01 của dev seed, mở phiên)", st == 200, f"{st} {str(js)[:200]}"):
+            return
         st, data, version = _admin_case(token, case_id)
         st, _, js = _json("POST", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}/receive", token, {},
                           {"If-Match": f'"{version}"'})

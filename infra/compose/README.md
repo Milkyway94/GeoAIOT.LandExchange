@@ -97,10 +97,12 @@ Giới hạn đăng nhập cán bộ (T2.20, `docs/04` mục 1.7, đề xuất; 
 `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (60 mỗi 15 phút mỗi IP). Mỗi lượt đăng nhập cán bộ mới của `smoke-v2` (mật
 khẩu rồi đăng ký TOTP) tính 1; `smoke-v2` đăng nhập hai cán bộ tạm (mục 3, mục 6c) và gửi một lần sai (mục 7).
 
-Mục 6b (T2.18, V2 G6, L2, L3): tạo hồ sơ trên dev seed nguyên bản qua gateway công khai. Sau khi công dân
-giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` gắn chủ sử dụng giả lập của thửa `GL-000002` với
-`identity.citizen.id` vừa có (cột `land_parcel.parcel_owner.citizen_id`; chưa có luồng nào gắn tự động), rồi gọi
-`GET /me/parcels`, `GET /document-types` (không token), `POST /cases` (mã `CT-GL-901-xxx`), `PATCH /cases/{id}`
+Mục 6b (T2.18, V2 G6, L2, L3; T2.21 G-SEED): tạo hồ sơ trên dev seed nguyên bản qua gateway công khai. Dev seed
+ghi `national_id_hash` của chủ sử dụng giả lập (`GL-000002`, `GL-000003`) bằng đúng công thức của identity-service
+(SHA-256 của số định danh giả `999000000001` nối `GDDD_NATIONAL_ID_PEPPER`; dịch vụ `dev-seed` truyền muối vào psql,
+không ghi trong tệp SQL). Sau khi công dân giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` không sửa CSDL: kiểm băm
+của chủ sử dụng giả lập trùng `identity.citizen.national_id_hash`, gọi `GET /me/parcels` và kiểm land-parcel-service
+tự gắn `parcel_owner.citizen_id` theo `docs/04` QT-P1a (thấy cả hai thửa), rồi gọi `GET /document-types` (không token), `POST /cases` (mã `CT-GL-901-xxx`), `PATCH /cases/{id}`
 (giá tham chiếu từ kỳ bảng giá giả lập), `POST /cases/{id}/documents` dạng multipart (201 từ document-service)
 và cuối cùng huỷ hồ sơ. Kiểm tuyến gateway so với OpenAPI: `make gateway-route-test`.
 
@@ -108,18 +110,24 @@ Mục 6c, 6d (T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11, docs/04 mục 3.6
 - 6d: ba dòng `document.signer_certificate_binding` của dev seed (cán bộ giả lập `gia-lap-can-bo-gl-01`, `-gl-02`,
   `-gh-03`, tài khoản ký `officer-gl-01..03`) phải trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực của chứng thư ở
   `ca-mock` (`GET /ca/v1/signers/{ref}`, gọi trong mạng Compose bằng ảnh `trust-init`).
-- 6c: trên thửa `GL-000003`, công dân tạo hồ sơ, tải đủ giấy tờ bắt buộc, `POST /api/v1/signing-requests`
+- 6c: trên thửa `GL-000003`, công dân tạo hồ sơ, `PATCH` giá khai cùng bên nhận chuyển nhượng (`parties`: vai
+  `transferee`, công dân giả lập `999000000002`; hồ sơ `transfer` phải đủ cặp `transferor`, `transferee`, thiếu thì
+  `422 CASE_PARTY_ROLE_MISSING`, docs/04 QT-C15a), tải đủ giấy tờ bắt buộc, `POST /api/v1/signing-requests`
   (ca-mock tự xác nhận sau `CA_MOCK_SIGN_CONFIRM_DELAY`), thăm dò, `POST /cases/{id}/submit` với chữ ký; cán bộ
   GL 01 của dev seed (không có tài khoản Keycloak cài sẵn, AC-069: `smoke-v2` gắn tạm `external_id` với một tài khoản
   Keycloak tạm rồi trả lại) tiếp nhận, nhận xử lý (`verification/claim`), `POST /api/v1/admin/signing-requests`,
   thăm dò, `approve` với chữ ký; kiểm `case_state_history.signature_id`, chờ mã xác minh của quyết định rồi tra qua
   gateway công khai (G13: mục kiểm ĐẠT hoặc LỖI). `document-service` chưa có đường ký thì mục ký báo CHƯA CÓ và
   tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi được nên mỗi stack chỉ chạy trọn luồng một lần; lần sau báo
-  CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đã công bố.
+  CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đã công bố. Lần chạy trước dừng sau bước gửi (hồ sơ còn
+  `submitted`) thì lần sau chạy tiếp phía cán bộ trên chính hồ sơ đó; hồ sơ dở ở trạng thái khác thì báo CHƯA CÓ.
+  Cán bộ gọi `GET /admin/me` trước (mở phiên ở identity-service, như cổng quản trị), rồi mới tiếp nhận.
 
 Gắn chứng thư cán bộ của dev seed (T2.20): chèn thẳng bằng siêu người dùng (chính sách hàng chỉ cho `system_admin`
 khai); người khai là tác nhân dev seed giả lập `00000000-0000-4000-8000-0000000b0000`, không phải tài khoản. Không còn
-cấu hình `Signatures:SignerBindings` (QT-SIG6). `ca-mock` cấp chứng thư cán bộ với số sê-ri `7a0001..7a0003` và hiệu
+cấu hình `Signatures:SignerBindings` (QT-SIG6); Compose đặt rõ `Signatures__RemoteSigningProviderCode=ca_mock` (khớp
+`provider_code` của dòng gắn) và `Signatures__SigningRequestTtl`, `__SigningRequestPollAfterSeconds`,
+`__SigningRequestSweepInterval` bằng mặc định của `appsettings.json` (đề xuất, `CẦN CHỐT: CC-194`). `ca-mock` cấp chứng thư cán bộ với số sê-ri `7a0001..7a0003` và hiệu
 lực cố định 2026-01-01 đến 2031-01-01 (giả lập) nên dòng gắn vẫn khớp khi cây chứng thư sinh lại; tổ chức cấp, chủ
 thể ghi dạng RFC 4514 (`CN=...,O=...,C=VN`, không khoảng trắng sau dấu phẩy) như Go in ra.
 

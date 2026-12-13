@@ -12,7 +12,8 @@
 --     docs/03 mục 2.2; CẦN CHỐT: T2.6-MAP-SHEET-FORMAT chỉ nhận số tối đa 3 chữ số). Tờ 901 là số giả lập;
 --   - giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000002, trùng công dân giả lập vneid-gl-0001 của
 --     infra/mocks/vneid (Nguyễn Văn A (giả lập), số định danh giả 999000000001). Cột citizen_id để trống:
---     identity.citizen.id chỉ có khi công dân đăng nhập lần đầu; make smoke-v2 gắn sau bước đăng nhập;
+--     identity.citizen.id chỉ có khi công dân đăng nhập lần đầu; land-parcel-service tự gắn theo docs/04 QT-P1a khi
+--     công dân gọi (vd. GET /me/parcels), nhờ national_id_hash giả lập dưới đây (task T2.21, V2 lần 3 G-SEED);
 --   - một kỳ bảng giá giả lập (vùng GL-Z01, đất ODT vị trí 1, hệ số K 1,0000). Vùng của thửa khai ở
 --     Pricing__ZoneDeclarations của pricing-service trong docker-compose.yml (CẦN CHỐT: CC-104).
 -- Task T2.20 (V2 lần 2, L4; hợp đồng T2.C11): ba cán bộ giả lập kèm vai trò, phạm vi, hình thức giao dịch được giao
@@ -26,6 +27,21 @@
 -- admin_unit không sửa được sau khi nạp (trigger, CC-107): volume cũ nạp trước T2.18 phải xoá
 -- (make down-v2 hoặc make db-reset) để có short_code.
 \set ON_ERROR_STOP on
+
+-- T2.21 (V2 lần 3, G-SEED): national_id_hash của chủ sử dụng giả lập tính đúng công thức identity-service
+-- (services/identity/src/Identity.Infrastructure/Support.cs, PgCryptoPiiProtector.HashNationalId):
+-- SHA-256(UTF-8(số định danh || GDDD_NATIONAL_ID_PEPPER)), 32 byte. Muối truyền vào bằng biến psql
+-- national_id_pepper (dịch vụ dev-seed của docker-compose.yml lấy từ GDDD_NATIONAL_ID_PEPPER, cùng env_file với
+-- identity-service), không ghi trong tệp này. Đổi muối trong .env thì phải nạp lại dev seed trên volume mới.
+\if :{?national_id_pepper}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Thiếu biến psql national_id_pepper (GDDD_NATIONAL_ID_PEPPER), xem đầu tệp'; END $$;
+\endif
+SELECT length(:'national_id_pepper') >= 16 AS national_id_pepper_ok \gset
+\if :national_id_pepper_ok
+\else
+DO $$ BEGIN RAISE EXCEPTION 'national_id_pepper ngắn hơn 16 ký tự (PiiSecrets.MinLength của identity-service)'; END $$;
+\endif
 
 BEGIN;
 
@@ -71,7 +87,8 @@ SELECT v.id::uuid, ST_Multi(ST_MakeEnvelope(v.x0, 10.0300, v.x0 + 0.0001, 10.030
 ON CONFLICT (parcel_id) DO NOTHING;
 
 -- Giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000002 (T2.18). Số giấy chứng nhận, số định danh che là
--- giá trị giả. national_id_hash để trống: băm có muối do service tính, không tính trong SQL.
+-- giá trị giả. national_id_hash: băm số định danh giả 999000000001 (công dân giả lập vneid-gl-0001) theo công thức
+-- của identity-service ở đầu tệp (T2.21).
 INSERT INTO land_parcel.certificate
   (id, parcel_id, certificate_no, issued_date, status, area_m2, term_type)
 VALUES
@@ -90,15 +107,21 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO land_parcel.parcel_owner
-  (id, parcel_id, certificate_id, owner_kind, full_name, national_id_masked, is_primary, valid_from)
+  (id, parcel_id, certificate_id, owner_kind, full_name, national_id_masked, national_id_hash, is_primary, valid_from)
 VALUES
   ('00000000-0000-4000-8000-0000000e0002', '00000000-0000-4000-8000-00000000a002',
-   '00000000-0000-4000-8000-0000000ce002', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001', true,
-   '2025-09-01'),
+   '00000000-0000-4000-8000-0000000ce002', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
   ('00000000-0000-4000-8000-0000000e0003', '00000000-0000-4000-8000-00000000a003',
-   '00000000-0000-4000-8000-0000000ce003', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001', true,
-   '2025-09-01')
+   '00000000-0000-4000-8000-0000000ce003', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01')
 ON CONFLICT (id) DO NOTHING;
+
+-- Volume nạp trước T2.21 có hai dòng trên với national_id_hash rỗng: điền băm (chỉ dòng giả lập, chỉ khi rỗng).
+UPDATE land_parcel.parcel_owner
+   SET national_id_hash = sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8'))
+ WHERE id IN ('00000000-0000-4000-8000-0000000e0002', '00000000-0000-4000-8000-0000000e0003')
+   AND national_id_hash IS NULL;
 
 -- Kỳ bảng giá giả lập (T2.18): một vùng trong Phường Giả Lập Một, một dòng giá đất ODT vị trí 1, hệ số K
 -- toàn thành phố cho ODT. Mọi con số là GIẢ LẬP, không phải bảng giá đất hay hệ số K thật của thành phố.

@@ -75,13 +75,15 @@ services:
     restart: "no"
 
   # DỮ LIỆU GIẢ LẬP (gia-lap/du-lieu-gia-lap.sql), một lần rồi thoát. Không phải dữ liệu thật.
+  # national_id_pepper: muối băm số định danh của identity-service (cùng env_file), để national_id_hash của chủ sử
+  # dụng giả lập khớp công dân giả lập VNeID và land-parcel-service tự gắn theo QT-P1a (T2.21, V2 lần 3 G-SEED).
   dev-seed:
     <<: *env
     image: postgis/postgis:16-3.4
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; psql -X -q -v ON_ERROR_STOP=1 -f /gia-lap/du-lieu-gia-lap.sql && echo gddd-init-ok"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; psql -X -q -v ON_ERROR_STOP=1 -v national_id_pepper=\"$$GDDD_NATIONAL_ID_PEPPER\" -f /gia-lap/du-lieu-gia-lap.sql && echo gddd-init-ok"]
     volumes:
       - ./gia-lap:/gia-lap:ro
     restart: "no"
@@ -571,6 +573,13 @@ services:
       Signatures__TsaCertificatesPemPath: /trust/tsa.pem
       # Hồ sơ khoá tổ chức Văn phòng Đăng ký đất đai của ca-mock. CẦN CHỐT: CC-150.
       Signatures__DecisionSigningKeyId: registry-office-org
+      # Yêu cầu ký có xác nhận (docs/04 mục 3.6a, T2.C11): mã nhà cung cấp ghi vào signer_certificate_binding và
+      # signing_request phải là ca_mock, khớp dòng gắn của dev seed. Thời hạn, chu kỳ thăm dò, chu kỳ quét hết hạn
+      # đặt bằng mặc định của appsettings.json (đề xuất; CẦN CHỐT: CC-194).
+      Signatures__RemoteSigningProviderCode: ca_mock
+      Signatures__SigningRequestTtl: "00:05:00"
+      Signatures__SigningRequestPollAfterSeconds: "2"
+      Signatures__SigningRequestSweepInterval: "00:00:30"
     volumes:
       - trust-bundle:/trust:ro
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Document=\"$$SVC_DOCUMENT_PG_CONNECTION\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\" Signatures__RemoteSigningToken=\"$$CA_MOCK_TOKEN\"; exec dotnet Gddd.Document.Api.dll"]
