@@ -199,18 +199,20 @@ func TestTSATokenStoredAndOutageRetried(t *testing.T) {
 	}
 }
 
-// testResolver ánh xạ một mã thử về một bản ghi (chỉ trong kiểm thử: hợp đồng chưa có cột lưu mã,
-// CẦN CHỐT T0.5-VERIFICATION-CODE).
-type testResolver struct {
-	code string
-	key  store.RecordKey
-}
-
-func (r testResolver) Resolve(_ context.Context, code string) (store.RecordKey, bool, error) {
-	return r.key, code == r.code, nil
-}
-
+// testCode đúng định dạng nhận nhưng không phải mã do sàn sinh (không có trong bảng).
 const testCode = "MaXacMinhGiaLap_0123456789"
+
+// codeOf đọc mã xác minh đã gán của bản ghi (tài khoản postgres); rỗng khi chưa có.
+func codeOf(t *testing.T, rt ledger.RecordType, id string) string {
+	t.Helper()
+	var code string
+	err := adminPool.QueryRow(context.Background(), `SELECT COALESCE(max(code), '') FROM blockchain.verification_code
+		WHERE record_type = $1::text::blockchain.ledger_record_type AND record_id = $2::uuid`, string(rt), id).Scan(&code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
 
 func lookup(t *testing.T, e *env, res verify.Resolver, code string) map[string]any {
 	t.Helper()
@@ -239,26 +241,31 @@ func TestVerificationCodeLookup(t *testing.T) {
 	if err := e.handler.Handle(ctx, event("tracuu", "case_decision", "case_approval", "immediate")); err != nil {
 		t.Fatal(err)
 	}
-	res := testResolver{code: testCode, key: store.RecordKey{RecordType: ledger.RecordCaseApproval, RecordID: uuidFor("record-tracuu")}}
-	d := lookup(t, e, res, testCode)
-	if d["is_valid"] != true || d["integrity_status"] != "pending" || d["anchored_at"] != nil || d["event_category"] != "case_decision" {
-		t.Fatalf("chưa ghi mốc xong: pending, không có thời điểm: %v", d)
+	res := verify.TableResolver{Codes: e.st}
+	if c := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-tracuu")); c != "" {
+		t.Fatalf("chưa ghi mốc xong thì không có mã: %q", c)
 	}
 	if err := e.worker.SubmitOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	d = lookup(t, e, res, testCode)
-	if d["integrity_status"] != "confirmed" || d["anchored_at"] == nil {
+	code := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-tracuu"))
+	if len(code) != 22 {
+		t.Fatalf("đã ghi mốc: đúng một mã 22 ký tự, được %q", code)
+	}
+	d := lookup(t, e, res, code)
+	if d["is_valid"] != true || d["integrity_status"] != "confirmed" || d["anchored_at"] == nil || d["event_category"] != "case_decision" {
 		t.Fatalf("đã ghi mốc: confirmed kèm thời điểm: %v", d)
 	}
 	tamper(t, int64(queryInt(t, `SELECT seq FROM blockchain.transaction_hash_chain`)))
-	d = lookup(t, e, res, testCode)
-	if d["integrity_status"] != "failed" {
+	d = lookup(t, e, res, code)
+	if d["is_valid"] != true || d["integrity_status"] != "failed" {
 		t.Fatalf("mắt chuỗi bị sửa: failed, được %v", d)
 	}
-	d = lookup(t, e, verify.Unassigned{}, testCode)
-	if d["is_valid"] != false || d["anchored_at"] != nil || d["event_category"] != nil || d["integrity_status"] != nil {
-		t.Fatalf("bộ phân giải thật chưa cấp mã: không hợp lệ, ba trường null: %v", d)
+	for _, wrong := range []string{testCode, code[:21] + "A" + "x", "AAAAAAAAAAAAAAAAAAAAAA"} {
+		d = lookup(t, e, res, wrong)
+		if d["is_valid"] != false || d["anchored_at"] != nil || d["event_category"] != nil || d["integrity_status"] != nil {
+			t.Fatalf("mã không có trong bảng: không hợp lệ, ba trường null: %s %v", wrong, d)
+		}
 	}
 }
 
@@ -291,10 +298,12 @@ func TestPrimaryBesuNeverProducesFakeCode(t *testing.T) {
 	if err != nil || len(sts) != 1 || sts[0].PrimaryStatus != ledger.StatusPending || sts[0].AnchoredAt != nil {
 		t.Fatalf("trạng thái primary pending, không thời điểm ghi mốc: %+v %v", sts, err)
 	}
-	res := testResolver{code: testCode, key: store.RecordKey{RecordType: ledger.RecordCaseApproval, RecordID: uuidFor("record-besu")}}
-	d := lookup(t, e, res, testCode)
-	if d["integrity_status"] != "pending" || d["anchored_at"] != nil {
-		t.Fatalf("tra cứu khi chưa ghi mốc: pending, không thời điểm: %v", d)
+	// Lớp 1 ở vai archive đã confirmed nhưng primary (Besu) chưa: không có mã xác minh nào (QT-VC9).
+	if _, err := e.worker.AssignCodesOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := queryInt(t, `SELECT count(*) FROM blockchain.verification_code`); n != 0 || sts[0].VerificationCode != nil {
+		t.Fatalf("primary chưa xác nhận: không có mã, được %d", n)
 	}
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.outbox_event WHERE event_name = 'audit.anchor_failed'`); n != 0 {
 		t.Fatal("lớp chưa khả dụng không phải thất bại")

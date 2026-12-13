@@ -52,6 +52,12 @@ func (m *memStore) RecordStatuses(_ context.Context, keys []store.RecordKey) ([]
 	return out, nil
 }
 
+type noCodes struct{}
+
+func (noCodes) RecordForVerificationCode(context.Context, string) (store.RecordKey, bool, error) {
+	return store.RecordKey{}, false, nil
+}
+
 type okTSA struct{}
 
 func (okTSA) Stamp(context.Context, []byte) (tsa.Stamp, error) {
@@ -60,7 +66,7 @@ func (okTSA) Stamp(context.Context, []byte) (tsa.Stamp, error) {
 
 func server() *Server {
 	return &Server{Store: &memStore{rows: map[string]store.RecordStatus{}}, TSA: okTSA{},
-		Verify: &verify.Service{Resolver: verify.Unassigned{}}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Verify: &verify.Service{Resolver: verify.TableResolver{Codes: noCodes{}}}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Pepper: []byte("muoi-kiem-thu-0123")}
 }
 
@@ -128,5 +134,24 @@ func TestBatchLimit(t *testing.T) {
 	keys := make([]*bcv1.LedgerRecordKey, 101)
 	if _, err := s.BatchGetRecordAnchorStatus(context.Background(), &bcv1.BatchGetRecordAnchorStatusRequest{Records: keys}); status.Code(err) != codes.InvalidArgument {
 		t.Fatal("quá 100 khoá phải INVALID_ARGUMENT")
+	}
+}
+
+// verification_code chỉ có khi lớp primary đã confirmed và mã đã gán; không bao giờ có khi chờ.
+func TestToProtoVerificationCode(t *testing.T) {
+	code := "AbCdEfGhIjKlMnOpQrStUg"
+	at := time.Now()
+	key := store.RecordKey{RecordType: ledger.RecordCaseApproval, RecordID: "0190a1b2-0000-7000-8000-0000000000d1"}
+	got := toProto(store.RecordStatus{Key: key, PrimaryStatus: ledger.StatusConfirmed, AnchoredAt: &at, VerificationCode: &code})
+	if got.GetVerificationCode() != code || got.AnchoredAt == nil {
+		t.Fatalf("đã xác nhận và có mã: phải trả đúng mã, %+v", got)
+	}
+	got = toProto(store.RecordStatus{Key: key, PrimaryStatus: ledger.StatusConfirmed, AnchoredAt: &at})
+	if got.VerificationCode != nil {
+		t.Fatal("đã xác nhận nhưng chưa gán mã: không có mã")
+	}
+	got = toProto(store.RecordStatus{Key: key, PrimaryStatus: ledger.StatusSubmitted, VerificationCode: &code})
+	if got.VerificationCode != nil || got.AnchoredAt != nil {
+		t.Fatal("primary chưa xác nhận: không bao giờ trả mã")
 	}
 }

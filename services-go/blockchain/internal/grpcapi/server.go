@@ -1,9 +1,9 @@
 // Package grpcapi hiện thực AnchorService (contracts/proto/gddd/blockchain/v1/anchor_service.proto).
 //
 // Không có trường, giá trị hay nhánh nào bỏ qua ghi mốc: *_UNSPECIFIED là INVALID_ARGUMENT. Phản hồi
-// trả ngay sau khi bản ghi vào chuỗi bền, không chờ lớp sổ cái xác nhận. verification_code không bao
-// giờ được đặt (CẦN CHỐT: T0.5-VERIFICATION-CODE, CC-103); anchored_at chỉ có khi lớp primary đã xác
-// nhận. Không trả mã giả.
+// trả ngay sau khi bản ghi vào chuỗi bền, không chờ lớp sổ cái xác nhận. verification_code là mã thật
+// trong blockchain.verification_code, chỉ đặt khi lớp primary đã xác nhận và mã đã gán (T2.C10, QT-VC9;
+// CẦN CHỐT: CC-103 còn mở); anchored_at chỉ có khi lớp primary đã xác nhận. Không trả mã giả.
 package grpcapi
 
 import (
@@ -236,10 +236,13 @@ func toProto(st store.RecordStatus) *bcv1.RecordAnchorStatus {
 		QueuedAt:      timestamppb.New(st.QueuedAt),
 		PrimaryStatus: bcv1.AnchorStatus(enumValue(bcv1.AnchorStatus_value, "ANCHOR_STATUS_", string(st.PrimaryStatus))),
 		HashChainSeq:  &seq,
-		// VerificationCode cố ý để trống: CẦN CHỐT T0.5-VERIFICATION-CODE (CC-103).
 	}
 	if st.PrimaryStatus == ledger.StatusConfirmed && st.AnchoredAt != nil {
 		out.AnchoredAt = timestamppb.New(*st.AnchoredAt)
+	}
+	if st.PrimaryStatus == ledger.StatusConfirmed && st.VerificationCode != nil {
+		code := *st.VerificationCode
+		out.VerificationCode = &code
 	}
 	for _, a := range st.Anchors {
 		la := &bcv1.LedgerAnchor{

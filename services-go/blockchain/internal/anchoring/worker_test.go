@@ -19,13 +19,42 @@ type failure struct {
 }
 
 type fakeStore struct {
-	anchors  map[ledger.Network][]store.Anchor
-	receipts []string
-	failures []failure
-	cross    map[string]ledger.CrossCheck
-	primary  store.Anchor
-	groups   []store.GroupRoot
-	stamped  []string
+	anchors   map[ledger.Network][]store.Anchor
+	receipts  []string
+	failures  []failure
+	cross     map[string]ledger.CrossCheck
+	primary   store.Anchor
+	groups    []store.GroupRoot
+	stamped   []string
+	missing   []string
+	assigned  []string
+	assignErr error
+}
+
+func (f *fakeStore) AnchorsMissingCodes(context.Context, int) ([]string, error) {
+	return f.missing, nil
+}
+func (f *fakeStore) AssignVerificationCodes(_ context.Context, id string) (int, error) {
+	if f.assignErr != nil {
+		return 0, f.assignErr
+	}
+	f.assigned = append(f.assigned, id)
+	return 2, nil
+}
+
+// QT-VC9: tác vụ bù gán mã cho từng lô primary confirmed còn thiếu mã; lỗi thì dừng, lượt sau chạy lại.
+func TestAssignCodesOnce(t *testing.T) {
+	st := &fakeStore{missing: []string{"a1", "a2"}}
+	w := &Worker{Store: st, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	n, err := w.AssignCodesOnce(context.Background())
+	if err != nil || n != 4 || len(st.assigned) != 2 || st.assigned[0] != "a1" {
+		t.Fatalf("gán bù hai lô: %d %v %v", n, err, st.assigned)
+	}
+	st = &fakeStore{missing: []string{"a1"}, assignErr: errors.New("db")}
+	w.Store = st
+	if _, err := w.AssignCodesOnce(context.Background()); err == nil {
+		t.Fatal("lỗi gán mã phải trả ra, không nuốt")
+	}
 }
 
 func (f *fakeStore) UnstampedGroups(context.Context, int) ([]store.GroupRoot, error) {

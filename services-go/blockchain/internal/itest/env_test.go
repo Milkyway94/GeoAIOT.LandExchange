@@ -208,7 +208,7 @@ type env struct {
 // reset dọn các bảng của schema blockchain (tài khoản postgres; service không có quyền xoá).
 func reset(t *testing.T) {
 	t.Helper()
-	if _, err := adminPool.Exec(context.Background(), `TRUNCATE blockchain.anchor_record_link, blockchain.blockchain_anchor,
+	if _, err := adminPool.Exec(context.Background(), `TRUNCATE blockchain.verification_code, blockchain.anchor_record_link, blockchain.blockchain_anchor,
 		blockchain.transaction_hash_chain, blockchain.audit_log, blockchain.outbox_event CASCADE`); err != nil {
 		t.Fatal(err)
 	}
@@ -236,9 +236,12 @@ func newEnv(t *testing.T, primary ledger.Network, secondary *ledger.Network) *en
 	}
 	client := &tsa.Client{URL: tsaURL + "/tsa", HTTP: &http.Client{Timeout: 5 * time.Second}, Trust: trust}
 	e := &env{st: st, tsa: client, layers: layers, registry: reg}
-	e.handler = &ingest.Handler{Store: st, TSA: client, Layers: layers,
-		Immediate: map[ledger.RecordType]bool{ledger.RecordCaseApproval: true, ledger.RecordCaseRejection: true, ledger.RecordLegalDataChange: true},
-		Pepper:    []byte(pepper), Backoff: func(int) time.Duration { return 20 * time.Millisecond }, Logger: discard()}
+	immediate := map[ledger.RecordType]bool{}
+	for _, rt := range ledger.MandatoryImmediate {
+		immediate[rt] = true
+	}
+	e.handler = &ingest.Handler{Store: st, TSA: client, Layers: layers, Immediate: immediate,
+		Pepper: []byte(pepper), Backoff: func(int) time.Duration { return 20 * time.Millisecond }, Logger: discard()}
 	e.worker = &anchoring.Worker{Store: st, Registry: reg, TSA: client, Layers: layers, BatchInterval: time.Hour, MaxRecords: 1000,
 		PollInterval: time.Hour, Backoff: func(int) time.Duration { return 0 }, Logger: discard()}
 	e.verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: time.Hour, Logger: discard()}

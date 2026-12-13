@@ -55,8 +55,8 @@ type Config struct {
 	// thước một giao dịch; hàng chờ còn lại vào lô kế tiếp ngay trong cùng chu kỳ).
 	AnchorBatchMaxRecords int `env:"GDDD_ANCHOR_BATCH_MAX_RECORDS" default:"1000"`
 	// AnchorImmediateTypes là loại bản ghi luôn ghi mốc tức thời (khoá anchor_immediate,
-	// docs/03 mục 10.6); phải chứa đủ case_approval, case_rejection, legal_data_change.
-	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change"`
+	// docs/03 mục 10.6); phải chứa đủ case_approval, case_rejection, legal_data_change, restriction_add.
+	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change,restriction_add"`
 	// AnchorPollInterval là chu kỳ gửi các lô chưa xác nhận.
 	AnchorPollInterval time.Duration `env:"GDDD_ANCHOR_POLL_INTERVAL" default:"1s"`
 	// AnchorRetryBackoff là giãn cách thử lại gửi lô theo nhóm transport của docs/05 mục 5.9 (đề
@@ -196,7 +196,7 @@ func (c Config) Layers() ([]ledger.Layer, error) {
 	return ledger.Layers(primary, secondary)
 }
 
-// ImmediateTypes trả tập loại ghi mốc tức thời; lỗi khi thiếu một trong ba loại bắt buộc.
+// ImmediateTypes trả tập loại ghi mốc tức thời; lỗi khi thiếu một trong các loại bắt buộc (ledger.MandatoryImmediate).
 func (c Config) ImmediateTypes() (map[ledger.RecordType]bool, error) {
 	out := map[ledger.RecordType]bool{}
 	for _, s := range c.AnchorImmediateTypes {

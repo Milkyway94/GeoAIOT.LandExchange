@@ -134,9 +134,10 @@ func ParseRecordType(s string) (RecordType, error) {
 	return t, nil
 }
 
-// MandatoryImmediate là ba quyết định pháp lý luôn ghi mốc tức thời (docs/03 mục 10.6, khoá
-// anchor_immediate): danh sách chỉ được thêm, không được bớt.
-var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange}
+// MandatoryImmediate là bốn loại bản ghi luôn ghi mốc tức thời: đúng tập tối thiểu của khoá
+// anchor_immediate mà trigger guard_system_setting giữ (db/transaction, docs/03 mục 10.6, docs/09
+// QT-R5; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Danh sách chỉ được thêm, không được bớt.
+var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange, RecordRestrictionAdd}
 
 // Layer là một lớp được ghi trong mỗi lô, kèm vai trò của nó ở pha hiện tại.
 type Layer struct {
