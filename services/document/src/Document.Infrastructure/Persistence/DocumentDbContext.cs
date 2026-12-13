@@ -108,6 +108,7 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.SignatureId).HasColumnName("signature_id");
             b.Property(e => e.CertificateSerial).HasColumnName("certificate_serial");
             b.Property(e => e.OfficerId).HasColumnName("officer_id");
+            b.Property(e => e.CitizenId).HasColumnName("citizen_id");
             b.Property(e => e.ActionCode).HasColumnName("action_code");
             b.Property(e => e.TargetType).HasColumnName("target_type");
             b.Property(e => e.TargetId).HasColumnName("target_id");

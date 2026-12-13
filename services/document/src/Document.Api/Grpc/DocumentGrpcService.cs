@@ -98,9 +98,10 @@ public sealed class DocumentGrpcService(
             new VerifyOfficerSignatureQuery(
                 request.SignatureId,
                 request.CertificateSerial,
-                ParseId(request.OfficerId, "officer_id"),
+                ParseOptionalId(request.OfficerId, "officer_id"),
                 request.SignedDigest.ToByteArray(),
-                ToInput(request.SignedObject)),
+                ToInput(request.SignedObject),
+                ParseOptionalId(request.CitizenId, "citizen_id")),
             context.CancellationToken);
         var response = new VerifySignatureResponse { Valid = result.Valid };
         if (result.FailureReason is { } reason)
@@ -169,6 +170,10 @@ public sealed class DocumentGrpcService(
     private static SignedObjectInput? ToInput(SignedObject? signed) => signed is null
         ? null
         : new SignedObjectInput(signed.ActionCode, signed.TargetType, signed.TargetId, signed.HasTargetVersion ? signed.TargetVersion : null, signed.BodyJson);
+
+    // Trường chuỗi proto3: chuỗi rỗng là vắng mặt (VerifySignatureRequest, T2.C10).
+    private static Guid? ParseOptionalId(string value, string field) =>
+        string.IsNullOrEmpty(value) ? null : ParseId(value, field);
 
     private static Guid ParseId(string value, string field) =>
         Guid.TryParse(value, out var id) && id != Guid.Empty

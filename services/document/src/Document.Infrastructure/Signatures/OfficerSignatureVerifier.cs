@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using Gddd.Document.Application;
+using Gddd.Document.Domain;
 using Microsoft.Extensions.Options;
 
 namespace Gddd.Document.Infrastructure.Signatures;
@@ -23,8 +24,9 @@ public sealed class OfficerSignatureVerifier(
 
     /// <inheritdoc />
     public async Task<OfficerSignatureCheck> VerifyAsync(
-        string signatureId, string certificateSerial, Guid officerId, ReadOnlyMemory<byte> signedDigest, CancellationToken cancellationToken)
+        string signatureId, string certificateSerial, SignatureSigner signer, ReadOnlyMemory<byte> signedDigest, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(signer);
         var now = time.GetUtcNow();
         var item = new JsonObject { ["signature_id"] = signatureId, ["checked_at"] = now.ToString("O") };
         var record = await registry.FindAsync(signatureId, cancellationToken);
@@ -52,7 +54,13 @@ public sealed class OfficerSignatureVerifier(
             return Fail("signature_mismatch", item);
         }
 
-        if (!IsBoundTo(certificate, record.KeyId, officerId))
+        if (signer.CitizenId is not null)
+        {
+            // CẦN CHỐT: CC-189 — quy tắc gắn chứng thư với công dân chưa chốt: không kiểm chứng thư thuộc đúng công
+            // dân, chỉ kiểm chuỗi, hiệu lực, thu hồi và mã băm; ghi rõ trong bằng chứng (proto VerifySignatureRequest).
+            item["signer_binding"] = SignatureSigner.CitizenBindingNotChecked;
+        }
+        else if (signer.OfficerId is not { } officerId || !IsBoundTo(certificate, record.KeyId, officerId))
         {
             return Fail("signer_mismatch", item);
         }

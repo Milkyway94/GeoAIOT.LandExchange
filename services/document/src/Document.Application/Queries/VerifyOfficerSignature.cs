@@ -16,14 +16,23 @@ namespace Gddd.Document.Application.Queries;
 /// <param name="BodyJson">Thân yêu cầu dạng JSON (đối tượng), khối <c>signature</c> nếu còn sẽ bị bỏ.</param>
 public sealed record SignedObjectInput(string? ActionCode, string? TargetType, string? TargetId, string? TargetVersion, string? BodyJson);
 
-/// <summary>Kiểm chữ ký số cá nhân của cán bộ (gRPC VerifySignature, QT-R7).</summary>
+/// <summary>Kiểm chữ ký số cá nhân của cán bộ hoặc công dân (gRPC VerifySignature, QT-R7, QT-SIG1).</summary>
 /// <param name="SignatureId">Mã chữ ký của luồng ký từ xa.</param>
 /// <param name="CertificateSerial">Số sê-ri chứng thư bên gọi khai.</param>
-/// <param name="OfficerId">Cán bộ theo token của bên gọi.</param>
+/// <param name="OfficerId">Cán bộ theo token của bên gọi; null khi người ký là công dân.</param>
 /// <param name="SignedDigest">SHA-256 của nội dung đã ký, 32 byte.</param>
 /// <param name="SignedObject">Đối tượng được ký; null thì chỉ kiểm chữ ký trên <paramref name="SignedDigest"/> (hành vi trước T2.C5).</param>
+/// <param name="CitizenId">
+/// Công dân ký khi nộp hồ sơ (proto trường 6, task T2.C10, QT-C18a); đúng một trong <paramref name="OfficerId"/>,
+/// <paramref name="CitizenId"/> có giá trị.
+/// </param>
 public sealed record VerifyOfficerSignatureQuery(
-    string? SignatureId, string? CertificateSerial, Guid OfficerId, byte[] SignedDigest, SignedObjectInput? SignedObject = null);
+    string? SignatureId,
+    string? CertificateSerial,
+    Guid? OfficerId,
+    byte[] SignedDigest,
+    SignedObjectInput? SignedObject = null,
+    Guid? CitizenId = null);
 
 /// <summary>
 /// Kiểm đầu vào rồi giao cho <see cref="IOfficerSignatureVerifier"/>. Có đối tượng được ký thì tự tuần tự hoá
@@ -46,6 +55,9 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
     /// <summary>Lý do khi mã băm JCS của đối tượng được ký khác signed_digest (proto VerifySignatureRequest).</summary>
     public const string DigestMismatch = "digest_mismatch";
 
+    /// <summary>Mã lỗi chi tiết khi bên gọi gửi cả officer_id và citizen_id (proto: INVALID_ARGUMENT).</summary>
+    public const string SignerConflict = "conflicts_with_officer_id";
+
     /// <summary>Lý do ghi lại khi bộ kiểm trả không hợp lệ mà không nêu lý do (ràng buộc chk_osv_result).</summary>
     public const string UnspecifiedFailure = "invalid";
 
@@ -64,10 +76,7 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
             details.Add(new ErrorDetail("certificate_serial", "required"));
         }
 
-        if (query.OfficerId == Guid.Empty)
-        {
-            details.Add(new ErrorDetail("officer_id", "invalid_uuid"));
-        }
+        var signer = ResolveSigner(query, details);
 
         if (query.SignedDigest is not { Length: 32 })
         {
@@ -85,7 +94,7 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         if (canonical is null)
         {
             // Không có đối tượng được ký: không có chuỗi JCS để lưu (V004).
-            return await verifier.VerifyAsync(signatureId, certificateSerial, query.OfficerId, query.SignedDigest, cancellationToken)
+            return await verifier.VerifyAsync(signatureId, certificateSerial, signer!, query.SignedDigest, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -95,28 +104,34 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         {
             evidence["result"] = "invalid";
             evidence["reason"] = DigestMismatch;
+            if (signer!.IsCitizen)
+            {
+                // CẦN CHỐT: CC-189 — chưa kiểm chứng thư thuộc đúng công dân.
+                evidence["signer_binding"] = SignatureSigner.CitizenBindingNotChecked;
+            }
+
             check = new OfficerSignatureCheck(false, DigestMismatch, null, evidence);
         }
         else
         {
             // Không có kết luận (OCSP, CRL không phản hồi) thì ngoại lệ đi thẳng ra, không ghi.
-            check = await verifier.VerifyAsync(signatureId, certificateSerial, query.OfficerId, query.SignedDigest, cancellationToken)
+            check = await verifier.VerifyAsync(signatureId, certificateSerial, signer!, query.SignedDigest, cancellationToken)
                 .ConfigureAwait(false);
             check.Evidence["signed_object"] = evidence;
         }
 
-        await RecordAsync(query, signatureId, certificateSerial, canonical, check, cancellationToken).ConfigureAwait(false);
+        await RecordAsync(query, signer!, signatureId, certificateSerial, canonical, check, cancellationToken).ConfigureAwait(false);
         return check;
     }
 
     private async Task RecordAsync(
-        VerifyOfficerSignatureQuery query, string signatureId, string certificateSerial, byte[] canonical, OfficerSignatureCheck check, CancellationToken cancellationToken)
+        VerifyOfficerSignatureQuery query, SignatureSigner signer, string signatureId, string certificateSerial, byte[] canonical, OfficerSignatureCheck check, CancellationToken cancellationToken)
     {
         var signed = query.SignedObject!;
         var row = OfficerSignatureVerification.Record(
             signatureId,
             certificateSerial,
-            query.OfficerId,
+            signer,
             new SignedObjectKeys(signed.ActionCode!, signed.TargetType!, signed.TargetId!, signed.TargetVersion),
             query.SignedDigest,
             canonical,
@@ -134,6 +149,32 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         {
             // Không lưu được chuỗi JCS thì không trả kết luận: bên gọi không thực hiện thao tác (docs/03 mục 6.4a).
             throw new GdddException(ErrorCodes.IntegrationUnavailable, innerException: ex);
+        }
+    }
+
+    /// <summary>
+    /// Người ký (proto VerifySignatureRequest, T2.C10): đúng một trong officer_id, citizen_id. Thiếu cả hai thì
+    /// lỗi ở officer_id (hành vi trước T2.C10); có cả hai thì lỗi ở citizen_id. Sai thì trả null và thêm lỗi.
+    /// </summary>
+    public static SignatureSigner? ResolveSigner(VerifyOfficerSignatureQuery query, List<ErrorDetail> details)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(details);
+        switch (query.OfficerId, query.CitizenId)
+        {
+            case (not null, not null):
+                details.Add(new ErrorDetail("citizen_id", SignerConflict));
+                return null;
+            case (null, { } citizen) when citizen != Guid.Empty:
+                return SignatureSigner.Citizen(citizen);
+            case (null, not null):
+                details.Add(new ErrorDetail("citizen_id", "invalid_uuid"));
+                return null;
+            case ({ } officer, null) when officer != Guid.Empty:
+                return SignatureSigner.Officer(officer);
+            default:
+                details.Add(new ErrorDetail("officer_id", "invalid_uuid"));
+                return null;
         }
     }
 

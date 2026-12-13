@@ -324,6 +324,42 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
             ex.Details!.Select(d => d.Field));
     }
 
+    [Fact]
+    public async Task Citizen_signer_skips_officer_binding_and_marks_evidence_cc189()
+    {
+        // Chứng thư mang UID của một cán bộ khác: với cán bộ là signer_mismatch, với công dân chưa kiểm (CC-189).
+        var signed = Release("""{"release_note":"Nộp"}""", version: null);
+        var digest = JcsDigest(signed);
+        using var cert = OfficerCertificate(uid: Guid.CreateVersion7());
+        var id = Register(cert, digest);
+        var citizen = Guid.CreateVersion7();
+
+        var result = await Handler().HandleAsync(
+            new VerifyOfficerSignatureQuery(id, cert.SerialNumber, null, digest, signed, citizen), CancellationToken.None);
+
+        Assert.True(result.Valid, result.FailureReason);
+        Assert.Equal("not_checked_cc189", result.Evidence["signer_binding"]!.GetValue<string>());
+        var row = Assert.Single(_log.Rows);
+        Assert.Null(row.OfficerId);
+        Assert.Equal(citizen, row.CitizenId);
+        Assert.Equal("signer_mismatch", (await VerifyObjectAsync(id, cert.SerialNumber, digest, signed)).FailureReason);
+    }
+
+    [Theory]
+    [InlineData(true, true, "citizen_id", "conflicts_with_officer_id")]
+    [InlineData(false, false, "officer_id", "invalid_uuid")]
+    public async Task Exactly_one_signer_is_required(bool officer, bool citizen, string field, string issue)
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() => Handler().HandleAsync(
+            new VerifyOfficerSignatureQuery("sig", "01", officer ? Officer : null, Digest, null, citizen ? Guid.CreateVersion7() : null),
+            CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.ValidationFailed, ex.Code);
+        var detail = Assert.Single(ex.Details!);
+        Assert.Equal((field, issue), (detail.Field, detail.Issue));
+        Assert.Empty(_log.Rows);
+    }
+
     private sealed class FakeRegistry : IRemoteSignatureRegistry
     {
         public Dictionary<string, RemoteSignatureRecord> Records { get; } = new(StringComparer.Ordinal);
