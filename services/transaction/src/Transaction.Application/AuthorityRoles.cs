@@ -15,6 +15,9 @@ public static class AuthorityRoles
     /// <summary>Mã ghi cho công dân (docs/06 mục 1.2, AC-060).</summary>
     public const string Citizen = "citizen";
 
+    /// <summary>Mã ghi khi công dân thao tác nhân danh tổ chức (docs/06 mục 1.2, AC-060).</summary>
+    public const string OrganizationRep = "organization_rep";
+
     /// <summary>Mã ghi cho tiến trình nền, tài khoản dịch vụ (docs/06 mục 1.3).</summary>
     public const string ServiceAccount = "service_account";
 

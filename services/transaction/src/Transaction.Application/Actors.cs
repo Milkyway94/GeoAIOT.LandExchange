@@ -112,9 +112,8 @@ public sealed class ActorContext
     public string? ActorRoleCode => Kind switch
     {
         ActorKind.Officer => AuthorityPermission is { } permission ? AuthorityRoles.Choose(_roleGrants, permission) : null,
-        // organization_rep khi nhân danh tổ chức (AC-060) cần citizen.represented_organization_id, identity-service chưa
-        // trả qua ResolveCitizenBySubject: ghi citizen (ghi ở mục "Cần sửa hợp đồng" của báo cáo T2.6f).
-        ActorKind.Citizen => AuthorityRoles.Citizen,
+        // organization_rep khi nhân danh tổ chức (AC-060, task T2.C11): xem ActForOrganizationParty.
+        ActorKind.Citizen => ActingOrganizationId is null ? AuthorityRoles.Citizen : AuthorityRoles.OrganizationRep,
         ActorKind.System => AuthorityRoles.ServiceAccount,
         _ => null,
     };
@@ -184,13 +183,33 @@ public sealed class ActorContext
         Label = "officer:" + officerId.ToString("D");
     }
 
+    /// <summary>citizen.represented_organization_id của công dân (AccessService.ResolveCitizenBySubject, task T2.C11).</summary>
+    public Guid? RepresentedOrganizationId { get; private set; }
+
+    /// <summary>Tổ chức mà công dân đang nhân danh trong thao tác hiện tại (đã đối chiếu với case_party); null nếu không.</summary>
+    public Guid? ActingOrganizationId { get; private set; }
+
     /// <summary>Đặt công dân (đăng nhập VNeID).</summary>
-    public void SetCitizen(Guid citizenId)
+    public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null)
     {
         EnsureUnset();
         Kind = ActorKind.Citizen;
         Id = citizenId;
+        RepresentedOrganizationId = representedOrganizationId;
         Label = "citizen:" + citizenId.ToString("D")[..8] + "…";
+    }
+
+    /// <summary>
+    /// docs/06 AC-060 (task T2.C11): công dân thao tác nhân danh tổ chức khi identity-service trả represented_organization_id
+    /// <b>và</b> bên tham gia hồ sơ là tổ chức (case_party.party_kind = organization) có organization_id bằng giá trị đó;
+    /// thiếu một trong hai thì ghi citizen. <paramref name="organizationPartyIds"/> là organization_id của các bên tổ chức
+    /// trong hồ sơ của thao tác. Trả true khi ghi organization_rep.
+    /// </summary>
+    public bool ActForOrganizationParty(IEnumerable<Guid> organizationPartyIds)
+    {
+        ArgumentNullException.ThrowIfNull(organizationPartyIds);
+        ActingOrganizationId = Kind == ActorKind.Citizen && RepresentedOrganizationId is { } org && organizationPartyIds.Contains(org) ? org : null;
+        return ActingOrganizationId is not null;
     }
 
     /// <summary>Đặt người xem không đăng nhập.</summary>

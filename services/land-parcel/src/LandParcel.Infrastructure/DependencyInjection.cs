@@ -108,6 +108,8 @@ public static class DependencyInjection
         services.AddScoped<GrpcOfficerAccessProvider>();
         services.AddScoped<IOfficerAccessProvider>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
         services.AddScoped<ICitizenResolver>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
+        services.AddScoped<ICitizenDirectory>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
+        services.AddScoped<CitizenOwnerLinker>();
         return services;
     }
 
