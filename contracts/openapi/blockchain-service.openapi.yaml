@@ -67,6 +67,36 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: target_label
+        in: query
+        description: |
+          Mã hiển thị của đối tượng (audit_log.target_label, ví dụ mã hồ sơ, mã thửa), khớp đúng, không phân biệt
+          hoa thường. Task T2.C5 (báo cáo T2.13, A-10 "lọc theo đối tượng"), đề xuất.
+        schema:
+          type: string
+          minLength: 1
+      - name: actor_kind
+        in: query
+        description: Loại người thực hiện (audit_log.actor_kind). Task T2.C5, đề xuất.
+        schema:
+          type: string
+          enum:
+          - officer
+          - citizen
+          - system
+          - unknown
+      - name: client_ip
+        in: query
+        description: |
+          Địa chỉ IP hoặc dải CIDR (IPv4, IPv6), lọc audit_log.client_ip <<= giá trị. Task T2.C5 (báo cáo T2.13,
+          A-10 "lọc theo IP"), đề xuất. audit_log lưu IP dạng rõ (inet) và màn hình nhật ký hiện IP (docs/09
+          mục 9.5), nên lọc theo IP rõ, không theo băm; dòng cảnh báo bảo mật chỉ có client_ip_hash (không lọc
+          được theo tham số này). Giá trị lọc ghi vào details của dòng ghi lần đọc (audit.read).
+        schema:
+          type: string
+          minLength: 2
+          examples:
+          - 10.80.12.0/24
       - name: result
         in: query
         schema:
@@ -272,6 +302,10 @@ paths:
                 Thân POST /admin/audit-logs/export (task T2.C3). Bộ lọc giống GET /admin/audit-logs. Mã quyền
                 audit.export, luôn qua phê duyệt (docs/06 mục 2.4: Duyệt). File kết xuất không có nội dung hồ sơ khi
                 người yêu cầu không có can_view_case_content (CLAUDE.md ràng buộc 9).
+                Kênh tới reporting-service (task T2.C5, CC-180): yêu cầu kết xuất ghi ở
+                reporting.report_export_request với report_code audit_trail. reporting-service thuộc Mốc 4 (T4.1)
+                nên chưa có RPC tạo yêu cầu kết xuất; tới khi CC-180 chốt, blockchain-service chưa phục vụ đường
+                dẫn này và gateway chưa mở tuyến (giao diện ẩn nút). Không kết xuất trực tiếp bỏ qua phê duyệt.
               properties:
                 occurred_from:
                   type: string
@@ -322,7 +356,7 @@ paths:
                     - status
                     description: |
                       Yêu cầu kết xuất được tạo ở reporting-service (report_export_request, report_code
-                      audit_log), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
+                      audit_trail), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
                       qua /admin/exports/{id}. Task T2.C3.
                     properties:
                       export_id:
@@ -866,10 +900,11 @@ components:
           - 'null'
           minimum: 0
           description: |
-            Số cảnh báo bảo mật phát sinh trong ngày (cùng nguồn với
-            /admin/audit-logs/security-alerts; nhãn "Cảnh báo bất thường"). CẦN
-            CHỐT: đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý; chưa có
-            endpoint ghi nhận đã xem một cảnh báo (docs/07 cuối mục 3).
+            Số dòng audit_log có action_code bắt đầu bằng security.alert. phát sinh trong ngày, trong
+            phạm vi cảnh báo người gọi xem được (cùng nguồn với /admin/audit-logs/security-alerts; nhãn
+            "Cảnh báo bất thường"), kể cả cảnh báo đã ghi nhận đã xem. Đề xuất của task T2.C5 (báo cáo
+            T2.3c); null chỉ khi người gọi không có security.alert.read. Đếm cảnh báo chưa xử lý thay
+            thế hay thêm thẻ: CẦN CHỐT CC-182.
         sensitive_action_count:
           type:
           - integer
@@ -1009,6 +1044,14 @@ components:
           - 'null'
         source_service:
           type: string
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: |
+            Phường, xã gắn với cảnh báo (payload.admin_unit_code của security.alert_raised v2, tuỳ chọn, thêm ở
+            task T2.C5), ghi vào audit_log.admin_unit_code. null thì chỉ người xem toàn thành phố thấy cảnh báo;
+            có mã thì unit_leader có phạm vi gồm mã đó cũng thấy (security.alert.read "Phạm vi", docs/06 mục 2.4).
         client_ip_hash:
           type:
           - string

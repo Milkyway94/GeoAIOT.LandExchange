@@ -807,6 +807,142 @@ paths:
           $ref: common.yaml#/components/responses/UnprocessableEntity
       description: 'Mã quyền user.review.open (docs/06 mục 2.5). Mỗi phạm vi chỉ một đợt đang mở: trùng
         trả 409.'
+  /admin/access-reviews/{id}/close:
+    post:
+      tags:
+      - settings
+      summary: Đóng một đợt rà soát quyền
+      description: |
+        Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open (docs/06 mục 2.5; không
+        thêm mã quyền mới). Ghi access_review.status = closed, closed_by = người gọi, closed_at = now()
+        (chk_ar_closed). Đóng được cả khi còn tài khoản chưa rà soát: phản hồi trả account_count,
+        reviewed_count tại thời điểm đóng để người đóng thấy và nhật ký ghi lại; ghi chú đóng đợt bắt buộc
+        khi reviewed_count < account_count. Đợt đã đóng không mở lại (mở đợt mới bằng
+        POST /admin/access-reviews). Đóng làm tăng version: If-Match cũ trả 409 CONFLICT_STALE_VERSION;
+        gửi lại với version hiện hành của đợt đã đóng trả 200 với dữ liệu hiện có, không ghi lại. Ghi
+        audit_log nhóm permission_change, action_code user.review.close.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                  description: Bắt buộc (không rỗng) khi còn tài khoản chưa rà soát trong phạm vi đợt. Không có cột
+                    riêng; ghi vào details của dòng audit_log user.review.close (access_review.note là ghi chú mở đợt).
+      responses:
+        '200':
+          description: Đã đóng đợt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccessReview'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+  /admin/users/{id}/access-review:
+    post:
+      tags:
+      - settings
+      summary: Đánh dấu một tài khoản cán bộ đã được rà soát quyền
+      description: |
+        Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open. Ghi
+        officer.last_access_review_at = ngày hiện tại theo Asia/Ho_Chi_Minh. Chỉ đánh dấu được tài khoản
+        thuộc phạm vi một đợt đang mở mà người gọi xem được (đợt toàn thành phố, hoặc đợt của chi nhánh
+        phụ trách tài khoản); đợt không mở hoặc không bao tài khoản: 400 VALIDATION_FAILED, details trường
+        access_review_id. Người gọi không tự đánh dấu chính mình (AC-034 đối chiếu với nhân sự thực tế; tách người
+        rà soát và người được rà soát): 403 PERMISSION_DENIED. Kết quả rà soát giữ nguyên quyền hay đã điều
+        chỉnh ghi ở outcome; điều chỉnh vai trò, phạm vi làm bằng PATCH /admin/users/{id} trước khi đánh
+        dấu. Ghi audit_log nhóm permission_change, action_code user.review.mark, details gồm
+        access_review_id và outcome. Đánh dấu lại trong cùng ngày không lỗi (idempotent theo ngày).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - access_review_id
+              - outcome
+              properties:
+                access_review_id:
+                  type: string
+                  format: uuid
+                  description: Đợt rà soát đang mở mà tài khoản thuộc phạm vi.
+                outcome:
+                  type: string
+                  enum:
+                  - confirmed
+                  - adjusted
+                  description: confirmed — quyền hiện có đúng với nhân sự thực tế; adjusted — đã điều chỉnh
+                    vai trò, phạm vi hoặc khoá tài khoản trong đợt.
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Đã đánh dấu
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - officer_id
+                    - last_access_review_at
+                    - access_review_id
+                    properties:
+                      officer_id:
+                        type: string
+                        format: uuid
+                      last_access_review_at:
+                        type: string
+                        format: date
+                      access_review_id:
+                        type: string
+                        format: uuid
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /admin/privacy-requests:
     get:
       tags:
@@ -1467,6 +1603,11 @@ paths:
                 subject_scope:
                   type: string
                   minLength: 1
+                  description: |
+                    Nhóm dữ liệu yêu cầu nhắm tới. Đề xuất của tài liệu (task T2.C5, CC-178): giá trị all (toàn bộ
+                    dữ liệu cá nhân sàn đang giữ về người gửi) hoặc một code của identity.personal_data_field_catalog
+                    có shown_to_subject = true (ví dụ citizen_phone); giá trị khác trả 400 VALIDATION_FAILED.
+                    Không có enum ở CSDL vì danh mục là bảng.
                 request_text:
                   type: string
                   minLength: 1
@@ -2530,6 +2671,11 @@ components:
           - string
           - 'null'
           format: date-time
+        closed_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+          description: access_review.closed_by (task T2.C5); null khi đợt còn mở.
         note:
           type:
           - string
@@ -2540,6 +2686,10 @@ components:
         reviewed_count:
           type: integer
           minimum: 0
+        version:
+          type: integer
+          description: access_review.version, giá trị If-Match của POST /admin/access-reviews/{id}/close (task
+            T2.C5).
     Delegation:
       type: object
       required:
@@ -2625,7 +2775,9 @@ components:
           type: string
           minLength: 1
           examples:
-          - notification_contact
+          - citizen_phone
+          - all
+          description: Như subject_scope của POST /me/deletion-request (task T2.C5, CC-178).
         request_text:
           type: string
           minLength: 1
@@ -2652,6 +2804,10 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Luôn null ở giai đoạn này (task T2.C5, báo cáo T2.2d): API quản trị phiên của Keycloak không trả
+            user agent, sàn không có bảng phiên công dân (CC-155). Trường giữ nullable để client hiển thị
+            "không rõ thiết bị"; không tự suy từ nguồn khác.
         client_ip_masked:
           type:
           - string

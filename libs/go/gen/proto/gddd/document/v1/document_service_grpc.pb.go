@@ -41,6 +41,7 @@ const (
 	DocumentService_SignDocument_FullMethodName            = "/gddd.document.v1.DocumentService/SignDocument"
 	DocumentService_StoreRestrictionScan_FullMethodName    = "/gddd.document.v1.DocumentService/StoreRestrictionScan"
 	DocumentService_VerifySignature_FullMethodName         = "/gddd.document.v1.DocumentService/VerifySignature"
+	DocumentService_GetDownloadUrl_FullMethodName          = "/gddd.document.v1.DocumentService/GetDownloadUrl"
 )
 
 // DocumentServiceClient is the client API for DocumentService service.
@@ -74,7 +75,16 @@ type DocumentServiceClient interface {
 	// bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
 	// dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
 	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+	// Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
+	// UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
 	VerifySignature(ctx context.Context, in *VerifySignatureRequest, opts ...grpc.CallOption) (*VerifySignatureResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
+	// cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
+	// receive) thành presigned URL ngắn hạn để bên gọi trả cho người dùng (DocumentDownload, QT-C11:
+	// khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
+	// chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
+	// Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+	GetDownloadUrl(ctx context.Context, in *GetDownloadUrlRequest, opts ...grpc.CallOption) (*GetDownloadUrlResponse, error)
 }
 
 type documentServiceClient struct {
@@ -155,6 +165,16 @@ func (c *documentServiceClient) VerifySignature(ctx context.Context, in *VerifyS
 	return out, nil
 }
 
+func (c *documentServiceClient) GetDownloadUrl(ctx context.Context, in *GetDownloadUrlRequest, opts ...grpc.CallOption) (*GetDownloadUrlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDownloadUrlResponse)
+	err := c.cc.Invoke(ctx, DocumentService_GetDownloadUrl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DocumentServiceServer is the server API for DocumentService service.
 // All implementations must embed UnimplementedDocumentServiceServer
 // for forward compatibility.
@@ -186,7 +206,16 @@ type DocumentServiceServer interface {
 	// bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
 	// dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
 	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+	// Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
+	// UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
 	VerifySignature(context.Context, *VerifySignatureRequest) (*VerifySignatureResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
+	// cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
+	// receive) thành presigned URL ngắn hạn để bên gọi trả cho người dùng (DocumentDownload, QT-C11:
+	// khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
+	// chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
+	// Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+	GetDownloadUrl(context.Context, *GetDownloadUrlRequest) (*GetDownloadUrlResponse, error)
 	mustEmbedUnimplementedDocumentServiceServer()
 }
 
@@ -217,6 +246,9 @@ func (UnimplementedDocumentServiceServer) StoreRestrictionScan(context.Context, 
 }
 func (UnimplementedDocumentServiceServer) VerifySignature(context.Context, *VerifySignatureRequest) (*VerifySignatureResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method VerifySignature not implemented")
+}
+func (UnimplementedDocumentServiceServer) GetDownloadUrl(context.Context, *GetDownloadUrlRequest) (*GetDownloadUrlResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDownloadUrl not implemented")
 }
 func (UnimplementedDocumentServiceServer) mustEmbedUnimplementedDocumentServiceServer() {}
 func (UnimplementedDocumentServiceServer) testEmbeddedByValue()                         {}
@@ -365,6 +397,24 @@ func _DocumentService_VerifySignature_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DocumentService_GetDownloadUrl_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDownloadUrlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DocumentServiceServer).GetDownloadUrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DocumentService_GetDownloadUrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DocumentServiceServer).GetDownloadUrl(ctx, req.(*GetDownloadUrlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DocumentService_ServiceDesc is the grpc.ServiceDesc for DocumentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -399,6 +449,10 @@ var DocumentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifySignature",
 			Handler:    _DocumentService_VerifySignature_Handler,
+		},
+		{
+			MethodName: "GetDownloadUrl",
+			Handler:    _DocumentService_GetDownloadUrl_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

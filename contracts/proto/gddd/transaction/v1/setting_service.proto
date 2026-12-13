@@ -1,0 +1,47 @@
+// SettingService — đọc khoá cấu hình hệ thống (transaction.system_setting) cho service khác.
+// Server: transaction-service.
+//
+// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.2d). transaction-service sở hữu
+// system_setting (docs/04 mục 1.9, đề xuất, EV-07); service khác không đọc schema transaction
+// (ADR-001 hệ quả 1). Ví dụ: identity-service đọc access_review_months (AC-034) và
+// reminder_before_hours (QT-PR5). Bên gọi giữ đệm và làm mới khi nhận sự kiện setting.changed (đã có
+// identity-service trong danh sách bên tiêu thụ ở contracts/events/catalog.yaml); thời gian giữ đệm là
+// cấu hình của bên gọi. Không có phương thức ghi.
+//
+// Mã lỗi: INVALID_ARGUMENT (danh sách khoá rỗng). Khoá không có trong system_setting không lỗi: vắng
+// mặt trong phản hồi, bên gọi xử lý như chưa cấu hình (ghi CẦN CHỐT nếu tài liệu không có mặc định).
+syntax = "proto3";
+
+package gddd.transaction.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Đọc cấu hình hệ thống.
+service SettingService {
+  // Giá trị hiện hành của các khoá yêu cầu.
+  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
+}
+
+message GetSettingsRequest {
+  // system_setting.key, ít nhất một khoá.
+  repeated string keys = 1;
+}
+
+message GetSettingsResponse {
+  // Mỗi khoá có trong system_setting một phần tử; khoá không có thì vắng mặt.
+  repeated Setting settings = 1;
+}
+
+// Một dòng system_setting.
+message Setting {
+  // system_setting.key.
+  string key = 1;
+  // system_setting.value dạng JSON (jsonb), ví dụ "6".
+  string value_json = 2;
+  // system_setting.value_type.
+  string value_type = 3;
+  // system_setting.version, để bên gọi so với sự kiện setting.changed.
+  int32 version = 4;
+  // system_setting.updated_at.
+  google.protobuf.Timestamp updated_at = 5;
+}

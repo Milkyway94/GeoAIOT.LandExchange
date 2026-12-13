@@ -58,3 +58,8 @@ transaction/migrations/V005__reject_template_checks.sql
 identity/migrations/V004__access_review.sql
 blockchain/migrations/V004__security_alert_review.sql
 notification/migrations/V004__account_security_topic.sql
+# T2.C5 (gom "Cần sửa hợp đồng" của T2.2d, T2.3c, T2.4c, T2.6d, T2.7c, T2.13): tạo phân vùng an toàn khi
+# gọi đồng thời; yêu cầu đối chiếu của công dân trong sync_error_queue; report_code case_list.
+common/migrations/V006__partition_concurrency.sql
+land_parcel/migrations/V009__reconcile_request.sql
+reporting/migrations/V003__export_case_list.sql

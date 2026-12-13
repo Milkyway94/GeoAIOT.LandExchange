@@ -6856,6 +6856,186 @@ ALTER TABLE notification_template ADD CONSTRAINT chk_nt_topic CHECK (topic IN
 
 CALL common.transfer_schema_ownership('notification');
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V006__partition_concurrency.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V006__partition_concurrency.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.6d). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Lỗi: hai phiên gọi cùng lúc một hàm ensure_*_partitions (hai bản transaction-service chạy lịch
+-- cùng giờ) cùng thấy phân vùng tháng chưa có ở bước kiểm tồn tại, cùng chạy CREATE TABLE ...
+-- PARTITION OF; phiên sau chờ khoá rồi nhận 42P07 (duplicate_table) hoặc 23505 (trùng
+-- pg_type_typname_nsp_index) và cả lần gọi định kỳ của nó lỗi.
+--
+-- Sửa ở một chỗ cho cả bốn hàm bọc (blockchain.ensure_audit_log_partitions,
+-- notification.ensure_notification_partitions, land_parcel.ensure_integration_call_log_partitions,
+-- "transaction".ensure_listing_view_partitions), vì cả bốn đều gọi common.ensure_monthly_partitions
+-- rồi common.create_monthly_partition:
+--   1. Khoá tư vấn mức giao dịch theo bảng cha (pg_advisory_xact_lock với khoá là oid bảng cha,
+--      không gian khoá riêng 0x47444450 'GDDP') trước bước kiểm tồn tại: phiên thứ hai chờ phiên đầu
+--      kết thúc giao dịch rồi mới kiểm, thấy phân vùng đã có thì trả NULL.
+--   2. Lưới an toàn: vẫn bắt duplicate_table và unique_violation của câu CREATE (bên gọi chạy ở
+--      REPEATABLE READ thì ảnh chụp cũ không thấy phân vùng phiên kia vừa tạo) và trả NULL như
+--      "đã có". Không nuốt lỗi nào khác.
+-- Chữ ký, quyền và chủ sở hữu hai hàm không đổi (CREATE OR REPLACE giữ GRANT, REVOKE của V005).
+-- Phụ thuộc: common V005.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+CREATE OR REPLACE FUNCTION create_monthly_partition(p_parent regclass, p_month date)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  v_schema name;
+  v_table  name;
+  v_name   text;
+  v_from   timestamptz;
+  v_to     timestamptz;
+  v_first  date;
+  v_next   date;
+BEGIN
+  IF p_parent IS NULL OR p_month IS NULL THEN
+    RAISE EXCEPTION 'create_monthly_partition: thiếu bảng cha hoặc tháng';
+  END IF;
+  SELECT n.nspname, c.relname INTO v_schema, v_table
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.oid = p_parent AND c.relkind = 'p';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'create_monthly_partition: % không phải bảng phân vùng', p_parent;
+  END IF;
+
+  -- Tuần tự hoá mọi lần tạo phân vùng của cùng một bảng cha tới hết giao dịch (T2.C5).
+  PERFORM pg_advisory_xact_lock(1195656272, p_parent::oid::integer);
+
+  -- Tính bằng ngày (không múi giờ) rồi mới gắn +07, để không phụ thuộc TimeZone của phiên.
+  v_first := make_date(extract(year FROM p_month)::int, extract(month FROM p_month)::int, 1);
+  v_next  := (v_first + interval '1 month')::date;
+  v_from  := make_timestamptz(extract(year FROM v_first)::int, extract(month FROM v_first)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_to    := make_timestamptz(extract(year FROM v_next)::int, extract(month FROM v_next)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_name := v_table || '_' || to_char(p_month, 'YYYY"m"MM');
+
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = v_schema AND c.relname = v_name) THEN
+    RETURN NULL;  -- đã có
+  END IF;
+
+  BEGIN
+    EXECUTE format('CREATE TABLE %I.%I PARTITION OF %I.%I FOR VALUES FROM (%L) TO (%L)',
+                   v_schema, v_name, v_schema, v_table, v_from, v_to);
+  EXCEPTION
+    WHEN duplicate_table OR unique_violation THEN
+      RETURN NULL;  -- phiên khác vừa tạo (ảnh chụp REPEATABLE READ không thấy): coi như đã có
+    WHEN check_violation THEN
+      RAISE EXCEPTION 'Phân vùng DEFAULT của %.% đang có dòng trong khoảng [%, %): không tạo được phân vùng %',
+        v_schema, v_table, v_from, v_to, v_name
+        USING ERRCODE = 'check_violation',
+              HINT = 'Không tự chuyển dòng. Xử lý theo docs/10 mục "Phân vùng theo tháng" (người quản trị cụm, có biên bản).';
+  END;
+  RETURN v_name;
+END;
+$$;
+COMMENT ON FUNCTION create_monthly_partition(regclass, date) IS
+  'Tạo phân vùng tháng <bảng>_<yyyy>m<mm> (ranh giới +07). Trả tên phân vùng vừa tạo, NULL khi đã có. '
+  'Khoá tư vấn theo bảng cha, gọi đồng thời an toàn (T2.C5). '
+  'Lỗi check_violation khi DEFAULT có dòng trong khoảng (T2.C2, đề xuất).';
+
+REVOKE ALL ON FUNCTION create_monthly_partition(regclass, date) FROM PUBLIC;
+
+CALL transfer_schema_ownership('common');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V009__reconcile_request.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V009__reconcile_request.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.7c). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- POST /me/parcels/reconcile-request (land-parcel-service) xếp một mục e_cert_not_found vào
+-- sync_error_queue qua RPC IlisService.QueueReconcileRequest của integration-gateway (chủ duy nhất
+-- ghi bảng này, docs/04 mục 3.2 QT-P5). Yêu cầu của công dân chưa có parcel_id, ilis_parcel_id:
+-- theo uq_sync_error_target cũ mọi yêu cầu như vậy gộp thành MỘT bản ghi. Sửa:
+--   1. Ba cột: reconcile_request_id (request_id do land-parcel-service cấp, khoá chống lặp của RPC),
+--      requested_by_citizen_id, request_payload_sha256 (SHA-256 thân yêu cầu dạng chuẩn, 32 byte;
+--      gọi lại cùng request_id mà khác băm thì integration-gateway trả ALREADY_EXISTS).
+--   2. uq_sync_error_target thêm biểu thức thứ sáu COALESCE(reconcile_request_id, uuid 0):
+--      PHÁ TƯƠNG THÍCH với mệnh đề ON CONFLICT năm biểu thức đang có ở integration-gateway
+--      (services-go/integration-gateway/internal/store/syncjob.go) — phải thêm biểu thức thứ sáu.
+--   3. uq_sync_error_reconcile_request: một request_id một dòng.
+-- Quyền không đổi (svc_integration_gateway S I U, svc_land_parcel S). Chính sách hàng không đổi:
+-- integration-gateway ghi dưới phiên system; admin_unit_code lấy từ mã phường xã công dân khai
+-- nếu có, rỗng thì chỉ cán bộ toàn thành phố thấy (V008).
+-- Phụ thuộc: land_parcel V005, V008.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE sync_error_queue
+  ADD COLUMN reconcile_request_id     uuid,
+  ADD COLUMN requested_by_citizen_id  uuid,  -- tham chiếu identity.citizen(id), đồng bộ qua sự kiện, không khoá ngoại
+  ADD COLUMN request_payload_sha256   bytea,
+  ADD CONSTRAINT chk_seq_reconcile_request CHECK (
+    (reconcile_request_id IS NULL AND requested_by_citizen_id IS NULL AND request_payload_sha256 IS NULL)
+    OR (reconcile_request_id IS NOT NULL AND requested_by_citizen_id IS NOT NULL
+        AND request_payload_sha256 IS NOT NULL AND octet_length(request_payload_sha256) = 32
+        AND error_code = 'e_cert_not_found'));
+COMMENT ON COLUMN sync_error_queue.reconcile_request_id IS
+  'request_id của yêu cầu đối chiếu do công dân gửi (POST /me/parcels/reconcile-request, T2.C5). Rỗng với lỗi do đồng bộ phát hiện.';
+COMMENT ON COLUMN sync_error_queue.requested_by_citizen_id IS
+  'Công dân gửi yêu cầu đối chiếu (T2.C5).';
+COMMENT ON COLUMN sync_error_queue.request_payload_sha256 IS
+  'SHA-256 thân yêu cầu đối chiếu dạng chuẩn; khác băm cùng request_id thì từ chối (T2.C5).';
+
+DROP INDEX uq_sync_error_target;
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+CREATE UNIQUE INDEX uq_sync_error_reconcile_request ON sync_error_queue (reconcile_request_id)
+  WHERE reconcile_request_id IS NOT NULL;
+CREATE INDEX idx_sync_error_citizen ON sync_error_queue (requested_by_citizen_id, created_at DESC)
+  WHERE requested_by_citizen_id IS NOT NULL;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/reporting/migrations/V003__export_case_list.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/reporting/migrations/V003__export_case_list.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.13: nút "Xuất danh sách" của A-02). ĐỀ XUẤT của tài
+-- liệu, không phải bản chốt.
+--
+-- chk_export_report_code thêm 'case_list' (danh sách hồ sơ theo bộ lọc của A-02). Danh sách hồ sơ
+-- có dữ liệu cá nhân (tên các bên) nên reporting-service đặt includes_personal_data = true; người
+-- yêu cầu cần case.list trong phạm vi và export.small hoặc export.large (docs/06 mục 2), quá
+-- export_approval_records thì chờ phê duyệt (QT-RP3). Quản trị hệ thống không kết xuất được
+-- (ràng buộc 9). reporting-service thuộc Mốc 4 (T4.1): tới khi đó nút xuất của A-02 chưa có nơi xử lý.
+-- Phụ thuộc: reporting V001, V002.
+-- =============================================================================
+
+SET search_path TO reporting, common, public;
+
+ALTER TABLE report_export_request DROP CONSTRAINT chk_export_report_code;
+ALTER TABLE report_export_request ADD CONSTRAINT chk_export_report_code CHECK (report_code IN
+  ('case_volume', 'case_by_admin_unit', 'case_by_type', 'article55_pass_rate',
+   'revenue_by_fee_type', 'escrow_balance', 'audit_trail', 'case_list'));
+
+CALL common.transfer_schema_ownership('reporting');
+
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem
 -- db/README.md mục "Dữ liệu không nằm trong migration".
