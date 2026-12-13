@@ -50,7 +50,7 @@ internal static class TestData
 /// </summary>
 public sealed class DocumentAppFixture : IAsyncLifetime
 {
-    public const string MinioImage = "minio/minio:RELEASE.2025-04-08T15-41-24Z";
+    public const string MinioImage = "cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5";
     private const string MinioUser = "kiemthu";
     private static readonly string MinioPassword = Convert.ToHexString(Guid.NewGuid().ToByteArray());
 

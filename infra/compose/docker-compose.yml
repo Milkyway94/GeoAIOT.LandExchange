@@ -204,9 +204,13 @@ services:
       - ./scripts/rabbitmq-init.sh:/scripts/rabbitmq-init.sh:ro
     restart: "no"
 
+  # Ảnh minio/minio trên Docker Hub đã không còn kéo được công khai ("repository does not exist"), quay.io
+  # trả 401 (task T2.14). Dùng bản dựng MinIO của Chainguard, ghim theo digest: bản miễn phí chỉ có thẻ
+  # latest nên digest là cách ghim duy nhất. Ảnh có sẵn mc và sh, chạy người dùng 65532.
+  # Bản MinIO trong digest này: RELEASE.2026-12-10T19-06-49Z.
   minio:
     <<: *env
-    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
     command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "127.0.0.1:${MINIO_HOST_PORT:-15400}:9000"
@@ -219,10 +223,10 @@ services:
 
   # Tạo bucket của service (task T2.12), một lần rồi thoát. Tên bucket theo appsettings.json của service:
   # document-service Storage:Bucket, land-parcel-service RestrictionScans:Bucket. document-service báo
-  # /readyz 503 khi bucket chưa có. Ảnh minio/minio có sẵn mc.
+  # /readyz 503 khi bucket chưa có. Ảnh MinIO của Chainguard có sẵn mc và sh.
   minio-init:
     <<: *env
-    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
     depends_on:
       minio:
         condition: service_healthy

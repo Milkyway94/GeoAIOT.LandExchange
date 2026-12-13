@@ -48,12 +48,24 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 | `kafka-init` (chạy một lần) | `apache/kafka:3.7.2` | — | thoát 0 sau khi tạo topic |
 | `rabbitmq` | `rabbitmq:4.1-management-alpine` | 15472 → 5672, 15473 → 15672 | `/api/health/checks/port-listener/5672` |
 | `rabbitmq-init` (chạy một lần) | `curlimages/curl:8.11.1` | — | thoát 0 sau khi nạp định nghĩa |
-| `minio` | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | 15400 → 9000, 15401 → 9001 | `mc ready local` |
-| `minio-init` (chạy một lần, T2.12) | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | — | thoát 0 sau khi tạo bucket `case-documents`, `land-parcel-restriction-scans` |
+| `minio` | `cgr.dev/chainguard/minio@sha256:8f5871e8…` (MinIO RELEASE.2026-12-10T19-06-49Z, xem ghi chú dưới bảng) | 15400 → 9000, 15401 → 9001 | `mc ready local` |
+| `minio-init` (chạy một lần, T2.12) | cùng ảnh `minio` | — | thoát 0 sau khi tạo bucket `case-documents`, `land-parcel-restriction-scans` |
 | `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 15423 → 8123, 15424 → 9000 | `/ping` |
 | `keycloak` (dev mode, realm `citizens`, `officers` nạp từ `infra/keycloak/realms`) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
 | `vneid-mock` | dựng từ `infra/mocks/vneid` | 15491 → 8080 | `vneid-mock -healthcheck` |
 | `ilis-mock` | dựng từ `infra/mocks/ilis` | 15490 → 8080 | `ilis-mock -healthcheck` |
+
+Ảnh MinIO (task T2.14): `minio/minio` trên Docker Hub đã báo "pull access denied ... repository does not exist",
+`quay.io/minio/minio` trả 401 khi kéo không đăng nhập. Đã thay bằng bản dựng MinIO của Chainguard, ghim digest
+`cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5` (bản miễn phí
+của Chainguard chỉ phát thẻ `latest`, nên ghim bằng digest). Ảnh giữ entrypoint `minio`, có sẵn `mc` và `sh`, nên
+lệnh `server /data`, healthcheck `mc ready local`, `minio-init` và hai kiểm thử tích hợp
+(`DocumentAppFixture.MinioImage`, `ScanStoreTests`) chỉ đổi tên ảnh. Đã kiểm chạy thật: tạo bucket, PUT/GET ký
+SigV4, metadata `x-amz-meta-*`, URL ký sẵn (sửa chữ ký thì 403), `/minio/health/ready`. Ứng viên đã thử:
+`bitnamilegacy/minio:2025.4.8` kéo được nhưng entrypoint là script Bitnami, `server /data` trong kiểm thử không
+chạy nếu không sửa thêm mã kiểm thử, và kho `bitnamilegacy` không còn cập nhật; `bitnami/minio:latest` không còn;
+`minio/mc` cũng bị từ chối như `minio/minio`. Khi đổi digest, kéo `cgr.dev/chainguard/minio:latest`, lấy digest
+bằng `docker image inspect --format '{{json .RepoDigests}}'`, sửa đồng thời compose và hai tệp kiểm thử trên.
 
 Trong mạng Compose các service gọi nhau bằng tên dịch vụ (`postgres:5432`, `kafka:9092`,
 `rabbitmq:5672`, `ilis-mock:8080`...).

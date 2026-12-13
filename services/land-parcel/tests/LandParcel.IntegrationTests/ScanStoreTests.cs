@@ -13,7 +13,7 @@ public sealed class ScanStoreTests : IAsyncLifetime
     private const string AccessKey = "kiemthu";
     private const string SecretKey = "kiemthu-mat-khau-gia-lap";
 
-    private readonly IContainer _minio = new ContainerBuilder("minio/minio:RELEASE.2025-04-08T15-41-24Z")
+    private readonly IContainer _minio = new ContainerBuilder("cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5")
         .WithCommand("server", "/data")
         .WithEnvironment("MINIO_ROOT_USER", AccessKey)
         .WithEnvironment("MINIO_ROOT_PASSWORD", SecretKey)
