@@ -196,6 +196,17 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
             "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'restriction.created' AND payload->>'parcel_id' = @p",
             ("p", Seed.ParcelSnapshot.ToString("D"))));
 
+        // QT-R5 (T2.C10): văn bản ngăn chặn mới nhận qua iLIS ghi mốc restriction_add ở chế độ immediate.
+        var restrictionAudit = await fx.ScalarAsync<string>(
+            "SELECT payload::text FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'restriction.ilis_sync_add' AND payload->>'target_label' = 'GL-KB-21'");
+        Assert.NotNull(restrictionAudit);
+        using (var doc = JsonDocument.Parse(restrictionAudit))
+        {
+            var root = doc.RootElement;
+            Assert.Equal("restriction_add", root.GetProperty("ledger_record").GetProperty("record_type").GetString());
+            Assert.Equal("immediate", root.GetProperty("anchor_mode").GetString());
+        }
+
         // iLIS là nguồn gốc: không ghi bảng tích hợp, không ghi ngược.
         Assert.Equal(integrationRowsBefore, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.sync_error_queue"));
 

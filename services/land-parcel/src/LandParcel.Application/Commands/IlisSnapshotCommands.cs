@@ -348,7 +348,10 @@ public sealed partial class IlisSnapshotCommands(
             AdminUnitCode = parcel.AdminUnitCode,
             Details = new JsonObject { ["parcel_code"] = parcel.ParcelCode, ["source_event_id"] = evt.EventId.ToString("D") },
             LedgerRecord = new LedgerRecord(LedgerRecordType.RestrictionAdd, r.Id, "parcel_restriction", RecordHash.Of(record)),
-        }, eventActor, evt.RequestId, evt.FetchedAt);
+
+            // QT-R5 áp cho mọi nguồn (task T2.C10, docs/09 mục 9.6 "Tập bắt buộc ghi mốc tức thời"): văn bản
+            // ngăn chặn nhận qua đồng bộ iLIS cũng ghi mốc immediate, cùng tập loại với đường ghi nhận của cán bộ.
+        }, eventActor, evt.RequestId, evt.FetchedAt, RestrictionCommands.ImmediateTypes);
     }
 
     private static bool IsUniqueViolation(Exception ex)
