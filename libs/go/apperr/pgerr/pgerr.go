@@ -11,8 +11,7 @@
 //   - 40001, 40P01: CONFLICT_STALE_VERSION. Thử lại trong service (retry) là việc của bên gọi; hàm này dựng mã
 //     trả ra khi đã hết lượt.
 //   - 42501: thông điệp chính sách hàng ("row-level security") là DATA_SCOPE_DENIED, còn lại PERMISSION_DENIED,
-//     theo docs/06 mục 3.3 và bản .NET. CẦN CHỐT: T2.12-SQLSTATE-42501 — docs/04 mục 1.5 ghi 42501 là
-//     500 INTERNAL_ERROR, mâu thuẫn docs/06; chờ contract-owner thống nhất.
+//     theo docs/06 mục 3.3 và docs/04 mục 1.5 (thống nhất ở task T2.C4), cùng bản .NET.
 package pgerr
 
 import (

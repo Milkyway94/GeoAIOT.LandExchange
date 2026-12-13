@@ -96,7 +96,7 @@ trường của container bằng `export` trong entrypoint, không ghi trong `do
 | `identity-service`, `land-parcel-service`, `transaction-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
 | `pricing-service` | `services/pricing/Dockerfile` | chỉ kiểm cổng 8080 đang nghe: service chưa có `/healthz` |
 | `blockchain-service`, `notification-service`, `integration-gateway` | `services-go/<tên>/Dockerfile` | `<tên> -healthcheck` |
-| `ca-mock`, `tsa-mock`, `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
+| `ca-mock`, `tsa-mock`, `treasury-mock` (T2.15), `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
 | `mailpit` (hộp thư SMTP máy dev, `CẦN CHỐT: T2.4-EMAIL-RELAY`) | `axllent/mailpit:v1.27.4` | `mailpit readyz` |
 | `trust-init` (chạy một lần) | `curlimages/curl:8.11.1` | thoát 0 sau khi chép gốc CA, gốc TSA, chứng thư ký TSA vào volume `trust-bundle` |
 
@@ -106,8 +106,11 @@ luôn truyền `--env-file .env.example` (và `.env` nếu có); gọi `docker c
 nội bộ của mọi service là 8081. `iss` của token là URL realm qua gateway (`KC_*_FRONTEND_URL`), JWKS lấy qua
 `keycloak:8080`.
 
-`ca-mock`, `tsa-mock` sinh khoá mỗi lần khởi động: khởi động lại giả lập thì chạy lại `make up-v2` (chạy lại
-`trust-init`) rồi khởi động lại `document-service`, `blockchain-service`.
+`ca-mock`, `tsa-mock` sinh khoá lần đầu rồi giữ trong volume `ca-mock-data`, `tsa-mock-data` (T2.15): khởi động
+lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xoá volume (`make down-v2`) thì khoá sinh lại cùng
+`trust-bundle`; `ca-mock` cũng sinh lại khi `CA_MOCK_PUBLIC_URL` đổi hoặc chứng thư hợp lệ hết hạn (nhật ký ghi
+"sinh cây chứng thư mới"), khi đó chạy lại `make up-v2` (chạy lại `trust-init`) rồi khởi động lại
+`document-service`, `blockchain-service`.
 
 Chưa có: `reporting-service` (chưa có mã nguồn); gateway trả 503 cho tuyến của nó. Kiểm khói ghi "CHƯA CÓ",
 không tính đạt.

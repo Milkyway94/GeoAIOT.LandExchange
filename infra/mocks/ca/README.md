@@ -4,7 +4,11 @@ Dịch vụ HTTP nhỏ viết bằng Go cho máy phát triển và kiểm thử 
 ký số từ xa, kiểm thu hồi qua OCSP (RFC 6960) và CRL. Theo docs/13 mục 13.4 luật 6: không gọi
 VNPT-CA, Viettel-CA, BKAV-CA thật.
 
-**Toàn bộ khoá và chứng thư là DỮ LIỆU GIẢ LẬP**, sinh mới mỗi lần khởi động, chỉ nằm trong bộ nhớ.
+**Toàn bộ khoá và chứng thư là DỮ LIỆU GIẢ LẬP.** Không đặt `CA_MOCK_STATE_FILE` thì sinh mới mỗi lần
+khởi động, chỉ nằm trong bộ nhớ; có biến thì sinh lần đầu, ghi ra tệp đó (quyền 0600) và dùng lại ở các lần
+sau (task T2.15). Tệp bị bỏ và sinh lại khi hỏng, khi `CA_MOCK_PUBLIC_URL` khác giá trị lúc sinh (AIA, CDP
+ghi trong chứng thư) hoặc khi gốc, CA cấp 2, `officer-valid`, `registry-office-org` đã hết hạn; nhật ký ghi
+"sinh cây chứng thư mới" kèm lý do, khi đó chạy lại `trust-init`.
 Tên người ký, tổ chức là tên giả lập.
 
 **API thật của nhà cung cấp chưa có** (docs/05 mục 5.16). Đường dẫn, thân yêu cầu dưới đây là
@@ -63,6 +67,7 @@ Mọi phản hồi dưới `/ca/` có `X-Mock-Simulated: true`.
 | `CA_MOCK_PUBLIC_URL` | `http://ca-mock:8080` | địa chỉ ghi vào AIA, CDP của chứng thư; service phải gọi tới được |
 | `CA_MOCK_TOKEN` | rỗng | mã Bearer cho ký từ xa; rỗng thì không kiểm |
 | `CA_MOCK_SCENARIO` | `normal` | kịch bản lúc khởi động |
+| `CA_MOCK_STATE_FILE` | rỗng | tệp lưu cây chứng thư và khoá giả lập; Compose đặt `/data/ca-state.json` trên volume `ca-mock-data` |
 
 ## Chạy
 
@@ -71,4 +76,4 @@ docker build -t landexchange-dev/ca-mock:local infra/mocks/ca
 docker run --rm -p 127.0.0.1:15491:8080 -e CA_MOCK_PUBLIC_URL=http://127.0.0.1:15491 landexchange-dev/ca-mock:local
 ```
 
-Chưa có trong `infra/compose/docker-compose.yml` (thư mục thuộc task khác); xem báo cáo T2.5.
+Trong Compose: dịch vụ `ca-mock` của hồ sơ `v2` (T2.12), volume `ca-mock-data` (T2.15).

@@ -19,11 +19,12 @@ LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse key
 EDGE_SERVICES := pg-tileserv gateway-public gateway-admin
 ILIS_MOCK_DIR := infra/mocks/ilis
 VNEID_MOCK_DIR := infra/mocks/vneid
+TREASURY_MOCK_DIR := infra/mocks/treasury
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
-# Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, SMS, Zalo, hộp thư mailpit.
+# Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, Kho bạc (T2.15), SMS, Zalo, hộp thư mailpit.
 COMPOSE_V2 := $(COMPOSE) --profile v2
-V2_MOCKS := ca-mock tsa-mock sms-mock zalo-mock mailpit
+V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit
 V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
 	blockchain-service notification-service integration-gateway
 
@@ -40,7 +41,7 @@ help:
 	@echo "make db-reset         xoá volume PostgreSQL và nạp lại lược đồ db/"
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
-	@echo "make mocks-test       chạy test tự động của giả lập iLIS và VNeID"
+	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID và Kho bạc"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
@@ -105,7 +106,7 @@ gateway-reload:
 	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) gateway-public gateway-admin
 
 mocks-test:
-	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR); do \
+	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR); do \
 	  echo "== $$d"; \
 	  if command -v go >/dev/null 2>&1; then \
 	    (cd $$d && go vet ./... && go test -race -count=1 -cover ./...) || exit 1; \

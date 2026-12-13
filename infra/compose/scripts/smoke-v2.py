@@ -39,7 +39,7 @@ COMPOSE = shlex.split(os.environ.get("COMPOSE") or
                       "docker compose -p landexchange-dev -f infra/compose/docker-compose.yml --profile v2")
 INFRA = ["postgres", "redis", "elasticsearch", "kafka", "rabbitmq", "minio", "clickhouse", "keycloak",
          "vneid-mock", "ilis-mock", "pg-tileserv", "gateway-public", "gateway-admin"]
-MOCKS = ["ca-mock", "tsa-mock", "sms-mock", "zalo-mock", "mailpit"]
+MOCKS = ["ca-mock", "tsa-mock", "treasury-mock", "sms-mock", "zalo-mock", "mailpit"]
 SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
             "blockchain-service", "notification-service", "integration-gateway"]
 # Ảnh .NET có bash: gọi /readyz bằng /dev/tcp. Ảnh Go distroless không có shell: kiểm qua healthcheck.

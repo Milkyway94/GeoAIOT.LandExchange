@@ -57,6 +57,8 @@ Chọn bằng header `X-Mock-Scenario` (từng lời gọi), `TSA_MOCK_SCENARIO`
 | `TSA_MOCK_TSA_CERT_FILE`, `TSA_MOCK_TSA_KEY_FILE` | rỗng | như trên cho chứng thư ký của TSA (T2.12); tệp không do gốc hiện tại cấp hoặc EKU chưa critical thì cấp lại |
 | `TSA_MOCK_CA_CERT_FILE`, `TSA_MOCK_CA_KEY_FILE` | rỗng | có giá trị thì đọc chứng thư gốc từ tệp, chưa có tệp thì sinh rồi ghi ra, để tập tin cậy của bên kiểm giữ nguyên qua các lần chạy; rỗng thì sinh mới mỗi lần |
 
+Trong Compose (hồ sơ `v2`, T2.15) bốn biến tệp trỏ vào volume `tsa-mock-data` gắn ở `/data` (`root.pem`, `root.key`, `tsa.pem`, `tsa.key`): khởi động lại giả lập giữ nguyên gốc và chứng thư ký, `trust-init` không lệch. Xoá volume thì khoá sinh lại, chạy lại `trust-init`. Khoá trên volume là khoá GIẢ LẬP, không commit.
+
 Chưa gắn vào `infra/compose/docker-compose.yml` (thư mục của `platform-infra`, ngoài phạm vi task T2.3).
 
 ## Lệnh

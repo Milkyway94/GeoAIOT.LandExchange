@@ -12,6 +12,7 @@ Dùng cho `blockchain-service`, `notification-service`, `integration-gateway` (b
 | `otel` | Khởi tạo OpenTelemetry (OTLP/gRPC), stats handler gRPC, middleware HTTP |
 | `apperr` | Mã lỗi `docs/04` mục 1.4–1.5, ánh xạ HTTP và gRPC theo `contracts/proto/LOI.md` (`ErrorInfo`, `BadRequest`; kiểm thử đọc thẳng bảng của LOI.md, cùng cách với `Gddd.Errors` bên .NET) |
 | `apperr/pgerr` | Ánh xạ lỗi PostgreSQL (`pgconn.PgError`) sang mã chương 04 theo bảng "Ánh xạ lỗi cơ sở dữ liệu dùng chung" ở `docs/04` mục 1.5 (T2.12); cùng kết quả với `Gddd.Errors.DatabaseConstraintErrors`, `DatabaseErrors` bên .NET |
+| `jcs` | Dạng chuẩn JSON RFC 8785 và đối tượng được ký năm khoá của `docs/09` mục 9.4a (`SignedAction`, `NormalizeTargetVersion`, SHA-256); cùng chuỗi byte với `Gddd.Signing` bên .NET, hai bên kiểm trên `libs/testdata/jcs/vectors.json` (T2.15) |
 | `grpcserver` | Khung server gRPC: health, reflection chỉ ở `dev`, interceptor log, recover, ánh xạ lỗi |
 | `kafka` | Vỏ sự kiện `envelope.v1`, producer, consumer khử trùng theo `event_id`, dead letter `gddd.domain.dlt.<service>` |
 | `rabbitmq` | Khai báo `gddd.tasks`, `gddd.dlx`, quorum queue `x-delivery-limit = 5`; publisher confirm; consumer |
