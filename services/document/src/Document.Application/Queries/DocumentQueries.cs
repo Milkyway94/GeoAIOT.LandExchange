@@ -13,6 +13,19 @@ public sealed class DocumentQueries(IDocumentStore store, ActorContext actor)
         return store.ListDocumentTypesAsync(page, cancellationToken);
     }
 
+    /// <summary>
+    /// Thành phần hồ sơ theo hình thức giao dịch cho cổng công dân (GET /document-types, công khai, T2.C3):
+    /// loại giấy tờ is_active áp cho <paramref name="caseType"/>, theo sort_order. Danh mục không phải nội dung
+    /// hồ sơ, không có địa bàn; không có giấy tờ nhân thân (lấy từ VNeID, ràng buộc 8).
+    /// </summary>
+    public Task<IReadOnlyList<DocumentType>> ListPublicDocumentTypesAsync(string? caseType, CancellationToken cancellationToken)
+    {
+        var parsed = EnumText.TryParseCaseType(caseType)
+            ?? throw new GdddException(ErrorCodes.ValidationFailed,
+                details: [new ErrorDetail("case_type", string.IsNullOrWhiteSpace(caseType) ? "required" : "invalid_value")]);
+        return store.ListDocumentTypesForAsync(parsed, cancellationToken);
+    }
+
     /// <summary>Loại giấy tờ áp cho một hình thức giao dịch (gRPC ListDocumentTypes).</summary>
     public Task<IReadOnlyList<DocumentType>> ListDocumentTypesForAsync(CaseType caseType, CancellationToken cancellationToken) =>
         store.ListDocumentTypesForAsync(caseType, cancellationToken);

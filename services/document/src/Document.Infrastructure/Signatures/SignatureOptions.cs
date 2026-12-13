@@ -47,9 +47,9 @@ public sealed class SignatureOptions
     public Uri? TsaUrl { get; set; }
 
     /// <summary>
-    /// Chứng thư ký của TSA (PEM). Yêu cầu dấu thời gian gửi certReq = false và service tự gắn chứng thư TSA
-    /// vào tập chứng thư của chữ ký PAdES: token của giả lập infra/mocks/tsa khi certReq = true không giải mã
-    /// được bằng Rfc3161TimestampToken (xem báo cáo T2.5b). Trống thì không kiểm được chữ ký TSA (lỗi cấu hình).
+    /// Chứng thư ký của TSA (PEM), ghim: yêu cầu dấu thời gian gửi certReq = false và service tự gắn chứng thư TSA
+    /// vào tập chứng thư của chữ ký PAdES. Máy phát triển: <c>GET /tsa.pem</c> của giả lập infra/mocks/tsa (EKU
+    /// timeStamping critical từ T2.12). Trống thì không kiểm được chữ ký TSA (lỗi cấu hình).
     /// </summary>
     public string TsaCertificatesPem { get; set; } = string.Empty;
 
@@ -59,7 +59,8 @@ public sealed class SignatureOptions
     /// <summary>
     /// Hồ sơ khoá ở dịch vụ ký dùng ký phiếu quyết định (SignDocument, QT-AC12).
     /// CẦN CHỐT: CC-150 — chứng thư cá nhân của cán bộ ra quyết định hay chứng thư tổ chức của Văn phòng Đăng
-    /// ký đất đai, khoá đặt ở HSM nào. Tới khi chốt: chứng thư tổ chức giả lập, người quyết định ghi vào lý do ký.
+    /// ký đất đai, khoá đặt ở HSM nào. Tới khi chốt: chứng thư tổ chức giả lập (<c>registry-office-org</c> của
+    /// infra/mocks/ca, mặc định trong appsettings.json), người quyết định ghi vào lý do ký.
     /// </summary>
     public string? DecisionSigningKeyId { get; set; }
 

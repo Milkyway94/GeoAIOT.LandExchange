@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Gddd.Document.Domain;
+using Gddd.Errors;
 using Gddd.Outbox;
 
 namespace Gddd.Document.Application;
@@ -209,7 +210,24 @@ public interface IDecisionDocumentSigner
 /// <param name="FailureReason">Lý do khi không hợp lệ.</param>
 /// <param name="SignedAt">Thời điểm ký theo dịch vụ ký.</param>
 /// <param name="Evidence">Bằng chứng kiểm (chứng thư, thu hồi); không chứa khoá hay mã PIN.</param>
-public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, DateTimeOffset? SignedAt, JsonObject Evidence);
+public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, DateTimeOffset? SignedAt, JsonObject Evidence)
+{
+    /// <summary>
+    /// Mã lỗi chương 04 của kết quả: null khi hợp lệ, <see cref="ErrorCodes.AuthSignatureInvalid"/> khi chữ ký sai,
+    /// chứng thư hết hạn, bị thu hồi, không thuộc người ký hoặc không khớp bản băm dạng chuẩn (docs/09 mục 9.4a).
+    /// Không kiểm được thu hồi thì không có kết quả này mà là INTEGRATION_UNAVAILABLE (CC-148).
+    /// </summary>
+    public string? ErrorCode => Valid ? null : ErrorCodes.AuthSignatureInvalid;
+
+    /// <summary>Không hợp lệ thì ném <see cref="ErrorCodes.AuthSignatureInvalid"/> kèm lý do ở trường signature.</summary>
+    public void ThrowIfInvalid()
+    {
+        if (!Valid)
+        {
+            throw new GdddException(ErrorCodes.AuthSignatureInvalid, details: [new ErrorDetail("signature", FailureReason ?? "invalid")]);
+        }
+    }
+}
 
 /// <summary>
 /// Kiểm chữ ký số cá nhân của cán bộ theo signature_id của luồng ký từ xa (QT-R7): lấy bản ghi chữ ký từ

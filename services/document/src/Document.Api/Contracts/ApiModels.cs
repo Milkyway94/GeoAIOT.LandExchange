@@ -112,6 +112,7 @@ public sealed record HealthDto(string Status);
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(DataEnvelope<CaseDocumentDto>))]
 [JsonSerializable(typeof(PageEnvelope<DocumentTypeDto>))]
+[JsonSerializable(typeof(DataEnvelope<IReadOnlyList<DocumentTypeDto>>))]
 [JsonSerializable(typeof(DataEnvelope<WithdrawnDocumentDto>))]
 [JsonSerializable(typeof(HealthDto))]
 public sealed partial class DocumentJsonContext : JsonSerializerContext;
