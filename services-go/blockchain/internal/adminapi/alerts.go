@@ -29,8 +29,8 @@ const (
 )
 
 // alertScope là phạm vi của security.alert.read (docs/06 mục 2.4): quản trị hệ thống "Có" (toàn thành
-// phố), lãnh đạo đơn vị "Phạm vi". Dòng cảnh báo không mang admin_unit_code nên chỉ người xem toàn thành
-// phố thấy (CẦN CHỐT: T2.3c-ALERT-SCOPE).
+// phố), lãnh đạo đơn vị "Phạm vi". Cảnh báo không mang admin_unit_code chỉ người xem toàn thành phố thấy;
+// có mã thì người có phạm vi chứa mã đó cũng thấy (docs/09 mục 9.5, "Địa bàn của cảnh báo", T2.C5).
 func (c caller) alertScope() (store.AuditScope, bool) {
 	if !c.access.Has(access.PermSecurityAlertRead) {
 		return store.AuditScope{}, false
@@ -221,7 +221,8 @@ func alertDTO(a store.SecurityAlert, names map[string]access.OfficerName) map[st
 	}
 	out := map[string]any{"id": a.ID, "alert_code": code, "title": a.ActionLabel, "detail": detail,
 		"severity": d.Severity, "occurred_at": ts(a.OccurredAt), "actor_label": a.ActorLabel,
-		"source_service": a.SourceService, "client_ip_hash": d.ClientIPHash, "review": nil}
+		"source_service": a.SourceService, "admin_unit_code": a.AdminUnitCode, "client_ip_hash": d.ClientIPHash,
+		"review": nil}
 	if rv := a.Review; rv != nil {
 		ref := map[string]any{"id": rv.ReviewedBy}
 		if n, ok := names[rv.ReviewedBy]; ok {

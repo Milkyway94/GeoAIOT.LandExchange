@@ -28,14 +28,12 @@ const alertEventVersion = 2
 // security.session_revoked, sự kiện đó được bỏ qua).
 var AlertTopic = kafka.TopicForEvent(AlertEventName)
 
-// Ghi dòng cảnh báo.
-//
-// CẦN CHỐT: T2.3c-ALERT-CATEGORY — docs/09 mục 9.5 không nêu category và result của dòng audit_log cảnh
-// báo. Dùng category auth (catalog: đăng nhập sai liên tiếp, đăng nhập ngoài giờ...; ip_out_of_range là
-// dùng token) và result needs_review (cảnh báo chờ người xem; không bị đếm vào failed_login_count).
+// Nhóm và kết quả của dòng cảnh báo (docs/09 mục 9.5, bảng danh mục mã cảnh báo, task T2.C5, đề xuất
+// của tài liệu). Mọi dòng cảnh báo có result needs_review (chờ người xem, không đếm vào
+// failed_login_count). Mã ngoài danh mục dùng alertDefaultCategory.
 const (
-	alertCategory = "auth"
-	alertResult   = "needs_review"
+	alertDefaultCategory = "auth"
+	alertResult          = "needs_review"
 )
 
 // AlertSpec là một dòng của bảng danh mục mã cảnh báo (docs/09 mục 9.5, đề xuất của tài liệu).
@@ -44,28 +42,33 @@ type AlertSpec struct {
 	Detail   string
 	Severity string
 	Producer string
+	// Category, Result: audit_log.category và audit_log.result của dòng cảnh báo (T2.C5).
+	Category string
+	Result   string
 }
 
-// AlertCatalog là bảng danh mục mã cảnh báo của docs/09 mục 9.5. Title là nhãn hiển thị rút từ cột
-// "Khi nào"; Detail là nguyên văn cột đó.
+// AlertCatalog là bảng danh mục mã cảnh báo của docs/09 mục 9.5. Title là cột "Nhãn"; Detail là nguyên
+// văn cột "Khi nào".
 var AlertCatalog = map[string]AlertSpec{
 	"verification_code_scanning": {Title: "Dò quét mã xác minh", Detail: "Dò quét trang tra mã xác minh (QT-VC5)",
-		Severity: "warning", Producer: "blockchain-service"},
+		Severity: "warning", Producer: "blockchain-service", Category: "data_access", Result: alertResult},
 	"ip_out_of_range": {Title: "Dùng token từ địa chỉ ngoài dải mạng cơ quan",
-		Detail: "Token cán bộ dùng từ địa chỉ ngoài dải mạng cơ quan", Severity: "warning", Producer: "identity-service"},
+		Detail: "Token cán bộ dùng từ địa chỉ ngoài dải mạng cơ quan", Severity: "warning", Producer: "identity-service",
+		Category: "auth", Result: alertResult},
 	"second_factor_reset": {Title: "Đặt lại yếu tố xác thực thứ hai",
-		Detail: "Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ", Severity: "info", Producer: "identity-service"},
+		Detail: "Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ", Severity: "info", Producer: "identity-service",
+		Category: "auth", Result: alertResult},
 }
 
 // SpecOf trả dòng danh mục của alert_code. Mã chưa có trong danh mục vẫn được ghi (không bỏ một cảnh
-// báo bảo mật) với nhãn chung, mức warning và bên phát unknown.
-// CẦN CHỐT: T2.3c-ALERT-UNKNOWN-CODE — mức và nhãn của mã cảnh báo chưa có trong docs/09 mục 9.5.
+// báo bảo mật) với nhãn "Cảnh báo bảo mật chưa có trong danh mục: <alert_code>", mức warning,
+// category auth, result needs_review và bên phát unknown (docs/09 mục 9.5, "Mã ngoài danh mục").
 func SpecOf(code string) (AlertSpec, bool) {
 	if s, ok := AlertCatalog[code]; ok {
 		return s, true
 	}
 	return AlertSpec{Title: "Cảnh báo bảo mật chưa có trong danh mục: " + code, Severity: "warning",
-		Producer: sourceServiceUnknown}, false
+		Producer: sourceServiceUnknown, Category: alertDefaultCategory, Result: alertResult}, false
 }
 
 // AlertStore là phần store handler cảnh báo dùng.
@@ -85,6 +88,8 @@ type alertPayload struct {
 	ActorLabel   string          `json:"actor_label"`
 	ClientIPHash *string         `json:"client_ip_hash"`
 	Details      json.RawMessage `json:"details"`
+	// AdminUnitCode tuỳ chọn (thêm ở T2.C5, tương thích ngược trong v2): vắng hoặc null là không gắn địa bàn.
+	AdminUnitCode *string `json:"admin_unit_code"`
 }
 
 // Handle là kafka.Handler. Lỗi hạ tầng thử lại mãi như audit.entry_recorded; lỗi hợp đồng vào dead letter.
@@ -98,6 +103,11 @@ func (h *AlertHandler) Handle(ctx context.Context, env kafka.Envelope) error {
 	row, err := BuildAlertRow(env)
 	if err != nil {
 		return retry.Permanent(err)
+	}
+	if code := strings.TrimPrefix(row.ActionCode, store.AlertActionPrefix); !knownAlert(code) {
+		// Vẫn ghi (docs/09 mục 9.5); nhật ký kỹ thuật mức cảnh báo để bổ sung danh mục.
+		h.Logger.WarnContext(ctx, "mã cảnh báo bảo mật chưa có trong danh mục, vẫn ghi với nhãn chung",
+			slog.String("event_id", env.EventID), slog.String("alert_code", code))
 	}
 	for attempt := 1; ; attempt++ {
 		_, err := h.Store.RecordAudit(ctx, row, nil, nil)
@@ -148,6 +158,9 @@ func parseAlert(raw json.RawMessage) (alertPayload, error) {
 	if !bytes.HasPrefix(bytes.TrimSpace(p.Details), []byte("{")) {
 		problems = append(problems, "details phải là đối tượng")
 	}
+	if p.AdminUnitCode != nil && strings.TrimSpace(*p.AdminUnitCode) == "" {
+		problems = append(problems, "admin_unit_code rỗng (vắng hoặc null khi không gắn địa bàn)")
+	}
 	if len(problems) > 0 {
 		return alertPayload{}, errors.New(strings.Join(problems, "; "))
 	}
@@ -157,7 +170,7 @@ func parseAlert(raw json.RawMessage) (alertPayload, error) {
 // BuildAlertRow dựng dòng audit_log từ security.alert_raised v2. id = event_id (một sự kiện một dòng,
 // khử trùng theo source_event_id); aggregate_id (bản ghi kiểm toán đi kèm của bên phát) ghi ở
 // details.related_audit_log_id. Không có IP dạng rõ: client_ip trống, client_ip_hash ở details.
-// admin_unit_code trống: sự kiện không mang địa bàn (CẦN CHỐT: T2.3c-ALERT-SCOPE).
+// admin_unit_code lấy từ payload (tuỳ chọn, T2.C5); vắng thì chỉ người xem toàn thành phố thấy.
 func BuildAlertRow(env kafka.Envelope) (canon.AuditRow, error) {
 	if err := env.Validate(); err != nil {
 		return canon.AuditRow{}, err
@@ -179,10 +192,10 @@ func BuildAlertRow(env kafka.Envelope) (canon.AuditRow, error) {
 		return canon.AuditRow{}, err
 	}
 	eventID := env.EventID
-	row := canon.AuditRow{ID: env.EventID, OccurredAt: env.OccurredAt, Category: alertCategory,
+	row := canon.AuditRow{ID: env.EventID, OccurredAt: env.OccurredAt, Category: spec.Category,
 		ActionCode: store.AlertActionPrefix + p.AlertCode, ActionLabel: spec.Title, ActorKind: string(env.Actor.Kind),
-		ActorLabel: p.ActorLabel, Result: alertResult, RequestID: env.RequestID, SourceService: spec.Producer,
-		SourceEventID: &eventID, Details: details, AnchorMode: string(ledger.ModeBatch)}
+		ActorLabel: p.ActorLabel, Result: spec.Result, RequestID: env.RequestID, SourceService: spec.Producer,
+		SourceEventID: &eventID, Details: details, AnchorMode: string(ledger.ModeBatch), AdminUnitCode: p.AdminUnitCode}
 	switch env.Actor.Kind {
 	case kafka.ActorOfficer:
 		row.ActorOfficerID = env.Actor.ID
@@ -190,6 +203,11 @@ func BuildAlertRow(env kafka.Envelope) (canon.AuditRow, error) {
 		row.ActorCitizenID = env.Actor.ID
 	}
 	return row, nil
+}
+
+func knownAlert(code string) bool {
+	_, ok := AlertCatalog[code]
+	return ok
 }
 
 // Route chuyển sự kiện tới handler theo event_name; sự kiện khác trên các topic đã đăng ký được bỏ qua.

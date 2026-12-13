@@ -72,6 +72,8 @@ type fakeStore struct {
 	ackErr   error
 	logged   []canon.AuditRow
 	logErr   error
+	alertN   int64
+	alertSc  *store.AuditScope
 }
 
 func (f *fakeStore) ListAudit(_ context.Context, sc store.AuditScope, fl store.AuditFilter) ([]store.AuditEntry, bool, error) {
@@ -90,6 +92,10 @@ func (f *fakeStore) GetAudit(_ context.Context, sc store.AuditScope, id string) 
 func (f *fakeStore) CountAudit(_ context.Context, sc store.AuditScope, from, to time.Time) (store.AuditCounts, error) {
 	f.scope, f.from, f.to = sc, from, to
 	return f.counts, nil
+}
+func (f *fakeStore) CountSecurityAlerts(_ context.Context, sc store.AuditScope, _, _ time.Time) (int64, error) {
+	f.alertSc = &sc
+	return f.alertN, nil
 }
 func (f *fakeStore) AnchorsOfRecords(context.Context, []store.RecordKey) ([]store.AnchorDetail, error) {
 	return f.anchors, nil

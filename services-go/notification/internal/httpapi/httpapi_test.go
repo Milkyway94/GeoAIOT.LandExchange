@@ -312,9 +312,9 @@ func TestTemplateRequestsAndErrors(t *testing.T) {
 	if c, _ := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{"title":"T"}`, nil); c != 400 {
 		t.Fatalf("thiếu If-Match: %d", c)
 	}
-	if c, _ := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{"title":"T"}`, map[string]string{"If-Match": `W/"3"`}); c != 200 ||
-		tpl.gotIf != 3 || *tpl.gotIn.Title != "T" || tpl.gotIn.Body != nil {
-		t.Fatalf("PATCH: %d %+v", c, tpl.gotIn)
+	if c, b := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{"title":"T"}`, map[string]string{"If-Match": `W/"3"`}); c != 200 ||
+		tpl.gotIf != 3 || *tpl.gotIn.Title != "T" || tpl.gotIn.Body != nil || b["data"].(map[string]any)["version"] != float64(4) {
+		t.Fatalf("PATCH (ContentTemplateVersion trả version, T2.C5): %d %+v %v", c, tpl.gotIn, b)
 	}
 	for name, body := range map[string]string{"trường lạ": `{"publish":true,"title":"x","body":"y"}`, "thiếu body": `{"title":"x"}`, "rỗng": ``} {
 		if c, _ := doBody(t, ts, "POST", tplBase+"/drafts", "admin", body, nil); c != 400 {
@@ -451,8 +451,9 @@ func TestPreviewFollowsSchema(t *testing.T) {
 		t.Fatalf("sms dùng short_body, biến thừa bỏ qua: %d %v", c, b)
 	}
 	c, b = doBody(t, ts, "POST", path, "admin", `{"sample_data":{}}`, nil)
-	if c != 422 || !strings.Contains(toJSON(b), "sample_data.case_code") {
-		t.Fatalf("thiếu placeholder phải 422 kèm details: %d %v", c, b)
+	if c != 400 || !strings.Contains(toJSON(b), `"code":"VALIDATION_FAILED"`) ||
+		!strings.Contains(toJSON(b), `"field":"sample_data.case_code"`) {
+		t.Fatalf("thiếu placeholder phải 400 VALIDATION_FAILED kèm details: %d %v", c, b)
 	}
 	if c, b := doBody(t, ts, "POST", path, "admin", `{"sample_data":{"case_code":12345}}`, nil); c != 201 ||
 		b["data"].(map[string]any)["title"] != "Hồ sơ 12345" {

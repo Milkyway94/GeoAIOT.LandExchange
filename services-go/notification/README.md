@@ -42,7 +42,8 @@ phát hành khác người soạn (`PUBLISH_SELF_APPROVAL_FORBIDDEN`). Phát hà
 `audit.entry_recorded` vào `notification.outbox_event` cùng giao dịch; job phát lên Kafka.
 `placeholders` do service tách từ `title`, `body`, `short_body`; `sample_data` nhận giá trị JSON chuỗi,
 số, đúng sai. Xem thử trả `channel`, `title`, `body` (sms, zalo dùng `short_body` nếu có); thiếu giá trị
-cho placeholder trả 422 kèm `details`. `drafted_by`, `published_by` là OfficerRef có `full_name`,
+cho placeholder trả 400 `VALIDATION_FAILED`, mỗi placeholder thiếu một phần tử `details`
+(`sample_data.<placeholder>`, T2.C5). ContentTemplateVersion trả `version` (khoá lạc quan) cùng `version_no`. `drafted_by`, `published_by` là OfficerRef có `full_name`,
 `unit_name` tra qua `BatchGetOfficerNames`; không tra được thì chỉ `id`. Lỗi ràng buộc CSDL ánh xạ
 qua `libs/go/apperr/pgerr`.
 
