@@ -31,6 +31,9 @@ ARG NEXT_PUBLIC_OFFICER_OIDC_ISSUER=""
 # Mẫu URL tile vector (web/src/features/public/map/mapConfig.ts): URL tuyệt đối của gateway công khai, vì MapLibre
 # tải tile trong worker. Để trống thì bản đồ dùng tile giả lập rỗng.
 ARG NEXT_PUBLIC_TILE_URL=""
+# Liên kết "cổng quản trị nội bộ" ở trang /dang-nhap của citizen-web (web/src/features/login/adminPortalLink.ts,
+# task T2.13g): URL tuyệt đối http(s) của cổng quản trị. Để trống thì bản build citizen-web ẩn liên kết.
+ARG NEXT_PUBLIC_ADMIN_PORTAL_URL=""
 COPY . .
 RUN case "$PORTAL" in citizen|admin) ;; *) echo "PORTAL phải là citizen hoặc admin, nhận: '$PORTAL'" >&2; exit 1 ;; esac \
  && pnpm "build:$PORTAL"

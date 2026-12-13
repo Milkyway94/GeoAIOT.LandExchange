@@ -92,7 +92,10 @@ Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway
 `http://localhost:15485/` (cổng công dân, cùng nguồn với `/api/v1`, `/realms/citizens`) và
 `http://localhost:15486/admin` (cổng quản trị, cùng nguồn với `/api/v1/admin`, `/realms/officers`). Vì vậy
 `KC_WEB_ORIGIN`, `KC_ADMIN_WEB_ORIGIN` trong `.env.example` là địa chỉ hai gateway; redirect URI công dân là
-`http://localhost:15485/dang-nhap/xu-ly`. Biến `NEXT_PUBLIC_*` nhúng lúc build (build args trong compose); sửa
+`http://localhost:15485/dang-nhap/xu-ly`, redirect URI và địa chỉ quay về sau đăng xuất cán bộ là
+`http://localhost:15486/admin` (QT-VR5), quay về sau đăng xuất công dân `http://localhost:15485/` (QT-VR6). Giá trị dự
+phòng khi chưa đặt hai biến là địa chỉ gateway (không còn cổng 3000, T2.24). `citizen-web` build với
+`NEXT_PUBLIC_ADMIN_PORTAL_URL=${KC_ADMIN_WEB_ORIGIN}/admin` (liên kết "cổng quản trị nội bộ" ở `/dang-nhap`). Biến `NEXT_PUBLIC_*` nhúng lúc build (build args trong compose); sửa
 `web/` hay đổi cổng gateway thì `make up-web`.
 
 `smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm

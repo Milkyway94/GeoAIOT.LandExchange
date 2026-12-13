@@ -3,7 +3,7 @@
 
 Chạy sau `make up-v2`: `make web-smoke`. Gateway là ingress cùng nguồn của web (docs/02 mục 2.1):
   1. Gateway công khai: GET / trả trang cổng công dân (HTML của citizen-web), tài nguyên /_next/static/... 200,
-     GET /dang-nhap 200; trang web mang CSP của web (không phải CSP "default-src 'none'" của API), X-Frame-Options
+     GET /dang-nhap 200 và có liên kết tuyệt đối tới cổng quản trị (<KC_ADMIN_WEB_ORIGIN>/admin, T2.24); trang web mang CSP của web (không phải CSP "default-src 'none'" của API), X-Frame-Options
      DENY; trang không tồn tại là 404 HTML của web.
   2. Cùng nguồn: GET /api/v1/listings 200 JSON trên đúng origin của trang; 404 của /api/** vẫn là 404 JSON do gateway
      sinh (tuyến web không nuốt đường API); /realms/officers/** không có trên gateway công khai.
@@ -17,6 +17,7 @@ Chạy sau `make up-v2`: `make web-smoke`. Gateway là ingress cùng nguồn c�
 Thoát 1 nếu có LỖI.
 """
 
+import html
 import importlib.util
 import json
 import os
@@ -35,6 +36,8 @@ _spec.loader.exec_module(kc)
 API_CSP = "default-src 'none'; frame-ancestors 'none'"
 STATIC_RE = re.compile(r'(/_next/static/[^"\'\s<>]+\.js)')
 TITLE_RE = re.compile(r"<title>([^<]*)</title>", re.I)
+# Thẻ <a> của liên kết cổng quản trị trên trang đăng nhập công dân (web/src/features/login/LoginPage.tsx).
+ADMIN_LINK_RE = re.compile(r'<a href="([^"]+)" class="l-note__link"')
 # Tiêu đề trang (web/src/app/layout.tsx và trang con): chuỗi hiển thị của web, đọc để phân biệt hai cổng.
 CITIZEN_MARK = "Sàn giao dịch đất đai"
 RESULTS = {"ĐẠT": 0, "LỖI": 0}
@@ -105,6 +108,12 @@ def public_gateway():
     st, hd, body = get(base + "/dang-nhap")
     check("GET /dang-nhap 200, HTML", st == 200 and is_html(hd), f"{st} title={title(body)!r}")
     web_page_headers("GET /dang-nhap", hd)
+    # T2.13g, T2.24: citizen-web build với NEXT_PUBLIC_ADMIN_PORTAL_URL = <origin gateway quản trị>/admin.
+    hrefs = [html.unescape(h) for h in ADMIN_LINK_RE.findall(body)]
+    want = kc.OFFICER_REDIRECT
+    check(f"GET /dang-nhap: liên kết \"cổng quản trị nội bộ\" là URL tuyệt đối {want}", want in hrefs, str(hrefs))
+    check("GET /dang-nhap: không có liên kết tương đối /admin (404 trên gateway công khai)",
+          not re.search(r'href="/admin[/"?#]', body))
     st, hd, body = get(base + "/trang-khong-ton-tai-kiem-khoi")
     check("trang không tồn tại: 404 HTML của citizen-web (không đổi sang vỏ lỗi JSON)", st == 404 and is_html(hd),
           f"{st} {hd.get('Content-Type')}")

@@ -40,7 +40,8 @@ và service kiểm token bằng JWKS lấy qua kênh này. Cổng `KEYCLOAK_HOST
 - Client `citizen-portal` (bí mật, PKCE S256): identity-service đổi code lấy token ở
   `POST /api/v1/auth/vneid/callback` (`docs/04` mục 2.1). Valid Redirect URIs đúng một giá trị
   `${KC_WEB_ORIGIN}/dang-nhap/xu-ly`, khớp tuyệt đối, không ký tự đại diện (`docs/04` QT-VR1, task T2.22); cùng giá
-  trị với `Gddd__CitizenLogin__AllowedRedirectUris__0` của identity-service trong Compose. Client `api-gateway-public`: không có luồng
+  trị với `Gddd__CitizenLogin__AllowedRedirectUris__0` của identity-service trong Compose. Valid Post Logout Redirect
+  URIs đúng một giá trị `${KC_WEB_ORIGIN}/` (`docs/04` QT-VR6, task T2.24); giá trị khác (kể cả `/*`) bị 400. Client `api-gateway-public`: không có luồng
   cấp token, chỉ để gateway khai `client_id`.
 - Client `identity-service-citizen-sessions` (client credentials, T2.15): identity-service đọc phiên của
   công dân cho `GET /api/v1/me/sessions` (`GET admin/realms/citizens/users/{id}/sessions`). Tài khoản dịch
@@ -80,7 +81,9 @@ access_token 15 phút; phiên và refresh_token 30 ngày, quay vòng mỗi lần
   `docs/06` mục 5.3). `statistics_officer` **chưa tạo** vì chưa có dòng trong bảng `role`.
 - Client `officer-portal` (công khai, PKCE S256, `fullScopeAllowed` tắt, chỉ ánh xạ bốn vai trò
   trên): token mang `realm_access.roles`, `acr` = `2fa`, `aud` = `gddd-admin-api`. `acr` là giá trị cố
-  định: luồng không có đường nào cấp token mà chưa qua TOTP. access_token 30 phút; phiên không hoạt
+  định: luồng không có đường nào cấp token mà chưa qua TOTP. Valid Redirect URIs và Valid Post Logout Redirect URIs
+  cùng đúng một giá trị `${KC_ADMIN_WEB_ORIGIN}/admin` (`docs/04` QT-VR5, task T2.24), khớp tuyệt đối, không ký tự
+  đại diện; giá trị cũ `/admin/auth/callback`, `/*`, đường con `/admin/...` bị 400. access_token 30 phút; phiên không hoạt
   động 30 phút (`QT-A16`), tối đa 8 giờ.
 - Client `identity-service-admin` (client credentials): tài khoản dịch vụ có `manage-users`,
   `view-users`, `query-users`, `view-events`, `view-realm` của `realm-management` (`KC-04`).

@@ -191,11 +191,11 @@
       "serviceAccountsEnabled": false,
       "frontchannelLogout": false,
       "fullScopeAllowed": false,
-      "redirectUris": ["${KC_WEB_ORIGIN:http://localhost:3000}/dang-nhap/xu-ly"],
+      "redirectUris": ["${KC_WEB_ORIGIN:http://localhost:15485}/dang-nhap/xu-ly"],
       "webOrigins": [],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "${KC_WEB_ORIGIN:http://localhost:3000}/*",
+        "post.logout.redirect.uris": "${KC_WEB_ORIGIN:http://localhost:15485}/",
         "use.refresh.tokens": "true",
         "client_credentials.use_refresh_token": "false",
         "oauth2.device.authorization.grant.enabled": "false",
