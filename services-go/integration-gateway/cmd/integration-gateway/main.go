@@ -183,6 +183,7 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 		return nil, err
 	}
 	igv1.RegisterIlisServiceServer(app.grpc.GRPC(), &grpcapi.Server{Ilis: client, Catalog: reader,
+		Reconcile: st, Endpoints: st, Breaker: breaker,
 		Pepper: cfg.NationalIDPepper, Logger: logger,
 		CallTimeout: cfg.Ilis.HTTPTimeout, DeadlineMargin: cfg.Ilis.GRPCDeadlineMargin})
 
