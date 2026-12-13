@@ -42,6 +42,8 @@ internal static class Mappers
         ["account_valid_to"] = Http.Day(officer.AccountValidTo),
         ["mfa_enabled"] = officer.MfaEnabled,
         ["last_login_at"] = Http.Time(officer.LastLoginAt),
+        // OfficerSelf.last_access_review_at (task T2.C8): ngày, null khi chưa rà soát. Dữ liệu tài khoản, không phải hồ sơ.
+        ["last_access_review_at"] = Http.Day(officer.LastAccessReviewAt),
         ["version"] = officer.Version,
     };
 
