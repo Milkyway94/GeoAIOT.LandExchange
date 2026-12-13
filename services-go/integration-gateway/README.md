@@ -31,6 +31,14 @@ ra) chạy với `app.actor_kind = system` (`p_sync_error_system`). Ngoài phạ
 định xử lý ghi `audit.entry_recorded` kèm `ledger_record` `sync_error_resolution` và
 `sync.error_resolved` (QT-I6) vào hộp thư ra trong cùng giao dịch.
 
+Lệch tái phát (task T2.10e, docs/03 mục 10.5, docs/04 QT-I10, land_parcel V011): mỗi đối tượng
+nhiều nhất một dòng mở. Có dòng mở thì gom; không có thì xét dòng đóng gần nhất: quyết định
+`confirm_platform` hoặc `ignored` và `platform_value`, `external_value` bằng đúng thì chỉ tăng
+`occurrence_count`, `last_seen_at` của dòng đóng (CẦN CHỐT: CC-186); còn lại mở dòng `open` mới,
+phát `sync.error_queued` (thửa bị khoá lại). Khoá tư vấn theo đối tượng tuần tự hoá các lượt đồng
+bộ chạy cùng lúc. Giá trị đối chiếu không chứa trường đổi theo mỗi lượt; danh sách chủ sử dụng
+sắp theo thứ tự cố định để so `jsonb` ổn định.
+
 Không có khoá cấu hình nào tắt nhật ký gọi kết nối hay ghi mốc. Khoá cấu hình xem
 `config.example.env` và `internal/config/config.go`.
 

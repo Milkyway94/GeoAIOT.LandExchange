@@ -185,6 +185,10 @@ func OwnerMismatch(users []ilis.LandUser, owners []platform.Owner, pepper string
 		}
 		platView = append(platView, map[string]any{"full_name": o.FullName, "national_id_masked": o.NationalIDMasked})
 	}
+	// Thứ tự cố định: iLIS và bản sao có thể trả chủ sử dụng theo thứ tự khác nhau giữa các lượt,
+	// mà quy tắc lệch tái phát so platform_value, external_value bằng jsonb (docs/03 mục 10.5).
+	sortView(extView)
+	sortView(platView)
 	sameNames := equalSorted(extNames, platNames)
 	sameIDs := len(extHashes) == 0 || len(platHashes) == 0 || equalHashes(extHashes, platHashes)
 	if sameNames && sameIDs {
@@ -200,6 +204,20 @@ func OwnerMismatch(users []ilis.LandUser, owners []platform.Owner, pepper string
 		PlatformValue: map[string]any{"owners": platView},
 		ExternalValue: map[string]any{"land_users": extView},
 	}
+}
+
+// sortView sắp các phần tử theo full_name, national_id_masked, owner_kind (khoá vắng là chuỗi rỗng).
+func sortView(v []map[string]any) {
+	key := func(m map[string]any) string {
+		var b strings.Builder
+		for _, k := range []string{"full_name", "national_id_masked", "owner_kind"} {
+			s, _ := m[k].(string)
+			b.WriteString(s)
+			b.WriteByte(0)
+		}
+		return b.String()
+	}
+	sort.SliceStable(v, func(i, j int) bool { return key(v[i]) < key(v[j]) })
 }
 
 func equalSorted(a, b []string) bool {

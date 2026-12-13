@@ -115,3 +115,30 @@ func TestHashMatchesADR011(t *testing.T) {
 		t.Fatal("băm sai độ dài")
 	}
 }
+
+// T2.10e: giá trị đối chiếu không phụ thuộc thứ tự iLIS hay bản sao trả chủ sử dụng, để so jsonb
+// của quy tắc lệch tái phát (docs/03 mục 10.5) ổn định giữa các lượt.
+func TestOwnerMismatchStableOrder(t *testing.T) {
+	users := []ilis.LandUser{
+		{OwnerKind: "citizen", FullName: "Trần Thị B", NationalIDMasked: "999******002"},
+		{OwnerKind: "citizen", FullName: "Lê Văn C", NationalIDMasked: "999******003"},
+	}
+	owners := []platform.Owner{{FullName: "Phạm Văn D"}, {FullName: "Ngô Thị E"}}
+	rev := func(u []ilis.LandUser, o []platform.Owner) ([]ilis.LandUser, []platform.Owner) {
+		return []ilis.LandUser{u[1], u[0]}, []platform.Owner{o[1], o[0]}
+	}
+	a := OwnerMismatch(users, owners, pepper)
+	u2, o2 := rev(users, owners)
+	b := OwnerMismatch(u2, o2, pepper)
+	if a == nil || b == nil {
+		t.Fatal("cần phát hiện lệch")
+	}
+	ja, _ := json.Marshal([]any{a.PlatformValue, a.ExternalValue})
+	jb, _ := json.Marshal([]any{b.PlatformValue, b.ExternalValue})
+	if string(ja) != string(jb) {
+		t.Fatalf("giá trị đổi theo thứ tự đầu vào:\n%s\n%s", ja, jb)
+	}
+	if !strings.Contains(string(ja), `"land_users":[{"full_name":"Lê Văn C"`) {
+		t.Fatalf("chưa sắp: %s", ja)
+	}
+}

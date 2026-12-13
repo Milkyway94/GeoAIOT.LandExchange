@@ -47,9 +47,9 @@ type ReconcileResult struct {
 }
 
 // QueueReconcileRequest ghi một mục e_cert_not_found cho yêu cầu đối chiếu của công dân, mỗi
-// request_id một mục (land_parcel V009). ON CONFLICT liệt kê đủ sáu biểu thức của
-// uq_sync_error_target; vì mục luôn có endpoint_code, error_code cố định và parcel_id,
-// payment_transaction_id, ilis_parcel_id rỗng, trùng khoá này tương đương trùng request_id.
+// request_id một mục (land_parcel V009). Đích xung đột là uq_sync_error_reconcile_request (chỉ
+// mục duy nhất một phần trên reconcile_request_id), vì dòng của request_id đó có thể đã đóng và
+// uq_sync_error_target chỉ còn phủ dòng mở (land_parcel V011, docs/04 QT-P5).
 // Trùng request_id: cùng băm và cùng công dân thì trả mục đã có (Created = false); khác thì
 // ErrReconcileKeyReused, không ghi gì. Mục mới phát sync.error_queued và audit.entry_recorded trong
 // cùng giao dịch. Chỉ trả kết quả khi giao dịch đã commit.
@@ -64,12 +64,7 @@ func (s *Store) QueueReconcileRequest(ctx context.Context, in ReconcileInput) (R
 			(id, endpoint_code, error_code, error_message, platform_value, first_seen_at, last_seen_at,
 			 admin_unit_code, reconcile_request_id, requested_by_citizen_id, request_payload_sha256)
 			VALUES ($1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10)
-			ON CONFLICT (endpoint_code, error_code,
-			  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
-			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
-			  COALESCE(ilis_parcel_id, ''),
-			  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
-			DO NOTHING
+			ON CONFLICT (reconcile_request_id) WHERE reconcile_request_id IS NOT NULL DO NOTHING
 			RETURNING id::text, status::text`,
 			events.NewID(), in.Endpoint, reconcileErrorCode, reconcileMessage, pv, in.At,
 			nullable(strings.TrimSpace(in.AdminUnitCode)), in.RequestID, in.CitizenID, in.PayloadSHA256)
@@ -132,9 +127,10 @@ func emitReconcileQueued(ctx context.Context, t pgx.Tx, in ReconcileInput, id st
 }
 
 // reconcilePlatformValue là nội dung công dân khai, ghi vào platform_value để cán bộ xem ở
-// /admin/sync-errors. external_value để rỗng: RPC không gọi iLIS.
-// CẦN CHỐT: T2.10d-RECONCILE-VALUE — hợp đồng chưa nói nội dung yêu cầu ghi vào cột nào; tạm ghi
-// platform_value với khoá source = citizen_reconcile_request.
+// /admin/sync-errors, dạng {"source": "citizen_reconcile_request", "certificate_no", "map_sheet_no"?,
+// "parcel_no"?, "admin_unit_code"?, "note"?}; khoá tuỳ chọn vắng mặt khi công dân không khai.
+// external_value để rỗng: RPC không gọi iLIS (docs/03 mục 10.5, docs/04 QT-P5, chk_seq_reconcile_value
+// land_parcel V011).
 func reconcilePlatformValue(in ReconcileInput) map[string]any {
 	v := map[string]any{"source": "citizen_reconcile_request", "certificate_no": in.CertificateNo}
 	for k, s := range map[string]string{"map_sheet_no": in.MapSheetNo, "parcel_no": in.ParcelNo,

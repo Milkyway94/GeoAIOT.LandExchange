@@ -179,7 +179,7 @@ func reasonOf(st *status.Status) string {
 	return ""
 }
 
-// T2.10d, QT-P6: available theo status (healthy, degraded; CẦN CHỐT: T2.10d-ILIS-AVAILABLE-STATUS)
+// T2.10d, QT-P6: available theo status (healthy, degraded; docs/04 QT-P6 sau T2.C7)
 // và bộ ngắt mạch; last_success_at của đầu nối.
 func TestGetIlisAvailability(t *testing.T) {
 	e := newEnv(t, "normal", "")
