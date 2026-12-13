@@ -22,7 +22,7 @@ var (
 	loiTick  = regexp.MustCompile("`([A-Z0-9_]+)`")
 	loiRow3  = regexp.MustCompile("^\\| (\\d{3}) \\| `([A-Z_]+)` \\| (.*) \\|$")
 	loiRow4  = regexp.MustCompile("^\\| (.+?) \\| `([A-Z0-9_]+)` \\|$")
-	loiTitle = regexp.MustCompile("^## (\\d+)\\. ")
+	loiTitle = regexp.MustCompile(`^## (\d+)\. `)
 )
 
 // loiTables trả (gRPC mặc định theo HTTP, ngoại lệ theo mã, bảng ngược, mã mặc định của bảng ngược).
