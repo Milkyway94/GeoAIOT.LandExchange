@@ -1,8 +1,13 @@
 package identity
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
+
+	"google.golang.org/grpc"
 
 	idv1 "gddd-cantho/libs/go/gen/proto/gddd/identity/v1"
 )
@@ -37,5 +42,45 @@ func TestFromOfficerResponse(t *testing.T) {
 	}
 	if _, err := FromOfficerResponse(&idv1.GetOfficerAccessContextByExternalIdResponse{}, ""); err == nil {
 		t.Fatal("thiếu officer_id phải lỗi")
+	}
+}
+
+// fakeAccess chỉ hiện thực BatchGetOfficerNames; ghi các lô đã gọi.
+type fakeAccess struct {
+	idv1.AccessServiceClient
+	batches [][]string
+}
+
+func (f *fakeAccess) BatchGetOfficerNames(_ context.Context, r *idv1.BatchGetOfficerNamesRequest, _ ...grpc.CallOption) (*idv1.BatchGetOfficerNamesResponse, error) {
+	f.batches = append(f.batches, r.GetOfficerIds())
+	out := &idv1.BatchGetOfficerNamesResponse{}
+	for _, id := range r.GetOfficerIds() {
+		out.Officers = append(out.Officers, &idv1.OfficerName{OfficerId: strings.ToUpper(id), FullName: " Tên " + id[len(id)-3:] + " ", UnitName: "Đơn vị"})
+	}
+	// Bản ghi lạ không thuộc lô bị bỏ.
+	out.Officers = append(out.Officers, &idv1.OfficerName{OfficerId: "0193b8a4-7c1e-7d2a-9f3b-ffffffffffff", FullName: "Lạ"})
+	return out, nil
+}
+
+func TestOfficerNamesBatchesAndDedups(t *testing.T) {
+	f := &fakeAccess{}
+	cl := &Client{c: f}
+	var ids []string
+	for i := 0; i < MaxOfficerNamesPerCall+5; i++ {
+		ids = append(ids, fmt.Sprintf("0193b8a4-7c1e-7d2a-9f3b-%012d", i))
+	}
+	ids = append(ids, strings.ToUpper(ids[0]), "khong-phai-uuid")
+	got, err := cl.OfficerNames(context.Background(), ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.batches) != 2 || len(f.batches[0]) != MaxOfficerNamesPerCall || len(f.batches[1]) != 5 {
+		t.Fatalf("chia lô %d, bỏ trùng và id sai dạng: %d lô", MaxOfficerNamesPerCall, len(f.batches))
+	}
+	if len(got) != MaxOfficerNamesPerCall+5 || got[ids[1]].FullName != "Tên 001" || got[ids[1]].UnitName != "Đơn vị" {
+		t.Fatalf("%d %+v", len(got), got[ids[1]])
+	}
+	if n, err := cl.OfficerNames(context.Background(), nil); err != nil || len(n) != 0 || len(f.batches) != 2 {
+		t.Fatal("không có id thì không gọi")
 	}
 }

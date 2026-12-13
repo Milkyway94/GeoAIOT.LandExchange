@@ -8,8 +8,6 @@ import (
 	"path"
 	"slices"
 	"sort"
-
-	"gddd-cantho/services-go/notification/internal/pii"
 )
 
 // Dữ liệu khởi tạo mẫu thông báo: mỗi tệp seed/<code>.json là đầu mục cộng nội dung BẢN NHÁP
@@ -54,7 +52,11 @@ func (s Seed) Validate() error {
 	if err := ValidateContent(s.Version(), s.Channels); err != nil {
 		return fmt.Errorf("mẫu %s: %w", s.Code, err)
 	}
-	return ValidateSample(s.Version(), s.SampleData)
+	// Mẫu khởi tạo phải có sample_data đủ và đúng biến để xem thử ngay sau khi nạp.
+	if _, _, _, err := s.Version().Preview(s.SampleData); err != nil {
+		return fmt.Errorf("%w: mẫu %s, sample_data: %v", ErrInvalidDraftFields, s.Code, err)
+	}
+	return nil
 }
 
 // ValidateHeader kiểm đầu mục (chk_nt_code, chk_nt_topic, chk_nt_channels).
@@ -77,21 +79,11 @@ func ValidateHeader(code, name, topic string, channels []string) error {
 	return nil
 }
 
-// ValidateSample kiểm dữ liệu mẫu: rỗng được; có thì phải dựng được (đúng biến, không dữ liệu cá
-// nhân), vì sample_data được lưu.
-func ValidateSample(v Version, sample map[string]string) error {
-	if len(sample) == 0 {
-		return nil
-	}
-	for _, val := range sample {
-		if pii.Contains(val) {
-			return fmt.Errorf("%w: sample_data chứa dữ liệu cá nhân", ErrInvalidDraftFields)
-		}
-	}
-	if _, _, _, err := v.Preview(sample); err != nil {
-		return fmt.Errorf("%w: sample_data: %v", ErrInvalidDraftFields, err)
-	}
-	return nil
+// ValidateSample kiểm dữ liệu mẫu lưu kèm bản nháp: giá trị đọc được (SampleValues), không dữ liệu
+// cá nhân. Thiếu hay thừa biến được: xem thử báo biến thiếu (422), biến thừa bỏ qua.
+func ValidateSample(sample map[string]any) error {
+	_, err := SampleValues(sample)
+	return err
 }
 
 // Seeds đọc và kiểm mọi mẫu khởi tạo, sắp theo mã.

@@ -61,8 +61,8 @@ const (
 	zaloToken    = "ma-zalo-kiem-thu"
 	smsToken     = "ma-sms-kiem-thu"
 	brandname    = "STNMT-CANTHO"
-	issuer       = "http://keycloak-gia-lap/realms/cong-dan"
-	officerIss   = issuer + "-can-bo"
+	issuer       = "http://keycloak-gia-lap/realms/citizens"
+	officerIss   = "http://keycloak-gia-lap/realms/officers"
 	adminAud     = "gddd-admin-api"
 )
 
@@ -477,6 +477,26 @@ func (fakeIdentity) GetCitizenContactPreferences(_ context.Context, r *idv1.GetC
 	p, e := phone, email
 	return &idv1.GetCitizenContactPreferencesResponse{CitizenId: citizenA, AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE,
 		NotificationChannels: []string{"in_app", "sms", "email"}, NotificationTopics: []string{"case_state"}, Phone: &p, Email: &e}, nil
+}
+
+// officerNames là họ tên, đơn vị cán bộ giả trả qua BatchGetOfficerNames.
+var officerNames = map[string][2]string{
+	officerLeader: {"Trần Thị Lãnh Đạo", "Văn phòng Đăng ký đất đai"},
+	officerBoth:   {"Phạm Văn Soạn", "Văn phòng Đăng ký đất đai"},
+}
+
+func (fakeIdentity) BatchGetOfficerNames(_ context.Context, r *idv1.BatchGetOfficerNamesRequest) (*idv1.BatchGetOfficerNamesResponse, error) {
+	if len(r.GetOfficerIds()) > 200 {
+		return nil, status.Error(codes.InvalidArgument, "quá 200 id")
+	}
+	out := &idv1.BatchGetOfficerNamesResponse{}
+	for _, id := range r.GetOfficerIds() {
+		if n, ok := officerNames[id]; ok {
+			out.Officers = append(out.Officers, &idv1.OfficerName{OfficerId: id, FullName: n[0], UnitName: n[1],
+				AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE})
+		}
+	}
+	return out, nil
 }
 
 // startGRPC phục vụ CaseAccessService và AccessService giả trên một cổng.

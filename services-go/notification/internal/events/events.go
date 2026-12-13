@@ -52,6 +52,11 @@ type Contacts interface {
 	ContactOf(ctx context.Context, citizenID string) (identity.Contact, error)
 }
 
+// OfficerNames tra họ tên, đơn vị cán bộ (identity.Client.OfficerNames) cho nhãn người thu hồi phiên.
+type OfficerNames interface {
+	OfficerNames(ctx context.Context, ids []string) (map[string]identity.OfficerName, error)
+}
+
 // TemplateInfo trả topic và kênh của mẫu (store.TemplateTopic).
 type TemplateInfo interface {
 	TemplateTopic(ctx context.Context, code string) (topic string, channels []string, err error)
@@ -59,8 +64,10 @@ type TemplateInfo interface {
 
 // Handler đổi sự kiện thành tác vụ.
 type Handler struct {
-	Cases     CaseRecipients
-	Contacts  Contacts
+	Cases    CaseRecipients
+	Contacts Contacts
+	// Names: nil thì nhãn người thu hồi lấy từ envelope.actor.label.
+	Names     OfficerNames
 	Templates TemplateInfo
 	Publisher dispatch.Publisher
 	Logger    *slog.Logger
@@ -191,7 +198,8 @@ func (h *Handler) externalAddresses(ctx context.Context, citizenID, topic string
 	if err != nil {
 		return nil, err
 	}
-	if !c.Active || !slices.Contains(c.Topics, topic) {
+	// Chủ đề bắt buộc (account_security) không theo lựa chọn chủ đề của người nhận: không tắt được.
+	if !c.Active || (!template.IsMandatoryTopic(topic) && !slices.Contains(c.Topics, topic)) {
 		return out, nil
 	}
 	for _, ch := range []string{"zalo", "sms", "email"} {

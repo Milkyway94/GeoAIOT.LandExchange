@@ -291,3 +291,86 @@ func TestSessionRevokedNotifiesOwner(t *testing.T) {
 		t.Fatalf("sự kiện khác trên topic security bỏ qua: %v", err)
 	}
 }
+
+type fakeNames struct {
+	m   map[string]identity.OfficerName
+	err error
+	got []string
+}
+
+func (f *fakeNames) OfficerNames(_ context.Context, ids []string) (map[string]identity.OfficerName, error) {
+	f.got = append(f.got, ids...)
+	return f.m, f.err
+}
+
+const revoker = "0193b8a4-7c1e-7d2a-9f3b-0000000000e9"
+
+func revokedByEnv(by any) kafka.Envelope {
+	e := revokedEnv(false, "Báo mất máy", "Nhãn trong envelope")
+	var pl map[string]any
+	_ = json.Unmarshal(e.Payload, &pl)
+	pl["revoked_by"] = by
+	e.Payload, _ = json.Marshal(pl)
+	return e
+}
+
+func TestSessionRevokedUsesRevokedBy(t *testing.T) {
+	h, p := handler(fakeCases{})
+	names := &fakeNames{m: map[string]identity.OfficerName{revoker: {ID: revoker, FullName: "Trần Thị Lãnh Đạo", UnitName: "Chi nhánh Ninh Kiều"}}}
+	h.Names = names
+	if err := h.Handle(context.Background(), revokedByEnv(strings.ToUpper(revoker))); err != nil {
+		t.Fatal(err)
+	}
+	tk, err := dispatch.ParseTask(p.tasks[0].Body, "in_app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.Variables["actor_label"] != "Trần Thị Lãnh Đạo, Chi nhánh Ninh Kiều" || len(names.got) != 1 || names.got[0] != revoker {
+		t.Fatalf("có revoked_by thì nhãn là họ tên, đơn vị tra qua BatchGetOfficerNames: %q %v", tk.Variables["actor_label"], names.got)
+	}
+	// Không tìm thấy, lỗi tra tên, revoked_by null: dùng actor.label, vẫn báo.
+	for name, n := range map[string]*fakeNames{"không có": {m: map[string]identity.OfficerName{}}, "lỗi": {err: errors.New("Unavailable")}} {
+		h.Names, p.tasks, p.keys = n, nil, nil
+		if err := h.Handle(context.Background(), revokedByEnv(revoker)); err != nil || len(p.tasks) != 1 {
+			t.Fatalf("%s: %v %d", name, err, len(p.tasks))
+		}
+		tk, _ = dispatch.ParseTask(p.tasks[0].Body, "in_app")
+		if tk.Variables["actor_label"] != "Nhãn trong envelope" {
+			t.Errorf("%s: %q", name, tk.Variables["actor_label"])
+		}
+	}
+	h.Names, p.tasks, p.keys = names, nil, nil
+	names.got = nil
+	if err := h.Handle(context.Background(), revokedByEnv(nil)); err != nil || len(p.tasks) != 1 || len(names.got) != 0 {
+		t.Fatalf("revoked_by null: không tra tên: %v %d %v", err, len(p.tasks), names.got)
+	}
+	p.tasks, p.keys = nil, nil
+	if err := h.Handle(context.Background(), revokedByEnv("0193b8a4-7c1e-7d2a-9f3b-0000000000e1")); err != nil || len(p.tasks) != 0 {
+		t.Fatalf("revoked_by là chính chủ tài khoản thì không báo: %v %d", err, len(p.tasks))
+	}
+	if err := h.Handle(context.Background(), revokedByEnv("khong-phai-uuid")); !retry.IsPermanent(err) {
+		t.Fatalf("revoked_by sai dạng phải permanent: %v", err)
+	}
+}
+
+// fakeSecurityTpl: mẫu thuộc chủ đề account_security, có kênh ngoài.
+type fakeSecurityTpl struct{}
+
+func (fakeSecurityTpl) TemplateTopic(context.Context, string) (string, []string, error) {
+	return template.TopicAccountSecurity, []string{"in_app", "sms"}, nil
+}
+
+func TestMandatoryTopicIgnoresTopicChoice(t *testing.T) {
+	h, _ := handler(fakeCases{})
+	h.Templates = fakeSecurityTpl{}
+	h.Contacts = fakeContacts{m: map[string]identity.Contact{c1: {Active: true, Channels: []string{"in_app", "sms"},
+		Topics: []string{"case_state"}, Phone: "0912345678"}}}
+	addrs, err := h.externalAddresses(context.Background(), c1, template.TopicAccountSecurity, []string{"in_app", "sms"})
+	if err != nil || addrs["sms"] != "0912345678" {
+		t.Fatalf("account_security không tắt được bằng notification_topics: %v %v", addrs, err)
+	}
+	addrs, _ = h.externalAddresses(context.Background(), c1, "financial", []string{"in_app", "sms"})
+	if len(addrs) != 0 {
+		t.Fatalf("chủ đề thường vẫn theo lựa chọn: %v", addrs)
+	}
+}

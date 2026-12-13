@@ -92,10 +92,11 @@
         "register",
         "complete",
         "leader_approve",
-        "data_edit"
+        "data_edit",
+        "note"
       ],
-      "x-source": "specs/schema.sql: CONSTRAINT chk_csh_action",
-      "description": "Mã hành động trên lịch sử trạng thái hồ sơ (case_state_history.action_code)."
+      "x-source": "specs/schema.sql: CONSTRAINT chk_csh_action_code",
+      "description": "Mã hành động trên lịch sử trạng thái hồ sơ (case_state_history.action_code). note (ghi chú của cán bộ, task T2.C3) không đổi trạng thái nên không bao giờ đi trong case.state_changed; có trong enum chỉ để khớp CHECK."
     },
     "assignment_reason": {
       "type": "string",

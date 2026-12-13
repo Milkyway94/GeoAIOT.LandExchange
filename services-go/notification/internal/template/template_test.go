@@ -1,7 +1,9 @@
 package template
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +160,71 @@ func TestSeeds(t *testing.T) {
 	bad.Topic = "security"
 	if err := bad.Validate(); err == nil {
 		t.Fatal("topic ngoài chk_nt_topic phải lỗi")
+	}
+}
+
+func TestExtractPlaceholdersInOrder(t *testing.T) {
+	got := ExtractPlaceholders("Hồ sơ {{case_code}}", "{{state_label}} của {{case_code}}", "", "{{deadline}}")
+	if strings.Join(got, ",") != "case_code,state_label,deadline" {
+		t.Fatalf("%v", got)
+	}
+	if got := ExtractPlaceholders("không có biến"); got == nil || len(got) != 0 {
+		t.Fatalf("không có biến thì danh sách rỗng, không nil: %v", got)
+	}
+}
+
+func TestSampleValues(t *testing.T) {
+	got, err := SampleValues(map[string]any{"a": "x", "b": json.Number("12.5"), "c": true, "d": float64(3), "e": "  "})
+	if err != nil || got["a"] != "x" || got["b"] != "12.5" || got["c"] != "true" || got["d"] != "3" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, ok := got["e"]; ok {
+		t.Fatal("chuỗi trắng coi như chưa có giá trị")
+	}
+	for name, v := range map[string]any{"null": nil, "mảng": []any{"x"}, "đối tượng": map[string]any{},
+		"số điện thoại": "gọi 0912345678", "cú pháp mẫu": "{{x}}", "quá dài": strings.Repeat("a", MaxValueRunes+1)} {
+		if _, err := SampleValues(map[string]any{"k": v}); !errors.Is(err, ErrInvalidDraftFields) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestPreviewChannel(t *testing.T) {
+	v := Version{Code: "m", Placeholders: []string{"case_code", "deadline"}, Title: "HS {{case_code}}",
+		Body: "Đầy đủ {{case_code}} {{deadline}}", ShortBody: "Ngắn {{case_code}}"}
+	vars := map[string]string{"case_code": "HS-1", "deadline": "01/01/2027", "thua": "bỏ qua"}
+	if title, body, missing := v.PreviewChannel("in_app", vars); title != "HS HS-1" || body != "Đầy đủ HS-1 01/01/2027" || len(missing) != 0 || missing == nil {
+		t.Fatalf("in_app: %q %q %v", title, body, missing)
+	}
+	if _, body, _ := v.PreviewChannel("sms", vars); body != "Ngắn HS-1" {
+		t.Fatalf("sms dùng short_body: %q", body)
+	}
+	v.ShortBody = ""
+	if _, body, _ := v.PreviewChannel("zalo", vars); body != "Đầy đủ HS-1 01/01/2027" {
+		t.Fatalf("không có short_body thì dùng body: %q", body)
+	}
+	if _, _, missing := v.PreviewChannel("in_app", map[string]string{}); strings.Join(missing, ",") != "case_code,deadline" {
+		t.Fatalf("thiếu: %v", missing)
+	}
+}
+
+func TestAccountSecurityTopic(t *testing.T) {
+	if !slices.Contains(Topics, TopicAccountSecurity) || !IsMandatoryTopic(TopicAccountSecurity) || IsMandatoryTopic("case_state") {
+		t.Fatal("account_security là chủ đề hợp lệ (V004) và không tắt được")
+	}
+	seeds, err := Seeds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range seeds {
+		if s.Code == "officer_session_revoked" && s.Topic != TopicAccountSecurity {
+			t.Fatalf("mẫu thu hồi phiên phải thuộc account_security: %s", s.Topic)
+		}
+		got, want := ExtractPlaceholders(s.Title, s.Body, s.ShortBody), slices.Clone(s.Placeholders)
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: placeholders của mẫu khởi tạo phải trùng biến tách từ văn bản: %v %v", s.Code, got, want)
+		}
 	}
 }

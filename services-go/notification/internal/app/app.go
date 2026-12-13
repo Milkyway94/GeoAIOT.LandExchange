@@ -229,8 +229,8 @@ func (a *App) wireEvents(dd dedup.Store, pub *rabbitmq.Publisher) error {
 	}
 	a.relay = &outbox.Relay{Store: a.store, Publisher: prod, Interval: a.cfg.OutboxInterval, BatchSize: a.cfg.OutboxBatch,
 		Logger: a.logger}
-	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Contacts: a.identity, Templates: a.store,
-		Publisher: pub, Logger: a.logger}
+	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Contacts: a.identity, Names: a.identity,
+		Templates: a.store, Publisher: pub, Logger: a.logger}
 	a.events, err = kafka.NewConsumer(a.kafka, kafka.ConsumerConfig{Service: a.cfg.ServiceName, Handler: h.Handle,
 		Dedup: dd, Logger: a.logger})
 	return err
@@ -248,7 +248,7 @@ func (a *App) wireHTTP(ctx context.Context) error {
 		return err
 	}
 	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, Citizen: cit, Officer: off, Directory: a.identity,
-		Ready: a.ready, Logger: a.logger}
+		Names: a.identity, Ready: a.ready, Logger: a.logger}
 	a.http = &http.Server{Handler: otel.HTTPMiddleware(a.logger, "notification-service", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 	a.listener, err = net.Listen("tcp", a.cfg.HTTPAddr)

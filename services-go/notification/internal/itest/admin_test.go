@@ -83,14 +83,21 @@ func TestSeededTemplatesPublishedWithAudit(t *testing.T) {
 func TestTemplateAdminFlow(t *testing.T) {
 	ctx := context.Background()
 	tpl := "itest_" + strings.ReplaceAll(uuid.NewString()[:8], "-", "")
-	// Đầu mục tạo bằng SQL: OpenAPI không có tuyến tạo đầu mục mẫu (xem "Cần sửa hợp đồng").
-	if _, err := adminPool.Exec(ctx, `INSERT INTO notification.notification_template (code, name, topic, channels)
-		VALUES ($1, 'Mẫu kiểm thử', 'case_state', '{in_app}')`, tpl); err != nil {
-		t.Fatal(err)
-	}
 	base := "/api/v1/admin/templates/" + tpl
 	both, leader, admin := officerToken(t, "kc-both"), officerToken(t, "kc-leader"), officerToken(t, "kc-admin")
-	draft := `{"title":"Hồ sơ {{case_code}}","body":"Nội dung {{case_code}}","placeholders":["case_code"],"sample_data":{"case_code":"HS-1"}}`
+	// Đầu mục tạo qua POST /admin/templates (task T2.C3), quyền template.draft.
+	header := `{"code":"` + tpl + `","name":"Mẫu kiểm thử","topic":"case_state","channels":["in_app"],"description":null}`
+	if code, r := api(t, "POST", "/api/v1/admin/templates", leader, header, nil); code != 403 {
+		t.Fatalf("tạo mẫu cần template.draft: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", "/api/v1/admin/templates", admin, header, nil); code != 201 || r.Data["code"] != tpl ||
+		r.Data["status"] != "draft" || r.Data["kind"] != "notification_template" {
+		t.Fatalf("tạo mẫu: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", "/api/v1/admin/templates", admin, header, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
+		t.Fatalf("trùng code phải 409: %d %+v", code, r)
+	}
+	draft := `{"title":"Hồ sơ {{case_code}}","body":"Nội dung {{case_code}}","sample_data":{"case_code":"HS-1","so_thu_tu":7}}`
 
 	code, r := api(t, "POST", base+"/drafts", leader, draft, nil)
 	if code != 403 {
@@ -101,6 +108,15 @@ func TestTemplateAdminFlow(t *testing.T) {
 		t.Fatalf("tạo bản nháp: %d %+v", code, r)
 	}
 	draftID := r.Data["id"].(string)
+	if toJSON(r.Data["placeholders"]) != `["case_code"]` || toJSON(r.Data["sample_data"]) != `{"case_code":"HS-1","so_thu_tu":7}` {
+		t.Fatalf("placeholders do service tách, sample_data giữ giá trị JSON: %+v", r.Data)
+	}
+	if toJSON(r.Data["drafted_by"]) != `{"full_name":"Phạm Văn Soạn","id":"`+officerBoth+`","unit_name":"Văn phòng Đăng ký đất đai"}` {
+		t.Fatalf("OfficerRef qua BatchGetOfficerNames: %v", r.Data["drafted_by"])
+	}
+	if code, r = api(t, "POST", base+"/drafts", admin, `{"title":"x","body":"y","placeholders":["a"]}`, nil); code != 400 {
+		t.Fatalf("placeholders không nhận từ người soạn: %d %+v", code, r)
+	}
 	code, r = api(t, "POST", base+"/drafts", admin, draft, nil)
 	if code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" || len(r.Error.Details) == 0 || r.Error.Details[0].Value != draftID {
 		t.Fatalf("bản nháp thứ hai phải 409 kèm draft_id: %d %+v", code, r)
@@ -108,14 +124,19 @@ func TestTemplateAdminFlow(t *testing.T) {
 	if code, r = api(t, "PATCH", base+"/drafts/"+draftID, admin, `{"title":"Hồ sơ {{case_code}} (sửa)"}`, map[string]string{"If-Match": `"9"`}); code != 409 || r.Error.Code != "CONFLICT_STALE_VERSION" {
 		t.Fatalf("If-Match cũ: %d %+v", code, r)
 	}
-	if code, r = api(t, "PATCH", base+"/drafts/"+draftID, admin, `{"body":"Nội dung {{khong_khai}}"}`, map[string]string{"If-Match": `"1"`}); code != 400 {
-		t.Fatalf("biến chưa khai báo phải 400: %d %+v", code, r)
+	if code, r = api(t, "PATCH", base+"/drafts/"+draftID, admin, `{"body":"Nội dung {{Sai_Cu_Phap}}"}`, map[string]string{"If-Match": `"1"`}); code != 400 {
+		t.Fatalf("cú pháp biến sai phải 400: %d %+v", code, r)
 	}
 	if code, r = api(t, "PATCH", base+"/drafts/"+draftID, admin, `{"title":"Hồ sơ {{case_code}} (sửa)"}`, map[string]string{"If-Match": `"1"`}); code != 200 {
 		t.Fatalf("sửa bản nháp: %d %+v", code, r)
 	}
-	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/preview", admin, `{}`, nil); code != 201 || r.Data["title"] != "Hồ sơ HS-1 (sửa)" {
+	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/preview", admin, `{}`, nil); code != 201 || r.Data["title"] != "Hồ sơ HS-1 (sửa)" ||
+		r.Data["channel"] != "in_app" || r.Data["body"] != "Nội dung HS-1" || toJSON(r.Data["missing_placeholders"]) != `[]` {
 		t.Fatalf("xem thử: %d %+v", code, r)
+	}
+	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/preview", admin, `{"sample_data":{"khac":"x"}}`, nil); code != 422 ||
+		len(r.Error.Details) != 1 || r.Error.Details[0].Field != "sample_data.case_code" {
+		t.Fatalf("thiếu placeholder phải 422 kèm details: %d %+v", code, r)
 	}
 	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", admin, `{}`, nil); code != 403 || r.Error.Code != "PERMISSION_DENIED" {
 		t.Fatalf("quản trị không phát hành được: %d %+v", code, r)
@@ -191,14 +212,25 @@ func TestTemplateAdminFlow(t *testing.T) {
 	}
 }
 
+func toJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// revoked phát security.session_revoked; khác tự thu hồi thì revoked_by là officerLeader (tên tra qua
+// BatchGetOfficerNames khác nhãn trong envelope để kiểm service dùng revoked_by).
 func revoked(t *testing.T, prod *kafka.Producer, bySelf bool) string {
 	t.Helper()
 	id := kafka.NewEventID()
-	payload, _ := json.Marshal(map[string]any{"sid": "s-" + id, "officer_id": officerOwner, "revoked_until": time.Now().Add(time.Hour).UTC(),
-		"revoked_by_self": bySelf, "reason": "Cán bộ báo mất máy, liên hệ 0912345678"})
+	pl := map[string]any{"sid": "s-" + id, "officer_id": officerOwner, "revoked_until": time.Now().Add(time.Hour).UTC(),
+		"revoked_by_self": bySelf, "reason": "Cán bộ báo mất máy, liên hệ 0912345678"}
+	if !bySelf {
+		pl["revoked_by"] = officerLeader
+	}
+	payload, _ := json.Marshal(pl)
 	actor := officerLeader
 	env := kafka.Envelope{EventID: id, EventName: "security.session_revoked", EventVersion: 1, OccurredAt: time.Now().UTC(),
-		AggregateType: "officer_session", AggregateID: "s-" + id, Actor: kafka.Actor{Kind: kafka.ActorOfficer, ID: &actor, Label: "Trần Thị Lãnh Đạo"},
+		AggregateType: "officer_session", AggregateID: "s-" + id, Actor: kafka.Actor{Kind: kafka.ActorOfficer, ID: &actor, Label: "Nhãn trong sự kiện"},
 		Payload: payload}
 	if err := prod.Publish(context.Background(), officerOwner, env); err != nil {
 		t.Fatal(err)
@@ -232,7 +264,10 @@ func TestSessionRevokedNotifiesOwnerInApp(t *testing.T) {
 	_ = resp.Body.Close()
 	found := ""
 	for _, it := range list.Data {
-		if body, _ := it["body"].(string); strings.Contains(body, "Trần Thị Lãnh Đạo") {
+		if body, _ := it["body"].(string); strings.Contains(body, "Trần Thị Lãnh Đạo, Văn phòng Đăng ký đất đai") {
+			if it["topic"] != "account_security" {
+				t.Fatalf("thông báo thu hồi phiên thuộc chủ đề account_security: %v", it["topic"])
+			}
 			found = body
 			if it["template_version_no"].(float64) != 1 {
 				t.Fatalf("template_version_no: %v", it)

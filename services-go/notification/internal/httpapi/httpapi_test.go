@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"gddd-cantho/libs/go/apperr"
 	"gddd-cantho/services-go/notification/internal/auth"
 	"gddd-cantho/services-go/notification/internal/identity"
 	"gddd-cantho/services-go/notification/internal/outbox"
@@ -218,6 +219,7 @@ func TestInboxFourRoutesScopedToCaller(t *testing.T) {
 // fakeTemplates ghi lời gọi và trả lỗi theo cấu hình.
 type fakeTemplates struct {
 	err       error
+	gotCreate store.TemplateCreate
 	gotBy     outbox.Officer
 	gotIf     int
 	gotIn     store.DraftInput
@@ -229,6 +231,11 @@ func (f *fakeTemplates) ListTemplates(context.Context, int, int) ([]store.Templa
 	return []store.TemplateHeader{{Code: "case_state_changed", Name: "x", Topic: "case_state", Channels: []string{"in_app"}, Status: "published"}}, 1, f.err
 }
 
+func (f *fakeTemplates) CreateTemplate(_ context.Context, in store.TemplateCreate) (store.TemplateHeader, error) {
+	f.gotCreate = in
+	return store.TemplateHeader{Code: in.Code, Name: in.Name, Topic: in.Topic, Channels: in.Channels, Status: "draft", Version: 1}, f.err
+}
+
 func (f *fakeTemplates) GetTemplate(context.Context, string) (store.TemplateHeader, []store.TemplateVersion, error) {
 	return store.TemplateHeader{Code: "case_state_changed", Channels: []string{"in_app"}}, []store.TemplateVersion{{ID: draftID, VersionNo: 1}}, f.err
 }
@@ -238,7 +245,7 @@ func (f *fakeTemplates) GetDraft(context.Context, string, string) (store.Templat
 	return store.TemplateHeader{Code: "case_state_changed", Channels: []string{"in_app", "sms"}},
 		store.TemplateVersion{ID: draftID, Code: "case_state_changed", VersionNo: 2, Status: "draft", Title: "Hồ sơ {{case_code}}",
 			Body: "Nội dung {{case_code}}", ShortBody: &sb, Placeholders: []string{"case_code"},
-			SampleData: map[string]string{"case_code": "HS-2026-000001"}}, f.err
+			SampleData: map[string]any{"case_code": "HS-2026-000001"}, DraftedBy: officer}, f.err
 }
 
 func (f *fakeTemplates) CreateDraft(_ context.Context, _, by string, in store.DraftInput) (store.TemplateVersion, error) {
@@ -263,10 +270,12 @@ func (f *fakeTemplates) Withdraw(_ context.Context, _ string, _ int, by outbox.O
 
 const tplBase = "/api/v1/admin/templates/case_state_changed"
 
+const newTpl = `{"code":"account_locked","name":"Tài khoản bị khoá","topic":"account_security","channels":["in_app"],"description":null}`
+
 func TestTemplatePermissions(t *testing.T) {
 	tpl := &fakeTemplates{}
 	ts, _ := server(t, nil, tpl)
-	draft := `{"title":"Hồ sơ {{case_code}}","body":"{{case_code}}","placeholders":["case_code"]}`
+	draft := `{"title":"Hồ sơ {{case_code}}","body":"{{case_code}}"}`
 	cases := []struct {
 		name, method, path, tok, body string
 		hdr                           map[string]string
@@ -275,6 +284,8 @@ func TestTemplatePermissions(t *testing.T) {
 		{"đọc danh sách cần template.read", "GET", "/api/v1/admin/templates", "recv", "", nil, 200},
 		{"không quyền", "GET", "/api/v1/admin/templates", "none", "", nil, 403},
 		{"chi tiết", "GET", tplBase, "recv", "", nil, 200},
+		{"tạo mẫu cần template.draft", "POST", "/api/v1/admin/templates", "leader", newTpl, nil, 403},
+		{"quản trị tạo mẫu", "POST", "/api/v1/admin/templates", "admin", newTpl, nil, 201},
 		{"soạn cần template.draft", "POST", tplBase + "/drafts", "leader", draft, nil, 403},
 		{"quản trị soạn được", "POST", tplBase + "/drafts", "admin", draft, nil, 201},
 		{"quản trị không phát hành được (QT-TP3)", "POST", tplBase + "/drafts/" + draftID + "/publish", "admin", `{}`, nil, 403},
@@ -311,7 +322,7 @@ func TestTemplateRequestsAndErrors(t *testing.T) {
 		}
 	}
 	if c, b := doBody(t, ts, "POST", tplBase+"/drafts/"+draftID+"/preview", "admin", "", nil); c != 201 ||
-		b["data"].(map[string]any)["title"] != "Hồ sơ HS-2026-000001" || b["data"].(map[string]any)["short_body"] != "HS HS-2026-000001" {
+		toJSON(b["data"]) != `{"body":"Nội dung HS-2026-000001","channel":"in_app","missing_placeholders":[],"title":"Hồ sơ HS-2026-000001"}` {
 		t.Fatalf("xem thử với sample_data của bản nháp: %d %v", c, b)
 	}
 	if c, b := doBody(t, ts, "POST", tplBase+"/drafts/"+draftID+"/preview", "admin", `{"sample_data":{"case_code":"0912345678"}}`, nil); c != 400 {
@@ -364,4 +375,147 @@ func TestTemplateRequestsAndErrors(t *testing.T) {
 func toJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+func TestCreateTemplate(t *testing.T) {
+	tpl := &fakeTemplates{}
+	ts, _ := server(t, nil, tpl)
+	c, b := doBody(t, ts, "POST", "/api/v1/admin/templates", "admin", newTpl, nil)
+	if c != 201 || tpl.gotCreate.Code != "account_locked" || tpl.gotCreate.Topic != "account_security" || tpl.gotCreate.Description != nil {
+		t.Fatalf("%d %v %+v", c, b, tpl.gotCreate)
+	}
+	d := b["data"].(map[string]any)
+	if d["kind"] != "notification_template" || d["status"] != "draft" || d["open_draft_id"] != nil || d["versions"] != nil {
+		t.Fatalf("phản hồi ContentTemplate: %v", d)
+	}
+	for name, body := range map[string]string{
+		"thiếu code":    `{"name":"x","topic":"case_state","channels":["in_app"]}`,
+		"code sai dạng": `{"code":"Sai-Ma","name":"x","topic":"case_state","channels":["in_app"]}`,
+		"tên rỗng":      `{"code":"m","name":" ","topic":"case_state","channels":["in_app"]}`,
+		"chủ đề lạ":     `{"code":"m","name":"x","topic":"khac","channels":["in_app"]}`,
+		"không kênh":    `{"code":"m","name":"x","topic":"case_state","channels":[]}`,
+		"kênh trùng":    `{"code":"m","name":"x","topic":"case_state","channels":["in_app","in_app"]}`,
+		"kênh lạ":       `{"code":"m","name":"x","topic":"case_state","channels":["fax"]}`,
+		"trường lạ":     `{"code":"m","name":"x","topic":"case_state","channels":["in_app"],"kind":"administrative_form"}`,
+	} {
+		if c, b := doBody(t, ts, "POST", "/api/v1/admin/templates", "admin", body, nil); c != 400 || errCode(b) != "VALIDATION_FAILED" {
+			t.Errorf("%s: %d %v", name, c, b)
+		}
+	}
+	tpl.err = apperrDuplicate()
+	if c, b := doBody(t, ts, "POST", "/api/v1/admin/templates", "admin", newTpl, nil); c != 409 || errCode(b) != "CONFLICT_DUPLICATE" {
+		t.Fatalf("trùng code: %d %v", c, b)
+	}
+}
+
+func TestDraftBodyFollowsSchema(t *testing.T) {
+	tpl := &fakeTemplates{}
+	ts, _ := server(t, nil, tpl)
+	ifm := map[string]string{"If-Match": `"1"`}
+	for name, body := range map[string]string{
+		"placeholders không nhận": `{"title":"x","body":"y","placeholders":["a"]}`,
+		"title rỗng":              `{"title":"","body":"y"}`,
+		"body null":               `{"title":"x","body":null}`,
+		"short_body rỗng":         `{"title":"x","body":"y","short_body":""}`,
+		"sample_data null":        `{"title":"x","body":"y","sample_data":null}`,
+		"sample_data mảng":        `{"title":"x","body":"y","sample_data":["a"]}`,
+	} {
+		if c, b := doBody(t, ts, "POST", tplBase+"/drafts", "admin", body, nil); c != 400 {
+			t.Errorf("tạo bản nháp, %s: %d %v", name, c, b)
+		}
+	}
+	c, _ := doBody(t, ts, "POST", tplBase+"/drafts", "admin",
+		`{"title":"x","body":"y","short_body":"z","change_note":null,"sample_data":{"so":12,"co":true,"chu":"a"}}`, nil)
+	if c != 201 || *tpl.gotIn.ShortBody != "z" || *tpl.gotIn.ChangeNote != "" || (*tpl.gotIn.SampleData)["so"] != json.Number("12") {
+		t.Fatalf("tạo: %d %+v", c, tpl.gotIn)
+	}
+	if c, _ := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{}`, ifm); c != 400 {
+		t.Fatalf("PATCH rỗng (minProperties 1): %d", c)
+	}
+	if c, _ := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{"short_body":null}`, ifm); c != 200 ||
+		tpl.gotIn.ShortBody == nil || *tpl.gotIn.ShortBody != "" || tpl.gotIn.Title != nil || tpl.gotIn.SampleData != nil {
+		t.Fatalf("short_body null là xoá, trường vắng giữ nguyên: %d %+v", c, tpl.gotIn)
+	}
+	if c, _ := doBody(t, ts, "PATCH", tplBase+"/drafts/"+draftID, "admin", `{"change_note":"Sửa câu chữ"}`, ifm); c != 200 ||
+		tpl.gotIn.ShortBody != nil || *tpl.gotIn.ChangeNote != "Sửa câu chữ" {
+		t.Fatalf("PATCH change_note: %d %+v", c, tpl.gotIn)
+	}
+}
+
+func TestPreviewFollowsSchema(t *testing.T) {
+	tpl := &fakeTemplates{}
+	ts, _ := server(t, nil, tpl)
+	path := tplBase + "/drafts/" + draftID + "/preview"
+	c, b := doBody(t, ts, "POST", path, "admin", `{"channel":"sms","sample_data":{"case_code":"HS-2026-000009","thua":"x"}}`, nil)
+	if c != 201 || toJSON(b["data"]) != `{"body":"HS HS-2026-000009","channel":"sms","missing_placeholders":[],"title":"Hồ sơ HS-2026-000009"}` {
+		t.Fatalf("sms dùng short_body, biến thừa bỏ qua: %d %v", c, b)
+	}
+	c, b = doBody(t, ts, "POST", path, "admin", `{"sample_data":{}}`, nil)
+	if c != 422 || !strings.Contains(toJSON(b), "sample_data.case_code") {
+		t.Fatalf("thiếu placeholder phải 422 kèm details: %d %v", c, b)
+	}
+	if c, b := doBody(t, ts, "POST", path, "admin", `{"sample_data":{"case_code":12345}}`, nil); c != 201 ||
+		b["data"].(map[string]any)["title"] != "Hồ sơ 12345" {
+		t.Fatalf("giá trị số: %d %v", c, b)
+	}
+	for name, body := range map[string]string{"kênh lạ": `{"channel":"fax"}`, "trường lạ": `{"x":1}`,
+		"số điện thoại": `{"sample_data":{"case_code":"0912345678"}}`, "sample_data null": `{"sample_data":null}`} {
+		if c, b := doBody(t, ts, "POST", path, "admin", body, nil); c != 400 {
+			t.Errorf("%s: %d %v", name, c, b)
+		}
+	}
+}
+
+// fakeNames trả tên cho officer; err khác nil thì lỗi.
+type fakeNames struct {
+	err error
+	got []string
+}
+
+func (f *fakeNames) OfficerNames(_ context.Context, ids []string) (map[string]identity.OfficerName, error) {
+	f.got = append(f.got, ids...)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return map[string]identity.OfficerName{officer: {ID: officer, FullName: "Lê Văn Soạn", UnitName: "Văn phòng Đăng ký đất đai"}}, nil
+}
+
+func TestOfficerRefNames(t *testing.T) {
+	tpl := &fakeTemplates{}
+	names := &fakeNames{}
+	h := &Handler{Templates: tpl, Citizen: fakeVerifier{}, Officer: fakeVerifier{}, Names: names,
+		Directory: fakeDirectory{perms: map[string][]string{"admin": {"template.read", "template.draft"}}},
+		Logger:    slog.New(slog.NewTextHandler(io.Discard, nil))}
+	ts := httptest.NewServer(h.Routes())
+	t.Cleanup(ts.Close)
+	c, b := doBody(t, ts, "POST", tplBase+"/drafts", "admin", `{"title":"x","body":"y"}`, nil)
+	if c != 201 {
+		t.Fatalf("%d %v", c, b)
+	}
+	// fakeTemplates.CreateDraft không đặt DraftedBy: dùng GetTemplate với phiên bản soạn bởi officer.
+	tpl2 := &namedTemplates{fakeTemplates: tpl}
+	h.Templates = tpl2
+	_, b = do(t, ts, "GET", tplBase, "admin")
+	v := b["data"].(map[string]any)["versions"].([]any)[0].(map[string]any)
+	if toJSON(v["drafted_by"]) != `{"full_name":"Lê Văn Soạn","id":"`+officer+`","unit_name":"Văn phòng Đăng ký đất đai"}` ||
+		v["published_by"] != nil {
+		t.Fatalf("OfficerRef: %v", v)
+	}
+	names.err = errors.New("Unavailable")
+	_, b = do(t, ts, "GET", tplBase, "admin")
+	v = b["data"].(map[string]any)["versions"].([]any)[0].(map[string]any)
+	if toJSON(v["drafted_by"]) != `{"id":"`+officer+`"}` {
+		t.Fatalf("không tra được tên thì chỉ id: %v", v)
+	}
+}
+
+type namedTemplates struct{ *fakeTemplates }
+
+func (n *namedTemplates) GetTemplate(context.Context, string) (store.TemplateHeader, []store.TemplateVersion, error) {
+	return store.TemplateHeader{Code: "case_state_changed", Channels: []string{"in_app"}},
+		[]store.TemplateVersion{{ID: draftID, VersionNo: 1, DraftedBy: officer}}, nil
+}
+
+func apperrDuplicate() error {
+	return apperr.New(apperr.ConflictDuplicate, apperr.WithDetails(apperr.FieldDetail{Field: "code", Issue: "Mã mẫu đã có"}))
 }

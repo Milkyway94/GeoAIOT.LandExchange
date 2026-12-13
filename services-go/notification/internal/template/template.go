@@ -13,11 +13,13 @@
 package template
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,8 +34,16 @@ const (
 	StatusWithdrawn = "withdrawn"
 )
 
-// Topics là giá trị hợp lệ của topic (chk_nt_topic, chk_notif_topic).
-var Topics = []string{"case_state", "supplement", "financial", "area_news"}
+// Topics là giá trị hợp lệ của topic (chk_nt_topic, chk_notif_topic; account_security thêm ở
+// db/notification V004, task T2.C3).
+var Topics = []string{"case_state", "supplement", "financial", "area_news", "account_security"}
+
+// TopicAccountSecurity là chủ đề thông báo an ninh tài khoản (phiên bị người khác thu hồi, QT-SS8).
+// Không thuộc notification_topics mà công dân bật tắt: không tắt được (db/notification V004).
+const TopicAccountSecurity = "account_security"
+
+// IsMandatoryTopic cho biết chủ đề luôn gửi, không phụ thuộc lựa chọn chủ đề của người nhận.
+func IsMandatoryTopic(topic string) bool { return topic == TopicAccountSecurity }
 
 // Channels là enum notification_channel (db/common V001).
 var Channels = []string{"zalo", "sms", "email", "in_app"}
@@ -206,6 +216,78 @@ func (v Version) Render(channel string, vars map[string]string) (Rendered, error
 		body = v.ShortBody
 	}
 	return Rendered{Code: v.Code, VersionNo: v.VersionNo, Topic: v.Topic, Title: fill(v.Title, vars), Body: fill(body, vars)}, nil
+}
+
+// ExtractPlaceholders tách tên biến {{ten_bien}} theo thứ tự xuất hiện đầu tiên trong các đoạn
+// văn bản (title, body, short_body): placeholders của bản nháp do service tách, không nhận từ
+// người soạn (TemplateDraftWrite, task T2.C3).
+func ExtractPlaceholders(texts ...string) []string {
+	out := []string{}
+	for _, s := range texts {
+		for _, m := range placeholderPattern.FindAllStringSubmatch(s, -1) {
+			if !slices.Contains(out, m[1]) {
+				out = append(out, m[1])
+			}
+		}
+	}
+	return out
+}
+
+// SampleValues đổi sample_data (giá trị JSON tuỳ ý theo lược đồ) thành giá trị biến: chuỗi giữ
+// nguyên, số, đúng sai đổi sang dạng chữ; null, mảng, đối tượng là lỗi. Giá trị chứa dữ liệu cá
+// nhân, cú pháp mẫu hay dài quá MaxValueRunes là lỗi; chuỗi rỗng coi như chưa có giá trị.
+func SampleValues(sample map[string]any) (map[string]string, error) {
+	out := make(map[string]string, len(sample))
+	keys := make([]string, 0, len(sample))
+	for k := range sample {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		var val string
+		switch x := sample[k].(type) {
+		case string:
+			val = x
+		case bool:
+			val = strconv.FormatBool(x)
+		case json.Number:
+			val = x.String()
+		case float64:
+			val = strconv.FormatFloat(x, 'f', -1, 64)
+		default:
+			return nil, fmt.Errorf("%w: sample_data.%s phải là chuỗi, số hoặc đúng sai", ErrInvalidDraftFields, k)
+		}
+		if utf8.RuneCountInString(val) > MaxValueRunes || strings.Contains(val, "{{") {
+			return nil, fmt.Errorf("%w: sample_data.%s quá %d ký tự hoặc chứa cú pháp mẫu", ErrInvalidDraftFields, k, MaxValueRunes)
+		}
+		if pii.Contains(val) {
+			return nil, fmt.Errorf("%w: sample_data.%s chứa dữ liệu cá nhân", ErrInvalidDraftFields, k)
+		}
+		if strings.TrimSpace(val) != "" {
+			out[k] = val
+		}
+	}
+	return out, nil
+}
+
+// PreviewChannel dựng tiêu đề và nội dung cho kênh như khi gửi (sms, zalo dùng short_body nếu có),
+// không kiểm kênh thuộc mẫu. Biến thừa bỏ qua; biến thiếu trả trong missing (sắp theo tên) và khi
+// đó title, body rỗng.
+func (v Version) PreviewChannel(channel string, vars map[string]string) (title, body string, missing []string) {
+	for _, p := range v.Placeholders {
+		if _, ok := vars[p]; !ok {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return "", "", missing
+	}
+	body = v.Body
+	if (channel == "sms" || channel == "zalo") && strings.TrimSpace(v.ShortBody) != "" {
+		body = v.ShortBody
+	}
+	return fill(v.Title, vars), fill(body, vars), []string{}
 }
 
 // Preview dựng cả ba phần nội dung với dữ liệu mẫu (không gửi, không kiểm kênh).
