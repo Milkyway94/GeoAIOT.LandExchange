@@ -203,21 +203,22 @@ public sealed class AuditRecorderTests
     [InlineData(LedgerRecordType.CaseRejection, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.LegalDataChange, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.CaseStepChange, AnchorMode.Batch)]
-    [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Batch)]
-    public void Three_legal_decisions_are_always_immediate(LedgerRecordType type, AnchorMode expected)
+    [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Immediate)]
+    [InlineData(LedgerRecordType.RestrictionRemove, AnchorMode.Batch)]
+    public void Mandatory_immediate_types_are_always_immediate(LedgerRecordType type, AnchorMode expected)
     {
         var record = new LedgerRecord(type, Guid.CreateVersion7(), "case_state_history", new string('b', 64));
 
-        // Truyền tập bổ sung rỗng: không có cách nào bớt ba loại bắt buộc.
+        // Truyền tập bổ sung rỗng: không có cách nào bớt loại bắt buộc.
         Assert.Equal(expected, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType>()));
     }
 
     [Fact]
     public void Additional_immediate_types_from_setting_can_only_add()
     {
-        var record = new LedgerRecord(LedgerRecordType.RestrictionAdd, Guid.CreateVersion7(), "parcel_restriction", new string('c', 64));
+        var record = new LedgerRecord(LedgerRecordType.CaseStepChange, Guid.CreateVersion7(), "case_state_history", new string('c', 64));
 
-        Assert.Equal(AnchorMode.Immediate, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType> { LedgerRecordType.RestrictionAdd }));
+        Assert.Equal(AnchorMode.Immediate, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType> { LedgerRecordType.CaseStepChange }));
     }
 
     [Fact]

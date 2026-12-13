@@ -135,8 +135,11 @@ make keycloak-test
 Kiểm thử tạo một tài khoản cán bộ tạm qua API quản trị rồi xoá; xoá cả tài khoản công dân do lần chạy
 tạo trong Keycloak. Có đoạn chờ qua hai cửa sổ TOTP (khoảng một phút).
 
-Mỗi yêu cầu tới `/realms/officers/*` qua `gateway-admin` tính vào `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`
-(20 mỗi 15 phút cho mỗi IP). Một lần `make keycloak-test` dùng 19 yêu cầu (đo ở T2.16), `make smoke-v2` dùng 7 (5 của mục token cán bộ,
-2 của mục 7 kiểm IP, T2.17);
-chạy lại liên tiếp, hoặc chạy sau `make smoke-v2`, trong cùng 15 phút thì gateway trả 429 và kiểm thử cán
-bộ báo lỗi. Chờ hết cửa sổ, hoặc chạy trên một `COMPOSE_PROJECT` mới.
+Từ T2.18, chỉ yêu cầu tới trang đăng nhập và các bước xác thực của realm cán bộ qua `gateway-admin`
+(`/realms/officers/protocol/openid-connect/auth`, `/realms/officers/login-actions/*`) tính vào
+`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (20 mỗi 15 phút cho mỗi IP); endpoint token, tài nguyên tĩnh và các trang
+khác của realm đếm riêng theo `GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN` (`infra/gateway/README.md`). Đo ở T2.18 trên
+nhật ký truy cập (`route_id` = `keycloak-officers-login`): `make keycloak-test` rồi `make gateway-test` liền nhau
+dùng 16 yêu cầu; mỗi lượt đăng nhập cán bộ mới (trang đăng nhập, gửi mật khẩu, trang và biểu mẫu đăng ký TOTP)
+dùng 4. Chạy thêm `make smoke-v2` hoặc `make gateway-route-test` trong cùng 15 phút thì gateway trả 429 và kiểm
+thử cán bộ báo lỗi. Chờ hết cửa sổ, hoặc chạy trên một `COMPOSE_PROJECT` mới.

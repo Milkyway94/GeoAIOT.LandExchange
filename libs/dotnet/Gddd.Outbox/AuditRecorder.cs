@@ -13,14 +13,17 @@ namespace Gddd.Outbox;
 public static partial class AuditRecorder
 {
     /// <summary>
-    /// Ba loại quyết định pháp lý luôn ghi mốc ngay (giá trị bắt buộc của system_setting anchor_immediate,
-    /// trigger trg_system_setting_guard_* chặn bớt). Không cấu hình bớt được.
+    /// Loại bản ghi luôn ghi mốc ngay: đúng tập tối thiểu mà trigger guard_system_setting giữ cho khoá
+    /// system_setting anchor_immediate (nguồn duy nhất: migration mới nhất của db/transaction định nghĩa hàm đó,
+    /// hiện V004__anchor_immediate_restriction.sql; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Gồm duyệt, từ chối,
+    /// sửa dữ liệu pháp lý và thêm hạn chế quyền (restriction_add, T2.18). Không cấu hình bớt được.
     /// </summary>
     public static IReadOnlySet<LedgerRecordType> MandatoryImmediateTypes { get; } = new HashSet<LedgerRecordType>
     {
         LedgerRecordType.CaseApproval,
         LedgerRecordType.CaseRejection,
         LedgerRecordType.LegalDataChange,
+        LedgerRecordType.RestrictionAdd,
     };
 
     /// <summary>Ghi một bản ghi kiểm toán vào outbox của <paramref name="dbContext"/>.</summary>

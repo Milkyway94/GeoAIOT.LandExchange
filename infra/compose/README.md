@@ -89,10 +89,32 @@ make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của d�
 `citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`
 được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
 (`${KC_WEB_ORIGIN}/auth/callback`, khớp client `citizen-portal`). Mục token cán bộ của `smoke-v2` tính vào
-mức 20 yêu cầu mỗi 15 phút tới `/realms/officers/*` của `gateway-admin`, cùng bộ đếm với `make keycloak-test`
+mức 20 yêu cầu mỗi 15 phút tới trang đăng nhập realm cán bộ của `gateway-admin`, cùng bộ đếm với `make keycloak-test`
 (xem `infra/keycloak/README.md`). Mục 7 (T2.17) gửi `X-Forwarded-For`, `X-Real-IP`, `Forwarded` giả qua hai
 gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối mạng mặc định của dự án), không
 ghi IP giả hay IP container gateway; mục này thêm 2 yêu cầu vào bộ đếm trên.
+
+Mục token cán bộ (T2.18): từ T2.18 mức 20 mỗi 15 phút chỉ tính trang đăng nhập và các bước xác thực
+(`/realms/officers/protocol/openid-connect/auth`, `/realms/officers/login-actions/*`), không tính endpoint token
+và tài nguyên tĩnh (`infra/gateway/README.md`); một lượt đăng nhập cán bộ có đăng ký TOTP tính 4 yêu cầu (đo ở T2.18).
+
+Mục 6b (T2.18, V2 G6, L2, L3): tạo hồ sơ trên dev seed nguyên bản qua gateway công khai. Sau khi công dân
+giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` gắn chủ sử dụng giả lập của thửa `GL-000002` với
+`identity.citizen.id` vừa có (cột `land_parcel.parcel_owner.citizen_id`; chưa có luồng nào gắn tự động), rồi gọi
+`GET /me/parcels`, `GET /document-types` (không token), `POST /cases` (mã `CT-GL-901-xxx`), `PATCH /cases/{id}`
+(giá tham chiếu từ kỳ bảng giá giả lập), `POST /cases/{id}/documents` dạng multipart (201 từ document-service)
+và cuối cùng huỷ hồ sơ. Kiểm tuyến gateway so với OpenAPI: `make gateway-route-test`.
+
+Dữ liệu giả lập cho luồng này (`gia-lap/du-lieu-gia-lap.sql`, T2.18): mã viết tắt `GL`, `GH` của hai đơn vị giả
+lập đang hiệu lực; tờ bản đồ `901` (mã hồ sơ cần số tối đa 3 chữ số, `CẦN CHỐT: T2.6-MAP-SHEET-FORMAT`); giấy
+chứng nhận và chủ sử dụng giả lập của `GL-000002`; một kỳ bảng giá giả lập (vùng `GL-Z01`, ODT vị trí 1, hệ số K
+1,0000). Vùng giá của thửa khai ở `Pricing__ZoneDeclarations__Items__0__*` của `pricing-service`
+(`CẦN CHỐT: CC-104`). `admin_unit` không sửa được sau khi nạp (CC-107): volume nạp trước T2.18 phải xoá
+(`make down-v2` hoặc `make db-reset`) mới có mã viết tắt.
+
+Nhật ký ứng dụng của service .NET ra stdout dạng JSON một dòng mỗi bản ghi, đã che dữ liệu cá nhân và token
+(`libs/dotnet/Gddd.Observability`, T2.18): `docker compose logs <service>`. Tắt bằng
+`Gddd__Observability__UseConsoleExporter=false`.
 
 Mạng `keycloak-edge` (T2.17, `internal`): chỉ `keycloak`, `gateway-public`, `gateway-admin`; đường duy nhất mà
 Keycloak tin `X-Forwarded-For` (`infra/keycloak/README.md`, mục "IP người dùng sau gateway").
@@ -105,8 +127,7 @@ trường của container bằng `export` trong entrypoint, không ghi trong `do
 
 | Dịch vụ | Dựng từ | Healthcheck |
 |---|---|---|
-| `identity-service`, `land-parcel-service`, `transaction-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
-| `pricing-service` | `services/pricing/Dockerfile` | chỉ kiểm cổng 8080 đang nghe: service chưa có `/healthz` |
+| `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
 | `blockchain-service`, `notification-service`, `integration-gateway` | `services-go/<tên>/Dockerfile` | `<tên> -healthcheck` |
 | `ca-mock`, `tsa-mock`, `treasury-mock` (T2.15), `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
 | `mailpit` (hộp thư SMTP máy dev, `CẦN CHỐT: T2.4-EMAIL-RELAY`) | `axllent/mailpit:v1.27.4` | `mailpit readyz` |

@@ -16,6 +16,10 @@ Nội dung:
   6. Công dân đăng nhập qua identity-service (giả lập VNeID, task T2.16): GET /api/v1/auth/vneid/authorize-url,
      đi luồng trình duyệt qua realm citizens sang giả lập VNeID, POST /api/v1/auth/vneid/callback lấy token,
      rồi GET /api/v1/me/sessions: có đúng phiên của token (sid, is_current), không lộ token hay IP dạng rõ.
+  6b. Hồ sơ trên dev seed nguyên bản qua gateway công khai (task T2.18, V2 G6, L2, L3): gắn chủ sử dụng giả lập của
+     thửa GL-000002 với công dân vừa đăng nhập (identity.citizen.id chỉ có sau lần đăng nhập đầu), GET /me/parcels,
+     GET /document-types không token, POST /cases (mã CT-GL-901-xxx), PATCH giá khai (giá tham chiếu từ kỳ bảng giá
+     giả lập), POST /cases/{id}/documents dạng multipart qua gateway phải 201 từ document-service, rồi huỷ hồ sơ.
   7. IP người gọi Keycloak ghi nhận (task T2.17): gửi X-Forwarded-For, X-Real-IP, Forwarded giả (203.0.113.77) qua
      hai gateway. Phiên công dân và sự kiện đăng nhập sai của cán bộ (AC-035) phải ghi IP máy chủ gọi vào (cầu nối
      mạng mặc định của dự án Compose), không ghi IP giả, không ghi IP container gateway. Gọi thẳng cổng Keycloak
@@ -28,11 +32,13 @@ Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không t
 import importlib.util
 import json
 import os
+import re
 import secrets
 import shlex
 import subprocess
 import sys
 import urllib.parse
+import uuid
 
 sys.dont_write_bytecode = True  # không để __pycache__ trong infra/keycloak/tests khi nạp mô-đun kiểm realm
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,7 +56,7 @@ MOCKS = ["ca-mock", "tsa-mock", "treasury-mock", "sms-mock", "zalo-mock", "mailp
 SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
             "blockchain-service", "notification-service", "integration-gateway"]
 # Ảnh .NET có bash: gọi /readyz bằng /dev/tcp. Ảnh Go distroless không có shell: kiểm qua healthcheck.
-READYZ = ["identity-service", "land-parcel-service", "transaction-service", "document-service"]
+READYZ = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service"]
 MISSING = ["reporting-service"]
 
 RESULTS = {"ĐẠT": 0, "LỖI": 0, "CHƯA CÓ": 0}
@@ -103,7 +109,6 @@ def readyz():
         r = compose("exec", "-T", svc, "bash", "-c", script)
         first = r.stdout.splitlines()[0] if r.stdout else r.stderr.strip()[:200]
         check(f"{svc} /readyz 200", " 200 " in first, first)
-    mark("CHƯA CÓ", "pricing-service /readyz, /healthz", "service chưa có điểm kiểm sức khoẻ (healthcheck chỉ kiểm cổng)")
 
 
 def officer_token(admin):
@@ -226,7 +231,7 @@ def citizen_sessions():
     tokens = _data(body)
     token = tokens.get("access_token") if isinstance(tokens, dict) else None
     if not check("POST /api/v1/auth/vneid/callback 200, có access_token", st == 200 and bool(token), f"{st} {body[:200]}"):
-        return
+        return None
     sid = kc.jwt_parts(token)[1].get("sid")
     st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/me/sessions")
     check("GET /api/v1/me/sessions không token: 401 ở gateway", st == 401, str(st))
@@ -242,6 +247,91 @@ def citizen_sessions():
     leaked = sorted(k for k in keys if "token" in k or ("ip" in k.split("_") and k != "client_ip_masked"))
     check("phiên không mang token hay địa chỉ IP dạng rõ (chỉ client_ip_masked)", st == 200 and not leaked,
           f"trường: {sorted(keys)}")
+    return token
+
+
+# Dev seed (infra/compose/gia-lap/du-lieu-gia-lap.sql): thửa GL-000002 tờ 901 của Phường Giả Lập Một (mã viết tắt GL),
+# chủ sử dụng giả lập trùng công dân vneid-gl-0001.
+SEED_PARCEL = "GL-000002"
+SEED_OWNER_ID = "00000000-0000-4000-8000-0000000e0002"
+# PDF tối giản một trang, nội dung giả lập.
+SAMPLE_PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+              b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+
+
+def _multipart(fields, filename, content):
+    boundary = "----smoke-v2-" + secrets.token_hex(8)
+    parts = [f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
+             for k, v in fields.items()]
+    parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
+                 "Content-Type: application/pdf\r\n\r\n".encode() + content + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), "multipart/form-data; boundary=" + boundary
+
+
+def _json(method, url, token=None, body=None, headers=None):
+    h = dict(headers or {})
+    if token:
+        h["Authorization"] = "Bearer " + token
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    st, hd, text = kc.Browser().request(method, url, data, h)
+    try:
+        return st, hd, json.loads(text)
+    except ValueError:
+        return st, hd, text
+
+
+def case_and_upload(token):
+    print("\n== 6b. Hồ sơ trên dev seed qua gateway công khai: tạo hồ sơ, tải giấy tờ (multipart)")
+    if not token:
+        mark("LỖI", "không thử được vì thiếu token công dân")
+        return
+    citizen_id = psql("SELECT id FROM identity.citizen WHERE vneid_subject_id = 'vneid-gl-0001';")
+    # DỮ LIỆU GIẢ LẬP: gắn chủ sử dụng giả lập của dev seed với công dân giả lập (chưa có luồng nào gắn tự động).
+    psql(f"UPDATE land_parcel.parcel_owner SET citizen_id = '{citizen_id}' WHERE id = '{SEED_OWNER_ID}' "
+         f"AND citizen_id IS DISTINCT FROM '{citizen_id}';")
+    st, _, js = _json("GET", kc.GW_PUB + "/api/v1/me/parcels", token)
+    codes = [p.get("parcel_code") for p in (js.get("data") or [])] if isinstance(js, dict) else []
+    check(f"GET /api/v1/me/parcels 200, có thửa {SEED_PARCEL} của dev seed", st == 200 and SEED_PARCEL in codes,
+          f"{st} {codes}")
+    st, _, js = _json("GET", kc.GW_PUB + "/api/v1/document-types?case_type=transfer")
+    types = (js.get("data") or []) if isinstance(js, dict) else []
+    check("GET /api/v1/document-types không token: 200 từ document-service", st == 200 and len(types) > 0,
+          f"{st} {len(types)} loại")
+    st, hd, js = _json("POST", kc.GW_PUB + "/api/v1/cases", token, {"parcel_code": SEED_PARCEL, "case_type": "transfer"},
+                       {"Idempotency-Key": str(uuid.uuid4())})
+    case = js.get("data") if isinstance(js, dict) else None
+    if not check("POST /api/v1/cases 201", st == 201 and isinstance(case, dict), f"{st} {str(js)[:300]}"):
+        return
+    case_id = case["id"]
+    try:
+        check("mã hồ sơ CT-GL-901-xxx (short_code GL, tờ 901 của dev seed)",
+              re.fullmatch(r"CT-GL-901-\d{3,4}", case.get("case_code") or "") is not None, case.get("case_code"))
+        version = (hd.get("ETag") or "").strip('"') or str(case.get("version"))
+        st, _, js = _json("PATCH", kc.GW_PUB + f"/api/v1/cases/{case_id}", token,
+                          {"declared_price_vnd": 1_000_000_000}, {"If-Match": f'"{version}"'})
+        data = js.get("data") if isinstance(js, dict) else {}
+        check("PATCH /api/v1/cases/{id} 200, có giá tham chiếu từ kỳ bảng giá giả lập",
+              st == 200 and isinstance(data, dict) and data.get("reference_price_vnd") is not None,
+              f"{st} {str(js)[:300]}")
+        code = types[0].get("code") if types else "certificate_scan"
+        raw, ctype = _multipart({"document_type_code": code}, "giay-to-gia-lap.pdf", SAMPLE_PDF)
+        st, hd, body = kc.Browser().request("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/documents", raw, {
+            "Authorization": "Bearer " + token, "Content-Type": ctype, "Idempotency-Key": str(uuid.uuid4())})
+        check(f"POST /api/v1/cases/{{id}}/documents (multipart, {code}) qua gateway: 201 từ document-service",
+              st == 201, f"{st} {body[:300]}")
+        # Tuyến tải tệp riêng (giới hạn 30 mỗi giờ, docs/04 mục 1.7) đã khớp: bộ đếm trả đúng mức của tuyến đó.
+        want = kc.ENV.get("GATEWAY_RL_UPLOAD_PER_HOUR", "30")
+        check(f"giới hạn tải tệp có hiệu lực: X-RateLimit-Limit = GATEWAY_RL_UPLOAD_PER_HOUR ({want})",
+              hd.get("X-RateLimit-Limit") == want,
+              f"X-RateLimit-Limit {hd.get('X-RateLimit-Limit')}, còn {hd.get('X-RateLimit-Remaining')}")
+    finally:
+        st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/cancel", token, {},
+                          {"Idempotency-Key": str(uuid.uuid4())})
+        check("dọn: POST /api/v1/cases/{id}/cancel 200", st == 200, f"{st} {str(js)[:200]}")
 
 
 # Địa chỉ dành cho tài liệu (RFC 5737), không thuộc mạng nào của Compose.
@@ -351,7 +441,7 @@ def main():
         sync_errors(token)
         system_admin_cannot_read_cases(token, officer_id)
         verification_code()
-        citizen_sessions()
+        case_and_upload(citizen_sessions())
         client_ip(admin)
     finally:
         if officer_id:

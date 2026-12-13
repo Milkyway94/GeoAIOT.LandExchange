@@ -526,12 +526,17 @@ services:
       Gddd__Auth__RequireHttpsMetadata: "false"
       # CẦN CHỐT: CC-106 — claim mang officer.id; để trống thì pricing-service từ chối mọi yêu cầu quản trị.
       Gddd__Auth__OfficerIdClaim: ""
+      # DỮ LIỆU GIẢ LẬP (T2.18, V2 G6): thửa GL-000002 của gia-lap/du-lieu-gia-lap.sql thuộc vùng giá giả lập
+      # GL-Z01, vị trí 1. CẦN CHỐT: CC-104 — lược đồ chưa có bảng nối thửa với vùng, service đọc khai báo này.
+      Pricing__ZoneDeclarations__Items__0__ParcelId: 00000000-0000-4000-8000-00000000a002
+      Pricing__ZoneDeclarations__Items__0__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__0__PositionCode: position_1
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Pricing=\"$$SVC_PRICING_PG_CONNECTION\"; exec dotnet Gddd.Pricing.Api.dll"]
     healthcheck:
       <<: *hc
       start_period: 30s
-      # pricing-service chưa có /healthz (Việc cho service, báo cáo T2.12): chỉ kiểm cổng REST đang nghe.
-      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      # pricing-service đã có /healthz (V2 G9, T2.18): gọi bằng /dev/tcp của bash như service .NET khác.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
 
   document-service:
     <<: *env
