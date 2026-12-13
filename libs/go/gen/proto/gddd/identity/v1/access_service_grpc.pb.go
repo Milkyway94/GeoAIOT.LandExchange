@@ -53,6 +53,7 @@ const (
 	AccessService_CheckDelegation_FullMethodName                     = "/gddd.identity.v1.AccessService/CheckDelegation"
 	AccessService_ResolveCitizenByNationalId_FullMethodName          = "/gddd.identity.v1.AccessService/ResolveCitizenByNationalId"
 	AccessService_ResolveRegistryBranch_FullMethodName               = "/gddd.identity.v1.AccessService/ResolveRegistryBranch"
+	AccessService_GetCitizenSignerIdentity_FullMethodName            = "/gddd.identity.v1.AccessService/GetCitizenSignerIdentity"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -110,6 +111,12 @@ type AccessServiceClient interface {
 	// cơ quan đang xử lý hồ sơ hiển thị cho công dân và bộ lọc registry_branch_id của cổng quản trị.
 	// Phường, xã chưa gán chi nhánh: NOT_FOUND.
 	ResolveRegistryBranch(ctx context.Context, in *ResolveRegistryBranchRequest, opts ...grpc.CallOption) (*ResolveRegistryBranchResponse, error)
+	// Thêm ở task T2.C11 (đề xuất của tài liệu, từ báo cáo V2 lần 2 L5; CC-169, CC-189 còn mở). Danh tính người
+	// ký của một công dân cho yêu cầu ký từ xa (docs/04 mục 3.6a, QT-SR3) và đối chiếu số định danh trong chứng
+	// thư khi kiểm chữ ký (QT-SIG6): số định danh dạng rõ giải mã từ citizen.national_id_enc. CHỈ tài khoản dịch
+	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
+	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
+	GetCitizenSignerIdentity(ctx context.Context, in *GetCitizenSignerIdentityRequest, opts ...grpc.CallOption) (*GetCitizenSignerIdentityResponse, error)
 }
 
 type accessServiceClient struct {
@@ -220,6 +227,16 @@ func (c *accessServiceClient) ResolveRegistryBranch(ctx context.Context, in *Res
 	return out, nil
 }
 
+func (c *accessServiceClient) GetCitizenSignerIdentity(ctx context.Context, in *GetCitizenSignerIdentityRequest, opts ...grpc.CallOption) (*GetCitizenSignerIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCitizenSignerIdentityResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetCitizenSignerIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccessServiceServer is the server API for AccessService service.
 // All implementations must embed UnimplementedAccessServiceServer
 // for forward compatibility.
@@ -275,6 +292,12 @@ type AccessServiceServer interface {
 	// cơ quan đang xử lý hồ sơ hiển thị cho công dân và bộ lọc registry_branch_id của cổng quản trị.
 	// Phường, xã chưa gán chi nhánh: NOT_FOUND.
 	ResolveRegistryBranch(context.Context, *ResolveRegistryBranchRequest) (*ResolveRegistryBranchResponse, error)
+	// Thêm ở task T2.C11 (đề xuất của tài liệu, từ báo cáo V2 lần 2 L5; CC-169, CC-189 còn mở). Danh tính người
+	// ký của một công dân cho yêu cầu ký từ xa (docs/04 mục 3.6a, QT-SR3) và đối chiếu số định danh trong chứng
+	// thư khi kiểm chữ ký (QT-SIG6): số định danh dạng rõ giải mã từ citizen.national_id_enc. CHỈ tài khoản dịch
+	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
+	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
+	GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error)
 	mustEmbedUnimplementedAccessServiceServer()
 }
 
@@ -314,6 +337,9 @@ func (UnimplementedAccessServiceServer) ResolveCitizenByNationalId(context.Conte
 }
 func (UnimplementedAccessServiceServer) ResolveRegistryBranch(context.Context, *ResolveRegistryBranchRequest) (*ResolveRegistryBranchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveRegistryBranch not implemented")
+}
+func (UnimplementedAccessServiceServer) GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCitizenSignerIdentity not implemented")
 }
 func (UnimplementedAccessServiceServer) mustEmbedUnimplementedAccessServiceServer() {}
 func (UnimplementedAccessServiceServer) testEmbeddedByValue()                       {}
@@ -516,6 +542,24 @@ func _AccessService_ResolveRegistryBranch_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_GetCitizenSignerIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCitizenSignerIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetCitizenSignerIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetCitizenSignerIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetCitizenSignerIdentity(ctx, req.(*GetCitizenSignerIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccessService_ServiceDesc is the grpc.ServiceDesc for AccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -562,6 +606,10 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ResolveRegistryBranch",
 			Handler:    _AccessService_ResolveRegistryBranch_Handler,
+		},
+		{
+			MethodName: "GetCitizenSignerIdentity",
+			Handler:    _AccessService_GetCitizenSignerIdentity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

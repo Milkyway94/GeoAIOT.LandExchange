@@ -323,8 +323,12 @@ Báo cáo: tệp đã tạo, lệnh và kết quả lệnh, mục "Cần sửa h
 | 2 | 2c'' | T2.C8, T2.C9 | Đã hợp nhất vào `moc-2` | `m2/T2.C8`, `m2/T2.C9` | Gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d (`CC-187`, `CC-188`) và của T2.7d |
 | 2 | 2c'' | T2.2f, T2.16, T2.10f, T2.5e, T2.13c, T2.17 | Đã hợp nhất vào `moc-2` | `m2/T2.2f`, `m2/T2.16`, `m2/T2.10f`, `m2/T2.5e`, `m2/T2.13c`, `m2/T2.17` | Theo hợp đồng T2.C8, T2.C9; IP thật sau gateway ở Keycloak (T2.17) |
 | 2 | 2d | V2 lần 1 | **Không đạt** | `moc-2` | `reports/V2.md`: L1 mã xác minh (`CC-103`), L2 thiếu tuyến gateway, L3 tuyến `:id` không khớp; ghi nhận G1–G4 |
-| 2 | 2d' | T2.18 | Đang làm | `m2/T2.18` | Sửa L2, L3 của V2 lần 1 |
-| 2 | 2d' | T2.C10 | Chờ hợp nhất vào `moc-2` | `m2/T2.C10` | Hợp đồng cho L1 (`CC-103` áp đề xuất mặc định, `blockchain.verification_code`), G1 (tập ghi mốc tức thời một nguồn, `kiem-tra-ghi-moc-tuc-thoi.py`), G2 (`QT-SIG1`–`QT-SIG5`), G3 (`QT-C4a`), G4 (`AC-060`); `CC-189`, `CC-190` |
+| 2 | 2d' | T2.18 | Đã hợp nhất vào `moc-2` (`25d6d05`) | `m2/T2.18` | Sửa L2, L3 của V2 lần 1; lỗi chặn ở gateway, dev seed, nhật ký .NET |
+| 2 | 2d' | T2.C10 | Đã hợp nhất vào `moc-2` (`39f807d`) | `m2/T2.C10` | Hợp đồng cho L1 (`CC-103` áp đề xuất mặc định, `blockchain.verification_code`), G1 (tập ghi mốc tức thời một nguồn, `kiem-tra-ghi-moc-tuc-thoi.py`), G2 (`QT-SIG1`–`QT-SIG5`), G3 (`QT-C4a`), G4 (`AC-060`); `CC-189`, `CC-190` |
+| 2 | 2d'' | T2.6f, T2.3e, T2.5f | Đã hợp nhất vào `moc-2` (`f45083d`, `bf48bed`, `cfdcdd4`) | `m2/T2.6f`, `m2/T2.3e`, `m2/T2.5f` | Theo hợp đồng T2.C10: kiểm chữ ký trước khi ghi, lỗi mã hồ sơ, `AC-060` (T2.6f); mã xác minh thật, `restriction_add` tức thời (T2.3e); chữ ký công dân, `permission_codes` theo vai trò (T2.5f) |
+| 2 | 2e | V2 lần 2 | **Không đạt** | `moc-2` | `reports/V2-lan-2.md`: L4 gắn người ký trên Compose (`SignerBindings`), L5 web chưa có đường ký số (`CC-169`); ghi nhận G5–G12 |
+| 2 | 2e' | T2.7f | Đã hợp nhất vào `moc-2` (`bf0b813`) | `m2/T2.7f` | G12 của V2 lần 2: kiểm schema sự kiện an toàn luồng trong test tích hợp |
+| 2 | 2e' | T2.C11 | Đang làm | `m2/T2.C11` | Hợp đồng cho L4, L5: ký từ xa (`CC-169`, `CC-176`, `CC-189` áp đề xuất mặc định; `document.signing_request`, `document.signer_certificate_binding`, `QT-SIG6`, `QT-SR1`–`QT-SR9`, `QT-SB1`–`QT-SB5`), G7 (đếm lượt đăng nhập cán bộ), G8 (TSA ngừng, dấu mức lô), `QT-P1a`, `AC-060`, `QT-SIG3`; `CC-191`–`CC-194` |
 
 Việc còn mở sau Mốc 0, không thuộc T0.8:
 

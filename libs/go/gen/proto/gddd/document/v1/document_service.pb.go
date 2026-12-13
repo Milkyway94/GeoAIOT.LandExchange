@@ -914,7 +914,13 @@ type VerifySignatureRequest struct {
 	CertificateSerial string `protobuf:"bytes,2,opt,name=certificate_serial,json=certificateSerial,proto3" json:"certificate_serial,omitempty"`
 	// identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
 	// Từ task T2.C10: đúng một trong officer_id, citizen_id có giá trị (chuỗi rỗng là vắng mặt); cả hai
-	// rỗng hoặc cả hai có giá trị trả INVALID_ARGUMENT.
+	// rỗng hoặc cả hai có giá trị trả INVALID_ARGUMENT. Từ task T2.C11 (đề xuất, docs/04 QT-SIG3): cả hai có
+	// giá trị thì kèm google.rpc.BadRequest, vi phạm trường "citizen_id", mô tả "conflicts_with_officer_id".
+	// Từ task T2.C11 (đề xuất của tài liệu, CC-176 còn mở; docs/04 QT-SIG6): chứng thư trong bản ghi chữ ký
+	// phải trùng (tổ chức cấp, số sê-ri) của một dòng document.signer_certificate_binding đang active của
+	// officer_id; không có thì valid = false, failure_reason "signer_mismatch"; evidence.signer_binding =
+	// "registry", evidence.binding_id là id dòng gắn. Bỏ hai cách gắn của T2.5b (UID trong chứng thư bằng
+	// officer.id, cấu hình Signatures:SignerBindings).
 	OfficerId string `protobuf:"bytes,3,opt,name=officer_id,json=officerId,proto3" json:"officer_id,omitempty"`
 	// SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte. Bên gọi tính theo docs/09
 	// mục 9.4a (JCS RFC 8785 của đối tượng được ký, rồi SHA-256) khi không gửi signed_object.
@@ -927,9 +933,13 @@ type VerifySignatureRequest struct {
 	SignedObject *SignedObject `protobuf:"bytes,5,opt,name=signed_object,json=signedObject,proto3,oneof" json:"signed_object,omitempty"`
 	// Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G2), tương thích ngược: identity.citizen.id
 	// của công dân ký khi nộp hồ sơ (POST /api/v1/cases/{id}/submit, docs/04 QT-SIG1). Dòng lưu ghi
-	// citizen_id (document V005). Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189; tới khi chốt
-	// document-service kiểm chuỗi chứng thư, hiệu lực, thu hồi và mã băm, KHÔNG kiểm chứng thư thuộc đúng
-	// công dân, và ghi evidence.signer_binding = "not_checked_cc189".
+	// citizen_id (document V005). Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189. Từ task T2.C11
+	// (đề xuất mặc định đang áp, docs/04 QT-SIG6): document-service lấy số định danh của công dân qua
+	// AccessService.GetCitizenSignerIdentity và so với số định danh ghi trong chủ thể chứng thư (thuộc tính
+	// UID 0.9.2342.19200300.100.1.1 dạng "CCCD:<12 chữ số>" hoặc "CMND:<9 hoặc 12 chữ số>", hoặc
+	// serialNumber 2.5.4.5 cùng dạng; dạng chính xác CẦN CHỐT CC-192). Khớp: evidence.signer_binding =
+	// "national_id". Lệch: valid = false, failure_reason "signer_mismatch". Chứng thư không mang số định danh
+	// nhận ra được: như trước T2.C11, không kiểm gắn và ghi evidence.signer_binding = "not_checked_cc189".
 	CitizenId     string `protobuf:"bytes,6,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1097,6 +1107,8 @@ type VerifySignatureResponse struct {
 	// đúng nội dung.
 	Valid bool `protobuf:"varint,1,opt,name=valid,proto3" json:"valid,omitempty"`
 	// Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch".
+	// Từ task T2.C11 (đề xuất của tài liệu): bên gọi đưa nguyên giá trị này vào details của lỗi
+	// 403 AUTH_SIGNATURE_INVALID (docs/04 QT-SIG2), nên giá trị là mã dạng [a-z][a-z0-9_]*, không là câu.
 	FailureReason *string `protobuf:"bytes,2,opt,name=failure_reason,json=failureReason,proto3,oneof" json:"failure_reason,omitempty"`
 	// Thời điểm ký.
 	SignedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=signed_at,json=signedAt,proto3,oneof" json:"signed_at,omitempty"`

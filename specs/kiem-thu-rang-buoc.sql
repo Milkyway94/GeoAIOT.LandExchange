@@ -1383,3 +1383,185 @@ VALUES ('GL-SIG-624', 'GL-SERIAL-624', 'case.submit', 'transaction_case', 'gia-l
 SELECT signature_id, officer_id IS NULL AS khong_can_bo, citizen_id FROM document.officer_signature_verification
  WHERE signature_id LIKE 'GL-SIG-62%' ORDER BY signature_id;
 :xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T63: gắn chứng thư cá nhân với tài khoản cán bộ (task T2.C11, document V006, đề xuất; CC-176 còn mở).
+-- Chỉ quản trị hệ thống khai, không khai cho chính mình; một chứng thư một cán bộ tại một thời điểm; chỉ
+-- chuyển active -> revoked; không xoá. Dữ liệu giả lập: mọi uuid, số sê-ri, tên chủ thể do phép thử tự đặt.
+-- 10 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\set quan_tri 'SET app.actor_kind = ''officer''; SET app.actor_id = ''00000000-0000-0000-0000-0000000b0ad1''; SET app.roles = ''{system_admin}''; SET app.city_wide = ''on''; SET app.can_view_case_content = ''off'';'
+\echo ''
+\echo '### T63. (a) Quan tri he thong khai chung thu cho can bo A -> THANH CONG'
+:quan_tri
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signer_certificate_binding (id, officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-4000-8000-0000000f6301', '00000000-0000-0000-0000-0000000b0a01', 'ca_mock', 'gia-lap-key-631',
+        '1a2b631', 'CN=CA GIA LAP - CAP 2', 'CN=CAN BO GIA LAP A', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+\echo ''
+\echo '### T63. (b) Tu khai cho chinh minh -> BI CHAN; cung chung thu cho can bo B khi dang active -> BI CHAN; cung tai khoan ky -> BI CHAN; so se-ri sai dang -> BI CHAN'
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0ad1', 'ca_mock', 'gia-lap-key-632', '1a2b632', 'CN=CA GIA LAP - CAP 2',
+        'CN=QUAN TRI GIA LAP', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-633', '1a2b631', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP A', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-631', '1a2b634', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP B', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-635', '1A:2B:63:5', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP B', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+:xoa_ngu_canh
+\echo ''
+\echo '### T63. (c) Can bo khong phai quan tri khai -> BI CHAN; phien system khai -> BI CHAN'
+:can_bo_a
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-636', '1a2b636', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP B', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0a01', 'Gia lap kiem thu');
+:xoa_ngu_canh
+SET app.actor_kind = 'system';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-637', '1a2b637', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP B', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+:xoa_ngu_canh
+\echo ''
+\echo '### T63. (d) Can bo A doc gan cua chinh minh -> 1 dong; can bo B -> 0 dong'
+:can_bo_a
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS so_gan_can_bo_a FROM document.signer_certificate_binding;
+:xoa_ngu_canh
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0a02';
+SET app.roles = '{verification_officer}';
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS so_gan_can_bo_b FROM document.signer_certificate_binding;
+:xoa_ngu_canh
+\echo ''
+\echo '### T63. (e) Sua chu the khi dang active -> BI CHAN; thu hoi khong ly do -> BI CHAN; thu hoi co ly do -> THANH CONG; mo lai -> BI CHAN; DELETE -> BI CHAN'
+:quan_tri
+SET SESSION AUTHORIZATION svc_document;
+UPDATE document.signer_certificate_binding SET certificate_subject = 'CN=KHAC', version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6301';
+UPDATE document.signer_certificate_binding SET status = 'revoked', revoked_by = '00000000-0000-0000-0000-0000000b0ad1',
+       revoked_at = now(), version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6301';
+UPDATE document.signer_certificate_binding SET status = 'revoked', revoked_by = '00000000-0000-0000-0000-0000000b0ad1',
+       revoked_at = now(), revoke_reason = 'Gia lap: chung thu thay the', version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6301';
+UPDATE document.signer_certificate_binding SET status = 'active', revoked_by = NULL, revoked_at = NULL,
+       revoke_reason = NULL, version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6301';
+:xoa_ngu_canh
+DELETE FROM document.signer_certificate_binding WHERE id = '00000000-0000-4000-8000-0000000f6301';
+\echo ''
+\echo '### T63. (f) Sau khi thu hoi, cung chung thu gan cho can bo B -> THANH CONG'
+:quan_tri
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signer_certificate_binding (officer_id, provider_code, provider_signer_ref, certificate_serial,
+  certificate_issuer, certificate_subject, certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-key-631', '1a2b631', 'CN=CA GIA LAP - CAP 2',
+        'CN=CAN BO GIA LAP A', now() - interval '1 day', now() + interval '1 year',
+        '00000000-0000-0000-0000-0000000b0ad1', 'Gia lap kiem thu');
+SELECT officer_id, status FROM document.signer_certificate_binding WHERE certificate_serial = '1a2b631' ORDER BY declared_at, status;
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T64: yêu cầu ký từ xa (task T2.C11, document V006, đề xuất; CC-169 còn mở). Đúng một người ký, cán bộ phải
+-- có gắn chứng thư, mã băm là SHA-256 của chuỗi JCS, một yêu cầu đang chờ cho cùng người ký và mã băm, chỉ
+-- chuyển pending -> trạng thái cuối, bất biến sau đó, quản trị hệ thống không đọc yêu cầu của người khác.
+-- Dữ liệu giả lập. 8 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T64. (a) Cong dan tao yeu cau cua chinh minh -> THANH CONG; tao thay cong dan khac -> BI CHAN; trung yeu cau dang cho -> BI CHAN; ma bam khong phai bam cua chuoi -> BI CHAN'
+SET app.actor_kind = 'citizen';
+SET app.actor_id = '00000000-0000-4000-8000-0000000c6401';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signing_request (id, citizen_id, provider_code, provider_request_ref, action_code, target_type,
+  target_id, canonical_json, signed_digest, display_text, expires_at)
+VALUES ('00000000-0000-4000-8000-0000000f6401', '00000000-0000-4000-8000-0000000c6401', 'ca_mock', 'gia-lap-req-641',
+        'case.submit', 'transaction_case', 'gia-lap-641', convert_to('{"a":641}', 'UTF8'),
+        sha256(convert_to('{"a":641}', 'UTF8')), 'Ky gui ho so gia lap', now() + interval '5 minutes');
+INSERT INTO document.signing_request (citizen_id, provider_code, provider_request_ref, action_code, target_type,
+  target_id, canonical_json, signed_digest, expires_at)
+VALUES ('00000000-0000-4000-8000-0000000c6402', 'ca_mock', 'gia-lap-req-642', 'case.submit', 'transaction_case',
+        'gia-lap-642', convert_to('{"a":642}', 'UTF8'), sha256(convert_to('{"a":642}', 'UTF8')), now() + interval '5 minutes');
+INSERT INTO document.signing_request (citizen_id, provider_code, provider_request_ref, action_code, target_type,
+  target_id, canonical_json, signed_digest, expires_at)
+VALUES ('00000000-0000-4000-8000-0000000c6401', 'ca_mock', 'gia-lap-req-643', 'case.submit', 'transaction_case',
+        'gia-lap-641', convert_to('{"a":641}', 'UTF8'), sha256(convert_to('{"a":641}', 'UTF8')), now() + interval '5 minutes');
+INSERT INTO document.signing_request (citizen_id, provider_code, provider_request_ref, action_code, target_type,
+  target_id, canonical_json, signed_digest, expires_at)
+VALUES ('00000000-0000-4000-8000-0000000c6401', 'ca_mock', 'gia-lap-req-644', 'case.submit', 'transaction_case',
+        'gia-lap-644', convert_to('{"a":644}', 'UTF8'), sha256('khac'::bytea), now() + interval '5 minutes');
+:xoa_ngu_canh
+\echo ''
+\echo '### T64. (b) Can bo tao yeu cau khong co gan chung thu -> BI CHAN; co gan -> THANH CONG'
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0a02';
+SET app.roles = '{verification_officer}';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.signing_request (officer_id, provider_code, provider_request_ref, action_code, target_type,
+  target_id, target_version, canonical_json, signed_digest, expires_at)
+VALUES ('00000000-0000-0000-0000-0000000b0a02', 'ca_mock', 'gia-lap-req-645', 'case.approve', 'transaction_case',
+        'gia-lap-645', '3', convert_to('{"a":645}', 'UTF8'), sha256(convert_to('{"a":645}', 'UTF8')), now() + interval '5 minutes');
+INSERT INTO document.signing_request (id, officer_id, binding_id, provider_code, provider_request_ref, action_code,
+  target_type, target_id, target_version, canonical_json, signed_digest, expires_at)
+SELECT '00000000-0000-4000-8000-0000000f6406', '00000000-0000-0000-0000-0000000b0a02', b.id, 'ca_mock', 'gia-lap-req-646',
+       'case.approve', 'transaction_case', 'gia-lap-646', '3', convert_to('{"a":646}', 'UTF8'),
+       sha256(convert_to('{"a":646}', 'UTF8')), now() + interval '5 minutes'
+  FROM document.signer_certificate_binding b
+ WHERE b.officer_id = '00000000-0000-0000-0000-0000000b0a02' AND b.status = 'active';
+:xoa_ngu_canh
+\echo ''
+\echo '### T64. (c) Ky xong thieu signature_id -> BI CHAN; ky xong du -> THANH CONG; doi signed -> expired -> BI CHAN; sua chuoi JCS -> BI CHAN; DELETE -> BI CHAN'
+SET app.actor_kind = 'citizen';
+SET app.actor_id = '00000000-0000-4000-8000-0000000c6401';
+SET SESSION AUTHORIZATION svc_document;
+UPDATE document.signing_request SET status = 'signed', certificate_serial = '1a2b641', completed_at = now(),
+       version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6401';
+UPDATE document.signing_request SET status = 'signed', signature_id = 'GL-SIG-641', certificate_serial = '1a2b641',
+       signed_at = now(), completed_at = now(), version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6401';
+UPDATE document.signing_request SET status = 'expired', status_reason = 'expired_unconfirmed', signature_id = NULL,
+       certificate_serial = NULL, signed_at = NULL, version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6401';
+:xoa_ngu_canh
+SET app.actor_kind = 'officer';
+SET app.actor_id = '00000000-0000-0000-0000-0000000b0a02';
+SET app.roles = '{verification_officer}';
+SET SESSION AUTHORIZATION svc_document;
+UPDATE document.signing_request SET canonical_json = convert_to('{"a":0}', 'UTF8'),
+       signed_digest = sha256(convert_to('{"a":0}', 'UTF8')), status = 'rejected', status_reason = 'declined_by_signer',
+       completed_at = now(), version = version + 1
+ WHERE id = '00000000-0000-4000-8000-0000000f6406';
+:xoa_ngu_canh
+DELETE FROM document.signing_request WHERE id = '00000000-0000-4000-8000-0000000f6401';
+\echo ''
+\echo '### T64. (d) Doc: cong dan -> 1 dong cua minh; quan tri he thong -> 0 dong (rang buoc 9)'
+SET app.actor_kind = 'citizen';
+SET app.actor_id = '00000000-0000-4000-8000-0000000c6401';
+SET SESSION AUTHORIZATION svc_document;
+SELECT status, signature_id FROM document.signing_request ORDER BY created_at;
+:xoa_ngu_canh
+:quan_tri
+SET SESSION AUTHORIZATION svc_document;
+SELECT count(*) AS so_yeu_cau_quan_tri_doc FROM document.signing_request;
+:xoa_ngu_canh

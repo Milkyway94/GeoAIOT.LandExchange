@@ -676,7 +676,9 @@ paths:
         (action_code case.submit, target_type transaction_case, target_id là id hồ
         sơ, target_version null; docs/09 mục 9.4a). Không hợp lệ: 403
         AUTH_SIGNATURE_INVALID. Không kiểm được: 502 INTEGRATION_UNAVAILABLE. Hồ sơ
-        giữ draft. Gắn chứng thư với công dân: CC-189.
+        giữ draft. Gắn chứng thư với công dân: CC-189 (từ task T2.C11 đang áp đề xuất
+        mặc định: đối chiếu số định danh trong chứng thư, QT-SIG6). Lấy signature_id:
+        POST /signing-requests với signed_object như trên (docs/04 mục 3.6a).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IdempotencyKey
