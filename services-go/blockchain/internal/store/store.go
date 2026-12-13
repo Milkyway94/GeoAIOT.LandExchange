@@ -33,6 +33,8 @@ const batchLockKey = 761002
 type Store struct {
 	pool *pgxpool.Pool
 	read *pgxpool.Pool
+	// codeGen sinh mã xác minh; nil là NewVerificationCode (vcode.go).
+	codeGen func() (string, error)
 }
 
 func openPool(ctx context.Context, url string) (*pgxpool.Pool, error) {

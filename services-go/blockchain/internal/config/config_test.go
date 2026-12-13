@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	libcfg "gddd-cantho/libs/go/config"
+	"gddd-cantho/services-go/blockchain/internal/ledger"
 )
 
 func base() map[string]string {
@@ -36,8 +37,8 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("mặc định sai: %+v", c)
 	}
 	types, _ := c.ImmediateTypes()
-	if len(types) != 3 {
-		t.Fatal("ba loại tức thời mặc định")
+	if len(types) != 4 || !types[ledger.RecordRestrictionAdd] {
+		t.Fatal("bốn loại tức thời mặc định, gồm restriction_add")
 	}
 }
 
@@ -109,5 +110,14 @@ func TestLayersPhase2a(t *testing.T) {
 	l, _ := c.Layers()
 	if len(l) != 2 || l[1].Network != "besu" || l[1].Role != "secondary" {
 		t.Fatalf("được %v", l)
+	}
+}
+
+// G1 (V2): restriction_add thuộc tập bắt buộc ghi mốc tức thời; bớt nó là bị từ chối.
+func TestRejectsDroppingRestrictionAdd(t *testing.T) {
+	env := base()
+	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change"
+	if _, err := load(env); err == nil {
+		t.Fatal("bớt restriction_add phải bị từ chối")
 	}
 }

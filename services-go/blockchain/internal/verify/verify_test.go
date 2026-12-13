@@ -20,6 +20,13 @@ import (
 
 type nopStore struct{}
 
+// noCodes là bảng verification_code rỗng: không mã nào tra được.
+type noCodes struct{}
+
+func (noCodes) RecordForVerificationCode(context.Context, string) (store.RecordKey, bool, error) {
+	return store.RecordKey{}, false, nil
+}
+
 func (nopStore) RecordStatuses(context.Context, []store.RecordKey) ([]store.RecordStatus, error) {
 	return nil, nil
 }
@@ -44,7 +51,7 @@ func (s *sink) InsertOutbox(_ context.Context, evs ...store.Outbox) error {
 
 func newHandler(alerts *sink) (*Handler, *[]time.Duration) {
 	var slept []time.Duration
-	h := &Handler{Service: &Service{Resolver: Unassigned{}, Store: nopStore{}}, Scanner: &Scanner{Step: time.Second, Max: 5 * time.Second},
+	h := &Handler{Service: &Service{Resolver: TableResolver{Codes: noCodes{}}, Store: nopStore{}}, Scanner: &Scanner{Step: time.Second, Max: 5 * time.Second},
 		Alerts: alerts, Floor: 50 * time.Millisecond, IPPepper: []byte("muoi-ip-0123456789"), IPHashKey: []byte(testIPHashKey),
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC) },

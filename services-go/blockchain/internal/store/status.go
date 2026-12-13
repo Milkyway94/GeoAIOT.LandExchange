@@ -34,6 +34,9 @@ type RecordStatus struct {
 	PrimaryStatus ledger.Status
 	// AnchoredAt chỉ có khi PrimaryStatus = confirmed.
 	AnchoredAt *time.Time
+	// VerificationCode là mã xác minh đã gán (blockchain.verification_code); chỉ có khi
+	// PrimaryStatus = confirmed và mã đã gán. Không bao giờ là giá trị tạm hay giá trị giả.
+	VerificationCode *string
 }
 
 // RecordStatuses trả trạng thái mốc của các khoá đã từng gửi; khoá chưa gửi không có trong kết quả.
@@ -79,6 +82,11 @@ func (s *Store) RecordStatuses(ctx context.Context, keys []RecordKey) ([]RecordS
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return nil, err
+		}
+		if st.PrimaryStatus == ledger.StatusConfirmed {
+			if st.VerificationCode, err = verificationCodeOf(ctx, s.read, k); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, st)
 	}

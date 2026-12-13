@@ -259,8 +259,8 @@ func clip(s string) string {
 	return s
 }
 
-// MarkReceipt ghi kết quả gửi: submitted hoặc confirmed. Khi confirmed, phát audit.anchor_confirmed
-// qua outbox trong cùng giao dịch. Chỉ ghi các giá trị lớp sổ cái thật sự trả về.
+// MarkReceipt ghi kết quả gửi: submitted hoặc confirmed. Khi confirmed, gán mã xác minh cho bản ghi
+// của lô (chỉ lô primary) và phát audit.anchor_confirmed qua outbox trong cùng giao dịch. Chỉ ghi các giá trị lớp sổ cái thật sự trả về.
 func (s *Store) MarkReceipt(ctx context.Context, a Anchor, r ledger.Receipt, now time.Time) error {
 	return s.tx(ctx, func(t pgx.Tx) error {
 		at := now
@@ -281,6 +281,11 @@ func (s *Store) MarkReceipt(ctx context.Context, a Anchor, r ledger.Receipt, now
 		}
 		if tag.RowsAffected() == 0 || r.Status != ledger.StatusConfirmed {
 			return nil
+		}
+		// QT-VC9: lô primary vừa confirmed thì gán mã xác minh ngay trong cùng giao dịch (lô secondary,
+		// archive không gán gì). Gán lỗi thì cả việc ghi xác nhận rollback, lô được gửi lại lượt sau.
+		if _, err := assignCodes(ctx, t, a.ID, s.generator()); err != nil {
+			return err
 		}
 		payload, err := json.Marshal(map[string]any{"anchor_id": a.ID, "network": string(a.Network),
 			"tx_hash": r.TxHash, "block_number": r.BlockNumber, "event_count": a.EventCount})

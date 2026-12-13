@@ -2,10 +2,10 @@
 // trường is_valid, anchored_at, event_category, integrity_status; integrity_status tính trên lớp
 // đang là primary của lô qua interface Adapter.
 //
-// CẦN CHỐT: T0.5-VERIFICATION-CODE (CC-103) — nguồn của mã xác minh chưa chốt và lược đồ
-// db/blockchain chưa có cột lưu mã. Vì vậy service KHÔNG phát mã nào (RecordAnchorStatus không bao
-// giờ có verification_code) và Resolver mặc định (Unassigned) không giải được mã nào: mọi mã đúng
-// định dạng đi nhánh is_valid = false (QT-VC1). Không sinh mã tạm, không sinh mã giả.
+// Mã tra trong bảng blockchain.verification_code (task T2.3e theo hợp đồng T2.C10, QT-VC9, QT-VC10):
+// mã -> (record_type, record_id) -> lô primary hiện tại -> integrity_status. Mã đúng định dạng mà không
+// có trong bảng đi nhánh is_valid = false (QT-VC1), không lộ thông tin nào khác.
+// CẦN CHỐT: CC-103 — nguồn của mã xác minh còn mở; đây là đề xuất mặc định của T2.C10.
 package verify
 
 import (
@@ -29,12 +29,19 @@ type Resolver interface {
 	Resolve(ctx context.Context, code string) (key store.RecordKey, found bool, err error)
 }
 
-// Unassigned là Resolver khi chưa có nguồn mã (CC-103): không mã nào tra được.
-type Unassigned struct{}
+// CodeLookup giải mã trong bảng verification_code (store.Store hiện thực).
+type CodeLookup interface {
+	RecordForVerificationCode(ctx context.Context, code string) (store.RecordKey, bool, error)
+}
 
-// Resolve luôn trả không tìm thấy.
-func (Unassigned) Resolve(context.Context, string) (store.RecordKey, bool, error) {
-	return store.RecordKey{}, false, nil
+// TableResolver là Resolver đọc bảng blockchain.verification_code: khớp đúng toàn bộ mã.
+type TableResolver struct {
+	Codes CodeLookup
+}
+
+// Resolve tra mã trong bảng.
+func (r TableResolver) Resolve(ctx context.Context, code string) (store.RecordKey, bool, error) {
+	return r.Codes.RecordForVerificationCode(ctx, code)
 }
 
 // Result là đúng bốn trường của VerificationCodeResult. Thêm trường phải qua rà soát an toàn

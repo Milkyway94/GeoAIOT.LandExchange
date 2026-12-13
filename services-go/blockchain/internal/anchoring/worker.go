@@ -9,7 +9,10 @@
 //     token đã kiểm ghi vào blockchain_anchor.tsa_token, tsa_authority, tsa_timestamp (docs/09 mục 9.6
 //     "Định dạng cây Merkle và bằng chứng"); TSA không khả dụng thì lô vẫn gửi lên sổ cái, dấu thời
 //     gian đóng bổ sung ở lượt sau;
-//   - đối chiếu: lô secondary đã xác nhận được đối chiếu với lô primary cùng nhóm (cross_check_status).
+//   - đối chiếu: lô secondary đã xác nhận được đối chiếu với lô primary cùng nhóm (cross_check_status);
+//   - gán mã xác minh bù (QT-VC9): mã thường được gán ngay trong giao dịch xác nhận lô primary; tác vụ
+//     này gán cho bản ghi nào của lô primary confirmed còn thiếu mã. Idempotent, an toàn khi nhiều bản
+//     sao chạy cùng lúc (mỗi bản ghi tối đa một mã, ràng buộc uq_vc_record).
 //
 // Không có nhánh nào đánh dấu "đã ghi mốc" khi lớp sổ cái chưa xác nhận (CLAUDE.md ràng buộc 6).
 package anchoring
@@ -39,6 +42,8 @@ type Store interface {
 	MarkCrossCheck(ctx context.Context, anchorID string, result ledger.CrossCheck, note string, now time.Time) error
 	UnstampedGroups(ctx context.Context, limit int) ([]store.GroupRoot, error)
 	StampGroup(ctx context.Context, g store.GroupRoot, st tsa.Stamp) (int, error)
+	AnchorsMissingCodes(ctx context.Context, limit int) ([]string, error)
+	AssignVerificationCodes(ctx context.Context, anchorID string) (int, error)
 }
 
 // Stamper cấp dấu thời gian RFC 3161 trên một mã băm.
@@ -218,12 +223,39 @@ func (w *Worker) CrossCheckOnce(ctx context.Context) error {
 	return nil
 }
 
+// AssignCodesOnce gán mã xác minh cho bản ghi còn thiếu mã của các lô primary đã confirmed. Trả số
+// mã đã gán. Lô chưa confirmed không bao giờ được gán (store và trigger trg_vc_guard cùng chặn).
+func (w *Worker) AssignCodesOnce(ctx context.Context) (int, error) {
+	ids, err := w.Store.AnchorsMissingCodes(ctx, pageSize)
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	for _, id := range ids {
+		n, err := w.Store.AssignVerificationCodes(ctx, id)
+		total += n
+		if err != nil {
+			return total, fmt.Errorf("gán mã xác minh cho lô %s: %w", id, err)
+		}
+	}
+	return total, nil
+}
+
+func (w *Worker) assignCodes(ctx context.Context) {
+	if n, err := w.AssignCodesOnce(ctx); err != nil && ctx.Err() == nil {
+		w.Logger.ErrorContext(ctx, "gán mã xác minh bù lỗi, sẽ thử lại", slog.String("error", err.Error()))
+	} else if n > 0 {
+		w.Logger.InfoContext(ctx, "đã gán mã xác minh bù", slog.Int("codes", n))
+	}
+}
+
 // Run chạy đến khi ctx huỷ.
 func (w *Worker) Run(ctx context.Context) error {
 	batchTick := time.NewTicker(w.BatchInterval)
 	defer batchTick.Stop()
 	pollTick := time.NewTicker(w.PollInterval)
 	defer pollTick.Stop()
+	w.assignCodes(ctx) // bù cho lô đã xác nhận trước khi có bảng mã hoặc trước lần khởi động lại
 	for {
 		select {
 		case <-ctx.Done():
@@ -235,6 +267,7 @@ func (w *Worker) Run(ctx context.Context) error {
 				w.Logger.InfoContext(ctx, "đã gom lô ghi mốc", slog.Int("records", n))
 			}
 			w.stamp(ctx)
+			w.assignCodes(ctx)
 		case <-pollTick.C:
 			if err := w.SubmitOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("error", err.Error()))

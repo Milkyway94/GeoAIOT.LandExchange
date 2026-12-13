@@ -180,7 +180,7 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	}
 
 	app := &App{}
-	verifySvc := &verify.Service{Resolver: verify.Unassigned{}, Store: st, Registry: registry}
+	verifySvc := &verify.Service{Resolver: verify.TableResolver{Codes: st}, Store: st, Registry: registry}
 	app.GRPC, err = grpcserver.New(grpcserver.Options{Logger: logger, Environment: cfg.Environment})
 	if err != nil {
 		return nil, err
