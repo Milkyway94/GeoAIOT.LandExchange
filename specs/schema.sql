@@ -7263,6 +7263,203 @@ CREATE POLICY p_osv_read ON officer_signature_verification FOR SELECT
 
 CALL common.transfer_schema_ownership('document');
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V005__verification_code.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V005__verification_code.sql
+--
+-- Task T2.C10, từ báo cáo V2 (lỗi L1, CC-103). ĐỀ XUẤT MẶC ĐỊNH của tài liệu, không phải bản chốt:
+-- CC-103 (nguồn của mã xác minh) vẫn mở; bảng này cho phép lập trình trong khi chờ trả lời
+-- (CLAUDE.md "làm được bằng tham số hoá thì làm"). Xem docs/09 mục 9.6 "Mã xác minh và mã giao
+-- dịch: hai thứ khác nhau", docs/04 mục 3.16 QT-VC3, QT-VC9, QT-VC10, docs/03 mục 10.2c.
+--
+-- Mã xác minh là KHOÁ TRA CỨU cho công dân, không phải bằng chứng kỹ thuật:
+--   - sinh bằng bộ sinh số ngẫu nhiên an toàn, 16 byte (128 bit), mã hoá base64url không đệm, đúng
+--     22 ký tự (QT-VC3); không suy ra được từ mã hồ sơ, id bản ghi hay thời điểm;
+--   - một mã cho một bản ghi được ghi mốc (record_type, record_id), gán MỘT LẦN, CHỈ KHI bản ghi đã thuộc
+--     một lô primary ở trạng thái confirmed (trigger trg_vc_guard). Chưa ghi mốc thì không có mã nào
+--     (CLAUDE.md ràng buộc 6: không mã giả);
+--   - không đổi khi chuyển pha (cutover chỉ đổi anchor_role): trạng thái toàn vẹn khi tra luôn tính lại
+--     trên lớp đang là primary của lô (docs/03 mục 10.2a), nên mã giữ nguyên còn nguồn đối chiếu đổi.
+-- Mã giao dịch trên sổ cái (blockchain_anchor.tx_hash, mắt chuỗi băm) là bằng chứng kỹ thuật, cán bộ
+-- xem; KHÔNG dùng làm mã xác minh cho công dân.
+--
+-- Bảng bất biến (forbid_update_delete), svc_blockchain chỉ SELECT, INSERT như ba bảng bất biến khác của
+-- schema (V002). Không chính sách hàng: schema blockchain không bật RLS ở bảng nào; endpoint tra cứu
+-- công khai đọc qua blockchain-service, không trả cột nào của bảng ngoài bốn trường QT-VC8.
+-- Phụ thuộc: common V001 (forbid_update_delete), blockchain V001, V002.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+CREATE TABLE verification_code (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code         text NOT NULL,
+  record_type  ledger_record_type NOT NULL,
+  record_id    uuid NOT NULL,
+  anchor_id    uuid NOT NULL REFERENCES blockchain_anchor(id),
+  assigned_at  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_vc_code   UNIQUE (code),
+  CONSTRAINT uq_vc_record UNIQUE (record_type, record_id),
+  -- base64url không đệm của đúng 16 byte: 22 ký tự, ký tự cuối chỉ mang 2 bit nên thuộc {A, Q, g, w}.
+  -- Chặn mã ngắn, mã có tiền tố dễ đoán và mã không phải mã hoá chuẩn của 16 byte ngẫu nhiên.
+  CONSTRAINT chk_vc_code_format CHECK (code ~ '^[A-Za-z0-9_-]{21}[AQgw]$')
+);
+COMMENT ON TABLE verification_code IS
+  'Ma xac minh cua cong dan: khoa tra cuu ngau nhien 128 bit, gan mot lan khi ban ghi da thuoc lo primary confirmed. Bat bien (T2.C10, de xuat mac dinh, CC-103 con mo).';
+COMMENT ON COLUMN verification_code.code IS
+  'base64url khong dem cua 16 byte tu bo sinh so ngau nhien an toan, dung 22 ky tu (QT-VC3). Hien thi nguyen van.';
+COMMENT ON COLUMN verification_code.anchor_id IS
+  'Lo primary da confirmed tai thoi diem gan ma. Tra cuu van tinh trang thai tren lop dang la primary cua lo (anchor_group_id), khong tren cot nay.';
+
+CREATE INDEX idx_vc_anchor ON verification_code (anchor_id);
+
+-- Chỉ gán mã khi bản ghi đã nằm trong một lô primary đã confirmed. Không có cờ, cấu hình hay nhánh
+-- nào gán mã sớm hơn (ràng buộc 6: không mã giả, không mã tạm).
+CREATE OR REPLACE FUNCTION guard_verification_code() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = blockchain, common, public
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM blockchain_anchor a
+      JOIN anchor_record_link l ON l.anchor_id = a.id
+     WHERE a.id = NEW.anchor_id
+       AND a.anchor_role = 'primary'
+       AND a.status = 'confirmed'
+       AND l.record_type = NEW.record_type
+       AND l.record_id = NEW.record_id) THEN
+    RAISE EXCEPTION
+      'verification_code: chi gan ma khi ban ghi (%, %) thuoc lo primary da confirmed; lo % chua dat (rang buoc 6, khong ma gia)',
+      NEW.record_type, NEW.record_id, NEW.anchor_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+COMMENT ON FUNCTION guard_verification_code() IS
+  'Chan gan ma xac minh cho ban ghi chua thuoc lo primary confirmed (T2.C10).';
+
+CREATE TRIGGER trg_vc_guard
+  BEFORE INSERT ON verification_code
+  FOR EACH ROW EXECUTE FUNCTION guard_verification_code();
+
+CREATE TRIGGER trg_vc_immutable
+  BEFORE UPDATE OR DELETE ON verification_code
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+GRANT SELECT, INSERT ON verification_code TO svc_blockchain;
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V012__admin_unit_short_code_required.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V012__admin_unit_short_code_required.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G3, CẦN CHỐT T2.6-MAP-SHEET-FORMAT). ĐỀ XUẤT của tài liệu,
+-- không phải bản chốt. docs/03 mục 3.1: short_code "chỉ đơn vị đang hiệu lực mới cần" — nay thành
+-- ràng buộc: phường, xã đang hiệu lực (level ward hoặc commune, status active) phải có short_code.
+--
+-- Lý do chặn ngay lúc nạp chứ không chờ lúc tạo hồ sơ: admin_unit có phiên bản (ràng buộc 2), trigger
+-- guard_admin_unit_version chặn UPDATE short_code. Nạp một phường, xã đang hiệu lực thiếu short_code thì
+-- không bao giờ bổ sung được nữa (trừ tạo phiên bản mới, CC-107), và mọi hồ sơ của đơn vị đó không sinh
+-- được mã (docs/03 mục 2.2). Cấp thành phố không dùng trong mã hồ sơ nên không bắt buộc.
+--
+-- NOT VALID: dữ liệu đã nạp trước migration này (dữ liệu giả lập của máy phát triển) có thể vi phạm;
+-- ràng buộc chỉ áp cho dòng ghi mới và dòng được UPDATE. Đóng hiệu lực một dòng cũ thiếu short_code
+-- (status sang merged, dissolved) vẫn được vì dòng mới không còn active. Muốn VALIDATE thì phải nạp
+-- lại đơn vị đó dưới phiên bản mới có short_code.
+-- Hồ sơ của đơn vị còn thiếu short_code (dữ liệu cũ): transaction-service trả 422 PARCEL_NOT_TRADABLE
+-- theo docs/04 QT-C4a, không trả 500.
+-- Phụ thuộc: land_parcel V001.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE admin_unit ADD CONSTRAINT chk_admin_unit_active_short_code CHECK (
+  level = 'city' OR status <> 'active' OR short_code IS NOT NULL) NOT VALID;
+COMMENT ON CONSTRAINT chk_admin_unit_active_short_code ON admin_unit IS
+  'Phuong, xa dang hieu luc phai co short_code de sinh ma ho so (docs/03 muc 2.2, 3.1; T2.C10, de xuat). NOT VALID.';
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V006__case_code_sheet_group.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V006__case_code_sheet_group.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G3, CẦN CHỐT T2.6-MAP-SHEET-FORMAT). ĐỀ XUẤT của tài liệu,
+-- không phải bản chốt. Quy tắc ở docs/03 mục 2.2 ("Nhóm thứ 3 lấy từ số tờ bản đồ như thế nào") và
+-- docs/04 QT-C4a.
+--
+-- case_code_sequence.map_sheet_no lưu NHÓM THỨ 3 ĐÃ CHUẨN HOÁ của mã hồ sơ (đúng 3 chữ số), không lưu
+-- nguyên văn land_parcel.map_sheet_no của iLIS. Lý do: hai cách viết cùng một tờ ('25' và '025') cho cùng
+-- nhóm '025' nhưng hai bộ đếm riêng nếu khoá theo nguyên văn, nên số thứ tự lặp lại và mã hồ sơ trùng
+-- (UNIQUE case_code chặn, giao dịch tạo hồ sơ lỗi). land_parcel.map_sheet_no KHÔNG bị ràng buộc: đó là
+-- dữ liệu của iLIS (ràng buộc 3), sàn không từ chối đồng bộ vì dạng số tờ.
+--
+-- NOT VALID: dòng bộ đếm đã ghi theo nguyên văn trước migration này (máy phát triển) có thể vi phạm.
+-- Phụ thuộc: transaction V001.
+-- =============================================================================
+
+SET search_path TO transaction, common, public;
+
+ALTER TABLE case_code_sequence ADD CONSTRAINT chk_case_seq_sheet_group CHECK (
+  map_sheet_no ~ '^[0-9]{3}$') NOT VALID;
+COMMENT ON COLUMN case_code_sequence.map_sheet_no IS
+  'Nhom thu 3 da chuan hoa cua ma ho so (3 chu so, dem 0), khong phai nguyen van so to ban do cua iLIS (T2.C10).';
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V005__citizen_signature_verification.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V005__citizen_signature_verification.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G2, CẦN CHỐT T2.6-SIGNATURE-VERIFY). ĐỀ XUẤT của tài liệu, không
+-- phải bản chốt. POST /api/v1/cases/{id}/submit nhận khối signature của công dân; trước T2.C10 không có
+-- đường nào kiểm chữ ký đó (DocumentService.VerifySignature chỉ có officer_id, bảng chỉ có officer_id).
+-- Từ T2.C10: VerifySignatureRequest có thêm citizen_id (proto, thêm trường, tương thích ngược), và mỗi lần
+-- kiểm chữ ký của công dân có đối tượng được ký cũng ghi một dòng ở bảng này (docs/09 mục 9.4a cột "Lưu").
+-- Tên bảng giữ nguyên (đổi tên là thay đổi phá vỡ cho document-service); bảng nay lưu cả chữ ký của công
+-- dân. Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189 (docs/12).
+--
+-- Thay đổi:
+--   1. officer_id bỏ NOT NULL; thêm citizen_id (identity.citizen(id), khác schema, không khoá ngoại);
+--      đúng một trong hai có giá trị (chk_osv_signer).
+--   2. Chính sách ghi: thêm nhánh phiên công dân ghi dòng của chính mình. Chính sách đọc không đổi
+--      (tiến trình nền, cán bộ được xem nội dung hồ sơ; công dân không đọc bảng này).
+-- Phụ thuộc: document V004.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+ALTER TABLE officer_signature_verification ALTER COLUMN officer_id DROP NOT NULL;
+ALTER TABLE officer_signature_verification ADD COLUMN citizen_id uuid;  -- identity.citizen(id), không khoá ngoại
+ALTER TABLE officer_signature_verification ADD CONSTRAINT chk_osv_signer CHECK (
+  num_nonnulls(officer_id, citizen_id) = 1);
+COMMENT ON COLUMN officer_signature_verification.citizen_id IS
+  'Cong dan ky (nop ho so, T2.C10). Dung mot trong officer_id, citizen_id co gia tri (chk_osv_signer).';
+COMMENT ON TABLE officer_signature_verification IS
+  'Moi lan kiem chu ky so ca nhan (can bo, tu T2.C10 ca cong dan) co doi tuong duoc ky (docs/09 muc 9.4a), hop le va khong hop le. Bat bien (T2.C8, T2.C10, de xuat).';
+
+CREATE INDEX idx_osv_citizen ON officer_signature_verification (citizen_id, checked_at DESC)
+  WHERE citizen_id IS NOT NULL;
+
+DROP POLICY p_osv_insert ON officer_signature_verification;
+CREATE POLICY p_osv_insert ON officer_signature_verification FOR INSERT
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id() AND citizen_id IS NULL)
+              OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id() AND officer_id IS NULL));
+
+CALL common.transfer_schema_ownership('document');
+
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem
 -- db/README.md mục "Dữ liệu không nằm trong migration".

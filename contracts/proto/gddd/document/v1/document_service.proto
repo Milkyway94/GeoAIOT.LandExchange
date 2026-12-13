@@ -201,6 +201,8 @@ message VerifySignatureRequest {
   // Số sê-ri chứng thư (Signature.certificate_serial).
   string certificate_serial = 2;
   // identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
+  // Từ task T2.C10: đúng một trong officer_id, citizen_id có giá trị (chuỗi rỗng là vắng mặt); cả hai
+  // rỗng hoặc cả hai có giá trị trả INVALID_ARGUMENT.
   string officer_id = 3;
   // SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte. Bên gọi tính theo docs/09
   // mục 9.4a (JCS RFC 8785 của đối tượng được ký, rồi SHA-256) khi không gửi signed_object.
@@ -211,6 +213,12 @@ message VerifySignatureRequest {
   // (ghi chú cách tuần tự hoá jcs-v1, docs/09 mục 9.3 nguyên tắc 2). Bên gọi nên gửi; vắng mặt thì
   // document-service chỉ kiểm chữ ký trên signed_digest và không lưu được chuỗi JCS.
   optional SignedObject signed_object = 5;
+  // Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G2), tương thích ngược: identity.citizen.id
+  // của công dân ký khi nộp hồ sơ (POST /api/v1/cases/{id}/submit, docs/04 QT-SIG1). Dòng lưu ghi
+  // citizen_id (document V005). Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189; tới khi chốt
+  // document-service kiểm chuỗi chứng thư, hiệu lực, thu hồi và mã băm, KHÔNG kiểm chứng thư thuộc đúng
+  // công dân, và ghi evidence.signer_binding = "not_checked_cc189".
+  string citizen_id = 6;
 }
 
 // Đối tượng được ký của một thao tác qua API (docs/09 mục 9.4a). Thêm ở task T2.C5.

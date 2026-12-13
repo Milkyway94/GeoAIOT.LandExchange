@@ -913,6 +913,8 @@ type VerifySignatureRequest struct {
 	// Số sê-ri chứng thư (Signature.certificate_serial).
 	CertificateSerial string `protobuf:"bytes,2,opt,name=certificate_serial,json=certificateSerial,proto3" json:"certificate_serial,omitempty"`
 	// identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
+	// Từ task T2.C10: đúng một trong officer_id, citizen_id có giá trị (chuỗi rỗng là vắng mặt); cả hai
+	// rỗng hoặc cả hai có giá trị trả INVALID_ARGUMENT.
 	OfficerId string `protobuf:"bytes,3,opt,name=officer_id,json=officerId,proto3" json:"officer_id,omitempty"`
 	// SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte. Bên gọi tính theo docs/09
 	// mục 9.4a (JCS RFC 8785 của đối tượng được ký, rồi SHA-256) khi không gửi signed_object.
@@ -922,7 +924,13 @@ type VerifySignatureRequest struct {
 	// signed_digest (lệch thì valid = false, failure_reason "digest_mismatch") và lưu chuỗi JCS kèm chữ ký
 	// (ghi chú cách tuần tự hoá jcs-v1, docs/09 mục 9.3 nguyên tắc 2). Bên gọi nên gửi; vắng mặt thì
 	// document-service chỉ kiểm chữ ký trên signed_digest và không lưu được chuỗi JCS.
-	SignedObject  *SignedObject `protobuf:"bytes,5,opt,name=signed_object,json=signedObject,proto3,oneof" json:"signed_object,omitempty"`
+	SignedObject *SignedObject `protobuf:"bytes,5,opt,name=signed_object,json=signedObject,proto3,oneof" json:"signed_object,omitempty"`
+	// Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G2), tương thích ngược: identity.citizen.id
+	// của công dân ký khi nộp hồ sơ (POST /api/v1/cases/{id}/submit, docs/04 QT-SIG1). Dòng lưu ghi
+	// citizen_id (document V005). Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189; tới khi chốt
+	// document-service kiểm chuỗi chứng thư, hiệu lực, thu hồi và mã băm, KHÔNG kiểm chứng thư thuộc đúng
+	// công dân, và ghi evidence.signer_binding = "not_checked_cc189".
+	CitizenId     string `protobuf:"bytes,6,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -990,6 +998,13 @@ func (x *VerifySignatureRequest) GetSignedObject() *SignedObject {
 		return x.SignedObject
 	}
 	return nil
+}
+
+func (x *VerifySignatureRequest) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
 }
 
 // Đối tượng được ký của một thao tác qua API (docs/09 mục 9.4a). Thêm ở task T2.C5.
@@ -1542,14 +1557,16 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x06 \x01(\tR\x0eidempotencyKey\"h\n" +
 	"\x1cStoreRestrictionScanResponse\x120\n" +
 	"\x14scanned_document_key\x18\x01 \x01(\tR\x12scannedDocumentKey\x12\x16\n" +
-	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\x8a\x02\n" +
+	"\x06sha256\x18\x02 \x01(\fR\x06sha256\"\xa9\x02\n" +
 	"\x16VerifySignatureRequest\x12!\n" +
 	"\fsignature_id\x18\x01 \x01(\tR\vsignatureId\x12-\n" +
 	"\x12certificate_serial\x18\x02 \x01(\tR\x11certificateSerial\x12\x1d\n" +
 	"\n" +
 	"officer_id\x18\x03 \x01(\tR\tofficerId\x12#\n" +
 	"\rsigned_digest\x18\x04 \x01(\fR\fsignedDigest\x12H\n" +
-	"\rsigned_object\x18\x05 \x01(\v2\x1e.gddd.document.v1.SignedObjectH\x00R\fsignedObject\x88\x01\x01B\x10\n" +
+	"\rsigned_object\x18\x05 \x01(\v2\x1e.gddd.document.v1.SignedObjectH\x00R\fsignedObject\x88\x01\x01\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x06 \x01(\tR\tcitizenIdB\x10\n" +
 	"\x0e_signed_object\"\xc9\x01\n" +
 	"\fSignedObject\x12\x1f\n" +
 	"\vaction_code\x18\x01 \x01(\tR\n" +
