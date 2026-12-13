@@ -14,6 +14,8 @@ Nội dung kiểm:
      5 lần sai TOTP thì khoá (AC-035); không cấp token bằng mật khẩu; claim vai trò, acr, aud.
   C. Token không mang mã quyền, phạm vi dữ liệu (docs/06 mục 5.3, docs/04 mục 2.3).
   D. Gateway: token công dân qua cụm công khai, token cán bộ qua cụm quản trị; đổi chéo bị 401.
+  Địa chỉ chuyển hướng (docs/04 QT-VR1, QT-VR5, QT-VR6; task T2.24): mỗi client cổng web khai đúng một redirect_uri
+  và đúng một địa chỉ quay về sau đăng xuất, khớp tuyệt đối; giá trị cũ, ký tự đại diện, đường con bị Keycloak 400.
 """
 
 import base64
@@ -59,12 +61,17 @@ GW_PUB = ENV.get("KC_CITIZENS_FRONTEND_URL") or f"http://localhost:{ENV.get('GAT
 GW_ADM = ENV.get("KC_OFFICERS_FRONTEND_URL") or f"http://localhost:{ENV.get('GATEWAY_ADMIN_HOST_PORT', '15486')}"
 VNEID = ENV.get("VNEID_MOCK_ISSUER") or f"http://localhost:{ENV.get('VNEID_MOCK_HOST_PORT', '15491')}"
 KC_DIRECT = f"http://127.0.0.1:{ENV.get('KEYCLOAK_HOST_PORT', '15480')}"
-WEB = ENV.get("KC_WEB_ORIGIN", "http://localhost:3000")
-ADMIN_WEB = ENV.get("KC_ADMIN_WEB_ORIGIN", "http://localhost:3000")
+# Từ T2.23 web nằm sau gateway (ingress cùng nguồn): origin web = origin gateway (task T2.24 bỏ mặc định cổng 3000).
+WEB = ENV.get("KC_WEB_ORIGIN") or GW_PUB
+ADMIN_WEB = ENV.get("KC_ADMIN_WEB_ORIGIN") or GW_ADM
 # docs/04 QT-VR1: đúng một redirect_uri của cổng web công dân, khớp tuyệt đối, không chuỗi truy vấn (task T2.22).
 CITIZEN_REDIRECT = WEB + "/dang-nhap/xu-ly"
 CITIZEN_REDIRECT_OLD = WEB + "/auth/callback"
-OFFICER_REDIRECT = ADMIN_WEB + "/admin/auth/callback"
+# docs/04 QT-VR6: đúng một địa chỉ quay về sau đăng xuất của cổng công dân (task T2.24).
+CITIZEN_POST_LOGOUT = WEB + "/"
+# docs/04 QT-VR5: cổng cán bộ dùng cùng một giá trị cho redirect_uri và post_logout_redirect_uri (task T2.24).
+OFFICER_REDIRECT = ADMIN_WEB + "/admin"
+OFFICER_REDIRECT_OLD = ADMIN_WEB + "/admin/auth/callback"
 # Trang của cổng web, nơi Keycloak chuyển về (dừng theo chuyển hướng ở đây). Từ T2.23 nguồn web trùng nguồn gateway
 # (gateway là ingress cùng nguồn), nên không dừng theo cả nguồn WEB: trang Keycloak /realms/... cũng thuộc nguồn đó.
 CITIZEN_WEB_PAGES = (WEB + "/dang-nhap", WEB + "/auth/")
@@ -236,6 +243,36 @@ class Admin:
         return st, h, (json.loads(body) if body and body.lstrip()[:1] in "[{" else body)
 
 
+# ---------------------------------------------------------------- Kiểm địa chỉ chuyển hướng (QT-VR1, VR5, VR6)
+def authorize_rejected(gw, realm, client_id, redirect_uri, stop_prefix):
+    """Gửi yêu cầu authorize với redirect_uri cho trước. Trả (bị từ chối 400 không chuyển hướng đi, mô tả)."""
+    _, challenge = pkce()
+    qs = urllib.parse.urlencode({"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code",
+                                 "scope": "openid", "state": "kiem-thu", "code_challenge": challenge,
+                                 "code_challenge_method": "S256"})
+    st, final_url, _, _ = Browser().follow("GET", f"{gw}/realms/{realm}/protocol/openid-connect/auth?" + qs,
+                                           stop_prefix=stop_prefix)
+    return st == 400 and not final_url.startswith(stop_prefix) and not final_url.startswith(VNEID), \
+        f"{st} {final_url[:90]}"
+
+
+def logout_status(gw, realm, client_id, post_logout_uri):
+    """Endpoint đăng xuất RP-initiated của Keycloak: post_logout_redirect_uri không khớp thì 400; khớp thì (không
+    có phiên) Keycloak chuyển thẳng 302 về đúng địa chỉ đó. Trả (HTTP, Location)."""
+    qs = urllib.parse.urlencode({"client_id": client_id, "post_logout_redirect_uri": post_logout_uri})
+    st, h, _ = Browser().request("GET", f"{gw}/realms/{realm}/protocol/openid-connect/logout?" + qs)
+    return st, h.get("Location") or ""
+
+
+def check_post_logout(gw, realm, client_id, good, bads):
+    st, loc = logout_status(gw, realm, client_id, good)
+    check(f"{realm}: post_logout_redirect_uri đã khai ({good}) được nhận, 302 về đúng địa chỉ đó",
+          st == 302 and loc == good, f"{st} {loc}")
+    for bad in bads:
+        st, _ = logout_status(gw, realm, client_id, bad)
+        check(f"{realm}: post_logout_redirect_uri khác giá trị đã khai bị Keycloak từ chối 400 ({bad})", st == 400, str(st))
+
+
 # ---------------------------------------------------------------- A. Realm công dân
 def citizen_login(sub, scenario="normal"):
     """Đi luồng authorization code + PKCE qua gateway công khai và giả lập VNeID.
@@ -292,15 +329,16 @@ def test_citizens(admin):
     uris = (clients[0].get("redirectUris") if isinstance(clients, list) and clients else None)
     check("QT-VR1: citizen-portal có đúng một Valid Redirect URI <origin>/dang-nhap/xu-ly, không ký tự đại diện",
           uris == [CITIZEN_REDIRECT], str(uris))
-    for bad in (CITIZEN_REDIRECT_OLD, CITIZEN_REDIRECT + "?quay_lai=%2Ftong-quan", WEB + "/dang-nhap/xu-ly/khac"):
-        _, challenge = pkce()
-        qs = urllib.parse.urlencode({"client_id": "citizen-portal", "redirect_uri": bad, "response_type": "code",
-                                     "scope": "openid", "state": "kiem-thu", "code_challenge": challenge,
-                                     "code_challenge_method": "S256"})
-        st, final_url, body, _ = Browser().follow("GET", GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" + qs,
-                                                  stop_prefix=CITIZEN_WEB_PAGES)
-        check(f"QT-VR2: Keycloak từ chối redirect_uri khác giá trị đã khai ({bad[len(WEB):]})",
-              st == 400 and not final_url.startswith(VNEID) and not final_url.startswith(CITIZEN_WEB_PAGES), f"{st} {final_url[:90]}")
+    for bad in (CITIZEN_REDIRECT_OLD, CITIZEN_REDIRECT + "?quay_lai=%2Ftong-quan", WEB + "/dang-nhap/xu-ly/khac",
+                WEB + "/*", WEB + "/", "http://localhost:3000/dang-nhap/xu-ly"):
+        ok, detail = authorize_rejected(GW_PUB, "citizens", "citizen-portal", bad, CITIZEN_WEB_PAGES)
+        check(f"QT-VR2: Keycloak từ chối redirect_uri khác giá trị đã khai ({bad})", ok, detail)
+
+    attrs = (clients[0].get("attributes") or {}) if isinstance(clients, list) and clients else {}
+    check("QT-VR6: citizen-portal có đúng một Valid Post Logout Redirect URI <origin>/, không ký tự đại diện",
+          attrs.get("post.logout.redirect.uris") == CITIZEN_POST_LOGOUT, str(attrs.get("post.logout.redirect.uris")))
+    check_post_logout(GW_PUB, "citizens", "citizen-portal", CITIZEN_POST_LOGOUT,
+                      (WEB + "/*", WEB + "/tong-quan", WEB + "/?quay_lai=%2Ftong-quan", "http://evil.example/"))
 
     st, _, existing = admin.call("GET", "/citizens/users?briefRepresentation=true&max=200")
     before = {u["username"] for u in existing}
@@ -419,6 +457,20 @@ def test_officers(admin):
     st, _, users = admin.call("GET", "/officers/users?briefRepresentation=true&max=200")
     humans = [u["username"] for u in users if not u["username"].startswith("service-account-")]
     check("không có tài khoản cán bộ cài sẵn (AC-069)", humans == [], str(humans))
+    st, _, clients = admin.call("GET", "/officers/clients?clientId=officer-portal")
+    client = clients[0] if isinstance(clients, list) and clients else {}
+    check("QT-VR5: officer-portal có đúng một Valid Redirect URI <origin cổng quản trị>/admin, không ký tự đại diện",
+          client.get("redirectUris") == [OFFICER_REDIRECT], str(client.get("redirectUris")))
+    plr = (client.get("attributes") or {}).get("post.logout.redirect.uris")
+    check("QT-VR5: officer-portal có đúng một Valid Post Logout Redirect URI, cùng giá trị <origin>/admin",
+          plr == OFFICER_REDIRECT, str(plr))
+    for bad in (OFFICER_REDIRECT_OLD, ADMIN_WEB + "/*", ADMIN_WEB + "/admin/*", ADMIN_WEB + "/admin/ho-so",
+                OFFICER_REDIRECT + "?quay_lai=%2Fadmin", ADMIN_WEB + "/", "http://evil.example/admin"):
+        ok, detail = authorize_rejected(GW_ADM, "officers", "officer-portal", bad, ADMIN_WEB_PAGES)
+        check(f"QT-VR5: Keycloak từ chối redirect_uri cán bộ khác giá trị đã khai ({bad})", ok, detail)
+    check_post_logout(GW_ADM, "officers", "officer-portal", OFFICER_REDIRECT,
+                      (OFFICER_REDIRECT_OLD, ADMIN_WEB + "/*", ADMIN_WEB + "/admin/ho-so", ADMIN_WEB + "/",
+                       "http://evil.example/admin"))
 
     username = "t21-kiem-thu-" + secrets.token_hex(4)
     password = "Kt-" + secrets.token_urlsafe(18)

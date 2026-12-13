@@ -474,7 +474,7 @@ services:
       # redirect_uri được phép của GET /auth/vneid/authorize-url: đúng redirect URI của client citizen-portal trong
       # realm citizens (infra/keycloak/realms). appsettings.json để trống nên thiếu dòng này thì đăng nhập công dân
       # luôn 400 (T2.16).
-      Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:3000}/dang-nhap/xu-ly"
+      Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/dang-nhap/xu-ly"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
     healthcheck: &dotnet_hc
       <<: *hc
@@ -770,6 +770,9 @@ services:
         PORTAL: citizen
         # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
         NEXT_PUBLIC_TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
+        # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
+        # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
+        NEXT_PUBLIC_ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
     image: landexchange-dev/citizen-web:local
     environment:
       # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua

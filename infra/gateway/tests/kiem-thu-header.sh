@@ -28,8 +28,9 @@ env_get() {
 GW_PUB="http://localhost:$(env_get GATEWAY_PUBLIC_HOST_PORT 15485)"
 GW_ADM="http://localhost:$(env_get GATEWAY_ADMIN_HOST_PORT 15486)"
 KC_DIRECT="http://127.0.0.1:$(env_get KEYCLOAK_HOST_PORT 15480)"
-WEB="$(env_get KC_WEB_ORIGIN http://localhost:3000)"
-ADMIN_WEB="$(env_get KC_ADMIN_WEB_ORIGIN http://localhost:3000)"
+# Web sau gateway (ingress cùng nguồn, T2.23): mặc định origin web = origin gateway (T2.24 bỏ mặc định cổng 3000).
+WEB="$(env_get KC_WEB_ORIGIN "$GW_PUB")"
+ADMIN_WEB="$(env_get KC_ADMIN_WEB_ORIGIN "$GW_ADM")"
 API_CSP="default-src 'none'; frame-ancestors 'none'"
 
 failures=0
@@ -139,8 +140,14 @@ expect_resource_ok "Realm công dân" "$GW_PUB" "$CIT_BAD"
 
 echo "== Cụm quản trị $GW_ADM"
 expect_api_headers "API /api/v1/admin/users (gateway sinh lỗi)" "$(headers "$GW_ADM/api/v1/admin/users")"
-OFF_AUTH="/realms/officers/protocol/openid-connect/auth?client_id=officer-portal&response_type=code&scope=openid&redirect_uri=$(enc "$ADMIN_WEB/admin/auth/callback")&$PKCE"
+# docs/04 QT-VR5: redirect_uri cán bộ đúng một giá trị <origin cổng quản trị>/admin (task T2.24).
+OFF_AUTH_BASE="/realms/officers/protocol/openid-connect/auth?client_id=officer-portal&response_type=code&scope=openid"
+OFF_AUTH="$OFF_AUTH_BASE&redirect_uri=$(enc "$ADMIN_WEB/admin")&$PKCE"
 expect_keycloak_headers "Realm cán bộ /realms/officers/.../auth (trang đăng nhập)" "$GW_ADM" "$OFF_AUTH" 200
+for bad in "$ADMIN_WEB/admin/auth/callback" "$ADMIN_WEB/admin/ho-so" "$ADMIN_WEB/*"; do
+  expect_keycloak_headers "Realm cán bộ, redirect_uri $bad bị từ chối" "$GW_ADM" \
+    "$OFF_AUTH_BASE&redirect_uri=$(enc "$bad")&$PKCE" 400
+done
 expect_keycloak_headers "Realm cán bộ, login-status-iframe.html" "$GW_ADM" "/realms/officers/protocol/openid-connect/login-status-iframe.html" 200
 expect_resource_ok "Realm cán bộ" "$GW_ADM" "$OFF_AUTH"
 
