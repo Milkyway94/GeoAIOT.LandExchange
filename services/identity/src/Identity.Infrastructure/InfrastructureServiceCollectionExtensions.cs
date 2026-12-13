@@ -1,5 +1,6 @@
 using Gddd.Landparcel.V1;
 using Gddd.Outbox;
+using Gddd.Transaction.V1;
 using Identity.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,6 +17,9 @@ public sealed class GrpcEndpointsOptions
 
     /// <summary>Địa chỉ land-parcel-service (tên phường, xã).</summary>
     public Uri? LandParcelService { get; set; }
+
+    /// <summary>Địa chỉ transaction-service (SettingService.GetSettings, task T2.C5).</summary>
+    public Uri? TransactionService { get; set; }
 }
 
 /// <summary>Đăng ký hạ tầng của identity-service.</summary>
@@ -60,6 +64,19 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddGrpcClient<LandParcelService.LandParcelServiceClient>(o =>
             o.Address = grpc.LandParcelService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:LandParcelService."));
         services.AddScoped<IAdminUnitDirectory, GrpcAdminUnitDirectory>();
+
+        // Cấu hình hệ thống (access_review_months) qua SettingService của transaction-service, có đệm và làm mới khi
+        // nhận setting.changed (task T2.C5, đề xuất).
+        services.AddGrpcClient<SettingService.SettingServiceClient>(o =>
+            o.Address = grpc.TransactionService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:TransactionService."));
+        services.AddSingleton<ISettingSource, GrpcSettingSource>();
+        var cacheOptions = new SettingCacheOptions();
+        configuration.GetSection(SettingCacheOptions.SectionName).Bind(cacheOptions);
+        services.AddSingleton(cacheOptions);
+        services.AddSingleton<CachedSystemSettings>();
+        services.AddSingleton<ISystemSettings>(sp => sp.GetRequiredService<CachedSystemSettings>());
+        services.Configure<SettingEventsOptions>(configuration.GetSection(SettingEventsOptions.SectionName));
+        services.AddHostedService<SettingChangedConsumer>();
         return services;
     }
 }

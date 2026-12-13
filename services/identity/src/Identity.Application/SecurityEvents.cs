@@ -60,10 +60,12 @@ public sealed class SecurityEventWriter(IIdentityStore store, SessionPolicy poli
 
     /// <summary>
     /// security.alert_raised v2. <paramref name="auditId"/> là bản ghi kiểm toán đi kèm (aggregate_type audit_log);
-    /// IP chỉ đi dưới dạng băm HMAC.
+    /// IP chỉ đi dưới dạng băm HMAC. <paramref name="adminUnitCode"/>: mã phường, xã khi cảnh báo gắn với đúng một
+    /// phường, xã (trường tuỳ chọn thêm ở task T2.C5, tương thích ngược trong v2); null khi không biết.
     /// </summary>
     public void AlertRaised(
-        Guid auditId, string alertCode, string actorLabel, IPAddress? clientIp, JsonObject details, EventActor actor, string? requestId, DateTimeOffset now)
+        Guid auditId, string alertCode, string actorLabel, IPAddress? clientIp, JsonObject details, string? adminUnitCode,
+        EventActor actor, string? requestId, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(alertCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(actorLabel);
@@ -74,6 +76,7 @@ public sealed class SecurityEventWriter(IIdentityStore store, SessionPolicy poli
             ["actor_label"] = actorLabel,
             ["client_ip_hash"] = ipHasher.Hash(clientIp),
             ["details"] = details,
+            ["admin_unit_code"] = string.IsNullOrWhiteSpace(adminUnitCode) ? null : adminUnitCode,
         });
     }
 }

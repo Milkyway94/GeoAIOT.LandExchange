@@ -49,12 +49,7 @@ internal static class Mappers
     public static JsonObject AccessReview(AccessReviewView view)
     {
         var r = view.Review;
-        var openedBy = new JsonObject { ["id"] = r.OpenedBy };
-        if (view.OpenedBy is { } officer)
-        {
-            openedBy["full_name"] = officer.FullName;
-            openedBy["unit_name"] = officer.UnitName;
-        }
+        var openedBy = OfficerRef(r.OpenedBy, view.OpenedBy);
 
         return new JsonObject
         {
@@ -66,18 +61,36 @@ internal static class Mappers
             ["opened_at"] = Http.Time(r.OpenedAt),
             ["due_date"] = Http.Day(r.DueDate),
             ["closed_at"] = Http.Time(r.ClosedAt),
+            ["closed_by"] = r.ClosedBy is { } closer ? OfficerRef(closer, view.ClosedBy) : null,
             ["note"] = r.Note,
             ["account_count"] = view.AccountCount,
             ["reviewed_count"] = view.ReviewedCount,
+            ["version"] = r.Version,
         };
     }
 
-    /// <summary>CitizenSession: không có token, IP chỉ ở dạng che.</summary>
+    /// <summary>common.yaml OfficerRef: id, kèm họ tên và đơn vị khi tra được.</summary>
+    private static JsonObject OfficerRef(Guid id, Officer? officer)
+    {
+        var o = new JsonObject { ["id"] = id };
+        if (officer is not null)
+        {
+            o["full_name"] = officer.FullName;
+            o["unit_name"] = officer.UnitName;
+        }
+
+        return o;
+    }
+
+    /// <summary>
+    /// CitizenSession: không có token, IP chỉ ở dạng che. device_label luôn null (task T2.C5): API quản trị phiên của
+    /// Keycloak không trả user agent, sàn không có bảng phiên công dân (CC-155); không tự suy từ nguồn khác.
+    /// </summary>
     public static JsonObject CitizenSession(CitizenSessionInfo session, string? currentSid) => new()
     {
         ["sid"] = session.Sid,
         ["is_current"] = currentSid is not null && session.Sid == currentSid,
-        ["device_label"] = session.DeviceLabel,
+        ["device_label"] = null,
         ["client_ip_masked"] = session.ClientIpMasked,
         ["started_at"] = Http.Time(session.StartedAt),
         ["last_seen_at"] = Http.Time(session.LastSeenAt),

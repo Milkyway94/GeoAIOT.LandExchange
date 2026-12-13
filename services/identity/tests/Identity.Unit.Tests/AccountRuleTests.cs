@@ -17,9 +17,8 @@ public sealed class AccountRuleTests
     [Fact]
     public void AccountPolicy_DefaultsFollowDocs()
     {
-        // docs/03: access_review_months mặc định 6; docs/06 AC-070: tài khoản mới hiệu lực theo chu kỳ rà soát.
+        // docs/06 AC-070: tài khoản mới hiệu lực theo chu kỳ rà soát. access_review_months đọc qua SettingService (T2.C5).
         var policy = new AccountPolicy();
-        Assert.Equal(6, policy.AccessReviewMonths);
         Assert.Equal(6, policy.DefaultValidityMonths);
     }
 

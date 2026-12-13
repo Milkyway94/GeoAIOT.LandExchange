@@ -567,3 +567,16 @@ public sealed class AccessReview
     /// <summary>version.</summary>
     public int Version { get; set; } = 1;
 }
+
+/// <summary>
+/// Một dòng identity.personal_data_field_catalog (docs/03 mục 10.13); chỉ ánh xạ hai cột identity-service cần để kiểm
+/// subject_scope (task T2.C5, CC-178). Chỉ đọc.
+/// </summary>
+public sealed class PersonalDataField
+{
+    /// <summary>code.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>shown_to_subject.</summary>
+    public bool ShownToSubject { get; set; }
+}

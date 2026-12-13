@@ -230,27 +230,43 @@ public sealed class DirectoryQueries(IdentityDbContext db) : IDirectoryQueries
     public async Task<AccessReviewView> DescribeAccessReviewAsync(AccessReview review, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(review);
-        RegistryBranch? branch = null;
-        OfficerListScope scope;
-        if (review.ScopeKind == AccessReview.ScopeBranch && review.RegistryBranchId is { } branchId)
-        {
-            branch = await db.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == branchId, cancellationToken).ConfigureAwait(false);
-            var units = await db.Coverage.AsNoTracking()
-                .Where(c => c.BranchId == branchId && c.ValidFrom <= today && (c.ValidTo == null || c.ValidTo > today))
-                .Select(c => c.AdminUnitCode).ToListAsync(cancellationToken).ConfigureAwait(false);
-            scope = new OfficerListScope(false, [branchId], units);
-        }
-        else
-        {
-            scope = new OfficerListScope(true, [], []);
-        }
-
+        var (branch, scope) = await ReviewScopeAsync(review, today, cancellationToken).ConfigureAwait(false);
         var openedOn = DateOnly.FromDateTime(VietnamTime.ToDisplay(review.OpenedAt).DateTime);
         var active = OfficerScopeQuery.Apply(db, scope).AsNoTracking().Where(o => o.AccountStatus == AccountStatus.Active);
         var accounts = await active.CountAsync(cancellationToken).ConfigureAwait(false);
         var reviewed = await active.CountAsync(o => o.LastAccessReviewAt != null && o.LastAccessReviewAt >= openedOn, cancellationToken).ConfigureAwait(false);
         var openedBy = await db.Officers.AsNoTracking().FirstOrDefaultAsync(o => o.Id == review.OpenedBy, cancellationToken).ConfigureAwait(false);
-        return new AccessReviewView(review, branch, openedBy, accounts, reviewed);
+        var closedBy = review.ClosedBy is { } closer
+            ? await db.Officers.AsNoTracking().FirstOrDefaultAsync(o => o.Id == closer, cancellationToken).ConfigureAwait(false)
+            : null;
+        return new AccessReviewView(review, branch, openedBy, accounts, reviewed, closedBy);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> IsOfficerInAccessReviewAsync(AccessReview review, Guid officerId, DateOnly today, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+        var (_, scope) = await ReviewScopeAsync(review, today, cancellationToken).ConfigureAwait(false);
+        return await OfficerScopeQuery.Apply(db, scope).AsNoTracking().AnyAsync(o => o.Id == officerId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<bool> IsSubjectVisibleDataFieldAsync(string code, CancellationToken cancellationToken) =>
+        db.PersonalDataFields.AsNoTracking().AnyAsync(f => f.Code == code && f.ShownToSubject, cancellationToken);
+
+    /// <summary>Phạm vi cán bộ của một đợt: chi nhánh kèm địa bàn đang hiệu lực, hoặc toàn thành phố.</summary>
+    private async Task<(RegistryBranch? Branch, OfficerListScope Scope)> ReviewScopeAsync(AccessReview review, DateOnly today, CancellationToken cancellationToken)
+    {
+        if (review.ScopeKind != AccessReview.ScopeBranch || review.RegistryBranchId is not { } branchId)
+        {
+            return (null, new OfficerListScope(true, [], []));
+        }
+
+        var branch = await db.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == branchId, cancellationToken).ConfigureAwait(false);
+        var units = await db.Coverage.AsNoTracking()
+            .Where(c => c.BranchId == branchId && c.ValidFrom <= today && (c.ValidTo == null || c.ValidTo > today))
+            .Select(c => c.AdminUnitCode).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return (branch, new OfficerListScope(false, [branchId], units));
     }
 
     private static IQueryable<Officer> Overdue(IQueryable<Officer> query, DateOnly cutoff) =>

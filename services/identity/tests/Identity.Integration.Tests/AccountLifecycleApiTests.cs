@@ -183,6 +183,8 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
         var result = EventSchemas.Evaluate("schemas/security.alert_raised.v2.schema.json", Encoding.UTF8.GetBytes(alert.ToJsonString()));
         Assert.True(result.IsValid, EventSchemas.Describe(result));
         Assert.Equal(2, alert["event_version"]!.GetValue<int>());
+        // Cán bộ bị đặt lại chỉ có một phường, xã trong phạm vi: admin_unit_code là mã đó (task T2.C5).
+        Assert.Equal(TestData.WardA1, alert["payload"]!["admin_unit_code"]!.GetValue<string>());
         // client_ip_hash = HMAC-SHA256(muối, IP) hex; IP dạng rõ không có trong sự kiện (QT-VC6, QT-E3).
         var expected = Convert.ToHexStringLower(System.Security.Cryptography.HMACSHA256.HashData(
             Encoding.UTF8.GetBytes(TestData.IpHashKey), Encoding.UTF8.GetBytes("10.80.12.40")));

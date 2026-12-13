@@ -68,8 +68,8 @@ public sealed class KeycloakCitizenSessions(HttpClient http, IOptions<KeycloakOp
             var ip = session["ipAddress"] is JsonValue v && v.TryGetValue<string>(out var raw) && IPAddress.TryParse(raw, out var parsed)
                 ? Masking.IpAddress(parsed)
                 : null;
-            // UserSessionRepresentation không có user agent: device_label để trống.
-            result.Add(new CitizenSessionInfo(id, null, ip, DateTimeOffset.FromUnixTimeMilliseconds(startMs), last));
+            // UserSessionRepresentation không có user agent: không có device_label (luôn null ở API, task T2.C5).
+            result.Add(new CitizenSessionInfo(id, ip, DateTimeOffset.FromUnixTimeMilliseconds(startMs), last));
         }
 
         return result.OrderByDescending(s => s.LastSeenAt ?? s.StartedAt).ToList();
