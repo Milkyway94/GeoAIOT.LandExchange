@@ -15,6 +15,7 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
 
     private readonly TestPki _pki = new();
     private readonly FakeRegistry _registry = new();
+    private readonly FakeVerificationLog _log = new();
     private readonly SignatureOptions _options;
 
     public OfficerSignatureVerifierTests() => _options = new SignatureOptions { TrustAnchorsPem = _pki.RootPem };
@@ -27,7 +28,7 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
         var http = new HttpClient(_pki.Handler());
         var revocation = new RevocationChecker(new OcspClient(http), new CrlClient(http), options, TimeProvider.System);
         var pades = new PadesVerifier(revocation, options, TimeProvider.System);
-        return new VerifyOfficerSignatureHandler(new OfficerSignatureVerifier(_registry, pades, options, TimeProvider.System));
+        return new VerifyOfficerSignatureHandler(new OfficerSignatureVerifier(_registry, pades, options, TimeProvider.System), _log, TimeProvider.System);
     }
 
     private X509Certificate2 OfficerCertificate(Guid? uid = null, DateTimeOffset? notAfter = null) =>
@@ -203,10 +204,114 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
     [InlineData("\"3\"")]
     [InlineData("")]
     [InlineData("*")]
+    [InlineData("007")]
+    [InlineData("00")]
+    [InlineData("-1")]
     public async Task Target_version_must_already_be_decimal(string version)
     {
         var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyObjectAsync("sig", "01", new byte[32], Release("{}", version)));
-        Assert.Equal("signed_object.target_version", Assert.Single(ex.Details!).Field);
+        var detail = Assert.Single(ex.Details!);
+        Assert.Equal("signed_object.target_version", detail.Field);
+        Assert.Equal("invalid_value", detail.Issue);
+        Assert.Empty(_log.Rows);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("10")]
+    public async Task Shortest_decimal_target_version_is_accepted(string version)
+    {
+        var signed = Release("{}", version);
+        var result = await VerifyObjectAsync("sig-khong-hoi", "01", new byte[32], signed);
+        Assert.Equal(VerifyOfficerSignatureHandler.DigestMismatch, result.FailureReason);
+        Assert.Equal(version, Assert.Single(_log.Rows).TargetVersion);
+    }
+
+    [Fact]
+    public async Task Valid_signed_object_is_recorded_with_canonical_json()
+    {
+        var signed = Release("""{"release_note":"Gỡ","signature":{"signature_id":"bo-qua"}}""");
+        var digest = JcsDigest(signed);
+        using var cert = OfficerCertificate();
+        var id = Register(cert, digest);
+
+        var result = await VerifyObjectAsync(id, " " + cert.SerialNumber + " ", digest, signed);
+
+        Assert.True(result.Valid, result.FailureReason);
+        var row = Assert.Single(_log.Rows);
+        Assert.True(row.IsValid);
+        Assert.Null(row.FailureReason);
+        Assert.Equal(id, row.SignatureId);
+        Assert.Equal(cert.SerialNumber, row.CertificateSerial);
+        Assert.Equal(Officer, row.OfficerId);
+        Assert.Equal(("restriction.release", "parcel_restriction", "3"), (row.ActionCode, row.TargetType, row.TargetVersion));
+        Assert.Equal(digest, row.SignedDigest);
+        Assert.Equal(digest, row.CanonicalSha256);
+        Assert.Equal(SHA256.HashData(row.CanonicalJson), row.CanonicalSha256);
+        Assert.DoesNotContain("signature", System.Text.Encoding.UTF8.GetString(row.CanonicalJson).Replace("signature_id", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal("jcs-v1", row.CanonicalizationVersion);
+        Assert.Equal(result.SignedAt, row.SignedAt);
+        Assert.Contains("\"signed_object\"", row.Evidence, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Digest_mismatch_is_recorded_as_invalid()
+    {
+        var signed = Release("""{"release_note":"Gỡ"}""");
+        var digest = JcsDigest(signed);
+
+        var result = await VerifyObjectAsync("sig-khong-hoi", "01", digest, signed with { TargetVersion = "4" });
+
+        Assert.False(result.Valid);
+        var row = Assert.Single(_log.Rows);
+        Assert.False(row.IsValid);
+        Assert.Equal(VerifyOfficerSignatureHandler.DigestMismatch, row.FailureReason);
+        Assert.Equal(digest, row.SignedDigest);
+        Assert.NotEqual(digest, row.CanonicalSha256);
+        Assert.Equal(SHA256.HashData(row.CanonicalJson), row.CanonicalSha256);
+    }
+
+    [Fact]
+    public async Task Invalid_signature_from_ca_is_recorded_with_reason()
+    {
+        var signed = Release("""{"release_note":"Gỡ"}""");
+        var digest = JcsDigest(signed);
+
+        var result = await VerifyObjectAsync("sig-khong-co", "01", digest, signed);
+
+        Assert.False(result.Valid);
+        var row = Assert.Single(_log.Rows);
+        Assert.False(row.IsValid);
+        Assert.Equal(result.FailureReason, row.FailureReason);
+    }
+
+    [Fact]
+    public async Task Nothing_is_recorded_without_signed_object_or_without_conclusion()
+    {
+        using var cert = OfficerCertificate();
+        var id = Register(cert);
+        Assert.True((await VerifyAsync(id, cert.SerialNumber)).Valid);
+
+        var signed = Release("""{"release_note":"Gỡ"}""");
+        var digest = JcsDigest(signed);
+        var unreachable = Register(cert, digest);
+        _pki.CrlUnavailable = true;
+        var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyObjectAsync(unreachable, cert.SerialNumber, digest, signed));
+        Assert.Equal(ErrorCodes.IntegrationUnavailable, ex.Code);
+
+        Assert.Empty(_log.Rows);
+    }
+
+    [Fact]
+    public async Task Failure_to_record_is_unavailable_not_a_verdict()
+    {
+        _log.Fail = true;
+        var signed = Release("""{"release_note":"Gỡ"}""");
+
+        var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyObjectAsync("sig-khong-hoi", "01", new byte[32], signed));
+
+        Assert.Equal(ErrorCodes.IntegrationUnavailable, ex.Code);
+        Assert.IsType<InvalidOperationException>(ex.InnerException);
     }
 
     [Fact]

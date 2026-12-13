@@ -132,3 +132,22 @@ internal sealed class FakeStore : IDocumentStore
     private IEnumerable<CaseDocument> Visible() =>
         VisibleToCitizen is { } citizen ? Documents.Where(d => d.UploadedByCitizenId == citizen) : Documents;
 }
+
+/// <summary>Sổ lần kiểm chữ ký trong bộ nhớ; <see cref="Fail"/> giả lập CSDL không ghi được.</summary>
+internal sealed class FakeVerificationLog : ISignatureVerificationLog
+{
+    public List<OfficerSignatureVerification> Rows { get; } = [];
+
+    public bool Fail { get; set; }
+
+    public Task RecordAsync(OfficerSignatureVerification verification, CancellationToken cancellationToken)
+    {
+        if (Fail)
+        {
+            throw new InvalidOperationException("CSDL giả lập không ghi được.");
+        }
+
+        Rows.Add(verification);
+        return Task.CompletedTask;
+    }
+}

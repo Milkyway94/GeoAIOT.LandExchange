@@ -242,6 +242,16 @@ public interface IOfficerSignatureVerifier
 }
 
 /// <summary>
+/// Sổ các lần kiểm chữ ký số cá nhân có đối tượng được ký (document.officer_signature_verification, V004,
+/// docs/03 mục 6.4a). Ghi trong giao dịch riêng của lần kiểm, trước khi trả phản hồi.
+/// </summary>
+public interface ISignatureVerificationLog
+{
+    /// <summary>Ghi một lần kiểm; lỗi CSDL (kể cả chính sách hàng chặn) ném nguyên ngoại lệ cho bên gọi xử lý.</summary>
+    Task RecordAsync(OfficerSignatureVerification verification, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Giới hạn kích thước tệp nhận qua gRPC nội bộ. CẦN CHỐT: T2.7-SCAN-STORAGE (CC-163) — mặc định là giới hạn
 /// thông điệp mặc định của gRPC (4 MB) mà CC-163 nêu, đổi trong cấu hình mục <c>Documents</c>.
 /// </summary>
