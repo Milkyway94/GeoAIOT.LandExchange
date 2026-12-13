@@ -162,23 +162,37 @@ public sealed class RestrictionCommands(
         return ParcelMapper.ToDto(restriction, await catalogProvider.GetAsync(cancellationToken));
     }
 
+    /// <summary>Mã thao tác trong đối tượng được ký khi gỡ chặn (docs/09 mục 9.4a, khoá action_code).</summary>
+    public const string ReleaseActionCode = "restriction.release";
+
+    /// <summary>Loại đối tượng trong đối tượng được ký (target_type).</summary>
+    public const string RestrictionTargetType = "parcel_restriction";
+
     /// <summary>
     /// Xác nhận gỡ chặn (POST /admin/restrictions/{id}/release, quyền restriction.release, bắt buộc chữ ký
     /// số). Nhận cả văn bản đã hết hiệu lực và mục pending_review từ đồng bộ iLIS: hết hiệu lực hay iLIS
     /// không còn ghi nhận đều không tự gỡ (BR-033). Thửa mở lại khi không còn văn bản chặn nào chưa gỡ.
-    /// Chữ ký số kiểm qua document-service VerifySignature trước khi ghi (QT-R7): không kiểm được thì 502
-    /// INTEGRATION_UNAVAILABLE, chữ ký không hợp lệ thì 403 AUTH_SIGNATURE_REQUIRED; cả hai không gỡ.
+    /// Chữ ký số kiểm qua document-service VerifySignature trước khi ghi (QT-R7), trên SHA-256 của đối tượng
+    /// được ký dạng RFC 8785 (<see cref="ReleaseDigest"/>): không kiểm được thì 502 INTEGRATION_UNAVAILABLE,
+    /// chữ ký không hợp lệ thì 403 AUTH_SIGNATURE_INVALID; cả hai không gỡ, văn bản giữ nguyên.
     /// </summary>
-    public async Task<RestrictionDto> ReleaseAsync(
-        Guid id, string? releaseNote, SignatureInput? signature, int expectedVersion, CancellationToken cancellationToken)
+    /// <param name="id">Mã văn bản.</param>
+    /// <param name="body">Thân yêu cầu như client gửi (cả khối signature).</param>
+    /// <param name="expectedVersion">Giá trị If-Match.</param>
+    /// <param name="cancellationToken">Huỷ.</param>
+    public async Task<RestrictionDto> ReleaseAsync(Guid id, JsonObject body, int expectedVersion, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(body);
         actor.Require(Permissions.RestrictionRelease);
         var officerId = actor.RequireOfficerId();
+        var (releaseNote, signature) = RestrictionInput.ParseRelease(body);
         var sig = RestrictionInput.RequireSignature(signature);
         var (parcel, restriction) = await LoadAsync(id, expectedVersion, cancellationToken);
 
+        // Băm trước khi đổi trạng thái: target_version là version client đã đọc (If-Match).
+        var signed = ReleaseDigest(id, expectedVersion, body);
         var previousStatus = restriction.Release(officerId, releaseNote ?? string.Empty, Now);
-        var verification = await VerifySignatureAsync(restriction, sig, officerId, cancellationToken);
+        var verification = await VerifySignatureAsync(sig, officerId, signed, cancellationToken);
         var trade = parcel.RefreshRestrictionStatus(parcel.Restrictions);
         OutboxWriter.Enqueue(db.Context, "restriction.released", OutboxWriter.FormatAggregateId(restriction.Id), actor.ToEventActor(), actor.RequestId, Now,
             new JsonObject
@@ -187,7 +201,7 @@ public sealed class RestrictionCommands(
                 ["parcel_id"] = parcel.Id.ToString("D"),
                 ["released_by"] = officerId.ToString("D"),
             });
-        RecordDecision(parcel, restriction, "restriction.release", "Xác nhận gỡ chặn văn bản ngăn chặn", LedgerRecordType.RestrictionRemove, trade,
+        RecordDecision(parcel, restriction, ReleaseActionCode, "Xác nhận gỡ chặn văn bản ngăn chặn", LedgerRecordType.RestrictionRemove, trade,
             new JsonObject
             {
                 ["previous_status"] = EnumText.Of(previousStatus),
@@ -196,6 +210,11 @@ public sealed class RestrictionCommands(
                 ["certificate_serial"] = sig.CertificateSerial!.Trim(),
                 ["signed_at"] = (verification.SignedAt ?? sig.SignedAt) is { } at ? VietnamTime.ToUtcRfc3339(at) : null,
                 ["signature_verified"] = true,
+
+                // docs/09 mục 9.4a dòng "Lưu": chuỗi JCS đã băm, kèm phiên bản cách tuần tự hoá.
+                ["signed_payload"] = signed.Canonical,
+                ["signed_payload_canonicalization"] = JsonCanonicalizer.Version,
+                ["signed_digest_sha256"] = signed.DigestHex,
             });
         await SaveAsync(duplicateIsConflict: false, cancellationToken);
         return ParcelMapper.ToDto(restriction, await catalogProvider.GetAsync(cancellationToken));
@@ -274,21 +293,14 @@ public sealed class RestrictionCommands(
     }
 
     /// <summary>
-    /// Nội dung cán bộ ký khi gỡ chặn, dạng chuẩn: JSON gọn, khoá theo thứ tự chữ cái, gồm release_note (đã bỏ
-    /// khoảng trắng hai đầu) và restriction_id, mã hoá UTF-8; ký tự ngoài ASCII thoát dạng \uXXXX theo bộ mã hoá
-    /// mặc định của System.Text.Json.
-    /// CẦN CHỐT: T2.7b-SIGNED-DIGEST — hợp đồng chỉ nói "SHA-256 của thân yêu cầu dạng chuẩn", chưa định nghĩa
-    /// dạng chuẩn; giao diện ký (CA giả lập) phải băm đúng chuỗi này.
+    /// Đối tượng cán bộ ký khi gỡ chặn theo docs/09 mục 9.4a: action_code restriction.release, target_type
+    /// parcel_restriction, target_id, target_version (version trong If-Match, dạng chuỗi chữ số thập phân) và
+    /// body (thân yêu cầu bỏ khối signature), tuần tự hoá RFC 8785, băm SHA-256. Giao diện ký (CA giả lập)
+    /// phải băm đúng đối tượng này.
     /// </summary>
-    public static byte[] ReleaseDigest(Guid restrictionId, string releaseNote)
-    {
-        var canonical = new JsonObject
-        {
-            ["release_note"] = releaseNote,
-            ["restriction_id"] = restrictionId.ToString("D"),
-        }.ToJsonString();
-        return System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(canonical));
-    }
+    public static SignedPayloadDigest ReleaseDigest(Guid restrictionId, int expectedVersion, JsonObject body) =>
+        SignedPayload.Create(ReleaseActionCode, RestrictionTargetType, restrictionId,
+            expectedVersion.ToString(CultureInfo.InvariantCulture), body);
 
     /// <summary>Bản ghi được băm để ghi mốc (ledger_record.record_hash).</summary>
     public static JsonObject LedgerRecord(ParcelRestriction r)
@@ -318,17 +330,11 @@ public sealed class RestrictionCommands(
     }
 
     private async Task<SignatureVerification> VerifySignatureAsync(
-        ParcelRestriction restriction, SignatureInput sig, Guid officerId, CancellationToken cancellationToken)
+        SignatureInput sig, Guid officerId, SignedPayloadDigest signed, CancellationToken cancellationToken)
     {
         var result = await signatureVerifier.VerifyAsync(
-            sig.SignatureId!.Trim(), sig.CertificateSerial!.Trim(), officerId, ReleaseDigest(restriction.Id, restriction.ReleaseNote!), cancellationToken);
-        if (!result.Valid)
-        {
-            throw new GdddException(ErrorCodes.AuthSignatureRequired, "Chữ ký số không hợp lệ.",
-                details: [new ErrorDetail("signature", result.FailureReason ?? "invalid")]);
-        }
-
-        return result;
+            sig.SignatureId!.Trim(), sig.CertificateSerial!.Trim(), officerId, signed.Digest, cancellationToken);
+        return result.Valid ? result : throw SignatureErrors.Invalid(result.FailureReason);
     }
 
     private static string? Date(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

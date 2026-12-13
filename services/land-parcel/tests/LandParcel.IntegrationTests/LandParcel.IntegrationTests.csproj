@@ -17,5 +17,6 @@
   <ItemGroup>
     <Compile Include="../../../../libs/dotnet/tests/Shared/PostgresDatabase.cs" Link="Shared/PostgresDatabase.cs" />
     <Compile Include="../../../../libs/dotnet/tests/Shared/RepoPaths.cs" Link="Shared/RepoPaths.cs" />
+    <Compile Include="../../../../libs/dotnet/tests/Shared/ContainerCleanup.cs" Link="Shared/ContainerCleanup.cs" />
   </ItemGroup>
 </Project>

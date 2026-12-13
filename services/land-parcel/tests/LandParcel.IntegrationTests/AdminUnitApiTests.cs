@@ -181,9 +181,32 @@ public sealed class AdminUnitApiTests(ServiceFixture fx)
     [Fact]
     public async Task Address_resolution_queue_lists_parcels_needing_confirmation()
     {
-        var (status, body, _) = await SendAsync(fx.Officer(FakeOfficerAccess.OfficerNk), HttpMethod.Get, "/api/v1/admin/parcels/address-resolution");
+        var city = fx.Officer(FakeOfficerAccess.OfficerCity);
+        var (status, body, root) = await SendAsync(city, HttpMethod.Get, "/api/v1/admin/parcels/address-resolution");
         Assert.Equal(HttpStatusCode.OK, status);
         OpenApiContract.AssertResponse("/admin/parcels/address-resolution", "get", 200, body);
+        var data = root.GetProperty("data");
+        Assert.All(data.GetProperty("items").EnumerateArray(),
+            p => Assert.NotEqual("confirmed", p.GetProperty("address_resolution_status").GetString()));
+        Assert.True(data.GetProperty("count_by_status").GetProperty("auto_matched").GetInt32() >= 1); // khác confirmed: có cả auto_matched
+        Assert.Equal(data.GetProperty("items").GetArrayLength(), Math.Min(root.GetProperty("meta").GetProperty("total_items").GetInt32(), 20));
+
+        // Lọc theo address_resolution_status.
+        var (filtered, filteredBody, filteredRoot) = await SendAsync(city, HttpMethod.Get, "/api/v1/admin/parcels/address-resolution?address_resolution_status=auto_matched");
+        Assert.Equal(HttpStatusCode.OK, filtered);
+        OpenApiContract.AssertResponse("/admin/parcels/address-resolution", "get", 200, filteredBody);
+        var items = filteredRoot.GetProperty("data").GetProperty("items").EnumerateArray().ToList();
+        Assert.Contains(items, p => p.GetProperty("parcel_code").GetString() == "GL-NK-003");
+        Assert.All(items, p => Assert.Equal("auto_matched", p.GetProperty("address_resolution_status").GetString()));
+
+        var (invalid, invalidBody, _) = await SendAsync(city, HttpMethod.Get, "/api/v1/admin/parcels/address-resolution?address_resolution_status=confirmed");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid);
+        OpenApiContract.AssertResponse("/admin/parcels/address-resolution", "get", 400, invalidBody);
+
+        // Quyền parcel.admin_unit.resolve (contracts, task T2.C3).
+        var (denied, deniedBody, _) = await SendAsync(fx.Officer(FakeOfficerAccess.OfficerReceivingTa), HttpMethod.Get, "/api/v1/admin/parcels/address-resolution");
+        Assert.Equal(HttpStatusCode.Forbidden, denied);
+        OpenApiContract.AssertError(deniedBody, "PERMISSION_DENIED");
     }
 
     [Fact]

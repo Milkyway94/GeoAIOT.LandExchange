@@ -55,6 +55,27 @@ public sealed class SyncResolutionUnitTests
     }
 
     [Fact]
+    public void Mismatch_lock_release_drives_parcel_unlocked_even_when_restriction_holds()
+    {
+        // Thửa khoá do lệch, có văn bản chặn chưa gỡ: khoá do lệch được gỡ (phát parcel.unlocked), thửa vẫn restricted.
+        var restricted = Locked(SyncErrorCode.AreaDiff);
+        var outcome = restricted.UnlockAfterSyncResolution([Restriction(restricted, null)]);
+        Assert.True(outcome.MismatchLockReleased);
+        Assert.Equal(ParcelTradeStatus.Restricted, outcome.TradeStatus);
+
+        // Giao lại: không còn khoá do lệch nào để gỡ, không phát lần hai.
+        Assert.False(restricted.UnlockAfterSyncResolution([]).MismatchLockReleased);
+
+        // Thửa chưa từng khoá do lệch: không phát.
+        var clean = Parcel.Create(Guid.CreateVersion7(), "GL-SR-2", "12", "149", "92NK", "ODT", 100m, LandUseTermType.Indefinite,
+            tradeStatus: ParcelTradeStatus.Tradable, syncStatus: ParcelSyncStatus.Matched);
+        Assert.False(clean.UnlockAfterSyncResolution([]).MismatchLockReleased);
+
+        // trade_status rời locked dù sync_status không còn mã lệch: vẫn là gỡ khoá.
+        Assert.True(new SyncUnlockOutcome(true, ParcelTradeStatus.Locked, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, ParcelSyncStatus.Matched).MismatchLockReleased);
+    }
+
+    [Fact]
     public void Resolved_cadastral_area_is_copied_from_ilis_and_rounded()
     {
         var parcel = Locked(SyncErrorCode.AreaDiff);

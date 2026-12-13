@@ -23,6 +23,9 @@ public sealed record RestrictionFilter
     /// <summary>parcel_code.</summary>
     public string? ParcelCode { get; init; }
 
+    /// <summary>document_no: khớp một phần, không phân biệt hoa thường, tối thiểu 2 ký tự (task T2.C3).</summary>
+    public string? DocumentNo { get; init; }
+
     /// <summary>expiring_within_days (1..365).</summary>
     public int? ExpiringWithinDays { get; init; }
 }
@@ -43,6 +46,8 @@ public sealed class RestrictionQueries(ILandParcelDb db, ActorContext actor, ICa
     public const int NewWindowDays = 7;
 
     private const int MaxExpiringWithinDays = 365;
+
+    private const int MinDocumentNoLength = 2;
 
     private DateOnly Today => DateOnly.FromDateTime(VietnamTime.ToDisplay(timeProvider.GetUtcNow()).DateTime);
 
@@ -128,8 +133,10 @@ public sealed class RestrictionQueries(ILandParcelDb db, ActorContext actor, ICa
         var expiring = await inForce.CountAsync(r => r.EffectiveTo != null && r.EffectiveTo >= today && r.EffectiveTo <= horizon, cancellationToken);
         var recent = await Scoped().CountAsync(r => r.CreatedAt >= since, cancellationToken);
         var bySource = await inForce.GroupBy(r => r.Source).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
+        var byType = await inForce.GroupBy(r => r.RestrictionType).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
         return new RestrictionSummaryDto(active, parcels, recent, expiring,
-            bySource.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal));
+            bySource.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal),
+            byType.ToDictionary(t => EnumText.Of(t.Key), t => t.Count, StringComparer.Ordinal));
     }
 
     private IQueryable<ParcelRestriction> Apply(IQueryable<ParcelRestriction> query, RestrictionFilter filter)
@@ -154,9 +161,19 @@ public sealed class RestrictionQueries(ILandParcelDb db, ActorContext actor, ICa
 
         if (!string.IsNullOrWhiteSpace(filter.IssuingAuthority))
         {
-            var pattern = "%" + filter.IssuingAuthority.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
-                .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
+            var pattern = ContainsPattern(filter.IssuingAuthority);
             query = query.Where(r => EF.Functions.ILike(r.IssuingAuthority, pattern));
+        }
+
+        if (filter.DocumentNo is { } documentNo)
+        {
+            if (documentNo.Trim().Length < MinDocumentNoLength)
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("document_no", "min_length_2")]);
+            }
+
+            var pattern = ContainsPattern(documentNo);
+            query = query.Where(r => EF.Functions.ILike(r.DocumentNo, pattern));
         }
 
         if (!string.IsNullOrWhiteSpace(filter.ParcelCode))
@@ -180,4 +197,9 @@ public sealed class RestrictionQueries(ILandParcelDb db, ActorContext actor, ICa
 
         return query;
     }
+
+    // Mẫu ILIKE "chứa chuỗi": thoát ký tự đại diện của người dùng (\, %, _) để khớp nguyên văn.
+    private static string ContainsPattern(string text) =>
+        "%" + text.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
 }

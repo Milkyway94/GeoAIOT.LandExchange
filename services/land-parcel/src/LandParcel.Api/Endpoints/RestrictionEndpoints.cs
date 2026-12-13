@@ -10,17 +10,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LandParcel.Api.Endpoints;
 
-/// <summary>Thân POST /admin/restrictions/{id}/release.</summary>
-/// <param name="ReleaseNote">release_note.</param>
-/// <param name="Signature">signature.</param>
-public sealed record ReleaseRestrictionRequest(string? ReleaseNote, SignatureBody? Signature);
-
-/// <summary>common.yaml Signature.</summary>
-/// <param name="SignatureId">signature_id.</param>
-/// <param name="CertificateSerial">certificate_serial.</param>
-/// <param name="SignedAt">signed_at.</param>
-public sealed record SignatureBody(string? SignatureId, string? CertificateSerial, DateTimeOffset? SignedAt);
-
 /// <summary>Đường dẫn REST của M-06 ngăn chặn và hạn chế quyền (tag restrictions; docs/04 mục 3.8).</summary>
 internal static class RestrictionEndpoints
 {
@@ -38,6 +27,7 @@ internal static class RestrictionEndpoints
                 Sources = Input.Csv(query["source"]),
                 IssuingAuthority = query["issuing_authority"],
                 ParcelCode = query["parcel_code"],
+                DocumentNo = query["document_no"],
                 ExpiringWithinDays = QueryArgs.Int(query["expiring_within_days"], "expiring_within_days"),
             };
             var (page, summary) = await q.ListAsync(filter, QueryArgs.Page(query["page"], query["page_size"]), ct);
@@ -55,6 +45,7 @@ internal static class RestrictionEndpoints
                     new_last_7d = summary.NewLast7d,
                     expiring_in_30d = summary.ExpiringIn30d,
                     by_source = summary.BySource,
+                    by_type = summary.ByType,
                 },
             });
         });
@@ -103,16 +94,13 @@ internal static class RestrictionEndpoints
             return Results.Ok(new { data = await commands.UpdateAsync(id, body, version, ct) });
         });
 
-        g.MapPost("/{id:guid}/release", async (Guid id, HttpRequest request, ReleaseRestrictionRequest? body, RestrictionCommands commands, CancellationToken ct) =>
+        g.MapPost("/{id:guid}/release", async (Guid id, HttpRequest request, RestrictionCommands commands, CancellationToken ct) =>
         {
             var version = IfMatch(request);
-            if (body is null)
-            {
-                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "required")]);
-            }
 
-            var signature = body.Signature is { } s ? new SignatureInput(s.SignatureId, s.CertificateSerial, s.SignedAt) : null;
-            return Results.Ok(new { data = await commands.ReleaseAsync(id, body.ReleaseNote, signature, version, ct) });
+            // Đọc thân nguyên dạng: chữ ký phủ thân như client gửi (bỏ khối signature), docs/09 mục 9.4a.
+            var body = await ReadJsonObjectAsync(request, ct);
+            return Results.Ok(new { data = await commands.ReleaseAsync(id, body, version, ct) });
         });
     }
 
@@ -204,7 +192,7 @@ internal static class RestrictionEndpoints
         }, null);
     }
 
-    private static async Task<JsonObject> ReadJsonObjectAsync(HttpRequest request, CancellationToken ct)
+    internal static async Task<JsonObject> ReadJsonObjectAsync(HttpRequest request, CancellationToken ct)
     {
         try
         {

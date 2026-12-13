@@ -155,9 +155,10 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         Assert.Equal(FakeOfficerAccess.OfficerTa.ToString("D"), JsonNode.Parse(releasedEvent)!["payload"]!["released_by"]!.GetValue<string>());
 
         // Chữ ký kiểm qua document-service VerifySignature trên đúng nội dung dạng chuẩn (QT-R7).
-        Assert.Equal(
-            LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(id, "Đã có quyết định huỷ bỏ biện pháp ngăn chặn (giả lập)."),
-            fx.Signatures.Digests["SIG-GIA-LAP-1"]);
+        var signed = LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(id, 1, ReleaseBody());
+        Assert.Equal(signed.Digest, fx.Signatures.Digests["SIG-GIA-LAP-1"]);
+        Assert.Equal(signed.Canonical, releaseAudit["details"]!["signed_payload"]!.GetValue<string>());
+        Assert.Equal("jcs-v1", releaseAudit["details"]!["signed_payload_canonicalization"]!.GetValue<string>());
 
         // Gỡ lần hai: 422 RESTRICTION_INVALID_TRANSITION (QT-R6).
         var (again, againBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(ReleaseBody()), ifMatch: "\"2\"");
@@ -176,6 +177,94 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
             TimeSpan.FromSeconds(60));
         EventSchemas.AssertValid(back);
         Assert.Equal("restricted", JsonNode.Parse(back)!["payload"]!["from_status"]!.GetValue<string>());
+    }
+
+    private static JsonObject SignedRelease(string signatureId)
+    {
+        var body = ReleaseBody("Đã có văn bản giải chấp của ngân hàng (giả lập).");
+        body["signature"]!["signature_id"] = signatureId;
+        return body;
+    }
+
+    [Fact]
+    public async Task Invalid_or_unverifiable_signature_never_releases()
+    {
+        var officer = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var url = $"/api/v1/admin/restrictions/{Seed.RestrictionSignature:D}/release";
+
+        // Chữ ký sai: 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5, task T2.C3), không phải AUTH_SIGNATURE_REQUIRED.
+        var (invalid, invalidBody, invalidRoot, _) = await SendAsync(officer, HttpMethod.Post, url, Json(SignedRelease("sig-invalid")), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.Forbidden, invalid);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 403, invalidBody);
+        OpenApiContract.AssertError(invalidBody, "AUTH_SIGNATURE_INVALID");
+        Assert.Equal("certificate_revoked", invalidRoot.GetProperty("error").GetProperty("details")[0].GetProperty("issue").GetString());
+
+        // Không kiểm được (CA, OCSP): 502 INTEGRATION_UNAVAILABLE.
+        var (unavailable, unavailableBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(SignedRelease("sig-unavailable")), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.BadGateway, unavailable);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 502, unavailableBody);
+        OpenApiContract.AssertError(unavailableBody, "INTEGRATION_UNAVAILABLE");
+
+        // Cả hai: văn bản và thửa giữ nguyên, không ghi kiểm toán gỡ chặn.
+        Assert.Equal("active", await fx.ScalarAsync<string>("SELECT status::text FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionSignature)));
+        Assert.Equal(1, await fx.ScalarAsync<int>("SELECT version FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionSignature)));
+        Assert.Equal("restricted", await TradeStatusAsync(Seed.ParcelRestrictSignature));
+        Assert.Null(await AuditAsync("restriction.release", Seed.RestrictionSignature));
+
+        // Digest gửi đi là SHA-256 của JCS, ràng vào version trong If-Match.
+        Assert.Equal(
+            LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(Seed.RestrictionSignature, 1, SignedRelease("sig-invalid")).Digest,
+            fx.Signatures.Digests["sig-invalid"]);
+    }
+
+    [Fact]
+    public async Task Patch_sets_affected_area_and_conditions_and_list_filters_by_document_no()
+    {
+        var officer = fx.Officer(FakeOfficerAccess.OfficerTa);
+        var key = "kiem-thu-" + Guid.NewGuid().ToString("N");
+        var (created, _, createdRoot, _) = await SendAsync(officer, HttpMethod.Post, "/api/v1/admin/restrictions",
+            CreateForm("GL-TA-034", "QĐ-PATCH/GL-ABC"), idempotencyKey: key);
+        Assert.Equal(HttpStatusCode.Created, created);
+        var id = createdRoot.GetProperty("data").GetProperty("id").GetString();
+        var url = $"/api/v1/admin/restrictions/{id}";
+
+        // partial_limit thiếu diện tích: 400; kèm diện tích và điều kiện mới: 200.
+        var (missing, missingBody, _, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject { ["impact"] = "partial_limit" }), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.BadRequest, missing);
+        Assert.Contains("required_for_partial_limit", missingBody, StringComparison.Ordinal);
+        var (patched, patchedBody, patchedRoot, _) = await SendAsync(officer, HttpMethod.Patch, url, Json(new JsonObject
+        {
+            ["impact"] = "partial_limit",
+            ["affected_area_m2"] = 20.25,
+            ["affects_condition"] = new JsonArray("no_seizure"),
+        }), ifMatch: "\"1\"");
+        Assert.Equal(HttpStatusCode.OK, patched);
+        OpenApiContract.AssertResponse("/admin/restrictions/{id}", "patch", 200, patchedBody);
+        var data = patchedRoot.GetProperty("data");
+        Assert.Equal(20.25m, data.GetProperty("affected_area_m2").GetDecimal());
+        Assert.Equal("no_seizure", data.GetProperty("affects_condition")[0].GetString());
+        var audit = JsonNode.Parse((await AuditAsync("restriction.update", Guid.Parse(id!)))!)!;
+        Assert.Contains("affected_area_m2", audit["details"]!["changed_fields"]!.AsArray().Select(n => n!.GetValue<string>()));
+
+        // document_no: khớp một phần, không phân biệt hoa thường; meta.by_type theo restriction_type.
+        var (list, listBody, listRoot, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions?document_no=patch/gl-abc");
+        Assert.Equal(HttpStatusCode.OK, list);
+        OpenApiContract.AssertResponse("/admin/restrictions", "get", 200, listBody);
+        Assert.Equal(id, Assert.Single(listRoot.GetProperty("data").EnumerateArray()).GetProperty("id").GetString());
+        var byType = listRoot.GetProperty("meta").GetProperty("by_type");
+        Assert.True(byType.GetProperty("court_order").GetInt32() >= 1);
+        Assert.True(byType.GetProperty("mortgage").GetInt32() >= 1);
+        var (wildcard, _, wildcardRoot, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions?document_no=%25%25");
+        Assert.Equal(HttpStatusCode.OK, wildcard);
+        Assert.Empty(wildcardRoot.GetProperty("data").EnumerateArray()); // % là ký tự thường, không phải ký tự đại diện
+        var (tooShort, tooShortBody, _, _) = await SendAsync(officer, HttpMethod.Get, "/api/v1/admin/restrictions?document_no=Q");
+        Assert.Equal(HttpStatusCode.BadRequest, tooShort);
+        OpenApiContract.AssertError(tooShortBody, "VALIDATION_FAILED");
+
+        // Phạm vi: cán bộ phường khác không thấy văn bản dù khớp số.
+        var (other, _, otherRoot, _) = await SendAsync(fx.Officer(FakeOfficerAccess.OfficerNk), HttpMethod.Get, "/api/v1/admin/restrictions?document_no=PATCH/GL-ABC");
+        Assert.Equal(HttpStatusCode.OK, other);
+        Assert.Empty(otherRoot.GetProperty("data").EnumerateArray());
     }
 
     [Fact]

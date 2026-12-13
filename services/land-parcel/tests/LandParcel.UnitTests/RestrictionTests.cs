@@ -202,12 +202,12 @@ public sealed class RestrictionTests
         {
             ["district_code"] = "X",
             ["version"] = 3,
-            ["affected_area_m2"] = 12.5,
+            ["released_by"] = "x",
         }));
         var fields = Fields(ex);
         Assert.Contains("district_code:unknown_field", fields);
         Assert.Contains("version:unknown_field", fields);
-        Assert.Contains("affected_area_m2:unknown_field", fields);
+        Assert.Contains("released_by:unknown_field", fields);
 
         // minProperties: 1; status chỉ nhận "active".
         Assert.Contains("body:min_properties_1", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject()))));
@@ -215,13 +215,112 @@ public sealed class RestrictionTests
     }
 
     [Fact]
-    public void Release_digest_is_canonical_and_bound_to_restriction()
+    public void Patch_accepts_affected_area_and_affects_condition_added_in_T2C3()
     {
-        var id = Guid.CreateVersion7();
-        var a = Application.Commands.RestrictionCommands.ReleaseDigest(id, "Ghi chú gỡ chặn (giả lập).");
-        Assert.Equal(32, a.Length);
-        Assert.Equal(a, Application.Commands.RestrictionCommands.ReleaseDigest(id, "Ghi chú gỡ chặn (giả lập)."));
-        Assert.NotEqual(a, Application.Commands.RestrictionCommands.ReleaseDigest(Guid.CreateVersion7(), "Ghi chú gỡ chặn (giả lập)."));
+        var (edit, _) = RestrictionInput.ParsePatch(new JsonObject
+        {
+            ["affected_area_m2"] = 12.5,
+            ["affects_condition"] = new JsonArray("no_dispute", "no_seizure"),
+        });
+        Assert.True(edit.AffectedAreaM2.IsSet);
+        Assert.Equal(12.5m, edit.AffectedAreaM2.Value);
+        Assert.Equal([VerificationConditionCode.NoDispute, VerificationConditionCode.NoSeizure], edit.AffectsCondition.Value);
+
+        var (cleared, _) = RestrictionInput.ParsePatch(new JsonObject { ["affected_area_m2"] = null });
+        Assert.True(cleared.AffectedAreaM2.IsSet);
+        Assert.Null(cleared.AffectedAreaM2.Value);
+
+        var fields = Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject
+        {
+            ["affected_area_m2"] = 1.005,
+            ["affects_condition"] = new JsonArray("no_right_restriction"), // kiểm bổ sung thứ năm, không phải khoản Điều 55
+        })));
+        Assert.Contains("affected_area_m2:multiple_of_0_01", fields);
+        Assert.Contains("affects_condition:unknown_value", fields);
+        Assert.Contains("affected_area_m2:minimum_0", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject { ["affected_area_m2"] = -1 }))));
+        Assert.Contains("affected_area_m2:must_be_number", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject { ["affected_area_m2"] = "12" }))));
+        Assert.Contains("affects_condition:must_be_array", Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParsePatch(new JsonObject { ["affects_condition"] = "no_dispute" }))));
+    }
+
+    [Fact]
+    public void Edit_with_affected_area_and_conditions_is_validated_against_impact()
+    {
+        var parcel = NewParcel();
+        var r = Manual(parcel);
+        var changed = r.Edit(new RestrictionEdit
+        {
+            Impact = PatchValue.Of(RestrictionImpact.PartialLimit),
+            AffectedAreaM2 = PatchValue.Of<decimal?>(40m),
+            AffectsCondition = PatchValue.Of<IReadOnlyList<VerificationConditionCode>>([VerificationConditionCode.NoSeizure]),
+        }, parcel.AreaM2, Today);
+        Assert.Contains("affected_area_m2", changed);
+        Assert.Contains("affects_condition", changed);
+        Assert.Equal([VerificationConditionCode.NoSeizure], r.AffectsCondition);
+
+        // partial_limit mà bỏ diện tích: required_for_partial_limit; danh sách điều kiện rỗng: required.
+        var ex = Assert.Throws<GdddException>(() => r.Edit(new RestrictionEdit
+        {
+            AffectedAreaM2 = PatchValue.Of<decimal?>(null),
+            AffectsCondition = PatchValue.Of<IReadOnlyList<VerificationConditionCode>>([]),
+        }, parcel.AreaM2, Today));
+        Assert.Contains("affected_area_m2:required_for_partial_limit", Fields(ex));
+        Assert.Contains("affects_condition:required", Fields(ex));
+    }
+
+    [Fact]
+    public void Release_digest_is_sha256_of_jcs_object_of_docs_09_9_4a()
+    {
+        var id = Guid.Parse("0195f000-0000-7000-8000-00000000c001");
+        var body = new JsonObject
+        {
+            ["signature"] = new JsonObject { ["signature_id"] = "SIG-1", ["certificate_serial"] = "CERT-1" },
+            ["release_note"] = "Đã có quyết định huỷ bỏ (giả lập).",
+        };
+        var a = Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, body);
+
+        Assert.Equal(
+            "{\"action_code\":\"restriction.release\",\"body\":{\"release_note\":\"Đã có quyết định huỷ bỏ (giả lập).\"},"
+            + "\"target_id\":\"0195f000-0000-7000-8000-00000000c001\",\"target_type\":\"parcel_restriction\",\"target_version\":\"3\"}",
+            a.Canonical);
+        Assert.Equal(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(a.Canonical)), a.Digest);
+        Assert.Equal(32, a.Digest.Length);
+        Assert.NotNull(body["signature"]); // thân gốc không bị đổi
+
+        // Khối signature không thuộc dữ liệu được ký; version, mã đối tượng, nội dung đều thuộc.
+        var otherSignature = new JsonObject { ["release_note"] = "Đã có quyết định huỷ bỏ (giả lập).", ["signature"] = new JsonObject { ["signature_id"] = "SIG-2" } };
+        Assert.Equal(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, otherSignature).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 4, body).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(Guid.CreateVersion7(), 3, body).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, new JsonObject { ["release_note"] = "Nội dung khác (giả lập)." }).Digest);
+    }
+
+    [Fact]
+    public void Release_body_is_parsed_with_typed_signature()
+    {
+        var (note, sig) = RestrictionInput.ParseRelease(new JsonObject
+        {
+            ["release_note"] = "Ghi chú gỡ chặn (giả lập).",
+            ["signature"] = new JsonObject { ["signature_id"] = "S", ["certificate_serial"] = "C", ["signed_at"] = "2026-12-13T02:00:00Z" },
+        });
+        Assert.Equal("Ghi chú gỡ chặn (giả lập).", note);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 2, 0, 0, TimeSpan.Zero), sig!.SignedAt);
+        var fields = Fields(Assert.Throws<GdddException>(() => RestrictionInput.ParseRelease(new JsonObject
+        {
+            ["release_note"] = 5,
+            ["signature"] = new JsonObject { ["signature_id"] = "S", ["signed_at"] = "hôm qua" },
+        })));
+        Assert.Contains("release_note:must_be_string", fields);
+        Assert.Contains("signature.signed_at:invalid_format", fields);
+        Assert.Null(RestrictionInput.ParseRelease(new JsonObject { ["release_note"] = "x" }).Signature);
+    }
+
+    [Fact]
+    public void Invalid_signature_maps_to_auth_signature_invalid()
+    {
+        var ex = SignatureErrors.Invalid("certificate_revoked");
+        Assert.Equal(ErrorCodes.AuthSignatureInvalid, ex.Code);
+        Assert.Equal(403, ex.Definition.HttpStatus);
+        Assert.Equal("signature:certificate_revoked", Assert.Single(Fields(ex)));
     }
 
     [Fact]

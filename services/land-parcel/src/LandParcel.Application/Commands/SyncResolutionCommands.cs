@@ -316,7 +316,7 @@ public sealed partial class SyncResolutionCommands(
 
         // parcel.unlocked đối xứng với parcel.locked: khoá do lệch dữ liệu được gỡ (sync_status hết báo lệch), kể cả
         // khi thửa vẫn restricted vì văn bản ngăn chặn (trade_status báo qua parcel.trade_status_changed).
-        if (outcome.PreviousSyncStatus != outcome.SyncStatus && run.Event.DecidedBy is { } officerId)
+        if (outcome.MismatchLockReleased && run.Event.DecidedBy is { } officerId)
         {
             OutboxWriter.Enqueue(db.Context, "parcel.unlocked", OutboxWriter.FormatAggregateId(run.Parcel.Id), actor.ToEventActor(), run.Event.RequestId, run.Now,
                 new JsonObject

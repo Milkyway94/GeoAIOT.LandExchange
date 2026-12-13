@@ -309,7 +309,7 @@ public sealed class SyncResolutionTests(ServiceFixture fx)
 
         var (invalid, invalidBody) = await ReleaseAsync("sig-invalid");
         Assert.Equal(HttpStatusCode.Forbidden, invalid);
-        OpenApiContract.AssertError(invalidBody, "AUTH_SIGNATURE_REQUIRED");
+        OpenApiContract.AssertError(invalidBody, "AUTH_SIGNATURE_INVALID");
 
         var (unavailable, unavailableBody) = await ReleaseAsync("sig-unavailable");
         Assert.Equal(HttpStatusCode.BadGateway, unavailable);

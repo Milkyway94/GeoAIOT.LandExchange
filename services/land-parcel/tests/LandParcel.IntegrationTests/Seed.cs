@@ -26,6 +26,8 @@ internal static class Seed
     public static readonly Guid RestrictionPending = Guid.Parse("0195f000-0000-7000-8000-0000000000d2");
     public static readonly Guid RestrictionExpiry = Guid.Parse("0195f000-0000-7000-8000-0000000000d3");
     public static readonly Guid RestrictionNk = Guid.Parse("0195f000-0000-7000-8000-0000000000d4");
+    public static readonly Guid ParcelRestrictSignature = Guid.Parse("0195f000-0000-7000-8000-000000000034");
+    public static readonly Guid RestrictionSignature = Guid.Parse("0195f000-0000-7000-8000-0000000000d5");
     public const string IlisSnapshot = "GL-ILIS-021";
     public const string IlisSnapshotRedeliver = "GL-ILIS-022";
     public static readonly Guid ParcelSnapshotStale = Guid.Parse("0195f000-0000-7000-8000-000000000023");
@@ -133,6 +135,8 @@ internal static class Seed
             'ODT', 150.00, 'indefinite', 'restricted', 'Đang bị ngăn chặn (giả lập)', 'matched', true, NULL),
           ('0195f000-0000-7000-8000-000000000033', 'GL-TA-033', '40', '33', '92TA', 'Số 33 đường Giả Lập', 'confirmed',
             'ODT', 150.00, 'indefinite', 'restricted', 'Đang bị ngăn chặn (giả lập)', 'matched', true, NULL),
+          ('0195f000-0000-7000-8000-000000000034', 'GL-TA-034', '40', '34', '92TA', 'Số 34 đường Giả Lập', 'confirmed',
+            'ODT', 150.00, 'indefinite', 'restricted', 'Đang bị ngăn chặn (giả lập)', 'matched', true, NULL),
           ('0195f000-0000-7000-8000-000000000041', 'GL-NK-041', '41', '41', '92NK', 'Số 41 đường Giả Lập', 'confirmed',
             'ODT', 150.00, 'indefinite', 'restricted', 'Đang bị ngăn chặn (giả lập)', 'matched', true, NULL);
         INSERT INTO land_parcel.parcel_restriction (id, parcel_id, document_no, restriction_type, issuing_authority, effective_from,
@@ -144,7 +148,10 @@ internal static class Seed
             '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-33.pdf'),
           ('0195f000-0000-7000-8000-0000000000d4', '0195f000-0000-7000-8000-000000000041', 'GL-TOA-41', 'court_order',
             'Toà án Giả Lập', '2025-01-01', NULL, 'active', 'block_all', 'court_manual',
-            '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-41.pdf');
+            '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-41.pdf'),
+          ('0195f000-0000-7000-8000-0000000000d5', '0195f000-0000-7000-8000-000000000034', 'GL-NGAN-HANG-34/KY', 'mortgage',
+            'Ngân hàng Giả Lập', '2025-01-01', NULL, 'active', 'block_all', 'bank_manual',
+            '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-34.pdf');
 
         INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id) VALUES
           ('0195f000-0000-7000-8000-0000000000e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ sử dụng (giả lập)', '0195f000-0000-7000-8000-000000000002'),
