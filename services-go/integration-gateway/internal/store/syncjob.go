@@ -226,80 +226,191 @@ type QueuedError struct {
 	ID          string
 	Occurrences int
 	New         bool
-	// Skipped: bản ghi cùng khoá đã được cán bộ xử lý (resolved, ignored); không mở lại, không
-	// ghi đè phán quyết.
+	// Skipped: lệch tái phát rơi vào ngoại lệ của docs/03 mục 10.5 "Lệch tái phát" (quyết định đóng
+	// gần nhất là confirm_platform hoặc ignored, giá trị hai bên không đổi). Chỉ tăng
+	// occurrence_count, last_seen_at của dòng đã đóng (ID); không mở dòng mới, không sửa phán
+	// quyết, không phát sự kiện.
 	Skipped bool
 }
 
-// QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target
-// (V009: sáu biểu thức, thêm COALESCE(reconcile_request_id, uuid 0) sau COALESCE(ilis_parcel_id, ”)
-// của V005). Bộ đồng bộ không đặt reconcile_request_id nên lỗi của nó gom theo uuid 0 như trước.
-// Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch. Giao dịch
+// uuidZero là giá trị COALESCE của các cột uuid trong uq_sync_error_target.
+const uuidZero = "'00000000-0000-0000-0000-000000000000'::uuid"
+
+// targetWhere so năm biểu thức đầu của uq_sync_error_target (V011) với $1 endpoint, $2 mã lỗi,
+// $3 parcel_id, $4 ilis_parcel_id; bộ đồng bộ không đặt payment_transaction_id và
+// reconcile_request_id. Điều kiện reconcile_request_id IS NULL giữ dòng yêu cầu đối chiếu của
+// công dân (không đi theo quy tắc lệch tái phát, docs/04 QT-P5) ngoài mọi câu tra của bộ đồng bộ.
+const targetWhere = `endpoint_code = $1 AND error_code = $2
+	AND COALESCE(parcel_id, ` + uuidZero + `) = COALESCE($3::uuid, ` + uuidZero + `)
+	AND COALESCE(payment_transaction_id, ` + uuidZero + `) = ` + uuidZero + `
+	AND COALESCE(ilis_parcel_id, '') = COALESCE($4::text, '')
+	AND reconcile_request_id IS NULL`
+
+// queueRow là tham số đã chuẩn hoá của một lần ghi hàng đợi.
+type queueRow struct {
+	in       ErrorInput
+	parcelID *string
+	ilisID   *string
+	unit     *string
+	pv, ev   []byte
+}
+
+// QueueError ghi một phát hiện lệch của bộ đồng bộ vào sync_error_queue theo quy tắc "Lệch tái
+// phát" (docs/03 mục 10.5, docs/04 QT-I10, land_parcel V011):
+//  1. Có dòng mở (open, investigating) cùng đối tượng: gom vào dòng đó, không phát lại sự kiện.
+//  2. Không có dòng mở, dòng đóng gần nhất có resolution_action = confirm_platform hoặc status =
+//     ignored, và platform_value, external_value bằng đúng (jsonb): chỉ tăng occurrence_count,
+//     last_seen_at của dòng đóng (Skipped).
+//  3. Còn lại: mở dòng open mới, phát sync.error_queued và audit.entry_recorded trong cùng giao
+//     dịch; land-parcel-service khoá lại thửa theo sự kiện đó.
+//
+// Không nhánh nào tự hoà giải: không ghi về iLIS, không sửa bản sao thửa. Khoá tư vấn theo đối
+// tượng tuần tự hoá các lượt đồng bộ chạy cùng lúc; ON CONFLICT trên chỉ mục một phần
+// uq_sync_error_target là lưới an toàn cuối: mỗi đối tượng nhiều nhất một dòng mở. Giao dịch
 // mang biến phiên system (p_sync_error_system, land_parcel V008).
 func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, error) {
 	var q QueuedError
-	pv, err := json.Marshal(in.PlatformValue)
-	if err != nil {
+	r := queueRow{in: in, parcelID: nullable(in.ParcelID), ilisID: nullable(strings.TrimSpace(in.IlisParcelID)),
+		unit: nullable(strings.TrimSpace(in.AdminUnitCode))}
+	var err error
+	if r.pv, err = json.Marshal(in.PlatformValue); err != nil {
 		return q, fmt.Errorf("platform_value: %w", err)
 	}
-	ev, err := json.Marshal(in.ExternalValue)
-	if err != nil {
+	if r.ev, err = json.Marshal(in.ExternalValue); err != nil {
 		return q, fmt.Errorf("external_value: %w", err)
 	}
 	err = s.tx(ctx, func(t pgx.Tx) error {
-		newID := events.NewID()
-		row := t.QueryRow(ctx, `INSERT INTO land_parcel.sync_error_queue
+		if _, err := t.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, targetLockKey(r)); err != nil {
+			return fmt.Errorf("khoá đối tượng lỗi đồng bộ: %w", err)
+		}
+		merged, err := mergeOpen(ctx, t, r, &q)
+		if err != nil || merged {
+			return err
+		}
+		kept, err := keepClosedDecision(ctx, t, r, &q)
+		if err != nil || kept {
+			return err
+		}
+		return insertOpen(ctx, t, r, &q)
+	})
+	return q, err
+}
+
+// targetLockKey là khoá tư vấn của đối tượng (năm biểu thức đầu của uq_sync_error_target).
+func targetLockKey(r queueRow) string {
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	return strings.Join([]string{"sync_error", r.in.Endpoint, r.in.Code, deref(r.parcelID), deref(r.ilisID)}, "|")
+}
+
+// mergeOpen gom vào dòng mở cùng đối tượng (bước 1).
+func mergeOpen(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedError) (bool, error) {
+	err := t.QueryRow(ctx, `UPDATE land_parcel.sync_error_queue SET occurrence_count = occurrence_count + 1,
+		  last_seen_at = $5, sync_job_id = $6, error_message = $7, platform_value = $8, external_value = $9,
+		  admin_unit_code = $10, admin_unit_candidate_codes = $11, version = version + 1
+		WHERE `+targetWhere+` AND status IN ('open', 'investigating')
+		RETURNING id::text, occurrence_count`,
+		r.in.Endpoint, r.in.Code, r.parcelID, r.ilisID, r.in.At, nullable(r.in.JobID), r.in.Message, r.pv, r.ev,
+		r.unit, candidateCodes(r.in.AdminUnitCandidateCodes)).Scan(&q.ID, &q.Occurrences)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("gom vào bản ghi lỗi đồng bộ đang mở: %w", err)
+	}
+	return true, nil
+}
+
+// keepClosedDecision xét ngoại lệ lệch tái phát (bước 2) trên dòng đóng gần nhất của cùng đối
+// tượng (idx_sync_error_target_closed). Chỉ sửa occurrence_count, last_seen_at (và version, khoá
+// lạc quan); không đụng status, resolution_*, resolved_*, platform_value, external_value,
+// locked_parcel; không phát sự kiện.
+// CẦN CHỐT: CC-186 — ngoại lệ này là đề xuất của tài liệu (docs/03 mục 10.5, docs/04 QT-I10);
+// chủ đầu tư có thể yêu cầu mọi lần lệch tái phát đều mở dòng mới, hoặc đặt thời hạn hiệu lực
+// cho quyết định ignored.
+func keepClosedDecision(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedError) (bool, error) {
+	var (
+		id      string
+		decided bool // quyết định gần nhất là confirm_platform hoặc ignored
+		same    bool // platform_value, external_value bằng đúng (jsonb)
+	)
+	err := t.QueryRow(ctx, `SELECT id::text,
+		  COALESCE(resolution_action = 'confirm_platform', false) OR status = 'ignored',
+		  platform_value IS NOT DISTINCT FROM $5::jsonb AND external_value IS NOT DISTINCT FROM $6::jsonb
+		FROM land_parcel.sync_error_queue
+		WHERE `+targetWhere+` AND status IN ('resolved', 'ignored')
+		ORDER BY resolved_at DESC NULLS LAST, created_at DESC, id DESC LIMIT 1 FOR UPDATE`,
+		r.in.Endpoint, r.in.Code, r.parcelID, r.ilisID, r.pv, r.ev).Scan(&id, &decided, &same)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("tra quyết định đóng gần nhất: %w", err)
+	}
+	if !decided || !same {
+		return false, nil
+	}
+	err = t.QueryRow(ctx, `UPDATE land_parcel.sync_error_queue SET occurrence_count = occurrence_count + 1,
+		  last_seen_at = GREATEST(last_seen_at, $2), version = version + 1
+		WHERE id = $1::uuid RETURNING id::text, occurrence_count`, id, r.in.At).Scan(&q.ID, &q.Occurrences)
+	if err != nil {
+		return false, fmt.Errorf("ghi nhận lệch tái phát trên bản ghi đã đóng: %w", err)
+	}
+	q.Skipped = true
+	return true, nil
+}
+
+// insertOpen mở dòng open mới và phát sự kiện (bước 3).
+func insertOpen(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedError) error {
+	in := r.in
+	err := t.QueryRow(ctx, `INSERT INTO land_parcel.sync_error_queue
 			(id, endpoint_code, sync_job_id, error_code, error_message, parcel_id, platform_value,
 			 external_value, first_seen_at, last_seen_at, ilis_parcel_id, admin_unit_code,
 			 admin_unit_candidate_codes)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9, $10, $11, $12)
 			ON CONFLICT (endpoint_code, error_code,
-			  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
-			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+			  COALESCE(parcel_id, `+uuidZero+`),
+			  COALESCE(payment_transaction_id, `+uuidZero+`),
 			  COALESCE(ilis_parcel_id, ''),
-			  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+			  COALESCE(reconcile_request_id, `+uuidZero+`))
+			  WHERE status IN ('open', 'investigating')
 			DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1,
 			  last_seen_at = EXCLUDED.last_seen_at, sync_job_id = EXCLUDED.sync_job_id,
 			  error_message = EXCLUDED.error_message, platform_value = EXCLUDED.platform_value,
 			  external_value = EXCLUDED.external_value, admin_unit_code = EXCLUDED.admin_unit_code,
 			  admin_unit_candidate_codes = EXCLUDED.admin_unit_candidate_codes,
 			  version = sync_error_queue.version + 1
-			WHERE sync_error_queue.status IN ('open', 'investigating')
 			RETURNING id::text, occurrence_count, (xmax = 0)`,
-			newID, in.Endpoint, nullable(in.JobID), in.Code, in.Message, nullable(in.ParcelID), pv, ev, in.At,
-			nullable(strings.TrimSpace(in.IlisParcelID)), nullable(strings.TrimSpace(in.AdminUnitCode)),
-			candidateCodes(in.AdminUnitCandidateCodes))
-		err := row.Scan(&q.ID, &q.Occurrences, &q.New)
-		if errors.Is(err, pgx.ErrNoRows) {
-			q.Skipped = true
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("ghi hàng đợi lỗi đồng bộ: %w", err)
-		}
-		if !q.New {
-			return nil
-		}
-		queued, err := events.NewSyncErrorQueued(ctx, q.ID, in.Code, in.ParcelID, q.Occurrences, in.At)
-		if err != nil {
-			return err
-		}
-		audit, err := events.NewAuditEntry(ctx, events.Audit{
-			ActionCode:    "sync_error.queue",
-			ActionLabel:   "Phát hiện lệch dữ liệu với iLIS, đưa vào hàng đợi lỗi đồng bộ",
-			TargetType:    "sync_error_queue",
-			TargetID:      q.ID,
-			TargetLabel:   in.TargetLabel,
-			Result:        "needs_review",
-			AdminUnitCode: in.AdminUnitCode,
-			Details:       map[string]any{"error_code": in.Code, "sync_job_id": in.JobID, "parcel_id": nullable(in.ParcelID)},
-		}, in.At)
-		if err != nil {
-			return err
-		}
-		return insertOutbox(ctx, t, queued, audit)
-	})
-	return q, err
+		events.NewID(), in.Endpoint, nullable(in.JobID), in.Code, in.Message, r.parcelID, r.pv, r.ev, in.At,
+		r.ilisID, r.unit, candidateCodes(in.AdminUnitCandidateCodes)).Scan(&q.ID, &q.Occurrences, &q.New)
+	if err != nil {
+		return fmt.Errorf("ghi hàng đợi lỗi đồng bộ: %w", err)
+	}
+	if !q.New {
+		return nil
+	}
+	queued, err := events.NewSyncErrorQueued(ctx, q.ID, in.Code, in.ParcelID, q.Occurrences, in.At)
+	if err != nil {
+		return err
+	}
+	audit, err := events.NewAuditEntry(ctx, events.Audit{
+		ActionCode:    "sync_error.queue",
+		ActionLabel:   "Phát hiện lệch dữ liệu với iLIS, đưa vào hàng đợi lỗi đồng bộ",
+		TargetType:    "sync_error_queue",
+		TargetID:      q.ID,
+		TargetLabel:   in.TargetLabel,
+		Result:        "needs_review",
+		AdminUnitCode: in.AdminUnitCode,
+		Details:       map[string]any{"error_code": in.Code, "sync_job_id": in.JobID, "parcel_id": r.parcelID},
+	}, in.At)
+	if err != nil {
+		return err
+	}
+	return insertOutbox(ctx, t, queued, audit)
 }
 
 // candidateCodes trả danh sách mã ứng viên đã bỏ trống, không trùng, không nil (cột NOT NULL).

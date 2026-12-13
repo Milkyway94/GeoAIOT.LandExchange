@@ -120,11 +120,9 @@ func (s *Server) GetIlisAvailability(ctx context.Context, _ *igv1.GetIlisAvailab
 	return resp, nil
 }
 
-// connectedStatus cho biết trạng thái đầu nối có được coi là "connected" theo QT-P6 không.
-// CẦN CHỐT: T2.10d-ILIS-AVAILABLE-STATUS — ilis_service.proto và docs/04 QT-P6 viết status =
-// 'connected', nhưng enum integration_status (land_parcel V001) chỉ có healthy, degraded, down,
-// not_connected. Tạm coi healthy và degraded (gọi được, có thể chậm; docs/05 mục 5.1) là đang
-// kết nối; down và not_connected là không. Bộ ngắt mạch mở đã xét riêng.
+// connectedStatus cho biết trạng thái đầu nối có được coi là khả dụng theo docs/04 QT-P6 (đề xuất
+// của tài liệu, T2.C7): healthy và degraded (gọi được, có thể chậm; docs/05 mục 5.1) là khả dụng;
+// down và not_connected là không. Bộ ngắt mạch mở đã xét riêng.
 func connectedStatus(s string) bool {
 	return s == "healthy" || s == "degraded"
 }

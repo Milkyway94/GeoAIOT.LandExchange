@@ -323,7 +323,7 @@ func (s *Syncer) processParcel(ctx context.Context, job store.Job, p ilis.Parcel
 		}
 		s.Logger.InfoContext(ctx, "lệch dữ liệu với iLIS", slog.String("error_code", f.Code),
 			slog.String("ilis_parcel_id", p.IlisParcelID), slog.String("parcel_id", parcelID),
-			slog.String("sync_error_id", q.ID), slog.Bool("new", q.New), slog.Bool("skipped_resolved", q.Skipped))
+			slog.String("sync_error_id", q.ID), slog.Bool("new", q.New), slog.Bool("kept_closed_decision", q.Skipped))
 	}
 	if len(findings) == 0 {
 		if err := s.publishSnapshot(ctx, job, p, addr.AdminUnitCode, parcelID); err != nil {
