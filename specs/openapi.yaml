@@ -4263,11 +4263,13 @@ paths:
       tags:
       - cases-officer
       summary: Tiếp nhận hồ sơ (bước 2)
-      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi. If-Match bắt buộc; Idempotency-Key
+        tuỳ chọn (docs/04 QT-RC1, task T2.C13).
       security:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IdempotencyKeyOptional'
       - $ref: '#/components/parameters/IfMatch'
       requestBody:
         required: false
@@ -4711,10 +4713,15 @@ paths:
       tags:
       - verification
       summary: Ghi kết quả chính thức cho một điều kiện Điều 55
+      description: If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version), không phải
+        VerificationCheck.version; thành công thì version hồ sơ tăng và trả trong ETag (docs/04 QT-VD1,
+        task T2.C13). Chỉ bốn khoản Điều 55; kiểm bổ sung thứ năm ghi qua supplementary_check_results
+        của /approve (QT-V55-6).
       security:
       - officerToken: []
       parameters:
       - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IfMatch'
       - name: condition_code
         in: path
         required: true
@@ -4753,8 +4760,17 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationCheck'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version), dạng "<version>".
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /admin/escrow:
@@ -10690,6 +10706,16 @@ components:
       schema:
         type: integer
         minimum: 0
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+        Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+      schema:
+        type: string
+        maxLength: 64
     PeriodFrom:
       name: period_from
       in: query
@@ -18030,7 +18056,9 @@ components:
           - string
           - 'null'
           description: Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected,
-            provider_mismatch, expired_unconfirmed, cancelled_by_relying_party).
+            provider_mismatch, signer_identity_unverifiable, expired_unconfirmed, cancelled_by_relying_party).
+            signer_identity_unverifiable thêm ở task T2.C13 cho trường hợp công dân ký bằng chứng thư
+            không chứng minh được danh tính (QT-SIG6 bước c), tách khỏi provider_mismatch.
         action_code:
           type: string
         target_type:

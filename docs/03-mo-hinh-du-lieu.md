@@ -1229,7 +1229,7 @@ Thêm ở task T2.C11 (cùng migration), **đề xuất của tài liệu**, t�
 | `canonicalization_version` | `text` | có | `jcs-v1` | sàn | |
 | `display_text` | `text` | không | — | client | Câu ngắn hiện trên thiết bị người ký, 1–200 ký tự, không chứa dữ liệu cá nhân. |
 | `status` | `text` | có | `pending` | sàn | `pending`, `signed`, `rejected` (người ký từ chối trên thiết bị hoặc nhà cung cấp từ chối), `expired` (`chk_sr_status`). Không liên quan tới `case_state` `rejected` của hồ sơ. |
-| `status_reason` | `text` | khi `rejected`, `expired` | — | sàn | Mã lý do dạng `^[a-z][a-z0-9_]*$`; danh mục ở [API](04-api.md) `QT-SR10` (task T2.C12): `declined_by_signer`, `provider_rejected`, `provider_mismatch`, `expired_unconfirmed`, `cancelled_by_relying_party`. |
+| `status_reason` | `text` | khi `rejected`, `expired` | — | sàn | Mã lý do dạng `^[a-z][a-z0-9_]*$`; danh mục ở [API](04-api.md) `QT-SR10` (task T2.C12): `declined_by_signer`, `provider_rejected`, `provider_mismatch`, `signer_identity_unverifiable` (thêm ở task T2.C13, đề xuất), `expired_unconfirmed`, `cancelled_by_relying_party`. |
 | `signature_id`, `certificate_serial`, `signed_at` | `text`, `text`, `timestamptz` | khi `signed` | — | CA | Kết quả nhà cung cấp trả; `signature_id`, `certificate_serial` là hai trường của khối `Signature` client gửi kèm thao tác nghiệp vụ. |
 | `expires_at` | `timestamptz` | có | — | sàn | Hạn xác nhận; `> created_at`. |
 | `created_at`, `completed_at` | `timestamptz` | `created_at` có | `now()` | sàn | `completed_at` có đúng khi trạng thái cuối. |
