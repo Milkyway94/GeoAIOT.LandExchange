@@ -82,8 +82,18 @@ RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume t�
 ```bash
 make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập, trust-init, rồi tám service; chờ healthcheck
 make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
+make web-smoke                   # kiểm cổng web qua hai gateway (scripts/web-smoke.py, T2.23)
+make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web sau khi sửa web/
 make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
 ```
+
+Cổng web (T2.23, V2 lần 4 L11): `up-v2` dựng thêm `citizen-web`, `admin-web` (build `infra/web/Dockerfile`,
+Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway là ingress cùng nguồn: mở
+`http://localhost:15485/` (cổng công dân, cùng nguồn với `/api/v1`, `/realms/citizens`) và
+`http://localhost:15486/admin` (cổng quản trị, cùng nguồn với `/api/v1/admin`, `/realms/officers`). Vì vậy
+`KC_WEB_ORIGIN`, `KC_ADMIN_WEB_ORIGIN` trong `.env.example` là địa chỉ hai gateway; redirect URI công dân là
+`http://localhost:15485/dang-nhap/xu-ly`. Biến `NEXT_PUBLIC_*` nhúng lúc build (build args trong compose); sửa
+`web/` hay đổi cổng gateway thì `make up-web`.
 
 `smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
 `citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`

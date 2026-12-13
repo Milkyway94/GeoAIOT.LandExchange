@@ -72,11 +72,34 @@ _spec = importlib.util.spec_from_file_location("kc", os.path.join(ROOT, "infra",
 kc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(kc)
 
+# Chờ tối đa khi gateway trả 429 (cửa sổ cố định 1 phút của limit-count, docs/04 mục 1.7).
+MAX_RETRY_AFTER = 61
+
+
+class RateLimitAwareBrowser(kc.Browser):
+    """Chạy smoke-v2 nhiều lần liền nhau (V2 lần 4 L12: 3 lần trên một stack) vượt mức 10 yêu cầu mỗi phút mỗi IP của
+    /api/v1/auth/vneid/* (GATEWAY_RL_VNEID_PER_MIN): gặp 429 của gateway thì chờ đúng Retry-After rồi gửi lại một lần.
+    Giới hạn tần suất là hành vi đúng của sản phẩm, không phải lỗi; lần gửi lại vẫn 429 thì trả 429 cho phép kiểm."""
+
+    def request(self, method, url, data=None, headers=None):
+        st, hd, body = super().request(method, url, data, headers)
+        if st != 429:
+            return st, hd, body
+        wait = min(int(hd.get("Retry-After") or MAX_RETRY_AFTER), MAX_RETRY_AFTER)
+        print(f"    429 ở {method} {urllib.parse.urlsplit(url).path}: chờ {wait} giây theo Retry-After rồi gửi lại",
+              flush=True)
+        time.sleep(wait + 1)
+        return super().request(method, url, data, headers)
+
+
+
 COMPOSE = shlex.split(os.environ.get("COMPOSE") or
                       "docker compose -p landexchange-dev -f infra/compose/docker-compose.yml --profile v2")
 INFRA = ["postgres", "redis", "elasticsearch", "kafka", "rabbitmq", "minio", "clickhouse", "keycloak",
          "vneid-mock", "ilis-mock", "pg-tileserv", "gateway-public", "gateway-admin"]
 MOCKS = ["ca-mock", "tsa-mock", "treasury-mock", "sms-mock", "zalo-mock", "mailpit"]
+# Cổng web (T2.23): hai đơn vị triển khai citizen-web, admin-web sau gateway (make web-smoke kiểm sâu hơn).
+WEB = ["citizen-web", "admin-web"]
 SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
             "blockchain-service", "notification-service", "integration-gateway"]
 # Ảnh .NET có bash: gọi /readyz bằng /dev/tcp. Ảnh Go distroless không có shell: kiểm qua healthcheck.
@@ -84,6 +107,9 @@ READYZ = ["identity-service", "land-parcel-service", "transaction-service", "pri
 MISSING = ["reporting-service"]
 
 RESULTS = {"ĐẠT": 0, "LỖI": 0, "CHƯA CÓ": 0}
+# Tài khoản Keycloak tạm trong realm officers do lượt chạy này tạo (V2 lần 4 L12): xoá ở bước dọn của main() dù
+# bước nào lỗi hay ném ngoại lệ; xoá xong thì bỏ khỏi tập.
+CREATED_OFFICER_USERS = set()
 
 
 def mark(state, name, detail=""):
@@ -115,7 +141,7 @@ def health():
     if rows and isinstance(rows[0], list):
         rows = rows[0]
     state = {row["Service"]: (row.get("Health") or row.get("State")) for row in rows}
-    for svc in INFRA + MOCKS + SERVICES:
+    for svc in INFRA + MOCKS + SERVICES + WEB:
         check(f"{svc} healthy", state.get(svc) == "healthy", state.get(svc, "không có container"))
     for svc in MISSING:
         mark("CHƯA CÓ", f"{svc}", "chưa có mã nguồn, chưa có trong Compose")
@@ -145,6 +171,8 @@ def officer_token(admin, heading="== 3. Token cán bộ từ Keycloak dev (qua g
         "firstName": "Kiểm khói", "lastName": "Giả lập",
         "credentials": [{"type": "password", "value": password, "temporary": False}]})
     user_id = h.get("Location", "").rsplit("/", 1)[-1] if st == 201 else None
+    if user_id:
+        CREATED_OFFICER_USERS.add(user_id)
     if not check("tạo tài khoản cán bộ tạm trong realm officers", st == 201, str(st)):
         return None, None, username
     _, _, role = admin.call("GET", "/officers/roles/verification_officer")
@@ -160,13 +188,26 @@ def officer_token(admin, heading="== 3. Token cán bộ từ Keycloak dev (qua g
     if not check("tài khoản mới bị buộc đăng ký TOTP", bool(raw and action), f"{st} {url[:80]}"):
         return None, user_id, username
     st, url, _, _ = b.follow("POST", urllib.parse.urljoin(url, action), {
-        "totp": kc.totp(raw), "totpSecret": raw, "userLabel": "smoke-v2", "mode": "manual"}, stop_prefix=kc.ADMIN_WEB)
+        "totp": kc.totp(raw), "totpSecret": raw, "userLabel": "smoke-v2", "mode": "manual"}, stop_prefix=kc.ADMIN_WEB_PAGES)
     code = kc.query_of(url).get("code") if url.startswith(kc.OFFICER_REDIRECT) else None
     if not check("đăng ký TOTP xong có code", bool(code), f"{st} {url[:80]}"):
         return None, user_id, username
     st, tok = kc.officer_token(code, verifier)
     check("đổi code + PKCE lấy access_token", st == 200, str(st))
     return (tok["access_token"] if st == 200 else None), user_id, username
+
+
+def delete_officer_user(admin, user_id):
+    """Xoá tài khoản tạm (204; 404 là đã xoá). Lỗi mạng không làm hỏng các bước dọn còn lại."""
+    try:
+        st, _, body = admin.call("DELETE", f"/officers/users/{user_id}")
+    except (OSError, RuntimeError) as e:
+        print(f"    cảnh báo: không xoá được tài khoản Keycloak tạm {user_id}: {e}")
+        return
+    if st in (204, 404):
+        CREATED_OFFICER_USERS.discard(user_id)
+    else:
+        print(f"    cảnh báo: xoá tài khoản Keycloak tạm {user_id} trả {st} {str(body)[:200]}")
 
 
 def seed_officer(sub, username):
@@ -240,13 +281,13 @@ def citizen_sessions():
                  and isinstance(data, dict) and data.get("authorize_url") and data.get("state"), f"{st} {body[:200]}"):
         return
     old_redirect_rejected()
-    st, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.WEB)
+    st, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.CITIZEN_WEB_PAGES)
     req_id = kc.input_value(body, "request_id")
     if not check("authorize_url (kc_idp_hint) chuyển thẳng tới giả lập VNeID", url.startswith(kc.VNEID + "/authorize")
                  and bool(req_id), f"{st} {url[:100]}"):
         return
     st, url, body, _ = b.follow("POST", kc.VNEID + "/authorize/decision", {
-        "request_id": req_id, "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"}, stop_prefix=kc.WEB)
+        "request_id": req_id, "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"}, stop_prefix=kc.CITIZEN_WEB_PAGES)
     q = kc.query_of(url) if url.startswith(kc.CITIZEN_REDIRECT) else {}
     if not check("VNeID giả lập đồng ý: Keycloak trả code về redirect_uri, state khớp",
                  bool(q.get("code")) and q.get("state") == data["state"], f"{st} {url[:100]}"):
@@ -711,7 +752,7 @@ def approve_with_signature(admin, citizen_token, case_id):
             except RuntimeError as e:
                 print(f"    cảnh báo: không trả external_id giữ chỗ cho cán bộ dev seed: {e}")
         if user_id:
-            admin.call("DELETE", f"/officers/users/{user_id}")
+            delete_officer_user(admin, user_id)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -962,11 +1003,11 @@ def client_ip(admin):
               "scope": "openid", "state": secrets.token_hex(8), "nonce": secrets.token_hex(8),
               "code_challenge": challenge, "code_challenge_method": "S256"}
     st, url, body, _ = b.follow("GET", kc.GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" +
-                                urllib.parse.urlencode(params), stop_prefix=kc.WEB)
+                                urllib.parse.urlencode(params), stop_prefix=kc.CITIZEN_WEB_PAGES)
     req_id = kc.input_value(body, "request_id")
     st, url, body, _ = b.follow("POST", kc.VNEID + "/authorize/decision", {
         "request_id": req_id or "", "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"},
-        stop_prefix=kc.WEB)
+        stop_prefix=kc.CITIZEN_WEB_PAGES)
     code = kc.query_of(url).get("code") if url.startswith(kc.CITIZEN_REDIRECT) else None
     st, tok = kc.citizen_token(code, verifier) if code else (st, url)
     if check("công dân đăng nhập qua gateway công khai với header IP giả", st == 200 and isinstance(tok, dict),
@@ -1002,13 +1043,16 @@ def _data(body):
 
 
 def main():
+    # Mọi Browser của mô-đun kiểm realm (kc.officer_start, kc.citizen_token...) và của tệp này dùng bản chờ 429. Đặt ở
+    # main(), không đặt lúc nạp mô-đun: make gateway-route-test nạp tệp này và tự xử lý 429 theo X-Request-Id riêng.
+    kc.Browser = RateLimitAwareBrowser
     print("Lệnh Compose: " + " ".join(COMPOSE))
     health()
     readyz()
     admin = kc.Admin()
-    token, user_id, username = officer_token(admin)
     officer_id = None
     try:
+        token, _, username = officer_token(admin)
         if token:
             claims = kc.jwt_parts(token)[1]
             officer_id = seed_officer(claims["sub"], username)
@@ -1032,9 +1076,11 @@ def main():
                      f"DELETE FROM identity.officer WHERE id = '{officer_id}'; COMMIT;")
             except RuntimeError as e:
                 print(f"    cảnh báo: không xoá được officer giả lập {officer_id}: {e}")
-        if user_id:
-            admin.call("DELETE", f"/officers/users/{user_id}")
-        print("\n    dọn: xoá tài khoản Keycloak và bản ghi officer tạm của lần chạy này")
+        # Token quản trị mới (kc.Admin tự làm mới) để bước dọn không hỏng vì token cũ hết hạn (L12).
+        for leftover in sorted(CREATED_OFFICER_USERS):
+            delete_officer_user(admin, leftover)
+        check("dọn: không sót tài khoản Keycloak tạm của lần chạy này trong realm officers",
+              not CREATED_OFFICER_USERS, ", ".join(sorted(CREATED_OFFICER_USERS)))
     print(f"\nKết quả: {RESULTS['ĐẠT']} đạt, {RESULTS['LỖI']} lỗi, {RESULTS['CHƯA CÓ']} chưa có")
     return 1 if RESULTS["LỖI"] else 0
 

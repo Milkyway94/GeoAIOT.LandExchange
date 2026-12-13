@@ -26,12 +26,14 @@ PY_IMAGE := python:3.12-alpine
 # Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, Kho bạc (T2.15), SMS, Zalo, hộp thư mailpit.
 COMPOSE_V2 := $(COMPOSE) --profile v2
 V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit
+# Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
+V2_WEB := citizen-web admin-web
 V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
 	blockchain-service notification-service integration-gateway
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
-	up-v2 down-v2 smoke-v2
+	up-v2 up-web down-v2 smoke-v2 web-smoke
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -48,7 +50,9 @@ help:
 	@echo "make gateway-route-test  kiểm mọi đường dẫn contracts/openapi khớp đúng tuyến, đúng service trên APISIX thật (hồ sơ v2)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
-	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ và giả lập (hồ sơ v2), chờ healthcheck"
+	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ, giả lập và cổng web (hồ sơ v2), chờ healthcheck"
+	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
+	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
 	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
 	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
@@ -72,6 +76,13 @@ up-v2: up
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
 	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh trust-init
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
+
+up-web:
+	$(COMPOSE_V2) up -d --build --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
+
+web-smoke:
+	python3 -I infra/compose/scripts/web-smoke.py
 
 smoke-v2:
 	COMPOSE="$(COMPOSE_V2)" python3 -I infra/compose/scripts/smoke-v2.py
