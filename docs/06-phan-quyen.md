@@ -165,6 +165,8 @@ Giá trị trong ô:
 | Cấu hình đầu nối và lịch đồng bộ | `config.integration` | Không | Không | Không | Có | Không | Không | Không |
 | Xem nhật ký gọi API đầu nối | `integration.log.read` | Không | Không | Phạm vi | Có | Không | Không | Không |
 
+Với `integration.log.read`, "Phạm vi" của `unit_leader` áp cho nhật ký gọi từng lần; lịch sử phiên đồng bộ (`GET /api/v1/admin/sync-jobs`, bảng `sync_job`) trả toàn thành phố vì phiên là việc kỹ thuật của một đầu nối, không gắn phường, xã và không chứa hồ sơ nghiệp vụ hay dữ liệu cá nhân. Đây là đề xuất của tài liệu (task T2.C6), chờ `CC-184`.
+
 #### Cấu hình lớp sổ cái: dùng `config.automation`, không có mã quyền riêng
 
 Sổ cái có ba lớp theo một lộ trình — `local_hash_chain`, `besu`, `ndachain` — và đúng một lớp là primary ở mỗi thời điểm (xem [tích hợp](05-tich-hop.md) mục 5.19). Hai khoá cấu hình chọn lớp, `ledger_primary_network` và `ledger_secondary_network`, nằm trong `group_code = 'automation'` của bảng `system_setting`, nên mã quyền là **`config.automation`** — mã đã có ở bảng trên. **Không thêm mã quyền mới**: dữ liệu nạp `permission` trong `../db/identity/migrations/V001__init.sql` (bản gộp `../specs/schema.sql` mục 12.4) là nguồn chuẩn cho bộ mã quyền và nó không có mã nào riêng cho lớp sổ cái.

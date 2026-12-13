@@ -63,3 +63,6 @@ notification/migrations/V004__account_security_topic.sql
 common/migrations/V006__partition_concurrency.sql
 land_parcel/migrations/V009__reconcile_request.sql
 reporting/migrations/V003__export_case_list.sql
+# T2.C6 (gom "Cần sửa hợp đồng" của T2.10c): khoá ghi mốc của quyết định xử lý lỗi đồng bộ là id dòng
+# nhật ký quyết định.
+land_parcel/migrations/V010__sync_error_resolution_key.sql

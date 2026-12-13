@@ -981,9 +981,12 @@ components:
           type: object
           additionalProperties: true
           description: |-
-            Với người gọi không có can_view_case_content (quản trị hệ thống), service bỏ các khoá chứa nội dung
-            hồ sơ khỏi details; target_label (mã hồ sơ) vẫn trả (docs/09 mục 9.5: nhật ký kỹ thuật quản trị hệ
-            thống xem chỉ chứa mã hồ sơ, không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK.
+            Với người gọi không có can_view_case_content (quản trị hệ thống), service che details theo NHÓM,
+            không theo tên khoá (docs/09 mục 9.5, task T2.C5, xác nhận ở T2.C6): trả nguyên với category auth,
+            permission_change, config_change, integration và với dòng data_access có target_type = audit_log
+            (dòng ghi lần đọc nhật ký); mọi dòng khác (case_decision, data_edit, export, data_access còn lại)
+            trả {}. target_label (mã hồ sơ) vẫn trả (nhật ký kỹ thuật quản trị hệ thống xem chỉ chứa mã hồ sơ,
+            không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK.
         anchor:
           oneOf:
           - $ref: common.yaml#/components/schemas/AnchorRef

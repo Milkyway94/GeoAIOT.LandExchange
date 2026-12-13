@@ -1524,13 +1524,15 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
         '502':
           $ref: '#/components/responses/IntegrationUnavailable'
         '503':
           $ref: '#/components/responses/IntegrationNotConnected'
       description: |
         Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
-        state = verifying. KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
+        state = verifying; trạng thái khác trả 422 CASE_INVALID_TRANSITION (task T2.C6, đề xuất). KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
         POST /admin/cases/{id}/verification/claim (task T2.C3).
         Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
         bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
@@ -3247,6 +3249,10 @@ paths:
         chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
         trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
         hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
+        Task T2.C6 (đề xuất, ghi theo hiện thực T2.6): signed_document_key có giá trị mà
+        DocumentService.GetDownloadUrl trả NOT_FOUND (tệp chưa có trong kho đối tượng) cũng trả 404
+        NOT_FOUND, details trường intake_receipt, vấn đề not_generated, như trường hợp khoá rỗng; không
+        trả 502 vì document-service đã phản hồi.
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       responses:

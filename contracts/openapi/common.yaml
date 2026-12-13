@@ -1157,6 +1157,41 @@ components:
         Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
         một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
         (LedgerLayerStatus). Không đặc tả trùng.
+
+        Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+        thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+        tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+        confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+        cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+        đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+        mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+        trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+      required:
+      - status
+      if:
+        properties:
+          id:
+            type: string
+        required:
+        - id
+      then:
+        required:
+        - anchor_group_id
+        - anchor_mode
+        - network
+        - anchor_role
+        - status
+        - cross_check_status
+      else:
+        properties:
+          merkle_root:
+            type: 'null'
+          chain_id:
+            type: 'null'
+          tx_hash:
+            type: 'null'
+          block_number:
+            type: 'null'
       properties:
         id:
           type:

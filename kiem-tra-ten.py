@@ -34,6 +34,9 @@ for part in src.split("CREATE TABLE ")[1:]:
         if m and m.group(1).upper() not in (
             "CONSTRAINT","PRIMARY","FOREIGN","UNIQUE","CHECK","EXCLUDE","LIKE","PARTITION"):
             cols.add(m.group(1))
+# Cot them bang ALTER TABLE ... ADD COLUMN [IF NOT EXISTS] ten (T2.C6): migration sau V001 them cot
+# theo cach nay, ten cot do cung la ten chuan.
+cols |= set(re.findall(r"ADD COLUMN\s+(?:IF NOT EXISTS\s+)?([a-z][a-z_0-9]*)\s", src))
 
 # gia tri du lieu nap san trong schema (khoa system_setting, ma dau noi,
 # ma vai tro, ma quyen, ma ly do tu choi, ma loai giay to) cung la ten chuan

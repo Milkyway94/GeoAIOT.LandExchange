@@ -1076,3 +1076,30 @@ INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_messa
 VALUES ('ilis','e_cert_not_found','Gia lap thieu bam', '00000000-0000-0000-0000-00000000c503',
         '00000000-0000-0000-0000-00000000c1d3');
 DELETE FROM land_parcel.sync_error_queue WHERE reconcile_request_id IS NOT NULL;
+
+-- -----------------------------------------------------------------------------
+-- T56: khoá ghi mốc của quyết định xử lý lỗi đồng bộ (task T2.C6, land_parcel V010, docs/09 mục 9.6
+-- "Khoá ghi mốc", docs/04 QT-I9). 3 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T56. Dong loi dong co id nhat ky quyet dinh -> THANH CONG; dong khong co id -> BI CHAN; id khong kem hanh dong -> BI CHAN; trung id -> BI CHAN'
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_other', 'Gia lap T56 a', 'GL-ILIS-561'),
+       ('ilis', 'e_other', 'Gia lap T56 b', 'GL-ILIS-562'),
+       ('ilis', 'e_other', 'Gia lap T56 c', 'GL-ILIS-563');
+UPDATE land_parcel.sync_error_queue
+   SET status = 'resolved', resolution_action = 'confirm_external', resolution_note = 'Gia lap quyet dinh',
+       resolution_audit_log_id = '00000000-0000-0000-0000-00000000a561'
+ WHERE ilis_parcel_id = 'GL-ILIS-561';
+SELECT status, resolution_audit_log_id FROM land_parcel.sync_error_queue WHERE ilis_parcel_id = 'GL-ILIS-561';
+UPDATE land_parcel.sync_error_queue
+   SET status = 'ignored', resolution_action = 'no_action', resolution_note = 'Gia lap khong id'
+ WHERE ilis_parcel_id = 'GL-ILIS-562';
+UPDATE land_parcel.sync_error_queue
+   SET resolution_audit_log_id = '00000000-0000-0000-0000-00000000a563'
+ WHERE ilis_parcel_id = 'GL-ILIS-563';
+UPDATE land_parcel.sync_error_queue
+   SET status = 'resolved', resolution_action = 'confirm_platform', resolution_note = 'Gia lap trung id',
+       resolution_audit_log_id = '00000000-0000-0000-0000-00000000a561'
+ WHERE ilis_parcel_id = 'GL-ILIS-563';
+DELETE FROM land_parcel.sync_error_queue WHERE ilis_parcel_id LIKE 'GL-ILIS-56_';

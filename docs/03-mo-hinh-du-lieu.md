@@ -1949,6 +1949,8 @@ Tám đầu nối, trong đó Toà án nhân dân và Cơ sở dữ liệu quố
 
 Ràng buộc: `CHECK (trigger_kind <> 'manual' OR triggered_by IS NOT NULL)`.
 
+Phạm vi đọc (đề xuất của tài liệu, task T2.C6, `[CẦN CHỐT]` `CC-184`): `sync_job` là phiên kỹ thuật của một đầu nối trên toàn thành phố, không có cột phường, xã, không có chính sách hàng và không chứa hồ sơ nghiệp vụ hay dữ liệu cá nhân (chỉ số đếm, mốc đọc, `error_summary`). Ràng buộc 10 (phạm vi dữ liệu theo đơn vị hành chính) áp cho hồ sơ nghiệp vụ, nên lịch sử phiên đồng bộ đọc toàn thành phố cho mọi vai trò có `integration.log.read` ([API](04-api.md) mục 3.14). Hệ quả: `error_summary` **không được** chứa tên, số định danh hay nội dung hồ sơ; chi tiết từng bản ghi lệch nằm ở `sync_error_queue` (bảng có chính sách hàng).
+
 ### 10.5 `sync_error_queue` — Hàng đợi lỗi đồng bộ
 
 Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý. Hệ thống **không tự ghi đè dữ liệu gốc**.
@@ -1980,6 +1982,7 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `reconcile_request_id` | `uuid` | không | — | sàn | `request_id` của yêu cầu đối chiếu do công dân gửi (`POST /me/parcels/reconcile-request`, [API](04-api.md) QT-P5). Thêm ở task T2.C5 (`land_parcel` V009), đề xuất. Chỉ mục duy nhất một phần `uq_sync_error_reconcile_request`. |
 | `requested_by_citizen_id` | `uuid` | không | — | sàn | Công dân gửi yêu cầu đối chiếu. Tham chiếu `identity.citizen(id)`, không khoá ngoại. Thêm ở task T2.C5. |
 | `request_payload_sha256` | `bytea` | không | — | sàn | SHA-256 (32 byte) thân yêu cầu dạng chuẩn; cùng `request_id` khác băm thì từ chối. Ba cột cùng có hoặc cùng rỗng, và khi có thì `error_code = 'e_cert_not_found'` (`chk_seq_reconcile_request`). Thêm ở task T2.C5. |
+| `resolution_audit_log_id` | `uuid` | không | — | sàn | Id dòng nhật ký kiểm toán của quyết định xử lý (`aggregate_id` của `audit.entry_recorded`, tức `blockchain.audit_log.id`), cũng là `ledger_record.record_id` của `sync_error_resolution` ([bảo mật](09-bao-mat.md) mục 9.6 "Khoá ghi mốc", [API](04-api.md) QT-I9). Ghi cùng câu lệnh với phán quyết. Dòng đã đóng (`resolved`, `ignored`) phải có, chỉ có khi có `resolution_action` (`chk_seq_resolution_audit`, `NOT VALID` cho dòng cũ); không trùng giữa hai dòng (`uq_sync_error_resolution_audit`). Thêm ở task T2.C6 (`land_parcel` V010), đề xuất. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Chính sách hàng (task T2.C2, `land_parcel/migrations/V008__sync_error_scope.sql`): bảng chứa tên chủ sử dụng theo sàn và theo iLIS nên lọc phạm vi ở tầng cơ sở dữ liệu. `p_sync_error_scope` theo `common.app_case_unit_in_scope(admin_unit_code, cardinality(admin_unit_candidate_codes) > 0, admin_unit_candidate_codes)` (loại phiên mang `system_admin`, ràng buộc 9); `p_sync_error_system` cho tiến trình nền (`app.actor_kind = system`) của `integration-gateway` và `land-parcel-service`.
