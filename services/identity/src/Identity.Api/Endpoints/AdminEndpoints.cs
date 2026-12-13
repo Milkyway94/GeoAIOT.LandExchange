@@ -29,6 +29,9 @@ public static class AdminEndpoints
         // AC-034, task T2.C3: GET dùng cùng mã quyền với POST (contracts/openapi).
         admin.MapGet("/access-reviews", ListAccessReviewsAsync).RequireOfficer(Permissions.UserReviewOpen);
         admin.MapPost("/access-reviews", OpenAccessReviewAsync).RequireOfficer(Permissions.UserReviewOpen);
+        // Task T2.C5 (đề xuất): đóng đợt và đánh dấu từng tài khoản dùng cùng mã quyền user.review.open.
+        admin.MapPost("/access-reviews/{id:guid}/close", CloseAccessReviewAsync).RequireOfficer(Permissions.UserReviewOpen);
+        admin.MapPost("/users/{id:guid}/access-review", MarkAccessReviewAsync).RequireOfficer(Permissions.UserReviewOpen);
 
         admin.MapGet("/users", ListUsersAsync).RequireOfficer(Permissions.UserList);
         admin.MapPost("/users", CreateUserAsync).RequireOfficer(Permissions.UserManage);
@@ -208,6 +211,30 @@ public static class AdminEndpoints
             new OpenAccessReviewCommand(Http.Str(body, "scope_kind"), Http.Uuid(body, "registry_branch_id"), Http.Date(body, "due_date"), Http.Str(body, "note")),
             http.RequestAborted).ConfigureAwait(false);
         return Http.Data(Mappers.AccessReview(view), StatusCodes.Status201Created);
+    }
+
+    private static async Task<IResult> CloseAccessReviewAsync(HttpContext http, Guid id, AccessReviewService reviews)
+    {
+        var version = Http.IfMatch(http);
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "note");
+        var view = await reviews.CloseAsync(RequestContext.Officer(http), id, version, Http.Str(body, "note"), http.RequestAborted).ConfigureAwait(false);
+        return Http.Data(Mappers.AccessReview(view), etagVersion: view.Review.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static async Task<IResult> MarkAccessReviewAsync(HttpContext http, Guid id, AccessReviewService reviews)
+    {
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "access_review_id", "outcome", "note");
+        var marked = await reviews.MarkAsync(
+            RequestContext.Officer(http),
+            id,
+            new MarkAccessReviewCommand(Http.Uuid(body, "access_review_id"), Http.Str(body, "outcome"), Http.Str(body, "note")),
+            http.RequestAborted).ConfigureAwait(false);
+        return Http.Data(new JsonObject
+        {
+            ["officer_id"] = marked.OfficerId,
+            ["last_access_review_at"] = Http.Day(marked.LastAccessReviewAt),
+            ["access_review_id"] = marked.AccessReviewId,
+        });
     }
 
     private static async Task<IResult> CreateUserAsync(HttpContext http, OfficerAccountService accounts, IdempotencyGuard idempotency)

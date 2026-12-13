@@ -218,8 +218,8 @@ public sealed class AdminDirectoryApiTests(IdentityAppFixture app)
         var now = DateTimeOffset.UtcNow;
         app.CitizenSessions.Sessions[keycloakUser] =
         [
-            new CitizenSessionInfo("sid-cong-dan-1", null, "113.161.4.•••", now.AddHours(-2), now.AddMinutes(-5)),
-            new CitizenSessionInfo("sid-cong-dan-2", null, null, now.AddDays(-1), null),
+            new CitizenSessionInfo("sid-cong-dan-1", "113.161.4.•••", now.AddHours(-2), now.AddMinutes(-5)),
+            new CitizenSessionInfo("sid-cong-dan-2", null, now.AddDays(-1), null),
         ];
         var token = CitizenToken(keycloakUser, subject, "sid-cong-dan-1");
 

@@ -32,10 +32,10 @@ public sealed record OfficerListResult(IReadOnlyList<OfficerSummary> Items, int 
 public sealed record DelegationMatch(Guid DelegationId, DateOnly ValidTo);
 
 /// <summary>Một đợt rà soát quyền kèm số tài khoản trong phạm vi và số đã rà soát.</summary>
-public sealed record AccessReviewView(AccessReview Review, RegistryBranch? Branch, Officer? OpenedBy, int AccountCount, int ReviewedCount);
+public sealed record AccessReviewView(AccessReview Review, RegistryBranch? Branch, Officer? OpenedBy, int AccountCount, int ReviewedCount, Officer? ClosedBy = null);
 
 /// <summary>Một phiên của công dân ở realm công dân của Keycloak (không có token, IP chỉ ở dạng che).</summary>
-public sealed record CitizenSessionInfo(string Sid, string? DeviceLabel, string? ClientIpMasked, DateTimeOffset StartedAt, DateTimeOffset? LastSeenAt);
+public sealed record CitizenSessionInfo(string Sid, string? ClientIpMasked, DateTimeOffset StartedAt, DateTimeOffset? LastSeenAt);
 
 /// <summary>
 /// Truy vấn đọc của schema identity cho danh sách, số tổng hợp và AccessService. Mọi điều kiện phạm vi nằm trong câu
@@ -86,6 +86,15 @@ public interface IDirectoryQueries
 
     /// <summary>Số tài khoản và số đã rà soát của một đợt.</summary>
     Task<AccessReviewView> DescribeAccessReviewAsync(AccessReview review, DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Cán bộ <paramref name="officerId"/> thuộc phạm vi đợt (đợt toàn thành phố: mọi cán bộ; đợt chi nhánh: cán bộ của
+    /// chi nhánh hoặc có phạm vi trong địa bàn chi nhánh), cùng cách đếm account_count.
+    /// </summary>
+    Task<bool> IsOfficerInAccessReviewAsync(AccessReview review, Guid officerId, DateOnly today, CancellationToken cancellationToken);
+
+    /// <summary>Có dòng personal_data_field_catalog mã <paramref name="code"/> với shown_to_subject = true.</summary>
+    Task<bool> IsSubjectVisibleDataFieldAsync(string code, CancellationToken cancellationToken);
 }
 
 /// <summary>

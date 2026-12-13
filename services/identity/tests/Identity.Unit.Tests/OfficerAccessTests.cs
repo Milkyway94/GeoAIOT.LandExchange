@@ -36,6 +36,23 @@ public sealed class OfficerAccessTests
     }
 
     [Fact]
+    public void ScopeUnits_IgnoresAccountStatus_ForAlertAdminUnit()
+    {
+        // security.alert_raised v2 admin_unit_code (task T2.C5): tài khoản đang khoá vẫn có địa bàn theo dòng phạm vi.
+        var locked = NewOfficer();
+        locked.AccountStatus = AccountStatus.Locked;
+        var data = Data(locked, [("verification_officer", true)], ["case.read"], [Scope(locked, ScopeKinds.AdminUnit, "99001")]);
+        var (cityWide, units) = OfficerAccessBuilder.ScopeUnits(locked.Id, data, Today);
+        Assert.False(cityWide);
+        Assert.Equal(["99001"], units);
+
+        var admin = NewOfficer();
+        var (adminCity, adminUnits) = OfficerAccessBuilder.ScopeUnits(admin.Id, Data(admin, [("system_admin", false)], [], [Scope(admin, ScopeKinds.City)]), Today);
+        Assert.True(adminCity);
+        Assert.Empty(adminUnits);
+    }
+
+    [Fact]
     public void BranchScope_ResolvesCurrentCoverageOnly()
     {
         var officer = NewOfficer();

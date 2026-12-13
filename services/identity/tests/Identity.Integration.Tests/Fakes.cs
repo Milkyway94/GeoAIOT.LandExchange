@@ -217,3 +217,40 @@ internal sealed class FakeCitizenSessions : ICitizenSessions
             ? throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable)
             : Task.FromResult(Sessions.TryGetValue(keycloakUserId, out var list) ? list : []);
 }
+
+/// <summary>
+/// SettingService.GetSettings giả: transaction-service chưa hiện thực RPC này. Mặc định access_review_months = 6 theo
+/// giá trị mặc định ở docs/03 (dữ liệu giả lập). <see cref="Failing"/> = true thì mô phỏng không gọi được.
+/// </summary>
+internal sealed class FakeSettingSource : ISettingSource
+{
+    private readonly ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal) { [SettingKeys.AccessReviewMonths] = "6" };
+
+    public bool Failing { get; set; }
+
+    public int Calls { get; private set; }
+
+    public void Set(string key, string? valueJson)
+    {
+        if (valueJson is null)
+        {
+            _values.TryRemove(key, out _);
+        }
+        else
+        {
+            _values[key] = valueJson;
+        }
+    }
+
+    public Task<IReadOnlyList<SettingValue>> GetAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        Calls++;
+        if (Failing)
+        {
+            throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.Unavailable, "transaction-service giả không phản hồi"));
+        }
+
+        IReadOnlyList<SettingValue> result = [.. keys.Where(_values.ContainsKey).Select(k => new SettingValue(k, _values[k], 1))];
+        return Task.FromResult(result);
+    }
+}

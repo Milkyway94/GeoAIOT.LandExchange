@@ -148,6 +148,9 @@ public interface IIdentityStore
     /// <summary>Chi nhánh theo id.</summary>
     Task<RegistryBranch?> FindBranchAsync(Guid branchId, CancellationToken cancellationToken);
 
+    /// <summary>Đợt rà soát quyền theo id (được theo dõi thay đổi).</summary>
+    Task<AccessReview?> FindAccessReviewAsync(Guid reviewId, CancellationToken cancellationToken);
+
     /// <summary>Thêm đợt rà soát quyền (access_review).</summary>
     void AddAccessReview(AccessReview review);
 

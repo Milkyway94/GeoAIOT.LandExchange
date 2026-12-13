@@ -169,6 +169,10 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
     public void AddAccessReview(AccessReview review) => db.AccessReviews.Add(review);
 
     /// <inheritdoc />
+    public Task<AccessReview?> FindAccessReviewAsync(Guid reviewId, CancellationToken cancellationToken) =>
+        db.AccessReviews.FirstOrDefaultAsync(r => r.Id == reviewId, cancellationToken);
+
+    /// <inheritdoc />
     public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
     {
         ArgumentNullException.ThrowIfNull(entry);

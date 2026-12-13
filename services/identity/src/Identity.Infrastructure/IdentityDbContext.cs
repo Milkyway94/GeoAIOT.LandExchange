@@ -68,6 +68,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     /// <summary>access_review (V004).</summary>
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
 
+    /// <summary>personal_data_field_catalog (chỉ đọc, hai cột).</summary>
+    public DbSet<PersonalDataField> PersonalDataFields => Set<PersonalDataField>();
+
     /// <summary>Đăng ký enum Postgres cho Npgsql (gọi trong <c>UseNpgsql</c>).</summary>
     public static void MapEnums(NpgsqlDbContextOptionsBuilder npgsql)
     {
@@ -121,6 +124,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             b.Property(e => e.Version).IsConcurrencyToken();
         });
         modelBuilder.Entity<Organization>(b => b.ToTable("organization").HasKey(e => e.Id));
+        modelBuilder.Entity<PersonalDataField>(b => b.ToTable("personal_data_field_catalog").HasKey(e => e.Code));
         modelBuilder.Entity<AccessReview>(b =>
         {
             b.ToTable("access_review");

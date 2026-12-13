@@ -49,10 +49,7 @@ public static class Program
         services.AddGdddErrors();
         services.AddIdentityInfrastructure(configuration);
         services.AddSingleton(ReadSessionPolicy(configuration));
-        services.AddSingleton(new AccountPolicy
-        {
-            AccessReviewMonths = configuration.GetValue("Gddd:Account:AccessReviewMonths", 6),
-        });
+        services.AddSingleton(new AccountPolicy());
         services.AddSingleton(ReadLoginPolicy(configuration));
         services.AddScoped<KeycloakSync>();
         services.AddScoped<OfficerAccessService>();
@@ -63,6 +60,7 @@ public static class Program
         services.AddScoped<CitizenService>();
         services.AddScoped<AccessDirectoryService>();
         services.AddScoped<AccessReviewService>();
+        services.AddScoped<SubjectScopeValidator>();
         services.AddScoped<ICitizenTokenReader, JwtCitizenTokenReader>();
         services.AddSingleton<IdempotencyGuard>();
 
