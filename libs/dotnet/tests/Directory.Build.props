@@ -13,5 +13,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="$(MSBuildThisFileDirectory)Shared/RepoPaths.cs" Link="Shared/RepoPaths.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/ContainerCleanup.cs" Link="Shared/ContainerCleanup.cs" />
   </ItemGroup>
 </Project>

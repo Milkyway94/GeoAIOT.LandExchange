@@ -38,9 +38,17 @@ public sealed class GdddException : Exception
     {
     }
 
-    /// <summary>Không dùng; luôn cần mã lỗi.</summary>
-    public GdddException(string message, Exception innerException)
-        : this(ErrorCodes.InternalError, message, innerException: innerException)
+    /// <summary>
+    /// Lỗi với một mã và lỗi gốc. Tham số đầu là <b>mã lỗi</b>, không phải câu hiển thị: lời gọi
+    /// <c>new GdddException(ErrorCodes.ConflictDuplicate, innerException: ex)</c> rơi vào hàm dựng này (C# chọn hàm
+    /// ít tham số hơn), nên trước T2.12 nó ra INTERNAL_ERROR với câu hiển thị là chuỗi mã.
+    /// </summary>
+    /// <param name="code">Mã lỗi thuộc bảng mục 1.5.</param>
+    /// <param name="innerException">Lỗi gốc.</param>
+#pragma warning disable CA1032 // Chữ ký chuẩn (string, Exception) giữ nguyên; tham số đầu là mã lỗi.
+    public GdddException(string code, Exception innerException)
+        : this(code, message: null, details: null, reason: null, innerException: innerException)
+#pragma warning restore CA1032
     {
     }
 

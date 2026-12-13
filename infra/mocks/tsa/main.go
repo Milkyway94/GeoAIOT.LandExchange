@@ -34,6 +34,8 @@ func loadConfig() (Config, error) {
 		DefaultScenario: env("TSA_MOCK_SCENARIO", ScenarioNormal),
 		CACertFile:      env("TSA_MOCK_CA_CERT_FILE", ""),
 		CAKeyFile:       env("TSA_MOCK_CA_KEY_FILE", ""),
+		TSACertFile:     env("TSA_MOCK_TSA_CERT_FILE", ""),
+		TSAKeyFile:      env("TSA_MOCK_TSA_KEY_FILE", ""),
 	}
 	d, err := time.ParseDuration(env("TSA_MOCK_SLOW_DELAY", "1500ms"))
 	if err != nil {
@@ -50,6 +52,9 @@ func loadConfig() (Config, error) {
 	}
 	if (cfg.CACertFile == "") != (cfg.CAKeyFile == "") {
 		return cfg, errors.New("TSA_MOCK_CA_CERT_FILE và TSA_MOCK_CA_KEY_FILE phải đặt cùng nhau")
+	}
+	if (cfg.TSACertFile == "") != (cfg.TSAKeyFile == "") {
+		return cfg, errors.New("TSA_MOCK_TSA_CERT_FILE và TSA_MOCK_TSA_KEY_FILE phải đặt cùng nhau")
 	}
 	return cfg, nil
 }
@@ -80,7 +85,7 @@ func main() {
 	if *hc {
 		os.Exit(healthcheck(cfg.Addr))
 	}
-	auth, err := NewAuthority(cfg.CACertFile, cfg.CAKeyFile, time.Now())
+	auth, err := NewAuthorityWithLeaf(cfg.CACertFile, cfg.CAKeyFile, cfg.TSACertFile, cfg.TSAKeyFile, time.Now())
 	if err != nil {
 		log.Error("dựng khoá giả lập", "err", err)
 		os.Exit(2)

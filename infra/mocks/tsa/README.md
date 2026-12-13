@@ -8,6 +8,13 @@ Máy chủ cấp dấu thời gian giả lập cho máy phát triển và kiểm
 Viết bằng Go, dùng `github.com/digitorus/timestamp` (cùng thư viện phía `blockchain-service`) để
 phân tích `TimeStampReq` và ký `TimeStampResp` (CMS SignedData, ECDSA P-256, SHA-256).
 
+## Chứng thư ký
+
+Chứng thư ký của TSA có đúng một EKU `timeStamping`, **đánh dấu critical** (RFC 3161 mục 2.3; T2.12).
+`crypto/x509` của Go luôn ghi EKU non-critical nên phần mở rộng được dựng tay. Trước T2.12 EKU không critical
+nên .NET `Rfc3161TimestampToken` từ chối token xin với `certReq = true` (báo cáo T2.5b). Đã thử bằng .NET 10:
+cả `certReq = true` và `false` qua `ProcessResponse`, `TryDecode`, `VerifySignatureForHash`.
+
 ## Đường dẫn
 
 | Phương thức, đường dẫn | Dùng cho |
@@ -15,6 +22,8 @@ phân tích `TimeStampReq` và ký `TimeStampResp` (CMS SignedData, ECDSA P-256,
 | `GET /healthz` | healthcheck |
 | `POST /tsa` | RFC 3161 qua HTTP: thân `application/timestamp-query`, trả `application/timestamp-reply` |
 | `GET /ca.pem` | chứng thư gốc giả lập để bên kiểm đưa vào tập tin cậy (chỉ môi trường phát triển) |
+| `GET /tsa.pem` | chứng thư ký của TSA (T2.12): bên kiểm ghim khi xin token với `certReq = false` |
+| `GET /chain.pem` | chứng thư ký của TSA rồi chứng thư gốc (T2.12) |
 | `GET /mock/scenarios` | kịch bản hiện hành, danh sách kịch bản, số dấu đã cấp |
 | `PUT /mock/scenario` | đặt kịch bản toàn cục: `{"scenario":"unavailable","flaky_fail_count":2}` |
 
@@ -45,6 +54,7 @@ Chọn bằng header `X-Mock-Scenario` (từng lời gọi), `TSA_MOCK_SCENARIO`
 | `TSA_MOCK_SCENARIO` | `normal` | kịch bản mặc định |
 | `TSA_MOCK_SLOW_DELAY` | `1500ms` | độ trễ kịch bản `slow` |
 | `TSA_MOCK_FLAKY_FAIL_COUNT` | `2` | số lời gọi lỗi đầu của `flaky` |
+| `TSA_MOCK_TSA_CERT_FILE`, `TSA_MOCK_TSA_KEY_FILE` | rỗng | như trên cho chứng thư ký của TSA (T2.12); tệp không do gốc hiện tại cấp hoặc EKU chưa critical thì cấp lại |
 | `TSA_MOCK_CA_CERT_FILE`, `TSA_MOCK_CA_KEY_FILE` | rỗng | có giá trị thì đọc chứng thư gốc từ tệp, chưa có tệp thì sinh rồi ghi ra, để tập tin cậy của bên kiểm giữ nguyên qua các lần chạy; rỗng thì sinh mới mỗi lần |
 
 Chưa gắn vào `infra/compose/docker-compose.yml` (thư mục của `platform-infra`, ngoài phạm vi task T2.3).
