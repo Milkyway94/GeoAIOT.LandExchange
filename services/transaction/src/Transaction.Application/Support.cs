@@ -23,6 +23,16 @@ public static class Errors
     /// <summary>NOT_FOUND.</summary>
     public static GdddException NotFound() => new(ErrorCodes.NotFound);
 
+    /// <summary>details[].issue của QT-AC10a: mã lý do từ chối không có trong danh mục.</summary>
+    public const string RejectReasonUnknown = "unknown";
+
+    /// <summary>details[].issue của QT-AC10a: mã lý do từ chối có nhưng đã ngừng dùng (reject_reason.is_active = false).</summary>
+    public const string RejectReasonInactive = "inactive";
+
+    /// <summary>422 CASE_REJECT_REASON_REQUIRED kèm details trường reject_reason_code (QT-AC10a).</summary>
+    public static GdddException RejectReason(string issue, Exception? innerException = null) =>
+        new(ErrorCodes.CaseRejectReasonRequired, details: [Detail("reject_reason_code", issue)], innerException: innerException);
+
     /// <summary>CASE_INVALID_TRANSITION kèm trạng thái hiện tại.</summary>
     public static GdddException InvalidTransition(Domain.CaseState from, Domain.CaseState to) =>
         new(ErrorCodes.CaseInvalidTransition, details:

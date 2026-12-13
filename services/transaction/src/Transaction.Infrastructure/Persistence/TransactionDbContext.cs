@@ -95,10 +95,37 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
         {
             throw new GdddException(ErrorCodes.ConflictStaleVersion, innerException: ex);
         }
+        catch (DbUpdateException ex) when (IsInactiveRejectReason(ex))
+        {
+            // QT-AC10a: lần chặn cuối của CSDL (trg_csh_reject_reason_active, transaction V007) khi mẫu lý do bị ngừng dùng
+            // giữa lúc service kiểm và lúc ghi. Cùng mã với lần kiểm ở tầng ứng dụng, không để thành 400 hay 500.
+            throw Errors.RejectReason(Errors.RejectReasonInactive, ex);
+        }
         catch (DbUpdateException ex) when (DatabaseConstraintErrors.TryTranslate(ex, out var translated))
         {
+            // chk_csh_reject_to_rejected, chk_csh_return_to_returned, chk_csh_returned_not_reject (23514) đi đường chung của
+            // libs: 400 VALIDATION_FAILED kèm tên ràng buộc (docs/04 mục 1.5).
             throw translated;
         }
+    }
+
+    /// <summary>Đoạn nguyên văn RAISE EXCEPTION của guard_reject_reason_active (db/transaction V007).</summary>
+    internal const string InactiveRejectReasonMessage = "khong con hieu luc hoac thuoc nhom tra lai";
+
+    /// <summary>Lỗi do trigger trg_csh_reject_reason_active (ERRCODE check_violation; đọc cả P0001, 23000 nếu đổi ERRCODE).</summary>
+    internal static bool IsInactiveRejectReason(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.CheckViolation or PostgresErrorCodes.RaiseException or PostgresErrorCodes.IntegrityConstraintViolation } pg
+                && pg.ConstraintName is null
+                && pg.MessageText.Contains(InactiveRejectReasonMessage, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
