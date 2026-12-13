@@ -12,6 +12,14 @@ apisix:
   enable_ipv6: false
   enable_admin: false
   enable_server_tokens: false
+  # Bộ định tuyến hiểu tham số ":ten" trong uri (task T2.18, V2 L3). Mặc định của APISIX 3.14 là
+  # radixtree_host_uri: coi ":id" là ký tự thường, nên tuyến /api/v1/cases/:id/documents không bao giờ khớp
+  # và yêu cầu rơi xuống tuyến bắt rộng /api/v1/cases/*. Với bộ này, ":ten" khớp đúng một đoạn đường dẫn
+  # (không chứa "/"), "*" khớp phần còn lại; nhiều tuyến cùng khớp thì "priority" cao hơn thắng, cùng
+  # priority thì tiền tố dài hơn thắng. Không dùng host trong tuyến nào nên không cần radixtree_host_uri.
+  # Kiểm tự động: make gateway-route-test (infra/gateway/tests/kiem-thu-tuyen.py).
+  router:
+    http: radixtree_uri_with_parameter
   # Không trả tên upstream, tên dịch vụ nội bộ ra ngoài.
   show_upstream_status_in_response_header: false
   # Plugin riêng của sàn (gddd-edge) mount ở /opt/gddd.
@@ -65,10 +73,14 @@ nginx_config:
     # Băm IP người gọi và đường dẫn gốc (trước proxy-rewrite), plugin gddd-edge gán ở pha rewrite.
     set $gddd_ip_hash "-";
     set $gddd_path "-";
+    # Mã tuyến đã khớp ("-" khi gateway trả 404 vì không tuyến nào khớp), plugin gddd-edge gán (T2.18).
+    set $gddd_route_id "-";
   http:
     # Nhật ký truy cập theo docs/04 mục 1.9: thời điểm, đường dẫn (không chuỗi truy vấn), mã
     # trạng thái, thời gian xử lý, băm của IP, X-Request-Id. Không ghi $remote_addr.
-    access_log_format: '{"time":"$time_iso8601","ip_hash":"$gddd_ip_hash","method":"$request_method","path":"$gddd_path","status":$status,"request_time":$request_time,"upstream_status":"$upstream_status","upstream_time":"$upstream_response_time","request_id":"$http_x_request_id"}'
+    # route_id, upstream_addr (địa chỉ nội bộ của service đích, không phải của người gọi) thêm ở T2.18 để
+    # chẩn đoán định tuyến và để make gateway-route-test kiểm đúng service đích.
+    access_log_format: '{"time":"$time_iso8601","ip_hash":"$gddd_ip_hash","method":"$request_method","path":"$gddd_path","status":$status,"request_time":$request_time,"route_id":"$gddd_route_id","upstream_addr":"$upstream_addr","upstream_status":"$upstream_status","upstream_time":"$upstream_response_time","request_id":"$http_x_request_id"}'
     access_log_format_escape: json
 
 # Chỉ nạp plugin cần dùng: bề mặt tấn công nhỏ nhất.

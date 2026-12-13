@@ -13,6 +13,9 @@
 # - Khoá đếm của người đã đăng nhập phải là citizen_id; hiện đếm theo băm IP vì realm công dân
 #   chưa có (T2.1). CẦN CHỐT: T2.1-RL-KEY.
 #
+# Thứ tự ưu tiên: bộ định tuyến radixtree_uri_with_parameter (config.yaml). Tuyến cụ thể trùng tiền tố với
+# tuyến bắt rộng phải có priority cao hơn. make gateway-route-test kiểm mọi đường dẫn của contracts/openapi.
+#
 # Upstream: chín service chưa chạy trong Compose; nút trỏ tên service dự kiến, cổng HTTP 8080 là
 # đề xuất (chưa tài liệu nào chốt cổng). Gọi tới service chưa chạy trả 503 INTERNAL_ERROR.
 # Biến ${{...}} do APISIX thay từ môi trường khi nạp tệp; tên biến phải có trong config.yaml envs.
@@ -282,9 +285,18 @@ routes:
       limit-count: *rl_anonymous_other
 
   - id: transaction-type-compatibility
-    uri: /api/v1/transaction-type-compatibility
+    uris: [/api/v1/transaction-type-compatibility, /api/v1/case-procedures]
     methods: [GET, OPTIONS]
     upstream_id: transaction-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Danh mục loại giấy tờ (T2.18, V2 L2): công khai, không token (contracts/openapi/document-service,
+  # security: []). Cổng công dân đọc danh mục này ở bước nộp hồ sơ.
+  - id: public-document-types
+    uri: /api/v1/document-types
+    methods: [GET, OPTIONS]
+    upstream_id: document-service
     plugins:
       limit-count: *rl_anonymous_other
 
@@ -376,6 +388,19 @@ routes:
       openid-connect: *oidc_citizen
       limit-count: *rl_authenticated
 
+  # Hộp thông báo trong ứng dụng của công dân (T2.18, V2 L2; contracts/openapi/notification-service,
+  # security citizenToken).
+  - id: citizen-notifications
+    uris: [/api/v1/notifications, /api/v1/notifications/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: notification-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+
+  # Tuyến có tham số ":id" (hai tuyến dưới, citizen-transaction-me) cần apisix.router.http =
+  # radixtree_uri_with_parameter (config.yaml). priority 10 thắng tuyến bắt rộng citizen-cases (priority 0)
+  # có cùng tiền tố /api/v1/cases/.
   # Tải tệp: 30 yêu cầu mỗi giờ cho mỗi công dân (docs/04 mục 1.7); khoá: CẦN CHỐT T2.1-RL-KEY.
   - id: citizen-documents-upload
     uri: /api/v1/cases/:id/documents

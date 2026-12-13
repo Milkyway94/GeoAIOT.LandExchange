@@ -33,6 +33,13 @@ public sealed class PiiRedactorTests
         Assert.Equal(input, PiiRedactor.Redact(input));
     }
 
+    [Fact]
+    public void Redacts_jwt_in_text()
+    {
+        const string jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhYmMxMjMifQ.c2lnbmF0dXJlLWdpYS1sYXA";
+        Assert.Equal("Bearer " + PiiRedactor.TokenMask + " hết hạn", PiiRedactor.Redact("Bearer " + jwt + " hết hạn"));
+    }
+
     [Theory]
     [InlineData("national_id")]
     [InlineData("CitizenPhone")]
@@ -53,7 +60,9 @@ public sealed class PiiRedactorTests
 
 public sealed class ObservabilityPipelineTests
 {
-    private static async Task<(WebApplication App, List<LogRecord> Logs, List<Activity> Spans)> StartAppAsync()
+    private static readonly Dictionary<string, object> Scope = new() { ["CaseCode"] = "CT-NK-025-148", ["Phone"] = "0903123456" };
+
+    private static async Task<(WebApplication App, List<LogRecord> Logs, List<Activity> Spans)> StartAppAsync(TextWriter? console = null)
     {
         var logs = new List<LogRecord>();
         var spans = new List<Activity>();
@@ -62,6 +71,8 @@ public sealed class ObservabilityPipelineTests
         builder.AddGdddObservability("kiem-thu-service", o =>
         {
             o.UseOtlpExporter = false;
+            o.UseConsoleExporter = console is not null;
+            o.ConsoleOutput = console;
             o.AdditionalSources.Add("Gddd.KiemThu");
             o.ConfigureLogging = l => l.AddInMemoryExporter(logs);
             o.ConfigureTracing = t => t.AddInMemoryExporter(spans);
@@ -73,6 +84,14 @@ public sealed class ObservabilityPipelineTests
         {
             logger.LogWarning("Tra cứu công dân {NationalId} số {Phone} thư {Mail}", "001088012345", "0903123456", "a.b@example.vn");
             logger.LogError(new InvalidOperationException("không tìm thấy 001088012345 / a.b@example.vn"), "Lỗi khi xử lý {Ghi}", "liên hệ 0912345678");
+            using (logger.BeginScope(Scope))
+            {
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Token {Value} của hồ sơ", "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhYmMxMjMifQ.c2lnbmF0dXJlLWdpYS1sYXA");
+                }
+            }
+
             using (var activity = new ActivitySource("Gddd.KiemThu").StartActivity("tra cuu a.b@example.vn"))
             {
                 activity?.SetTag("query", "sdt=0903123456");
@@ -136,7 +155,7 @@ public sealed class ObservabilityPipelineTests
         }
 
         var exported = logs.Where(l => l.CategoryName == typeof(ObservabilityPipelineTests).FullName).ToArray();
-        Assert.Equal(2, exported.Length);
+        Assert.Equal(3, exported.Length);
         var everything = string.Join("\n", exported.SelectMany(l =>
             new[] { l.FormattedMessage, l.Body, l.Exception?.ToString() }
                 .Concat((l.Attributes ?? []).Select(a => a.Key + "=" + a.Value))));
@@ -161,5 +180,39 @@ public sealed class ObservabilityPipelineTests
 
         Assert.Single(providers);
         Assert.Contains("OpenTelemetry", providers[0].GetType().FullName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Console_exporter_writes_redacted_json_lines_to_stdout()
+    {
+        using var console = new StringWriter();
+        var (app, _, _) = await StartAppAsync(console);
+        await using (app)
+        {
+            var client = app.GetTestClient();
+            using var response = await client.GetAsync("/log", TestContext.Current.CancellationToken);
+            response.EnsureSuccessStatusCode();
+            await app.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        var lines = console.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement)
+            .Where(e => e.GetProperty("category").GetString() == typeof(ObservabilityPipelineTests).FullName)
+            .ToArray();
+        var text = console.ToString();
+
+        Assert.Equal(3, lines.Length);
+        Assert.All(lines, l => Assert.Equal("kiem-thu-service", l.GetProperty("service").GetString()));
+        Assert.Equal("warn", lines[0].GetProperty("level").GetString());
+        Assert.Equal("error", lines[1].GetProperty("level").GetString());
+        Assert.True(lines[1].GetProperty("attributes").TryGetProperty("exception.stacktrace", out _));
+        Assert.Equal("CT-NK-025-148", lines[2].GetProperty("scopes").GetProperty("CaseCode").GetString());
+        Assert.Equal(PiiRedactor.ValueMask, lines[2].GetProperty("scopes").GetProperty("Phone").GetString());
+        Assert.DoesNotContain("001088012345", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0903123456", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0912345678", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("a.b@example.vn", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("eyJhbGciOiJSUzI1NiJ9", text, StringComparison.Ordinal);
+        Assert.Contains(PiiRedactor.TokenMask, text, StringComparison.Ordinal);
     }
 }

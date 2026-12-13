@@ -23,6 +23,8 @@
 --    APISIX ($host không cổng, $server_port là cổng nghe 9080 trong container): Keycloak đọc header proxy
 --    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC) dựng token_endpoint, jwks_uri theo các giá trị này. Host vốn được
 --    chuyển nguyên cho upstream (pass_host mặc định) nên không mở thêm đường giả mạo nào.
+-- 5. Mã tuyến đã khớp đặt vào biến nginx $gddd_route_id cho nhật ký truy cập (task T2.18); "-" khi không tuyến
+--    nào khớp. make gateway-route-test đọc biến này để phân biệt 404 của gateway với phản hồi của service.
 --
 -- Không đọc mã quyền, không đọc phạm vi dữ liệu (docs/04 QT-GW1).
 
@@ -148,6 +150,11 @@ function _M.rewrite(conf, ctx)
     set_forwarded_host(ctx)
     ngx.var.gddd_ip_hash = hash_ip(ngx.var.remote_addr)
     ngx.var.gddd_path = ngx.var.uri
+    -- Tuyến đã khớp cho nhật ký truy cập (T2.18). Không khớp tuyến nào thì giữ "-" (gateway trả 404).
+    local route = ctx.matched_route
+    if route and route.value and route.value.id then
+        ngx.var.gddd_route_id = tostring(route.value.id)
+    end
 end
 
 local function is_json(content_type)

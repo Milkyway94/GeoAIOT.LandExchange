@@ -12,6 +12,9 @@
 # Khoá đếm của cán bộ phải là officer_id; hiện đếm theo băm IP. CẦN CHỐT: T2.1-RL-KEY.
 #
 # Gán nhóm đường dẫn cho service theo bảng docs/04 mục 1.9 (đề xuất của tài liệu).
+# Tham số ":id" trong uri cần apisix.router.http = radixtree_uri_with_parameter (config.yaml, T2.18); tuyến cụ
+# thể trùng tiền tố với tuyến bắt rộng phải có priority cao hơn. make gateway-route-test kiểm mọi đường dẫn
+# /admin của contracts/openapi.
 
 upstreams:
   - id: identity-service
@@ -72,8 +75,19 @@ routes:
   # Trang của realm cán bộ trên Keycloak: 20 yêu cầu mỗi 15 phút cho mỗi IP (docs/04 mục 1.7,
   # đề xuất). Tên realm "officers" là đề xuất ở docs/06 mục 5.2. Bảng điều khiển quản trị của
   # Keycloak (/admin/*) không định tuyến ra ngoài.
-  - id: keycloak-officers
-    uris: [/realms/officers/*, /resources/*]
+  #
+  # T2.18 (V2 G7): giới hạn 20 mỗi 15 phút chỉ áp cho trang đăng nhập và các bước xác thực (nơi nhập mật khẩu,
+  # mã TOTP, đăng ký TOTP, đặt lại mật khẩu): /protocol/openid-connect/auth và /login-actions/*. Đây là nơi dò
+  # mật khẩu, mã OTP được; Keycloak còn khoá tài khoản sau 5 lần sai (AC-035). Endpoint token (đổi code, làm mới
+  # token, client_credentials của service), JWKS, discovery, logout, login-status-iframe và tài nguyên tĩnh
+  # /resources/* KHÔNG tính vào giới hạn này: trước đây một lượt đăng nhập và vài lần làm mới token đã chạm 429.
+  # Realm cán bộ tắt cấp token bằng mật khẩu (directAccessGrants), nên endpoint token không dùng để dò mật khẩu
+  # được; phần còn lại vẫn có giới hạn theo IP (bộ đếm anonymous-other, 120 mỗi phút), không có đường không giới hạn.
+  - id: keycloak-officers-login
+    priority: 10
+    uris:
+      - /realms/officers/protocol/openid-connect/auth
+      - /realms/officers/login-actions/*
     methods: [GET, POST, OPTIONS]
     upstream_id: keycloak
     plugins:
@@ -81,6 +95,23 @@ routes:
         count: "${{GATEWAY_RL_OFFICER_LOGIN_PER_15MIN}}"
         time_window: 900
         group: officer-login
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: keycloak-officers
+    uris: [/realms/officers/*, /resources/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: keycloak
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN}}"
+        time_window: 60
+        group: officer-realm-other
         key_type: var
         key: gddd_ip_hash
         rejected_code: 429
@@ -201,6 +232,9 @@ routes:
       - /api/v1/admin/templates/*
       - /api/v1/admin/news
       - /api/v1/admin/news/*
+      # Hộp thông báo của cán bộ (T2.18, V2 L2).
+      - /api/v1/admin/notifications
+      - /api/v1/admin/notifications/*
     upstream_id: notification-service
     plugins:
       openid-connect: *oidc_officer

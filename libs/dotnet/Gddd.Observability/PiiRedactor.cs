@@ -19,6 +19,9 @@ public static partial class PiiRedactor
     /// <summary>Chuỗi thay cho email.</summary>
     public const string EmailMask = "[da-che:email]";
 
+    /// <summary>Chuỗi thay cho token dạng JWT.</summary>
+    public const string TokenMask = "[da-che:token]";
+
     /// <summary>Chuỗi thay cho toàn bộ giá trị của thuộc tính có tên nhạy cảm.</summary>
     public const string ValueMask = "[da-che]";
 
@@ -38,7 +41,8 @@ public static partial class PiiRedactor
             return value ?? string.Empty;
         }
 
-        var result = EmailPattern().Replace(value, EmailMask);
+        var result = JwtPattern().Replace(value, TokenMask);
+        result = EmailPattern().Replace(result, EmailMask);
         result = NationalIdPattern().Replace(result, NationalIdMask);
         result = PhonePattern().Replace(result, PhoneMask);
         return result;
@@ -72,6 +76,10 @@ public static partial class PiiRedactor
         long or int or decimal when NationalIdPattern().IsMatch(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!) => NationalIdMask,
         _ => value is IFormattable or bool ? value : Redact(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)),
     };
+
+    // JWT (ba đoạn base64url, đoạn đầu là header JSON "eyJ"): access_token, id_token lọt vào câu nhật ký.
+    [GeneratedRegex(@"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*", RegexOptions.CultureInvariant)]
+    private static partial Regex JwtPattern();
 
     [GeneratedRegex(@"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     private static partial Regex EmailPattern();

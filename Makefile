@@ -29,7 +29,7 @@ V2_SERVICES := identity-service land-parcel-service transaction-service pricing-
 	blockchain-service notification-service integration-gateway
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
-	gen-events gen-events-check keycloak-reset keycloak-test gateway-test \
+	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
 	up-v2 down-v2 smoke-v2
 
 help:
@@ -44,6 +44,7 @@ help:
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID và Kho bạc"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
+	@echo "make gateway-route-test  kiểm mọi đường dẫn contracts/openapi khớp đúng tuyến, đúng service trên APISIX thật (hồ sơ v2)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
 	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ và giả lập (hồ sơ v2), chờ healthcheck"
@@ -127,6 +128,11 @@ keycloak-reset:
 # Kiểm realm trên hạ tầng đang chạy (make up trước). Đọc cổng và bí mật DEV từ .env.example rồi .env.
 gateway-test:
 	bash infra/gateway/tests/kiem-thu-header.sh
+
+# Gửi yêu cầu thật tới hai gateway cho mọi đường dẫn + phương thức của contracts/openapi, đối chiếu nhật ký truy cập
+# (route_id, upstream_addr). Chạy sau make up-v2; cần PyYAML (T2.18).
+gateway-route-test:
+	COMPOSE="$(COMPOSE_V2)" python3 -I infra/gateway/tests/kiem-thu-tuyen.py
 
 keycloak-test:
 	python3 -I infra/keycloak/tests/kiem-thu-realm.py
