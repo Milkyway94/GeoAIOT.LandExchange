@@ -52,6 +52,8 @@ Mốc 2 (task T2.C7, gom "Cần sửa hợp đồng" của T2.10d) thêm một m
 
 Mốc 2 (task T2.C8, gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d) thêm hai mục quyết sau được ở cuối bảng Phần 3: `CC-187` (cán bộ xác thực xem bằng chứng ghi mốc của quyết định do người khác đưa ra) và `CC-188` (thời hạn lưu bản ghi kiểm chữ ký số cá nhân, bảng mới `document.officer_signature_verification`). Sáu việc còn lại là việc kỹ thuật, có đề xuất của tài liệu, không thành mục: trường `reconcile_request_id` của `SyncError` (chương 04 `QT-I11`), ngày rà soát quyền trong danh sách cán bộ (chương 04 mục 3.15), mã quyền của bằng chứng ghi mốc (chương 04 mục 3.13), mã `403 PERMISSION_DENIED` khi tự rà soát chính mình, dạng `If-Match` không nháy và có số 0 đứng đầu (chương 09 mục 9.4a), hai quy tắc của lệch tái phát (chương 03 mục 10.5), chú thích `DocumentService.GetDownloadUrl` (dạng khoá nhận, tên tệp, hạn 5 phút). Đầu nối Kho bạc phía sàn ghi ở chương 05 mục 5.5 dưới dạng đề xuất theo giả lập, chờ `CC-15` có sẵn, không thêm mục. Mọi thay đổi hợp đồng của T2.C8 là đề xuất của tài liệu, không phải bản chốt. Đoạn đầu và bảng Phần 4 đã đếm lại. Tổng mã đã dùng tới `CC-188`.
 
+Mốc 2 (task T2.C9, gom "Cần sửa hợp đồng" của T2.7d) không thêm mục: bốn việc kỹ thuật, có đề xuất của tài liệu: `meta.ilis_available` trong OpenAPI sửa theo `QT-P6` (bỏ giá trị `connected` không có trong enum), `POST /me/parcels/reconcile-request` ghi rõ `409 IDEMPOTENCY_KEY_REUSED`, dạng chuẩn để băm của yêu cầu đối chiếu (chương 04 `QT-P5`), `meta.ilis_synced_at` vắng mặt hoặc `null` đều hợp lệ (chương 04 `QT-P6`). Tổng vẫn 185 mục.
+
 ---
 
 ## Phần 1 — Những việc chặn lập trình
