@@ -2,6 +2,8 @@
 //   - GetOfficerAccessContextByExternalId: cán bộ theo sub của token, kèm kiểm phiên theo sid
 //     (CC-106, QT-SS7) — ở MỖI yêu cầu, không cache, để thay đổi quyền có hiệu lực ngay (AC-005);
 //   - ResolveCitizenBySubject: công dân theo vneid_subject_id của token (CC-106);
+//   - BatchGetOfficerNames: họ tên, đơn vị của cán bộ để dựng OfficerRef và nhãn người thực hiện
+//     (task T2.C3); không lưu bản sao tên;
 //   - GetCitizenContactPreferences: kênh, chủ đề và địa chỉ nhận thông báo của công dân (CC-154).
 //     Giá trị trả về là dữ liệu cá nhân: không ghi nhật ký, không lưu CSDL, chỉ đi vào thông điệp
 //     tác vụ (trường address, QT-E3).
@@ -154,4 +156,41 @@ func (cl *Client) ContactOf(ctx context.Context, citizenID string) (Contact, err
 		Phone:    strings.TrimSpace(resp.GetPhone()),
 		Email:    strings.TrimSpace(resp.GetEmail()),
 	}, nil
+}
+
+// MaxOfficerNamesPerCall là số id tối đa mỗi lời gọi BatchGetOfficerNames (access_service.proto).
+const MaxOfficerNamesPerCall = 200
+
+// OfficerName là họ tên và đơn vị của một cán bộ (OfficerName của AccessService).
+type OfficerName struct {
+	ID       string
+	FullName string
+	UnitName string
+}
+
+// OfficerNames tra họ tên, đơn vị của các cán bộ theo officer.id, chia lô MaxOfficerNamesPerCall.
+// id trùng hay không phải UUID bỏ qua; id không có ở identity-service vắng mặt trong kết quả.
+func (cl *Client) OfficerNames(ctx context.Context, ids []string) (map[string]OfficerName, error) {
+	uniq := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.ToLower(id)
+		if uuid.Validate(id) == nil && !slices.Contains(uniq, id) {
+			uniq = append(uniq, id)
+		}
+	}
+	out := make(map[string]OfficerName, len(uniq))
+	for start := 0; start < len(uniq); start += MaxOfficerNamesPerCall {
+		batch := uniq[start:min(start+MaxOfficerNamesPerCall, len(uniq))]
+		resp, err := cl.c.BatchGetOfficerNames(ctx, &idv1.BatchGetOfficerNamesRequest{OfficerIds: batch})
+		if err != nil {
+			return nil, classify("BatchGetOfficerNames", err)
+		}
+		for _, o := range resp.GetOfficers() {
+			id := strings.ToLower(o.GetOfficerId())
+			if slices.Contains(batch, id) {
+				out[id] = OfficerName{ID: id, FullName: strings.TrimSpace(o.GetFullName()), UnitName: strings.TrimSpace(o.GetUnitName())}
+			}
+		}
+	}
+	return out, nil
 }

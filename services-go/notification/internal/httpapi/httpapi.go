@@ -1,6 +1,6 @@
 // Package httpapi phục vụ HTTP của notification-service theo
 // contracts/openapi/notification-service.openapi.yaml: /healthz, /readyz, bốn tuyến thông báo trong
-// ứng dụng (docs/04 mục 3.19a) và bảy tuyến mẫu thông báo /admin/templates/** (mục 3.19).
+// ứng dụng (docs/04 mục 3.19a) và tám tuyến mẫu thông báo /admin/templates/** (mục 3.19).
 //
 // Xác thực theo mẫu services-go/integration-gateway (auth + access): kiểm token của realm, rồi tra
 // người gọi ở identity-service mỗi yêu cầu — công dân qua ResolveCitizenBySubject
@@ -46,6 +46,11 @@ type Directory interface {
 	CitizenBySubject(ctx context.Context, subject string) (identity.Citizen, error)
 }
 
+// OfficerNames tra họ tên, đơn vị cán bộ (identity.Client.OfficerNames) cho OfficerRef.
+type OfficerNames interface {
+	OfficerNames(ctx context.Context, ids []string) (map[string]identity.OfficerName, error)
+}
+
 // Handler gom phụ thuộc.
 type Handler struct {
 	Inbox     Inbox
@@ -53,6 +58,8 @@ type Handler struct {
 	Citizen   TokenVerifier
 	Officer   TokenVerifier
 	Directory Directory
+	// Names dựng full_name, unit_name của OfficerRef; nil thì OfficerRef chỉ có id.
+	Names OfficerNames
 	// Ready kiểm các phụ thuộc cho /readyz.
 	Ready  func(ctx context.Context) error
 	Now    func() time.Time

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,8 +9,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
+	"gddd-cantho/libs/go/apperr"
+	"gddd-cantho/libs/go/apperr/pgerr"
 	"gddd-cantho/services-go/notification/internal/outbox"
 	"gddd-cantho/services-go/notification/internal/template"
 )
@@ -64,7 +66,7 @@ type TemplateVersion struct {
 	Body           string
 	ShortBody      *string
 	Placeholders   []string
-	SampleData     map[string]string
+	SampleData     map[string]any
 	Status         string
 	ChangeNote     *string
 	DraftedBy      string
@@ -91,14 +93,23 @@ func (v TemplateVersion) ToTemplate(h TemplateHeader) template.Version {
 	return out
 }
 
-// DraftInput là nội dung bản nháp. Trường nil khi sửa thì giữ nguyên.
+// DraftInput là nội dung bản nháp (TemplateDraftWrite). Trường nil khi sửa thì giữ nguyên.
+// placeholders không có ở đây: service tách từ title, body, short_body (task T2.C3).
 type DraftInput struct {
-	Title        *string
-	Body         *string
-	ShortBody    *string // "" = NULL
-	Placeholders *[]string
-	SampleData   *map[string]string
-	ChangeNote   *string
+	Title      *string
+	Body       *string
+	ShortBody  *string // "" = NULL
+	SampleData *map[string]any
+	ChangeNote *string // "" = NULL
+}
+
+// TemplateCreate là thân POST /admin/templates (ContentTemplateCreate).
+type TemplateCreate struct {
+	Code        string
+	Name        string
+	Topic       string
+	Channels    []string
+	Description *string
 }
 
 const headerColumns = `t.code, t.name, t.topic, t.channels::text[], t.description, t.status::text, t.published_version_no,
@@ -129,15 +140,12 @@ func scanVersion(row pgx.Row) (TemplateVersion, error) {
 	if err != nil {
 		return v, err
 	}
-	v.SampleData = map[string]string{}
+	v.SampleData = map[string]any{}
 	if len(sample) > 0 {
-		var raw map[string]any
-		if err := json.Unmarshal(sample, &raw); err == nil {
-			for k, val := range raw {
-				if s, ok := val.(string); ok {
-					v.SampleData[k] = s
-				}
-			}
+		dec := json.NewDecoder(bytes.NewReader(sample))
+		dec.UseNumber()
+		if err := dec.Decode(&v.SampleData); err != nil {
+			return v, fmt.Errorf("đọc sample_data: %w", err)
 		}
 	}
 	return v, nil
@@ -288,17 +296,16 @@ func apply(h TemplateHeader, cur TemplateVersion, in DraftInput) (TemplateVersio
 			out.ShortBody = &sb
 		}
 	}
-	if in.Placeholders != nil {
-		out.Placeholders = append([]string{}, (*in.Placeholders)...)
+	short := ""
+	if out.ShortBody != nil {
+		short = *out.ShortBody
 	}
-	if out.Placeholders == nil {
-		out.Placeholders = []string{}
-	}
+	out.Placeholders = template.ExtractPlaceholders(out.Title, out.Body, short)
 	if in.SampleData != nil {
 		out.SampleData = *in.SampleData
 	}
 	if out.SampleData == nil {
-		out.SampleData = map[string]string{}
+		out.SampleData = map[string]any{}
 	}
 	if in.ChangeNote != nil {
 		out.ChangeNote = nil
@@ -311,12 +318,31 @@ func apply(h TemplateHeader, cur TemplateVersion, in DraftInput) (TemplateVersio
 	if err := template.ValidateContent(tv, h.Channels); err != nil {
 		return out, err
 	}
-	return out, template.ValidateSample(tv, out.SampleData)
+	return out, template.ValidateSample(out.SampleData)
 }
 
-func isUniqueViolation(err error, constraint string) bool {
-	var pe *pgconn.PgError
-	return errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == constraint
+// isDuplicate cho biết err là vi phạm ràng buộc duy nhất (pgerr: 23505 → CONFLICT_DUPLICATE).
+func isDuplicate(err error) bool {
+	e, ok := pgerr.Translate(err)
+	return ok && e.Code == apperr.ConflictDuplicate
+}
+
+// CreateTemplate tạo phần đầu một mẫu thông báo ở trạng thái draft, chưa có phiên bản (POST
+// /admin/templates, task T2.C3). Trùng code: apperr CONFLICT_DUPLICATE kèm trường code.
+func (s *Store) CreateTemplate(ctx context.Context, in TemplateCreate) (TemplateHeader, error) {
+	if err := template.ValidateHeader(in.Code, in.Name, in.Topic, in.Channels); err != nil {
+		return TemplateHeader{}, err
+	}
+	_, err := s.pool.Exec(ctx, `INSERT INTO notification.notification_template (code, name, topic, channels, description)
+		VALUES ($1, $2, $3, $4::text[]::common.notification_channel[], $5)`, in.Code, in.Name, in.Topic, in.Channels, in.Description)
+	if isDuplicate(err) {
+		return TemplateHeader{}, apperr.New(apperr.ConflictDuplicate, apperr.WithCause(err),
+			apperr.WithDetails(apperr.FieldDetail{Field: "code", Issue: "Mã mẫu đã có", Value: in.Code}))
+	}
+	if err != nil {
+		return TemplateHeader{}, wrapTemplateErr("tạo mẫu", err)
+	}
+	return s.header(ctx, nil, in.Code, false)
 }
 
 // CreateDraft tạo bản nháp phiên bản kế tiếp (QT-TP6: tối đa một bản nháp mở).
@@ -342,7 +368,8 @@ func (s *Store) CreateDraft(ctx context.Context, code, officerID string, in Draf
 			RETURNING `+versionColumns, code, v.Title, v.Body, v.ShortBody, v.Placeholders, sample, v.ChangeNote, officerID))
 		return err
 	})
-	if isUniqueViolation(err, "uq_ntv_open_draft") {
+	// Hai yêu cầu tạo bản nháp đồng thời: khoá đầu mục đã tuần tự hoá, uq_ntv_open_draft chặn lần nữa.
+	if isDuplicate(err) {
 		h, herr := s.header(ctx, nil, code, false)
 		if herr == nil && h.OpenDraftID != nil {
 			return TemplateVersion{}, &OpenDraftError{DraftID: *h.OpenDraftID}
@@ -362,6 +389,13 @@ func wrapTemplateErr(what string, err error) error {
 		errors.Is(err, ErrSelfPublish), errors.Is(err, ErrStaleVersion), errors.As(err, &od), errors.As(err, &iu),
 		template.IsDataError(err):
 		return err
+	}
+	if _, ok := apperr.As(err); ok {
+		return err
+	}
+	// Lỗi ràng buộc CSDL theo bảng dùng chung docs/04 mục 1.5 (libs/go/apperr/pgerr).
+	if e, ok := pgerr.Translate(err); ok {
+		return e
 	}
 	return fmt.Errorf("%s: %w", what, err)
 }

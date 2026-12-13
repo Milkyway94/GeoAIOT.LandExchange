@@ -26,7 +26,10 @@ const noReason = "Không ghi lý do"
 
 // sessionRevoked xử lý security.session_revoked v1 (contracts/events/schemas): báo chủ tài khoản
 // trong ứng dụng khi người khác thu hồi phiên (QT-SS8), kèm lý do (payload.reason) và người thực
-// hiện (envelope.actor.label). Tự thu hồi, tự đăng xuất (revoked_by_self) không báo.
+// hiện. Người thực hiện: có payload.revoked_by (task T2.C3) thì họ tên, đơn vị tra qua
+// BatchGetOfficerNames; không có, không tra được thì envelope.actor.label. Tự thu hồi, tự đăng xuất
+// (revoked_by_self, hoặc revoked_by trùng chủ tài khoản) không báo. Mẫu thuộc chủ đề
+// account_security (không tắt được, db/notification V004).
 func (h *Handler) sessionRevoked(ctx context.Context, env kafka.Envelope) error {
 	if env.EventVersion != 1 {
 		return retry.Permanent(fmt.Errorf("security.session_revoked phiên bản %d chưa hỗ trợ", env.EventVersion))
@@ -37,6 +40,7 @@ func (h *Handler) sessionRevoked(ctx context.Context, env kafka.Envelope) error 
 		RevokedUntil  *time.Time `json:"revoked_until"`
 		RevokedBySelf *bool      `json:"revoked_by_self"`
 		Reason        *string    `json:"reason"`
+		RevokedBy     *string    `json:"revoked_by"`
 	}
 	if err := decode(env, &pl); err != nil {
 		return retry.Permanent(fmt.Errorf("security.session_revoked: %w", err))
@@ -44,16 +48,19 @@ func (h *Handler) sessionRevoked(ctx context.Context, env kafka.Envelope) error 
 	if pl.Sid == "" || uuid.Validate(pl.OfficerID) != nil || pl.RevokedUntil == nil || pl.RevokedBySelf == nil {
 		return retry.Permanent(errors.New("security.session_revoked: thiếu sid, officer_id, revoked_until hoặc revoked_by_self"))
 	}
-	if *pl.RevokedBySelf {
-		return nil
+	if pl.RevokedBy != nil && uuid.Validate(*pl.RevokedBy) != nil {
+		return retry.Permanent(errors.New("security.session_revoked: revoked_by không phải UUID"))
 	}
 	officerID := strings.ToLower(pl.OfficerID)
+	if *pl.RevokedBySelf || (pl.RevokedBy != nil && strings.ToLower(*pl.RevokedBy) == officerID) {
+		return nil
+	}
 	t := dispatch.Task{SchemaVersion: dispatch.TaskSchemaVersion,
 		DedupKey:     SessionRevokedTemplate + ":" + officerID + ":" + env.EventID,
 		TemplateCode: SessionRevokedTemplate, Channel: "in_app",
 		Recipient: dispatch.Recipient{Kind: "officer", ID: officerID},
 		Variables: map[string]string{
-			"actor_label": safeValue(env.Actor.Label, "Không xác định"),
+			"actor_label": h.revokerLabel(ctx, pl.RevokedBy, env.Actor.Label),
 			"revoked_at":  env.OccurredAt.In(displayZone).Format("15:04 02/01/2006"),
 			"reason":      safeValue(deref(pl.Reason), noReason),
 		}}
@@ -63,6 +70,25 @@ func (h *Handler) sessionRevoked(ctx context.Context, env kafka.Envelope) error 
 	h.Logger.InfoContext(ctx, "đã xếp thông báo thu hồi phiên cho chủ tài khoản", slog.String("event_id", env.EventID),
 		slog.String("officer_id", officerID))
 	return nil
+}
+
+// revokerLabel là nhãn người thu hồi: "họ tên, đơn vị" khi tra được revoked_by, nếu không thì
+// actorLabel của envelope. Lỗi tra tên không chặn thông báo (thu hồi âm thầm tệ hơn thiếu tên).
+func (h *Handler) revokerLabel(ctx context.Context, revokedBy *string, actorLabel string) string {
+	if revokedBy != nil && h.Names != nil {
+		id := strings.ToLower(*revokedBy)
+		names, err := h.Names.OfficerNames(ctx, []string{id})
+		if err != nil {
+			h.Logger.WarnContext(ctx, "không tra được tên người thu hồi phiên, dùng actor.label", slog.String("error", err.Error()))
+		} else if n, ok := names[id]; ok && n.FullName != "" {
+			label := n.FullName
+			if n.UnitName != "" {
+				label += ", " + n.UnitName
+			}
+			return safeValue(label, "Không xác định")
+		}
+	}
+	return safeValue(actorLabel, "Không xác định")
 }
 
 func deref(p *string) string {

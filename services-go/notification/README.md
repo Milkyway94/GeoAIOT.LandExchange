@@ -25,27 +25,38 @@ Sự kiện:
 - `case.state_changed`, `case.supplement_requested`, `case.rejected`: mọi công dân là bên của hồ sơ
   (CaseAccessService) nhận trong ứng dụng; kênh ngoài theo `GetCitizenContactPreferences` (kênh công dân
   chọn ∩ kênh của mẫu, chủ đề mẫu thuộc chủ đề công dân chọn, tài khoản ACTIVE, địa chỉ hợp lệ).
-- `security.session_revoked` (revoked_by_self = false): chủ tài khoản nhận trong ứng dụng, mẫu
-  `officer_session_revoked`, kèm người thực hiện (`actor.label`) và lý do đã che dữ liệu cá nhân (QT-SS8).
+- `security.session_revoked` (revoked_by_self = false, `revoked_by` khác chủ tài khoản): chủ tài khoản
+  nhận trong ứng dụng, mẫu `officer_session_revoked` chủ đề `account_security` (không tắt được,
+  db/notification V004), kèm người thực hiện và lý do đã che dữ liệu cá nhân (QT-SS8). Người thực hiện:
+  có `revoked_by` thì "họ tên, đơn vị" tra qua `BatchGetOfficerNames`; không có, không tra được thì
+  `actor.label` của envelope.
 
 ## Mẫu thông báo
 
 Lưu ở `notification.notification_template` và `notification_template_version` (db/notification V003).
 Phiên bản rời trạng thái nháp không sửa được nội dung (trigger `trg_ntv_content_frozen` và store không
 có câu lệnh sửa). Quản lý qua `/api/v1/admin/templates/**` (docs/04 mục 3.19): `template.read`,
-`template.draft` (soạn, sửa với `If-Match`, xem thử), `template.publish` (phát hành, thu hồi); người
+`template.draft` (tạo phần đầu mẫu `POST /admin/templates`, soạn, sửa với `If-Match`, xem thử),
+`template.publish` (phát hành, thu hồi); người
 phát hành khác người soạn (`PUBLISH_SELF_APPROVAL_FORBIDDEN`). Phát hành và thu hồi ghi
 `audit.entry_recorded` vào `notification.outbox_event` cùng giao dịch; job phát lên Kafka.
+`placeholders` do service tách từ `title`, `body`, `short_body`; `sample_data` nhận giá trị JSON chuỗi,
+số, đúng sai. Xem thử trả `channel`, `title`, `body` (sms, zalo dùng `short_body` nếu có); thiếu giá trị
+cho placeholder trả 422 kèm `details`. `drafted_by`, `published_by` là OfficerRef có `full_name`,
+`unit_name` tra qua `BatchGetOfficerNames`; không tra được thì chỉ `id`. Lỗi ràng buộc CSDL ánh xạ
+qua `libs/go/apperr/pgerr`.
 
-**Nạp mẫu khởi tạo** (không qua migration vì `db/` thuộc contract-owner; OpenAPI không có tuyến tạo
-đầu mục mẫu):
+**Nạp mẫu khởi tạo** (không qua migration vì `db/` thuộc contract-owner; giữ cùng tuyến
+`POST /admin/templates` để dựng môi trường mới một lệnh):
 
 ```
 notification-service -config cau-hinh.env -seed-templates -seed-drafted-by <officer.id người soạn>
 ```
 
 Lệnh ghi đầu mục và **bản nháp v1** cho bốn mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4 và
-`officer_session_revoked`), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì. Sau đó một lãnh
+`officer_session_revoked`), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
+thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `officer_session_revoked` chủ đề
+`case_state` phải sửa tay hoặc nạp lại). Sau đó một lãnh
 đạo khác người soạn phát hành từng bản nháp:
 `POST /api/v1/admin/templates/{code}/drafts/{draft_id}/publish`. Chưa phát hành thì tác vụ dùng mẫu đó
 vào dead letter.

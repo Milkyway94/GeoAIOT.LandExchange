@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ import (
 // Templates là phần store dùng cho /admin/templates/**.
 type Templates interface {
 	ListTemplates(ctx context.Context, limit, offset int) ([]store.TemplateHeader, int, error)
+	CreateTemplate(ctx context.Context, in store.TemplateCreate) (store.TemplateHeader, error)
 	GetTemplate(ctx context.Context, code string) (store.TemplateHeader, []store.TemplateVersion, error)
 	GetDraft(ctx context.Context, code, draftID string) (store.TemplateHeader, store.TemplateVersion, error)
 	CreateDraft(ctx context.Context, code, officerID string, in store.DraftInput) (store.TemplateVersion, error)
@@ -39,6 +42,7 @@ const maxBody = 64 << 10
 // (QT-TP2), không theo vai trò.
 func (h *Handler) registerTemplates(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/templates", h.officer(identity.PermTemplateRead, h.listTemplates))
+	mux.HandleFunc("POST /api/v1/admin/templates", h.officer(identity.PermTemplateDraft, h.createTemplate))
 	mux.HandleFunc("GET /api/v1/admin/templates/{code}", h.officer(identity.PermTemplateRead, h.getTemplate))
 	mux.HandleFunc("POST /api/v1/admin/templates/{code}/drafts", h.officer(identity.PermTemplateDraft, h.createDraft))
 	mux.HandleFunc("PATCH /api/v1/admin/templates/{code}/drafts/{draft_id}", h.officer(identity.PermTemplateDraft, h.updateDraft))
@@ -47,49 +51,98 @@ func (h *Handler) registerTemplates(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/templates/{code}/versions/{version_no}/withdraw", h.officer(identity.PermTemplatePublish, h.withdrawVersion))
 }
 
-func officerRef(id *string) any {
-	if id == nil {
-		return nil
+// refs dựng OfficerRef (common.yaml): id cộng full_name, unit_name tra một lần qua
+// AccessService.BatchGetOfficerNames. Không tra được thì chỉ trả id (client hiển thị "cán bộ").
+type refs map[string]identity.OfficerName
+
+func (h *Handler) officerRefs(ctx context.Context, ids ...*string) refs {
+	var want []string
+	for _, id := range ids {
+		if id != nil && *id != "" {
+			want = append(want, *id)
+		}
 	}
-	// CẦN CHỐT: T2.4b-OFFICER-REF — full_name, unit_name của OfficerRef cần tra identity-service;
-	// AccessService chưa có RPC trả nhãn cán bộ. Tạm chỉ trả id.
-	return map[string]any{"id": *id}
+	if len(want) == 0 || h.Names == nil {
+		return refs{}
+	}
+	names, err := h.Names.OfficerNames(ctx, want)
+	if err != nil {
+		h.Logger.WarnContext(ctx, "không tra được tên cán bộ, OfficerRef chỉ có id", slog.String("error", err.Error()))
+		return refs{}
+	}
+	return names
 }
 
-func templateJSON(h store.TemplateHeader, versions []store.TemplateVersion) map[string]any {
-	channels := h.Channels
+func (r refs) ref(id *string) any {
+	if id == nil || *id == "" {
+		return nil
+	}
+	out := map[string]any{"id": *id}
+	if n, ok := r[strings.ToLower(*id)]; ok {
+		if n.FullName != "" {
+			out["full_name"] = n.FullName
+		}
+		if n.UnitName != "" {
+			out["unit_name"] = n.UnitName
+		}
+	}
+	return out
+}
+
+// templateIDs trả mã cán bộ cần tra cho đầu mục và các phiên bản.
+func templateIDs(t store.TemplateHeader, versions []store.TemplateVersion) []*string {
+	ids := []*string{t.DraftedBy, t.PublishedBy}
+	for i := range versions {
+		ids = append(ids, &versions[i].DraftedBy, versions[i].PublishedBy)
+	}
+	return ids
+}
+
+func templateJSON(t store.TemplateHeader, versions []store.TemplateVersion, r refs) map[string]any {
+	channels := t.Channels
 	if channels == nil {
 		channels = []string{}
 	}
 	out := map[string]any{
-		"code": h.Code, "name": h.Name, "kind": "notification_template", "topic": h.Topic, "channels": channels,
-		"published_version_no": h.PublishedVersionNo, "published_at": h.PublishedAt,
-		"drafted_by": officerRef(h.DraftedBy), "published_by": officerRef(h.PublishedBy),
-		"open_draft_id": h.OpenDraftID, "status": h.Status, "version": h.Version,
+		"code": t.Code, "name": t.Name, "kind": "notification_template", "topic": t.Topic, "channels": channels,
+		"published_version_no": t.PublishedVersionNo, "published_at": t.PublishedAt,
+		"drafted_by": r.ref(t.DraftedBy), "published_by": r.ref(t.PublishedBy),
+		"open_draft_id": t.OpenDraftID, "status": t.Status, "version": t.Version,
 	}
 	if versions != nil {
 		vs := make([]map[string]any, 0, len(versions))
 		for _, v := range versions {
-			vs = append(vs, versionJSON(v))
+			vs = append(vs, versionJSON(v, r))
 		}
 		out["versions"] = vs
 	}
 	return out
 }
 
-// versionJSON theo ContentTemplateVersion; thêm id (mã bản nháp cho các tuyến drafts/{draft_id}).
-func versionJSON(v store.TemplateVersion) map[string]any {
+// versionJSON theo ContentTemplateVersion (id là draft_id của các tuyến drafts/{draft_id}, kèm
+// sample_data). version (khoá lạc quan) cũng trả ở header ETag.
+func versionJSON(v store.TemplateVersion, r refs) map[string]any {
 	placeholders := v.Placeholders
 	if placeholders == nil {
 		placeholders = []string{}
 	}
+	sample := v.SampleData
+	if sample == nil {
+		sample = map[string]any{}
+	}
 	return map[string]any{
 		"id": v.ID, "version_no": v.VersionNo, "title": v.Title, "body": v.Body, "short_body": v.ShortBody,
 		"change_note": v.ChangeNote, "effective_from": v.EffectiveFrom, "placeholders": placeholders,
-		"sample_data": v.SampleData, "status": v.Status, "drafted_by": officerRef(&v.DraftedBy), "drafted_at": v.DraftedAt,
-		"published_by": officerRef(v.PublishedBy), "published_at": v.PublishedAt, "withdrawn_at": v.WithdrawnAt,
+		"sample_data": sample, "status": v.Status, "drafted_by": r.ref(&v.DraftedBy), "drafted_at": v.DraftedAt,
+		"published_by": r.ref(v.PublishedBy), "published_at": v.PublishedAt, "withdrawn_at": v.WithdrawnAt,
 		"withdraw_reason": v.WithdrawReason, "version": v.Version,
 	}
+}
+
+// writeVersion trả một phiên bản kèm OfficerRef đã tra tên.
+func (h *Handler) writeVersion(w http.ResponseWriter, r *http.Request, code int, v store.TemplateVersion) {
+	w.Header().Set("ETag", strconv.Quote(strconv.Itoa(v.Version)))
+	writeJSON(w, code, map[string]any{"data": versionJSON(v, h.officerRefs(r.Context(), &v.DraftedBy, v.PublishedBy))})
 }
 
 // templateError ánh xạ lỗi store sang mã lỗi docs/04.
@@ -128,16 +181,76 @@ func (h *Handler) listTemplates(w http.ResponseWriter, r *http.Request, _ caller
 		h.fail(w, r, err)
 		return
 	}
+	var ids []*string
+	for _, t := range hs {
+		ids = append(ids, templateIDs(t, nil)...)
+	}
+	names := h.officerRefs(r.Context(), ids...)
 	data := make([]map[string]any, 0, len(hs))
 	for _, t := range hs {
-		data = append(data, templateJSON(t, nil))
+		data = append(data, templateJSON(t, nil, names))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": data, "meta": pageMeta(page, size, total)})
 }
 
+// createBody là ContentTemplateCreate.
+type createBody struct {
+	Code        *string   `json:"code"`
+	Name        *string   `json:"name"`
+	Topic       *string   `json:"topic"`
+	Channels    *[]string `json:"channels"`
+	Description *string   `json:"description"`
+}
+
+func (b createBody) input() (store.TemplateCreate, error) {
+	switch {
+	case b.Code == nil || !template.CodePattern.MatchString(*b.Code) || len(*b.Code) > maxCodeLen:
+		return store.TemplateCreate{}, fieldError("code", "bắt buộc, dạng ^[a-z][a-z0-9_]*$")
+	case b.Name == nil || strings.TrimSpace(*b.Name) == "":
+		return store.TemplateCreate{}, fieldError("name", "bắt buộc")
+	case b.Topic == nil || !slices.Contains(template.Topics, *b.Topic):
+		return store.TemplateCreate{}, fieldError("topic", "bắt buộc, một giá trị của chk_nt_topic")
+	case b.Channels == nil || len(*b.Channels) == 0:
+		return store.TemplateCreate{}, fieldError("channels", "bắt buộc, ít nhất một kênh")
+	}
+	seen := map[string]bool{}
+	for _, c := range *b.Channels {
+		if !slices.Contains(template.Channels, c) || seen[c] {
+			return store.TemplateCreate{}, fieldError("channels", "kênh thuộc notification_channel, không trùng")
+		}
+		seen[c] = true
+	}
+	return store.TemplateCreate{Code: *b.Code, Name: strings.TrimSpace(*b.Name), Topic: *b.Topic,
+		Channels: slices.Clone(*b.Channels), Description: b.Description}, nil
+}
+
+// createTemplate tạo phần đầu mẫu thông báo (draft, chưa có phiên bản); nội dung soạn qua
+// POST /admin/templates/{code}/drafts. Mã quyền template.draft (task T2.C3).
+func (h *Handler) createTemplate(w http.ResponseWriter, r *http.Request, _ caller) {
+	var body createBody
+	if err := decodeStrict(r, &body, false); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	in, err := body.input()
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	t, err := h.Templates.CreateTemplate(r.Context(), in)
+	if err != nil {
+		h.templateError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"data": templateJSON(t, nil, refs{})})
+}
+
+// maxCodeLen giới hạn độ dài mã mẫu trên đường dẫn.
+const maxCodeLen = 100
+
 func validCode(r *http.Request) (string, bool) {
 	code := r.PathValue("code")
-	return code, template.CodePattern.MatchString(code) && len(code) <= 100
+	return code, template.CodePattern.MatchString(code) && len(code) <= maxCodeLen
 }
 
 func (h *Handler) getTemplate(w http.ResponseWriter, r *http.Request, _ caller) {
@@ -154,22 +267,96 @@ func (h *Handler) getTemplate(w http.ResponseWriter, r *http.Request, _ caller) 
 	if vs == nil {
 		vs = []store.TemplateVersion{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": templateJSON(t, vs)})
+	writeJSON(w, http.StatusOK, map[string]any{"data": templateJSON(t, vs, h.officerRefs(r.Context(), templateIDs(t, vs)...))})
 }
 
-// draftBody là thân yêu cầu soạn bản nháp; tên trường theo notification_template_version.
+// optString là trường chuỗi được vắng mặt, null hoặc có giá trị (phân biệt "giữ nguyên" với "xoá").
+type optString struct {
+	set   bool
+	value *string
+}
+
+func (o *optString) UnmarshalJSON(b []byte) error {
+	o.set = true
+	if string(bytes.TrimSpace(b)) == "null" {
+		o.value = nil
+		return nil
+	}
+	return json.Unmarshal(b, &o.value)
+}
+
+// draftBody là TemplateDraftWrite: title, body (minLength 1, không null), short_body, change_note
+// (null được), sample_data (đối tượng, giá trị tuỳ ý). Không có placeholders: service tách từ văn
+// bản; gửi trường lạ trả 400 (additionalProperties: false).
 type draftBody struct {
-	Title        *string            `json:"title"`
-	Body         *string            `json:"body"`
-	ShortBody    *string            `json:"short_body"`
-	Placeholders *[]string          `json:"placeholders"`
-	SampleData   *map[string]string `json:"sample_data"`
-	ChangeNote   *string            `json:"change_note"`
+	Title      optString       `json:"title"`
+	Body       optString       `json:"body"`
+	ShortBody  optString       `json:"short_body"`
+	ChangeNote optString       `json:"change_note"`
+	SampleData json.RawMessage `json:"sample_data"`
 }
 
-func (d draftBody) input() store.DraftInput {
-	return store.DraftInput{Title: d.Title, Body: d.Body, ShortBody: d.ShortBody, Placeholders: d.Placeholders,
-		SampleData: d.SampleData, ChangeNote: d.ChangeNote}
+func fieldError(field, issue string) error {
+	return apperr.New(apperr.ValidationFailed, apperr.WithDetails(apperr.FieldDetail{Field: field, Issue: issue}))
+}
+
+// input kiểm thân theo lược đồ và đổi sang store.DraftInput; creating đòi title, body.
+func (d draftBody) input(creating bool) (store.DraftInput, error) {
+	var in store.DraftInput
+	for _, f := range []struct {
+		name string
+		v    optString
+		dst  **string
+	}{{"title", d.Title, &in.Title}, {"body", d.Body, &in.Body}} {
+		switch {
+		case !f.v.set && creating:
+			return in, fieldError(f.name, "bắt buộc")
+		case !f.v.set:
+		case f.v.value == nil || *f.v.value == "":
+			return in, fieldError(f.name, "không được rỗng hay null")
+		default:
+			*f.dst = f.v.value
+		}
+	}
+	if d.ShortBody.set {
+		empty := ""
+		in.ShortBody = &empty
+		if d.ShortBody.value != nil {
+			if *d.ShortBody.value == "" {
+				return in, fieldError("short_body", "không được rỗng; xoá thì gửi null")
+			}
+			in.ShortBody = d.ShortBody.value
+		}
+	}
+	if d.ChangeNote.set {
+		empty := ""
+		in.ChangeNote = &empty
+		if d.ChangeNote.value != nil {
+			in.ChangeNote = d.ChangeNote.value
+		}
+	}
+	if d.SampleData != nil {
+		sample, err := decodeSample(d.SampleData)
+		if err != nil {
+			return in, err
+		}
+		in.SampleData = &sample
+	}
+	if !creating && in == (store.DraftInput{}) {
+		return in, apperr.New(apperr.ValidationFailed, apperr.WithReason("cần ít nhất một trường"))
+	}
+	return in, nil
+}
+
+// decodeSample đọc sample_data: phải là đối tượng JSON (null, mảng, chuỗi trả 400).
+func decodeSample(raw json.RawMessage) (map[string]any, error) {
+	var sample map[string]any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if err := dec.Decode(&sample); err != nil || sample == nil {
+		return nil, fieldError("sample_data", "phải là đối tượng JSON")
+	}
+	return sample, nil
 }
 
 // decodeStrict đọc JSON, không nhận trường lạ; thân rỗng được khi allowEmpty.
@@ -203,17 +390,17 @@ func (h *Handler) createDraft(w http.ResponseWriter, r *http.Request, c caller) 
 		h.fail(w, r, err)
 		return
 	}
-	if body.Title == nil || body.Body == nil {
-		h.fail(w, r, apperr.New(apperr.ValidationFailed, apperr.WithDetails(apperr.FieldDetail{Field: "title, body", Issue: "bắt buộc"})))
+	in, err := body.input(true)
+	if err != nil {
+		h.fail(w, r, err)
 		return
 	}
-	v, err := h.Templates.CreateDraft(r.Context(), code, c.officer.ID, body.input())
+	v, err := h.Templates.CreateDraft(r.Context(), code, c.officer.ID, in)
 	if err != nil {
 		h.templateError(w, r, err)
 		return
 	}
-	w.Header().Set("ETag", strconv.Quote(strconv.Itoa(v.Version)))
-	writeJSON(w, http.StatusCreated, map[string]any{"data": versionJSON(v)})
+	h.writeVersion(w, r, http.StatusCreated, v)
 }
 
 // parseIfMatch nhận "3", "\"3\"" hoặc W/"3".
@@ -246,15 +433,22 @@ func (h *Handler) updateDraft(w http.ResponseWriter, r *http.Request, _ caller) 
 		h.fail(w, r, err)
 		return
 	}
-	v, err := h.Templates.UpdateDraft(r.Context(), code, draftID, ifMatch, body.input())
+	in, err := body.input(false)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	v, err := h.Templates.UpdateDraft(r.Context(), code, draftID, ifMatch, in)
 	if err != nil {
 		h.templateError(w, r, err)
 		return
 	}
-	w.Header().Set("ETag", strconv.Quote(strconv.Itoa(v.Version)))
-	writeJSON(w, http.StatusOK, map[string]any{"data": versionJSON(v)})
+	h.writeVersion(w, r, http.StatusOK, v)
 }
 
+// previewDraft kết xuất thử bản nháp (không ghi, không gửi). Thân tuỳ chọn: sample_data (vắng thì
+// dùng sample_data đã lưu), channel (mặc định in_app). Thiếu giá trị cho placeholder trả 422 kèm
+// details liệt kê placeholder thiếu.
 func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller) {
 	code, draftID, ok := h.draftPath(r)
 	if !ok {
@@ -262,11 +456,28 @@ func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller)
 		return
 	}
 	var body struct {
-		SampleData map[string]string `json:"sample_data"`
+		SampleData json.RawMessage `json:"sample_data"`
+		Channel    *string         `json:"channel"`
 	}
 	if err := decodeStrict(r, &body, true); err != nil {
 		h.fail(w, r, err)
 		return
+	}
+	ch := "in_app"
+	if body.Channel != nil {
+		ch = *body.Channel
+	}
+	if !slices.Contains(template.Channels, ch) {
+		h.fail(w, r, fieldError("channel", "một trong zalo, sms, email, in_app"))
+		return
+	}
+	var sample map[string]any
+	if body.SampleData != nil {
+		var err error
+		if sample, err = decodeSample(body.SampleData); err != nil {
+			h.fail(w, r, err)
+			return
+		}
 	}
 	t, v, err := h.Templates.GetDraft(r.Context(), code, draftID)
 	if err != nil {
@@ -277,20 +488,28 @@ func (h *Handler) previewDraft(w http.ResponseWriter, r *http.Request, _ caller)
 		h.templateError(w, r, store.ErrNotDraft)
 		return
 	}
-	sample := body.SampleData
 	if sample == nil {
 		sample = v.SampleData
 	}
-	title, full, short, err := v.ToTemplate(t).Preview(sample)
+	vars, err := template.SampleValues(sample)
 	if err != nil {
 		h.templateError(w, r, err)
 		return
 	}
-	out := map[string]any{"title": title, "body": full, "short_body": nil, "channels": t.Channels}
-	if v.ShortBody != nil {
-		out["short_body"] = short
+	title, full, missing := v.ToTemplate(t).PreviewChannel(ch, vars)
+	if len(missing) > 0 {
+		details := make([]apperr.FieldDetail, 0, len(missing))
+		for _, m := range missing {
+			details = append(details, apperr.FieldDetail{Field: "sample_data." + m, Issue: "thiếu giá trị cho placeholder"})
+		}
+		// CẦN CHỐT: T2.4c-PREVIEW-422-CODE — chương 04 chưa có mã lỗi 422 riêng cho placeholder thiếu
+		// khi xem thử; tạm dùng CASE_INVALID_TRANSITION như các lỗi 422 khác của mẫu (QT-TP4, QT-TP8).
+		h.fail(w, r, apperr.New(apperr.CaseInvalidTransition, apperr.WithReason("thiếu giá trị cho placeholder: "+strings.Join(missing, ", ")),
+			apperr.WithDetails(details...)))
+		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"data": out})
+	writeJSON(w, http.StatusCreated, map[string]any{"data": map[string]any{
+		"channel": ch, "title": title, "body": full, "missing_placeholders": missing}})
 }
 
 // by dựng tác nhân kiểm toán. Nhãn lấy từ claim name/preferred_username của token.
@@ -333,7 +552,7 @@ func (h *Handler) publishDraft(w http.ResponseWriter, r *http.Request, c caller)
 		h.templateError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": versionJSON(v)})
+	h.writeVersion(w, r, http.StatusOK, v)
 }
 
 func (h *Handler) withdrawVersion(w http.ResponseWriter, r *http.Request, c caller) {
@@ -359,5 +578,5 @@ func (h *Handler) withdrawVersion(w http.ResponseWriter, r *http.Request, c call
 		h.templateError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": versionJSON(v)})
+	h.writeVersion(w, r, http.StatusOK, v)
 }
