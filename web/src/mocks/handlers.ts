@@ -10,7 +10,7 @@ import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
-import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
+import { BASE, envelope, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
 
 const MOCK_AUDIT = [
@@ -40,6 +40,17 @@ const MOCK_AUDIT = [
   },
 ] as const;
 
+/** Giá trị `redirect_uri` duy nhất của cổng web công dân (docs/04 QT-VR1): `<origin>/dang-nhap/xu-ly`. */
+export function isAllowedCitizenRedirect(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return value === `${url.origin}/dang-nhap/xu-ly`;
+}
+
 export const handlers = [
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
@@ -61,6 +72,10 @@ export const handlers = [
     const r = await scenarioResponse(false);
     if (r) return r;
     const redirect = new URL(request.url).searchParams.get("redirect_uri") ?? "";
+    // QT-VR1, QT-VR2: khớp tuyệt đối với `<origin>/dang-nhap/xu-ly`, không chuỗi truy vấn, không phân đoạn `#`.
+    if (!isAllowedCitizenRedirect(redirect)) {
+      return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", [{ field: "redirect_uri", issue: "not_allowed" }]);
+    }
     // CẦN CHỐT: T2.1 — địa chỉ realm công dân Keycloak trên máy phát triển (infra/keycloak).
     const authorize = new URL("http://localhost:8180/realms/citizen/protocol/openid-connect/auth");
     authorize.searchParams.set("kc_idp_hint", "vneid");

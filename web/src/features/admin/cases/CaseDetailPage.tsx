@@ -14,6 +14,7 @@ import { DisabledAction, Panel } from "../common/ui";
 import { OutcomeNote, RejectDialog, SupplementDialog, type DecisionOutcome } from "../verify/DecisionDialogs";
 import { AssignDialog, NoteDialog, type AssignRole } from "./AssignDialogs";
 import { ConfirmUnitDialog, SuspendDialog } from "./CaseDialogs";
+import { ReceiveButton } from "./ReceiveButton";
 import { DocumentsSection, HistorySection, ParcelHistory, ParcelSection, PartiesSection, PriceSection, RestrictionsNote } from "./CaseSections";
 import { slaLabel, useCaseDetail, useVerification, type OfficerCaseDetail } from "./queries";
 
@@ -61,7 +62,7 @@ function Header({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void
   );
 }
 
-function Sidebar({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void }) {
+function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open) => void; onDone: (o: DecisionOutcome) => void }) {
   const can = useCan();
   const decidable = DECIDABLE.includes(d.state ?? "");
   const lowPrice = (d.risk_flags ?? []).find((f) => f.flag_code === "low_price" && f.status === "open");
@@ -69,6 +70,8 @@ function Sidebar({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => voi
     <aside className="a-case__side">
       <Panel title="Hành động" id="a-cd-actions" mock={false}>
         <div className="a-stack a-pad">
+          {/* Tiếp nhận (bước 2): chỉ khi submitted và có case.intake; không hiện nút tắt (docs/07 A-03). */}
+          {can("case.intake") && d.state === "submitted" ? <ReceiveButton detail={d} onDone={onDone} /> : null}
           {can("case.approve") && d.state === "verifying" ? (
             <ButtonLink size="sm" href={`/admin/xac-thuc/${encodeURIComponent(d.case_code ?? "")}`}>
               Mở xác thực pháp lý để duyệt
@@ -183,7 +186,7 @@ export function CaseDetailPage({ caseCode }: { caseCode: string }) {
                 <DocumentsSection d={d} />
                 <HistorySection d={d} />
               </div>
-              <Sidebar d={d} onOpen={setOpen} />
+              <Sidebar d={d} onOpen={setOpen} onDone={done} />
             </div>
             {open === "reject" ? <RejectDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "supplement" ? <SupplementDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}

@@ -505,7 +505,17 @@ export interface paths {
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
+                /** @description PERMISSION_DENIED: tài khoản công dân không ACTIVE, hoặc không có danh tính ký (GetCitizenSignerIdentity
+                 *     không trả số định danh; details [{"field":"signer","issue":"no_signer_identity"}], QT-SR3, task T2.C12).
+                 *      */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 409: components["responses"]["Conflict"];
                 /** @description SIGNER_CERTIFICATE_NOT_REGISTERED: nhà cung cấp không có tài khoản ký từ xa cho số định danh của
                  *     công dân (QT-SR3). Client hướng dẫn công dân đăng ký dịch vụ ký số với nhà cung cấp.
@@ -822,7 +832,17 @@ export interface paths {
                         };
                     };
                 };
-                400: components["responses"]["ValidationError"];
+                /** @description VALIDATION_FAILED. Gồm provider_code không phải nhà cung cấp đã cấu hình ở document-service: details
+                 *     [{"field":"provider_code","issue":"unknown_provider"}] (QT-SB2, task T2.C12).
+                 *      */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
@@ -905,7 +925,17 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
+                /** @description CONFLICT_STALE_VERSION khi If-Match cũ; CONFLICT_DUPLICATE khi dòng đã revoked, details
+                 *     [{"field":"status","issue":"already_revoked"}] (QT-SB5, task T2.C12).
+                 *      */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -1011,7 +1041,7 @@ export interface components {
         SignerBindingCreate: {
             /** Format: uuid */
             officer_id: string;
-            /** @description Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock). */
+            /** @description Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock). Mỗi bản triển khai một nhà cung cấp, không có endpoint liệt kê (QT-SB2); mã khác trả 400 unknown_provider. */
             provider_code: string;
             provider_signer_ref: string;
             /** @description Căn cứ khai, ví dụ số văn bản cấp chứng thư. */
@@ -1032,8 +1062,12 @@ export interface components {
             target_id: string;
             /** @description Giá trị If-Match đã chuẩn hoá (chuỗi số thập phân ngắn nhất); null khi thao tác không dùng If-Match. */
             target_version: string | null;
-            /** @description Thân yêu cầu nghiệp vụ, bỏ khối signature. */
-            body: Record<string, never>;
+            /** @description Thân yêu cầu nghiệp vụ, bỏ khối signature. Khoá do đặc tả của thao tác được ký quy định; service chỉ
+             *     cấm khoá signature ở mức trên cùng (QT-SR1, QT-SR10; task T2.C12).
+             *      */
+            body: {
+                [key: string]: unknown;
+            };
         };
         SigningRequestCreate: {
             signed_object: components["schemas"]["SignedObjectInput"];
@@ -1056,7 +1090,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "pending" | "signed" | "rejected" | "expired";
-            /** @description Mã lý do khi rejected, expired, ví dụ declined_by_signer, provider_rejected, expired_unconfirmed. */
+            /** @description Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected, provider_mismatch, expired_unconfirmed, cancelled_by_relying_party). */
             status_reason?: string | null;
             action_code: string;
             target_type: string;

@@ -154,6 +154,7 @@
 .a-docs__row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--bd2); }
 .a-docs__name { display: block; font-weight: 500; }
 .a-docs__meta { display: block; font-size: var(--fs-11); color: var(--tx2); }
+.a-docs__note { padding: var(--sp-2) var(--sp-5); font-size: var(--fs-11); color: var(--tx2); }
 
 /* Khối Điều 55 (UI-04) */
 .a55 { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -176,6 +177,7 @@
 .a55__row--pending { border-left: 3px solid var(--info); }
 .a55__name { font-weight: 500; color: var(--tx); line-height: 1.45; }
 .a55__src { font-size: var(--fs-11); color: var(--tx2); margin-top: 2px; line-height: 1.45; }
+.a55__end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); flex-shrink: 0; }
 .a55__supp { margin-top: var(--sp-2); padding: var(--sp-3); border: 1px dashed var(--bd); border-radius: var(--r-6); background: var(--sf); display: flex; flex-direction: column; gap: var(--sp-2); }
 
 /* Ghi mốc sổ cái (UI-13) */

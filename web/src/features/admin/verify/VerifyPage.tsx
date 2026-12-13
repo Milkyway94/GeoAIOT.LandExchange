@@ -9,11 +9,13 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, CaseStateBadge, EmptyState } from "@/design";
 import { formatArea, formatDate, unitName } from "@/lib/format";
 import { Article55Panel } from "../common/Article55Panel";
-import { approveGate } from "../common/decisions";
+import { approveGate, type ManualConclusion } from "../common/decisions";
+import { visibleCaseDocuments } from "../common/documents";
 import { useCan } from "../common/useCan";
 import { Panel } from "../common/ui";
 import { AssignDialog, NoteDialog } from "../cases/AssignDialogs";
 import { useCaseDetail, useVerification, type OfficerCaseDetail } from "../cases/queries";
+import { ConcludeDialog, type ConcludeTarget } from "./ConcludeDialog";
 import { ApproveDialog, LeaderApproveDialog, OutcomeNote, RejectDialog, SupplementDialog, type DecisionOutcome } from "./DecisionDialogs";
 
 function VerifyQueue({ selected }: { selected: string | null }) {
@@ -105,19 +107,31 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
   const verification = useVerification(detail.id);
   const [open, setOpen] = useState<OpenDialog>(null);
   const [outcome, setOutcome] = useState<DecisionOutcome | null>(null);
+  const [concluding, setConcluding] = useState<ConcludeTarget | null>(null);
+  const [suppDraft, setSuppDraft] = useState<ManualConclusion | null>(null);
   const target = { id: detail.id ?? "", caseCode: detail.case_code ?? "", version: detail.version };
   const done = (o: DecisionOutcome) => {
     setOpen(null);
+    setConcluding(null);
     setOutcome(o);
   };
-  const gate = verification.data ? approveGate(verification.data, Boolean(detail.requires_two_level_approval)) : null;
+  const gate = verification.data ? approveGate(verification.data, Boolean(detail.requires_two_level_approval), suppDraft) : null;
   const isVerifying = detail.state === "verifying";
   const isReceived = detail.state === "received";
+  // Kết luận thủ công từng khoản (PATCH verification/{condition_code}) chỉ ở bước xác thực, quyền case.eligibility.decide.
+  const canConclude = can("case.eligibility.decide") && isVerifying;
 
   return (
     <>
       <QueryBlock query={verification} blockName="Điều kiện pháp lý" forbiddenWhat="xem kết quả kiểm Điều 55">
-        {(v) => <Article55Panel conditions={v.conditions} supplementary={v.supplementary_checks} />}
+        {(v) => (
+          <Article55Panel
+            conditions={v.conditions}
+            supplementary={v.supplementary_checks}
+            onConclude={canConclude ? setConcluding : undefined}
+            suppDraft={suppDraft}
+          />
+        )}
       </QueryBlock>
       {outcome ? <OutcomeNote outcome={outcome} onDismiss={() => setOutcome(null)} /> : null}
       <div className="a-actions" aria-label="Hành động xác thực">
@@ -176,10 +190,24 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
       ) : null}
       {open === "note" ? <NoteDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
       {open === "leader" ? <LeaderApproveDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
+      {concluding ? (
+        <ConcludeDialog
+          caseId={target.id}
+          caseCode={target.caseCode}
+          target={concluding}
+          onClose={() => setConcluding(null)}
+          onDone={done}
+          onSaveDraft={(d) => {
+            setSuppDraft(d);
+            setConcluding(null);
+          }}
+        />
+      ) : null}
       {open === "approve" && verification.data ? (
         <ApproveDialog
           target={target}
           verification={verification.data}
+          suppDraft={suppDraft}
           requiresTwoLevel={Boolean(detail.requires_two_level_approval)}
           onClose={() => setOpen(null)}
           onDone={done}
@@ -219,11 +247,11 @@ function VerifyDetail({ caseCode }: { caseCode: string }) {
               </div>
             </section>
             <Panel title="Hồ sơ đính kèm" id="a-vdocs-title" className="a-verify__docs">
-              {(d.documents ?? []).length === 0 ? (
+              {visibleCaseDocuments(d.documents).length === 0 ? (
                 <EmptyState title="Chưa có giấy tờ do công dân nộp" reason="Giấy tờ nhân thân lấy từ VNeID, không do công dân tải lên." />
               ) : (
                 <ul className="a-docs">
-                  {(d.documents ?? []).map((doc) => (
+                  {visibleCaseDocuments(d.documents).map((doc) => (
                     <li key={doc.id} className="a-docs__row">
                       <span>
                         <span className="a-docs__name">{doc.document_type?.name ?? doc.file_name}</span>
@@ -240,6 +268,7 @@ function VerifyDetail({ caseCode }: { caseCode: string }) {
                   ))}
                 </ul>
               )}
+              <p className="a-docs__note">Giấy tờ nhân thân của các bên lấy từ VNeID, không hiển thị và không tải xuống ở đây.</p>
             </Panel>
           </>
         )}

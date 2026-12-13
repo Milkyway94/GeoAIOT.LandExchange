@@ -8,7 +8,7 @@ import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { Button, ButtonLink } from "@/design";
-import { buildSignedObject, isSigningError } from "@/features/signing/remoteSigning";
+import { buildSignedObject, isSigningError, signatureInvalidText } from "@/features/signing/remoteSigning";
 import { SigningPanel } from "@/features/signing/SigningPanel";
 import { citizenSigningTransport } from "@/features/signing/transport";
 import { useRemoteSigning } from "@/features/signing/useRemoteSigning";
@@ -88,7 +88,7 @@ export function CaseSubmitSigning({ detail, onBack }: { detail: Detail; onBack: 
         return;
       }
       signing.reset();
-      setSubmitError(errorMessage(err));
+      setSubmitError(signatureInvalidText(err, "citizen") ?? errorMessage(err));
     },
   });
 

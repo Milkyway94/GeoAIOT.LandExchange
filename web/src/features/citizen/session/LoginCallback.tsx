@@ -61,7 +61,8 @@ export function LoginCallback() {
       setFailure("state_mismatch");
       return;
     }
-    const returnTo = safeReturnPath(attempt.returnTo);
+    // Kiểm lần hai lúc dùng (QT-VR4): sessionStorage sửa được từ trình duyệt.
+    const returnTo = safeReturnPath(attempt.returnTo, window.location.origin);
     void (async () => {
       try {
         const body = await unwrap(
@@ -70,6 +71,7 @@ export function LoginCallback() {
             body: { code, state },
           }),
         );
+        // Đích quay lại dùng một lần (QT-VR3): xoá ngay sau khi callback trả kết quả.
         clearLoginAttempt();
         const pair = body.data;
         if (!pair) throw new ApiError(502, "Thiếu token");

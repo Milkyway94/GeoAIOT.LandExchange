@@ -10,6 +10,7 @@ import {
   MOCK_AUDIT_SUMMARY,
   MOCK_BRANCHES,
   MOCK_CASE_FACETS,
+  MOCK_INACTIVE_REJECT_REASONS,
   MOCK_LEDGER,
   MOCK_PROCESSING_TIME,
   MOCK_REJECT_REASONS,
@@ -25,15 +26,15 @@ import {
   mockAssignableOfficers,
   mockAuditProof,
   mockCaseDetail,
-  mockVerification,
 } from "./fixtures-admin";
+import { concludeMockCondition, currentMockCase, currentMockVerification, updateMockCase } from "./admin-case-state";
 import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
 import { mockOfficer } from "./fixtures";
 import { withReviewDate } from "./handlers-access-review";
 import { syncDecisionActorId } from "./handlers-integrations";
 import { checkMockSignature } from "./handlers-signing";
-import { getMockOfficerRole } from "./scenario";
+import { getMockOfficerRole, isMockReceiveStale, isMockRejectReasonInactive } from "./scenario";
 
 function denied(permission: string): Response | null {
   return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
@@ -66,8 +67,20 @@ function ipMatches(value: string | null, filter: string): boolean {
 }
 
 function findCase(caseId: string | readonly string[] | undefined) {
-  return MOCK_ADMIN_CASES.find((c) => c.id === caseId);
+  return currentMockCase(caseId);
 }
+
+const STALE = () => envelope(409, "CONFLICT_STALE_VERSION", "Hồ sơ đã được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.");
+
+const RESULTS: readonly string[] = ["pass", "fail", "pending", "manual_check"];
+const SOURCES: readonly string[] = ["ilis", "national_population_db", "ward_committee", "enforcement_agency", "court", "planning_db", "officer_manual"];
+const CONDITIONS: readonly string[] = ["has_certificate", "no_dispute", "no_seizure", "within_term"];
+const CLAUSE: Readonly<Record<string, string>> = {
+  has_certificate: "Khoản 1 Điều 55",
+  no_dispute: "Khoản 2 Điều 55",
+  no_seizure: "Khoản 3 Điều 55",
+  within_term: "Khoản 4 Điều 55",
+};
 
 const created = (data: unknown) => HttpResponse.json({ data }, { status: 201 });
 
@@ -95,7 +108,7 @@ export const adminHandlers = [
     const steps = p.getAll("step_no").map(Number);
     const units = p.getAll("admin_unit_code");
     const types = p.getAll("case_type");
-    let rows = isEmpty() ? [] : [...MOCK_ADMIN_CASES];
+    let rows = isEmpty() ? [] : MOCK_ADMIN_CASES.flatMap((c) => currentMockCase(c.id) ?? []);
     if (q) rows = rows.filter((c) => c.case_code?.includes(q) || c.parcel?.parcel_code?.includes(q));
     if (states.length) rows = rows.filter((c) => states.includes(c.state ?? ""));
     if (steps.length) rows = rows.filter((c) => steps.includes(c.step_no ?? 0));
@@ -121,7 +134,7 @@ export const adminHandlers = [
     const r = await guard("case.read");
     if (r) return r;
     const c = findCase(params.id);
-    return c ? json({ data: mockVerification(c.id ?? "") }) : envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
+    return c ? json({ data: currentMockVerification(c.id ?? "") }) : envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
   }),
   http.get(`${BASE}/admin/verifications`, async () => {
     const r = await guard("case.approve");
@@ -142,8 +155,13 @@ export const adminHandlers = [
     if (Object.keys(body).some((k) => k !== "reject_reason_code" && k !== "signature")) {
       return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
     }
+    // QT-AC10a: mã lạ -> unknown, mẫu ngừng dùng -> inactive; kiểm trước chữ ký, không ghi gì.
+    const required = (issue: "unknown" | "inactive") =>
+      envelope(422, "CASE_REJECT_REASON_REQUIRED", "Phải chọn lý do từ chối theo mẫu đang hiệu lực.", [{ field: "reject_reason_code", issue }]);
+    if (MOCK_INACTIVE_REJECT_REASONS.some((x) => x.code === body.reject_reason_code)) return required("inactive");
     const reason = MOCK_REJECT_REASONS.find((x) => x.code === body.reject_reason_code);
-    if (!reason) return envelope(400, "VALIDATION_FAILED", "Mã lý do từ chối không có trong danh mục mẫu.");
+    if (!reason) return required("unknown");
+    if (isMockRejectReasonInactive()) return required("inactive");
     const sig = checkMockSignature(request, body, { actionCode: "case.reject", targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
     if (sig) return sig;
     const c = findCase(params.id);
@@ -159,6 +177,14 @@ export const adminHandlers = [
     const d = denied("case.approve");
     if (d) return d;
     const body = (await request.json()) as Record<string, unknown>;
+    const results = (body.verification_results ?? []) as { condition_code?: string; result?: string }[];
+    if (CONDITIONS.some((code) => !results.some((r) => r.condition_code === code))) {
+      return envelope(400, "VALIDATION_FAILED", "Phải gửi kết quả cho đủ bốn khoản Điều 55.", [{ field: "verification_results", issue: "incomplete" }]);
+    }
+    const failing = results.filter((r) => r.result !== "pass");
+    if (failing.length > 0) {
+      return envelope(422, "CASE_ARTICLE55_FAILED", "Còn khoản Điều 55 chưa đạt.", failing.map(() => ({ field: "condition_code", issue: "not_pass" })));
+    }
     const sig = checkMockSignature(request, body, { actionCode: "case.approve", targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
     if (sig) return sig;
     const c = findCase(params.id);
@@ -187,7 +213,55 @@ export const adminHandlers = [
     if (!c) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ.");
     if (request.headers.get("If-Match") !== String(c.version)) return envelope(409, "CONFLICT_STALE_VERSION", "Hồ sơ đã được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.");
     if (c.state !== "received") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở trạng thái chờ nhận xử lý.");
+    updateMockCase(c.id ?? "", { state: "verifying", step_no: 3, version: (c.version ?? 1) + 1, assigned_officer: me() });
     return json({ data: { case_code: c.case_code, state: "verifying", version: (c.version ?? 1) + 1, assignment: { officer: me(), role_code: "verification_officer", assignment_reason: "manual", assigned_at: new Date().toISOString() } } });
+  }),
+  // Tiếp nhận hồ sơ (bước 2, docs/07 A-03, CC-195): If-Match, thân tuỳ chọn { note }, submitted -> received.
+  http.post(`${BASE}/admin/cases/:id/receive`, async ({ params, request }) => {
+    const d = denied("case.intake");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    if (isMockReceiveStale() || request.headers.get("If-Match") !== String(c.version)) return STALE();
+    if (c.state !== "submitted") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở trạng thái chờ tiếp nhận.");
+    const next = updateMockCase(c.id, { state: "received", step_no: 2, version: (c.version ?? 1) + 1, current_step_due_at: "2026-12-18T17:00:00+07:00" });
+    return json({
+      data: {
+        id: next?.id, case_code: next?.case_code, state: next?.state, step_no: next?.step_no,
+        current_step_due_at: next?.current_step_due_at, sla_paused: false, audit_log_id: crypto.randomUUID(), version: next?.version,
+      },
+    });
+  }),
+  // Kết luận chính thức một khoản Điều 55 (case.eligibility.decide). Hợp đồng không có If-Match cho thao tác này.
+  http.patch(`${BASE}/admin/cases/:id/verification/:code`, async ({ params, request }) => {
+    const d = denied("case.eligibility.decide");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    const code = String(params.code);
+    if (!CONDITIONS.includes(code)) return envelope(400, "VALIDATION_FAILED", "Mã điều kiện không hợp lệ.", [{ field: "condition_code", issue: "invalid" }]);
+    if (c.state !== "verifying") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước xác thực pháp lý.");
+    const body = (await request.json()) as Record<string, unknown>;
+    const bad = [
+      ...(typeof body.result === "string" && RESULTS.includes(body.result) ? [] : [{ field: "result", issue: "invalid" }]),
+      ...(typeof body.data_source === "string" && SOURCES.includes(body.data_source) ? [] : [{ field: "data_source", issue: "invalid" }]),
+    ];
+    if (bad.length > 0) return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", bad);
+    const check = concludeMockCondition(c.id, {
+      id: crypto.randomUUID(),
+      condition_code: code as "has_certificate",
+      legal_clause: CLAUSE[code],
+      result: body.result as "pass",
+      data_source: body.data_source as "officer_manual",
+      source_reference: typeof body.source_reference === "string" ? body.source_reference : null,
+      evidence_note: typeof body.evidence_note === "string" ? body.evidence_note : null,
+      related_restriction_id: null,
+      checked_by: me(),
+      checked_at: new Date().toISOString(),
+      is_preliminary: false,
+      version: 1,
+    });
+    return json({ data: check });
   }),
   http.get(`${BASE}/admin/cases/:id/assignable-officers`, async ({ params, request }) => {
     const r = await guard("case.reassign");

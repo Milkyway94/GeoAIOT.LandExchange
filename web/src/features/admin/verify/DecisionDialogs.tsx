@@ -13,12 +13,14 @@ import {
   newIdempotencyKey,
   parseRejectReasons,
   rejectError,
+  rejectReasonErrorText,
   supplementError,
+  type ManualConclusion,
   type VerificationDetail,
 } from "../common/decisions";
 import { ANCHOR_PENDING_TEXT } from "../common/anchor";
 import { signOfficerAction, useOfficerSigning } from "../common/signing";
-import { isSigningError } from "@/features/signing/remoteSigning";
+import { isSigningError, signatureInvalidText } from "@/features/signing/remoteSigning";
 import { SigningPanel } from "@/features/signing/SigningPanel";
 import type { RemoteSigning } from "@/features/signing/useRemoteSigning";
 import { Dialog } from "../common/ui";
@@ -56,7 +58,7 @@ function failureHandler(signing: RemoteSigning, setSubmitError: (m: string | nul
       return;
     }
     signing.reset();
-    setSubmitError(errorMessage(err));
+    setSubmitError(signatureInvalidText(err, "officer") ?? errorMessage(err));
   };
 }
 
@@ -119,6 +121,7 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
   const validation = rejectError({ reasonCode }, reasons);
 
   const signing = useOfficerSigning();
+  const onFailure = failureHandler(signing, setSubmitError);
   const mutation = useMutation({
     mutationFn: async () => {
       const body = await signOfficerAction(signing, {
@@ -148,8 +151,20 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
         ],
       });
     },
-    // Ký số hoặc gửi thất bại: không đóng hộp thoại, giữ lựa chọn của cán bộ (UI-11).
-    onError: failureHandler(signing, setSubmitError),
+    // Ký số hoặc gửi thất bại: không đóng hộp thoại, giữ lựa chọn của cán bộ (UI-11). Riêng 422
+    // CASE_REJECT_REASON_REQUIRED (mẫu vừa ngừng dùng hoặc không có, QT-AC10a): tải lại danh mục và bỏ lựa chọn cũ.
+    onError: (err: unknown) => {
+      const reasonText = rejectReasonErrorText(err);
+      if (reasonText) {
+        signing.reset();
+        setReasonCode("");
+        setTouched(false);
+        setSubmitError(reasonText);
+        void reasonsQ.refetch();
+        return;
+      }
+      onFailure(err);
+    },
   });
 
   function submit(): void {
@@ -318,13 +333,15 @@ export function SupplementDialog({ target, onClose, onDone }: DialogBaseProps) {
 interface ApproveDialogProps extends DialogBaseProps {
   verification: VerificationDetail;
   requiresTwoLevel: boolean;
+  /** Kết luận thủ công kiểm bổ sung thứ năm của cán bộ, gửi trong supplementary_check_results. */
+  suppDraft?: ManualConclusion | null;
 }
 
 /** Duyệt hồ sơ: gửi kết quả đủ bốn khoản và kiểm bổ sung riêng, ký số cá nhân (QT-AC4, QT-AC7). */
-export function ApproveDialog({ target, verification, requiresTwoLevel, onClose, onDone }: ApproveDialogProps) {
+export function ApproveDialog({ target, verification, requiresTwoLevel, suppDraft = null, onClose, onDone }: ApproveDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const invalidate = useInvalidateCase();
-  const gate = approveGate(verification, requiresTwoLevel);
+  const gate = approveGate(verification, requiresTwoLevel, suppDraft);
   const signing = useOfficerSigning();
   const mutation = useMutation({
     mutationFn: async () => {
@@ -333,7 +350,7 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
         targetType: "transaction_case",
         targetId: target.id,
         ifMatch: ifMatchOf(target),
-        body: buildApproveBody(verification, ""),
+        body: buildApproveBody(verification, "", suppDraft),
         displayText: `Duyệt hồ sơ ${target.caseCode}`,
       });
       return unwrap(
@@ -377,6 +394,12 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
         văn bản ngăn chặn trước khi ghi; phát sinh ngăn chặn mới thì hồ sơ tự chuyển tạm dừng.
       </p>
       {!gate.allowed ? <p className="field__error">{gate.reason}</p> : null}
+      {suppDraft?.result === "fail" ? (
+        <p className="a-text-w">
+          Bạn kết luận kiểm bổ sung “Không bị hạn chế quyền” là không đạt. Kiểm này không thuộc Điều 55; việc chặn hay chỉ cảnh báo
+          khi duyệt theo cấu hình của hệ thống (chưa chốt, CC-167), kết luận được ghi vào nhật ký kiểm toán.
+        </p>
+      ) : null}
       <SigningPanel state={signing.state} audience="officer" sending={mutation.isPending} />
       <SubmitError message={submitError} />
     </Dialog>
