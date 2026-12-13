@@ -49,6 +49,7 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException($"Thiếu ConnectionStrings:{ConnectionStringName}.");
         services.AddDbContext<DocumentDbContext>(o => o.UseNpgsql(connectionString, DocumentDbContext.ConfigureNpgsql));
         services.AddScoped<IDocumentStore, DocumentStore>();
+        services.AddScoped<ISignatureVerificationLog, SignatureVerificationLog>();
 
         services.AddScoped<UploadCaseDocumentHandler>();
         services.AddScoped<LinkSupplementDocumentsHandler>();

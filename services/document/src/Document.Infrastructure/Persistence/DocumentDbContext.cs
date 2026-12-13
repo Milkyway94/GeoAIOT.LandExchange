@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace Gddd.Document.Infrastructure.Persistence;
 
 /// <summary>
-/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql. Không sinh
+/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql, V004__officer_signature_verification.sql. Không sinh
 /// migration (migration thuộc contract-owner). Kế thừa <see cref="ScopedDbContext"/>: case_document là nội
 /// dung hồ sơ (<see cref="ICaseContent"/>), ngữ cảnh không xem được nội dung hồ sơ (system_admin) không thấy
 /// và không ghi được bản ghi nào; lớp 2 là chính sách hàng p_case_document_content, p_case_document_citizen
@@ -29,6 +29,9 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
 
     /// <summary>case_document.</summary>
     public DbSet<CaseDocument> CaseDocuments => Set<CaseDocument>();
+
+    /// <summary>officer_signature_verification (V004): nội dung thao tác nghiệp vụ, bất biến.</summary>
+    public DbSet<OfficerSignatureVerification> OfficerSignatureVerifications => Set<OfficerSignatureVerification>();
 
     /// <summary>Ánh xạ enum Postgres (đúng schema của db/).</summary>
     public static void ConfigureNpgsql(NpgsqlDbContextOptionsBuilder npgsql)
@@ -94,6 +97,30 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at");
             b.Property(e => e.WithdrawnByCitizenId).HasColumnName("withdrawn_by_citizen_id");
             b.Ignore(e => e.IsWithdrawn);
+        });
+
+        modelBuilder.Entity<OfficerSignatureVerification>(b =>
+        {
+            b.ToTable("officer_signature_verification");
+            b.HasKey(e => e.Id);
+            ScopeAsCaseContent(b);
+            b.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            b.Property(e => e.SignatureId).HasColumnName("signature_id");
+            b.Property(e => e.CertificateSerial).HasColumnName("certificate_serial");
+            b.Property(e => e.OfficerId).HasColumnName("officer_id");
+            b.Property(e => e.ActionCode).HasColumnName("action_code");
+            b.Property(e => e.TargetType).HasColumnName("target_type");
+            b.Property(e => e.TargetId).HasColumnName("target_id");
+            b.Property(e => e.TargetVersion).HasColumnName("target_version");
+            b.Property(e => e.SignedDigest).HasColumnName("signed_digest");
+            b.Property(e => e.CanonicalJson).HasColumnName("canonical_json");
+            b.Property(e => e.CanonicalSha256).HasColumnName("canonical_sha256");
+            b.Property(e => e.CanonicalizationVersion).HasColumnName("canonicalization_version");
+            b.Property(e => e.IsValid).HasColumnName("is_valid");
+            b.Property(e => e.FailureReason).HasColumnName("failure_reason");
+            b.Property(e => e.Evidence).HasColumnName("evidence").HasColumnType("jsonb");
+            b.Property(e => e.SignedAt).HasColumnName("signed_at");
+            b.Property(e => e.CheckedAt).HasColumnName("checked_at");
         });
 
         modelBuilder.ConfigureOutbox(Schema);

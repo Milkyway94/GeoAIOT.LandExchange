@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Gddd.Document.Domain;
 using Gddd.Errors;
 using Gddd.Signing;
 
@@ -28,14 +29,25 @@ public sealed record VerifyOfficerSignatureQuery(
 /// Kiểm đầu vào rồi giao cho <see cref="IOfficerSignatureVerifier"/>. Có đối tượng được ký thì tự tuần tự hoá
 /// JCS (<see cref="SignedAction"/> của <c>libs/dotnet/Gddd.Signing</c>), băm SHA-256 và so với signed_digest
 /// trước khi hỏi dịch vụ ký: lệch thì không hợp lệ với lý do <see cref="DigestMismatch"/>.
+/// <para>
+/// Lưu (T2.C8, V004, docs/03 mục 6.4a): mỗi lần kiểm có đối tượng được ký và đi tới kết luận (hợp lệ hay không,
+/// kể cả <see cref="DigestMismatch"/>) ghi một dòng officer_signature_verification trước khi trả kết quả; ghi
+/// không được thì INTEGRATION_UNAVAILABLE (gRPC UNAVAILABLE), bên gọi không thực hiện thao tác. Không ghi khi
+/// đầu vào sai (VALIDATION_FAILED), khi không có kết luận (INTEGRATION_UNAVAILABLE từ OCSP, CRL) và khi không
+/// có đối tượng được ký. Phiên ghi là phiên của người gọi hiện hành (gRPC nội bộ: system), đúng chính sách
+/// p_osv_insert. Thời hạn lưu: CẦN CHỐT: CC-188.
+/// </para>
 /// </summary>
-public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier verifier)
+public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier verifier, ISignatureVerificationLog log, TimeProvider time)
 {
     /// <summary>Độ dài tối đa của signature_id, certificate_serial và các mã của đối tượng được ký.</summary>
     public const int MaxReferenceLength = 200;
 
     /// <summary>Lý do khi mã băm JCS của đối tượng được ký khác signed_digest (proto VerifySignatureRequest).</summary>
     public const string DigestMismatch = "digest_mismatch";
+
+    /// <summary>Lý do ghi lại khi bộ kiểm trả không hợp lệ mà không nêu lý do (ràng buộc chk_osv_result).</summary>
+    public const string UnspecifiedFailure = "invalid";
 
     /// <summary>Chạy truy vấn.</summary>
     public async Task<OfficerSignatureCheck> HandleAsync(VerifyOfficerSignatureQuery query, CancellationToken cancellationToken)
@@ -68,22 +80,61 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
             throw new GdddException(ErrorCodes.ValidationFailed, details: details);
         }
 
-        var evidence = canonical is null ? null : Evidence(canonical);
-        if (canonical is not null && !CryptographicOperations.FixedTimeEquals(SHA256.HashData(canonical), query.SignedDigest))
+        var signatureId = query.SignatureId!.Trim();
+        var certificateSerial = query.CertificateSerial!.Trim();
+        if (canonical is null)
         {
-            evidence!["result"] = "invalid";
-            evidence["reason"] = DigestMismatch;
-            return new OfficerSignatureCheck(false, DigestMismatch, null, evidence);
+            // Không có đối tượng được ký: không có chuỗi JCS để lưu (V004).
+            return await verifier.VerifyAsync(signatureId, certificateSerial, query.OfficerId, query.SignedDigest, cancellationToken)
+                .ConfigureAwait(false);
         }
 
-        var check = await verifier.VerifyAsync(
-            query.SignatureId!.Trim(), query.CertificateSerial!.Trim(), query.OfficerId, query.SignedDigest, cancellationToken).ConfigureAwait(false);
-        if (evidence is not null)
+        var evidence = Evidence(canonical);
+        OfficerSignatureCheck check;
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(canonical), query.SignedDigest))
         {
+            evidence["result"] = "invalid";
+            evidence["reason"] = DigestMismatch;
+            check = new OfficerSignatureCheck(false, DigestMismatch, null, evidence);
+        }
+        else
+        {
+            // Không có kết luận (OCSP, CRL không phản hồi) thì ngoại lệ đi thẳng ra, không ghi.
+            check = await verifier.VerifyAsync(signatureId, certificateSerial, query.OfficerId, query.SignedDigest, cancellationToken)
+                .ConfigureAwait(false);
             check.Evidence["signed_object"] = evidence;
         }
 
+        await RecordAsync(query, signatureId, certificateSerial, canonical, check, cancellationToken).ConfigureAwait(false);
         return check;
+    }
+
+    private async Task RecordAsync(
+        VerifyOfficerSignatureQuery query, string signatureId, string certificateSerial, byte[] canonical, OfficerSignatureCheck check, CancellationToken cancellationToken)
+    {
+        var signed = query.SignedObject!;
+        var row = OfficerSignatureVerification.Record(
+            signatureId,
+            certificateSerial,
+            query.OfficerId,
+            new SignedObjectKeys(signed.ActionCode!, signed.TargetType!, signed.TargetId!, signed.TargetVersion),
+            query.SignedDigest,
+            canonical,
+            JsonCanonicalizer.Version,
+            check.Valid,
+            check.Valid ? null : check.FailureReason ?? UnspecifiedFailure,
+            check.Evidence.ToJsonString(),
+            check.SignedAt,
+            time.GetUtcNow());
+        try
+        {
+            await log.RecordAsync(row, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Không lưu được chuỗi JCS thì không trả kết luận: bên gọi không thực hiện thao tác (docs/03 mục 6.4a).
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, innerException: ex);
+        }
     }
 
     /// <summary>
@@ -97,9 +148,11 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         RequireReference(input.ActionCode, "signed_object.action_code", details);
         RequireReference(input.TargetType, "signed_object.target_type", details);
         RequireReference(input.TargetId, "signed_object.target_id", details);
-        if (input.TargetVersion is { } version && (version.Length is 0 or > MaxReferenceLength || !version.All(char.IsAsciiDigit)))
+        if (input.TargetVersion is { } version && (version.Length > MaxReferenceLength || !OfficerSignatureVerification.IsShortestDecimal(version)))
         {
             // Bên gọi đã bỏ W/ và nháy (docs/09 mục 9.4a); không tự chuẩn hoá ở đây để không che lỗi của bên gọi.
+            // Số 0 đứng đầu ("007") bị từ chối, không đổi thành "7" (docs/09 mục 9.4a, T2.C8): tự kiểm ở đây, không
+            // trông vào Gddd.Signing.
             details.Add(new ErrorDetail("signed_object.target_version", "invalid_value"));
         }
 
@@ -155,10 +208,8 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         }
     }
 
-    // CẦN CHỐT: T2.5d-JCS-STORAGE — docs/09 mục 9.4a (cột "Lưu") và proto yêu cầu lưu chuỗi JCS kèm chữ ký,
-    // nhưng schema document không có bảng hay cột cho bản ghi kiểm chữ ký cá nhân (db/document/migrations).
-    // Tới khi hợp đồng có chỗ lưu, chuỗi JCS chỉ đi trong bằng chứng kiểm (không ghi bền); không ghi vào nhật
-    // ký kiểm toán vì thân yêu cầu có thể chứa dữ liệu cá nhân (docs/09 mục 9.4).
+    // Bằng chứng về đối tượng được ký; chuỗi JCS lưu ở cột canonical_json (V004), không ghi vào nhật ký kiểm toán
+    // vì thân yêu cầu có thể chứa dữ liệu cá nhân (docs/09 mục 9.4).
     private static JsonObject Evidence(byte[] canonical) => new()
     {
         ["canonicalization"] = JsonCanonicalizer.Version,
