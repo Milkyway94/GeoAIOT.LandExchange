@@ -1,15 +1,20 @@
 // Package adminapi phục vụ tuyến quản trị của blockchain-service
-// (contracts/openapi/blockchain-service.openapi.yaml; task T2.3b):
+// (contracts/openapi/blockchain-service.openapi.yaml; task T2.3b, T2.3c):
 //
-//	GET /api/v1/admin/audit-logs              audit.read (theo phạm vi) hoặc audit.read_own (của mình)
-//	GET /api/v1/admin/audit-logs/summary      audit.read (theo phạm vi)
-//	GET /api/v1/admin/audit-logs/{id}/proof   audit.read (theo phạm vi) hoặc audit.read_own (của mình)
-//	GET /api/v1/admin/anchors                 audit.read
-//	GET /api/v1/admin/ledger/status           audit.read (docs/06 mục 2.5 cuối)
+//	GET  /api/v1/admin/audit-logs                                  audit.read (theo phạm vi) hoặc audit.read_own
+//	GET  /api/v1/admin/audit-logs/summary                          audit.read (theo phạm vi)
+//	GET  /api/v1/admin/audit-logs/{id}/proof                       audit.read (theo phạm vi) hoặc audit.read_own
+//	GET  /api/v1/admin/audit-logs/security-alerts                  security.alert.read
+//	POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge security.alert.read
+//	GET  /api/v1/admin/anchors                                     audit.read
+//	GET  /api/v1/admin/ledger/status                               audit.read (docs/06 mục 2.5 cuối)
 //
-// Chưa dựng (liệt kê ở báo cáo T2.3b): POST /admin/audit-logs/export (luồng phê duyệt kết xuất,
-// audit.export, chưa có ở Mốc 2) và GET /admin/audit-logs/security-alerts (hợp đồng chưa có lược đồ
-// phản hồi và chưa có nơi lưu cảnh báo trong schema blockchain).
+// Mỗi lần đọc audit-logs, security-alerts, proof và mỗi lần ghi nhận cảnh báo ghi một dòng audit_log
+// category data_access (docs/09 mục 9.5).
+//
+// Chưa dựng: POST /admin/audit-logs/export. Hợp đồng đã có lược đồ, nhưng yêu cầu kết xuất được tạo ở
+// reporting-service (report_export_request, luồng phê duyệt của POST /admin/exports) và chưa có kênh nào
+// để blockchain-service tạo yêu cầu đó (contracts/proto không có gói reporting).
 //
 // Thứ tự kiểm theo docs/06 mục 7.1: (1) token realm cán bộ (401), (2) tài khoản, phiên (sid) và mã
 // quyền đọc từ identity-service ở mỗi yêu cầu (401, 403), (3) phạm vi phường xã ở tầng truy vấn (dòng
@@ -22,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -29,6 +35,7 @@ import (
 	"gddd-cantho/libs/go/requestid"
 	"gddd-cantho/services-go/blockchain/internal/access"
 	"gddd-cantho/services-go/blockchain/internal/auth"
+	"gddd-cantho/services-go/blockchain/internal/canon"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/store"
 )
@@ -47,6 +54,10 @@ type Store interface {
 	FindChain(ctx context.Context, rt ledger.RecordType, id string) (*store.ChainRow, error)
 	ListAnchors(ctx context.Context, network *ledger.Network, page, size int) ([]store.AnchorDetail, int, error)
 	LedgerStats(ctx context.Context) (map[ledger.Network]store.LayerStats, store.UnbatchedStats, error)
+	ListSecurityAlerts(ctx context.Context, sc store.AuditScope, f store.AlertFilter) ([]store.SecurityAlert, bool, error)
+	AcknowledgeAlert(ctx context.Context, sc store.AuditScope, ack store.AlertAck, log canon.AuditRow) (store.SecurityAlert, error)
+	// RecordAudit ghi dòng audit_log của chính service (ở đây: ghi lần đọc nhật ký, không có bản ghi ghi mốc).
+	RecordAudit(ctx context.Context, row canon.AuditRow, entry *store.ChainEntry, layers []ledger.Layer) (store.AuditOutcome, error)
 }
 
 // Handler phục vụ tuyến quản trị.
@@ -57,8 +68,10 @@ type Handler struct {
 	Registry *ledger.Registry
 	// Layers là các lớp đang ghi theo hai khoá chọn lớp (cấu hình), đúng một primary.
 	Layers []ledger.Layer
-	Logger *slog.Logger
-	Now    func() time.Time
+	// TrustedProxies: chỉ tin X-Forwarded-For từ các dải này khi lấy IP người gọi ghi vào nhật ký lần đọc.
+	TrustedProxies []*net.IPNet
+	Logger         *slog.Logger
+	Now            func() time.Time
 }
 
 // Register gắn các tuyến vào mux.
@@ -66,6 +79,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/audit-logs", h.officer(h.listAudit))
 	mux.HandleFunc("GET /api/v1/admin/audit-logs/summary", h.officer(h.auditSummary))
 	mux.HandleFunc("GET /api/v1/admin/audit-logs/{id}/proof", h.officer(h.auditProof))
+	mux.HandleFunc("GET /api/v1/admin/audit-logs/security-alerts", h.officer(h.listSecurityAlerts))
+	mux.HandleFunc("POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge", h.officer(h.acknowledgeAlert))
 	mux.HandleFunc("GET /api/v1/admin/anchors", h.officer(h.listAnchors))
 	mux.HandleFunc("GET /api/v1/admin/ledger/status", h.officer(h.ledgerStatus))
 }

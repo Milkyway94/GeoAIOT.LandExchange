@@ -13,6 +13,7 @@ import (
 
 	"gddd-cantho/services-go/blockchain/internal/access"
 	"gddd-cantho/services-go/blockchain/internal/auth"
+	"gddd-cantho/services-go/blockchain/internal/canon"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/store"
 )
@@ -44,6 +45,16 @@ func (f *fakeAccess) OfficerAccessBySubject(_ context.Context, sub, sid string) 
 	return f.ctx, f.err
 }
 
+func (f *fakeAccess) OfficerNames(_ context.Context, ids []string) (map[string]access.OfficerName, error) {
+	out := map[string]access.OfficerName{}
+	for _, id := range ids {
+		if id == officerID {
+			out[id] = access.OfficerName{FullName: "Cán bộ giả lập", UnitName: "Đơn vị giả lập"}
+		}
+	}
+	return out, nil
+}
+
 type fakeStore struct {
 	entries  []store.AuditEntry
 	more     bool
@@ -55,6 +66,12 @@ type fakeStore struct {
 	unbatch  store.UnbatchedStats
 	counts   store.AuditCounts
 	from, to time.Time
+	alerts   []store.SecurityAlert
+	alertF   store.AlertFilter
+	ack      *store.AlertAck
+	ackErr   error
+	logged   []canon.AuditRow
+	logErr   error
 }
 
 func (f *fakeStore) ListAudit(_ context.Context, sc store.AuditScope, fl store.AuditFilter) ([]store.AuditEntry, bool, error) {
@@ -85,6 +102,33 @@ func (f *fakeStore) ListAnchors(context.Context, *ledger.Network, int, int) ([]s
 }
 func (f *fakeStore) LedgerStats(context.Context) (map[ledger.Network]store.LayerStats, store.UnbatchedStats, error) {
 	return f.stats, f.unbatch, nil
+}
+
+func (f *fakeStore) ListSecurityAlerts(_ context.Context, sc store.AuditScope, fl store.AlertFilter) ([]store.SecurityAlert, bool, error) {
+	f.scope, f.alertF = sc, fl
+	return f.alerts, false, nil
+}
+func (f *fakeStore) AcknowledgeAlert(_ context.Context, sc store.AuditScope, ack store.AlertAck, row canon.AuditRow) (store.SecurityAlert, error) {
+	f.scope = sc
+	if f.ackErr != nil {
+		return store.SecurityAlert{}, f.ackErr
+	}
+	for _, a := range f.alerts {
+		if a.ID == ack.AuditLogID {
+			f.ack = &ack
+			f.logged = append(f.logged, row)
+			a.Review = &store.AlertReview{ReviewedBy: ack.ReviewedBy, ReviewedAt: row.OccurredAt, Outcome: ack.Outcome, Note: ack.Note}
+			return a, nil
+		}
+	}
+	return store.SecurityAlert{}, store.ErrNotFound
+}
+func (f *fakeStore) RecordAudit(_ context.Context, row canon.AuditRow, _ *store.ChainEntry, _ []ledger.Layer) (store.AuditOutcome, error) {
+	if f.logErr != nil {
+		return store.AuditOutcome{}, f.logErr
+	}
+	f.logged = append(f.logged, row)
+	return store.AuditOutcome{}, nil
 }
 
 func leader() access.Context {
@@ -241,16 +285,17 @@ func TestListAuditDTOAndCursor(t *testing.T) {
 	}
 	for q, code := range map[string]string{"cursor=khong-hop-le!": "VALIDATION_INVALID_CURSOR",
 		"category=khac": "VALIDATION_FAILED", "limit=101": "VALIDATION_FAILED", "target_id=abc": "VALIDATION_FAILED",
-		"occurred_from=2026-12-01": "VALIDATION_FAILED", "network=besu": "VALIDATION_UNKNOWN_FILTER"} {
+		"occurred_from=2026-12-01": "VALIDATION_FAILED", "network=khac": "VALIDATION_FAILED",
+		"anchor_status=not_applicable": "VALIDATION_FAILED", "khac=1": "VALIDATION_UNKNOWN_FILTER"} {
 		if rec := do(h, "/api/v1/admin/audit-logs?"+q); rec.Code != 400 || errCode(t, rec) != code {
 			t.Fatalf("%s: muốn 400 %s, được %d %s", q, code, rec.Code, rec.Body)
 		}
 	}
-	// Quản trị hệ thống không nhận target_label, details (ràng buộc 9).
+	// Quản trị hệ thống nhận target_label (mã hồ sơ) nhưng không nhận details (ràng buộc 9, docs/09 mục 9.5).
 	fa.ctx = sysAdmin()
 	row = body(t, do(h, "/api/v1/admin/audit-logs"))["data"].([]any)[0].(map[string]any)
-	if row["target_label"] != nil || len(row["details"].(map[string]any)) != 0 {
-		t.Fatalf("quản trị hệ thống không được xem nội dung: %v", row)
+	if row["target_label"] != "CT-GIA-LAP-01" || len(row["details"].(map[string]any)) != 0 {
+		t.Fatalf("quản trị hệ thống chỉ thấy mã hồ sơ, không thấy nội dung: %v", row)
 	}
 }
 
@@ -258,9 +303,18 @@ func TestProof(t *testing.T) {
 	id := "0193b8a4-7c1e-7d2a-9f3b-0000000000c1"
 	st := &fakeStore{entries: []store.AuditEntry{entry(id)}}
 	h, _ := newHandler(t, leader(), st)
-	if rec := do(h, "/api/v1/admin/audit-logs/"+id+"/proof"); rec.Code != 404 {
-		t.Fatalf("bản ghi chưa vào lô: 404, không bằng chứng giả; được %d", rec.Code)
+	// Đã nối chuỗi, chưa vào lô: 200 pending, anchors rỗng, không phần tử giả (T2.C3).
+	st.chain = &store.ChainRow{Seq: 7, RecordHash: []byte{0xab}}
+	rec := do(h, "/api/v1/admin/audit-logs/"+id+"/proof")
+	if rec.Code != 200 {
+		t.Fatalf("bản ghi chưa vào lô: 200 pending, được %d %s", rec.Code, rec.Body)
 	}
+	d := body(t, rec)["data"].(map[string]any)
+	if d["anchor_status"] != "pending" || len(d["anchors"].([]any)) != 0 || d["hash_chain_seq"] != float64(7) ||
+		d["record_hash"] != "ab" || d["primary_network"] != "local_hash_chain" || d["anchor_group_id"] != nil {
+		t.Fatalf("bằng chứng chờ ghi mốc sai: %v", d)
+	}
+	st.chain = nil
 	if rec := do(h, "/api/v1/admin/audit-logs/0193b8a4-7c1e-7d2a-9f3b-0000000000ff/proof"); rec.Code != 404 {
 		t.Fatalf("ngoài phạm vi hoặc không có: 404, được %d", rec.Code)
 	}
@@ -269,21 +323,21 @@ func TestProof(t *testing.T) {
 	}
 	st.chain = &store.ChainRow{Seq: 7, RecordHash: []byte{0xab}}
 	st.anchors = []store.AnchorDetail{primaryAnchor()}
-	rec := do(h, "/api/v1/admin/audit-logs/"+id+"/proof")
+	rec = do(h, "/api/v1/admin/audit-logs/"+id+"/proof")
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	d := body(t, rec)["data"].(map[string]any)
+	d = body(t, rec)["data"].(map[string]any)
 	a := d["anchors"].([]any)[0].(map[string]any)
-	if d["record_hash"] != "ab" || d["primary_network"] != "local_hash_chain" || d["record_type"] != "case_approval" ||
+	if d["anchor_status"] != "anchored" || d["record_hash"] != "ab" || d["primary_network"] != "local_hash_chain" || d["record_type"] != "case_approval" ||
 		a["leaf_index"] != float64(0) || len(a["merkle_proof"].([]any)) != 0 || a["hash_chain_seq"] != float64(7) {
 		t.Fatalf("bằng chứng sai: %v", d)
 	}
 	noLedger := entry(id)
 	noLedger.LedgerRecordType, noLedger.LedgerRecordID = nil, nil
 	st.entries = []store.AuditEntry{noLedger}
-	if rec := do(h, "/api/v1/admin/audit-logs/"+id+"/proof"); rec.Code != 404 {
-		t.Fatalf("hành động không ghi mốc: 404, được %d", rec.Code)
+	if rec := do(h, "/api/v1/admin/audit-logs/"+id+"/proof"); rec.Code != 404 || errCode(t, rec) != "LEDGER_RECORD_NOT_APPLICABLE" {
+		t.Fatalf("hành động không ghi mốc: 404 LEDGER_RECORD_NOT_APPLICABLE, được %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -312,7 +366,11 @@ func TestLedgerStatusAndAnchors(t *testing.T) {
 		local["validator_count"] != nil || local["pending_count"] != float64(5) || local["chain_id"] != nil {
 		t.Fatalf("lớp 1: không hiển thị đồng thuận, chờ = lô chưa xác nhận + chưa vào lô: %v", local)
 	}
-	if besu["role"] != nil || besu["status"] != "not_connected" || besu["pending_count"] != float64(0) || besu["consensus"] != nil {
+	if v, ok := local["validators_online"]; !ok || v != nil {
+		t.Fatalf("lớp 1 không có validator: validators_online null, được %v", local)
+	}
+	if besu["role"] != nil || besu["status"] != "not_connected" || besu["pending_count"] != float64(0) || besu["consensus"] != nil ||
+		besu["validators_online"] != nil {
 		t.Fatalf("lớp chưa có vai trò: role null, not_connected, chờ 0 (QT-AL2): %v", besu)
 	}
 	rec = do(h, "/api/v1/admin/anchors?network=local_hash_chain&page_size=10")

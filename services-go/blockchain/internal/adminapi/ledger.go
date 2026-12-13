@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -157,7 +158,7 @@ func (h *Handler) ledgerStatus(w http.ResponseWriter, r *http.Request, c caller)
 		st := stats[n]
 		role := h.roleOf(n)
 		status := ledger.HealthNotConnected
-		var roleOut any
+		var roleOut, online any
 		if role != nil {
 			roleOut = string(*role)
 			adapter, err := h.Registry.For(n)
@@ -166,6 +167,9 @@ func (h *Handler) ledgerStatus(w http.ResponseWriter, r *http.Request, c caller)
 				return
 			}
 			status = adapter.Health(ctx)
+			if status != ledger.HealthNotConnected {
+				online = h.validatorsOnline(r, adapter)
+			}
 			if *role == ledger.RoleSecondary {
 				secondary = string(n)
 			}
@@ -181,9 +185,26 @@ func (h *Handler) ledgerStatus(w http.ResponseWriter, r *http.Request, c caller)
 		}
 		layers = append(layers, map[string]any{"network": string(n), "role": roleOut, "status": string(status),
 			"consensus": consensus, "validator_count": validators, "last_anchored_at": tsPtr(st.LastAnchored),
-			"pending_count": pending, "oldest_pending_at": tsPtr(oldest), "chain_id": chainID})
+			"pending_count": pending, "oldest_pending_at": tsPtr(oldest), "chain_id": chainID,
+			"validators_online": online})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{
 		"primary_network": string(h.primaryNetwork()), "secondary_network": secondary, "phase_label": h.phaseLabel(),
 		"layers": layers}})
+}
+
+// validatorsOnline đọc số validator đang trả lời của một lớp đã kết nối (T2.3c). null khi hiện thực lớp
+// không báo được (lớp 1, lớp chưa có đầu nối) hoặc khi đọc lỗi; không suy từ validator_count.
+func (h *Handler) validatorsOnline(r *http.Request, a ledger.Adapter) any {
+	vr, ok := a.(ledger.ValidatorReporter)
+	if !ok {
+		return nil
+	}
+	n, err := vr.ValidatorsOnline(r.Context())
+	if err != nil || n < 0 {
+		h.Logger.WarnContext(r.Context(), "không đọc được số validator đang trả lời",
+			slog.String("network", string(a.Network())), slog.Any("err", err))
+		return nil
+	}
+	return n
 }

@@ -2,7 +2,7 @@
 // bộ hiện thực; Besu và NDAChain chưa hiện thực), ghi audit_log từ audit.entry_recorded, gom Merkle,
 // dấu thời gian TSA RFC 3161 (mắt chuỗi và gốc Merkle của lô), gRPC AnchorService, tra cứu mã xác
 // minh công khai, tuyến quản trị /api/v1/admin/** (nhật ký kiểm toán, lô ghi mốc, trạng thái lớp sổ
-// cái), giữ phân vùng tháng của audit_log.
+// cái, cảnh báo bảo mật), lưu cảnh báo security.alert_raised, giữ phân vùng tháng của audit_log.
 //
 // Chạy: blockchain-service [-config tệp.env ...]
 //
@@ -195,6 +195,7 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	if err != nil {
 		return nil, err
 	}
+	admin.TrustedProxies = proxies
 	app.HTTP = &http.Server{Addr: cfg.HTTPAddr, ReadHeaderTimeout: 5 * time.Second,
 		Handler: otel.HTTPMiddleware(logger, "blockchain-service", httpapi.Routes(st.Ping, verify.Path, vh, admin.Register))}
 	app.Parts = &partition.Maintainer{Store: st, Logger: logger}
@@ -211,15 +212,18 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	app.Relay = &outbox.Relay{Store: st, Publisher: producer, Interval: cfg.OutboxPollInterval,
 		BatchSize: cfg.OutboxBatchSize, Logger: logger}
 
-	consumerClient, err := kgo.NewClient(kafka.ConsumerOptions(cfg.KafkaBrokers, cfg.ServiceName, ingest.Topic)...)
+	consumerClient, err := kgo.NewClient(kafka.ConsumerOptions(cfg.KafkaBrokers, cfg.ServiceName, ingest.Topic, ingest.AlertTopic)...)
 	if err != nil {
 		return nil, fmt.Errorf("client Kafka tiêu thụ: %w", err)
 	}
 	app.closers = append(app.closers, consumerClient.Close)
 	h := &ingest.Handler{Store: st, TSA: tsaClient, Layers: layers, Immediate: immediate,
 		Pepper: []byte(cfg.DecidedByPepper), Backoff: backoff.Schedule(ingestSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
+	// security.alert_raised (T2.C3): blockchain-service là bên tiêu thụ thứ hai, ghi cảnh báo vào audit_log.
+	alerts := &ingest.AlertHandler{Store: st, Backoff: backoff.Schedule(ingestSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
 	app.Consumer, err = kafka.NewConsumer(consumerClient, kafka.ConsumerConfig{Service: cfg.ServiceName,
-		Handler: h.Handle, Dedup: ingest.Dedup{Store: st}, Logger: logger})
+		Handler: ingest.Route(map[string]kafka.Handler{ingest.EventName: h.Handle, ingest.AlertEventName: alerts.Handle}),
+		Dedup:   ingest.Dedup{Store: st}, Logger: logger})
 	if err != nil {
 		return nil, err
 	}

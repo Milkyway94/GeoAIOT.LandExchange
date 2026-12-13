@@ -85,23 +85,11 @@ func (s *Store) RecordAudit(ctx context.Context, row canon.AuditRow, entry *Chai
 		if anchorID != nil {
 			proof = []byte("[]") // lô một bản ghi: đường dẫn rỗng (QT-AP3)
 		}
-		tag, err := t.Exec(ctx, `INSERT INTO blockchain.audit_log
-			(id, occurred_at, category, action_code, action_label, actor_kind, actor_officer_id, actor_citizen_id,
-			 actor_label, actor_role_code, target_type, target_id, target_label, result, admin_unit_code, client_ip,
-			 user_agent, session_id, request_id, source_service, source_event_id, details, is_sensitive,
-			 anchor_mode, anchor_id, merkle_proof, record_hash, ledger_record_type, ledger_record_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::inet,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
-			        $28::blockchain.ledger_record_type,$29::uuid)
-			ON CONFLICT (source_event_id, occurred_at) DO NOTHING`,
-			row.ID, row.OccurredAt, row.Category, row.ActionCode, row.ActionLabel, row.ActorKind, row.ActorOfficerID,
-			row.ActorCitizenID, row.ActorLabel, row.ActorRoleCode, row.TargetType, row.TargetID, row.TargetLabel,
-			row.Result, row.AdminUnitCode, row.ClientIP, row.UserAgent, row.SessionID, row.RequestID,
-			row.SourceService, row.SourceEventID, []byte(row.Details), row.IsSensitive, row.AnchorMode, anchorID,
-			proof, hash, row.LedgerRecordType, row.LedgerRecordID)
+		n, err := insertAuditRow(ctx, t, row, hash, anchorID, proof)
 		if err != nil {
-			return fmt.Errorf("ghi audit_log: %w", err)
+			return err
 		}
-		if tag.RowsAffected() == 0 {
+		if n == 0 {
 			out.Duplicate = true
 		}
 		return nil
@@ -131,4 +119,25 @@ func (s *Store) CategoryForRecord(ctx context.Context, rt ledger.RecordType, id 
 		return nil, err
 	}
 	return &c, nil
+}
+
+// insertAuditRow ghi một dòng audit_log (bỏ qua khi trùng source_event_id), trả số dòng đã ghi.
+func insertAuditRow(ctx context.Context, t pgx.Tx, row canon.AuditRow, hash []byte, anchorID *string, proof []byte) (int64, error) {
+	tag, err := t.Exec(ctx, `INSERT INTO blockchain.audit_log
+		(id, occurred_at, category, action_code, action_label, actor_kind, actor_officer_id, actor_citizen_id,
+		 actor_label, actor_role_code, target_type, target_id, target_label, result, admin_unit_code, client_ip,
+		 user_agent, session_id, request_id, source_service, source_event_id, details, is_sensitive,
+		 anchor_mode, anchor_id, merkle_proof, record_hash, ledger_record_type, ledger_record_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::inet,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,
+		        $28::blockchain.ledger_record_type,$29::uuid)
+		ON CONFLICT (source_event_id, occurred_at) DO NOTHING`,
+		row.ID, row.OccurredAt, row.Category, row.ActionCode, row.ActionLabel, row.ActorKind, row.ActorOfficerID,
+		row.ActorCitizenID, row.ActorLabel, row.ActorRoleCode, row.TargetType, row.TargetID, row.TargetLabel,
+		row.Result, row.AdminUnitCode, row.ClientIP, row.UserAgent, row.SessionID, row.RequestID,
+		row.SourceService, row.SourceEventID, []byte(row.Details), row.IsSensitive, row.AnchorMode, anchorID,
+		proof, hash, row.LedgerRecordType, row.LedgerRecordID)
+	if err != nil {
+		return 0, fmt.Errorf("ghi audit_log: %w", err)
+	}
+	return tag.RowsAffected(), nil
 }
