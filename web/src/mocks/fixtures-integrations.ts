@@ -195,6 +195,7 @@ export const MOCK_SYNC_ERRORS: readonly SyncError[] = [
     parcel_id: null,
     ilis_parcel_id: null,
     admin_unit_code: NINH_KIEU.code,
+    reconcile_request_id: "c7000000-0000-4000-8000-000000000009",
     platform_value: { source: "citizen_reconcile_request", certificate_no: "GL-CS-0777", map_sheet_no: "18", parcel_no: "77", admin_unit_code: NINH_KIEU.code, note: "Giấy chứng nhận cấp năm 2019 (giả lập)" },
     external_value: null,
     occurrence_count: 1,

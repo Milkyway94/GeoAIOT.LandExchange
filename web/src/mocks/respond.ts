@@ -33,7 +33,7 @@ export async function scenarioResponse(officer: boolean): Promise<Response | nul
     case "error":
       return envelope(503, "SERVICE_UNAVAILABLE", "Dịch vụ tạm thời không phản hồi. Vui lòng thử lại sau ít phút.");
     case "forbidden":
-      return envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+      return envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
     case "unauthorized":
       return envelope(401, "AUTH_REQUIRED", officer ? "Phiên đăng nhập cán bộ đã hết hạn." : "Phiên đăng nhập đã hết hạn.");
     default:

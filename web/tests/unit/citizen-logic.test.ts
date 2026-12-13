@@ -4,7 +4,7 @@ import { accountSection, canWithdrawConsent, privacyDueView, withRequiredTopics 
 import { canWithdraw, caseAnchorView, closureView, visibleTimeline } from "@/features/citizen/case/caseDetailView";
 import { buildTodos } from "@/features/citizen/dashboard/dashboardView";
 import { toOnboardingRequest, validateOnboarding, type OnboardingForm } from "@/features/citizen/onboarding/onboardingView";
-import { parcelChecks, submitGate } from "@/features/citizen/parcels/parcelView";
+import { ilisSyncNotice, parcelChecks, submitGate } from "@/features/citizen/parcels/parcelView";
 import { classifyCallbackError } from "@/features/citizen/session/LoginCallback";
 import { checkSession, readJwtExp, safeReturnPath } from "@/features/citizen/session/session";
 import { documentTypesFor, validateFile } from "@/features/citizen/shared/documents";
@@ -232,5 +232,21 @@ describe("C-15 và C-06", () => {
     expect(req.consents.find((c) => c.purpose === "case_processing")?.granted).toBe(true);
     expect(req.notification_topics).toContain("supplement");
     expect(req.organization_id).toBeNull();
+  });
+});
+
+describe("C-08 trạng thái đồng bộ iLIS (docs/04 QT-P6, T2.C9)", () => {
+  it("ilis_synced_at vắng mặt xử lý giống null", () => {
+    expect(ilisSyncNotice({ ilis_available: false })).toEqual(ilisSyncNotice({ ilis_available: false, ilis_synced_at: null }));
+    expect(ilisSyncNotice({ ilis_available: false })).toEqual({ kind: "stale", syncedAt: null });
+    expect(ilisSyncNotice({ ilis_available: true })).toEqual(ilisSyncNotice({ ilis_available: true, ilis_synced_at: null }));
+    expect(ilisSyncNotice({ ilis_available: true })).toBeNull();
+    expect(ilisSyncNotice({})).toBeNull();
+  });
+  it("có mốc đồng bộ: dòng Đồng bộ lúc khi đầu nối khả dụng, cảnh báo kèm mốc khi không", () => {
+    const at = "2026-12-08T14:00:00+07:00";
+    expect(ilisSyncNotice({ ilis_available: true, ilis_synced_at: at })).toEqual({ kind: "synced", syncedAt: at });
+    expect(ilisSyncNotice({ ilis_available: false, ilis_synced_at: at })).toEqual({ kind: "stale", syncedAt: at });
+    expect(ilisSyncNotice(undefined)).toBeNull();
   });
 });

@@ -98,6 +98,19 @@ describe("các màn còn lại", () => {
     expect(await screen.findByText("032-GL-2025")).toBeInTheDocument();
     expect(screen.getAllByText("Nộp hồ sơ giao dịch").length).toBeGreaterThan(0);
   });
+  it("C-08 ilis_synced_at vắng mặt: cảnh báo bản sao, không hiện mốc giờ, không báo lỗi (QT-P6)", async () => {
+    window.history.pushState({}, "", "/?msw_ilis=unreachable");
+    try {
+      renderWithClient(<MyParcelsPage />);
+      expect(await screen.findByText("032-GL-2025")).toBeInTheDocument();
+      const note = screen.getByText(/Chưa đọc được hệ thống đăng ký đất đai lúc này/);
+      expect(note).not.toHaveTextContent("cập nhật lần cuối");
+      expect(screen.queryByText(/Đồng bộ lúc/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
   it("C-08 lỗi: không hiện danh sách rỗng", async () => {
     setMockScenarioFromSearch("?msw=error");
     renderWithClient(<MyParcelsPage />);

@@ -29,10 +29,13 @@ import {
 } from "./fixtures-admin";
 import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
+import { mockOfficer } from "./fixtures";
+import { withReviewDate } from "./handlers-access-review";
+import { syncDecisionActorId } from "./handlers-integrations";
 import { getMockOfficerRole } from "./scenario";
 
 function denied(permission: string): Response | null {
-  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
 }
 
 /** Kịch bản chung rồi kiểm quyền; trả Response nếu phải dừng. */
@@ -313,9 +316,17 @@ export const adminHandlers = [
     return json({ data: rows.slice(0, limit), meta: { limit, next_cursor: null } });
   }),
   http.get(`${BASE}/admin/audit-logs/:id/proof`, async ({ params }) => {
-    const r = await guard("audit.read");
-    if (r) return r;
-    const proof = mockAuditProof(String(params.id));
+    // Mã quyền theo docs/04 mục 3.13 (task T2.C8): audit.read, hoặc audit.read_own với dòng của chính người gọi.
+    // Có audit.read_own mà dòng là của cán bộ khác: 404 NOT_FOUND (không lộ dòng có tồn tại hay không).
+    const s = await scenarioResponse(true);
+    if (s) return s;
+    const perms = ROLE_PERMISSIONS[getMockOfficerRole()];
+    const auditLogId = String(params.id);
+    if (!perms.includes("audit.read")) {
+      if (!perms.includes("audit.read_own")) return envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
+      if (syncDecisionActorId(auditLogId) !== mockOfficer(getMockOfficerRole()).id) return envelope(404, "NOT_FOUND", "Không tìm thấy đối tượng.");
+    }
+    const proof = mockAuditProof(auditLogId);
     return proof ? json({ data: proof }) : envelope(404, "LEDGER_RECORD_NOT_APPLICABLE", "Bản ghi này không thuộc diện ghi mốc lên sổ cái.");
   }),
   http.get(`${BASE}/admin/audit-logs/summary`, async () => {
@@ -354,7 +365,7 @@ export const adminHandlers = [
     if (r) return r;
     const p = new URL(request.url).searchParams;
     const size = Number(p.get("page_size") ?? "20");
-    const all = isEmpty() ? [] : [...MOCK_USERS];
+    const all = isEmpty() ? [] : MOCK_USERS.map(withReviewDate);
     const q = (p.get("q") ?? "").toLowerCase();
     const statuses = p.getAll("account_status");
     const roles = p.getAll("role_code");

@@ -136,7 +136,7 @@ function ResolvedOutcome({ error, justNow }: { error: SyncError; justNow: boolea
         </div>
       </dl>
       <DecisionAnchor error={error} />
-      {error.resolution_audit_log_id ? <DecisionProof auditLogId={error.resolution_audit_log_id} /> : null}
+      {error.resolution_audit_log_id ? <DecisionProof auditLogId={error.resolution_audit_log_id} deciderId={error.resolved_by?.id} /> : null}
       <p className="a-hint">
         Quyết định đã vào nhật ký kiểm toán kèm người quyết định. Trạng thái ghi mốc theo dõi ở{" "}
         <Link className="a-link" href="/admin/nhat-ky">

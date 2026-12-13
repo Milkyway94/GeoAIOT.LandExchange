@@ -36,12 +36,18 @@ function current(): SyncError[] {
   return MOCK_SYNC_ERRORS.map((e) => resolved.get(e.id ?? "") ?? e);
 }
 
+/** Người quyết định của dòng nhật ký quyết định xử lý lỗi đồng bộ (actor_officer_id); null khi không biết. */
+export function syncDecisionActorId(auditLogId: string): string | null {
+  const e = current().find((x) => x.resolution_audit_log_id === auditLogId);
+  return e?.resolved_by?.id ?? null;
+}
+
 export function pendingSyncErrorCount(): number {
   return current().filter((e) => e.status === "open" || e.status === "investigating").length;
 }
 
 function denied(permission: string): Response | null {
-  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
 }
 
 async function guard(permission: string): Promise<Response | null> {

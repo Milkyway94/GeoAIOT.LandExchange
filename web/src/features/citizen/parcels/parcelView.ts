@@ -78,3 +78,19 @@ export function parcelChecks(p: MyParcel): CheckLine[] {
   ];
   return lines;
 }
+
+type MyParcelListMeta = { ilis_available?: boolean; ilis_synced_at?: string | null };
+
+/** Dòng trạng thái đồng bộ iLIS ở đầu danh sách: cảnh báo bản sao, dòng "Đồng bộ lúc", hoặc không hiện gì. */
+export type IlisSyncNotice = { kind: "stale"; syncedAt: string | null } | { kind: "synced"; syncedAt: string } | null;
+
+/**
+ * meta.ilis_synced_at vắng mặt và null cùng nghĩa "chưa có lần đồng bộ thành công hoặc không đọc được đầu nối"
+ * (docs/04 QT-P6, task T2.C9): cả hai không hiện mốc giờ, không coi là lỗi.
+ */
+export function ilisSyncNotice(meta: MyParcelListMeta | null | undefined): IlisSyncNotice {
+  if (!meta) return null;
+  const syncedAt = typeof meta.ilis_synced_at === "string" && meta.ilis_synced_at !== "" ? meta.ilis_synced_at : null;
+  if (meta.ilis_available === false) return { kind: "stale", syncedAt };
+  return syncedAt ? { kind: "synced", syncedAt } : null;
+}

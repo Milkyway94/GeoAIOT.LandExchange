@@ -159,6 +159,11 @@ const identityHandlers = [
   }),
 ];
 
+/** Kịch bản đầu nối iLIS giả lập theo ?msw_ilis= trên trang (chỉ trình duyệt). */
+function ilisMode(): string | null {
+  return typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("msw_ilis") : null;
+}
+
 const parcelHandlers = [
   http.get(`${BASE}/me/parcels`, async ({ request }) => {
     const r = await scenarioResponse(false);
@@ -174,9 +179,11 @@ const parcelHandlers = [
       meta: {
         ...page.meta,
         summary: { tradable: count("tradable"), restricted: count("restricted"), in_case: count("in_case"), locked: count("locked") },
-        ilis_synced_at: "2026-12-08T14:00:00+07:00",
         // ?msw_ilis=down giả lập iLIS không đọc được: trả bản sao của sàn kèm ilis_available = false.
-        ilis_available: !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("msw_ilis") === "down"),
+        // ?msw_ilis=unreachable giả lập không gọi được integration-gateway: ilis_synced_at vắng mặt (hợp lệ, cùng
+        // nghĩa với null, docs/04 QT-P6, task T2.C9) và ilis_available = false.
+        ...(ilisMode() === "unreachable" ? {} : { ilis_synced_at: "2026-12-08T14:00:00+07:00" }),
+        ilis_available: ilisMode() !== "down" && ilisMode() !== "unreachable",
       },
     });
   }),

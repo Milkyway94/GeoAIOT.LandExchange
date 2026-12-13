@@ -977,6 +977,16 @@ export interface components {
              *
              */
             resolution_audit_log_id?: string | null;
+            /**
+             * Format: uuid
+             * @description sync_error_queue.reconcile_request_id (land_parcel V009): request_id của yêu cầu đối chiếu do
+             *     công dân gửi (docs/04 QT-P5). null với bản ghi do đồng bộ phát hiện. Khác null thì
+             *     platform_value là nội dung công dân khai và giao diện ghi nhãn "Công dân khai". Thêm ở task
+             *     T2.C8 (báo cáo T2.15), đề xuất (docs/04 QT-I11). Không trả kèm danh tính công dân
+             *     (requested_by_citizen_id không có trong lược đồ này).
+             *
+             */
+            reconcile_request_id?: string | null;
             version?: number;
         };
         /** @description Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2). */

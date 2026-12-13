@@ -11,7 +11,7 @@ import { MockNote } from "@/components/MockNote";
 import { Badge, Button, ButtonLink } from "@/design";
 import { formatArea, formatDate, formatDateTime, formatInt, formatPercent, formatPricePerM2, formatPriceShort, unitName } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
-import { parcelChecks, submitGate, tradeStatusView } from "./parcelView";
+import { ilisSyncNotice, parcelChecks, submitGate, tradeStatusView } from "./parcelView";
 
 type MyParcel = components["schemas"]["MyParcel"];
 
@@ -250,6 +250,7 @@ export function MyParcelsPage() {
   });
   const meta = q.data?.meta;
   const s = meta?.summary;
+  const sync = ilisSyncNotice(meta);
   return (
     <div className="p-narrow pc-page">
       <header className="p-head p-head--row">
@@ -258,15 +259,15 @@ export function MyParcelsPage() {
           <p className="p-lead">
             Danh sách thửa đất bạn đang đứng tên trên Giấy chứng nhận, lấy trực tiếp từ hệ thống đăng ký đất đai của thành phố.
           </p>
-          {meta?.ilis_available === false ? (
+          {sync?.kind === "stale" ? (
             <p className="cc-note cc-note--warn" role="status">
               Chưa đọc được hệ thống đăng ký đất đai lúc này; danh sách lấy từ bản sao của sàn
-              {meta.ilis_synced_at ? `, cập nhật lần cuối ${formatDateTime(meta.ilis_synced_at)}` : ""} và có thể chưa mới nhất.
+              {sync.syncedAt ? `, cập nhật lần cuối ${formatDateTime(sync.syncedAt)}` : ""} và có thể chưa mới nhất.
             </p>
           ) : null}
-          {meta?.ilis_synced_at && meta.ilis_available !== false ? (
+          {sync?.kind === "synced" ? (
             <p className="pc-sync">
-              <Check size={13} aria-hidden="true" /> Đồng bộ lúc <span className="tn">{formatDateTime(meta.ilis_synced_at)}</span> · Dữ
+              <Check size={13} aria-hidden="true" /> Đồng bộ lúc <span className="tn">{formatDateTime(sync.syncedAt)}</span> · Dữ
               liệu do Văn phòng Đăng ký đất đai thành phố quản lý <MockNote />
             </p>
           ) : null}

@@ -8,13 +8,31 @@ import {
   canMarkOfficer,
   closeNoteRequired,
   closeReviewError,
+  reviewedInReview,
   reviewForOfficer,
+  reviewOpenedDate,
   type AccessReview,
 } from "@/features/admin/users/accessReview";
 
 const BR = { id: "b-1", branch_code: "KV-1", name: "Chi nhánh 1" };
 const review = (p: Partial<AccessReview>): AccessReview => ({
   id: "r", scope_kind: "city", status: "open", opened_at: "2026-12-01T09:00:00+07:00", due_date: "2026-12-31", account_count: 3, reviewed_count: 1, ...p,
+});
+
+describe("đã rà soát trong đợt theo last_access_review_at (T2.C8, docs/04 mục 3.15)", () => {
+  it("ngày mở đợt tính theo Asia/Ho_Chi_Minh, không theo UTC", () => {
+    // 17:30 UTC ngày 30/11 là 00:30 ngày 01/12 giờ Việt Nam.
+    expect(reviewOpenedDate({ opened_at: "2026-11-30T17:30:00Z" })).toBe("2026-12-01");
+    expect(reviewOpenedDate({ opened_at: "không phải ngày" })).toBeNull();
+  });
+  it("ngày rà soát không trước ngày mở đợt thì đã rà soát; trước hoặc null thì chưa", () => {
+    const r = review({ opened_at: "2026-11-30T17:30:00Z" });
+    expect(reviewedInReview({ last_access_review_at: "2026-12-01" }, r)).toBe(true);
+    expect(reviewedInReview({ last_access_review_at: "2026-12-05" }, r)).toBe(true);
+    expect(reviewedInReview({ last_access_review_at: "2026-11-30" }, r)).toBe(false);
+    expect(reviewedInReview({ last_access_review_at: null }, r)).toBe(false);
+    expect(reviewedInReview({}, r)).toBe(false);
+  });
 });
 
 describe("rà soát quyền A-08 (T2.C5)", () => {
