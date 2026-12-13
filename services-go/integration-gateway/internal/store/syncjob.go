@@ -228,7 +228,7 @@ type QueuedError struct {
 	New         bool
 	// Skipped: lệch tái phát rơi vào ngoại lệ của docs/03 mục 10.5 "Lệch tái phát" (quyết định đóng
 	// gần nhất là confirm_platform hoặc ignored, giá trị hai bên không đổi). Chỉ tăng
-	// occurrence_count, last_seen_at của dòng đã đóng (ID); không mở dòng mới, không sửa phán
+	// occurrence_count, version và cập nhật last_seen_at, updated_at của dòng đã đóng (ID); không mở dòng mới, không sửa phán
 	// quyết, không phát sự kiện.
 	Skipped bool
 }
@@ -326,8 +326,9 @@ func mergeOpen(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedError) (bool,
 }
 
 // keepClosedDecision xét ngoại lệ lệch tái phát (bước 2) trên dòng đóng gần nhất của cùng đối
-// tượng (idx_sync_error_target_closed). Chỉ sửa occurrence_count, last_seen_at (và version, khoá
-// lạc quan); không đụng status, resolution_*, resolved_*, platform_value, external_value,
+// tượng (idx_sync_error_target_closed), chỉ trong dòng reconcile_request_id IS NULL (targetWhere,
+// T2.C8). Chỉ sửa occurrence_count, last_seen_at, updated_at và version + 1 (khoá lạc quan của
+// POST /admin/sync-errors/{id}/resolve thấy dòng đã đổi, T2.C8); không đụng status, resolution_*, resolved_*, platform_value, external_value,
 // locked_parcel; không phát sự kiện.
 // CẦN CHỐT: CC-186 — ngoại lệ này là đề xuất của tài liệu (docs/03 mục 10.5, docs/04 QT-I10);
 // chủ đầu tư có thể yêu cầu mọi lần lệch tái phát đều mở dòng mới, hoặc đặt thời hạn hiệu lực
@@ -355,7 +356,7 @@ func keepClosedDecision(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedErro
 		return false, nil
 	}
 	err = t.QueryRow(ctx, `UPDATE land_parcel.sync_error_queue SET occurrence_count = occurrence_count + 1,
-		  last_seen_at = GREATEST(last_seen_at, $2), version = version + 1
+		  last_seen_at = GREATEST(last_seen_at, $2), updated_at = now(), version = version + 1
 		WHERE id = $1::uuid RETURNING id::text, occurrence_count`, id, r.in.At).Scan(&q.ID, &q.Occurrences)
 	if err != nil {
 		return false, fmt.Errorf("ghi nhận lệch tái phát trên bản ghi đã đóng: %w", err)
