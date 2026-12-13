@@ -65,9 +65,14 @@ internal static class ParcelEndpoints
             [FromQuery] string? page,
             [FromQuery(Name = "page_size")] string? pageSize,
             ParcelQueries q,
+            IIlisAvailabilitySource ilis,
             CancellationToken ct) =>
         {
-            var (result, summary, syncedAt) = await q.ListForCitizenAsync(Input.Csv(tradeStatus), QueryArgs.Page(page, pageSize), ct);
+            var (result, summary) = await q.ListForCitizenAsync(Input.Csv(tradeStatus), QueryArgs.Page(page, pageSize), ct);
+
+            // QT-P6: trạng thái đầu nối theo integration-gateway, không phải kết quả đọc iLIS của yêu cầu này (danh
+            // sách luôn lấy từ bản sao). Không gọi được thì false và null, không suy ra giá trị khác.
+            var availability = await ilis.GetAsync(ct);
             return Results.Ok(new
             {
                 data = result.Items,
@@ -78,11 +83,8 @@ internal static class ParcelEndpoints
                     total_items = result.Meta.TotalItems,
                     total_pages = result.Meta.TotalPages,
                     summary,
-                    ilis_synced_at = syncedAt,
-
-                    // Danh sách luôn đọc từ bản sao của sàn, cập nhật qua ilis.parcel_snapshot_synced; yêu cầu này
-                    // không đọc iLIS đồng bộ nên không có lần đọc lỗi (contracts: false chỉ khi lần đọc iLIS lỗi).
-                    ilis_available = true,
+                    ilis_synced_at = availability.LastSuccessAt,
+                    ilis_available = availability.Available,
                 },
             });
         });

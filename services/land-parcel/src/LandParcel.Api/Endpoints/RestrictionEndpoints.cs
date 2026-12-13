@@ -89,34 +89,27 @@ internal static class RestrictionEndpoints
 
         g.MapPatch("/{id:guid}", async (Guid id, HttpRequest request, RestrictionCommands commands, CancellationToken ct) =>
         {
-            var version = IfMatch(request);
+            var ifMatch = IfMatch(request);
             var body = await ReadJsonObjectAsync(request, ct);
-            return Results.Ok(new { data = await commands.UpdateAsync(id, body, version, ct) });
+            return Results.Ok(new { data = await commands.UpdateAsync(id, body, ifMatch, ct) });
         });
 
         g.MapPost("/{id:guid}/release", async (Guid id, HttpRequest request, RestrictionCommands commands, CancellationToken ct) =>
         {
-            var version = IfMatch(request);
+            var ifMatch = IfMatch(request);
 
             // Đọc thân nguyên dạng: chữ ký phủ thân như client gửi (bỏ khối signature), docs/09 mục 9.4a.
             var body = await ReadJsonObjectAsync(request, ct);
-            return Results.Ok(new { data = await commands.ReleaseAsync(id, body, version, ct) });
+            return Results.Ok(new { data = await commands.ReleaseAsync(id, body, ifMatch, ct) });
         });
     }
 
-    /// <summary>Header If-Match: "&lt;version&gt;" (docs/04 mục 1.8). Thiếu thì VALIDATION_FAILED.</summary>
-    internal static int IfMatch(HttpRequest request)
-    {
-        var raw = request.Headers.IfMatch.ToString().Trim();
-        if (raw.StartsWith("W/", StringComparison.Ordinal))
-        {
-            raw = raw[2..];
-        }
-
-        return int.TryParse(raw.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var v)
-            ? v
-            : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("If-Match", "required")]);
-    }
+    /// <summary>
+    /// Header If-Match: "&lt;version&gt;" (docs/04 mục 1.8), chuẩn hoá theo <c>Gddd.Signing</c> (docs/09 mục 9.4a).
+    /// Thiếu hoặc sai dạng thì VALIDATION_FAILED.
+    /// </summary>
+    internal static VersionPrecondition IfMatch(HttpRequest request) =>
+        VersionPrecondition.Parse(request.Headers.IfMatch.ToString());
 
     // RestrictionCreateResult = allOf(ParcelRestriction, {side_effects}): các trường của văn bản ở cùng cấp.
     private static JsonObject Flatten(RestrictionCreateResultDto result)

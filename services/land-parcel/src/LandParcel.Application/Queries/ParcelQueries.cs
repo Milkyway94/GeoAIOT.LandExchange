@@ -181,13 +181,12 @@ public sealed class ParcelQueries(
     /// không trả gì; truy vấn tự lọc theo chủ sử dụng hiện hành, lớp 2 (p_parcel_owner_citizen) giới hạn
     /// tiếp ở cơ sở dữ liệu.
     /// </summary>
-    public async Task<(PagedResult<ParcelDto> Page, IReadOnlyDictionary<string, int> Summary, DateTimeOffset? SyncedAt)> ListForCitizenAsync(
+    public async Task<(PagedResult<ParcelDto> Page, IReadOnlyDictionary<string, int> Summary)> ListForCitizenAsync(
         IReadOnlyList<string> tradeStatuses, PageRequest page, CancellationToken cancellationToken)
     {
         var query = CitizenParcels(actor.RequireCitizenId());
         var statuses = Input.Enums<ParcelTradeStatus>(tradeStatuses, "trade_status");
         var summary = await query.GroupBy(p => p.TradeStatus).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
-        var syncedAt = await query.MaxAsync(p => p.SyncedAt, cancellationToken);
         if (statuses.Count > 0)
         {
             query = query.Where(p => statuses.Contains(p.TradeStatus));
@@ -198,8 +197,7 @@ public sealed class ParcelQueries(
         var catalog = await catalogProvider.GetAsync(cancellationToken);
         return (
             new PagedResult<ParcelDto>([.. items.Select(p => ParcelMapper.ToCitizenDto(p, catalog))], page.Meta(total)),
-            summary.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal),
-            syncedAt);
+            summary.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal));
     }
 
     /// <summary>Một thửa của công dân (GET /me/parcels/{parcel_code}); không đứng tên thì NOT_FOUND.</summary>

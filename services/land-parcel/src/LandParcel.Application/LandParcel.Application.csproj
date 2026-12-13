@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../LandParcel.Domain/LandParcel.Domain.csproj" />
     <ProjectReference Include="../../../../libs/dotnet/Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="../../../../libs/dotnet/Gddd.Signing/Gddd.Signing.csproj" />
   </ItemGroup>
 
   <ItemGroup>
