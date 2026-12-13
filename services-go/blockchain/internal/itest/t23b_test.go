@@ -113,7 +113,8 @@ func verifyAnchorStamps(t *testing.T, e *env) (stamped, unstamped int) {
 }
 
 // Dấu thời gian RFC 3161 mức lô trên merkle_root: lô tức thời đóng dấu ngay lúc tạo, lô gom đóng dấu
-// sau khi tạo; TSA ngừng thì lô vẫn ghi mốc, dấu thời gian đóng bổ sung khi TSA trở lại.
+// sau khi tạo; TSA ngừng thì lô vẫn tạo nhưng lô local_hash_chain chưa có dấu nằm pending (task T2.3f,
+// G8, docs/05 mục 5.17), dấu thời gian đóng bổ sung khi TSA trở lại rồi mới xác nhận.
 func TestBatchLevelTSA(t *testing.T) {
 	e := newEnv(t, ledger.NetworkLocalHashChain, nil)
 	ctx := context.Background()
@@ -134,8 +135,11 @@ func TestBatchLevelTSA(t *testing.T) {
 	if err := e.worker.SubmitOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE status = 'confirmed'`); n != 2 {
-		t.Fatalf("dấu thời gian mức lô không chặn ghi mốc: %d lô confirmed", n)
+	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE status = 'confirmed'`); n != 1 {
+		t.Fatalf("chỉ lô đã có dấu mức lô được xác nhận: %d lô confirmed", n)
+	}
+	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE status = 'pending' AND tsa_token IS NULL`); n != 1 {
+		t.Fatalf("lô gom chưa có dấu nằm pending: %d", n)
 	}
 	if _, u := verifyAnchorStamps(t, e); u != 1 {
 		t.Fatalf("lô gom chưa có dấu khi TSA ngừng: %d", u)
@@ -149,6 +153,12 @@ func TestBatchLevelTSA(t *testing.T) {
 	}
 	if n, err := e.worker.StampOnce(ctx); err != nil || n != 0 {
 		t.Fatalf("không đóng dấu lại lô đã có dấu: %d %v", n, err)
+	}
+	if err := e.worker.SubmitOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE status = 'confirmed'`); n != 2 {
+		t.Fatalf("có dấu rồi thì lô gom được xác nhận: %d", n)
 	}
 	rep, err := e.verifier.RunOnce(ctx)
 	if err != nil || rep.Anchors != 2 || rep.AnchorsUnstamped != 0 || len(rep.AnchorStampProblems) != 0 || rep.Break != nil {

@@ -240,12 +240,21 @@ func newEnv(t *testing.T, primary ledger.Network, secondary *ledger.Network) *en
 	for _, rt := range ledger.MandatoryImmediate {
 		immediate[rt] = true
 	}
-	e.handler = &ingest.Handler{Store: st, TSA: client, Layers: layers, Immediate: immediate,
+	e.handler = &ingest.Handler{Store: st, TSA: &tsa.LinkStamper{TSA: client, Cooldown: time.Nanosecond}, Layers: layers, Immediate: immediate,
 		Pepper: []byte(pepper), Backoff: func(int) time.Duration { return 20 * time.Millisecond }, Logger: discard()}
 	e.worker = &anchoring.Worker{Store: st, Registry: reg, TSA: client, Layers: layers, BatchInterval: time.Hour, MaxRecords: 1000,
 		PollInterval: time.Hour, Backoff: func(int) time.Duration { return 0 }, Logger: discard()}
 	e.verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: time.Hour, Logger: discard()}
 	return e
+}
+
+// stampSubmit chạy như một lượt của worker.Run: đóng dấu mức lô trước, rồi gửi lô. Lô local_hash_chain
+// chỉ được xác nhận khi đã có dấu mức lô (task T2.3f).
+func stampSubmit(ctx context.Context, e *env) error {
+	if _, err := e.worker.StampOnce(ctx); err != nil {
+		return err
+	}
+	return e.worker.SubmitOnce(ctx)
 }
 
 var seqID = 0

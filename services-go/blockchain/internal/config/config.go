@@ -76,6 +76,11 @@ type Config struct {
 	TSATrustRootsFile string `env:"GDDD_TSA_TRUST_ROOTS_FILE" required:"true"`
 	// TSATimeout là thời hạn một lần gọi TSA.
 	TSATimeout time.Duration `env:"GDDD_TSA_TIMEOUT" default:"10s"`
+	// TSALinkCooldown là thời gian không gọi TSA cho dấu riêng của mắt chuỗi sau một lần TSA lỗi, để
+	// mỗi sự kiện không chờ hết TSATimeout khi TSA treo. Mắt chuỗi vẫn ghi ngay; thời điểm của nó được
+	// chứng nhận bằng dấu mức lô (docs/05 mục 5.17, task T2.C11). Đề xuất kỹ thuật của task T2.3f,
+	// không phải số của tài liệu; phải dương.
+	TSALinkCooldown time.Duration `env:"GDDD_TSA_LINK_COOLDOWN" default:"30s"`
 	// IngestRetryBackoff là giãn cách thử lại khi ghi sự kiện kiểm toán gặp lỗi tạm thời (TSA hoặc
 	// CSDL không khả dụng). Không giới hạn số lần: sự kiện nằm chờ trong Kafka, không vào dead
 	// letter vì lỗi hạ tầng. CẦN CHỐT: EV-04.
@@ -155,6 +160,7 @@ func (c Config) Validate() error {
 	}
 	for key, d := range map[string]time.Duration{"GDDD_CHAIN_VERIFY_INTERVAL": c.ChainVerifyInterval,
 		"GDDD_ANCHOR_POLL_INTERVAL": c.AnchorPollInterval, "GDDD_TSA_TIMEOUT": c.TSATimeout,
+		"GDDD_TSA_LINK_COOLDOWN":     c.TSALinkCooldown,
 		"GDDD_VERIFY_RESPONSE_FLOOR": c.VerifyResponseFloor, "GDDD_VERIFY_SCAN_DELAY_STEP": c.VerifyScanDelayStep,
 		"GDDD_VERIFY_SCAN_DELAY_MAX": c.VerifyScanDelayMax, "GDDD_OUTBOX_POLL_INTERVAL": c.OutboxPollInterval} {
 		if d <= 0 {

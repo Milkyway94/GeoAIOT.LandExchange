@@ -64,8 +64,14 @@ func (okTSA) Stamp(context.Context, []byte) (tsa.Stamp, error) {
 	return tsa.Stamp{Token: []byte{1}, Authority: "x", Time: time.Now()}, nil
 }
 
+type downTSA struct{}
+
+func (downTSA) Stamp(context.Context, []byte) (tsa.Stamp, error) {
+	return tsa.Stamp{}, tsa.ErrUnavailable
+}
+
 func server() *Server {
-	return &Server{Store: &memStore{rows: map[string]store.RecordStatus{}}, TSA: okTSA{},
+	return &Server{Store: &memStore{rows: map[string]store.RecordStatus{}}, TSA: &tsa.LinkStamper{TSA: okTSA{}, Cooldown: time.Minute},
 		Verify: &verify.Service{Resolver: verify.TableResolver{Codes: noCodes{}}}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Pepper: []byte("muoi-kiem-thu-0123")}
 }
@@ -153,5 +159,25 @@ func TestToProtoVerificationCode(t *testing.T) {
 	got = toProto(store.RecordStatus{Key: key, PrimaryStatus: ledger.StatusSubmitted, VerificationCode: &code})
 	if got.VerificationCode != nil || got.AnchoredAt != nil {
 		t.Fatal("primary chưa xác nhận: không bao giờ trả mã")
+	}
+}
+
+// TSA ngừng: bản ghi vẫn được nhận ngay (mắt chuỗi không kèm dấu riêng), trạng thái pending, không mã
+// xác minh (task T2.3f, G8).
+func TestSubmitAcceptedWhenTSADown(t *testing.T) {
+	s := server()
+	mem := s.Store.(*memStore)
+	s.TSA = &tsa.LinkStamper{TSA: downTSA{}, Cooldown: time.Minute}
+	r := req(h32, bcv1.AnchorMode_ANCHOR_MODE_IMMEDIATE, bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_CASE_APPROVAL)
+	resp, err := s.SubmitAnchorRecord(context.Background(), r)
+	if err != nil {
+		t.Fatalf("TSA ngừng không được chặn việc nhận bản ghi: %v", err)
+	}
+	st := resp.GetStatus()
+	if st.GetPrimaryStatus() != bcv1.AnchorStatus_ANCHOR_STATUS_PENDING || st.VerificationCode != nil || st.AnchoredAt != nil {
+		t.Fatalf("pending, không mã: %+v", st)
+	}
+	if len(mem.rows) != 1 {
+		t.Fatal("bản ghi phải được nối chuỗi")
 	}
 }

@@ -172,6 +172,9 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		return nil, err
 	}
 	tsaClient := &tsa.Client{URL: cfg.TSAURL, HTTP: &http.Client{Timeout: cfg.TSATimeout}, Trust: trust}
+	// Dấu riêng của mắt chuỗi không bao giờ chặn việc ghi (task T2.C11, G8); một LinkStamper dùng chung
+	// cho đường sự kiện và gRPC để cùng nhớ TSA đang ngừng.
+	linkStamper := &tsa.LinkStamper{TSA: tsaClient, Cooldown: cfg.TSALinkCooldown}
 	anchorSteps, _ := config.ParseDurations(cfg.AnchorRetryBackoff)
 	ingestSteps, _ := config.ParseDurations(cfg.IngestRetryBackoff)
 	proxies, err := parseCIDRs(cfg.TrustedProxyCIDRs)
@@ -185,7 +188,7 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	if err != nil {
 		return nil, err
 	}
-	bcv1.RegisterAnchorServiceServer(app.GRPC.GRPC(), &grpcapi.Server{Store: st, TSA: tsaClient, Verify: verifySvc,
+	bcv1.RegisterAnchorServiceServer(app.GRPC.GRPC(), &grpcapi.Server{Store: st, TSA: linkStamper, Verify: verifySvc,
 		Layers: layers, Immediate: immediate, Pepper: []byte(cfg.DecidedByPepper), Logger: logger})
 
 	app.Scanner = &verify.Scanner{Step: cfg.VerifyScanDelayStep, Max: cfg.VerifyScanDelayMax}
@@ -217,7 +220,7 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		return nil, fmt.Errorf("client Kafka tiêu thụ: %w", err)
 	}
 	app.closers = append(app.closers, consumerClient.Close)
-	h := &ingest.Handler{Store: st, TSA: tsaClient, Layers: layers, Immediate: immediate,
+	h := &ingest.Handler{Store: st, TSA: linkStamper, Layers: layers, Immediate: immediate,
 		Pepper: []byte(cfg.DecidedByPepper), Backoff: backoff.Schedule(ingestSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
 	// security.alert_raised (T2.C3): blockchain-service là bên tiêu thụ thứ hai, ghi cảnh báo vào audit_log.
 	alerts := &ingest.AlertHandler{Store: st, Backoff: backoff.Schedule(ingestSteps, cfg.AnchorRetryJitterPercent), Logger: logger}

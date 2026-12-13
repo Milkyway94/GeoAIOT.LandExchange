@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -168,16 +169,19 @@ type Anchor struct {
 	CreatedAt   time.Time
 	CrossCheck  ledger.CrossCheck
 	ConfirmedAt *time.Time
+	// Stamped cho biết lô đã có dấu thời gian TSA mức lô (tsa_token khác NULL).
+	Stamped bool
 }
 
 const anchorCols = `id::text, anchor_group_id::text, anchor_mode::text, network::text, anchor_role::text, status::text,
-	merkle_root, event_count, tx_hash, chain_id, retry_count, updated_at, created_at, cross_check_status::text, confirmed_at`
+	merkle_root, event_count, tx_hash, chain_id, retry_count, updated_at, created_at, cross_check_status::text, confirmed_at,
+	tsa_token IS NOT NULL`
 
 func scanAnchor(r pgx.Row) (Anchor, error) {
 	var a Anchor
 	var mode, network, role, status, cross string
 	err := r.Scan(&a.ID, &a.GroupID, &mode, &network, &role, &status, &a.MerkleRoot, &a.EventCount, &a.TxHash,
-		&a.ChainID, &a.RetryCount, &a.UpdatedAt, &a.CreatedAt, &cross, &a.ConfirmedAt)
+		&a.ChainID, &a.RetryCount, &a.UpdatedAt, &a.CreatedAt, &cross, &a.ConfirmedAt, &a.Stamped)
 	a.Mode, a.Network, a.Role, a.Status, a.CrossCheck = ledger.Mode(mode), ledger.Network(network),
 		ledger.Role(role), ledger.Status(status), ledger.CrossCheck(cross)
 	return a, err
@@ -263,6 +267,11 @@ func clip(s string) string {
 // của lô (chỉ lô primary) và phát audit.anchor_confirmed qua outbox trong cùng giao dịch. Chỉ ghi các giá trị lớp sổ cái thật sự trả về.
 func (s *Store) MarkReceipt(ctx context.Context, a Anchor, r ledger.Receipt, now time.Time) error {
 	return s.tx(ctx, func(t pgx.Tx) error {
+		if r.Status == ledger.StatusConfirmed && a.Network == ledger.NetworkLocalHashChain {
+			if err := requireBatchStamp(ctx, t, a.ID); err != nil {
+				return err
+			}
+		}
 		at := now
 		if !r.At.IsZero() {
 			at = r.At
@@ -294,6 +303,26 @@ func (s *Store) MarkReceipt(ctx context.Context, a Anchor, r ledger.Receipt, now
 		}
 		return insertOutbox(ctx, t, systemEvent("audit.anchor_confirmed", "blockchain_anchor", a.ID, now, payload))
 	})
+}
+
+// ErrBatchUnstamped báo lô local_hash_chain chưa có dấu thời gian TSA mức lô nên chưa được xác nhận.
+var ErrBatchUnstamped = errors.New("lô local_hash_chain chưa có dấu thời gian TSA mức lô, chưa được xác nhận")
+
+// requireBatchStamp chặn xác nhận lô local_hash_chain chưa có tsa_token (docs/05 mục 5.17 dòng "TSA
+// không phản hồi — mắt chuỗi băm nội bộ", docs/04 mục 3.13a, task T2.C11): mắt chuỗi ghi khi TSA ngừng
+// không có dấu riêng, dấu mức lô là bằng chứng thời gian duy nhất của nó, nên không có dấu lô thì không
+// có xác nhận và không có mã xác minh. Khoá dòng để kiểm và ghi xác nhận trong cùng giao dịch.
+func requireBatchStamp(ctx context.Context, t pgx.Tx, anchorID string) error {
+	var stamped bool
+	err := t.QueryRow(ctx, `SELECT tsa_token IS NOT NULL FROM blockchain.blockchain_anchor WHERE id = $1 FOR UPDATE`,
+		anchorID).Scan(&stamped)
+	if err != nil {
+		return fmt.Errorf("đọc dấu thời gian mức lô: %w", err)
+	}
+	if !stamped {
+		return ErrBatchUnstamped
+	}
+	return nil
 }
 
 // MarkFailure ghi một lần gửi lỗi: tăng retry_count, ghi last_error. Lỗi không thử lại được thì

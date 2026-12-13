@@ -150,7 +150,7 @@ func worker(t *testing.T, st *fakeStore, local, besu ledger.Adapter, layers []le
 func TestNotImplementedLayerStaysPending(t *testing.T) {
 	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{
 		ledger.NetworkBesu:           {{ID: "b1", Network: ledger.NetworkBesu}, {ID: "b2", Network: ledger.NetworkBesu}},
-		ledger.NetworkLocalHashChain: {{ID: "l1", Network: ledger.NetworkLocalHashChain}},
+		ledger.NetworkLocalHashChain: {{ID: "l1", Network: ledger.NetworkLocalHashChain, Stamped: true}},
 	}}
 	layers, _ := ledger.Layers(ledger.NetworkBesu, nil)
 	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, layers)
@@ -166,12 +166,34 @@ func TestNotImplementedLayerStaysPending(t *testing.T) {
 }
 
 func TestIntegrityErrorIsFailed(t *testing.T) {
-	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {{ID: "l1"}}}}
+	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {{ID: "l1", Stamped: true}}}}
 	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, nil)
 	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain, submitErr: ledger.ErrIntegrity}, ledger.BesuAdapter{}, layers)
 	_ = w.SubmitOnce(context.Background())
 	if len(st.failures) != 1 || !st.failures[0].permanent || len(st.receipts) != 0 {
 		t.Fatalf("sai lệch toàn vẹn: failed, không xác nhận: %+v", st.failures)
+	}
+}
+
+// G8 (task T2.3f, docs/05 mục 5.17): lô local_hash_chain chưa có dấu TSA mức lô không được xác nhận,
+// không tính là lần gửi lỗi, và lô sau (kể cả đã có dấu) không vượt lô đó.
+func TestLocalBatchWithoutStampStaysPending(t *testing.T) {
+	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {
+		{ID: "l1", Network: ledger.NetworkLocalHashChain}, {ID: "l2", Network: ledger.NetworkLocalHashChain, Stamped: true}}}}
+	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, nil)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, layers)
+	if err := w.SubmitOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.receipts) != 0 || len(st.failures) != 0 {
+		t.Fatalf("chưa có dấu lô: không xác nhận, không ghi lỗi: %v %v", st.receipts, st.failures)
+	}
+	st.anchors[ledger.NetworkLocalHashChain][0].Stamped = true
+	if err := w.SubmitOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.receipts) != 2 || st.receipts[0] != "l1" {
+		t.Fatalf("có dấu rồi thì xác nhận theo thứ tự: %v", st.receipts)
 	}
 }
 

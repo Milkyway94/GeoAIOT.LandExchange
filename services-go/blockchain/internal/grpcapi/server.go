@@ -32,9 +32,9 @@ type Store interface {
 	RecordStatuses(ctx context.Context, keys []store.RecordKey) ([]store.RecordStatus, error)
 }
 
-// Stamper cấp dấu thời gian TSA.
-type Stamper interface {
-	Stamp(ctx context.Context, digest []byte) (tsa.Stamp, error)
+// LinkStamper lấy dấu thời gian riêng cho mắt chuỗi; nil khi TSA ngừng (tsa.LinkStamper).
+type LinkStamper interface {
+	TryStamp(ctx context.Context, digest []byte) (*tsa.Stamp, error)
 }
 
 // maxBatchKeys là giới hạn của BatchGetRecordAnchorStatus.
@@ -49,7 +49,7 @@ var (
 type Server struct {
 	bcv1.UnimplementedAnchorServiceServer
 	Store     Store
-	TSA       Stamper
+	TSA       LinkStamper
 	Verify    *verify.Service
 	Layers    []ledger.Layer
 	Immediate map[ledger.RecordType]bool
@@ -97,13 +97,16 @@ func (s *Server) SubmitAnchorRecord(ctx context.Context, req *bcv1.SubmitAnchorR
 		return nil, status.Error(codes.Unavailable, "chưa nhận được bản ghi")
 	}
 	if existing == nil {
-		stamp, err := s.TSA.Stamp(ctx, entry.RecordHash)
-		if err != nil {
-			// Không nối chuỗi khi chưa có dấu thời gian; đường sự kiện vẫn mang bản ghi (proto).
-			s.Logger.WarnContext(ctx, "chưa lấy được dấu thời gian TSA", slog.String("error", err.Error()))
-			return nil, status.Error(codes.Unavailable, "chưa nhận được bản ghi: dấu thời gian chưa sẵn sàng")
+		// TSA ngừng thì vẫn nối chuỗi ngay, không kèm dấu riêng; thời điểm được chứng nhận bằng dấu mức
+		// lô (docs/05 mục 5.17, task T2.C11, CC-193).
+		stamp, cause := s.TSA.TryStamp(ctx, entry.RecordHash)
+		if ctx.Err() != nil {
+			return nil, status.FromContextError(ctx.Err()).Err()
 		}
-		entry.TSA = &stamp
+		if cause != nil {
+			s.Logger.WarnContext(ctx, "TSA chưa cấp dấu cho mắt chuỗi: ghi ngay, chờ dấu mức lô", slog.String("error", cause.Error()))
+		}
+		entry.TSA = stamp
 	}
 	if _, err := s.Store.SubmitRecord(ctx, entry, mode, s.Layers); err != nil {
 		if errors.Is(err, store.ErrHashConflict) {

@@ -78,7 +78,7 @@ var record = map[string]any{"record_type": "case_step_change", "record_id": "019
 	"source_table": "case_state_history", "record_hash": strings.Repeat("ab", 32)}
 
 func handler(st *fakeStore, ts *fakeTSA) *Handler {
-	return &Handler{Store: st, TSA: ts, Immediate: map[ledger.RecordType]bool{ledger.RecordCaseApproval: true},
+	return &Handler{Store: st, TSA: &tsa.LinkStamper{TSA: ts, Cooldown: time.Nanosecond}, Immediate: map[ledger.RecordType]bool{ledger.RecordCaseApproval: true},
 		Pepper: []byte("muoi-kiem-thu-0123"), Backoff: func(int) time.Duration { return time.Millisecond },
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
@@ -151,13 +151,50 @@ func TestImmediateTypesUpgradeMode(t *testing.T) {
 }
 
 func TestTransientErrorsRetryWithoutDeadLetter(t *testing.T) {
-	st, ts := &fakeStore{failN: 2}, &fakeTSA{failN: 3}
+	st, ts := &fakeStore{failN: 2}, &fakeTSA{}
 	if err := handler(st, ts).Handle(context.Background(), envelope(t, payload(record, "batch"))); err != nil {
-		t.Fatalf("lỗi hạ tầng phải thử lại đến khi được: %v", err)
+		t.Fatalf("lỗi CSDL phải thử lại đến khi được: %v", err)
 	}
-	if len(st.rows) != 1 || ts.calls != 4 {
+	// Dấu đã lấy ở lần đầu được giữ cho các lần thử lại, không xin lại.
+	if len(st.rows) != 1 || ts.calls != 1 || st.entries[0].TSA == nil {
 		t.Fatalf("rows %d, tsa calls %d", len(st.rows), ts.calls)
 	}
+}
+
+// G8 (task T2.3f, docs/05 mục 5.17): TSA ngừng thì audit_log và mắt chuỗi ghi ngay ở lần đầu, mắt chuỗi
+// không kèm token; không thử lại, không giữ sự kiện chờ TSA.
+func TestTSADownWritesImmediatelyWithoutToken(t *testing.T) {
+	for _, mode := range []string{"batch", "immediate"} {
+		t.Run(mode, func(t *testing.T) {
+			st, ts := &fakeStore{}, &fakeTSA{failN: 100}
+			h := handler(st, ts)
+			h.Backoff = func(int) time.Duration { t.Fatal("không được thử lại vì TSA"); return 0 }
+			if err := h.Handle(context.Background(), envelope(t, payload(record, mode))); err != nil {
+				t.Fatal(err)
+			}
+			if len(st.rows) != 1 || st.entries[0] == nil || st.entries[0].TSA != nil || ts.calls != 1 {
+				t.Fatalf("phải ghi ngay một lần, mắt chuỗi không token: rows %d, calls %d", len(st.rows), ts.calls)
+			}
+		})
+	}
+}
+
+func TestTSAInvalidResponseNotUsed(t *testing.T) {
+	st := &fakeStore{}
+	h := handler(st, nil)
+	h.TSA = &tsa.LinkStamper{TSA: badTSA{}, Cooldown: time.Minute}
+	if err := h.Handle(context.Background(), envelope(t, payload(record, "batch"))); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.entries) != 1 || st.entries[0].TSA != nil {
+		t.Fatal("token không qua kiểm không được lưu, mắt chuỗi vẫn ghi")
+	}
+}
+
+type badTSA struct{}
+
+func (badTSA) Stamp(context.Context, []byte) (tsa.Stamp, error) {
+	return tsa.Stamp{}, tsa.ErrInvalidResponse
 }
 
 func TestContractViolationsArePermanent(t *testing.T) {
