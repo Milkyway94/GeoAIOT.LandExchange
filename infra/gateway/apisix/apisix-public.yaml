@@ -52,7 +52,8 @@ upstreams:
   # Keycloak, chỉ realm công dân. Realm cán bộ KHÔNG đi qua cụm công khai.
   - id: keycloak
     type: roundrobin
-    nodes: { "keycloak:8080": 1 }
+    # Bí danh trên mạng keycloak-edge (T2.17): Keycloak chỉ tin X-Forwarded-For đến từ mạng này.
+    nodes: { "keycloak-edge:8080": 1 }
 
 global_rules:
   - id: public-edge

@@ -101,6 +101,30 @@ Theo `docs/06` mục 5.6 không dựa vào Keycloak để chặn IP: chặn ở 
 (`ip-restriction`, `GATEWAY_ADMIN_ALLOW_CIDR_*`, `CẦN CHỐT: T1.9-ADMIN-CIDR`) đặt trước mọi đường dẫn
 của realm cán bộ, và ở identity-service khi kiểm phiên.
 
+## IP người dùng sau gateway (T2.17)
+
+Keycloak ghi IP vào phiên (nguồn của `client_ip_masked` ở `GET /api/v1/me/sessions`) và sự kiện đăng nhập
+(cảnh báo chống dò `AC-035` kèm địa chỉ IP). Sau gateway, địa chỉ kết nối là IP container gateway, nên Keycloak
+đọc `X-Forwarded-For` (`KC_PROXY_HEADERS=xforwarded`), **chỉ** từ hai gateway:
+
+- Hai gateway gọi Keycloak qua bí danh `keycloak-edge` trên mạng Compose riêng `keycloak-edge` (`internal`, chỉ
+  `keycloak`, `gateway-public`, `gateway-admin`). Service khác gọi `keycloak:8080` qua mạng mặc định; cổng
+  127.0.0.1:`KEYCLOAK_HOST_PORT` cũng đi qua mạng mặc định.
+- `scripts/khoi-dong.sh` (entrypoint) tính `KC_PROXY_TRUSTED_ADDRESSES` lúc khởi động: mọi địa chỉ của dải mạng
+  `keycloak-edge` trừ địa chỉ cầu nối (địa chỉ máy chủ Docker trong mạng đó), rồi chạy `kc.sh`. Dải do Docker cấp,
+  không cố định, để nhiều `COMPOSE_PROJECT` chạy song song không đụng dải. Không tính được thì container thoát
+  lỗi: không bao giờ chạy với danh sách rỗng (rỗng là tin mọi nguồn). Dòng `khoi-dong.sh: ...` trong nhật ký
+  Keycloak in dải đã tin.
+- Gateway ghi đè `X-Forwarded-For` bằng địa chỉ kết nối tới gateway (`infra/gateway/README.md`), nên client
+  gửi `X-Forwarded-For` giả qua gateway không đổi được IP Keycloak ghi; gọi thẳng Keycloak kèm header giả thì
+  Keycloak bỏ header vì nguồn không tin cậy.
+- Trên máy dev, IP ghi nhận là địa chỉ cầu nối của mạng mặc định của dự án Compose (ví dụ `172.x.0.1`): cổng
+  công bố trên 127.0.0.1 đi qua cầu nối đó, đó là "IP máy chủ gọi vào", không phải IP container gateway.
+- Kiểm tự động: mục 7 của `make smoke-v2`.
+
+Service .NET/Go sau gateway chưa đọc `X-Forwarded-For` (identity-service ghi `officer_session.client_ip_masked`
+từ địa chỉ kết nối, tức IP container gateway): việc của service, ghi trong báo cáo T2.17.
+
 ## Kiểm thử
 
 ```bash
@@ -112,6 +136,7 @@ Kiểm thử tạo một tài khoản cán bộ tạm qua API quản trị rồi
 tạo trong Keycloak. Có đoạn chờ qua hai cửa sổ TOTP (khoảng một phút).
 
 Mỗi yêu cầu tới `/realms/officers/*` qua `gateway-admin` tính vào `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`
-(20 mỗi 15 phút cho mỗi IP). Một lần `make keycloak-test` dùng 19 yêu cầu (đo ở T2.16), `make smoke-v2` dùng 5;
+(20 mỗi 15 phút cho mỗi IP). Một lần `make keycloak-test` dùng 19 yêu cầu (đo ở T2.16), `make smoke-v2` dùng 7 (5 của mục token cán bộ,
+2 của mục 7 kiểm IP, T2.17);
 chạy lại liên tiếp, hoặc chạy sau `make smoke-v2`, trong cùng 15 phút thì gateway trả 429 và kiểm thử cán
 bộ báo lỗi. Chờ hết cửa sổ, hoặc chạy trên một `COMPOSE_PROJECT` mới.

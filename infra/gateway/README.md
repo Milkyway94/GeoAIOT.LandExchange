@@ -43,6 +43,15 @@ công khai.
   (gọi tuyến realm cán bộ qua gateway bốn lần, tính vào mức `GATEWAY_RL_OFFICER_LOGIN_PER_15MIN`; chạy
   `make keycloak-test` trước nếu chạy cả hai trong 15 phút).
 - CORS chỉ cho `GATEWAY_CORS_ALLOW_ORIGINS` (máy dev: `http://localhost:3000`).
+- IP người gọi gửi cho upstream (T2.17): `config.yaml` không khai `apisix.trusted_addresses` và
+  `real_ip_from` chỉ 127.0.0.1, nên lõi APISIX coi mọi client là không tin cậy, bỏ `X-Forwarded-*` client gửi
+  và đặt `X-Forwarded-For` = `X-Real-IP` = địa chỉ kết nối tới gateway (ghi đè, không nối thêm). `gddd-edge`
+  bỏ thêm header `Forwarded` (RFC 7239) của client, và đặt `X-Forwarded-Host`, `X-Forwarded-Port` theo header
+  `Host` (giữ cổng client gọi, thay `$server_port` 9080 trong container): Keycloak dựng `token_endpoint`, `jwks_uri`
+  của discovery qua gateway theo hai header này. Upstream Keycloak đi qua bí danh `keycloak-edge` trên mạng
+  riêng `keycloak-edge` (xem `infra/keycloak/README.md`): Keycloak chỉ tin `X-Forwarded-For` đến từ mạng đó.
+  Môi trường có bộ cân bằng tải trước gateway thì khai đúng địa chỉ của nó ở `trusted_addresses` và
+  `nginx_config.http.real_ip_from`.
 - Nhật ký truy cập JSON: thời điểm, băm IP, phương thức, đường dẫn gốc (không chuỗi truy vấn), mã
   trạng thái, thời gian, `X-Request-Id`. Không ghi IP.
 
