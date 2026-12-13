@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -103,12 +104,58 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
     [Theory]
     [InlineData("0193b7c2-0000-7000-8000-0000000000a2")] // cán bộ xác thực, không có config.land_price
     [InlineData("0193b7c2-0000-7000-8000-0000000000a3")] // quản trị bị khoá
-    [InlineData("0193b7c2-0000-7000-8000-0000000000ff")] // không có trong identity-service
     public async Task Officer_without_permission_is_403(string officerId)
     {
         using var response = await app.IssueAsync(TestData.Period("Kỳ giả lập", "2030-01-01", 1_000_000, 1m), "kiem-thu-khong-quyen", Guid.Parse(officerId));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Equal("PERMISSION_DENIED", await ErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Officer_unknown_to_identity_service_is_401()
+    {
+        using var response = await SendAdminGetAsync(PricingAppFixture.Bearer(Guid.Parse("0193b7c2-0000-7000-8000-0000000000ff")));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("AUTH_REQUIRED", await ErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Revoked_session_is_401()
+    {
+        using var response = await SendAdminGetAsync(PricingAppFixture.Bearer(TestData.AdminOfficer, sid: TestData.RevokedSidPrefix + "1"));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("AUTH_REQUIRED", await ErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Token_without_sid_or_officer_id_claim_is_accepted()
+    {
+        using var response = await SendAdminGetAsync(PricingAppFixture.Bearer(TestData.AdminOfficer, sid: null));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Officer_id_claim_mismatch_is_401()
+    {
+        using var response = await SendAdminGetAsync(
+            PricingAppFixture.Bearer(TestData.AdminOfficer, officerIdClaim: TestData.ClerkOfficer, includeOfficerIdClaim: true));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("AUTH_TOKEN_INVALID", await ErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Officer_id_claim_matching_is_accepted()
+    {
+        using var response = await SendAdminGetAsync(PricingAppFixture.Bearer(TestData.AdminOfficer, includeOfficerIdClaim: true));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Token_with_wrong_audience_is_401()
+    {
+        using var response = await SendAdminGetAsync(PricingAppFixture.Bearer(TestData.AdminOfficer, audience: "gddd-public-api"));
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("AUTH_TOKEN_INVALID", await ErrorCodeAsync(response));
     }
 
     [Fact]
@@ -132,6 +179,7 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
         // Chọn theo nội dung, không theo thứ tự created_at (hai giao dịch có thể trùng mốc thời gian).
         var second = Assert.Single(rows, r => (string?)r.Payload["details"]?["valid_from"] == "2027-01-01").Payload;
         Assert.Equal("land_price.period_issue", (string?)second["action_code"]);
+        Assert.All(rows, r => Assert.Equal("pricing-service", (string?)r.Payload["source_service"]));
         Assert.Equal("config_change", (string?)second["category"]);
         var closed = second["details"]!["closed_periods"]!.AsArray();
         Assert.Equal("2027-01-01", (string?)Assert.Single(closed)!["valid_to_new"]);
@@ -148,6 +196,13 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
             var result = EventSchemas.Evaluate("schemas/audit.entry_recorded.v1.schema.json", message);
             Assert.True(result.IsValid, EventSchemas.Describe(result));
         }
+    }
+
+    private async Task<HttpResponseMessage> SendAdminGetAsync(AuthenticationHeaderValue authorization)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/land-prices/periods");
+        request.Headers.Authorization = authorization;
+        return await app.Client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private async Task<JsonObject> GetAsync(string path)

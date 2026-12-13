@@ -13,8 +13,7 @@ namespace Gddd.Pricing.Api.Endpoints;
 /// <summary>
 /// Đường dẫn REST của pricing-service theo contracts/openapi/pricing-service.openapi.yaml, gốc /api/v1.
 /// Chưa làm (lý do ở báo cáo T1.8, T1.8b): /land-prices/export, /tiles/price-zones/{z}/{x}/{y}.mvt,
-/// PUT /admin/k-coefficients/{id}. /land-prices/parcel/{parcel_code} trả PRICE_REFERENCE_UNAVAILABLE tới khi
-/// land-parcel-service có RPC tra thửa theo parcel_code.
+/// PUT /admin/k-coefficients/{id}. /land-prices/parcel/{parcel_code} tra thửa qua RPC GetParcelByCode.
 /// </summary>
 public static class PricingEndpoints
 {
@@ -132,7 +131,7 @@ public static class PricingEndpoints
         new(new LandPricePeriodDto(p.PeriodId, p.PeriodName, p.ValidFrom, p.ValidTo, p.LegalBasis), effectiveOn);
 
     private static AdminUnitRefDto? ToDto(AdminUnitInfo? unit) =>
-        unit is null ? null : new AdminUnitRefDto(unit.Code, unit.Name, unit.Level, unit.LegacyProvinceCode);
+        unit is null ? null : new AdminUnitRefDto(unit.Code, unit.Name, unit.Level, unit.LegacyProvinceCode, unit.LegacyProvinceName);
 
     /// <summary>Vùng giá; admin_unit chỉ gắn khi đơn vị tra được trùng mã với vùng.</summary>
     private static LandPriceZoneDto ToDto(LandPriceZone zone, AdminUnitInfo? unit) =>

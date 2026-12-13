@@ -68,10 +68,17 @@ public static class Program
         services.Configure<OfficerAuthOptions>(authSection);
         var auth = new OfficerAuthOptions();
         authSection.Bind(auth);
+        // Kiểm aud bắt buộc (docs/04 mục 2.3, KC-01).
+        if (string.IsNullOrWhiteSpace(auth.Audience))
+        {
+            throw new InvalidOperationException("Thiếu Gddd:Auth:Audience: service phải kiểm aud của token.");
+        }
+
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
         {
             o.Authority = auth.Authority;
             o.Audience = auth.Audience;
+            o.TokenValidationParameters.ValidAudience = auth.Audience;
             o.RequireHttpsMetadata = auth.RequireHttpsMetadata;
             o.MapInboundClaims = false;
             o.TokenValidationParameters.ValidateIssuer = true;
@@ -86,8 +93,33 @@ public static class Program
         var app = builder.Build();
         app.UseGdddRequestId();
         app.UseExceptionHandler();
+        MapHealthEndpoints(app);
         app.MapPricingEndpoints();
         app.MapGrpcService<PricingGrpcService>();
         return app;
+    }
+
+    /// <summary>
+    /// /healthz (tiến trình sống) và /readyz (kết nối được PostgreSQL) như các service .NET khác; ẩn danh, không
+    /// qua gateway (chỉ kubelet gọi), không trả dữ liệu nghiệp vụ.
+    /// </summary>
+    private static void MapHealthEndpoints(WebApplication app)
+    {
+        app.MapGet("/healthz", () => Results.Json(new Contracts.HealthStatusDto("ok"), Contracts.PricingJsonContext.Default.HealthStatusDto))
+            .AllowAnonymous();
+        app.MapGet("/readyz", async (IServiceScopeFactory scopes, CancellationToken ct) =>
+        {
+            var scope = scopes.CreateAsyncScope();
+            await using (scope.ConfigureAwait(false))
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PricingDbContext>();
+                return await db.Database.CanConnectAsync(ct).ConfigureAwait(false)
+                    ? Results.Json(new Contracts.HealthStatusDto("ready"), Contracts.PricingJsonContext.Default.HealthStatusDto)
+                    : Results.Json(
+                        new Contracts.HealthStatusDto("not_ready"),
+                        Contracts.PricingJsonContext.Default.HealthStatusDto,
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+        }).AllowAnonymous();
     }
 }

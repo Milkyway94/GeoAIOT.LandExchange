@@ -16,9 +16,14 @@ internal sealed class FakeLandParcelClient : LandParcelService.LandParcelService
             ? Ok(new GetParcelResponse { Parcel = parcel })
             : Fail<GetParcelResponse>(StatusCode.NotFound);
 
+    public override AsyncUnaryCall<GetParcelByCodeResponse> GetParcelByCodeAsync(GetParcelByCodeRequest request, CallOptions options) =>
+        _parcels.Values.SingleOrDefault(p => p.ParcelCode == request.ParcelCode) is { } parcel
+            ? Ok(new GetParcelByCodeResponse { Parcel = parcel })
+            : Fail<GetParcelByCodeResponse>(StatusCode.NotFound);
+
     public override AsyncUnaryCall<GetAdminUnitResponse> GetAdminUnitAsync(GetAdminUnitRequest request, CallOptions options) =>
         request.Code == TestData.Ward
-            ? Ok(new GetAdminUnitResponse { AdminUnit = new AdminUnit { Code = TestData.Ward, Name = "Phường giả lập", Level = AdminUnitLevel.Ward } })
+            ? Ok(new GetAdminUnitResponse { AdminUnit = new AdminUnit { Code = TestData.Ward, Name = "Phường giả lập", Level = AdminUnitLevel.Ward, LegacyProvinceCode = TestData.LegacyProvince } })
             : Fail<GetAdminUnitResponse>(StatusCode.NotFound);
 
     internal static AsyncUnaryCall<T> Ok<T>(T response) =>
@@ -29,33 +34,58 @@ internal sealed class FakeLandParcelClient : LandParcelService.LandParcelService
             () => new Status(code, "giả lập"), () => [], () => { });
 }
 
-/// <summary>Giả lập AccessService của identity-service: cán bộ, vai trò, mã quyền là dữ liệu giả lập.</summary>
+/// <summary>
+/// Giả lập AccessService của identity-service: cán bộ, vai trò, mã quyền là dữ liệu giả lập. Tra theo external_id
+/// (claim sub, dạng "kc-" + officer.id không gạch); sid bắt đầu bằng <see cref="TestData.RevokedSidPrefix"/> là phiên
+/// đã thu hồi.
+/// </summary>
 internal sealed class FakeAccessClient : AccessService.AccessServiceClient
 {
-    public override AsyncUnaryCall<GetOfficerAccessContextResponse> GetOfficerAccessContextAsync(GetOfficerAccessContextRequest request, CallOptions options)
+    public override AsyncUnaryCall<GetOfficerAccessContextByExternalIdResponse> GetOfficerAccessContextByExternalIdAsync(
+        GetOfficerAccessContextByExternalIdRequest request, CallOptions options)
     {
-        if (request.OfficerId == TestData.AdminOfficer.ToString("D"))
+        if (!request.ExternalId.StartsWith("kc-", StringComparison.Ordinal) || !Guid.TryParseExact(request.ExternalId[3..], "N", out var officerId))
         {
-            var response = new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Active, IsCityWide = true };
+            return FakeLandParcelClient.Fail<GetOfficerAccessContextByExternalIdResponse>(StatusCode.NotFound);
+        }
+
+        var context = Context(officerId);
+        if (context is null)
+        {
+            return FakeLandParcelClient.Fail<GetOfficerAccessContextByExternalIdResponse>(StatusCode.NotFound);
+        }
+
+        var response = new GetOfficerAccessContextByExternalIdResponse { AccessContext = context };
+        if (request.HasSid)
+        {
+            response.SessionActive = !request.Sid.StartsWith(TestData.RevokedSidPrefix, StringComparison.Ordinal);
+        }
+
+        return FakeLandParcelClient.Ok(response);
+    }
+
+    private static GetOfficerAccessContextResponse? Context(Guid officerId)
+    {
+        var id = officerId.ToString("D");
+        if (officerId == TestData.AdminOfficer)
+        {
+            var response = new GetOfficerAccessContextResponse { OfficerId = id, AccountStatus = AccountStatus.Active, IsCityWide = true };
             response.Roles.Add(new OfficerRole { RoleCode = "system_admin" });
             response.PermissionCodes.Add("config.land_price");
-            return FakeLandParcelClient.Ok(response);
+            return response;
         }
 
-        if (request.OfficerId == TestData.ClerkOfficer.ToString("D"))
+        if (officerId == TestData.ClerkOfficer)
         {
-            var response = new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Active };
+            var response = new GetOfficerAccessContextResponse { OfficerId = id, AccountStatus = AccountStatus.Active };
             response.Roles.Add(new OfficerRole { RoleCode = "verification_officer" });
             response.PermissionCodes.Add("case.read");
-            return FakeLandParcelClient.Ok(response);
+            return response;
         }
 
-        if (request.OfficerId == TestData.LockedAdmin.ToString("D"))
-        {
-            // Tài khoản bị khoá: identity-service trả danh sách rỗng (proto access_service.proto).
-            return FakeLandParcelClient.Ok(new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Locked });
-        }
-
-        return FakeLandParcelClient.Fail<GetOfficerAccessContextResponse>(StatusCode.NotFound);
+        // Tài khoản bị khoá: identity-service trả danh sách rỗng (proto access_service.proto).
+        return officerId == TestData.LockedAdmin
+            ? new GetOfficerAccessContextResponse { OfficerId = id, AccountStatus = AccountStatus.Locked }
+            : null;
     }
 }

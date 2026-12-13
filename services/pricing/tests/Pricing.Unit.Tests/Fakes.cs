@@ -63,16 +63,11 @@ internal sealed class InMemoryPricingStore : IPricingReadStore
 
 internal sealed class FakeParcels(params ParcelSnapshot[] parcels) : ILandParcelDirectory
 {
-    /// <summary>Giả lập land-parcel-service đã có RPC tra theo parcel_code.</summary>
-    public bool SupportsLookupByCode { get; init; } = true;
-
     public Task<ParcelSnapshot?> FindParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>
         Task.FromResult(parcels.SingleOrDefault(p => p.Id == parcelId));
 
-    public Task<ParcelByCodeLookup> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
-        Task.FromResult(SupportsLookupByCode
-            ? new ParcelByCodeLookup(true, parcels.SingleOrDefault(p => p.ParcelCode == parcelCode))
-            : ParcelByCodeLookup.NotSupported);
+    public Task<ParcelSnapshot?> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
+        Task.FromResult(parcels.SingleOrDefault(p => p.ParcelCode == parcelCode));
 
     public Task<AdminUnitInfo?> FindAdminUnitAsync(string adminUnitCode, CancellationToken cancellationToken) =>
         Task.FromResult<AdminUnitInfo?>(new AdminUnitInfo(adminUnitCode, "Phường giả lập " + adminUnitCode, "ward", null));

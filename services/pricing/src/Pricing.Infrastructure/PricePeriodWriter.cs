@@ -23,6 +23,9 @@ public sealed class PricePeriodWriter(PricingDbContext db, TimeProvider timeProv
     /// <summary>Nhãn hành động.</summary>
     public const string ActionLabel = "Ban hành bảng giá đất kỳ mới";
 
+    /// <summary>Tên service ghi vào audit.entry_recorded (source_service, EventCatalog.Services).</summary>
+    public const string SourceService = "pricing-service";
+
     private const string LockKey = "pricing.land_price_period";
 
     /// <inheritdoc />
@@ -178,6 +181,7 @@ public sealed class PricePeriodWriter(PricingDbContext db, TimeProvider timeProv
             ClientIp = actor.ClientIp,
             UserAgent = actor.UserAgent,
             SessionId = actor.SessionId,
+            SourceService = SourceService,
             Details = new JsonObject
             {
                 ["period_id"] = content.PeriodId.ToString("D"),
