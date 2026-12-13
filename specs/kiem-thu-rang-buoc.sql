@@ -1063,18 +1063,19 @@ DROP EXTENSION dblink;
 INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
   requested_by_citizen_id, request_payload_sha256, platform_value)
 VALUES ('ilis','e_cert_not_found','Gia lap: cong dan yeu cau doi chieu', '00000000-0000-0000-0000-00000000c501',
-        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'), '{"certificate_no":"CT 000001"}'),
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'), '{"source":"citizen_reconcile_request","certificate_no":"CT 000001"}'),
        ('ilis','e_cert_not_found','Gia lap: cong dan yeu cau doi chieu', '00000000-0000-0000-0000-00000000c502',
-        '00000000-0000-0000-0000-00000000c1d2', digest('yeu cau 2','sha256'), '{"certificate_no":"CT 000002"}');
+        '00000000-0000-0000-0000-00000000c1d2', digest('yeu cau 2','sha256'), '{"source":"citizen_reconcile_request","certificate_no":"CT 000002"}');
 SELECT count(*) AS so_yeu_cau_doi_chieu FROM land_parcel.sync_error_queue WHERE reconcile_request_id IS NOT NULL;
 INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
-  requested_by_citizen_id, request_payload_sha256)
+  requested_by_citizen_id, request_payload_sha256, platform_value)
 VALUES ('ilis','e_cert_not_found','Gia lap trung', '00000000-0000-0000-0000-00000000c501',
-        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'));
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'),
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000001"}');
 INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
-  requested_by_citizen_id)
+  requested_by_citizen_id, platform_value)
 VALUES ('ilis','e_cert_not_found','Gia lap thieu bam', '00000000-0000-0000-0000-00000000c503',
-        '00000000-0000-0000-0000-00000000c1d3');
+        '00000000-0000-0000-0000-00000000c1d3', '{"source":"citizen_reconcile_request","certificate_no":"CT 000003"}');
 DELETE FROM land_parcel.sync_error_queue WHERE reconcile_request_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
@@ -1103,3 +1104,97 @@ UPDATE land_parcel.sync_error_queue
        resolution_audit_log_id = '00000000-0000-0000-0000-00000000a561'
  WHERE ilis_parcel_id = 'GL-ILIS-563';
 DELETE FROM land_parcel.sync_error_queue WHERE ilis_parcel_id LIKE 'GL-ILIS-56_';
+
+-- -----------------------------------------------------------------------------
+-- T57: lệch tái phát và nội dung công dân khai (task T2.C7, land_parcel V011, docs/03 mục 10.5,
+-- docs/04 QT-I10, QT-P5). 7 lệnh BI CHAN (2 ở phần a, 5 ở phần b).
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T57. (a) Hai dong mo cung doi tuong -> BI CHAN; dong cu da dong thi mo dong moi -> THANH CONG; ON CONFLICT kem vi tu gom vao dong mo; ON CONFLICT khong vi tu -> BI CHAN'
+SET app.actor_kind = 'system';
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id,
+  platform_value, external_value)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T57 lan dau', 'GL-ILIS-571', '{"area_m2":"100.00"}', '{"area_m2":"102.00"}');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T57 dong mo thu hai', 'GL-ILIS-571');
+UPDATE land_parcel.sync_error_queue
+   SET status = 'resolved', resolution_action = 'confirm_platform', resolution_note = 'Gia lap giu theo san',
+       resolution_audit_log_id = '00000000-0000-0000-0000-00000000a571', resolved_at = now()
+ WHERE ilis_parcel_id = 'GL-ILIS-571';
+-- Lệch tái phát sau khi đóng: dòng mới mở được.
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id,
+  platform_value, external_value)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T57 tai phat', 'GL-ILIS-571', '{"area_m2":"100.00"}', '{"area_m2":"103.00"}')
+ON CONFLICT (endpoint_code, error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  WHERE status IN ('open', 'investigating')
+DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
+-- Lần nữa khi dòng mới còn mở: gom vào dòng mở.
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T57 gom', 'GL-ILIS-571')
+ON CONFLICT (endpoint_code, error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  WHERE status IN ('open', 'investigating')
+DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
+SELECT status, occurrence_count FROM land_parcel.sync_error_queue WHERE ilis_parcel_id = 'GL-ILIS-571'
+ ORDER BY status;
+-- Mệnh đề ON CONFLICT cũ (không vị từ) không còn khớp chỉ mục nào.
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T57 menh de cu', 'GL-ILIS-571')
+ON CONFLICT (endpoint_code, error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+DO NOTHING;
+DELETE FROM land_parcel.sync_error_queue WHERE ilis_parcel_id = 'GL-ILIS-571';
+
+\echo ''
+\echo '### T57. (b) Yeu cau doi chieu: noi dung dung dang -> THANH CONG; gui lai sau khi dong -> 0 dong moi; thieu source -> BI CHAN; co external_value -> BI CHAN; khoa la -> BI CHAN; dong dong bo mang source cong dan -> BI CHAN; thieu platform_value -> BI CHAN'
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value)
+VALUES ('ilis','e_cert_not_found','Gia lap T57 yeu cau', '00000000-0000-0000-0000-00000000c571',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 571','sha256'),
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000571","parcel_no":"57","note":"Dia chi cu gia lap"}');
+UPDATE land_parcel.sync_error_queue
+   SET status = 'ignored', resolution_action = 'no_action', resolution_note = 'Gia lap da khop',
+       resolution_audit_log_id = '00000000-0000-0000-0000-00000000a572', resolved_at = now()
+ WHERE reconcile_request_id = '00000000-0000-0000-0000-00000000c571';
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value)
+VALUES ('ilis','e_cert_not_found','Gia lap T57 gui lai', '00000000-0000-0000-0000-00000000c571',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 571','sha256'),
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000571","parcel_no":"57","note":"Dia chi cu gia lap"}')
+ON CONFLICT (reconcile_request_id) WHERE reconcile_request_id IS NOT NULL DO NOTHING;
+SELECT count(*) AS so_dong_yeu_cau_571 FROM land_parcel.sync_error_queue
+ WHERE reconcile_request_id = '00000000-0000-0000-0000-00000000c571';
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value)
+VALUES ('ilis','e_cert_not_found','Gia lap thieu source', '00000000-0000-0000-0000-00000000c572',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 572','sha256'), '{"certificate_no":"CT 000572"}');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value, external_value)
+VALUES ('ilis','e_cert_not_found','Gia lap co external', '00000000-0000-0000-0000-00000000c573',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 573','sha256'),
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000573"}', '{"certificate_no":"CT 000573"}');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value)
+VALUES ('ilis','e_cert_not_found','Gia lap khoa la', '00000000-0000-0000-0000-00000000c574',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 574','sha256'),
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000574","full_name":"Gia lap"}');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id, platform_value)
+VALUES ('ilis', 'e_cert_not_found', 'Gia lap dong bo mang source', 'GL-ILIS-575',
+        '{"source":"citizen_reconcile_request","certificate_no":"CT 000575"}');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256)
+VALUES ('ilis','e_cert_not_found','Gia lap thieu noi dung', '00000000-0000-0000-0000-00000000c576',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 576','sha256'));
+DELETE FROM land_parcel.sync_error_queue
+ WHERE reconcile_request_id::text LIKE '00000000-0000-0000-0000-00000000c57_' OR ilis_parcel_id = 'GL-ILIS-575';
+RESET app.actor_kind;

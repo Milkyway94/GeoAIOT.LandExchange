@@ -641,3 +641,42 @@ Thêm mới, không phá vỡ: `SyncError.resolution_audit_log_id`; `422` của
 `GET /cases/{id}/intake-receipt` khi `DocumentService.GetDownloadUrl` trả `NOT_FOUND`; `TemplatePreview.missing_placeholders`
 `maxItems: 0`, `deprecated` (giữ trường); chú thích giới hạn 200 khoá của `SettingService.GetSettings` (chỉ đổi chú
 thích `.proto`, mã sinh không đổi hành vi).
+
+## Thay đổi ở T2.C7 (gom "Cần sửa hợp đồng" của T2.10d)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T57 mới, T55 sửa dữ liệu (`specs/kiem-thu-rang-buoc.sql`), số
+ERROR kỳ vọng 113 → 120. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `land_parcel/migrations/V011__sync_error_recurrence.sql`:
+  1. `uq_sync_error_target` thành chỉ mục duy nhất **một phần** `WHERE status IN ('open', 'investigating')`: một
+     đối tượng có nhiều nhất một dòng mở, nhiều dòng đã đóng. Trước đây lệch tái phát sau khi dòng đã `resolved`
+     hoặc `ignored` va vào dòng đã đóng và bị bỏ qua lặng lẽ (không vào hàng đợi, không khoá thửa; trái ràng buộc
+     3). Quy tắc mở lại và ngoại lệ `confirm_platform`, `ignored` cùng giá trị: chương 03 mục 10.5 "Lệch tái
+     phát", chương 04 `QT-I10`, `[CẦN CHỐT]` `CC-186`. Chỉ mục mới `idx_sync_error_target_closed` để tra quyết
+     định đóng gần nhất.
+  2. `chk_seq_reconcile_value` (`NOT VALID`): dòng có `reconcile_request_id` ghi nội dung công dân khai vào
+     `platform_value` với `source = citizen_reconcile_request`, `certificate_no` không rỗng, chỉ các khoá
+     `map_sheet_no`, `parcel_no`, `admin_unit_code`, `note` ngoài ra; `external_value` rỗng. Dòng do đồng bộ phát
+     hiện không mang `source = citizen_reconcile_request`. Khớp hiện thực T2.10d.
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`, bộ đồng bộ (`services-go/integration-gateway/internal/store/syncjob.go`, `QueueError`):
+   mệnh đề `ON CONFLICT (sáu biểu thức)` phải thêm vị từ `WHERE status IN ('open', 'investigating')` ngay sau danh
+   sách biểu thức; thiếu thì lỗi "there is no unique or exclusion constraint matching the ON CONFLICT
+   specification" (T57 chứng minh). Bỏ được `WHERE sync_error_queue.status IN (...)` của `DO UPDATE` (thừa). Khi
+   không có dòng mở, thực hiện bước 2 của quy tắc lệch tái phát (chương 03 mục 10.5) trước khi chèn: tra dòng
+   đóng gần nhất, nếu `confirm_platform` hoặc `ignored` và `platform_value`, `external_value` bằng đúng thì chỉ
+   `UPDATE occurrence_count + 1, last_seen_at` của dòng đó, không chèn, không phát sự kiện. `QueuedError.Skipped`
+   chỉ còn nghĩa cho trường hợp này.
+2. `integration-gateway`, yêu cầu đối chiếu (`internal/store/reconcile.go` ở nhánh `m2/T2.10d`):
+   đổi đích xung đột thành `ON CONFLICT (reconcile_request_id) WHERE reconcile_request_id IS NOT NULL DO NOTHING`;
+   mệnh đề sáu biểu thức hiện tại lỗi như trên. Hình dạng `platform_value` đang ghi đã khớp
+   `chk_seq_reconcile_value`; gỡ `CẦN CHỐT: T2.10d-RECONCILE-VALUE`.
+
+**Thay đổi ở hợp đồng API, gRPC của T2.C7**: chỉ chú thích, không phá vỡ (`buf breaking` so với `moc-2` sạch).
+`IlisService.GetIlisAvailability`: `available` khi `status` là `healthy` hoặc `degraded` và bộ ngắt mạch không
+mở (bỏ giá trị `connected` không có trong enum; chương 04 `QT-P6`; gỡ `CẦN CHỐT: T2.10d-ILIS-AVAILABLE-STATUS`).
+`IlisService.QueueReconcileRequest`: cùng `request_id` khác `citizen_id` trả `ALREADY_EXISTS`
+(`IDEMPOTENCY_KEY_REUSED`), không lộ mục đã có (chương 04 `QT-P5`). OpenAPI `SyncError.platform_value`,
+`external_value`, `occurrence_count` thêm mô tả.
