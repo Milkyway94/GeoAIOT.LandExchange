@@ -50,6 +50,18 @@
         "details": {
           "type": "object",
           "description": "Chi tiết cảnh báo."
+        },
+        "admin_unit_code": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tuỳ chọn, thêm ở task T2.C5 (đề xuất, tương thích ngược trong v2: bên phát cũ không gửi vẫn hợp lệ). Mã phường, xã hiện hành gắn với cảnh báo (ví dụ đơn vị của cán bộ có token dùng ngoài dải IP); vắng hoặc null thì cảnh báo chỉ cho người xem toàn thành phố. blockchain-service ghi vào audit_log.admin_unit_code."
         }
       },
       "additionalProperties": false

@@ -52,7 +52,35 @@ service DocumentService {
   // bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
   // dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
   // Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+  // Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
+  // UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
   rpc VerifySignature(VerifySignatureRequest) returns (VerifySignatureResponse);
+
+  // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
+  // cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
+  // receive) thành presigned URL ngắn hạn để bên gọi trả cho người dùng (DocumentDownload, QT-C11:
+  // khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
+  // chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
+  // Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+  rpc GetDownloadUrl(GetDownloadUrlRequest) returns (GetDownloadUrlResponse);
+}
+
+message GetDownloadUrlRequest {
+  // shared.transaction_case.id mà khoá lưu thuộc về.
+  string case_id = 1;
+  // Khoá lưu do document-service cấp (signed_document_key).
+  string storage_key = 2;
+}
+
+message GetDownloadUrlResponse {
+  // Presigned URL ngắn hạn.
+  string download_url = 1;
+  // Thời điểm URL hết hạn.
+  google.protobuf.Timestamp expires_at = 2;
+  // Tên tệp hiển thị.
+  string file_name = 3;
+  // Thời điểm ký theo dấu thời gian TSA, có khi tệp đã ký.
+  optional google.protobuf.Timestamp signed_at = 4;
 }
 
 // Postgres: document_review_status (db/document/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
@@ -165,8 +193,31 @@ message VerifySignatureRequest {
   string certificate_serial = 2;
   // identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
   string officer_id = 3;
-  // SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte.
+  // SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte. Bên gọi tính theo docs/09
+  // mục 9.4a (JCS RFC 8785 của đối tượng được ký, rồi SHA-256) khi không gửi signed_object.
   bytes signed_digest = 4;
+  // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.5c), tuỳ chọn, tương thích ngược: đối tượng
+  // được ký theo docs/09 mục 9.4a. Có mặt thì document-service tự tuần tự hoá JCS, băm SHA-256, so với
+  // signed_digest (lệch thì valid = false, failure_reason "digest_mismatch") và lưu chuỗi JCS kèm chữ ký
+  // (ghi chú cách tuần tự hoá jcs-v1, docs/09 mục 9.3 nguyên tắc 2). Bên gọi nên gửi; vắng mặt thì
+  // document-service chỉ kiểm chữ ký trên signed_digest và không lưu được chuỗi JCS.
+  optional SignedObject signed_object = 5;
+}
+
+// Đối tượng được ký của một thao tác qua API (docs/09 mục 9.4a). Thêm ở task T2.C5.
+message SignedObject {
+  // Mã thao tác, ví dụ "case.reject", "restriction.release".
+  string action_code = 1;
+  // Loại đối tượng, ví dụ "parcel_restriction".
+  string target_type = 2;
+  // Mã đối tượng.
+  string target_id = 3;
+  // Giá trị If-Match dạng chuỗi số thập phân (bỏ W/ và nháy); vắng mặt ứng với null khi thao tác không
+  // dùng khoá lạc quan.
+  optional string target_version = 4;
+  // Thân yêu cầu đã bỏ khối signature, dạng JSON (UTF-8). document-service phân tích rồi tuần tự hoá
+  // lại theo JCS, nên khoảng trắng và thứ tự khoá ở đây không ảnh hưởng mã băm.
+  string body_json = 5;
 }
 
 message VerifySignatureResponse {

@@ -290,10 +290,11 @@ Yêu cầu kỹ thuật:
 
 | Phần | Quy tắc |
 |---|---|
-| Đối tượng được ký | Một đối tượng JSON gồm đúng các khoá `action_code` (mã thao tác, ví dụ `case.reject`), `target_type`, `target_id`, `target_version` (giá trị `If-Match`, `null` khi thao tác không dùng khoá lạc quan) và `body` (thân yêu cầu **bỏ khối `signature`**). Không có thời điểm: thời điểm ký do TSA chứng nhận (mục 9.3, [tích hợp](05-tich-hop.md) mục 5.17). |
+| Đối tượng được ký | Một đối tượng JSON gồm đúng các khoá `action_code` (mã thao tác, ví dụ `case.reject`), `target_type`, `target_id`, `target_version` (giá trị `If-Match` dạng **chuỗi** số thập phân: bỏ tiền tố `W/` nếu có và bỏ cặp nháy kép, ví dụ header `If-Match: "3"` cho `"target_version": "3"`; `null` khi thao tác không dùng khoá lạc quan. Kiểu chuỗi chốt ở task T2.C5, đề xuất của tài liệu, để client và service không lệch giữa số và chuỗi trong JCS) và `body` (thân yêu cầu **bỏ khối `signature`**). Không có thời điểm: thời điểm ký do TSA chứng nhận (mục 9.3, [tích hợp](05-tich-hop.md) mục 5.17). |
 | Tuần tự hoá | **RFC 8785 (JSON Canonicalization Scheme, JCS)**: khoá sắp theo đơn vị mã UTF-16, không khoảng trắng, số theo cách viết của ECMAScript, chuỗi UTF-8. Chọn JCS vì có thư viện ở cả .NET, Go và trình duyệt, nên client tính được cùng một mã băm. |
 | Băm | SHA-256 của chuỗi byte JCS. Giá trị này là thứ gửi cho đầu nối CA (`POST /ca/v1/signatures`) và là thứ service kiểm lại; không khớp thì `403 AUTH_SIGNATURE_INVALID` ([API](04-api.md) mục 1.5). |
 | Lưu | Lưu chuỗi JCS đã băm cùng chữ ký (mục 9.3, nguyên tắc 2), kèm ghi chú phiên bản cách tuần tự hoá `jcs-v1`. |
+| Ai băm (task T2.C5, đề xuất, từ báo cáo T2.5c) | Service nhận thao tác gửi đối tượng được ký cho `document-service` trong trường đối tượng được ký (thông điệp `SignedObject`) của `DocumentService.VerifySignature`; `document-service` tự tuần tự hoá JCS, băm, so với mã băm bên gọi gửi kèm và lưu chuỗi JCS. `valid = false` thì service nhận thao tác trả `403 AUTH_SIGNATURE_INVALID`. Mã JCS dùng chung một bản trong thư viện (`libs/dotnet`, `libs/go`), không mỗi service một bản. |
 
 Cách tuần tự hoá này **khác** cách tuần tự hoá `audit_log` để tính `record_hash` ở mục 9.6 (cách đó có trước, theo hiện thực của `blockchain-service`, và không được đổi). Hai mã băm phục vụ hai việc: một chứng minh người ký đồng ý với đúng nội dung thao tác, một chứng minh bản ghi nhật ký không bị sửa.
 
@@ -305,11 +306,17 @@ Cách tuần tự hoá này **khác** cách tuần tự hoá `audit_log` để t
 
 Cảnh báo bảo mật đi qua sự kiện `security.alert_raised` (v2, không mang IP dạng rõ, `client_ip_hash` là HMAC với muối của bên phát, muối còn `[CẦN CHỐT]` `CC-123`). `blockchain-service` ghi mỗi cảnh báo thành một dòng `audit_log` có `action_code = security.alert.<alert_code>`; `GET /api/v1/admin/audit-logs/security-alerts` đọc các dòng đó (quyền `security.alert.read`) và `security_alert_review` ghi nhận đã xem.
 
-| `alert_code` | Bên phát | Khi nào | Mức (`severity`, đề xuất) |
-|---|---|---|---|
-| `verification_code_scanning` | `blockchain-service` | Dò quét trang tra mã xác minh (`QT-VC5`) | `warning` |
-| `ip_out_of_range` | `identity-service` | Token cán bộ dùng từ địa chỉ ngoài dải mạng cơ quan | `warning` |
-| `second_factor_reset` | `identity-service` | Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ | `info` |
+| `alert_code` | Bên phát | Khi nào | Mức (`severity`, đề xuất) | Nhãn (`title`, `audit_log.action_label`) | `category` | `result` |
+|---|---|---|---|---|---|---|
+| `verification_code_scanning` | `blockchain-service` | Dò quét trang tra mã xác minh (`QT-VC5`) | `warning` | Dò quét mã xác minh | `data_access` | `needs_review` |
+| `ip_out_of_range` | `identity-service` | Token cán bộ dùng từ địa chỉ ngoài dải mạng cơ quan | `warning` | Dùng token từ địa chỉ ngoài dải mạng cơ quan | `auth` | `needs_review` |
+| `second_factor_reset` | `identity-service` | Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ | `info` | Đặt lại yếu tố xác thực thứ hai | `auth` | `needs_review` |
+
+Ba cột cuối thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.3c, thay `CẦN CHỐT: T2.3c-ALERT-CATEGORY`). Mọi dòng cảnh báo có `result = needs_review` (chờ người xem, không đếm vào số đăng nhập thất bại của `GET /api/v1/admin/audit-logs/summary`). `verification_code_scanning` thuộc `data_access` vì là đọc trang công khai, không phải đăng nhập; hiện thực T2.3c đang ghi `auth` cho cả ba mã, phải sửa theo bảng.
+
+**Mã ngoài danh mục** (thay `CẦN CHỐT: T2.3c-ALERT-UNKNOWN-CODE`, đề xuất): `blockchain-service` **vẫn ghi** (không bỏ một cảnh báo bảo mật) với nhãn `Cảnh báo bảo mật chưa có trong danh mục: <alert_code>`, mức `warning`, `category = auth`, `result = needs_review`, ghi nhật ký kỹ thuật mức cảnh báo để bổ sung danh mục. `alert_code` sai dạng `[a-z][a-z0-9_]*` thì vào dead letter như lỗi hợp đồng.
+
+**Địa bàn của cảnh báo** (thay `CẦN CHỐT: T2.3c-ALERT-SCOPE`, đề xuất): `security.alert_raised` v2 có thêm `admin_unit_code` tuỳ chọn (task T2.C5, tương thích ngược). Bên phát điền khi cảnh báo gắn với một phường, xã (`ip_out_of_range`, `second_factor_reset`: phường, xã trong phạm vi của cán bộ bị ảnh hưởng nếu chỉ có một; nhiều hoặc không có thì để trống). `blockchain-service` ghi vào `audit_log.admin_unit_code`. Trống thì chỉ người xem toàn thành phố thấy; có mã thì `unit_leader` có phạm vi chứa mã đó cũng thấy (`security.alert.read` là "Phạm vi" ở [phân quyền](06-phan-quyen.md) mục 2.4).
 
 Ba trường hợp ở danh mục sự kiện ([API](04-api.md) mục 4.2: đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường) **chưa có mã**: đăng nhập sai do Keycloak đếm và khoá (D-08), ngưỡng "ngoài giờ" và "bất thường" chưa có số. Không tự đặt mã tới khi có ngưỡng.
 
@@ -322,6 +329,8 @@ Mã thao tác (`audit_log.action_code`) đang được hiện thực dùng, ngo�
 | Công dân | `citizen.onboarding`, `account.contact.update`, `privacy.consent.grant`, `privacy.consent.withdraw` |
 | Cảnh báo | `security.alert.<alert_code>` theo bảng trên |
 | Kiểm chữ ký webhook | `webhook.signature_invalid` (`QT-F6`) |
+| Đọc nhật ký (thêm ở task T2.C5, đề xuất, thay `CẦN CHỐT: T2.3c-READ-ACTION-CODES`; `category = data_access`, `target_type = audit_log`) | `audit.read` (đọc danh sách nhật ký), `audit.read_own` (đọc nhật ký của chính mình), `audit.proof.read` (đọc bằng chứng ghi mốc), `audit.security_alert.read` (đọc danh sách cảnh báo), `audit.security_alert.acknowledge` (ghi nhận đã xem một cảnh báo). Ba mã sau không dùng tiền tố `security.alert.` để không lẫn với dòng cảnh báo |
+| Rà soát quyền (thêm ở task T2.C5, đề xuất; `category = permission_change`) | `user.review.open`, `user.review.mark`, `user.review.close` |
 
 ### Hành vi bắt buộc ghi
 
@@ -365,7 +374,7 @@ Ai được xem: quản trị hệ thống xem toàn bộ nhật ký kỹ thuậ
 
 Lưu ý nguyên tắc phân quyền đã tuyên bố: quản trị hệ thống **không được xem nội dung hồ sơ nghiệp vụ**. Vậy nhật ký kỹ thuật mà quản trị hệ thống xem được chỉ chứa mã hồ sơ, không chứa nội dung hồ sơ. Việc xem nhật ký là hành vi được ghi nhật ký.
 
-Hệ quả cho hiện thực (task T2.C3, trả lời ba mã `CẦN CHỐT` của T2.3b bằng chính đoạn trên và ma trận quyền, không phải quyết định mới): `T2.3b-AUDIT-SCOPE` — `audit.read` của `system_admin` là "Có" ở [phân quyền](06-phan-quyen.md) mục 2.4, tức toàn thành phố, không lọc địa bàn; `unit_leader` là "Phạm vi". `T2.3b-AUDIT-ADMIN-MASK` — với người gọi không có `can_view_case_content`, `target_label` (mã hồ sơ) vẫn trả, `details` bỏ các khoá chứa nội dung hồ sơ; và mỗi lần đọc `GET /api/v1/admin/audit-logs`, `/security-alerts`, `/{id}/proof` ghi một dòng `audit_log` nhóm `data_access` (`AC-056` áp cho đọc dữ liệu cá nhân; việc ghi lần đọc nhật ký là theo câu cuối đoạn trên). Dòng ghi lần đọc không tự sinh dòng ghi lần đọc khác.
+Hệ quả cho hiện thực (task T2.C3, trả lời ba mã `CẦN CHỐT` của T2.3b bằng chính đoạn trên và ma trận quyền, không phải quyết định mới): `T2.3b-AUDIT-SCOPE` — `audit.read` của `system_admin` là "Có" ở [phân quyền](06-phan-quyen.md) mục 2.4, tức toàn thành phố, không lọc địa bàn; `unit_leader` là "Phạm vi". `T2.3b-AUDIT-ADMIN-MASK` — với người gọi không có `can_view_case_content`, `target_label` (mã hồ sơ) vẫn trả, `details` bỏ các khoá chứa nội dung hồ sơ (danh sách theo nhóm, task T2.C5, đề xuất, thay `CẦN CHỐT: T2.3c-DETAILS-CONTENT-KEYS`: `details` trả nguyên với `category` `auth`, `permission_change`, `config_change`, `integration` và dòng `data_access` có `target_type = audit_log`; mọi dòng khác — `case_decision`, `data_edit`, `export`, `data_access` còn lại — trả `{}`. Lọc theo nhóm chứ không theo tên khoá, vì tên khoá do từng service phát tự đặt và danh sách tên khoá sẽ lọt khoá mới; trả `{}` cho mọi dòng như hiện thực T2.3c vẫn đúng ràng buộc 9, chỉ chặt hơn); và mỗi lần đọc `GET /api/v1/admin/audit-logs`, `/security-alerts`, `/{id}/proof` ghi một dòng `audit_log` nhóm `data_access` (`AC-056` áp cho đọc dữ liệu cá nhân; việc ghi lần đọc nhật ký là theo câu cuối đoạn trên). Dòng ghi lần đọc không tự sinh dòng ghi lần đọc khác.
 
 ### Chống sửa
 

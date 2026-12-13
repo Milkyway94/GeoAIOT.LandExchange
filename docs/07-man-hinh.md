@@ -697,12 +697,15 @@ GET   /api/v1/admin/users/{id}/sessions
 POST  /api/v1/admin/users/{id}/sessions/{sid}/revoke
 POST  /api/v1/admin/users/{id}/sessions/revoke-all
 GET   /api/v1/admin/roles
+GET   /api/v1/admin/access-reviews
 POST  /api/v1/admin/access-reviews
+POST  /api/v1/admin/access-reviews/{id}/close
+POST  /api/v1/admin/users/{id}/access-review
 GET   /api/v1/admin/settings
 PUT   /api/v1/admin/settings/{key}
 ```
 
-Ma trận vai trò và quyền hạn nằm trong `GET /api/v1/admin/roles`, không có endpoint `/permissions` riêng. Phạm vi dữ liệu và vai trò đặt bằng `PATCH /api/v1/admin/users/{id}`. Chính sách bảo mật tài khoản là các khoá cấu hình nhóm `security`, đọc và sửa qua `/admin/settings`. Mở đợt rà soát quyền là `POST /api/v1/admin/access-reviews`; danh sách các đợt đã mở chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 3.
+Ma trận vai trò và quyền hạn nằm trong `GET /api/v1/admin/roles`, không có endpoint `/permissions` riêng. Phạm vi dữ liệu và vai trò đặt bằng `PATCH /api/v1/admin/users/{id}`. Chính sách bảo mật tài khoản là các khoá cấu hình nhóm `security`, đọc và sửa qua `/admin/settings`. Mở đợt rà soát quyền là `POST /api/v1/admin/access-reviews`, danh sách đợt là `GET` cùng đường dẫn (task T2.C3); đánh dấu từng tài khoản đã rà soát và đóng đợt thêm ở task T2.C5 (đề xuất). Thẻ "công dân" của màn này: không có endpoint danh sách công dân cho cổng quản trị, vì [phân quyền](06-phan-quyen.md) không có mã quyền nào cho cán bộ hay quản trị hệ thống xem danh sách tài khoản công dân và ràng buộc 9 cấm quản trị hệ thống xem dữ liệu cá nhân của công dân; thẻ hiển thị gì: `[CẦN CHỐT]` `CC-183`, tới khi chốt giao diện hiển thị dấu gạch.
 Trạng thái rỗng: đơn vị chưa có cán bộ nào thì nêu rõ, vì đây có thể là thiếu sót cần xử lý.
 Trạng thái lỗi: không cho lưu khi gán hai vai trò xung đột (`AC-012`), khi tạo hai tài khoản cán bộ cùng số định danh (`AC-039`), hoặc khi đặt phạm vi dữ liệu rỗng cho vai trò nghiệp vụ. Khoá tài khoản khi cán bộ còn giữ hồ sơ đang xử lý thì buộc phân công lại trước (`AC-038`). Màn hình phải hiển thị cảnh báo đã có trong thiết kế: nếu không giới hạn phạm vi thì một cán bộ cấp xã xem được dữ liệu đất đai của toàn thành phố.
 

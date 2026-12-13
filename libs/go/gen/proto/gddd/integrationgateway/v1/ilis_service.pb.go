@@ -33,8 +33,8 @@
 package integrationgatewayv1
 
 import (
-	v1 "gddd-cantho/libs/go/gen/proto/gddd/common/v1"
-	v11 "gddd-cantho/libs/go/gen/proto/gddd/landparcel/v1"
+	v11 "gddd-cantho/libs/go/gen/proto/gddd/common/v1"
+	v1 "gddd-cantho/libs/go/gen/proto/gddd/landparcel/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -49,6 +49,277 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type QueueReconcileRequestRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Mã yêu cầu do land-parcel-service cấp (UUID), ghi vào sync_error_queue.reconcile_request_id.
+	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// identity.citizen.id của người gửi, ghi vào sync_error_queue.requested_by_citizen_id.
+	CitizenId string `protobuf:"bytes,2,opt,name=citizen_id,json=citizenId,proto3" json:"citizen_id,omitempty"`
+	// SHA-256 (đúng 32 byte) của thân yêu cầu dạng chuẩn RFC 8785, ghi vào request_payload_sha256.
+	PayloadSha256 []byte `protobuf:"bytes,3,opt,name=payload_sha256,json=payloadSha256,proto3" json:"payload_sha256,omitempty"`
+	// Số phát hành hoặc số vào sổ cấp Giấy chứng nhận, như công dân khai.
+	CertificateNo string `protobuf:"bytes,4,opt,name=certificate_no,json=certificateNo,proto3" json:"certificate_no,omitempty"`
+	// Số tờ bản đồ nếu công dân biết.
+	MapSheetNo *string `protobuf:"bytes,5,opt,name=map_sheet_no,json=mapSheetNo,proto3,oneof" json:"map_sheet_no,omitempty"`
+	// Số thửa nếu công dân biết.
+	ParcelNo *string `protobuf:"bytes,6,opt,name=parcel_no,json=parcelNo,proto3,oneof" json:"parcel_no,omitempty"`
+	// Mã phường, xã hiện hành nếu công dân khai; ghi vào sync_error_queue.admin_unit_code để áp phạm vi.
+	// Vắng mặt thì chỉ cán bộ có phạm vi toàn thành phố thấy mục này.
+	AdminUnitCode *string `protobuf:"bytes,7,opt,name=admin_unit_code,json=adminUnitCode,proto3,oneof" json:"admin_unit_code,omitempty"`
+	// Ghi chú của công dân (địa chỉ cũ...), tối đa 1000 ký tự.
+	Note          *string `protobuf:"bytes,8,opt,name=note,proto3,oneof" json:"note,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueueReconcileRequestRequest) Reset() {
+	*x = QueueReconcileRequestRequest{}
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueReconcileRequestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueReconcileRequestRequest) ProtoMessage() {}
+
+func (x *QueueReconcileRequestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueReconcileRequestRequest.ProtoReflect.Descriptor instead.
+func (*QueueReconcileRequestRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *QueueReconcileRequestRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetCitizenId() string {
+	if x != nil {
+		return x.CitizenId
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetPayloadSha256() []byte {
+	if x != nil {
+		return x.PayloadSha256
+	}
+	return nil
+}
+
+func (x *QueueReconcileRequestRequest) GetCertificateNo() string {
+	if x != nil {
+		return x.CertificateNo
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetMapSheetNo() string {
+	if x != nil && x.MapSheetNo != nil {
+		return *x.MapSheetNo
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetParcelNo() string {
+	if x != nil && x.ParcelNo != nil {
+		return *x.ParcelNo
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetAdminUnitCode() string {
+	if x != nil && x.AdminUnitCode != nil {
+		return *x.AdminUnitCode
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestRequest) GetNote() string {
+	if x != nil && x.Note != nil {
+		return *x.Note
+	}
+	return ""
+}
+
+type QueueReconcileRequestResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// sync_error_queue.id.
+	SyncErrorId string `protobuf:"bytes,1,opt,name=sync_error_id,json=syncErrorId,proto3" json:"sync_error_id,omitempty"`
+	// request_id đã nhận.
+	RequestId string `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	// sync_error_queue.status.
+	Status v1.SyncErrorStatus `protobuf:"varint,3,opt,name=status,proto3,enum=gddd.landparcel.v1.SyncErrorStatus" json:"status,omitempty"`
+	// true khi lời gọi này tạo mục mới; false khi trả mục đã có cùng request_id.
+	Created       bool `protobuf:"varint,4,opt,name=created,proto3" json:"created,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueueReconcileRequestResponse) Reset() {
+	*x = QueueReconcileRequestResponse{}
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueReconcileRequestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueReconcileRequestResponse) ProtoMessage() {}
+
+func (x *QueueReconcileRequestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueReconcileRequestResponse.ProtoReflect.Descriptor instead.
+func (*QueueReconcileRequestResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *QueueReconcileRequestResponse) GetSyncErrorId() string {
+	if x != nil {
+		return x.SyncErrorId
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestResponse) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+func (x *QueueReconcileRequestResponse) GetStatus() v1.SyncErrorStatus {
+	if x != nil {
+		return x.Status
+	}
+	return v1.SyncErrorStatus(0)
+}
+
+func (x *QueueReconcileRequestResponse) GetCreated() bool {
+	if x != nil {
+		return x.Created
+	}
+	return false
+}
+
+type GetIlisAvailabilityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIlisAvailabilityRequest) Reset() {
+	*x = GetIlisAvailabilityRequest{}
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIlisAvailabilityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIlisAvailabilityRequest) ProtoMessage() {}
+
+func (x *GetIlisAvailabilityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIlisAvailabilityRequest.ProtoReflect.Descriptor instead.
+func (*GetIlisAvailabilityRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{2}
+}
+
+type GetIlisAvailabilityResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Đầu nối dùng được: status = connected và bộ ngắt mạch không mở.
+	Available bool `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
+	// integration_endpoint.last_success_at của đầu nối ilis.
+	LastSuccessAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_success_at,json=lastSuccessAt,proto3,oneof" json:"last_success_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIlisAvailabilityResponse) Reset() {
+	*x = GetIlisAvailabilityResponse{}
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIlisAvailabilityResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIlisAvailabilityResponse) ProtoMessage() {}
+
+func (x *GetIlisAvailabilityResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIlisAvailabilityResponse.ProtoReflect.Descriptor instead.
+func (*GetIlisAvailabilityResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetIlisAvailabilityResponse) GetAvailable() bool {
+	if x != nil {
+		return x.Available
+	}
+	return false
+}
+
+func (x *GetIlisAvailabilityResponse) GetLastSuccessAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastSuccessAt
+	}
+	return nil
+}
 
 // Khoá thửa theo vị trí.
 type IlisParcelLocation struct {
@@ -65,7 +336,7 @@ type IlisParcelLocation struct {
 
 func (x *IlisParcelLocation) Reset() {
 	*x = IlisParcelLocation{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[0]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -77,7 +348,7 @@ func (x *IlisParcelLocation) String() string {
 func (*IlisParcelLocation) ProtoMessage() {}
 
 func (x *IlisParcelLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[0]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -90,7 +361,7 @@ func (x *IlisParcelLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IlisParcelLocation.ProtoReflect.Descriptor instead.
 func (*IlisParcelLocation) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{0}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *IlisParcelLocation) GetMapSheetNo() string {
@@ -129,7 +400,7 @@ type GetIlisParcelSnapshotRequest struct {
 
 func (x *GetIlisParcelSnapshotRequest) Reset() {
 	*x = GetIlisParcelSnapshotRequest{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[1]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +412,7 @@ func (x *GetIlisParcelSnapshotRequest) String() string {
 func (*GetIlisParcelSnapshotRequest) ProtoMessage() {}
 
 func (x *GetIlisParcelSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[1]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +425,7 @@ func (x *GetIlisParcelSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIlisParcelSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetIlisParcelSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{1}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetIlisParcelSnapshotRequest) GetParcelKey() isGetIlisParcelSnapshotRequest_ParcelKey {
@@ -219,7 +490,7 @@ type GetIlisParcelSnapshotResponse struct {
 
 func (x *GetIlisParcelSnapshotResponse) Reset() {
 	*x = GetIlisParcelSnapshotResponse{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[2]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -231,7 +502,7 @@ func (x *GetIlisParcelSnapshotResponse) String() string {
 func (*GetIlisParcelSnapshotResponse) ProtoMessage() {}
 
 func (x *GetIlisParcelSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[2]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -244,7 +515,7 @@ func (x *GetIlisParcelSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetIlisParcelSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetIlisParcelSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{2}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetIlisParcelSnapshotResponse) GetFetchedAt() *timestamppb.Timestamp {
@@ -300,16 +571,16 @@ type IlisParcel struct {
 	// Ứng với land_parcel.land_type_code.
 	LandTypeCode string `protobuf:"bytes,7,opt,name=land_type_code,json=landTypeCode,proto3" json:"land_type_code,omitempty"`
 	// Ứng với land_parcel.term_type.
-	TermType v1.LandUseTermType `protobuf:"varint,8,opt,name=term_type,json=termType,proto3,enum=gddd.common.v1.LandUseTermType" json:"term_type,omitempty"`
+	TermType v11.LandUseTermType `protobuf:"varint,8,opt,name=term_type,json=termType,proto3,enum=gddd.common.v1.LandUseTermType" json:"term_type,omitempty"`
 	// Ứng với land_parcel.term_end_date.
-	TermEndDate   *v1.CalendarDate `protobuf:"bytes,9,opt,name=term_end_date,json=termEndDate,proto3,oneof" json:"term_end_date,omitempty"`
+	TermEndDate   *v11.CalendarDate `protobuf:"bytes,9,opt,name=term_end_date,json=termEndDate,proto3,oneof" json:"term_end_date,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IlisParcel) Reset() {
 	*x = IlisParcel{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +592,7 @@ func (x *IlisParcel) String() string {
 func (*IlisParcel) ProtoMessage() {}
 
 func (x *IlisParcel) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +605,7 @@ func (x *IlisParcel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IlisParcel.ProtoReflect.Descriptor instead.
 func (*IlisParcel) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{3}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *IlisParcel) GetIlisParcelId() string {
@@ -386,14 +657,14 @@ func (x *IlisParcel) GetLandTypeCode() string {
 	return ""
 }
 
-func (x *IlisParcel) GetTermType() v1.LandUseTermType {
+func (x *IlisParcel) GetTermType() v11.LandUseTermType {
 	if x != nil {
 		return x.TermType
 	}
-	return v1.LandUseTermType(0)
+	return v11.LandUseTermType(0)
 }
 
-func (x *IlisParcel) GetTermEndDate() *v1.CalendarDate {
+func (x *IlisParcel) GetTermEndDate() *v11.CalendarDate {
 	if x != nil {
 		return x.TermEndDate
 	}
@@ -408,18 +679,18 @@ type IlisCertificate struct {
 	// Ứng với certificate.certificate_no.
 	CertificateNo string `protobuf:"bytes,2,opt,name=certificate_no,json=certificateNo,proto3" json:"certificate_no,omitempty"`
 	// Ứng với certificate.issued_date.
-	IssuedDate *v1.CalendarDate `protobuf:"bytes,3,opt,name=issued_date,json=issuedDate,proto3,oneof" json:"issued_date,omitempty"`
+	IssuedDate *v11.CalendarDate `protobuf:"bytes,3,opt,name=issued_date,json=issuedDate,proto3,oneof" json:"issued_date,omitempty"`
 	// Ứng với certificate.issued_by.
 	IssuedBy *string `protobuf:"bytes,4,opt,name=issued_by,json=issuedBy,proto3,oneof" json:"issued_by,omitempty"`
 	// Ứng với certificate.status.
-	Status        v11.CertificateStatus `protobuf:"varint,5,opt,name=status,proto3,enum=gddd.landparcel.v1.CertificateStatus" json:"status,omitempty"`
+	Status        v1.CertificateStatus `protobuf:"varint,5,opt,name=status,proto3,enum=gddd.landparcel.v1.CertificateStatus" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IlisCertificate) Reset() {
 	*x = IlisCertificate{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[4]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -431,7 +702,7 @@ func (x *IlisCertificate) String() string {
 func (*IlisCertificate) ProtoMessage() {}
 
 func (x *IlisCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[4]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -444,7 +715,7 @@ func (x *IlisCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IlisCertificate.ProtoReflect.Descriptor instead.
 func (*IlisCertificate) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{4}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IlisCertificate) GetIlisCertificateId() string {
@@ -461,7 +732,7 @@ func (x *IlisCertificate) GetCertificateNo() string {
 	return ""
 }
 
-func (x *IlisCertificate) GetIssuedDate() *v1.CalendarDate {
+func (x *IlisCertificate) GetIssuedDate() *v11.CalendarDate {
 	if x != nil {
 		return x.IssuedDate
 	}
@@ -475,18 +746,18 @@ func (x *IlisCertificate) GetIssuedBy() string {
 	return ""
 }
 
-func (x *IlisCertificate) GetStatus() v11.CertificateStatus {
+func (x *IlisCertificate) GetStatus() v1.CertificateStatus {
 	if x != nil {
 		return x.Status
 	}
-	return v11.CertificateStatus(0)
+	return v1.CertificateStatus(0)
 }
 
 // Chủ sử dụng theo iLIS.
 type IlisLandUser struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Ứng với parcel_owner.owner_kind.
-	OwnerKind v1.PartyKind `protobuf:"varint,1,opt,name=owner_kind,json=ownerKind,proto3,enum=gddd.common.v1.PartyKind" json:"owner_kind,omitempty"`
+	OwnerKind v11.PartyKind `protobuf:"varint,1,opt,name=owner_kind,json=ownerKind,proto3,enum=gddd.common.v1.PartyKind" json:"owner_kind,omitempty"`
 	// Ứng với parcel_owner.full_name.
 	FullName string `protobuf:"bytes,2,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
 	// Băm có muối số định danh theo ADR-011, cùng cách băm với parcel_owner.national_id_hash.
@@ -499,7 +770,7 @@ type IlisLandUser struct {
 
 func (x *IlisLandUser) Reset() {
 	*x = IlisLandUser{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -511,7 +782,7 @@ func (x *IlisLandUser) String() string {
 func (*IlisLandUser) ProtoMessage() {}
 
 func (x *IlisLandUser) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -524,14 +795,14 @@ func (x *IlisLandUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IlisLandUser.ProtoReflect.Descriptor instead.
 func (*IlisLandUser) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{5}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *IlisLandUser) GetOwnerKind() v1.PartyKind {
+func (x *IlisLandUser) GetOwnerKind() v11.PartyKind {
 	if x != nil {
 		return x.OwnerKind
 	}
-	return v1.PartyKind(0)
+	return v11.PartyKind(0)
 }
 
 func (x *IlisLandUser) GetFullName() string {
@@ -561,20 +832,20 @@ type IlisRestriction struct {
 	// Ứng với parcel_restriction.document_no.
 	DocumentNo string `protobuf:"bytes,1,opt,name=document_no,json=documentNo,proto3" json:"document_no,omitempty"`
 	// Ứng với parcel_restriction.restriction_type.
-	RestrictionType v11.RestrictionType `protobuf:"varint,2,opt,name=restriction_type,json=restrictionType,proto3,enum=gddd.landparcel.v1.RestrictionType" json:"restriction_type,omitempty"`
+	RestrictionType v1.RestrictionType `protobuf:"varint,2,opt,name=restriction_type,json=restrictionType,proto3,enum=gddd.landparcel.v1.RestrictionType" json:"restriction_type,omitempty"`
 	// Ứng với parcel_restriction.issuing_authority.
 	IssuingAuthority string `protobuf:"bytes,3,opt,name=issuing_authority,json=issuingAuthority,proto3" json:"issuing_authority,omitempty"`
 	// Ứng với parcel_restriction.effective_from.
-	EffectiveFrom *v1.CalendarDate `protobuf:"bytes,4,opt,name=effective_from,json=effectiveFrom,proto3" json:"effective_from,omitempty"`
+	EffectiveFrom *v11.CalendarDate `protobuf:"bytes,4,opt,name=effective_from,json=effectiveFrom,proto3" json:"effective_from,omitempty"`
 	// Ứng với parcel_restriction.effective_to.
-	EffectiveTo   *v1.CalendarDate `protobuf:"bytes,5,opt,name=effective_to,json=effectiveTo,proto3,oneof" json:"effective_to,omitempty"`
+	EffectiveTo   *v11.CalendarDate `protobuf:"bytes,5,opt,name=effective_to,json=effectiveTo,proto3,oneof" json:"effective_to,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IlisRestriction) Reset() {
 	*x = IlisRestriction{}
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[6]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -586,7 +857,7 @@ func (x *IlisRestriction) String() string {
 func (*IlisRestriction) ProtoMessage() {}
 
 func (x *IlisRestriction) ProtoReflect() protoreflect.Message {
-	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[6]
+	mi := &file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -599,7 +870,7 @@ func (x *IlisRestriction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IlisRestriction.ProtoReflect.Descriptor instead.
 func (*IlisRestriction) Descriptor() ([]byte, []int) {
-	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{6}
+	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IlisRestriction) GetDocumentNo() string {
@@ -609,11 +880,11 @@ func (x *IlisRestriction) GetDocumentNo() string {
 	return ""
 }
 
-func (x *IlisRestriction) GetRestrictionType() v11.RestrictionType {
+func (x *IlisRestriction) GetRestrictionType() v1.RestrictionType {
 	if x != nil {
 		return x.RestrictionType
 	}
-	return v11.RestrictionType(0)
+	return v1.RestrictionType(0)
 }
 
 func (x *IlisRestriction) GetIssuingAuthority() string {
@@ -623,14 +894,14 @@ func (x *IlisRestriction) GetIssuingAuthority() string {
 	return ""
 }
 
-func (x *IlisRestriction) GetEffectiveFrom() *v1.CalendarDate {
+func (x *IlisRestriction) GetEffectiveFrom() *v11.CalendarDate {
 	if x != nil {
 		return x.EffectiveFrom
 	}
 	return nil
 }
 
-func (x *IlisRestriction) GetEffectiveTo() *v1.CalendarDate {
+func (x *IlisRestriction) GetEffectiveTo() *v11.CalendarDate {
 	if x != nil {
 		return x.EffectiveTo
 	}
@@ -641,7 +912,35 @@ var File_gddd_integrationgateway_v1_ilis_service_proto protoreflect.FileDescript
 
 const file_gddd_integrationgateway_v1_ilis_service_proto_rawDesc = "" +
 	"\n" +
-	"-gddd/integrationgateway/v1/ilis_service.proto\x12\x1agddd.integrationgateway.v1\x1a\x1agddd/common/v1/enums.proto\x1a\x1agddd/common/v1/types.proto\x1a\x1egddd/landparcel/v1/enums.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"{\n" +
+	"-gddd/integrationgateway/v1/ilis_service.proto\x12\x1agddd.integrationgateway.v1\x1a\x1agddd/common/v1/enums.proto\x1a\x1agddd/common/v1/types.proto\x1a\x1egddd/landparcel/v1/enums.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf5\x02\n" +
+	"\x1cQueueReconcileRequestRequest\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
+	"\n" +
+	"citizen_id\x18\x02 \x01(\tR\tcitizenId\x12%\n" +
+	"\x0epayload_sha256\x18\x03 \x01(\fR\rpayloadSha256\x12%\n" +
+	"\x0ecertificate_no\x18\x04 \x01(\tR\rcertificateNo\x12%\n" +
+	"\fmap_sheet_no\x18\x05 \x01(\tH\x00R\n" +
+	"mapSheetNo\x88\x01\x01\x12 \n" +
+	"\tparcel_no\x18\x06 \x01(\tH\x01R\bparcelNo\x88\x01\x01\x12+\n" +
+	"\x0fadmin_unit_code\x18\a \x01(\tH\x02R\radminUnitCode\x88\x01\x01\x12\x17\n" +
+	"\x04note\x18\b \x01(\tH\x03R\x04note\x88\x01\x01B\x0f\n" +
+	"\r_map_sheet_noB\f\n" +
+	"\n" +
+	"_parcel_noB\x12\n" +
+	"\x10_admin_unit_codeB\a\n" +
+	"\x05_note\"\xb9\x01\n" +
+	"\x1dQueueReconcileRequestResponse\x12\"\n" +
+	"\rsync_error_id\x18\x01 \x01(\tR\vsyncErrorId\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x02 \x01(\tR\trequestId\x12;\n" +
+	"\x06status\x18\x03 \x01(\x0e2#.gddd.landparcel.v1.SyncErrorStatusR\x06status\x12\x18\n" +
+	"\acreated\x18\x04 \x01(\bR\acreated\"\x1c\n" +
+	"\x1aGetIlisAvailabilityRequest\"\x98\x01\n" +
+	"\x1bGetIlisAvailabilityResponse\x12\x1c\n" +
+	"\tavailable\x18\x01 \x01(\bR\tavailable\x12G\n" +
+	"\x0flast_success_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\rlastSuccessAt\x88\x01\x01B\x12\n" +
+	"\x10_last_success_at\"{\n" +
 	"\x12IlisParcelLocation\x12 \n" +
 	"\fmap_sheet_no\x18\x01 \x01(\tR\n" +
 	"mapSheetNo\x12\x1b\n" +
@@ -702,9 +1001,11 @@ const file_gddd_integrationgateway_v1_ilis_service_proto_rawDesc = "" +
 	"\x11issuing_authority\x18\x03 \x01(\tR\x10issuingAuthority\x12C\n" +
 	"\x0eeffective_from\x18\x04 \x01(\v2\x1c.gddd.common.v1.CalendarDateR\reffectiveFrom\x12D\n" +
 	"\feffective_to\x18\x05 \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x00R\veffectiveTo\x88\x01\x01B\x0f\n" +
-	"\r_effective_to2\x9c\x01\n" +
+	"\r_effective_to2\xb4\x03\n" +
 	"\vIlisService\x12\x8c\x01\n" +
-	"\x15GetIlisParcelSnapshot\x128.gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest\x1a9.gddd.integrationgateway.v1.GetIlisParcelSnapshotResponseB\x8b\x02\n" +
+	"\x15GetIlisParcelSnapshot\x128.gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest\x1a9.gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse\x12\x8c\x01\n" +
+	"\x15QueueReconcileRequest\x128.gddd.integrationgateway.v1.QueueReconcileRequestRequest\x1a9.gddd.integrationgateway.v1.QueueReconcileRequestResponse\x12\x86\x01\n" +
+	"\x13GetIlisAvailability\x126.gddd.integrationgateway.v1.GetIlisAvailabilityRequest\x1a7.gddd.integrationgateway.v1.GetIlisAvailabilityResponseB\x8b\x02\n" +
 	"\x1ecom.gddd.integrationgateway.v1B\x10IlisServiceProtoP\x01ZMgddd-cantho/libs/go/gen/proto/gddd/integrationgateway/v1;integrationgatewayv1\xa2\x02\x03GIX\xaa\x02\x1aGddd.Integrationgateway.V1\xca\x02\x1aGddd\\Integrationgateway\\V1\xe2\x02&Gddd\\Integrationgateway\\V1\\GPBMetadata\xea\x02\x1cGddd::Integrationgateway::V1b\x06proto3"
 
 var (
@@ -719,44 +1020,55 @@ func file_gddd_integrationgateway_v1_ilis_service_proto_rawDescGZIP() []byte {
 	return file_gddd_integrationgateway_v1_ilis_service_proto_rawDescData
 }
 
-var file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_gddd_integrationgateway_v1_ilis_service_proto_goTypes = []any{
-	(*IlisParcelLocation)(nil),            // 0: gddd.integrationgateway.v1.IlisParcelLocation
-	(*GetIlisParcelSnapshotRequest)(nil),  // 1: gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest
-	(*GetIlisParcelSnapshotResponse)(nil), // 2: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse
-	(*IlisParcel)(nil),                    // 3: gddd.integrationgateway.v1.IlisParcel
-	(*IlisCertificate)(nil),               // 4: gddd.integrationgateway.v1.IlisCertificate
-	(*IlisLandUser)(nil),                  // 5: gddd.integrationgateway.v1.IlisLandUser
-	(*IlisRestriction)(nil),               // 6: gddd.integrationgateway.v1.IlisRestriction
-	(*timestamppb.Timestamp)(nil),         // 7: google.protobuf.Timestamp
-	(v1.LandUseTermType)(0),               // 8: gddd.common.v1.LandUseTermType
-	(*v1.CalendarDate)(nil),               // 9: gddd.common.v1.CalendarDate
-	(v11.CertificateStatus)(0),            // 10: gddd.landparcel.v1.CertificateStatus
-	(v1.PartyKind)(0),                     // 11: gddd.common.v1.PartyKind
-	(v11.RestrictionType)(0),              // 12: gddd.landparcel.v1.RestrictionType
+	(*QueueReconcileRequestRequest)(nil),  // 0: gddd.integrationgateway.v1.QueueReconcileRequestRequest
+	(*QueueReconcileRequestResponse)(nil), // 1: gddd.integrationgateway.v1.QueueReconcileRequestResponse
+	(*GetIlisAvailabilityRequest)(nil),    // 2: gddd.integrationgateway.v1.GetIlisAvailabilityRequest
+	(*GetIlisAvailabilityResponse)(nil),   // 3: gddd.integrationgateway.v1.GetIlisAvailabilityResponse
+	(*IlisParcelLocation)(nil),            // 4: gddd.integrationgateway.v1.IlisParcelLocation
+	(*GetIlisParcelSnapshotRequest)(nil),  // 5: gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest
+	(*GetIlisParcelSnapshotResponse)(nil), // 6: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse
+	(*IlisParcel)(nil),                    // 7: gddd.integrationgateway.v1.IlisParcel
+	(*IlisCertificate)(nil),               // 8: gddd.integrationgateway.v1.IlisCertificate
+	(*IlisLandUser)(nil),                  // 9: gddd.integrationgateway.v1.IlisLandUser
+	(*IlisRestriction)(nil),               // 10: gddd.integrationgateway.v1.IlisRestriction
+	(v1.SyncErrorStatus)(0),               // 11: gddd.landparcel.v1.SyncErrorStatus
+	(*timestamppb.Timestamp)(nil),         // 12: google.protobuf.Timestamp
+	(v11.LandUseTermType)(0),              // 13: gddd.common.v1.LandUseTermType
+	(*v11.CalendarDate)(nil),              // 14: gddd.common.v1.CalendarDate
+	(v1.CertificateStatus)(0),             // 15: gddd.landparcel.v1.CertificateStatus
+	(v11.PartyKind)(0),                    // 16: gddd.common.v1.PartyKind
+	(v1.RestrictionType)(0),               // 17: gddd.landparcel.v1.RestrictionType
 }
 var file_gddd_integrationgateway_v1_ilis_service_proto_depIdxs = []int32{
-	0,  // 0: gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest.location:type_name -> gddd.integrationgateway.v1.IlisParcelLocation
-	7,  // 1: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.fetched_at:type_name -> google.protobuf.Timestamp
-	3,  // 2: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.parcel:type_name -> gddd.integrationgateway.v1.IlisParcel
-	4,  // 3: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.certificates:type_name -> gddd.integrationgateway.v1.IlisCertificate
-	5,  // 4: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.land_users:type_name -> gddd.integrationgateway.v1.IlisLandUser
-	6,  // 5: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.restrictions:type_name -> gddd.integrationgateway.v1.IlisRestriction
-	8,  // 6: gddd.integrationgateway.v1.IlisParcel.term_type:type_name -> gddd.common.v1.LandUseTermType
-	9,  // 7: gddd.integrationgateway.v1.IlisParcel.term_end_date:type_name -> gddd.common.v1.CalendarDate
-	9,  // 8: gddd.integrationgateway.v1.IlisCertificate.issued_date:type_name -> gddd.common.v1.CalendarDate
-	10, // 9: gddd.integrationgateway.v1.IlisCertificate.status:type_name -> gddd.landparcel.v1.CertificateStatus
-	11, // 10: gddd.integrationgateway.v1.IlisLandUser.owner_kind:type_name -> gddd.common.v1.PartyKind
-	12, // 11: gddd.integrationgateway.v1.IlisRestriction.restriction_type:type_name -> gddd.landparcel.v1.RestrictionType
-	9,  // 12: gddd.integrationgateway.v1.IlisRestriction.effective_from:type_name -> gddd.common.v1.CalendarDate
-	9,  // 13: gddd.integrationgateway.v1.IlisRestriction.effective_to:type_name -> gddd.common.v1.CalendarDate
-	1,  // 14: gddd.integrationgateway.v1.IlisService.GetIlisParcelSnapshot:input_type -> gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest
-	2,  // 15: gddd.integrationgateway.v1.IlisService.GetIlisParcelSnapshot:output_type -> gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse
-	15, // [15:16] is the sub-list for method output_type
-	14, // [14:15] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	11, // 0: gddd.integrationgateway.v1.QueueReconcileRequestResponse.status:type_name -> gddd.landparcel.v1.SyncErrorStatus
+	12, // 1: gddd.integrationgateway.v1.GetIlisAvailabilityResponse.last_success_at:type_name -> google.protobuf.Timestamp
+	4,  // 2: gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest.location:type_name -> gddd.integrationgateway.v1.IlisParcelLocation
+	12, // 3: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.fetched_at:type_name -> google.protobuf.Timestamp
+	7,  // 4: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.parcel:type_name -> gddd.integrationgateway.v1.IlisParcel
+	8,  // 5: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.certificates:type_name -> gddd.integrationgateway.v1.IlisCertificate
+	9,  // 6: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.land_users:type_name -> gddd.integrationgateway.v1.IlisLandUser
+	10, // 7: gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse.restrictions:type_name -> gddd.integrationgateway.v1.IlisRestriction
+	13, // 8: gddd.integrationgateway.v1.IlisParcel.term_type:type_name -> gddd.common.v1.LandUseTermType
+	14, // 9: gddd.integrationgateway.v1.IlisParcel.term_end_date:type_name -> gddd.common.v1.CalendarDate
+	14, // 10: gddd.integrationgateway.v1.IlisCertificate.issued_date:type_name -> gddd.common.v1.CalendarDate
+	15, // 11: gddd.integrationgateway.v1.IlisCertificate.status:type_name -> gddd.landparcel.v1.CertificateStatus
+	16, // 12: gddd.integrationgateway.v1.IlisLandUser.owner_kind:type_name -> gddd.common.v1.PartyKind
+	17, // 13: gddd.integrationgateway.v1.IlisRestriction.restriction_type:type_name -> gddd.landparcel.v1.RestrictionType
+	14, // 14: gddd.integrationgateway.v1.IlisRestriction.effective_from:type_name -> gddd.common.v1.CalendarDate
+	14, // 15: gddd.integrationgateway.v1.IlisRestriction.effective_to:type_name -> gddd.common.v1.CalendarDate
+	5,  // 16: gddd.integrationgateway.v1.IlisService.GetIlisParcelSnapshot:input_type -> gddd.integrationgateway.v1.GetIlisParcelSnapshotRequest
+	0,  // 17: gddd.integrationgateway.v1.IlisService.QueueReconcileRequest:input_type -> gddd.integrationgateway.v1.QueueReconcileRequestRequest
+	2,  // 18: gddd.integrationgateway.v1.IlisService.GetIlisAvailability:input_type -> gddd.integrationgateway.v1.GetIlisAvailabilityRequest
+	6,  // 19: gddd.integrationgateway.v1.IlisService.GetIlisParcelSnapshot:output_type -> gddd.integrationgateway.v1.GetIlisParcelSnapshotResponse
+	1,  // 20: gddd.integrationgateway.v1.IlisService.QueueReconcileRequest:output_type -> gddd.integrationgateway.v1.QueueReconcileRequestResponse
+	3,  // 21: gddd.integrationgateway.v1.IlisService.GetIlisAvailability:output_type -> gddd.integrationgateway.v1.GetIlisAvailabilityResponse
+	19, // [19:22] is the sub-list for method output_type
+	16, // [16:19] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_gddd_integrationgateway_v1_ilis_service_proto_init() }
@@ -764,21 +1076,23 @@ func file_gddd_integrationgateway_v1_ilis_service_proto_init() {
 	if File_gddd_integrationgateway_v1_ilis_service_proto != nil {
 		return
 	}
-	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[1].OneofWrappers = []any{
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[0].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5].OneofWrappers = []any{
 		(*GetIlisParcelSnapshotRequest_IlisParcelId)(nil),
 		(*GetIlisParcelSnapshotRequest_Location)(nil),
 	}
-	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[3].OneofWrappers = []any{}
-	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[4].OneofWrappers = []any{}
-	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[5].OneofWrappers = []any{}
-	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[6].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[7].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[8].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[9].OneofWrappers = []any{}
+	file_gddd_integrationgateway_v1_ilis_service_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_integrationgateway_v1_ilis_service_proto_rawDesc), len(file_gddd_integrationgateway_v1_ilis_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

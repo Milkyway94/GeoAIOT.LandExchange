@@ -116,6 +116,7 @@ ALLOW = {
  "data_quality":"ma quyen", "business_rule":"ma quyen", "erase_request":"ma quyen",
  "land_price":"ma quyen / nhom cau hinh", "access_mode":"ma quyen",
  "verbose_enable":"ma quyen", "legal_hold":"co giu lai theo phap ly",
+ "security_alert":"doan giua cua ma thao tac audit.security_alert.read, .acknowledge (docs/09 muc 9.5, T2.C5)",
  # phan loai loi o tang adapter (chuong 05 muc 5.9)
  "data_conflict":"nhom loi adapter", "rate_limit":"nhom loi adapter",
  "error_class":"nhom loi adapter",

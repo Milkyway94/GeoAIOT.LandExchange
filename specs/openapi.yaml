@@ -894,6 +894,143 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
       description: 'Mã quyền user.review.open (docs/06 mục 2.5). Mỗi phạm vi chỉ một đợt đang mở: trùng
         trả 409.'
+  /admin/access-reviews/{id}/close:
+    post:
+      tags:
+      - settings
+      summary: Đóng một đợt rà soát quyền
+      description: |
+        Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open (docs/06 mục 2.5; không
+        thêm mã quyền mới). Ghi access_review.status = closed, closed_by = người gọi, closed_at = now()
+        (chk_ar_closed). Đóng được cả khi còn tài khoản chưa rà soát: phản hồi trả account_count,
+        reviewed_count tại thời điểm đóng để người đóng thấy và nhật ký ghi lại; ghi chú đóng đợt bắt buộc
+        khi reviewed_count < account_count. Đợt đã đóng không mở lại (mở đợt mới bằng
+        POST /admin/access-reviews). Đóng làm tăng version: If-Match cũ trả 409 CONFLICT_STALE_VERSION;
+        gửi lại với version hiện hành của đợt đã đóng trả 200 với dữ liệu hiện có, không ghi lại. Ghi
+        audit_log nhóm permission_change, action_code user.review.close.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+                  description: Bắt buộc (không rỗng) khi còn tài khoản chưa rà soát trong phạm vi đợt.
+                    Không có cột riêng; ghi vào details của dòng audit_log user.review.close (access_review.note
+                    là ghi chú mở đợt).
+      responses:
+        '200':
+          description: Đã đóng đợt
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AccessReview'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /admin/users/{id}/access-review:
+    post:
+      tags:
+      - settings
+      summary: Đánh dấu một tài khoản cán bộ đã được rà soát quyền
+      description: |
+        Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open. Ghi
+        officer.last_access_review_at = ngày hiện tại theo Asia/Ho_Chi_Minh. Chỉ đánh dấu được tài khoản
+        thuộc phạm vi một đợt đang mở mà người gọi xem được (đợt toàn thành phố, hoặc đợt của chi nhánh
+        phụ trách tài khoản); đợt không mở hoặc không bao tài khoản: 400 VALIDATION_FAILED, details trường
+        access_review_id. Người gọi không tự đánh dấu chính mình (AC-034 đối chiếu với nhân sự thực tế; tách người
+        rà soát và người được rà soát): 403 PERMISSION_DENIED. Kết quả rà soát giữ nguyên quyền hay đã điều
+        chỉnh ghi ở outcome; điều chỉnh vai trò, phạm vi làm bằng PATCH /admin/users/{id} trước khi đánh
+        dấu. Ghi audit_log nhóm permission_change, action_code user.review.mark, details gồm
+        access_review_id và outcome. Đánh dấu lại trong cùng ngày không lỗi (idempotent theo ngày).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - access_review_id
+              - outcome
+              properties:
+                access_review_id:
+                  type: string
+                  format: uuid
+                  description: Đợt rà soát đang mở mà tài khoản thuộc phạm vi.
+                outcome:
+                  type: string
+                  enum:
+                  - confirmed
+                  - adjusted
+                  description: confirmed — quyền hiện có đúng với nhân sự thực tế; adjusted — đã điều
+                    chỉnh vai trò, phạm vi hoặc khoá tài khoản trong đợt.
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Đã đánh dấu
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - officer_id
+                    - last_access_review_at
+                    - access_review_id
+                    properties:
+                      officer_id:
+                        type: string
+                        format: uuid
+                      last_access_review_at:
+                        type: string
+                        format: date
+                      access_review_id:
+                        type: string
+                        format: uuid
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /admin/privacy-requests:
     get:
       tags:
@@ -1554,6 +1691,11 @@ paths:
                 subject_scope:
                   type: string
                   minLength: 1
+                  description: |
+                    Nhóm dữ liệu yêu cầu nhắm tới. Đề xuất của tài liệu (task T2.C5, CC-178): giá trị all (toàn bộ
+                    dữ liệu cá nhân sàn đang giữ về người gửi) hoặc một code của identity.personal_data_field_catalog
+                    có shown_to_subject = true (ví dụ citizen_phone); giá trị khác trả 400 VALIDATION_FAILED.
+                    Không có enum ở CSDL vì danh mục là bảng.
                 request_text:
                   type: string
                   minLength: 1
@@ -1735,6 +1877,11 @@ paths:
         integration-gateway (sync_error_queue, error_code e_cert_not_found) để cán bộ xử lý; trả
         request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
         scan Giấy chứng nhận là tuỳ chọn.
+        Kênh (task T2.C5, đề xuất, docs/04 QT-P5): land-parcel-service cấp request_id (UUID) theo
+        Idempotency-Key, băm thân yêu cầu dạng chuẩn RFC 8785 (SHA-256) rồi gọi gRPC
+        IlisService.QueueReconcileRequest; mục ghi vào sync_error_queue.reconcile_request_id
+        (land_parcel V009), mỗi yêu cầu một mục, không gộp. integration-gateway không phản hồi:
+        502 INTEGRATION_UNAVAILABLE, không có mục nào được ghi, công dân gửi lại cùng Idempotency-Key.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1802,8 +1949,17 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '502':
+          description: |
+            INTEGRATION_UNAVAILABLE: integration-gateway không nhận được yêu cầu (task T2.C5). Chưa ghi mục nào.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /me/parcels/{parcel_code}:
     get:
       tags:
@@ -2298,8 +2454,9 @@ paths:
                 $ref: '#/components/schemas/ErrorEnvelope'
         '502':
           description: |
-            INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số (dịch vụ CA, OCSP) hoặc không đọc được
-            iLIS để xác nhận gỡ (task T2.C3, báo cáo T2.7b). Văn bản giữ nguyên trạng thái.
+            INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số vì DocumentService.VerifySignature (dịch vụ
+            CA, OCSP) không phản hồi (QT-R7). Gỡ chặn không đọc iLIS (thống nhất ở task T2.C5). Văn bản giữ
+            nguyên trạng thái.
           content:
             application/json:
               schema:
@@ -4467,6 +4624,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '502':
           $ref: '#/components/responses/IntegrationUnavailable'
         '503':
@@ -4475,6 +4638,9 @@ paths:
         Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
         state = verifying. KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
         POST /admin/cases/{id}/verification/claim (task T2.C3).
+        Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
+        bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
+        is_preliminary = true như claim.
   /admin/cases/{id}/verification/{condition_code}:
     patch:
       tags:
@@ -5179,6 +5345,10 @@ paths:
                 action_code = note (transaction V005), không đổi trạng thái. internal: is_internal_note = true,
                 visible_to_citizen = false, mã quyền case.internal_note. citizen: gửi công dân xem, visible_to_citizen =
                 true. Ghi chú không thay được lý do từ chối (ràng buộc 7).
+                Quyền của visibility = citizen (task T2.C5, báo cáo T2.6d, đề xuất; CC-181): cũng mã case.internal_note
+                (không thêm mã quyền thứ 91), cộng điều kiện người gọi là cán bộ đang được phân công hồ sơ
+                (case_assignment hiện hành) hoặc unit_leader trong phạm vi; không đạt: 403 PERMISSION_DENIED. Không
+                dùng ghi chú gửi công dân để yêu cầu bổ sung (đi qua request-supplement, có hạn 15 ngày).
               properties:
                 text:
                   type: string
@@ -6131,9 +6301,13 @@ paths:
         Task T2.C3 (báo cáo T2.6, CẦN CHỐT T2.6-VERIFY-CLAIM). Cạnh received -> verifying của docs/01 mục
         3.3, người làm là cán bộ xác thực, mã quyền case.verify.claim (áp giới hạn hình thức giao dịch
         được giao, docs/06 mục 1.4). Tự phân công người gọi với role_code verification_officer nếu hồ sơ
-        chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy kiểm
-        chính thức Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
+        chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy máy kiểm
+        Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
         lô (case_step_change). Đề xuất của tài liệu.
+        Kết quả máy kiểm lúc nhận việc là SƠ BỘ (task T2.C5, báo cáo T2.6d, đề xuất): verification_check và
+        supplementary_check ghi is_preliminary = true. Kết quả chính thức (is_preliminary = false, có
+        checked_by) chỉ do cán bộ ghi qua PATCH /admin/cases/{id}/verification/{condition_code} với mã quyền
+        case.eligibility.decide (docs/02 QT-01, docs/03 mục 6.7).
       security:
       - officerToken: []
       parameters:
@@ -6173,6 +6347,12 @@ paths:
         tử công dân tải được). Tệp là PDF ký PAdES lưu ở case_state_history.signed_document_key của dòng
         action_code = receive. Mẫu và nội dung giấy: CẦN CHỐT CC-170. Hồ sơ chưa tiếp nhận: 404.
         Đề xuất của tài liệu.
+        Task T2.C5 (báo cáo T2.6d, đề xuất): transaction-service đổi signed_document_key thành presigned URL
+        bằng gRPC DocumentService.GetDownloadUrl (case_id, storage_key); khoá lưu không rời service (QT-C11).
+        Mã trả: chưa tiếp nhận — 404 NOT_FOUND, details trường case, vấn đề not_received; đã tiếp nhận mà
+        chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
+        trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
+        hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
       parameters:
       - $ref: '#/components/parameters/IdPath'
       responses:
@@ -6191,6 +6371,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /case-procedures:
     get:
       tags:
@@ -6776,6 +6958,36 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: target_label
+        in: query
+        description: |
+          Mã hiển thị của đối tượng (audit_log.target_label, ví dụ mã hồ sơ, mã thửa), khớp đúng, không phân biệt
+          hoa thường. Task T2.C5 (báo cáo T2.13, A-10 "lọc theo đối tượng"), đề xuất.
+        schema:
+          type: string
+          minLength: 1
+      - name: actor_kind
+        in: query
+        description: Loại người thực hiện (audit_log.actor_kind). Task T2.C5, đề xuất.
+        schema:
+          type: string
+          enum:
+          - officer
+          - citizen
+          - system
+          - unknown
+      - name: client_ip
+        in: query
+        description: |
+          Địa chỉ IP hoặc dải CIDR (IPv4, IPv6), lọc audit_log.client_ip <<= giá trị. Task T2.C5 (báo cáo T2.13,
+          A-10 "lọc theo IP"), đề xuất. audit_log lưu IP dạng rõ (inet) và màn hình nhật ký hiện IP (docs/09
+          mục 9.5), nên lọc theo IP rõ, không theo băm; dòng cảnh báo bảo mật chỉ có client_ip_hash (không lọc
+          được theo tham số này). Giá trị lọc ghi vào details của dòng ghi lần đọc (audit.read).
+        schema:
+          type: string
+          minLength: 2
+          examples:
+          - 10.80.12.0/24
       - name: result
         in: query
         schema:
@@ -6981,6 +7193,10 @@ paths:
                 Thân POST /admin/audit-logs/export (task T2.C3). Bộ lọc giống GET /admin/audit-logs. Mã quyền
                 audit.export, luôn qua phê duyệt (docs/06 mục 2.4: Duyệt). File kết xuất không có nội dung hồ sơ khi
                 người yêu cầu không có can_view_case_content (CLAUDE.md ràng buộc 9).
+                Kênh tới reporting-service (task T2.C5, CC-180): yêu cầu kết xuất ghi ở
+                reporting.report_export_request với report_code audit_trail. reporting-service thuộc Mốc 4 (T4.1)
+                nên chưa có RPC tạo yêu cầu kết xuất; tới khi CC-180 chốt, blockchain-service chưa phục vụ đường
+                dẫn này và gateway chưa mở tuyến (giao diện ẩn nút). Không kết xuất trực tiếp bỏ qua phê duyệt.
               properties:
                 occurred_from:
                   type: string
@@ -7031,7 +7247,7 @@ paths:
                     - status
                     description: |
                       Yêu cầu kết xuất được tạo ở reporting-service (report_export_request, report_code
-                      audit_log), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
+                      audit_trail), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
                       qua /admin/exports/{id}. Task T2.C3.
                     properties:
                       export_id:
@@ -7735,8 +7951,10 @@ paths:
       - templates
       summary: Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
       description: |
-        Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 422 kèm details liệt
-        kê placeholder thiếu.
+        Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 400 VALIDATION_FAILED,
+        details mỗi placeholder thiếu một phần tử (field = sample_data.<placeholder>, issue mô tả thiếu giá
+        trị). Đổi ở task T2.C5 (báo cáo T2.4c, đề xuất): dữ liệu mẫu thiếu là lỗi dữ liệu đầu vào, dùng mã có
+        sẵn, không thêm mã lỗi mới; bản trước ghi 422 mà chương 04 không có mã 422 phù hợp.
       security:
       - officerToken: []
       parameters:
@@ -7789,8 +8007,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
   /admin/templates/{code}/drafts/{draft_id}/publish:
     post:
       tags:
@@ -8216,10 +8432,24 @@ paths:
               properties:
                 report_code:
                   type: string
-                  minLength: 1
-                  examples:
-                  - by-admin-unit
-                  description: Tên báo cáo nguồn, trùng đoạn cuối đường dẫn /admin/reports/{report_code}.
+                  enum:
+                  - case_volume
+                  - case_by_admin_unit
+                  - case_by_type
+                  - article55_pass_rate
+                  - revenue_by_fee_type
+                  - escrow_balance
+                  - audit_trail
+                  - case_list
+                  description: |
+                    Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                    đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
+                    case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
+                    case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
+                    revenue_by_fee_type — /admin/reports/revenue; escrow_balance — số dư đặt cọc (Mốc 3); audit_trail —
+                    chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
+                    filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
+                    (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
                 filters:
                   type: object
                   additionalProperties: true
@@ -12051,6 +12281,11 @@ components:
           - string
           - 'null'
           format: date-time
+        closed_by:
+          oneOf:
+          - $ref: '#/components/schemas/OfficerRef'
+          - type: 'null'
+          description: access_review.closed_by (task T2.C5); null khi đợt còn mở.
         note:
           type:
           - string
@@ -12061,6 +12296,10 @@ components:
         reviewed_count:
           type: integer
           minimum: 0
+        version:
+          type: integer
+          description: access_review.version, giá trị If-Match của POST /admin/access-reviews/{id}/close
+            (task T2.C5).
     Delegation:
       type: object
       required:
@@ -12146,7 +12385,9 @@ components:
           type: string
           minLength: 1
           examples:
-          - notification_contact
+          - citizen_phone
+          - all
+          description: Như subject_scope của POST /me/deletion-request (task T2.C5, CC-178).
         request_text:
           type: string
           minLength: 1
@@ -12173,6 +12414,10 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Luôn null ở giai đoạn này (task T2.C5, báo cáo T2.2d): API quản trị phiên của Keycloak không trả
+            user agent, sàn không có bảng phiên công dân (CC-155). Trường giữ nullable để client hiển thị
+            "không rõ thiết bị"; không tự suy từ nguồn khác.
         client_ip_masked:
           type:
           - string
@@ -12265,11 +12510,17 @@ components:
             - string
             - 'null'
             format: date-time
+            description: Lần đồng bộ iLIS thành công gần nhất của đầu nối (GetIlisAvailabilityResponse.last_success_at,
+              task T2.C5, đề xuất); null khi chưa có hoặc không gọi được integration-gateway.
           ilis_available:
             type: boolean
             description: |
-              false khi lần đọc iLIS của yêu cầu này lỗi và danh sách lấy từ bản sao của sàn (task T2.C3,
-              báo cáo T2.8). Giao diện hiện cảnh báo dữ liệu có thể chưa mới, kèm ilis_synced_at.
+              Trạng thái đầu nối iLIS theo integration-gateway (định nghĩa lại ở task T2.C5, báo cáo T2.7c, đề
+              xuất): land-parcel-service gọi IlisService.GetIlisAvailability; true khi integration_endpoint
+              'ilis' có status = connected và bộ ngắt mạch không mở. Danh sách luôn lấy từ bản sao của sàn
+              (không đọc iLIS theo từng yêu cầu), nên false nghĩa là bản sao có thể chưa mới; giao diện hiện
+              cảnh báo kèm ilis_synced_at. Không gọi được integration-gateway thì false. Bên gọi giữ đệm kết
+              quả trong thời gian cấu hình.
     RestrictionCreateRequest:
       type: object
       required:
@@ -13590,9 +13841,11 @@ components:
             - type: 'null'
             description: |
               Task T2.C3 (báo cáo T2.8, CẦN CHỐT T2.8-CASE-ANCHOR). Mốc ghi trên lớp sổ cái primary của quyết định
-              gần nhất có ghi mốc ngay (duyệt, từ chối, trả lại). null khi hồ sơ chưa có quyết định nào. Có quyết
-              định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện hiển thị "đang chờ
-              ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
+              gần nhất trong ba loại: duyệt và từ chối (case_approval, case_rejection, ghi mốc ngay) và trả lại
+              (returned, case_step_change, ghi mốc theo lô — thống nhất ở task T2.C5, báo cáo T2.6d: trả lại kéo
+              theo nghĩa vụ hành chính riêng, docs/01 mục 3.2, nên vẫn hiện mốc). null khi hồ sơ chưa có quyết
+              định nào. Có quyết định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện
+              hiển thị "đang chờ ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
           handling_agency:
             type:
             - object
@@ -15721,10 +15974,11 @@ components:
           - 'null'
           minimum: 0
           description: |
-            Số cảnh báo bảo mật phát sinh trong ngày (cùng nguồn với
-            /admin/audit-logs/security-alerts; nhãn "Cảnh báo bất thường"). CẦN
-            CHỐT: đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý; chưa có
-            endpoint ghi nhận đã xem một cảnh báo (docs/07 cuối mục 3).
+            Số dòng audit_log có action_code bắt đầu bằng security.alert. phát sinh trong ngày, trong
+            phạm vi cảnh báo người gọi xem được (cùng nguồn với /admin/audit-logs/security-alerts; nhãn
+            "Cảnh báo bất thường"), kể cả cảnh báo đã ghi nhận đã xem. Đề xuất của task T2.C5 (báo cáo
+            T2.3c); null chỉ khi người gọi không có security.alert.read. Đếm cảnh báo chưa xử lý thay
+            thế hay thêm thẻ: CẦN CHỐT CC-182.
         sensitive_action_count:
           type:
           - integer
@@ -15864,6 +16118,14 @@ components:
           - 'null'
         source_service:
           type: string
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: |
+            Phường, xã gắn với cảnh báo (payload.admin_unit_code của security.alert_raised v2, tuỳ chọn, thêm ở
+            task T2.C5), ghi vào audit_log.admin_unit_code. null thì chỉ người xem toàn thành phố thấy cảnh báo;
+            có mã thì unit_leader có phạm vi gồm mã đó cũng thấy (security.alert.read "Phạm vi", docs/06 mục 2.4).
         client_ip_hash:
           type:
           - string
@@ -16047,6 +16309,10 @@ components:
             (task T2.C3).
         version_no:
           type: integer
+        version:
+          type: integer
+          description: notification_template_version.version (khoá lạc quan), giá trị If-Match khi sửa
+            bản nháp (task T2.C5, báo cáo T2.4c). Khác version_no (số phiên bản phát hành của mẫu).
         sample_data:
           type: object
           additionalProperties: true

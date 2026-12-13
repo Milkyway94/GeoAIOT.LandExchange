@@ -526,8 +526,10 @@ paths:
       - templates
       summary: Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
       description: |
-        Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 422 kèm details liệt
-        kê placeholder thiếu.
+        Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 400 VALIDATION_FAILED,
+        details mỗi placeholder thiếu một phần tử (field = sample_data.<placeholder>, issue mô tả thiếu giá
+        trị). Đổi ở task T2.C5 (báo cáo T2.4c, đề xuất): dữ liệu mẫu thiếu là lỗi dữ liệu đầu vào, dùng mã có
+        sẵn, không thêm mã lỗi mới; bản trước ghi 422 mà chương 04 không có mã 422 phù hợp.
       security:
       - officerToken: []
       parameters:
@@ -579,8 +581,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
-        '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/templates/{code}/drafts/{draft_id}/publish:
     post:
       tags:
@@ -924,6 +924,10 @@ components:
           description: notification_template_version.id, là draft_id của các đường dẫn /drafts/{draft_id} (task T2.C3).
         version_no:
           type: integer
+        version:
+          type: integer
+          description: notification_template_version.version (khoá lạc quan), giá trị If-Match khi sửa bản nháp
+            (task T2.C5, báo cáo T2.4c). Khác version_no (số phiên bản phát hành của mẫu).
         sample_data:
           type: object
           additionalProperties: true
