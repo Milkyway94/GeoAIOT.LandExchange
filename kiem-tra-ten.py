@@ -203,6 +203,22 @@ ALLOW = {
  "signer_binding":"truong evidence cua DocumentService.VerifySignature (ch04 QT-SIG6), khong phai cot",
  "permission_codes":"truong proto OfficerRole.permission_codes (identity AccessService), khong phai cot",
  "chk_thc_tsa":"ten rang buoc CHECK cua transaction_hash_chain (db/blockchain V001)",
+ # T2.C12: ma ly do ky so, dau noi CA, redirect_uri cong dan (V2 lan 3 L6, G-SEC1)
+ "declined_by_signer":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "provider_rejected":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "provider_mismatch":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "expired_unconfirmed":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "cancelled_by_relying_party":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "signer_mismatch":"ma failure_reason cua VerifySignature (ch04 muc 3.6), khong phai cot",
+ "signer_identity_unverifiable":"ma failure_reason cua VerifySignature (ch04 muc 3.6, T2.C12), khong phai cot",
+ "when_present":"gia tri tham so Signatures:CitizenCertificateIdentity (ch04 QT-SIG6), khong phai enum",
+ "serial_number":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "not_before":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "not_after":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "anchor_service":"ten tep proto anchor_service.proto (contracts/proto)",
+ "redirect_uri":"tham so OAuth cua GET /auth/vneid/authorize-url (ch04 QT-VR1), khong phai cot",
+ "quay_lai":"tham so truy van cua route /dang-nhap (ch07), khong phai cot",
+ "tax_code":"truong than PATCH /cases/{id} cho ben to chuc (openapi CasePatchRequest), khong phai cot",
 }
 
 total_bad = 0

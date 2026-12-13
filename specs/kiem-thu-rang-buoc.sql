@@ -1565,3 +1565,35 @@ SELECT status, signature_id FROM document.signing_request ORDER BY created_at;
 SET SESSION AUTHORIZATION svc_document;
 SELECT count(*) AS so_yeu_cau_quan_tri_doc FROM document.signing_request;
 :xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T65: phân biệt rejected và returned (task T2.C12, transaction V007, báo cáo V2 lần 3 lỗi L10; luật đã chốt,
+-- cách chặn là đề xuất của tài liệu). Mẫu 'supplement_expired' ngừng dùng và không bật lại được; dòng 'reject'
+-- chỉ nhận mẫu đang hiệu lực; reject chỉ tới rejected, return chỉ tới returned, dòng vào returned không mang
+-- mã lý do từ chối. 6 lệnh BI CHAN. Chạy bằng siêu người dùng (bảng bất biến, kiểm CHECK và trigger).
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T65. (a) supplement_expired da ngung dung (f); bat lai -> BI CHAN'
+SELECT code, is_active FROM "transaction".reject_reason WHERE code = 'supplement_expired';
+UPDATE "transaction".reject_reason SET is_active = true, version = version + 1 WHERE code = 'supplement_expired';
+\echo ''
+\echo '### T65. (b) reject voi supplement_expired -> BI CHAN; reject voi mau vua ngung dung (rollback) -> BI CHAN; reject voi mau dang hieu luc -> THANH CONG'
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, legal_basis_snapshot, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','rejected','reject','officer','00000000-0000-0000-0000-0000000b0a01','supplement_expired','Quy dinh ve thu tuc hanh chinh','sig-gia-lap-65a');
+BEGIN;
+UPDATE "transaction".reject_reason SET is_active = false, version = version + 1 WHERE code = 'price_declaration_invalid';
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, legal_basis_snapshot, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','rejected','reject','officer','00000000-0000-0000-0000-0000000b0a01','price_declaration_invalid','Luat Dat dai 2024','sig-gia-lap-65b');
+ROLLBACK;
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, legal_basis_snapshot, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','verifying','rejected','reject','officer','00000000-0000-0000-0000-0000000b0a01','document_invalid','Luat Dat dai 2024','sig-gia-lap-65c');
+\echo ''
+\echo '### T65. (c) reject toi returned -> BI CHAN; return toi rejected -> BI CHAN; return kem reject_reason_code -> BI CHAN; return toi returned -> THANH CONG'
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, actor_officer_id, reject_reason_code, legal_basis_snapshot, signature_id)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','reject','officer','00000000-0000-0000-0000-0000000b0a01','document_invalid','Luat Dat dai 2024','sig-gia-lap-65d');
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','rejected','return','system');
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind, reject_reason_code)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system','document_invalid');
+INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind)
+VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system');

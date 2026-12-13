@@ -414,7 +414,7 @@ Từ chối hồ sơ phải chọn lý do theo mẫu chuẩn kèm căn cứ phá
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
-| `code` | `text` PK | có | — | sàn | Ví dụ `no_certificate`, `under_dispute`, `seized_for_enforcement`, `term_expired`, `restricted_by_planning`, `owner_mismatch`, `document_invalid`, `supplement_expired`, `price_declaration_invalid`. |
+| `code` | `text` PK | có | — | sàn | Ví dụ `no_certificate`, `under_dispute`, `seized_for_enforcement`, `term_expired`, `restricted_by_planning`, `owner_mismatch`, `document_invalid`, `price_declaration_invalid`. Không có mẫu nào cho quá hạn bổ sung (xem dưới bảng). |
 | `name` | `text` | có | — | sàn | Lý do ngắn in trên quyết định. |
 | `description` | `text` | có | — | sàn | Diễn giải đầy đủ. |
 | `legal_basis` | `text` | có | — | sàn | Căn cứ pháp lý, ví dụ `Khoản 1 Điều 55 Luật Kinh doanh bất động sản 2023`. Bắt buộc, không cho rỗng. |
@@ -427,6 +427,13 @@ Từ chối hồ sơ phải chọn lý do theo mẫu chuẩn kèm căn cứ phá
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Ràng buộc: `CHECK (length(btrim(legal_basis)) > 0)`.
+
+**Quá hạn bổ sung không phải lý do từ chối** (luật đã chốt: phân biệt `rejected` với `returned`, CLAUDE.md). Hồ sơ quá 15 ngày không nộp bổ sung chỉ đi đường hệ thống `awaiting_supplement` → `returned` (`action_code = 'return'`, [nghiệp vụ](01-nghiep-vu.md) mục 3.2), công dân nộp hồ sơ mới, không có quyền khiếu nại như với quyết định từ chối. `transaction` V001 từng nạp mẫu `supplement_expired` ("Quá hạn bổ sung hồ sơ") vào bảng này, nên cán bộ từ chối được hồ sơ bằng lý do đó (báo cáo V2 lần 3, lỗi L10). Từ task T2.C12 (`../db/transaction/migrations/V007__reject_reason_not_return.sql`; cách chặn là **đề xuất của tài liệu**):
+
+- Mẫu `supplement_expired` có `is_active = false`; không xoá vì `case_state_history.reject_reason_code` tham chiếu bảng này. `chk_reject_not_return_group` chặn bật lại mẫu đó, kể cả qua `PUT /admin/reject-reasons/{code}`.
+- Dòng `case_state_history` có `action_code = 'reject'` chỉ nhận mẫu đang `is_active` (`trg_csh_reject_reason_active`, chỉ kiểm khi thêm dòng; dòng đã ghi giữ nguyên vì bảng bất biến). Áp cho mọi mẫu bị ngừng dùng sau này.
+- `chk_csh_reject_to_rejected`, `chk_csh_return_to_returned`, `chk_csh_returned_not_reject` (mục 6.5): `reject` chỉ dẫn tới `rejected`, `return` chỉ dẫn tới `returned`, dòng chuyển vào `returned` không mang `reject_reason_code`.
+- `GET /admin/reject-reasons` và hộp thoại từ chối (`UI-11`) chỉ liệt kê mẫu đang hiệu lực; `transaction-service` từ chối mã không còn hiệu lực bằng `422 CASE_REJECT_REASON_REQUIRED` ([API](04-api.md) `QT-AC10a`).
 
 ### 3.11 `transaction_type_compatibility` — Ma trận tương thích giữa các hình thức giao dịch
 
@@ -1188,7 +1195,7 @@ Thêm ở task T2.C11 (`../db/document/migrations/V006__remote_signing.sql`, sch
 | `provider_code` | `text` | có | — | sàn | Mã nhà cung cấp ký từ xa, dạng `^[a-z][a-z0-9_]*$` (máy phát triển: `ca_mock`). |
 | `provider_signer_ref` | `text` | có | — | CA | Định danh người ký ở nhà cung cấp (tài khoản ký từ xa; giả lập `infra/mocks/ca`: `key_id`). Không phải bí mật. |
 | `certificate_serial` | `text` | có | — | CA | Số sê-ri dạng chuẩn: chữ thường hệ 16, không dấu `:`, không số 0 đứng đầu (`chk_scb_serial`). |
-| `certificate_issuer`, `certificate_subject` | `text` | có | — | CA | Tên phân biệt của tổ chức cấp và của chủ thể, dạng RFC 4514. |
+| `certificate_issuer`, `certificate_subject` | `text` | có | — | CA | Tên phân biệt của tổ chức cấp và của chủ thể, dạng lưu chuẩn RFC 4514 (xem "Dạng lưu và cách so tên phân biệt" dưới bảng). |
 | `certificate_valid_from`, `certificate_valid_to` | `timestamptz` | có | — | CA | Hiệu lực chứng thư; `valid_to > valid_from`. |
 | `status` | `text` | có | `active` | sàn | `active` hoặc `revoked` (`chk_scb_status`). |
 | `declared_by` | `uuid` | có | — | sàn | Quản trị hệ thống khai; khác `officer_id` (`chk_scb_not_self_declared`). |
@@ -1198,6 +1205,12 @@ Thêm ở task T2.C11 (`../db/document/migrations/V006__remote_signing.sql`, sch
 | `version` | `integer` | có | `1` | sàn | |
 
 Một chứng thư (`certificate_issuer`, `certificate_serial`) và một tài khoản ký (`provider_code`, `provider_signer_ref`) chỉ gắn với một cán bộ đang `active` (`uq_scb_active_certificate`, `uq_scb_active_provider_ref`); một cán bộ có thể có nhiều dòng `active` khi đang thay chứng thư. Chỉ một chuyển trạng thái `active` → `revoked`, chỉ sửa ba cột thu hồi và `version` tăng đúng 1 (`trg_scb_update`); không xoá (`trg_scb_no_delete`). Chính sách hàng: đọc được dưới phiên `system`, phiên cán bộ đọc dòng của chính mình, phiên có vai trò `system_admin` đọc mọi dòng (dữ liệu tài khoản cán bộ, không phải hồ sơ nghiệp vụ); khai chỉ dưới phiên `system_admin` với `declared_by` là người gọi; thu hồi dưới phiên `system_admin` (`revoked_by` là người gọi) hoặc `system`. Mỗi lần khai, thu hồi ghi `audit_log` (`signer_binding.declare`, `signer_binding.revoke`, [bảo mật](09-bao-mat.md) mục 9.5). Hai cột `identity.officer.signing_certificate_serial`, `signing_certificate_valid_to` (mục 5) **không** dùng để kiểm chữ ký từ T2.C11; giữ hay bỏ, hay đồng bộ từ bảng này: `[CẦN CHỐT]` `CC-191`.
+
+**Dạng lưu và cách so tên phân biệt** (đề xuất của tài liệu, task T2.C12, ghi lại cách làm của `document-service` ở task T2.5g và bổ sung chuẩn hoá Unicode). Cùng một tổ chức cấp có thể được in thành nhiều chuỗi khác nhau (thư viện Go in `CN=a,O=b`, .NET in `CN=a, O=b` và đặt giá trị có ký tự đặc biệt trong nháy kép; tiếng Việt có thể ở dạng dựng sẵn hay tổ hợp), nên:
+
+- **Dạng lưu** của `certificate_issuer`, `certificate_subject`: RFC 4514, RDN cụ thể nhất trước, các RDN nối bằng `,` **không có khoảng trắng** sau dấu phẩy, RDN nhiều thuộc tính nối bằng `+`; tên ngắn chỉ dùng cho `CN`, `SERIALNUMBER`, `C`, `L`, `ST`, `STREET`, `O`, `OU`, `POSTALCODE`, thuộc tính khác ghi bằng OID dạng chấm (ví dụ `0.9.2342.19200300.100.1.1=CCCD:...`); giá trị thoát theo RFC 4514 mục 2.4 và **chuẩn hoá Unicode NFC** trước khi thoát. `document-service` dựng dạng này từ chứng thư (không lấy chuỗi do người khai gõ, không lấy chuỗi nhà cung cấp trả); dev seed và giả lập `infra/mocks/ca` ghi cùng dạng.
+- **Cách so**: không so chuỗi. Hai tên bằng nhau khi dãy (OID, giá trị) theo thứ tự RDN bằng nhau, giá trị đã bỏ thoát, chuẩn hoá NFC, gộp khoảng trắng thừa, so không phân biệt hoa thường (`caseIgnoreMatch`, RFC 4517, 4518). Áp khi kiểm chữ ký (`QT-SIG6`: tổ chức cấp của chứng thư trong bản ghi chữ ký so với `certificate_issuer`) và khi khai (`QT-SB4`: chứng thư đã gắn).
+- **Chống trùng**: `uq_scb_active_certificate` so chuỗi, nên chỉ chặn được trùng khi hai dòng cùng dạng lưu; dạng lưu duy nhất ở trên làm chỉ mục này đủ cho mọi dòng do `document-service` ghi. Trước khi ghi, `document-service` vẫn kiểm trùng theo số sê-ri và tên đã chuẩn hoá (`409 CONFLICT_DUPLICATE`). Không thêm ràng buộc dạng hay chỉ mục theo tên chuẩn hoá ở CSDL: so `caseIgnoreMatch` và bỏ thoát RFC 4514 không viết được đúng bằng biểu thức `CHECK`, còn một cột tên đã chuẩn hoá thứ hai thì lặp dữ liệu mà không chặn thêm được trường hợp nào service chưa chặn.
 
 ### 6.4c `signing_request` — Yêu cầu ký từ xa
 
@@ -1216,7 +1229,7 @@ Thêm ở task T2.C11 (cùng migration), **đề xuất của tài liệu**, t�
 | `canonicalization_version` | `text` | có | `jcs-v1` | sàn | |
 | `display_text` | `text` | không | — | client | Câu ngắn hiện trên thiết bị người ký, 1–200 ký tự, không chứa dữ liệu cá nhân. |
 | `status` | `text` | có | `pending` | sàn | `pending`, `signed`, `rejected` (người ký từ chối trên thiết bị hoặc nhà cung cấp từ chối), `expired` (`chk_sr_status`). Không liên quan tới `case_state` `rejected` của hồ sơ. |
-| `status_reason` | `text` | khi `rejected`, `expired` | — | sàn | Mã lý do dạng `^[a-z][a-z0-9_]*$`, ví dụ `declined_by_signer`, `provider_rejected`, `expired_unconfirmed`. |
+| `status_reason` | `text` | khi `rejected`, `expired` | — | sàn | Mã lý do dạng `^[a-z][a-z0-9_]*$`; danh mục ở [API](04-api.md) `QT-SR10` (task T2.C12): `declined_by_signer`, `provider_rejected`, `provider_mismatch`, `expired_unconfirmed`, `cancelled_by_relying_party`. |
 | `signature_id`, `certificate_serial`, `signed_at` | `text`, `text`, `timestamptz` | khi `signed` | — | CA | Kết quả nhà cung cấp trả; `signature_id`, `certificate_serial` là hai trường của khối `Signature` client gửi kèm thao tác nghiệp vụ. |
 | `expires_at` | `timestamptz` | có | — | sàn | Hạn xác nhận; `> created_at`. |
 | `created_at`, `completed_at` | `timestamptz` | `created_at` có | `now()` | sàn | `completed_at` có đúng khi trạng thái cuối. |
@@ -1251,7 +1264,7 @@ Bảng này là bản ghi gốc của mọi quyết định trên hồ sơ. Khô
 | `occurred_at` | `timestamptz` | có | `now()` | sàn | |
 | `created_at` | `timestamptz` | có | `now()` | sàn | |
 
-Ràng buộc: `CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL)`, `CHECK (action_code NOT IN ('approve','reject') OR signature_id IS NOT NULL)`, `CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)`. Thêm ở task T2.C3 (`../db/transaction/migrations/V005__reject_template_checks.sql`, đề xuất của tài liệu): `chk_csh_action_code` thay `chk_csh_action` (thêm giá trị `note`); `chk_csh_reject_no_free_text CHECK (action_code <> 'reject' OR reason_text IS NULL)`; `chk_csh_note` buộc dòng `note` có `from_state = to_state`, `reason_text` không rỗng, và ghi chú nội bộ (`is_internal_note = true`) không được `visible_to_citizen = true`.
+Ràng buộc: `CHECK (action_code <> 'reject' OR reject_reason_code IS NOT NULL)`, `CHECK (action_code NOT IN ('approve','reject') OR signature_id IS NOT NULL)`, `CHECK (actor_kind <> 'officer' OR actor_officer_id IS NOT NULL)`. Thêm ở task T2.C3 (`../db/transaction/migrations/V005__reject_template_checks.sql`, đề xuất của tài liệu): `chk_csh_action_code` thay `chk_csh_action` (thêm giá trị `note`); `chk_csh_reject_no_free_text CHECK (action_code <> 'reject' OR reason_text IS NULL)`; `chk_csh_note` buộc dòng `note` có `from_state = to_state`, `reason_text` không rỗng, và ghi chú nội bộ (`is_internal_note = true`) không được `visible_to_citizen = true`. Thêm ở task T2.C12 (`../db/transaction/migrations/V007__reject_reason_not_return.sql`, báo cáo V2 lần 3 lỗi L10; đề xuất của tài liệu thực thi luật phân biệt `rejected`/`returned`): `chk_csh_reject_to_rejected` (`action_code = 'reject'` chỉ tới `rejected`), `chk_csh_return_to_returned` (`return` chỉ tới `returned`), `chk_csh_returned_not_reject` (dòng chuyển vào `returned` chỉ có `action_code = 'return'` và không có `reject_reason_code`), ba ràng buộc `NOT VALID` nên lịch sử đã ghi không bị kiểm lại; trigger `trg_csh_reject_reason_active` chặn dòng `reject` mới có mẫu lý do không còn `is_active` (mục 3.10).
 
 Không có `UPDATE` và `DELETE` trên bảng này: cấp quyền ở mức cơ sở dữ liệu chỉ `INSERT` và `SELECT` cho tài khoản ứng dụng, và có trigger `trg_case_state_history_immutable` chặn `UPDATE`, `DELETE`.
 
