@@ -15,7 +15,7 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
     {
         var body = NewOfficer("xung-dot");
         body["roles"] = new JsonArray("system_admin", "unit_leader");
-        using var response = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, body);
+        using var response = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, body, r => r.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")));
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         OpenApiContract.AssertError(text, "VALIDATION_FAILED");
@@ -26,7 +26,7 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
     public async Task Lifecycle_CreateUpdateLockUnlock_WritesAuditAndRevokesSessions()
     {
         // Tạo.
-        using var created = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, NewOfficer("vong-doi"));
+        using var created = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, NewOfficer("vong-doi"), r => r.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")));
         var createdText = await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         OpenApiContract.AssertResponse("/admin/users", "post", 201, createdText);
@@ -81,12 +81,12 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
             "SELECT count(*) FROM identity.officer_role WHERE officer_id = @id AND role_code = 'verification_officer' AND valid_to IS NOT NULL", ("id", id)));
 
         // Khoá: lý do bắt buộc; sau khi khoá token mới cũng bị từ chối.
-        using (var noReason = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject()))
+        using (var noReason = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject(), IfMatch(2)))
         {
             Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
         }
 
-        using (var locked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject { ["reason"] = "Nghỉ phép dài ngày (giả lập)" }))
+        using (var locked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject { ["reason"] = "Nghỉ phép dài ngày (giả lập)" }, IfMatch(2)))
         {
             Assert.Equal(HttpStatusCode.OK, locked.StatusCode);
             OpenApiContract.AssertResponse("/admin/users/{id}/lock", "post", 200, await locked.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -98,7 +98,7 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
             Assert.Equal(HttpStatusCode.Unauthorized, blocked.StatusCode);
         }
 
-        using (var unlocked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/unlock", AdminToken, new JsonObject { ["reason"] = "Đi làm lại (giả lập)" }))
+        using (var unlocked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/unlock", AdminToken, new JsonObject { ["reason"] = "Đi làm lại (giả lập)" }, IfMatch(3)))
         {
             Assert.Equal(HttpStatusCode.OK, unlocked.StatusCode);
         }
@@ -234,6 +234,8 @@ public sealed class AccountLifecycleApiTests(IdentityAppFixture app)
         Assert.Equal(HttpStatusCode.OK, branches.StatusCode);
         OpenApiContract.AssertResponse("/admin/registry-branches", "get", 200, branchText);
     }
+
+    private static Action<HttpRequestMessage> IfMatch(int version) => r => r.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
 
     private static JsonObject NewOfficer(string suffix) => new()
     {

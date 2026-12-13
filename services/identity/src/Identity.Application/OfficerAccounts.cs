@@ -49,7 +49,17 @@ public sealed record AccountPolicy
     /// Số tháng hiệu lực mặc định của tài khoản mới: theo chu kỳ rà soát quyền 6 tháng (AC-034, AC-070).
     /// </summary>
     public int DefaultValidityMonths { get; init; } = 6;
+
+    /// <summary>
+    /// Chu kỳ rà soát quyền theo tháng (AC-034). Nguồn chuẩn là system_setting access_review_months (mặc định 6, docs/03)
+    /// nằm ở schema transaction mà svc_identity không đọc được; identity-service nhận bản sao qua cấu hình
+    /// Gddd:Account:AccessReviewMonths (mục "Cần sửa hợp đồng" của báo cáo T2.2d).
+    /// </summary>
+    public int AccessReviewMonths { get; init; } = 6;
 }
+
+/// <summary>Kết quả khoá, mở khoá (OfficerAccountStatusResult).</summary>
+public sealed record OfficerStatusChanged(Officer Officer, int SessionsRevoked);
 
 /// <summary>
 /// Vòng đời tài khoản cán bộ: tạo, sửa, đổi vai trò và phạm vi, khoá, mở khoá, đặt lại mật khẩu, đặt lại yếu tố
@@ -57,19 +67,59 @@ public sealed record AccountPolicy
 /// AC-053). Các thao tác này không thuộc danh sách đóng bắt buộc ghi mốc (docs/09 mục 9.6, enum
 /// ledger_record_type) nên ledger_record để trống; bản ghi kiểm toán vẫn vào chuỗi băm của blockchain-service.
 /// </summary>
-public sealed class OfficerAccountService(
+public sealed partial class OfficerAccountService(
     IIdentityStore store,
+    IDirectoryQueries queries,
     OfficerAccessService accessService,
     KeycloakSync keycloak,
     SecurityEventWriter events,
     AccountPolicy policy,
     TimeProvider time)
 {
-    /// <summary>Danh sách cán bộ đã lọc theo phạm vi của người xem ở tầng truy vấn.</summary>
-    public Task<(IReadOnlyList<OfficerSummary> Items, int Total)> ListAsync(OfficerPrincipal principal, int page, int pageSize, CancellationToken cancellationToken)
+    /// <summary>
+    /// Danh sách cán bộ đã lọc theo phạm vi của người xem ở tầng truy vấn, kèm số tổng hợp. Danh sách có thư điện tử,
+    /// điện thoại của cán bộ nên mỗi lần đọc ghi kiểm toán nhóm data_access, mã user.list (docs/09 mục 9.5, AC-056).
+    /// </summary>
+    public async Task<OfficerListResult> ListAsync(OfficerPrincipal principal, OfficerListFilter filter, int page, int pageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
-        return store.ListOfficersAsync(OfficerListScope.From(principal.Access), page, pageSize, cancellationToken);
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.Query is { } q && q.Trim().Length < 2)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("q", "min_length")]);
+        }
+
+        var today = accessService.Today;
+        var result = await queries.ListOfficersAsync(
+            OfficerListScope.From(principal.Access), filter, today, today.AddMonths(-policy.AccessReviewMonths), page, pageSize, cancellationToken).ConfigureAwait(false);
+        store.RecordAudit(
+            new AuditEntry
+            {
+                Category = AuditCategory.DataAccess,
+                ActionCode = Permissions.UserList,
+                ActionLabel = "Xem danh sách tài khoản cán bộ",
+                ActorRoleCode = principal.Access.PrimaryRole,
+                TargetType = "officer",
+                ClientIp = principal.Meta.ClientIp,
+                UserAgent = principal.Meta.UserAgent,
+                SessionId = principal.Meta.SessionId,
+                // Không ghi chuỗi tìm kiếm (có thể là họ tên, thư điện tử): chỉ ghi có lọc hay không.
+                Details = new JsonObject
+                {
+                    ["has_query"] = !string.IsNullOrWhiteSpace(filter.Query),
+                    ["account_status"] = ToArray((filter.Statuses ?? []).Select(EnumText.Of)),
+                    ["role_code"] = ToArray(filter.RoleCodes ?? []),
+                    ["registry_branch_id"] = filter.RegistryBranchId?.ToString("D"),
+                    ["access_review_overdue"] = filter.AccessReviewOverdue,
+                    ["page"] = page,
+                    ["result_count"] = result.Items.Count,
+                },
+            },
+            principal.Actor,
+            principal.Meta.RequestId,
+            time.GetUtcNow());
+        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     /// <summary>Tạo tài khoản cán bộ trong sàn và realm cán bộ.</summary>
@@ -81,7 +131,7 @@ public sealed class OfficerAccountService(
         Require(errors, "username", command.Username);
         Require(errors, "full_name", command.FullName);
         Require(errors, "unit_name", command.UnitName);
-        if (string.IsNullOrWhiteSpace(command.Email) || !command.Email.Contains('@', StringComparison.Ordinal))
+        if (!IsEmail(command.Email))
         {
             errors.Add(new ErrorDetail("email", "invalid"));
         }
@@ -188,7 +238,7 @@ public sealed class OfficerAccountService(
         var openScopes = await store.OpenScopesAsync(officer.Id, cancellationToken).ConfigureAwait(false);
         var newScopes = command.DataScopes
             ?? openScopes.Select(s => new ScopeInput(s.ScopeKind, s.AdminUnitCode, s.RegistryBranchId, s.AllowPersonalData)).ToList();
-        if (command.Email is { } email && !email.Contains('@', StringComparison.Ordinal))
+        if (command.Email is not null && !IsEmail(command.Email))
         {
             errors.Add(new ErrorDetail("email", "invalid"));
         }
@@ -213,7 +263,7 @@ public sealed class OfficerAccountService(
             ? await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.PermissionChanged, now, null, null, cancellationToken).ConfigureAwait(false)
             : [];
         var revoked = ended.Count;
-        events.SessionsRevoked(ended, officer.Id == principal.Officer.Id, command.Reason, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked(ended, officer.Id == principal.Officer.Id, command.Reason, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         officer.Version++;
         var details = new JsonObject
         {
@@ -249,13 +299,13 @@ public sealed class OfficerAccountService(
         return (officer, newRoles.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList());
     }
 
-    /// <summary>Khoá tài khoản: không xoá tài khoản, không xoá nhật ký (AC-072); vô hiệu trong Keycloak.</summary>
-    public Task<Officer> LockAsync(OfficerPrincipal principal, Guid officerId, string? reason, CancellationToken cancellationToken) =>
-        ChangeStatusAsync(principal, officerId, reason, true, cancellationToken);
+    /// <summary>Khoá tài khoản: không xoá tài khoản, không xoá nhật ký (AC-072); vô hiệu trong Keycloak. If-Match bắt buộc.</summary>
+    public Task<OfficerStatusChanged> LockAsync(OfficerPrincipal principal, Guid officerId, int expectedVersion, string? reason, CancellationToken cancellationToken) =>
+        ChangeStatusAsync(principal, officerId, expectedVersion, reason, true, cancellationToken);
 
-    /// <summary>Mở khoá tài khoản đang locked.</summary>
-    public Task<Officer> UnlockAsync(OfficerPrincipal principal, Guid officerId, string? reason, CancellationToken cancellationToken) =>
-        ChangeStatusAsync(principal, officerId, reason, false, cancellationToken);
+    /// <summary>Mở khoá tài khoản đang locked. If-Match bắt buộc.</summary>
+    public Task<OfficerStatusChanged> UnlockAsync(OfficerPrincipal principal, Guid officerId, int expectedVersion, string? reason, CancellationToken cancellationToken) =>
+        ChangeStatusAsync(principal, officerId, expectedVersion, reason, false, cancellationToken);
 
     /// <summary>Đặt lại mật khẩu qua Keycloak (QT-AU20..QT-AU24). Không đặt lại yếu tố thứ hai.</summary>
     public async Task<PasswordReset> ResetPasswordAsync(OfficerPrincipal principal, Guid officerId, string? reason, CancellationToken cancellationToken)
@@ -269,7 +319,7 @@ public sealed class OfficerAccountService(
         var ended = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
         var revoked = ended.Count;
-        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked(ended, false, why, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, "user.password_reset", "Đặt lại mật khẩu tài khoản cán bộ", AuditCategory.PermissionChange, officer, true,
                 new JsonObject { ["reason"] = why, ["sessions_revoked"] = revoked }),
@@ -319,7 +369,7 @@ public sealed class OfficerAccountService(
         var ended = await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
         var revoked = ended.Count;
-        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked(ended, false, why, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         var auditId = store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, "user.second_factor_reset", "Đặt lại yếu tố thứ hai của tài khoản cán bộ", AuditCategory.PermissionChange, officer, true,
                 new JsonObject
@@ -409,12 +459,12 @@ public sealed class OfficerAccountService(
         return (officer, caseTypes.Order().ToList());
     }
 
-    private async Task<Officer> ChangeStatusAsync(OfficerPrincipal principal, Guid officerId, string? reason, bool locking, CancellationToken cancellationToken)
+    private async Task<OfficerStatusChanged> ChangeStatusAsync(
+        OfficerPrincipal principal, Guid officerId, int expectedVersion, string? reason, bool locking, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
         var why = RequireReasonField(reason);
-        var officer = await store.FindOfficerAsync(officerId, cancellationToken).ConfigureAwait(false)
-            ?? throw new GdddException(ErrorCodes.NotFound);
+        var officer = await LoadForChangeAsync(officerId, expectedVersion, cancellationToken).ConfigureAwait(false);
         if (locking && officer.Id == principal.Officer.Id)
         {
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("id", "cannot_lock_self")]);
@@ -431,7 +481,7 @@ public sealed class OfficerAccountService(
             ? await SessionManagementService.EndAllAsync(store, officer.Id, OfficerSessionEndReason.PermissionChanged, now, null, null, cancellationToken).ConfigureAwait(false)
             : [];
         var revoked = ended.Count;
-        events.SessionsRevoked(ended, false, why, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked(ended, false, why, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         officer.Version++;
         store.RecordAudit(
             AuditFactory.ForOfficerTarget(principal, locking ? "user.lock" : "user.unlock", locking ? "Khoá tài khoản cán bộ" : "Mở khoá tài khoản cán bộ",
@@ -452,7 +502,7 @@ public sealed class OfficerAccountService(
             await keycloak.RunAsync(k => k.LogoutUserAsync(officer.ExternalId, cancellationToken), "logout_user").ConfigureAwait(false);
         }
 
-        return officer;
+        return new OfficerStatusChanged(officer, revoked);
     }
 
     private async Task EnsureLeaderOfAsync(Guid leaderId, Officer target, CancellationToken cancellationToken)
@@ -627,6 +677,12 @@ public sealed class OfficerAccountService(
             ? throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("reason", "required")])
             : reason.Trim();
 
+    /// <summary>Thư điện tử hợp lệ (format email, minLength 3 của OfficerAccountCreate).</summary>
+    internal static bool IsEmail(string? value) => value is not null && value.Trim().Length >= 3 && EmailPattern().IsMatch(value.Trim());
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex EmailPattern();
+
     private static void Require(List<ErrorDetail> errors, string field, string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -662,6 +718,9 @@ public static class Permissions
 
     /// <summary>Tạo, sửa, khoá tài khoản cán bộ.</summary>
     public const string UserManage = "user.manage";
+
+    /// <summary>Mở đợt rà soát quyền định kỳ (AC-034).</summary>
+    public const string UserReviewOpen = "user.review.open";
 
     /// <summary>Gán vai trò và phạm vi dữ liệu.</summary>
     public const string UserScopeAssign = "user.scope.assign";

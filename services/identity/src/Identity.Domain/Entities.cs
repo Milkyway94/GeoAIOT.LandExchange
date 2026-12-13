@@ -18,6 +18,15 @@ public sealed class RegistryBranch
     /// <summary>region_no.</summary>
     public int RegionNo { get; set; }
 
+    /// <summary>address.</summary>
+    public string? Address { get; set; }
+
+    /// <summary>phone (số liên hệ của cơ quan, không phải dữ liệu cá nhân).</summary>
+    public string? Phone { get; set; }
+
+    /// <summary>email (của cơ quan).</summary>
+    public string? Email { get; set; }
+
     /// <summary>is_active.</summary>
     public bool IsActive { get; set; } = true;
 }
@@ -55,6 +64,9 @@ public sealed class Role
 
     /// <summary>requires_data_scope.</summary>
     public bool RequiresDataScope { get; set; }
+
+    /// <summary>is_system.</summary>
+    public bool IsSystem { get; set; }
 }
 
 /// <summary>permission: một trong 90 mã quyền.</summary>
@@ -256,6 +268,9 @@ public sealed class Officer
 
     /// <summary>last_login_at.</summary>
     public DateTimeOffset? LastLoginAt { get; set; }
+
+    /// <summary>last_access_review_at (AC-034).</summary>
+    public DateOnly? LastAccessReviewAt { get; set; }
 
     /// <summary>version.</summary>
     public int Version { get; set; } = 1;
@@ -499,4 +514,56 @@ public sealed class AdminIpAllowlistEntry
 
     /// <summary>effective_to.</summary>
     public DateTimeOffset? EffectiveTo { get; set; }
+}
+
+/// <summary>
+/// access_review (db/identity/migrations/V004__access_review.sql): một đợt rà soát quyền định kỳ (AC-034). Tài khoản
+/// đã rà soát trong đợt là tài khoản trong phạm vi có officer.last_access_review_at từ ngày mở đợt trở đi.
+/// </summary>
+public sealed class AccessReview
+{
+    /// <summary>Giá trị scope_kind: toàn thành phố (CHECK chk_ar_scope).</summary>
+    public const string ScopeCity = "city";
+
+    /// <summary>Giá trị scope_kind: một chi nhánh.</summary>
+    public const string ScopeBranch = "branch";
+
+    /// <summary>Giá trị status: đang mở (CHECK chk_ar_status).</summary>
+    public const string StatusOpen = "open";
+
+    /// <summary>Giá trị status: đã đóng.</summary>
+    public const string StatusClosed = "closed";
+
+    /// <summary>id.</summary>
+    public Guid Id { get; set; }
+
+    /// <summary>scope_kind: city hoặc branch.</summary>
+    public string ScopeKind { get; set; } = ScopeCity;
+
+    /// <summary>registry_branch_id; có khi và chỉ khi scope_kind = branch.</summary>
+    public Guid? RegistryBranchId { get; set; }
+
+    /// <summary>opened_by.</summary>
+    public Guid OpenedBy { get; set; }
+
+    /// <summary>opened_at.</summary>
+    public DateTimeOffset OpenedAt { get; set; }
+
+    /// <summary>due_date.</summary>
+    public DateOnly DueDate { get; set; }
+
+    /// <summary>note.</summary>
+    public string? Note { get; set; }
+
+    /// <summary>status: open hoặc closed.</summary>
+    public string Status { get; set; } = StatusOpen;
+
+    /// <summary>closed_by.</summary>
+    public Guid? ClosedBy { get; set; }
+
+    /// <summary>closed_at.</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>version.</summary>
+    public int Version { get; set; } = 1;
 }

@@ -141,7 +141,7 @@ public sealed class OfficerSessionService(
             {
                 // QT-A18: khoá phiên ở cả sàn và Keycloak, sinh cảnh báo; service khác giữ sid trong danh sách thu hồi.
                 var system = EventActor.System(SystemProcess);
-                events.SessionsRevoked([session], false, IpOutOfRangeReason, system, meta.RequestId, now);
+                events.SessionsRevoked([session], false, IpOutOfRangeReason, null, system, meta.RequestId, now);
                 var auditId = store.RecordAudit(
                     new AuditEntry
                     {

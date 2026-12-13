@@ -8,7 +8,7 @@ namespace Identity.Api.Endpoints;
 
 /// <summary>
 /// Đường dẫn của cổng quản trị (realm cán bộ). Mọi đường dẫn kiểm token, phiên, dải IP và mã quyền trong service
-/// (không trông vào gateway). Chưa làm trong T2.2 (lý do ở báo cáo): /admin/access-reviews, /admin/privacy-requests/**.
+/// (không trông vào gateway). Chưa làm (lý do ở báo cáo T2.2): /admin/privacy-requests/**.
 /// </summary>
 public static class AdminEndpoints
 {
@@ -25,6 +25,10 @@ public static class AdminEndpoints
         admin.MapGet("/roles", RolesAsync).RequireOfficer(Permissions.UserList);
         // Danh mục chi nhánh không chứa dữ liệu cá nhân hay nội dung hồ sơ: mọi cán bộ đã đăng nhập (đề xuất).
         admin.MapGet("/registry-branches", BranchesAsync).RequireOfficer();
+
+        // AC-034, task T2.C3: GET dùng cùng mã quyền với POST (contracts/openapi).
+        admin.MapGet("/access-reviews", ListAccessReviewsAsync).RequireOfficer(Permissions.UserReviewOpen);
+        admin.MapPost("/access-reviews", OpenAccessReviewAsync).RequireOfficer(Permissions.UserReviewOpen);
 
         admin.MapGet("/users", ListUsersAsync).RequireOfficer(Permissions.UserList);
         admin.MapPost("/users", CreateUserAsync).RequireOfficer(Permissions.UserManage);
@@ -117,10 +121,11 @@ public static class AdminEndpoints
         });
     }
 
-    private static async Task<IResult> RolesAsync(HttpContext http, IIdentityStore store)
+    private static async Task<IResult> RolesAsync(HttpContext http, IIdentityStore store, IDirectoryQueries queries, OfficerAccessService access)
     {
         var (page, size) = Http.Paging(http);
         var roles = await store.ListRolesAsync(http.RequestAborted).ConfigureAwait(false);
+        var counts = await queries.ActiveOfficerCountByRoleAsync(access.Today, http.RequestAborted).ConfigureAwait(false);
         var items = new JsonArray([.. roles.Skip((page - 1) * size).Take(size).Select(r => (JsonNode?)new JsonObject
         {
             ["code"] = r.Role.Code,
@@ -128,6 +133,8 @@ public static class AdminEndpoints
             ["description"] = r.Role.Description,
             ["can_view_case_content"] = r.Role.CanViewCaseContent,
             ["requires_data_scope"] = r.Role.RequiresDataScope,
+            ["is_system"] = r.Role.IsSystem,
+            ["active_officer_count"] = counts.GetValueOrDefault(r.Role.Code),
             ["permissions"] = Http.Array(r.PermissionCodes),
         })]);
         return Http.Page(items, page, size, roles.Count);
@@ -141,6 +148,9 @@ public static class AdminEndpoints
         {
             var o = Mappers.BranchRef(b.Branch);
             o["region_no"] = b.Branch.RegionNo;
+            o["address"] = b.Branch.Address;
+            o["phone"] = b.Branch.Phone;
+            o["email"] = b.Branch.Email;
             o["is_active"] = b.Branch.IsActive;
             o["admin_unit_codes"] = Http.Array(b.AdminUnitCodes);
             return (JsonNode?)o;
@@ -153,19 +163,51 @@ public static class AdminEndpoints
         // Chỉ tài khoản cán bộ (bảng identity.officer), lọc phạm vi ở tầng truy vấn; công dân không nằm trong danh sách
         // quản trị (ràng buộc 9).
         var (page, size) = Http.Paging(http);
-        var (items, total) = await accounts.ListAsync(RequestContext.Officer(http), page, size, http.RequestAborted).ConfigureAwait(false);
+        var filter = new OfficerListFilter(
+            Http.QueryString(http, "q"),
+            Http.QueryList(http, "account_status")?.Select(v => Http.Enum<AccountStatus>(v, "account_status")!.Value).ToList(),
+            Http.QueryList(http, "role_code"),
+            Http.QueryUuid(http, "registry_branch_id"),
+            Http.QueryBool(http, "access_review_overdue"));
+        var result = await accounts.ListAsync(RequestContext.Officer(http), filter, page, size, http.RequestAborted).ConfigureAwait(false);
         var branches = new Dictionary<Guid, RegistryBranch?>();
-        foreach (var branchId in items.Select(i => i.Officer.RegistryBranchId).OfType<Guid>().Distinct())
+        foreach (var branchId in result.Items.Select(i => i.Officer.RegistryBranchId).OfType<Guid>().Distinct())
         {
             branches[branchId] = await store.FindBranchAsync(branchId, http.RequestAborted).ConfigureAwait(false);
         }
 
+        var statusCounts = new JsonObject();
+        foreach (var (status, count) in result.Stats.StatusCounts.OrderBy(p => p.Key))
+        {
+            statusCounts[EnumText.Of(status)] = count;
+        }
+
         return Http.Page(
-            new JsonArray([.. items.Select(i => (JsonNode?)Mappers.Officer(
+            new JsonArray([.. result.Items.Select(i => (JsonNode?)Mappers.Officer(
                 i.Officer, i.RoleCodes, i.Officer.RegistryBranchId is { } b ? branches.GetValueOrDefault(b) : null))]),
             page,
             size,
-            total);
+            result.Total,
+            new JsonObject { ["status_counts"] = statusCounts, ["access_review_overdue_count"] = result.Stats.AccessReviewOverdueCount });
+    }
+
+    private static async Task<IResult> ListAccessReviewsAsync(HttpContext http, AccessReviewService reviews)
+    {
+        var (page, size) = Http.Paging(http);
+        var (items, total) = await reviews.ListAsync(RequestContext.Officer(http), Http.QueryString(http, "status"), page, size, http.RequestAborted)
+            .ConfigureAwait(false);
+        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.AccessReview(i))]), page, size, total);
+    }
+
+    private static async Task<IResult> OpenAccessReviewAsync(HttpContext http, AccessReviewService reviews)
+    {
+        // AccessReviewCreate: additionalProperties false.
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "scope_kind", "registry_branch_id", "due_date", "note");
+        var view = await reviews.OpenAsync(
+            RequestContext.Officer(http),
+            new OpenAccessReviewCommand(Http.Str(body, "scope_kind"), Http.Uuid(body, "registry_branch_id"), Http.Date(body, "due_date"), Http.Str(body, "note")),
+            http.RequestAborted).ConfigureAwait(false);
+        return Http.Data(Mappers.AccessReview(view), StatusCodes.Status201Created);
     }
 
     private static async Task<IResult> CreateUserAsync(HttpContext http, OfficerAccountService accounts, IdempotencyGuard idempotency)
@@ -173,10 +215,10 @@ public static class AdminEndpoints
         var body = Http.Only(
             await Http.BodyAsync(http).ConfigureAwait(false),
             "username", "full_name", "email", "phone", "registry_branch_id", "unit_name", "account_valid_to", "roles", "data_scopes", "reason");
-        // Idempotency-Key không bắt buộc ở đường này (docs/04 mục 1.6 nêu bản phát lại của POST /admin/users).
-        var key = http.Request.Headers.ContainsKey("Idempotency-Key") ? IdempotencyGuard.RequireKey(http) : null;
+        // Idempotency-Key bắt buộc (docs/04 mục 1.6, task T2.C3): bấm hai lần không tạo hai tài khoản.
+        var key = IdempotencyGuard.RequireKey(http);
         var scope = $"create-officer:{RequestContext.Officer(http).Officer.Id:N}";
-        if (key is not null && await idempotency.ReplayAsync(http, scope, key, body).ConfigureAwait(false) is { } replay)
+        if (await idempotency.ReplayAsync(http, scope, key, body, StatusCodes.Status201Created).ConfigureAwait(false) is { } replay)
         {
             return replay;
         }
@@ -197,15 +239,14 @@ public static class AdminEndpoints
         // Mật khẩu tạm trả một lần trong phản hồi này, không lưu, không ghi nhật ký (QT-AU23).
         data["one_time_password"] = created.OneTimePassword;
         data["must_change_on_first_login"] = true;
+        // true ở lần xử lý đầu; bản phát lại lưu false và không có mật khẩu (OfficerAccountCreateResult).
+        data["one_time_password_redelivered"] = true;
         if (created.OneTimePasswordExpiresAt is { } createdExpiry)
         {
             data["one_time_password_expires_at"] = Http.Time(createdExpiry);
         }
 
-        if (key is not null)
-        {
-            await idempotency.StoreAsync(http, scope, key, body, data, IdempotencyGuard.OneTimePasswordFields).ConfigureAwait(false);
-        }
+        await idempotency.StoreAsync(http, scope, key, body, data, IdempotencyGuard.OneTimePasswordFields).ConfigureAwait(false);
 
         return Http.Data(data, StatusCodes.Status201Created, created.Officer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
@@ -221,6 +262,8 @@ public static class AdminEndpoints
             // OfficerAccountUpdate: minProperties 2 (reason và ít nhất một trường thay đổi).
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("body", "min_properties")]);
         }
+
+        RejectNullOrEmpty(body, "email", "unit_name");
 
         var command = new UpdateOfficerCommand(
             Http.Str(body, "full_name"),
@@ -238,16 +281,18 @@ public static class AdminEndpoints
 
     private static async Task<IResult> LockAsync(HttpContext http, Guid id, OfficerAccountService accounts)
     {
+        var version = Http.IfMatch(http);
         var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "reason");
-        var officer = await accounts.LockAsync(RequestContext.Officer(http), id, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(StatusOf(officer));
+        var result = await accounts.LockAsync(RequestContext.Officer(http), id, version, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
+        return StatusResult(result);
     }
 
     private static async Task<IResult> UnlockAsync(HttpContext http, Guid id, OfficerAccountService accounts)
     {
+        var version = Http.IfMatch(http);
         var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "reason");
-        var officer = await accounts.UnlockAsync(RequestContext.Officer(http), id, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(StatusOf(officer));
+        var result = await accounts.UnlockAsync(RequestContext.Officer(http), id, version, Http.Str(body, "reason"), http.RequestAborted).ConfigureAwait(false);
+        return StatusResult(result);
     }
 
     private static async Task<IResult> ResetPasswordAsync(HttpContext http, Guid id, OfficerAccountService accounts, IdempotencyGuard idempotency)
@@ -266,6 +311,7 @@ public static class AdminEndpoints
             ["officer_id"] = result.OfficerId,
             ["one_time_password"] = result.OneTimePassword,
             ["must_change_on_first_login"] = true,
+            ["one_time_password_redelivered"] = true,
             ["sessions_revoked"] = result.SessionsRevoked,
         };
         if (result.ExpiresAt is { } expiry)
@@ -326,12 +372,28 @@ public static class AdminEndpoints
 
     private static string? ReasonOf(JsonObject body) => body["reason"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
-    private static JsonObject StatusOf(Officer officer) => new()
+    /// <summary>OfficerAccountStatusResult kèm ETag phiên bản mới.</summary>
+    private static IResult StatusResult(OfficerStatusChanged result) => Http.Data(
+        new JsonObject
+        {
+            ["officer_id"] = result.Officer.Id,
+            ["account_status"] = EnumText.Of(result.Officer.AccountStatus),
+            ["sessions_revoked"] = result.SessionsRevoked,
+            ["version"] = result.Officer.Version,
+        },
+        etagVersion: result.Officer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Trường gửi lên mà là null hoặc chuỗi rỗng: VALIDATION_FAILED (cột NOT NULL, task T2.C3).</summary>
+    private static void RejectNullOrEmpty(JsonObject body, params string[] fields)
     {
-        ["id"] = officer.Id,
-        ["account_status"] = EnumText.Of(officer.AccountStatus),
-        ["version"] = officer.Version,
-    };
+        foreach (var field in fields)
+        {
+            if (body.ContainsKey(field) && string.IsNullOrWhiteSpace(Http.Str(body, field)))
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(field, "required")]);
+            }
+        }
+    }
 
     private static string ScopeKindOf(OfficerAccess access)
     {

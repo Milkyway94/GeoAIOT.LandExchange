@@ -41,7 +41,7 @@ public sealed class SessionManagementService(
         }
 
         session.End(OfficerSessionEndReason.RevokedSelf, now);
-        events.SessionsRevoked([session], true, null, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked([session], true, null, null, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_own", "Cán bộ đăng xuất từ xa phiên của chính mình", AuditCategory.Auth, principal.Officer, false,
             new JsonObject { ["sid"] = sid }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -73,7 +73,7 @@ public sealed class SessionManagementService(
 
         var now = time.GetUtcNow();
         session.End(OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why);
-        events.SessionsRevoked([session], target.Id == principal.Officer.Id, why, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked([session], target.Id == principal.Officer.Id, why, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_any", "Buộc đăng xuất phiên của tài khoản cán bộ khác", AuditCategory.PermissionChange, target, true,
             new JsonObject { ["sid"] = sid, ["reason"] = why }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -90,7 +90,7 @@ public sealed class SessionManagementService(
         var ended = await EndAllAsync(store, target.Id, OfficerSessionEndReason.RevokedByOther, now, principal.Officer.Id, why, cancellationToken)
             .ConfigureAwait(false);
         var count = ended.Count;
-        events.SessionsRevoked(ended, target.Id == principal.Officer.Id, why, principal.Actor, principal.Meta.RequestId, now);
+        events.SessionsRevoked(ended, target.Id == principal.Officer.Id, why, principal.Officer.Id, principal.Actor, principal.Meta.RequestId, now);
         Audit(principal, "session.revoke_all", "Buộc đăng xuất toàn bộ phiên của tài khoản cán bộ khác", AuditCategory.PermissionChange, target, true,
             new JsonObject { ["revoked_count"] = count, ["reason"] = why }, now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -110,7 +110,7 @@ public sealed class SessionManagementService(
         var session = principal.Session;
         if (session.End(OfficerSessionEndReason.Logout, now))
         {
-            events.SessionsRevoked([session], true, null, principal.Actor, principal.Meta.RequestId, now);
+            events.SessionsRevoked([session], true, null, null, principal.Actor, principal.Meta.RequestId, now);
         }
 
         Audit(principal, "session.logout", "Cán bộ đăng xuất", AuditCategory.Auth, principal.Officer, false, new JsonObject { ["sid"] = session.Sid }, now);
