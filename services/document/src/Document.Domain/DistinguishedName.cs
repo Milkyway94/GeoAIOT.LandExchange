@@ -55,8 +55,10 @@ public static class DistinguishedName
     };
 
     /// <summary>
-    /// Dạng lưu: RFC 4514, RDN cụ thể nhất trước, nối bằng <c>","</c> không khoảng trắng; thuộc tính ngoài bộ tên ngắn
-    /// ghi bằng OID dạng chấm và giá trị chuỗi đã thoát. RDN nhiều thuộc tính nối bằng <c>"+"</c>.
+    /// Dạng lưu (docs/03 mục 6.4b "Dạng lưu và cách so tên phân biệt"): RFC 4514, RDN cụ thể nhất trước, nối bằng
+    /// <c>","</c> không khoảng trắng; thuộc tính ngoài bộ tên ngắn ghi bằng OID dạng chấm; giá trị chuỗi chuẩn hoá Unicode
+    /// NFC rồi mới thoát (RFC 4514 mục 2.4; tiếng Việt dựng sẵn hay tổ hợp cho cùng một chuỗi lưu, task T2.C12). Giá trị
+    /// không phải chuỗi giữ dạng <c>#hex</c> DER, không thoát. RDN nhiều thuộc tính nối bằng <c>"+"</c>.
     /// </summary>
     public static string Canonical(X500DistinguishedName name)
     {
@@ -64,11 +66,14 @@ public static class DistinguishedName
         var parts = new List<string>();
         foreach (var rdn in name.EnumerateRelativeDistinguishedNames())
         {
-            parts.Add(string.Join('+', Attributes(rdn).Select(a => (ShortNames.GetValueOrDefault(a.Oid) ?? a.Oid) + "=" + Escape(a.Value))));
+            parts.Add(string.Join('+', Attributes(rdn).Select(a => (ShortNames.GetValueOrDefault(a.Oid) ?? a.Oid) + "=" + StoredValue(a.Value, a.IsHex))));
         }
 
         return string.Join(',', parts);
     }
+
+    private static string StoredValue(string value, bool isHex) =>
+        isHex ? value : Escape(value.Normalize(NormalizationForm.FormC));
 
     /// <summary>Hai DN dạng chuỗi (RFC 4514 hoặc dạng .NET) chỉ cùng một tên. Chuỗi không đọc được: không bằng.</summary>
     public static bool Equivalent(string? left, string? right)
@@ -143,7 +148,7 @@ public static class DistinguishedName
     }
 
     // SET OF AttributeTypeAndValue của một RDN; giá trị không phải chuỗi giữ dạng #hex DER như RFC 4514.
-    private static IEnumerable<(string Oid, string Value)> Attributes(X500RelativeDistinguishedName rdn)
+    private static IEnumerable<(string Oid, string Value, bool IsHex)> Attributes(X500RelativeDistinguishedName rdn)
     {
         var set = new AsnReader(rdn.RawData, AsnEncodingRules.DER).ReadSetOf(skipSortOrderValidation: true);
         while (set.HasData)
@@ -151,7 +156,8 @@ public static class DistinguishedName
             var pair = set.ReadSequence();
             var oid = pair.ReadObjectIdentifier();
             var raw = pair.ReadEncodedValue();
-            yield return (oid, DecodeString(raw.Span) ?? HexValue(raw));
+            var text = DecodeString(raw.Span);
+            yield return text is null ? (oid, HexValue(raw), true) : (oid, text, false);
         }
     }
 

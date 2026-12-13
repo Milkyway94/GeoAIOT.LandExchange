@@ -499,9 +499,14 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.CaseRejectReasonRequired);
         }
 
-        return await db.RejectReasons.AsNoTracking().FirstOrDefaultAsync(r => r.Code == reasonCode && r.IsActive, cancellationToken)
-            ?? throw new GdddException(ErrorCodes.CaseRejectReasonRequired, details: [Errors.Detail("reject_reason_code", "unknown")]);
+        // QT-AC10a (task T2.C12, V2 lần 3 L10): chỉ mẫu đang hiệu lực. Mẫu đã ngừng dùng, gồm supplement_expired (quá hạn bổ
+        // sung là trả lại `returned`, không phải từ chối, transaction V007), trả issue=inactive. Gọi trước VerifySignature, trước
+        // mọi ghi; CSDL chặn lần cuối bằng trg_csh_reject_reason_active (TransactionDbContext.SaveAsync ánh xạ).
+        var reason = await db.RejectReasons.AsNoTracking().FirstOrDefaultAsync(r => r.Code == reasonCode, cancellationToken)
+            ?? throw Errors.RejectReason(Errors.RejectReasonUnknown);
+        return reason.IsActive ? reason : throw Errors.RejectReason(Errors.RejectReasonInactive);
     }
+
 
     private async Task<TransactionCase> LoadAsync(Guid id, string permission, bool decision, int? expectedVersion, CancellationToken cancellationToken)
     {

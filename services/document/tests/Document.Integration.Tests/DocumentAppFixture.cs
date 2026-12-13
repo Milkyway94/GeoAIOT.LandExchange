@@ -339,6 +339,29 @@ public sealed class DocumentAppFixture : IAsyncLifetime
     }
 
     /// <summary>
+    /// Ký ở giả lập CA bằng chứng thư công dân của <paramref name="nationalId"/> (UID <c>CCCD:...</c>, không khai cho cán
+    /// bộ nào). Giả lập sinh khoá khi nhận lời mời ký đầu tiên cho số định danh, nên gửi một lời mời trước. Dữ liệu giả lập.
+    /// </summary>
+    public async Task<(string SignatureId, string CertificateSerial)> SignAsCitizenAtCaAsync(string nationalId, byte[] digest)
+    {
+        var invite = new System.Text.Json.Nodes.JsonObject
+        {
+            ["signer_ref"] = nationalId,
+            ["hash_algorithm"] = "SHA-256",
+            ["hash"] = Convert.ToBase64String(digest),
+            ["display_text"] = "Sinh tài khoản ký công dân giả lập",
+            ["expires_in_seconds"] = 60,
+        };
+        using (var content = new StringContent(invite.ToJsonString(), System.Text.Encoding.UTF8, "application/json"))
+        using (var response = await Raw.PostAsync(new Uri(CaBaseUrl, "ca/v1/sign-requests"), content))
+        {
+            response.EnsureSuccessStatusCode();
+        }
+
+        return await SignAtCaAsync(SignRequestScript.CitizenKeyPrefix + nationalId, digest);
+    }
+
+    /// <summary>
     /// Token công dân: mang vneid_subject_id (FakeAccessClient tra ra citizen.id), không mang citizen.id
     /// (identity-service tra theo chủ thể, T2.C2).
     /// </summary>

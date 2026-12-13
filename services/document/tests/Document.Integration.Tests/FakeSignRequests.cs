@@ -30,6 +30,15 @@ public sealed class SignRequestScript
     /// <summary>Nhà cung cấp báo hết hạn.</summary>
     public const string Expire = "expire";
 
+    /// <summary>Nhà cung cấp báo hết hạn vì sàn đã huỷ lời mời (reason cancelled_by_relying_party, QT-SR10).</summary>
+    public const string CancelledByRelyingParty = "cancelled_by_relying_party";
+
+    /// <summary>
+    /// Tiền tố hồ sơ khoá công dân ở giả lập CA (<c>citizen:&lt;số định danh&gt;</c>, chứng thư mang UID <c>CCCD:...</c>).
+    /// Khoá sinh khi giả lập nhận lời mời ký đầu tiên cho số định danh đó; bộ chặn tự gửi một lời mời thật trước khi ký.
+    /// </summary>
+    public const string CitizenKeyPrefix = "citizen:";
+
     /// <summary>Tài khoản ký (signer_ref) → hồ sơ khoá của giả lập CA dùng khi ký.</summary>
     public ConcurrentDictionary<string, string> Accounts { get; } = new(StringComparer.Ordinal);
 
@@ -151,6 +160,10 @@ internal sealed class FakeSignRequestHandler(SignRequestScript script) : Delegat
             case SignRequestScript.Expire:
                 state["status"] = "expired";
                 break;
+            case SignRequestScript.CancelledByRelyingParty:
+                state["status"] = "expired";
+                state["reason"] = "cancelled_by_relying_party";
+                break;
         }
 
         return Json(HttpStatusCode.OK, state);
@@ -158,6 +171,11 @@ internal sealed class FakeSignRequestHandler(SignRequestScript script) : Delegat
 
     private async Task<string> SignAtCaAsync(Uri origin, string keyId, string hash, CancellationToken cancellationToken)
     {
+        if (keyId.StartsWith(SignRequestScript.CitizenKeyPrefix, StringComparison.Ordinal))
+        {
+            await ProvisionCitizenKeyAsync(origin, keyId[SignRequestScript.CitizenKeyPrefix.Length..], hash, cancellationToken);
+        }
+
         var payload = new JsonObject { ["key_id"] = keyId, ["hash_algorithm"] = "SHA-256", ["hash"] = hash };
         using var sign = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, "/ca/v1/signatures"))
         {
@@ -166,6 +184,25 @@ internal sealed class FakeSignRequestHandler(SignRequestScript script) : Delegat
         using var response = await base.SendAsync(sign, cancellationToken);
         response.EnsureSuccessStatusCode();
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!["signature_id"]!.GetValue<string>();
+    }
+
+    // Giả lập CA sinh khoá và chứng thư công dân khi nhận lời mời ký đầu tiên cho số định danh (infra/mocks/ca, T2.20).
+    private async Task ProvisionCitizenKeyAsync(Uri origin, string nationalId, string hash, CancellationToken cancellationToken)
+    {
+        var payload = new JsonObject
+        {
+            ["signer_ref"] = nationalId,
+            ["hash_algorithm"] = "SHA-256",
+            ["hash"] = hash,
+            ["display_text"] = "Sinh tài khoản ký công dân giả lập",
+            ["expires_in_seconds"] = 60,
+        };
+        using var invite = new HttpRequestMessage(HttpMethod.Post, new Uri(origin, Prefix))
+        {
+            Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        using var response = await base.SendAsync(invite, cancellationToken);
+        response.EnsureSuccessStatusCode();
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, JsonObject body) =>

@@ -29,7 +29,7 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
 
     /// <summary>
     /// Công dân giả lập có số định danh giả lập. <paramref name="account"/>: <c>scripted</c> — lời mời theo
-    /// <see cref="SignRequestScript"/> (ký bằng khoá officer-valid); <c>none</c> — không có tài khoản ký; <c>real</c> —
+    /// <see cref="SignRequestScript"/> (ký bằng chứng thư công dân của giả lập CA); <c>officer-key</c> — ký bằng khoá officer-valid đã khai cho cán bộ; <c>none</c> — không có tài khoản ký; <c>real</c> —
     /// giả lập CA thật mở tài khoản, cấp chứng thư mang UID CCCD và tự xác nhận.
     /// </summary>
     private (Guid Citizen, string NationalId) NewCitizen(string account = "scripted")
@@ -39,6 +39,12 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         FakeAccessClient.NationalIds[citizen] = nationalId;
         if (account == "scripted")
         {
+            // Chứng thư công dân của giả lập CA (UID CCCD:<số định danh>), không phải chứng thư đã khai cho cán bộ (QT-SIG6).
+            app.SignRequests.Accounts[nationalId] = SignRequestScript.CitizenKeyPrefix + nationalId;
+        }
+        else if (account == "officer-key")
+        {
+            // Nhà cung cấp trả chữ ký bằng chứng thư đã khai cho cán bộ thẩm định (V2 lần 3 G-SEC1).
             app.SignRequests.Accounts[nationalId] = "officer-valid";
         }
         else if (account == "none")
@@ -187,7 +193,7 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         Assert.NotNull(done["completed_at"]);
         var signatureId = done["signature_id"]!.GetValue<string>();
         var serial = done["certificate_serial"]!.GetValue<string>();
-        using (var cert = await app.CaCertificateAsync("officer-valid"))
+        using (var cert = await app.CaCertificateBySignerAsync(nationalId))
         {
             Assert.Equal(CertificateNames.Serial(cert), serial);
         }
@@ -195,7 +201,48 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         // Bên gọi (transaction-service) đưa signature_id, certificate_serial vào VerifySignature như QT-SR8.
         var verdict = await VerifyAsync(signatureId, serial, signed, citizen: citizen);
         Assert.True(verdict.Valid, verdict.FailureReason);
-        Assert.Equal("not_checked_cc189", await EvidenceBindingAsync(signatureId));
+        Assert.Equal("national_id", await EvidenceBindingAsync(signatureId));
+    }
+
+    [Fact]
+    public async Task Citizen_request_answered_with_officer_certificate_is_provider_mismatch()
+    {
+        // QT-SR6 + QT-SIG6 bước a: chữ ký nhà cung cấp trả bằng chứng thư đang khai cho cán bộ không được trao cho công dân,
+        // kể cả khi người thăm dò là công dân (phiên công dân không đọc được bảng gắn; bước a đọc dưới phiên system).
+        var (citizen, nationalId) = NewCitizen("officer-key");
+        var (created, body) = await CreateAsCitizenAsync(citizen, new JsonObject { ["signed_object"] = Signed(Guid.CreateVersion7().ToString("D")) });
+        string id;
+        using (created)
+        {
+            id = (await DataAsync(created, body, HttpStatusCode.Created, "/signing-requests", "post"))["id"]!.GetValue<string>();
+        }
+
+        app.SignRequests.Outcomes[nationalId] = SignRequestScript.Confirm;
+        var done = await PollAsCitizenAsync(citizen, id);
+
+        Assert.Equal(("rejected", "provider_mismatch"), (done["status"]!.GetValue<string>(), done["status_reason"]!.GetValue<string>()));
+        Assert.Null(done["signature_id"]);
+    }
+
+    [Fact]
+    public async Task Citizen_without_national_id_cannot_create_request_no_signer_identity()
+    {
+        // QT-SR3 bổ sung T2.C12: tài khoản ACTIVE, identity-service không trả số định danh.
+        var citizen = Guid.CreateVersion7();
+        FakeAccessClient.NationalIds[citizen] = string.Empty;
+        var invitations = app.SignRequests.Requests.Count;
+        var (response, body) = await CreateAsCitizenAsync(citizen, new JsonObject { ["signed_object"] = Signed(Guid.CreateVersion7().ToString("D")) });
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            OpenApiContract.AssertResponse("/signing-requests", "post", 403, body);
+            OpenApiContract.AssertError(body, "PERMISSION_DENIED");
+            var detail = JsonNode.Parse(body)!["error"]!["details"]![0]!;
+            Assert.Equal(("signer", "no_signer_identity"), (detail["field"]!.GetValue<string>(), detail["issue"]!.GetValue<string>()));
+        }
+
+        Assert.Equal(invitations, app.SignRequests.Requests.Count);
+        Assert.Equal(0L, await Db.ScalarAsync<long>(app, "SELECT count(*) FROM document.signing_request WHERE citizen_id = @c", ("c", citizen)));
     }
 
     [Fact]
@@ -290,6 +337,7 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
     [InlineData(SignRequestScript.Decline, "rejected", "declined_by_signer")]
     [InlineData(SignRequestScript.ProviderReject, "rejected", "provider_rejected")]
     [InlineData(SignRequestScript.Expire, "expired", "expired_unconfirmed")]
+    [InlineData(SignRequestScript.CancelledByRelyingParty, "expired", "cancelled_by_relying_party")]
     public async Task Provider_outcomes_end_the_request_with_machine_reason(string outcome, string status, string reason)
     {
         var (citizen, nationalId) = NewCitizen();
@@ -516,6 +564,8 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
             {
                 Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
                 OpenApiContract.AssertResponse("/admin/signer-bindings/{id}/revoke", "post", 409, againBody);
+                OpenApiContract.AssertError(againBody, "CONFLICT_DUPLICATE");
+                Assert.Equal("already_revoked", JsonNode.Parse(againBody)!["error"]!["details"]![0]!["issue"]!.GetValue<string>());
             }
         }
         finally
@@ -574,11 +624,10 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
     }
 
     [Fact]
-    public async Task Citizen_signature_with_matching_or_other_national_id_in_certificate()
+    public async Task Citizen_submitting_with_officer_bound_certificate_is_signer_mismatch()
     {
-        // Giả lập CA chưa có chứng thư công dân mang UID CCCD (Cần sửa hợp đồng); phần so khớp được kiểm ở kiểm thử
-        // đơn vị OfficerSignatureVerifierTests. Ở đây: công dân có số định danh nhưng chứng thư không mang số → chưa kiểm,
-        // không gọi identity-service.
+        // V2 lần 3 G-SEC1, QT-SIG6 bước a: chứng thư officer-valid đang khai cho cán bộ thẩm định; công dân dùng chữ ký
+        // đó: signer_mismatch, không gọi identity-service.
         var (citizen, _) = NewCitizen();
         var signed = Signed(Guid.CreateVersion7().ToString("D"));
         var (signatureId, serial) = await app.SignAtCaAsync("officer-valid", Digest(signed));
@@ -586,9 +635,23 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
 
         var verdict = await VerifyAsync(signatureId, serial, signed, citizen: citizen);
 
-        Assert.True(verdict.Valid, verdict.FailureReason);
-        Assert.Equal("not_checked_cc189", await EvidenceBindingAsync(signatureId));
+        Assert.False(verdict.Valid);
+        Assert.Equal("signer_mismatch", verdict.FailureReason);
         Assert.Equal(before, FakeAccessClient.SignerIdentityCalls);
+    }
+
+    [Fact]
+    public async Task Citizen_certificate_without_national_id_is_signer_identity_unverifiable()
+    {
+        // QT-SIG6 bước c, mặc định required: officer-gl-02 không khai cho ai, không mang số định danh.
+        var (citizen, _) = NewCitizen();
+        var signed = Signed(Guid.CreateVersion7().ToString("D"));
+        var (signatureId, serial) = await app.SignAtCaAsync("officer-gl-02", Digest(signed));
+
+        var verdict = await VerifyAsync(signatureId, serial, signed, citizen: citizen);
+
+        Assert.False(verdict.Valid);
+        Assert.Equal("signer_identity_unverifiable", verdict.FailureReason);
     }
 
     [Fact]

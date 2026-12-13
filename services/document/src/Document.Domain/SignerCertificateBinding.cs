@@ -145,6 +145,10 @@ public sealed partial class SignerCertificateBinding
         };
     }
 
+    /// <summary>409 CONFLICT_DUPLICATE, details status/already_revoked (QT-SB5, task T2.C12).</summary>
+    public static GdddException AlreadyRevoked() =>
+        new(ErrorCodes.ConflictDuplicate, "Chứng thư đã được thu hồi trước đó.", details: [new ErrorDetail("status", "already_revoked")]);
+
     /// <summary>
     /// Thu hồi (QT-SB5): chỉ active → revoked, có lý do, version tăng đúng 1. Đã thu hồi: CONFLICT_DUPLICATE
     /// (không mở lại; khai dòng mới).
@@ -158,7 +162,7 @@ public sealed partial class SignerCertificateBinding
 
         if (!IsActive)
         {
-            throw new GdddException(ErrorCodes.ConflictDuplicate, "Chứng thư đã được thu hồi trước đó.", details: [new ErrorDetail("status", "already_revoked")]);
+            throw AlreadyRevoked();
         }
 
         Status = StatusRevoked;

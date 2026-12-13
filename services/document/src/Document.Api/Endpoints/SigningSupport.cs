@@ -5,8 +5,6 @@ using System.Text.Json.Nodes;
 using Gddd.Document.Application.Signing;
 using Gddd.Errors;
 using Gddd.Signing;
-using Gddd.Time;
-using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 
 namespace Gddd.Document.Api.Endpoints;
@@ -86,37 +84,6 @@ internal sealed class IdempotencyGuard(IDistributedCache cache, TimeProvider tim
         cache.SetStringAsync(cacheKey, record.ToJsonString(), new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = Retention }, http.RequestAborted);
 
     private static string CacheKey(string scope, string key) => $"document:idempotency:{scope}:{key}";
-}
-
-/// <summary>
-/// Đổi <see cref="SignerCertificateNotRegisteredException"/> sang thân lỗi chuẩn mục 1.4 (422
-/// SIGNER_CERTIFICATE_NOT_REGISTERED). Cục bộ vì Gddd.Errors chưa có mã này (task platform-infra đang thêm); có
-/// rồi thì bỏ lớp này và ném GdddException.
-/// </summary>
-internal sealed class SignerCertificateErrorHandler(TimeProvider time) : IExceptionHandler
-{
-    /// <inheritdoc />
-    public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
-    {
-        if (exception is not SignerCertificateNotRegisteredException error)
-        {
-            return false;
-        }
-
-        var response = new ErrorResponse(new ErrorBody
-        {
-            Code = SignerCertificateNotRegisteredException.Code,
-            Message = SignerCertificateNotRegisteredException.DefaultMessage,
-            Details = error.Details.Count > 0 ? error.Details : null,
-            RequestId = httpContext.TraceIdentifier,
-            OccurredAt = VietnamTime.ToDisplayRfc3339(time.GetUtcNow()),
-            DocUrl = ErrorResponses.DocUrlPrefix + SignerCertificateNotRegisteredException.Code,
-        });
-        httpContext.Response.StatusCode = SignerCertificateNotRegisteredException.HttpStatus;
-        await httpContext.Response.WriteAsJsonAsync(response, ErrorJsonContext.Default.ErrorResponse, cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
-        return true;
-    }
 }
 
 /// <summary>Đọc và kiểm dạng thân yêu cầu JSON của nhóm đường ký số (hợp đồng additionalProperties: false).</summary>

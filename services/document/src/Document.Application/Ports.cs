@@ -234,9 +234,10 @@ public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, Da
 /// dịch vụ ký, kiểm giá trị chữ ký trên đúng giá trị băm, chuỗi chứng thư, mục đích dùng khoá, thu hồi, đúng
 /// số sê-ri và đúng người ký theo docs/04 QT-SIG6 (T2.5g theo hợp đồng T2.C11): cán bộ phải có dòng
 /// signer_certificate_binding active trùng tổ chức cấp và số sê-ri (evidence <c>signer_binding = registry</c>,
-/// <c>binding_id</c>); công dân so số định danh trong chứng thư với số lấy qua GetCitizenSignerIdentity
-/// (<c>national_id</c>), chứng thư không mang số định danh thì <c>not_checked_cc189</c> (CẦN CHỐT: CC-176, CC-189,
-/// CC-192). Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148).
+/// <c>binding_id</c>); công dân (nhánh sửa ở T2.C12): chứng thư đã gắn cho một cán bộ thì <c>signer_mismatch</c>, có số
+/// định danh thì so với số lấy qua GetCitizenSignerIdentity (<c>national_id</c>), không có thì theo
+/// <c>Signatures:CitizenCertificateIdentity</c> (<c>signer_identity_unverifiable</c> mặc định, hoặc
+/// <c>not_checked_cc189</c>) (CẦN CHỐT: CC-176, CC-189, CC-192). Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148).
 /// </summary>
 public interface IOfficerSignatureVerifier
 {
