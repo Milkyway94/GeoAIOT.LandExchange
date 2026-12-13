@@ -113,6 +113,39 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
             : Calls.Fail<ResolveCitizenBySubjectResponse>(StatusCode.NotFound);
     }
 
+    /// <summary>Số định danh giả lập của công dân thử (GetCitizenSignerIdentity, T2.C11). Không phải số thật.</summary>
+    public static ConcurrentDictionary<Guid, string> NationalIds { get; } = new();
+
+    /// <summary>Lời gọi GetCitizenSignerIdentity (đếm để kiểm không gọi thừa).</summary>
+    public static int SignerIdentityCalls => _signerIdentityCalls;
+
+    private static int _signerIdentityCalls;
+
+    public override AsyncUnaryCall<GetCitizenSignerIdentityResponse> GetCitizenSignerIdentityAsync(GetCitizenSignerIdentityRequest request, CallOptions options)
+    {
+        Interlocked.Increment(ref _signerIdentityCalls);
+        return Guid.TryParse(request.CitizenId, out var citizen) && NationalIds.TryGetValue(citizen, out var nationalId)
+            ? Calls.Ok(new GetCitizenSignerIdentityResponse
+            {
+                CitizenId = request.CitizenId,
+                NationalId = nationalId,
+                FullName = "Công dân giả lập",
+                AccountStatus = AccountStatus.Active,
+            })
+            : Calls.Fail<GetCitizenSignerIdentityResponse>(StatusCode.NotFound);
+    }
+
+    public override AsyncUnaryCall<BatchGetOfficerNamesResponse> BatchGetOfficerNamesAsync(BatchGetOfficerNamesRequest request, CallOptions options)
+    {
+        var response = new BatchGetOfficerNamesResponse();
+        foreach (var id in request.OfficerIds.Where(id => Lookup(id) is not null))
+        {
+            response.Officers.Add(new OfficerName { OfficerId = id, FullName = "Cán bộ giả lập " + id[^2..], UnitName = "Chi nhánh giả lập" });
+        }
+
+        return Calls.Ok(response);
+    }
+
     public override AsyncUnaryCall<GetOfficerAccessContextResponse> GetOfficerAccessContextAsync(GetOfficerAccessContextRequest request, CallOptions options) =>
         Lookup(request.OfficerId) is { } found ? Calls.Ok(found) : Calls.Fail<GetOfficerAccessContextResponse>(StatusCode.NotFound);
 
@@ -121,7 +154,9 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
         var request = new GetOfficerAccessContextRequest { OfficerId = officerId };
         if (request.OfficerId == TestData.SystemAdmin.ToString("D"))
         {
-            return Context(TestData.SystemAdmin, "system_admin", canViewContent: false, cityWide: true);
+            var admin = Context(TestData.SystemAdmin, "system_admin", canViewContent: false, cityWide: true);
+            admin.PermissionCodes.Add("user.manage");
+            return admin;
         }
 
         if (request.OfficerId == TestData.Verifier.ToString("D"))
@@ -132,6 +167,13 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
         if (request.OfficerId == TestData.Receiver.ToString("D"))
         {
             return Context(TestData.Receiver, "receiving_officer", canViewContent: true);
+        }
+
+        if (request.OfficerId == TestData.SecondAdmin.ToString("D"))
+        {
+            var admin = Context(TestData.SecondAdmin, "system_admin", canViewContent: false, cityWide: true);
+            admin.PermissionCodes.Add("user.manage");
+            return admin;
         }
 
         if (request.OfficerId == TestData.LockedOfficer.ToString("D"))

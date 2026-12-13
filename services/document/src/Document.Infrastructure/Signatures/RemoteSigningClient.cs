@@ -103,6 +103,42 @@ public sealed class RemoteSigningClient(HttpClient http, IOptions<SignatureOptio
         return ToSigningCertificate(body.CertificatePem, body.ChainPem);
     }
 
+    /// <summary>
+    /// Chứng thư của tài khoản ký <paramref name="keyId"/> (provider_signer_ref, QT-SB3); null khi nhà cung cấp không
+    /// có (404). Lỗi khác, không gọi được, dữ liệu sai: INTEGRATION_UNAVAILABLE.
+    /// </summary>
+    public async Task<SigningCertificate?> FindCertificateAsync(string keyId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url("ca/v1/keys/" + Uri.EscapeDataString(keyId)));
+        Authorize(request);
+        try
+        {
+            using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return null;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new GdddException(ErrorCodes.IntegrationUnavailable, "Dịch vụ ký số không trả được chứng thư.");
+            }
+
+            var body = await response.Content.ReadFromJsonAsync(SignatureJsonContext.Default.KeyResponse, cancellationToken)
+                ?? throw new GdddException(ErrorCodes.IntegrationUnavailable);
+            return ToSigningCertificate(body.CertificatePem, body.ChainPem);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, "Không gọi được dịch vụ ký số.", innerException: ex);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, "Dịch vụ ký số trả chứng thư không hợp lệ.", innerException: ex);
+        }
+    }
+
     private static SigningCertificate ToSigningCertificate(string certificatePem, string[] chainPem)
     {
         var certificate = X509Certificate2.CreateFromPem(certificatePem);

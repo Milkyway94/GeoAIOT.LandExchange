@@ -10,8 +10,8 @@ namespace Gddd.Document.Integration.Tests;
 
 /// <summary>
 /// VerifySignature với người ký là công dân (task T2.5f theo hợp đồng T2.C10: proto VerifySignatureRequest
-/// citizen_id, document V005 chk_osv_signer, docs/04 QT-C18a). CẦN CHỐT: CC-189 — chưa kiểm chứng thư thuộc
-/// đúng công dân, evidence ghi signer_binding = not_checked_cc189.
+/// citizen_id, document V005 chk_osv_signer, docs/04 QT-C18a). Chứng thư của giả lập CA không mang số định danh nên
+/// với công dân evidence ghi signer_binding = not_checked_cc189 (QT-SIG6; CẦN CHỐT: CC-189).
 /// </summary>
 [Collection(DocumentAppGroup.Name)]
 public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
@@ -134,7 +134,7 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
     }
 
     [Fact]
-    public async Task Officer_signature_keeps_officer_id_and_no_citizen_marker()
+    public async Task Officer_signature_keeps_officer_id_and_registry_binding()
     {
         var caseId = Guid.CreateVersion7().ToString("D");
         var digest = Digest(caseId);
@@ -144,7 +144,8 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
 
         var row = await RowAsync(signatureId);
         Assert.Equal((TestData.Verifier, (Guid?)null), (row.Officer, row.Citizen));
-        Assert.Null(SignerBinding(row.Evidence));
+        // QT-SIG6 (T2.5g): khớp dòng signer_certificate_binding active của chính cán bộ.
+        Assert.Equal("registry", SignerBinding(row.Evidence));
     }
 
     [Fact]

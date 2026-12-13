@@ -183,11 +183,23 @@ public sealed record SignedObjectKeys(string ActionCode, string TargetType, stri
 public sealed record SignatureSigner
 {
     /// <summary>
-    /// Giá trị evidence.signer_binding khi người ký là công dân: chưa kiểm chứng thư thuộc đúng công dân.
-    /// CẦN CHỐT: CC-189 — quy tắc gắn chứng thư với công dân (docs/12); tới khi chốt chỉ kiểm chuỗi chứng thư,
-    /// hiệu lực, thu hồi và mã băm.
+    /// Giá trị evidence.signer_binding khi người ký là công dân và chứng thư không mang số định danh nhận ra được:
+    /// không kiểm chứng thư thuộc đúng công dân (docs/04 QT-SIG6). CẦN CHỐT: CC-189 (chữ ký của công dân),
+    /// CC-192 (chỗ và dạng số định danh trong chứng thư).
     /// </summary>
     public const string CitizenBindingNotChecked = "not_checked_cc189";
+
+    /// <summary>
+    /// evidence.signer_binding khi cán bộ ký: chứng thư trùng (tổ chức cấp, số sê-ri) của một dòng
+    /// signer_certificate_binding đang active của chính cán bộ (QT-SIG6; CẦN CHỐT: CC-176 còn mở).
+    /// </summary>
+    public const string OfficerBindingRegistry = "registry";
+
+    /// <summary>
+    /// evidence.signer_binding khi công dân ký và số định danh trong chứng thư khớp số định danh lấy từ VNeID qua
+    /// AccessService.GetCitizenSignerIdentity (QT-SIG6; CẦN CHỐT: CC-189, CC-192).
+    /// </summary>
+    public const string CitizenBindingNationalId = "national_id";
 
     private SignatureSigner(Guid? officerId, Guid? citizenId)
     {

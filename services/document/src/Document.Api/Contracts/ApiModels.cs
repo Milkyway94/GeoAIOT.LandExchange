@@ -115,4 +115,7 @@ public sealed record HealthDto(string Status);
 [JsonSerializable(typeof(DataEnvelope<IReadOnlyList<DocumentTypeDto>>))]
 [JsonSerializable(typeof(DataEnvelope<WithdrawnDocumentDto>))]
 [JsonSerializable(typeof(HealthDto))]
+[JsonSerializable(typeof(DataEnvelope<SigningRequestDto>))]
+[JsonSerializable(typeof(DataEnvelope<SignerBindingDto>))]
+[JsonSerializable(typeof(PageEnvelope<SignerBindingDto>))]
 public sealed partial class DocumentJsonContext : JsonSerializerContext;
