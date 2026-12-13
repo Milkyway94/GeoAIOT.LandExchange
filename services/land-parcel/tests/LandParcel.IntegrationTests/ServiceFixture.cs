@@ -111,6 +111,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerAccessProvider>(Officers);
             services.RemoveAll<ICitizenResolver>();
             services.AddSingleton<ICitizenResolver>(Citizens);
+            services.RemoveAll<LandParcel.Application.ICitizenDirectory>();
+            services.AddSingleton<LandParcel.Application.ICitizenDirectory>(Citizens);
             // Client gRPC thật tới máy chủ giả lập: kiểm cả thông điệp gửi đi và cách đổi mã lỗi gRPC.
             services.RemoveAll<Gddd.Document.V1.DocumentService.DocumentServiceClient>();
             services.AddSingleton(new Gddd.Document.V1.DocumentService.DocumentServiceClient(Grpc.Channel));
@@ -286,15 +288,35 @@ public sealed class FakeScanStore : LandParcel.Application.IRestrictionScanStore
     }
 }
 
-/// <summary>Giả lập identity-service ResolveCitizenBySubject (dữ liệu giả lập).</summary>
-public sealed class FakeCitizens : ICitizenResolver
+/// <summary>
+/// Giả lập identity-service ResolveCitizenBySubject và ResolveCitizenByNationalId theo băm (dữ liệu giả lập). Băm số
+/// định danh của công dân chỉ trả khi kiểm thử đăng ký trong <see cref="NationalIdHashes"/> (docs/04 QT-P1a).
+/// </summary>
+public sealed class FakeCitizens : ICitizenResolver, LandParcel.Application.ICitizenDirectory
 {
     public static string Subject(Guid citizenId) => "vneid-" + citizenId.ToString("N");
 
+    /// <summary>citizen.id → national_id_hash trả ở ResolveCitizenBySubject.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<Guid, byte[]> NationalIdHashes { get; } = new();
+
+    /// <summary>Băm (hex) không tra được vì identity-service giả lập "không gọi được".</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> UnavailableHashes { get; } = new(StringComparer.Ordinal);
+
     public Task<CitizenIdentity> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken) =>
         vneidSubjectId.StartsWith("vneid-", StringComparison.Ordinal) && Guid.TryParseExact(vneidSubjectId["vneid-".Length..], "N", out var id)
-            ? Task.FromResult(new CitizenIdentity(id, true))
+            ? Task.FromResult(new CitizenIdentity(id, true, NationalIdHashes.GetValueOrDefault(id)))
             : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+
+    public Task<Guid?> FindCitizenIdByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken)
+    {
+        if (UnavailableHashes.ContainsKey(Convert.ToHexString(nationalIdHash)))
+        {
+            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable);
+        }
+
+        var match = NationalIdHashes.FirstOrDefault(kv => kv.Value.AsSpan().SequenceEqual(nationalIdHash));
+        return Task.FromResult(match.Value is null ? null : (Guid?)match.Key);
+    }
 }
 
 /// <summary>Ghi lỗi phía service ra tệp server-errors.log cạnh tệp kiểm thử để chẩn đoán khi kiểm thử hỏng.</summary>

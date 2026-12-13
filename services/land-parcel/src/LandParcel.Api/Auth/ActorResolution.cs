@@ -3,6 +3,7 @@ using Gddd.DataScope;
 using Gddd.Errors;
 using Gddd.Identity.V1;
 using LandParcel.Application;
+using LandParcel.Infrastructure;
 using LandParcel.Infrastructure.Identity;
 
 namespace LandParcel.Api.Auth;
@@ -59,6 +60,9 @@ public sealed class RealmOptions
 /// </summary>
 public static class ActorResolution
 {
+    /// <summary>Tên tiến trình gắn chủ sử dụng với công dân (QT-P1a) trong nhật ký.</summary>
+    public const string CitizenOwnerLinkProcess = "citizen-owner-link";
+
     /// <summary>Đường công khai: vai trò gddd_public_read, chỉ view công khai.</summary>
     public static RouteGroupBuilder AsPublic(this RouteGroupBuilder group)
     {
@@ -154,7 +158,28 @@ public static class ActorResolution
 
         var subject = ReadText(http.User, realm.SubjectClaim);
         var citizen = await http.RequestServices.GetRequiredService<ICitizenResolver>().ResolveAsync(subject, http.RequestAborted);
-        return citizen.Active ? citizen.CitizenId : throw new GdddException(ErrorCodes.PermissionDenied);
+        if (!citizen.Active)
+        {
+            throw new GdddException(ErrorCodes.PermissionDenied);
+        }
+
+        if (citizen.NationalIdHash is { } hash)
+        {
+            await LinkOwnersAsync(http, citizen.CitizenId, hash);
+        }
+
+        return citizen.CitizenId;
+    }
+
+    /// <summary>
+    /// docs/04 QT-P1a (a): trước khi chạy QT-P1, gắn citizen_id cho dòng chủ sử dụng hiện hành cùng băm số định danh.
+    /// Chạy trong phạm vi DI riêng dưới ngữ cảnh tài khoản dịch vụ (công dân không đọc được dòng chưa gắn với mình).
+    /// </summary>
+    private static async Task LinkOwnersAsync(HttpContext http, Guid citizenId, byte[] nationalIdHash)
+    {
+        await using var scope = SystemScopes.Create(
+            http.RequestServices.GetRequiredService<IServiceScopeFactory>(), CitizenOwnerLinkProcess, http.TraceIdentifier);
+        await scope.ServiceProvider.GetRequiredService<CitizenOwnerLinker>().LinkForCitizenAsync(citizenId, nationalIdHash, http.RequestAborted);
     }
 
     private static string ReadText(ClaimsPrincipal user, string claim)

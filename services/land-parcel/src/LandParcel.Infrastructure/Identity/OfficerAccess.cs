@@ -1,6 +1,8 @@
 using Gddd.Errors;
 using Gddd.Identity.V1;
 using Grpc.Core;
+using LandParcel.Application;
+using LandParcel.Domain;
 
 namespace LandParcel.Infrastructure.Identity;
 
@@ -28,7 +30,11 @@ public interface IOfficerAccessProvider
 /// <summary>Kết quả tra công dân theo claim vneid_subject_id.</summary>
 /// <param name="CitizenId">identity.citizen.id.</param>
 /// <param name="Active">account_status = active.</param>
-public sealed record CitizenIdentity(Guid CitizenId, bool Active);
+/// <param name="NationalIdHash">
+/// citizen.national_id_hash (proto trường 4, task T2.C11) để gắn parcel_owner.citizen_id theo docs/04 QT-P1a; null khi
+/// identity-service không trả (bản cũ hơn T2.C11) hoặc khi đọc mã công dân thẳng từ claim. Không ghi nhật ký.
+/// </param>
+public sealed record CitizenIdentity(Guid CitizenId, bool Active, byte[]? NationalIdHash = null);
 
 /// <summary>Tra công dân theo claim vneid_subject_id (ResolveCitizenBySubject, CC-106).</summary>
 public interface ICitizenResolver
@@ -48,7 +54,7 @@ public sealed class IdentityOptions
 }
 
 /// <summary>Gọi <c>gddd.identity.v1.AccessService</c>.</summary>
-public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient client) : IOfficerAccessProvider, ICitizenResolver
+public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient client) : IOfficerAccessProvider, ICitizenResolver, ICitizenDirectory
 {
     /// <inheritdoc />
     public async Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken)
@@ -91,13 +97,37 @@ public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient 
         {
             var response = await client.ResolveCitizenBySubjectAsync(
                 new ResolveCitizenBySubjectRequest { VneidSubjectId = vneidSubjectId }, cancellationToken: cancellationToken);
+            var hash = response.HasNationalIdHash && response.NationalIdHash.Length == ParcelOwner.NationalIdHashLength
+                ? response.NationalIdHash.ToByteArray()
+                : null;
             return Guid.TryParse(response.CitizenId, out var id)
-                ? new CitizenIdentity(id, response.AccountStatus == AccountStatus.Active)
+                ? new CitizenIdentity(id, response.AccountStatus == AccountStatus.Active, hash)
                 : throw new GdddException(ErrorCodes.AuthRequired);
         }
         catch (RpcException ex)
         {
             throw Translate(ex);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>ResolveCitizenByNationalId với khoá national_id_hash (task T2.C11, docs/04 QT-P1a). Không ghi nhật ký băm.</remarks>
+    public async Task<Guid?> FindCitizenIdByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(nationalIdHash);
+        try
+        {
+            var response = await client.ResolveCitizenByNationalIdAsync(
+                new ResolveCitizenByNationalIdRequest { NationalIdHash = Google.Protobuf.ByteString.CopyFrom(nationalIdHash) }, cancellationToken: cancellationToken);
+            return Guid.TryParse(response.CitizenId, out var id) ? id : null;
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            return null;
+        }
+        catch (RpcException ex)
+        {
+            throw GrpcErrors.FromRpcException(ex);
         }
     }
 
