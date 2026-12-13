@@ -168,6 +168,26 @@ public sealed class SigningRequestTests
     }
 
     [Theory]
+    [InlineData("signer_identity_unverifiable", "signer_identity_unverifiable")]
+    [InlineData("signer_mismatch", "provider_mismatch")]
+    [InlineData("digest_mismatch", "provider_mismatch")]
+    [InlineData("signature_not_found", "provider_mismatch")]
+    public async Task Inspection_failure_maps_to_status_reason_qt_sr6(string inspectionReason, string expected)
+    {
+        // QT-SR6, QT-SR10 (task T2.C13): QT-SIG6 bước c tách thành signer_identity_unverifiable, lệch khác vẫn provider_mismatch.
+        var created = (await Commands(AsCitizen()).CreateAsync(Input(), CancellationToken.None)).Request;
+        _provider.States[created.ProviderRequestRef] = new ProviderSignStatus("signed", "sig-kiem", null);
+        _inspector.Results["sig-kiem"] = new SignatureInspection(false, inspectionReason, null, null);
+
+        var result = await Commands(AsCitizen()).GetAsync(created.Id, CancellationToken.None);
+
+        Assert.Equal((SigningRequestStatus.RejectedStatus, expected), (result.Status, result.StatusReason));
+        Assert.Null(result.SignatureId);
+        Assert.Null(result.CertificateSerial);
+        Assert.Matches("^[a-z][a-z0-9_]*$", result.StatusReason!);
+    }
+
+    [Theory]
     [InlineData("declined_by_signer", "declined_by_signer")]
     [InlineData("declined", "declined_by_signer")]
     [InlineData("policy", "provider_rejected")]

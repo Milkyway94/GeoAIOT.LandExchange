@@ -75,6 +75,49 @@ public sealed class DatabaseConstraintErrorsTests
     }
 
     [Fact]
+    public void V007_reject_not_return_group_is_validation_failed_on_is_active()
+    {
+        Assert.True(DatabaseConstraintErrors.TryTranslate(
+            new FakePostgresException("23514", "new row for relation \"reject_reason\" violates check constraint \"chk_reject_not_return_group\"", "chk_reject_not_return_group"),
+            out var error));
+        Assert.Equal(ErrorCodes.ValidationFailed, error.Code);
+        Assert.Equal(400, error.Definition.HttpStatus);
+        Assert.Equal([new ErrorDetail("is_active", "return_group")], error.Details!);
+        Assert.Equal("chk_reject_not_return_group", error.Reason);
+    }
+
+    [Fact]
+    public void V007_inactive_reject_reason_trigger_is_reject_reason_required_inactive()
+    {
+        const string Text = "case_state_history: ly do tu choi supplement_expired khong con hieu luc hoac thuoc nhom tra lai (returned)";
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new InvalidOperationException("ef", new FakePostgresException("23514", Text)), out var error));
+        Assert.Equal(ErrorCodes.CaseRejectReasonRequired, error.Code);
+        Assert.Equal(422, error.Definition.HttpStatus);
+        Assert.Equal([new ErrorDetail("reject_reason_code", "inactive")], error.Details!);
+    }
+
+    [Fact]
+    public void Check_violation_without_constraint_and_other_text_stays_generic()
+    {
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("23514", "thong diep khac"), out var error));
+        Assert.Equal(ErrorCodes.ValidationFailed, error.Code);
+        Assert.Equal([new ErrorDetail("constraint", "check_violation")], error.Details!);
+    }
+
+    [Theory]
+    [InlineData("chk_csh_reject_to_rejected")]
+    [InlineData("chk_csh_return_to_returned")]
+    [InlineData("chk_csh_returned_not_reject")]
+    public void V007_case_history_shape_check_is_internal_error_with_constraint_reason(string constraint)
+    {
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("23514", "x", constraint), out var error));
+        Assert.Equal(ErrorCodes.InternalError, error.Code);
+        Assert.Equal(500, error.Definition.HttpStatus);
+        Assert.Equal(constraint, error.Reason);
+        Assert.Null(error.Details);
+    }
+
+    [Fact]
     public void Raise_exception_P0001_is_read_like_23000()
     {
         Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("P0001", "Thua dat dang co ho so CT-9"), out var known));

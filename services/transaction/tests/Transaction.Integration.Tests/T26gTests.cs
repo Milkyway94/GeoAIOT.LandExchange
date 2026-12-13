@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using Gddd.Errors;
 using Npgsql;
-using Transaction.Infrastructure.Persistence;
 
 namespace Transaction.Integration.Tests;
 
@@ -109,18 +108,21 @@ public sealed class T26gTests(ServiceFixture fixture)
     }
 
     [Fact]
-    public async Task Database_TriggerOnInactiveReason_MapsTo422Inactive_ShapeChecksAreNot500()
+    public async Task Database_TriggerOnInactiveReason_MapsTo422Inactive_ShapeChecksAre500()
     {
         var (id, _, _) = await CaseFlowTests.SubmittedAsync(fixture);
         var caseId = Guid.Parse(id);
 
-        // Dòng reject lọt tới CSDL với mẫu đã ngừng dùng: trg_csh_reject_reason_active chặn.
+        // Dòng reject lọt tới CSDL với mẫu đã ngừng dùng: trg_csh_reject_reason_active chặn; libs dịch theo docs/04
+        // mục 1.5 (task T2.C13) sang 422 CASE_REJECT_REASON_REQUIRED, issue inactive, cùng dạng kiểm QT-AC10a.
         var trigger = await InsertHistoryAsync(caseId, "rejected", "reject", "supplement_expired");
-        Assert.True(TransactionDbContext.IsInactiveRejectReason(trigger));
-        var mapped = Transaction.Application.Errors.RejectReason(Transaction.Application.Errors.RejectReasonInactive, trigger);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(trigger, out var mapped));
         Assert.Equal(422, mapped.Definition.HttpStatus);
+        Assert.Equal(ErrorCodes.CaseRejectReasonRequired, mapped.Code);
+        Assert.Equal(new ErrorDetail("reject_reason_code", "inactive"), Assert.Single(mapped.Details!));
 
-        // Hình dạng reject -> rejected, return -> returned (V007): đi đường chung của libs, 400 không phải 500.
+        // Hình dạng reject -> rejected, return -> returned (V007): lỗi lập trình của service, 500 INTERNAL_ERROR kèm tên
+        // ràng buộc (docs/04 mục 1.5, task T2.C13).
         foreach (var (toState, action, reason, constraint) in new[]
         {
             ("returned", "reject", "no_certificate", "chk_csh_reject_to_rejected"),
@@ -128,11 +130,11 @@ public sealed class T26gTests(ServiceFixture fixture)
         })
         {
             var ex = await InsertHistoryAsync(caseId, toState, action, reason);
-            Assert.False(TransactionDbContext.IsInactiveRejectReason(ex));
             Assert.Equal(constraint, ex.ConstraintName);
             Assert.True(DatabaseConstraintErrors.TryTranslate(ex, out var translated));
-            Assert.Equal(400, translated.Definition.HttpStatus);
-            Assert.Equal(ErrorCodes.ValidationFailed, translated.Definition.Code);
+            Assert.Equal(500, translated.Definition.HttpStatus);
+            Assert.Equal(ErrorCodes.InternalError, translated.Definition.Code);
+            Assert.Equal(constraint, translated.Reason);
         }
 
         Assert.Equal(0L, await fixture.ScalarAsync<long>(

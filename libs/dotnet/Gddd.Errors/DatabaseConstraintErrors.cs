@@ -18,7 +18,13 @@ namespace Gddd.Errors;
 /// mục <c>uq_case_exclusive_open</c> (hai hồ sơ độc quyền mở đồng thời trên một thửa) là
 /// <see cref="ErrorCodes.CaseTypeIncompatible"/>.</description></item>
 /// <item><term>23514 check_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>, trường là tên
-/// ràng buộc nếu có, <c>reason</c> nguyên văn tên ràng buộc; riêng <c>chk_case_partial</c> là <see cref="ErrorCodes.CasePartialScopeUndefined"/>.</description></item>
+/// ràng buộc nếu có, <c>reason</c> nguyên văn tên ràng buộc; riêng <c>chk_case_partial</c> là <see cref="ErrorCodes.CasePartialScopeUndefined"/>.
+/// Ba nhánh của db/transaction V007 (docs/04 mục 1.5, task T2.C13) áp trước dòng chung: <c>chk_reject_not_return_group</c>
+/// là <see cref="ErrorCodes.ValidationFailed"/> với <c>details</c> <c>is_active</c>/<c>return_group</c>; trigger
+/// <c>trg_csh_reject_reason_active</c> (không mang tên ràng buộc, khớp theo đoạn đầu thông điệp) là
+/// <see cref="ErrorCodes.CaseRejectReasonRequired"/> với <c>details</c> <c>reject_reason_code</c>/<c>inactive</c>;
+/// <c>chk_csh_reject_to_rejected</c>, <c>chk_csh_return_to_returned</c>, <c>chk_csh_returned_not_reject</c> là lỗi lập
+/// trình của service nên <see cref="ErrorCodes.InternalError"/> kèm <c>reason</c> nguyên văn tên ràng buộc.</description></item>
 /// <item><term>23503 foreign_key_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>: tham
 /// chiếu tới đối tượng không có (hoặc xoá đối tượng còn được tham chiếu).</description></item>
 /// <item><term>23502 not_null_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>, trường là
@@ -61,6 +67,26 @@ public static class DatabaseConstraintErrors
 
     /// <summary>Ràng buộc hồ sơ một phần thửa phải có diện tích và mô tả phần (db/shared).</summary>
     public const string PartialCaseCheck = "chk_case_partial";
+
+    /// <summary>Mẫu lý do <c>supplement_expired</c> (nhóm trả lại) không được bật lại (db/transaction V007).</summary>
+    public const string RejectNotReturnGroupCheck = "chk_reject_not_return_group";
+
+    /// <summary>
+    /// Đoạn đầu cố định của thông điệp trigger <c>trg_csh_reject_reason_active</c> (hàm
+    /// <c>guard_reject_reason_active</c>, db/transaction V007). Trigger không mang tên ràng buộc.
+    /// </summary>
+    public const string InactiveRejectReasonMessagePrefix = "case_state_history: ly do tu choi";
+
+    /// <summary>
+    /// Ràng buộc hình dạng dòng lịch sử (db/transaction V007): chỉ vi phạm khi service tự ghi sai (lỗi lập trình),
+    /// người gọi không gây ra được, nên trả INTERNAL_ERROR.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CaseHistoryShapeChecks = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "chk_csh_reject_to_rejected",
+        "chk_csh_return_to_returned",
+        "chk_csh_returned_not_reject",
+    };
 
     private static readonly (string Fragment, string Code)[] TriggerMessages =
     [
@@ -108,6 +134,12 @@ public static class DatabaseConstraintErrors
             UniqueViolation => new GdddException(ErrorCodes.ConflictDuplicate, details: null, innerException: original),
             CheckViolation when constraint == PartialCaseCheck =>
                 new GdddException(ErrorCodes.CasePartialScopeUndefined, reason: reason, innerException: original),
+            CheckViolation when constraint == RejectNotReturnGroupCheck => new GdddException(ErrorCodes.ValidationFailed,
+                reason: constraint, details: [new ErrorDetail("is_active", "return_group")], innerException: original),
+            CheckViolation when constraint is null && reason.StartsWith(InactiveRejectReasonMessagePrefix, StringComparison.Ordinal) =>
+                new GdddException(ErrorCodes.CaseRejectReasonRequired, details: [new ErrorDetail("reject_reason_code", "inactive")], innerException: original),
+            CheckViolation when constraint is not null && CaseHistoryShapeChecks.Contains(constraint) =>
+                new GdddException(ErrorCodes.InternalError, reason: constraint, innerException: original),
             CheckViolation => new GdddException(ErrorCodes.ValidationFailed, reason: constraint ?? "constraint",
                 details: [new ErrorDetail(constraint ?? "constraint", "check_violation")], innerException: original),
             NotNullViolation => new GdddException(ErrorCodes.ValidationFailed,

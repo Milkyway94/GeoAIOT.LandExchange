@@ -30,6 +30,13 @@ public static class SigningRequestReasons
     /// <summary>Bản ghi chữ ký của nhà cung cấp không khớp mã băm hoặc không thuộc đúng người ký (QT-SIG6).</summary>
     public const string ProviderMismatch = "provider_mismatch";
 
+    /// <summary>
+    /// Người ký là công dân, bản ghi chữ ký khớp mã băm nhưng chứng thư không chứng minh được danh tính công dân
+    /// (QT-SIG6 bước c, <c>failure_reason = signer_identity_unverifiable</c>); tách khỏi <see cref="ProviderMismatch"/>
+    /// theo docs/04 QT-SR6, QT-SR10 (task T2.C13). Cán bộ không bao giờ có mã này.
+    /// </summary>
+    public const string SignerIdentityUnverifiable = "signer_identity_unverifiable";
+
     /// <summary>Hết hạn mà nhà cung cấp chưa xác nhận.</summary>
     public const string ExpiredUnconfirmed = "expired_unconfirmed";
 

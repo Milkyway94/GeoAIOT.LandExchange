@@ -128,11 +128,17 @@ public sealed class OfficerCaseCommands(
         return (c, run, checks);
     }
 
-    /// <summary>PATCH /admin/cases/{id}/verification/{condition_code}: kết luận chính thức một điều kiện.</summary>
-    public async Task<VerificationCheck> DecideConditionAsync(Guid id, VerificationConditionCode code, ConditionInput input, CancellationToken cancellationToken)
+    /// <summary>
+    /// PATCH /admin/cases/{id}/verification/{condition_code}: kết luận chính thức một điều kiện. QT-VD1 (task T2.C13):
+    /// <paramref name="expectedVersion"/> là If-Match, so với version của hồ sơ (không phải VerificationCheck.version);
+    /// lệch thì CONFLICT_STALE_VERSION, không ghi gì. Thành công thì tăng version hồ sơ trong cùng giao dịch với dòng kết
+    /// luận mới; khoá lạc quan (version là concurrency token) chặn hai cán bộ kết luận cùng lúc ghi đè lặng lẽ.
+    /// </summary>
+    /// <returns>Dòng kết luận mới và version mới của hồ sơ (trả trong ETag).</returns>
+    public async Task<(VerificationCheck Row, int CaseVersion)> DecideConditionAsync(Guid id, int expectedVersion, VerificationConditionCode code, ConditionInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var c = await LoadAsync(id, Permissions.CaseEligibilityDecide, true, null, cancellationToken);
+        var c = await LoadAsync(id, Permissions.CaseEligibilityDecide, true, expectedVersion, cancellationToken);
         if (c.State != CaseState.Verifying)
         {
             throw Errors.InvalidTransition(c.State, CaseState.Verifying);
@@ -143,6 +149,8 @@ public sealed class OfficerCaseCommands(
         await using var transaction = await Tx.BeginAsync(db, cancellationToken);
         var row = OfficialRow(c, code, input, now);
         await article55.AppendAsync(c.Id, [row], [], now, cancellationToken);
+        c.Version++;
+        c.UpdatedAt = now;
 
         // CẦN CHỐT: T2.6-LEDGER-VERIFICATION — kết luận từng điều kiện ghi mốc theo lô (case_step_change); quyết định duyệt
         // cuối cùng mới ghi mốc tức thời (case_approval).
@@ -162,7 +170,7 @@ public sealed class OfficerCaseCommands(
             settings, new JsonObject { ["condition_code"] = EnumText.Of(code), ["result"] = EnumText.Of(row.Result) }, AuditCategory.CaseDecision, now);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(transaction, cancellationToken);
-        return row;
+        return (row, c.Version);
     }
 
     /// <summary>POST /admin/cases/{id}/approve (QT-AC4..AC9).</summary>

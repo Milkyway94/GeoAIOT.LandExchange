@@ -38,14 +38,34 @@ internal static class OfficerEndpoints
             return Http.Page(await q.OfficerListAsync(filter, allowed, page, size, http.RequestAborted), page, size);
         });
 
-        g.MapGet("/cases/{id:guid}", async (Guid id, HttpContext http, CaseQueries q) => Http.Data(await q.OfficerDetailAsync(id, http.RequestAborted)));
-
-        g.MapPost("/cases/{id:guid}/receive", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
+        g.MapGet("/cases/{id:guid}", async (Guid id, HttpContext http, CaseQueries q) =>
         {
+            // ETag là version của hồ sơ, giá trị If-Match của mọi thao tác trên hồ sơ (kể cả PATCH verification, QT-VD1).
+            var detail = await q.OfficerDetailAsync(id, http.RequestAborted);
+            return Http.Data(detail, etagVersion: Http.ETag(detail["version"]!.GetValue<int>()));
+        });
+
+        g.MapPost("/cases/{id:guid}/receive", async (Guid id, HttpContext http, OfficerCaseCommands commands, ActorContext actor, IDistributedCache cache) =>
+        {
+            // QT-RC1 (task T2.C13): If-Match bắt buộc, Idempotency-Key tuỳ chọn; có khoá thì phát lại phản hồi lần đầu.
             var version = Http.IfMatch(http);
+            var key = IdempotencyGuard.OptionalKey(http);
             var body = await Http.BodyAsync(http, allowEmpty: true);
+            var guard = new IdempotencyGuard(cache);
+            var scope = actor.Label + ":receive:" + id.ToString("D");
+            if (key is not null && await guard.ReplayAsync(http, scope, key, body) is { } replay)
+            {
+                return replay;
+            }
+
             var (c, audit) = await commands.ReceiveAsync(id, version, Http.Str(body, "note"), http.RequestAborted);
-            return Http.Data(Views.StateResult(c, audit));
+            var data = Views.StateResult(c, audit);
+            if (key is not null)
+            {
+                await guard.StoreAsync(http, scope, key, body, data);
+            }
+
+            return Http.Data(data);
         });
 
         g.MapPost("/cases/{id:guid}/assign", async (Guid id, HttpContext http, OfficerCaseCommands commands, CaseQueries q) =>
@@ -215,18 +235,22 @@ internal static class OfficerEndpoints
             return Http.Page(await q.VerificationQueueAsync(status, page, size, http.RequestAborted), page, size);
         });
 
-        g.MapGet("/cases/{id:guid}/verification", async (Guid id, HttpContext http, CaseQueries q) => Http.Data(await q.VerificationDetailAsync(id, http.RequestAborted)));
+        g.MapGet("/cases/{id:guid}/verification", async (Guid id, HttpContext http, CaseQueries q) =>
+        {
+            var (detail, caseVersion) = await q.VerificationDetailWithVersionAsync(id, http.RequestAborted);
+            return Http.Data(detail, etagVersion: Http.ETag(caseVersion));
+        });
 
         g.MapPost("/cases/{id:guid}/verification/claim", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
         {
             var (c, run, checks) = await commands.ClaimAsync(id, Http.IfMatch(http), http.RequestAborted);
-            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions), etagVersion: c.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions), etagVersion: Http.ETag(c.Version));
         });
 
         g.MapPost("/cases/{id:guid}/verification/refresh", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
         {
             var (c, run, checks) = await commands.RefreshAsync(id, http.RequestAborted);
-            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions));
+            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions), etagVersion: Http.ETag(c.Version));
         });
 
         g.MapGet("/cases/{id:guid}/assignable-officers", async (Guid id, HttpContext http, CaseQueries q) =>
@@ -237,6 +261,8 @@ internal static class OfficerEndpoints
 
         g.MapPatch("/cases/{id:guid}/verification/{conditionCode}", async (Guid id, string conditionCode, HttpContext http, OfficerCaseCommands commands) =>
         {
+            // QT-VD1 (task T2.C13): If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version).
+            var version = Http.IfMatch(http);
             var code = Http.Enum<VerificationConditionCode>(conditionCode, "condition_code")!.Value;
             var body = await Http.BodyAsync(http);
             var input = new ConditionInput(
@@ -246,7 +272,8 @@ internal static class OfficerEndpoints
                 Http.Str(body, "source_reference"),
                 Http.Str(body, "evidence_note"),
                 Http.Uuid(body, "related_restriction_id"));
-            return Http.Data(Views.VerificationCheck(await commands.DecideConditionAsync(id, code, input, http.RequestAborted)));
+            var (row, caseVersion) = await commands.DecideConditionAsync(id, version, code, input, http.RequestAborted);
+            return Http.Data(Views.VerificationCheck(row), etagVersion: Http.ETag(caseVersion));
         });
 
         g.MapGet("/cases/{id:guid}/history", async (Guid id, HttpContext http, CaseQueries q) =>

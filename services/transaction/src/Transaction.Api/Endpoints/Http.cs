@@ -115,11 +115,19 @@ internal static class Http
         where TEnum : struct, Enum =>
         text is null ? null : EnumText.TryParse<TEnum>(text, out var e) ? e : throw Invalid(name);
 
-    /// <summary>Header If-Match: "&lt;version&gt;" (docs/04 mục 1.8). Thiếu thì VALIDATION_FAILED.</summary>
+    /// <summary>
+    /// Header If-Match: "&lt;version&gt;" (docs/04 mục 1.8). Thiếu thì VALIDATION_FAILED issue <c>required</c>; có mà không
+    /// đọc được số version thì VALIDATION_FAILED issue <c>invalid_format</c> (docs/04 QT-VD1, task T2.C13).
+    /// </summary>
     public static int IfMatch(HttpContext http)
     {
         ArgumentNullException.ThrowIfNull(http);
         var raw = http.Request.Headers.IfMatch.ToString().Trim();
+        if (raw.Length == 0)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("If-Match", "required")]);
+        }
+
         if (raw.StartsWith("W/", StringComparison.Ordinal))
         {
             raw = raw[2..];
@@ -127,8 +135,11 @@ internal static class Http
 
         return int.TryParse(raw.Trim('"'), NumberStyles.None, CultureInfo.InvariantCulture, out var v)
             ? v
-            : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("If-Match", "required")]);
+            : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("If-Match", "invalid_format")]);
     }
+
+    /// <summary>ETag "&lt;version&gt;" (docs/04 mục 1.8).</summary>
+    public static string ETag(int version) => version.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Thời điểm theo giờ Việt Nam, RFC 3339.</summary>
     public static string? Time(DateTimeOffset? value) => value is { } v ? VietnamTime.ToDisplayRfc3339(v) : null;
@@ -302,6 +313,13 @@ internal sealed class IdempotencyGuard(IDistributedCache cache)
 
         return key.Length > 64 ? throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("Idempotency-Key", "max_length")]) : key;
     }
+
+    /// <summary>
+    /// Header Idempotency-Key tuỳ chọn (docs/04 mục 1.6 "Nhận tuỳ chọn", QT-RC1, task T2.C13): không có thì null, có thì
+    /// kiểm như <see cref="RequireKey"/>.
+    /// </summary>
+    public static string? OptionalKey(HttpContext http) =>
+        http.Request.Headers["Idempotency-Key"].ToString().Length == 0 ? null : RequireKey(http);
 
     /// <summary>Phát lại phản hồi đã lưu; null khi khoá chưa dùng. Khoá dùng với thân khác trả IDEMPOTENCY_KEY_REUSED.</summary>
     public async Task<IResult?> ReplayAsync(HttpContext http, string scope, string key, JsonObject body)
