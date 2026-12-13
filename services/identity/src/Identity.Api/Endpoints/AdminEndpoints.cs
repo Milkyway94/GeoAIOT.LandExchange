@@ -74,6 +74,8 @@ public static class AdminEndpoints
             ["account_valid_to"] = Http.Day(p.Officer.AccountValidTo),
             ["signing_certificate_valid_to"] = Http.Day(p.Officer.SigningCertificateValidTo),
             ["last_login_at"] = Http.Time(p.Officer.LastLoginAt),
+            // Task T2.C8: cùng lược đồ OfficerSelf với GET /admin/users.
+            ["last_access_review_at"] = Http.Day(p.Officer.LastAccessReviewAt),
         };
         if (factors.Count > 0)
         {
