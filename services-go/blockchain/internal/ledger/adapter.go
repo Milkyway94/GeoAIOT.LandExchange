@@ -72,6 +72,14 @@ type Adapter interface {
 	Health(ctx context.Context) Health
 }
 
+// ValidatorReporter là phần tuỳ chọn của một Adapter lớp chuỗi khối: số validator đang trả lời, đọc qua
+// RPC của mạng (LedgerLayerStatus.validators_online, task T2.3c). Lớp không hiện thực interface này
+// (lớp 1, và Besu, NDAChain khi chưa có đầu nối) trả validators_online = null; không bao giờ suy từ
+// validator_count hay đặt giá trị giả. Lỗi đọc cũng là null.
+type ValidatorReporter interface {
+	ValidatorsOnline(ctx context.Context) (int, error)
+}
+
 // Registry giữ một hiện thực cho mỗi lớp.
 type Registry struct {
 	adapters map[Network]Adapter

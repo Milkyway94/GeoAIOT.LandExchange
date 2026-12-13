@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -115,7 +116,7 @@ func optString(q map[string][]string, k string) *string {
 
 func parseAuditFilter(r *http.Request) (store.AuditFilter, error) {
 	if err := onlyParams(r, "category", "action_code", "actor_officer_id", "target_type", "target_id", "result",
-		"occurred_from", "occurred_to", "cursor", "limit"); err != nil {
+		"occurred_from", "occurred_to", "network", "anchor_status", "cursor", "limit"); err != nil {
 		return store.AuditFilter{}, err
 	}
 	q := r.URL.Query()
@@ -138,6 +139,19 @@ func parseAuditFilter(r *http.Request) (store.AuditFilter, error) {
 	}
 	if f.To, err = optTime(q, "occurred_to"); err != nil {
 		return f, err
+	}
+	if v := first(q, "network"); v != "" {
+		n, err := ledger.ParseNetwork(v)
+		if err != nil {
+			return f, validation("network", "một trong local_hash_chain, besu, ndachain")
+		}
+		f.Network = &n
+	}
+	if v := first(q, "anchor_status"); v != "" {
+		if v != store.AnchorStatusPending && v != store.AnchorStatusAnchored {
+			return f, validation("anchor_status", "một trong pending, anchored")
+		}
+		f.AnchorStatus = &v
 	}
 	if v := first(q, "limit"); v != "" {
 		if f.Limit, err = strconv.Atoi(v); err != nil || f.Limit < 1 || f.Limit > maxLimit {
@@ -177,6 +191,14 @@ func (h *Handler) listAudit(w http.ResponseWriter, r *http.Request, c caller) {
 	data := make([]map[string]any, 0, len(entries))
 	for _, e := range entries {
 		data = append(data, auditDTO(e, primary, c.access.CanViewCaseContent))
+	}
+	action := actionAuditRead
+	if !c.access.Has(access.PermAuditRead) {
+		action = actionAuditReadOwn
+	}
+	if err := h.logRead(r, c, action, nil, map[string]any{"filters": queryDetails(r), "result_count": len(entries)}); err != nil {
+		h.fail(ctx, w, c.requestID, "ghi nhật ký lần đọc nhật ký kiểm toán", err)
+		return
 	}
 	meta := map[string]any{"limit": f.Limit, "next_cursor": nil}
 	if more && len(entries) > 0 {
@@ -218,30 +240,33 @@ func (h *Handler) primaryAnchors(r *http.Request, entries []store.AuditEntry) (m
 	return out, nil
 }
 
-// auditDTO dựng AuditLogEntry. Cán bộ không có vai trò xem nội dung hồ sơ (quản trị hệ thống) không
-// nhận target_label và details: hai trường này có thể chứa mã hồ sơ và nội dung nghiệp vụ (CLAUDE.md
-// ràng buộc 9, AC-013). CẦN CHỐT: T2.3b-AUDIT-ADMIN-MASK — danh sách trường che với quản trị hệ thống.
+// auditDTO dựng AuditLogEntry. Cán bộ không có vai trò xem nội dung hồ sơ (quản trị hệ thống) vẫn nhận
+// target_label (mã hồ sơ) nhưng không nhận details (docs/09 mục 9.5, T2.C3; CLAUDE.md ràng buộc 9).
+// CẦN CHỐT: T2.3c-DETAILS-CONTENT-KEYS — docs/09 chỉ nói "bỏ các khoá chứa nội dung hồ sơ" mà chưa có danh
+// sách khoá; service bỏ cả details (tập rộng nhất, không lộ nội dung) tới khi có danh sách.
+// anchor là lô primary, null khi bản ghi không thuộc diện ghi mốc hoặc chưa vào lô; anchor_status cho biết
+// lý do (T2.C3). Không bao giờ có mã giả.
 func auditDTO(e store.AuditEntry, primary map[store.RecordKey]store.AnchorDetail, canViewContent bool) map[string]any {
 	details := json.RawMessage(e.Details)
-	if len(details) == 0 {
+	if len(details) == 0 || !canViewContent {
 		details = json.RawMessage("{}")
-	}
-	targetLabel := e.TargetLabel
-	if !canViewContent {
-		details, targetLabel = json.RawMessage("{}"), nil
 	}
 	out := map[string]any{"id": e.ID, "occurred_at": ts(e.OccurredAt), "category": e.Category,
 		"action_code": e.ActionCode, "action_label": e.ActionLabel, "actor_kind": e.ActorKind, "actor_label": e.ActorLabel,
-		"actor_role_code": e.ActorRoleCode, "target_type": e.TargetType, "target_id": e.TargetID, "target_label": targetLabel,
+		"actor_role_code": e.ActorRoleCode, "target_type": e.TargetType, "target_id": e.TargetID, "target_label": e.TargetLabel,
 		"result": e.Result, "admin_unit_code": e.AdminUnitCode, "client_ip": e.ClientIP, "request_id": e.RequestID,
-		"is_sensitive": e.IsSensitive, "details": details}
+		"is_sensitive": e.IsSensitive, "details": details, "anchor": nil, "anchor_status": anchorNotApplicable}
 	if k, ok := recordKey(e); ok {
+		out["anchor_status"] = store.AnchorStatusPending
 		if a, ok := primary[k]; ok {
-			out["anchor"] = anchorRefDTO(a)
+			out["anchor"], out["anchor_status"] = anchorRefDTO(a), store.AnchorStatusAnchored
 		}
 	}
 	return out
 }
+
+// anchorNotApplicable là anchor_status của dòng không có bản ghi ghi mốc.
+const anchorNotApplicable = "not_applicable"
 
 // anchorRefDTO dựng AnchorRef (common.yaml). Trường lớp sổ cái không trả về thì null, không giả.
 func anchorRefDTO(a store.AnchorDetail) map[string]any {
@@ -283,8 +308,8 @@ func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request, c caller) {
 	}
 	k, ok := recordKey(e)
 	if !ok {
-		// Hành động không thuộc danh sách bắt buộc ghi mốc: không có bằng chứng.
-		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+		// Hành động không thuộc danh sách bắt buộc ghi mốc: không có bằng chứng (T2.C3).
+		apperr.WriteHTTP(w, apperr.New(apperr.LedgerRecordNotApplicable), c.requestID)
 		return
 	}
 	chainRow, err := h.Store.FindChain(ctx, k.RecordType, k.RecordID)
@@ -292,21 +317,30 @@ func (h *Handler) auditProof(w http.ResponseWriter, r *http.Request, c caller) {
 		h.fail(ctx, w, c.requestID, "đọc chuỗi băm", err)
 		return
 	}
+	if chainRow == nil {
+		// Dòng nhật ký có bản ghi ghi mốc mà chuỗi băm không có mắt: không dựng bằng chứng (không có
+		// record_hash thật để trả). Ghi lỗi để vận hành đối chiếu (docs/09 mục 9.10).
+		h.Logger.ErrorContext(ctx, "bản ghi ghi mốc không có mắt chuỗi", slog.String("audit_log_id", e.ID),
+			slog.String("record_type", string(k.RecordType)), slog.String("record_id", k.RecordID))
+		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+		return
+	}
 	anchors, err := h.Store.AnchorsOfRecords(ctx, []store.RecordKey{k})
 	if err != nil {
 		h.fail(ctx, w, c.requestID, "đọc lô ghi mốc", err)
 		return
 	}
-	if chainRow == nil || len(anchors) == 0 {
-		// Bản ghi còn trong hàng chờ, chưa vào lô nào: chưa có bằng chứng; không dựng bằng chứng giả.
-		// CẦN CHỐT: T2.3b-PROOF-PENDING — hợp đồng AnchorProof đòi anchors ít nhất một phần tử.
-		apperr.WriteHTTP(w, apperr.New(apperr.NotFound), c.requestID)
+	if err := h.logRead(r, c, actionProofRead, &e.ID, nil); err != nil {
+		h.fail(ctx, w, c.requestID, "ghi nhật ký lần đọc bằng chứng", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": proofDTO(e, k, chainRow, anchors)})
+	writeJSON(w, http.StatusOK, map[string]any{"data": proofDTO(e, k, chainRow, anchors, h.primaryNetwork())})
 }
 
-func proofDTO(e store.AuditEntry, k store.RecordKey, chainRow *store.ChainRow, anchors []store.AnchorDetail) map[string]any {
+// proofDTO dựng AnchorProof. Chưa có lô trên lớp primary: anchor_status pending, anchors chỉ chứa lô thật
+// (rỗng khi chưa vào lô nào), primary_network là lớp primary hiện hành; không phần tử giả (T2.C3).
+func proofDTO(e store.AuditEntry, k store.RecordKey, chainRow *store.ChainRow, anchors []store.AnchorDetail,
+	currentPrimary ledger.Network) map[string]any {
 	items := make([]map[string]any, 0, len(anchors))
 	var primaryNetwork, groupID any
 	for _, a := range anchors {
@@ -326,9 +360,14 @@ func proofDTO(e store.AuditEntry, k store.RecordKey, chainRow *store.ChainRow, a
 			primaryNetwork, groupID = string(a.Network), a.GroupID
 		}
 	}
+	status := store.AnchorStatusAnchored
+	if primaryNetwork == nil {
+		status, primaryNetwork = store.AnchorStatusPending, string(currentPrimary)
+	}
 	return map[string]any{"audit_log_id": e.ID, "record_type": string(k.RecordType),
 		"record_hash": hex.EncodeToString(chainRow.RecordHash), "primary_network": primaryNetwork,
-		"anchor_group_id": groupID, "anchors": items, "verification_hint": verificationHint}
+		"anchor_group_id": groupID, "anchors": items, "verification_hint": verificationHint,
+		"anchor_status": status, "hash_chain_seq": chainRow.Seq}
 }
 
 // AuditLogSummary (docs/04 mục 3.13).

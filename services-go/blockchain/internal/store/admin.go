@@ -68,8 +68,50 @@ type AuditFilter struct {
 	TargetType     *string
 	TargetID       *string
 	From, To       *time.Time
-	After          *AuditCursor
-	Limit          int
+	// Network: chỉ dòng có bản ghi ghi mốc đã vào một lô trên lớp này (anchor_record_link, T2.3c).
+	Network *ledger.Network
+	// AnchorStatus: "pending" (có bản ghi ghi mốc, chưa vào lô nào trên lớp primary) hoặc "anchored".
+	AnchorStatus *string
+	After        *AuditCursor
+	Limit        int
+}
+
+// Hai biểu thức bản ghi ghi mốc của một dòng audit_log: cột (từ T2.3b) trước, khoá details sau (dòng cũ).
+const (
+	ledgerTypeExpr = `COALESCE(a.ledger_record_type::text, a.details->'ledger_record'->>'record_type')`
+	ledgerIDExpr   = `COALESCE(a.ledger_record_id::text, a.details->'ledger_record'->>'record_id')`
+)
+
+// Giá trị lọc anchor_status (OpenAPI GET /admin/audit-logs).
+const (
+	AnchorStatusPending  = "pending"
+	AnchorStatusAnchored = "anchored"
+)
+
+// anchoredOn là điều kiện "bản ghi ghi mốc của dòng a đã vào một lô thoả cond" (cond trên ba).
+func anchoredOn(cond string) string {
+	return `EXISTS (SELECT 1 FROM blockchain.anchor_record_link arl JOIN blockchain.blockchain_anchor ba ON ba.id = arl.anchor_id
+		WHERE arl.record_type::text = ` + ledgerTypeExpr + ` AND arl.record_id::text = ` + ledgerIDExpr + ` AND ` + cond + `)`
+}
+
+// ledgerConds dựng điều kiện của hai bộ lọc network, anchor_status.
+func (f AuditFilter) ledgerConds(a *sqlArgs) []string {
+	var conds []string
+	if f.Network != nil {
+		conds = append(conds, anchoredOn("ba.network::text = "+a.add(string(*f.Network))))
+	}
+	if f.AnchorStatus != nil {
+		primary := anchoredOn("ba.anchor_role = 'primary'")
+		switch *f.AnchorStatus {
+		case AnchorStatusPending:
+			conds = append(conds, ledgerTypeExpr+" IS NOT NULL AND NOT "+primary)
+		case AnchorStatusAnchored:
+			conds = append(conds, primary)
+		default:
+			conds = append(conds, "false")
+		}
+	}
+	return conds
 }
 
 // AuditEntry là một dòng audit_log trả cho cán bộ.
@@ -142,6 +184,7 @@ func (s *Store) ListAudit(ctx context.Context, sc AuditScope, f AuditFilter) ([]
 	if f.To != nil {
 		conds = append(conds, "a.occurred_at < "+a.add(*f.To))
 	}
+	conds = append(conds, f.ledgerConds(a)...)
 	if f.After != nil {
 		conds = append(conds, "(a.occurred_at, a.id) < ("+a.add(f.After.OccurredAt)+", "+a.add(f.After.ID)+"::uuid)")
 	}

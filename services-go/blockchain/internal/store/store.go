@@ -16,8 +16,10 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"gddd-cantho/libs/go/apperr"
+	"gddd-cantho/libs/go/apperr/pgerr"
 )
 
 // chainLockKey bằng khoá trong hàm enforce_hash_chain_link (db/blockchain V001, V003).
@@ -102,12 +104,22 @@ func lockChain(ctx context.Context, t pgx.Tx) error {
 	return nil
 }
 
-// IsDataError cho biết lỗi là lỗi dữ liệu (SQLSTATE lớp 22 hoặc 23: sai kiểu, vi phạm ràng
-// buộc, không có phân vùng): thử lại không giải quyết được.
+// IsDataError cho biết lỗi là lỗi dữ liệu: thử lại không giải quyết được. Lớp 23 (vi phạm ràng buộc,
+// không có phân vùng) dịch bằng libs/go apperr/pgerr (bảng docs/04 mục 1.5) thành mã nghiệp vụ; lớp 22
+// (sai kiểu, sai định dạng) pgerr không ánh xạ nên đọc SQLSTATE qua interface SQLState() của lỗi driver.
+// Xung đột tuần tự hoá, thiếu quyền và trigger không nhận ra (INTERNAL_ERROR) không phải lỗi dữ liệu.
 func IsDataError(err error) bool {
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
-		return len(pg.Code) == 5 && (pg.Code[:2] == "22" || pg.Code[:2] == "23")
+	if e, ok := pgerr.Translate(err); ok {
+		switch e.Code {
+		case apperr.ConflictStaleVersion, apperr.PermissionDenied, apperr.DataScopeDenied, apperr.InternalError:
+			return false
+		}
+		return true
+	}
+	var st interface{ SQLState() string }
+	if errors.As(err, &st) {
+		code := st.SQLState()
+		return len(code) == 5 && code[:2] == "22"
 	}
 	return false
 }

@@ -1,4 +1,4 @@
-# blockchain-service (task T2.3, T2.3b)
+# blockchain-service (task T2.3, T2.3b, T2.3c)
 
 Service hạ tầng Go giữ sổ cái ba lớp sau một interface Adapter/Strategy (CLAUDE.md ràng buộc 6,
 docs/02 ADR-005, docs/09 mục 9.6, docs/11 mục 11.4a).
@@ -15,7 +15,8 @@ docs/02 ADR-005, docs/09 mục 9.6, docs/11 mục 11.4a).
 | Kiểm toàn chuỗi định kỳ | `internal/integrity` | Chuỗi băm, dấu thời gian mắt chuỗi và mức lô; kết quả ghi nhật ký giám sát |
 | Hộp thư ra | `internal/outbox` | `audit.anchor_confirmed`, `audit.anchor_failed`, `security.alert_raised` v2 (`client_ip_hash` HMAC với `GDDD_IP_HASH_KEY`, chung muối với identity-service) |
 | Phân vùng tháng `audit_log` | `internal/partition` | `blockchain.ensure_audit_log_partitions(3)` khi khởi động và mỗi ngày; cảnh báo khi DEFAULT có dòng hoặc dưới hai tháng phía trước (docs/10 mục 10.6) |
-| Tuyến quản trị | `internal/auth`, `internal/access`, `internal/adminapi` | `GET /api/v1/admin/audit-logs`, `/audit-logs/summary`, `/audit-logs/{id}/proof`, `/anchors`, `/ledger/status`; token realm cán bộ (sub, sid), quyền và phạm vi đọc từ identity-service ở mỗi yêu cầu (`GetOfficerAccessContextByExternalId`), phạm vi phường xã ở tầng truy vấn. Chưa dựng: `POST /admin/audit-logs/export`, `GET /admin/audit-logs/security-alerts` |
+| Cảnh báo bảo mật | `internal/ingest` (`alert.go`), `internal/store` (`alerts.go`) | Tiêu thụ `security.alert_raised` v2 (topic `gddd.domain.security`, cùng nhóm tiêu thụ): mỗi cảnh báo một dòng `audit_log` `security.alert.<alert_code>`, `id` = `source_event_id` = `event_id`, mức và `client_ip_hash` ở `details`, không IP dạng rõ; danh mục mã theo docs/09 mục 9.5 |
+| Tuyến quản trị | `internal/auth`, `internal/access`, `internal/adminapi` | `GET /api/v1/admin/audit-logs` (lọc thêm `network`, `anchor_status`; `anchor` null kèm `anchor_status`), `/audit-logs/summary`, `/audit-logs/{id}/proof` (chưa vào lô: 200 `pending`, `anchors` rỗng; không áp dụng: 404 `LEDGER_RECORD_NOT_APPLICABLE`), `/audit-logs/security-alerts`, `POST /audit-logs/security-alerts/{id}/acknowledge` (`security_alert_review`, ghi lần hai 409), `/anchors`, `/ledger/status` (`validators_online` chỉ từ hiện thực lớp, null khi không đọc được); mỗi lần đọc nhật ký, cảnh báo, bằng chứng và mỗi lần ghi nhận ghi một dòng `audit_log` `data_access`; token realm cán bộ (sub, sid), quyền, phạm vi và họ tên đọc từ identity-service ở mỗi yêu cầu, phạm vi phường xã ở tầng truy vấn. Chưa dựng: `POST /admin/audit-logs/export` (yêu cầu kết xuất tạo ở reporting-service, chưa có kênh gọi) |
 
 Không có cờ, biến môi trường hay nhánh mã nào bỏ qua ghi mốc. Sổ cái không khả dụng thì lô nằm
 chờ, không bao giờ sinh `tx_hash`, số khối hay mã xác minh giả.

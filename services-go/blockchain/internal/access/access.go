@@ -24,7 +24,19 @@ const (
 	PermAuditRead = "audit.read"
 	// PermAuditReadOwn: xem nhật ký của chính mình.
 	PermAuditReadOwn = "audit.read_own"
+	// PermSecurityAlertRead: xem và ghi nhận đã xem cảnh báo bảo mật (docs/06 mục 2.4: quản trị hệ thống
+	// "Có", lãnh đạo đơn vị "Phạm vi").
+	PermSecurityAlertRead = "security.alert.read"
 )
+
+// maxNameBatch là số officer_id tối đa một lần gọi BatchGetOfficerNames (access_service.proto).
+const maxNameBatch = 200
+
+// OfficerName là họ tên và đơn vị của một cán bộ (OfficerRef của OpenAPI).
+type OfficerName struct {
+	FullName string
+	UnitName string
+}
 
 // ErrOfficerNotFound báo identity-service không có cán bộ mang sub này.
 var ErrOfficerNotFound = errors.New("không có cán bộ")
@@ -51,9 +63,11 @@ func (c Context) Has(permission string) bool {
 	return c.Active && slices.Contains(c.PermissionCodes, permission)
 }
 
-// Provider trả ngữ cảnh phân quyền theo sub (và sid nếu có).
+// Provider trả ngữ cảnh phân quyền theo sub (và sid nếu có) và họ tên cán bộ.
 type Provider interface {
 	OfficerAccessBySubject(ctx context.Context, subject, sid string) (Context, error)
+	// OfficerNames trả họ tên, đơn vị theo officer.id; id không có thì vắng trong kết quả.
+	OfficerNames(ctx context.Context, ids []string) (map[string]OfficerName, error)
 }
 
 // GRPCProvider gọi AccessService của identity-service.
@@ -85,6 +99,22 @@ func (p *GRPCProvider) OfficerAccessBySubject(ctx context.Context, subject, sid 
 		c.SessionActive = &v
 	}
 	return c, nil
+}
+
+// OfficerNames gọi BatchGetOfficerNames (T2.C3), mỗi lần tối đa 200 id.
+func (p *GRPCProvider) OfficerNames(ctx context.Context, ids []string) (map[string]OfficerName, error) {
+	out := map[string]OfficerName{}
+	for start := 0; start < len(ids); start += maxNameBatch {
+		end := min(start+maxNameBatch, len(ids))
+		resp, err := p.client.BatchGetOfficerNames(ctx, &idv1.BatchGetOfficerNamesRequest{OfficerIds: ids[start:end]})
+		if err != nil {
+			return nil, fmt.Errorf("gọi AccessService.BatchGetOfficerNames: %w", err)
+		}
+		for _, o := range resp.GetOfficers() {
+			out[o.GetOfficerId()] = OfficerName{FullName: o.GetFullName(), UnitName: o.GetUnitName()}
+		}
+	}
+	return out, nil
 }
 
 // FromResponse chuyển phản hồi gRPC thành Context. Tài khoản khác ACTIVE thì không có quyền nào.
