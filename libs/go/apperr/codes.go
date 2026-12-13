@@ -25,6 +25,7 @@ const (
 	AuthPasswordPolicyViolation   Code = "AUTH_PASSWORD_POLICY_VIOLATION"
 	AuthIdentityLevelInsufficient Code = "AUTH_IDENTITY_LEVEL_INSUFFICIENT"
 	AuthSignatureRequired         Code = "AUTH_SIGNATURE_REQUIRED"
+	AuthSignatureInvalid          Code = "AUTH_SIGNATURE_INVALID"
 	PermissionDenied              Code = "PERMISSION_DENIED"
 	DataScopeDenied               Code = "DATA_SCOPE_DENIED"
 	IPNotAllowed                  Code = "IP_NOT_ALLOWED"
@@ -61,6 +62,7 @@ const (
 	EscrowDisputed                Code = "ESCROW_DISPUTED"
 	ExportApprovalRequired        Code = "EXPORT_APPROVAL_REQUIRED"
 	LedgerCutoverNotReady         Code = "LEDGER_CUTOVER_NOT_READY"
+	LedgerRecordNotApplicable     Code = "LEDGER_RECORD_NOT_APPLICABLE"
 	ComplaintAppealWindowClosed   Code = "COMPLAINT_APPEAL_WINDOW_CLOSED"
 	RateLimited                   Code = "RATE_LIMITED"
 	IntegrationUnavailable        Code = "INTEGRATION_UNAVAILABLE"
@@ -91,6 +93,7 @@ var table = map[Code]spec{
 	AuthPasswordPolicyViolation:   {http.StatusUnprocessableEntity, codes.InvalidArgument, "Mật khẩu mới chưa đạt chính sách độ mạnh hoặc trùng mật khẩu đã dùng.", false},
 	AuthIdentityLevelInsufficient: {http.StatusForbidden, codes.PermissionDenied, "Thao tác này cần tài khoản định danh điện tử VNeID mức 2.", false},
 	AuthSignatureRequired:         {http.StatusForbidden, codes.PermissionDenied, "Thao tác này cần chữ ký số cá nhân.", false},
+	AuthSignatureInvalid:          {http.StatusForbidden, codes.PermissionDenied, "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.", false},
 	PermissionDenied:              {http.StatusForbidden, codes.PermissionDenied, "Tài khoản không có quyền thực hiện thao tác này.", false},
 	DataScopeDenied:               {http.StatusForbidden, codes.PermissionDenied, "Đối tượng nằm ngoài địa bàn cán bộ phụ trách.", false},
 	IPNotAllowed:                  {http.StatusForbidden, codes.PermissionDenied, "Địa chỉ mạng không thuộc dải mạng cơ quan được phép.", false},
@@ -127,6 +130,7 @@ var table = map[Code]spec{
 	EscrowDisputed:                {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc.", false},
 	ExportApprovalRequired:        {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Kết xuất vượt số bản ghi cho phép, cần lãnh đạo phê duyệt.", false},
 	LedgerCutoverNotReady:         {http.StatusConflict, codes.FailedPrecondition, "Lớp sổ cái đích chưa đủ điều kiện chuyển đổi.", false},
+	LedgerRecordNotApplicable:     {http.StatusNotFound, codes.NotFound, "Bản ghi này không thuộc diện ghi mốc lên sổ cái.", false},
 	ComplaintAppealWindowClosed:   {http.StatusUnprocessableEntity, codes.FailedPrecondition, "Đã quá thời hạn khiếu nại 30 ngày kể từ ngày nhận quyết định.", false},
 	RateLimited:                   {http.StatusTooManyRequests, codes.ResourceExhausted, "Yêu cầu quá nhiều trong thời gian ngắn. Vui lòng thử lại sau.", false},
 	IntegrationUnavailable:        {http.StatusBadGateway, codes.Unavailable, "Hệ thống liên thông tạm thời không phản hồi. Vui lòng thử lại sau.", false},

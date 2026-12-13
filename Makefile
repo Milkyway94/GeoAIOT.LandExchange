@@ -3,14 +3,16 @@
 
 SHELL := /bin/bash
 COMPOSE_FILE := infra/compose/docker-compose.yml
-# Cổng máy chủ đọc từ .env nếu có; không có thì dùng mặc định trong docker-compose.yml.
-ENV_FILE := $(if $(wildcard .env),--env-file .env,)
+# Nội suy biến trong docker-compose.yml: .env.example rồi .env (nếu có) đè. Cổng máy chủ có mặc định trong
+# docker-compose.yml; bí mật của service Go hồ sơ v2 chỉ có qua đây (T2.12).
+ENV_FILE := --env-file .env.example $(if $(wildcard .env),--env-file .env,)
 # Đổi tên dự án Compose (ví dụ chạy song song nhiều worktree): make up COMPOSE_PROJECT=ten-khac.
 COMPOSE_PROJECT ?= landexchange-dev
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
 WAIT_TIMEOUT ?= 300
 # Dịch vụ init theo đợt (dấu phẩy: cùng đợt). geo-tile-init, dev-seed cần db-init xong.
-INIT_PHASES := db-init,kafka-init,rabbitmq-init geo-tile-init,dev-seed
+# minio-init (T2.12): bucket của document-service, land-parcel-service.
+INIT_PHASES := db-init,kafka-init,rabbitmq-init,minio-init geo-tile-init,dev-seed
 RUN_INIT := COMPOSE="$(COMPOSE)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh
 LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse keycloak vneid-mock ilis-mock
 # Cần CSDL đã nạp và geo-tile-init xong: dựng sau bước init.
@@ -19,9 +21,15 @@ ILIS_MOCK_DIR := infra/mocks/ilis
 VNEID_MOCK_DIR := infra/mocks/vneid
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
+# Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, SMS, Zalo, hộp thư mailpit.
+COMPOSE_V2 := $(COMPOSE) --profile v2
+V2_MOCKS := ca-mock tsa-mock sms-mock zalo-mock mailpit
+V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
+	blockchain-service notification-service integration-gateway
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
-	gen-events gen-events-check keycloak-reset keycloak-test gateway-test
+	gen-events gen-events-check keycloak-reset keycloak-test gateway-test \
+	up-v2 down-v2 smoke-v2
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -37,6 +45,9 @@ help:
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
 	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
+	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ và giả lập (hồ sơ v2), chờ healthcheck"
+	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
+	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
 
 config:
@@ -51,6 +62,19 @@ up:
 	$(COMPOSE) up -d --build --wait --wait-timeout $(WAIT_TIMEOUT) $(LONG_RUNNING)
 	$(RUN_INIT) $(INIT_PHASES)
 	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(EDGE_SERVICES)
+
+# Service nghiệp vụ dựng sau hạ tầng và init (CSDL đã nạp, tài khoản svc_* đã có mật khẩu).
+# Gateway khởi động lại để phân giải lại tên upstream vừa có.
+up-v2: up
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
+	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh trust-init
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)
+
+smoke-v2:
+	COMPOSE="$(COMPOSE_V2)" python3 -I infra/compose/scripts/smoke-v2.py
+
+down-v2:
+	$(COMPOSE_V2) down -v
 
 down:
 	$(COMPOSE) down

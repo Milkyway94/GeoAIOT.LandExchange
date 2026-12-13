@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -27,11 +26,13 @@ const maxBody = 64 << 10
 
 // Server phục vụ API giả lập của tổ chức chứng thực chữ ký số (docs/05 mục 5.16).
 type Server struct {
-	ca       *Authority
-	token    string
-	now      func() time.Time
-	mu       sync.RWMutex
-	scenario string
+	ca         *Authority
+	token      string
+	now        func() time.Time
+	mu         sync.RWMutex
+	scenario   string
+	signatures map[string]signatureRecord
+	sigOrder   []string
 }
 
 // NewServer tạo server với kịch bản mặc định.
@@ -39,7 +40,7 @@ func NewServer(ca *Authority, token, scenario string, now func() time.Time) *Ser
 	if !scenarios[scenario] {
 		scenario = ScenarioNormal
 	}
-	return &Server{ca: ca, token: token, scenario: scenario, now: now}
+	return &Server{ca: ca, token: token, scenario: scenario, now: now, signatures: map[string]signatureRecord{}}
 }
 
 func (s *Server) currentScenario() string {
@@ -60,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ca/v1/keys", s.listKeys)
 	mux.HandleFunc("GET /ca/v1/keys/{key_id}", s.getKey)
 	mux.HandleFunc("POST /ca/v1/signatures", s.sign)
+	mux.HandleFunc("GET /ca/v1/signatures/{signature_id}", s.getSignature)
 	mux.HandleFunc("POST /ca/v1/ocsp", s.ocspPost)
 	mux.HandleFunc("GET /ca/v1/crl/{file}", s.crl)
 	return simulated(mux)
@@ -133,7 +135,7 @@ func (s *Server) view(sg *signer) keyView {
 
 func (s *Server) listKeys(w http.ResponseWriter, _ *http.Request) {
 	out := []keyView{}
-	for _, id := range []string{KeyOfficerValid, KeyOfficerRevoked, KeyOfficerExpired, KeyOfficerNoUsage, KeyNotaryValid, KeyUntrusted} {
+	for _, id := range KeyOrder {
 		out = append(out, s.view(s.ca.signers[id]))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out})
@@ -151,12 +153,8 @@ func (s *Server) getKey(w http.ResponseWriter, r *http.Request) {
 // sign: ký số từ xa. Bên gọi gửi giá trị băm SHA-256 (base64), giả lập trả chữ ký PKCS#1 v1.5 và chuỗi
 // chứng thư. Dữ liệu không bao giờ gửi đi, chỉ gửi giá trị băm.
 func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
-	if s.token != "" {
-		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if subtle.ConstantTimeCompare([]byte(got), []byte(s.token)) != 1 {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Thiếu hoặc sai mã truy cập")
-			return
-		}
+	if !s.authorized(w, r) {
+		return
 	}
 	if s.currentScenario() == ScenarioSigningDown {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Dịch vụ ký từ xa giả lập đang lỗi")
@@ -190,7 +188,13 @@ func (s *Server) sign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := s.view(sg)
+	rec, err := s.remember(body.KeyID, body.HashAlgorithm, body.Hash, sig, v)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "sign_failed", "Ký thất bại")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"signature_id":        rec.SignatureID,
 		"signature":           base64.StdEncoding.EncodeToString(sig),
 		"signature_algorithm": "RSASSA-PKCS1-v1_5",
 		"certificate_pem":     v.CertificatePEM,
