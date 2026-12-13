@@ -925,7 +925,7 @@ Thêm ở task T2.C3 (`../db/identity/migrations/V004__access_review.sql`), đ�
 
 Ràng buộc: chỉ mục duy nhất một phần `uq_access_review_open`: mỗi phạm vi một đợt đang mở.
 
-Quy tắc đánh dấu và đóng đợt (task T2.C5, báo cáo T2.2d, đề xuất của tài liệu, không đổi lược đồ): `POST /api/v1/admin/users/{id}/access-review` ghi `officer.last_access_review_at` = ngày hiện tại theo `Asia/Ho_Chi_Minh` cho tài khoản thuộc phạm vi một đợt đang mở, người đánh dấu khác người được đánh dấu; `outcome` (`confirmed`, `adjusted`) và mã đợt ghi ở `details` của `audit_log` (`user.review.mark`), không có bảng dòng con. `POST /api/v1/admin/access-reviews/{id}/close` đặt `status = 'closed'`, `closed_by`, `closed_at`; ghi chú đóng đợt (bắt buộc khi còn tài khoản chưa rà soát) ở `details` của `audit_log` (`user.review.close`). Cả hai dùng mã quyền `user.review.open`.
+Quy tắc đánh dấu và đóng đợt (task T2.C5, báo cáo T2.2d, đề xuất của tài liệu, không đổi lược đồ): `POST /api/v1/admin/users/{id}/access-review` ghi `officer.last_access_review_at` = ngày hiện tại theo `Asia/Ho_Chi_Minh` cho tài khoản thuộc phạm vi một đợt đang mở, người đánh dấu khác người được đánh dấu (tự đánh dấu chính mình trả `403 PERMISSION_DENIED`, [API](04-api.md) mục 1.5); `outcome` (`confirmed`, `adjusted`) và mã đợt ghi ở `details` của `audit_log` (`user.review.mark`), không có bảng dòng con. `POST /api/v1/admin/access-reviews/{id}/close` đặt `status = 'closed'`, `closed_by`, `closed_at`; ghi chú đóng đợt (bắt buộc khi còn tài khoản chưa rà soát) ở `details` của `audit_log` (`user.review.close`). Cả hai dùng mã quyền `user.review.open`.
 
 ---
 
@@ -1147,6 +1147,32 @@ Ràng buộc: `UNIQUE (case_id, document_type_code, version_no)`, `CHECK (size_b
 Đầu chuỗi phiên bản (task T2.C2, sửa lỗi): chính sách hàng cho công dân chỉ mở tệp chính người đó tải, nên bên thứ hai của cùng hồ sơ không thấy phiên bản của bên kia và tính sai `version_no`. Hàm `document.case_document_version_head(case_id, document_type_code)` (`SECURITY DEFINER`, chủ `gddd_integrity`, chỉ `svc_document` gọi được, phiên phải có ngữ cảnh) trả `latest_id`, `latest_version_no`, `next_version_no` của mọi phiên bản, kể cả bản đã rút, không trả cột nội dung nào. `document-service` dùng hàm này để đặt `version_no` và `supersedes_id`. Lý do chọn hàm thay vì mở chính sách đọc cho mọi bên: `db/document/migrations/V003__version_head_withdraw.sql`.
 
 `[CẦN CHỐT]` `CC-151`: thêm `admin_unit_code` (chép từ hồ sơ khi tạo) để lọc theo địa bàn ở tầng cơ sở dữ liệu, hay giữ lọc địa bàn ở lớp 1 (`CẦN CHỐT: T1.C1-DOC-SCOPE`).
+
+### 6.4a `officer_signature_verification` — Lần kiểm chữ ký số cá nhân của cán bộ
+
+Thêm ở task T2.C8 (`../db/document/migrations/V004__officer_signature_verification.sql`, schema `document`), **đề xuất của tài liệu**, từ báo cáo T2.5d (`CẦN CHỐT: T2.5d-JCS-STORAGE`). Chỗ lưu chuỗi JCS của đối tượng được ký mà [bảo mật](09-bao-mat.md) mục 9.4a (cột "Lưu") và mục 9.3 nguyên tắc 2 yêu cầu. Chọn bảng trong cơ sở dữ liệu thay cho kho đối tượng vì bản ghi nhỏ, phải tra theo `signature_id`, người ký và đối tượng, và giữ được bất biến cùng chính sách hàng ở tầng cơ sở dữ liệu. Không ghi chuỗi JCS vào `audit_log.details` vì thân yêu cầu có thể chứa dữ liệu cá nhân.
+
+`document-service` ghi **mọi** lần `DocumentService.VerifySignature` có `signed_object` và đi tới kết luận, hợp lệ và không hợp lệ (kể cả `digest_mismatch`): lần không hợp lệ là dấu vết của chữ ký giả hoặc client tính sai. Không ghi lần sai đầu vào (`INVALID_ARGUMENT`), lần không có kết luận (`UNAVAILABLE`) và lần không có `signed_object`. Ghi trước khi trả phản hồi; không ghi được thì trả `UNAVAILABLE`, bên gọi không thực hiện thao tác.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `signature_id` | `text` | có | — | CA | Mã chữ ký của luồng ký từ xa ([tích hợp](05-tich-hop.md) mục 5.16). |
+| `certificate_serial` | `text` | có | — | CA | Số sê-ri chứng thư bên gọi khai. |
+| `officer_id` | `uuid` | có | — | sàn | Cán bộ ký theo token. Tham chiếu `identity.officer(id)`, khác schema, không khoá ngoại. |
+| `action_code`, `target_type`, `target_id` | `text` | có | — | sàn | Ba khoá của đối tượng được ký. |
+| `target_version` | `text` | không | — | sàn | Số thập phân dạng ngắn nhất (mục 9.4a); rỗng khi thao tác không dùng khoá lạc quan. |
+| `signed_digest` | `bytea` | có | — | sàn | SHA-256 bên gọi gửi, 32 byte. |
+| `canonical_json` | `bytea` | có | — | sàn | Chuỗi byte JCS (RFC 8785) của đối tượng được ký. Có thể chứa dữ liệu cá nhân. |
+| `canonical_sha256` | `bytea` | có | — | sàn | SHA-256 của `canonical_json`, ràng buộc tính lại được (`chk_osv_canonical_hash`). |
+| `canonicalization_version` | `text` | có | `jcs-v1` | sàn | Cách tuần tự hoá. |
+| `is_valid` | `boolean` | có | — | sàn | Kết quả kiểm. Hợp lệ thì `canonical_sha256 = signed_digest` và không có `failure_reason`. |
+| `failure_reason` | `text` | không | — | sàn | Lý do khi không hợp lệ, như `VerifySignatureResponse.failure_reason`. |
+| `evidence` | `jsonb` | có | `'{}'` | sàn | Bằng chứng kiểm: chuỗi chứng thư, phản hồi OCSP hoặc CRL. |
+| `signed_at` | `timestamptz` | không | — | CA | Thời điểm ký. |
+| `checked_at` | `timestamptz` | có | `now()` | sàn | |
+
+Bất biến (`trg_osv_immutable`, `forbid_update_delete`); `svc_document` chỉ `SELECT`, `INSERT`. Chính sách hàng: ghi được dưới phiên `system` hoặc phiên của chính cán bộ ký (`officer_id` là người gọi); đọc được dưới phiên `system` hoặc cán bộ được xem nội dung hồ sơ, quản trị hệ thống không đọc (ràng buộc 9). Thời hạn lưu: `[CẦN CHỐT]` `CC-188`; tới khi chốt không tiêu huỷ tự động.
 
 ### 6.5 `case_state_history` — Lịch sử trạng thái và quyết định
 
@@ -1992,7 +2018,7 @@ Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction
 **Lệch tái phát** (đề xuất của tài liệu, task T2.C7, `[CẦN CHỐT]` `CC-186`). Trước T2.C7 chỉ mục duy nhất không phân biệt trạng thái, nên khi bản ghi của một đối tượng đã `resolved` hoặc `ignored` thì mọi lần lệch sau của cùng đối tượng va vào dòng đã đóng và bị bỏ qua lặng lẽ: lệch mới không vào hàng đợi, thửa không bị khoá, trái ràng buộc 3. Quy tắc từ T2.C7, `integration-gateway` thực hiện khi bộ đồng bộ phát hiện lệch:
 
 1. Có dòng mở (`open`, `investigating`) cùng khoá: gom vào dòng đó như trước (`occurrence_count + 1`, `last_seen_at`, cập nhật `platform_value`, `external_value`, `sync_job_id`). Không phát lại sync.error_queued.
-2. Không có dòng mở: tra dòng đã đóng gần nhất cùng khoá năm biểu thức đầu (`idx_sync_error_target_closed`, theo `resolved_at`). Nếu dòng đó có `resolution_action = 'confirm_platform'` hoặc `status = 'ignored'`, **và** `platform_value`, `external_value` của lần lệch này bằng đúng (so sánh `jsonb`) giá trị lưu trên dòng đó, thì **không mở dòng mới**: cán bộ đã quyết đúng sự lệch ấy và nguồn chưa sửa. Chỉ cập nhật `occurrence_count + 1` và `last_seen_at` của dòng đã đóng; **không** sửa `status`, `resolution_*`, `resolved_*`, `resolution_audit_log_id`, `platform_value`, `external_value`, `locked_parcel`, không phát sự kiện. Vì vậy `platform_value` và `external_value` của lỗi đồng bộ không được chứa trường thay đổi mỗi lượt (thời điểm đọc, mã phiên).
+2. Không có dòng mở: tra dòng đã đóng gần nhất cùng khoá năm biểu thức đầu (`idx_sync_error_target_closed`, theo `resolved_at`), **chỉ trong các dòng `reconcile_request_id IS NULL`** (task T2.C8, báo cáo T2.10e, đề xuất): dòng yêu cầu đối chiếu của công dân không bao giờ là "quyết định đóng gần nhất" của một lệch do đồng bộ phát hiện, kể cả khi trùng `endpoint_code`, `error_code` (`e_cert_not_found`) và cùng `parcel_id`, `ilis_parcel_id` rỗng; `idx_sync_error_target_closed` không chứa cột `reconcile_request_id` nên vị từ này phải có trong câu tra. Nếu dòng đó có `resolution_action = 'confirm_platform'` hoặc `status = 'ignored'`, **và** `platform_value`, `external_value` của lần lệch này bằng đúng (so sánh `jsonb`) giá trị lưu trên dòng đó, thì **không mở dòng mới**: cán bộ đã quyết đúng sự lệch ấy và nguồn chưa sửa. Chỉ cập nhật `occurrence_count + 1`, `last_seen_at`, `updated_at` và `version + 1` của dòng đã đóng (task T2.C8, đề xuất: bước này vẫn là một lần sửa dòng nên tăng `version` như mọi câu `UPDATE` khác, để khoá lạc quan của `POST /admin/sync-errors/{id}/resolve` và màn A-11 thấy dòng đã đổi); **không** sửa `status`, `resolution_*`, `resolved_*`, `resolution_audit_log_id`, `platform_value`, `external_value`, `locked_parcel`, không phát sự kiện. Vì vậy `platform_value` và `external_value` của lỗi đồng bộ không được chứa trường thay đổi mỗi lượt (thời điểm đọc, mã phiên).
 3. Mọi trường hợp còn lại (chưa từng có dòng, hoặc quyết định gần nhất là `confirm_external`, `select_admin_unit`, `manual_assign`, hoặc giá trị một trong hai bên đã đổi): mở **dòng mới** `open`, phát sync.error_queued và `audit.entry_recorded` như lần đầu; `land-parcel-service` khoá thửa theo [tích hợp](05-tich-hop.md) mục 5.11 nguyên tắc 2. Quyết định cũ giữ nguyên trên dòng cũ làm lịch sử.
 
 Không phương án nào là tự hoà giải: sàn không ghi về iLIS, không sửa bản sao thửa; mở lại hay không chỉ quyết định có đưa lệch vào hàng đợi lần nữa hay không. Yêu cầu đối chiếu của công dân không đi theo quy tắc này (mỗi `request_id` một dòng, [API](04-api.md) `QT-P5`).

@@ -77,6 +77,9 @@ type DocumentServiceClient interface {
 	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
 	// Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
 	// UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
+	// Lưu (task T2.C8, đề xuất): mỗi lần kiểm có signed_object và có kết luận (valid true hoặc false) ghi một
+	// dòng document.officer_signature_verification (chuỗi JCS, jcs-v1, bằng chứng) trước khi trả phản hồi;
+	// ghi không được thì trả UNAVAILABLE. Không ghi lần INVALID_ARGUMENT, UNAVAILABLE hay thiếu signed_object.
 	VerifySignature(ctx context.Context, in *VerifySignatureRequest, opts ...grpc.CallOption) (*VerifySignatureResponse, error)
 	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
 	// cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
@@ -84,6 +87,12 @@ type DocumentServiceClient interface {
 	// khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
 	// chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
 	// Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+	// Ghi rõ ở task T2.C8 (theo hiện thực T2.5d, đề xuất): chỉ nhận khoá phiếu quyết định đúng dạng
+	// "decision-documents/{case_id}/{case_state_history_id}.pdf" (UUID chữ thường có gạch, so nguyên văn với
+	// khoá dựng lại từ case_id). Mọi khoá khác (giấy tờ công dân tải lên, bản scan văn bản ngăn chặn, khoá của
+	// hồ sơ khác, khoá sai dạng) và khoá đúng dạng mà không có tệp đều trả NOT_FOUND như nhau, không lộ khoá
+	// nào tồn tại. file_name lấy từ SignDocumentRequest.file_name lưu ở siêu dữ liệu đối tượng khi ký; không có
+	// thì "phieu-quyet-dinh.pdf". URL hết hạn sau 5 phút (docs/04 QT-C11); expires_at trả đúng thời điểm đó.
 	GetDownloadUrl(ctx context.Context, in *GetDownloadUrlRequest, opts ...grpc.CallOption) (*GetDownloadUrlResponse, error)
 }
 
@@ -208,6 +217,9 @@ type DocumentServiceServer interface {
 	// Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
 	// Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
 	// UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
+	// Lưu (task T2.C8, đề xuất): mỗi lần kiểm có signed_object và có kết luận (valid true hoặc false) ghi một
+	// dòng document.officer_signature_verification (chuỗi JCS, jcs-v1, bằng chứng) trước khi trả phản hồi;
+	// ghi không được thì trả UNAVAILABLE. Không ghi lần INVALID_ARGUMENT, UNAVAILABLE hay thiếu signed_object.
 	VerifySignature(context.Context, *VerifySignatureRequest) (*VerifySignatureResponse, error)
 	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
 	// cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
@@ -215,6 +227,12 @@ type DocumentServiceServer interface {
 	// khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
 	// chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
 	// Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+	// Ghi rõ ở task T2.C8 (theo hiện thực T2.5d, đề xuất): chỉ nhận khoá phiếu quyết định đúng dạng
+	// "decision-documents/{case_id}/{case_state_history_id}.pdf" (UUID chữ thường có gạch, so nguyên văn với
+	// khoá dựng lại từ case_id). Mọi khoá khác (giấy tờ công dân tải lên, bản scan văn bản ngăn chặn, khoá của
+	// hồ sơ khác, khoá sai dạng) và khoá đúng dạng mà không có tệp đều trả NOT_FOUND như nhau, không lộ khoá
+	// nào tồn tại. file_name lấy từ SignDocumentRequest.file_name lưu ở siêu dữ liệu đối tượng khi ký; không có
+	// thì "phieu-quyet-dinh.pdf". URL hết hạn sau 5 phút (docs/04 QT-C11); expires_at trả đúng thời điểm đó.
 	GetDownloadUrl(context.Context, *GetDownloadUrlRequest) (*GetDownloadUrlResponse, error)
 	mustEmbedUnimplementedDocumentServiceServer()
 }
