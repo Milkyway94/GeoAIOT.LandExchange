@@ -104,18 +104,47 @@ public sealed partial class AccessDirectoryService(IDirectoryQueries queries, IP
         return match is null ? new DelegationDecision(false, null, null) : new DelegationDecision(true, match.DelegationId, match.ValidTo);
     }
 
+    /// <summary>Độ dài băm số định danh (SHA-256, citizen.national_id_hash; proto ResolveCitizenByNationalIdRequest).</summary>
+    public const int NationalIdHashLength = 32;
+
     /// <summary>
     /// Công dân đã có tài khoản theo số định danh (so national_id_hash, ADR-011). Không gọi VNeID. Số định danh không ghi
     /// vào nhật ký hay chi tiết lỗi. Không có: NOT_FOUND.
     /// </summary>
-    public async Task<Citizen> ResolveCitizenByNationalIdAsync(string? nationalId, CancellationToken cancellationToken)
+    public Task<Citizen> ResolveCitizenByNationalIdAsync(string? nationalId, CancellationToken cancellationToken) =>
+        ResolveCitizenByNationalIdAsync(nationalId, null, cancellationToken);
+
+    /// <summary>
+    /// Công dân theo đúng một khoá: số định danh dạng rõ (chuỗi rỗng là vắng mặt) hoặc băm national_id_hash đúng 32 byte
+    /// (task T2.C11, docs/04 QT-P1a: land-parcel-service chỉ có băm từ đồng bộ iLIS). Cả hai hoặc không có:
+    /// VALIDATION_FAILED. Không có công dân: NOT_FOUND.
+    /// </summary>
+    public async Task<Citizen> ResolveCitizenByNationalIdAsync(string? nationalId, byte[]? nationalIdHash, CancellationToken cancellationToken)
     {
-        if (nationalId is null || !NationalIdPattern().IsMatch(nationalId))
+        var hasPlain = !string.IsNullOrEmpty(nationalId);
+        var hasHash = nationalIdHash is not null;
+        if (hasPlain && hasHash)
         {
-            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("national_id", "invalid")]);
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("national_id_hash", "conflicts_with_national_id")]);
         }
 
-        return await queries.FindCitizenByNationalIdHashAsync(pii.HashNationalId(nationalId), cancellationToken).ConfigureAwait(false)
+        byte[] hash;
+        if (hasHash)
+        {
+            hash = nationalIdHash!.Length == NationalIdHashLength
+                ? nationalIdHash
+                : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("national_id_hash", "invalid")]);
+        }
+        else if (hasPlain && NationalIdPattern().IsMatch(nationalId!))
+        {
+            hash = pii.HashNationalId(nationalId!);
+        }
+        else
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("national_id", hasPlain ? "invalid" : "required")]);
+        }
+
+        return await queries.FindCitizenByNationalIdHashAsync(hash, cancellationToken).ConfigureAwait(false)
             ?? throw new GdddException(ErrorCodes.NotFound);
     }
 

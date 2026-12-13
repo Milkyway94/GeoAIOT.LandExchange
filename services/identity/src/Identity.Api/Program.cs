@@ -63,6 +63,7 @@ public static class Program
         services.AddScoped<SubjectScopeValidator>();
         services.AddScoped<ICitizenTokenReader, JwtCitizenTokenReader>();
         services.AddSingleton<IdempotencyGuard>();
+        services.AddSingleton<IGrpcCallerResolver, ClientCertificateCallerResolver>();
 
         var authSection = configuration.GetSection(IdentityAuthOptions.SectionName);
         services.Configure<IdentityAuthOptions>(authSection);

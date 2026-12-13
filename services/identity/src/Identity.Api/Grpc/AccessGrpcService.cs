@@ -19,7 +19,8 @@ namespace Identity.Api.Grpc;
 /// notification-service được gọi (mTLS, docs/09); chưa có cơ chế định danh bên gọi nên chưa chặn theo bên gọi
 /// (CẦN CHỐT: CC-106). Không ghi nhật ký giá trị trả về.
 /// </summary>
-public sealed class AccessGrpcService(OfficerAccessService access, CitizenService citizens, AccessDirectoryService directory) : AccessService.AccessServiceBase
+public sealed class AccessGrpcService(
+    OfficerAccessService access, CitizenService citizens, AccessDirectoryService directory, IGrpcCallerResolver callers) : AccessService.AccessServiceBase
 {
     /// <inheritdoc />
     public override async Task<ListOfficersForAssignmentResponse> ListOfficersForAssignment(ListOfficersForAssignmentRequest request, ServerCallContext context)
@@ -84,13 +85,37 @@ public sealed class AccessGrpcService(OfficerAccessService access, CitizenServic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var citizen = await directory.ResolveCitizenByNationalIdAsync(request.NationalId, context.CancellationToken).ConfigureAwait(false);
+        var byHash = request.HasNationalIdHash;
+        var citizen = await directory.ResolveCitizenByNationalIdAsync(
+            request.NationalId, byHash ? request.NationalIdHash.ToByteArray() : null, context.CancellationToken).ConfigureAwait(false);
+        // Proto (T2.C11): tra theo national_id_hash thì full_name là chuỗi rỗng.
         return new ResolveCitizenByNationalIdResponse
         {
             CitizenId = citizen.Id.ToString("D"),
-            FullName = citizen.FullName,
+            FullName = byHash ? string.Empty : citizen.FullName,
             NationalIdMasked = citizen.NationalIdMasked,
             AccountStatus = ToProto(citizen.AccountStatus),
+        };
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Task T2.C11 (docs/04 mục 3.6a QT-SR3, QT-SIG6). Chỉ document-service được gọi: bên gọi xác định theo chứng thư
+    /// mTLS (<see cref="IGrpcCallerResolver"/>), sai bên gọi thì PERMISSION_DENIED; CẦN CHỐT: CC-106. Trả số định danh
+    /// dạng rõ: không ghi nhật ký giá trị trả về.
+    /// </remarks>
+    public override async Task<GetCitizenSignerIdentityResponse> GetCitizenSignerIdentity(GetCitizenSignerIdentityRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        InternalCallerPolicy.EnsureSignerIdentityCaller(callers.Resolve(context));
+        var identity = await citizens.SignerIdentityAsync(request.CitizenId, context.CancellationToken).ConfigureAwait(false);
+        return new GetCitizenSignerIdentityResponse
+        {
+            CitizenId = identity.CitizenId.ToString("D"),
+            NationalId = identity.NationalId,
+            FullName = identity.FullName,
+            AccountStatus = ToProto(identity.AccountStatus),
         };
     }
 
@@ -169,6 +194,12 @@ public sealed class AccessGrpcService(OfficerAccessService access, CitizenServic
         if (citizen.RepresentedOrganizationId is { } org)
         {
             response.RepresentedOrganizationId = org.ToString("D");
+        }
+
+        // Proto trường 4 (T2.C11): băm số định danh cho land-parcel-service gắn parcel_owner.citizen_id (QT-P1a).
+        if (citizen.NationalIdHash is { Length: > 0 } hash)
+        {
+            response.NationalIdHash = Google.Protobuf.ByteString.CopyFrom(hash);
         }
 
         return response;
