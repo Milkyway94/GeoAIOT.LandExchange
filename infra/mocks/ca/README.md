@@ -28,6 +28,7 @@ Hồ sơ khoá (`key_id`):
 | `officer-expired` | hết hạn hôm qua → `expired` |
 | `officer-no-signing-usage` | không có `digitalSignature`/`nonRepudiation` → `invalid` |
 | `notary-valid` | tổ chức công chứng giả lập, hợp lệ |
+| `registry-office-org` | chứng thư tổ chức Văn phòng Đăng ký đất đai giả lập, hợp lệ; ký phiếu quyết định (T2.12). `CẦN CHỐT: CC-150` — chứng thư cá nhân của cán bộ hay chứng thư tổ chức |
 | `untrusted` | chuỗi không tới gốc tin cậy → `invalid` |
 
 ## Đường dẫn (đề xuất)
@@ -37,7 +38,8 @@ Hồ sơ khoá (`key_id`):
 | `GET /healthz` | healthcheck |
 | `GET /ca/v1/certs/{root,intermediate,rogue}.{cer,pem}` | chứng thư CA (AIA caIssuers) |
 | `GET /ca/v1/keys`, `GET /ca/v1/keys/{key_id}` | chứng thư và chuỗi của từng hồ sơ khoá |
-| `POST /ca/v1/signatures` | ký từ xa: `{"key_id","hash_algorithm":"SHA-256","hash":"<base64>"}` → `{"signature","signature_algorithm":"RSASSA-PKCS1-v1_5","certificate_pem","chain_pem"}`. Cần `Authorization: Bearer $CA_MOCK_TOKEN` khi biến có giá trị |
+| `POST /ca/v1/signatures` | ký từ xa: `{"key_id","hash_algorithm":"SHA-256","hash":"<base64>"}` → `{"signature_id","signature","signature_algorithm":"RSASSA-PKCS1-v1_5","certificate_pem","chain_pem","serial_number"}`. Cần `Authorization: Bearer $CA_MOCK_TOKEN` khi biến có giá trị |
+| `GET /ca/v1/signatures/{signature_id}` | tra lại một lần ký (T2.12, đề xuất): `{"signature_id","key_id","hash_algorithm","hash","signature","certificate_pem","chain_pem","signed_at"}`; 404 khi không có. Cùng yêu cầu Bearer. Giữ trong bộ nhớ, tối đa 10 000 lần ký gần nhất |
 | `POST /ca/v1/ocsp` | OCSP (`application/ocsp-request`), ký bằng khoá CA phát hành, trả lại `nonce` của yêu cầu (đặt ở `singleExtensions` vì `x/crypto/ocsp` không ghi `responseExtensions`; RFC 8954 đặt ở `responseExtensions`) |
 | `GET /ca/v1/crl/{root,intermediate,rogue}.crl` | CRL DER |
 | `GET`, `PUT /ca/v1/scenario` | đổi kịch bản lỗi lúc chạy (chỉ có ở giả lập) |

@@ -44,7 +44,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(50, doc.Count);
+        Assert.Equal(52, doc.Count);
         Assert.Equal(doc.Keys.Order(), ErrorCatalog.All.Select(d => d.Code).Order());
         foreach (var definition in ErrorCatalog.All)
         {
@@ -57,7 +57,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(50, doc.Count);
+        Assert.Equal(52, doc.Count);
         var mismatches = ErrorCatalog.All
             .Where(d => !string.Equals(doc[d.Code].Message, d.DefaultMessage, StringComparison.Ordinal))
             .Select(d => $"{d.Code}: \"{d.DefaultMessage}\" != docs/04 \"{doc[d.Code].Message}\"")
@@ -99,6 +99,19 @@ public sealed partial class ErrorCatalogTests
         Assert.Throws<ArgumentException>(() => new GdddException(ErrorCodes.CaseTypeIncompatible));
         var ok = new GdddException(ErrorCodes.CaseTypeIncompatible, reason: "Thua dat dang co ho so CT-NK-025-148");
         Assert.Equal("Thua dat dang co ho so CT-NK-025-148", ok.Reason);
+    }
+
+    [Fact]
+    public void Code_with_inner_exception_keeps_the_code_not_internal_error()
+    {
+        // Lời gọi phổ biến ở service: hai đối số (mã, innerException:) trúng hàm dựng (string, Exception).
+        var inner = new InvalidOperationException("goc");
+        var error = new GdddException(ErrorCodes.ConflictDuplicate, innerException: inner);
+
+        Assert.Equal(ErrorCodes.ConflictDuplicate, error.Code);
+        Assert.Equal(ErrorCatalog.Get(ErrorCodes.ConflictDuplicate).DefaultMessage, error.Message);
+        Assert.Same(inner, error.InnerException);
+        Assert.Throws<ArgumentException>(() => new GdddException(ErrorCodes.CaseTypeIncompatible, inner));
     }
 
     [Fact]

@@ -84,6 +84,7 @@ public static class ErrorCatalog
         Add(ErrorCodes.AuthPasswordPolicyViolation, 422, StatusCode.InvalidArgument, "Mật khẩu mới chưa đạt chính sách độ mạnh hoặc trùng mật khẩu đã dùng.");
         Add(ErrorCodes.AuthIdentityLevelInsufficient, 403, StatusCode.PermissionDenied, "Thao tác này cần tài khoản định danh điện tử VNeID mức 2.");
         Add(ErrorCodes.AuthSignatureRequired, 403, StatusCode.PermissionDenied, "Thao tác này cần chữ ký số cá nhân.");
+        Add(ErrorCodes.AuthSignatureInvalid, 403, StatusCode.PermissionDenied, "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.");
         Add(ErrorCodes.PermissionDenied, 403, StatusCode.PermissionDenied, "Tài khoản không có quyền thực hiện thao tác này.");
         Add(ErrorCodes.DataScopeDenied, 403, StatusCode.PermissionDenied, "Đối tượng nằm ngoài địa bàn cán bộ phụ trách.");
         Add(ErrorCodes.IpNotAllowed, 403, StatusCode.PermissionDenied, "Địa chỉ mạng không thuộc dải mạng cơ quan được phép.");
@@ -120,6 +121,7 @@ public static class ErrorCatalog
         Add(ErrorCodes.EscrowDisputed, 422, StatusCode.FailedPrecondition, "Tiền đặt cọc đang có tranh chấp và được giữ nguyên tại Kho bạc.");
         Add(ErrorCodes.ExportApprovalRequired, 422, StatusCode.FailedPrecondition, "Kết xuất vượt số bản ghi cho phép, cần lãnh đạo phê duyệt.");
         Add(ErrorCodes.LedgerCutoverNotReady, 409, StatusCode.FailedPrecondition, "Lớp sổ cái đích chưa đủ điều kiện chuyển đổi.");
+        Add(ErrorCodes.LedgerRecordNotApplicable, 404, StatusCode.NotFound, "Bản ghi này không thuộc diện ghi mốc lên sổ cái.");
         Add(ErrorCodes.ComplaintAppealWindowClosed, 422, StatusCode.FailedPrecondition, "Đã quá thời hạn khiếu nại 30 ngày kể từ ngày nhận quyết định.");
         Add(ErrorCodes.RateLimited, 429, StatusCode.ResourceExhausted, "Yêu cầu quá nhiều trong thời gian ngắn. Vui lòng thử lại sau.");
         Add(ErrorCodes.IntegrationUnavailable, 502, StatusCode.Unavailable, "Hệ thống liên thông tạm thời không phản hồi. Vui lòng thử lại sau.");

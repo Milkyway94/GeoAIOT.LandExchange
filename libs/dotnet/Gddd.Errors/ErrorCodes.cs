@@ -16,6 +16,7 @@ public static class ErrorCodes
     public const string AuthPasswordPolicyViolation = "AUTH_PASSWORD_POLICY_VIOLATION";
     public const string AuthIdentityLevelInsufficient = "AUTH_IDENTITY_LEVEL_INSUFFICIENT";
     public const string AuthSignatureRequired = "AUTH_SIGNATURE_REQUIRED";
+    public const string AuthSignatureInvalid = "AUTH_SIGNATURE_INVALID";
     public const string PermissionDenied = "PERMISSION_DENIED";
     public const string DataScopeDenied = "DATA_SCOPE_DENIED";
     public const string IpNotAllowed = "IP_NOT_ALLOWED";
@@ -52,6 +53,7 @@ public static class ErrorCodes
     public const string EscrowDisputed = "ESCROW_DISPUTED";
     public const string ExportApprovalRequired = "EXPORT_APPROVAL_REQUIRED";
     public const string LedgerCutoverNotReady = "LEDGER_CUTOVER_NOT_READY";
+    public const string LedgerRecordNotApplicable = "LEDGER_RECORD_NOT_APPLICABLE";
     public const string ComplaintAppealWindowClosed = "COMPLAINT_APPEAL_WINDOW_CLOSED";
     public const string RateLimited = "RATE_LIMITED";
     public const string IntegrationUnavailable = "INTEGRATION_UNAVAILABLE";

@@ -42,6 +42,8 @@ type Config struct {
 	FlakyFailCount  int
 	CACertFile      string
 	CAKeyFile       string
+	TSACertFile     string
+	TSAKeyFile      string
 }
 
 // Server phục vụ giao thức RFC 3161 qua HTTP (RFC 3161 mục 3.4: application/timestamp-query và
@@ -78,6 +80,17 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Content-Type", "application/x-pem-file")
 		w.Header().Set("X-Mock-Simulated", "true")
 		_, _ = w.Write(s.auth.RootPEM)
+	})
+	// Chứng thư ký của TSA (để bên kiểm ghim khi token không kèm chứng thư) và chuỗi ký + gốc.
+	mux.HandleFunc("GET /tsa.pem", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		w.Header().Set("X-Mock-Simulated", "true")
+		_, _ = w.Write(s.auth.TSAPEM())
+	})
+	mux.HandleFunc("GET /chain.pem", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		w.Header().Set("X-Mock-Simulated", "true")
+		_, _ = w.Write(append(s.auth.TSAPEM(), s.auth.RootPEM...))
 	})
 	mux.HandleFunc("GET /mock/scenarios", func(w http.ResponseWriter, _ *http.Request) {
 		s.mu.Lock()

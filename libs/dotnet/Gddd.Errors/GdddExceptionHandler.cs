@@ -22,8 +22,11 @@ public sealed partial class GdddExceptionHandler(ILogger<GdddExceptionHandler> l
 
         ErrorResponse response;
         int status;
-        // Lỗi quyền của lớp 2 ở cơ sở dữ liệu (42501) không lộ ra 500 (docs/06 mục 3.3).
-        if (exception is not GdddException && DatabaseErrors.TryTranslate(exception, out var translated))
+        // Lỗi quyền của lớp 2 ở cơ sở dữ liệu (42501) không lộ ra 500 (docs/06 mục 3.3); lỗi ràng buộc và tuần
+        // tự hoá (23000, 23503, 23505, 23514, 40001) đổi sang mã của danh mục (QT-ER3).
+        if (exception is not GdddException
+            && (DatabaseErrors.TryTranslate(exception, out var translated)
+                || DatabaseConstraintErrors.TryTranslate(exception, out translated)))
         {
             exception = translated;
         }
@@ -36,6 +39,10 @@ public sealed partial class GdddExceptionHandler(ILogger<GdddExceptionHandler> l
             {
                 // QT-ER4: ghi nhật ký kỹ thuật kèm request_id và reason; không ghi audit_log.
                 LogDatabaseConstraint(logger, known.Code, requestId, known.Reason);
+            }
+            else if (known.Code == ErrorCodes.InternalError)
+            {
+                LogUnhandled(logger, known.InnerException ?? known, requestId);
             }
         }
         else
