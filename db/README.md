@@ -706,3 +706,16 @@ tăng `occurrence_count` cũng tăng `version`.
 2. `integration-gateway` (bộ đồng bộ, bước 2 lệch tái phát): câu tra dòng đóng gần nhất thêm
    `AND reconcile_request_id IS NULL`; câu `UPDATE` chỉ tăng `occurrence_count` thêm `version = version + 1`,
    `updated_at = now()`.
+
+## Thay đổi ở T2.C10 (từ báo cáo V2 lần 1: L1, G1–G4)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V005__verification_code.sql` | Bảng `verification_code` (docs/03 mục 10.2c): mã xác minh của công dân, 22 ký tự base64url, duy nhất, bất biến. `trg_vc_guard` chỉ cho gán khi bản ghi thuộc lô primary `confirmed` (CLAUDE.md ràng buộc 6). `CC-103` vẫn mở, đây là đề xuất mặc định. Phép thử T59. |
+| `land_parcel/migrations/V012__admin_unit_short_code_required.sql` | `chk_admin_unit_active_short_code` (`NOT VALID`): phường, xã đang hiệu lực phải có `short_code`, vì không sửa được sau khi nạp mà mã hồ sơ cần nó. Phép thử T60; T26, T28 thêm `short_code` cho dữ liệu thử. |
+| `transaction/migrations/V006__case_code_sheet_group.sql` | `chk_case_seq_sheet_group` (`NOT VALID`): `case_code_sequence.map_sheet_no` là nhóm thứ 3 đã chuẩn hoá, đúng 3 chữ số (docs/03 mục 2.2, `CC-190`). Phép thử T61. |
+| `document/migrations/V005__citizen_signature_verification.sql` | `officer_signature_verification`: `officer_id` thành nullable, thêm `citizen_id`, `chk_osv_signer` (đúng một người ký), `p_osv_insert` cho phép công dân ghi bản ghi của chính mình (docs/04 `QT-C18a`, `CC-189`). Phép thử T62. |
+
+Thay đổi phá tương thích với dữ liệu hiện có: seed giả lập phải có `short_code` cho mọi phường, xã `active`; `transaction-service` phải ghi khoá đã chuẩn hoá vào `case_code_sequence`; mã đọc `officer_signature_verification.officer_id` phải chịu được null.

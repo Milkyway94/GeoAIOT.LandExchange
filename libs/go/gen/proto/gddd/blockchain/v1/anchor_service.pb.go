@@ -447,9 +447,12 @@ type RecordAnchorStatus struct {
 	PrimaryStatus AnchorStatus `protobuf:"varint,4,opt,name=primary_status,json=primaryStatus,proto3,enum=gddd.blockchain.v1.AnchorStatus" json:"primary_status,omitempty"`
 	// Số thứ tự mắt chuỗi trong transaction_hash_chain.seq. Vắng mặt khi chưa nối vào chuỗi.
 	HashChainSeq *int64 `protobuf:"varint,5,opt,name=hash_chain_seq,json=hashChainSeq,proto3,oneof" json:"hash_chain_seq,omitempty"`
-	// Mã xác minh hiển thị cho công dân: mã trên lớp đang là primary (docs/09 mục 9.6).
-	// Chỉ có mặt khi primary_status = CONFIRMED. Không bao giờ đặt giá trị tạm hay giá trị giả.
-	// CẦN CHỐT: T0.5-VERIFICATION-CODE — nguồn của mã (xem báo cáo T0.5).
+	// Mã xác minh hiển thị cho công dân: khoá tra cứu ngẫu nhiên 128 bit, base64url không đệm, đúng
+	// 22 ký tự, đọc từ blockchain.verification_code (docs/03 mục 10.2c, docs/04 QT-VC3, QT-VC9, QT-VC10).
+	// Không phải tx_hash hay mã băm của lớp nào: bằng chứng kỹ thuật nằm ở anchors. Gán một lần, chỉ khi
+	// bản ghi đã thuộc một lô primary CONFIRMED; không đổi khi chuyển pha. Chỉ có mặt khi
+	// primary_status = CONFIRMED và mã đã gán. Không bao giờ đặt giá trị tạm hay giá trị giả.
+	// Task T2.C10: đề xuất mặc định của tài liệu; CC-103 (nguồn của mã) vẫn mở (docs/12).
 	VerificationCode *string `protobuf:"bytes,6,opt,name=verification_code,json=verificationCode,proto3,oneof" json:"verification_code,omitempty"`
 	// Thời điểm lớp primary xác nhận (blockchain_anchor.confirmed_at của bản ghi primary).
 	// Chỉ có mặt khi primary_status = CONFIRMED.
@@ -730,7 +733,9 @@ func (x *LedgerAnchor) GetRetryCount() int32 {
 
 type VerifyVerificationCodeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Mã xác minh đầy đủ. Không tìm theo tiền tố, không ký tự thay thế (QT-VC2).
+	// Mã xác minh đầy đủ. Không tìm theo tiền tố, không ký tự thay thế (QT-VC2). Định dạng nhận:
+	// ^[A-Za-z0-9_-]{22,64}$ (sai thì INVALID_ARGUMENT). Mã do sàn sinh từ T2.C10 dài đúng 22 ký tự; mã
+	// đúng định dạng mà không có trong blockchain.verification_code đi nhánh is_valid = false (QT-VC1).
 	VerificationCode string `protobuf:"bytes,1,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

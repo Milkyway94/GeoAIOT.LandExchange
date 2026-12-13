@@ -230,8 +230,8 @@ SELECT key, is_editable FROM "transaction".system_setting WHERE key IN ('case_co
 -- -----------------------------------------------------------------------------
 \echo ''
 \echo '### T26. admin_unit: sua ten, cap, don vi cha, ranh gioi -> BI CHAN; DELETE -> BI CHAN; TRUNCATE ... CASCADE -> BI CHAN'
-INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, legal_basis)
-VALUES ('GL-9001', 'Phuong gia lap', 'ward', '92', 'active', '2020-01-01', 'Gia lap kiem thu');
+INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9001', 'Phuong gia lap', 'GA', 'ward', '92', 'active', '2020-01-01', 'Gia lap kiem thu');
 UPDATE land_parcel.admin_unit SET name = 'Ten khac' WHERE code = 'GL-9001';
 UPDATE land_parcel.admin_unit SET level = 'commune' WHERE code = 'GL-9001';
 UPDATE land_parcel.admin_unit SET parent_code = NULL WHERE code = 'GL-9001';
@@ -262,9 +262,9 @@ SELECT code, status, valid_from, valid_to FROM land_parcel.admin_unit WHERE code
 \set xoa_ngu_canh 'RESET SESSION AUTHORIZATION; RESET ALL;'
 \set can_bo_a 'SET app.actor_kind = ''officer''; SET app.actor_id = ''00000000-0000-0000-0000-0000000b0a01''; SET app.roles = ''{receiving_officer}''; SET app.admin_unit_codes = ''{GL-9101}''; SET app.city_wide = ''off''; SET app.can_view_case_content = ''on'';'
 
-INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, legal_basis)
-VALUES ('GL-9101', 'Phuong A gia lap', 'ward', '92', 'active', '2025-07-01', 'Gia lap kiem thu'),
-       ('GL-9102', 'Xa B gia lap', 'commune', '92', 'active', '2025-07-01', 'Gia lap kiem thu');
+INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9101', 'Phuong A gia lap', 'GB', 'ward', '92', 'active', '2025-07-01', 'Gia lap kiem thu'),
+       ('GL-9102', 'Xa B gia lap', 'GC', 'commune', '92', 'active', '2025-07-01', 'Gia lap kiem thu');
 INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
 VALUES ('00000000-0000-0000-0000-00000000a011','GIA-LAP-11','911','001','GL-9101','ODT',150.00,'indefinite'),
        ('00000000-0000-0000-0000-00000000a012','GIA-LAP-12','912','001','GL-9102','ODT',180.00,'indefinite');
@@ -1265,4 +1265,121 @@ SET app.city_wide = 'on';
 SET app.can_view_case_content = 'on';
 SET SESSION AUTHORIZATION svc_document;
 SELECT count(*) AS so_lan_kiem_quan_tri FROM document.officer_signature_verification;
+:xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T59: mã xác minh của công dân (task T2.C10, blockchain V005, đề xuất mặc định, CC-103 còn mở).
+-- Mã chỉ gán khi bản ghi đã thuộc lô primary confirmed (ràng buộc 6: không mã giả), 22 ký tự base64url
+-- của 16 byte, duy nhất theo mã và theo bản ghi, bảng bất biến. Chạy bằng svc_blockchain. Dữ liệu giả lập:
+-- mọi uuid, mã băm và mã xác minh dưới đây do phép thử tự đặt.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T59. (chuan bi) Lo primary confirmed A1 (ban ghi R1, R5), lo primary pending A2 (R2), lo secondary confirmed A3 cung nhom A1 (R3)'
+SET SESSION AUTHORIZATION svc_blockchain;
+INSERT INTO blockchain.blockchain_anchor (id, anchor_group_id, anchor_mode, network, anchor_role, merkle_root, event_count, status, confirmed_at)
+VALUES ('00000000-0000-4000-8000-0000000f5901', '00000000-0000-4000-8000-0000000f59a1', 'batch', 'local_hash_chain', 'primary', sha256('gl-59-a1'::bytea), 2, 'confirmed', now()),
+       ('00000000-0000-4000-8000-0000000f5902', '00000000-0000-4000-8000-0000000f59a2', 'immediate', 'local_hash_chain', 'primary', sha256('gl-59-r2'::bytea), 1, 'pending', NULL);
+INSERT INTO blockchain.blockchain_anchor (id, anchor_group_id, anchor_mode, network, anchor_role, merkle_root, event_count, status, cross_check_status, cross_checked_at, confirmed_at)
+VALUES ('00000000-0000-4000-8000-0000000f5903', '00000000-0000-4000-8000-0000000f59a1', 'batch', 'besu', 'secondary', sha256('gl-59-a1'::bytea), 2, 'confirmed', 'matched', now(), now());
+INSERT INTO blockchain.anchor_record_link (anchor_id, record_type, record_id, record_hash, leaf_index)
+VALUES ('00000000-0000-4000-8000-0000000f5901', 'case_approval',  '00000000-0000-4000-8000-0000000f5911', sha256('gl-59-r1'::bytea), 0),
+       ('00000000-0000-4000-8000-0000000f5901', 'case_rejection', '00000000-0000-4000-8000-0000000f5915', sha256('gl-59-r5'::bytea), 1),
+       ('00000000-0000-4000-8000-0000000f5902', 'case_approval',  '00000000-0000-4000-8000-0000000f5912', sha256('gl-59-r2'::bytea), 0),
+       ('00000000-0000-4000-8000-0000000f5903', 'case_step_change', '00000000-0000-4000-8000-0000000f5913', sha256('gl-59-r3'::bytea), 0);
+\echo ''
+\echo '### T59. (a) Gan ma cho R1 qua lo primary confirmed A1 -> THANH CONG'
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59aaA', 'case_approval', '00000000-0000-4000-8000-0000000f5911', '00000000-0000-4000-8000-0000000f5901');
+\echo ''
+\echo '### T59. (b) Lo primary pending -> BI CHAN; lo secondary du confirmed -> BI CHAN; ban ghi khong thuoc lo -> BI CHAN'
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59bbA', 'case_approval', '00000000-0000-4000-8000-0000000f5912', '00000000-0000-4000-8000-0000000f5902');
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59ccA', 'case_step_change', '00000000-0000-4000-8000-0000000f5913', '00000000-0000-4000-8000-0000000f5903');
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59ddA', 'case_approval', '00000000-0000-4000-8000-0000000f5914', '00000000-0000-4000-8000-0000000f5901');
+\echo ''
+\echo '### T59. (c) Dinh dang: ma 3 ky tu -> BI CHAN; 22 ky tu ma ky tu cuoi khong thuoc {A,Q,g,w} -> BI CHAN'
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('abc', 'case_rejection', '00000000-0000-4000-8000-0000000f5915', '00000000-0000-4000-8000-0000000f5901');
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59eeB', 'case_rejection', '00000000-0000-4000-8000-0000000f5915', '00000000-0000-4000-8000-0000000f5901');
+\echo ''
+\echo '### T59. (d) Ma thu hai cho R1 -> BI CHAN; ma cua R1 dung lai cho R5 -> BI CHAN'
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59ffA', 'case_approval', '00000000-0000-4000-8000-0000000f5911', '00000000-0000-4000-8000-0000000f5901');
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59aaA', 'case_rejection', '00000000-0000-4000-8000-0000000f5915', '00000000-0000-4000-8000-0000000f5901');
+\echo ''
+\echo '### T59. (e) Bat bien: svc_blockchain UPDATE -> BI CHAN; DELETE -> BI CHAN'
+UPDATE blockchain.verification_code SET code = 'GiaLapMaXacMinhSo59ggA' WHERE record_id = '00000000-0000-4000-8000-0000000f5911';
+DELETE FROM blockchain.verification_code WHERE record_id = '00000000-0000-4000-8000-0000000f5911';
+\echo ''
+\echo '### T59. (f) Lo A2 chuyen confirmed roi gan ma cho R2 -> THANH CONG; con 2 ma'
+UPDATE blockchain.blockchain_anchor SET status = 'confirmed', confirmed_at = now() WHERE id = '00000000-0000-4000-8000-0000000f5902';
+INSERT INTO blockchain.verification_code (code, record_type, record_id, anchor_id)
+VALUES ('GiaLapMaXacMinhSo59hhQ', 'case_approval', '00000000-0000-4000-8000-0000000f5912', '00000000-0000-4000-8000-0000000f5902');
+SELECT record_type, code FROM blockchain.verification_code WHERE code LIKE 'GiaLapMaXacMinhSo59%' ORDER BY code;
+RESET SESSION AUTHORIZATION;
+\echo ''
+\echo '### T59. (g) Chu bang: DELETE -> BI CHAN (trigger forbid_update_delete)'
+DELETE FROM blockchain.verification_code WHERE record_id = '00000000-0000-4000-8000-0000000f5912';
+
+-- -----------------------------------------------------------------------------
+-- T60: phường, xã đang hiệu lực phải có short_code (task T2.C10, land_parcel V012, NOT VALID).
+-- Dữ liệu giả lập.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T60. Phuong dang hieu luc thieu short_code -> BI CHAN; phuong da sap xep thieu short_code -> THANH CONG; xa dang hieu luc co short_code -> THANH CONG'
+INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9601', 'Phuong thieu ma viet tat gia lap', 'ward', '92', 'active', '2025-07-01', 'Gia lap kiem thu');
+INSERT INTO land_parcel.admin_unit (code, name, level, parent_code, status, valid_from, valid_to, legal_basis)
+VALUES ('GL-9602', 'Phuong cu gia lap', 'ward', '92', 'merged', '2008-01-01', '2025-07-01', 'Gia lap kiem thu');
+INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, legal_basis)
+VALUES ('GL-9603', 'Xa co ma viet tat gia lap', 'GD', 'commune', '92', 'active', '2025-07-01', 'Gia lap kiem thu');
+SELECT code, status, short_code FROM land_parcel.admin_unit WHERE code LIKE 'GL-960%' ORDER BY code;
+
+-- -----------------------------------------------------------------------------
+-- T61: bộ đếm mã hồ sơ khoá theo nhóm tờ bản đồ đã chuẩn hoá 3 chữ số (task T2.C10, transaction V006).
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T61. case_code_sequence: map_sheet_no ''25'' -> BI CHAN; ''GL1'' -> BI CHAN; ''025'' -> THANH CONG'
+INSERT INTO "transaction".case_code_sequence (admin_unit_code, map_sheet_no) VALUES ('GL-9101', '25');
+INSERT INTO "transaction".case_code_sequence (admin_unit_code, map_sheet_no) VALUES ('GL-9101', 'GL1');
+INSERT INTO "transaction".case_code_sequence (admin_unit_code, map_sheet_no) VALUES ('GL-9101', '025');
+SELECT admin_unit_code, map_sheet_no, next_value FROM "transaction".case_code_sequence WHERE admin_unit_code = 'GL-9101';
+
+-- -----------------------------------------------------------------------------
+-- T62: lần kiểm chữ ký số của công dân khi nộp hồ sơ (task T2.C10, document V005). Đúng một người ký
+-- (officer_id hoặc citizen_id); công dân chỉ ghi dòng của chính mình. Dữ liệu giả lập.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T62. Cong dan ghi lan kiem cua chinh minh -> THANH CONG; ghi thay cong dan khac -> BI CHAN; co ca officer_id -> BI CHAN; phien system khong co nguoi ky -> BI CHAN'
+SET app.actor_kind = 'citizen';
+SET app.actor_id = '00000000-0000-4000-8000-0000000c6201';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, citizen_id, action_code,
+  target_type, target_id, target_version, signed_digest, canonical_json, canonical_sha256, is_valid)
+VALUES ('GL-SIG-621', 'GL-SERIAL-621', '00000000-0000-4000-8000-0000000c6201', 'case.submit', 'transaction_case',
+        'gia-lap-621', '4', sha256(convert_to('{"a":1}', 'UTF8')), convert_to('{"a":1}', 'UTF8'),
+        sha256(convert_to('{"a":1}', 'UTF8')), true);
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, citizen_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-622', 'GL-SERIAL-622', '00000000-0000-4000-8000-0000000c6202', 'case.submit', 'transaction_case',
+        'gia-lap-622', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')),
+        false, 'digest_mismatch');
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, officer_id, citizen_id, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-623', 'GL-SERIAL-623', '00000000-0000-0000-0000-0000000b0a01', '00000000-0000-4000-8000-0000000c6201',
+        'case.submit', 'transaction_case', 'gia-lap-623', sha256('khac'::bytea), convert_to('{"a":1}', 'UTF8'),
+        sha256(convert_to('{"a":1}', 'UTF8')), false, 'digest_mismatch');
+:xoa_ngu_canh
+SET app.actor_kind = 'system';
+SET SESSION AUTHORIZATION svc_document;
+INSERT INTO document.officer_signature_verification (signature_id, certificate_serial, action_code,
+  target_type, target_id, signed_digest, canonical_json, canonical_sha256, is_valid, failure_reason)
+VALUES ('GL-SIG-624', 'GL-SERIAL-624', 'case.submit', 'transaction_case', 'gia-lap-624', sha256('khac'::bytea),
+        convert_to('{"a":1}', 'UTF8'), sha256(convert_to('{"a":1}', 'UTF8')), false, 'digest_mismatch');
+SELECT signature_id, officer_id IS NULL AS khong_can_bo, citizen_id FROM document.officer_signature_verification
+ WHERE signature_id LIKE 'GL-SIG-62%' ORDER BY signature_id;
 :xoa_ngu_canh

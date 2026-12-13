@@ -72,3 +72,10 @@ land_parcel/migrations/V011__sync_error_recurrence.sql
 # T2.C8 (gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d): bảng lưu chuỗi JCS của mỗi lần kiểm
 # chữ ký số cá nhân của cán bộ.
 document/migrations/V004__officer_signature_verification.sql
+# T2.C10 (từ báo cáo V2: L1 CC-103, G2, G3): mã xác minh của công dân (đề xuất mặc định, CC-103 còn mở);
+# phường, xã đang hiệu lực phải có short_code; nhóm tờ bản đồ của bộ đếm mã hồ sơ đã chuẩn hoá; kiểm chữ ký
+# số của công dân khi nộp hồ sơ.
+blockchain/migrations/V005__verification_code.sql
+land_parcel/migrations/V012__admin_unit_short_code_required.sql
+transaction/migrations/V006__case_code_sheet_group.sql
+document/migrations/V005__citizen_signature_verification.sql

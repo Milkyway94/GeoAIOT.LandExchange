@@ -168,6 +168,11 @@ paths:
 
         Mã xác minh dài tối thiểu 128 bit entropy, sinh bằng bộ sinh số giả ngẫu
         nhiên an toàn, KHÔNG suy ra được từ mã hồ sơ, số hồ sơ hay thời điểm.
+        Đề xuất mặc định (task T2.C10, CC-103 còn mở; QT-VC3, QT-VC9, QT-VC10): mã
+        do sàn sinh là 16 byte ngẫu nhiên, base64url không đệm, đúng 22 ký tự, lưu ở
+        blockchain.verification_code, gán một lần khi bản ghi đã thuộc lô primary
+        confirmed, không đổi khi đổi pha. Mã là khoá tra cứu, không phải tx_hash:
+        integrity_status tính trên lớp đang là primary của lô chứa bản ghi.
 
         Giới hạn tần suất 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi địa
         chỉ IP, áp cho CẢ hai nhánh kết quả. Chống dò quét: sau 10 lần tra không

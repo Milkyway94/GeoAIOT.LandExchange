@@ -294,7 +294,7 @@ Yêu cầu kỹ thuật:
 | Tuần tự hoá | **RFC 8785 (JSON Canonicalization Scheme, JCS)**: khoá sắp theo đơn vị mã UTF-16, không khoảng trắng, số theo cách viết của ECMAScript, chuỗi UTF-8. Chọn JCS vì có thư viện ở cả .NET, Go và trình duyệt, nên client tính được cùng một mã băm. |
 | Băm | SHA-256 của chuỗi byte JCS. Giá trị này là thứ gửi cho đầu nối CA (`POST /ca/v1/signatures`) và là thứ service kiểm lại; không khớp thì `403 AUTH_SIGNATURE_INVALID` ([API](04-api.md) mục 1.5). |
 | Lưu | Lưu chuỗi JCS đã băm cùng chữ ký (mục 9.3, nguyên tắc 2), kèm ghi chú phiên bản cách tuần tự hoá `jcs-v1`. Chỗ lưu (task T2.C8, đề xuất, từ báo cáo T2.5d): bảng `document.officer_signature_verification` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.4a), một dòng mỗi lần kiểm có đối tượng được ký và có kết luận, cả hợp lệ lẫn không hợp lệ; không ghi vào `audit_log.details`. Thời hạn lưu `[CẦN CHỐT]` `CC-188`. |
-| Ai băm (task T2.C5, đề xuất, từ báo cáo T2.5c) | Service nhận thao tác gửi đối tượng được ký cho `document-service` trong trường đối tượng được ký (thông điệp `SignedObject`) của `DocumentService.VerifySignature`; `document-service` tự tuần tự hoá JCS, băm, so với mã băm bên gọi gửi kèm và lưu chuỗi JCS. `valid = false` thì service nhận thao tác trả `403 AUTH_SIGNATURE_INVALID`. Mã JCS dùng chung một bản trong thư viện (`libs/dotnet`, `libs/go`), không mỗi service một bản. |
+| Ai băm (task T2.C5, đề xuất, từ báo cáo T2.5c) | Service nhận thao tác gửi đối tượng được ký cho `document-service` trong trường đối tượng được ký (thông điệp `SignedObject`) của `DocumentService.VerifySignature`; `document-service` tự tuần tự hoá JCS, băm, so với mã băm bên gọi gửi kèm và lưu chuỗi JCS. `valid = false` thì service nhận thao tác trả `403 AUTH_SIGNATURE_INVALID`. Mã JCS dùng chung một bản trong thư viện (`libs/dotnet`, `libs/go`), không mỗi service một bản. Từ task T2.C10 (đề xuất): `transaction-service` gửi đối tượng được ký ở mọi thao tác có chữ ký ([API](04-api.md) `QT-SIG1`–`QT-SIG5`), kể cả công dân ký khi nộp hồ sơ (người ký là `citizen_id`, dòng lưu có `citizen_id`; gắn chứng thư với công dân: `CC-189`). |
 | Dạng `If-Match` được nhận (task T2.C8, đề xuất, từ báo cáo T2.13b) | Sau khi bỏ khoảng trắng hai đầu, tiền tố `W/` và cặp nháy kép, phần còn lại phải là số thập phân **dạng ngắn nhất**: `0` hoặc chữ số đầu khác `0`. (a) **Không có nháy** (`If-Match: 3`): **chuẩn hoá**, nhận như `"3"`, `target_version = "3"`. Hai cách viết chỉ cho một chuỗi nên mã băm không lệch; RFC 9110 đòi nháy nhưng từ chối chỉ làm khó client mà không thêm an toàn. (b) **Có số 0 đứng đầu** (`If-Match: "007"`): **từ chối** `400 VALIDATION_FAILED`, `details` trỏ header `If-Match`, trước bước kiểm chữ ký và trước khi so phiên bản. Không chuẩn hoá thành `"7"`: client đã ký `"007"` mà service băm `"7"` thì nhận `403 AUTH_SIGNATURE_INVALID` khó hiểu; giữ nguyên `"007"` thì một phiên bản có nhiều chuỗi được ký, đối tượng được ký hết là dạng chuẩn duy nhất. Rỗng hoặc chỉ có khoảng trắng: coi như không có header (`target_version = null`); thao tác bắt buộc `If-Match` thì vẫn trả `VALIDATION_FAILED` theo [API](04-api.md) mục 1.8. `*`, danh sách nhiều giá trị, chuỗi không phải số: `400 VALIDATION_FAILED`. Hiện thực trước T2.C8 của `libs/dotnet/Gddd.Signing` (`SignedAction.NormalizeTargetVersion`) và `libs/go/jcs` (`NormalizeTargetVersion`) đã làm đúng (a) nhưng **nhận và giữ nguyên** `"007"`: phải sửa theo (b). |
 
 Cách tuần tự hoá này **khác** cách tuần tự hoá `audit_log` để tính `record_hash` ở mục 9.6 (cách đó có trước, theo hiện thực của `blockchain-service`, và không được đổi). Hai mã băm phục vụ hai việc: một chứng minh người ký đồng ý với đúng nội dung thao tác, một chứng minh bản ghi nhật ký không bị sửa.
@@ -462,6 +462,22 @@ Hệ quả: chuyển pha là việc cấu hình, không phải việc sửa mã 
 2. **Giải mã xác minh qua `anchor_role`**, không qua `network`. Truy vấn mẫu và tên ràng buộc ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2a. Cơ sở dữ liệu có một chỉ mục duy nhất một phần bảo đảm **mỗi lô ghi mốc có đúng một lớp primary**, nên truy vấn đó luôn trả về một kết quả, kể cả sau cutover.
 3. **Giai đoạn 2a ghi kép thì phải đối chiếu được.** Cùng một sự kiện ghi lên hai lớp, hai bản ghi dùng chung `anchor_group_id` và phải có `merkle_root` bằng nhau. Kết quả đối chiếu nằm ở `cross_check_status`; giá trị `mismatched` là **sự cố toàn vẹn**, phải điều tra theo mục 9.10, không tự hoà giải và không tự ghi lại.
 
+### Mã xác minh và mã giao dịch: hai thứ khác nhau
+
+**Đề xuất mặc định của tài liệu** (task T2.C10, từ báo cáo V2 lỗi L1), không phải bản chốt. `CC-103` (nguồn của mã xác minh) **vẫn mở**; mục này cho phép lập trình trong khi chờ trả lời và bị thay nếu câu trả lời của `CC-103` khác.
+
+Câu đầu của mục trên ("mã hiển thị cho công dân là mã giao dịch trên sổ cái đang là primary") mâu thuẫn với [API](04-api.md) `QT-VC3`: mã giao dịch của lớp 1 không có nghĩa rõ (chuỗi băm nội bộ không có giao dịch), của lớp Besu là `tx_hash` 32 byte công khai trên mạng, đổi khi đổi pha và không có 128 bit ngẫu nhiên bí mật mà `QT-VC3` đòi để chống dò. Cách hiểu đang áp:
+
+| | Mã xác minh | Mã giao dịch, mắt chuỗi băm |
+|---|---|---|
+| Là gì | **Khoá tra cứu** cho công dân: 16 byte ngẫu nhiên, base64url 22 ký tự (`QT-VC3`) | **Bằng chứng kỹ thuật**: `blockchain_anchor.tx_hash`, `merkle_root`, `transaction_hash_chain.chain_hash` |
+| Ai thấy | Công dân, in trên biên nhận, nhập ở trang tra cứu công khai | Cán bộ, ở màn hình hồ sơ và nhật ký (mục "Kiểm tra lại tính toàn vẹn về sau") |
+| Lưu ở | `blockchain.verification_code` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2c) | `blockchain_anchor`, `anchor_record_link`, `transaction_hash_chain` |
+| Có khi nào | Chỉ sau khi bản ghi đã thuộc lô primary `confirmed`; gán một lần (`QT-VC9`) | Khi lớp đó ghi xong |
+| Khi đổi pha | **Không đổi** | Lớp mới có mã giao dịch mới |
+
+Yêu cầu cốt lõi của mục trên giữ nguyên: **trang tra cứu đối chiếu với sổ cái đang là primary ở pha hiện tại**. Tra một mã là đi từ mã tới bản ghi, rồi tới lô primary hiện tại của bản ghi qua `anchor_role` (truy vấn ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.2a), rồi tính trạng thái toàn vẹn trên lớp đó qua Adapter ([API](04-api.md) `QT-VC10`). Không viết cứng tên mạng nào. Nếu câu đầu của mục trên là quyết định của chủ đầu tư (bản Technical Design) chứ không phải cách nói của tài liệu, thì `CC-103` là chỗ chủ đầu tư quyết lại; tới khi đó bảng `verification_code` vẫn đúng ràng buộc 6 vì không bao giờ có mã khi chưa ghi mốc.
+
 `[CẦN CHỐT]` (`CC-10`) Thủ tục và điều kiện để một hệ thống cấp thành phố được cấp quyền ghi mốc lên NDAChain: đầu mối đăng ký, hạn mức giao dịch, chi phí, môi trường thử nghiệm, chain ID được cấp. Ai trả lời: Hiệp hội Dữ liệu Quốc gia hoặc Trung tâm Dữ liệu Quốc gia, qua Sở Nông nghiệp và Môi trường. Sổ cái của Pha 1 **không phụ thuộc** câu trả lời này, nhưng thủ tục liên ngành mất thời gian dài nên phải khởi động từ đầu Pha 1; nếu không được cấp quyền thì lộ trình hội tụ ở Pha 3 phải tìm đường khác, còn lớp ghi mốc trong mã nguồn vẫn đứng sau pattern Adapter/Strategy nên đổi được sang nhà cung cấp dịch vụ chứng thực khác mà không sửa nghiệp vụ.
 
 `[CẦN CHỐT]` (`CC-101`) Xác nhận bốn cơ quan vận hành validator theo bộ máy sau sắp xếp. Bảng topology ở trên đã đổi tên theo bộ máy hiện tại (Sở Nông nghiệp và Môi trường, UBND thành phố Cần Thơ, Chi cục Thuế), vì bản chốt viết tên theo bộ máy trước sắp xếp; cần chủ đầu tư xác nhận đúng bốn cơ quan này hay thay cơ quan khác, và chốt luôn mỗi cơ quan tự vận hành node hay thuê ngoài, ai giữ khoá validator. Ai trả lời: Sở Nông nghiệp và Môi trường, trình UBND thành phố Cần Thơ. Chưa có câu trả lời thì không chốt được cấu hình genesis và danh sách validator.
@@ -498,11 +514,24 @@ Cách tuần tự hoá bản ghi `sync_error_resolution` giữ phiên bản 1 c�
 
 Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, và chốt kỳ báo cáo định kỳ. Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
 
+**Tập bắt buộc ghi mốc tức thời** — đề xuất của tài liệu (task T2.C10, từ báo cáo V2 ghi nhận G1), không phải bản chốt; ràng buộc 6 chốt việc *ghi mốc* ba loại quyết định, còn việc ghi *tức thời* (`anchor_mode = immediate`) thay vì theo lô là đề xuất. Mọi loại khác vẫn ghi mốc, chỉ đi theo lô. Tập này là **nguồn duy nhất** cho mọi nơi phải biết nó:
+
+| `ledger_record_type` | Vì sao ghi ngay |
+|---|---|
+| `case_approval` | Quyết định hành chính (ràng buộc 6) |
+| `case_rejection` | Quyết định hành chính (ràng buộc 6) |
+| `legal_data_change` | Sửa dữ liệu pháp lý (ràng buộc 6) |
+| `restriction_add` | Ghi nhận văn bản ngăn chặn chặn giao dịch thửa ngay ([API](04-api.md) `QT-R5`); áp cho **mọi nguồn**, kể cả văn bản nhận qua đồng bộ VNPT iLIS |
+
+<!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add -->
+
+Nơi phải khớp tập này, và cách kiểm: tập tối thiểu của khoá `anchor_immediate` mà trigger của bảng cấu hình giữ (`db/transaction/migrations/V004__anchor_immediate_restriction.sql`; migration mới nhất định nghĩa lại hàm trigger đó là nguồn chuẩn), dấu máy đọc ở chương này và ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.6, hằng `MandatoryImmediate` của `blockchain-service` (`services-go/blockchain/internal/ledger/types.go`) cùng giá trị mặc định `GDDD_ANCHOR_IMMEDIATE_TYPES` (phải chứa đủ tập), hằng `MandatoryImmediateTypes` của `libs/dotnet/Gddd.Outbox/AuditRecorder.cs`. Script `kiem-tra-ghi-moc-tuc-thoi.py` ở gốc kho đọc cả năm nơi và thoát khác 0 khi lệch. `restriction_remove` có trong giá trị mặc định của `anchor_immediate` nhưng không thuộc tập bắt buộc (`CC-160`). Khoá `anchor_immediate` chỉ thêm được loại, không bớt được tập này.
+
 Thời điểm ghi: **sau khi** giao dịch cơ sở dữ liệu đã cam kết (commit) thành công, bằng tác vụ bất đồng bộ qua hàng đợi. Không ghi mốc trong cùng giao dịch cơ sở dữ liệu, vì sổ cái chậm hơn và không hỗ trợ quay lui cùng giao dịch.
 
 ### Kiểm tra lại tính toàn vẹn về sau
 
-Công dân: màn hình chi tiết hồ sơ hiển thị **mã xác minh** (mã giao dịch trên sổ cái **đang là primary ở pha hiện tại**) và liên kết tra cứu mã xác minh. Thông điệp trên giao diện giữ đúng cách nói hiện tại: mọi mốc xử lý hồ sơ được ghi lên sổ cái điện tử, cơ quan không sửa hay xoá được về sau, và công dân có thể tự kiểm tra. Thông điệp này **không nêu tên mạng**, vì tên mạng đổi theo pha còn lời hứa với công dân thì không đổi.
+Công dân: màn hình chi tiết hồ sơ hiển thị **mã xác minh** (khoá tra cứu đối chiếu với sổ cái **đang là primary ở pha hiện tại**; từ task T2.C10 là mã ngẫu nhiên trong `blockchain.verification_code`, không phải mã giao dịch, xem mục "Mã xác minh và mã giao dịch" ở trên, `CC-103` còn mở) và liên kết tra cứu mã xác minh. Thông điệp trên giao diện giữ đúng cách nói hiện tại: mọi mốc xử lý hồ sơ được ghi lên sổ cái điện tử, cơ quan không sửa hay xoá được về sau, và công dân có thể tự kiểm tra. Thông điệp này **không nêu tên mạng**, vì tên mạng đổi theo pha còn lời hứa với công dân thì không đổi.
 
 Quy trình kiểm tra lại:
 1. Lấy bản ghi quyết định từ cơ sở dữ liệu của sàn.

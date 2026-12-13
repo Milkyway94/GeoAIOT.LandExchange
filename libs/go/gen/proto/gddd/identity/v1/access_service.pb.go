@@ -644,9 +644,14 @@ type OfficerRole struct {
 	// officer_role.valid_from.
 	ValidFrom *v1.CalendarDate `protobuf:"bytes,4,opt,name=valid_from,json=validFrom,proto3" json:"valid_from,omitempty"`
 	// officer_role.valid_to.
-	ValidTo       *v1.CalendarDate `protobuf:"bytes,5,opt,name=valid_to,json=validTo,proto3,oneof" json:"valid_to,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ValidTo *v1.CalendarDate `protobuf:"bytes,5,opt,name=valid_to,json=validTo,proto3,oneof" json:"valid_to,omitempty"`
+	// Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G4), tương thích ngược: mã quyền của riêng
+	// vai trò này (role_permission), thuộc 90 mã của bảng permission. Bên gọi dùng để chọn vai trò thẩm
+	// quyền ghi vào actor_role_code theo docs/06 AC-060: vai trò đầu tiên, theo thứ tự cố định ở AC-060,
+	// có mã quyền của hành động. Rỗng khi tài khoản không ACTIVE.
+	PermissionCodes []string `protobuf:"bytes,6,rep,name=permission_codes,json=permissionCodes,proto3" json:"permission_codes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *OfficerRole) Reset() {
@@ -710,6 +715,13 @@ func (x *OfficerRole) GetValidFrom() *v1.CalendarDate {
 func (x *OfficerRole) GetValidTo() *v1.CalendarDate {
 	if x != nil {
 		return x.ValidTo
+	}
+	return nil
+}
+
+func (x *OfficerRole) GetPermissionCodes() []string {
+	if x != nil {
+		return x.PermissionCodes
 	}
 	return nil
 }
@@ -1711,14 +1723,15 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x05phone\x18\x05 \x01(\tH\x00R\x05phone\x88\x01\x01\x12\x19\n" +
 	"\x05email\x18\x06 \x01(\tH\x01R\x05email\x88\x01\x01B\b\n" +
 	"\x06_phoneB\b\n" +
-	"\x06_email\"\x95\x02\n" +
+	"\x06_email\"\xc0\x02\n" +
 	"\vOfficerRole\x12\x1b\n" +
 	"\trole_code\x18\x01 \x01(\tR\broleCode\x121\n" +
 	"\x15can_view_case_content\x18\x02 \x01(\bR\x12canViewCaseContent\x12.\n" +
 	"\x13requires_data_scope\x18\x03 \x01(\bR\x11requiresDataScope\x12;\n" +
 	"\n" +
 	"valid_from\x18\x04 \x01(\v2\x1c.gddd.common.v1.CalendarDateR\tvalidFrom\x12<\n" +
-	"\bvalid_to\x18\x05 \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x00R\avalidTo\x88\x01\x01B\v\n" +
+	"\bvalid_to\x18\x05 \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x00R\avalidTo\x88\x01\x01\x12)\n" +
+	"\x10permission_codes\x18\x06 \x03(\tR\x0fpermissionCodesB\v\n" +
 	"\t_valid_to\"\xfd\x02\n" +
 	"\tDataScope\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +

@@ -195,6 +195,11 @@ message OfficerRole {
   gddd.common.v1.CalendarDate valid_from = 4;
   // officer_role.valid_to.
   optional gddd.common.v1.CalendarDate valid_to = 5;
+  // Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G4), tương thích ngược: mã quyền của riêng
+  // vai trò này (role_permission), thuộc 90 mã của bảng permission. Bên gọi dùng để chọn vai trò thẩm
+  // quyền ghi vào actor_role_code theo docs/06 AC-060: vai trò đầu tiên, theo thứ tự cố định ở AC-060,
+  // có mã quyền của hành động. Rỗng khi tài khoản không ACTIVE.
+  repeated string permission_codes = 6;
 }
 
 // Một dòng phạm vi dữ liệu, ứng với bảng identity.officer_data_scope.
