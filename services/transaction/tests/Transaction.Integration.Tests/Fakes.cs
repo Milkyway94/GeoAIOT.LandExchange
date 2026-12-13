@@ -14,11 +14,15 @@ internal static class Seed
     public const string UnitTa = "92TA";
     public const string UnitNk = "92NK";
 
+    /// <summary>Phường giả lập mà land-parcel-service giả trả về không có short_code (QT-C4a, task T2.6f).</summary>
+    public const string UnitNoShortCode = "92GL";
+
     public const string Sql = """
         -- DỮ LIỆU GIẢ LẬP (kiểm thử transaction-service).
         INSERT INTO land_parcel.admin_unit (code, name, short_code, level, parent_code, status, valid_from, valid_to, legal_basis, centroid, boundary) VALUES
           ('92TA', 'Phường Tân An (giả lập)', 'TA', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL),
-          ('92NK', 'Phường Ninh Kiều (giả lập)', 'NK', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL);
+          ('92NK', 'Phường Ninh Kiều (giả lập)', 'NK', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL),
+          ('92GL', 'Phường Giả Lập (giả lập)', 'GL', 'ward', '92', 'active', '2025-07-01', NULL, 'Nghị quyết 1668/NQ-UBTVQH15', NULL, NULL);
         """;
 }
 
@@ -34,6 +38,32 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     public static readonly Guid LeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a4");
     public static readonly Guid OfficerTaMortgageOnly = Guid.Parse("0195f100-0000-7000-8000-0000000000a5");
 
+    /// <summary>Cán bộ có verification_officer và unit_leader (AC-060: duyệt thường ghi verification_officer, duyệt cấp hai unit_leader).</summary>
+    public static readonly Guid VerifierLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a6");
+
+    /// <summary>Cán bộ hai vai trò mà identity-service chưa trả permission_codes theo vai trò (bản trước T2.C10).</summary>
+    public static readonly Guid OfficerTaLegacyIdentity = Guid.Parse("0195f100-0000-7000-8000-0000000000a7");
+
+    /// <summary>
+    /// Mã quyền theo vai trò (OfficerRole.permission_codes), lấy theo db/identity V001 mục 12.5 cho nhóm case.* (DỮ LIỆU GIẢ
+    /// LẬP cho kiểm thử, service không viết cứng bảng này).
+    /// </summary>
+    public static readonly Dictionary<string, string[]> RolePermissions = new(StringComparer.Ordinal)
+    {
+        ["receiving_officer"] = ["case.list", "case.read", "case.intake", "case.reject", "case.request_supplement", "case.internal_note"],
+        ["verification_officer"] =
+        [
+            "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
+            "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+        ],
+        ["unit_leader"] =
+        [
+            "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
+            "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+        ],
+        ["system_admin"] = ["officer.manage", "system_setting.update"],
+    };
+
     public static readonly string[] OfficerPermissions =
     [
         "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
@@ -46,6 +76,8 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [OfficerNk] = Build(OfficerNk, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
         [OfficerTaMortgageOnly] = Build(OfficerTaMortgageOnly, ["verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Mortgage]),
         [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [VerifierLeaderTa] = Build(VerifierLeaderTa, ["verification_officer", "unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [OfficerTaLegacyIdentity] = Build(OfficerTaLegacyIdentity, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer], legacyIdentity: true),
 
         // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
         [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
@@ -72,7 +104,7 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
             && (o.IsCityWide || o.EffectiveAdminUnitCodes.Contains(adminUnitCode)));
 
     private static GetOfficerAccessContextResponse Build(
-        Guid id, string[] roles, string[] permissions, string[] units, Gddd.Common.V1.CaseType[] caseTypes, bool cityWide = false, bool content = true)
+        Guid id, string[] roles, string[] permissions, string[] units, Gddd.Common.V1.CaseType[] caseTypes, bool cityWide = false, bool content = true, bool legacyIdentity = false)
     {
         var response = new GetOfficerAccessContextResponse
         {
@@ -81,7 +113,17 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
             IsCityWide = cityWide,
             CanViewCaseContent = content,
         };
-        response.Roles.AddRange(roles.Select(r => new OfficerRole { RoleCode = r }));
+        foreach (var role in roles)
+        {
+            var item = new OfficerRole { RoleCode = role };
+            if (!legacyIdentity)
+            {
+                item.PermissionCodes.AddRange(RolePermissions[role].Where(permissions.Contains));
+            }
+
+            response.Roles.Add(item);
+        }
+
         response.PermissionCodes.AddRange(permissions);
         response.EffectiveAdminUnitCodes.AddRange(units);
         response.AssignedCaseTypes.AddRange(caseTypes);
@@ -178,6 +220,8 @@ public sealed class FakeParcels : IParcelDirectory
     public Task<AdminUnitInfo?> GetAdminUnitAsync(string code, CancellationToken cancellationToken) =>
         Task.FromResult<AdminUnitInfo?>(code switch
         {
+            // Dữ liệu nạp trước chk_admin_unit_active_short_code: đơn vị không có short_code (QT-C4a).
+            Seed.UnitNoShortCode => new AdminUnitInfo(code, "Phường Giả Lập (giả lập)", null, "ward", null),
             Seed.UnitTa => new AdminUnitInfo(code, "Phường Tân An (giả lập)", "TA", "ward", null),
             Seed.UnitNk => new AdminUnitInfo(code, "Phường Ninh Kiều (giả lập)", "NK", "ward", null),
             _ => null,
@@ -284,4 +328,33 @@ public sealed class FakeEventPublisher : IEventPublisher
 
     public IEnumerable<OutboundEvent> For(string eventName) =>
         Published.Where(e => e.Headers.TryGetValue(EventEnvelope.EventNameHeader, out var n) && n == eventName);
+}
+
+/// <summary>
+/// Giả lập document-service VerifySignature (task T2.6f): signature_id bắt đầu <see cref="InvalidPrefix"/> trả valid = false
+/// (certificate_revoked), bắt đầu <see cref="UnavailablePrefix"/> thì không kiểm được (INTEGRATION_UNAVAILABLE), còn lại hợp lệ.
+/// Ghi lại mọi lời gọi để kiểm đối tượng được ký và người ký.
+/// </summary>
+public sealed class FakeSignatures : ISignatureVerifier
+{
+    public const string InvalidPrefix = "sig-invalid-";
+    public const string UnavailablePrefix = "sig-unavailable-";
+
+    public ConcurrentQueue<(SignedRequest Signature, Signer Signer, Gddd.Signing.SignedAction Action)> Calls { get; } = new();
+
+    public (SignedRequest Signature, Signer Signer, Gddd.Signing.SignedAction Action) Last(string signatureId) =>
+        Calls.Last(c => c.Signature.SignatureId == signatureId);
+
+    public Task<SignatureCheck> VerifyAsync(SignedRequest signature, Signer signer, Gddd.Signing.SignedAction action, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue((signature, signer, action));
+        if (signature.SignatureId.StartsWith(UnavailablePrefix, StringComparison.Ordinal))
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
+
+        return Task.FromResult(signature.SignatureId.StartsWith(InvalidPrefix, StringComparison.Ordinal)
+            ? new SignatureCheck(false, "certificate_revoked")
+            : new SignatureCheck(true, null));
+    }
 }

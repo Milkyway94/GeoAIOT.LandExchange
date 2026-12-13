@@ -130,7 +130,7 @@ public static class ActorResolution
             var actor = sp.GetRequiredService<ActorContext>();
             actor.SetOfficer(
                 officerId,
-                access.Roles.Select(r => r.RoleCode),
+                access.Roles.Select(r => new OfficerRoleGrant(r.RoleCode, [.. r.PermissionCodes])),
                 access.PermissionCodes,
                 access.AssignedCaseTypes
                     .Where(t => t != Gddd.Common.V1.CaseType.Unspecified)

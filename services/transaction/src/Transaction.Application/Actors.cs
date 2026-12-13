@@ -69,6 +69,7 @@ public sealed class ActorContext
 {
     private HashSet<string> _permissions = new(StringComparer.Ordinal);
     private HashSet<CaseType> _assignedCaseTypes = [];
+    private IReadOnlyList<OfficerRoleGrant> _roleGrants = [];
 
     /// <summary>Loại.</summary>
     public ActorKind Kind { get; private set; }
@@ -100,8 +101,23 @@ public sealed class ActorContext
     /// <summary>Có vai trò (role_code của identity-service).</summary>
     public bool HasRole(string roleCode) => Roles.Contains(roleCode, StringComparer.Ordinal);
 
-    /// <summary>Vai trò đầu tiên theo thứ tự chữ cái, ghi vào actor_role_code.</summary>
-    public string? PrimaryRole => Roles.Count > 0 ? Roles[0] : null;
+    /// <summary>Mã quyền chặng 2 đã kiểm cho thao tác đang chạy (lần <see cref="Require"/> gần nhất), dùng chọn vai trò AC-060.</summary>
+    public string? AuthorityPermission { get; private set; }
+
+    /// <summary>
+    /// Giá trị ghi vào actor_role_code (case_state_history, audit_log) theo docs/06 AC-060 (task T2.C10): cán bộ thì vai trò
+    /// thẩm quyền của thao tác (<see cref="AuthorityRoles.Choose"/>); công dân <c>citizen</c>; tiến trình nền
+    /// <c>service_account</c> (docs/06 mục 1.3).
+    /// </summary>
+    public string? ActorRoleCode => Kind switch
+    {
+        ActorKind.Officer => AuthorityPermission is { } permission ? AuthorityRoles.Choose(_roleGrants, permission) : null,
+        // organization_rep khi nhân danh tổ chức (AC-060) cần citizen.represented_organization_id, identity-service chưa
+        // trả qua ResolveCitizenBySubject: ghi citizen (ghi ở mục "Cần sửa hợp đồng" của báo cáo T2.6f).
+        ActorKind.Citizen => AuthorityRoles.Citizen,
+        ActorKind.System => AuthorityRoles.ServiceAccount,
+        _ => null,
+    };
 
     /// <summary>Chặng 1: mã quyền. Không phải cán bộ hoặc thiếu quyền thì PERMISSION_DENIED.</summary>
     public void Require(string permission)
@@ -110,6 +126,8 @@ public sealed class ActorContext
         {
             throw new GdddException(ErrorCodes.PermissionDenied);
         }
+
+        AuthorityPermission = permission;
     }
 
     /// <summary>
@@ -148,13 +166,19 @@ public sealed class ActorContext
         _ => "system",
     };
 
-    /// <summary>Đặt cán bộ từ AccessService.GetOfficerAccessContext.</summary>
-    public void SetOfficer(Guid officerId, IEnumerable<string> roles, IEnumerable<string> permissions, IEnumerable<CaseType> assignedCaseTypes)
+    /// <summary>Đặt cán bộ khi không có mã quyền theo từng vai trò (vai trò thẩm quyền chỉ chọn được khi có đúng một vai trò).</summary>
+    public void SetOfficer(Guid officerId, IEnumerable<string> roles, IEnumerable<string> permissions, IEnumerable<CaseType> assignedCaseTypes) =>
+        SetOfficer(officerId, roles.Select(r => new OfficerRoleGrant(r, [])), permissions, assignedCaseTypes);
+
+    /// <summary>Đặt cán bộ từ AccessService.GetOfficerAccessContext (OfficerRole.permission_codes, task T2.C10).</summary>
+    public void SetOfficer(Guid officerId, IEnumerable<OfficerRoleGrant> roles, IEnumerable<string> permissions, IEnumerable<CaseType> assignedCaseTypes)
     {
+        ArgumentNullException.ThrowIfNull(roles);
         EnsureUnset();
         Kind = ActorKind.Officer;
         Id = officerId;
-        Roles = [.. roles.Order(StringComparer.Ordinal)];
+        _roleGrants = [.. roles];
+        Roles = [.. _roleGrants.Select(r => r.RoleCode).Order(StringComparer.Ordinal)];
         _permissions = new HashSet<string>(permissions, StringComparer.Ordinal);
         _assignedCaseTypes = [.. assignedCaseTypes];
         Label = "officer:" + officerId.ToString("D");
