@@ -16,7 +16,6 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/merkle"
 	"gddd-cantho/services-go/blockchain/internal/store"
-	"gddd-cantho/services-go/blockchain/internal/tsa"
 	"gddd-cantho/services-go/blockchain/internal/verify"
 )
 
@@ -78,7 +77,7 @@ func TestMerkleProofsReverifiableFromDB(t *testing.T) {
 	if n, err := e.worker.BuildOnce(ctx); err != nil || n != 7 {
 		t.Fatalf("gom lô: %d %v", n, err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	var root []byte
@@ -148,7 +147,7 @@ func TestImmediateDecisionAnchoredAtInsert(t *testing.T) {
 	if mode != "immediate" || !hasAnchor {
 		t.Fatalf("từ chối hồ sơ ghi mốc tức thời: %s %v", mode, hasAnchor)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE anchor_mode = 'immediate' AND status = 'confirmed'`); n != 1 {
@@ -160,42 +159,6 @@ func TestImmediateDecisionAnchoredAtInsert(t *testing.T) {
 	}
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.transaction_hash_chain`); n != 1 {
 		t.Fatal("sự kiện lặp không nối thêm mắt chuỗi")
-	}
-}
-
-func TestTSATokenStoredAndOutageRetried(t *testing.T) {
-	e := newEnv(t, ledger.NetworkLocalHashChain, nil)
-	ctx := context.Background()
-	if err := e.handler.Handle(ctx, event("tsa-1", "case_decision", "case_step_change", "batch")); err != nil {
-		t.Fatal(err)
-	}
-	var token []byte
-	var authority string
-	if err := adminPool.QueryRow(ctx, `SELECT tsa_token, tsa_authority FROM blockchain.transaction_hash_chain`).Scan(&token, &authority); err != nil {
-		t.Fatal(err)
-	}
-	trust, _ := tsa.LoadTrustPool(trustFile)
-	if _, err := tsa.VerifyToken(token, recordHashOf("tsa-1"), trust); err != nil || authority == "" {
-		t.Fatalf("token RFC 3161 đã lưu phải kiểm lại được: %v", err)
-	}
-
-	setScenario(t, "unavailable")
-	done := make(chan error, 1)
-	go func() {
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		done <- e.handler.Handle(cctx, event("tsa-2", "case_decision", "case_step_change", "batch"))
-	}()
-	time.Sleep(500 * time.Millisecond)
-	if n := queryInt(t, `SELECT count(*) FROM blockchain.transaction_hash_chain`); n != 1 {
-		t.Fatal("TSA không khả dụng: chưa nối chuỗi, sự kiện chờ thử lại")
-	}
-	setScenario(t, "normal")
-	if err := <-done; err != nil {
-		t.Fatalf("TSA trở lại thì sự kiện phải ghi được: %v", err)
-	}
-	if n := queryInt(t, `SELECT count(*) FROM blockchain.transaction_hash_chain WHERE tsa_token IS NOT NULL`); n != 2 {
-		t.Fatal("mắt thứ hai phải có dấu thời gian")
 	}
 }
 
@@ -245,7 +208,7 @@ func TestVerificationCodeLookup(t *testing.T) {
 	if c := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-tracuu")); c != "" {
 		t.Fatalf("chưa ghi mốc xong thì không có mã: %q", c)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	code := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-tracuu"))
@@ -276,7 +239,7 @@ func TestPrimaryBesuNeverProducesFakeCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if err := e.worker.SubmitOnce(ctx); err != nil {
+		if err := stampSubmit(ctx, e); err != nil {
 			t.Fatal(err)
 		}
 	}

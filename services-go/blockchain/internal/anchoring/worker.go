@@ -8,7 +8,9 @@
 //   - đóng dấu thời gian mức lô: merkle_root của mỗi lô chưa có dấu được gửi tới TSA (RFC 3161),
 //     token đã kiểm ghi vào blockchain_anchor.tsa_token, tsa_authority, tsa_timestamp (docs/09 mục 9.6
 //     "Định dạng cây Merkle và bằng chứng"); TSA không khả dụng thì lô vẫn gửi lên sổ cái, dấu thời
-//     gian đóng bổ sung ở lượt sau;
+//     gian đóng bổ sung ở lượt sau. Riêng lớp local_hash_chain, lô chỉ được xác nhận khi đã có dấu
+//     mức lô: mắt chuỗi ghi lúc TSA ngừng không có dấu riêng, dấu lô là bằng chứng thời gian của nó
+//     (docs/05 mục 5.17, docs/04 mục 3.13a, task T2.C11, CC-193); lô chưa có dấu nằm pending;
 //   - đối chiếu: lô secondary đã xác nhận được đối chiếu với lô primary cùng nhóm (cross_check_status);
 //   - gán mã xác minh bù (QT-VC9): mã thường được gán ngay trong giao dịch xác nhận lô primary; tác vụ
 //     này gán cho bản ghi nào của lô primary confirmed còn thiếu mã. Idempotent, an toàn khi nhiều bản
@@ -46,11 +48,6 @@ type Store interface {
 	AssignVerificationCodes(ctx context.Context, anchorID string) (int, error)
 }
 
-// Stamper cấp dấu thời gian RFC 3161 trên một mã băm.
-type Stamper interface {
-	Stamp(ctx context.Context, digest []byte) (tsa.Stamp, error)
-}
-
 // pageSize là số lô xử lý mỗi lượt cho một lớp.
 const pageSize = 100
 
@@ -59,7 +56,7 @@ type Worker struct {
 	Store    Store
 	Registry *ledger.Registry
 	// TSA đóng dấu thời gian mức lô.
-	TSA           Stamper
+	TSA           tsa.Stamper
 	Layers        []ledger.Layer
 	BatchInterval time.Duration
 	MaxRecords    int
@@ -122,6 +119,11 @@ func (w *Worker) submitLayer(ctx context.Context, network ledger.Network) error 
 		now := w.now()
 		if !w.due(a, now) {
 			return nil // giữ thứ tự: lô sau không vượt lô trước đang chờ giãn cách
+		}
+		if network == ledger.NetworkLocalHashChain && !a.Stamped {
+			// Chưa có dấu mức lô (TSA ngừng): lô nằm pending, không xác nhận, không mã xác minh. Giữ thứ
+			// tự: lô sau không vượt lô này. Không tính là lần gửi lỗi, không tăng retry_count.
+			return nil
 		}
 		batch, err := w.Store.BatchOf(ctx, a)
 		if err != nil {
@@ -269,10 +271,10 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.stamp(ctx)
 			w.assignCodes(ctx)
 		case <-pollTick.C:
+			w.stamp(ctx) // đóng dấu trước khi gửi: lô local_hash_chain cần dấu mức lô mới được xác nhận
 			if err := w.SubmitOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("error", err.Error()))
 			}
-			w.stamp(ctx)
 			if err := w.CrossCheckOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "đối chiếu lô ghi mốc lỗi", slog.String("error", err.Error()))
 			}

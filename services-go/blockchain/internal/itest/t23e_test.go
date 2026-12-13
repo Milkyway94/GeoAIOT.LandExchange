@@ -43,7 +43,7 @@ func TestVerificationCodesAssignedOnConfirmBatch(t *testing.T) {
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.verification_code`); n != 0 {
 		t.Fatal("chưa xác nhận: không có mã")
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.verification_code`); n != len(labels) {
@@ -90,7 +90,7 @@ func TestRestrictionAddImmediateGetsCode(t *testing.T) {
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.blockchain_anchor WHERE anchor_mode = 'immediate' AND event_count = 1`); n != 1 {
 		t.Fatal("restriction_add phải được nâng lên ghi mốc tức thời")
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	if c := codeOf(t, ledger.RecordRestrictionAdd, uuidFor("record-ngan-chan")); !vcFormat.MatchString(c) {
@@ -106,7 +106,7 @@ func TestVerificationCodeBackfillConcurrent(t *testing.T) {
 	if _, err := e.worker.BuildOnce(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	// Giả lập lô đã xác nhận trước khi có bảng mã: chủ CSDL dọn bảng (service không có quyền này).
@@ -177,7 +177,7 @@ func TestVerificationCodeCollisionRegenerates(t *testing.T) {
 	if err := e.handler.Handle(ctx, event("trung-1", "case_decision", "case_approval", "immediate")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	taken := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-trung-1"))
@@ -192,7 +192,7 @@ func TestVerificationCodeCollisionRegenerates(t *testing.T) {
 	if err := e.handler.Handle(ctx, event("trung-2", "case_decision", "case_approval", "immediate")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	got := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-trung-2"))
@@ -204,14 +204,14 @@ func TestVerificationCodeCollisionRegenerates(t *testing.T) {
 	if err := e.handler.Handle(ctx, event("trung-3", "case_decision", "case_approval", "immediate")); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.worker.SubmitOnce(ctx); err == nil {
+	if err := stampSubmit(ctx, e); err == nil {
 		t.Fatal("bộ sinh luôn trùng phải báo lỗi")
 	}
 	if c := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-trung-3")); c != "" {
 		t.Fatalf("không được có mã: %q", c)
 	}
 	e.st.SetCodeGenerator(nil)
-	if err := e.worker.SubmitOnce(ctx); err != nil {
+	if err := stampSubmit(ctx, e); err != nil {
 		t.Fatal(err)
 	}
 	if c := codeOf(t, ledger.RecordCaseApproval, uuidFor("record-trung-3")); !vcFormat.MatchString(c) {
