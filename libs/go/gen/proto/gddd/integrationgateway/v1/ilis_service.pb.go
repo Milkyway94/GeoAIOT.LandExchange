@@ -269,7 +269,7 @@ func (*GetIlisAvailabilityRequest) Descriptor() ([]byte, []int) {
 
 type GetIlisAvailabilityResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Đầu nối dùng được: status = connected và bộ ngắt mạch không mở.
+	// Đầu nối dùng được: status healthy hoặc degraded và bộ ngắt mạch không mở (docs/04 QT-P6).
 	Available bool `protobuf:"varint,1,opt,name=available,proto3" json:"available,omitempty"`
 	// integration_endpoint.last_success_at của đầu nối ilis.
 	LastSuccessAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_success_at,json=lastSuccessAt,proto3,oneof" json:"last_success_at,omitempty"`

@@ -839,13 +839,22 @@ components:
           - object
           - 'null'
           additionalProperties: true
+          description: |
+            Giá trị theo sàn. Với yêu cầu đối chiếu của công dân (error_code = e_cert_not_found có
+            reconcile_request_id): nội dung công dân khai, khoá source = citizen_reconcile_request cùng
+            certificate_no và các khoá tuỳ chọn map_sheet_no, parcel_no, admin_unit_code, note; giao diện
+            ghi nhãn "Công dân khai" (docs/03 mục 10.5, task T2.C7, đề xuất).
         external_value:
           type:
           - object
           - 'null'
           additionalProperties: true
+          description: Giá trị theo hệ thống ngoài. null với yêu cầu đối chiếu của công dân (task T2.C7).
         occurrence_count:
           type: integer
+          description: |
+            Số lần gặp cùng sự lệch. Từ task T2.C7 có thể tăng trên bản ghi đã đóng khi lệch tái phát
+            với cùng giá trị sau quyết định confirm_platform hoặc ignored (docs/04 QT-I10).
         first_seen_at:
           type: string
           format: date-time

@@ -65,14 +65,22 @@ type IlisServiceClient interface {
 	// integration-gateway là bên duy nhất ghi sync_error_queue (db/land_parcel V003), nên dùng RPC chứ
 	// không cấp quyền ghi cho land-parcel-service; chọn RPC thay sự kiện parcel.reconcile_requested vì
 	// endpoint trả request_id và trạng thái ngay, và cần biết chắc mục đã vào hàng đợi trước khi trả 200.
-	// Idempotent theo request_id: gọi lại cùng request_id và cùng payload_sha256 trả đúng mục đã có
-	// (created = false); cùng request_id mà khác payload_sha256 trả ALREADY_EXISTS với
-	// ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED. Thiếu trường, sai dạng: INVALID_ARGUMENT
+	// Idempotent theo request_id: gọi lại cùng request_id, cùng payload_sha256 và cùng citizen_id trả
+	// đúng mục đã có (created = false), kể cả khi mục đã đóng; cùng request_id mà khác payload_sha256
+	// HOẶC khác citizen_id trả ALREADY_EXISTS với ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED, không ghi
+	// gì và không trả thông tin của mục đã có (task T2.C7). Nội dung công dân khai ghi vào
+	// sync_error_queue.platform_value dạng {"source": "citizen_reconcile_request", "certificate_no",
+	// "map_sheet_no"?, "parcel_no"?, "admin_unit_code"?, "note"?} (trường tuỳ chọn không khai thì vắng
+	// mặt), external_value rỗng (docs/03 mục 10.5, chk_seq_reconcile_value của land_parcel V011, task
+	// T2.C7). Thiếu trường, sai dạng: INVALID_ARGUMENT
 	// (VALIDATION_FAILED). Không ghi được CSDL: UNAVAILABLE (INTERNAL_ERROR theo LOI.md mục 4).
 	QueueReconcileRequest(ctx context.Context, in *QueueReconcileRequestRequest, opts ...grpc.CallOption) (*QueueReconcileRequestResponse, error)
 	// Thêm ở task T2.C5 (đề xuất của tài liệu): trạng thái đầu nối ilis theo integration-gateway, cho
-	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = false khi
-	// integration_endpoint 'ilis' có circuit_state = 'open' hoặc status khác 'connected'.
+	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = true khi integration_endpoint
+	// 'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+	// (circuit_state khác 'open' và bộ ngắt mạch trong bộ nhớ của integration-gateway không mở);
+	// status down, not_connected hoặc bộ ngắt mạch mở thì false (docs/04 QT-P6, sửa ở task T2.C7:
+	// bản trước ghi status 'connected', giá trị không có trong enum).
 	GetIlisAvailability(ctx context.Context, in *GetIlisAvailabilityRequest, opts ...grpc.CallOption) (*GetIlisAvailabilityResponse, error)
 }
 
@@ -129,14 +137,22 @@ type IlisServiceServer interface {
 	// integration-gateway là bên duy nhất ghi sync_error_queue (db/land_parcel V003), nên dùng RPC chứ
 	// không cấp quyền ghi cho land-parcel-service; chọn RPC thay sự kiện parcel.reconcile_requested vì
 	// endpoint trả request_id và trạng thái ngay, và cần biết chắc mục đã vào hàng đợi trước khi trả 200.
-	// Idempotent theo request_id: gọi lại cùng request_id và cùng payload_sha256 trả đúng mục đã có
-	// (created = false); cùng request_id mà khác payload_sha256 trả ALREADY_EXISTS với
-	// ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED. Thiếu trường, sai dạng: INVALID_ARGUMENT
+	// Idempotent theo request_id: gọi lại cùng request_id, cùng payload_sha256 và cùng citizen_id trả
+	// đúng mục đã có (created = false), kể cả khi mục đã đóng; cùng request_id mà khác payload_sha256
+	// HOẶC khác citizen_id trả ALREADY_EXISTS với ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED, không ghi
+	// gì và không trả thông tin của mục đã có (task T2.C7). Nội dung công dân khai ghi vào
+	// sync_error_queue.platform_value dạng {"source": "citizen_reconcile_request", "certificate_no",
+	// "map_sheet_no"?, "parcel_no"?, "admin_unit_code"?, "note"?} (trường tuỳ chọn không khai thì vắng
+	// mặt), external_value rỗng (docs/03 mục 10.5, chk_seq_reconcile_value của land_parcel V011, task
+	// T2.C7). Thiếu trường, sai dạng: INVALID_ARGUMENT
 	// (VALIDATION_FAILED). Không ghi được CSDL: UNAVAILABLE (INTERNAL_ERROR theo LOI.md mục 4).
 	QueueReconcileRequest(context.Context, *QueueReconcileRequestRequest) (*QueueReconcileRequestResponse, error)
 	// Thêm ở task T2.C5 (đề xuất của tài liệu): trạng thái đầu nối ilis theo integration-gateway, cho
-	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = false khi
-	// integration_endpoint 'ilis' có circuit_state = 'open' hoặc status khác 'connected'.
+	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = true khi integration_endpoint
+	// 'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+	// (circuit_state khác 'open' và bộ ngắt mạch trong bộ nhớ của integration-gateway không mở);
+	// status down, not_connected hoặc bộ ngắt mạch mở thì false (docs/04 QT-P6, sửa ở task T2.C7:
+	// bản trước ghi status 'connected', giá trị không có trong enum).
 	GetIlisAvailability(context.Context, *GetIlisAvailabilityRequest) (*GetIlisAvailabilityResponse, error)
 	mustEmbedUnimplementedIlisServiceServer()
 }

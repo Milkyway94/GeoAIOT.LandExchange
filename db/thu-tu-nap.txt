@@ -66,3 +66,6 @@ reporting/migrations/V003__export_case_list.sql
 # T2.C6 (gom "Cần sửa hợp đồng" của T2.10c): khoá ghi mốc của quyết định xử lý lỗi đồng bộ là id dòng
 # nhật ký quyết định.
 land_parcel/migrations/V010__sync_error_resolution_key.sql
+# T2.C7 (gom "Cần sửa hợp đồng" của T2.10d): uq_sync_error_target chỉ trên dòng mở (lệch tái phát mở
+# dòng mới); hình dạng nội dung công dân khai trong yêu cầu đối chiếu.
+land_parcel/migrations/V011__sync_error_recurrence.sql

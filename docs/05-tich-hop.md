@@ -301,6 +301,8 @@ stateDiagram-v2
 
 Mọi chuyển trạng thái ghi nhật ký kiểm toán kèm người quyết định và căn cứ. Xem [phân quyền](06-phan-quyen.md) để biết vai trò nào được thực hiện hành động nào.
 
+**Lệch tái phát sau khi đã đóng** (đề xuất của tài liệu, task T2.C7, `[CẦN CHỐT]` `CC-186`): một đối tượng có nhiều nhất một bản ghi đang mở. Đợt đồng bộ sau còn thấy lệch khi bản ghi cũ đã đóng thì mở bản ghi mới và khoá lại thửa đất, trừ khi quyết định đóng gần nhất là giữ theo sàn (`confirm_platform`) hoặc bỏ qua có lý do (`ignored`) và giá trị hai bên không đổi so với lúc quyết định; khi đó chỉ ghi nhận thêm một lần gặp trên bản ghi đã đóng. Quy tắc đầy đủ ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.5 và [API](04-api.md) `QT-I10`.
+
 ## 5.11. Nguyên tắc xử lý xung đột dữ liệu
 
 Ba nguyên tắc sau là tuyên bố thiết kế, code phải thực thi được, không được diễn giải khác:
