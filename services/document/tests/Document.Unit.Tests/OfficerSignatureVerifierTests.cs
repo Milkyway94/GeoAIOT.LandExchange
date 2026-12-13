@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Gddd.Document.Application;
 using Gddd.Document.Application.Queries;
+using Gddd.Document.Application.Signing;
+using Gddd.Document.Domain;
 using Gddd.Document.Infrastructure.Signatures;
 using Gddd.Errors;
 using Microsoft.Extensions.Options;
@@ -16,6 +18,8 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
     private readonly TestPki _pki = new();
     private readonly FakeRegistry _registry = new();
     private readonly FakeVerificationLog _log = new();
+    private readonly FakeSigningStore _bindings = new();
+    private readonly FakeCitizenSigners _citizens = new();
     private readonly SignatureOptions _options;
 
     public OfficerSignatureVerifierTests() => _options = new SignatureOptions { TrustAnchorsPem = _pki.RootPem };
@@ -28,14 +32,40 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
         var http = new HttpClient(_pki.Handler());
         var revocation = new RevocationChecker(new OcspClient(http), new CrlClient(http), options, TimeProvider.System);
         var pades = new PadesVerifier(revocation, options, TimeProvider.System);
-        return new VerifyOfficerSignatureHandler(new OfficerSignatureVerifier(_registry, pades, options, TimeProvider.System), _log, TimeProvider.System);
+        var resolver = new SignerBindingResolver(_bindings, _citizens);
+        return new VerifyOfficerSignatureHandler(new OfficerSignatureVerifier(_registry, pades, resolver, TimeProvider.System), _log, TimeProvider.System);
+    }
+
+    /// <summary>Khai chứng thư cho cán bộ trong bảng giả lập (QT-SIG6), như quản trị hệ thống khai qua API.</summary>
+    private SignerCertificateBinding Bind(X509Certificate2 certificate, Guid? officer = null)
+    {
+        var binding = SignerCertificateBinding.Declare(
+            officer ?? Officer,
+            "ca_mock",
+            "tai-khoan-" + Guid.NewGuid().ToString("N"),
+            new CertificateFacts(
+                CertificateNames.Serial(certificate),
+                CertificateNames.Issuer(certificate),
+                CertificateNames.Subject(certificate),
+                certificate.NotBefore.ToUniversalTime(),
+                certificate.NotAfter.ToUniversalTime()),
+            Guid.CreateVersion7(),
+            "Căn cứ giả lập",
+            DateTimeOffset.UtcNow);
+        _bindings.Bindings.Add(binding);
+        return binding;
     }
 
     private X509Certificate2 OfficerCertificate(Guid? uid = null, DateTimeOffset? notAfter = null) =>
         _pki.Issue("CAN BO KIEM THU, OID." + OfficerSignatureVerifier.OidUserId + "=" + (uid ?? Officer).ToString("D"), notAfter);
 
-    private string Register(X509Certificate2 certificate, byte[]? signedHash = null, string keyId = "ca-nhan-gia-lap")
+    private string Register(X509Certificate2 certificate, byte[]? signedHash = null, string keyId = "ca-nhan-gia-lap", bool bind = true)
     {
+        if (bind)
+        {
+            Bind(certificate);
+        }
+
         using var key = certificate.GetRSAPrivateKey()!;
         var hash = signedHash ?? Digest;
         var id = "sig-" + Guid.NewGuid().ToString("N");
@@ -86,14 +116,125 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
     }
 
     [Fact]
-    public async Task Configured_binding_accepts_certificate_without_uid()
+    public async Task Officer_needs_an_active_registry_binding_uid_alone_does_not_bind()
     {
-        using var cert = _pki.Issue("CAN BO KHONG UID");
-        var id = Register(cert, keyId: "officer-valid");
+        // Chứng thư mang UID bằng officer.id (cách gắn tạm của T2.5b) nhưng chưa được khai: signer_mismatch (QT-SIG6).
+        using var cert = OfficerCertificate();
+        var id = Register(cert, bind: false);
         Assert.Equal("signer_mismatch", (await VerifyAsync(id, cert.SerialNumber)).FailureReason);
 
-        _options.SignerBindings[Officer.ToString("D")] = ["officer-valid"];
-        Assert.True((await VerifyAsync(id, cert.SerialNumber)).Valid);
+        // Khai cho cán bộ khác: vẫn lệch.
+        Bind(cert, Guid.CreateVersion7());
+        Assert.Equal("signer_mismatch", (await VerifyAsync(id, cert.SerialNumber)).FailureReason);
+
+        var binding = Bind(cert);
+        var result = await VerifyAsync(id, cert.SerialNumber);
+        Assert.True(result.Valid, result.FailureReason);
+        Assert.Equal("registry", result.Evidence["signer_binding"]!.GetValue<string>());
+        Assert.Equal(binding.Id.ToString("D"), result.Evidence["binding_id"]!.GetValue<string>());
+
+        // Từ thời điểm thu hồi: signer_mismatch (QT-SB5).
+        binding.Revoke(Guid.CreateVersion7(), "Cán bộ chuyển công tác (giả lập)", DateTimeOffset.UtcNow);
+        Assert.Equal("signer_mismatch", (await VerifyAsync(id, cert.SerialNumber)).FailureReason);
+    }
+
+    [Fact]
+    public async Task Binding_with_same_serial_but_other_issuer_does_not_bind()
+    {
+        using var cert = OfficerCertificate();
+        var id = Register(cert, bind: false);
+        using var other = new TestPki("CA KHAC");
+        using var lookalike = other.Issue("CAN BO GIA");
+        var binding = SignerCertificateBinding.Declare(
+            Officer, "ca_mock", "tai-khoan-khac",
+            new CertificateFacts(CertificateNames.Serial(cert), CertificateNames.Issuer(lookalike), CertificateNames.Subject(cert), cert.NotBefore.ToUniversalTime(), cert.NotAfter.ToUniversalTime()),
+            Guid.CreateVersion7(), "Căn cứ giả lập", DateTimeOffset.UtcNow);
+        _bindings.Bindings.Add(binding);
+        Assert.Equal("signer_mismatch", (await VerifyAsync(id, cert.SerialNumber)).FailureReason);
+    }
+
+    private const string NationalId = "001099000123";
+
+    private X509Certificate2 CitizenCertificate(string attribute) => _pki.Issue("CONG DAN GIA LAP, " + attribute);
+
+    private async Task<OfficerSignatureCheck> VerifyCitizenAsync(X509Certificate2 cert, Guid citizen)
+    {
+        var signed = Release("""{"note":"Nộp"}""", version: null);
+        var digest = JcsDigest(signed);
+        var id = Register(cert, digest, bind: false);
+        return await Handler().HandleAsync(new VerifyOfficerSignatureQuery(id, cert.SerialNumber, null, digest, signed, citizen), CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData("OID.0.9.2342.19200300.100.1.1=CCCD:" + NationalId)]
+    [InlineData("OID.2.5.4.5=CCCD:" + NationalId)]
+    public async Task Citizen_certificate_with_matching_national_id_is_bound(string attribute)
+    {
+        var citizen = Guid.CreateVersion7();
+        _citizens.Identities[citizen] = new CitizenSignerIdentity(NationalId, true);
+        using var cert = CitizenCertificate(attribute);
+
+        var result = await VerifyCitizenAsync(cert, citizen);
+
+        Assert.True(result.Valid, result.FailureReason);
+        Assert.Equal("national_id", result.Evidence["signer_binding"]!.GetValue<string>());
+        // Bộ gắn không chép số định danh lấy từ identity-service vào evidence (chỉ còn trong certificate_subject của chính chứng thư).
+        Assert.False(result.Evidence.ContainsKey("national_id"));
+    }
+
+    [Theory]
+    [InlineData("OID.0.9.2342.19200300.100.1.1=CCCD:001099000999")]
+    [InlineData("OID.0.9.2342.19200300.100.1.1=CMND:123456789")]
+    public async Task Citizen_certificate_with_other_national_id_is_signer_mismatch(string attribute)
+    {
+        var citizen = Guid.CreateVersion7();
+        _citizens.Identities[citizen] = new CitizenSignerIdentity(NationalId, true);
+        using var cert = CitizenCertificate(attribute);
+
+        var result = await VerifyCitizenAsync(cert, citizen);
+
+        Assert.False(result.Valid);
+        Assert.Equal("signer_mismatch", result.FailureReason);
+        Assert.Equal("signer_mismatch", Assert.Single(_log.Rows).FailureReason);
+    }
+
+    [Fact]
+    public async Task Citizen_unknown_to_identity_with_national_id_certificate_is_signer_mismatch()
+    {
+        using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=CCCD:" + NationalId);
+        Assert.Equal("signer_mismatch", (await VerifyCitizenAsync(cert, Guid.CreateVersion7())).FailureReason);
+    }
+
+    [Fact]
+    public async Task Citizen_certificate_without_national_id_is_not_checked_and_identity_not_called()
+    {
+        using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=khong-phai-so-dinh-danh");
+        var result = await VerifyCitizenAsync(cert, Guid.CreateVersion7());
+        Assert.True(result.Valid, result.FailureReason);
+        Assert.Equal("not_checked_cc189", result.Evidence["signer_binding"]!.GetValue<string>());
+        Assert.Equal(0, _citizens.Calls);
+    }
+
+    [Fact]
+    public async Task Identity_unavailable_when_checking_citizen_binding_is_unavailable_not_a_verdict()
+    {
+        _citizens.Down = true;
+        using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=CCCD:" + NationalId);
+        var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyCitizenAsync(cert, Guid.CreateVersion7()));
+        Assert.Equal(ErrorCodes.IntegrationUnavailable, ex.Code);
+        Assert.Empty(_log.Rows);
+    }
+
+    [Theory]
+    [InlineData("signer_mismatch", true)]
+    [InlineData("certificate_revoked", true)]
+    [InlineData("Chữ ký sai", false)]
+    [InlineData("", false)]
+    [InlineData("A_b", false)]
+    public void Failure_reason_must_be_machine_readable(string reason, bool kept)
+    {
+        var check = VerifyOfficerSignatureHandler.MachineReadable(new OfficerSignatureCheck(false, reason, null, new System.Text.Json.Nodes.JsonObject()));
+        Assert.Equal(kept ? reason : VerifyOfficerSignatureHandler.UnspecifiedFailure, check.FailureReason);
     }
 
     [Fact]
@@ -331,7 +472,7 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
         var signed = Release("""{"release_note":"Nộp"}""", version: null);
         var digest = JcsDigest(signed);
         using var cert = OfficerCertificate(uid: Guid.CreateVersion7());
-        var id = Register(cert, digest);
+        var id = Register(cert, digest, bind: false);
         var citizen = Guid.CreateVersion7();
 
         var result = await Handler().HandleAsync(

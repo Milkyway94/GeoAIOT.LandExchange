@@ -65,11 +65,16 @@ public sealed class SignatureOptions
     public string? DecisionSigningKeyId { get; set; }
 
     /// <summary>
-    /// Gắn cán bộ với chứng thư khi chứng thư không mang mã cán bộ (thuộc tính UID của chủ thể): officer.id →
-    /// các hồ sơ khoá (key_id) của dịch vụ ký. Dùng cho giả lập CA, có chứng thư không mang UID.
-    /// CẦN CHỐT: T2.5b-SIGNER-BINDING — chứng thư cấp cho cán bộ mang định danh nào để đối chiếu với officer.id.
+    /// Mã nhà cung cấp ký từ xa đang cấu hình (<c>provider_code</c> của signer_certificate_binding, signing_request;
+    /// dạng <c>^[a-z][a-z0-9_]*$</c>). Máy phát triển và Compose: <c>ca_mock</c> (giả lập infra/mocks/ca, docs/03 mục
+    /// 6.4b). CẦN CHỐT: CC-169 — nhà cung cấp thật.
+    /// <para>
+    /// Từ T2.5g (hợp đồng T2.C11, docs/04 QT-SIG6) không còn cấu hình gắn cán bộ với chứng thư
+    /// (<c>Signatures:SignerBindings</c> của T2.5b đã bỏ): nguồn gắn duy nhất là bảng signer_certificate_binding do
+    /// quản trị hệ thống khai (CẦN CHỐT: CC-176 còn mở, đang áp đề xuất mặc định).
+    /// </para>
     /// </summary>
-    public Dictionary<string, string[]> SignerBindings { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public string RemoteSigningProviderCode { get; set; } = "ca_mock";
 
     /// <summary>Nạp chứng thư ký của TSA.</summary>
     public X509Certificate2Collection LoadTsaCertificates() => LoadPem(TsaCertificatesPemPath, TsaCertificatesPem);

@@ -232,9 +232,11 @@ public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, Da
 /// <summary>
 /// Kiểm chữ ký số cá nhân của cán bộ theo signature_id của luồng ký từ xa (QT-R7): lấy bản ghi chữ ký từ
 /// dịch vụ ký, kiểm giá trị chữ ký trên đúng giá trị băm, chuỗi chứng thư, mục đích dùng khoá, thu hồi, đúng
-/// số sê-ri và đúng người ký. Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148). Người ký là công dân
-/// (T2.C10): không kiểm chứng thư thuộc đúng công dân (CẦN CHỐT: CC-189), evidence ghi
-/// <c>signer_binding = not_checked_cc189</c>.
+/// số sê-ri và đúng người ký theo docs/04 QT-SIG6 (T2.5g theo hợp đồng T2.C11): cán bộ phải có dòng
+/// signer_certificate_binding active trùng tổ chức cấp và số sê-ri (evidence <c>signer_binding = registry</c>,
+/// <c>binding_id</c>); công dân so số định danh trong chứng thư với số lấy qua GetCitizenSignerIdentity
+/// (<c>national_id</c>), chứng thư không mang số định danh thì <c>not_checked_cc189</c> (CẦN CHỐT: CC-176, CC-189,
+/// CC-192). Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148).
 /// </summary>
 public interface IOfficerSignatureVerifier
 {

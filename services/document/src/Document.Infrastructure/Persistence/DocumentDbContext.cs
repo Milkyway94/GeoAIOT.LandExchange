@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace Gddd.Document.Infrastructure.Persistence;
 
 /// <summary>
-/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql, V004__officer_signature_verification.sql. Không sinh
+/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql, V004__officer_signature_verification.sql, V006__remote_signing.sql. Không sinh
 /// migration (migration thuộc contract-owner). Kế thừa <see cref="ScopedDbContext"/>: case_document là nội
 /// dung hồ sơ (<see cref="ICaseContent"/>), ngữ cảnh không xem được nội dung hồ sơ (system_admin) không thấy
 /// và không ghi được bản ghi nào; lớp 2 là chính sách hàng p_case_document_content, p_case_document_citizen
@@ -32,6 +32,12 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
 
     /// <summary>officer_signature_verification (V004): nội dung thao tác nghiệp vụ, bất biến.</summary>
     public DbSet<OfficerSignatureVerification> OfficerSignatureVerifications => Set<OfficerSignatureVerification>();
+
+    /// <summary>signer_certificate_binding (V006): gắn chứng thư cá nhân với tài khoản cán bộ.</summary>
+    public DbSet<SignerCertificateBinding> SignerCertificateBindings => Set<SignerCertificateBinding>();
+
+    /// <summary>signing_request (V006): yêu cầu ký từ xa; chỉ người ký và tiến trình nền đọc được (p_sr_read).</summary>
+    public DbSet<SigningRequest> SigningRequests => Set<SigningRequest>();
 
     /// <summary>Ánh xạ enum Postgres (đúng schema của db/).</summary>
     public static void ConfigureNpgsql(NpgsqlDbContextOptionsBuilder npgsql)
@@ -124,6 +130,67 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.CheckedAt).HasColumnName("checked_at");
         });
 
+        ConfigureRemoteSigning(modelBuilder);
         modelBuilder.ConfigureOutbox(Schema);
+    }
+
+    // V006: không gắn bộ lọc phạm vi theo địa bàn (hai bảng không mang mã phường, xã); truy vấn lọc theo người ký,
+    // chính sách hàng p_sr_*, p_scb_* là lớp 2.
+    private static void ConfigureRemoteSigning(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SignerCertificateBinding>(b =>
+        {
+            b.ToTable("signer_certificate_binding");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            b.Property(e => e.OfficerId).HasColumnName("officer_id");
+            b.Property(e => e.ProviderCode).HasColumnName("provider_code");
+            b.Property(e => e.ProviderSignerRef).HasColumnName("provider_signer_ref");
+            b.Property(e => e.CertificateSerial).HasColumnName("certificate_serial");
+            b.Property(e => e.CertificateIssuer).HasColumnName("certificate_issuer");
+            b.Property(e => e.CertificateSubject).HasColumnName("certificate_subject");
+            b.Property(e => e.CertificateValidFrom).HasColumnName("certificate_valid_from");
+            b.Property(e => e.CertificateValidTo).HasColumnName("certificate_valid_to");
+            b.Property(e => e.Status).HasColumnName("status");
+            b.Property(e => e.DeclaredBy).HasColumnName("declared_by");
+            b.Property(e => e.DeclaredAt).HasColumnName("declared_at");
+            b.Property(e => e.DeclareReason).HasColumnName("declare_reason");
+            b.Property(e => e.RevokedBy).HasColumnName("revoked_by");
+            b.Property(e => e.RevokedAt).HasColumnName("revoked_at");
+            b.Property(e => e.RevokeReason).HasColumnName("revoke_reason");
+            b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
+            b.Ignore(e => e.IsActive);
+        });
+
+        modelBuilder.Entity<SigningRequest>(b =>
+        {
+            b.ToTable("signing_request");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            b.Property(e => e.OfficerId).HasColumnName("officer_id");
+            b.Property(e => e.CitizenId).HasColumnName("citizen_id");
+            b.Property(e => e.BindingId).HasColumnName("binding_id");
+            b.Property(e => e.ProviderCode).HasColumnName("provider_code");
+            b.Property(e => e.ProviderRequestRef).HasColumnName("provider_request_ref");
+            b.Property(e => e.ActionCode).HasColumnName("action_code");
+            b.Property(e => e.TargetType).HasColumnName("target_type");
+            b.Property(e => e.TargetId).HasColumnName("target_id");
+            b.Property(e => e.TargetVersion).HasColumnName("target_version");
+            b.Property(e => e.CanonicalJson).HasColumnName("canonical_json");
+            b.Property(e => e.SignedDigest).HasColumnName("signed_digest");
+            b.Property(e => e.CanonicalizationVersion).HasColumnName("canonicalization_version");
+            b.Property(e => e.DisplayText).HasColumnName("display_text");
+            b.Property(e => e.Status).HasColumnName("status");
+            b.Property(e => e.StatusReason).HasColumnName("status_reason");
+            b.Property(e => e.SignatureId).HasColumnName("signature_id");
+            b.Property(e => e.CertificateSerial).HasColumnName("certificate_serial");
+            b.Property(e => e.SignedAt).HasColumnName("signed_at");
+            b.Property(e => e.ExpiresAt).HasColumnName("expires_at");
+            b.Property(e => e.CreatedAt).HasColumnName("created_at");
+            b.Property(e => e.CompletedAt).HasColumnName("completed_at");
+            b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
+            b.Ignore(e => e.IsPending);
+            b.Ignore(e => e.Signer);
+        });
     }
 }

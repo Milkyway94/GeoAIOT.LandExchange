@@ -53,6 +53,9 @@ public sealed class ActorContext
     /// <summary>Vai trò đang hiệu lực (cán bộ).</summary>
     public IReadOnlyList<string> Roles { get; private set; } = [];
 
+    /// <summary>Mã quyền đang hiệu lực (cán bộ), đọc từ identity-service mỗi yêu cầu (AC-005).</summary>
+    public IReadOnlySet<string> Permissions { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>Nhãn ghi nhật ký, không chứa dữ liệu cá nhân.</summary>
     public string Label { get; private set; } = "none";
 
@@ -85,6 +88,13 @@ public sealed class ActorContext
         }
     }
 
+    /// <summary>Cán bộ có mã quyền <paramref name="permission"/>.</summary>
+    public bool HasPermission(string permission) => Kind == ActorKind.Officer && Permissions.Contains(permission);
+
+    /// <summary>Cán bộ đang gọi; không phải cán bộ thì AUTH_REQUIRED.</summary>
+    public Guid RequireOfficerId() =>
+        Kind == ActorKind.Officer && Id is { } id ? id : throw new GdddException(ErrorCodes.AuthRequired);
+
     /// <summary>Tác nhân của bản ghi kiểm toán.</summary>
     public EventActor ToEventActor() => Kind switch
     {
@@ -95,12 +105,13 @@ public sealed class ActorContext
     };
 
     /// <summary>Đặt người gọi là cán bộ.</summary>
-    public void SetOfficer(Guid officerId, IEnumerable<string> roles)
+    public void SetOfficer(Guid officerId, IEnumerable<string> roles, IEnumerable<string>? permissions = null)
     {
         EnsureUnset();
         Kind = ActorKind.Officer;
         Id = officerId;
         Roles = [.. roles.Order(StringComparer.Ordinal)];
+        Permissions = new HashSet<string>(permissions ?? [], StringComparer.Ordinal);
         Label = "officer:" + officerId.ToString("D");
     }
 

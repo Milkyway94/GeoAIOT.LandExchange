@@ -8,6 +8,7 @@ using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Images;
 using Gddd.Document.Api;
 using Gddd.Document.Api.Auth;
+using Gddd.Document.Infrastructure.Signatures;
 using Gddd.Document.Infrastructure.Storage;
 using Gddd.Identity.V1;
 using Gddd.Outbox;
@@ -39,6 +40,7 @@ internal static class TestData
     public static readonly Guid Verifier = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d2");
     public static readonly Guid Receiver = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d3");
     public static readonly Guid LockedOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d4");
+    public static readonly Guid SecondAdmin = Guid.Parse("0193b7c2-0000-7000-8000-0000000000d5");
 }
 
 /// <summary>
@@ -170,10 +172,8 @@ public sealed class DocumentAppFixture : IAsyncLifetime
                     ["Signatures:TsaUrl"] = new Uri(TsaUrl, "tsa").ToString(),
                     ["Signatures:TsaCertificatesPem"] = MockTsaCertificatePem,
                     ["Signatures:DecisionSigningKeyId"] = DecisionKeyId,
-                    // Chứng thư của giả lập CA không mang UID: gắn cán bộ thử với hồ sơ khoá (T2.5b-SIGNER-BINDING).
-                    [$"Signatures:SignerBindings:{TestData.Verifier:D}:0"] = "officer-valid",
-                    [$"Signatures:SignerBindings:{TestData.Verifier:D}:1"] = "officer-revoked",
-                    [$"Signatures:SignerBindings:{TestData.Verifier:D}:2"] = "officer-expired",
+                    // Lượt quét hết hạn chạy tay trong kiểm thử (SigningRequestExpiryWorker.RunOnceAsync).
+                    ["Signatures:SigningRequestSweepInterval"] = "01:00:00",
                     ["Documents:RestrictionScanMaxBytes"] = ScanLimitBytes.ToString(CultureInfo.InvariantCulture),
                 });
             },
@@ -183,6 +183,7 @@ public sealed class DocumentAppFixture : IAsyncLifetime
                 services.AddSingleton<AccessService.AccessServiceClient>(new FakeAccessClient());
                 services.RemoveAll<IEventPublisher>();
                 services.AddSingleton<IEventPublisher>(Events);
+                services.AddHttpClient<SignRequestClient>().AddHttpMessageHandler(() => new FakeSignRequestHandler(SignRequests));
                 foreach (var (scheme, issuer) in new[] { (AuthOptions.OfficerScheme, TestData.OfficerIssuer), (AuthOptions.CitizenScheme, TestData.CitizenIssuer) })
                 {
                     services.PostConfigure<JwtBearerOptions>(scheme, o =>
@@ -202,9 +203,100 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         }
 
         await _app.StartAsync();
+        await SeedVerifierBindingsAsync();
         var server = _app.GetTestServer();
         Client = server.CreateClient();
         Channel = GrpcChannel.ForAddress(server.BaseAddress, new GrpcChannelOptions { HttpHandler = server.CreateHandler() });
+    }
+
+    /// <summary>Kịch bản yêu cầu ký từ xa (giả lập CA chưa có /ca/v1/sign-requests).</summary>
+    public SignRequestScript SignRequests { get; } = new();
+
+    /// <summary>Hồ sơ khoá của giả lập CA gắn sẵn cho <see cref="TestData.Verifier"/> (QT-SIG6, như quản trị đã khai).</summary>
+    public static readonly string[] VerifierKeys = ["officer-valid", "officer-revoked", "officer-expired"];
+
+    /// <summary>Chứng thư của một hồ sơ khoá ở giả lập CA (GET /ca/v1/keys/{key_id}).</summary>
+    public async Task<System.Security.Cryptography.X509Certificates.X509Certificate2> CaCertificateAsync(string keyId)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(await Raw.GetStringAsync(new Uri(CaBaseUrl, "ca/v1/keys/" + keyId)))!;
+        return System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(body["certificate_pem"]!.GetValue<string>());
+    }
+
+    /// <summary>Chứng thư của một tài khoản ký ở giả lập CA (GET /ca/v1/signers/{signer_ref}, T2.20).</summary>
+    public async Task<System.Security.Cryptography.X509Certificates.X509Certificate2> CaCertificateBySignerAsync(string signerRef)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(await Raw.GetStringAsync(new Uri(CaBaseUrl, "ca/v1/signers/" + signerRef)))!;
+        return System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(body["certificate_pem"]!.GetValue<string>());
+    }
+
+    /// <summary>Ghi thẳng một dòng gắn active (siêu người dùng), tổ chức cấp ghi đúng chuỗi <paramref name="issuer"/>.</summary>
+    public async Task<Guid> SeedBindingAsync(Guid officer, string signerRef, System.Security.Cryptography.X509Certificates.X509Certificate2 cert, string issuer)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            """
+            INSERT INTO document.signer_certificate_binding
+              (officer_id, provider_code, provider_signer_ref, certificate_serial, certificate_issuer, certificate_subject,
+               certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+            VALUES (@officer, 'ca_mock', @ref, @serial, @issuer, @subject, @from, @to, @admin, 'Khai sẵn cho kiểm thử (giả lập)')
+            RETURNING id
+            """,
+            connection);
+        command.Parameters.AddWithValue("officer", officer);
+        command.Parameters.AddWithValue("ref", signerRef);
+        command.Parameters.AddWithValue("serial", CertificateNames.Serial(cert));
+        command.Parameters.AddWithValue("issuer", issuer);
+        command.Parameters.AddWithValue("subject", CertificateNames.Subject(cert));
+        command.Parameters.AddWithValue("from", new DateTimeOffset(cert.NotBefore.ToUniversalTime()));
+        command.Parameters.AddWithValue("to", new DateTimeOffset(cert.NotAfter.ToUniversalTime()));
+        command.Parameters.AddWithValue("admin", TestData.SystemAdmin);
+        return (Guid)(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>Thu hồi một dòng gắn ghi sẵn (dọn sau kiểm thử).</summary>
+    public async Task RevokeSeededBindingAsync(Guid id)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            "UPDATE document.signer_certificate_binding SET status = 'revoked', revoked_by = @a, revoked_at = now(), revoke_reason = 'Dọn kiểm thử', version = version + 1 WHERE id = @id AND status = 'active'",
+            connection);
+        command.Parameters.AddWithValue("a", TestData.SecondAdmin);
+        command.Parameters.AddWithValue("id", id);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>
+    /// Gắn chứng thư của <see cref="VerifierKeys"/> cho cán bộ thẩm định như quản trị hệ thống đã khai (thay cách gắn
+    /// tạm Signatures:SignerBindings đã bỏ ở T2.5g). Ghi thẳng bằng siêu người dùng để mọi lớp kiểm thử dùng chung.
+    /// </summary>
+    private async Task SeedVerifierBindingsAsync()
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+        foreach (var key in VerifierKeys)
+        {
+            using var cert = await CaCertificateAsync(key);
+            await using var command = new Npgsql.NpgsqlCommand(
+                """
+                INSERT INTO document.signer_certificate_binding
+                  (officer_id, provider_code, provider_signer_ref, certificate_serial, certificate_issuer, certificate_subject,
+                   certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+                VALUES (@officer, 'ca_mock', @ref, @serial, @issuer, @subject, @from, @to, @admin, 'Khai sẵn cho kiểm thử (giả lập)')
+                """,
+                connection);
+            command.Parameters.AddWithValue("officer", TestData.Verifier);
+            command.Parameters.AddWithValue("ref", key);
+            command.Parameters.AddWithValue("serial", CertificateNames.Serial(cert));
+            command.Parameters.AddWithValue("issuer", CertificateNames.Issuer(cert));
+            command.Parameters.AddWithValue("subject", CertificateNames.Subject(cert));
+            command.Parameters.AddWithValue("from", new DateTimeOffset(cert.NotBefore.ToUniversalTime()));
+            command.Parameters.AddWithValue("to", new DateTimeOffset(cert.NotAfter.ToUniversalTime()));
+            command.Parameters.AddWithValue("admin", TestData.SystemAdmin);
+            await command.ExecuteNonQueryAsync();
+            SignRequests.Accounts[key] = key;
+        }
     }
 
     /// <summary>Đổi kịch bản của giả lập CA (normal, ocsp_down, revocation_down, signing_down).</summary>

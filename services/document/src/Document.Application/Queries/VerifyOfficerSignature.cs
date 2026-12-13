@@ -94,8 +94,8 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
         if (canonical is null)
         {
             // Không có đối tượng được ký: không có chuỗi JCS để lưu (V004).
-            return await verifier.VerifyAsync(signatureId, certificateSerial, signer!, query.SignedDigest, cancellationToken)
-                .ConfigureAwait(false);
+            return MachineReadable(await verifier.VerifyAsync(signatureId, certificateSerial, signer!, query.SignedDigest, cancellationToken)
+                .ConfigureAwait(false));
         }
 
         var evidence = Evidence(canonical);
@@ -106,7 +106,7 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
             evidence["reason"] = DigestMismatch;
             if (signer!.IsCitizen)
             {
-                // CẦN CHỐT: CC-189 — chưa kiểm chứng thư thuộc đúng công dân.
+                // Lệch mã băm thì không tới nhà cung cấp nên chưa kiểm gắn chứng thư (QT-SIG6; CẦN CHỐT: CC-189).
                 evidence["signer_binding"] = SignatureSigner.CitizenBindingNotChecked;
             }
 
@@ -119,6 +119,8 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
                 .ConfigureAwait(false);
             check.Evidence["signed_object"] = evidence;
         }
+
+        check = MachineReadable(check);
 
         await RecordAsync(query, signer!, signatureId, certificateSerial, canonical, check, cancellationToken).ConfigureAwait(false);
         return check;
@@ -151,6 +153,26 @@ public sealed class VerifyOfficerSignatureHandler(IOfficerSignatureVerifier veri
             throw new GdddException(ErrorCodes.IntegrationUnavailable, innerException: ex);
         }
     }
+
+    /// <summary>
+    /// failure_reason là mã dạng <c>^[a-z][a-z0-9_]*$</c> (proto VerifySignatureResponse từ T2.C11: bên gọi đưa nguyên
+    /// vào details của 403 AUTH_SIGNATURE_INVALID). Lý do khác dạng (lỗi lập trình của bộ kiểm) thành
+    /// <see cref="UnspecifiedFailure"/>.
+    /// </summary>
+    public static OfficerSignatureCheck MachineReadable(OfficerSignatureCheck check)
+    {
+        ArgumentNullException.ThrowIfNull(check);
+        if (check.Valid || IsReasonCode(check.FailureReason))
+        {
+            return check;
+        }
+
+        return check with { FailureReason = UnspecifiedFailure };
+    }
+
+    /// <summary>Mã lý do dạng <c>^[a-z][a-z0-9_]*$</c>.</summary>
+    public static bool IsReasonCode(string? reason) =>
+        reason is { Length: > 0 } r && char.IsAsciiLetterLower(r[0]) && r.All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '_');
 
     /// <summary>
     /// Người ký (proto VerifySignatureRequest, T2.C10): đúng một trong officer_id, citizen_id. Thiếu cả hai thì

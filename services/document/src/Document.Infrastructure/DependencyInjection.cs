@@ -3,6 +3,7 @@ using Gddd.DataScope;
 using Gddd.Document.Application;
 using Gddd.Document.Application.Commands;
 using Gddd.Document.Application.Queries;
+using Gddd.Document.Application.Signing;
 using Gddd.Document.Infrastructure.Grpc;
 using Gddd.Document.Infrastructure.Persistence;
 using Gddd.Document.Infrastructure.Signatures;
@@ -84,6 +85,21 @@ public static class DependencyInjection
         services.AddScoped<IDecisionDocumentSigner, DecisionDocumentSigner>();
         services.AddScoped<IOfficerSignatureVerifier, OfficerSignatureVerifier>();
 
+        // Ký từ xa và gắn chứng thư (T2.5g theo hợp đồng T2.C11, docs/04 mục 3.6a, QT-SIG6). Đề xuất của tài liệu;
+        // CẦN CHỐT: CC-169, CC-176, CC-189, CC-194.
+        var signingOptions = signatureSection.Get<SigningRequestOptions>() ?? new SigningRequestOptions();
+        signingOptions.Validate();
+        services.Configure<SigningRequestOptions>(signatureSection);
+        services.AddHttpClient<SignRequestClient>(h => h.Timeout = timeout);
+        services.AddTransient<IRemoteSigningProvider>(sp => sp.GetRequiredService<SignRequestClient>());
+        services.AddScoped<ISigningStore, SigningStore>();
+        services.AddScoped<SignerBindingResolver>();
+        services.AddScoped<ISignatureInspector, RemoteSignatureInspector>();
+        services.AddScoped<ISignerCertificateSource, ProviderCertificateSource>();
+        services.AddScoped<SigningRequestCommands>();
+        services.AddScoped<SignerBindingCommands>();
+        services.AddHostedService<SigningRequestExpiryWorker>();
+
         var grpc = configuration.GetSection(GrpcEndpointsOptions.SectionName).Get<GrpcEndpointsOptions>() ?? new GrpcEndpointsOptions();
         // CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực lời gọi gRPC nội bộ (mTLS hay token tài khoản dịch vụ).
         services.AddGrpcClient<Gddd.Transaction.V1.CaseAccessService.CaseAccessServiceClient>(o =>
@@ -93,6 +109,10 @@ public static class DependencyInjection
         services.AddScoped<ICaseAccessDirectory, GrpcCaseAccessDirectory>();
         services.AddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.AddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
+        services.AddScoped<ICitizenSignerDirectory, GrpcCitizenSignerDirectory>();
+        services.AddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
+        // Khoá chống lặp Idempotency-Key (docs/04 mục 1.6). CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản.
+        services.AddDistributedMemoryCache();
         return services;
     }
 }

@@ -3,7 +3,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using Gddd.Document.Application;
 using Gddd.Document.Domain;
-using Microsoft.Extensions.Options;
 
 namespace Gddd.Document.Infrastructure.Signatures;
 
@@ -11,16 +10,17 @@ namespace Gddd.Document.Infrastructure.Signatures;
 /// Kiểm chữ ký số cá nhân của cán bộ (VerifySignature, QT-R7): tra bản ghi chữ ký ở dịch vụ ký từ xa theo
 /// signature_id, đối chiếu số sê-ri, giá trị băm, giá trị chữ ký, người ký, rồi kiểm chứng thư bằng bộ kiểm
 /// PAdES (<see cref="PadesVerifier.ValidateCertificateAsync"/>: chuỗi, hiệu lực, mục đích dùng khoá, OCSP rồi
-/// CRL) tại thời điểm hiện tại. OCSP và CRL đều không phản hồi: INTEGRATION_UNAVAILABLE (CC-148).
+/// CRL) tại thời điểm hiện tại. OCSP và CRL đều không phản hồi: INTEGRATION_UNAVAILABLE (CC-148). Chứng thư phải
+/// thuộc đúng người gọi theo QT-SIG6 (<see cref="SignerBindingResolver"/>, T2.5g theo hợp đồng T2.C11).
 /// </summary>
 public sealed class OfficerSignatureVerifier(
     IRemoteSignatureRegistry registry,
     PadesVerifier certificates,
-    IOptions<SignatureOptions> options,
+    SignerBindingResolver bindings,
     TimeProvider time) : IOfficerSignatureVerifier
 {
     /// <summary>OID thuộc tính UID của chủ thể chứng thư (RFC 4519).</summary>
-    public const string OidUserId = "0.9.2342.19200300.100.1.1";
+    public const string OidUserId = SignerBindingResolver.OidUserId;
 
     /// <inheritdoc />
     public async Task<OfficerSignatureCheck> VerifyAsync(
@@ -54,13 +54,8 @@ public sealed class OfficerSignatureVerifier(
             return Fail("signature_mismatch", item);
         }
 
-        if (signer.CitizenId is not null)
-        {
-            // CẦN CHỐT: CC-189 — quy tắc gắn chứng thư với công dân chưa chốt: không kiểm chứng thư thuộc đúng công
-            // dân, chỉ kiểm chuỗi, hiệu lực, thu hồi và mã băm; ghi rõ trong bằng chứng (proto VerifySignatureRequest).
-            item["signer_binding"] = SignatureSigner.CitizenBindingNotChecked;
-        }
-        else if (signer.OfficerId is not { } officerId || !IsBoundTo(certificate, record.KeyId, officerId))
+        // QT-SIG6: chứng thư phải thuộc đúng người gọi (cán bộ: bảng khai; công dân: số định danh).
+        if (await bindings.ResolveAsync(signer, certificate, item, cancellationToken) == SignerBindingOutcome.Mismatch)
         {
             return Fail("signer_mismatch", item);
         }
@@ -84,7 +79,8 @@ public sealed class OfficerSignatureVerifier(
         return hex.Length == 0 ? "0" : hex;
     }
 
-    private static bool VerifyValue(X509Certificate2 certificate, byte[] hash, byte[] signature)
+    /// <summary>Giá trị chữ ký khớp giá trị băm theo khoá công khai của chứng thư (RSA PKCS#1 v1.5 hoặc ECDSA).</summary>
+    public static bool VerifyValue(X509Certificate2 certificate, byte[] hash, byte[] signature)
     {
         using var rsa = certificate.GetRSAPublicKey();
         if (rsa is not null)
@@ -94,23 +90,6 @@ public sealed class OfficerSignatureVerifier(
 
         using var ecdsa = certificate.GetECDsaPublicKey();
         return ecdsa is not null && ecdsa.VerifyHash(hash, signature, DSASignatureFormat.Rfc3279DerSequence);
-    }
-
-    // CẦN CHỐT: T2.5b-SIGNER-BINDING — chứng thư mang UID bằng officer.id, hoặc cấu hình gắn officer.id với hồ sơ khoá.
-    private bool IsBoundTo(X509Certificate2 certificate, string keyId, Guid officerId)
-    {
-        var officer = officerId.ToString("D");
-        foreach (var rdn in certificate.SubjectName.EnumerateRelativeDistinguishedNames())
-        {
-            if (!rdn.HasMultipleElements && rdn.GetSingleElementType().Value == OidUserId
-                && string.Equals(rdn.GetSingleElementValue(), officer, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return options.Value.SignerBindings.TryGetValue(officer, out var keys)
-            && keys.Contains(keyId, StringComparer.Ordinal);
     }
 
     private static OfficerSignatureCheck Fail(string reason, JsonObject item)

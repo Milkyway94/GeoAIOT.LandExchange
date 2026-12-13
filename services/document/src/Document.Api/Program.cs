@@ -53,6 +53,8 @@ public static class Program
         });
 
         var services = builder.Services;
+        // Trước bộ xử lý chung: SIGNER_CERTIFICATE_NOT_REGISTERED chưa có trong Gddd.Errors (xem SignerCertificateErrorHandler).
+        services.AddExceptionHandler<SignerCertificateErrorHandler>();
         services.AddGdddErrors();
         services.ConfigureHttpJsonOptions(o => o.SerializerOptions.TypeInfoResolverChain.Insert(0, DocumentJsonContext.Default));
         services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = DocumentEndpoints.MaxUploadRequestBytes);
@@ -85,6 +87,7 @@ public static class Program
                 ? Results.Json(new HealthDto("ready"), DocumentJsonContext.Default.HealthDto)
                 : Results.Json(new HealthDto("not_ready"), DocumentJsonContext.Default.HealthDto, statusCode: StatusCodes.Status503ServiceUnavailable));
         app.MapDocumentEndpoints();
+        app.MapSigningEndpoints();
         app.MapGrpcService<DocumentGrpcService>();
         return app;
     }
