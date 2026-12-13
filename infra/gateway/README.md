@@ -76,6 +76,16 @@ công khai.
   (tuyến `admin-document`, mức mặc định của cán bộ), token cán bộ, tới `document-service`. Tài liệu đặt khoá đếm
   theo người ký; hiện đếm theo băm IP như mọi tuyến (`CẦN CHỐT: T2.1-RL-KEY`).
 - CORS chỉ cho `GATEWAY_CORS_ALLOW_ORIGINS` (máy dev: `http://localhost:3000`).
+- Ingress cùng nguồn của cổng web (T2.23, V2 lần 4 L11; `docs/02` mục 2.1, dòng 843–844, 960): tuyến cuối mỗi
+  tệp (`citizen-web` ở cụm công khai, `admin-web` ở cụm quản trị) nhận `/` và `/*` với `priority: -100`, chỉ khi
+  đường dẫn không bắt đầu bằng `/api`, `/realms`, `/resources` (cụm công khai thêm `/admin`). Vì vậy 404 của
+  `/api/**` vẫn là 404 JSON do gateway sinh (`route_id` `-`), và cổng quản trị `/admin/**` không có mặt trên cụm
+  công khai (404 của gateway, không tới web). `web/src/api/client.ts` gọi `/api/v1` cùng nguồn với
+  `credentials: "include"`; CORS giữ `allow_credential: false`. Upstream web khai ở `web_page_upstreams` của
+  `gddd-edge`: phản hồi của web mang `web_csp` (thay CSP API vốn chặn JS, CSS của trang) và `X-Frame-Options:
+  DENY`, trang lỗi HTML của web giữ nguyên; web chưa chạy thì lỗi 502/503 do gateway sinh vẫn là vỏ lỗi JSON.
+  `script-src 'unsafe-inline'` vì Next.js 14 chèn script nội tuyến; bản nonce cần middleware của web
+  (`CẦN CHỐT: T2.23-WEB-CSP`). Tuyến web không giới hạn tần suất (`CẦN CHỐT: T2.23-WEB-RL`). Kiểm: `make web-smoke`.
 - IP người gọi gửi cho upstream (T2.17): `config.yaml` không khai `apisix.trusted_addresses` và
   `real_ip_from` chỉ 127.0.0.1, nên lõi APISIX coi mọi client là không tin cậy, bỏ `X-Forwarded-*` client gửi
   và đặt `X-Forwarded-For` = `X-Real-IP` = địa chỉ kết nối tới gateway (ghi đè, không nối thêm). `gddd-edge`

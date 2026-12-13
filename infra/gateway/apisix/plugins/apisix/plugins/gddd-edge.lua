@@ -23,8 +23,17 @@
 --    APISIX ($host không cổng, $server_port là cổng nghe 9080 trong container): Keycloak đọc header proxy
 --    (KC_HOSTNAME_BACKCHANNEL_DYNAMIC) dựng token_endpoint, jwks_uri theo các giá trị này. Host vốn được
 --    chuyển nguyên cho upstream (pass_host mặc định) nên không mở thêm đường giả mạo nào.
+--    Tuyến web (web_page_upstreams, T2.23): X-Forwarded-Host = Host nguyên dạng host:port, X-Forwarded-Proto = scheme
+--    của kết nối tới gateway; giá trị client gửi luôn bị ghi đè (web dựng chuyển hướng, kiểm cùng nguồn theo hai
+--    header này, web/src/lib/publicOrigin.ts).
 -- 5. Mã tuyến đã khớp đặt vào biến nginx $gddd_route_id cho nhật ký truy cập (task T2.18); "-" khi không tuyến
 --    nào khớp. make gateway-route-test đọc biến này để phân biệt 404 của gateway với phản hồi của service.
+--
+-- 6. Trang của cổng web (task T2.23, V2 lần 4 L11): gateway là ingress cùng nguồn của citizen-web, admin-web
+--    (upstream nằm trong conf.web_page_upstreams). Phản hồi của web mang CSP conf.web_csp (thay CSP API
+--    "default-src 'none'", vốn chặn JS, CSS của trang) và X-Frame-Options DENY; trang lỗi HTML của web (404
+--    trang không tồn tại) giữ nguyên, không đổi sang vỏ lỗi JSON. Lỗi do gateway sinh trên tuyến web (web chưa
+--    chạy: 502, 503) vẫn là vỏ lỗi JSON với CSP của API.
 --
 -- Không đọc mã quyền, không đọc phạm vi dữ liệu (docs/04 QT-GW1).
 
@@ -89,6 +98,14 @@ local schema = {
             uniqueItems = true,
             default = {},
         },
+        -- upstream_id phục vụ trang của cổng web (Next.js): CSP lấy từ web_csp, trang lỗi HTML do upstream quyết.
+        web_page_upstreams = {
+            type = "array",
+            items = { type = "string", minLength = 1 },
+            uniqueItems = true,
+            default = {},
+        },
+        web_csp = { type = "string", minLength = 1 },
     },
 }
 
@@ -101,7 +118,14 @@ local _M = {
 }
 
 function _M.check_schema(conf)
-    return core.schema.check(schema, conf)
+    local ok, err = core.schema.check(schema, conf)
+    if not ok then
+        return false, err
+    end
+    if #conf.web_page_upstreams > 0 and not conf.web_csp then
+        return false, "web_page_upstreams cần web_csp"
+    end
+    return true
 end
 
 local function hash_ip(ip)
@@ -131,23 +155,49 @@ local function split_host_port(value)
     return nil
 end
 
-local function set_forwarded_host(ctx)
+-- web_page: X-Forwarded-Host giữ cả cổng (host:port như trình duyệt gọi). Web (web/src/lib/publicOrigin.ts, T2.13f)
+-- chỉ đọc X-Forwarded-Host, X-Forwarded-Proto rồi Host để dựng chuyển hướng, kiểm cùng nguồn, cờ Secure; Keycloak thì
+-- đọc cổng từ X-Forwarded-Port nên giữ host không cổng như cũ. Mọi trường hợp đều GHI ĐÈ giá trị client gửi.
+local function set_forwarded_host(ctx, web_page)
+    local scheme = ngx.var.scheme
     local host, port = split_host_port(ngx.var.http_host)
     if not host then
+        -- Host sai dạng: không chuyển tiếp X-Forwarded-Host, X-Forwarded-Port nào của client.
+        core.request.set_header(ctx, "X-Forwarded-Host", nil)
+        core.request.set_header(ctx, "X-Forwarded-Port", nil)
+        ctx.var.http_x_forwarded_host = nil
+        ctx.var.http_x_forwarded_port = nil
         return
     end
-    port = port or (ngx.var.scheme == "https" and "443" or "80")
-    core.request.set_header(ctx, "X-Forwarded-Host", host)
+    port = port or (scheme == "https" and "443" or "80")
+    local forwarded_host = web_page and ngx.var.http_host or host
+    core.request.set_header(ctx, "X-Forwarded-Host", forwarded_host)
     core.request.set_header(ctx, "X-Forwarded-Port", port)
+    core.request.set_header(ctx, "X-Forwarded-Proto", scheme)
     -- Lõi APISIX chép http_x_forwarded_* sang biến upstream sau pha rewrite (set_upstream_x_forwarded_headers).
-    ctx.var.http_x_forwarded_host = host
+    ctx.var.http_x_forwarded_host = forwarded_host
     ctx.var.http_x_forwarded_port = port
+    ctx.var.http_x_forwarded_proto = scheme
+end
+
+local function matched_upstream_in(list, ctx)
+    local route = ctx.matched_route
+    local upstream_id = route and route.value and route.value.upstream_id
+    if not upstream_id then
+        return false
+    end
+    for _, id in ipairs(list) do
+        if id == upstream_id then
+            return true
+        end
+    end
+    return false
 end
 
 function _M.rewrite(conf, ctx)
     -- Gateway là proxy đầu tiên do sàn kiểm soát: Forwarded từ client không có giá trị tin cậy.
     core.request.set_header(ctx, "Forwarded", nil)
-    set_forwarded_host(ctx)
+    set_forwarded_host(ctx, matched_upstream_in(conf.web_page_upstreams, ctx))
     ngx.var.gddd_ip_hash = hash_ip(ngx.var.remote_addr)
     ngx.var.gddd_path = ngx.var.uri
     -- Tuyến đã khớp cho nhật ký truy cập (T2.18). Không khớp tuyến nào thì giữ "-" (gateway trả 404).
@@ -165,22 +215,13 @@ local function utc_iso8601()
     return os.date("!%Y-%m-%dT%H:%M:%SZ", ngx.time())
 end
 
-local function is_browser_page_route(conf, ctx)
-    local route = ctx.matched_route
-    local upstream_id = route and route.value and route.value.upstream_id
-    if not upstream_id then
-        return false
-    end
-    for _, id in ipairs(conf.browser_page_upstreams) do
-        if id == upstream_id then
-            return true
-        end
-    end
-    return false
-end
-
 -- CSP và X-Frame-Options. Phản hồi gateway sinh hoặc thay bằng vỏ lỗi JSON dùng bản của API.
-local function set_frame_policy(keep_upstream)
+local function set_frame_policy(keep_upstream, web_csp)
+    if web_csp then
+        core.response.set_header("Content-Security-Policy", web_csp)
+        core.response.set_header("X-Frame-Options", API_FRAME_OPTIONS)
+        return
+    end
     if keep_upstream then
         -- Keycloak gửi CSP thì giữ nguyên cả cặp (kể cả khi cố ý không có X-Frame-Options).
         if not ngx.header["Content-Security-Policy"] then
@@ -214,10 +255,11 @@ function _M.header_filter(conf, ctx)
     -- Lỗi do gateway sinh, hoặc lỗi không phải JSON (trang lỗi mặc định, lỗi thô của
     -- pg_tileserv có thể chứa chi tiết SQL): đổi sang vỏ lỗi chuẩn.
     -- Trang Keycloak (kể cả trang lỗi HTML) do upstream trả thì giữ nguyên.
-    local browser_page = not from_gateway and is_browser_page_route(conf, ctx)
-    local replace_with_envelope = status >= 400 and not browser_page
+    local browser_page = not from_gateway and matched_upstream_in(conf.browser_page_upstreams, ctx)
+    local web_page = not from_gateway and matched_upstream_in(conf.web_page_upstreams, ctx)
+    local replace_with_envelope = status >= 400 and not browser_page and not web_page
         and (from_gateway or not is_json(ngx.header["Content-Type"]))
-    set_frame_policy(browser_page)
+    set_frame_policy(browser_page, web_page and conf.web_csp or nil)
     if not replace_with_envelope then
         return
     end

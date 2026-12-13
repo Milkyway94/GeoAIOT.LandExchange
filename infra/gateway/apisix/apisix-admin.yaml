@@ -1,6 +1,7 @@
-# Cụm gateway QUẢN TRỊ (api-gateway-internal, docs/02 mục 2): chỉ phục vụ /api/v1/admin/** và
-# trang đăng nhập của realm cán bộ; chỉ nhận lưu lượng từ dải IP mạng cơ quan (docs/04 mục 1.9,
-# docs/06 mục 5.6). Mọi đường dẫn khác trả 404 NOT_FOUND do gateway sinh.
+# Cụm gateway QUẢN TRỊ (api-gateway-internal, docs/02 mục 2): chỉ phục vụ /api/v1/admin/**, trang đăng nhập
+# của realm cán bộ và cổng web quản trị admin-web (ingress cùng nguồn, task T2.23); chỉ nhận lưu lượng từ dải IP
+# mạng cơ quan (docs/04 mục 1.9, docs/06 mục 5.6). Đường dẫn /api/**, /realms/**, /resources/** không khớp tuyến
+# nào trả 404 NOT_FOUND do gateway sinh.
 #
 # Dải IP: máy phát triển cho 127.0.0.1 và dải mạng Docker. Dải thật của mạng cơ quan nạp vào
 # admin_ip_allowlist khi triển khai (db/README.md). CẦN CHỐT: T1.9-ADMIN-CIDR — gateway đọc dải từ
@@ -48,6 +49,10 @@ upstreams:
     type: roundrobin
     # Bí danh trên mạng keycloak-edge (T2.17): Keycloak chỉ tin X-Forwarded-For đến từ mạng này.
     nodes: { "keycloak-edge:8080": 1 }
+  # Cổng web quản trị (infra/web/Dockerfile, task T2.23): gateway là ingress cùng nguồn của web (docs/02 mục 2.1).
+  - id: admin-web
+    type: roundrobin
+    nodes: { "admin-web:3000": 1 }
 
 global_rules:
   - id: admin-edge
@@ -59,6 +64,11 @@ global_rules:
       # Trang Keycloak giữ CSP, X-Frame-Options, trang lỗi HTML của Keycloak; tuyến khác CSP default-src 'none'.
       gddd-edge:
         browser_page_upstreams: [keycloak]
+        # Trang của admin-web (T2.23): CSP riêng cho trang web, trang lỗi HTML của web giữ nguyên.
+        # 'unsafe-inline' ở script-src: Next.js 14 chèn script nội tuyến khi dựng trang; bản dùng nonce cần
+        # middleware của web sinh nonce theo từng yêu cầu. CẦN CHỐT: T2.23-WEB-CSP. worker-src blob: cho MapLibre.
+        web_page_upstreams: [admin-web]
+        web_csp: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
       ip-restriction:
         whitelist:
           - "${{GATEWAY_ADMIN_ALLOW_CIDR_1}}"
@@ -339,4 +349,18 @@ routes:
     plugins:
       openid-connect: *oidc_officer
       limit-count: *rl_officer
+
+  # ---------------------------------------------------------------------------------------------
+  # Cổng web quản trị (task T2.23, V2 lần 4 L11): mọi đường dẫn còn lại (/admin/**, /_next/*) tới admin-web, cùng
+  # nguồn với /api/v1/admin và /realms/officers (đổi code lấy token cán bộ cùng nguồn, oidc.ts). Middleware của
+  # admin-web chuyển đường dẫn khác về /admin. ip-restriction ở global_rules áp cho cả tuyến này. vars loại các
+  # tiền tố của gateway để 404 của /api/**, /realms/<realm khác>/** vẫn là 404 JSON của gateway (route_id "-").
+  # Không giới hạn tần suất: CẦN CHỐT: T2.23-WEB-RL.
+  # ---------------------------------------------------------------------------------------------
+  - id: admin-web
+    uris: [/, /*]
+    priority: -100
+    methods: [GET, HEAD, POST, DELETE]
+    vars: [["uri", "!", "~~", "^/(api|realms|resources)(/|$)"]]
+    upstream_id: admin-web
 #END

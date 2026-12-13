@@ -182,11 +182,11 @@ def citizen_token():
     data = smoke._data(body) or {}
     if st != 200 or not data.get("authorize_url"):
         return None, f"authorize-url {st} {body[:200]}"
-    _, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.WEB)
+    _, url, body, _ = b.follow("GET", data["authorize_url"], stop_prefix=kc.CITIZEN_WEB_PAGES)
     req_id = kc.input_value(body, "request_id")
     _, url, _, _ = b.follow("POST", kc.VNEID + "/authorize/decision", {
         "request_id": req_id or "", "sub": "vneid-gl-0001", "decision": "approve", "scenario": "normal"},
-        stop_prefix=kc.WEB)
+        stop_prefix=kc.CITIZEN_WEB_PAGES)
     q = kc.query_of(url)
     st, _, body = kc.Browser().request("POST", kc.GW_PUB + "/api/v1/auth/vneid/callback",
                                        json.dumps({"code": q.get("code"), "state": q.get("state")}).encode(),

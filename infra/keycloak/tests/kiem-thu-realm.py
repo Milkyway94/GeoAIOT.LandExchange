@@ -65,6 +65,10 @@ ADMIN_WEB = ENV.get("KC_ADMIN_WEB_ORIGIN", "http://localhost:3000")
 CITIZEN_REDIRECT = WEB + "/dang-nhap/xu-ly"
 CITIZEN_REDIRECT_OLD = WEB + "/auth/callback"
 OFFICER_REDIRECT = ADMIN_WEB + "/admin/auth/callback"
+# Trang của cổng web, nơi Keycloak chuyển về (dừng theo chuyển hướng ở đây). Từ T2.23 nguồn web trùng nguồn gateway
+# (gateway là ingress cùng nguồn), nên không dừng theo cả nguồn WEB: trang Keycloak /realms/... cũng thuộc nguồn đó.
+CITIZEN_WEB_PAGES = (WEB + "/dang-nhap", WEB + "/auth/")
+ADMIN_WEB_PAGES = (ADMIN_WEB + "/admin",)
 
 RESULTS = []
 
@@ -190,23 +194,45 @@ def wait_next_totp_window():
 
 # ---------------------------------------------------------------- API quản trị Keycloak (cổng trực tiếp)
 class Admin:
+    """Gọi API quản trị Keycloak bằng token admin-cli của realm master. Token đó sống 60 giây (V2 lần 4 L12): lấy
+    token mới khi token hiện tại đã quá nửa đời hoặc khi Keycloak trả 401, nên đối tượng dùng được suốt một lượt
+    kiểm dài (smoke-v2 dùng lại tới bước dọn)."""
+
+    # Làm mới trước khi token còn dưới REFRESH_MARGIN giây (đồng hồ của máy chạy kiểm, không đọc exp để khỏi lệch giờ).
+    REFRESH_MARGIN = 30
+
     def __init__(self):
-        b = Browser()
-        st, _, body = b.request("POST", KC_DIRECT + "/realms/master/protocol/openid-connect/token", {
+        self.b = Browser()
+        self.token = None
+        self.expires_at = 0.0
+        self._login()
+
+    def _login(self):
+        started = time.monotonic()
+        st, _, body = self.b.request("POST", KC_DIRECT + "/realms/master/protocol/openid-connect/token", {
             "grant_type": "password", "client_id": "admin-cli",
             "username": ENV["KC_BOOTSTRAP_ADMIN_USERNAME"], "password": ENV["KC_BOOTSTRAP_ADMIN_PASSWORD"]})
         if st != 200:
             raise RuntimeError(f"không lấy được token quản trị: {st} {body[:200]}")
-        self.token = json.loads(body)["access_token"]
-        self.b = b
+        data = json.loads(body)
+        self.token = data["access_token"]
+        self.expires_at = started + float(data.get("expires_in") or 60)
+
+    def _send(self, method, path, data, content_type):
+        headers = {"Authorization": "Bearer " + self.token}
+        if content_type:
+            headers["Content-Type"] = content_type
+        return self.b.request(method, KC_DIRECT + "/admin/realms" + path, data, headers)
 
     def call(self, method, path, payload=None):
-        headers = {"Authorization": "Bearer " + self.token}
-        data = None
-        if payload is not None:
-            data = json.dumps(payload).encode()
-            headers["Content-Type"] = "application/json"
-        st, h, body = self.b.request(method, KC_DIRECT + "/admin/realms" + path, data, headers)
+        if time.monotonic() > self.expires_at - self.REFRESH_MARGIN:
+            self._login()
+        data = json.dumps(payload).encode() if payload is not None else None
+        content_type = "application/json" if payload is not None else None
+        st, h, body = self._send(method, path, data, content_type)
+        if st == 401:
+            self._login()
+            st, h, body = self._send(method, path, data, content_type)
         return st, h, (json.loads(body) if body and body.lstrip()[:1] in "[{" else body)
 
 
@@ -220,14 +246,14 @@ def citizen_login(sub, scenario="normal"):
               "scope": "openid", "state": secrets.token_hex(8), "nonce": secrets.token_hex(8),
               "code_challenge": challenge, "code_challenge_method": "S256"}
     url = GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" + urllib.parse.urlencode(params)
-    st, final_url, body, hops = b.follow("GET", url, stop_prefix=WEB)
+    st, final_url, body, hops = b.follow("GET", url, stop_prefix=CITIZEN_WEB_PAGES)
     went_to_vneid = final_url.startswith(VNEID + "/authorize") and st == 200
     no_password_form = 'name="password"' not in body
     req_id = input_value(body, "request_id")
     if not (went_to_vneid and req_id):
         return None, verifier, f"không tới trang VNeID giả lập: {st} {final_url}", went_to_vneid and no_password_form
     st, final_url, body, hops2 = b.follow("POST", VNEID + "/authorize/decision", {
-        "request_id": req_id, "sub": sub, "decision": "approve", "scenario": scenario}, stop_prefix=WEB)
+        "request_id": req_id, "sub": sub, "decision": "approve", "scenario": scenario}, stop_prefix=CITIZEN_WEB_PAGES)
     if final_url.startswith(CITIZEN_REDIRECT):
         q = query_of(final_url)
         if q.get("state") != params["state"]:
@@ -272,9 +298,9 @@ def test_citizens(admin):
                                      "scope": "openid", "state": "kiem-thu", "code_challenge": challenge,
                                      "code_challenge_method": "S256"})
         st, final_url, body, _ = Browser().follow("GET", GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" + qs,
-                                                  stop_prefix=WEB)
+                                                  stop_prefix=CITIZEN_WEB_PAGES)
         check(f"QT-VR2: Keycloak từ chối redirect_uri khác giá trị đã khai ({bad[len(WEB):]})",
-              st == 400 and not final_url.startswith(VNEID) and not final_url.startswith(WEB), f"{st} {final_url[:90]}")
+              st == 400 and not final_url.startswith(VNEID) and not final_url.startswith(CITIZEN_WEB_PAGES), f"{st} {final_url[:90]}")
 
     st, _, existing = admin.call("GET", "/citizens/users?briefRepresentation=true&max=200")
     before = {u["username"] for u in existing}
@@ -334,7 +360,7 @@ def test_citizens(admin):
     for path in ("/realms/citizens/protocol/openid-connect/registrations?" + reg_qs,
                  "/realms/citizens/login-actions/registration?client_id=citizen-portal",
                  "/realms/citizens/login-actions/reset-credentials?client_id=citizen-portal"):
-        st, final_url, body, _ = Browser().follow("GET", GW_PUB + path, stop_prefix=WEB)
+        st, final_url, body, _ = Browser().follow("GET", GW_PUB + path, stop_prefix=CITIZEN_WEB_PAGES)
         has_form = any(k in body for k in ('id="kc-register-form"', 'id="kc-reset-password-form"', 'name="password"'))
         check(f"không có trang đăng ký/quên mật khẩu: {path.split('?')[0]}",
               not has_form and not final_url.startswith(CITIZEN_REDIRECT), f"{st} {final_url[:90]}")
@@ -351,13 +377,13 @@ def officer_start(b, username, password):
               "scope": "openid", "state": secrets.token_hex(8), "code_challenge": challenge,
               "code_challenge_method": "S256"}
     st, url, body, _ = b.follow("GET", GW_ADM + "/realms/officers/protocol/openid-connect/auth?" +
-                                urllib.parse.urlencode(params), stop_prefix=ADMIN_WEB)
+                                urllib.parse.urlencode(params), stop_prefix=ADMIN_WEB_PAGES)
     action = form_action(body, "kc-form-login")
     if st != 200 or not action:
         return None, verifier, f"không có trang đăng nhập: {st} {url}"
     st, url, body, _ = b.follow("POST", urllib.parse.urljoin(url, action),
                                 {"username": username, "password": password, "credentialId": ""},
-                                stop_prefix=ADMIN_WEB)
+                                stop_prefix=ADMIN_WEB_PAGES)
     return (st, url, body), verifier, ""
 
 
@@ -372,7 +398,7 @@ def submit_otp(b, page, otp):
     st, url, body = page
     action = form_action(body, "kc-otp-login-form")
     fields = {"otp": otp, "selectedCredentialId": input_value(body, "selectedCredentialId") or ""}
-    return b.follow("POST", urllib.parse.urljoin(url, action), fields, stop_prefix=ADMIN_WEB)
+    return b.follow("POST", urllib.parse.urljoin(url, action), fields, stop_prefix=ADMIN_WEB_PAGES)
 
 
 def test_officers(admin):
@@ -411,11 +437,11 @@ def test_officers(admin):
         page, verifier, note = officer_start(b, username, password)
         st, url, body = page if page else (0, "", "")
         check("đúng mật khẩu, lần đầu: chưa có code, bị buộc đăng ký TOTP",
-              page and not url.startswith(ADMIN_WEB) and 'name="totpSecret"' in body, note or f"{st} {url[:80]}")
+              page and not url.startswith(ADMIN_WEB_PAGES) and 'name="totpSecret"' in body, note or f"{st} {url[:80]}")
         raw = input_value(body, "totpSecret")
         action = form_action(body, "kc-totp-settings-form")
         st, url, body, _ = b.follow("POST", urllib.parse.urljoin(url, action), {
-            "totp": totp(raw), "totpSecret": raw, "userLabel": "kiem-thu", "mode": "manual"}, stop_prefix=ADMIN_WEB)
+            "totp": totp(raw), "totpSecret": raw, "userLabel": "kiem-thu", "mode": "manual"}, stop_prefix=ADMIN_WEB_PAGES)
         code = query_of(url).get("code") if url.startswith(OFFICER_REDIRECT) else None
         check("đăng ký TOTP xong mới có code", bool(code), f"{st} {url[:80]}")
         st, tok = officer_token(code, verifier) if code else (0, {})
@@ -441,7 +467,7 @@ def test_officers(admin):
         page, verifier2, note = officer_start(b2, username, password)
         st, url, body = page
         check("lần sau: đúng mật khẩu vẫn chưa có code, phải nhập TOTP",
-              not url.startswith(ADMIN_WEB) and 'name="otp"' in body, f"{st} {url[:80]}")
+              not url.startswith(ADMIN_WEB_PAGES) and 'name="otp"' in body, f"{st} {url[:80]}")
         st, url, _, _ = submit_otp(b2, page, totp(raw))
         check("nhập đúng TOTP thì có code", url.startswith(OFFICER_REDIRECT) and "code=" in url, f"{st} {url[:80]}")
 
