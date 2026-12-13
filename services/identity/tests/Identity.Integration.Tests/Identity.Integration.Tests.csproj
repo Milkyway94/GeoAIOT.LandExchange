@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <Compile Include="$(GdddLibsDir)tests/Shared/PostgresDatabase.cs" Link="Shared/PostgresDatabase.cs" />
+    <Compile Include="$(GdddLibsDir)tests/Shared/ContainerCleanup.cs" Link="Shared/ContainerCleanup.cs" />
   </ItemGroup>
 </Project>
