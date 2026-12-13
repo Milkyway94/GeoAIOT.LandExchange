@@ -44,7 +44,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(52, doc.Count);
+        Assert.Equal(53, doc.Count);
         Assert.Equal(doc.Keys.Order(), ErrorCatalog.All.Select(d => d.Code).Order());
         foreach (var definition in ErrorCatalog.All)
         {
@@ -57,7 +57,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(52, doc.Count);
+        Assert.Equal(53, doc.Count);
         var mismatches = ErrorCatalog.All
             .Where(d => !string.Equals(doc[d.Code].Message, d.DefaultMessage, StringComparison.Ordinal))
             .Select(d => $"{d.Code}: \"{d.DefaultMessage}\" != docs/04 \"{doc[d.Code].Message}\"")
@@ -132,10 +132,27 @@ public sealed partial class ErrorCatalogTests
     [InlineData(ErrorCodes.IntegrationNotConnected, StatusCode.FailedPrecondition)]
     [InlineData(ErrorCodes.ConflictDuplicate, StatusCode.AlreadyExists)]
     [InlineData(ErrorCodes.ConsentRequired, StatusCode.FailedPrecondition)]
+    [InlineData(ErrorCodes.SignerCertificateNotRegistered, StatusCode.FailedPrecondition)]
     [InlineData(ErrorCodes.InternalError, StatusCode.Internal)]
     public void Grpc_status_per_code_matches_shared_table_samples(string code, StatusCode expected)
     {
         Assert.Equal(expected, ErrorCatalog.Get(code).GrpcStatus);
+    }
+
+    [Fact]
+    public void Signer_certificate_not_registered_is_422_failed_precondition_with_provider_ref_detail()
+    {
+        // docs/04 mục 1.5 và 3.6a QT-SB3 (T2.C11): 422, gRPC FAILED_PRECONDITION theo dòng 422 mặc định của LOI.md;
+        // details trỏ provider_signer_ref, mã lý do như failure_reason của VerifySignature.
+        var definition = ErrorCatalog.Get(ErrorCodes.SignerCertificateNotRegistered);
+        Assert.Equal(422, definition.HttpStatus);
+        Assert.Equal(StatusCode.FailedPrecondition, definition.GrpcStatus);
+
+        var original = new GdddException(ErrorCodes.SignerCertificateNotRegistered,
+            details: [new ErrorDetail("provider_signer_ref", "certificate_revoked")]);
+        var back = GrpcErrors.FromRpcException(GrpcErrors.ToRpcException(original));
+        Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, back.Code);
+        Assert.Equal("provider_signer_ref", Assert.Single(back.Details!).Field);
     }
 
     [Fact]

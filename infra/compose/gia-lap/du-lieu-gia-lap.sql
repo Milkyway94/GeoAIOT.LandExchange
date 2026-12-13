@@ -15,6 +15,14 @@
 --     identity.citizen.id chỉ có khi công dân đăng nhập lần đầu; make smoke-v2 gắn sau bước đăng nhập;
 --   - một kỳ bảng giá giả lập (vùng GL-Z01, đất ODT vị trí 1, hệ số K 1,0000). Vùng của thửa khai ở
 --     Pricing__ZoneDeclarations của pricing-service trong docker-compose.yml (CẦN CHỐT: CC-104).
+-- Task T2.20 (V2 lần 2, L4; hợp đồng T2.C11): ba cán bộ giả lập kèm vai trò, phạm vi, hình thức giao dịch được giao
+--   và dòng document.signer_certificate_binding gắn mỗi cán bộ với tài khoản ký riêng của infra/mocks/ca
+--   (officer-gl-01..03). Số sê-ri, tổ chức cấp, chủ thể, hiệu lực khớp chứng thư cố định của giả lập
+--   (OfficerAccounts trong infra/mocks/ca/ca.go); make smoke-v2 đối chiếu hai bên. Cán bộ giả lập KHÔNG có tài
+--   khoản Keycloak (AC-069: không có tài khoản cài sẵn); external_id là giá trị giữ chỗ, make smoke-v2 gắn tạm
+--   với tài khoản Keycloak tạm của lần chạy rồi trả lại. Dòng gắn ghi bằng siêu người dùng (bỏ qua chính sách
+--   hàng "chỉ system_admin khai"); người khai là tác nhân dev seed giả lập, không phải tài khoản (không có cột
+--   khoá ngoại), để không phải cài sẵn một system_admin.
 -- admin_unit không sửa được sau khi nạp (trigger, CC-107): volume cũ nạp trước T2.18 phải xoá
 -- (make down-v2 hoặc make db-reset) để có short_code.
 \set ON_ERROR_STOP on
@@ -71,11 +79,24 @@ VALUES
    '2025-09-01', 'issued', 100.00, 'indefinite')
 ON CONFLICT (id) DO NOTHING;
 
+-- T2.20: giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000003 (cùng công dân giả lập), cho luồng nộp → tiếp
+-- nhận → nhận xử lý → duyệt có ký thật của make smoke-v2 (mục 6c). Tách khỏi GL-000002 (mục 6b tạo rồi huỷ hồ sơ):
+-- hồ sơ đã công bố không thu hồi được, nên một stack chỉ chạy trọn luồng duyệt một lần trên thửa này.
+INSERT INTO land_parcel.certificate
+  (id, parcel_id, certificate_no, issued_date, status, area_m2, term_type, term_end_date)
+VALUES
+  ('00000000-0000-4000-8000-0000000ce003', '00000000-0000-4000-8000-00000000a003', 'GL 000003',
+   '2025-09-01', 'issued', 100.00, 'fixed_term', '2050-12-31')
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO land_parcel.parcel_owner
   (id, parcel_id, certificate_id, owner_kind, full_name, national_id_masked, is_primary, valid_from)
 VALUES
   ('00000000-0000-4000-8000-0000000e0002', '00000000-0000-4000-8000-00000000a002',
    '00000000-0000-4000-8000-0000000ce002', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001', true,
+   '2025-09-01'),
+  ('00000000-0000-4000-8000-0000000e0003', '00000000-0000-4000-8000-00000000a003',
+   '00000000-0000-4000-8000-0000000ce003', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001', true,
    '2025-09-01')
 ON CONFLICT (id) DO NOTHING;
 
@@ -101,6 +122,65 @@ INSERT INTO pricing.k_coefficient
   (id, land_type_code, admin_unit_code, coefficient, valid_from, legal_basis)
 VALUES
   ('00000000-0000-4000-8000-0000000f0003', 'ODT', NULL, 1.0000, '2026-01-01', 'Dữ liệu giả lập')
+ON CONFLICT (id) DO NOTHING;
+
+-- Cán bộ giả lập (T2.20). Không có mật khẩu, không có tài khoản Keycloak; email miền .invalid.
+INSERT INTO identity.officer (id, username, full_name, email, unit_name, external_id)
+VALUES
+  ('00000000-0000-4000-8000-0000000b0001', 'gia-lap-can-bo-gl-01', 'Cán bộ tiếp nhận, xác thực GL 01 (giả lập)',
+   'gia-lap-can-bo-gl-01@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gl-01'),
+  ('00000000-0000-4000-8000-0000000b0002', 'gia-lap-can-bo-gl-02', 'Lãnh đạo đơn vị GL 02 (giả lập)',
+   'gia-lap-can-bo-gl-02@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gl-02'),
+  ('00000000-0000-4000-8000-0000000b0003', 'gia-lap-can-bo-gh-03', 'Cán bộ xác thực GH 03 (giả lập)',
+   'gia-lap-can-bo-gh-03@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gh-03')
+ON CONFLICT (id) DO NOTHING;
+
+-- Vai trò, phạm vi: GL 01 tiếp nhận và xác thực ở Phường Giả Lập Một, GL 02 lãnh đạo đơn vị ở đó, GH 03 xác thực ở
+-- Xã Giả Lập Hai (kiểm phạm vi theo đơn vị hành chính).
+INSERT INTO identity.officer_role (id, officer_id, role_code, valid_from)
+VALUES
+  ('00000000-0000-4000-8000-0000000b0101', '00000000-0000-4000-8000-0000000b0001', 'receiving_officer', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0102', '00000000-0000-4000-8000-0000000b0001', 'verification_officer', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0103', '00000000-0000-4000-8000-0000000b0002', 'unit_leader', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0104', '00000000-0000-4000-8000-0000000b0003', 'verification_officer', '2026-01-01')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO identity.officer_data_scope (id, officer_id, scope_kind, admin_unit_code, valid_from)
+VALUES
+  ('00000000-0000-4000-8000-0000000b0201', '00000000-0000-4000-8000-0000000b0001', 'admin_unit', 'GL00001', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0202', '00000000-0000-4000-8000-0000000b0002', 'admin_unit', 'GL00001', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0203', '00000000-0000-4000-8000-0000000b0003', 'admin_unit', 'GL00002', '2026-01-01')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO identity.officer_assigned_case_type (officer_id, case_type, note)
+VALUES
+  ('00000000-0000-4000-8000-0000000b0001', 'transfer', 'Dữ liệu giả lập'),
+  ('00000000-0000-4000-8000-0000000b0002', 'transfer', 'Dữ liệu giả lập'),
+  ('00000000-0000-4000-8000-0000000b0003', 'transfer', 'Dữ liệu giả lập')
+ON CONFLICT (officer_id, case_type) DO NOTHING;
+
+-- Gắn chứng thư người ký (T2.20, docs/03 mục 6.4b; CC-176 còn mở, đang áp đề xuất mặc định). provider_code
+-- ca_mock, provider_signer_ref là key_id của infra/mocks/ca; tổ chức cấp, chủ thể dạng RFC 4514 như
+-- x509.Certificate.Issuer/Subject.String() của giả lập. Hiệu lực cố định 2026-01-01 đến 2031-01-01 (giả lập).
+INSERT INTO document.signer_certificate_binding
+  (id, officer_id, provider_code, provider_signer_ref, certificate_serial, certificate_issuer, certificate_subject,
+   certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+VALUES
+  ('00000000-0000-4000-8000-0000000b1001', '00000000-0000-4000-8000-0000000b0001', 'ca_mock', 'officer-gl-01', '7a0001',
+   'CN=CA GIẢ LẬP - CẤP 2,O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP,C=VN',
+   'CN=CÁN BỘ GIẢ LẬP GL 01,O=VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP,C=VN',
+   '2026-01-01T00:00:00Z', '2031-01-01T00:00:00Z', '00000000-0000-4000-8000-0000000b0000',
+   'Dữ liệu giả lập: dev seed gắn chứng thư giả lập của infra/mocks/ca'),
+  ('00000000-0000-4000-8000-0000000b1002', '00000000-0000-4000-8000-0000000b0002', 'ca_mock', 'officer-gl-02', '7a0002',
+   'CN=CA GIẢ LẬP - CẤP 2,O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP,C=VN',
+   'CN=CÁN BỘ GIẢ LẬP GL 02,O=VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP,C=VN',
+   '2026-01-01T00:00:00Z', '2031-01-01T00:00:00Z', '00000000-0000-4000-8000-0000000b0000',
+   'Dữ liệu giả lập: dev seed gắn chứng thư giả lập của infra/mocks/ca'),
+  ('00000000-0000-4000-8000-0000000b1003', '00000000-0000-4000-8000-0000000b0003', 'ca_mock', 'officer-gl-03', '7a0003',
+   'CN=CA GIẢ LẬP - CẤP 2,O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP,C=VN',
+   'CN=CÁN BỘ GIẢ LẬP GH 03,O=VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP,C=VN',
+   '2026-01-01T00:00:00Z', '2031-01-01T00:00:00Z', '00000000-0000-4000-8000-0000000b0000',
+   'Dữ liệu giả lập: dev seed gắn chứng thư giả lập của infra/mocks/ca')
 ON CONFLICT (id) DO NOTHING;
 
 -- Một hồ sơ chuyển nhượng giả lập đã công bố tin, và tin rao bán giả lập của nó. Dùng để kiểm

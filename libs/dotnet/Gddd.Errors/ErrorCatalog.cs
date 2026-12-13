@@ -85,6 +85,7 @@ public static class ErrorCatalog
         Add(ErrorCodes.AuthIdentityLevelInsufficient, 403, StatusCode.PermissionDenied, "Thao tác này cần tài khoản định danh điện tử VNeID mức 2.");
         Add(ErrorCodes.AuthSignatureRequired, 403, StatusCode.PermissionDenied, "Thao tác này cần chữ ký số cá nhân.");
         Add(ErrorCodes.AuthSignatureInvalid, 403, StatusCode.PermissionDenied, "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.");
+        Add(ErrorCodes.SignerCertificateNotRegistered, 422, StatusCode.FailedPrecondition, "Chưa có chứng thư số cá nhân dùng được để ký. Vui lòng đăng ký chứng thư số rồi thử lại.");
         Add(ErrorCodes.PermissionDenied, 403, StatusCode.PermissionDenied, "Tài khoản không có quyền thực hiện thao tác này.");
         Add(ErrorCodes.DataScopeDenied, 403, StatusCode.PermissionDenied, "Đối tượng nằm ngoài địa bàn cán bộ phụ trách.");
         Add(ErrorCodes.IpNotAllowed, 403, StatusCode.PermissionDenied, "Địa chỉ mạng không thuộc dải mạng cơ quan được phép.");

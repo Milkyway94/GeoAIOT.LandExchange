@@ -12,7 +12,8 @@ Nội dung:
   4. Gọi /api/v1/admin/me qua gateway quản trị: không token thì 401 ở gateway, có token thì 200 từ
      identity-service. Gán vai trò system_admin rồi gọi /api/v1/admin/cases: phải 403 (AC-010).
   4c. /api/v1/admin/sync-errors tới integration-gateway: cán bộ chưa có parcel.sync.resolve bị 403.
-  5. Tra mã xác minh công khai qua gateway công khai (/api/v1/verification-codes/{mã}).
+  5. Tra mã xác minh công khai qua gateway công khai (/api/v1/verification-codes/{mã}): sai dạng, không có. Mã thật
+     tra ở mục 6c.
   6. Công dân đăng nhập qua identity-service (giả lập VNeID, task T2.16): GET /api/v1/auth/vneid/authorize-url,
      đi luồng trình duyệt qua realm citizens sang giả lập VNeID, POST /api/v1/auth/vneid/callback lấy token,
      rồi GET /api/v1/me/sessions: có đúng phiên của token (sid, is_current), không lộ token hay IP dạng rõ.
@@ -24,7 +25,14 @@ Nội dung:
      hai gateway. Phiên công dân và sự kiện đăng nhập sai của cán bộ (AC-035) phải ghi IP máy chủ gọi vào (cầu nối
      mạng mặc định của dự án Compose), không ghi IP giả, không ghi IP container gateway. Gọi thẳng cổng Keycloak
      kèm header giả: Keycloak bỏ header (nguồn không tin cậy).
-Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm.
+  6d. Dev seed (T2.20, V2 lần 2 L4): ba dòng document.signer_certificate_binding của cán bộ giả lập trùng số sê-ri,
+     tổ chức cấp, chủ thể, hiệu lực của tài khoản ký officer-gl-01..03 ở ca-mock (GET /ca/v1/signers/{ref}).
+  6c. Luồng có ký thật (T2.20): thửa GL-000003, công dân tạo hồ sơ, tải đủ giấy tờ bắt buộc, POST /signing-requests
+     (ca-mock tự xác nhận) rồi submit; cán bộ dev seed GL 01 (gắn tạm với một tài khoản Keycloak tạm) tiếp nhận, nhận
+     xử lý, POST /admin/signing-requests rồi approve; chờ mã xác minh của quyết định và tra qua gateway công khai (G13).
+     document-service chưa có đường ký thì mục ký báo CHƯA CÓ và tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi
+     được: một stack chỉ chạy trọn luồng một lần; lần sau báo CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đó.
+Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm; trả external_id giữ chỗ cho cán bộ dev seed.
 
 Kết quả: ĐẠT / LỖI / CHƯA CÓ (service chưa có mã nguồn, không tính là đạt). Thoát 1 nếu có LỖI.
 """
@@ -37,6 +45,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+import time
 import urllib.parse
 import uuid
 
@@ -111,10 +120,10 @@ def readyz():
         check(f"{svc} /readyz 200", " 200 " in first, first)
 
 
-def officer_token(admin):
+def officer_token(admin, heading="== 3. Token cán bộ từ Keycloak dev (qua gateway quản trị)", prefix="smoke-v2-"):
     """Tài khoản cán bộ tạm, đăng nhập mật khẩu + đăng ký TOTP qua gateway quản trị. Trả (token, user_id, username)."""
-    print("\n== 3. Token cán bộ từ Keycloak dev (qua gateway quản trị)")
-    username = "smoke-v2-" + secrets.token_hex(4)
+    print("\n" + heading)
+    username = prefix + secrets.token_hex(4)
     password = "Sk-" + secrets.token_urlsafe(18)
     st, h, _ = admin.call("POST", "/officers/users", {
         "username": username, "enabled": True, "email": username + "@kiem-thu.invalid",
@@ -200,7 +209,7 @@ def verification_code():
         data = {}
     check("mã đúng định dạng, không có: 200, is_valid = false", st == 200 and data.get("is_valid") is False
           and data.get("anchored_at") is None, f"{st} {body[:200]}")
-    mark("CHƯA CÓ", "tra ra một mã thật", "blockchain-service dùng verify.Unassigned: chưa có nguồn mã (CẦN CHỐT: CC-103)")
+    # Tra một mã thật: ở mục 6c sau khi duyệt hồ sơ có ký (G13, báo cáo V2 lần 2).
 
 
 def citizen_sessions():
@@ -334,6 +343,263 @@ def case_and_upload(token):
         check("dọn: POST /api/v1/cases/{id}/cancel 200", st == 200, f"{st} {str(js)[:200]}")
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# 6c, 6d (task T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11): ký từ xa qua ca-mock, gắn chứng thư cán bộ của dev seed.
+# ---------------------------------------------------------------------------------------------------------------
+# Cán bộ giả lập của dev seed và tài khoản ký riêng ở infra/mocks/ca (OfficerAccounts của ca.go).
+SEED_SIGNERS = [("officer-gl-01", "00000000-0000-4000-8000-0000000b0001"),
+                ("officer-gl-02", "00000000-0000-4000-8000-0000000b0002"),
+                ("officer-gl-03", "00000000-0000-4000-8000-0000000b0003")]
+SIGNER_OFFICER_ID = SEED_SIGNERS[0][1]
+SIGNER_PLACEHOLDER = "gia-lap-chua-gan-keycloak-gl-01"
+SIGNED_PARCEL = "GL-000003"
+SIGNED_PARCEL_ID = "00000000-0000-4000-8000-00000000a003"
+SIGNED_OWNER_ID = "00000000-0000-4000-8000-0000000e0003"
+SIGN_POLL_LIMIT_SECONDS = 60
+ANCHOR_POLL_LIMIT_SECONDS = 120
+CONDITIONS = ["has_certificate", "no_dispute", "no_seizure", "within_term"]
+
+
+def ca_mock_get(path):
+    """GET tới ca-mock trong mạng Compose (ca-mock không lộ cổng máy chủ): chạy curl của ảnh trust-init."""
+    r = compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "curl", "trust-init", "-sS",
+                "-H", "Authorization: Bearer " + kc.ENV.get("CA_MOCK_TOKEN", ""), "http://ca-mock:8080" + path)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"_raw": (r.stdout or r.stderr)[:200]}
+
+
+def signer_bindings_match_ca():
+    """6d. Dòng document.signer_certificate_binding của dev seed khớp chứng thư ca-mock (QT-SIG6: tổ chức cấp + số sê-ri)."""
+    print("\n== 6d. Dev seed: gắn chứng thư cán bộ khớp tài khoản ký của ca-mock (L4)")
+    for ref, officer in SEED_SIGNERS:
+        row = psql("SELECT certificate_serial, certificate_issuer, certificate_subject, "
+                   "to_char(certificate_valid_from AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), "
+                   "to_char(certificate_valid_to AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                   "FROM document.signer_certificate_binding WHERE provider_code = 'ca_mock' "
+                   f"AND provider_signer_ref = '{ref}' AND officer_id = '{officer}' AND status = 'active';")
+        ca = ca_mock_get("/ca/v1/signers/" + ref)
+        want = "|".join([ca.get("serial_number", "?"), ca.get("issuer", "?"), ca.get("subject", "?"),
+                         ca.get("not_before", "?"), ca.get("not_after", "?")])
+        check(f"{ref}: dòng gắn active của cán bộ {officer[-4:]} trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực ở ca-mock",
+              bool(row) and row == want, f"CSDL [{row}] ca-mock [{want}]")
+
+
+def _endpoint_missing(st):
+    """document-service chưa có đường dẫn: 404/405/501 trên POST tạo yêu cầu ký (hợp đồng không khai 404 cho POST này)."""
+    return st in (404, 405, 501)
+
+
+def _sign(base, token, signed_object, display_text):
+    """Tạo yêu cầu ký rồi thăm dò tới trạng thái cuối. Trả (mã HTTP lúc tạo, yêu cầu cuối hoặc None, chi tiết)."""
+    st, _, js = _json("POST", base, token, {"signed_object": signed_object, "display_text": display_text},
+                      {"Idempotency-Key": str(uuid.uuid4())})
+    req = js.get("data") if isinstance(js, dict) else None
+    if st not in (200, 201) or not isinstance(req, dict):
+        return st, None, f"{st} {str(js)[:300]}"
+    deadline = time.monotonic() + SIGN_POLL_LIMIT_SECONDS
+    while req.get("status") == "pending" and time.monotonic() < deadline:
+        time.sleep(max(1, int(req.get("poll_after_seconds") or 2)))
+        pst, _, pjs = _json("GET", f"{base}/{req['id']}", token)
+        if pst == 200 and isinstance(pjs, dict) and isinstance(pjs.get("data"), dict):
+            req = pjs["data"]
+    return st, req, f"{req.get('status')} {req.get('status_reason')} signature_id={req.get('signature_id')}"
+
+
+def _signature(req):
+    return {"signature_id": req["signature_id"], "certificate_serial": req["certificate_serial"]}
+
+
+def _admin_case(officer_token, case_id):
+    st, hd, js = _json("GET", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}", officer_token)
+    data = js.get("data") if isinstance(js, dict) else {}
+    version = (hd.get("ETag") or "").strip('"') or str((data or {}).get("version"))
+    return st, data or {}, version
+
+
+def _published_code(citizen_token, case_id):
+    """Chờ blockchain-service ghi mốc quyết định và gán mã xác minh (không bao giờ mã giả)."""
+    deadline = time.monotonic() + ANCHOR_POLL_LIMIT_SECONDS
+    anchor = {}
+    while time.monotonic() < deadline:
+        st, _, js = _json("GET", kc.GW_PUB + f"/api/v1/cases/{case_id}", citizen_token)
+        anchor = ((js.get("data") or {}).get("decision_anchor") or {}) if isinstance(js, dict) else {}
+        if anchor.get("verification_code"):
+            return anchor["verification_code"], anchor
+        time.sleep(3)
+    return None, anchor
+
+
+def real_verification_code(code, detail):
+    """G13: tra một mã xác minh thật qua gateway công khai, không token."""
+    if not code:
+        mark("LỖI", "tra ra một mã xác minh thật qua gateway công khai", detail)
+        return
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/verification-codes/" + code)
+    data = _data(body) or {}
+    check("tra ra một mã xác minh thật qua gateway công khai: is_valid = true, case_decision, confirmed",
+          st == 200 and data.get("is_valid") is True and data.get("event_category") == "case_decision"
+          and data.get("integrity_status") == "confirmed", f"{st} {body[:300]}")
+
+
+def _existing_published_case():
+    return psql("SELECT c.id FROM shared.transaction_case c WHERE c.parcel_id = "
+                f"'{SIGNED_PARCEL_ID}' AND c.state = 'published' ORDER BY c.published_at DESC LIMIT 1;")
+
+
+def signed_case_flow(admin, citizen_token):
+    """6c. Nộp → tiếp nhận → nhận xử lý → duyệt, mỗi chữ ký lấy qua POST /signing-requests (ca-mock tự xác nhận)."""
+    print(f"\n== 6c. Luồng có ký thật qua ca-mock trên thửa {SIGNED_PARCEL}: nộp, tiếp nhận, nhận xử lý, duyệt")
+    if not citizen_token:
+        mark("LỖI", "không thử được vì thiếu token công dân")
+        return
+    earlier = _existing_published_case()
+    if earlier:
+        mark("CHƯA CÓ", f"luồng ký trên {SIGNED_PARCEL}",
+             f"thửa đã có hồ sơ công bố {earlier} từ lần chạy trước trên stack này (hồ sơ công bố không thu hồi được); "
+             "chạy trên stack mới (make down-v2, make up-v2) để kiểm lại luồng")
+        code, anchor = _published_code(citizen_token, earlier)
+        real_verification_code(code, f"hồ sơ {earlier}: decision_anchor {anchor}")
+        return
+    citizen_id = psql("SELECT id FROM identity.citizen WHERE vneid_subject_id = 'vneid-gl-0001';")
+    psql(f"UPDATE land_parcel.parcel_owner SET citizen_id = '{citizen_id}' WHERE id = '{SIGNED_OWNER_ID}' "
+         f"AND citizen_id IS DISTINCT FROM '{citizen_id}';")
+    st, hd, js = _json("POST", kc.GW_PUB + "/api/v1/cases", citizen_token,
+                       {"parcel_code": SIGNED_PARCEL, "case_type": "transfer"}, {"Idempotency-Key": str(uuid.uuid4())})
+    case = js.get("data") if isinstance(js, dict) else None
+    if not check(f"POST /api/v1/cases trên {SIGNED_PARCEL} 201", st == 201 and isinstance(case, dict), f"{st} {str(js)[:300]}"):
+        return
+    case_id, done = case["id"], False
+    try:
+        version = (hd.get("ETag") or "").strip('"') or str(case.get("version"))
+        st, _, js = _json("PATCH", kc.GW_PUB + f"/api/v1/cases/{case_id}", citizen_token,
+                          {"declared_price_vnd": 1_000_000_000}, {"If-Match": f'"{version}"'})
+        check("PATCH giá khai 200", st == 200, f"{st} {str(js)[:200]}")
+        _, _, js = _json("GET", kc.GW_PUB + "/api/v1/document-types?case_type=transfer")
+        required = [t["code"] for t in ((js.get("data") or []) if isinstance(js, dict) else []) if t.get("is_required")]
+        uploaded = 0
+        for code in required:
+            raw, ctype = _multipart({"document_type_code": code}, f"{code}-gia-lap.pdf", SAMPLE_PDF)
+            st, _, _ = kc.Browser().request("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/documents", raw, {
+                "Authorization": "Bearer " + citizen_token, "Content-Type": ctype, "Idempotency-Key": str(uuid.uuid4())})
+            uploaded += st == 201
+        check(f"tải đủ {len(required)} giấy tờ bắt buộc qua gateway (201)", uploaded == len(required) > 0,
+              f"{uploaded}/{len(required)}")
+
+        submit_body = {"confirm_declaration": True}
+        st, req, detail = _sign(kc.GW_PUB + "/api/v1/signing-requests", citizen_token, {
+            "action_code": "case.submit", "target_type": "transaction_case", "target_id": case_id,
+            "target_version": None, "body": submit_body}, f"Ký và gửi hồ sơ {case.get('case_code')}")
+        if _endpoint_missing(st):
+            mark("CHƯA CÓ", "POST /api/v1/signing-requests (công dân)",
+                 f"document-service chưa có đường ký từ xa (HTTP {st}); tự chuyển ĐẠT khi có")
+            real_verification_code_from_db()
+            return
+        if not check("công dân: yêu cầu ký qua ca-mock tới signed, có signature_id, certificate_serial",
+                     req is not None and req.get("status") == "signed" and bool(req.get("signature_id"))
+                     and bool(req.get("certificate_serial")), detail):
+            return
+        st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/submit", citizen_token,
+                          dict(submit_body, signature=_signature(req)), {"Idempotency-Key": str(uuid.uuid4())})
+        state = ((js.get("data") or {}).get("state")) if isinstance(js, dict) else None
+        if not check("POST /api/v1/cases/{id}/submit với chữ ký ca-mock: 200, submitted", st == 200 and state == "submitted",
+                     f"{st} {str(js)[:300]}"):
+            return
+        done = True  # đã gửi: công dân không huỷ ở bước dọn (hồ sơ đi tiếp ở phía cán bộ)
+        approve_with_signature(admin, citizen_token, case_id)
+    finally:
+        if not done:
+            _, _, js = _json("GET", kc.GW_PUB + f"/api/v1/cases/{case_id}", citizen_token)
+            v = str(((js.get("data") or {}) if isinstance(js, dict) else {}).get("version", ""))
+            st, _, js = _json("POST", kc.GW_PUB + f"/api/v1/cases/{case_id}/cancel", citizen_token, {},
+                              {"Idempotency-Key": str(uuid.uuid4()), "If-Match": f'"{v}"'})
+            check("dọn: huỷ hồ sơ chưa gửi của mục 6c", st == 200, f"{st} {str(js)[:200]}")
+
+
+def real_verification_code_from_db():
+    """Khi luồng ký chưa chạy được: vẫn tra mã thật nếu stack đã có mã nào (blockchain.verification_code)."""
+    code = psql("SELECT code FROM blockchain.verification_code ORDER BY assigned_at DESC LIMIT 1;") or None
+    if code:
+        real_verification_code(code, "")
+    else:
+        mark("CHƯA CÓ", "tra ra một mã xác minh thật",
+             "stack chưa có quyết định nào được ghi mốc; mã sinh từ bước duyệt có ký ở mục 6c, chờ document-service")
+
+
+def approve_with_signature(admin, citizen_token, case_id):
+    """Cán bộ dev seed GL 01 (gắn tạm với tài khoản Keycloak tạm): tiếp nhận, nhận xử lý, duyệt có ký qua ca-mock."""
+    token, user_id, _ = officer_token(admin, "== 6c'. Cán bộ dev seed GL 01: đăng nhập (tài khoản Keycloak tạm)",
+                                      "smoke-v2-ky-")
+    linked = False
+    try:
+        if not token:
+            mark("LỖI", "không thử được phía cán bộ vì không lấy được token")
+            return
+        sub = kc.jwt_parts(token)[1]["sub"]
+        # DỮ LIỆU GIẢ LẬP: cán bộ dev seed không có tài khoản Keycloak (AC-069); gắn tạm external_id rồi trả lại.
+        psql(f"UPDATE identity.officer SET external_id = '{sub}' WHERE id = '{SIGNER_OFFICER_ID}';")
+        linked = True
+        st, data, version = _admin_case(token, case_id)
+        st, _, js = _json("POST", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}/receive", token, {},
+                          {"If-Match": f'"{version}"'})
+        if not check("POST /api/v1/admin/cases/{id}/receive (cán bộ GL 01, phạm vi GL00001): 200, received",
+                     st == 200 and ((js.get("data") or {}).get("state") == "received"), f"{st} {str(js)[:300]}"):
+            return
+        st, data, version = _admin_case(token, case_id)
+        st, _, js = _json("POST", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}/verification/claim", token, None,
+                          {"If-Match": f'"{version}"'})
+        detail = js.get("data") if isinstance(js, dict) else None
+        if not check("POST /api/v1/admin/cases/{id}/verification/claim: 200", st == 200 and isinstance(detail, dict),
+                     f"{st} {str(js)[:300]}"):
+            return
+        st, data, version = _admin_case(token, case_id)
+        check("hồ sơ ở verifying sau khi nhận xử lý", data.get("state") == "verifying", str(data.get("state")))
+        conds = {c.get("condition_code"): c for c in detail.get("conditions") or []}
+        sups = detail.get("supplementary_checks") or [{"check_code": "no_right_restriction"}]
+        body = {
+            "verification_results": [{"condition_code": c, "result": "pass",
+                                      "data_source": (conds.get(c) or {}).get("data_source") or "ilis",
+                                      "evidence_note": "Kiểm khói, dữ liệu giả lập"} for c in CONDITIONS],
+            "supplementary_check_results": [{"check_code": x.get("check_code"), "result": "pass",
+                                             "data_source": x.get("data_source") or "planning_db",
+                                             "evidence_note": "Kiểm khói, dữ liệu giả lập"} for x in sups],
+            "note": "Kiểm khói make smoke-v2 (giả lập)"}
+        st, req, sdetail = _sign(kc.GW_ADM + "/api/v1/admin/signing-requests", token, {
+            "action_code": "case.approve", "target_type": "transaction_case", "target_id": case_id,
+            "target_version": version, "body": body}, f"Duyệt hồ sơ {data.get('case_code')}")
+        if _endpoint_missing(st):
+            mark("CHƯA CÓ", "POST /api/v1/admin/signing-requests (cán bộ)",
+                 f"document-service chưa có đường ký từ xa (HTTP {st}); tự chuyển ĐẠT khi có")
+            return
+        if not check("cán bộ: yêu cầu ký qua ca-mock (tài khoản officer-gl-01 của dev seed) tới signed",
+                     req is not None and req.get("status") == "signed" and req.get("certificate_serial") == "7a0001",
+                     sdetail):
+            return
+        st, _, js = _json("POST", kc.GW_ADM + f"/api/v1/admin/cases/{case_id}/approve", token,
+                          dict(body, signature=_signature(req)),
+                          {"Idempotency-Key": str(uuid.uuid4()), "If-Match": f'"{version}"'})
+        result = (js.get("data") or {}) if isinstance(js, dict) else {}
+        if not check("POST /api/v1/admin/cases/{id}/approve với chữ ký ca-mock: 200, published (không signer_mismatch)",
+                     st == 200 and result.get("state") == "published", f"{st} {str(js)[:400]}"):
+            return
+        hist = psql("SELECT signature_id FROM \"transaction\".case_state_history WHERE case_id = "
+                    f"'{case_id}' AND action_code = 'approve' ORDER BY created_at DESC LIMIT 1;")
+        check("case_state_history ghi signature_id đã kiểm (QT-SIG5)", hist == req["signature_id"], hist)
+        code, anchor = _published_code(citizen_token, case_id)
+        real_verification_code(code, f"decision_anchor sau {ANCHOR_POLL_LIMIT_SECONDS} giây: {anchor}")
+    finally:
+        if linked:
+            try:
+                psql(f"BEGIN; DELETE FROM identity.officer_session WHERE officer_id = '{SIGNER_OFFICER_ID}'; "
+                     f"UPDATE identity.officer SET external_id = '{SIGNER_PLACEHOLDER}' WHERE id = '{SIGNER_OFFICER_ID}'; "
+                     "COMMIT;")
+            except RuntimeError as e:
+                print(f"    cảnh báo: không trả external_id giữ chỗ cho cán bộ dev seed: {e}")
+        if user_id:
+            admin.call("DELETE", f"/officers/users/{user_id}")
+
+
 # Địa chỉ dành cho tài liệu (RFC 5737), không thuộc mạng nào của Compose.
 SPOOFED_IP = "203.0.113.77"
 SPOOF_HEADERS = {"X-Forwarded-For": SPOOFED_IP, "X-Real-IP": SPOOFED_IP, "Forwarded": f"for={SPOOFED_IP}"}
@@ -441,7 +707,10 @@ def main():
         sync_errors(token)
         system_admin_cannot_read_cases(token, officer_id)
         verification_code()
-        case_and_upload(citizen_sessions())
+        citizen = citizen_sessions()
+        case_and_upload(citizen)
+        signer_bindings_match_ca()
+        signed_case_flow(admin, citizen)
         client_ip(admin)
     finally:
         if officer_id:
