@@ -232,13 +232,15 @@ public sealed record OfficerSignatureCheck(bool Valid, string? FailureReason, Da
 /// <summary>
 /// Kiểm chữ ký số cá nhân của cán bộ theo signature_id của luồng ký từ xa (QT-R7): lấy bản ghi chữ ký từ
 /// dịch vụ ký, kiểm giá trị chữ ký trên đúng giá trị băm, chuỗi chứng thư, mục đích dùng khoá, thu hồi, đúng
-/// số sê-ri và đúng người ký. Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148).
+/// số sê-ri và đúng người ký. Không kiểm được thu hồi: INTEGRATION_UNAVAILABLE (CC-148). Người ký là công dân
+/// (T2.C10): không kiểm chứng thư thuộc đúng công dân (CẦN CHỐT: CC-189), evidence ghi
+/// <c>signer_binding = not_checked_cc189</c>.
 /// </summary>
 public interface IOfficerSignatureVerifier
 {
     /// <summary>Kiểm chữ ký.</summary>
     Task<OfficerSignatureCheck> VerifyAsync(
-        string signatureId, string certificateSerial, Guid officerId, ReadOnlyMemory<byte> signedDigest, CancellationToken cancellationToken);
+        string signatureId, string certificateSerial, SignatureSigner signer, ReadOnlyMemory<byte> signedDigest, CancellationToken cancellationToken);
 }
 
 /// <summary>

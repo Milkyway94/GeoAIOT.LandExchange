@@ -85,7 +85,8 @@ public sealed class AccessReviewMarkCloseTests(IdentityAppFixture app)
         Assert.Equal(versionBefore + 1, await app.ScalarAsync("SELECT version FROM identity.officer WHERE id = @id", ("id", TestData.VerifierB.Id)));
 
         var markAudit = await app.WaitForEventAsync("audit.entry_recorded", e => e["payload"]?["action_code"]?.GetValue<string>() == "user.review.mark"
-            && e["payload"]?["details"]?["outcome"]?.GetValue<string>() == "adjusted");
+            && e["payload"]?["details"]?["outcome"]?.GetValue<string>() == "adjusted"
+            && e["payload"]?["details"]?["access_review_id"]?.GetValue<string>() == reviewId);
         Assert.Equal(reviewId, markAudit["payload"]!["details"]!["access_review_id"]!.GetValue<string>());
         Assert.Equal("permission_change", markAudit["payload"]!["category"]!.GetValue<string>());
 

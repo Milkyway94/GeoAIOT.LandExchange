@@ -3,7 +3,17 @@ using Identity.Domain;
 namespace Identity.Application;
 
 /// <summary>Một vai trò đang hiệu lực của cán bộ (officer_role nối role).</summary>
-public sealed record EffectiveRole(string RoleCode, bool CanViewCaseContent, bool RequiresDataScope, DateOnly ValidFrom, DateOnly? ValidTo);
+/// <param name="RoleCode">role.code.</param>
+/// <param name="CanViewCaseContent">role.can_view_case_content.</param>
+/// <param name="RequiresDataScope">role.requires_data_scope.</param>
+/// <param name="ValidFrom">officer_role.valid_from.</param>
+/// <param name="ValidTo">officer_role.valid_to.</param>
+/// <param name="PermissionCodes">
+/// Mã quyền của riêng vai trò này theo role_permission, sắp xếp (proto OfficerRole.permission_codes, task T2.C10);
+/// bên gọi chọn vai trò thẩm quyền theo docs/06 AC-060.
+/// </param>
+public sealed record EffectiveRole(
+    string RoleCode, bool CanViewCaseContent, bool RequiresDataScope, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> PermissionCodes);
 
 /// <summary>Dữ liệu thô để dựng ngữ cảnh phân quyền, đọc từ cơ sở dữ liệu ở mỗi lời gọi (AC-005).</summary>
 public sealed record AccessData(
@@ -90,13 +100,14 @@ public static class OfficerAccessBuilder
 
         var roles = data.Roles
             .Where(r => r.Assignment.OfficerId == officer.Id && r.Assignment.IsEffectiveOn(today))
-            .Select(r => new EffectiveRole(r.Role.Code, r.Role.CanViewCaseContent, r.Role.RequiresDataScope, r.Assignment.ValidFrom, r.Assignment.ValidTo))
+            .Select(r => new EffectiveRole(
+                r.Role.Code, r.Role.CanViewCaseContent, r.Role.RequiresDataScope, r.Assignment.ValidFrom, r.Assignment.ValidTo,
+                PermissionsOf(r.Role.Code, data.RolePermissions)))
             .OrderBy(r => r.RoleCode, StringComparer.Ordinal)
             .ToList();
         var roleCodes = roles.Select(r => r.RoleCode).ToHashSet(StringComparer.Ordinal);
-        var permissions = data.RolePermissions
-            .Where(p => roleCodes.Contains(p.RoleCode))
-            .Select(p => p.PermissionCode)
+        var permissions = roles
+            .SelectMany(r => r.PermissionCodes)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -141,6 +152,13 @@ public static class OfficerAccessBuilder
             .ToList();
         return (scopes.Any(s => s.ScopeKind == ScopeKinds.City), units);
     }
+
+    private static List<string> PermissionsOf(string roleCode, IReadOnlyList<RoleGrant> grants) =>
+        grants.Where(g => string.Equals(g.RoleCode, roleCode, StringComparison.Ordinal))
+            .Select(g => g.PermissionCode)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
     private static List<OfficerDataScope> EffectiveScopes(Guid officerId, AccessData data, DateOnly today) =>
         data.Scopes.Where(s => s.OfficerId == officerId && s.IsEffectiveOn(today)).ToList();
