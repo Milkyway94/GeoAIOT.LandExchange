@@ -47,6 +47,8 @@ export type SigningFailure =
   | "declined"
   | "provider_rejected"
   | "provider_mismatch"
+  | "identity_unverifiable"
+  | "signer_mismatch"
   | "expired"
   | "unavailable"
   | "cancelled"
@@ -113,12 +115,32 @@ export function outcomeOf(req: SigningRequest): Signature {
     return { signature_id: req.signature_id, certificate_serial: req.certificate_serial, ...(req.signed_at ? { signed_at: req.signed_at } : {}) };
   }
   if (req.status === "expired") throw new SigningError("expired", req);
-  if (req.status === "rejected") {
-    if (req.status_reason === "declined_by_signer") throw new SigningError("declined", req);
-    if (req.status_reason === "provider_mismatch") throw new SigningError("provider_mismatch", req);
-    throw new SigningError("provider_rejected", req);
-  }
+  if (req.status === "rejected") throw new SigningError(rejectedKind(req.status_reason), req);
   throw new SigningError("failed", req);
+}
+
+/**
+ * Ánh xạ `status_reason` của yêu cầu ký `rejected` (docs/04 QT-SR10) sang loại lỗi hiển thị. Ngoài năm mã QT-SR10,
+ * nhận trước `signer_identity_unverifiable` và `signer_mismatch` (mã `failure_reason` của QT-SIG6) để khi hợp đồng
+ * tách riêng trường hợp chứng thư không chứng minh được danh tính khỏi `provider_mismatch` (G-SR-UNVERIFIABLE, báo cáo
+ * V2 lần 4) thì giao diện không phải sửa. Mã lạ: nhóm "nhà cung cấp từ chối" như QT-SR10 quy định.
+ */
+export function rejectedKind(reason: string | null | undefined): SigningFailure {
+  switch (reason) {
+    case "declined_by_signer":
+      return "declined";
+    case "provider_mismatch":
+      return "provider_mismatch";
+    case "signer_identity_unverifiable":
+      return "identity_unverifiable";
+    case "signer_mismatch":
+      return "signer_mismatch";
+    case "expired_unconfirmed":
+    case "cancelled_by_relying_party":
+      return "expired";
+    default:
+      return "provider_rejected";
+  }
 }
 
 function isUnavailable(e: unknown): boolean {
@@ -203,6 +225,16 @@ export function formatCountdown(seconds: number): string {
 
 export type SigningAudience = "officer" | "citizen";
 
+/** Hướng dẫn chung cho công dân khi chứng thư không chứng minh được là của mình (QT-SIG6 bước c). */
+const CITIZEN_CERT_GUIDANCE =
+  "Hãy ký lại bằng chứng thư số cá nhân có số định danh (số căn cước) của chính bạn, hoặc nộp hồ sơ tại quầy của chi nhánh Văn phòng Đăng ký đất đai nơi có đất.";
+const CITIZEN_UNVERIFIABLE_TEXT = `Chứng thư số đã dùng để ký không mang số định danh cá nhân, nên hệ thống không xác định được chứng thư này là của bạn. ${CITIZEN_CERT_GUIDANCE}`;
+const OFFICER_UNVERIFIABLE_TEXT = "Chứng thư số đã dùng để ký không xác định được người ký. Ký lại bằng chứng thư số cá nhân đã khai cho tài khoản của bạn.";
+const CITIZEN_SIGNER_MISMATCH_TEXT =
+  "Chứng thư số đã dùng để ký không phải của bạn (không khớp số định danh của tài khoản VNeID đang đăng nhập). Hãy ký bằng chứng thư số cá nhân của chính bạn.";
+const OFFICER_SIGNER_MISMATCH_TEXT =
+  "Chứng thư số đã dùng để ký không phải chứng thư đang khai cho tài khoản của bạn, hoặc đã bị thu hồi. Đề nghị quản trị hệ thống kiểm tra chứng thư đã khai rồi ký lại.";
+
 /** Câu hiển thị theo loại lỗi ký (docs/04 mục 1.5, QT-SR9). Dữ liệu đã nhập luôn được giữ nguyên. */
 export function signingFailureText(kind: SigningFailure, audience: SigningAudience): string {
   switch (kind) {
@@ -215,7 +247,15 @@ export function signingFailureText(kind: SigningFailure, audience: SigningAudien
     case "provider_rejected":
       return "Nhà cung cấp dịch vụ ký số từ chối yêu cầu ký. Có thể ký lại bằng một yêu cầu mới; lặp lại nhiều lần thì liên hệ nhà cung cấp.";
     case "provider_mismatch":
-      return "Chữ ký nhận về không khớp nội dung cần ký hoặc không thuộc chứng thư của bạn, nên không được dùng. Có thể ký lại bằng một yêu cầu mới.";
+      // G-SR-UNVERIFIABLE: hiện document-service gộp "chứng thư không mang số định danh" (QT-SIG6 bước c) vào
+      // provider_mismatch (QT-SR6), nên câu cho công dân phải nêu cả hướng dẫn của trường hợp đó.
+      return audience === "citizen"
+        ? `Chữ ký nhận về không khớp nội dung cần ký, hoặc hệ thống không xác định được chứng thư đã dùng là của bạn, nên không được dùng. ${CITIZEN_CERT_GUIDANCE}`
+        : "Chữ ký nhận về không khớp nội dung cần ký hoặc không thuộc chứng thư của bạn, nên không được dùng. Có thể ký lại bằng một yêu cầu mới.";
+    case "identity_unverifiable":
+      return audience === "citizen" ? CITIZEN_UNVERIFIABLE_TEXT : OFFICER_UNVERIFIABLE_TEXT;
+    case "signer_mismatch":
+      return audience === "citizen" ? CITIZEN_SIGNER_MISMATCH_TEXT : OFFICER_SIGNER_MISMATCH_TEXT;
     case "expired":
       return "Yêu cầu ký đã hết hạn mà chưa được xác nhận trên ứng dụng ký số. Có thể ký lại bằng một yêu cầu mới.";
     case "unavailable":
@@ -234,15 +274,7 @@ export function signingFailureText(kind: SigningFailure, audience: SigningAudien
 export function signatureInvalidText(e: unknown, audience: SigningAudience): string | null {
   if (!(e instanceof ApiError) || e.code !== "AUTH_SIGNATURE_INVALID") return null;
   const issues = e.details.map((d) => d.issue);
-  if (issues.includes("signer_identity_unverifiable")) {
-    return audience === "citizen"
-      ? "Chứng thư số đã dùng để ký không mang số định danh cá nhân, nên hệ thống không xác định được chứng thư này là của bạn. Hãy ký bằng chứng thư số cá nhân có số định danh (số căn cước), hoặc nộp hồ sơ tại quầy của chi nhánh Văn phòng Đăng ký đất đai nơi có đất."
-      : "Chứng thư số đã dùng để ký không xác định được người ký. Ký lại bằng chứng thư số cá nhân đã khai cho tài khoản của bạn.";
-  }
-  if (issues.includes("signer_mismatch")) {
-    return audience === "citizen"
-      ? "Chứng thư số đã dùng để ký không phải của bạn (không khớp số định danh của tài khoản VNeID đang đăng nhập). Hãy ký bằng chứng thư số cá nhân của chính bạn."
-      : "Chứng thư số đã dùng để ký không phải chứng thư đang khai cho tài khoản của bạn, hoặc đã bị thu hồi. Đề nghị quản trị hệ thống kiểm tra chứng thư đã khai rồi ký lại.";
-  }
+  if (issues.includes("signer_identity_unverifiable")) return signingFailureText("identity_unverifiable", audience);
+  if (issues.includes("signer_mismatch")) return signingFailureText("signer_mismatch", audience);
   return null;
 }

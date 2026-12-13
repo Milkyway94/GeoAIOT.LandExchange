@@ -7,6 +7,7 @@ import {
   nowSeconds,
   readJwtExp,
 } from "@/features/citizen/session/session";
+import { isSameOriginRequest, isSecureRequest } from "@/lib/publicOrigin";
 
 /**
  * Phiên công dân phía web (T2.8). Token do realm công dân của Keycloak cấp qua POST /auth/vneid/callback
@@ -26,14 +27,16 @@ function envelope(status: number, code: string, message: string) {
   );
 }
 
-/** Chặn đặt phiên từ trang khác (login CSRF): chỉ nhận yêu cầu cùng nguồn. */
+/**
+ * Chặn đặt phiên từ trang khác (login CSRF): chỉ nhận yêu cầu cùng nguồn. So với origin công khai (sau gateway),
+ * không so với `req.nextUrl.origin` vì đó là địa chỉ máy chủ Next lắng nghe (T2.13f).
+ */
 function isSameOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get("origin");
-  return origin !== null && origin === req.nextUrl.origin;
+  return isSameOriginRequest(req);
 }
 
 function secure(req: NextRequest): boolean {
-  return req.nextUrl.protocol === "https:";
+  return isSecureRequest(req);
 }
 
 export function GET(req: NextRequest) {

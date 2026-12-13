@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFRESH_COOKIE, SESSION_COOKIE, checkSession, nowSeconds } from "@/features/citizen/session/session";
 import { isCitizenProtected } from "@/layout/routes";
+import { publicUrl } from "@/lib/publicOrigin";
 
 const PORTAL = process.env.NEXT_PUBLIC_PORTAL ?? "";
 
@@ -18,14 +19,15 @@ export function middleware(req: NextRequest) {
     return new NextResponse(null, { status: 404 });
   }
   if (PORTAL === "admin" && !isAdminPath) {
-    return NextResponse.redirect(new URL("/admin", req.url));
+    return NextResponse.redirect(publicUrl(req, "/admin"));
   }
 
   if (!isAdminPath && isCitizenProtected(pathname)) {
     // Phiên công dân (T2.8): cookie httpOnly do /dang-nhap/phien đặt; chỉ đọc hạn, chữ ký do API kiểm.
     const session = checkSession(req.cookies.get(SESSION_COOKIE)?.value, nowSeconds());
     if (session === "valid") return NextResponse.next();
-    const target = new URL(req.cookies.has(REFRESH_COOKIE) ? "/dang-nhap/phien/lam-moi" : "/dang-nhap", req.url);
+    // Chuyển hướng dựng trên origin công khai (sau gateway), không trên req.url = địa chỉ Next lắng nghe (T2.13f).
+    const target = publicUrl(req, req.cookies.has(REFRESH_COOKIE) ? "/dang-nhap/phien/lam-moi" : "/dang-nhap");
     target.searchParams.set("quay_lai", `${pathname}${search}`);
     return NextResponse.redirect(target);
   }

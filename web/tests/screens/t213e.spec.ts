@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { addCitizenSession } from "./citizen-session";
+import { signAndSubmit, walkToSign } from "./c09-walk";
 
 // T2.13e (hợp đồng T2.C12; lỗi L6, L7, L8 và ghi nhận của V2 lần 3): redirect_uri công dân và đích quay lại (C-05),
 // "Tiếp nhận hồ sơ" (A-03), kết luận thủ công khoản Điều 55 rồi duyệt (A-04), từ chối với mẫu ngừng dùng, không hiện
@@ -165,39 +166,6 @@ test.describe("T2.13e A-04 kết luận thủ công Điều 55 (L8) và duyệt"
     await shoot(page, "a04-tu-choi-mau-ngung-dung-1440");
   });
 });
-
-/** Đi từ bước 1 tới bước 5 của C-09 (hồ sơ nháp nằm trong bộ nhớ MSW của trang nên phải đi trong cùng trang). */
-async function walkToSign(page: Page, sign: string): Promise<void> {
-  await addCitizenSession(page);
-  await page.goto(`/ho-so/tao?thua=032-GL-2025&msw_sign=${sign}`);
-  await page.getByRole("radio", { name: /Chuyển nhượng/ }).check();
-  await page.getByRole("button", { name: "Tạo hồ sơ nháp và tiếp tục" }).click();
-  await expect(page.getByText("Giá và điều kiện").first()).toBeVisible({ timeout: T });
-  await page.getByLabel(/Giá chuyển nhượng theo hợp đồng/).fill("1000000000");
-  const nid = page.getByLabel(/bên nhận chuyển nhượng/);
-  if ((await nid.count()) > 0) await nid.fill("089123456789");
-  await page.getByRole("button", { name: "Lưu và kiểm tra điều kiện" }).click();
-  await expect(page.getByText(/Kiểm tra sơ bộ điều kiện Điều 55/).first()).toBeVisible({ timeout: T });
-  await page.getByRole("button", { name: "Tiếp tục" }).click();
-  const inputs = page.locator('input[type="file"]');
-  await expect(inputs.first()).toBeAttached({ timeout: T });
-  const count = await inputs.count();
-  for (let i = 0; i < count; i += 1) {
-    await inputs.nth(i).setInputFiles({ name: `giay-to-${i}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 gia lap") });
-    await expect(page.getByText(`giay-to-${i}.pdf`)).toBeVisible({ timeout: T });
-  }
-  await expect(page.getByText("Còn thiếu")).toHaveCount(0);
-  await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await expect(page.getByRole("heading", { name: "Kiểm tra và phí", level: 2 })).toBeVisible({ timeout: T });
-  await page.getByRole("button", { name: "Tiếp tục" }).click();
-  await expect(page.getByRole("heading", { name: "Ký số và gửi", level: 2 })).toBeVisible({ timeout: T });
-  await expect(page.getByRole("button", { name: /Ký số và gửi hồ sơ/ })).toBeVisible({ timeout: T });
-}
-
-async function signAndSubmit(page: Page): Promise<void> {
-  await page.getByLabel(/Tôi cam đoan/).check();
-  await page.getByRole("button", { name: /Ký số và gửi hồ sơ/ }).click();
-}
 
 test.describe("T2.13e cổng công dân", () => {
   for (const [sign, file, expected] of [
