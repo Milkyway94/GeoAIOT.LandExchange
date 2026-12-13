@@ -149,8 +149,9 @@ func TestTargetVersionVectors(t *testing.T) {
 }
 
 func TestSignedActionRejectsBadInput(t *testing.T) {
-	bad := "W/3"
+	bad, leadingZero := "W/3", "007"
 	cases := map[string]SignedAction{
+		"version có số 0 đứng đầu":  {ActionCode: "a", TargetType: "t", TargetID: "i", TargetVersion: &leadingZero},
 		"thiếu action_code":         {TargetType: "t", TargetID: "i"},
 		"version chưa chuẩn hoá":    {ActionCode: "a", TargetType: "t", TargetID: "i", TargetVersion: &bad},
 		"body không phải đối tượng": {ActionCode: "a", TargetType: "t", TargetID: "i", Body: []byte(`[1]`)},

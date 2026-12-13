@@ -31,6 +31,8 @@ public sealed class SignedActionTests
     [InlineData("\"3\"")]
     [InlineData("W/3")]
     [InlineData("abc")]
+    [InlineData("007")]
+    [InlineData("00")]
     public void Unnormalised_target_version_is_rejected(string version)
     {
         var action = new SignedAction("case.reject", "transaction_case", "id-3", version, null);
