@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../Document.Domain/Document.Domain.csproj" />
     <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Signing/Gddd.Signing.csproj" />
   </ItemGroup>
 
   <ItemGroup>

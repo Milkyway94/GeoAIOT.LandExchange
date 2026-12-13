@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Gddd.Document.Application;
-using Gddd.Document.Application.Signing;
 using Gddd.Document.Domain;
 using Gddd.Errors;
+using Gddd.Signing;
 
 namespace Gddd.Document.Tests;
 

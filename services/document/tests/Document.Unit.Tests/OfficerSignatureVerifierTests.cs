@@ -136,6 +136,89 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
         Assert.Equal(4, ex.Details!.Count);
     }
 
+    private static SignedObjectInput Release(string body, string? version = "3") =>
+        new("restriction.release", "parcel_restriction", "0193b7c2-0000-7000-8000-00000000a001", version, body);
+
+    private static byte[] JcsDigest(SignedObjectInput input) =>
+        new Gddd.Signing.SignedAction(input.ActionCode!, input.TargetType!, input.TargetId!, input.TargetVersion,
+            (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(input.BodyJson!)!).Digest();
+
+    private Task<OfficerSignatureCheck> VerifyObjectAsync(string id, string serial, byte[] digest, SignedObjectInput signed) =>
+        Handler().HandleAsync(new VerifyOfficerSignatureQuery(id, serial, Officer, digest, signed), CancellationToken.None);
+
+    [Fact]
+    public async Task Signed_object_hashed_by_service_matches_digest_and_records_jcs_version()
+    {
+        var signed = Release("""{ "release_note": "Gỡ theo văn bản giả lập", "signature": { "signature_id": "bo-qua" } }""");
+        var digest = JcsDigest(signed);
+        using var cert = OfficerCertificate();
+        var id = Register(cert, digest);
+
+        // Khoảng trắng, thứ tự khoá và khối signature không đổi mã băm.
+        var reordered = signed with { BodyJson = """{"signature":{"signature_id":"khac"},"release_note":"Gỡ theo văn bản giả lập"}""" };
+        var result = await VerifyObjectAsync(id, cert.SerialNumber, digest, reordered);
+
+        Assert.True(result.Valid, result.FailureReason);
+        Assert.Equal("jcs-v1", result.Evidence["signed_object"]!["canonicalization"]!.GetValue<string>());
+        Assert.Equal(Convert.ToHexStringLower(digest), result.Evidence["signed_object"]!["jcs_sha256"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Signed_object_not_matching_digest_is_digest_mismatch_without_asking_ca()
+    {
+        var signed = Release("""{"release_note":"Gỡ"}""");
+        var digest = JcsDigest(signed);
+
+        var changedBody = await VerifyObjectAsync("sig-khong-hoi", "01", digest, signed with { BodyJson = """{"release_note":"Gỡ khác"}""" });
+        var changedVersion = await VerifyObjectAsync("sig-khong-hoi", "01", digest, signed with { TargetVersion = "4" });
+        var noVersion = await VerifyObjectAsync("sig-khong-hoi", "01", digest, signed with { TargetVersion = null });
+
+        Assert.All([changedBody, changedVersion, noVersion], r =>
+        {
+            Assert.False(r.Valid);
+            Assert.Equal(VerifyOfficerSignatureHandler.DigestMismatch, r.FailureReason);
+        });
+        // Không tới dịch vụ ký: signature_not_found sẽ xuất hiện nếu có tra.
+        Assert.Empty(_registry.Records);
+    }
+
+    [Theory]
+    [InlineData("", "required")]
+    [InlineData("[1,2]", "not_object")]
+    [InlineData("{\"a\":", "invalid_json")]
+    [InlineData("{\"a\":1,\"a\":2}", "invalid_json")]
+    [InlineData("{\"a\":\"\\ud800\"}", "invalid_json")]
+    [InlineData("{\"a\":1e400}", "invalid_json")]
+    public async Task Malformed_body_json_is_validation_error(string body, string issue)
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyObjectAsync("sig", "01", new byte[32], Release(body)));
+        Assert.Equal(ErrorCodes.ValidationFailed, ex.Code);
+        var detail = Assert.Single(ex.Details!);
+        Assert.Equal("signed_object.body_json", detail.Field);
+        Assert.Equal(issue, detail.Issue);
+    }
+
+    [Theory]
+    [InlineData("W/\"3\"")]
+    [InlineData("\"3\"")]
+    [InlineData("")]
+    [InlineData("*")]
+    public async Task Target_version_must_already_be_decimal(string version)
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() => VerifyObjectAsync("sig", "01", new byte[32], Release("{}", version)));
+        Assert.Equal("signed_object.target_version", Assert.Single(ex.Details!).Field);
+    }
+
+    [Fact]
+    public async Task Missing_signed_object_codes_are_validation_errors()
+    {
+        var ex = await Assert.ThrowsAsync<GdddException>(() =>
+            VerifyObjectAsync("sig", "01", new byte[32], new SignedObjectInput(" ", null, "", null, "{}")));
+        Assert.Equal(
+            ["signed_object.action_code", "signed_object.target_type", "signed_object.target_id"],
+            ex.Details!.Select(d => d.Field));
+    }
+
     private sealed class FakeRegistry : IRemoteSignatureRegistry
     {
         public Dictionary<string, RemoteSignatureRecord> Records { get; } = new(StringComparer.Ordinal);

@@ -75,6 +75,7 @@ public sealed class SignDecisionDocumentHandler(
             [InternalObjectIdempotency.Sha256Meta] = Convert.ToHexStringLower(sha256),
             [InternalObjectIdempotency.SignedAtMeta] = signature.TimestampedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
         };
+        InternalObjectIdempotency.AddFileName(metadata, command.FileName);
         var raced = await InternalObjectIdempotency.PutOrReplayAsync(
             storage, key, signature.SignedPdf, FileContentSniffer.Pdf, sha256, metadata, ErrorCodes.ConflictDuplicate, cancellationToken).ConfigureAwait(false);
         if (raced is not null)

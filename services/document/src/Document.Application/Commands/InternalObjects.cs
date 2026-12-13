@@ -22,7 +22,33 @@ internal static class InternalObjectIdempotency
     public const string IdempotencyMeta = "idempotency-key-sha256";
     public const string Sha256Meta = "content-sha256";
     public const string SignedAtMeta = "signed-at";
+
+    /// <summary>Tên tệp hiển thị, mã hoá phần trăm (RFC 3986) vì siêu dữ liệu S3 chỉ nhận ASCII (GetDownloadUrl).</summary>
+    public const string FileNameMeta = "file-name";
+
+    /// <summary>Độ dài tối đa của một giá trị siêu dữ liệu (S3ObjectStorage).</summary>
+    public const int MaxMetadataValueLength = 256;
+
     public const int MaxIdempotencyKeyLength = 200;
+
+    /// <summary>
+    /// Ghi tên tệp hiển thị vào siêu dữ liệu nếu có và vừa giới hạn sau khi mã hoá; không vừa thì bỏ (bên đọc dùng
+    /// tên mặc định), không làm hỏng lời ký.
+    /// </summary>
+    public static void AddFileName(Dictionary<string, string> metadata, string? fileName)
+    {
+        ArgumentNullException.ThrowIfNull(metadata);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return;
+        }
+
+        var encoded = Uri.EscapeDataString(Path.GetFileName(fileName.Trim()));
+        if (encoded.Length is > 0 and <= MaxMetadataValueLength)
+        {
+            metadata[FileNameMeta] = encoded;
+        }
+    }
 
     /// <summary>Băm hex chữ thường của khoá chống lặp; thiếu thì IDEMPOTENCY_KEY_REQUIRED.</summary>
     public static string HashKey(string? idempotencyKey)

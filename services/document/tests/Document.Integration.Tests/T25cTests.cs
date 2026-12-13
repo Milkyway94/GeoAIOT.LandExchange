@@ -1,10 +1,10 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using Gddd.Document.Application.Signing;
 using Gddd.Document.Infrastructure.Signatures;
 using Gddd.Document.V1;
 using Gddd.Errors;
+using Gddd.Signing;
 using Gddd.Testing;
 using Google.Protobuf;
 using Microsoft.Extensions.Options;

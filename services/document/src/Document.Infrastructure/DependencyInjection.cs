@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<SignDecisionDocumentHandler>();
         services.AddScoped<StoreRestrictionScanHandler>();
         services.AddScoped<VerifyOfficerSignatureHandler>();
+        services.AddScoped<GetDownloadUrlHandler>();
         services.AddScoped<DocumentQueries>();
         // CẦN CHỐT: T2.7-SCAN-STORAGE (CC-163) — giới hạn kích thước tệp nhận qua gRPC.
         services.AddSingleton(configuration.GetSection(InternalFileLimits.SectionName).Get<InternalFileLimits>() ?? new InternalFileLimits());
