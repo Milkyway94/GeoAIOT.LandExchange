@@ -925,6 +925,8 @@ Thêm ở task T2.C3 (`../db/identity/migrations/V004__access_review.sql`), đ�
 
 Ràng buộc: chỉ mục duy nhất một phần `uq_access_review_open`: mỗi phạm vi một đợt đang mở.
 
+Quy tắc đánh dấu và đóng đợt (task T2.C5, báo cáo T2.2d, đề xuất của tài liệu, không đổi lược đồ): `POST /api/v1/admin/users/{id}/access-review` ghi `officer.last_access_review_at` = ngày hiện tại theo `Asia/Ho_Chi_Minh` cho tài khoản thuộc phạm vi một đợt đang mở, người đánh dấu khác người được đánh dấu; `outcome` (`confirmed`, `adjusted`) và mã đợt ghi ở `details` của `audit_log` (`user.review.mark`), không có bảng dòng con. `POST /api/v1/admin/access-reviews/{id}/close` đặt `status = 'closed'`, `closed_by`, `closed_at`; ghi chú đóng đợt (bắt buộc khi còn tài khoản chưa rà soát) ở `details` của `audit_log` (`user.review.close`). Cả hai dùng mã quyền `user.review.open`.
+
 ---
 
 ## 6. Nhóm hồ sơ giao dịch
@@ -1975,11 +1977,14 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `locked_parcel` | `boolean` | có | `false` | sàn | Lỗi này đã làm `land_parcel.trade_status = 'locked'`. |
 | `admin_unit_code` | `text` | không | — | sàn | Phường, xã nơi có thửa (`AC-001`). Rỗng khi chưa biết (thửa chưa có trên sàn): chỉ cán bộ có phạm vi toàn thành phố thấy. Thêm ở task T2.C2, đề xuất của tài liệu. |
 | `admin_unit_candidate_codes` | `text[]` | có | `'{}'` | sàn | Đơn vị ứng viên khi địa chỉ cũ chưa giải được (`e_addr_unresolved`): cán bộ của mọi đơn vị ứng viên đều thấy (`AC-002`). Thêm ở task T2.C2. |
+| `reconcile_request_id` | `uuid` | không | — | sàn | `request_id` của yêu cầu đối chiếu do công dân gửi (`POST /me/parcels/reconcile-request`, [API](04-api.md) QT-P5). Thêm ở task T2.C5 (`land_parcel` V009), đề xuất. Chỉ mục duy nhất một phần `uq_sync_error_reconcile_request`. |
+| `requested_by_citizen_id` | `uuid` | không | — | sàn | Công dân gửi yêu cầu đối chiếu. Tham chiếu `identity.citizen(id)`, không khoá ngoại. Thêm ở task T2.C5. |
+| `request_payload_sha256` | `bytea` | không | — | sàn | SHA-256 (32 byte) thân yêu cầu dạng chuẩn; cùng `request_id` khác băm thì từ chối. Ba cột cùng có hoặc cùng rỗng, và khi có thì `error_code = 'e_cert_not_found'` (`chk_seq_reconcile_request`). Thêm ở task T2.C5. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Chính sách hàng (task T2.C2, `land_parcel/migrations/V008__sync_error_scope.sql`): bảng chứa tên chủ sử dụng theo sàn và theo iLIS nên lọc phạm vi ở tầng cơ sở dữ liệu. `p_sync_error_scope` theo `common.app_case_unit_in_scope(admin_unit_code, cardinality(admin_unit_candidate_codes) > 0, admin_unit_candidate_codes)` (loại phiên mang `system_admin`, ràng buộc 9); `p_sync_error_system` cho tiến trình nền (`app.actor_kind = system`) của `integration-gateway` và `land-parcel-service`.
 
-Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction_id, ilis_parcel_id)` dưới dạng chỉ mục duy nhất `uq_sync_error_target` với `COALESCE` để gom lỗi lặp (thêm `ilis_parcel_id` ở T1.C5: trước đó mọi lỗi cùng loại của các thửa chưa có trên sàn gộp thành một bản ghi); `CHECK (status NOT IN ('resolved','ignored') OR resolution_note IS NOT NULL)`.
+Ràng buộc: `UNIQUE (endpoint_code, error_code, parcel_id, payment_transaction_id, ilis_parcel_id, reconcile_request_id)` dưới dạng chỉ mục duy nhất `uq_sync_error_target` với `COALESCE` để gom lỗi lặp (thêm `ilis_parcel_id` ở T1.C5: trước đó mọi lỗi cùng loại của các thửa chưa có trên sàn gộp thành một bản ghi; thêm `reconcile_request_id` ở T2.C5 để mỗi yêu cầu đối chiếu của công dân là một bản ghi — mệnh đề `ON CONFLICT` của `integration-gateway` phải liệt kê đủ sáu biểu thức); `CHECK (status NOT IN ('resolved','ignored') OR resolution_note IS NOT NULL)`.
 
 ### 10.6 `system_setting` — Cấu hình hệ thống
 
@@ -2035,7 +2040,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `working_calendar` | `sla` | `{"weekend":[6,7],"holidays":[]}` | — | Lịch ngày làm việc. `[CẦN CHỐT]` danh sách ngày nghỉ lễ hằng năm nạp từ đâu — Sở Nông nghiệp và Môi trường trả lời. |
 | `officer_ip_allowlist` | `security` | `[]` | — | Dải IP mạng cơ quan được đăng nhập cổng quản trị. `[CẦN CHỐT]` dải IP cụ thể — đơn vị quản trị hạ tầng trả lời. |
 | `officer_session_idle_minutes` | `security` | `30` | phút | Thời gian không hoạt động thì hết phiên. |
-| `access_review_months` | `security` | `6` | tháng | Kỳ rà soát quyền định kỳ. |
+| `access_review_months` | `security` | `6` | tháng | Kỳ rà soát quyền định kỳ. `identity-service` không đọc schema `transaction`: đọc qua gRPC `gddd.transaction.v1.SettingService.GetSettings`, giữ đệm và làm mới khi nhận `setting.changed` (task T2.C5, đề xuất của tài liệu). |
 
 Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. Tầng cơ sở dữ liệu bảo đảm, không phụ thuộc API, bằng hàm `guard_system_setting`, các trigger `trg_system_setting_guard_ins`, `_upd`, `_del`, `trg_system_setting_no_truncate` và các ràng buộc `CHECK` nêu dưới:
 
@@ -2143,7 +2148,7 @@ Kết xuất quá 500 bản ghi cần lãnh đạo phê duyệt.
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `export_code` | `text` | có | — | sàn | `UNIQUE`, ví dụ `BC-T12-2026`. |
 | `requested_by` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`. |
+| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`, `case_list` (danh sách hồ sơ của A-02, thêm ở task T2.C5, `reporting` V003, đề xuất). |
 | `filters` | `jsonb` | có | `'{}'` | sàn | Bộ lọc đã chọn: khoảng thời gian, địa bàn, khu vực đăng ký, địa bàn trước sắp xếp, loại giao dịch. |
 | `format` | `text` | có | — | sàn | `xlsx`, `pdf`, `csv`. |
 | `estimated_record_count` | `integer` | không | — | sàn | Số bản ghi dự kiến, tính trước để quyết định có cần phê duyệt. |
@@ -2186,7 +2191,7 @@ Không có khoá `system_setting` nào đặt được thời hạn này. Tham s
 | `organization_id` | `uuid` FK → `organization.id` | không | — | sàn | Chủ thể là tổ chức. Ràng buộc buộc có ít nhất một trong hai. |
 | `request_type` | `data_subject_request_type` | có | — | sàn | Bảy quyền của chủ thể dữ liệu, xem mục 11. |
 | `status` | `data_subject_request_status` | có | `submitted` | sàn | `overdue` do tác vụ nhắc hạn đặt để vào báo cáo vi phạm thời hạn; đặt trạng thái này **không** làm thay đổi `due_at` và **không** đóng yêu cầu. |
-| `subject_scope` | `text` | có | — | sàn | Nhóm dữ liệu mà yêu cầu nhắm tới, ví dụ `notification_contact`. |
+| `subject_scope` | `text` | có | — | sàn | Nhóm dữ liệu mà yêu cầu nhắm tới. Đề xuất của tài liệu (task T2.C5, `[CẦN CHỐT]` `CC-178`): `all` hoặc một `code` của `personal_data_field_catalog` có `shown_to_subject = true`, ví dụ `citizen_phone`; `identity-service` kiểm, không có ràng buộc ở CSDL vì danh mục là bảng. Bản trước lấy ví dụ `notification_contact`, không có trong danh mục. |
 | `request_text` | `text` | có | — | sàn | Nội dung yêu cầu do chủ thể dữ liệu nhập. |
 | `related_case_id` | `uuid` FK → `transaction_case.id` | không | — | sàn | Hồ sơ liên quan, nếu có. |
 | `admin_unit_code` | `text` FK → `admin_unit.code` | không | — | sàn | Để áp phạm vi dữ liệu khi lãnh đạo đơn vị xem danh sách. |

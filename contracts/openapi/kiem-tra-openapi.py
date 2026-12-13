@@ -67,6 +67,8 @@ ADDED_AFTER_T07 = (
     "/case-procedures",  # T2.C3: buoc va thoi han du kien theo hinh thuc (docs/07 muc 2, muc 4)
     "/document-types",  # T2.C3: thanh phan ho so theo hinh thuc (docs/07 muc 2, muc 4)
     "/admin/audit-logs/security-alerts/{id}/acknowledge",  # T2.C3: ghi nhan canh bao (docs/07 muc 3, muc 4)
+    "/admin/users/{id}/access-review",  # T2.C5: danh dau can bo da ra soat quyen (AC-034, bao cao T2.2d)
+    "/admin/access-reviews/{id}/close",  # T2.C5: dong dot ra soat quyen (bao cao T2.2d)
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

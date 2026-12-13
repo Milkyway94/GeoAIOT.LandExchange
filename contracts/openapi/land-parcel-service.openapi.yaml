@@ -81,6 +81,11 @@ paths:
         integration-gateway (sync_error_queue, error_code e_cert_not_found) để cán bộ xử lý; trả
         request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
         scan Giấy chứng nhận là tuỳ chọn.
+        Kênh (task T2.C5, đề xuất, docs/04 QT-P5): land-parcel-service cấp request_id (UUID) theo
+        Idempotency-Key, băm thân yêu cầu dạng chuẩn RFC 8785 (SHA-256) rồi gọi gRPC
+        IlisService.QueueReconcileRequest; mục ghi vào sync_error_queue.reconcile_request_id
+        (land_parcel V009), mỗi yêu cầu một mục, không gộp. integration-gateway không phản hồi:
+        502 INTEGRATION_UNAVAILABLE, không có mục nào được ghi, công dân gửi lại cùng Idempotency-Key.
       parameters:
       - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
@@ -148,8 +153,17 @@ paths:
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          description: |
+            INTEGRATION_UNAVAILABLE: integration-gateway không nhận được yêu cầu (task T2.C5). Chưa ghi mục nào.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
   /me/parcels/{parcel_code}:
     get:
       tags:
@@ -643,8 +657,9 @@ paths:
                 $ref: common.yaml#/components/schemas/ErrorEnvelope
         '502':
           description: |
-            INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số (dịch vụ CA, OCSP) hoặc không đọc được
-            iLIS để xác nhận gỡ (task T2.C3, báo cáo T2.7b). Văn bản giữ nguyên trạng thái.
+            INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số vì DocumentService.VerifySignature (dịch vụ
+            CA, OCSP) không phản hồi (QT-R7). Gỡ chặn không đọc iLIS (thống nhất ở task T2.C5). Văn bản giữ
+            nguyên trạng thái.
           content:
             application/json:
               schema:
@@ -1421,11 +1436,17 @@ components:
             - string
             - 'null'
             format: date-time
+            description: Lần đồng bộ iLIS thành công gần nhất của đầu nối (GetIlisAvailabilityResponse.last_success_at,
+              task T2.C5, đề xuất); null khi chưa có hoặc không gọi được integration-gateway.
           ilis_available:
             type: boolean
             description: |
-              false khi lần đọc iLIS của yêu cầu này lỗi và danh sách lấy từ bản sao của sàn (task T2.C3,
-              báo cáo T2.8). Giao diện hiện cảnh báo dữ liệu có thể chưa mới, kèm ilis_synced_at.
+              Trạng thái đầu nối iLIS theo integration-gateway (định nghĩa lại ở task T2.C5, báo cáo T2.7c, đề
+              xuất): land-parcel-service gọi IlisService.GetIlisAvailability; true khi integration_endpoint
+              'ilis' có status = connected và bộ ngắt mạch không mở. Danh sách luôn lấy từ bản sao của sàn
+              (không đọc iLIS theo từng yêu cầu), nên false nghĩa là bản sao có thể chưa mới; giao diện hiện
+              cảnh báo kèm ilis_synced_at. Không gọi được integration-gateway thì false. Bên gọi giữ đệm kết
+              quả trong thời gian cấu hình.
     RestrictionCreateRequest:
       type: object
       required:

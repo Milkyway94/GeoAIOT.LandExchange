@@ -557,3 +557,49 @@ Chính sách hàng nay trên 28 bảng, 38 chính sách.
 
 Thêm mới, không phá vỡ: năm RPC của `gddd.identity.v1.AccessService` (`buf breaking` so với `moc-2`
 sạch), bảy đường dẫn, các trường tuỳ chọn, `revoked_by` của `security.session_revoked`.
+
+## Thay đổi ở T2.C5 (gom "Cần sửa hợp đồng" của T2.2d, T2.3c, T2.4c, T2.6d, T2.7c, T2.13)
+
+Ba tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T54, T55 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ
+vọng 108 → 110. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `common/migrations/V006__partition_concurrency.sql` — `common.create_monthly_partition` lấy khoá tư vấn mức
+  giao dịch theo bảng cha trước bước kiểm tồn tại, và bắt `duplicate_table`, `unique_violation` của câu
+  `CREATE TABLE ... PARTITION OF` (trả `NULL` như "đã có"). Sửa một chỗ cho cả bốn hàm bọc
+  `ensure_*_partitions` (báo cáo T2.6d: 42P07 khi hai bản `transaction-service` gọi đồng thời). T54 dựng hai
+  phiên bằng `dblink`; phản chứng đã chạy tay: nạp lại thân hàm của V005 thì phiên thứ hai báo
+  `relation "listing_view_2099m01" already exists`.
+- `land_parcel/migrations/V009__reconcile_request.sql` — `sync_error_queue` thêm `reconcile_request_id`,
+  `requested_by_citizen_id`, `request_payload_sha256`, ràng buộc `chk_seq_reconcile_request`, chỉ mục
+  `uq_sync_error_reconcile_request`; `uq_sync_error_target` thêm biểu thức thứ sáu. Cho RPC
+  `IlisService.QueueReconcileRequest` (chương 04 QT-P5).
+- `reporting/migrations/V003__export_case_list.sql` — `chk_export_report_code` thêm `case_list` (nút "Xuất danh
+  sách" của A-02).
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`: mệnh đề `ON CONFLICT` của `INSERT INTO land_parcel.sync_error_queue`
+   (`services-go/integration-gateway/internal/store/syncjob.go`) liệt kê năm biểu thức; chỉ mục nay có sáu,
+   nên câu lệnh cũ lỗi "there is no unique or exclusion constraint matching the ON CONFLICT specification".
+   Thêm `COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid)` vào cuối danh sách.
+
+**Thay đổi ở hợp đồng API, gRPC, sự kiện của T2.C5** (ghi ở đây vì `contracts/` chưa có README):
+
+Phá tương thích:
+
+1. `POST /admin/templates/{code}/drafts/{draft_id}/preview`: thiếu placeholder trả `400 VALIDATION_FAILED` (bỏ
+   `422`; hiện thực T2.4c đang trả `422 CASE_INVALID_TRANSITION`).
+2. `POST /admin/exports`: `report_code` nay là enum giá trị CSDL (`case_volume`, ..., `case_list`), không còn
+   chuỗi tự do theo đoạn đường dẫn báo cáo (ví dụ cũ `by-admin-unit` sẽ bị 400). Chưa có service nào phục vụ
+   (reporting-service ở Mốc 4).
+3. `GET /me/parcels` `meta.ilis_available`: nghĩa đổi từ "lần đọc iLIS của yêu cầu này lỗi" sang "trạng thái
+   đầu nối iLIS theo `integration-gateway`" (kiểu không đổi).
+
+Thêm mới, không phá vỡ (`buf breaking` so với `moc-2` sạch): RPC `IlisService.QueueReconcileRequest`,
+`IlisService.GetIlisAvailability`, `DocumentService.GetDownloadUrl`, trường tuỳ chọn `VerifySignatureRequest.signed_object` (thông điệp `SignedObject`, docs/09 mục 9.4a), dịch vụ mới
+`gddd.transaction.v1.SettingService.GetSettings`, enum `gddd.landparcel.v1.SyncErrorStatus`; hai đường dẫn
+`POST /admin/users/{id}/access-review`, `POST /admin/access-reviews/{id}/close` (229 đường dẫn); tham số lọc
+`target_label`, `actor_kind`, `client_ip` của `GET /admin/audit-logs`; trường `AccessReview.closed_by`,
+`AccessReview.version`, `ContentTemplateVersion.version`, `SecurityAlert.admin_unit_code`; `admin_unit_code` tuỳ
+chọn trong `security.alert_raised` v2 (bên phát cũ vẫn hợp lệ); mã `502`, `409` của
+`POST /me/parcels/reconcile-request`, `502` của `GET /cases/{id}/intake-receipt`.

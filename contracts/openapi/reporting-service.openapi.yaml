@@ -274,10 +274,24 @@ paths:
               properties:
                 report_code:
                   type: string
-                  minLength: 1
-                  examples:
-                  - by-admin-unit
-                  description: Tên báo cáo nguồn, trùng đoạn cuối đường dẫn /admin/reports/{report_code}.
+                  enum:
+                  - case_volume
+                  - case_by_admin_unit
+                  - case_by_type
+                  - article55_pass_rate
+                  - revenue_by_fee_type
+                  - escrow_balance
+                  - audit_trail
+                  - case_list
+                  description: |
+                    Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                    đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
+                    case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
+                    case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
+                    revenue_by_fee_type — /admin/reports/revenue; escrow_balance — số dư đặt cọc (Mốc 3); audit_trail —
+                    chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
+                    filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
+                    (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
                 filters:
                   type: object
                   additionalProperties: true

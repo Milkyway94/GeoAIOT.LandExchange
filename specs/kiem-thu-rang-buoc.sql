@@ -1028,3 +1028,51 @@ INSERT INTO blockchain.security_alert_review (audit_log_id, audit_occurred_at, r
 SELECT id, occurred_at, '00000000-0000-0000-0000-0000000b0a02', 'handled', 'Gia lap lan hai'
   FROM blockchain.audit_log ORDER BY occurred_at LIMIT 1;
 :xoa_ngu_canh
+
+-- -----------------------------------------------------------------------------
+-- T54: hai phiên tạo cùng một phân vùng tháng đồng thời (task T2.C5, common V006). Phiên chính giữ
+-- giao dịch đã tạo phân vùng; phiên thứ hai (dblink, không đồng bộ) phải CHỜ khoá tư vấn rồi trả NULL
+-- ("đã có"), không lỗi 42P07. 0 lệnh BI CHAN. Phản chứng (chạy tay): bỏ pg_advisory_xact_lock và
+-- nhánh duplicate_table, unique_violation của V006 thì dblink_get_result báo lỗi trùng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T54. Hai phien cung tao phan vung listing_view 2099m01 -> phien sau cho khoa, tra NULL, khong loi'
+CREATE EXTENSION IF NOT EXISTS dblink;
+SELECT dblink_connect('t54', format('dbname=%s user=%s', current_database(), current_user)) AS ket_noi;
+BEGIN;
+SELECT common.create_monthly_partition('"transaction".listing_view'::regclass, DATE '2099-01-01') AS phien_1_tao;
+SELECT dblink_send_query('t54',
+  $q$SELECT common.create_monthly_partition('"transaction".listing_view'::regclass, DATE '2099-01-01')$q$) AS gui_phien_2;
+SELECT pg_sleep(1);
+SELECT dblink_is_busy('t54') = 1 AS phien_2_dang_cho,
+       EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted) AS cho_khoa_tu_van;
+COMMIT;
+SELECT phien_2_tra IS NULL AS phien_2_tra_null
+  FROM dblink_get_result('t54') AS t(phien_2_tra text);
+SELECT dblink_disconnect('t54') AS ngat;
+SELECT count(*) AS so_phan_vung_2099m01 FROM pg_class WHERE relname = 'listing_view_2099m01';
+DROP TABLE "transaction".listing_view_2099m01;
+DROP EXTENSION dblink;
+
+-- -----------------------------------------------------------------------------
+-- T55: yêu cầu đối chiếu của công dân trong sync_error_queue (task T2.C5, land_parcel V009).
+-- 2 lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T55. Hai yeu cau doi chieu khac request_id -> THANH CONG, 2 dong rieng; trung request_id -> BI CHAN; thieu bam than yeu cau -> BI CHAN'
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256, platform_value)
+VALUES ('ilis','e_cert_not_found','Gia lap: cong dan yeu cau doi chieu', '00000000-0000-0000-0000-00000000c501',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'), '{"certificate_no":"CT 000001"}'),
+       ('ilis','e_cert_not_found','Gia lap: cong dan yeu cau doi chieu', '00000000-0000-0000-0000-00000000c502',
+        '00000000-0000-0000-0000-00000000c1d2', digest('yeu cau 2','sha256'), '{"certificate_no":"CT 000002"}');
+SELECT count(*) AS so_yeu_cau_doi_chieu FROM land_parcel.sync_error_queue WHERE reconcile_request_id IS NOT NULL;
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id, request_payload_sha256)
+VALUES ('ilis','e_cert_not_found','Gia lap trung', '00000000-0000-0000-0000-00000000c501',
+        '00000000-0000-0000-0000-00000000c1d1', digest('yeu cau 1','sha256'));
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, reconcile_request_id,
+  requested_by_citizen_id)
+VALUES ('ilis','e_cert_not_found','Gia lap thieu bam', '00000000-0000-0000-0000-00000000c503',
+        '00000000-0000-0000-0000-00000000c1d3');
+DELETE FROM land_parcel.sync_error_queue WHERE reconcile_request_id IS NOT NULL;

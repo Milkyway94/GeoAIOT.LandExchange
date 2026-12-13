@@ -1518,6 +1518,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
         '502':
           $ref: '#/components/responses/IntegrationUnavailable'
         '503':
@@ -1526,6 +1532,9 @@ paths:
         Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
         state = verifying. KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
         POST /admin/cases/{id}/verification/claim (task T2.C3).
+        Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
+        bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
+        is_preliminary = true như claim.
   /admin/cases/{id}/verification/{condition_code}:
     patch:
       tags:
@@ -2230,6 +2239,10 @@ paths:
                 action_code = note (transaction V005), không đổi trạng thái. internal: is_internal_note = true,
                 visible_to_citizen = false, mã quyền case.internal_note. citizen: gửi công dân xem, visible_to_citizen =
                 true. Ghi chú không thay được lý do từ chối (ràng buộc 7).
+                Quyền của visibility = citizen (task T2.C5, báo cáo T2.6d, đề xuất; CC-181): cũng mã case.internal_note
+                (không thêm mã quyền thứ 91), cộng điều kiện người gọi là cán bộ đang được phân công hồ sơ
+                (case_assignment hiện hành) hoặc unit_leader trong phạm vi; không đạt: 403 PERMISSION_DENIED. Không
+                dùng ghi chú gửi công dân để yêu cầu bổ sung (đi qua request-supplement, có hạn 15 ngày).
               properties:
                 text:
                   type: string
@@ -3182,9 +3195,13 @@ paths:
         Task T2.C3 (báo cáo T2.6, CẦN CHỐT T2.6-VERIFY-CLAIM). Cạnh received -> verifying của docs/01 mục
         3.3, người làm là cán bộ xác thực, mã quyền case.verify.claim (áp giới hạn hình thức giao dịch
         được giao, docs/06 mục 1.4). Tự phân công người gọi với role_code verification_officer nếu hồ sơ
-        chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy kiểm
-        chính thức Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
+        chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy máy kiểm
+        Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
         lô (case_step_change). Đề xuất của tài liệu.
+        Kết quả máy kiểm lúc nhận việc là SƠ BỘ (task T2.C5, báo cáo T2.6d, đề xuất): verification_check và
+        supplementary_check ghi is_preliminary = true. Kết quả chính thức (is_preliminary = false, có
+        checked_by) chỉ do cán bộ ghi qua PATCH /admin/cases/{id}/verification/{condition_code} với mã quyền
+        case.eligibility.decide (docs/02 QT-01, docs/03 mục 6.7).
       security:
       - officerToken: []
       parameters:
@@ -3224,6 +3241,12 @@ paths:
         tử công dân tải được). Tệp là PDF ký PAdES lưu ở case_state_history.signed_document_key của dòng
         action_code = receive. Mẫu và nội dung giấy: CẦN CHỐT CC-170. Hồ sơ chưa tiếp nhận: 404.
         Đề xuất của tài liệu.
+        Task T2.C5 (báo cáo T2.6d, đề xuất): transaction-service đổi signed_document_key thành presigned URL
+        bằng gRPC DocumentService.GetDownloadUrl (case_id, storage_key); khoá lưu không rời service (QT-C11).
+        Mã trả: chưa tiếp nhận — 404 NOT_FOUND, details trường case, vấn đề not_received; đã tiếp nhận mà
+        chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
+        trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
+        hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       responses:
@@ -3242,6 +3265,8 @@ paths:
           $ref: common.yaml#/components/responses/Unauthorized
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /case-procedures:
     get:
       tags:
@@ -4323,9 +4348,11 @@ components:
             - type: 'null'
             description: |
               Task T2.C3 (báo cáo T2.8, CẦN CHỐT T2.8-CASE-ANCHOR). Mốc ghi trên lớp sổ cái primary của quyết định
-              gần nhất có ghi mốc ngay (duyệt, từ chối, trả lại). null khi hồ sơ chưa có quyết định nào. Có quyết
-              định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện hiển thị "đang chờ
-              ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
+              gần nhất trong ba loại: duyệt và từ chối (case_approval, case_rejection, ghi mốc ngay) và trả lại
+              (returned, case_step_change, ghi mốc theo lô — thống nhất ở task T2.C5, báo cáo T2.6d: trả lại kéo
+              theo nghĩa vụ hành chính riêng, docs/01 mục 3.2, nên vẫn hiện mốc). null khi hồ sơ chưa có quyết
+              định nào. Có quyết định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện
+              hiển thị "đang chờ ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
           handling_agency:
             type:
             - object
