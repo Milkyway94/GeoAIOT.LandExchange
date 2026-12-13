@@ -318,16 +318,9 @@ public sealed class RestrictionTests
     public void Invalid_signature_maps_to_auth_signature_invalid()
     {
         var ex = SignatureErrors.Invalid("certificate_revoked");
-        if (ErrorCatalog.IsKnown(SignatureErrors.AuthSignatureInvalid))
-        {
-            var known = Assert.IsType<GdddException>(ex);
-            Assert.Equal(SignatureErrors.AuthSignatureInvalid, known.Code);
-            Assert.Equal(403, known.Definition.HttpStatus);
-        }
-        else
-        {
-            Assert.Equal("certificate_revoked", Assert.IsType<SignatureInvalidException>(ex).Reason);
-        }
+        Assert.Equal(ErrorCodes.AuthSignatureInvalid, ex.Code);
+        Assert.Equal(403, ex.Definition.HttpStatus);
+        Assert.Equal("signature:certificate_revoked", Assert.Single(Fields(ex)));
     }
 
     [Fact]

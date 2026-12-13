@@ -51,47 +51,11 @@ public static class SignedPayload
     }
 }
 
-/// <summary>Chữ ký số có nhưng không hợp lệ, khi thư viện lỗi chưa có mã <see cref="SignatureErrors.AuthSignatureInvalid"/>.</summary>
-public sealed class SignatureInvalidException : Exception
-{
-    /// <summary>Tạo lỗi.</summary>
-    public SignatureInvalidException(string? reason)
-        : base(SignatureErrors.DefaultMessage) => Reason = reason;
-
-    /// <summary>Không dùng.</summary>
-    public SignatureInvalidException()
-        : base(SignatureErrors.DefaultMessage)
-    {
-    }
-
-    /// <summary>Không dùng.</summary>
-    public SignatureInvalidException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
-
-    /// <summary>Lý do do bên kiểm chữ ký trả (vd certificate_revoked).</summary>
-    public string? Reason { get; }
-}
-
-/// <summary>Lỗi chữ ký số sai (docs/04 mục 1.5, mã AUTH_SIGNATURE_INVALID, HTTP 403, task T2.C3).</summary>
+/// <summary>Lỗi chữ ký số sai (docs/04 mục 1.5, mã AUTH_SIGNATURE_INVALID, HTTP 403, task T2.C3; Gddd.Errors từ T2.12).</summary>
 public static class SignatureErrors
 {
-    /// <summary>Mã lỗi theo docs/04 mục 1.5.</summary>
-    public const string AuthSignatureInvalid = "AUTH_SIGNATURE_INVALID";
-
-    /// <summary>Câu hiển thị theo docs/04 mục 1.5.</summary>
-    public const string DefaultMessage = "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.";
-
-    /// <summary>
-    /// Lỗi trả cho chữ ký sai. Gddd.Errors có mã thì dùng <see cref="GdddException"/>; chưa có (task libs đang
-    /// thêm) thì <see cref="SignatureInvalidException"/>, tầng API trả đúng mã và HTTP 403 qua bộ xử lý riêng.
-    /// </summary>
-    public static Exception Invalid(string? reason)
-    {
-        var details = new[] { new ErrorDetail("signature", string.IsNullOrWhiteSpace(reason) ? "invalid" : reason) };
-        return ErrorCatalog.IsKnown(AuthSignatureInvalid)
-            ? new GdddException(AuthSignatureInvalid, DefaultMessage, details)
-            : new SignatureInvalidException(reason);
-    }
+    /// <summary>Lỗi trả cho chữ ký sai; <paramref name="reason"/> là lý do của bên kiểm (vd certificate_revoked).</summary>
+    public static GdddException Invalid(string? reason) =>
+        new(ErrorCodes.AuthSignatureInvalid,
+            details: [new ErrorDetail("signature", string.IsNullOrWhiteSpace(reason) ? "invalid" : reason)]);
 }

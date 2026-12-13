@@ -16,8 +16,6 @@ var cliCommand = CatalogCli.Detect(args);
 
 builder.AddGdddObservability("land-parcel-service", o =>
     o.UseOtlpExporter = builder.Configuration.GetValue("Observability:UseOtlpExporter", true));
-// Trước AddGdddErrors: bộ xử lý lỗi chạy theo thứ tự đăng ký.
-builder.Services.AddExceptionHandler<SignatureInvalidExceptionHandler>();
 builder.Services.AddGdddErrors();
 builder.Services.AddLandParcel(builder.Configuration);
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
