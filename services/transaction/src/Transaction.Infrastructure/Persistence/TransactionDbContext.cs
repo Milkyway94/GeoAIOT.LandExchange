@@ -41,6 +41,9 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     public DbSet<VerificationCheck> Verifications => Set<VerificationCheck>();
 
     /// <inheritdoc />
+    public DbSet<SupplementaryCheck> SupplementaryChecks => Set<SupplementaryCheck>();
+
+    /// <inheritdoc />
     public DbSet<CaseRiskFlag> RiskFlags => Set<CaseRiskFlag>();
 
     /// <inheritdoc />
@@ -92,7 +95,7 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
         {
             throw new GdddException(ErrorCodes.ConflictStaleVersion, innerException: ex);
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException pg && DbErrorTranslator.Translate(pg) is { } translated)
+        catch (DbUpdateException ex) when (DatabaseConstraintErrors.TryTranslate(ex, out var translated))
         {
             throw translated;
         }
@@ -176,6 +179,17 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ trước bảng con (chính sách hàng EXISTS theo hồ sơ).
             b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
             b.ToTable("verification_check", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<SupplementaryCheck>(b =>
+        {
+            // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ trước bảng con (chính sách hàng EXISTS theo hồ sơ).
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("supplementary_check", Schema);
             b.HasKey(e => e.Id);
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.Version).IsConcurrencyToken();

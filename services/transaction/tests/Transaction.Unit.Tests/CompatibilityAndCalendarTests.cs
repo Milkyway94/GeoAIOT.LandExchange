@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Gddd.Errors;
 using Gddd.Testing;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Transaction.Domain;
 using Transaction.Infrastructure.Persistence;
@@ -147,11 +148,18 @@ public sealed class CaseCodeTests
         Assert.ThrowsAny<ArgumentException>(() => CaseCode.Format(prefix, unit, sheet, 1));
 }
 
-/// <summary>Dịch lỗi trigger và ràng buộc của db/ sang chín mã nhóm cơ sở dữ liệu (QT-ER1).</summary>
-public sealed class DbErrorTranslatorTests
+/// <summary>
+/// Lỗi trigger và ràng buộc của db/ đi qua bộ ánh xạ dùng chung Gddd.Errors.DatabaseConstraintErrors (docs/04 mục 1.5,
+/// QT-ER1, QT-ER3); các test giữ các thông điệp nguyên văn của migration transaction.
+/// </summary>
+public sealed class DatabaseConstraintErrorsTests
 {
-    private static PostgresException Pg(string sqlState, string message, string? constraint = null) =>
-        new(message, "ERROR", "ERROR", sqlState, constraintName: constraint);
+    private static GdddException Translate(string sqlState, string message, string? constraint = null)
+    {
+        var pg = new PostgresException(message, "ERROR", "ERROR", sqlState, constraintName: constraint);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new DbUpdateException("save", pg), out var error));
+        return error;
+    }
 
     [Theory]
     [InlineData("Chua nap ma tran tuong thich cho cap hinh thuc transfer va lease", ErrorCodes.CompatibilityMatrixNotLoaded)]
@@ -163,21 +171,32 @@ public sealed class DbErrorTranslatorTests
     [InlineData("Thoi han thue den 2090-01-01 vuot thoi han su dung dat den 2060-01-01", ErrorCodes.CaseLeaseTermExceedsLandTerm)]
     public void Trigger23000_MapsToCode_WithReason(string message, string code)
     {
-        var e = DbErrorTranslator.Translate(Pg(PostgresErrorCodes.IntegrityConstraintViolation, message));
-        Assert.NotNull(e);
+        var e = Translate(PostgresErrorCodes.IntegrityConstraintViolation, message);
         Assert.Equal(code, e.Code);
         Assert.Equal(message, e.Reason);
     }
 
     [Fact]
     public void UniqueExclusiveOpen_IsIncompatible() =>
-        Assert.Equal(ErrorCodes.CaseTypeIncompatible, DbErrorTranslator.Translate(Pg(PostgresErrorCodes.UniqueViolation, "dup", "uq_case_exclusive_open"))!.Code);
+        Assert.Equal(ErrorCodes.CaseTypeIncompatible, Translate(PostgresErrorCodes.UniqueViolation, "dup", "uq_case_exclusive_open").Code);
+
+    [Fact]
+    public void UniqueListingCase_IsDuplicate() =>
+        Assert.Equal(ErrorCodes.ConflictDuplicate, Translate(PostgresErrorCodes.UniqueViolation, "dup", "uq_listing_case").Code);
 
     [Fact]
     public void ChkCasePartial_IsScopeUndefined() =>
-        Assert.Equal(ErrorCodes.CasePartialScopeUndefined, DbErrorTranslator.Translate(Pg(PostgresErrorCodes.CheckViolation, "chk", "chk_case_partial"))!.Code);
+        Assert.Equal(ErrorCodes.CasePartialScopeUndefined, Translate(PostgresErrorCodes.CheckViolation, "chk", "chk_case_partial").Code);
 
     [Fact]
-    public void Unknown_ReturnsNull() =>
-        Assert.Null(DbErrorTranslator.Translate(Pg(PostgresErrorCodes.IntegrityConstraintViolation, "Thong diep khac")));
+    public void ChkRejectNoFreeText_IsValidationFailed() =>
+        Assert.Equal(ErrorCodes.ValidationFailed, Translate(PostgresErrorCodes.CheckViolation, "chk", "chk_csh_reject_no_free_text").Code);
+
+    [Fact]
+    public void UnknownTrigger_IsInternalErrorWithReason()
+    {
+        var e = Translate(PostgresErrorCodes.IntegrityConstraintViolation, "Thong diep khac");
+        Assert.Equal(ErrorCodes.InternalError, e.Code);
+        Assert.Equal("Thong diep khac", e.Reason);
+    }
 }

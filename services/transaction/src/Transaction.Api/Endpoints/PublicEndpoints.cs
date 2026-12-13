@@ -36,6 +36,16 @@ internal static class PublicEndpoints
 
         g.MapGet("/listings/{id:guid}", async (Guid id, HttpContext http, PublicQueries q) => Http.Data(await q.DetailAsync(id, http.RequestAborted)));
 
+        g.MapGet("/case-procedures", async (HttpContext http, ISystemScope system) =>
+        {
+            var caseType = Http.Enum<CaseType>(Http.QueryStr(http, "case_type"), "case_type") ?? throw CitizenEndpoints.Required("case_type");
+
+            // system_setting không cấp cho gddd_public_read; đọc thời hạn dưới tài khoản dịch vụ, chỉ là dữ liệu công khai.
+            var data = await system.RunAsync("transaction-case-procedures",
+                sp => sp.GetRequiredService<CatalogQueries>().ProcedureAsync(caseType, CancellationToken.None));
+            return Http.Data(data);
+        });
+
         g.MapGet("/transaction-type-compatibility", async (HttpContext http, ISystemScope system) =>
         {
             // Bảng ma trận không cấp cho gddd_public_read; đọc dưới tài khoản dịch vụ, chỉ là dữ liệu tra cứu công khai.

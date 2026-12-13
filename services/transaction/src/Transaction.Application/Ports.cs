@@ -151,3 +151,19 @@ public interface IParcelCaseHold
     /// <summary>Trả trade_status sau lời gọi (null khi phản hồi không mang giá trị).</summary>
     Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken);
 }
+
+/// <summary>Cán bộ nhận được phân công (AccessService.OfficerName).</summary>
+public sealed record OfficerNameInfo(Guid Id, string FullName, string? UnitName, Guid? RegistryBranchId);
+
+/// <summary>Chi nhánh Văn phòng Đăng ký đất đai (AccessService.ResolveRegistryBranch).</summary>
+public sealed record RegistryBranchInfo(Guid Id, string BranchCode, string Name, string? Address);
+
+/// <summary>Danh bạ cán bộ và chi nhánh của identity-service (AccessService, task T2.C3).</summary>
+public interface IOfficerDirectory
+{
+    /// <summary>ListOfficersForAssignment: cán bộ đang hoạt động có vai trò, phạm vi phủ phường xã, được giao hình thức.</summary>
+    Task<IReadOnlyList<OfficerNameInfo>> ListForAssignmentAsync(string roleCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken);
+
+    /// <summary>ResolveRegistryBranch; phường, xã chưa gán chi nhánh thì null.</summary>
+    Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken);
+}

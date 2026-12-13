@@ -198,9 +198,11 @@ public sealed class CitizenCaseCommands(
             throw new GdddException(ErrorCodes.IntegrationUnavailable);
         }
 
-        var rows = await article55.SavePreliminaryAsync(c, run, cancellationToken);
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        var current = await article55.AppendPreliminaryAsync(c, run, cancellationToken);
         await db.SaveAsync(cancellationToken);
-        return Article55Service.Summary(rows, run.Outcome.Supplementary, run.CheckedAt);
+        await Tx.CommitAsync(transaction, cancellationToken);
+        return Article55Service.Summary(current.Conditions, Article55Service.SupplementaryNodes(current.Supplementary, run.Outcome.Supplementary), run.CheckedAt);
     }
 
     /// <summary>POST /cases/{id}/submit.</summary>
@@ -239,7 +241,8 @@ public sealed class CitizenCaseCommands(
             await AssessPriceAsync(c, (long)declared, cancellationToken);
         }
 
-        await article55.SavePreliminaryAsync(c, run, cancellationToken);
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await article55.AppendPreliminaryAsync(c, run, cancellationToken);
         var history = await workflow.TransitionAsync(c, CaseState.Submitted, "submit", settings, new TransitionInput { SignatureId = signatureId }, cancellationToken);
         workflow.Enqueue("case.submitted", c.Id, history.OccurredAt, new JsonObject
         {
@@ -251,6 +254,7 @@ public sealed class CitizenCaseCommands(
         });
         workflow.RecordDecision(c, history, "case.submit", "Công dân gửi hồ sơ", LedgerRecordType.CaseStepChange, settings, category: AuditCategory.DataEdit);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         await system.RunAsync("transaction-risk-flags", sp => sp.GetRequiredService<RiskFlagEvaluator>().EvaluateAsync(c.Id, CancellationToken.None));
         return SubmitResult(c, settings);
     }

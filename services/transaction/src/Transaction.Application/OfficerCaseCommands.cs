@@ -43,14 +43,60 @@ public sealed class OfficerCaseCommands(
     }
 
     /// <summary>
-    /// POST /admin/cases/{id}/verification/refresh: đọc lại nguồn, cập nhật tự kiểm. Hồ sơ đang received thì cán bộ
-    /// gọi nhận việc xác thực: chuyển verifying và tự phân công. CẦN CHỐT: T2.6-VERIFY-CLAIM — chương 01 không nêu
-    /// endpoint chuyển received sang verifying; đề xuất dùng bước nhận việc này với quyền case.verify.claim.
+    /// POST /admin/cases/{id}/verification/claim (task T2.C3, thay CẦN CHỐT T2.6-VERIFY-CLAIM): cạnh received → verifying,
+    /// quyền case.verify.claim, áp giới hạn hình thức được giao. Tự phân công người gọi làm cán bộ xác thực nếu hồ sơ chưa
+    /// có; đã phân công cho người khác thì CASE_INVALID_TRANSITION. Chạy lại phép kiểm Điều 55 và kiểm bổ sung thứ năm từ
+    /// nguồn, ghi bản ghi mới (BR-015). Kết quả máy kiểm ghi is_preliminary = true: kết luận chính thức (checked_by) chỉ do
+    /// cán bộ ghi qua PATCH hoặc approve, máy không kết luận thay cán bộ.
     /// </summary>
-    public async Task<(TransactionCase Case, Article55Run Run, IReadOnlyList<VerificationCheck> Rows)> RefreshAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<(TransactionCase Case, Article55Run Run, CurrentChecks Checks)> ClaimAsync(Guid id, int? expectedVersion, CancellationToken cancellationToken)
+    {
+        var c = await LoadAsync(id, Permissions.CaseVerifyClaim, true, expectedVersion, cancellationToken);
+        if (c.State != CaseState.Received)
+        {
+            throw Errors.InvalidTransition(c.State, CaseState.Verifying);
+        }
+
+        var officerId = actor.RequireOfficerId();
+        var current = await db.Assignments.FirstOrDefaultAsync(a => a.CaseId == c.Id && a.RoleCode == VerificationRole && a.ReleasedAt == null, cancellationToken);
+        if (current is not null && current.OfficerId != officerId)
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, details:
+            [
+                Errors.Detail("state", "current", EnumText.Of(c.State)),
+                Errors.Detail("assignment", "assigned_to_other_officer", current.OfficerId.ToString("D")),
+            ]);
+        }
+
+        var settings = await CaseSettings.LoadAsync(db, cancellationToken);
+        var run = await article55.RunAsync(c, settings, cancellationToken);
+        if (run.Parcel is null)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
+
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        var checks = await article55.AppendPreliminaryAsync(c, run, cancellationToken);
+        var history = await workflow.TransitionAsync(c, CaseState.Verifying, "assign", settings, new TransitionInput(), cancellationToken);
+        if (current is null)
+        {
+            await AssignAsync(c, officerId, VerificationRole, "manual", null, history.OccurredAt, cancellationToken);
+        }
+
+        workflow.RecordDecision(c, history, "case.verify_claim", "Nhận việc xác thực pháp lý", LedgerRecordType.CaseStepChange, settings);
+        await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
+        return (c, run, checks);
+    }
+
+    /// <summary>
+    /// POST /admin/cases/{id}/verification/refresh: đọc lại nguồn, ghi kết quả tự kiểm mới (BR-015). Chỉ khi verifying,
+    /// không đổi trạng thái (task T2.C3); nhận việc từ received đi qua <see cref="ClaimAsync"/>.
+    /// </summary>
+    public async Task<(TransactionCase Case, Article55Run Run, CurrentChecks Checks)> RefreshAsync(Guid id, CancellationToken cancellationToken)
     {
         var c = await LoadAsync(id, Permissions.CaseVerifyClaim, true, null, cancellationToken);
-        if (c.State is not (CaseState.Received or CaseState.Verifying))
+        if (c.State != CaseState.Verifying)
         {
             throw Errors.InvalidTransition(c.State, CaseState.Verifying);
         }
@@ -62,17 +108,11 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.IntegrationUnavailable);
         }
 
-        await article55.SavePreliminaryAsync(c, run, cancellationToken);
-        if (c.State == CaseState.Received)
-        {
-            var history = await workflow.TransitionAsync(c, CaseState.Verifying, "assign", settings, new TransitionInput(), cancellationToken);
-            await AssignAsync(c, actor.RequireOfficerId(), VerificationRole, "manual", null, history.OccurredAt, cancellationToken);
-            workflow.RecordDecision(c, history, "case.verify_claim", "Nhận việc xác thực pháp lý", LedgerRecordType.CaseStepChange, settings);
-        }
-
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        var checks = await article55.AppendPreliminaryAsync(c, run, cancellationToken);
         await db.SaveAsync(cancellationToken);
-        var rows = await db.Verifications.Where(v => v.CaseId == c.Id).ToListAsync(cancellationToken);
-        return (c, run, rows);
+        await Tx.CommitAsync(transaction, cancellationToken);
+        return (c, run, checks);
     }
 
     /// <summary>PATCH /admin/cases/{id}/verification/{condition_code}: kết luận chính thức một điều kiện.</summary>
@@ -87,7 +127,9 @@ public sealed class OfficerCaseCommands(
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var now = workflow.Now();
-        var row = await UpsertOfficialAsync(c, code, input, now, cancellationToken);
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        var row = OfficialRow(c, code, input, now);
+        await article55.AppendAsync(c.Id, [row], [], now, cancellationToken);
 
         // CẦN CHỐT: T2.6-LEDGER-VERIFICATION — kết luận từng điều kiện ghi mốc theo lô (case_step_change); quyết định duyệt
         // cuối cùng mới ghi mốc tức thời (case_approval).
@@ -106,6 +148,7 @@ public sealed class OfficerCaseCommands(
             new LedgerRecord(LedgerRecordType.CaseStepChange, row.Id, "verification_check", RecordHash.Of(canonical)),
             settings, new JsonObject { ["condition_code"] = EnumText.Of(code), ["result"] = EnumText.Of(row.Result) }, AuditCategory.CaseDecision, now);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return row;
     }
 
@@ -139,16 +182,26 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.RestrictionActive, details: [Errors.Detail("restriction_id", "active", blocking.Id.ToString("D"))]);
         }
 
-        var now = workflow.Now();
-        foreach (var (code, r) in results)
+        // CẦN CHỐT: CC-167 — kiểm bổ sung thứ năm không đạt thì chặn duyệt hay chỉ cảnh báo. Tham số hoá
+        // (Transaction:BlockApproveWhenSupplementaryFailed); mặc định cảnh báo, ghi vào chi tiết nhật ký kiểm toán.
+        var supplementaryNotPassed = input.Supplementary.Where(x => x.Result != VerificationResult.Pass).ToList();
+        if (options.Value.BlockApproveWhenSupplementaryFailed && supplementaryNotPassed.Count > 0)
         {
-            await UpsertOfficialAsync(c, code, r, now, cancellationToken);
+            throw new GdddException(ErrorCodes.RestrictionActive, details: [.. supplementaryNotPassed.Select(x => Errors.Detail("check_code", "not_pass", x.Code))]);
         }
+
+        var now = workflow.Now();
+        await using var transaction = await Tx.BeginAsync(db, cancellationToken);
+        await article55.AppendAsync(c.Id,
+            [.. results.Select(r => OfficialRow(c, r.Key, r.Value, now))],
+            [.. input.Supplementary.Select(x => OfficialSupplementaryRow(c, x, now))],
+            now, cancellationToken);
 
         var details = new JsonObject
         {
             ["conditions"] = new JsonArray([.. results.Select(r => (JsonNode)new JsonObject { ["condition_code"] = EnumText.Of(r.Key), ["result"] = EnumText.Of(r.Value.Result) })]),
             ["supplementary_checks"] = new JsonArray([.. input.Supplementary.Select(s => (JsonNode)new JsonObject { ["check_code"] = s.Code, ["result"] = EnumText.Of(s.Result) })]),
+            ["supplementary_warning"] = supplementaryNotPassed.Count > 0,
         };
 
         if (c.DeclaredPriceVnd is { } price && price > settings.TwoLevelApprovalVnd)
@@ -159,6 +212,7 @@ public sealed class OfficerCaseCommands(
                 new TransitionInput { ReasonText = input.Note, SignatureId = input.SignatureId }, cancellationToken);
             var pendingAudit = workflow.RecordDecision(c, pending, "case.approve", "Duyệt hồ sơ cấp cán bộ, chờ lãnh đạo duyệt thêm", LedgerRecordType.CaseApproval, settings, details);
             await db.SaveAsync(cancellationToken);
+            await Tx.CommitAsync(transaction, cancellationToken);
             return (c, pendingAudit, null, settings.TwoLevelApprovalVnd);
         }
 
@@ -168,12 +222,13 @@ public sealed class OfficerCaseCommands(
         var auditId = workflow.RecordDecision(c, history, "case.approve", "Duyệt hồ sơ", LedgerRecordType.CaseApproval, settings, details);
         var listing = await PublishListingAsync(c, results.Count(r => r.Value.Result == VerificationResult.Pass), now, cancellationToken);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(transaction, cancellationToken);
         return (c, auditId, listing, null);
     }
 
     /// <summary>POST /admin/cases/{id}/reject: chỉ lý do theo mẫu (ràng buộc 7).</summary>
     public async Task<(TransactionCase Case, RejectReason Reason, DateTimeOffset AppealDeadline, Guid AuditId)> RejectAsync(
-        Guid id, int? expectedVersion, string? reasonCode, string? reasonText, string? signatureId, CancellationToken cancellationToken)
+        Guid id, int? expectedVersion, string? reasonCode, string? signatureId, CancellationToken cancellationToken)
     {
         var c = await LoadAsync(id, Permissions.CaseReject, true, expectedVersion, cancellationToken);
         var reason = await RequireReasonAsync(reasonCode, cancellationToken);
@@ -183,7 +238,7 @@ public sealed class OfficerCaseCommands(
         }
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
-        var (deadline, audit) = await RejectCoreAsync(c, reason, reasonText, signatureId, "case.reject", "Từ chối hồ sơ", settings, cancellationToken);
+        var (deadline, audit) = await RejectCoreAsync(c, reason, signatureId, "case.reject", "Từ chối hồ sơ", settings, cancellationToken);
         await db.SaveAsync(cancellationToken);
         return (c, reason, deadline, audit);
     }
@@ -207,7 +262,13 @@ public sealed class OfficerCaseCommands(
         if (decision == "reject")
         {
             var reason = await RequireReasonAsync(reasonCode, cancellationToken);
-            var (_, rejectAudit) = await RejectCoreAsync(c, reason, note, signatureId, "case.leader_reject", "Lãnh đạo từ chối hồ sơ", settings, cancellationToken);
+            // Ràng buộc 7: lãnh đạo từ chối cũng chỉ theo lý do mẫu; note không đi vào dòng reject (chk_csh_reject_no_free_text).
+            if (note is not null)
+            {
+                throw Errors.Validation("note", "not_allowed_when_reject");
+            }
+
+            var (_, rejectAudit) = await RejectCoreAsync(c, reason, signatureId, "case.leader_reject", "Lãnh đạo từ chối hồ sơ", settings, cancellationToken);
             await db.SaveAsync(cancellationToken);
             return (c, rejectAudit);
         }
@@ -218,7 +279,7 @@ public sealed class OfficerCaseCommands(
         var history = await workflow.TransitionAsync(c, CaseState.Published, "leader_approve", settings,
             new TransitionInput { ReasonText = note, SignatureId = signatureId }, cancellationToken);
         var auditId = workflow.RecordDecision(c, history, "case.leader_approve", "Lãnh đạo duyệt hồ sơ vượt ngưỡng", LedgerRecordType.CaseApproval, settings);
-        var passed = await db.Verifications.CountAsync(v => v.CaseId == c.Id && !v.IsPreliminary && v.Result == VerificationResult.Pass, cancellationToken);
+        var passed = await db.Verifications.CountAsync(v => v.CaseId == c.Id && v.SupersededAt == null && !v.IsPreliminary && v.Result == VerificationResult.Pass, cancellationToken);
         await PublishListingAsync(c, passed, now, cancellationToken);
         await db.SaveAsync(cancellationToken);
         return (c, auditId);
@@ -307,11 +368,19 @@ public sealed class OfficerCaseCommands(
         return assignment;
     }
 
-    /// <summary>POST /admin/cases/{id}/notes.</summary>
+    /// <summary>
+    /// POST /admin/cases/{id}/notes: một dòng case_state_history action_code = note (V005, chk_csh_note), không đổi trạng
+    /// thái. Ghi chú không thay được lý do từ chối (ràng buộc 7).
+    /// </summary>
     public async Task<CaseStateHistory> AddNoteAsync(Guid id, string text, bool visibleToCitizen, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw Errors.Validation("text", "required");
+        }
+
         var c = await LoadAsync(id, Permissions.CaseInternalNote, false, null, cancellationToken);
-        var history = workflow.AddHistory(c, "data_edit", text, internalNote: !visibleToCitizen, visibleToCitizen: visibleToCitizen);
+        var history = workflow.AddHistory(c, "note", text, internalNote: !visibleToCitizen, visibleToCitizen: visibleToCitizen);
         await db.SaveAsync(cancellationToken);
         return history;
     }
@@ -364,10 +433,12 @@ public sealed class OfficerCaseCommands(
     }
 
     private async Task<(DateTimeOffset Deadline, Guid AuditId)> RejectCoreAsync(
-        TransactionCase c, RejectReason reason, string? reasonText, string signatureId, string actionCode, string label, CaseSettings settings, CancellationToken cancellationToken)
+        TransactionCase c, RejectReason reason, string signatureId, string actionCode, string label, CaseSettings settings, CancellationToken cancellationToken)
     {
+        // Không có reason_text trên dòng reject (ràng buộc 7, chk_csh_reject_no_free_text); diễn giải cho công dân lấy ở
+        // reject_reason.remediation_hint của mẫu.
         var history = await workflow.TransitionAsync(c, CaseState.Rejected, "reject", settings,
-            new TransitionInput { RejectReason = reason, ReasonText = reasonText, SignatureId = signatureId }, cancellationToken);
+            new TransitionInput { RejectReason = reason, SignatureId = signatureId }, cancellationToken);
         var appealDays = reason.AppealDays > 0 ? reason.AppealDays : settings.AppealWindowDays;
         var deadline = EndOfDayAfter(history.OccurredAt, appealDays);
         workflow.Enqueue("case.rejected", c.Id, history.OccurredAt, new JsonObject
@@ -443,28 +514,37 @@ public sealed class OfficerCaseCommands(
             || (r.RestrictionType == "mortgage" && c.CaseType is CaseType.Transfer or CaseType.Gift));
     }
 
-    private async Task<VerificationCheck> UpsertOfficialAsync(TransactionCase c, VerificationConditionCode code, ConditionInput input, DateTimeOffset now, CancellationToken cancellationToken)
+    private VerificationCheck OfficialRow(TransactionCase c, VerificationConditionCode code, ConditionInput input, DateTimeOffset now) => new()
     {
-        var row = await db.Verifications.FirstOrDefaultAsync(v => v.CaseId == c.Id && v.ConditionCode == code && !v.IsPreliminary, cancellationToken);
-        if (row is null)
-        {
-            row = new VerificationCheck { Id = Guid.CreateVersion7(), CaseId = c.Id, ConditionCode = code, IsPreliminary = false, LegalClause = Article55.LegalClause(code) };
-            db.Verifications.Add(row);
-        }
-        else
-        {
-            row.Version++;
-        }
+        Id = Guid.CreateVersion7(),
+        CaseId = c.Id,
+        ConditionCode = code,
+        IsPreliminary = false,
+        LegalClause = Article55.LegalClause(code),
+        Result = input.Result,
+        DataSource = input.DataSource,
+        SourceReference = input.SourceReference,
+        EvidenceNote = input.EvidenceNote,
+        RelatedRestrictionId = input.RelatedRestrictionId,
+        CheckedBy = actor.RequireOfficerId(),
+        CheckedAt = now,
+    };
 
-        row.Result = input.Result;
-        row.DataSource = input.DataSource;
-        row.SourceReference = input.SourceReference;
-        row.EvidenceNote = input.EvidenceNote;
-        row.RelatedRestrictionId = input.RelatedRestrictionId;
-        row.CheckedBy = actor.RequireOfficerId();
-        row.CheckedAt = now;
-        return row;
-    }
+    private SupplementaryCheck OfficialSupplementaryRow(TransactionCase c, ConditionInput input, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        CaseId = c.Id,
+        CheckCode = EnumText.TryParse<SupplementaryCheckCode>(input.Code, out var code) ? code : throw Errors.Validation("supplementary_check_results.check_code", "invalid"),
+        IsPreliminary = false,
+        LegalClause = Article55.SupplementaryLegalClause,
+        Result = input.Result,
+        DataSource = input.DataSource,
+        SourceReference = input.SourceReference,
+        EvidenceNote = input.EvidenceNote,
+        RelatedRestrictionId = input.RelatedRestrictionId,
+        CheckedBy = actor.RequireOfficerId(),
+        CheckedAt = now,
+    };
 
     private async Task<CaseAssignment> AssignAsync(TransactionCase c, Guid officerId, string roleCode, string reason, string? note, DateTimeOffset now, CancellationToken cancellationToken)
     {

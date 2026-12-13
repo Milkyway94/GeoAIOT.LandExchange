@@ -18,7 +18,7 @@ internal static class CitizenEndpoints
         g.MapGet("/cases", async (HttpContext http, CaseQueries q) =>
         {
             var (page, size) = Http.Paging(http);
-            return Http.Page(await q.CitizenListAsync(Http.QueryEnums<CaseState>(http, "state"), page, size, http.RequestAborted), page, size);
+            return Http.Page(await q.CitizenListAsync(Http.QueryEnums<CaseState>(http, "state"), Http.QueryStr(http, "case_code"), page, size, http.RequestAborted), page, size);
         });
 
         g.MapPost("/cases", async (HttpContext http, CitizenCaseCommands commands, CaseQueries q, ActorContext actor, IDistributedCache cache) =>
@@ -114,6 +114,9 @@ internal static class CitizenEndpoints
             var (request, c) = await commands.FulfilAsync(id, supId, http.RequestAborted);
             return Http.Data(Views.Supplement(request, c.State));
         });
+
+        g.MapGet("/cases/{id:guid}/intake-receipt", async (Guid id, HttpContext http, CaseQueries q) =>
+            Http.Data(await q.IntakeReceiptAsync(id, http.RequestAborted)));
 
         g.MapGet("/cases/{id:guid}/timeline", async (Guid id, HttpContext http, CaseQueries q) =>
         {

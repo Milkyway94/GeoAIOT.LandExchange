@@ -1,12 +1,17 @@
 using System.Text.Json.Nodes;
 using Gddd.Errors;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Transaction.Domain;
 
 namespace Transaction.Application;
 
 /// <summary>Một trang kết quả.</summary>
-public sealed record PageResult(IReadOnlyList<JsonNode> Items, int Total, bool ScopeFiltered = false, JsonObject? Facets = null);
+public sealed record PageResult(IReadOnlyList<JsonNode> Items, int Total, bool ScopeFiltered = false, JsonObject? Facets = null)
+{
+    /// <summary>Trường meta thêm ngoài PageMeta (ví dụ state_counts của CitizenCaseListMeta).</summary>
+    public JsonObject? ExtraMeta { get; init; }
+}
 
 /// <summary>Bộ lọc GET /admin/cases.</summary>
 public sealed record OfficerCaseFilter
@@ -46,28 +51,62 @@ public sealed record OfficerCaseFilter
 
     /// <summary>Tìm theo mã hồ sơ.</summary>
     public string? Q { get; init; }
+
+    /// <summary>Mã hồ sơ, khớp chính xác (task T2.C3).</summary>
+    public string? CaseCode { get; init; }
 }
 
 /// <summary>Truy vấn hồ sơ phía công dân và phía cán bộ. Lọc phạm vi ở tầng truy vấn (CaseStore, ScopedDbContext, RLS).</summary>
-public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore store, IParcelDirectory parcels, IDocumentDirectory documents, IAnchorStatusSource anchors, TimeProvider time)
+public sealed class CaseQueries(
+    ITransactionDb db,
+    ActorContext actor,
+    CaseStore store,
+    IParcelDirectory parcels,
+    IDocumentDirectory documents,
+    IAnchorStatusSource anchors,
+    IOfficerDirectory officers,
+    ISystemScope system,
+    TimeProvider time)
 {
+    /// <summary>Hai vai nhận phân công (AssignableOfficer, bulk-assign).</summary>
+    public static readonly IReadOnlySet<string> AssignableRoles = new HashSet<string>(StringComparer.Ordinal) { "receiving_officer", "verification_officer" };
+
     // ---------------- Công dân ----------------
 
-    /// <summary>GET /cases.</summary>
-    public async Task<PageResult> CitizenListAsync(IReadOnlyList<CaseState> states, int page, int pageSize, CancellationToken cancellationToken)
+    /// <summary>
+    /// GET /cases. case_code khớp chính xác, vẫn trong phạm vi của công dân (ngoài phạm vi là 0 phần tử). meta.state_counts
+    /// đếm mọi hồ sơ công dân xem được theo case_state, không theo bộ lọc của yêu cầu (CitizenCaseListMeta, task T2.C3).
+    /// </summary>
+    public async Task<PageResult> CitizenListAsync(IReadOnlyList<CaseState> states, string? caseCode, int page, int pageSize, CancellationToken cancellationToken)
     {
         var citizenId = actor.RequireCitizenId();
-        var query = store.CitizenVisible(citizenId);
+        var visible = store.CitizenVisible(citizenId);
+        var counts = await visible.GroupBy(c => c.State).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
+        var stateCounts = new JsonObject();
+        foreach (var x in counts.OrderBy(x => x.Key))
+        {
+            stateCounts[EnumText.Of(x.Key)] = x.Count;
+        }
+
+        var query = visible;
         if (states.Count > 0)
         {
             query = query.Where(c => states.Contains(c.State));
+        }
+
+        if (caseCode is not null)
+        {
+            query = query.Where(c => c.CaseCode == caseCode);
         }
 
         var total = await query.CountAsync(cancellationToken);
         var rows = await query.OrderByDescending(c => c.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var parcelMap = await ParcelMapAsync(rows.Select(r => r.ParcelId), true, cancellationToken);
         var open = await OpenSupplementsAsync(rows.Select(r => r.Id), cancellationToken);
-        return new PageResult([.. rows.Select(c => (JsonNode)CitizenSummary(c, parcelMap.GetValueOrDefault(c.ParcelId), open.GetValueOrDefault(c.Id)))], total);
+        return new PageResult([.. rows.Select(c => (JsonNode)CitizenSummary(c, parcelMap.GetValueOrDefault(c.ParcelId), open.GetValueOrDefault(c.Id)))], total)
+        {
+            ExtraMeta = new JsonObject { ["state_counts"] = stateCounts },
+        };
     }
 
     /// <summary>GET /cases/{id}.</summary>
@@ -88,7 +127,7 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         node["parcel"] = parcel is null ? null : MyParcel(parcel);
         node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
-        var checks = await store.Children(db.Verifications).Where(v => v.CaseId == c.Id).ToListAsync(cancellationToken);
+        var checks = await store.Children(db.Verifications).Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
         node["article55"] = new JsonArray([.. Article55Service.Effective(checks).Select(Views.VerificationCheck)]);
         if (open is not null)
         {
@@ -98,7 +137,31 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         node["timeline"] = new JsonArray([.. (await TimelineRowsAsync(c.Id, true, 0, 50, cancellationToken)).Items]);
         node["notary_organization_name"] = c.NotaryOrganizationName;
         node["current_step_due_at"] = Json.Time(c.CurrentStepDueAt);
+        node["decision_anchor"] = await DecisionAnchorAsync(c, cancellationToken);
+        node["handling_agency"] = await HandlingAgencyAsync(c, cancellationToken);
+        node["reject_reason"] = c.State == CaseState.Rejected ? await RejectReasonAsync(c, cancellationToken) : null;
         return node;
+    }
+
+    /// <summary>
+    /// GET /cases/{id}/intake-receipt (task T2.C3): giấy tiếp nhận là PDF ký PAdES ở signed_document_key của dòng receive.
+    /// Hồ sơ chưa tiếp nhận: NOT_FOUND. CẦN CHỐT: CC-170 — mẫu giấy tiếp nhận chưa chốt nên bước tiếp nhận chưa sinh tệp;
+    /// không dựng mẫu in tự nghĩ. Khi chưa có tệp cũng trả NOT_FOUND (hợp đồng chỉ khai 200, 401, 404), và chưa có hợp
+    /// đồng nào để đổi khoá lưu thành presigned URL (document-service không có RPC tương ứng, ghi ở báo cáo T2.6d).
+    /// </summary>
+    public async Task<JsonObject> IntakeReceiptAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var c = await store.ForCitizenReadAsync(id, cancellationToken);
+        var receive = await store.Children(db.History).AsNoTracking()
+            .Where(h => h.CaseId == c.Id && h.ActionCode == "receive")
+            .OrderByDescending(h => h.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+        if (receive is null)
+        {
+            throw new GdddException(ErrorCodes.NotFound, details: [Errors.Detail("case", "not_received")]);
+        }
+
+        // CẦN CHỐT: CC-170 — chưa có mẫu giấy tiếp nhận, chưa có tệp; không trả đường tải giả.
+        throw new GdddException(ErrorCodes.NotFound, details: [Errors.Detail("intake_receipt", receive.SignedDocumentKey is null ? "not_generated" : "download_not_available")]);
     }
 
     /// <summary>GET /cases/{id}/timeline: chỉ mục hiển thị cho công dân.</summary>
@@ -164,7 +227,7 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         node["parcel_detail"] = parcel is null ? null : MyParcel(parcel);
         node["parties"] = new JsonArray([.. (await db.Parties.Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
-        var checks = await db.Verifications.Where(v => v.CaseId == c.Id).ToListAsync(cancellationToken);
+        var checks = await db.Verifications.Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
         node["article55"] = new JsonArray([.. Article55Service.Effective(checks).Select(Views.VerificationCheck)]);
         node["active_restrictions"] = new JsonArray([.. (await SafeRestrictionsAsync(c.ParcelId, cancellationToken)).Select(Views.Restriction)]);
         node["history"] = new JsonArray([.. (await TimelineRowsAsync(c.Id, false, 0, 100, cancellationToken)).Items]);
@@ -226,23 +289,25 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
     {
         actor.Require(Permissions.CaseRead);
         var c = await store.ForOfficerAsync(id, cancellationToken);
-        var rows = await db.Verifications.Where(v => v.CaseId == c.Id).ToListAsync(cancellationToken);
+        var rows = await db.Verifications.Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
+        var stored = await db.SupplementaryChecks.Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
         var restrictions = await SafeRestrictionsAsync(c.ParcelId, cancellationToken);
         var supplementary = Article55.Evaluate(
             new ParcelFacts(true, true, null, null, null, [.. restrictions.Select(r => r.ToFact())]),
             RiskFlagEvaluator.Today(time.GetUtcNow()), new HashSet<VerificationConditionCode>(), false).Supplementary;
-        return VerificationDetail(c, rows, supplementary, restrictions);
+        return VerificationDetail(c, new CurrentChecks(rows, stored), supplementary, restrictions);
     }
 
-    /// <summary>Dựng VerificationDetail.</summary>
-    public static JsonObject VerificationDetail(TransactionCase c, IReadOnlyList<VerificationCheck> rows, IReadOnlyList<SupplementaryOutcome> supplementary, IReadOnlyList<RestrictionInfo> restrictions)
+    /// <summary>Dựng VerificationDetail từ bản hiện hành (superseded_at IS NULL) của hai bảng kiểm.</summary>
+    public static JsonObject VerificationDetail(TransactionCase c, CurrentChecks checks, IReadOnlyList<SupplementaryOutcome> computedSupplementary, IReadOnlyList<RestrictionInfo> restrictions)
     {
         ArgumentNullException.ThrowIfNull(c);
-        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(checks);
         ArgumentNullException.ThrowIfNull(restrictions);
+        var rows = checks.Conditions;
         var effective = Article55Service.Effective(rows);
         var checkedAt = effective.Max(r => r.CheckedAt) ?? c.UpdatedAt;
-        var node = Article55Service.Summary(effective, supplementary, checkedAt);
+        var node = Article55Service.Summary(effective, Article55Service.SupplementaryNodes(checks.Supplementary, computedSupplementary), checkedAt);
         node["case_code"] = c.CaseCode;
         node["active_restrictions"] = new JsonArray([.. restrictions.Select(Views.Restriction)]);
         node["restrictions_last_checked_at"] = Json.Time(restrictions.Max(r => r.LastCheckedAt));
@@ -267,7 +332,7 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         var rows = await query.OrderBy(c => c.CurrentStepDueAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var parcelMap = await ParcelMapAsync(rows.Select(r => r.ParcelId), false, cancellationToken);
         var ids = rows.Select(r => r.Id).ToList();
-        var passed = await db.Verifications.Where(v => ids.Contains(v.CaseId) && v.Result == VerificationResult.Pass)
+        var passed = await db.Verifications.Where(v => ids.Contains(v.CaseId) && v.SupersededAt == null && v.Result == VerificationResult.Pass)
             .GroupBy(v => v.CaseId).Select(g => new { g.Key, Count = g.Select(v => v.ConditionCode).Distinct().Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
         var submitters = await db.Parties.Where(p => ids.Contains(p.CaseId) && p.CitizenId != null)
@@ -383,6 +448,11 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         if (f.ValueMax is { } max)
         {
             query = query.Where(c => c.DeclaredPriceVnd <= max);
+        }
+
+        if (f.CaseCode is { } caseCode)
+        {
+            query = query.Where(c => c.CaseCode == caseCode);
         }
 
         if (!string.IsNullOrWhiteSpace(f.Q))
@@ -562,6 +632,139 @@ public sealed class CaseQueries(ITransactionDb db, ActorContext actor, CaseStore
         {
             return [];
         }
+    }
+
+    /// <summary>
+    /// GET /admin/cases/{id}/assignable-officers (task T2.C3, thay CẦN CHỐT T2.9-OFFICER-LIST): cán bộ nhận được phân công
+    /// theo AccessService.ListOfficersForAssignment (địa bàn, hình thức, vai trò; không trả quản trị hệ thống), kèm số hồ
+    /// sơ đang phân công. Mã quyền case.reassign; hồ sơ ngoài phạm vi là NOT_FOUND.
+    /// </summary>
+    public async Task<JsonArray> AssignableOfficersAsync(Guid id, string roleCode, CancellationToken cancellationToken)
+    {
+        actor.Require(Permissions.CaseReassign);
+        if (!AssignableRoles.Contains(roleCode))
+        {
+            throw Errors.Validation("role_code", "invalid");
+        }
+
+        var c = await store.ForOfficerAsync(id, cancellationToken);
+        var list = await officers.ListForAssignmentAsync(roleCode, c.AdminUnitCode, c.CaseType, cancellationToken);
+        var ids = list.Select(o => o.Id).ToList();
+
+        // Đếm tải trên mọi hồ sơ của cán bộ được chọn, không chỉ trong phạm vi người gọi: chạy dưới tài khoản dịch vụ, chỉ
+        // trả con số, không trả nội dung hồ sơ.
+        var counts = ids.Count == 0 ? [] : await system.RunAsync("transaction-assignable-officers", async sp =>
+        {
+            var sdb = sp.GetRequiredService<ITransactionDb>();
+            var open = CaseStateMachine.OpenStates.Append(CaseState.Suspended).ToArray();
+            return await sdb.Assignments.AsNoTracking()
+                .Where(a => ids.Contains(a.OfficerId) && a.ReleasedAt == null)
+                .Join(sdb.Cases.AsNoTracking().Where(x => open.Contains(x.State)), a => a.CaseId, x => x.Id, (a, x) => a.OfficerId)
+                .GroupBy(o => o).Select(g => new { g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.Count, CancellationToken.None);
+        });
+        var settings = await CaseSettings.LoadAsync(db, cancellationToken);
+        return new JsonArray([.. list.Select(o => (JsonNode)new JsonObject
+        {
+            ["id"] = o.Id.ToString("D"),
+            ["full_name"] = o.FullName,
+            ["unit_name"] = string.IsNullOrEmpty(o.UnitName) ? null : o.UnitName,
+            ["open_case_count"] = counts.GetValueOrDefault(o.Id),
+            ["case_load_limit"] = settings.OfficerCaseLoadLimit,
+        })]);
+    }
+
+    // PublicAnchorRef của quyết định gần nhất (duyệt, từ chối, trả lại); null khi chưa có quyết định. Chưa xác nhận thì
+    // verification_code và anchored_at null, không bao giờ mã giả (ràng buộc 6, QT-L5).
+    private async Task<JsonObject?> DecisionAnchorAsync(TransactionCase c, CancellationToken cancellationToken)
+    {
+        var h = await store.Children(db.History).AsNoTracking()
+            .Where(x => x.CaseId == c.Id && (x.ActionCode == "approve" || x.ActionCode == "reject" || x.ActionCode == "leader_approve" || x.ActionCode == "return"))
+            .OrderByDescending(x => x.OccurredAt).Select(x => new { x.Id, x.ActionCode }).FirstOrDefaultAsync(cancellationToken);
+        if (h is null)
+        {
+            return null;
+        }
+
+        var type = h.ActionCode switch
+        {
+            "reject" => "case_rejection",
+            "return" => "case_step_change",
+            _ => "case_approval",
+        };
+        var anchor = await anchors.GetAsync(type, h.Id, cancellationToken);
+        var confirmed = anchor is { Status: "confirmed" };
+        return new JsonObject
+        {
+            ["status"] = anchor?.Status ?? "pending",
+            ["verification_code"] = confirmed ? anchor!.VerificationCode : null,
+            ["anchored_at"] = confirmed ? Json.Time(anchor!.AnchoredAt) : null,
+        };
+    }
+
+    // Cơ quan đang xử lý: phường, xã của hồ sơ và chi nhánh phụ trách (ResolveRegistryBranch). Nháp: null.
+    private async Task<JsonObject?> HandlingAgencyAsync(TransactionCase c, CancellationToken cancellationToken)
+    {
+        if (c.State == CaseState.Draft)
+        {
+            return null;
+        }
+
+        AdminUnitInfo? unit = null;
+        RegistryBranchInfo? branch = null;
+        try
+        {
+            unit = await parcels.GetAdminUnitAsync(c.AdminUnitCode, cancellationToken);
+        }
+        catch (GdddException ex) when (ex.Code is ErrorCodes.IntegrationUnavailable)
+        {
+            unit = null;
+        }
+
+        try
+        {
+            branch = await officers.ResolveRegistryBranchAsync(c.AdminUnitCode, cancellationToken);
+        }
+        catch (GdddException ex) when (ex.Code is ErrorCodes.IntegrationUnavailable)
+        {
+            // identity-service không phản hồi: trả null như phường, xã chưa gán chi nhánh, không chặn xem hồ sơ.
+            branch = null;
+        }
+
+        return new JsonObject
+        {
+            ["admin_unit"] = Views.AdminUnitRef(c.AdminUnitCode, unit),
+            ["registry_branch"] = branch is null ? null : new JsonObject
+            {
+                ["id"] = branch.Id.ToString("D"),
+                ["branch_code"] = branch.BranchCode,
+                ["name"] = branch.Name,
+            },
+        };
+    }
+
+    // Lý do từ chối mẫu chốt lúc quyết định (legal_basis_snapshot), kèm hạn khiếu nại.
+    private async Task<JsonObject?> RejectReasonAsync(TransactionCase c, CancellationToken cancellationToken)
+    {
+        var h = await store.Children(db.History).AsNoTracking()
+            .Where(x => x.CaseId == c.Id && x.ActionCode == "reject" && x.RejectReasonCode != null)
+            .OrderByDescending(x => x.OccurredAt).FirstOrDefaultAsync(cancellationToken);
+        if (h is null)
+        {
+            return null;
+        }
+
+        var reason = await db.RejectReasons.AsNoTracking().FirstOrDefaultAsync(r => r.Code == h.RejectReasonCode, cancellationToken);
+        var settings = await CaseSettings.LoadAsync(db, cancellationToken);
+        var appealDays = reason is { AppealDays: > 0 } ? reason.AppealDays : settings.AppealWindowDays;
+        var appealable = reason?.IsAppealable ?? true;
+        return new JsonObject
+        {
+            ["code"] = h.RejectReasonCode,
+            ["name"] = reason?.Name ?? h.RejectReasonCode,
+            ["legal_basis"] = h.LegalBasisSnapshot ?? reason?.LegalBasis ?? string.Empty,
+            ["appeal_deadline_at"] = appealable ? Json.Time(OfficerCaseCommands.EndOfDayAfter(h.OccurredAt, appealDays)) : null,
+        };
     }
 
     private async Task<(string Type, Guid Id)?> LatestDecisionAsync(Guid caseId, CancellationToken cancellationToken)

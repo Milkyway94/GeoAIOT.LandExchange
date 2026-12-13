@@ -62,9 +62,9 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
         Assert.True(received.Status == 200, received.Body);
         OpenApiContract.AssertResponse("/admin/cases/{id}/receive", "post", 200, received.Body);
 
-        var claimed = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/verification/refresh");
+        var claimed = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/verification/claim", ifMatch: await OfficerVersionAsync(officer, id));
         Assert.True(claimed.Status == 200, claimed.Body);
-        OpenApiContract.AssertResponse("/admin/cases/{id}/verification/refresh", "post", 200, claimed.Body);
+        OpenApiContract.AssertResponse("/admin/cases/{id}/verification/claim", "post", 200, claimed.Body);
         Assert.Equal(4, claimed.Data["conditions"]!.AsArray().Count);
 
         var detail = await Api.GetAsync(officer, "/api/v1/admin/cases/" + id);
@@ -115,8 +115,14 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
         var (id, citizen, _) = await SubmittedAsync(fixture);
         var officer = fixture.Officer(OfficerTa);
 
-        var noReason = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/reject",
+        // Lý do tự do: thân đóng, reason_text là trường lạ (task T2.C3).
+        var freeText = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/reject",
             new JsonObject { ["reason_text"] = "Lý do tự do không theo mẫu" }, ifMatch: await OfficerVersionAsync(officer, id), idempotent: true);
+        Assert.Equal(400, freeText.Status);
+        OpenApiContract.AssertError(freeText.Body, "VALIDATION_FAILED");
+
+        var noReason = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/reject",
+            new JsonObject { ["signature"] = Api.Signature() }, ifMatch: await OfficerVersionAsync(officer, id), idempotent: true);
         Assert.Equal(422, noReason.Status);
         OpenApiContract.AssertError(noReason.Body, "CASE_REJECT_REASON_REQUIRED");
 

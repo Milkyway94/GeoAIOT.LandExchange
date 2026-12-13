@@ -42,6 +42,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeDocuments Documents { get; } = new();
 
+    public FakeOfficerDirectory Directory { get; } = new();
+
     public FakeEventPublisher Events { get; } = new();
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
@@ -90,6 +92,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IReferencePriceSource>(new FakePrices());
             services.RemoveAll<IDocumentDirectory>();
             services.AddSingleton<IDocumentDirectory>(Documents);
+            services.RemoveAll<IOfficerDirectory>();
+            services.AddSingleton<IOfficerDirectory>(Directory);
             services.RemoveAll<IAnchorStatusSource>();
             services.AddSingleton<IAnchorStatusSource>(new FakeAnchors());
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })

@@ -45,8 +45,45 @@ public sealed class CatalogQueries(ITransactionDb db, ActorContext actor)
             ["is_appealable"] = r.IsAppealable,
             ["appeal_days"] = r.AppealDays,
             ["remediation_hint"] = r.RemediationHint,
+            ["sort_order"] = r.SortOrder,
+            ["is_active"] = r.IsActive,
         })], total);
     }
+
+    /// <summary>
+    /// GET /case-procedures (task T2.C3, công khai): bước áp dụng theo hình thức và thời hạn đọc từ system_setting
+    /// (ngày làm việc). Bước không có khoá thời hạn trả sla_working_days = null, không tự đặt số.
+    /// </summary>
+    public async Task<JsonObject> ProcedureAsync(CaseType caseType, CancellationToken cancellationToken) =>
+        Procedure(caseType, await CaseSettings.LoadAsync(db, cancellationToken));
+
+    /// <summary>Dựng CaseProcedure.</summary>
+    public static JsonObject Procedure(CaseType caseType, CaseSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return new JsonObject
+        {
+            ["case_type"] = EnumText.Of(caseType),
+            ["steps"] = new JsonArray([.. CaseProcedure.Steps(caseType).Select(step => (JsonNode)new JsonObject
+            {
+                ["step_no"] = step.StepNo,
+                ["step_label"] = step.StepLabel,
+                ["applies"] = step.Applies,
+                ["sla_working_days"] = step.Applies ? SlaDays(step.StepNo, settings) : null,
+                ["handled_by"] = step.HandledBy,
+            })]),
+        };
+    }
+
+    // docs/01 mục 7.1: chỉ bước 2, 3, 4, 7 có khoá thời hạn theo ngày làm việc.
+    private static int? SlaDays(int stepNo, CaseSettings s) => stepNo switch
+    {
+        2 => s.ReceiveDays,
+        3 => s.VerifyDays,
+        4 => s.PublishDays,
+        7 => s.RegisterDays,
+        _ => null,
+    };
 
     /// <summary>
     /// AllowedCaseTypes của thửa <paramref name="parcelId"/> trong phạm vi người gọi (tiến trình hệ thống cho đường
