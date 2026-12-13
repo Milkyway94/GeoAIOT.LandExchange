@@ -203,3 +203,17 @@ internal sealed class FakeAdminUnits : IAdminUnitDirectory
     public Task<string?> FindNameAsync(string adminUnitCode, CancellationToken cancellationToken) =>
         Task.FromResult<string?>(adminUnitCode == TestData.WardA1 ? "Phường giả lập A1" : null);
 }
+
+/// <summary>Phiên realm công dân giả (thay API quản trị Keycloak): theo id người dùng Keycloak (claim sub).</summary>
+internal sealed class FakeCitizenSessions : ICitizenSessions
+{
+    public ConcurrentDictionary<string, IReadOnlyList<CitizenSessionInfo>> Sessions { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Người dùng có id trong tập này: giả lập Keycloak không phản hồi.</summary>
+    public ConcurrentDictionary<string, bool> Unavailable { get; } = new(StringComparer.Ordinal);
+
+    public Task<IReadOnlyList<CitizenSessionInfo>> ListAsync(string keycloakUserId, CancellationToken cancellationToken) =>
+        Unavailable.ContainsKey(keycloakUserId)
+            ? throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable)
+            : Task.FromResult(Sessions.TryGetValue(keycloakUserId, out var list) ? list : []);
+}

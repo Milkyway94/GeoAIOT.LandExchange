@@ -73,9 +73,6 @@ public interface IIdentityStore
     /// <summary>Dải IP đang hiệu lực của admin_ip_allowlist.</summary>
     Task<IReadOnlyList<string>> ActiveIpAllowlistAsync(DateTimeOffset now, CancellationToken cancellationToken);
 
-    /// <summary>Danh sách cán bộ đã lọc phạm vi ở tầng truy vấn.</summary>
-    Task<(IReadOnlyList<OfficerSummary> Items, int Total)> ListOfficersAsync(OfficerListScope scope, int page, int pageSize, CancellationToken cancellationToken);
-
     /// <summary>Cán bộ <paramref name="officerId"/> thuộc phạm vi (lọc ở tầng truy vấn).</summary>
     Task<bool> IsOfficerInScopeAsync(Guid officerId, OfficerListScope scope, CancellationToken cancellationToken);
 
@@ -150,6 +147,9 @@ public interface IIdentityStore
 
     /// <summary>Chi nhánh theo id.</summary>
     Task<RegistryBranch?> FindBranchAsync(Guid branchId, CancellationToken cancellationToken);
+
+    /// <summary>Thêm đợt rà soát quyền (access_review).</summary>
+    void AddAccessReview(AccessReview review);
 
     /// <summary>Ghi bản ghi kiểm toán vào outbox, cùng giao dịch với thay đổi (Gddd.Outbox.AuditRecorder).</summary>
     Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt);

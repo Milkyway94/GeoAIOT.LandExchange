@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace Identity.Infrastructure;
 
 /// <summary>
-/// DbContext của identity-service, ánh xạ đúng tên bảng, cột, enum của db/identity/migrations/V001__init.sql
+/// DbContext của identity-service, ánh xạ đúng tên bảng, cột, enum của db/identity/migrations/V001__init.sql và V004__access_review.sql
 /// (enum notification_channel, case_type của db/common). Không sinh migration (migration là của contract-owner).
 /// <para>
 /// Không kế thừa Gddd.DataScope.ScopedDbContext: schema identity không bật chính sách hàng
@@ -65,6 +65,9 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     /// <summary>organization.</summary>
     public DbSet<Organization> Organizations => Set<Organization>();
 
+    /// <summary>access_review (V004).</summary>
+    public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
+
     /// <summary>Đăng ký enum Postgres cho Npgsql (gọi trong <c>UseNpgsql</c>).</summary>
     public static void MapEnums(NpgsqlDbContextOptionsBuilder npgsql)
     {
@@ -118,6 +121,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             b.Property(e => e.Version).IsConcurrencyToken();
         });
         modelBuilder.Entity<Organization>(b => b.ToTable("organization").HasKey(e => e.Id));
+        modelBuilder.Entity<AccessReview>(b =>
+        {
+            b.ToTable("access_review");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Version).IsConcurrencyToken();
+        });
 
         // Tên cột snake_case của tên thuộc tính, đúng như lược đồ (NationalIdEnc → national_id_enc).
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => e.ClrType.Namespace == typeof(Officer).Namespace))

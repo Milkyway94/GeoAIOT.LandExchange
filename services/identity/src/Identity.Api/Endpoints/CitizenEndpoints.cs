@@ -14,6 +14,7 @@ namespace Identity.Api.Endpoints;
 /// Đăng nhập VNeID qua realm công dân (D-08) và hồ sơ của chính công dân. Không có đăng ký email, mật khẩu, OTP
 /// SMS (ràng buộc 4), không có ô tải giấy tờ nhân thân (ràng buộc 8). Chưa làm trong T2.2 (lý do ở báo cáo):
 /// /me/delegations/**, /me/privacy-requests/**, /me/data-export, /me/deletion-request.
+/// CẦN CHỐT: CC-155 — đăng xuất từ xa phiên công dân chưa có.
 /// </summary>
 public static class CitizenEndpoints
 {
@@ -34,6 +35,8 @@ public static class CitizenEndpoints
         api.MapGet("/me/consents", ConsentsAsync).RequireCitizen();
         api.MapPost("/me/consents", GrantConsentAsync).RequireCitizen();
         api.MapDelete("/me/consents/{purpose}", WithdrawConsentAsync).RequireCitizen();
+        // Task T2.C3: phiên đang mở của chính công dân (session.read_own của bên dân), đọc từ realm công dân.
+        api.MapGet("/me/sessions", SessionsAsync).RequireCitizen();
         return api;
     }
 
@@ -201,6 +204,20 @@ public static class CitizenEndpoints
         var value = Http.Enum<ConsentPurpose>(purpose, "purpose") ?? throw Invalid("purpose");
         var consent = await citizens.WithdrawConsentAsync(RequestContext.Citizen(http), value, http.RequestAborted).ConfigureAwait(false);
         return Http.Data(Mappers.Consent(consent));
+    }
+
+    private static async Task<IResult> SessionsAsync(HttpContext http, ICitizenSessions sessions)
+    {
+        // sub của token realm công dân là id người dùng Keycloak; chỉ đọc phiên của chính người gọi.
+        var subject = http.User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(subject))
+        {
+            throw new GdddException(ErrorCodes.AuthTokenInvalid);
+        }
+
+        var items = await sessions.ListAsync(subject, http.RequestAborted).ConfigureAwait(false);
+        var current = http.User.FindFirst("sid")?.Value;
+        return Http.Data(new JsonArray([.. items.Select(s => (JsonNode?)Mappers.CitizenSession(s, current))]));
     }
 
     private static JsonObject TokenPair(TokenSet tokens) => new()

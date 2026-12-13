@@ -19,8 +19,114 @@ namespace Identity.Api.Grpc;
 /// notification-service được gọi (mTLS, docs/09); chưa có cơ chế định danh bên gọi nên chưa chặn theo bên gọi
 /// (CẦN CHỐT: CC-106). Không ghi nhật ký giá trị trả về.
 /// </summary>
-public sealed class AccessGrpcService(OfficerAccessService access, CitizenService citizens) : AccessService.AccessServiceBase
+public sealed class AccessGrpcService(OfficerAccessService access, CitizenService citizens, AccessDirectoryService directory) : AccessService.AccessServiceBase
 {
+    /// <inheritdoc />
+    public override async Task<ListOfficersForAssignmentResponse> ListOfficersForAssignment(ListOfficersForAssignmentRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        DomainCaseType? caseType = request.CaseType == ProtoCaseType.Unspecified ? null : FromProto(request.CaseType);
+        var officers = await directory.ListForAssignmentAsync(request.RoleCode, request.AdminUnitCode, caseType, context.CancellationToken).ConfigureAwait(false);
+        var response = new ListOfficersForAssignmentResponse();
+        response.Officers.AddRange(officers.Select(ToName));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<BatchGetOfficerNamesResponse> BatchGetOfficerNames(BatchGetOfficerNamesRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var officers = await directory.BatchNamesAsync(request.OfficerIds, context.CancellationToken).ConfigureAwait(false);
+        var response = new BatchGetOfficerNamesResponse();
+        response.Officers.AddRange(officers.Select(ToName));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<CheckDelegationResponse> CheckDelegation(CheckDelegationRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        DateOnly? onDate = null;
+        if (request.OnDate is { } d)
+        {
+            onDate = d.Year is >= 1 and <= 9999 && d.Month is >= 1 and <= 12 && d.Day >= 1 && d.Day <= DateTime.DaysInMonth(d.Year, d.Month)
+                ? new DateOnly(d.Year, d.Month, d.Day)
+                : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("on_date", "invalid")]);
+        }
+
+        var decision = await directory.CheckDelegationAsync(
+            request.PrincipalCitizenId, request.AgentCitizenId, request.Action, request.HasParcelId ? request.ParcelId : null, onDate, context.CancellationToken)
+            .ConfigureAwait(false);
+        var response = new CheckDelegationResponse { Allowed = decision.Allowed };
+        if (decision.DelegationId is { } id)
+        {
+            response.DelegationId = id.ToString("D");
+        }
+
+        if (decision.ValidTo is { } to)
+        {
+            response.ValidTo = ToProto(to);
+        }
+
+        return response;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Proto: họ tên chỉ trả cho bên gọi là transaction-service. CẦN CHỐT: CC-106 — chưa có cơ chế định danh bên gọi
+    /// gRPC nội bộ (mTLS hay token tài khoản dịch vụ) nên chưa chặn được theo bên gọi; cổng gRPC chỉ mở trong mạng cụm.
+    /// Không ghi nhật ký số định danh gửi lên hay giá trị trả về.
+    /// </remarks>
+    public override async Task<ResolveCitizenByNationalIdResponse> ResolveCitizenByNationalId(ResolveCitizenByNationalIdRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var citizen = await directory.ResolveCitizenByNationalIdAsync(request.NationalId, context.CancellationToken).ConfigureAwait(false);
+        return new ResolveCitizenByNationalIdResponse
+        {
+            CitizenId = citizen.Id.ToString("D"),
+            FullName = citizen.FullName,
+            NationalIdMasked = citizen.NationalIdMasked,
+            AccountStatus = ToProto(citizen.AccountStatus),
+        };
+    }
+
+    /// <inheritdoc />
+    public override async Task<ResolveRegistryBranchResponse> ResolveRegistryBranch(ResolveRegistryBranchRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var branch = await directory.ResolveRegistryBranchAsync(request.AdminUnitCode, context.CancellationToken).ConfigureAwait(false);
+        var response = new ResolveRegistryBranchResponse { RegistryBranchId = branch.Id.ToString("D"), BranchCode = branch.BranchCode, Name = branch.Name };
+        if (branch.Address is { } address)
+        {
+            response.Address = address;
+        }
+
+        return response;
+    }
+
+    /// <summary>OfficerName: họ tên, đơn vị; không có thông tin liên hệ, không có vai trò.</summary>
+    private static OfficerName ToName(Identity.Domain.Officer officer)
+    {
+        var name = new OfficerName
+        {
+            OfficerId = officer.Id.ToString("D"),
+            FullName = officer.FullName,
+            UnitName = officer.UnitName,
+            AccountStatus = ToProto(officer.AccountStatus),
+        };
+        if (officer.RegistryBranchId is { } branch)
+        {
+            name.RegistryBranchId = branch.ToString("D");
+        }
+
+        return name;
+    }
+
     /// <inheritdoc />
     public override async Task<GetOfficerAccessContextResponse> GetOfficerAccessContext(GetOfficerAccessContextRequest request, ServerCallContext context)
     {

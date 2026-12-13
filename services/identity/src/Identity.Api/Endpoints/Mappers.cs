@@ -45,6 +45,44 @@ internal static class Mappers
         ["version"] = officer.Version,
     };
 
+    /// <summary>AccessReview (task T2.C3).</summary>
+    public static JsonObject AccessReview(AccessReviewView view)
+    {
+        var r = view.Review;
+        var openedBy = new JsonObject { ["id"] = r.OpenedBy };
+        if (view.OpenedBy is { } officer)
+        {
+            openedBy["full_name"] = officer.FullName;
+            openedBy["unit_name"] = officer.UnitName;
+        }
+
+        return new JsonObject
+        {
+            ["id"] = r.Id,
+            ["scope_kind"] = r.ScopeKind,
+            ["registry_branch"] = view.Branch is null ? null : BranchRef(view.Branch),
+            ["status"] = r.Status,
+            ["opened_by"] = openedBy,
+            ["opened_at"] = Http.Time(r.OpenedAt),
+            ["due_date"] = Http.Day(r.DueDate),
+            ["closed_at"] = Http.Time(r.ClosedAt),
+            ["note"] = r.Note,
+            ["account_count"] = view.AccountCount,
+            ["reviewed_count"] = view.ReviewedCount,
+        };
+    }
+
+    /// <summary>CitizenSession: không có token, IP chỉ ở dạng che.</summary>
+    public static JsonObject CitizenSession(CitizenSessionInfo session, string? currentSid) => new()
+    {
+        ["sid"] = session.Sid,
+        ["is_current"] = currentSid is not null && session.Sid == currentSid,
+        ["device_label"] = session.DeviceLabel,
+        ["client_ip_masked"] = session.ClientIpMasked,
+        ["started_at"] = Http.Time(session.StartedAt),
+        ["last_seen_at"] = Http.Time(session.LastSeenAt),
+    };
+
     /// <summary>OfficerSession. Không chứa token, IP dạng rõ hay nội dung công việc (QT-SS6).</summary>
     public static JsonObject Session(OfficerSession session, string currentSid)
     {

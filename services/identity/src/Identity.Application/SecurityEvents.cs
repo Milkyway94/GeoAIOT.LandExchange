@@ -34,14 +34,16 @@ public sealed class SecurityEventWriter(IIdentityStore store, SessionPolicy poli
 
     /// <summary>
     /// Một sự kiện security.session_revoked cho mỗi phiên vừa kết thúc. <paramref name="reason"/> là lý do người
-    /// thu hồi ghi (null khi tự thu hồi, QT-SS3).
+    /// thu hồi ghi (null khi tự thu hồi, QT-SS3). <paramref name="revokedBy"/> là officer.id của người thu hồi; trường
+    /// revoked_by của sự kiện (task T2.C3) là null khi tự thu hồi hoặc do hệ thống (<paramref name="revokedBy"/> null).
     /// </summary>
     public void SessionsRevoked(
-        IEnumerable<OfficerSession> ended, bool revokedBySelf, string? reason, EventActor actor, string? requestId, DateTimeOffset now)
+        IEnumerable<OfficerSession> ended, bool revokedBySelf, string? reason, Guid? revokedBy, EventActor actor, string? requestId, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(ended);
         ArgumentNullException.ThrowIfNull(actor);
         var why = revokedBySelf || string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        var by = revokedBySelf ? null : revokedBy?.ToString("D");
         foreach (var session in ended)
         {
             store.Enqueue(SessionRevokedEvent, session.Sid, actor, requestId, now, new JsonObject
@@ -51,6 +53,7 @@ public sealed class SecurityEventWriter(IIdentityStore store, SessionPolicy poli
                 ["revoked_until"] = VietnamTime.ToUtcRfc3339(policy.RevokedUntil(session.ExpiresAt, now)),
                 ["revoked_by_self"] = revokedBySelf,
                 ["reason"] = why,
+                ["revoked_by"] = by,
             });
         }
     }

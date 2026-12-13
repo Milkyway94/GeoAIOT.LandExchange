@@ -49,6 +49,16 @@ public sealed class KeycloakOptions
     public string? AdminClientSecret { get; set; }
 
     /// <summary>
+    /// Client tài khoản dịch vụ của identity-service ở realm công dân, chỉ cần quyền view-users, để đọc phiên công dân
+    /// (GET /me/sessions, task T2.C3). Realm citizens trong infra/keycloak chưa có client này: trống thì đường dẫn trả
+    /// 502 INTEGRATION_UNAVAILABLE.
+    /// </summary>
+    public string CitizenAdminClientId { get; set; } = string.Empty;
+
+    /// <summary>Bí mật client đọc phiên realm công dân (biến môi trường).</summary>
+    public string? CitizenAdminClientSecret { get; set; }
+
+    /// <summary>
     /// Số giờ hiệu lực của mật khẩu tạm báo cho quản trị (PasswordResetResult.one_time_password_expires_at).
     /// CẦN CHỐT: T2.2-OTP-EXPIRY — tài liệu không nêu thời hạn; Keycloak không tự hết hạn mật khẩu tạm. Không cấu hình thì phản hồi bỏ trường one_time_password_expires_at.
     /// </summary>

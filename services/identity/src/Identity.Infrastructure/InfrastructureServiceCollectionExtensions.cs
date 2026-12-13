@@ -37,6 +37,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDbContext<IdentityDbContext>(o => o.UseNpgsql(connectionString, IdentityDbContext.MapEnums));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IIdentityStore, IdentityStore>();
+        services.AddScoped<IDirectoryQueries, DirectoryQueries>();
         services.AddSingleton(PiiSecrets.From(configuration));
         services.AddScoped<IPiiProtector, PgCryptoPiiProtector>();
         services.AddSingleton<IClientIpHasher, HmacClientIpHasher>();
@@ -47,6 +48,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.Configure<KeycloakOptions>(configuration.GetSection(KeycloakOptions.SectionName));
         services.AddHttpClient<IKeycloakTokens, KeycloakTokenClient>();
         services.AddHttpClient<IKeycloakAdmin, KeycloakAdminClient>();
+        services.AddHttpClient<ICitizenSessions, KeycloakCitizenSessions>();
 
         // CẦN CHỐT: T2.2-AUTH-STATE-STORE — thay bằng Redis khi chạy nhiều bản (bảng 13.3).
         services.AddDistributedMemoryCache();

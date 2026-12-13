@@ -29,6 +29,7 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
         Assert.Equal(TestData.VerifierB.Id.ToString("D"), e["payload"]!["officer_id"]!.GetValue<string>());
         Assert.False(e["payload"]!["revoked_by_self"]!.GetValue<bool>());
         Assert.Equal(reason, e["payload"]!["reason"]!.GetValue<string>());
+        Assert.Equal(TestData.Admin.Id.ToString("D"), e["payload"]!["revoked_by"]!.GetValue<string>());
         Assert.Equal(sid, e["aggregate_id"]!.GetValue<string>());
         // revoked_until không sớm hơn hết hạn phiên (token cuối cùng của phiên).
         var expires = (DateTime)(await app.ScalarAsync("SELECT expires_at FROM identity.officer_session WHERE sid = @sid", ("sid", sid)))!;
@@ -57,7 +58,9 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
         }
 
         var third = await OpenSessionAsync(externalId);
-        using (var locked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject { ["reason"] = "Tạm khoá (giả lập)" }))
+        var lockVersion = (int)(await app.ScalarAsync("SELECT version FROM identity.officer WHERE id = @id", ("id", id)))!;
+        using (var locked = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{id}/lock", AdminToken, new JsonObject { ["reason"] = "Tạm khoá (giả lập)" },
+            r => r.Headers.TryAddWithoutValidation("If-Match", $"\"{lockVersion}\"")))
         {
             Assert.Equal(HttpStatusCode.OK, locked.StatusCode);
         }
@@ -65,6 +68,8 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
         var lockedEvent = await AssertSessionRevokedAsync(third);
         Assert.False(lockedEvent["payload"]!["revoked_by_self"]!.GetValue<bool>());
         Assert.Equal("Tạm khoá (giả lập)", lockedEvent["payload"]!["reason"]!.GetValue<string>());
+        // revoked_by (task T2.C3): officer.id của người khoá.
+        Assert.Equal(TestData.Admin.Id.ToString("D"), lockedEvent["payload"]!["revoked_by"]!.GetValue<string>());
     }
 
     [Fact]
@@ -93,6 +98,7 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
         var e = await AssertSessionRevokedAsync(sid);
         Assert.True(e["payload"]!["revoked_by_self"]!.GetValue<bool>());
         Assert.Null(e["payload"]!["reason"]);
+        Assert.Null(e["payload"]!["revoked_by"]);
 
         using var after = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/me", token);
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
@@ -132,7 +138,7 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
     {
         var ct = TestContext.Current.CancellationToken;
         using (var lockExtra = await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/users/{TestData.LeaderA2.Id}/lock", AdminToken,
-            new JsonObject { ["reason"] = "Thử (giả lập)", ["note"] = "không có trong ReasonRequest" }))
+            new JsonObject { ["reason"] = "Thử (giả lập)", ["note"] = "không có trong ReasonRequest" }, r => r.Headers.TryAddWithoutValidation("If-Match", "\"1\"")))
         {
             var text = await lockExtra.Content.ReadAsStringAsync(ct);
             Assert.Equal(HttpStatusCode.BadRequest, lockExtra.StatusCode);
@@ -141,7 +147,7 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
 
         var noRoles = NewOfficer("thieu-vai-tro");
         noRoles.Remove("roles");
-        using (var create = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, noRoles))
+        using (var create = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, noRoles, r => r.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D"))))
         {
             var text = await create.Content.ReadAsStringAsync(ct);
             Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
@@ -214,8 +220,10 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
 
         using var replay = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, body.DeepClone().AsObject(), r => r.Headers.Add("Idempotency-Key", key));
         var replayText = await replay.Content.ReadAsStringAsync(ct);
-        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, replay.StatusCode);
         Assert.True(replay.Headers.Contains("Idempotent-Replay"));
+        OpenApiContract.AssertResponse("/admin/users", "post", 201, replayText);
+        Assert.True(JsonNode.Parse(firstText)!["data"]!["one_time_password_redelivered"]!.GetValue<bool>());
         var data = JsonNode.Parse(replayText)!["data"]!;
         Assert.Null(data["one_time_password"]);
         Assert.False(data["one_time_password_redelivered"]!.GetValue<bool>());
@@ -267,7 +275,7 @@ public sealed class SessionRevokedAndBodyContractTests(IdentityAppFixture app)
 
     private async Task<(Guid Id, string ExternalId)> CreateOfficerAsync(string suffix)
     {
-        using var created = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, NewOfficer(suffix));
+        using var created = await app.SendAsync(HttpMethod.Post, "/api/v1/admin/users", AdminToken, NewOfficer(suffix), r => r.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D")));
         var text = await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(created.StatusCode == HttpStatusCode.Created, text);
         var id = Guid.Parse(JsonNode.Parse(text)!["data"]!["id"]!.GetValue<string>());

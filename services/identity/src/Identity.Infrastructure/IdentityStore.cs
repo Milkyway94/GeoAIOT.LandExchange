@@ -61,23 +61,8 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<(IReadOnlyList<OfficerSummary> Items, int Total)> ListOfficersAsync(
-        OfficerListScope scope, int page, int pageSize, CancellationToken cancellationToken)
-    {
-        var query = InScope(scope);
-        var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
-        var officers = await query.AsNoTracking().OrderBy(o => o.Username)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var ids = officers.Select(o => o.Id).ToList();
-        var roles = await db.OfficerRoles.AsNoTracking().Where(r => ids.Contains(r.OfficerId) && r.ValidTo == null)
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        return (officers.Select(o => new OfficerSummary(o, roles.Where(r => r.OfficerId == o.Id).Select(r => r.RoleCode).Order(StringComparer.Ordinal).ToList())).ToList(), total);
-    }
-
-    /// <inheritdoc />
     public Task<bool> IsOfficerInScopeAsync(Guid officerId, OfficerListScope scope, CancellationToken cancellationToken) =>
-        InScope(scope).AnyAsync(o => o.Id == officerId, cancellationToken);
+        OfficerScopeQuery.Apply(db, scope).AnyAsync(o => o.Id == officerId, cancellationToken);
 
     /// <inheritdoc />
     public void AddOfficer(Officer officer) => db.Officers.Add(officer);
@@ -181,6 +166,9 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
         db.Branches.AsNoTracking().FirstOrDefaultAsync(b => b.Id == branchId, cancellationToken);
 
     /// <inheritdoc />
+    public void AddAccessReview(AccessReview review) => db.AccessReviews.Add(review);
+
+    /// <inheritdoc />
     public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -210,26 +198,5 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
         {
             throw new GdddException(ErrorCodes.ConflictDuplicate, innerException: ex);
         }
-    }
-
-    /// <summary>
-    /// Cán bộ thuộc phạm vi: toàn thành phố; hoặc thuộc chi nhánh trong phạm vi (officer.registry_branch_id hay dòng
-    /// phạm vi branch); hoặc có dòng phạm vi admin_unit thuộc phường, xã trong phạm vi. Điều kiện nằm trong câu
-    /// truy vấn, không lọc sau khi đọc (ràng buộc 10).
-    /// </summary>
-    private IQueryable<Officer> InScope(OfficerListScope scope)
-    {
-        if (scope.CityWide)
-        {
-            return db.Officers;
-        }
-
-        var branchIds = scope.BranchIds.ToList();
-        var units = scope.AdminUnitCodes.ToList();
-        return db.Officers.Where(o =>
-            (o.RegistryBranchId != null && branchIds.Contains(o.RegistryBranchId.Value))
-            || db.DataScopes.Any(s => s.OfficerId == o.Id && s.ValidTo == null
-                && ((s.ScopeKind == ScopeKinds.AdminUnit && units.Contains(s.AdminUnitCode!))
-                    || (s.ScopeKind == ScopeKinds.Branch && s.RegistryBranchId != null && branchIds.Contains(s.RegistryBranchId.Value)))));
     }
 }

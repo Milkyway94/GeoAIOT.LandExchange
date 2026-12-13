@@ -23,19 +23,65 @@ internal static class Http
     public static IResult Data(JsonNode? data, int status = StatusCodes.Status200OK, string? etagVersion = null) =>
         new JsonResult(new JsonObject { ["data"] = data }, status, etagVersion);
 
-    /// <summary><c>{"data": [...], "meta": PageMeta}</c>.</summary>
-    public static IResult Page(JsonArray items, int page, int pageSize, int total) =>
-        new JsonResult(new JsonObject
+    /// <summary><c>{"data": [...], "meta": PageMeta}</c>; <paramref name="extraMeta"/> thêm trường vào meta.</summary>
+    public static IResult Page(JsonArray items, int page, int pageSize, int total, JsonObject? extraMeta = null)
+    {
+        var meta = new JsonObject
         {
-            ["data"] = items,
-            ["meta"] = new JsonObject
+            ["page"] = page,
+            ["page_size"] = pageSize,
+            ["total_items"] = total,
+            ["total_pages"] = total == 0 ? 0 : (total + pageSize - 1) / pageSize,
+        };
+        if (extraMeta is not null)
+        {
+            foreach (var (key, value) in extraMeta)
             {
-                ["page"] = page,
-                ["page_size"] = pageSize,
-                ["total_items"] = total,
-                ["total_pages"] = total == 0 ? 0 : (total + pageSize - 1) / pageSize,
-            },
-        }, StatusCodes.Status200OK, null);
+                meta[key] = value?.DeepClone();
+            }
+        }
+
+        return new JsonResult(new JsonObject { ["data"] = items, ["meta"] = meta }, StatusCodes.Status200OK, null);
+    }
+
+    /// <summary>Tham số truy vấn dạng danh sách phân tách bằng dấu phẩy (style form, explode false); trống là null.</summary>
+    public static IReadOnlyList<string>? QueryList(HttpContext http, string name)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        var raw = string.Join(',', http.Request.Query[name].ToArray());
+        if (raw.Length == 0)
+        {
+            return null;
+        }
+
+        var items = raw.Split(',', StringSplitOptions.TrimEntries);
+        return items.Any(i => i.Length == 0)
+            ? throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(name, "invalid")])
+            : items.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Tham số truy vấn chuỗi; trống là null.</summary>
+    public static string? QueryString(HttpContext http, string name)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        var raw = http.Request.Query[name].ToString();
+        return raw.Length == 0 ? null : raw;
+    }
+
+    /// <summary>Tham số truy vấn UUID; sai định dạng trả VALIDATION_FAILED.</summary>
+    public static Guid? QueryUuid(HttpContext http, string name) =>
+        QueryString(http, name) is { } raw
+            ? Guid.TryParse(raw, out var id) ? id : throw Invalid(name)
+            : null;
+
+    /// <summary>Tham số truy vấn boolean (true, false).</summary>
+    public static bool? QueryBool(HttpContext http, string name) => QueryString(http, name) switch
+    {
+        null => null,
+        "true" => true,
+        "false" => false,
+        _ => throw Invalid(name),
+    };
 
     /// <summary>Tham số page, page_size (common.yaml).</summary>
     public static (int Page, int PageSize) Paging(HttpContext http)
@@ -210,7 +256,7 @@ internal sealed class IdempotencyGuard(IDistributedCache cache)
     }
 
     /// <summary>Phát lại phản hồi đã lưu; null khi khoá chưa dùng. Khoá dùng với thân khác trả IDEMPOTENCY_KEY_REUSED.</summary>
-    public async Task<IResult?> ReplayAsync(HttpContext http, string scope, string key, JsonObject body)
+    public async Task<IResult?> ReplayAsync(HttpContext http, string scope, string key, JsonObject body, int status = StatusCodes.Status200OK)
     {
         var stored = await cache.GetStringAsync(CacheKey(scope, key), http.RequestAborted).ConfigureAwait(false);
         if (stored is null)
@@ -225,7 +271,7 @@ internal sealed class IdempotencyGuard(IDistributedCache cache)
         }
 
         http.Response.Headers["Idempotent-Replay"] = "true";
-        return Http.Data(record["data"]?.DeepClone());
+        return Http.Data(record["data"]?.DeepClone(), status);
     }
 
     /// <summary>Lưu kết quả (đã bỏ trường bí mật).</summary>

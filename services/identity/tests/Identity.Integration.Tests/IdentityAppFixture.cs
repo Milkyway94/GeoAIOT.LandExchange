@@ -67,6 +67,8 @@ public sealed class IdentityAppFixture : IAsyncLifetime
 
     internal FakeEventPublisher Events { get; } = new();
 
+    internal FakeCitizenSessions CitizenSessions { get; } = new();
+
     public IServiceProvider Services => _app!.Services;
 
     public async ValueTask InitializeAsync()
@@ -110,6 +112,7 @@ public sealed class IdentityAppFixture : IAsyncLifetime
 
                 services.AddSingleton<IKeycloakAdmin>(KeycloakAdmin);
                 services.AddSingleton<IKeycloakTokens>(KeycloakTokens);
+                services.AddSingleton<ICitizenSessions>(CitizenSessions);
                 services.AddSingleton<IEventPublisher>(Events);
                 services.AddSingleton<IAdminUnitDirectory, FakeAdminUnits>();
                 services.AddSingleton<IStartupFilter, TestClientIpFilter>();
