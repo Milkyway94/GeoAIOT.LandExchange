@@ -88,7 +88,7 @@ public sealed class PublicQueries(ITransactionDb db, ISystemScope system, IParce
         var (checks, decision) = await system.RunAsync("transaction-public-listing", async sp =>
         {
             var sdb = sp.GetRequiredService<ITransactionDb>();
-            var rows = await sdb.Verifications.AsNoTracking().Where(v => v.CaseId == info.CaseId).ToListAsync(CancellationToken.None);
+            var rows = await sdb.Verifications.AsNoTracking().Where(v => v.CaseId == info.CaseId && v.SupersededAt == null).ToListAsync(CancellationToken.None);
             var h = await sdb.History.AsNoTracking()
                 .Where(x => x.CaseId == info.CaseId && (x.ActionCode == "approve" || x.ActionCode == "leader_approve"))
                 .OrderByDescending(x => x.OccurredAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(CancellationToken.None);

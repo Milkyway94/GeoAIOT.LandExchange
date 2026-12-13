@@ -44,6 +44,9 @@ public sealed record CaseSettings
     /// <summary>land_accumulation_parcels_12m.</summary>
     public int LandAccumulationParcels { get; init; } = 5;
 
+    /// <summary>officer_case_load_limit (null khi khoá thiếu).</summary>
+    public int? OfficerCaseLoadLimit { get; init; }
+
     /// <summary>article55_enabled_conditions.</summary>
     public IReadOnlySet<VerificationConditionCode> EnabledConditions { get; init; } = new HashSet<VerificationConditionCode>(Article55.Codes);
 
@@ -68,7 +71,7 @@ public sealed record CaseSettings
             "sla_step2_receive_days", "sla_step3_verify_days", "sla_step4_publish_days", "sla_step7_register_days",
             "supplement_response_days", "appeal_window_days", "working_calendar", "two_level_approval_vnd",
             "price_underreport_pct", "quick_resale_months", "land_accumulation_parcels_12m", "article55_enabled_conditions", "block_submit_when_article55_failed",
-            "auto_suspend_on_restriction", "case_code_province_prefix", "anchor_immediate",
+            "auto_suspend_on_restriction", "case_code_province_prefix", "anchor_immediate", "officer_case_load_limit",
         ];
         var rows = await db.Settings.AsNoTracking().Where(s => keys.Contains(s.Key)).ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
         var d = new CaseSettings();
@@ -85,6 +88,7 @@ public sealed record CaseSettings
             PriceUnderreportPct = Dec(rows, "price_underreport_pct", d.PriceUnderreportPct),
             QuickResaleMonths = Int(rows, "quick_resale_months", d.QuickResaleMonths),
             LandAccumulationParcels = Int(rows, "land_accumulation_parcels_12m", d.LandAccumulationParcels),
+            OfficerCaseLoadLimit = Parse(rows, "officer_case_load_limit") is { ValueKind: JsonValueKind.Number } limit && limit.TryGetInt32(out var l) ? l : null,
             EnabledConditions = Strings(rows, "article55_enabled_conditions") is { } enabled
                 ? enabled.Select(s => EnumText.TryParse<VerificationConditionCode>(s, out var c) ? (VerificationConditionCode?)c : null)
                     .OfType<VerificationConditionCode>().ToHashSet()
@@ -163,6 +167,13 @@ public sealed class CaseOptions
     /// riêng BR-085 (thế chấp chặn transfer, gift) luôn chặn.
     /// </summary>
     public bool BlockSubmitWhenSupplementaryFailed { get; set; }
+
+    /// <summary>
+    /// Kiểm bổ sung thứ năm "không bị hạn chế quyền" không đạt có chặn duyệt hồ sơ không. CẦN CHỐT: CC-167 — tài liệu chưa
+    /// có quy tắc chặn (docs/04 mục 3.7, chưa có khoá system_setting); mặc định chỉ cảnh báo (ghi supplementary_warning
+    /// vào nhật ký kiểm toán), không chặn. BR-085 (thế chấp chặn transfer, gift) vẫn luôn chặn qua văn bản ngăn chặn.
+    /// </summary>
+    public bool BlockApproveWhenSupplementaryFailed { get; set; }
 
     /// <summary>Cơ quan xác thực ghi trên tin rao bán (listing.verified_by_agency).</summary>
     public string VerifiedByAgency { get; set; } = "Văn phòng Đăng ký đất đai";

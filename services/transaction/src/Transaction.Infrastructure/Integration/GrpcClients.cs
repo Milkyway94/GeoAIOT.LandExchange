@@ -317,3 +317,34 @@ public sealed class GrpcParcelCaseHold(Lp.LandParcelService.LandParcelServiceCli
         return r.TradeStatus == Lp.ParcelTradeStatus.Unspecified ? null : ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(r.TradeStatus);
     }
 }
+
+/// <summary>IOfficerDirectory qua gddd.identity.v1.AccessService (ListOfficersForAssignment, ResolveRegistryBranch; task T2.C3).</summary>
+public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient client, IOptions<ServiceEndpointsOptions> options) : IOfficerDirectory
+{
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<OfficerNameInfo>> ListForAssignmentAsync(string roleCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.ListOfficersForAssignmentAsync(new Idn.ListOfficersForAssignmentRequest
+        {
+            RoleCode = roleCode,
+            AdminUnitCode = adminUnitCode,
+            CaseType = ProtoEnums.From<CaseType, Cm.CaseType>(caseType),
+        }, o), options.Value.Timeout, cancellationToken);
+        return [.. r.Officers
+            .Where(x => Guid.TryParse(x.OfficerId, out _))
+            .Select(x => new OfficerNameInfo(
+                Guid.Parse(x.OfficerId), x.FullName, x.UnitName,
+                x.HasRegistryBranchId && Guid.TryParse(x.RegistryBranchId, out var b) ? b : null))];
+    }
+
+    /// <inheritdoc />
+    public async Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(
+            o => client.ResolveRegistryBranchAsync(new Idn.ResolveRegistryBranchRequest { AdminUnitCode = adminUnitCode }, o),
+            options.Value.Timeout, cancellationToken, true);
+        return r is null || !Guid.TryParse(r.RegistryBranchId, out var id)
+            ? null
+            : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null);
+    }
+}

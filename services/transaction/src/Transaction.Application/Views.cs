@@ -81,6 +81,28 @@ public static class Views
         };
     }
 
+    /// <summary>SupplementaryCheck từ bản đã lưu (transaction.supplementary_check).</summary>
+    public static JsonNode Supplementary(SupplementaryCheck s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var node = new JsonObject
+        {
+            ["check_code"] = EnumText.Of(s.CheckCode),
+            ["legal_clause"] = s.LegalClause,
+            ["result"] = EnumText.Of(s.Result),
+            ["data_source"] = EnumText.Of(s.DataSource),
+            ["source_reference"] = s.SourceReference,
+            ["evidence_note"] = s.EvidenceNote,
+            ["checked_at"] = Json.Time(s.CheckedAt),
+        };
+        if (s.CheckedBy is { } by)
+        {
+            node["checked_by"] = OfficerRef(by);
+        }
+
+        return node;
+    }
+
     /// <summary>SupplementaryCheckPublic.</summary>
     public static JsonNode SupplementaryPublic(SupplementaryOutcome s, DateTimeOffset checkedAt)
     {

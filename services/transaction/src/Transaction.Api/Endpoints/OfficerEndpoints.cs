@@ -32,6 +32,7 @@ internal static class OfficerEndpoints
                 ValueMin = Http.QueryLong(http, "value_min"),
                 ValueMax = Http.QueryLong(http, "value_max"),
                 Q = Http.QueryStr(http, "q"),
+                CaseCode = Http.QueryStr(http, "case_code"),
             };
             var allowed = http.Items[ActorResolution.AllowedUnitsKey] as IReadOnlySet<string>;
             return Http.Page(await q.OfficerListAsync(filter, allowed, page, size, http.RequestAborted), page, size);
@@ -114,10 +115,11 @@ internal static class OfficerEndpoints
                 return replay;
             }
 
-            // Không có đường từ chối bằng lý do tự do: reason_text chỉ là diễn giải thêm của mẫu (ràng buộc 7).
+            // Không có đường từ chối bằng lý do tự do (ràng buộc 7, task T2.C3): thân đóng, reason_text hay trường lạ trả 400.
+            Http.RequireOnly(body, "reject_reason_code", "signature");
             var reasonCode = Http.Str(body, "reject_reason_code");
             var signature = body["signature"] is null ? null : CitizenEndpoints.Signature(body);
-            var (c, reason, deadline, _) = await commands.RejectAsync(id, version, reasonCode, Http.Str(body, "reason_text"), signature, http.RequestAborted);
+            var (c, reason, deadline, _) = await commands.RejectAsync(id, version, reasonCode, signature, http.RequestAborted);
             var data = new JsonObject
             {
                 ["id"] = c.Id.ToString("D"),
@@ -181,10 +183,17 @@ internal static class OfficerEndpoints
                 return replay;
             }
 
+            Http.RequireOnly(body, "decision", "reject_reason_code", "note", "signature");
             var decision = Http.RequiredStr(body, "decision");
             if (decision is not ("approve" or "reject"))
             {
                 throw Http.Invalid("decision");
+            }
+
+            // note chỉ nhận khi duyệt; từ chối chỉ theo reject_reason_code (ràng buộc 7, task T2.C3).
+            if (decision == "reject" && body.ContainsKey("note"))
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("note", "not_allowed_when_reject")]);
             }
 
             var signature = CitizenEndpoints.Signature(body);
@@ -208,10 +217,22 @@ internal static class OfficerEndpoints
 
         g.MapGet("/cases/{id:guid}/verification", async (Guid id, HttpContext http, CaseQueries q) => Http.Data(await q.VerificationDetailAsync(id, http.RequestAborted)));
 
+        g.MapPost("/cases/{id:guid}/verification/claim", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
+        {
+            var (c, run, checks) = await commands.ClaimAsync(id, Http.IfMatch(http), http.RequestAborted);
+            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions), etagVersion: c.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        });
+
         g.MapPost("/cases/{id:guid}/verification/refresh", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
         {
-            var (c, run, rows) = await commands.RefreshAsync(id, http.RequestAborted);
-            return Http.Data(CaseQueries.VerificationDetail(c, rows, run.Outcome.Supplementary, run.Restrictions));
+            var (c, run, checks) = await commands.RefreshAsync(id, http.RequestAborted);
+            return Http.Data(CaseQueries.VerificationDetail(c, checks, run.Outcome.Supplementary, run.Restrictions));
+        });
+
+        g.MapGet("/cases/{id:guid}/assignable-officers", async (Guid id, HttpContext http, CaseQueries q) =>
+        {
+            var role = Http.QueryStr(http, "role_code") ?? throw CitizenEndpoints.Required("role_code");
+            return Http.Data(await q.AssignableOfficersAsync(id, role, http.RequestAborted));
         });
 
         g.MapPatch("/cases/{id:guid}/verification/{conditionCode}", async (Guid id, string conditionCode, HttpContext http, OfficerCaseCommands commands) =>
@@ -237,8 +258,20 @@ internal static class OfficerEndpoints
         g.MapPost("/cases/{id:guid}/notes", async (Guid id, HttpContext http, OfficerCaseCommands commands) =>
         {
             var body = await Http.BodyAsync(http);
-            var text = Http.RequiredStr(body, "content");
-            var h = await commands.AddNoteAsync(id, text, Http.Bool(body, "visible_to_citizen") ?? false, http.RequestAborted);
+            Http.RequireOnly(body, "text", "visibility");
+            var text = Http.RequiredStr(body, "text");
+            if (text.Length > 4000)
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("text", "max_length")]);
+            }
+
+            var visibility = Http.RequiredStr(body, "visibility");
+            if (visibility is not ("internal" or "citizen"))
+            {
+                throw Http.Invalid("visibility");
+            }
+
+            var h = await commands.AddNoteAsync(id, text, visibility == "citizen", http.RequestAborted);
             return Http.Data(Views.Timeline(h, null), StatusCodes.Status201Created);
         });
 

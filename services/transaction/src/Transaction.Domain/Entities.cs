@@ -262,6 +262,49 @@ public sealed class VerificationCheck : ICaseContent
 
     public DateTimeOffset? CheckedAt { get; set; }
 
+    /// <summary>Thời điểm bị lần kiểm mới thay (BR-015, V005). Null là bản hiện hành.</summary>
+    public DateTimeOffset? SupersededAt { get; set; }
+
+    /// <summary>Bản ghi thay thế (BR-015, V005).</summary>
+    public Guid? SupersededBy { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>
+/// transaction.supplementary_check (V005, task T2.C3): kiểm bổ sung thứ năm "không bị hạn chế quyền", lưu riêng khỏi
+/// verification_check, không cộng vào số điều kiện Điều 55 đạt (QT-V55-1, QT-V55-2). Chỉ thêm, không ghi đè (BR-015).
+/// </summary>
+public sealed class SupplementaryCheck : ICaseContent
+{
+    public Guid Id { get; set; }
+
+    public Guid CaseId { get; set; }
+
+    public SupplementaryCheckCode CheckCode { get; set; }
+
+    public string LegalClause { get; set; } = string.Empty;
+
+    public VerificationResult Result { get; set; }
+
+    public bool IsPreliminary { get; set; } = true;
+
+    public VerificationDataSource DataSource { get; set; }
+
+    public string? SourceReference { get; set; }
+
+    public string? EvidenceNote { get; set; }
+
+    public Guid? RelatedRestrictionId { get; set; }
+
+    public Guid? CheckedBy { get; set; }
+
+    public DateTimeOffset? CheckedAt { get; set; }
+
+    public DateTimeOffset? SupersededAt { get; set; }
+
+    public Guid? SupersededBy { get; set; }
+
     public int Version { get; set; } = 1;
 }
 

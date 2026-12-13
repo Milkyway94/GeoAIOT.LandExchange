@@ -65,6 +65,7 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
+        services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
@@ -104,6 +105,7 @@ public static class DependencyInjection
         o.MapEnum<VerificationResult>("verification_result", "transaction");
         o.MapEnum<VerificationDataSource>("verification_data_source", "transaction");
         o.MapEnum<SupplementStatus>("supplement_status", "transaction");
+        o.MapEnum<SupplementaryCheckCode>("supplementary_check_code", "transaction");
         o.MapEnum<RiskFlagCode>("risk_flag_code", "transaction");
         o.MapEnum<RiskFlagStatus>("risk_flag_status", "transaction");
         o.MapEnum<ListingStatus>("listing_status", "transaction");

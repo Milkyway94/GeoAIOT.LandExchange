@@ -38,6 +38,20 @@ public sealed partial class ListingViewPartitionService(
     /// <summary>Chạy hàm một lần; trả số phân vùng đã tạo (0 khi đã đủ).</summary>
     public async Task<int> EnsureAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            return await EnsureOnceAsync(cancellationToken);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.DuplicateTable)
+        {
+            // Hai lần gọi chạy đồng thời (tiến trình nền lúc khởi động và lời gọi khác) cùng tạo một phân vùng: hàm
+            // trong db/ kiểm rồi mới tạo nên lần thua gặp 42P07. Phân vùng đã có; chạy lại một lần để tính phần còn thiếu.
+            return await EnsureOnceAsync(cancellationToken);
+        }
+    }
+
+    private async Task<int> EnsureOnceAsync(CancellationToken cancellationToken)
+    {
         var months = Math.Max(1, options.Value.MonthsAhead);
         await using var scope = SystemScopes.Create(scopeFactory, ProcessName);
         var db = scope.ServiceProvider.GetRequiredService<ITransactionDb>();

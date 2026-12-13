@@ -27,6 +27,9 @@ public interface ITransactionDb
     /// <summary>transaction.verification_check.</summary>
     DbSet<VerificationCheck> Verifications { get; }
 
+    /// <summary>transaction.supplementary_check (kiểm bổ sung thứ năm, V005).</summary>
+    DbSet<SupplementaryCheck> SupplementaryChecks { get; }
+
     /// <summary>transaction.case_risk_flag.</summary>
     DbSet<CaseRiskFlag> RiskFlags { get; }
 

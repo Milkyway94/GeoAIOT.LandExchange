@@ -212,6 +212,30 @@ public sealed class FakeDocuments : IDocumentDirectory
         Task.FromResult<IReadOnlyList<DocumentTypeInfo>>([new DocumentTypeInfo(RequiredType, "Dự thảo hợp đồng (giả lập)", true)]);
 }
 
+/// <summary>
+/// Giả lập identity-service ListOfficersForAssignment, ResolveRegistryBranch (DỮ LIỆU GIẢ LẬP): phường Tân An có chi
+/// nhánh giả lập, phường Ninh Kiều chưa gán chi nhánh.
+/// </summary>
+public sealed class FakeOfficerDirectory : IOfficerDirectory
+{
+    public static readonly Guid BranchId = Guid.Parse("0195f100-0000-7000-8000-0000000000c1");
+
+    public ConcurrentQueue<(string RoleCode, string AdminUnitCode, CaseType CaseType)> Calls { get; } = new();
+
+    public Task<IReadOnlyList<OfficerNameInfo>> ListForAssignmentAsync(string roleCode, string adminUnitCode, CaseType caseType, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue((roleCode, adminUnitCode, caseType));
+        IReadOnlyList<OfficerNameInfo> list = adminUnitCode == Seed.UnitTa && caseType == CaseType.Transfer
+            ? [new OfficerNameInfo(FakeOfficerAccess.OfficerTa, "Cán bộ Giả Lập A", "Chi nhánh giả lập", BranchId),
+               new OfficerNameInfo(FakeOfficerAccess.LeaderTa, "Lãnh đạo Giả Lập", "Chi nhánh giả lập", BranchId)]
+            : [];
+        return Task.FromResult(list);
+    }
+
+    public Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken) =>
+        Task.FromResult(adminUnitCode == Seed.UnitTa ? new RegistryBranchInfo(BranchId, "GL-I", "Chi nhánh giả lập khu vực I", null) : null);
+}
+
 /// <summary>Giả lập blockchain-service: chưa ghi mốc (không bao giờ trả mã giả).</summary>
 public sealed class FakeAnchors : IAnchorStatusSource
 {

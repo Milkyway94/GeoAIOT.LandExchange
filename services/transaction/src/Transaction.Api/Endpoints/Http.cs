@@ -160,6 +160,11 @@ internal static class Http
             meta["facets"] = result.Facets;
         }
 
+        foreach (var (key, value) in result.ExtraMeta ?? [])
+        {
+            meta[key] = value?.DeepClone();
+        }
+
         return new JsonResult(new JsonObject { ["data"] = new JsonArray([.. result.Items]), ["meta"] = meta }, StatusCodes.Status200OK, null);
     }
 
@@ -229,6 +234,20 @@ internal static class Http
     /// <summary>Trường bắt buộc kiểu chuỗi.</summary>
     public static string RequiredStr(JsonObject body, string name) =>
         Str(body, name) is { Length: > 0 } s ? s : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail(name, "required")]);
+
+    /// <summary>
+    /// Thân đóng (additionalProperties: false trong hợp đồng): trường ngoài <paramref name="allowed"/> trả VALIDATION_FAILED
+    /// (400) với issue unknown_field.
+    /// </summary>
+    public static void RequireOnly(JsonObject body, params string[] allowed)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var unknown = body.Select(p => p.Key).Where(k => !allowed.Contains(k, StringComparer.Ordinal)).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [.. unknown.Select(k => new ErrorDetail(k, "unknown_field"))]);
+        }
+    }
 
     /// <summary>Lỗi trường sai.</summary>
     public static GdddException Invalid(string name) => new(ErrorCodes.ValidationFailed, details: [new ErrorDetail(name, "invalid")]);

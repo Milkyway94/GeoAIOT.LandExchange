@@ -15,5 +15,6 @@
   <!-- Dùng lại hạ tầng kiểm thử của libs/dotnet (chỉ liên kết để biên dịch, không sửa). -->
   <ItemGroup>
     <Compile Include="$(GdddLibsDir)tests/Shared/PostgresDatabase.cs" Link="Shared/PostgresDatabase.cs" />
+    <Compile Include="$(GdddLibsDir)tests/Shared/ContainerCleanup.cs" Link="Shared/ContainerCleanup.cs" />
   </ItemGroup>
 </Project>

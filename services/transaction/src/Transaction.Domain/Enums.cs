@@ -181,6 +181,16 @@ public enum VerificationDataSource
     OfficerManual,
 }
 
+/// <summary>
+/// transaction.supplementary_check_code (V005, task T2.C3): kiểm bổ sung thứ năm, KHÔNG thuộc Điều 55 (không thêm giá trị
+/// thứ năm vào verification_condition_code).
+/// </summary>
+public enum SupplementaryCheckCode
+{
+    /// <summary>Không bị hạn chế quyền (Luật Đất đai 2024).</summary>
+    NoRightRestriction,
+}
+
 /// <summary>transaction.supplement_status.</summary>
 public enum SupplementStatus
 {
