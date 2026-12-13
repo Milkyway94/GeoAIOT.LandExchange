@@ -121,6 +121,18 @@
   color: var(--tx3);
 }
 
+/* Nút đăng xuất cạnh nút đổi giao diện; trỏ chuột dùng màu --err như nút đăng xuất của artboard. */
+.a-logout:hover,
+.a-logout:focus-visible {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+.a-logout:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
 .a-main {
   flex: 1;
   min-width: 0;

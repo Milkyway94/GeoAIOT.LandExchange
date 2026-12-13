@@ -10,7 +10,7 @@ import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
-import { BASE, envelope, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
+import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
 
 const MOCK_AUDIT = [
@@ -37,6 +37,21 @@ const MOCK_AUDIT = [
     target_label: "GL-HS-0002",
     result: "success",
     is_sensitive: false,
+  },
+] as const;
+
+/** Phiên của cán bộ giả lập (GET /admin/me/sessions). Dữ liệu giả lập; IP đã che, không có token. */
+const MOCK_OFFICER_OWN_SESSIONS = [
+  {
+    sid: "gia-lap-sid-hien-tai",
+    is_current: true,
+    device_label: "Trình duyệt máy trạm (giả lập)",
+    client_ip_masked: "10.80.12.•••",
+    second_factor_method: "totp",
+    started_at: "2026-12-08T07:45:00+07:00",
+    last_seen_at: "2026-12-08T12:58:00+07:00",
+    expires_at: "2026-12-08T15:45:00+07:00",
+    needs_review: false,
   },
 ] as const;
 
@@ -97,6 +112,16 @@ export const handlers = [
     if (getMockScenario() === "unauthorized") return (await scenarioResponse(true)) ?? undefined;
     return json({ data: mockOfficer(getMockOfficerRole()) });
   }),
+
+  // identity-service: phiên của chính mình (T2.13i, dùng khi đăng xuất để thu hồi phiên hiện tại).
+  http.get(`${BASE}/admin/me/sessions`, async () => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    return json({ data: isEmpty() ? [] : MOCK_OFFICER_OWN_SESSIONS, meta: pageMeta(MOCK_OFFICER_OWN_SESSIONS.length, 20) });
+  }),
+  http.post(`${BASE}/admin/me/sessions/:sid/revoke`, ({ params }) =>
+    json({ data: { sid: String(params.sid), revoked_at: new Date().toISOString() } }),
+  ),
 
   // reporting-service: GET /admin/dashboard
   http.get(`${BASE}/admin/dashboard`, async () => {
