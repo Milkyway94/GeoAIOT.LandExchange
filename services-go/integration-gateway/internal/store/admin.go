@@ -91,7 +91,8 @@ func (s *Store) officerTx(ctx context.Context, sc Scope, fn func(pgx.Tx) error) 
 const syncErrorCols = `q.id::text, q.endpoint_code, q.error_code::text, q.error_message, q.parcel_id::text,
   q.case_id::text, q.payment_transaction_id::text, q.platform_value, q.external_value, q.occurrence_count,
   q.first_seen_at, q.last_seen_at, q.status::text, q.resolution_action, q.resolved_by::text, q.resolved_at,
-  q.resolution_note, q.locked_parcel, q.version, q.ilis_parcel_id, q.admin_unit_code, q.admin_unit_candidate_codes`
+  q.resolution_note, q.locked_parcel, q.version, q.ilis_parcel_id, q.admin_unit_code, q.admin_unit_candidate_codes,
+  q.resolution_audit_log_id::text`
 
 // SyncError là một dòng sync_error_queue.
 type SyncError struct {
@@ -120,6 +121,9 @@ type SyncError struct {
 	AdminUnitCode string
 	// CandidateCodes là đơn vị ứng viên (cột admin_unit_candidate_codes, AC-002).
 	CandidateCodes []string
+	// ResolutionAuditLogID là id dòng nhật ký của quyết định, cũng là ledger_record.record_id của
+	// sync_error_resolution (land_parcel V010, docs/04 QT-I9); nil khi chưa có quyết định.
+	ResolutionAuditLogID *string
 }
 
 func scanSyncError(row pgx.Row) (SyncError, error) {
@@ -129,7 +133,7 @@ func scanSyncError(row pgx.Row) (SyncError, error) {
 	if err := row.Scan(&e.ID, &e.EndpointCode, &e.ErrorCode, &e.ErrorMessage, &e.ParcelID, &e.CaseID,
 		&e.PaymentTransactionID, &pv, &ev, &e.OccurrenceCount, &e.FirstSeenAt, &e.LastSeenAt, &e.Status,
 		&e.ResolutionAction, &e.ResolvedBy, &e.ResolvedAt, &e.ResolutionNote, &e.LockedParcel, &e.Version,
-		&e.IlisParcelID, &unit, &e.CandidateCodes); err != nil {
+		&e.IlisParcelID, &unit, &e.CandidateCodes, &e.ResolutionAuditLogID); err != nil {
 		return SyncError{}, err
 	}
 	if unit != nil {
@@ -246,6 +250,10 @@ type Resolution struct {
 	Action string
 	Status string
 	Note   string
+	// AuditLogID là id dòng nhật ký quyết định do bên gọi sinh trước câu UPDATE, ghi vào
+	// resolution_audit_log_id trong cùng câu (chk_seq_resolution_audit, land_parcel V010) và dùng
+	// làm aggregate_id của audit.entry_recorded, ledger_record.record_id (docs/09 mục 9.6). Bắt buộc.
+	AuditLogID string
 }
 
 // Decider kiểm bản ghi hiện hành (đã khoá FOR UPDATE) và trả thay đổi.
@@ -290,12 +298,15 @@ func (s *Store) ResolveSyncError(ctx context.Context, sc Scope, id string, at ti
 		if err != nil {
 			return err
 		}
+		if r.AuditLogID == "" {
+			return errors.New("thiếu id dòng nhật ký quyết định (resolution_audit_log_id)")
+		}
 		// Mọi quyết định đều đóng bản ghi (resolved hoặc ignored, docs/04 QT-I8): đặt resolved_at.
 		out, err = scanSyncError(t.QueryRow(ctx, `UPDATE land_parcel.sync_error_queue q
 			SET status = $2::land_parcel.sync_error_status, resolution_action = $3, resolution_note = $4,
-			    resolved_by = $5::uuid, resolved_at = $6, version = q.version + 1
+			    resolved_by = $5::uuid, resolved_at = $6, resolution_audit_log_id = $8::uuid, version = q.version + 1
 			WHERE q.id = $1::uuid AND q.version = $7 RETURNING `+syncErrorCols,
-			cur.ID, r.Status, r.Action, r.Note, sc.OfficerID, at, cur.Version))
+			cur.ID, r.Status, r.Action, r.Note, sc.OfficerID, at, cur.Version, r.AuditLogID))
 		if err != nil {
 			return fmt.Errorf("ghi phán quyết lỗi đồng bộ: %w", err)
 		}

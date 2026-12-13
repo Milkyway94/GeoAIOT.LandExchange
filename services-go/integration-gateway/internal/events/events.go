@@ -199,6 +199,9 @@ type OfficerAudit struct {
 	Audit
 	Category string
 	Ledger   *LedgerRecord
+	// AuditLogID là id dòng nhật ký (aggregate_id của audit.entry_recorded = blockchain.audit_log.id)
+	// do bên gọi sinh trước để ghi cùng câu với quyết định (docs/04 QT-I9); rỗng thì sinh mới.
+	AuditLogID string
 }
 
 // NewOfficerAuditEntry dựng audit.entry_recorded do cán bộ gây ra, anchor_mode batch.
@@ -209,13 +212,14 @@ func NewOfficerAuditEntry(ctx context.Context, by Officer, a OfficerAudit, at ti
 	if a.Category == "" {
 		return Outbox{}, fmt.Errorf("audit.entry_recorded thiếu category")
 	}
-	return newAudit(ctx, &auditActor{officer: by, category: a.Category, ledger: a.Ledger}, a.Audit, at)
+	return newAudit(ctx, &auditActor{officer: by, category: a.Category, ledger: a.Ledger, auditLogID: a.AuditLogID}, a.Audit, at)
 }
 
 type auditActor struct {
-	officer  Officer
-	category string
-	ledger   *LedgerRecord
+	officer    Officer
+	category   string
+	ledger     *LedgerRecord
+	auditLogID string
 }
 
 func optString(s string) any {
@@ -258,7 +262,11 @@ func newAudit(ctx context.Context, by *auditActor, a Audit, at time.Time) (Outbo
 				"source_table": l.SourceTable, "record_hash": l.RecordHash}
 		}
 	}
-	o, err := newOutbox(ctx, AuditEntryRecorded, "audit_log", NewID(), at, payload)
+	aggID := NewID()
+	if by != nil && by.auditLogID != "" {
+		aggID = by.auditLogID
+	}
+	o, err := newOutbox(ctx, AuditEntryRecorded, "audit_log", aggID, at, payload)
 	if err != nil || by == nil {
 		return o, err
 	}

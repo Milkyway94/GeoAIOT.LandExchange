@@ -14,7 +14,7 @@
 | `internal/reconcile` | Quy tắc so khớp: chủ sử dụng, diện tích (ngưỡng tham số), địa chỉ cũ trước 01/7/2025, Giấy chứng nhận |
 | `internal/store` | PostgreSQL bằng tài khoản `svc_integration_gateway`; ghi sự kiện vào hộp thư ra cùng giao dịch |
 | `internal/outbox` | Chuyển hộp thư ra sang Kafka theo `libs/go/kafka` |
-| `internal/grpcapi` | `IlisService.GetIlisParcelSnapshot` |
+| `internal/grpcapi` | `IlisService.GetIlisParcelSnapshot`, `QueueReconcileRequest` (QT-P5, ghi `sync_error_queue` mỗi `request_id` một mục), `GetIlisAvailability` (QT-P6) |
 | `internal/webhook` | `GET /healthz`, `GET /readyz`, `POST /api/v1/webhooks/ilis`; gắn thêm tuyến quản trị |
 | `internal/adminapi` | Task T2.10: `GET /api/v1/admin/sync-errors`, `GET /api/v1/admin/sync-errors/{id}`, `POST /api/v1/admin/sync-errors/{id}/resolve` (`parcel.sync.resolve`), `GET /api/v1/admin/sync-jobs` (`integration.log.read`, task T2.10c), `POST /api/v1/admin/sync-jobs` (`parcel.sync.trigger`, bắt buộc `Idempotency-Key`); lỗi PostgreSQL ánh xạ qua `libs/go/apperr/pgerr` |
 | `internal/anchor` | Chỉ đọc trạng thái ghi mốc của quyết định (`AnchorService.BatchGetRecordAnchorStatus`, `sync_error_resolution`) cho `SyncError.anchor`: null khi chưa quyết định hoặc không đọc được, `pending` khi chưa vào lô; không mã giả |

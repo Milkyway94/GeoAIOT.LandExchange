@@ -46,8 +46,9 @@ func scanSyncJob(row pgx.Row) (SyncJob, error) {
 
 // ListSyncJobs trả một trang lịch sử phiên đồng bộ, mới nhất trước, và tổng số.
 //
-// CẦN CHỐT: T2.10-SYNC-JOB-SCOPE — phiên đồng bộ là việc toàn thành phố, sync_job không có địa
-// bàn nên không lọc theo phường xã; quyền parcel.sync.trigger vẫn kiểm ở tầng API.
+// Toàn thành phố, không lọc theo phường xã (CC-184, task T2.C6, đề xuất): sync_job là phiên kỹ thuật
+// của đầu nối, không có cột địa bàn, không chứa hồ sơ hay dữ liệu cá nhân. Quyền integration.log.read
+// kiểm ở tầng API.
 func (s *Store) ListSyncJobs(ctx context.Context, sc Scope, page, pageSize int) ([]SyncJob, int, error) {
 	var out []SyncJob
 	total := 0

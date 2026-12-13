@@ -1,5 +1,6 @@
 // Package anchor đọc trạng thái ghi mốc sổ cái của bản ghi quyết định xử lý lỗi đồng bộ
-// (ledger_record_type sync_error_resolution, record_id = sync_error_queue.id) qua
+// (ledger_record_type sync_error_resolution, record_id = sync_error_queue.resolution_audit_log_id,
+// tức id dòng nhật ký quyết định theo docs/04 QT-I9 từ task T2.C6) qua
 // AnchorService.BatchGetRecordAnchorStatus của blockchain-service, để dựng SyncError.anchor
 // (contracts/openapi/integration-gateway.openapi.yaml, task T2.C3).
 //
@@ -57,10 +58,11 @@ type Ref struct {
 // blockchain-service) mà chưa vào lô ghi mốc nào.
 func Pending() *Ref { return &Ref{Status: StatusPending} }
 
-// Reader tra trạng thái ghi mốc của các quyết định xử lý lỗi đồng bộ theo id bản ghi lỗi. Khoá
-// chưa từng được blockchain-service nhận không có mặt trong kết quả.
+// Reader tra trạng thái ghi mốc của các quyết định xử lý lỗi đồng bộ theo record_id (id dòng nhật ký
+// quyết định, QT-I9), kết quả đánh theo record_id chữ thường. Khoá chưa từng được blockchain-service
+// nhận không có mặt trong kết quả.
 type Reader interface {
-	SyncErrorResolutions(ctx context.Context, syncErrorIDs []string) (map[string]*Ref, error)
+	SyncErrorResolutions(ctx context.Context, recordIDs []string) (map[string]*Ref, error)
 }
 
 // GRPCReader gọi AnchorService của blockchain-service.

@@ -60,19 +60,25 @@ func TestSyncErrorAnchor(t *testing.T) {
 	if rec.Code != 200 || a["status"] != "pending" || a["tx_hash"] != nil || a["id"] != nil {
 		t.Fatalf("vừa quyết định: anchor pending, không mã: %d %v", rec.Code, body)
 	}
-	if _, has := a["network"]; has {
-		t.Fatalf("chưa vào lô thì không có network: %v", a)
+	for _, k := range []string{"network", "anchor_role", "cross_check_status", "anchor_mode"} {
+		if _, has := a[k]; has {
+			t.Fatalf("dạng chờ QT-AP6 không có %s: %v", k, a)
+		}
+	}
+	key, _ := body["data"].(map[string]any)["resolution_audit_log_id"].(string)
+	if key == "" || key == errID {
+		t.Fatalf("thiếu resolution_audit_log_id: %v", body)
 	}
 
 	_, body = do(t, mux, "GET", path, "ok", "", nil)
 	a, _ = anchorOf(t, body).(map[string]any)
-	if a["status"] != "pending" || len(fa.calls) != 1 || fa.calls[0][0] != errID {
+	if a["status"] != "pending" || len(fa.calls) != 1 || fa.calls[0][0] != key {
 		t.Fatalf("khoá chưa có ở blockchain-service: pending: %v %v", a, fa.calls)
 	}
 
 	tx, chain, block := "0xabc", "20261", int64(42)
 	at := time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)
-	fa.refs = map[string]*anchor.Ref{errID: {Status: "confirmed", Detail: &anchor.Detail{ID: "a1", GroupID: "g1",
+	fa.refs = map[string]*anchor.Ref{key: {Status: "confirmed", Detail: &anchor.Detail{ID: "a1", GroupID: "g1",
 		Mode: "batch", Network: "besu", Role: "primary", Status: "confirmed", CrossCheck: "not_applicable",
 		MerkleRoot: []byte{0xab, 0xcd}, EventCount: 3, ChainID: &chain, TxHash: &tx, BlockNumber: &block, ConfirmedAt: &at}}}
 	_, body = do(t, mux, "GET", path, "ok", "", nil)
@@ -208,5 +214,21 @@ func TestFailUsesPgerr(t *testing.T) {
 		if rec.Code != tc.status || errCode(body) != tc.code {
 			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+// Dòng đóng trước T2.C6 (chk_seq_resolution_audit NOT VALID) không có resolution_audit_log_id: khoá
+// ghi mốc của nó khi đó là id bản ghi lỗi (docs/09 mục 9.6), nên tra theo id đó; DTO trả null.
+func TestSyncErrorAnchorLegacyKey(t *testing.T) {
+	h, fs, mux := newTest(access.PermSyncResolve)
+	fa := &fakeAnchors{refs: map[string]*anchor.Ref{}}
+	h.Anchors = fa
+	action, note := "confirm_platform", "Quyết định trước T2.C6 (giả lập)."
+	fs.row.Status, fs.row.ResolutionAction, fs.row.ResolutionNote = "resolved", &action, &note
+	_, body := do(t, mux, "GET", "/api/v1/admin/sync-errors/"+errID, "ok", "", nil)
+	a, _ := anchorOf(t, body).(map[string]any)
+	if a["status"] != "pending" || len(fa.calls) != 1 || fa.calls[0][0] != errID ||
+		body["data"].(map[string]any)["resolution_audit_log_id"] != nil {
+		t.Fatalf("%v %v", body, fa.calls)
 	}
 }

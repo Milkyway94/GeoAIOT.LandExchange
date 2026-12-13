@@ -1,6 +1,7 @@
 // Package grpcapi hiện thực gddd.integrationgateway.v1.IlisService: đọc trực tiếp iLIS theo
-// yêu cầu cho một thửa (docs/05 mục 5.2 dòng "Tra cứu theo yêu cầu", không sinh sync_job).
-// Chỉ đọc; không ghi bản sao của land-parcel-service, không tự hoà giải.
+// yêu cầu cho một thửa (docs/05 mục 5.2 dòng "Tra cứu theo yêu cầu", không sinh sync_job), xếp
+// yêu cầu đối chiếu của công dân vào sync_error_queue (docs/04 QT-P5) và trả trạng thái đầu nối
+// iLIS (QT-P6). Không ghi về iLIS, không ghi bản sao của land-parcel-service, không tự hoà giải.
 package grpcapi
 
 import (
@@ -40,6 +41,12 @@ type Server struct {
 	igv1.UnimplementedIlisServiceServer
 	Ilis    IlisReader
 	Catalog AdminCatalog
+	// Reconcile ghi yêu cầu đối chiếu (QueueReconcileRequest).
+	Reconcile ReconcileQueue
+	// Endpoints đọc integration_endpoint (GetIlisAvailability).
+	Endpoints EndpointReader
+	// Breaker là bộ ngắt mạch của đầu nối iLIS trong tiến trình; nil thì chỉ dựa vào CSDL.
+	Breaker CircuitReader
 	Pepper  string
 	Logger  *slog.Logger
 	Now     func() time.Time
