@@ -81,14 +81,16 @@ public interface IRestrictionScanStore
 public sealed record SignatureVerification(bool Valid, string? FailureReason, DateTimeOffset? SignedAt);
 
 /// <summary>
-/// Kiểm chữ ký số qua <c>DocumentService.VerifySignature</c> (gRPC, docs/04 QT-R7). Không kiểm được (dịch vụ
-/// không phản hồi, chưa kiểm được thu hồi) thì ném INTEGRATION_UNAVAILABLE: thao tác không chạy.
+/// Kiểm chữ ký số qua <c>DocumentService.VerifySignature</c> (gRPC, docs/04 QT-R7). Gửi cả mã băm
+/// (<c>signed_digest</c>) lẫn đối tượng được ký (<c>signed_object</c>) để document-service tự tuần tự hoá, băm,
+/// so và lưu chuỗi JCS (docs/09 mục 9.4a dòng "Ai băm", task T2.C5). Không kiểm được (dịch vụ không phản hồi,
+/// chưa kiểm được thu hồi) thì ném INTEGRATION_UNAVAILABLE: thao tác không chạy.
 /// </summary>
 public interface ISignatureVerifier
 {
-    /// <summary>Kiểm chữ ký <paramref name="signatureId"/> của cán bộ <paramref name="officerId"/> trên <paramref name="signedDigest"/>.</summary>
+    /// <summary>Kiểm chữ ký <paramref name="signatureId"/> của cán bộ <paramref name="officerId"/> trên <paramref name="signedAction"/>.</summary>
     Task<SignatureVerification> VerifyAsync(
-        string signatureId, string certificateSerial, Guid officerId, byte[] signedDigest, CancellationToken cancellationToken);
+        string signatureId, string certificateSerial, Guid officerId, SignedActionDigest signedAction, CancellationToken cancellationToken);
 }
 
 /// <summary>Đọc kiểu cho đầu vào của văn bản ngăn chặn; sai thì VALIDATION_FAILED kèm tên trường.</summary>

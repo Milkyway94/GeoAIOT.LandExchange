@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Gddd.Errors;
+using Gddd.Signing;
 
 namespace LandParcel.Application.Commands;
 
@@ -14,7 +15,7 @@ namespace LandParcel.Application.Commands;
 public sealed record ReconcileRequestInput(string CertificateNo, string? MapSheetNo, string? ParcelNo, string? AdminUnitCode, string? Note);
 
 /// <summary>Phản hồi của POST /me/parcels/reconcile-request.</summary>
-/// <param name="RequestId">request_id (cũng là sync_error_queue.id của mục chờ).</param>
+/// <param name="RequestId">request_id do land-parcel-service cấp (sync_error_queue.reconcile_request_id).</param>
 /// <param name="Status">Giá trị sync_error_status của mục chờ.</param>
 public sealed record ReconcileRequestResultDto(Guid RequestId, string Status);
 
@@ -23,21 +24,23 @@ public sealed record ReconcileRequestResultDto(Guid RequestId, string Status);
 /// <param name="Replayed">Phát lại lần gọi trước cùng Idempotency-Key.</param>
 public sealed record ReconcileRequestOutcome(ReconcileRequestResultDto Result, bool Replayed);
 
-/// <summary>Kết quả ghi mục chờ ở hàng đợi của integration-gateway.</summary>
+/// <summary>Kết quả ghi mục chờ ở hàng đợi của integration-gateway (QueueReconcileRequestResponse).</summary>
 /// <param name="Status">sync_error_status của mục.</param>
-/// <param name="Replayed">Mục đã có từ lần gọi trước cùng request_id.</param>
+/// <param name="Replayed">Mục đã có từ lần gọi trước cùng request_id (<c>created = false</c>).</param>
 public sealed record ReconcileQueueResult(string Status, bool Replayed);
 
 /// <summary>
-/// Ghi một mục e_cert_not_found vào hàng chờ đối chiếu (sync_error_queue) của integration-gateway. svc_land_parcel
-/// chỉ có quyền SELECT trên bảng này (db/land_parcel V003), nên phải đi qua integration-gateway. Cài đặt phải
-/// idempotent theo <c>requestId</c>; cùng requestId mà khác <c>payloadSha256</c> thì IDEMPOTENCY_KEY_REUSED.
+/// Ghi một mục e_cert_not_found vào hàng chờ đối chiếu (sync_error_queue) qua gRPC
+/// <c>IlisService.QueueReconcileRequest</c> của integration-gateway (docs/04 QT-P5). svc_land_parcel chỉ có quyền
+/// SELECT trên bảng này (db/land_parcel V003). Chỉ trả kết quả khi gateway xác nhận mục đã vào hàng đợi; cùng
+/// requestId mà khác <c>payloadSha256</c> hoặc khác công dân thì 409 IDEMPOTENCY_KEY_REUSED; gateway không phản
+/// hồi thì 502 INTEGRATION_UNAVAILABLE.
 /// </summary>
 public interface IReconcileRequestSink
 {
-    /// <summary>Ghi mục chờ.</summary>
+    /// <summary>Ghi mục chờ; <paramref name="payloadSha256"/> đúng 32 byte.</summary>
     Task<ReconcileQueueResult> EnqueueAsync(
-        Guid requestId, Guid citizenId, ReconcileRequestInput input, string payloadSha256, CancellationToken cancellationToken);
+        Guid requestId, Guid citizenId, ReconcileRequestInput input, byte[] payloadSha256, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -114,16 +117,29 @@ public sealed class ReconcileRequestCommands(ActorContext actor, ICatalogProvide
         return errors.Count > 0 ? throw new GdddException(ErrorCodes.ValidationFailed, details: errors) : input;
     }
 
-    // Dấu vân tay nội dung để bên giữ hàng đợi phân biệt gửi lại cùng nội dung với dùng lại khoá cho nội dung khác.
-    private static string PayloadSha256(ReconcileRequestInput input) =>
-        Convert.ToHexStringLower(SHA256.HashData(JsonCanonicalizer.SerializeUtf8(new JsonObject
+    /// <summary>
+    /// SHA-256 của thân yêu cầu đã kiểm, dạng chuẩn RFC 8785 (JCS của <c>Gddd.Signing</c>, docs/04 QT-P5): khoá
+    /// <c>certificate_no</c> và các trường tuỳ chọn có giá trị (đã bỏ khoảng trắng hai đầu; trường không khai thì
+    /// vắng mặt). Để bên giữ hàng đợi phân biệt gửi lại cùng nội dung với dùng lại khoá cho nội dung khác.
+    /// </summary>
+    public static byte[] PayloadSha256(ReconcileRequestInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var payload = new JsonObject { ["certificate_no"] = input.CertificateNo };
+        AddIfPresent(payload, "map_sheet_no", input.MapSheetNo);
+        AddIfPresent(payload, "parcel_no", input.ParcelNo);
+        AddIfPresent(payload, "admin_unit_code", input.AdminUnitCode);
+        AddIfPresent(payload, "note", input.Note);
+        return SHA256.HashData(JsonCanonicalizer.Canonicalize(payload));
+    }
+
+    private static void AddIfPresent(JsonObject payload, string name, string? value)
+    {
+        if (value is not null)
         {
-            ["certificate_no"] = input.CertificateNo,
-            ["map_sheet_no"] = input.MapSheetNo,
-            ["parcel_no"] = input.ParcelNo,
-            ["admin_unit_code"] = input.AdminUnitCode,
-            ["note"] = input.Note,
-        })));
+            payload[name] = value;
+        }
+    }
 
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

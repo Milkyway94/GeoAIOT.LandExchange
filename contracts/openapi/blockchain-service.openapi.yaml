@@ -490,6 +490,10 @@ paths:
         Một bản ghi nhật ký có thể đã được ghi mốc trên nhiều lớp sổ cái cùng lúc (Phase 2a dual-write, QT-LG4), nên anchors là một mảng, mỗi phần tử một lớp; primary_network cho biết lớp nào là căn cứ đối chiếu chính. Client phải xử lý được mảng có nhiều phần tử, kể cả ở Phase 1 khi mảng chỉ có một phần tử.
         Task T2.C3: bản ghi đã nối chuỗi mà chưa vào lô trả 200 với anchor_status = pending và anchors rỗng;
         bản ghi không thuộc diện ghi mốc trả 404 với mã LEDGER_RECORD_NOT_APPLICABLE.
+        Mã quyền (task T2.C8, đề xuất, docs/04 mục 3.13; không thêm mã mới): audit.read theo phạm vi dữ
+        liệu như GET /admin/audit-logs, hoặc audit.read_own với dòng có actor_officer_id là người gọi
+        (cán bộ xác thực mở bằng chứng quyết định xử lý lỗi đồng bộ của chính mình, QT-I9). Không có mã
+        nào trong hai mã: 403 PERMISSION_DENIED. Dòng ngoài phạm vi đọc: 404 NOT_FOUND.
       security:
       - officerToken: []
       parameters:

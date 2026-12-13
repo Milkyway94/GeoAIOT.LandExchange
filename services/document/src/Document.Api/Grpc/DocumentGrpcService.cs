@@ -26,8 +26,30 @@ public sealed class DocumentGrpcService(
     LinkSupplementDocumentsHandler link,
     SignDecisionDocumentHandler sign,
     StoreRestrictionScanHandler scans,
-    VerifyOfficerSignatureHandler verify) : DocumentService.DocumentServiceBase
+    VerifyOfficerSignatureHandler verify,
+    GetDownloadUrlHandler downloads) : DocumentService.DocumentServiceBase
 {
+    /// <inheritdoc />
+    public override async Task<GetDownloadUrlResponse> GetDownloadUrl(GetDownloadUrlRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var link = await downloads.HandleAsync(
+            new GetDownloadUrlQuery(ParseId(request.CaseId, "case_id"), request.StorageKey), context.CancellationToken);
+        var response = new GetDownloadUrlResponse
+        {
+            DownloadUrl = link.DownloadUrl.AbsoluteUri,
+            ExpiresAt = Timestamp.FromDateTimeOffset(link.ExpiresAt),
+            FileName = link.FileName,
+        };
+        if (link.SignedAt is { } signedAt)
+        {
+            response.SignedAt = Timestamp.FromDateTimeOffset(signedAt);
+        }
+
+        return response;
+    }
+
     /// <inheritdoc />
     public override async Task<SignDocumentResponse> SignDocument(SignDocumentRequest request, ServerCallContext context)
     {
@@ -73,7 +95,12 @@ public sealed class DocumentGrpcService(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var result = await verify.HandleAsync(
-            new VerifyOfficerSignatureQuery(request.SignatureId, request.CertificateSerial, ParseId(request.OfficerId, "officer_id"), request.SignedDigest.ToByteArray()),
+            new VerifyOfficerSignatureQuery(
+                request.SignatureId,
+                request.CertificateSerial,
+                ParseId(request.OfficerId, "officer_id"),
+                request.SignedDigest.ToByteArray(),
+                ToInput(request.SignedObject)),
             context.CancellationToken);
         var response = new VerifySignatureResponse { Valid = result.Valid };
         if (result.FailureReason is { } reason)
@@ -138,6 +165,10 @@ public sealed class DocumentGrpcService(
         response.Documents.AddRange(documents.Select(ToProto));
         return response;
     }
+
+    private static SignedObjectInput? ToInput(SignedObject? signed) => signed is null
+        ? null
+        : new SignedObjectInput(signed.ActionCode, signed.TargetType, signed.TargetId, signed.HasTargetVersion ? signed.TargetVersion : null, signed.BodyJson);
 
     private static Guid ParseId(string value, string field) =>
         Guid.TryParse(value, out var id) && id != Guid.Empty

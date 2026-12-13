@@ -8,19 +8,24 @@ import { Badge, Button } from "@/design";
 import { formatDateTime, formatInt } from "@/lib/format";
 import { AnchorBlock } from "../common/AnchorBlock";
 import { ANCHOR_PENDING_TEXT, anchorDisplay } from "../common/anchor";
+import { DecisionProof } from "./DecisionProof";
 import { useCan } from "../common/useCan";
 import { DisabledAction, Panel } from "../common/ui";
 import { useResolveSyncError, useSyncError } from "./queries";
 import {
   PENDING_STATUSES,
   RESOLUTION_ACTION_LABEL,
+  ANCHOR_UNREADABLE_TEXT,
   RESOLUTION_NOTE_MIN,
   SYNC_ERROR_STATUS_VIEW,
   SYNC_ERROR_TEXT,
   actionPlan,
   buildResolveBody,
   compareRows,
+  decisionAnchorView,
   displayErrorCode,
+  isCitizenReconcile,
+  platformColumnLabel,
   resolutionActionLabel,
   resolveError,
   type ResolutionAction,
@@ -38,15 +43,18 @@ interface DetailProps {
 /** Bảng đối chiếu hai cột (UI-06): dòng lệch tô riêng. */
 function CompareTable({ error, externalName }: { error: SyncError; externalName: string }) {
   const rows = compareRows(error.platform_value, error.external_value);
+  const platformLabel = platformColumnLabel(error);
   if (rows.length === 0) return <p className="a-hint">Bản ghi không kèm giá trị để đối chiếu.</p>;
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label="Đối chiếu giá trị">
       <table className="table table--dense a-compare">
-        <caption className="sr-only">Giá trị theo sàn so với {externalName}</caption>
+        <caption className="sr-only">
+          {platformLabel} so với {externalName}
+        </caption>
         <thead>
           <tr>
             <th scope="col">Trường</th>
-            <th scope="col">Theo sàn</th>
+            <th scope="col">{platformLabel}</th>
             <th scope="col">Theo {externalName}</th>
           </tr>
         </thead>
@@ -67,7 +75,36 @@ function CompareTable({ error, externalName }: { error: SyncError; externalName:
   );
 }
 
-/** Kết quả sau quyết định: trạng thái thật từ phản hồi, ghi mốc luôn "đang chờ" — không hiển thị mã nào. */
+const isConfirmedAnchor = (a: NonNullable<SyncError["anchor"]>) => anchorDisplay(a).kind === "confirmed";
+
+/**
+ * Ghi mốc của quyết định (QT-I9): anchor null khi đã có quyết định là "chưa đọc được trạng thái", khác dạng
+ * chờ status = pending là "đang chờ ghi mốc". Chỉ hiện mã khi lớp sổ cái đã xác nhận; không bao giờ mã giả.
+ */
+function DecisionAnchor({ error }: { error: SyncError }) {
+  const view = decisionAnchorView(error, isConfirmedAnchor);
+  if (view === "confirmed" && error.anchor) return <AnchorBlock anchor={error.anchor} />;
+  if (view === "unreadable") {
+    return (
+      <div className="a-stack">
+        <p>
+          Ghi mốc sổ cái: <span className="bd bd-m">{ANCHOR_UNREADABLE_TEXT}</span>
+        </p>
+        <p className="a-hint">Sổ cái chưa trả lời kịp lúc tải bản ghi. Quyết định đã vào nhật ký kiểm toán; tải lại sau để xem trạng thái.</p>
+      </div>
+    );
+  }
+  if (view === "pending") {
+    return (
+      <p>
+        Ghi mốc sổ cái: <span className="bd bd-w">{ANCHOR_PENDING_TEXT}</span>
+      </p>
+    );
+  }
+  return null;
+}
+
+/** Kết quả sau quyết định: trạng thái thật từ phản hồi; ghi mốc theo DecisionAnchor, không hiển thị mã giả. */
 function ResolvedOutcome({ error, justNow }: { error: SyncError; justNow: boolean }) {
   return (
     <div className="a-outcome" role={justNow ? "status" : undefined}>
@@ -90,18 +127,16 @@ function ResolvedOutcome({ error, justNow }: { error: SyncError; justNow: boolea
           <dd>{error.resolution_note ?? "—"}</dd>
         </div>
         <div>
+          <dt>Trạng thái bản ghi</dt>
+          <dd>{error.status ? SYNC_ERROR_STATUS_VIEW[error.status].label : "—"}</dd>
+        </div>
+        <div>
           <dt>Thửa đất</dt>
           <dd>{error.locked_parcel ? "Vẫn tạm khoá giao dịch" : "Không còn bị khoá bởi lỗi này"}</dd>
         </div>
       </dl>
-      {/* SyncError.anchor: lô ghi mốc trên lớp primary của quyết định; null nghĩa là chưa vào lô — "đang chờ ghi mốc". */}
-      {error.anchor && anchorDisplay(error.anchor).kind === "confirmed" ? (
-        <AnchorBlock anchor={error.anchor} />
-      ) : (
-        <p>
-          Ghi mốc sổ cái: <span className="bd bd-w">{ANCHOR_PENDING_TEXT}</span>
-        </p>
-      )}
+      <DecisionAnchor error={error} />
+      {error.resolution_audit_log_id ? <DecisionProof auditLogId={error.resolution_audit_log_id} /> : null}
       <p className="a-hint">
         Quyết định đã vào nhật ký kiểm toán kèm người quyết định. Trạng thái ghi mốc theo dõi ở{" "}
         <Link className="a-link" href="/admin/nhat-ky">
@@ -119,6 +154,7 @@ function ActionChoices({ error, draft, set, externalName }: { error: SyncError; 
     const text: Readonly<Record<string, string>> = {
       confirm_external: `Lấy theo ${externalName} — cập nhật bản sao của sàn`,
       confirm_platform: "Giữ dữ liệu sàn — sinh văn bản đề nghị chi nhánh sửa ở nguồn; sàn không ghi về nguồn",
+      no_action: "Không cần sửa ở đâu — đợt đồng bộ sau đã khớp hoặc lệch nằm trong sai số; bản ghi chuyển sang đã bỏ qua",
     };
     return (
       <fieldset className="a-reasons">
@@ -258,6 +294,9 @@ export function SyncErrorDetail({ id, endpointName, onClose }: DetailProps) {
                   {e.locked_parcel ? <Badge tone="e">Thửa đất tạm khoá giao dịch</Badge> : null}
                 </div>
                 <p>{e.error_message ?? (e.error_code ? SYNC_ERROR_TEXT[e.error_code] : "—")}</p>
+                {isCitizenReconcile(e) ? (
+                  <p className="a-hint">Công dân yêu cầu đối chiếu Giấy chứng nhận. Cột &quot;Công dân khai&quot; là nội dung công dân nhập, chưa được xác minh.</p>
+                ) : null}
                 <dl className="a-kv a-kv--grid a-i-kv">
                   <div><dt>Mã thửa trên sàn</dt><dd className="mono">{e.parcel_code ?? "Chưa có trên sàn"}</dd></div>
                   <div><dt>Mã thửa phía nguồn</dt><dd className="mono">{e.ilis_parcel_id ?? "—"}</dd></div>

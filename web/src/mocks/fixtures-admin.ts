@@ -45,12 +45,13 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "case.internal_note", "case.suspend", "case.document.download", "case.print", "parcel.read", "parcel.legal.update",
     "parcel.admin_unit.resolve", "parcel.sync.trigger", "parcel.sync.resolve", "restriction.create",
     "restriction.release", "report.read", "export.small", "export.large", "export.approve", "audit.read",
-    "audit.export", "audit.read_own", "security.alert.read", "user.list",
+    "audit.export", "audit.read_own", "security.alert.read", "user.list", "integration.log.read", "template.read", "template.publish",
   ],
   // Quản trị hệ thống không có quyền nào với nội dung hồ sơ nghiệp vụ (CLAUDE.md ràng buộc 9).
   system_admin: [
     "parcel.sync.trigger", "audit.read", "audit.export", "audit.read_own", "security.alert.read", "user.list",
-    "user.manage", "user.scope.assign", "user.review.open", "config.business_rule",
+    "user.manage", "user.scope.assign", "user.review.open", "config.business_rule", "integration.log.read",
+    "template.read", "template.draft",
   ],
 };
 
@@ -307,7 +308,8 @@ export const MOCK_BRANCHES: readonly RegistryBranch[] = [
 const BRANCH_REF = { id: "b1000000-0000-4000-8000-000000000001", branch_code: "KV-GL-I", name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I (giả lập)" };
 
 export const MOCK_USERS: readonly OfficerSelf[] = [
-  { id: id(1001), full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00" },
+  // Cùng id với GET /admin/me giả lập: thấy được quy tắc không tự rà soát tài khoản của mình.
+  { id: OFFICER.id, full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00" },
   { id: id(1002), full_name: "Cán bộ giả lập số 2", username: "canbo.gialap2", roles: ["verification_officer"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T07:45:00+07:00" },
   { id: id(1003), full_name: "Cán bộ giả lập số 3", username: "canbo.gialap3", roles: ["receiving_officer"], unit_name: "UBND phường giả lập", scope_kind: "admin_unit", account_status: "locked", last_login_at: "2026-12-11T16:40:00+07:00" },
   { id: id(1004), full_name: "Quản trị giả lập", username: "quantri.gialap", roles: ["system_admin"], unit_name: "Văn phòng Đăng ký đất đai (giả lập)", scope_kind: "city", account_status: "active", last_login_at: "2026-12-13T07:30:00+07:00" },
@@ -334,5 +336,46 @@ export const MOCK_ROLES: readonly RoleSummary[] = (["receiving_officer", "verifi
 }));
 
 export const MOCK_ACCESS_REVIEWS: readonly AccessReview[] = [
-  { id: id(1101), scope_kind: "branch", registry_branch: BRANCH_REF, status: "open", opened_by: OFFICER, opened_at: "2026-12-01T09:00:00+07:00", due_date: "2026-12-31", note: null, account_count: 3, reviewed_count: 1 },
+  {
+    id: id(1101), scope_kind: "branch", registry_branch: BRANCH_REF, status: "open", opened_by: OFFICER, opened_at: "2026-12-01T09:00:00+07:00",
+    due_date: "2026-12-31", closed_at: null, closed_by: null, note: null, account_count: 3, reviewed_count: 1, version: 1,
+  },
+  {
+    id: id(1102), scope_kind: "city", registry_branch: null, status: "closed", opened_by: OFFICER, opened_at: "2026-09-01T09:00:00+07:00",
+    due_date: "2026-09-15", closed_at: "2026-09-15T16:30:00+07:00",
+    closed_by: { id: "2d8b6e3a-0000-4000-8000-000000000004", full_name: "Quản trị giả lập", unit_name: "Văn phòng Đăng ký đất đai (giả lập)" },
+    note: null, account_count: 4, reviewed_count: 4, version: 2,
+  },
 ];
+
+type AnchorProof = Bc["schemas"]["AnchorProof"];
+
+/** Bằng chứng ghi mốc giả lập (GET /admin/audit-logs/{id}/proof). Mã băm, mã giao dịch là chuỗi giả lập. */
+const MOCK_PROOFS: Readonly<Record<string, AnchorProof>> = {
+  // Quyết định xử lý lỗi đồng bộ đã vào lô Besu (fixtures-integrations id 6).
+  "5e2b0000-0000-4000-8000-000000000906": {
+    audit_log_id: "5e2b0000-0000-4000-8000-000000000906", record_type: "sync_error_resolution", primary_network: "besu", anchor_status: "anchored",
+    record_hash: "0x4c8e2a6f0b3d5e7a9c1b2d4f6e8a0c3b5d7f9e1a2c4b6d8f0e2a4c6b8d0f2e41", hash_chain_seq: 52_118,
+    anchor_group_id: "7c1a0000-0000-4000-8000-000000000962",
+    anchors: [
+      {
+        id: "7c1a0000-0000-4000-8000-000000000961", anchor_group_id: "7c1a0000-0000-4000-8000-000000000962", anchor_mode: "batch", network: "besu",
+        anchor_role: "primary", status: "confirmed", cross_check_status: "matched", chain_id: "GL-1337",
+        merkle_root: "0x2b7e9c1a5d3f8e0b4a6c2d9f1e3b5a7c9d0e2f4a6b8c1d3e5f7a9b0c2d4e6f81",
+        tx_hash: "0x9a1c3e5b7d9f2a4c6e8b0d2f415f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f", block_number: 181_902, event_count: 12,
+        confirmed_at: "2026-11-21T09:30:00+07:00", leaf_index: 3, merkle_proof: [],
+      },
+    ],
+  },
+};
+
+/** Bằng chứng theo id dòng nhật ký: có trong bảng thì trả; id uuid khác coi là đã nối chuỗi mà chưa vào lô. */
+export function mockAuditProof(auditLogId: string): AnchorProof | null {
+  const known = MOCK_PROOFS[auditLogId];
+  if (known) return known;
+  if (!/^[0-9a-f-]{36}$/i.test(auditLogId)) return null;
+  return {
+    audit_log_id: auditLogId, record_type: "sync_error_resolution", primary_network: "besu", anchor_status: "pending",
+    record_hash: "0x0d1f3b5a7c9e2d4f6a8c0b2e4d6f8a1c3e5b7d9f0a2c4e6b8d1f3a5c7e9b0d21", hash_chain_seq: 52_240, anchors: [],
+  };
+}

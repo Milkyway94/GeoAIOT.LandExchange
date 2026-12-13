@@ -1825,8 +1825,11 @@ export interface paths {
         /**
          * Đọc lại trực tiếp các nguồn và cập nhật kết quả tự kiểm
          * @description Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
-         *     state = verifying. KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
+         *     state = verifying; trạng thái khác trả 422 CASE_INVALID_TRANSITION (task T2.C6, đề xuất). KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
          *     POST /admin/cases/{id}/verification/claim (task T2.C3).
+         *     Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
+         *     bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
+         *     is_preliminary = true như claim.
          *
          */
         post: {
@@ -1851,6 +1854,10 @@ export interface paths {
                         };
                     };
                 };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 502: components["responses"]["IntegrationUnavailable"];
                 503: components["responses"]["IntegrationNotConnected"];
             };
@@ -4022,9 +4029,13 @@ export interface paths {
          * @description Task T2.C3 (báo cáo T2.6, CẦN CHỐT T2.6-VERIFY-CLAIM). Cạnh received -> verifying của docs/01 mục
          *     3.3, người làm là cán bộ xác thực, mã quyền case.verify.claim (áp giới hạn hình thức giao dịch
          *     được giao, docs/06 mục 1.4). Tự phân công người gọi với role_code verification_officer nếu hồ sơ
-         *     chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy kiểm
-         *     chính thức Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
+         *     chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy máy kiểm
+         *     Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
          *     lô (case_step_change). Đề xuất của tài liệu.
+         *     Kết quả máy kiểm lúc nhận việc là SƠ BỘ (task T2.C5, báo cáo T2.6d, đề xuất): verification_check và
+         *     supplementary_check ghi is_preliminary = true. Kết quả chính thức (is_preliminary = false, có
+         *     checked_by) chỉ do cán bộ ghi qua PATCH /admin/cases/{id}/verification/{condition_code} với mã quyền
+         *     case.eligibility.decide (docs/02 QT-01, docs/03 mục 6.7).
          *
          */
         post: {
@@ -4079,6 +4090,16 @@ export interface paths {
          *     tử công dân tải được). Tệp là PDF ký PAdES lưu ở case_state_history.signed_document_key của dòng
          *     action_code = receive. Mẫu và nội dung giấy: CẦN CHỐT CC-170. Hồ sơ chưa tiếp nhận: 404.
          *     Đề xuất của tài liệu.
+         *     Task T2.C5 (báo cáo T2.6d, đề xuất): transaction-service đổi signed_document_key thành presigned URL
+         *     bằng gRPC DocumentService.GetDownloadUrl (case_id, storage_key); khoá lưu không rời service (QT-C11).
+         *     Mã trả: chưa tiếp nhận — 404 NOT_FOUND, details trường case, vấn đề not_received; đã tiếp nhận mà
+         *     chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
+         *     trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
+         *     hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
+         *     Task T2.C6 (đề xuất, ghi theo hiện thực T2.6): signed_document_key có giá trị mà
+         *     DocumentService.GetDownloadUrl trả NOT_FOUND (tệp chưa có trong kho đối tượng) cũng trả 404
+         *     NOT_FOUND, details trường intake_receipt, vấn đề not_generated, như trường hợp khoá rỗng; không
+         *     trả 502 vì document-service đã phản hồi.
          *
          */
         get: {
@@ -4105,6 +4126,7 @@ export interface paths {
                 };
                 401: components["responses"]["Unauthorized"];
                 404: components["responses"]["NotFound"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         put?: never;
@@ -4656,9 +4678,11 @@ export interface components {
             /** Format: date-time */
             current_step_due_at?: string | null;
             /** @description Task T2.C3 (báo cáo T2.8, CẦN CHỐT T2.8-CASE-ANCHOR). Mốc ghi trên lớp sổ cái primary của quyết định
-             *     gần nhất có ghi mốc ngay (duyệt, từ chối, trả lại). null khi hồ sơ chưa có quyết định nào. Có quyết
-             *     định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện hiển thị "đang chờ
-             *     ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
+             *     gần nhất trong ba loại: duyệt và từ chối (case_approval, case_rejection, ghi mốc ngay) và trả lại
+             *     (returned, case_step_change, ghi mốc theo lô — thống nhất ở task T2.C5, báo cáo T2.6d: trả lại kéo
+             *     theo nghĩa vụ hành chính riêng, docs/01 mục 3.2, nên vẫn hiện mốc). null khi hồ sơ chưa có quyết
+             *     định nào. Có quyết định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện
+             *     hiển thị "đang chờ ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
              *      */
             decision_anchor?: components["schemas"]["PublicAnchorRef"] | null;
             /** @description Cơ quan đang xử lý hồ sơ (task T2.C3, báo cáo T2.8). registry_branch lấy qua
@@ -5847,6 +5871,15 @@ export interface components {
          *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
          *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
          *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
          *      */
         AnchorRef: {
             /** Format: uuid */
@@ -5872,7 +5905,7 @@ export interface components {
              */
             block_number?: number | null;
             event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
+            status: components["schemas"]["AnchorStatus"];
             cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
             /** Format: date-time */
             cross_checked_at?: string | null;

@@ -114,13 +114,14 @@ public sealed class RestrictionCommands(
     /// Thân theo RestrictionUpdateRequest. CẦN CHỐT: CC-161 — mã quyền riêng cho sửa văn bản; dùng
     /// restriction.create theo hợp đồng.
     /// </summary>
-    public async Task<RestrictionDto> UpdateAsync(Guid id, JsonObject body, int expectedVersion, CancellationToken cancellationToken)
+    public async Task<RestrictionDto> UpdateAsync(Guid id, JsonObject body, VersionPrecondition ifMatch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(ifMatch);
         actor.Require(Permissions.RestrictionCreate);
         actor.RequireOfficerId();
         var (edit, status) = RestrictionInput.ParsePatch(body);
-        var (parcel, restriction) = await LoadAsync(id, expectedVersion, cancellationToken);
+        var (parcel, restriction) = await LoadAsync(id, ifMatch.Version, cancellationToken);
 
         var previousStatus = restriction.Status;
         var confirmed = false;
@@ -172,25 +173,28 @@ public sealed class RestrictionCommands(
     /// Xác nhận gỡ chặn (POST /admin/restrictions/{id}/release, quyền restriction.release, bắt buộc chữ ký
     /// số). Nhận cả văn bản đã hết hiệu lực và mục pending_review từ đồng bộ iLIS: hết hiệu lực hay iLIS
     /// không còn ghi nhận đều không tự gỡ (BR-033). Thửa mở lại khi không còn văn bản chặn nào chưa gỡ.
-    /// Chữ ký số kiểm qua document-service VerifySignature trước khi ghi (QT-R7), trên SHA-256 của đối tượng
-    /// được ký dạng RFC 8785 (<see cref="ReleaseDigest"/>): không kiểm được thì 502 INTEGRATION_UNAVAILABLE,
-    /// chữ ký không hợp lệ thì 403 AUTH_SIGNATURE_INVALID; cả hai không gỡ, văn bản giữ nguyên.
+    /// Chữ ký số kiểm qua document-service VerifySignature trước khi ghi (QT-R7), gửi đối tượng được ký năm khoá
+    /// và SHA-256 của dạng JCS (<see cref="ReleaseDigest"/>, thư viện <c>Gddd.Signing</c>): không kiểm được thì
+    /// 502 INTEGRATION_UNAVAILABLE, chữ ký không hợp lệ (<c>valid = false</c>, kể cả <c>digest_mismatch</c>) thì
+    /// 403 AUTH_SIGNATURE_INVALID; cả hai không gỡ, văn bản giữ nguyên. Không đọc iLIS: 502 chỉ vì không kiểm
+    /// được chữ ký (QT-R7).
     /// </summary>
     /// <param name="id">Mã văn bản.</param>
     /// <param name="body">Thân yêu cầu như client gửi (cả khối signature).</param>
-    /// <param name="expectedVersion">Giá trị If-Match.</param>
+    /// <param name="ifMatch">Header If-Match đã đọc.</param>
     /// <param name="cancellationToken">Huỷ.</param>
-    public async Task<RestrictionDto> ReleaseAsync(Guid id, JsonObject body, int expectedVersion, CancellationToken cancellationToken)
+    public async Task<RestrictionDto> ReleaseAsync(Guid id, JsonObject body, VersionPrecondition ifMatch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(ifMatch);
         actor.Require(Permissions.RestrictionRelease);
         var officerId = actor.RequireOfficerId();
         var (releaseNote, signature) = RestrictionInput.ParseRelease(body);
         var sig = RestrictionInput.RequireSignature(signature);
-        var (parcel, restriction) = await LoadAsync(id, expectedVersion, cancellationToken);
+        var (parcel, restriction) = await LoadAsync(id, ifMatch.Version, cancellationToken);
 
-        // Băm trước khi đổi trạng thái: target_version là version client đã đọc (If-Match).
-        var signed = ReleaseDigest(id, expectedVersion, body);
+        // Băm trước khi đổi trạng thái: target_version là version client đã đọc (If-Match, đã chuẩn hoá).
+        var signed = ReleaseDigest(id, ifMatch.TargetVersion, body);
         var previousStatus = restriction.Release(officerId, releaseNote ?? string.Empty, Now);
         var verification = await VerifySignatureAsync(sig, officerId, signed, cancellationToken);
         var trade = parcel.RefreshRestrictionStatus(parcel.Restrictions);
@@ -213,7 +217,7 @@ public sealed class RestrictionCommands(
 
                 // docs/09 mục 9.4a dòng "Lưu": chuỗi JCS đã băm, kèm phiên bản cách tuần tự hoá.
                 ["signed_payload"] = signed.Canonical,
-                ["signed_payload_canonicalization"] = JsonCanonicalizer.Version,
+                ["signed_payload_canonicalization"] = SignedActionDigest.Canonicalization,
                 ["signed_digest_sha256"] = signed.DigestHex,
             });
         await SaveAsync(duplicateIsConflict: false, cancellationToken);
@@ -294,13 +298,12 @@ public sealed class RestrictionCommands(
 
     /// <summary>
     /// Đối tượng cán bộ ký khi gỡ chặn theo docs/09 mục 9.4a: action_code restriction.release, target_type
-    /// parcel_restriction, target_id, target_version (version trong If-Match, dạng chuỗi chữ số thập phân) và
-    /// body (thân yêu cầu bỏ khối signature), tuần tự hoá RFC 8785, băm SHA-256. Giao diện ký (CA giả lập)
-    /// phải băm đúng đối tượng này.
+    /// parcel_restriction, target_id, target_version (If-Match nguyên văn hoặc đã chuẩn hoá; chuẩn hoá bằng
+    /// <c>Gddd.Signing.SignedAction.NormalizeTargetVersion</c>) và body (thân yêu cầu bỏ khối signature), tuần tự
+    /// hoá RFC 8785, băm SHA-256 bằng thư viện dùng chung. Giao diện ký (CA giả lập) phải băm đúng đối tượng này.
     /// </summary>
-    public static SignedPayloadDigest ReleaseDigest(Guid restrictionId, int expectedVersion, JsonObject body) =>
-        SignedPayload.Create(ReleaseActionCode, RestrictionTargetType, restrictionId,
-            expectedVersion.ToString(CultureInfo.InvariantCulture), body);
+    public static SignedActionDigest ReleaseDigest(Guid restrictionId, string ifMatch, JsonObject body) =>
+        SignedActionDigest.Create(ReleaseActionCode, RestrictionTargetType, restrictionId.ToString("D"), ifMatch, body);
 
     /// <summary>Bản ghi được băm để ghi mốc (ledger_record.record_hash).</summary>
     public static JsonObject LedgerRecord(ParcelRestriction r)
@@ -330,10 +333,10 @@ public sealed class RestrictionCommands(
     }
 
     private async Task<SignatureVerification> VerifySignatureAsync(
-        SignatureInput sig, Guid officerId, SignedPayloadDigest signed, CancellationToken cancellationToken)
+        SignatureInput sig, Guid officerId, SignedActionDigest signed, CancellationToken cancellationToken)
     {
         var result = await signatureVerifier.VerifyAsync(
-            sig.SignatureId!.Trim(), sig.CertificateSerial!.Trim(), officerId, signed.Digest, cancellationToken);
+            sig.SignatureId!.Trim(), sig.CertificateSerial!.Trim(), officerId, signed, cancellationToken);
         return result.Valid ? result : throw SignatureErrors.Invalid(result.FailureReason);
     }
 

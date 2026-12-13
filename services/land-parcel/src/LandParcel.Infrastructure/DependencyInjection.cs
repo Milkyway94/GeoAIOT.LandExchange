@@ -68,7 +68,6 @@ public static class DependencyInjection
         services.AddScoped<IRestrictionScanStore, DocumentServiceScanStore>();
         services.AddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
         services.AddScoped<ReconcileRequestCommands>();
-        services.AddScoped<IReconcileRequestSink, UnavailableReconcileRequestSink>();
 
         // Outbox: mọi sự kiện và bản ghi kiểm toán phát qua bộ phát của Gddd.Outbox (không tắt được).
         services.AddGdddOutbox<LandParcelDbContext>(o => configuration.GetSection(OutboxOptions.SectionName).Bind(o));
@@ -84,6 +83,9 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException($"Thiếu {IntegrationGatewayOptions.SectionName}:GrpcAddress.");
         });
         services.AddScoped<IIlisLandUserSource, GrpcIlisLandUserSource>();
+        services.AddScoped<IReconcileRequestSink, GrpcReconcileRequestSink>();
+        services.AddSingleton<IlisAvailabilityCache>();
+        services.AddScoped<IIlisAvailabilitySource, GrpcIlisAvailabilitySource>();
 
         services.Configure<ElasticsearchOptions>(configuration.GetSection(ElasticsearchOptions.SectionName));
         services.AddHttpClient<PublicParcelIndex>((sp, http) =>

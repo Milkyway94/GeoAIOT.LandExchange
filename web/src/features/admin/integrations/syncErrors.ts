@@ -84,8 +84,9 @@ export type ActionPlan =
   | { kind: "unavailable"; reason: string };
 
 /**
- * Hành động xử lý được mở cho từng mã lỗi (QT-I2, QT-I3). Giao diện chỉ dựng ba quyết định
- * confirm_external, confirm_platform, select_admin_unit.
+ * Hành động xử lý hợp lệ theo mã lỗi (docs/04 QT-I7, QT-I8; đề xuất của tài liệu, task T2.C3). Sai tổ hợp
+ * máy chủ trả 400, nên giao diện chỉ hiện đúng các hành động hợp lệ của mã lỗi. Không có no_action cho
+ * e_addr_unresolved (thửa chưa có phường, xã hiện hành thì không đóng được lỗi).
  */
 export function actionPlan(code: SyncErrorCode | undefined): ActionPlan {
   switch (code) {
@@ -95,16 +96,41 @@ export function actionPlan(code: SyncErrorCode | undefined): ActionPlan {
     case "e_addr_unresolved":
       return { kind: "select_unit" };
     case "e_treasury_ref":
-      // CẦN CHỐT: T2.11-MANUAL-ASSIGN — thân resolve không có trường khoản thu hoặc hồ sơ đích để gán;
-      // đối soát Kho bạc gán thủ công qua POST /admin/reconciliations/{id}/resolve (A-07).
+      // CẦN CHỐT: CC-175 — e_treasury_ref chưa nhận hành động nào ở /admin/sync-errors/{id}/resolve; gán thủ công
+      // đi qua POST /admin/reconciliations/{id}/resolve (A-07), trường đích khoản thu và hồ sơ chưa chốt.
       return {
         kind: "unavailable",
-        reason: "Gán thủ công khoản nộp tiền làm ở màn Tài chính và đặt cọc (đối soát Kho bạc); đặc tả hàng đợi chưa có trường khoản thu đích.",
+        reason: "Gán thủ công khoản nộp tiền làm ở màn Tài chính và đặt cọc (đối soát Kho bạc), không xử lý ở hàng đợi này.",
       };
+    case "e_cert_not_found":
+    case "e_other":
+      // CẦN CHỐT: CC-175 — tập hành động của e_cert_not_found và e_other tạm theo đề xuất QT-I7.
+      return { kind: "compare", actions: ["confirm_external", "confirm_platform", "no_action"] };
     default:
-      // CẦN CHỐT: T2.11-ACTION-BY-CODE — chưa có quy tắc hành động cho e_cert_not_found và e_other.
-      return { kind: "unavailable", reason: "Chưa có quy tắc xử lý cho mã lỗi này trong tài liệu nghiệp vụ; chuyển chi nhánh xem xét." };
+      return { kind: "unavailable", reason: "Bản ghi không có mã lỗi; chuyển chi nhánh xem xét." };
   }
+}
+
+/** Trạng thái sổ cái sau khi ghi quyết định (QT-I9, AnchorRef dạng chờ QT-AP6). */
+export const ANCHOR_UNREADABLE_TEXT = "Chưa đọc được trạng thái ghi mốc";
+
+export type DecisionAnchorView = "no_decision" | "unreadable" | "pending" | "confirmed";
+
+/**
+ * Cách hiển thị ghi mốc của quyết định xử lý lỗi:
+ * - chưa có quyết định: không có gì để ghi mốc;
+ * - có quyết định mà anchor null: không đọc được trạng thái (hết hạn đọc CC-185) — không nói "đã ghi mốc";
+ * - anchor dạng chờ hoặc chưa đủ mã thật: "đang chờ ghi mốc";
+ * - đã xác nhận và có mã thật: hiện khối mốc. Không bao giờ sinh mã.
+ */
+export function decisionAnchorView(
+  e: Pick<SyncError, "status" | "resolved_at" | "resolution_action" | "anchor">,
+  isConfirmed: (a: NonNullable<SyncError["anchor"]>) => boolean,
+): DecisionAnchorView {
+  const decided = e.status === "resolved" || e.status === "ignored" || Boolean(e.resolved_at) || Boolean(e.resolution_action);
+  if (!decided) return "no_decision";
+  if (!e.anchor) return "unreadable";
+  return isConfirmed(e.anchor) ? "confirmed" : "pending";
 }
 
 /** Độ dài tối thiểu của ghi chú quyết định (resolution_note minLength 10). */
@@ -158,7 +184,27 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   amount_vnd: "Số tiền",
   transfer_content: "Nội dung chuyển khoản",
   case_code: "Mã hồ sơ",
+  note: "Ghi chú của công dân",
 };
+
+/** Khoá đánh dấu nguồn trong platform_value của yêu cầu đối chiếu công dân (docs/03 mục 10.5, task T2.C7). */
+export const CITIZEN_RECONCILE_SOURCE = "citizen_reconcile_request";
+
+/**
+ * Bản ghi là yêu cầu đối chiếu của công dân: platform_value.source = citizen_reconcile_request. Lược đồ
+ * SyncError chưa có reconcile_request_id nên nhận biết theo khoá nguồn (xem báo cáo, Cần sửa hợp đồng).
+ */
+export function isCitizenReconcile(e: Pick<SyncError, "platform_value">): boolean {
+  return (e.platform_value as Record<string, unknown> | null | undefined)?.source === CITIZEN_RECONCILE_SOURCE;
+}
+
+/** Nhãn cột giá trị phía sàn: "Công dân khai" với yêu cầu đối chiếu của công dân, còn lại "Theo sàn". */
+export function platformColumnLabel(e: Pick<SyncError, "platform_value">): string {
+  return isCitizenReconcile(e) ? "Công dân khai" : "Theo sàn";
+}
+
+/** Khoá kỹ thuật không hiện ở bảng đối chiếu. */
+const HIDDEN_KEYS: ReadonlySet<string> = new Set(["source"]);
 
 export interface CompareRow {
   key: string;
@@ -183,7 +229,7 @@ function show(key: string, v: unknown): string {
 export function compareRows(platform: Record<string, unknown> | null | undefined, external: Record<string, unknown> | null | undefined): CompareRow[] {
   const p = platform ?? {};
   const e = external ?? {};
-  const keys = [...new Set([...Object.keys(p), ...Object.keys(e)])];
+  const keys = [...new Set([...Object.keys(p), ...Object.keys(e)])].filter((k) => !HIDDEN_KEYS.has(k));
   return keys.map((key) => {
     const a = show(key, p[key]);
     const b = show(key, e[key]);

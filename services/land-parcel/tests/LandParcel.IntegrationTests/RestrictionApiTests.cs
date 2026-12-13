@@ -154,10 +154,18 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         EventSchemas.AssertValid(releasedEvent);
         Assert.Equal(FakeOfficerAccess.OfficerTa.ToString("D"), JsonNode.Parse(releasedEvent)!["payload"]!["released_by"]!.GetValue<string>());
 
-        // Chữ ký kiểm qua document-service VerifySignature trên đúng nội dung dạng chuẩn (QT-R7).
-        var signed = LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(id, 1, ReleaseBody());
-        Assert.Equal(signed.Digest, fx.Signatures.Digests["SIG-GIA-LAP-1"]);
+        // Chữ ký kiểm qua document-service VerifySignature trên đúng nội dung dạng chuẩn (QT-R7): gửi cả
+        // signed_digest lẫn signed_object; máy chủ giả lập tự băm signed_object bằng Gddd.Signing và so.
+        var signed = LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(id, "\"1\"", ReleaseBody());
+        var sent = fx.Grpc.Documents.Received["SIG-GIA-LAP-1"];
+        Assert.Equal(signed.Digest, sent.SignedDigest.ToByteArray());
+        Assert.Equal("restriction.release", sent.SignedObject.ActionCode);
+        Assert.Equal("parcel_restriction", sent.SignedObject.TargetType);
+        Assert.Equal(id.ToString("D"), sent.SignedObject.TargetId);
+        Assert.Equal("1", sent.SignedObject.TargetVersion);
+        Assert.DoesNotContain("signature", sent.SignedObject.BodyJson, StringComparison.Ordinal);
         Assert.Equal(signed.Canonical, releaseAudit["details"]!["signed_payload"]!.GetValue<string>());
+        Assert.Equal(signed.DigestHex, releaseAudit["details"]!["signed_digest_sha256"]!.GetValue<string>());
         Assert.Equal("jcs-v1", releaseAudit["details"]!["signed_payload_canonicalization"]!.GetValue<string>());
 
         // Gỡ lần hai: 422 RESTRICTION_INVALID_TRANSITION (QT-R6).
@@ -205,6 +213,17 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
         OpenApiContract.AssertResponse("/admin/restrictions/{id}/release", "post", 502, unavailableBody);
         OpenApiContract.AssertError(unavailableBody, "INTEGRATION_UNAVAILABLE");
 
+        // If-Match yếu W/"1" chuẩn hoá thành target_version "1" (docs/09 mục 9.4a); "*" không phải số phiên bản: 400.
+        var (weak, weakBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(SignedRelease("sig-invalid")), ifMatch: "W/\"1\"");
+        Assert.Equal(HttpStatusCode.Forbidden, weak);
+        OpenApiContract.AssertError(weakBody, "AUTH_SIGNATURE_INVALID");
+        Assert.Equal("1", fx.Grpc.Documents.Received["sig-invalid"].SignedObject.TargetVersion);
+        var (star, starBody, _, _) = await SendAsync(officer, HttpMethod.Post, url, Json(SignedRelease("sig-star")), ifMatch: "*");
+        Assert.Equal(HttpStatusCode.BadRequest, star);
+        OpenApiContract.AssertError(starBody, "VALIDATION_FAILED");
+        Assert.Contains("invalid_format", starBody, StringComparison.Ordinal);
+        Assert.False(fx.Grpc.Documents.Received.ContainsKey("sig-star"));
+
         // Cả hai: văn bản và thửa giữ nguyên, không ghi kiểm toán gỡ chặn.
         Assert.Equal("active", await fx.ScalarAsync<string>("SELECT status::text FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionSignature)));
         Assert.Equal(1, await fx.ScalarAsync<int>("SELECT version FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionSignature)));
@@ -213,8 +232,8 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
 
         // Digest gửi đi là SHA-256 của JCS, ràng vào version trong If-Match.
         Assert.Equal(
-            LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(Seed.RestrictionSignature, 1, SignedRelease("sig-invalid")).Digest,
-            fx.Signatures.Digests["sig-invalid"]);
+            LandParcel.Application.Commands.RestrictionCommands.ReleaseDigest(Seed.RestrictionSignature, "\"1\"", SignedRelease("sig-invalid")).Digest,
+            fx.Grpc.Documents.Received["sig-invalid"].SignedDigest.ToByteArray());
     }
 
     [Fact]
@@ -369,7 +388,17 @@ public sealed class RestrictionApiTests(ServiceFixture fx)
     public async Task Expiry_job_marks_expired_without_releasing_and_parcel_stays_restricted()
     {
         var job = fx.Factory.Services.GetRequiredService<RestrictionExpiryJob>();
-        await job.RunOnceAsync(Ct); // tác vụ nền có thể đã chạy lúc khởi động; kết quả phải như nhau
+
+        // Tác vụ nền có thể đang chạy lúc khởi động cùng lúc với lần gọi này; khoá lạc quan để một bên thắng,
+        // bên thua nhận CONFLICT_STALE_VERSION. Gọi lại thì kết quả phải như nhau.
+        try
+        {
+            await job.RunOnceAsync(Ct);
+        }
+        catch (Gddd.Errors.GdddException ex) when (ex.Code == Gddd.Errors.ErrorCodes.ConflictStaleVersion)
+        {
+            await job.RunOnceAsync(Ct);
+        }
 
         Assert.Equal("expired", await fx.ScalarAsync<string>("SELECT status::text FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionExpiry)));
         Assert.Null(await fx.ScalarAsync<DateTime?>("SELECT released_at FROM land_parcel.parcel_restriction WHERE id = @id", ("id", Seed.RestrictionExpiry)));

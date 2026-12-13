@@ -693,8 +693,10 @@ export interface paths {
         put?: never;
         /**
          * Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
-         * @description Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 422 kèm details liệt
-         *     kê placeholder thiếu.
+         * @description Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 400 VALIDATION_FAILED,
+         *     details mỗi placeholder thiếu một phần tử (field = sample_data.<placeholder>, issue mô tả thiếu giá
+         *     trị). Đổi ở task T2.C5 (báo cáo T2.4c, đề xuất): dữ liệu mẫu thiếu là lỗi dữ liệu đầu vào, dùng mã có
+         *     sẵn, không thêm mã lỗi mới; bản trước ghi 422 mà chương 04 không có mã 422 phù hợp.
          *
          */
         post: {
@@ -738,7 +740,6 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                422: components["responses"]["UnprocessableEntity"];
             };
         };
         delete?: never;
@@ -1054,6 +1055,8 @@ export interface components {
              */
             id?: string;
             version_no?: number;
+            /** @description notification_template_version.version (khoá lạc quan), giá trị If-Match khi sửa bản nháp (task T2.C5, báo cáo T2.4c). Khác version_no (số phiên bản phát hành của mẫu). */
+            version?: number;
             /** @description notification_template_version.sample_data, dữ liệu mẫu cho xem trước (task T2.C3). */
             sample_data?: {
                 [key: string]: unknown;
@@ -1105,6 +1108,14 @@ export interface components {
             title: string;
             /** @description Nội dung đã thế placeholder; với sms, zalo là short_body nếu có. */
             body: string;
+            /**
+             * @deprecated
+             * @description Luôn là mảng rỗng (task T2.C6, đề xuất). Từ T2.C5 thiếu giá trị cho placeholder trả 400
+             *     VALIDATION_FAILED, mỗi placeholder thiếu một phần tử details (sample_data.<placeholder>), nên
+             *     phản hồi thành công không bao giờ có placeholder thiếu. Giữ trường để không phá tương thích
+             *     với bên đọc cũ; bỏ ở phiên bản API sau.
+             *
+             */
             missing_placeholders?: string[];
         };
         /** @description Phát hành là endpoint riêng và quyền riêng. KHÔNG có tham số publish trên

@@ -56,9 +56,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeCitizens Citizens { get; } = new();
 
-    public FakeSignatureVerifier Signatures { get; } = new();
-
-    public FakeReconcileRequestSink ReconcileRequests { get; } = new();
+    /// <summary>document-service và integration-gateway giả lập qua gRPC thật (TestServer).</summary>
+    public FakeGrpcServers Grpc { get; private set; } = null!;
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
@@ -71,6 +70,7 @@ public sealed class ServiceFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(Database.InitializeAsync().AsTask(), _kafka.StartAsync(), _elasticsearch.StartAsync());
+        Grpc = await FakeGrpcServers.StartAsync();
         await using (var connection = new NpgsqlConnection(Database.ConnectionString))
         {
             await connection.OpenAsync();
@@ -101,6 +101,7 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Elasticsearch:PublicParcelIndex", IndexName);
         builder.UseSetting("Identity:GrpcAddress", "http://identity.invalid");
         builder.UseSetting("IntegrationGateway:GrpcAddress", "http://integration-gateway.invalid");
+        builder.UseSetting("IntegrationGateway:AvailabilityCacheDuration", "00:00:00"); // mỗi yêu cầu hỏi gateway giả lập
         builder.UseSetting("Document:GrpcAddress", "http://document-service.invalid");
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.ConfigureServices(services =>
@@ -110,10 +111,11 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerAccessProvider>(Officers);
             services.RemoveAll<ICitizenResolver>();
             services.AddSingleton<ICitizenResolver>(Citizens);
-            services.RemoveAll<LandParcel.Application.ISignatureVerifier>();
-            services.AddSingleton<LandParcel.Application.ISignatureVerifier>(Signatures);
-            services.RemoveAll<LandParcel.Application.Commands.IReconcileRequestSink>();
-            services.AddSingleton<LandParcel.Application.Commands.IReconcileRequestSink>(ReconcileRequests);
+            // Client gRPC thật tới máy chủ giả lập: kiểm cả thông điệp gửi đi và cách đổi mã lỗi gRPC.
+            services.RemoveAll<Gddd.Document.V1.DocumentService.DocumentServiceClient>();
+            services.AddSingleton(new Gddd.Document.V1.DocumentService.DocumentServiceClient(Grpc.Channel));
+            services.RemoveAll<Gddd.Integrationgateway.V1.IlisService.IlisServiceClient>();
+            services.AddSingleton(new Gddd.Integrationgateway.V1.IlisService.IlisServiceClient(Grpc.Channel));
             services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
             services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
             services.RemoveAll<LandParcel.Application.IRestrictionScanStore>();
@@ -191,6 +193,11 @@ public sealed class ServiceFixture : IAsyncLifetime
         if (Factory is not null)
         {
             await Factory.DisposeAsync();
+        }
+
+        if (Grpc is not null)
+        {
+            await Grpc.DisposeAsync();
         }
 
         await Task.WhenAll(Database.DisposeAsync().AsTask(), _kafka.DisposeAsync().AsTask(), _elasticsearch.DisposeAsync().AsTask());
@@ -288,49 +295,6 @@ public sealed class FakeCitizens : ICitizenResolver
         vneidSubjectId.StartsWith("vneid-", StringComparison.Ordinal) && Guid.TryParseExact(vneidSubjectId["vneid-".Length..], "N", out var id)
             ? Task.FromResult(new CitizenIdentity(id, true))
             : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
-}
-
-/// <summary>
-/// Giả lập document-service VerifySignature: signature_id "sig-invalid" không hợp lệ, "sig-unavailable" thì
-/// dịch vụ không kiểm được (INTEGRATION_UNAVAILABLE); còn lại hợp lệ. Ghi lại digest đã nhận.
-/// </summary>
-public sealed class FakeSignatureVerifier : LandParcel.Application.ISignatureVerifier
-{
-    public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Digests { get; } = new(StringComparer.Ordinal);
-
-    public Task<LandParcel.Application.SignatureVerification> VerifyAsync(
-        string signatureId, string certificateSerial, Guid officerId, byte[] signedDigest, CancellationToken cancellationToken)
-    {
-        Digests[signatureId] = signedDigest;
-        return signatureId switch
-        {
-            "sig-unavailable" => throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable),
-            "sig-invalid" => Task.FromResult(new LandParcel.Application.SignatureVerification(false, "certificate_revoked", null)),
-            _ => Task.FromResult(new LandParcel.Application.SignatureVerification(true, null, DateTimeOffset.UtcNow)),
-        };
-    }
-}
-
-/// <summary>
-/// Giả lập hàng chờ đối chiếu của integration-gateway: idempotent theo request_id, cùng request_id khác nội dung thì
-/// IDEMPOTENCY_KEY_REUSED. Ghi lại yêu cầu đã nhận.
-/// </summary>
-public sealed class FakeReconcileRequestSink : LandParcel.Application.Commands.IReconcileRequestSink
-{
-    public System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid CitizenId, LandParcel.Application.Commands.ReconcileRequestInput Input, string Hash)> Received { get; } = new();
-
-    public Task<LandParcel.Application.Commands.ReconcileQueueResult> EnqueueAsync(
-        Guid requestId, Guid citizenId, LandParcel.Application.Commands.ReconcileRequestInput input, string payloadSha256, CancellationToken cancellationToken)
-    {
-        var added = Received.GetOrAdd(requestId, (citizenId, input, payloadSha256));
-        if (added.Hash != payloadSha256 || added.CitizenId != citizenId)
-        {
-            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IdempotencyKeyReused);
-        }
-
-        var replayed = !ReferenceEquals(added.Input, input);
-        return Task.FromResult(new LandParcel.Application.Commands.ReconcileQueueResult("open", replayed));
-    }
 }
 
 /// <summary>Ghi lỗi phía service ra tệp server-errors.log cạnh tệp kiểm thử để chẩn đoán khi kiểm thử hỏng.</summary>
