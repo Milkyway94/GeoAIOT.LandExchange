@@ -105,7 +105,16 @@ public interface IDocumentDirectory
 
     /// <summary>ListDocumentTypes theo hình thức.</summary>
     Task<IReadOnlyList<DocumentTypeInfo>> ListDocumentTypesAsync(CaseType caseType, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// GetDownloadUrl (task T2.C5): đổi khoá lưu do document-service cấp thành presigned URL ngắn hạn. Khoá không có hoặc không
+    /// thuộc hồ sơ thì null; document-service không phản hồi thì INTEGRATION_UNAVAILABLE. Bên gọi kiểm quyền trước khi gọi.
+    /// </summary>
+    Task<DocumentDownloadInfo?> GetDownloadUrlAsync(Guid caseId, string storageKey, CancellationToken cancellationToken);
 }
+
+/// <summary>Đường tải ngắn hạn (DocumentService.GetDownloadUrl); khoá lưu không rời service (QT-C11).</summary>
+public sealed record DocumentDownloadInfo(string DownloadUrl, DateTimeOffset ExpiresAt, string? FileName, DateTimeOffset? SignedAt);
 
 /// <summary>Trạng thái ghi mốc của một bản ghi trên lớp sổ cái primary.</summary>
 public sealed record AnchorStatusInfo(string Status, string? VerificationCode, DateTimeOffset? AnchoredAt);

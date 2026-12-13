@@ -440,6 +440,12 @@ public sealed class SystemSetting
     public string Key { get; set; } = string.Empty;
 
     public string Value { get; set; } = "null";
+
+    public string ValueType { get; set; } = string.Empty;
+
+    public int Version { get; set; } = 1;
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 /// <summary>shared.land_parcel (svc_transaction chỉ SELECT; chính sách hàng p_land_parcel_scope, p_land_parcel_public).</summary>

@@ -144,10 +144,11 @@ public sealed class CaseQueries(
     }
 
     /// <summary>
-    /// GET /cases/{id}/intake-receipt (task T2.C3): giấy tiếp nhận là PDF ký PAdES ở signed_document_key của dòng receive.
-    /// Hồ sơ chưa tiếp nhận: NOT_FOUND. CẦN CHỐT: CC-170 — mẫu giấy tiếp nhận chưa chốt nên bước tiếp nhận chưa sinh tệp;
-    /// không dựng mẫu in tự nghĩ. Khi chưa có tệp cũng trả NOT_FOUND (hợp đồng chỉ khai 200, 401, 404), và chưa có hợp
-    /// đồng nào để đổi khoá lưu thành presigned URL (document-service không có RPC tương ứng, ghi ở báo cáo T2.6d).
+    /// GET /cases/{id}/intake-receipt (task T2.C3, T2.C5): giấy tiếp nhận là PDF ký PAdES ở signed_document_key của dòng
+    /// receive; khoá lưu đổi thành presigned URL qua DocumentService.GetDownloadUrl, khoá không rời service (QT-C11). Chưa
+    /// tiếp nhận: NOT_FOUND (case, not_received). Đã tiếp nhận mà chưa có tệp, hoặc document-service không có tệp của khoá:
+    /// NOT_FOUND (intake_receipt, not_generated), không trả đường tải giả. CẦN CHỐT: CC-170 — mẫu giấy tiếp nhận chưa chốt
+    /// nên bước tiếp nhận chưa sinh tệp. document-service không phản hồi: INTEGRATION_UNAVAILABLE (502).
     /// </summary>
     public async Task<JsonObject> IntakeReceiptAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -160,8 +161,21 @@ public sealed class CaseQueries(
             throw new GdddException(ErrorCodes.NotFound, details: [Errors.Detail("case", "not_received")]);
         }
 
-        // CẦN CHỐT: CC-170 — chưa có mẫu giấy tiếp nhận, chưa có tệp; không trả đường tải giả.
-        throw new GdddException(ErrorCodes.NotFound, details: [Errors.Detail("intake_receipt", receive.SignedDocumentKey is null ? "not_generated" : "download_not_available")]);
+        if (string.IsNullOrEmpty(receive.SignedDocumentKey))
+        {
+            throw NotGenerated();
+        }
+
+        var download = await documents.GetDownloadUrlAsync(c.Id, receive.SignedDocumentKey, cancellationToken) ?? throw NotGenerated();
+        return new JsonObject
+        {
+            ["download_url"] = download.DownloadUrl,
+            ["expires_at"] = Json.Time(download.ExpiresAt),
+            ["file_name"] = download.FileName,
+            ["signed_at"] = Json.Time(download.SignedAt),
+        };
+
+        static GdddException NotGenerated() => new(ErrorCodes.NotFound, details: [Errors.Detail("intake_receipt", "not_generated")]);
     }
 
     /// <summary>GET /cases/{id}/timeline: chỉ mục hiển thị cho công dân.</summary>
