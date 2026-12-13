@@ -105,8 +105,7 @@ public sealed record ParcelLandPriceResult(ParcelReferencePrice Price, AdminUnit
 
 /// <summary>
 /// Giá tham chiếu nhà nước của một thửa theo mã thửa (<c>GET /api/v1/land-prices/parcel/{parcel_code}</c>).
-/// Tra thửa theo parcel_code cần RPC của land-parcel-service; chưa có thì trả PRICE_REFERENCE_UNAVAILABLE,
-/// không đoán thửa.
+/// Tra thửa theo parcel_code qua RPC GetParcelByCode của land-parcel-service (so khớp nguyên văn), không đoán thửa.
 /// </summary>
 public sealed class ParcelLandPriceHandler(
     IPricingReadStore store,
@@ -128,13 +127,7 @@ public sealed class ParcelLandPriceHandler(
 
         var day = effectiveOn ?? PriceLookupSupport.Today(timeProvider);
         var period = await PriceLookupSupport.SelectPeriodAsync(store, null, day, cancellationToken).ConfigureAwait(false);
-        var lookup = await parcels.FindParcelByCodeAsync(code, cancellationToken).ConfigureAwait(false);
-        if (!lookup.Supported)
-        {
-            throw PriceLookupSupport.Unavailable("parcel_code", "parcel_lookup_by_code_unavailable");
-        }
-
-        var parcel = lookup.Parcel
+        var parcel = await parcels.FindParcelByCodeAsync(code, cancellationToken).ConfigureAwait(false)
             ?? throw new GdddException(ErrorCodes.NotFound, "Không tìm thấy thửa đất.", [new ErrorDetail("parcel_code", "not_found")]);
         var (zone, row, price) = await evaluator.EvaluateAsync(parcel, period, day, cancellationToken).ConfigureAwait(false);
         var unit = await parcels.FindAdminUnitAsync(parcel.AdminUnitCode, cancellationToken).ConfigureAwait(false);

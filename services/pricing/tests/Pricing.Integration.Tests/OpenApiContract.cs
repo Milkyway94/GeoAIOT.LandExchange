@@ -31,7 +31,9 @@ internal static class OpenApiContract
 
     private static JsonNode ReadYaml(string path)
     {
-        var yaml = new DeserializerBuilder().Build().Deserialize<object>(File.ReadAllText(path));
+        // Giá trị không đặt trong nháy (true, 900) giữ kiểu bool, số như YAML 1.2 (const: true, minimum: 1 trong hợp đồng);
+        // không có tuỳ chọn này mọi vô hướng thành chuỗi và từ khoá kiểu số, bool bị so sai.
+        var yaml = new DeserializerBuilder().WithAttemptingUnquotedStringTypeDeserialization().Build().Deserialize<object>(File.ReadAllText(path));
         var json = new SerializerBuilder().JsonCompatible().Build().Serialize(yaml);
         return JsonNode.Parse(json)!;
     }

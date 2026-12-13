@@ -44,6 +44,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IPricingReadStore, PricingReadStore>();
         services.AddScoped<IPricePeriodWriter, PricePeriodWriter>();
+        services.Configure<LegacyProvinceNameOptions>(o =>
+        {
+            foreach (var item in configuration.GetSection(LegacyProvinceNameOptions.SectionName).GetChildren())
+            {
+                if (!string.IsNullOrWhiteSpace(item.Value))
+                {
+                    o.Names[item.Key] = item.Value;
+                }
+            }
+        });
         services.AddScoped<ILandParcelDirectory, LandParcelGrpcDirectory>();
         services.AddScoped<IOfficerAccessProvider, IdentityAccessProvider>();
 

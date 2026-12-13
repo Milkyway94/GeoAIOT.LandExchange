@@ -149,12 +149,35 @@ public sealed class PublicLandPriceApiTests(PricingAppFixture app)
     }
 
     [Fact]
-    public async Task Parcel_price_is_unavailable_until_land_parcel_service_can_look_up_by_code()
+    public async Task Parcel_price_by_code_uses_get_parcel_by_code()
     {
-        var error = await GetErrorAsync(
-            "/land-prices/parcel/{parcel_code}", "?effective_on=2026-06-01", (HttpStatusCode)422, "PRICE_REFERENCE_UNAVAILABLE", "GL-b001");
+        var json = await GetOkAsync("/land-prices/parcel/{parcel_code}", "?effective_on=2026-06-01", "GL-b001");
+        var data = json["data"]!;
+        Assert.Equal("GL-b001", (string?)data["parcel_code"]);
+        Assert.Equal("Z-01", (string?)data["zone"]!["zone_code"]);
+        Assert.Equal("position_1", (string?)data["position_code"]);
+        Assert.Equal(5_000_000, (long)data["price_per_m2"]!);
+        Assert.Equal(TestData.Ward, (string?)data["admin_unit"]!["code"]);
+        Assert.Equal(TestData.LegacyProvince, (string?)data["admin_unit"]!["legacy_province_code"]);
+        Assert.Equal(TestData.LegacyProvinceName, (string?)data["admin_unit"]!["legacy_province_name"]);
+    }
+
+    [Theory]
+    [InlineData("/healthz", "ok")]
+    [InlineData("/readyz", "ready")]
+    public async Task Health_endpoints_answer_without_token(string path, string status)
+    {
+        using var response = await app.Client.GetAsync(path, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+        Assert.Equal(status, (string?)json["status"]);
+    }
+
+    [Fact]
+    public async Task Parcel_price_unknown_code_is_404()
+    {
+        var error = await GetErrorAsync("/land-prices/parcel/{parcel_code}", "?effective_on=2026-06-01", HttpStatusCode.NotFound, "NOT_FOUND", "GL-ffff");
         Assert.Equal("parcel_code", (string?)error["details"]![0]!["field"]);
-        Assert.Equal("parcel_lookup_by_code_unavailable", (string?)error["details"]![0]!["issue"]);
     }
 
     [Fact]
@@ -163,9 +186,10 @@ public sealed class PublicLandPriceApiTests(PricingAppFixture app)
         await GetErrorAsync("/land-prices/parcel/{parcel_code}", "?effective_on=2020-01-01", HttpStatusCode.NotFound, "NOT_FOUND", "GL-b001");
     }
 
-    private async Task<JsonObject> GetOkAsync(string path, string query)
+    private async Task<JsonObject> GetOkAsync(string path, string query, string? parcelCode = null)
     {
-        using var response = await app.Client.GetAsync("/api/v1" + path + query, TestContext.Current.CancellationToken);
+        var concrete = parcelCode is null ? path : path.Replace("{parcel_code}", Uri.EscapeDataString(parcelCode), StringComparison.Ordinal);
+        using var response = await app.Client.GetAsync("/api/v1" + concrete + query, TestContext.Current.CancellationToken);
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(response.StatusCode == HttpStatusCode.OK, text);
         OpenApiContract.AssertResponse(path, "get", 200, text);
