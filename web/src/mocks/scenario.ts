@@ -16,10 +16,11 @@ const ROLES: readonly MockOfficerRole[] = [
  * Kết cục của yêu cầu ký từ xa khi MSW đóng vai nhà cung cấp ký số (?msw_sign=, task T2.13d):
  * signed (mặc định), pending (không bao giờ xác nhận), declined, provider_rejected, expired,
  * not_registered (422 SIGNER_CERTIFICATE_NOT_REGISTERED), unavailable (502), invalid (thao tác trả 403
- * AUTH_SIGNATURE_INVALID dù đã ký), signer_mismatch, signer_unverifiable (thao tác trả 403 AUTH_SIGNATURE_INVALID với
- * details[].issue signer_mismatch hoặc signer_identity_unverifiable, docs/04 QT-SIG6, task T2.13e), provider_mismatch
- * (yêu cầu ký kết thúc rejected/provider_mismatch như document-service thật khi chứng thư công dân không mang số định
- * danh, QT-SR6; G-SR-UNVERIFIABLE, task T2.13f).
+ * AUTH_SIGNATURE_INVALID dù đã ký), signer_mismatch (thao tác trả 403 AUTH_SIGNATURE_INVALID với details[].issue
+ * signer_mismatch, docs/04 QT-SIG6, task T2.13e), signer_unverifiable (yêu cầu ký kết thúc rejected với status_reason
+ * signer_identity_unverifiable như document-service sau T2.C13 khi chứng thư công dân không mang số định danh, QT-SR6,
+ * QT-SR10; task T2.13h), provider_mismatch (yêu cầu ký kết thúc rejected/provider_mismatch: chữ ký không khớp mã băm
+ * hoặc chứng thư thuộc người khác).
  */
 export type MockSigningOutcome =
   | "signed"

@@ -194,6 +194,7 @@ function VerifyActions({ detail }: { detail: OfficerCaseDetail }) {
         <ConcludeDialog
           caseId={target.id}
           caseCode={target.caseCode}
+          caseVersion={detail.version}
           target={concluding}
           onClose={() => setConcluding(null)}
           onDone={done}

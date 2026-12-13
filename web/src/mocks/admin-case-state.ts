@@ -12,9 +12,26 @@ type ConditionCode = Tx["schemas"]["VerificationConditionCode"];
 const caseOverrides = new Map<string, Partial<OfficerCaseSummary>>();
 const conclusions = new Map<string, ReadonlyMap<ConditionCode, VerificationCheck>>();
 
+/** Kết quả lần đầu của POST receive theo Idempotency-Key (docs/04 mục 1.6, QT-RC1). */
+export interface MockReplay {
+  /** Khoá phân biệt "cùng thân": hồ sơ, If-Match và thân yêu cầu. */
+  fingerprint: string;
+  data: unknown;
+}
+const receiveReplays = new Map<string, MockReplay>();
+
 export function resetMockAdminState(): void {
   caseOverrides.clear();
   conclusions.clear();
+  receiveReplays.clear();
+}
+
+export function getMockReceiveReplay(key: string): MockReplay | undefined {
+  return receiveReplays.get(key);
+}
+
+export function saveMockReceiveReplay(key: string, replay: MockReplay): void {
+  receiveReplays.set(key, replay);
 }
 
 /** Hồ sơ giả lập kèm thay đổi đã ghi (trạng thái, version); không có thì undefined. */

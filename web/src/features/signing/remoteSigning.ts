@@ -120,10 +120,10 @@ export function outcomeOf(req: SigningRequest): Signature {
 }
 
 /**
- * Ánh xạ `status_reason` của yêu cầu ký `rejected` (docs/04 QT-SR10) sang loại lỗi hiển thị. Ngoài năm mã QT-SR10,
- * nhận trước `signer_identity_unverifiable` và `signer_mismatch` (mã `failure_reason` của QT-SIG6) để khi hợp đồng
- * tách riêng trường hợp chứng thư không chứng minh được danh tính khỏi `provider_mismatch` (G-SR-UNVERIFIABLE, báo cáo
- * V2 lần 4) thì giao diện không phải sửa. Mã lạ: nhóm "nhà cung cấp từ chối" như QT-SR10 quy định.
+ * Ánh xạ `status_reason` của yêu cầu ký `rejected` (docs/04 QT-SR10) sang loại lỗi hiển thị. `signer_identity_unverifiable`
+ * (thêm ở T2.C13: công dân ký bằng chứng thư không chứng minh được danh tính, QT-SIG6 bước c) có câu hướng dẫn riêng;
+ * `provider_mismatch` chỉ còn nghĩa chữ ký không khớp mã băm hoặc chứng thư thuộc người khác. Nhận thêm `signer_mismatch`
+ * (mã `failure_reason` của QT-SIG6) phòng khi nhà cung cấp chuyển nguyên mã. Mã lạ: nhóm "nhà cung cấp từ chối" như QT-SR10.
  */
 export function rejectedKind(reason: string | null | undefined): SigningFailure {
   switch (reason) {
@@ -247,10 +247,10 @@ export function signingFailureText(kind: SigningFailure, audience: SigningAudien
     case "provider_rejected":
       return "Nhà cung cấp dịch vụ ký số từ chối yêu cầu ký. Có thể ký lại bằng một yêu cầu mới; lặp lại nhiều lần thì liên hệ nhà cung cấp.";
     case "provider_mismatch":
-      // G-SR-UNVERIFIABLE: hiện document-service gộp "chứng thư không mang số định danh" (QT-SIG6 bước c) vào
-      // provider_mismatch (QT-SR6), nên câu cho công dân phải nêu cả hướng dẫn của trường hợp đó.
+      // QT-SR10 sau T2.C13: chữ ký không khớp mã băm hoặc chứng thư thuộc người khác. Trường hợp chứng thư không mang số
+      // định danh đã tách thành signer_identity_unverifiable (câu riêng ở identity_unverifiable).
       return audience === "citizen"
-        ? `Chữ ký nhận về không khớp nội dung cần ký, hoặc hệ thống không xác định được chứng thư đã dùng là của bạn, nên không được dùng. ${CITIZEN_CERT_GUIDANCE}`
+        ? "Chữ ký nhận về không khớp nội dung cần ký, hoặc chứng thư số đã dùng không phải của bạn, nên không được dùng. Hãy ký lại bằng chứng thư số cá nhân của chính bạn bằng một yêu cầu mới."
         : "Chữ ký nhận về không khớp nội dung cần ký hoặc không thuộc chứng thư của bạn, nên không được dùng. Có thể ký lại bằng một yêu cầu mới.";
     case "identity_unverifiable":
       return audience === "citizen" ? CITIZEN_UNVERIFIABLE_TEXT : OFFICER_UNVERIFIABLE_TEXT;

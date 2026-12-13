@@ -214,6 +214,9 @@ export function receiveErrorText(e: unknown): string {
 
 /** Câu lỗi kết luận thủ công một khoản Điều 55. */
 export function conclusionErrorText(e: unknown): string {
+  if (e instanceof ApiError && e.code === "CONFLICT_STALE_VERSION") {
+    return "Hồ sơ vừa được thay đổi ở nơi khác (có thể một cán bộ khác vừa ghi kết luận). Hồ sơ và bảng kiểm đã được tải lại; xem kết quả mới rồi ghi lại kết luận nếu vẫn cần.";
+  }
   if (e instanceof ApiError && e.code === "CASE_TYPE_NOT_ASSIGNED") {
     return "Hình thức giao dịch của hồ sơ này chưa được giao cho tài khoản của bạn nên chưa kết luận được.";
   }
@@ -246,4 +249,30 @@ export function supplementError(docTypes: readonly string[], reason: string): st
 /** Khoá chống xử lý trùng cho mỗi lần bấm (Idempotency-Key, docs/04 mục 1.6). */
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
+}
+
+/** Lỗi do không tới được máy chủ (mất kết nối): yêu cầu có thể đã được xử lý hoặc chưa. */
+export function isNetworkError(e: unknown): boolean {
+  return e instanceof ApiError && e.kind === "network";
+}
+
+/**
+ * Khoá Idempotency-Key cho lần gửi tiếp theo của một thao tác (docs/04 mục 1.6, QT-RC1): lần trước hỏng do mạng thì
+ * dùng lại khoá cũ (máy chủ có thể đã xử lý, gửi lại cùng khoá thì nhận kết quả lần đầu thay vì 409); còn lại, mỗi lần
+ * cán bộ bấm chủ động là một khoá mới.
+ */
+export function nextIdempotencyKey(previousKey: string | null, previousError: unknown): string {
+  return previousKey !== null && isNetworkError(previousError) ? previousKey : newIdempotencyKey();
+}
+
+/**
+ * Version hồ sơ trong header ETag (docs/04 mục 1.8: `"<version>"`, chấp nhận cả dạng không ngoặc kép và tiền tố W/).
+ * Không có hoặc sai dạng: null, bên gọi tải lại hồ sơ để lấy version.
+ */
+export function versionFromEtag(etag: string | null | undefined): number | null {
+  if (!etag) return null;
+  let t = etag.trim();
+  if (t.startsWith("W/")) t = t.slice(2);
+  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) t = t.slice(1, -1);
+  return /^\d+$/.test(t) ? Number(t) : null;
 }

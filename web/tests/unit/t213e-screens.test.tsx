@@ -186,17 +186,19 @@ describe("C-09 và C-10", () => {
     return res.data!;
   }
 
+  // signer_unverifiable: từ T2.13h yêu cầu ký kết thúc rejected/signer_identity_unverifiable (QT-SR10) nên lỗi hiện ở
+  // khối ký ("Dữ liệu đã nhập được giữ nguyên"); signer_mismatch vẫn là 403 khi nộp ("Hồ sơ vẫn là hồ sơ nháp").
   it.each([
-    ["signer_unverifiable", /không mang số định danh cá nhân/],
-    ["signer_mismatch", /không phải của bạn/],
-  ] as const)("C-09 %s: thông điệp riêng, hồ sơ giữ nháp", async (outcome, text) => {
+    ["signer_unverifiable", /không mang số định danh cá nhân/, /Dữ liệu đã nhập được giữ nguyên/],
+    ["signer_mismatch", /không phải của bạn/, /Hồ sơ vẫn là hồ sơ nháp/],
+  ] as const)("C-09 %s: thông điệp riêng, hồ sơ giữ nháp", async (outcome, text, keep) => {
     setMockSigningOutcome(outcome);
     const d = await draft();
     renderWithClient(<CaseSubmitSigning detail={d} onBack={() => undefined} />);
     fireEvent.click(screen.getByLabelText(/Tôi cam đoan/));
     fireEvent.click(screen.getByRole("button", { name: /Ký số và gửi hồ sơ/ }));
     expect(await screen.findByText(text, undefined, WAIT)).toBeInTheDocument();
-    expect(screen.getByText(/Hồ sơ vẫn là hồ sơ nháp/)).toBeInTheDocument();
+    expect(screen.getByText(keep)).toBeInTheDocument();
   });
 
   it("C-10: giấy tiếp nhận chưa phát hành (404 not_generated) thì không hiện nút tải", async () => {

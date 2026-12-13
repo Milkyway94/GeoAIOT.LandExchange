@@ -27,13 +27,20 @@ import {
   mockAuditProof,
   mockCaseDetail,
 } from "./fixtures-admin";
-import { concludeMockCondition, currentMockCase, currentMockVerification, updateMockCase } from "./admin-case-state";
+import {
+  concludeMockCondition,
+  currentMockCase,
+  currentMockVerification,
+  getMockReceiveReplay,
+  saveMockReceiveReplay,
+  updateMockCase,
+} from "./admin-case-state";
 import { MOCK_DOCUMENT_TYPES } from "./fixtures-documents";
 import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
 import { mockOfficer } from "./fixtures";
 import { withReviewDate } from "./handlers-access-review";
 import { syncDecisionActorId } from "./handlers-integrations";
-import { checkMockSignature } from "./handlers-signing";
+import { checkMockSignature, normalizeIfMatch } from "./handlers-signing";
 import { getMockOfficerRole, isMockReceiveStale, isMockRejectReasonInactive } from "./scenario";
 
 function denied(permission: string): Response | null {
@@ -188,6 +195,8 @@ export const adminHandlers = [
     const sig = checkMockSignature(request, body, { actionCode: "case.approve", targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
     if (sig) return sig;
     const c = findCase(params.id);
+    // If-Match là version hồ sơ (mục 1.8); sau một lần kết luận version đã tăng (QT-VD1) nên duyệt trên version cũ bị 409.
+    if (c && normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
     const dual = c?.id === MOCK_ADMIN_CASES[1]?.id;
     return json({ data: { case_code: c?.case_code, state: dual ? "pending_leader_approval" : "published", message: dual ? "Giá trị giao dịch vượt ngưỡng, hồ sơ chuyển chờ lãnh đạo đơn vị duyệt thêm." : undefined } });
   }),
@@ -217,22 +226,32 @@ export const adminHandlers = [
     return json({ data: { case_code: c.case_code, state: "verifying", version: (c.version ?? 1) + 1, assignment: { officer: me(), role_code: "verification_officer", assignment_reason: "manual", assigned_at: new Date().toISOString() } } });
   }),
   // Tiếp nhận hồ sơ (bước 2, docs/07 A-03, CC-195): If-Match, thân tuỳ chọn { note }, submitted -> received.
+  // Idempotency-Key tuỳ chọn (QT-RC1): cùng khoá cùng thân trả lại kết quả lần đầu kèm Idempotent-Replay: true; cùng khoá
+  // khác thân 409 IDEMPOTENCY_KEY_REUSED; không có khoá thì không lỗi.
   http.post(`${BASE}/admin/cases/:id/receive`, async ({ params, request }) => {
     const d = denied("case.intake");
     if (d) return d;
     const c = findCase(params.id);
     if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    const key = request.headers.get("Idempotency-Key");
+    const fingerprint = `${c.id}|${request.headers.get("If-Match") ?? ""}|${await request.text()}`;
+    const replay = key ? getMockReceiveReplay(key) : undefined;
+    if (replay) {
+      if (replay.fingerprint !== fingerprint) return envelope(409, "IDEMPOTENCY_KEY_REUSED", "Khoá chống xử lý trùng đã dùng cho một yêu cầu khác.");
+      return HttpResponse.json({ data: replay.data }, { headers: { "Idempotent-Replay": "true" } });
+    }
     if (isMockReceiveStale() || request.headers.get("If-Match") !== String(c.version)) return STALE();
     if (c.state !== "submitted") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở trạng thái chờ tiếp nhận.");
     const next = updateMockCase(c.id, { state: "received", step_no: 2, version: (c.version ?? 1) + 1, current_step_due_at: "2026-12-18T17:00:00+07:00" });
-    return json({
-      data: {
-        id: next?.id, case_code: next?.case_code, state: next?.state, step_no: next?.step_no,
-        current_step_due_at: next?.current_step_due_at, sla_paused: false, audit_log_id: crypto.randomUUID(), version: next?.version,
-      },
-    });
+    const data = {
+      id: next?.id, case_code: next?.case_code, state: next?.state, step_no: next?.step_no,
+      current_step_due_at: next?.current_step_due_at, sla_paused: false, audit_log_id: crypto.randomUUID(), version: next?.version,
+    };
+    if (key) saveMockReceiveReplay(key, { fingerprint, data });
+    return json({ data });
   }),
-  // Kết luận chính thức một khoản Điều 55 (case.eligibility.decide). Hợp đồng không có If-Match cho thao tác này.
+  // Kết luận chính thức một khoản Điều 55 (case.eligibility.decide). If-Match bắt buộc là version của hồ sơ (QT-VD1):
+  // thiếu 400 issue required, sai dạng 400 issue invalid_format, lệch 409; thành công tăng version, trả ETag mới.
   http.patch(`${BASE}/admin/cases/:id/verification/:code`, async ({ params, request }) => {
     const d = denied("case.eligibility.decide");
     if (d) return d;
@@ -240,6 +259,10 @@ export const adminHandlers = [
     if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
     const code = String(params.code);
     if (!CONDITIONS.includes(code)) return envelope(400, "VALIDATION_FAILED", "Mã điều kiện không hợp lệ.", [{ field: "condition_code", issue: "invalid" }]);
+    const ifMatch = normalizeIfMatch(request.headers.get("If-Match"));
+    if (ifMatch === null) return envelope(400, "VALIDATION_FAILED", "Thiếu If-Match.", [{ field: "If-Match", issue: "required" }]);
+    if (!/^\d+$/.test(ifMatch)) return envelope(400, "VALIDATION_FAILED", "If-Match sai dạng.", [{ field: "If-Match", issue: "invalid_format" }]);
+    if (ifMatch !== String(c.version)) return STALE();
     if (c.state !== "verifying") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước xác thực pháp lý.");
     const body = (await request.json()) as Record<string, unknown>;
     const bad = [
@@ -261,7 +284,9 @@ export const adminHandlers = [
       is_preliminary: false,
       version: 1,
     });
-    return json({ data: check });
+    const version = (c.version ?? 1) + 1;
+    updateMockCase(c.id, { version });
+    return HttpResponse.json({ data: check }, { headers: { ETag: `"${version}"` } });
   }),
   http.get(`${BASE}/admin/cases/:id/assignable-officers`, async ({ params, request }) => {
     const r = await guard("case.reassign");
