@@ -23,27 +23,24 @@ public sealed class DocumentOptions
 }
 
 /// <summary>
-/// Kiểm chữ ký số qua <c>gddd.document.v1.DocumentService/VerifySignature</c> (docs/04 QT-R7). Mọi lỗi gọi
-/// (không phản hồi, chưa kiểm được thu hồi CC-148, chưa hiện thực) đều là INTEGRATION_UNAVAILABLE (502): không
-/// kiểm được thì không gỡ chặn, không có đường bỏ qua bước kiểm.
+/// Kiểm chữ ký số qua <c>gddd.document.v1.DocumentService/VerifySignature</c> (docs/04 QT-R7). Gửi
+/// <c>signed_digest</c> kèm <c>signed_object</c> (đối tượng năm khoá của docs/09 mục 9.4a) để document-service tự
+/// tuần tự hoá JCS, băm, so và lưu chuỗi JCS (task T2.C5). <c>valid = false</c> (kể cả <c>digest_mismatch</c>)
+/// trả về cho tầng ứng dụng, thành 403 AUTH_SIGNATURE_INVALID. Mọi lỗi gọi (không phản hồi, chưa kiểm được thu
+/// hồi CC-148, chưa hiện thực) đều là INTEGRATION_UNAVAILABLE (502): không kiểm được thì không gỡ chặn, không có
+/// đường bỏ qua bước kiểm.
 /// </summary>
 public sealed class GrpcSignatureVerifier(DocumentService.DocumentServiceClient client, IOptions<DocumentOptions> options) : ISignatureVerifier
 {
     /// <inheritdoc />
     public async Task<SignatureVerification> VerifyAsync(
-        string signatureId, string certificateSerial, Guid officerId, byte[] signedDigest, CancellationToken cancellationToken)
+        string signatureId, string certificateSerial, Guid officerId, SignedActionDigest signedAction, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(signedDigest);
+        ArgumentNullException.ThrowIfNull(signedAction);
         try
         {
             var response = await client.VerifySignatureAsync(
-                new VerifySignatureRequest
-                {
-                    SignatureId = signatureId,
-                    CertificateSerial = certificateSerial,
-                    OfficerId = officerId.ToString("D"),
-                    SignedDigest = ByteString.CopyFrom(signedDigest),
-                },
+                BuildRequest(signatureId, certificateSerial, officerId, signedAction),
                 deadline: DateTime.UtcNow.Add(options.Value.CallTimeout),
                 cancellationToken: cancellationToken);
             return new SignatureVerification(
@@ -53,6 +50,32 @@ public sealed class GrpcSignatureVerifier(DocumentService.DocumentServiceClient 
         {
             throw new GdddException(ErrorCodes.IntegrationUnavailable, "Không kiểm được chữ ký số.", innerException: ex);
         }
+    }
+
+    /// <summary>Thông điệp gửi đi: mã băm 32 byte và đối tượng được ký (thân đã bỏ khối signature, dạng JCS).</summary>
+    public static VerifySignatureRequest BuildRequest(string signatureId, string certificateSerial, Guid officerId, SignedActionDigest signedAction)
+    {
+        ArgumentNullException.ThrowIfNull(signedAction);
+        var signedObject = new SignedObject
+        {
+            ActionCode = signedAction.Action.ActionCode,
+            TargetType = signedAction.Action.TargetType,
+            TargetId = signedAction.Action.TargetId,
+            BodyJson = signedAction.BodyJson(),
+        };
+        if (signedAction.Action.TargetVersion is { } version)
+        {
+            signedObject.TargetVersion = version; // vắng mặt ứng với null (proto optional)
+        }
+
+        return new VerifySignatureRequest
+        {
+            SignatureId = signatureId,
+            CertificateSerial = certificateSerial,
+            OfficerId = officerId.ToString("D"),
+            SignedDigest = ByteString.CopyFrom(signedAction.Digest),
+            SignedObject = signedObject,
+        };
     }
 }
 

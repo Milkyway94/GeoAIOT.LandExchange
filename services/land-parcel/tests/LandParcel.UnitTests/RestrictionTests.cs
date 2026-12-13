@@ -276,7 +276,7 @@ public sealed class RestrictionTests
             ["signature"] = new JsonObject { ["signature_id"] = "SIG-1", ["certificate_serial"] = "CERT-1" },
             ["release_note"] = "Đã có quyết định huỷ bỏ (giả lập).",
         };
-        var a = Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, body);
+        var a = Application.Commands.RestrictionCommands.ReleaseDigest(id, "\"3\"", body);
 
         Assert.Equal(
             "{\"action_code\":\"restriction.release\",\"body\":{\"release_note\":\"Đã có quyết định huỷ bỏ (giả lập).\"},"
@@ -288,10 +288,10 @@ public sealed class RestrictionTests
 
         // Khối signature không thuộc dữ liệu được ký; version, mã đối tượng, nội dung đều thuộc.
         var otherSignature = new JsonObject { ["release_note"] = "Đã có quyết định huỷ bỏ (giả lập).", ["signature"] = new JsonObject { ["signature_id"] = "SIG-2" } };
-        Assert.Equal(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, otherSignature).Digest);
-        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 4, body).Digest);
-        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(Guid.CreateVersion7(), 3, body).Digest);
-        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, 3, new JsonObject { ["release_note"] = "Nội dung khác (giả lập)." }).Digest);
+        Assert.Equal(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, "W/\"3\"", otherSignature).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, "\"4\"", body).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(Guid.CreateVersion7(), "\"3\"", body).Digest);
+        Assert.NotEqual(a.Digest, Application.Commands.RestrictionCommands.ReleaseDigest(id, "\"3\"", new JsonObject { ["release_note"] = "Nội dung khác (giả lập)." }).Digest);
     }
 
     [Fact]

@@ -2,4 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="../../src/LandParcel.Infrastructure/LandParcel.Infrastructure.csproj" />
   </ItemGroup>
+
+  <!-- Tìm gốc kho để đọc vector JCS dùng chung libs/testdata/jcs/vectors.json (chỉ liên kết, không sửa libs). -->
+  <ItemGroup>
+    <Compile Include="../../../../libs/dotnet/tests/Shared/RepoPaths.cs" Link="Shared/RepoPaths.cs" />
+  </ItemGroup>
 </Project>

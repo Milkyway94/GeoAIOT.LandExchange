@@ -184,21 +184,22 @@ internal static class Seed
           ('0195f000-0000-7000-8000-000000000055', 'GL-TOA-55', 'court_order', 'Toà án Giả Lập', '2025-01-01', '2026-01-01', 'expired',
             'block_all', 'court_manual', '0195f000-0000-7000-8000-0000000000a3', 'scan/gia-lap-55.pdf');
         INSERT INTO land_parcel.sync_error_queue (id, endpoint_code, error_code, error_message, parcel_id, external_value, status,
-            resolution_action, resolved_by, resolved_at, resolution_note, locked_parcel, admin_unit_code, admin_unit_candidate_codes) VALUES
+            resolution_action, resolved_by, resolved_at, resolution_note, locked_parcel, admin_unit_code, admin_unit_candidate_codes,
+            resolution_audit_log_id) VALUES
           ('0195f000-0000-7000-8000-0000000005e1', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000051',
-            NULL, 'resolved', 'confirm_external', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+            NULL, 'resolved', 'confirm_external', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000601'),
           ('0195f000-0000-7000-8000-0000000005e2', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000052',
             '{"area_m2":"105.30","certificate_area_m2":"100.00"}', 'resolved', 'confirm_external', '0195f000-0000-7000-8000-0000000000a3', now(),
-            'Giả lập', true, '92TA', '{}'),
+            'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000602'),
           ('0195f000-0000-7000-8000-0000000005e3', 'ilis', 'e_addr_unresolved', 'Địa chỉ cũ (giả lập)', '0195f000-0000-7000-8000-000000000053',
-            NULL, 'resolved', 'select_admin_unit', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, NULL, '{92NK,92PD}'),
+            NULL, 'resolved', 'select_admin_unit', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, NULL, '{92NK,92PD}', '0195f000-0000-7000-8000-000000000603'),
           ('0195f000-0000-7000-8000-0000000005e4', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000054',
-            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000604'),
           ('0195f000-0000-7000-8000-0000000005f4', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000054',
-            NULL, 'open', NULL, NULL, NULL, NULL, true, '92TA', '{}'),
+            NULL, 'open', NULL, NULL, NULL, NULL, true, '92TA', '{}', NULL),
           ('0195f000-0000-7000-8000-0000000005e5', 'ilis', 'e_mismatch_owner', 'Lệch chủ (giả lập)', '0195f000-0000-7000-8000-000000000055',
-            NULL, 'resolved', 'confirm_platform', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}'),
+            NULL, 'resolved', 'confirm_platform', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000606'),
           ('0195f000-0000-7000-8000-0000000005e8', 'ilis', 'e_area_diff', 'Lệch diện tích (giả lập)', '0195f000-0000-7000-8000-000000000058',
-            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}');
+            NULL, 'resolved', 'no_action', '0195f000-0000-7000-8000-0000000000a3', now(), 'Giả lập', true, '92TA', '{}', '0195f000-0000-7000-8000-000000000607');
         """;
 }
