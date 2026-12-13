@@ -211,7 +211,9 @@ public sealed record RestrictionCreateResultDto(RestrictionDto Restriction, Rest
 /// <param name="NewLast7d">Văn bản ghi nhận trong 7 ngày gần nhất.</param>
 /// <param name="ExpiringIn30d">Văn bản đang hiệu lực hết hiệu lực trong 30 ngày tới (BR-034).</param>
 /// <param name="BySource">Văn bản đang hiệu lực theo nguồn.</param>
-public sealed record RestrictionSummaryDto(int ActiveCount, int AffectedParcelCount, int NewLast7d, int ExpiringIn30d, IReadOnlyDictionary<string, int> BySource);
+/// <param name="ByType">Văn bản đang hiệu lực theo restriction_type (task T2.C3); loại không có văn bản thì vắng.</param>
+public sealed record RestrictionSummaryDto(
+    int ActiveCount, int AffectedParcelCount, int NewLast7d, int ExpiringIn30d, IReadOnlyDictionary<string, int> BySource, IReadOnlyDictionary<string, int> ByType);
 
 /// <summary>Một nguồn tiếp nhận văn bản (GET /admin/restrictions/sources).</summary>
 /// <param name="Source">restriction_source.</param>

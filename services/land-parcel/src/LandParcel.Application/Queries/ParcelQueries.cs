@@ -137,26 +137,43 @@ public sealed class ParcelQueries(
         return ParcelMapper.ToOfficerDto(parcel, catalog, detail: true, Today);
     }
 
-    /// <summary>Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính, trong phạm vi.</summary>
-    public async Task<AddressResolutionQueueDto> AddressResolutionQueueAsync(PageRequest page, CancellationToken cancellationToken)
+    /// <summary>
+    /// Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính (GET /admin/parcels/address-resolution, lược đồ
+    /// task T2.C3): thửa có address_resolution_status khác confirmed, trong phạm vi (lớp 1 qua
+    /// <see cref="ILandParcelDb.Parcels"/>). Quyền parcel.admin_unit.resolve. count_by_status đếm theo mọi trạng
+    /// thái mở trong phạm vi, không theo bộ lọc, để giao diện hiện số trên từng thẻ lọc.
+    /// </summary>
+    public async Task<(AddressResolutionQueueDto Queue, PageMetaDto Meta)> AddressResolutionQueueAsync(
+        string? status, PageRequest page, CancellationToken cancellationToken)
     {
-        actor.Require(Permissions.ParcelRead);
-        string[] open = [AddressResolutionStatus.Pending, AddressResolutionStatus.NeedsManual, AddressResolutionStatus.Unresolved];
+        actor.Require(Permissions.ParcelAdminUnitResolve);
+        string[] open = [AddressResolutionStatus.Pending, AddressResolutionStatus.AutoMatched, AddressResolutionStatus.NeedsManual, AddressResolutionStatus.Unresolved];
+        string[] wanted = open;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            wanted = open.Contains(status, StringComparer.Ordinal)
+                ? [status]
+                : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("address_resolution_status", "unknown_value")]);
+        }
+
         var counts = await db.Parcels.AsNoTracking()
             .Where(p => open.Contains(p.AddressResolutionStatus))
             .GroupBy(p => p.AddressResolutionStatus)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var items = await WithChildren(db.Parcels.AsNoTracking())
-            .Where(p => open.Contains(p.AddressResolutionStatus))
+        var filtered = db.Parcels.AsNoTracking().Where(p => wanted.Contains(p.AddressResolutionStatus));
+        var total = await filtered.CountAsync(cancellationToken);
+        var items = await WithChildren(filtered)
             .OrderBy(p => p.ParcelCode)
             .Skip(page.Skip).Take(page.PageSize)
             .AsSingleQuery()
             .ToListAsync(cancellationToken);
         var catalog = await catalogProvider.GetAsync(cancellationToken);
-        return new AddressResolutionQueueDto(
-            [.. items.Select(p => ParcelMapper.ToOfficerDto(p, catalog, detail: true, Today))],
-            counts.ToDictionary(c => c.Key, c => c.Count, StringComparer.Ordinal));
+        return (
+            new AddressResolutionQueueDto(
+                [.. items.Select(p => ParcelMapper.ToOfficerDto(p, catalog, detail: true, Today))],
+                counts.ToDictionary(c => c.Key, c => c.Count, StringComparer.Ordinal)),
+            page.Meta(total));
     }
 
     /// <summary>

@@ -119,6 +119,7 @@ public sealed class ParcelApiTests(ServiceFixture fx)
         Assert.Equal(HttpStatusCode.OK, status);
         OpenApiContract.AssertResponse("/me/parcels", "get", 200, body);
         Assert.Equal(["GL-TA-001"], Codes(root));
+        Assert.True(root.GetProperty("meta").GetProperty("ilis_available").GetBoolean()); // đọc bản sao, không có lần đọc iLIS lỗi
 
         var (detail, detailBody, _) = await GetAsync(fx.Citizen(Seed.CitizenOwnerTa1), "/api/v1/me/parcels/GL-TA-001");
         Assert.Equal(HttpStatusCode.OK, detail);
@@ -126,6 +127,64 @@ public sealed class ParcelApiTests(ServiceFixture fx)
 
         var (other, _, _) = await GetAsync(fx.Citizen(Seed.CitizenOther), "/api/v1/me/parcels/GL-TA-001");
         Assert.Equal(HttpStatusCode.NotFound, other);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body, JsonElement Root, System.Net.Http.Headers.HttpResponseHeaders Headers)> PostAsync(
+        HttpClient client, string url, string json, string? idempotencyKey)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(url, UriKind.Relative))
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+        if (idempotencyKey is not null)
+        {
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        using var doc = JsonDocument.Parse(body.Length == 0 ? "{}" : body);
+        return (response.StatusCode, body, doc.RootElement.Clone(), response.Headers);
+    }
+
+    [Fact]
+    public async Task Citizen_reconcile_request_is_queued_once_per_idempotency_key()
+    {
+        const string Url = "/api/v1/me/parcels/reconcile-request";
+        const string Body = """{"certificate_no":"CS 000777 (giả lập)","admin_unit_code":"92TA","note":"Không thấy thửa trong danh sách (giả lập)"}""";
+        var citizen = fx.Citizen(Seed.CitizenOther);
+        var key = Guid.NewGuid().ToString("D");
+
+        var (status, body, root, _) = await PostAsync(citizen, Url, Body, key);
+        Assert.Equal(HttpStatusCode.OK, status);
+        OpenApiContract.AssertResponse("/me/parcels/reconcile-request", "post", 200, body);
+        var requestId = Guid.Parse(root.GetProperty("data").GetProperty("request_id").GetString()!);
+        Assert.Equal("open", root.GetProperty("data").GetProperty("status").GetString());
+        Assert.Equal(LandParcel.Application.Commands.ReconcileRequestCommands.IdFor(Seed.CitizenOther, key), requestId);
+        Assert.Equal("CS 000777 (giả lập)", fx.ReconcileRequests.Received[requestId].Input.CertificateNo);
+
+        // Cùng khoá, cùng thân: phát lại. Cùng khoá, thân khác: IDEMPOTENCY_KEY_REUSED.
+        var (again, _, againRoot, headers) = await PostAsync(citizen, Url, Body, key);
+        Assert.Equal(HttpStatusCode.OK, again);
+        Assert.Equal(requestId.ToString("D"), againRoot.GetProperty("data").GetProperty("request_id").GetString());
+        Assert.Equal("true", headers.GetValues("Idempotent-Replay").Single());
+        var (reused, reusedBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"CS 000778 (giả lập)"}""", key);
+        Assert.Equal(HttpStatusCode.Conflict, reused);
+        OpenApiContract.AssertError(reusedBody, "IDEMPOTENCY_KEY_REUSED");
+
+        // Thiếu khoá, trường lạ, phường xã không hiện hành, cán bộ gọi: bị chặn.
+        var (noKey, noKeyBody, _, _) = await PostAsync(citizen, Url, Body, null);
+        Assert.Equal(HttpStatusCode.BadRequest, noKey);
+        OpenApiContract.AssertError(noKeyBody, "IDEMPOTENCY_KEY_REQUIRED");
+        var (extra, extraBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"x","cccd_image":"y"}""", Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.BadRequest, extra);
+        OpenApiContract.AssertResponse("/me/parcels/reconcile-request", "post", 400, extraBody);
+        Assert.Contains("unknown_field", extraBody, StringComparison.Ordinal);
+        var (legacy, legacyBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"x","admin_unit_code":"92L03"}""", Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.BadRequest, legacy);
+        Assert.Contains("admin_unit_code", legacyBody, StringComparison.Ordinal);
+        var (officer, _, _, _) = await PostAsync(fx.Officer(FakeOfficerAccess.OfficerTa), Url, Body, Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.Unauthorized, officer);
     }
 
     [Fact]

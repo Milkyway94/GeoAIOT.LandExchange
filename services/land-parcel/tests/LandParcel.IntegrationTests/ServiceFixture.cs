@@ -58,6 +58,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeSignatureVerifier Signatures { get; } = new();
 
+    public FakeReconcileRequestSink ReconcileRequests { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
@@ -110,6 +112,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<ICitizenResolver>(Citizens);
             services.RemoveAll<LandParcel.Application.ISignatureVerifier>();
             services.AddSingleton<LandParcel.Application.ISignatureVerifier>(Signatures);
+            services.RemoveAll<LandParcel.Application.Commands.IReconcileRequestSink>();
+            services.AddSingleton<LandParcel.Application.Commands.IReconcileRequestSink>(ReconcileRequests);
             services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
             services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
             services.RemoveAll<LandParcel.Application.IRestrictionScanStore>();
@@ -304,6 +308,28 @@ public sealed class FakeSignatureVerifier : LandParcel.Application.ISignatureVer
             "sig-invalid" => Task.FromResult(new LandParcel.Application.SignatureVerification(false, "certificate_revoked", null)),
             _ => Task.FromResult(new LandParcel.Application.SignatureVerification(true, null, DateTimeOffset.UtcNow)),
         };
+    }
+}
+
+/// <summary>
+/// Giả lập hàng chờ đối chiếu của integration-gateway: idempotent theo request_id, cùng request_id khác nội dung thì
+/// IDEMPOTENCY_KEY_REUSED. Ghi lại yêu cầu đã nhận.
+/// </summary>
+public sealed class FakeReconcileRequestSink : LandParcel.Application.Commands.IReconcileRequestSink
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<Guid, (Guid CitizenId, LandParcel.Application.Commands.ReconcileRequestInput Input, string Hash)> Received { get; } = new();
+
+    public Task<LandParcel.Application.Commands.ReconcileQueueResult> EnqueueAsync(
+        Guid requestId, Guid citizenId, LandParcel.Application.Commands.ReconcileRequestInput input, string payloadSha256, CancellationToken cancellationToken)
+    {
+        var added = Received.GetOrAdd(requestId, (citizenId, input, payloadSha256));
+        if (added.Hash != payloadSha256 || added.CitizenId != citizenId)
+        {
+            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IdempotencyKeyReused);
+        }
+
+        var replayed = !ReferenceEquals(added.Input, input);
+        return Task.FromResult(new LandParcel.Application.Commands.ReconcileQueueResult("open", replayed));
     }
 }
 

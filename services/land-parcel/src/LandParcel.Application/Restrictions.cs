@@ -171,6 +171,17 @@ public static class RestrictionInput
                         ? edit with { Impact = PatchValue.Of(i) }
                         : edit;
                     break;
+                case "affected_area_m2":
+                    // Task T2.C3: number|null, minimum 0, multipleOf 0.01. Bắt buộc khác null khi impact (sau khi áp
+                    // thân) là partial_limit: kiểm ở tầng miền. Mốc so diện tích thửa: CẦN CHỐT: CC-165.
+                    edit = edit with { AffectedAreaM2 = PatchValue.Of(Area(node, name, errors)) };
+                    break;
+                case "affects_condition":
+                    // Task T2.C3: thay toàn bộ danh sách; minItems 1, uniqueItems kiểm ở tầng miền.
+                    edit = ConditionList(node, name, errors) is { } list
+                        ? edit with { AffectsCondition = PatchValue.Of<IReadOnlyList<VerificationConditionCode>>(list) }
+                        : edit;
+                    break;
                 case "status":
                     // RestrictionUpdateRequest.status: const "active".
                     if (Text(node, name, errors) is { } wanted)
@@ -202,6 +213,53 @@ public static class RestrictionInput
         }
 
         return (edit, status);
+    }
+
+    /// <summary>
+    /// Đọc thân POST /admin/restrictions/{id}/release: release_note (chuỗi) và signature (common.yaml
+    /// Signature). Sai kiểu thì VALIDATION_FAILED; thiếu chữ ký để <see cref="RequireSignature"/> báo.
+    /// </summary>
+    public static (string? ReleaseNote, SignatureInput? Signature) ParseRelease(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        var errors = new List<ErrorDetail>();
+        var note = Text(body["release_note"], "release_note", errors);
+        SignatureInput? signature = null;
+        switch (body["signature"])
+        {
+            case null:
+                break;
+            case JsonObject s:
+                var signedAtText = Text(s["signed_at"], "signature.signed_at", errors);
+                DateTimeOffset? signedAt = null;
+                if (signedAtText is not null)
+                {
+                    if (DateTimeOffset.TryParse(signedAtText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at))
+                    {
+                        signedAt = at;
+                    }
+                    else
+                    {
+                        errors.Add(new ErrorDetail("signature.signed_at", "invalid_format"));
+                    }
+                }
+
+                signature = new SignatureInput(
+                    Text(s["signature_id"], "signature.signature_id", errors),
+                    Text(s["certificate_serial"], "signature.certificate_serial", errors),
+                    signedAt);
+                break;
+            default:
+                errors.Add(new ErrorDetail("signature", "must_be_object"));
+                break;
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: errors);
+        }
+
+        return (note, signature);
     }
 
     /// <summary>Đọc chữ ký số; thiếu thì AUTH_SIGNATURE_REQUIRED.</summary>
@@ -290,6 +348,61 @@ public static class RestrictionInput
         }
 
         return result;
+    }
+
+    private static decimal? Area(JsonNode? node, string field, List<ErrorDetail> errors)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        // Đọc từ văn bản JSON của số: đúng với cả giá trị phân tích từ thân yêu cầu lẫn giá trị dựng sẵn.
+        if (node is not JsonValue v || v.GetValueKind() != JsonValueKind.Number
+            || !decimal.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+        {
+            errors.Add(new ErrorDetail(field, "must_be_number"));
+            return null;
+        }
+
+        if (value < 0)
+        {
+            errors.Add(new ErrorDetail(field, "minimum_0"));
+            return null;
+        }
+
+        if (decimal.Round(value, 2) != value)
+        {
+            errors.Add(new ErrorDetail(field, "multiple_of_0_01"));
+            return null;
+        }
+
+        return value;
+    }
+
+    private static List<VerificationConditionCode>? ConditionList(JsonNode? node, string field, List<ErrorDetail> errors)
+    {
+        if (node is not JsonArray array)
+        {
+            errors.Add(new ErrorDetail(field, "must_be_array"));
+            return null;
+        }
+
+        var texts = new List<string>();
+        foreach (var item in array)
+        {
+            if (item is JsonValue v && v.GetValueKind() == JsonValueKind.String)
+            {
+                texts.Add(v.GetValue<string>());
+            }
+            else
+            {
+                errors.Add(new ErrorDetail(field, "must_be_string"));
+                return null;
+            }
+        }
+
+        return Conditions(texts, errors);
     }
 
     private static string? Text(JsonNode? node, string field, List<ErrorDetail> errors)

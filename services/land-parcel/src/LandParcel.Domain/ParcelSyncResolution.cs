@@ -141,4 +141,14 @@ public sealed partial class Parcel
 /// <param name="PreviousSyncStatus">sync_status trước.</param>
 /// <param name="SyncStatus">sync_status sau.</param>
 public sealed record SyncUnlockOutcome(
-    bool Changed, ParcelTradeStatus PreviousTradeStatus, ParcelTradeStatus TradeStatus, ParcelSyncStatus PreviousSyncStatus, ParcelSyncStatus SyncStatus);
+    bool Changed, ParcelTradeStatus PreviousTradeStatus, ParcelTradeStatus TradeStatus, ParcelSyncStatus PreviousSyncStatus, ParcelSyncStatus SyncStatus)
+{
+    /// <summary>
+    /// Khoá do lệch dữ liệu vừa được gỡ: sync_status hết báo lệch, hoặc trade_status rời locked. Đúng điều kiện phát
+    /// parcel.unlocked (contracts/events/schemas/parcel.unlocked.v1, task T2.C3): kể cả khi thửa vẫn restricted vì
+    /// văn bản ngăn chặn; sự kiện không nói thửa đã giao dịch được.
+    /// </summary>
+    public bool MismatchLockReleased =>
+        (ParcelLockPolicy.TryGetErrorCode(PreviousSyncStatus, out _) && !ParcelLockPolicy.TryGetErrorCode(SyncStatus, out _))
+        || (PreviousTradeStatus == ParcelTradeStatus.Locked && TradeStatus != ParcelTradeStatus.Locked);
+}
