@@ -511,9 +511,12 @@ paths:
       - integrations
       summary: Lịch sử phiên đồng bộ
       description: |
-        Mã quyền integration.log.read (quản trị hệ thống toàn thành phố, lãnh đạo đơn vị trong phạm vi,
-        khớp cột vai trò của docs/04 mục 3.15). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy
-        phiên mới vẫn là parcel.sync.trigger.
+        Mã quyền integration.log.read (quản trị hệ thống, lãnh đạo đơn vị; khớp cột vai trò của docs/04
+        mục 3.14). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy phiên mới vẫn là
+        parcel.sync.trigger. Trả toàn thành phố, không lọc theo phường xã (task T2.C6, đề xuất, CC-184):
+        sync_job là phiên kỹ thuật của đầu nối, không có cột địa bàn, không chứa hồ sơ nghiệp vụ hay dữ
+        liệu cá nhân (docs/03 mục 10.4), nên ràng buộc 10 không áp; error_summary không được chứa dữ
+        liệu cá nhân.
       security:
       - officerToken: []
       parameters:
@@ -883,9 +886,21 @@ components:
           description: |
             Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
             (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
-            của blockchain-service. null khi chưa có quyết định hoặc không đọc được; quyết định đã ghi mà
-            chưa vào lô thì AnchorRef có status = pending. Giao diện hiển thị "đang chờ ghi mốc", không
-            bao giờ mã giả (CLAUDE.md ràng buộc 6).
+            của blockchain-service theo khoá (sync_error_resolution, resolution_audit_log_id) (QT-I9, task
+            T2.C6). null khi chưa có quyết định hoặc không đọc được trạng thái (hạn đọc CC-185); quyết
+            định đã ghi mà chưa vào lô thì AnchorRef ở dạng chờ (docs/04 QT-AP6): status = pending,
+            network, anchor_role, cross_check_status vắng mặt, các trường còn lại null hoặc vắng mặt.
+            Có quyết định mà anchor là null thì giao diện hiện "chưa đọc được trạng thái ghi mốc"; dạng
+            chờ hiện "đang chờ ghi mốc". Không bao giờ mã giả (CLAUDE.md ràng buộc 6).
+        resolution_audit_log_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
+            là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
+            null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
         version:
           type: integer
     SyncJobCreate:

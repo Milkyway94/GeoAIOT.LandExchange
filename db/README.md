@@ -603,3 +603,41 @@ Thêm mới, không phá vỡ (`buf breaking` so với `moc-2` sạch): RPC `Ili
 `AccessReview.version`, `ContentTemplateVersion.version`, `SecurityAlert.admin_unit_code`; `admin_unit_code` tuỳ
 chọn trong `security.alert_raised` v2 (bên phát cũ vẫn hợp lệ); mã `502`, `409` của
 `POST /me/parcels/reconcile-request`, `502` của `GET /cases/{id}/intake-receipt`.
+
+## Thay đổi ở T2.C6 (gom "Cần sửa hợp đồng" của T2.10c)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T56 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ vọng
+110 → 113. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `land_parcel/migrations/V010__sync_error_resolution_key.sql` — `sync_error_queue` thêm
+  `resolution_audit_log_id` (id dòng nhật ký kiểm toán của quyết định, cũng là `ledger_record.record_id` của
+  `sync_error_resolution`; chương 09 mục 9.6 "Khoá ghi mốc", chương 04 QT-I9), ràng buộc
+  `chk_seq_resolution_audit` (`NOT VALID`: dòng đóng phải có id này, id này chỉ có khi có `resolution_action`),
+  chỉ mục `uq_sync_error_resolution_audit`. Lý do: khoá cũ `record_id = sync_error_queue.id` làm quyết định
+  thứ hai của cùng một bản ghi lỗi trùng khoá khác băm, `blockchain-service` không nối chuỗi lần hai, nên quyết
+  định đó không bao giờ được ghi mốc (ràng buộc 6).
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`: câu `UPDATE land_parcel.sync_error_queue` ghi phán quyết
+   (`services-go/integration-gateway/internal/store/admin.go`) phải đặt `resolution_audit_log_id` bằng
+   `aggregate_id` của sự kiện `audit.entry_recorded` ghi cùng giao dịch; thiếu thì `chk_seq_resolution_audit`
+   chặn (23514). `ledger_record.record_id` của sự kiện đó đổi từ `sync_error_queue.id` sang cùng giá trị
+   `aggregate_id`; tra trạng thái ghi mốc (`AnchorService.BatchGetRecordAnchorStatus`) theo khoá mới.
+
+**Thay đổi ở hợp đồng API, gRPC của T2.C6** (ghi ở đây vì `contracts/` chưa có README):
+
+Phá tương thích:
+
+1. `AnchorRef` (`common.yaml`): `status` bắt buộc; có `id` (chuỗi) thì bắt buộc `anchor_group_id`, `anchor_mode`,
+   `network`, `anchor_role`, `status`, `cross_check_status`; `id` null hoặc vắng thì `merkle_root`, `chain_id`,
+   `tx_hash`, `block_number` phải null hoặc vắng (chương 04 `QT-AP6`). Hiện thực `blockchain-service`,
+   `integration-gateway`, `transaction-service` hiện có đã thoả; phá vỡ với bên trả nào đặt mã khi chưa có lô.
+2. `SyncError.anchor` (`integration-gateway`) tra theo khoá mới `(sync_error_resolution, resolution_audit_log_id)`
+   (chương 04 `QT-I9`); xem mục CSDL ở trên.
+
+Thêm mới, không phá vỡ: `SyncError.resolution_audit_log_id`; `422` của
+`POST /admin/cases/{id}/verification/refresh` (hiện thực đã trả); ghi rõ `404 intake_receipt/not_generated` của
+`GET /cases/{id}/intake-receipt` khi `DocumentService.GetDownloadUrl` trả `NOT_FOUND`; `TemplatePreview.missing_placeholders`
+`maxItems: 0`, `deprecated` (giữ trường); chú thích giới hạn 200 khoá của `SettingService.GetSettings` (chỉ đổi chú
+thích `.proto`, mã sinh không đổi hành vi).
