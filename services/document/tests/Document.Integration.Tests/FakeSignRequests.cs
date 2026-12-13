@@ -7,10 +7,11 @@ using System.Text.Json.Nodes;
 namespace Gddd.Document.Integration.Tests;
 
 /// <summary>
-/// Kịch bản yêu cầu ký từ xa (docs/05 mục 5.16). Giả lập CA trong infra/mocks/ca chưa có
-/// <c>/ca/v1/sign-requests</c> (ghi "Cần sửa hợp đồng" trong báo cáo T2.5g), nên phần này chặn đúng các đường đó trên
-/// HttpClient của SignRequestClient; khi người ký "xác nhận" thì ký thật ở giả lập CA (POST /ca/v1/signatures) bằng
-/// hồ sơ khoá ứng với tài khoản ký, để document-service kiểm bản ghi chữ ký thật. Dữ liệu là dữ liệu giả lập.
+/// Kịch bản yêu cầu ký từ xa (docs/05 mục 5.16) điều khiển được từng bước trong kiểm thử. Chỉ chặn lời mời của tài khoản
+/// ký có trong <see cref="Accounts"/> hoặc <see cref="NoAccount"/>; mọi lời mời khác đi thẳng tới giả lập CA thật
+/// (infra/mocks/ca, có <c>/ca/v1/sign-requests</c> từ T2.20, tự xác nhận sau <c>CA_MOCK_SIGN_CONFIRM_DELAY</c>). Khi
+/// người ký "xác nhận" thì ký thật ở giả lập CA (POST /ca/v1/signatures) bằng hồ sơ khoá ứng với tài khoản ký, để
+/// document-service kiểm bản ghi chữ ký thật. Dữ liệu là dữ liệu giả lập.
 /// </summary>
 public sealed class SignRequestScript
 {
@@ -31,6 +32,9 @@ public sealed class SignRequestScript
 
     /// <summary>Tài khoản ký (signer_ref) → hồ sơ khoá của giả lập CA dùng khi ký.</summary>
     public ConcurrentDictionary<string, string> Accounts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Tài khoản ký không có ở nhà cung cấp (404).</summary>
+    public ConcurrentDictionary<string, bool> NoAccount { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Kết cục theo signer_ref; mặc định <see cref="Pending"/>.</summary>
     public ConcurrentDictionary<string, string> Outcomes { get; } = new(StringComparer.Ordinal);
@@ -70,10 +74,25 @@ internal sealed class FakeSignRequestHandler(SignRequestScript script) : Delegat
 
         if (request.Method == HttpMethod.Post && path == Prefix)
         {
-            return Create(JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject());
+            var json = await request.Content!.ReadAsStringAsync(cancellationToken);
+            var body = JsonNode.Parse(json)!.AsObject();
+            var signerRef = body["signer_ref"]!.GetValue<string>();
+            if (!script.Accounts.ContainsKey(signerRef) && !script.NoAccount.ContainsKey(signerRef))
+            {
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                return await base.SendAsync(request, cancellationToken);
+            }
+
+            return Create(body);
         }
 
         var rest = path[(Prefix.Length + 1)..];
+        var id = rest.EndsWith("/cancel", StringComparison.Ordinal) ? rest[..^"/cancel".Length] : rest;
+        if (!script.Requests.ContainsKey(Uri.UnescapeDataString(id)))
+        {
+            return await base.SendAsync(request, cancellationToken);
+        }
+
         if (request.Method == HttpMethod.Post && rest.EndsWith("/cancel", StringComparison.Ordinal))
         {
             script.Cancelled.Add(Uri.UnescapeDataString(rest[..^"/cancel".Length]));

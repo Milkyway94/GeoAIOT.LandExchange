@@ -222,6 +222,51 @@ public sealed class DocumentAppFixture : IAsyncLifetime
         return System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(body["certificate_pem"]!.GetValue<string>());
     }
 
+    /// <summary>Chứng thư của một tài khoản ký ở giả lập CA (GET /ca/v1/signers/{signer_ref}, T2.20).</summary>
+    public async Task<System.Security.Cryptography.X509Certificates.X509Certificate2> CaCertificateBySignerAsync(string signerRef)
+    {
+        var body = System.Text.Json.Nodes.JsonNode.Parse(await Raw.GetStringAsync(new Uri(CaBaseUrl, "ca/v1/signers/" + signerRef)))!;
+        return System.Security.Cryptography.X509Certificates.X509Certificate2.CreateFromPem(body["certificate_pem"]!.GetValue<string>());
+    }
+
+    /// <summary>Ghi thẳng một dòng gắn active (siêu người dùng), tổ chức cấp ghi đúng chuỗi <paramref name="issuer"/>.</summary>
+    public async Task<Guid> SeedBindingAsync(Guid officer, string signerRef, System.Security.Cryptography.X509Certificates.X509Certificate2 cert, string issuer)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            """
+            INSERT INTO document.signer_certificate_binding
+              (officer_id, provider_code, provider_signer_ref, certificate_serial, certificate_issuer, certificate_subject,
+               certificate_valid_from, certificate_valid_to, declared_by, declare_reason)
+            VALUES (@officer, 'ca_mock', @ref, @serial, @issuer, @subject, @from, @to, @admin, 'Khai sẵn cho kiểm thử (giả lập)')
+            RETURNING id
+            """,
+            connection);
+        command.Parameters.AddWithValue("officer", officer);
+        command.Parameters.AddWithValue("ref", signerRef);
+        command.Parameters.AddWithValue("serial", CertificateNames.Serial(cert));
+        command.Parameters.AddWithValue("issuer", issuer);
+        command.Parameters.AddWithValue("subject", CertificateNames.Subject(cert));
+        command.Parameters.AddWithValue("from", new DateTimeOffset(cert.NotBefore.ToUniversalTime()));
+        command.Parameters.AddWithValue("to", new DateTimeOffset(cert.NotAfter.ToUniversalTime()));
+        command.Parameters.AddWithValue("admin", TestData.SystemAdmin);
+        return (Guid)(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>Thu hồi một dòng gắn ghi sẵn (dọn sau kiểm thử).</summary>
+    public async Task RevokeSeededBindingAsync(Guid id)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = new Npgsql.NpgsqlCommand(
+            "UPDATE document.signer_certificate_binding SET status = 'revoked', revoked_by = @a, revoked_at = now(), revoke_reason = 'Dọn kiểm thử', version = version + 1 WHERE id = @id AND status = 'active'",
+            connection);
+        command.Parameters.AddWithValue("a", TestData.SecondAdmin);
+        command.Parameters.AddWithValue("id", id);
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>
     /// Gắn chứng thư của <see cref="VerifierKeys"/> cho cán bộ thẩm định như quản trị hệ thống đã khai (thay cách gắn
     /// tạm Signatures:SignerBindings đã bỏ ở T2.5g). Ghi thẳng bằng siêu người dùng để mọi lớp kiểm thử dùng chung.

@@ -52,6 +52,9 @@ internal sealed class FakeSigningStore : ISigningStore
     public Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsAsync(Guid officerId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SignerCertificateBinding>>([.. Bindings.Where(b => b.OfficerId == officerId && b.IsActive)]);
 
+    public Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsBySerialAsync(string certificateSerial, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<SignerCertificateBinding>>([.. Bindings.Where(b => b.CertificateSerial == certificateSerial && b.IsActive)]);
+
     public Task<PageResult<SignerCertificateBinding>> ListBindingsAsync(Guid? officerId, string? status, PageRequest page, CancellationToken cancellationToken)
     {
         var items = Bindings.Where(b => (officerId is null || b.OfficerId == officerId) && (status is null || b.Status == status)).ToList();

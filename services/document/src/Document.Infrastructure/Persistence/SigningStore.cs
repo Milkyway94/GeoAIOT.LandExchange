@@ -52,6 +52,12 @@ public sealed class SigningStore(DocumentDbContext db) : ISigningStore
             .ToListAsync(cancellationToken);
 
     /// <inheritdoc />
+    public async Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsBySerialAsync(string certificateSerial, CancellationToken cancellationToken) =>
+        await db.SignerCertificateBindings.AsNoTracking()
+            .Where(b => b.CertificateSerial == certificateSerial && b.Status == SignerCertificateBinding.StatusActive)
+            .ToListAsync(cancellationToken);
+
+    /// <inheritdoc />
     public async Task<PageResult<SignerCertificateBinding>> ListBindingsAsync(
         Guid? officerId, string? status, PageRequest page, CancellationToken cancellationToken)
     {

@@ -137,6 +137,9 @@ public interface ISigningStore
     Task<SignerCertificateBinding?> FindBindingAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>Dòng gắn active của cán bộ.</summary>
+    /// <summary>Dòng active mang số sê-ri <paramref name="certificateSerial"/> (mọi cán bộ; kiểm trùng trước khi khai).</summary>
+    Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsBySerialAsync(string certificateSerial, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsAsync(Guid officerId, CancellationToken cancellationToken);
 
     /// <summary>Danh sách gắn, mới nhất trước.</summary>

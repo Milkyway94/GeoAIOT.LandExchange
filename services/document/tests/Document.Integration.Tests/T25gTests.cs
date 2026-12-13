@@ -24,15 +24,26 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
 
     private static int _nationalIdSeed = 100000;
 
-    /// <summary>Công dân giả lập có số định danh giả lập và tài khoản ký ở nhà cung cấp (ký bằng khoá officer-valid).</summary>
-    private (Guid Citizen, string NationalId) NewCitizen(bool withAccount = true)
+    private static string NewNationalId() =>
+        "001099" + Interlocked.Increment(ref _nationalIdSeed).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Công dân giả lập có số định danh giả lập. <paramref name="account"/>: <c>scripted</c> — lời mời theo
+    /// <see cref="SignRequestScript"/> (ký bằng khoá officer-valid); <c>none</c> — không có tài khoản ký; <c>real</c> —
+    /// giả lập CA thật mở tài khoản, cấp chứng thư mang UID CCCD và tự xác nhận.
+    /// </summary>
+    private (Guid Citizen, string NationalId) NewCitizen(string account = "scripted")
     {
         var citizen = Guid.CreateVersion7();
-        var nationalId = "0010990" + Interlocked.Increment(ref _nationalIdSeed).ToString("D5", System.Globalization.CultureInfo.InvariantCulture);
+        var nationalId = NewNationalId();
         FakeAccessClient.NationalIds[citizen] = nationalId;
-        if (withAccount)
+        if (account == "scripted")
         {
             app.SignRequests.Accounts[nationalId] = "officer-valid";
+        }
+        else if (account == "none")
+        {
+            app.SignRequests.NoAccount[nationalId] = true;
         }
 
         return (citizen, nationalId);
@@ -323,7 +334,7 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
     [Fact]
     public async Task Citizen_without_provider_account_gets_signer_certificate_not_registered()
     {
-        var (citizen, _) = NewCitizen(withAccount: false);
+        var (citizen, _) = NewCitizen("none");
         var (response, body) = await CreateAsCitizenAsync(citizen, new JsonObject { ["signed_object"] = Signed(Guid.CreateVersion7().ToString("D")) });
         using (response)
         {
@@ -578,5 +589,84 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         Assert.True(verdict.Valid, verdict.FailureReason);
         Assert.Equal("not_checked_cc189", await EvidenceBindingAsync(signatureId));
         Assert.Equal(before, FakeAccessClient.SignerIdentityCalls);
+    }
+
+    [Fact]
+    public async Task Real_ca_mock_citizen_flow_binds_by_national_id_in_certificate()
+    {
+        var (citizen, nationalId) = NewCitizen("real");
+        var signed = Signed(Guid.CreateVersion7().ToString("D"));
+        var (created, body) = await CreateAsCitizenAsync(citizen, new JsonObject { ["signed_object"] = signed.DeepClone() });
+        string id;
+        using (created)
+        {
+            id = (await DataAsync(created, body, HttpStatusCode.Created, "/signing-requests", "post"))["id"]!.GetValue<string>();
+        }
+
+        // Giả lập CA tự xác nhận sau CA_MOCK_SIGN_CONFIRM_DELAY (mặc định 1 giây).
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        JsonObject state;
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+            state = await PollAsCitizenAsync(citizen, id);
+        }
+        while (state["status"]!.GetValue<string>() == "pending" && DateTimeOffset.UtcNow < deadline);
+
+        Assert.Equal("signed", state["status"]!.GetValue<string>());
+        var signatureId = state["signature_id"]!.GetValue<string>();
+        var serial = state["certificate_serial"]!.GetValue<string>();
+
+        var verdict = await VerifyAsync(signatureId, serial, signed, citizen: citizen);
+        Assert.True(verdict.Valid, verdict.FailureReason);
+        Assert.Equal("national_id", await EvidenceBindingAsync(signatureId));
+        var evidence = await Db.ScalarAsync<string>(app,
+            "SELECT evidence::text FROM document.officer_signature_verification WHERE signature_id = @s ORDER BY checked_at DESC LIMIT 1", ("s", signatureId));
+        Assert.DoesNotContain("\"national_id\":", evidence!, StringComparison.Ordinal);
+
+        // Công dân khác (số định danh khác, hoặc identity-service không có) dùng chữ ký này: signer_mismatch.
+        var other = Guid.CreateVersion7();
+        FakeAccessClient.NationalIds[other] = NewNationalId();
+        Assert.Equal("signer_mismatch", (await VerifyAsync(signatureId, serial, signed, citizen: other)).FailureReason);
+        Assert.Equal("signer_mismatch", (await VerifyAsync(signatureId, serial, signed, citizen: Guid.CreateVersion7())).FailureReason);
+        Assert.Contains(nationalId, (await app.CaCertificateBySignerAsync(nationalId)).Subject, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("go")]
+    [InlineData("dotnet")]
+    public async Task Officer_binding_matches_issuer_written_as_go_or_dotnet_string(string format)
+    {
+        // Dev seed của infra ghi tổ chức cấp như Go in (RFC 4514, "," không khoảng trắng); .NET in ", ".
+        var officer = Guid.CreateVersion7();
+        var signer = await app.Raw.GetStringAsync(new Uri(app.CaBaseUrl, "ca/v1/signers/officer-gl-01"), Ct);
+        var goIssuer = JsonNode.Parse(signer)!["issuer"]!.GetValue<string>();
+        using var cert = await app.CaCertificateBySignerAsync("officer-gl-01");
+        Assert.Contains(",", goIssuer, StringComparison.Ordinal);
+        Assert.DoesNotContain(", ", goIssuer, StringComparison.Ordinal);
+        Assert.Contains(", ", cert.IssuerName.Name, StringComparison.Ordinal);
+        var issuer = format == "go" ? goIssuer : cert.IssuerName.Name;
+        var bindingId = await app.SeedBindingAsync(officer, "officer-gl-01", cert, issuer);
+        try
+        {
+            var signed = Signed(Guid.CreateVersion7().ToString("D"));
+            var (signatureId, serial) = await app.SignAtCaAsync("officer-gl-01", Digest(signed));
+            Assert.Equal("7a0001", CertificateNames.Serial(cert));
+
+            var verdict = await VerifyAsync(signatureId, serial, signed, officer: officer);
+            Assert.True(verdict.Valid, verdict.FailureReason);
+            Assert.Equal("registry", await EvidenceBindingAsync(signatureId));
+
+            // Khai lại cùng chứng thư cho cán bộ khác khi dòng đang active ghi dạng chuỗi khác: vẫn 409.
+            var (duplicate, duplicateBody) = await DeclareAsync(TestData.SystemAdmin, TestData.Receiver, "officer-gl-01");
+            using (duplicate)
+            {
+                Assert.True(duplicate.StatusCode == HttpStatusCode.Conflict, duplicateBody);
+            }
+        }
+        finally
+        {
+            await app.RevokeSeededBindingAsync(bindingId);
+        }
     }
 }

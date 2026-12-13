@@ -104,13 +104,14 @@ public sealed class RemoteSigningClient(HttpClient http, IOptions<SignatureOptio
     }
 
     /// <summary>
-    /// Chứng thư của tài khoản ký <paramref name="keyId"/> (provider_signer_ref, QT-SB3); null khi nhà cung cấp không
-    /// có (404). Lỗi khác, không gọi được, dữ liệu sai: INTEGRATION_UNAVAILABLE.
+    /// Chứng thư của tài khoản ký <paramref name="signerRef"/> (provider_signer_ref, QT-SB3) qua
+    /// <c>GET /ca/v1/signers/{signer_ref}</c> (đường của giả lập CA từ T2.20, đề xuất; docs/05 mục 5.16 chưa ghi — CẦN
+    /// CHỐT: CC-169); null khi nhà cung cấp không có (404). Lỗi khác, không gọi được, dữ liệu sai: INTEGRATION_UNAVAILABLE.
     /// </summary>
-    public async Task<SigningCertificate?> FindCertificateAsync(string keyId, CancellationToken cancellationToken)
+    public async Task<SigningCertificate?> FindCertificateAsync(string signerRef, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
-        using var request = new HttpRequestMessage(HttpMethod.Get, Url("ca/v1/keys/" + Uri.EscapeDataString(keyId)));
+        ArgumentException.ThrowIfNullOrWhiteSpace(signerRef);
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url("ca/v1/signers/" + Uri.EscapeDataString(signerRef)));
         Authorize(request);
         try
         {

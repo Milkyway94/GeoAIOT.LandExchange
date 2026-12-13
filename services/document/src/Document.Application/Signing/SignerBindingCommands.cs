@@ -88,6 +88,14 @@ public sealed class SignerBindingCommands(
                 [new ErrorDetail("provider_signer_ref", inspection.FailureReason ?? "certificate_invalid")]);
         }
 
+        // uq_scb_active_certificate so chuỗi; dòng ghi ở nơi khác có thể mang cùng tổ chức cấp dạng chuỗi khác (Go ","
+        // với .NET ", ") nên kiểm thêm theo DN đã chuẩn hoá.
+        var sameSerial = await store.ListActiveBindingsBySerialAsync(inspection.Certificate.Serial, cancellationToken).ConfigureAwait(false);
+        if (sameSerial.Any(b => DistinguishedName.Equivalent(b.CertificateIssuer, inspection.Certificate.Issuer)))
+        {
+            throw new GdddException(ErrorCodes.ConflictDuplicate, details: [new ErrorDetail("certificate_serial", "already_bound")]);
+        }
+
         var now = time.GetUtcNow();
         var binding = SignerCertificateBinding.Declare(
             input.OfficerId, input.ProviderCode, input.ProviderSignerRef, inspection.Certificate, self, input.DeclareReason, now);

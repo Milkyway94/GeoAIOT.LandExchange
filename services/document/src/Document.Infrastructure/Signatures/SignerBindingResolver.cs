@@ -9,18 +9,21 @@ namespace Gddd.Document.Infrastructure.Signatures;
 /// <summary>Tên phân biệt của chứng thư dùng để lưu và so (certificate_issuer, certificate_subject của V006).</summary>
 public static class CertificateNames
 {
-    /// <summary>Tổ chức cấp, dạng tên phân biệt của .NET (RDN cụ thể nhất trước, như RFC 4514).</summary>
+    /// <summary>
+    /// Tổ chức cấp, dạng RFC 4514 không khoảng trắng sau dấu phẩy (<see cref="DistinguishedName.Canonical"/>, cùng dạng
+    /// dev seed của infra). So với dòng đã lưu bằng <see cref="DistinguishedName.Matches"/>, không so chuỗi.
+    /// </summary>
     public static string Issuer(X509Certificate2 certificate)
     {
         ArgumentNullException.ThrowIfNull(certificate);
-        return certificate.IssuerName.Name;
+        return DistinguishedName.Canonical(certificate.IssuerName);
     }
 
     /// <summary>Chủ thể, cùng dạng với <see cref="Issuer"/>.</summary>
     public static string Subject(X509Certificate2 certificate)
     {
         ArgumentNullException.ThrowIfNull(certificate);
-        return certificate.SubjectName.Name;
+        return DistinguishedName.Canonical(certificate.SubjectName);
     }
 
     /// <summary>Số sê-ri dạng chuẩn (chk_scb_serial).</summary>
@@ -74,10 +77,10 @@ public sealed partial class SignerBindingResolver(ISigningStore store, ICitizenS
         ArgumentNullException.ThrowIfNull(evidence);
         if (signer.OfficerId is { } officerId)
         {
-            var issuer = CertificateNames.Issuer(certificate);
             var serial = CertificateNames.Serial(certificate);
             var bindings = await store.ListActiveBindingsAsync(officerId, cancellationToken).ConfigureAwait(false);
-            var bound = bindings.FirstOrDefault(b => b.CertificateSerial == serial && string.Equals(b.CertificateIssuer, issuer, StringComparison.Ordinal));
+            // Tổ chức cấp so theo dãy RDN đã chuẩn hoá: dòng có thể ghi dạng Go (",") hay .NET (", ").
+            var bound = bindings.FirstOrDefault(b => b.CertificateSerial == serial && DistinguishedName.Matches(b.CertificateIssuer, certificate.IssuerName));
             if (bound is null)
             {
                 return SignerBindingOutcome.Mismatch;
