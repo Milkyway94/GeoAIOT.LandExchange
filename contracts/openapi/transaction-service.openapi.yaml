@@ -1129,11 +1129,13 @@ paths:
       tags:
       - cases-officer
       summary: Tiếp nhận hồ sơ (bước 2)
-      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi. If-Match bắt buộc; Idempotency-Key
+        tuỳ chọn (docs/04 QT-RC1, task T2.C13).
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: '#/components/parameters/IdempotencyKeyOptional'
       - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: false
@@ -1577,10 +1579,15 @@ paths:
       tags:
       - verification
       summary: Ghi kết quả chính thức cho một điều kiện Điều 55
+      description: If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version), không phải
+        VerificationCheck.version; thành công thì version hồ sơ tăng và trả trong ETag (docs/04 QT-VD1, task
+        T2.C13). Chỉ bốn khoản Điều 55; kiểm bổ sung thứ năm ghi qua supplementary_check_results của
+        /approve (QT-V55-6).
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       - name: condition_code
         in: path
         required: true
@@ -1619,8 +1626,17 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationCheck'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version), dạng "<version>".
+              schema:
+                type: string
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/escrow:
@@ -3387,6 +3403,17 @@ paths:
         '502':
           $ref: '#/components/responses/IntegrationUnavailable'
 components:
+  parameters:
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+        Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+      schema:
+        type: string
+        maxLength: 64
   securitySchemes:
     citizenToken:
       $ref: common.yaml#/components/securitySchemes/citizenToken

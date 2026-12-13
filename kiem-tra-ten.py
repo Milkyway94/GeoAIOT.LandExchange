@@ -219,6 +219,17 @@ ALLOW = {
  "redirect_uri":"tham so OAuth cua GET /auth/vneid/authorize-url (ch04 QT-VR1), khong phai cot",
  "quay_lai":"tham so truy van cua route /dang-nhap (ch07), khong phai cot",
  "tax_code":"truong than PATCH /cases/{id} cho ben to chuc (openapi CasePatchRequest), khong phai cot",
+ # T2.C13: ingress cung nguon cua web (T2.23), gia lap CA GET /ca/v1/signers, kiem bo sung thu nam (V2 lan 4)
+ "allow_credential":"tham so plugin cors cua APISIX (infra/gateway, ch02 muc 2.1), khong phai cot",
+ "web_csp":"tham so plugin gddd-edge (infra/gateway, ch02 muc 2.1), khong phai cot",
+ "citizen_no_national_id":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "sign_no_account":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "sign_timeout":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "signing_down":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "signer_not_found":"ma loi cua gia lap infra/mocks/ca GET /ca/v1/signers (ch05 muc 5.16), khong phai enum",
+ "passed_count":"truong API GET /admin/cases/{id}/verification (ch04 QT-V55-1), khong phai cot",
+ "supplementary_checks":"truong API kiem bo sung thu nam (ch04 QT-V55-2), khong phai cot",
+ "supplementary_check_results":"truong than POST /admin/cases/{id}/approve (ch04 QT-V55-2, QT-V55-6), khong phai cot",
 }
 
 total_bad = 0
