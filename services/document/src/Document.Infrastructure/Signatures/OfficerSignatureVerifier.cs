@@ -54,10 +54,10 @@ public sealed class OfficerSignatureVerifier(
             return Fail("signature_mismatch", item);
         }
 
-        // QT-SIG6: chứng thư phải thuộc đúng người gọi (cán bộ: bảng khai; công dân: số định danh).
-        if (await bindings.ResolveAsync(signer, certificate, item, cancellationToken) == SignerBindingOutcome.Mismatch)
+        // QT-SIG6: chứng thư phải thuộc đúng người gọi (cán bộ: bảng khai; công dân: không phải chứng thư cán bộ, số định danh).
+        if (SignerBindingFailures.For(await bindings.ResolveAsync(signer, certificate, item, cancellationToken)) is { } bindingFailure)
         {
-            return Fail("signer_mismatch", item);
+            return Fail(bindingFailure, item);
         }
 
         // Không có dấu thời gian tin cậy cho chữ ký cá nhân: kiểm tại thời điểm hiện tại.

@@ -10,12 +10,19 @@ namespace Gddd.Document.Integration.Tests;
 
 /// <summary>
 /// VerifySignature với người ký là công dân (task T2.5f theo hợp đồng T2.C10: proto VerifySignatureRequest
-/// citizen_id, document V005 chk_osv_signer, docs/04 QT-C18a). Chứng thư của giả lập CA không mang số định danh nên
-/// với công dân evidence ghi signer_binding = not_checked_cc189 (QT-SIG6; CẦN CHỐT: CC-189).
+/// citizen_id, document V005 chk_osv_signer, docs/04 QT-C18a). Công dân ký bằng chứng thư công dân của giả lập CA (UID
+/// CCCD), evidence signer_binding = national_id; chứng thư đã khai cho cán bộ thì signer_mismatch (QT-SIG6 nhánh công dân,
+/// T2.C12; CẦN CHỐT: CC-189).
 /// </summary>
 [Collection(DocumentAppGroup.Name)]
 public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
 {
+    private static int _nationalIdSeed;
+
+    // Số định danh giả lập, khác dải của T25gTests.
+    private static string NewNationalId() =>
+        "002099" + Interlocked.Increment(ref _nationalIdSeed).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+
     private const string Body = """{"note":"Nộp hồ sơ giả lập","signature":{"signature_id":"bo-qua"}}""";
 
     private DocumentService.DocumentServiceClient Client => new(app.Channel);
@@ -84,12 +91,14 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
         JsonDocument.Parse(evidence).RootElement.TryGetProperty("signer_binding", out var value) ? value.GetString() : null;
 
     [Fact]
-    public async Task Citizen_signature_is_recorded_with_citizen_id_and_binding_marked_not_checked()
+    public async Task Citizen_signature_is_recorded_with_citizen_id_and_national_id_binding()
     {
         var citizen = Guid.CreateVersion7();
+        var nationalId = NewNationalId();
+        FakeAccessClient.NationalIds[citizen] = nationalId;
         var caseId = Guid.CreateVersion7().ToString("D");
         var digest = Digest(caseId);
-        var (signatureId, serial) = await app.SignAtCaAsync("officer-valid", digest);
+        var (signatureId, serial) = await app.SignAsCitizenAtCaAsync(nationalId, digest);
 
         var result = await VerifyAsync(signatureId, serial, digest, Object(caseId), citizen);
 
@@ -99,7 +108,7 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
         Assert.Equal(citizen, row.Citizen);
         Assert.True(row.Valid);
         Assert.Equal("case.submit", row.ActionCode);
-        Assert.Equal("not_checked_cc189", SignerBinding(row.Evidence));
+        Assert.Equal("national_id", SignerBinding(row.Evidence));
     }
 
     [Fact]
@@ -120,8 +129,9 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
     }
 
     [Fact]
-    public async Task Citizen_signature_with_revoked_certificate_is_invalid()
+    public async Task Citizen_signature_with_officer_bound_revoked_certificate_is_invalid()
     {
+        // officer-revoked đang khai cho cán bộ thẩm định: bước a của QT-SIG6 trả signer_mismatch trước khi kiểm thu hồi.
         var caseId = Guid.CreateVersion7().ToString("D");
         var digest = Digest(caseId);
         var (signatureId, serial) = await app.SignAtCaAsync("officer-revoked", digest);
@@ -129,7 +139,7 @@ public sealed class CitizenSignatureVerificationTests(DocumentAppFixture app)
         var result = await VerifyAsync(signatureId, serial, digest, Object(caseId), Guid.CreateVersion7());
 
         Assert.False(result.Valid);
-        Assert.Equal("certificate_revoked", result.FailureReason);
+        Assert.Equal("signer_mismatch", result.FailureReason);
         Assert.Null((await RowAsync(signatureId)).Officer);
     }
 

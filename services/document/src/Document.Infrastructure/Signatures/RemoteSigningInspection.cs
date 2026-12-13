@@ -67,9 +67,10 @@ public sealed class RemoteSignatureInspector(IRemoteSignatureRegistry registry, 
             return new SignatureInspection(false, "signature_mismatch", null, null);
         }
 
-        if (await bindings.ResolveAsync(signer, certificate, new JsonObject(), cancellationToken).ConfigureAwait(false) == SignerBindingOutcome.Mismatch)
+        var outcome = await bindings.ResolveAsync(signer, certificate, new JsonObject(), cancellationToken).ConfigureAwait(false);
+        if (SignerBindingFailures.For(outcome) is { } bindingFailure)
         {
-            return new SignatureInspection(false, "signer_mismatch", null, null);
+            return new SignatureInspection(false, bindingFailure, null, null);
         }
 
         return new SignatureInspection(true, null, CertificateNames.Serial(certificate), record.SignedAt);

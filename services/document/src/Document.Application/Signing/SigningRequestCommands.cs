@@ -35,6 +35,9 @@ public sealed partial class SigningRequestCommands(
     TimeProvider time,
     ILogger<SigningRequestCommands> logger)
 {
+    /// <summary>details[].issue của QT-SR3 khi công dân không có số định danh (task T2.C12).</summary>
+    public const string NoSignerIdentity = "no_signer_identity";
+
     /// <summary>Chỉ mục một yêu cầu pending cho cùng người ký và mã băm.</summary>
     public const string PendingDigestIndex = "uq_sr_pending_digest";
 
@@ -66,7 +69,7 @@ public sealed partial class SigningRequestCommands(
         var displayText = input.DisplayText ?? SigningActionLabels.For(input.Target.ActionCode);
         var ttl = options.Value.SigningRequestTtl;
         var invitation = await provider.CreateAsync(signerRef, System.Security.Cryptography.SHA256.HashData(canonical), displayText, ttl, cancellationToken).ConfigureAwait(false)
-            ?? throw new SignerCertificateNotRegisteredException([new ErrorDetail("signer", "provider_account_not_found")]);
+            ?? throw new GdddException(ErrorCodes.SignerCertificateNotRegistered, details: [new ErrorDetail("signer", "provider_account_not_found")]);
 
         var expiresAt = now + ttl < invitation.ExpiresAt ? now + ttl : invitation.ExpiresAt;
         if (expiresAt <= now)
@@ -188,7 +191,7 @@ public sealed partial class SigningRequestCommands(
                 request.Reject(MapRejection(status.Reason), now);
                 break;
             case SigningRequestStatus.ExpiredStatus:
-                request.Expire(now);
+                request.Expire(now, MapExpiry(status.Reason));
                 break;
             case SigningRequestStatus.PendingStatus when overdue:
                 request.Expire(now);
@@ -235,14 +238,23 @@ public sealed partial class SigningRequestCommands(
     }
 
     /// <summary>
-    /// Mã lý do khi nhà cung cấp trả rejected. CẦN CHỐT: CC-169 — docs/05 mục 5.16 chưa định nghĩa giá trị
-    /// <c>reason</c> của nhà cung cấp; tạm coi <c>declined_by_signer</c> hoặc <c>declined</c> là người ký từ chối,
-    /// mọi giá trị khác là nhà cung cấp từ chối.
+    /// Mã lý do khi nhà cung cấp trả rejected (docs/05 mục 5.16, QT-SR10, task T2.C12): <c>declined_by_signer</c> hoặc
+    /// <c>declined</c> là người ký từ chối, mọi giá trị khác là nhà cung cấp từ chối. CẦN CHỐT: CC-169 — tên thật của
+    /// nhà cung cấp, bộ chuyển đổi ánh xạ về các mã này.
     /// </summary>
     public static string MapRejection(string? providerReason) =>
         providerReason is SigningRequestReasons.DeclinedBySigner or "declined"
             ? SigningRequestReasons.DeclinedBySigner
             : SigningRequestReasons.ProviderRejected;
+
+    /// <summary>
+    /// Mã lý do khi nhà cung cấp trả expired (docs/05 mục 5.16, QT-SR10, task T2.C12): <c>cancelled_by_relying_party</c>
+    /// giữ nguyên, mọi giá trị khác là <c>expired_unconfirmed</c>.
+    /// </summary>
+    public static string MapExpiry(string? providerReason) =>
+        providerReason == SigningRequestReasons.CancelledByRelyingParty
+            ? SigningRequestReasons.CancelledByRelyingParty
+            : SigningRequestReasons.ExpiredUnconfirmed;
 
     private SignatureSigner CurrentSigner() => actor.Kind switch
     {
@@ -263,7 +275,14 @@ public sealed partial class SigningRequestCommands(
                 throw new GdddException(ErrorCodes.PermissionDenied);
             }
 
-            return (identity.NationalId, null);
+            // QT-SR3 bổ sung T2.C12: tài khoản ACTIVE mà không có số định danh thì không có danh tính ký; không gửi gì cho
+            // nhà cung cấp.
+            if (!identity.HasNationalId)
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied, details: [new ErrorDetail("signer", NoSignerIdentity)]);
+            }
+
+            return (identity.NationalId!, null);
         }
 
         // QT-SR2: dòng active của chính cán bộ, chứng thư còn hạn; nhiều dòng thì lấy hạn muộn nhất.
@@ -271,9 +290,9 @@ public sealed partial class SigningRequestCommands(
         var usable = bindings.Where(b => b.IsUsableAt(now) && b.ProviderCode == provider.ProviderCode).ToList();
         var chosen = bindingId is { } wanted
             ? usable.FirstOrDefault(b => b.Id == wanted)
-                ?? throw new SignerCertificateNotRegisteredException([new ErrorDetail("binding_id", "not_usable")])
+                ?? throw new GdddException(ErrorCodes.SignerCertificateNotRegistered, details: [new ErrorDetail("binding_id", "not_usable")])
             : usable.OrderByDescending(b => b.CertificateValidTo).FirstOrDefault()
-                ?? throw new SignerCertificateNotRegisteredException([new ErrorDetail("signer", "no_active_binding")]);
+                ?? throw new GdddException(ErrorCodes.SignerCertificateNotRegistered, details: [new ErrorDetail("signer", "no_active_binding")]);
         return (chosen.ProviderSignerRef, chosen.Id);
     }
 

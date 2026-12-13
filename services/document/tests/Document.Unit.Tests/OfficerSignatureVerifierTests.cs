@@ -32,7 +32,7 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
         var http = new HttpClient(_pki.Handler());
         var revocation = new RevocationChecker(new OcspClient(http), new CrlClient(http), options, TimeProvider.System);
         var pades = new PadesVerifier(revocation, options, TimeProvider.System);
-        var resolver = new SignerBindingResolver(_bindings, _citizens);
+        var resolver = new SignerBindingResolver(_bindings, _bindings, _citizens, options);
         return new VerifyOfficerSignatureHandler(new OfficerSignatureVerifier(_registry, pades, resolver, TimeProvider.System), _log, TimeProvider.System);
     }
 
@@ -206,13 +206,82 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
     }
 
     [Fact]
-    public async Task Citizen_certificate_without_national_id_is_not_checked_and_identity_not_called()
+    public async Task Citizen_certificate_without_national_id_is_unverifiable_by_default()
     {
+        // QT-SIG6 bước c, Signatures:CitizenCertificateIdentity = required (mặc định, T2.C12).
+        using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=khong-phai-so-dinh-danh");
+        var result = await VerifyCitizenAsync(cert, Guid.CreateVersion7());
+        Assert.False(result.Valid);
+        Assert.Equal("signer_identity_unverifiable", result.FailureReason);
+        Assert.Equal("signer_identity_unverifiable", Assert.Single(_log.Rows).FailureReason);
+        Assert.Equal(0, _citizens.Calls);
+    }
+
+    [Fact]
+    public async Task Citizen_certificate_without_national_id_is_not_checked_when_present_mode()
+    {
+        _options.CitizenCertificateIdentity = SignatureOptions.CitizenCertificateIdentityWhenPresent;
         using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=khong-phai-so-dinh-danh");
         var result = await VerifyCitizenAsync(cert, Guid.CreateVersion7());
         Assert.True(result.Valid, result.FailureReason);
         Assert.Equal("not_checked_cc189", result.Evidence["signer_binding"]!.GetValue<string>());
         Assert.Equal(0, _citizens.Calls);
+    }
+
+    [Theory]
+    [InlineData(SignatureOptions.CitizenCertificateIdentityRequired)]
+    [InlineData(SignatureOptions.CitizenCertificateIdentityWhenPresent)]
+    public async Task Citizen_using_certificate_bound_to_an_officer_is_signer_mismatch_in_every_mode(string mode)
+    {
+        // QT-SIG6 bước a (V2 lần 3 G-SEC1): chứng thư đã khai cho cán bộ, kể cả mang số định danh khớp công dân.
+        _options.CitizenCertificateIdentity = mode;
+        var citizen = Guid.CreateVersion7();
+        _citizens.Identities[citizen] = new CitizenSignerIdentity(NationalId, true);
+        using var plain = OfficerCertificate();
+        Bind(plain, Guid.CreateVersion7());
+        using var withId = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=CCCD:" + NationalId);
+        Bind(withId, Guid.CreateVersion7());
+
+        Assert.Equal("signer_mismatch", (await VerifyCitizenAsync(plain, citizen)).FailureReason);
+        Assert.Equal("signer_mismatch", (await VerifyCitizenAsync(withId, citizen)).FailureReason);
+    }
+
+    [Fact]
+    public async Task Citizen_certificate_of_revoked_officer_binding_falls_back_to_citizen_rules()
+    {
+        // Dòng gắn đã thu hồi không còn là chứng thư cán bộ đang dùng; chứng thư không mang số định danh: bước c.
+        using var cert = OfficerCertificate();
+        Bind(cert, Guid.CreateVersion7()).Revoke(Guid.CreateVersion7(), "Thu hồi giả lập", DateTimeOffset.UtcNow);
+        Assert.Equal("signer_identity_unverifiable", (await VerifyCitizenAsync(cert, Guid.CreateVersion7())).FailureReason);
+    }
+
+    [Fact]
+    public async Task Citizen_without_national_id_in_identity_is_unverifiable()
+    {
+        // Chứng thư có số định danh nhưng tài khoản không có số (chưa định danh mức 2): signer_identity_unverifiable.
+        var citizen = Guid.CreateVersion7();
+        _citizens.Identities[citizen] = new CitizenSignerIdentity(null, true);
+        using var cert = CitizenCertificate("OID.0.9.2342.19200300.100.1.1=CCCD:" + NationalId);
+        Assert.Equal("signer_identity_unverifiable", (await VerifyCitizenAsync(cert, citizen)).FailureReason);
+    }
+
+    [Theory]
+    [InlineData(null, CitizenCertificateIdentityMode.Required)]
+    [InlineData("required", CitizenCertificateIdentityMode.Required)]
+    [InlineData("when_present", CitizenCertificateIdentityMode.WhenPresent)]
+    public void Citizen_certificate_identity_mode_parses_contract_values(string? value, CitizenCertificateIdentityMode expected) =>
+        Assert.Equal(expected, SignatureOptions.ParseCitizenCertificateIdentity(value));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Required")]
+    [InlineData("off")]
+    [InlineData("not_checked")]
+    public void Citizen_certificate_identity_mode_other_value_fails(string value)
+    {
+        Assert.Throws<InvalidOperationException>(() => SignatureOptions.ParseCitizenCertificateIdentity(value));
+        _options.CitizenCertificateIdentity = value;
+        Assert.Throws<InvalidOperationException>(Handler);
     }
 
     [Fact]
@@ -468,7 +537,9 @@ public sealed class OfficerSignatureVerifierTests : IDisposable
     [Fact]
     public async Task Citizen_signer_skips_officer_binding_and_marks_evidence_cc189()
     {
-        // Chứng thư mang UID của một cán bộ khác: với cán bộ là signer_mismatch, với công dân chưa kiểm (CC-189).
+        // Chứng thư chưa khai cho cán bộ nào, mang UID không phải số định danh: với cán bộ là signer_mismatch, với công
+        // dân ở chế độ when_present thì chưa kiểm (CC-189).
+        _options.CitizenCertificateIdentity = SignatureOptions.CitizenCertificateIdentityWhenPresent;
         var signed = Release("""{"release_note":"Nộp"}""", version: null);
         var digest = JcsDigest(signed);
         using var cert = OfficerCertificate(uid: Guid.CreateVersion7());

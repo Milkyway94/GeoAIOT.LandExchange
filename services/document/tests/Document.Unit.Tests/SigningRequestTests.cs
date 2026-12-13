@@ -271,8 +271,9 @@ public sealed class SigningRequestTests
     public async Task Citizen_without_provider_account_is_signer_certificate_not_registered()
     {
         _provider.Accounts.Clear();
-        var ex = await Assert.ThrowsAsync<SignerCertificateNotRegisteredException>(() => Commands(AsCitizen()).CreateAsync(Input(), CancellationToken.None));
-        Assert.Equal("provider_account_not_found", Assert.Single(ex.Details).Issue);
+        var ex = await Assert.ThrowsAsync<GdddException>(() => Commands(AsCitizen()).CreateAsync(Input(), CancellationToken.None));
+        Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, ex.Code);
+        Assert.Equal("provider_account_not_found", Assert.Single(ex.Details!).Issue);
         Assert.Empty(_store.Requests);
     }
 
@@ -286,6 +287,35 @@ public sealed class SigningRequestTests
         Assert.Equal(ErrorCodes.PermissionDenied, unknown.Code);
         Assert.Empty(_provider.Created);
     }
+
+    [Fact]
+    public async Task Active_citizen_without_national_id_is_permission_denied_no_signer_identity()
+    {
+        // QT-SR3 bổ sung T2.C12: tài khoản ACTIVE mà identity-service không trả số định danh; không gửi gì cho nhà cung cấp.
+        _citizens.Identities[Citizen] = new CitizenSignerIdentity(null, true);
+        var ex = await Assert.ThrowsAsync<GdddException>(() => Commands(AsCitizen()).CreateAsync(Input(), CancellationToken.None));
+        Assert.Equal(ErrorCodes.PermissionDenied, ex.Code);
+        Assert.Equal(("signer", "no_signer_identity"), (ex.Details![0].Field, ex.Details[0].Issue));
+        Assert.Empty(_provider.Created);
+        Assert.Empty(_store.Requests);
+    }
+
+    [Theory]
+    [InlineData("cancelled_by_relying_party", "cancelled_by_relying_party")]
+    [InlineData("expired_unconfirmed", "expired_unconfirmed")]
+    [InlineData(null, "expired_unconfirmed")]
+    [InlineData("ly_do_la", "expired_unconfirmed")]
+    public void Provider_expiry_reason_maps_to_status_reason_catalog(string? providerReason, string expected) =>
+        Assert.Equal(expected, SigningRequestCommands.MapExpiry(providerReason));
+
+    [Theory]
+    [InlineData("declined_by_signer", "declined_by_signer")]
+    [InlineData("declined", "declined_by_signer")]
+    [InlineData("provider_rejected", "provider_rejected")]
+    [InlineData("ly_do_la", "provider_rejected")]
+    [InlineData(null, "provider_rejected")]
+    public void Provider_rejection_reason_maps_to_status_reason_catalog(string? providerReason, string expected) =>
+        Assert.Equal(expected, SigningRequestCommands.MapRejection(providerReason));
 
     [Fact]
     public async Task Citizen_sending_binding_id_or_body_with_signature_is_validation_error()
@@ -321,8 +351,9 @@ public sealed class SigningRequestTests
     [Fact]
     public async Task Officer_without_usable_binding_is_signer_certificate_not_registered()
     {
-        var none = await Assert.ThrowsAsync<SignerCertificateNotRegisteredException>(() => Commands(AsOfficer()).CreateAsync(Input(), CancellationToken.None));
-        Assert.Equal(("signer", "no_active_binding"), (none.Details[0].Field, none.Details[0].Issue));
+        var none = await Assert.ThrowsAsync<GdddException>(() => Commands(AsOfficer()).CreateAsync(Input(), CancellationToken.None));
+        Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, none.Code);
+        Assert.Equal(("signer", "no_active_binding"), (none.Details![0].Field, none.Details[0].Issue));
 
         var expired = Bind(Officer, "officer-het-han", _time.Now.AddDays(-1));
         var revoked = Bind(Officer, "officer-thu-hoi");
@@ -330,8 +361,9 @@ public sealed class SigningRequestTests
         var someoneElse = Bind(Guid.CreateVersion7(), "officer-nguoi-khac");
         foreach (var id in new[] { expired.Id, revoked.Id, someoneElse.Id })
         {
-            var ex = await Assert.ThrowsAsync<SignerCertificateNotRegisteredException>(() => Commands(AsOfficer()).CreateAsync(Input(bindingId: id), CancellationToken.None));
-            Assert.Equal(("binding_id", "not_usable"), (ex.Details[0].Field, ex.Details[0].Issue));
+            var ex = await Assert.ThrowsAsync<GdddException>(() => Commands(AsOfficer()).CreateAsync(Input(bindingId: id), CancellationToken.None));
+            Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, ex.Code);
+            Assert.Equal(("binding_id", "not_usable"), (ex.Details![0].Field, ex.Details[0].Issue));
         }
 
         Assert.Empty(_provider.Created);

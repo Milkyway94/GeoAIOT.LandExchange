@@ -69,13 +69,15 @@ public sealed class SignerBindingCommandsTests
     [Fact]
     public async Task Unusable_certificate_unknown_officer_and_unknown_provider_are_refused()
     {
-        var revoked = await Assert.ThrowsAsync<SignerCertificateNotRegisteredException>(() => Commands(Admin).DeclareAsync(Declaration("officer-revoked"), CancellationToken.None));
-        var missing = await Assert.ThrowsAsync<SignerCertificateNotRegisteredException>(() => Commands(Admin).DeclareAsync(Declaration("khong-co"), CancellationToken.None));
+        var revoked = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).DeclareAsync(Declaration("officer-revoked"), CancellationToken.None));
+        var missing = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).DeclareAsync(Declaration("khong-co"), CancellationToken.None));
         var officer = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).DeclareAsync(Declaration(officer: Guid.CreateVersion7()), CancellationToken.None));
         var provider = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).DeclareAsync(Declaration(provider: "ca_khac"), CancellationToken.None));
 
-        Assert.Equal(("provider_signer_ref", "certificate_revoked"), (revoked.Details[0].Field, revoked.Details[0].Issue));
-        Assert.Equal(("provider_signer_ref", ISignerCertificateSource.NotFoundAtProvider), (missing.Details[0].Field, missing.Details[0].Issue));
+        Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, revoked.Code);
+        Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, missing.Code);
+        Assert.Equal(("provider_signer_ref", "certificate_revoked"), (revoked.Details![0].Field, revoked.Details[0].Issue));
+        Assert.Equal(("provider_signer_ref", ISignerCertificateSource.NotFoundAtProvider), (missing.Details![0].Field, missing.Details[0].Issue));
         Assert.Equal(ErrorCodes.NotFound, officer.Code);
         Assert.Equal(("provider_code", "unknown_provider"), (provider.Details![0].Field, provider.Details[0].Issue));
         Assert.Empty(_store.Bindings);
@@ -105,8 +107,16 @@ public sealed class SignerBindingCommandsTests
         Assert.Equal((SignerCertificateBinding.StatusRevoked, Admin, 2), (revoked.Status, revoked.RevokedBy, revoked.Version));
         Assert.Equal(SignerBindingCommands.RevokeAction, _store.Audits[^1].ActionCode);
 
+        var audits = _store.Audits.Count;
         var twice = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).RevokeAsync(b.Id, 2, "Lần nữa", CancellationToken.None));
         Assert.Equal(ErrorCodes.ConflictDuplicate, twice.Code);
+        Assert.Equal(("status", "already_revoked"), (twice.Details![0].Field, twice.Details[0].Issue));
+
+        // Thao tác lặp mang If-Match của lần đầu (đã cũ): vẫn already_revoked, không phải CONFLICT_STALE_VERSION (QT-SB5).
+        var repeated = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).RevokeAsync(b.Id, 1, "Chuyển công tác", CancellationToken.None));
+        Assert.Equal(ErrorCodes.ConflictDuplicate, repeated.Code);
+        Assert.Equal("already_revoked", repeated.Details![0].Issue);
+        Assert.Equal(audits, _store.Audits.Count);
 
         var unknown = await Assert.ThrowsAsync<GdddException>(() => Commands(Admin).RevokeAsync(Guid.CreateVersion7(), 1, "x", CancellationToken.None));
         Assert.Equal(ErrorCodes.NotFound, unknown.Code);

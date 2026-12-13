@@ -84,7 +84,7 @@ public sealed class SignerBindingCommands(
         var inspection = await certificates.InspectAsync(input.ProviderSignerRef, cancellationToken).ConfigureAwait(false);
         if (inspection.FailureReason is { } reason || inspection.Certificate is null)
         {
-            throw new SignerCertificateNotRegisteredException(
+            throw new GdddException(ErrorCodes.SignerCertificateNotRegistered, details:
                 [new ErrorDetail("provider_signer_ref", inspection.FailureReason ?? "certificate_invalid")]);
         }
 
@@ -118,6 +118,14 @@ public sealed class SignerBindingCommands(
         var self = RequireManager();
         var binding = await store.FindBindingAsync(id, cancellationToken).ConfigureAwait(false)
             ?? throw new GdddException(ErrorCodes.NotFound);
+
+        // QT-SB5 (T2.C12): dòng đã thu hồi trả 409 CONFLICT_DUPLICATE already_revoked trước khi so If-Match, vì thao tác
+        // lặp mang If-Match của lần đầu (đã cũ) mà dòng vẫn đã thu hồi; không ghi audit_log.
+        if (!binding.IsActive)
+        {
+            throw SignerCertificateBinding.AlreadyRevoked();
+        }
+
         if (binding.Version != expectedVersion)
         {
             throw new GdddException(ErrorCodes.ConflictStaleVersion);

@@ -71,7 +71,10 @@ public static class DependencyInjection
 
         var signatureSection = configuration.GetSection(SignatureOptions.SectionName);
         services.Configure<SignatureOptions>(signatureSection);
-        var timeout = signatureSection.Get<SignatureOptions>()?.HttpTimeout ?? TimeSpan.FromSeconds(10);
+        var signatureOptions = signatureSection.Get<SignatureOptions>() ?? new SignatureOptions();
+        // QT-SIG6 bước c (T2.C12): giá trị lạ của Signatures:CitizenCertificateIdentity thì không khởi động. CẦN CHỐT: CC-189.
+        SignatureOptions.ParseCitizenCertificateIdentity(signatureOptions.CitizenCertificateIdentity);
+        var timeout = signatureOptions.HttpTimeout;
         services.AddHttpClient<OcspClient>(h => h.Timeout = timeout);
         services.AddHttpClient<CrlClient>(h => h.Timeout = timeout);
         services.AddHttpClient<RemoteSigningClient>(h => h.Timeout = timeout);
@@ -94,6 +97,7 @@ public static class DependencyInjection
         services.AddTransient<IRemoteSigningProvider>(sp => sp.GetRequiredService<SignRequestClient>());
         services.AddScoped<ISigningStore, SigningStore>();
         services.AddScoped<SignerBindingResolver>();
+        services.AddSingleton<IOfficerCertificateRegistry, SystemOfficerCertificateRegistry>();
         services.AddScoped<ISignatureInspector, RemoteSignatureInspector>();
         services.AddScoped<ISignerCertificateSource, ProviderCertificateSource>();
         services.AddScoped<SigningRequestCommands>();

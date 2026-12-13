@@ -67,12 +67,30 @@ public interface ISignerCertificateSource
 }
 
 /// <summary>Danh tính người ký của công dân (AccessService.GetCitizenSignerIdentity, QT-SR3).</summary>
-/// <param name="NationalId">Số định danh cá nhân dạng rõ; không ghi nhật ký, không lưu.</param>
+/// <param name="NationalId">
+/// Số định danh cá nhân dạng rõ; không ghi nhật ký, không lưu. Null khi identity-service trả không có số định danh
+/// (tài khoản chưa định danh mức 2): không có danh tính ký (QT-SR3 <c>no_signer_identity</c>, QT-SIG6
+/// <c>signer_identity_unverifiable</c>, task T2.C12).
+/// </param>
 /// <param name="IsActive">account_status = ACTIVE.</param>
-public sealed record CitizenSignerIdentity(string NationalId, bool IsActive)
+public sealed record CitizenSignerIdentity(string? NationalId, bool IsActive)
 {
+    /// <summary>Có số định danh dùng làm danh tính ký.</summary>
+    public bool HasNationalId => !string.IsNullOrEmpty(NationalId);
+
     /// <inheritdoc />
     public override string ToString() => "CitizenSignerIdentity { NationalId = ***, IsActive = " + IsActive + " }";
+}
+
+/// <summary>
+/// Dòng gắn <c>active</c> của <b>mọi</b> cán bộ theo số sê-ri chứng thư (docs/04 QT-SIG6 nhánh công dân bước a, task
+/// T2.C12). Đọc dưới phiên <c>system</c> bất kể phiên của người gọi: phiên công dân không đọc được bảng gắn (p_scb_read),
+/// đọc dưới phiên đó thì bước a lặng lẽ không chặn gì.
+/// </summary>
+public interface IOfficerCertificateRegistry
+{
+    /// <summary>Dòng active mang số sê-ri dạng chuẩn <paramref name="certificateSerial"/>, của mọi cán bộ.</summary>
+    Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBySerialAsync(string certificateSerial, CancellationToken cancellationToken);
 }
 
 /// <summary>Tra số định danh của công dân qua identity-service (chỉ document-service được gọi).</summary>

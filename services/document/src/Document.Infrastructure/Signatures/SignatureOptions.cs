@@ -76,6 +76,35 @@ public sealed class SignatureOptions
     /// </summary>
     public string RemoteSigningProviderCode { get; set; } = "ca_mock";
 
+    /// <summary>
+    /// <c>Signatures:CitizenCertificateIdentity</c> (docs/04 QT-SIG6 bước c, task T2.C12): cách xử lý chữ ký của công dân
+    /// bằng chứng thư không mang số định danh nhận ra được. <c>required</c> (mặc định, mọi môi trường): từ chối,
+    /// <c>signer_identity_unverifiable</c>. <c>when_present</c> (cách của T2.C10, T2.C11): không kiểm gắn, ghi
+    /// <c>evidence.signer_binding = not_checked_cc189</c>; chỉ đặt khi chủ đầu tư chốt CC-189 theo hướng đó.
+    /// Tham số này chỉ đổi bước c: không bỏ được kiểm chuỗi, hiệu lực, thu hồi, mã băm, bước a (chứng thư đã gắn cho cán
+    /// bộ) và bước b (so số định danh khi chứng thư có). Giá trị khác hai giá trị trên: service không khởi động.
+    /// CẦN CHỐT: CC-189 — công dân có bắt buộc chứng thư mang số định danh không.
+    /// </summary>
+    public string CitizenCertificateIdentity { get; set; } = CitizenCertificateIdentityRequired;
+
+    /// <summary>Giá trị <c>required</c> của <see cref="CitizenCertificateIdentity"/>.</summary>
+    public const string CitizenCertificateIdentityRequired = "required";
+
+    /// <summary>Giá trị <c>when_present</c> của <see cref="CitizenCertificateIdentity"/>.</summary>
+    public const string CitizenCertificateIdentityWhenPresent = "when_present";
+
+    /// <summary>
+    /// Đọc <see cref="CitizenCertificateIdentity"/>; vắng mặt là <c>required</c>. Giá trị khác hai giá trị của hợp đồng
+    /// thì <see cref="InvalidOperationException"/> (lỗi khởi động, không đoán).
+    /// </summary>
+    public static CitizenCertificateIdentityMode ParseCitizenCertificateIdentity(string? value) => value switch
+    {
+        null or CitizenCertificateIdentityRequired => CitizenCertificateIdentityMode.Required,
+        CitizenCertificateIdentityWhenPresent => CitizenCertificateIdentityMode.WhenPresent,
+        _ => throw new InvalidOperationException(
+            "Signatures:CitizenCertificateIdentity chỉ nhận \"required\" hoặc \"when_present\" (docs/04 QT-SIG6)."),
+    };
+
     /// <summary>Nạp chứng thư ký của TSA.</summary>
     public X509Certificate2Collection LoadTsaCertificates() => LoadPem(TsaCertificatesPemPath, TsaCertificatesPem);
 
@@ -96,4 +125,14 @@ public sealed class SignatureOptions
 
         return collection;
     }
+}
+
+/// <summary>Cách xử lý chứng thư công dân không mang số định danh (docs/04 QT-SIG6 bước c). CẦN CHỐT: CC-189.</summary>
+public enum CitizenCertificateIdentityMode
+{
+    /// <summary>Từ chối: <c>signer_identity_unverifiable</c> (mặc định).</summary>
+    Required,
+
+    /// <summary>Không kiểm gắn: <c>not_checked_cc189</c>.</summary>
+    WhenPresent,
 }

@@ -45,12 +45,10 @@ public sealed partial class GrpcCitizenSignerDirectory(AccessService.AccessServi
             throw GrpcErrors.FromRpcException(ex);
         }
 
-        if (string.IsNullOrEmpty(response.NationalId))
-        {
-            throw new GdddException(ErrorCodes.InternalError, "identity-service trả số định danh rỗng.");
-        }
-
-        return new CitizenSignerIdentity(response.NationalId, response.AccountStatus == AccountStatus.Active);
+        // Không có số định danh (tài khoản chưa định danh mức 2): không có danh tính ký, bên dùng quyết theo QT-SR3, QT-SIG6
+        // (task T2.C12), không phải lỗi hệ thống.
+        return new CitizenSignerIdentity(
+            string.IsNullOrEmpty(response.NationalId) ? null : response.NationalId, response.AccountStatus == AccountStatus.Active);
     }
 
     [LoggerMessage(EventId = 5410, Level = LogLevel.Error, Message = "identity-service từ chối document-service khi gọi GetCitizenSignerIdentity (kiểm cấu hình mTLS, CC-106).")]

@@ -27,6 +27,73 @@ public sealed class DistinguishedNameTests
         Assert.False(DistinguishedName.Equivalent(Go, other));
 
     [Fact]
+    public void Canonical_form_is_unicode_nfc_whatever_the_certificate_encodes()
+    {
+        // docs/03 mục 6.4b (T2.C12): tiếng Việt dạng tổ hợp (NFD) trong chứng thư lưu ra cùng chuỗi với dạng dựng sẵn.
+        var decomposed = new X500DistinguishedName(Utf8Name(
+            ("2.5.4.6", "VN"),
+            ("2.5.4.10", "TỔ CHỨC CHỨNG THỰC GIẢ LẬP".Normalize(System.Text.NormalizationForm.FormD)),
+            ("2.5.4.3", "CA GIẢ LẬP - CẤP 2".Normalize(System.Text.NormalizationForm.FormD))));
+
+        var canonical = DistinguishedName.Canonical(decomposed);
+
+        Assert.Equal(Go, canonical);
+        Assert.True(canonical.IsNormalized(System.Text.NormalizationForm.FormC));
+        Assert.True(DistinguishedName.Matches(Go, decomposed));
+    }
+
+    [Fact]
+    public void Non_string_attribute_is_stored_as_unescaped_hex()
+    {
+        // RFC 4514 mục 2.4: giá trị không phải chuỗi ghi #hex của DER, không thoát dấu #.
+        var name = new X500DistinguishedName(IntegerAttributeName());
+        var canonical = DistinguishedName.Canonical(name);
+        Assert.StartsWith("2.5.4.99=#", canonical, StringComparison.Ordinal);
+        Assert.True(DistinguishedName.Matches(canonical, name));
+    }
+
+    /// <summary>DN từ các cặp (OID, giá trị UTF8String) theo thứ tự mã hoá, giữ nguyên dạng Unicode của giá trị.</summary>
+    private static byte[] Utf8Name(params (string Oid, string Value)[] attributes)
+    {
+        var writer = new System.Formats.Asn1.AsnWriter(System.Formats.Asn1.AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            foreach (var (oid, value) in attributes)
+            {
+                using (writer.PushSetOf())
+                {
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier(oid);
+                        writer.WriteCharacterString(System.Formats.Asn1.UniversalTagNumber.UTF8String, value);
+                    }
+                }
+            }
+        }
+
+        return writer.Encode();
+    }
+
+    /// <summary>DN có một thuộc tính kiểu INTEGER (không phải chuỗi).</summary>
+    private static byte[] IntegerAttributeName()
+    {
+        var writer = new System.Formats.Asn1.AsnWriter(System.Formats.Asn1.AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            using (writer.PushSetOf())
+            {
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier("2.5.4.99");
+                    writer.WriteInteger(42);
+                }
+            }
+        }
+
+        return writer.Encode();
+    }
+
+    [Fact]
     public void Certificate_name_canonical_form_matches_go_and_dotnet_strings()
     {
         var name = new X500DistinguishedName("CN=CA GIẢ LẬP - CẤP 2, O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP, C=VN");

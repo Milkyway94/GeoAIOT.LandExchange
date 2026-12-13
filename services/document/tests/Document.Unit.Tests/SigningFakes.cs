@@ -18,7 +18,7 @@ internal sealed class ManualTime(DateTimeOffset start) : TimeProvider
 /// signing_request, signer_certificate_binding trong bộ nhớ, giữ đúng chỉ mục duy nhất của V006 và lọc theo người ký
 /// như lớp 1 của SigningStore.
 /// </summary>
-internal sealed class FakeSigningStore : ISigningStore
+internal sealed class FakeSigningStore : ISigningStore, IOfficerCertificateRegistry
 {
     private readonly List<SigningRequest> _newRequests = [];
     private readonly List<SignerCertificateBinding> _newBindings = [];
@@ -54,6 +54,10 @@ internal sealed class FakeSigningStore : ISigningStore
 
     public Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBindingsBySerialAsync(string certificateSerial, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<SignerCertificateBinding>>([.. Bindings.Where(b => b.CertificateSerial == certificateSerial && b.IsActive)]);
+
+    /// <summary>QT-SIG6 bước a: cùng bảng giả lập, như đọc dưới phiên system.</summary>
+    public Task<IReadOnlyList<SignerCertificateBinding>> ListActiveBySerialAsync(string certificateSerial, CancellationToken cancellationToken) =>
+        ListActiveBindingsBySerialAsync(certificateSerial, cancellationToken);
 
     public Task<PageResult<SignerCertificateBinding>> ListBindingsAsync(Guid? officerId, string? status, PageRequest page, CancellationToken cancellationToken)
     {

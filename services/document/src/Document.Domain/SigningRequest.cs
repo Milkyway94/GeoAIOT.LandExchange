@@ -32,6 +32,9 @@ public static class SigningRequestReasons
 
     /// <summary>Hết hạn mà nhà cung cấp chưa xác nhận.</summary>
     public const string ExpiredUnconfirmed = "expired_unconfirmed";
+
+    /// <summary>Nhà cung cấp báo lời mời hết hạn vì sàn đã huỷ lời mời quá hạn (QT-SR10, docs/05 mục 5.16, task T2.C12).</summary>
+    public const string CancelledByRelyingParty = "cancelled_by_relying_party";
 }
 
 /// <summary>
@@ -218,7 +221,18 @@ public sealed class SigningRequest
     public void Reject(string reason, DateTimeOffset now) => Complete(SigningRequestStatus.RejectedStatus, reason, now);
 
     /// <summary>Hết hạn mà chưa xác nhận (QT-SR5).</summary>
-    public void Expire(DateTimeOffset now) => Complete(SigningRequestStatus.ExpiredStatus, SigningRequestReasons.ExpiredUnconfirmed, now);
+    public void Expire(DateTimeOffset now) => Expire(now, SigningRequestReasons.ExpiredUnconfirmed);
+
+    /// <summary>Hết hạn với mã lý do <paramref name="reason"/> (<c>expired_unconfirmed</c> hoặc <c>cancelled_by_relying_party</c>, QT-SR10).</summary>
+    public void Expire(DateTimeOffset now, string reason)
+    {
+        if (reason is not (SigningRequestReasons.ExpiredUnconfirmed or SigningRequestReasons.CancelledByRelyingParty))
+        {
+            throw new ArgumentException("Mã lý do hết hạn không thuộc danh mục QT-SR10.", nameof(reason));
+        }
+
+        Complete(SigningRequestStatus.ExpiredStatus, reason, now);
+    }
 
     private void Complete(string status, string? reason, DateTimeOffset now)
     {
