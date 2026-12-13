@@ -108,6 +108,9 @@ func TestTemplateAdminFlow(t *testing.T) {
 		t.Fatalf("tạo bản nháp: %d %+v", code, r)
 	}
 	draftID := r.Data["id"].(string)
+	if r.Data["version"] != float64(1) || r.Data["version_no"] == nil {
+		t.Fatalf("ContentTemplateVersion trả version (khoá lạc quan) cùng version_no: %+v", r.Data)
+	}
 	if toJSON(r.Data["placeholders"]) != `["case_code"]` || toJSON(r.Data["sample_data"]) != `{"case_code":"HS-1","so_thu_tu":7}` {
 		t.Fatalf("placeholders do service tách, sample_data giữ giá trị JSON: %+v", r.Data)
 	}
@@ -134,9 +137,9 @@ func TestTemplateAdminFlow(t *testing.T) {
 		r.Data["channel"] != "in_app" || r.Data["body"] != "Nội dung HS-1" || toJSON(r.Data["missing_placeholders"]) != `[]` {
 		t.Fatalf("xem thử: %d %+v", code, r)
 	}
-	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/preview", admin, `{"sample_data":{"khac":"x"}}`, nil); code != 422 ||
-		len(r.Error.Details) != 1 || r.Error.Details[0].Field != "sample_data.case_code" {
-		t.Fatalf("thiếu placeholder phải 422 kèm details: %d %+v", code, r)
+	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/preview", admin, `{"sample_data":{"khac":"x"}}`, nil); code != 400 ||
+		r.Error.Code != "VALIDATION_FAILED" || len(r.Error.Details) != 1 || r.Error.Details[0].Field != "sample_data.case_code" {
+		t.Fatalf("thiếu placeholder phải 400 VALIDATION_FAILED kèm details: %d %+v", code, r)
 	}
 	if code, r = api(t, "POST", base+"/drafts/"+draftID+"/publish", admin, `{}`, nil); code != 403 || r.Error.Code != "PERMISSION_DENIED" {
 		t.Fatalf("quản trị không phát hành được: %d %+v", code, r)

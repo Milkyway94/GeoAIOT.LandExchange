@@ -46,6 +46,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeEventPublisher Events { get; } = new();
 
+    public FakeAnchors Anchors { get; } = new();
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string ServiceConnectionString { get; private set; } = string.Empty;
@@ -95,7 +97,7 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.RemoveAll<IOfficerDirectory>();
             services.AddSingleton<IOfficerDirectory>(Directory);
             services.RemoveAll<IAnchorStatusSource>();
-            services.AddSingleton<IAnchorStatusSource>(new FakeAnchors());
+            services.AddSingleton<IAnchorStatusSource>(Anchors);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>

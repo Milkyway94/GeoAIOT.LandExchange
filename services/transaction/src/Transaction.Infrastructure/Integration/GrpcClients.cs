@@ -201,6 +201,25 @@ public sealed class GrpcDocumentDirectory(Doc.DocumentService.DocumentServiceCli
             new Doc.ListDocumentTypesRequest { CaseType = ProtoEnums.From<CaseType, Cm.CaseType>(caseType) }, o), options.Value.Timeout, cancellationToken);
         return [.. r.DocumentTypes.Select(t => new DocumentTypeInfo(t.Code, t.Name, t.IsRequired))];
     }
+
+    /// <inheritdoc />
+    public async Task<DocumentDownloadInfo?> GetDownloadUrlAsync(Guid caseId, string storageKey, CancellationToken cancellationToken)
+    {
+        var r = await GrpcCall.RunAsync(o => client.GetDownloadUrlAsync(
+            new Doc.GetDownloadUrlRequest { CaseId = caseId.ToString("D"), StorageKey = storageKey }, o), options.Value.Timeout, cancellationToken, notFoundAsNull: true);
+        if (r is null)
+        {
+            return null;
+        }
+
+        // Phản hồi thiếu đường tải hoặc hạn: coi như document-service không phản hồi đúng, không trả đường tải giả.
+        if (string.IsNullOrEmpty(r.DownloadUrl) || r.ExpiresAt is null)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
+
+        return new DocumentDownloadInfo(r.DownloadUrl, r.ExpiresAt.ToDateTimeOffset(), string.IsNullOrEmpty(r.FileName) ? null : r.FileName, r.SignedAt?.ToDateTimeOffset());
+    }
 }
 
 /// <summary>IAnchorStatusSource qua gddd.blockchain.v1.AnchorService. Không gọi được thì null (hiển thị "đang chờ ghi mốc").</summary>

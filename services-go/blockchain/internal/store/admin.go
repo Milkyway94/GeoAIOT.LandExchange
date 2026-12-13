@@ -67,7 +67,14 @@ type AuditFilter struct {
 	ActorOfficerID *string
 	TargetType     *string
 	TargetID       *string
-	From, To       *time.Time
+	// TargetLabel: khớp đúng, không phân biệt hoa thường (T2.C5).
+	TargetLabel *string
+	// ActorKind: một giá trị chk_audit_actor_kind (T2.C5).
+	ActorKind *string
+	// ClientIP: địa chỉ hoặc dải CIDR dạng chuẩn (đã kiểm ở tầng HTTP); lọc a.client_ip <<= giá trị
+	// (IP dạng rõ đã lưu, T2.C5). Dòng không có client_ip (cảnh báo bảo mật chỉ có băm) không khớp.
+	ClientIP *string
+	From, To *time.Time
 	// Network: chỉ dòng có bản ghi ghi mốc đã vào một lô trên lớp này (anchor_record_link, T2.3c).
 	Network *ledger.Network
 	// AnchorStatus: "pending" (có bản ghi ghi mốc, chưa vào lô nào trên lớp primary) hoặc "anchored".
@@ -177,6 +184,15 @@ func (s *Store) ListAudit(ctx context.Context, sc AuditScope, f AuditFilter) ([]
 	}
 	if f.TargetID != nil {
 		conds = append(conds, "a.target_id = "+a.add(*f.TargetID)+"::uuid")
+	}
+	if f.TargetLabel != nil {
+		conds = append(conds, "lower(a.target_label) = lower("+a.add(*f.TargetLabel)+")")
+	}
+	if f.ActorKind != nil {
+		conds = append(conds, "a.actor_kind = "+a.add(*f.ActorKind))
+	}
+	if f.ClientIP != nil {
+		conds = append(conds, "a.client_ip <<= "+a.add(*f.ClientIP)+"::inet")
 	}
 	if f.From != nil {
 		conds = append(conds, "a.occurred_at >= "+a.add(*f.From))

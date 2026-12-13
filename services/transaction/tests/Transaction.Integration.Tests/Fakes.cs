@@ -210,6 +210,24 @@ public sealed class FakeDocuments : IDocumentDirectory
 
     public Task<IReadOnlyList<DocumentTypeInfo>> ListDocumentTypesAsync(CaseType caseType, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<DocumentTypeInfo>>([new DocumentTypeInfo(RequiredType, "Dự thảo hợp đồng (giả lập)", true)]);
+
+    /// <summary>Khoá lưu document-service giả lập biết, theo (hồ sơ, khoá).</summary>
+    public ConcurrentDictionary<(Guid CaseId, string StorageKey), bool> StoredKeys { get; } = new();
+
+    /// <summary>Hồ sơ mà GetDownloadUrl giả lập không phản hồi.</summary>
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
+    public Task<DocumentDownloadInfo?> GetDownloadUrlAsync(Guid caseId, string storageKey, CancellationToken cancellationToken)
+    {
+        if (Unavailable.ContainsKey(caseId))
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable);
+        }
+
+        return Task.FromResult(StoredKeys.ContainsKey((caseId, storageKey))
+            ? new DocumentDownloadInfo("https://document.invalid/gia-lap/" + Uri.EscapeDataString(storageKey), DateTimeOffset.UtcNow.AddMinutes(5), "giay-tiep-nhan.pdf", DateTimeOffset.UtcNow.AddMinutes(-1))
+            : null);
+    }
 }
 
 /// <summary>
@@ -236,11 +254,21 @@ public sealed class FakeOfficerDirectory : IOfficerDirectory
         Task.FromResult(adminUnitCode == Seed.UnitTa ? new RegistryBranchInfo(BranchId, "GL-I", "Chi nhánh giả lập khu vực I", null) : null);
 }
 
-/// <summary>Giả lập blockchain-service: chưa ghi mốc (không bao giờ trả mã giả).</summary>
+/// <summary>
+/// Giả lập blockchain-service: mặc định chưa ghi mốc (không bao giờ trả mã giả); bản ghi trong <see cref="Confirmed"/> trả
+/// trạng thái confirmed với mã xác minh giả lập. Ghi lại mọi lời hỏi.
+/// </summary>
 public sealed class FakeAnchors : IAnchorStatusSource
 {
-    public Task<AnchorStatusInfo?> GetAsync(string ledgerRecordType, Guid recordId, CancellationToken cancellationToken) =>
-        Task.FromResult<AnchorStatusInfo?>(null);
+    public ConcurrentDictionary<(string RecordType, Guid RecordId), AnchorStatusInfo> Confirmed { get; } = new();
+
+    public ConcurrentQueue<(string RecordType, Guid RecordId)> Calls { get; } = new();
+
+    public Task<AnchorStatusInfo?> GetAsync(string ledgerRecordType, Guid recordId, CancellationToken cancellationToken)
+    {
+        Calls.Enqueue((ledgerRecordType, recordId));
+        return Task.FromResult(Confirmed.TryGetValue((ledgerRecordType, recordId), out var a) ? a : null);
+    }
 }
 
 /// <summary>Thu sự kiện relay outbox đẩy ra (thay Kafka).</summary>

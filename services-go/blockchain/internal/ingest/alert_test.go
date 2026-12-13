@@ -116,3 +116,50 @@ func TestRouteByEventName(t *testing.T) {
 		t.Fatalf("định tuyến: %v", got)
 	}
 }
+
+// Bảng danh mục docs/09 mục 9.5 (T2.C5): category, result theo từng mã; mã ngoài danh mục: auth,
+// needs_review, mức warning; admin_unit_code tuỳ chọn ghi vào audit_log.admin_unit_code.
+func TestAlertCategoryResultAndAdminUnit(t *testing.T) {
+	st := &fakeStore{}
+	h := &AlertHandler{Store: st, Backoff: func(int) time.Duration { return 0 }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cases := map[string]string{"verification_code_scanning": "data_access", "ip_out_of_range": "auth",
+		"second_factor_reset": "auth", "ma_ngoai_danh_muc": "auth"}
+	for code, cat := range cases {
+		p := goodAlert()
+		p["alert_code"] = code
+		env := alertEnv(t, p)
+		if err := h.Handle(context.Background(), env); err != nil {
+			t.Fatalf("%s: %v", code, err)
+		}
+		r := st.rows[len(st.rows)-1]
+		if r.Category != cat || r.Result != "needs_review" || r.AdminUnitCode != nil {
+			t.Fatalf("%s: category %s result %s admin_unit_code %v", code, r.Category, r.Result, r.AdminUnitCode)
+		}
+		if code == "ma_ngoai_danh_muc" {
+			var d map[string]any
+			_ = json.Unmarshal(r.Details, &d)
+			if d["severity"] != "warning" || r.ActionLabel != "Cảnh báo bảo mật chưa có trong danh mục: ma_ngoai_danh_muc" {
+				t.Fatalf("mã ngoài danh mục: %v %s", d, r.ActionLabel)
+			}
+		}
+	}
+	p := goodAlert()
+	p["admin_unit_code"] = "31117"
+	if err := h.Handle(context.Background(), alertEnv(t, p)); err != nil {
+		t.Fatal(err)
+	}
+	if r := st.rows[len(st.rows)-1]; r.AdminUnitCode == nil || *r.AdminUnitCode != "31117" {
+		t.Fatalf("admin_unit_code: %v", r.AdminUnitCode)
+	}
+	p["admin_unit_code"] = nil
+	if err := h.Handle(context.Background(), alertEnv(t, p)); err != nil {
+		t.Fatal(err)
+	}
+	if r := st.rows[len(st.rows)-1]; r.AdminUnitCode != nil {
+		t.Fatalf("null phải là không gắn địa bàn: %v", *r.AdminUnitCode)
+	}
+	p["admin_unit_code"] = " "
+	if err := h.Handle(context.Background(), alertEnv(t, p)); !retry.IsPermanent(err) {
+		t.Fatalf("admin_unit_code rỗng là lỗi hợp đồng: %v", err)
+	}
+}

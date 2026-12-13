@@ -1059,6 +1059,13 @@ components:
           description: Nội dung đã thế placeholder; với sms, zalo là short_body nếu có.
         missing_placeholders:
           type: array
+          maxItems: 0
+          deprecated: true
+          description: |
+            Luôn là mảng rỗng (task T2.C6, đề xuất). Từ T2.C5 thiếu giá trị cho placeholder trả 400
+            VALIDATION_FAILED, mỗi placeholder thiếu một phần tử details (sample_data.<placeholder>), nên
+            phản hồi thành công không bao giờ có placeholder thiếu. Giữ trường để không phá tương thích
+            với bên đọc cũ; bỏ ở phiên bản API sau.
           items:
             type: string
     PublishRequest:

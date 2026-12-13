@@ -97,6 +97,9 @@ public sealed class ActorContext
     /// <summary>Có mã quyền.</summary>
     public bool Has(string permission) => _permissions.Contains(permission);
 
+    /// <summary>Có vai trò (role_code của identity-service).</summary>
+    public bool HasRole(string roleCode) => Roles.Contains(roleCode, StringComparer.Ordinal);
+
     /// <summary>Vai trò đầu tiên theo thứ tự chữ cái, ghi vào actor_role_code.</summary>
     public string? PrimaryRole => Roles.Count > 0 ? Roles[0] : null;
 

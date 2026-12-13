@@ -31,6 +31,9 @@ public sealed class OfficerCaseCommands(
     /// <summary>Vai của cán bộ xác thực trong case_assignment.</summary>
     public const string VerificationRole = "verification_officer";
 
+    /// <summary>Vai trò lãnh đạo đơn vị (identity.role).</summary>
+    public const string UnitLeaderRole = "unit_leader";
+
     /// <summary>POST /admin/cases/{id}/receive.</summary>
     public async Task<(TransactionCase Case, Guid AuditId)> ReceiveAsync(Guid id, int? expectedVersion, string? note, CancellationToken cancellationToken)
     {
@@ -90,12 +93,21 @@ public sealed class OfficerCaseCommands(
     }
 
     /// <summary>
-    /// POST /admin/cases/{id}/verification/refresh: đọc lại nguồn, ghi kết quả tự kiểm mới (BR-015). Chỉ khi verifying,
-    /// không đổi trạng thái (task T2.C3); nhận việc từ received đi qua <see cref="ClaimAsync"/>.
+    /// POST /admin/cases/{id}/verification/refresh: đọc lại nguồn, ghi kết quả tự kiểm mới (BR-015), is_preliminary = true
+    /// như claim. Quyền case.verify.claim cộng điều kiện người gọi là cán bộ xác thực đang được phân công (task T2.C5).
+    /// Chỉ khi verifying, không đổi trạng thái (task T2.C3); nhận việc từ received đi qua <see cref="ClaimAsync"/>.
     /// </summary>
     public async Task<(TransactionCase Case, Article55Run Run, CurrentChecks Checks)> RefreshAsync(Guid id, CancellationToken cancellationToken)
     {
         var c = await LoadAsync(id, Permissions.CaseVerifyClaim, true, null, cancellationToken);
+
+        // Task T2.C5 (đề xuất): cộng điều kiện người gọi là cán bộ xác thực đang được phân công; không đạt PERMISSION_DENIED.
+        var officerId = actor.RequireOfficerId();
+        if (!await db.Assignments.AnyAsync(a => a.CaseId == c.Id && a.OfficerId == officerId && a.RoleCode == VerificationRole && a.ReleasedAt == null, cancellationToken))
+        {
+            throw new GdddException(ErrorCodes.PermissionDenied);
+        }
+
         if (c.State != CaseState.Verifying)
         {
             throw Errors.InvalidTransition(c.State, CaseState.Verifying);
@@ -370,7 +382,10 @@ public sealed class OfficerCaseCommands(
 
     /// <summary>
     /// POST /admin/cases/{id}/notes: một dòng case_state_history action_code = note (V005, chk_csh_note), không đổi trạng
-    /// thái. Ghi chú không thay được lý do từ chối (ràng buộc 7).
+    /// thái. Ghi chú không thay được lý do từ chối (ràng buộc 7). Ghi chú gửi công dân (visibility = citizen): cũng mã
+    /// case.internal_note, cộng điều kiện người gọi đang được phân công hồ sơ hoặc là unit_leader trong phạm vi (hồ sơ đã nạp
+    /// trong phạm vi); không đạt PERMISSION_DENIED.
+    /// CẦN CHỐT: CC-181 — ghi chú gửi công dân có cần mã quyền riêng không; đang theo đề xuất của task T2.C5.
     /// </summary>
     public async Task<CaseStateHistory> AddNoteAsync(Guid id, string text, bool visibleToCitizen, CancellationToken cancellationToken)
     {
@@ -380,6 +395,14 @@ public sealed class OfficerCaseCommands(
         }
 
         var c = await LoadAsync(id, Permissions.CaseInternalNote, false, null, cancellationToken);
+        if (visibleToCitizen && !actor.HasRole(UnitLeaderRole))
+        {
+            var officerId = actor.RequireOfficerId();
+            if (!await db.Assignments.AnyAsync(a => a.CaseId == c.Id && a.OfficerId == officerId && a.ReleasedAt == null, cancellationToken))
+            {
+                throw new GdddException(ErrorCodes.PermissionDenied);
+            }
+        }
         var history = workflow.AddHistory(c, "note", text, internalNote: !visibleToCitizen, visibleToCitizen: visibleToCitizen);
         await db.SaveAsync(cancellationToken);
         return history;

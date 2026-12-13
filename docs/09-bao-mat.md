@@ -485,6 +485,14 @@ Tên trường dưới đây lấy đúng từ `transaction_hash_chain` ở [mô
 | `prev_chain_hash` | Băm của bản ghi trước, nối chuỗi |
 | `chain_hash` | Băm của bản ghi này ở mức chuỗi, do cơ sở dữ liệu tính, ứng dụng không đặt được |
 
+**Khoá ghi mốc: mỗi quyết định một `record_id`** — đề xuất của tài liệu (task T2.C6, từ báo cáo T2.10c), chưa phải bản chốt. `blockchain-service` coi `(record_type, record_id)` là khoá của **một** bản ghi quyết định: gửi lại cùng khoá cùng `record_hash` là gửi trùng, bỏ qua; cùng khoá mà khác `record_hash` thì không nối chuỗi lần hai (`AnchorService` trả `ALREADY_EXISTS`, đường sự kiện vẫn ghi `audit_log` nhưng không ghi mốc và ghi lỗi sự cố toàn vẹn theo mục 9.10). Vì vậy `record_id` phải là id của **chính bản ghi quyết định**, không phải id của đối tượng bị quyết định: một đối tượng có thể nhận nhiều quyết định, và quyết định thứ hai dùng lại khoá của quyết định đầu sẽ không bao giờ được ghi mốc — trái ràng buộc không tắt được ghi mốc.
+
+| `record_type` | `record_id` | `source_table` |
+|---|---|---|
+| `sync_error_resolution` | Id dòng nhật ký kiểm toán của quyết định: `aggregate_id` của sự kiện `audit.entry_recorded` ghi cùng giao dịch với phán quyết, cũng là `blockchain.audit_log.id`. `integration-gateway` lưu giá trị này ở `sync_error_queue.resolution_audit_log_id` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.5) để tra trạng thái ghi mốc. Áp cho mọi dòng của `sync_error_queue`, kể cả dòng có `reconcile_request_id` (yêu cầu đối chiếu của công dân). Trước task T2.C6 là `sync_error_queue.id`. | `sync_error_queue` |
+
+Cách tuần tự hoá bản ghi `sync_error_resolution` giữ phiên bản 1 của task T2.10 (`services-go/integration-gateway/internal/resolution`): đổi khoá không đổi nội dung được băm, nên không tăng `canonicalization_version`. Hiện một dòng `sync_error_queue` chỉ nhận một quyết định (dòng đã đóng không mở lại, lỗi lặp lại sau khi đóng không ghi đè phán quyết), nên băm lại được từ chính dòng đó; khoá theo dòng nhật ký giữ đúng kể cả khi sau này cho mở lại. Loại bản ghi khác đã dùng id của bản ghi quyết định riêng (ví dụ `case_state_history.id` cho quyết định trên hồ sơ), không đổi.
+
 ### Vào thời điểm nào
 
 Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, và chốt kỳ báo cáo định kỳ. Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
