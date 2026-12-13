@@ -25,6 +25,10 @@ const (
 	ScenarioSignMismatch         = "sign_mismatch"          // dữ liệu lệch: ký một mã băm khác mã băm được gửi
 	ScenarioSignNoAccount        = "sign_no_account"        // không có tài khoản ký cho signer_ref: 404
 	ScenarioSignTimeout          = "sign_timeout"           // không phản hồi trong CA_MOCK_TIMEOUT_DELAY
+	// Công dân ký bằng chứng thư không mang số định danh (UID/serialNumber): signer_ref là số định danh nhưng giả lập
+	// dùng tài khoản thứ hai của công dân đó, chủ thể chỉ có CN (task T2.22, QT-SIG6 nhánh c,
+	// signer_identity_unverifiable). Không áp cho tài khoản cán bộ, tổ chức.
+	ScenarioCitizenNoNationalID = "citizen_no_national_id"
 )
 
 // HeaderScenario là header chọn kịch bản cho từng lời gọi (cùng tên với giả lập iLIS, VNeID, TSA).
@@ -48,6 +52,7 @@ const (
 var signScenarios = map[string]bool{
 	ScenarioSignDeclined: true, ScenarioSignProviderRejected: true, ScenarioSignExpired: true,
 	ScenarioSignMismatch: true, ScenarioSignNoAccount: true, ScenarioSignTimeout: true,
+	ScenarioCitizenNoNationalID: true,
 }
 
 // signRequest là một lời mời ký. DỮ LIỆU GIẢ LẬP, chỉ trong bộ nhớ.
@@ -156,7 +161,10 @@ func (b createSignRequestBody) validate() ([]byte, time.Duration, string) {
 }
 
 // resolveSigner tìm hoặc mở tài khoản ký cho signer_ref: hồ sơ khoá có sẵn (cán bộ), hoặc số định danh công dân.
-func (s *Server) resolveSigner(ref string) (*signer, error) {
+func (s *Server) resolveSigner(ref, scenario string) (*signer, error) {
+	if scenario == ScenarioCitizenNoNationalID && IsNationalID(ref) {
+		return s.ca.CitizenSignerWithoutNationalID(ref, s.now())
+	}
 	if sg, ok := s.ca.signerByRef(ref); ok {
 		return sg, nil
 	}
@@ -188,7 +196,7 @@ func (s *Server) createSignRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "signer_not_found", "Không có tài khoản ký cho người ký này")
 		return
 	}
-	sg, err := s.resolveSigner(body.SignerRef)
+	sg, err := s.resolveSigner(body.SignerRef, scenario)
 	if errors.Is(err, errUnknownKey) {
 		writeError(w, http.StatusNotFound, "signer_not_found", "Không có tài khoản ký cho người ký này")
 		return
@@ -324,8 +332,12 @@ func (s *Server) getSigner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref := r.PathValue("signer_ref")
+	scenario := s.requestScenario(r)
 	sg, ok := s.ca.signerByRef(ref)
-	if !ok || s.requestScenario(r) == ScenarioSignNoAccount {
+	if scenario == ScenarioCitizenNoNationalID && IsNationalID(ref) {
+		sg, ok = s.ca.citizenSignerWithoutNationalIDByRef(ref)
+	}
+	if !ok || scenario == ScenarioSignNoAccount {
 		writeError(w, http.StatusNotFound, "signer_not_found", "Không có tài khoản ký cho người ký này")
 		return
 	}

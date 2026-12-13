@@ -61,7 +61,9 @@ VNEID = ENV.get("VNEID_MOCK_ISSUER") or f"http://localhost:{ENV.get('VNEID_MOCK_
 KC_DIRECT = f"http://127.0.0.1:{ENV.get('KEYCLOAK_HOST_PORT', '15480')}"
 WEB = ENV.get("KC_WEB_ORIGIN", "http://localhost:3000")
 ADMIN_WEB = ENV.get("KC_ADMIN_WEB_ORIGIN", "http://localhost:3000")
-CITIZEN_REDIRECT = WEB + "/auth/callback"
+# docs/04 QT-VR1: đúng một redirect_uri của cổng web công dân, khớp tuyệt đối, không chuỗi truy vấn (task T2.22).
+CITIZEN_REDIRECT = WEB + "/dang-nhap/xu-ly"
+CITIZEN_REDIRECT_OLD = WEB + "/auth/callback"
 OFFICER_REDIRECT = ADMIN_WEB + "/admin/auth/callback"
 
 RESULTS = []
@@ -259,6 +261,20 @@ def test_citizens(admin):
     enabled = [a["alias"] for a in actions if a["enabled"]]
     check("không hành động bắt buộc nào về mật khẩu/OTP/thư điện tử",
           not {"UPDATE_PASSWORD", "CONFIGURE_TOTP", "VERIFY_EMAIL", "VERIFY_PROFILE"} & set(enabled), str(enabled))
+
+    st, _, clients = admin.call("GET", "/citizens/clients?clientId=citizen-portal")
+    uris = (clients[0].get("redirectUris") if isinstance(clients, list) and clients else None)
+    check("QT-VR1: citizen-portal có đúng một Valid Redirect URI <origin>/dang-nhap/xu-ly, không ký tự đại diện",
+          uris == [CITIZEN_REDIRECT], str(uris))
+    for bad in (CITIZEN_REDIRECT_OLD, CITIZEN_REDIRECT + "?quay_lai=%2Ftong-quan", WEB + "/dang-nhap/xu-ly/khac"):
+        _, challenge = pkce()
+        qs = urllib.parse.urlencode({"client_id": "citizen-portal", "redirect_uri": bad, "response_type": "code",
+                                     "scope": "openid", "state": "kiem-thu", "code_challenge": challenge,
+                                     "code_challenge_method": "S256"})
+        st, final_url, body, _ = Browser().follow("GET", GW_PUB + "/realms/citizens/protocol/openid-connect/auth?" + qs,
+                                                  stop_prefix=WEB)
+        check(f"QT-VR2: Keycloak từ chối redirect_uri khác giá trị đã khai ({bad[len(WEB):]})",
+              st == 400 and not final_url.startswith(VNEID) and not final_url.startswith(WEB), f"{st} {final_url[:90]}")
 
     st, _, existing = admin.call("GET", "/citizens/users?briefRepresentation=true&max=200")
     before = {u["username"] for u in existing}

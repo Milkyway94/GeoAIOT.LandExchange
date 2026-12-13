@@ -387,3 +387,87 @@ func TestCitizenAccountsAndOfficerSerialsSurviveRestart(t *testing.T) {
 		}
 	}
 }
+
+// subjectCarriesNationalID cho biết chủ thể chứng thư có UID hoặc serialNumber chứa số định danh (QT-SIG6 bước b).
+func subjectCarriesNationalID(cert *x509.Certificate, nationalID string) bool {
+	for _, n := range cert.Subject.Names {
+		if v, ok := n.Value.(string); ok && bytes.Contains([]byte(v), []byte(nationalID)) {
+			return true
+		}
+	}
+	return cert.Subject.SerialNumber != ""
+}
+
+func TestCitizenNoNationalIDScenarioSignsWithCertificateWithoutNationalID(t *testing.T) {
+	ts, ca, clk := newSignServer(t)
+	hash, _ := digestOf("nop ho so gia lap, chung thu khong so dinh danh")
+	noID := map[string]string{HeaderScenario: ScenarioCitizenNoNationalID}
+	// Chưa có tài khoản không số định danh: GET signers theo kịch bản trả 404.
+	if st := call(t, http.MethodGet, ts.URL+"/ca/v1/signers/"+testNationalID, nil, noID, nil); st != http.StatusNotFound {
+		t.Fatalf("chưa sinh tài khoản: %d", st)
+	}
+	st, v := createSignRequest(t, ts, testNationalID, hash, noID)
+	if st != http.StatusCreated {
+		t.Fatalf("tạo: %d", st)
+	}
+	clk.Add(2 * time.Second)
+	_, v = poll(t, ts, v.RequestID)
+	if v.Status != signSigned || v.SignatureID == nil {
+		t.Fatalf("%+v", v)
+	}
+	cert := verifyRecord(t, ca, fetchSignature(t, ts, *v.SignatureID))
+	if subjectCarriesNationalID(cert, testNationalID) {
+		t.Fatalf("chủ thể không được mang số định danh: %s", cert.Subject)
+	}
+	if !ca.issued(ca.intermediate, cert.SerialNumber) {
+		t.Fatal("chứng thư không số định danh vẫn do CA cấp 2 cấp (chỉ thiếu số định danh)")
+	}
+	var view keyView
+	if st := call(t, http.MethodGet, ts.URL+"/ca/v1/signers/"+testNationalID, nil, noID, &view); st != http.StatusOK ||
+		view.SerialNumber != cert.SerialNumber.Text(16) {
+		t.Fatalf("GET signers theo kịch bản: %d %+v", st, view)
+	}
+	// Không kịch bản: công dân ký bằng tài khoản thường, chứng thư mang CCCD:<số>, khác số sê-ri.
+	_, v2 := createSignRequest(t, ts, testNationalID, hash, nil)
+	clk.Add(2 * time.Second)
+	_, v2 = poll(t, ts, v2.RequestID)
+	normal := parsePEM(t, fetchSignature(t, ts, *v2.SignatureID).CertificatePEM)
+	if !subjectCarriesNationalID(normal, testNationalID) || normal.SerialNumber.Cmp(cert.SerialNumber) == 0 {
+		t.Fatalf("tài khoản thường phải mang số định danh và khác chứng thư không số định danh: %s", normal.Subject)
+	}
+	// Kịch bản không áp cho cán bộ: officer-gl-01 vẫn ký bằng chứng thư của mình.
+	_, v3 := createSignRequest(t, ts, "officer-gl-01", hash, noID)
+	clk.Add(2 * time.Second)
+	_, v3 = poll(t, ts, v3.RequestID)
+	if officer := parsePEM(t, fetchSignature(t, ts, *v3.SignatureID).CertificatePEM); officer.SerialNumber.Text(16) != "7a0001" {
+		t.Fatalf("cán bộ: %s", officer.SerialNumber.Text(16))
+	}
+	// Khoá nội bộ không lộ qua signer_ref.
+	if st := call(t, http.MethodGet, ts.URL+"/ca/v1/signers/"+citizenNoIDKeyPrefix+testNationalID, nil, nil, nil); st != http.StatusNotFound {
+		t.Fatalf("khoá nội bộ không được lộ: %d", st)
+	}
+}
+
+func TestCitizenAccountWithoutNationalIDSurvivesRestart(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "state.json")
+	now := time.Now().UTC()
+	first, _, err := LoadOrCreateAuthority(file, "http://ca-mock.test", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noID, err := first.CitizenSignerWithoutNationalID(testNationalID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, reason, err := LoadOrCreateAuthority(file, "http://ca-mock.test", now)
+	if err != nil || reason != "" {
+		t.Fatalf("đọc lại: %v %q", err, reason)
+	}
+	again, ok := second.citizenSignerWithoutNationalIDByRef(testNationalID)
+	if !ok || !bytes.Equal(again.der, noID.der) {
+		t.Fatal("tài khoản ký công dân không số định danh mất sau khi khởi động lại")
+	}
+	if _, ok := second.signerByRef(testNationalID); ok {
+		t.Fatal("tài khoản không số định danh không được thay tài khoản thường")
+	}
+}

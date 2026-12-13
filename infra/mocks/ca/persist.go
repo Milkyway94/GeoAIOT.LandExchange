@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -116,7 +115,7 @@ func loadAuthority(data []byte, publicURL string, now time.Time) (*Authority, er
 	}
 	// Tài khoản ký của công dân đã sinh ở lần chạy trước (tuỳ có).
 	for id, e := range st.Signers {
-		if !strings.HasPrefix(id, citizenKeyPrefix) {
+		if !isCitizenKey(id) {
 			continue
 		}
 		key, cert, err := parseEntry(e)
