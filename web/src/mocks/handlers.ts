@@ -2,11 +2,13 @@
 import { http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
+import { accessReviewHandlers } from "./handlers-access-review";
 import { adminHandlers } from "./handlers-admin";
 import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrations";
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
+import { templateHandlers } from "./handlers-templates";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
 
@@ -40,6 +42,10 @@ const MOCK_AUDIT = [
 export const handlers = [
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
+  // A-08 đợt rà soát quyền: mở, đánh dấu tài khoản, đóng đợt (T2.C5).
+  ...accessReviewHandlers,
+  // Xem thử bản nháp mẫu thông báo (A-15, T2.C5).
+  ...templateHandlers,
   // A-11 hàng đợi lỗi đồng bộ và phiên đồng bộ (T2.11).
   ...integrationHandlers,
   // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.

@@ -69,8 +69,9 @@ export function useResolveSyncError(id: string) {
   });
 }
 
-export function useSyncJobs(page: number) {
+export function useSyncJobs(page: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["admin", "sync-jobs", page],
     queryFn: () => unwrap(api.integration.GET("/admin/sync-jobs", { params: { query: { page, page_size: SYNC_JOB_PAGE_SIZE } } })),
     placeholderData: keepPreviousData,

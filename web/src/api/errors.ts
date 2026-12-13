@@ -3,6 +3,12 @@ import type { components } from "./generated/transaction-service";
 
 type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
+/** Một phần tử ErrorEnvelope.error.details: trường lỗi và mô tả. */
+export interface ApiErrorDetail {
+  field?: string;
+  issue?: string;
+}
+
 export type ApiErrorKind = "unauthorized" | "forbidden" | "not_found" | "rate_limited" | "server" | "network";
 
 export class ApiError extends Error {
@@ -10,13 +16,16 @@ export class ApiError extends Error {
   readonly code: string | undefined;
   readonly kind: ApiErrorKind;
   readonly requestId: string | undefined;
+  /** ErrorEnvelope.error.details: lỗi theo trường (ví dụ VALIDATION_FAILED). Rỗng khi máy chủ không trả. */
+  readonly details: readonly ApiErrorDetail[];
 
-  constructor(status: number, message: string, code?: string, requestId?: string) {
+  constructor(status: number, message: string, code?: string, requestId?: string, details: readonly ApiErrorDetail[] = []) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
     this.kind = kindOf(status);
   }
 }
@@ -55,7 +64,8 @@ export async function unwrap<T>(call: Promise<FetchResult<T>>): Promise<T> {
   if (result.response.ok && result.data !== undefined) return result.data;
   const body = result.error;
   if (isEnvelope(body)) {
-    throw new ApiError(result.response.status, body.error.message, body.error.code, body.error.request_id);
+    const details = (body.error.details ?? []).map((d) => ({ field: d.field, issue: d.issue }));
+    throw new ApiError(result.response.status, body.error.message, body.error.code, body.error.request_id, details);
   }
   throw new ApiError(result.response.status, FALLBACK_MESSAGE);
 }
@@ -76,4 +86,19 @@ export function errorMessage(error: unknown): string {
 /** Lỗi do chưa xác định được giá tham chiếu (422 PRICE_REFERENCE_UNAVAILABLE): không phải lỗi tải, không thử lại. */
 export function isPriceReferenceUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.code === "PRICE_REFERENCE_UNAVAILABLE";
+}
+
+/**
+ * Lỗi theo trường từ details của 400 VALIDATION_FAILED, lọc theo tiền tố trường (ví dụ "sample_data.").
+ * Trả map tên trường (bỏ tiền tố) -> mô tả. Không phải ApiError hoặc không có details thì rỗng.
+ */
+export function fieldErrors(error: unknown, prefix = ""): Readonly<Record<string, string>> {
+  if (!(error instanceof ApiError)) return {};
+  const out: Record<string, string> = {};
+  for (const d of error.details) {
+    if (!d.field || !d.field.startsWith(prefix)) continue;
+    const name = d.field.slice(prefix.length);
+    if (name && out[name] === undefined) out[name] = d.issue?.trim() || "Giá trị không hợp lệ.";
+  }
+  return out;
 }

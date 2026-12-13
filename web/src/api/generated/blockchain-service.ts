@@ -25,6 +25,18 @@ export interface paths {
                     actor_officer_id?: string;
                     target_type?: string;
                     target_id?: string;
+                    /** @description Mã hiển thị của đối tượng (audit_log.target_label, ví dụ mã hồ sơ, mã thửa), khớp đúng, không phân biệt
+                     *     hoa thường. Task T2.C5 (báo cáo T2.13, A-10 "lọc theo đối tượng"), đề xuất.
+                     *      */
+                    target_label?: string;
+                    /** @description Loại người thực hiện (audit_log.actor_kind). Task T2.C5, đề xuất. */
+                    actor_kind?: "officer" | "citizen" | "system" | "unknown";
+                    /** @description Địa chỉ IP hoặc dải CIDR (IPv4, IPv6), lọc audit_log.client_ip <<= giá trị. Task T2.C5 (báo cáo T2.13,
+                     *     A-10 "lọc theo IP"), đề xuất. audit_log lưu IP dạng rõ (inet) và màn hình nhật ký hiện IP (docs/09
+                     *     mục 9.5), nên lọc theo IP rõ, không theo băm; dòng cảnh báo bảo mật chỉ có client_ip_hash (không lọc
+                     *     được theo tham số này). Giá trị lọc ghi vào details của dòng ghi lần đọc (audit.read).
+                     *      */
+                    client_ip?: string;
                     result?: components["schemas"]["AuditResult"][];
                     occurred_from?: string;
                     occurred_to?: string;
@@ -284,7 +296,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             /** @description Yêu cầu kết xuất được tạo ở reporting-service (report_export_request, report_code
-                             *     audit_log), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
+                             *     audit_trail), cùng luồng phê duyệt của POST /admin/exports (QT-IL7). Theo dõi và tải
                              *     qua /admin/exports/{id}. Task T2.C3.
                              *      */
                             data?: {
@@ -699,10 +711,11 @@ export interface components {
              *     trả lời: kiến trúc trưởng cùng bộ phận an toàn thông tin.
              *      */
             failed_login_count: number | null;
-            /** @description Số cảnh báo bảo mật phát sinh trong ngày (cùng nguồn với
-             *     /admin/audit-logs/security-alerts; nhãn "Cảnh báo bất thường"). CẦN
-             *     CHỐT: đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý; chưa có
-             *     endpoint ghi nhận đã xem một cảnh báo (docs/07 cuối mục 3).
+            /** @description Số dòng audit_log có action_code bắt đầu bằng security.alert. phát sinh trong ngày, trong
+             *     phạm vi cảnh báo người gọi xem được (cùng nguồn với /admin/audit-logs/security-alerts; nhãn
+             *     "Cảnh báo bất thường"), kể cả cảnh báo đã ghi nhận đã xem. Đề xuất của task T2.C5 (báo cáo
+             *     T2.3c); null chỉ khi người gọi không có security.alert.read. Đếm cảnh báo chưa xử lý thay
+             *     thế hay thêm thẻ: CẦN CHỐT CC-182.
              *      */
             anomaly_alert_count: number | null;
             /** @description Số bản ghi audit_log trong ngày có is_sensitive = true (nhãn "Thao tác nhạy cảm") */
@@ -737,9 +750,12 @@ export interface components {
             client_ip?: string | null;
             request_id?: string | null;
             is_sensitive?: boolean;
-            /** @description Với người gọi không có can_view_case_content (quản trị hệ thống), service bỏ các khoá chứa nội dung
-             *     hồ sơ khỏi details; target_label (mã hồ sơ) vẫn trả (docs/09 mục 9.5: nhật ký kỹ thuật quản trị hệ
-             *     thống xem chỉ chứa mã hồ sơ, không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK. */
+            /** @description Với người gọi không có can_view_case_content (quản trị hệ thống), service che details theo NHÓM,
+             *     không theo tên khoá (docs/09 mục 9.5, task T2.C5, xác nhận ở T2.C6): trả nguyên với category auth,
+             *     permission_change, config_change, integration và với dòng data_access có target_type = audit_log
+             *     (dòng ghi lần đọc nhật ký); mọi dòng khác (case_decision, data_edit, export, data_access còn lại)
+             *     trả {}. target_label (mã hồ sơ) vẫn trả (nhật ký kỹ thuật quản trị hệ thống xem chỉ chứa mã hồ sơ,
+             *     không chứa nội dung). Task T2.C3, thay CẦN CHỐT T2.3b-AUDIT-ADMIN-MASK. */
             details?: {
                 [key: string]: unknown;
             };
@@ -774,6 +790,11 @@ export interface components {
             occurred_at: string;
             actor_label?: string | null;
             source_service?: string;
+            /** @description Phường, xã gắn với cảnh báo (payload.admin_unit_code của security.alert_raised v2, tuỳ chọn, thêm ở
+             *     task T2.C5), ghi vào audit_log.admin_unit_code. null thì chỉ người xem toàn thành phố thấy cảnh báo;
+             *     có mã thì unit_leader có phạm vi gồm mã đó cũng thấy (security.alert.read "Phạm vi", docs/06 mục 2.4).
+             *      */
+            admin_unit_code?: string | null;
             client_ip_hash?: string | null;
             /** @description null khi chưa ai ghi nhận. */
             review: components["schemas"]["SecurityAlertReview"] | null;
@@ -833,6 +854,15 @@ export interface components {
          *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
          *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
          *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
          *      */
         AnchorRef: {
             /** Format: uuid */
@@ -858,7 +888,7 @@ export interface components {
              */
             block_number?: number | null;
             event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
+            status: components["schemas"]["AnchorStatus"];
             cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
             /** Format: date-time */
             cross_checked_at?: string | null;

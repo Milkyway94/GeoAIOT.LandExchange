@@ -7,6 +7,9 @@ import {
   describeCron,
   displayErrorCode,
   formatLatency,
+  decisionAnchorView,
+  isCitizenReconcile,
+  platformColumnLabel,
   resolveError,
   type ResolveDraft,
 } from "@/features/admin/integrations/syncErrors";
@@ -22,11 +25,16 @@ describe("hành động theo mã lỗi (QT-I2, QT-I3)", () => {
     expect(actionPlan("e_mismatch_owner")).toEqual({ kind: "compare", actions: ["confirm_external", "confirm_platform"] });
     expect(actionPlan("e_area_diff")).toEqual({ kind: "compare", actions: ["confirm_external", "confirm_platform"] });
   });
-  it("địa chỉ chưa xác định thì chọn đơn vị; Kho bạc và mã khác không mở quyết định", () => {
+  it("địa chỉ chưa xác định thì chọn đơn vị, không có no_action; Kho bạc không mở quyết định (QT-I7)", () => {
     expect(actionPlan("e_addr_unresolved").kind).toBe("select_unit");
     expect(actionPlan("e_treasury_ref").kind).toBe("unavailable");
-    expect(actionPlan("e_cert_not_found").kind).toBe("unavailable");
-    expect(actionPlan("e_other").kind).toBe("unavailable");
+  });
+  it("không tìm thấy GCN và lỗi khác nhận confirm_external, confirm_platform, no_action (QT-I7, QT-I8)", () => {
+    const all = { kind: "compare", actions: ["confirm_external", "confirm_platform", "no_action"] };
+    expect(actionPlan("e_cert_not_found")).toEqual(all);
+    expect(actionPlan("e_other")).toEqual(all);
+    expect(resolveError(draft({ action: "no_action", note: "Đợt đồng bộ sau đã khớp" }), { error_code: "e_other", admin_unit_candidates: [] })).toBeNull();
+    expect(resolveError(draft({ action: "no_action", note: "Đợt đồng bộ sau đã khớp" }), { error_code: "e_mismatch_owner", admin_unit_candidates: [] })).toMatch(/Chọn cách xử lý/);
   });
 });
 
@@ -124,5 +132,29 @@ describe("dọn theo T2.C2", () => {
       { "GL-HG": "Tên khác", "GL-ST": "Sóc Trăng cũ" },
     );
     expect(groups.map((g) => g.label)).toEqual(["Hậu Giang cũ", "Sóc Trăng cũ"]);
+  });
+});
+
+describe("ghi mốc của quyết định xử lý (QT-I9, QT-AP6)", () => {
+  const confirmed = (a: { status?: string }) => a.status === "confirmed";
+  it("chưa có quyết định thì không có gì để ghi mốc", () => {
+    expect(decisionAnchorView({ status: "open", anchor: null }, confirmed)).toBe("no_decision");
+  });
+  it("có quyết định mà anchor null là chưa đọc được, khác dạng chờ", () => {
+    expect(decisionAnchorView({ status: "resolved", resolution_action: "confirm_platform", anchor: null }, confirmed)).toBe("unreadable");
+    expect(decisionAnchorView({ status: "ignored", anchor: { status: "pending" } }, confirmed)).toBe("pending");
+    expect(decisionAnchorView({ status: "resolved", anchor: { status: "confirmed" } }, confirmed)).toBe("confirmed");
+  });
+});
+
+describe("yêu cầu đối chiếu của công dân (T2.C7)", () => {
+  const citizen = { platform_value: { source: "citizen_reconcile_request", certificate_no: "GL-1", note: "ghi chú" } };
+  it("nhận biết theo khoá nguồn, nhãn cột là Công dân khai, không hiện khoá source", () => {
+    expect(isCitizenReconcile(citizen)).toBe(true);
+    expect(platformColumnLabel(citizen)).toBe("Công dân khai");
+    expect(platformColumnLabel({ platform_value: { owner_name: "A" } })).toBe("Theo sàn");
+    const rows = compareRows(citizen.platform_value, null);
+    expect(rows.map((r) => r.key)).toEqual(["certificate_no", "note"]);
+    expect(rows[0]?.external).toBe("—");
   });
 });

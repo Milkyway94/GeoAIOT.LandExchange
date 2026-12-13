@@ -18,6 +18,7 @@ import {
   type IntegrationEndpoint,
   type SyncError,
   type SyncErrorCode,
+  isCitizenReconcile,
 } from "./syncErrors";
 
 type NameOf = (code: string | undefined) => string;
@@ -56,7 +57,10 @@ function columns(onOpen: (id: string) => void, nameOf: NameOf): Column<SyncError
       render: (e) => (
         <span className="a-cell2">
           <span className="mono">{e.parcel_code ?? e.case_code ?? e.ilis_parcel_id ?? "—"}</span>
-          <span className="a-cell2__sub">{e.admin_unit_code ?? "Chưa xác định phường, xã"}</span>
+          <span className="a-cell2__sub">
+            {e.admin_unit_code ?? "Chưa xác định phường, xã"}
+            {isCitizenReconcile(e) ? " · Công dân yêu cầu đối chiếu" : ""}
+          </span>
         </span>
       ),
     },
@@ -164,6 +168,9 @@ export function SyncErrorQueue({ endpoints, nameOf }: { endpoints: readonly Inte
           ) : null}
           {f.selected ? <SyncErrorDetail id={f.selected} endpointName={nameOf} onClose={() => update({ selected: "" }, true)} /> : null}
           <Filters f={f} update={update} endpoints={endpoints} />
+          {f.status && !["open", "investigating"].includes(f.status) ? (
+            <p className="a-hint a-pad">Một thửa có thể có nhiều bản ghi đã đóng: lệch tái phát sau quyết định mở bản ghi mới, bản ghi cũ giữ nguyên phán quyết.</p>
+          ) : null}
           <DataTable
             caption="Bản ghi lỗi đồng bộ"
             columns={columns((id) => update({ selected: id }, true), nameOf)}

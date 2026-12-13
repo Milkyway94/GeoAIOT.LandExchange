@@ -8,9 +8,12 @@ import type { components as Id } from "@/api/generated/identity-service";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, EmptyState, Pagination, Tabs, type Column } from "@/design";
 import { OFFICER_ROLE_LABEL, type OfficerRole } from "@/layout/routes";
+import { useOfficer } from "@/layout/useOfficer";
 import { formatDate, formatDateTime, formatInt } from "@/lib/format";
 import { useCan } from "../common/useCan";
 import { PageBar, Panel, StatRow } from "../common/ui";
+import { CloseAccessReviewDialog, MarkAccessReviewDialog } from "./AccessReviewDialogs";
+import { canMarkOfficer, reviewForOfficer, type AccessReview } from "./accessReview";
 import { CreateOfficerDialog, OpenAccessReviewDialog } from "./UserDialogs";
 
 const PAGE_SIZE = 20;
@@ -92,7 +95,44 @@ const USER_COLUMNS: Column<Officer>[] = [
 
 const EMPTY_FILTERS: OfficerFilters = { q: "", status: "", role: "", overdue: false };
 
+function useAccessReviews() {
+  return useQuery({ queryKey: ["admin", "access-reviews"], queryFn: () => unwrap(api.identity.GET("/admin/access-reviews", { params: { query: { page_size: 5 } } })) });
+}
+
+interface MarkTarget {
+  officer: { id: string; fullName: string };
+  review: AccessReview;
+}
+
+/**
+ * Cột "Rà soát quyền": chỉ có khi người xem có user.review.open và có đợt đang mở. Mỗi dòng mở hộp thoại
+ * ghi nhận nếu tài khoản thuộc phạm vi một đợt đang mở và không phải chính người xem.
+ */
+function reviewColumn(reviews: readonly AccessReview[], selfId: string | undefined, onMark: (t: MarkTarget) => void): Column<Officer> {
+  return {
+    key: "review",
+    header: "Rà soát quyền",
+    render: (u) => {
+      const review = reviewForOfficer(u, reviews);
+      if (!review) return <span className="a-sub">Ngoài phạm vi đợt đang mở</span>;
+      if (!canMarkOfficer(u.id, selfId)) return <span className="a-sub">Không tự rà soát tài khoản của mình</span>;
+      return (
+        <Button variant="secondary" size="sm" onClick={() => onMark({ officer: { id: u.id ?? "", fullName: u.full_name ?? u.username ?? "" }, review })}>
+          Ghi nhận rà soát
+        </Button>
+      );
+    },
+  };
+}
+
 function OfficersTable({ roles }: { roles: readonly RoleSummary[] }) {
+  const can = useCan();
+  const me = useOfficer();
+  const reviews = useAccessReviews();
+  const [marking, setMarking] = useState<MarkTarget | null>(null);
+  const openReviews = (reviews.data?.data ?? []).filter((r) => r.status === "open");
+  const columns =
+    can("user.review.open") && openReviews.length > 0 ? [...USER_COLUMNS, reviewColumn(openReviews, me.data?.id, setMarking)] : USER_COLUMNS;
   const [page, setPage] = useState(1);
   const [f, setF] = useState<OfficerFilters>(EMPTY_FILTERS);
   const [draftQ, setDraftQ] = useState("");
@@ -151,7 +191,7 @@ function OfficersTable({ roles }: { roles: readonly RoleSummary[] }) {
       </form>
       <DataTable
         caption="Cán bộ nội bộ"
-        columns={USER_COLUMNS}
+        columns={columns}
         rows={q.data?.data}
         rowKey={(u) => u.id ?? u.username ?? ""}
         isLoading={q.isPending}
@@ -182,6 +222,7 @@ function OfficersTable({ roles }: { roles: readonly RoleSummary[] }) {
         }
       />
       <Pagination page={page} totalPages={q.data?.meta?.total_pages ?? 1} onChange={setPage} />
+      {marking ? <MarkAccessReviewDialog officer={marking.officer} review={marking.review} onClose={() => setMarking(null)} /> : null}
     </>
   );
 }
@@ -268,9 +309,23 @@ const REVIEW_STATUS: Readonly<Record<"open" | "closed", { label: string; tone: "
   closed: { label: "Đã đóng", tone: "ok" },
 };
 
+/** Dòng phụ của một đợt: tiến độ khi còn mở; người đóng và thời điểm đóng khi đã đóng. */
+function reviewMeta(r: AccessReview): string {
+  const progress = `Đã rà soát ${formatInt(r.reviewed_count)}/${formatInt(r.account_count)} tài khoản`;
+  if (r.status === "closed") {
+    const by = r.closed_by?.full_name ? ` bởi ${r.closed_by.full_name}` : "";
+    return `${progress} · đóng ${formatDate(r.closed_at)}${by}`;
+  }
+  return `${progress} · hạn ${formatDate(r.due_date)}`;
+}
+
 function AccessReviews() {
-  const q = useQuery({ queryKey: ["admin", "access-reviews"], queryFn: () => unwrap(api.identity.GET("/admin/access-reviews", { params: { query: { page_size: 5 } } })) });
+  const can = useCan();
+  const q = useAccessReviews();
+  const [closing, setClosing] = useState<AccessReview | null>(null);
   return (
+    <>
+    {closing ? <CloseAccessReviewDialog review={closing} onClose={() => setClosing(null)} /> : null}
     <QueryBlock
       query={q}
       blockName="Đợt rà soát quyền"
@@ -286,16 +341,22 @@ function AccessReviews() {
                 <span className="a-sources__name">
                   {r.scope_kind === "city" ? "Toàn thành phố" : (r.registry_branch?.name ?? "Chi nhánh")} · mở {formatDate(r.opened_at)}
                 </span>
-                <span className="a-sources__meta tn">
-                  Đã rà soát {formatInt(r.reviewed_count)}/{formatInt(r.account_count)} tài khoản · hạn {formatDate(r.due_date)}
-                </span>
+                <span className="a-sources__meta tn">{reviewMeta(r)}</span>
               </span>
-              <Badge tone={REVIEW_STATUS[r.status].tone}>{REVIEW_STATUS[r.status].label}</Badge>
+              <span className="a-review-actions">
+                <Badge tone={REVIEW_STATUS[r.status].tone}>{REVIEW_STATUS[r.status].label}</Badge>
+                {r.status === "open" && can("user.review.open") ? (
+                  <Button variant="secondary" size="sm" onClick={() => setClosing(r)}>
+                    Đóng đợt
+                  </Button>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>
       )}
     </QueryBlock>
+    </>
   );
 }
 
@@ -324,7 +385,8 @@ export function UsersPage() {
         label="Số liệu người dùng"
         items={[
           { label: "Cán bộ nội bộ", value: formatInt(meta?.total_items) },
-          { label: "Công dân đã xác thực VNeID", value: "—", note: "Chưa có nguồn số liệu" },
+          // CẦN CHỐT: CC-183 — thẻ công dân hiển thị gì; không có API đếm công dân cho cổng quản trị, giữ dấu gạch.
+          { label: "Công dân đã xác thực VNeID", value: "—", note: "Chưa chốt nguồn số liệu" },
           { label: "Tài khoản bị khoá", value: formatInt(meta ? (meta.status_counts.locked ?? 0) : undefined), tone: (meta?.status_counts.locked ?? 0) > 0 ? "w" : undefined },
           {
             label: "Quá hạn rà soát quyền",
@@ -351,10 +413,10 @@ export function UsersPage() {
         <div id="a-users-panel" role="tabpanel" aria-labelledby={`a-users-tab-${tab}`}>
           {tab === "officers" ? <OfficersTable roles={roleList} /> : null}
           {tab === "citizens" ? (
-            // CẦN CHỐT: T2.13-CITIZEN-LIST — đặc tả API chưa có endpoint danh sách công dân cho cổng quản trị (GET /admin/users chỉ trả cán bộ).
+            // CẦN CHỐT: CC-183 — không có mã quyền xem danh sách tài khoản công dân (docs/07 A-08, ràng buộc 9); không có endpoint.
             <EmptyState
               title="Chưa có danh sách công dân"
-              reason="Công dân đăng nhập bằng VNeID, sàn không tạo tài khoản mật khẩu cho công dân. Đặc tả API chưa có endpoint danh sách công dân cho cổng quản trị."
+              reason="Công dân đăng nhập bằng VNeID, sàn không tạo tài khoản mật khẩu cho công dân. Cổng quản trị không xem danh sách tài khoản công dân."
             />
           ) : null}
           {tab === "roles" ? <RolesTab q={roles} /> : null}

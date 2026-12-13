@@ -1,7 +1,7 @@
 "use client";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
@@ -10,9 +10,9 @@ import { Badge, Button, DataTable, type Column } from "@/design";
 import { formatInt } from "@/lib/format";
 import { ANCHOR_PENDING_TEXT, anchorDisplay } from "../common/anchor";
 import { AUDIT_CATEGORY_LABEL, AUDIT_RESULT_VIEW, NETWORK_LABEL, type AnchorNetwork, type AuditCategory } from "../common/labels";
-import { useCan } from "../common/useCan";
 import { PageBar, Panel, StatRow } from "../common/ui";
-import { ExportAuditDialog, SecurityAlerts } from "./SecurityAlerts";
+import { ACTOR_KINDS, ACTOR_KIND_LABEL, auditTextQuery, clientIpError, isActorKind, type ActorKind } from "./auditFilters";
+import { SecurityAlerts } from "./SecurityAlerts";
 import { LedgerStatusTable } from "./LedgerStatus";
 
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
@@ -41,11 +41,15 @@ function useAuditFilters() {
   const dayRaw = p?.get("ngay") ?? "";
   const netRaw = p?.get("lop") ?? "";
   const ancRaw = p?.get("ghi_moc") ?? "";
+  const actorRaw = p?.get("nguoi") ?? "";
   const f = {
     category: (CATEGORIES as string[]).includes(catRaw) ? (catRaw as AuditCategory) : ("" as const),
     day: /^\d{4}-\d{2}-\d{2}$/.test(dayRaw) ? dayRaw : todayVn(new Date()),
     network: (NETWORKS as string[]).includes(netRaw) ? (netRaw as AnchorNetwork) : ("" as const),
     anchor: (ancRaw === "pending" || ancRaw === "anchored" ? ancRaw : "") as AnchorFilter,
+    target: p?.get("doi_tuong") ?? "",
+    actor: (isActorKind(actorRaw) ? actorRaw : "") as ActorKind | "",
+    ip: p?.get("ip") ?? "",
   };
   const update = (patch: Partial<typeof f>) => {
     const n = { ...f, ...patch };
@@ -54,6 +58,9 @@ function useAuditFilters() {
     if (n.day) q.set("ngay", n.day);
     if (n.network) q.set("lop", n.network);
     if (n.anchor) q.set("ghi_moc", n.anchor);
+    if (n.target.trim()) q.set("doi_tuong", n.target.trim());
+    if (n.actor) q.set("nguoi", n.actor);
+    if (n.ip.trim()) q.set("ip", n.ip.trim());
     router.replace(`${pathname}?${q.toString()}`, { scroll: false });
   };
   return { f, update };
@@ -111,8 +118,15 @@ function Summary({ day }: { day: string }) {
 /** A-10 Nhật ký kiểm toán và bảo mật — theo AuditLog.dc.html. Chỉ đọc; nhật ký bất biến. */
 export function AuditLogPage() {
   const { f, update } = useAuditFilters();
-  const can = useCan();
-  const [exporting, setExporting] = useState(false);
+  const [draftTarget, setDraftTarget] = useState(f.target);
+  const [draftIp, setDraftIp] = useState(f.ip);
+  const [ipTouched, setIpTouched] = useState(false);
+  const ipError = clientIpError(draftIp);
+  function applyText(e: FormEvent): void {
+    e.preventDefault();
+    setIpTouched(true);
+    if (!ipError) update({ target: draftTarget, ip: draftIp });
+  }
   const q = useInfiniteQuery({
     queryKey: ["admin", "audit-logs", f],
     initialPageParam: undefined as string | undefined,
@@ -124,6 +138,7 @@ export function AuditLogPage() {
               ...(f.category ? { category: [f.category] } : {}),
               ...(f.network ? { network: f.network } : {}),
               ...(f.anchor ? { anchor_status: f.anchor } : {}),
+              ...auditTextQuery(f),
               ...dayRange(f.day),
               limit: LIMIT,
               ...(pageParam ? { cursor: pageParam } : {}),
@@ -138,13 +153,8 @@ export function AuditLogPage() {
     <>
       <PageBar
         lead={<p className="a-sub">Nhật ký bất biến: không ai sửa hay xoá được, kể cả quản trị hệ thống.</p>}
-        actions={
-          can("audit.export") ? (
-            <Button variant="secondary" size="sm" onClick={() => setExporting(true)}>
-              Xuất nhật ký
-            </Button>
-          ) : null
-        }
+        // CẦN CHỐT: CC-180 (T2.3c-AUDIT-EXPORT) — tuyến POST /admin/audit-logs/export chưa mở tới khi có kênh
+        // sang reporting-service; ẩn nút "Xuất nhật ký" của artboard, không kết xuất trực tiếp bỏ qua phê duyệt.
       />
       <Summary day={f.day} />
       <div className="a-cases">
@@ -187,7 +197,56 @@ export function AuditLogPage() {
                 </option>
               ))}
             </select>
+            <label className="sr-only" htmlFor="a-al-actor">
+              Loại người thực hiện
+            </label>
+            <select id="a-al-actor" className="field__control field__control--dense" value={f.actor} onChange={(e) => update({ actor: e.target.value as ActorKind | "" })}>
+              <option value="">Mọi người thực hiện</option>
+              {ACTOR_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {ACTOR_KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
           </div>
+          <form className="a-filters a-filters--sub" role="search" aria-label="Lọc theo đối tượng và địa chỉ IP" onSubmit={applyText} noValidate>
+            <label className="sr-only" htmlFor="a-al-target">
+              Mã đối tượng
+            </label>
+            <input
+              id="a-al-target"
+              className="field__control field__control--dense"
+              placeholder="Mã đối tượng, ví dụ mã hồ sơ"
+              value={draftTarget}
+              onChange={(e) => setDraftTarget(e.target.value)}
+            />
+            <span className="a-filters__field">
+              <label className="sr-only" htmlFor="a-al-ip">
+                Địa chỉ IP hoặc dải CIDR
+              </label>
+              <input
+                id="a-al-ip"
+                className="field__control field__control--dense mono"
+                placeholder="IP hoặc dải, ví dụ 10.80.12.0/24"
+                value={draftIp}
+                inputMode="text"
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={ipTouched && ipError !== null}
+                aria-describedby={ipTouched && ipError ? "a-al-ip-err" : undefined}
+                onChange={(e) => setDraftIp(e.target.value)}
+                onBlur={() => setIpTouched(true)}
+              />
+              {ipTouched && ipError ? (
+                <span id="a-al-ip-err" className="field__error" role="alert">
+                  {ipError}
+                </span>
+              ) : null}
+            </span>
+            <Button type="submit" variant="secondary" size="sm">
+              Lọc
+            </Button>
+          </form>
           <DataTable
             caption="Nhật ký kiểm toán"
             columns={COLUMNS}
@@ -198,7 +257,10 @@ export function AuditLogPage() {
             onRetry={() => void q.refetch()}
             unitLabel="sự kiện"
             dense
-            empty={{ title: "Không có sự kiện khớp bộ lọc", reason: "Thử chọn ngày khác hoặc bỏ lọc nhóm hành động, lớp sổ cái, trạng thái ghi mốc." }}
+            empty={{
+              title: "Không có sự kiện khớp bộ lọc",
+              reason: "Thử chọn ngày khác hoặc bỏ lọc nhóm hành động, người thực hiện, đối tượng, địa chỉ IP, lớp sổ cái, trạng thái ghi mốc.",
+            }}
           />
           {q.hasNextPage ? (
             <div className="table__foot">
@@ -221,12 +283,6 @@ export function AuditLogPage() {
           </Panel>
         </div>
       </div>
-      {exporting ? (
-        <ExportAuditDialog
-          filters={{ ...dayRange(f.day), ...(f.category ? { category: [f.category] } : {}), ...(f.network ? { network: f.network } : {}) }}
-          onClose={() => setExporting(false)}
-        />
-      ) : null}
     </>
   );
 }

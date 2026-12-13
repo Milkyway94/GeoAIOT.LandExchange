@@ -20,7 +20,7 @@ import {
 
 const JOB_HINT: Readonly<Record<string, string>> = {
   ilis_delta: "Đọc các thửa đất thay đổi từ lần đồng bộ trước. Dùng khi cần cập nhật sớm hơn lịch.",
-  ilis_full: "Đọc lại toàn bộ thửa đất trong phạm vi. Chạy lâu, chỉ dùng khi đối chiếu tổng thể.",
+  ilis_full: "Đọc lại toàn bộ thửa đất của thành phố. Chạy lâu, chỉ dùng khi đối chiếu tổng thể.",
 };
 
 function RunSyncDialog({ onClose }: { onClose: () => void }) {
@@ -134,12 +134,20 @@ const JOB_COLUMNS: Column<SyncJob>[] = [
   },
 ];
 
-/** Lịch sử phiên đồng bộ (GET /admin/sync-jobs). */
+/**
+ * Lịch sử phiên đồng bộ (GET /admin/sync-jobs, mã quyền integration.log.read). Trả toàn thành phố: phiên
+ * là lượt chạy kỹ thuật của đầu nối, không có địa bàn, không chứa hồ sơ (task T2.C6).
+ * CẦN CHỐT: CC-184 (T2.10c-SYNC-JOB-SCOPE) — lãnh đạo đơn vị xem toàn thành phố hay chỉ phiên liên quan địa bàn.
+ */
 export function SyncJobsPanel() {
+  const can = useCan();
   const [page, setPage] = useState(1);
-  const q = useSyncJobs(page);
+  const allowed = can("integration.log.read");
+  const q = useSyncJobs(page, allowed);
+  if (!allowed) return null;
   return (
     <Panel title="Lịch sử phiên đồng bộ" id="a-i-jobs">
+      <p className="a-hint a-pad a-i-lead">Phiên đồng bộ của toàn thành phố. Bản ghi lệch của từng thửa xem ở hàng đợi lỗi đồng bộ.</p>
       <DataTable
         caption="Lịch sử phiên đồng bộ"
         columns={JOB_COLUMNS}
