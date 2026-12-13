@@ -16,7 +16,6 @@ type ParcelRestriction = Lp["schemas"]["ParcelRestriction"];
 type AdminParcel = Lp["schemas"]["AdminParcel"];
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 type LedgerStatus = Bc["schemas"]["LedgerStatus"];
-type Signature = Tx["schemas"]["Signature"];
 type RejectReason = Tx["schemas"]["RejectReason"];
 type WorkloadReport = Tx["schemas"]["WorkloadReport"];
 type AssignableOfficer = Tx["schemas"]["AssignableOfficer"];
@@ -54,12 +53,6 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "template.read", "template.draft",
   ],
 };
-
-/** Bộ ký số giả lập (infra/mocks/ca): chỉ dùng khi chạy với MSW, không có giá trị pháp lý. */
-export function mockSign(summary: string): Signature {
-  void summary;
-  return { signature_id: crypto.randomUUID(), certificate_serial: "GL-CA-SERIAL-0001", signed_at: new Date().toISOString() };
-}
 
 const OFFICER = { id: "2d8b6e3a-0000-4000-8000-000000000001", full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" };
 const OFFICER_2 = { id: "2d8b6e3a-0000-4000-8000-000000000002", full_name: "Cán bộ giả lập số 2", unit_name: OFFICER.unit_name };

@@ -12,7 +12,7 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, SelectField, listingStatusView } from "@/design";
 import { formatArea, formatInt, formatPriceShort, unitName } from "@/lib/format";
 import { landTypeLabel, useLandTypes } from "../catalog/catalogs";
-import { listingHeading, type ListingSummary } from "../listing/ListingCard";
+import { useListingHeading, type ListingSummary } from "../listing/ListingCard";
 import { listingHref } from "../listing/listingView";
 import { MapCanvas, type MapFocus, type PricePin } from "./MapCanvas";
 import {
@@ -100,6 +100,7 @@ function Legend() {
 
 function Selected({ listing: l }: { listing: ListingSummary }) {
   const st = listingStatusView(l.status);
+  const listingHeading = useListingHeading();
   return (
     <section className="cd mp-selected" aria-labelledby="mp-sel-title" aria-live="polite">
       <p className="sec">Thửa đất đang chọn</p>
@@ -187,6 +188,7 @@ function GeocodeResults({ query, q, onPick }: GeocodeResultsProps) {
 
 /** C-03 Bản đồ đất đai — MapSearch.dc.html. */
 export function MapPage() {
+  const listingHeading = useListingHeading();
   const [bounds, setBounds] = useState<Bounds>(INITIAL_BOUNDS);
   const [zoom, setZoom] = useState<number>(INITIAL_VIEW.zoom);
   const [draft, setDraft] = useState<Filters>(NO_FILTERS);

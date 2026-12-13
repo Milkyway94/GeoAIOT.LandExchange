@@ -72,7 +72,7 @@ describe("A-08 rà soát quyền (T2.C5)", () => {
     const reviewedRow = (await screen.findByText("Cán bộ giả lập số 5")).closest("tr") as HTMLElement;
     expect(within(reviewedRow).getByText("Đã rà soát")).toBeInTheDocument();
     expect(within(reviewedRow).getByText("03/12/2026")).toBeInTheDocument();
-    expect(within(reviewedRow).queryByRole("button")).toBeNull();
+    expect(within(reviewedRow).queryByRole("button", { name: "Ghi nhận rà soát" })).toBeNull();
     // Rà soát ngày 10/09/2026, trước ngày mở đợt 01/12/2026: chưa rà soát trong đợt.
     const pendingRow = screen.getByText("Cán bộ giả lập số 2").closest("tr") as HTMLElement;
     expect(within(pendingRow).getByText("Chưa rà soát")).toBeInTheDocument();

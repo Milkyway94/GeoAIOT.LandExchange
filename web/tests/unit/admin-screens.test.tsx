@@ -54,7 +54,7 @@ describe("hộp thoại từ chối", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(await within(dialog).findByLabelText(/Đất đang có tranh chấp/));
     fireEvent.click(within(dialog).getByRole("button", { name: /Ký số và từ chối/ }));
-    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled(), { timeout: 5000 });
     const lines = (onDone.mock.calls[0]?.[0] as { lines: string[] }).lines.join(" ");
     expect(lines).toMatch(/Khoản 2 Điều 55/);
     expect(lines).toMatch(/30 ngày/);

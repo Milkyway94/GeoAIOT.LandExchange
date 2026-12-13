@@ -15,6 +15,7 @@ import { PageBar, Panel, StatRow } from "../common/ui";
 import { CloseAccessReviewDialog, MarkAccessReviewDialog } from "./AccessReviewDialogs";
 import { canMarkOfficer, reviewedInReview, reviewForOfficer, type AccessReview } from "./accessReview";
 import { CreateOfficerDialog, OpenAccessReviewDialog } from "./UserDialogs";
+import { SignerBindingsDialog, type BindingOfficer } from "./SignerBindingsDialog";
 
 const PAGE_SIZE = 20;
 type UserTab = "officers" | "citizens" | "roles";
@@ -145,14 +146,34 @@ function reviewColumn(reviews: readonly AccessReview[], selfId: string | undefin
   };
 }
 
+/** Cột chứng thư ký số (task T2.13d, docs/07 A-08): chỉ với user.manage, mở khối khai và thu hồi chứng thư. */
+function bindingColumn(onOpen: (o: BindingOfficer) => void): Column<Officer> {
+  return {
+    key: "signer",
+    header: "Chứng thư ký số",
+    render: (u) =>
+      u.id ? (
+        <Button variant="secondary" size="sm" onClick={() => onOpen({ id: u.id ?? "", fullName: u.full_name ?? u.username ?? "" })}>
+          Chứng thư
+        </Button>
+      ) : (
+        "—"
+      ),
+  };
+}
+
 function OfficersTable({ roles }: { roles: readonly RoleSummary[] }) {
   const can = useCan();
   const me = useOfficer();
   const reviews = useAccessReviews();
   const [marking, setMarking] = useState<MarkTarget | null>(null);
+  const [binding, setBinding] = useState<BindingOfficer | null>(null);
   const openReviews = (reviews.data?.data ?? []).filter((r) => r.status === "open");
-  const columns =
-    can("user.review.open") && openReviews.length > 0 ? [...USER_COLUMNS, reviewColumn(openReviews, me.data?.id, setMarking)] : USER_COLUMNS;
+  const columns = [
+    ...USER_COLUMNS,
+    ...(can("user.review.open") && openReviews.length > 0 ? [reviewColumn(openReviews, me.data?.id, setMarking)] : []),
+    ...(can("user.manage") ? [bindingColumn(setBinding)] : []),
+  ];
   const [page, setPage] = useState(1);
   const [f, setF] = useState<OfficerFilters>(EMPTY_FILTERS);
   const [draftQ, setDraftQ] = useState("");
@@ -243,6 +264,7 @@ function OfficersTable({ roles }: { roles: readonly RoleSummary[] }) {
       />
       <Pagination page={page} totalPages={q.data?.meta?.total_pages ?? 1} onChange={setPage} />
       {marking ? <MarkAccessReviewDialog officer={marking.officer} review={marking.review} onClose={() => setMarking(null)} /> : null}
+      {binding ? <SignerBindingsDialog officer={binding} selfId={me.data?.id} onClose={() => setBinding(null)} /> : null}
     </>
   );
 }

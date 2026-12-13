@@ -8,6 +8,7 @@ import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrati
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
 import { publicHandlers } from "./handlers-public";
+import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
 import { BASE, isEmpty, json, reportMeta, scenarioResponse } from "./respond";
 import { getMockOfficerRole, getMockScenario } from "./scenario";
@@ -42,6 +43,8 @@ const MOCK_AUDIT = [
 export const handlers = [
   // Đặt trước: handler cổng quản trị T2.9 thay handler /admin/audit-logs cũ bên dưới.
   ...adminHandlers,
+  // Ký từ xa và gắn chứng thư cán bộ (T2.13d): MSW đóng vai document-service và nhà cung cấp ký số.
+  ...signingHandlers,
   // A-08 đợt rà soát quyền: mở, đánh dấu tài khoản, đóng đợt (T2.C5).
   ...accessReviewHandlers,
   // Xem thử bản nháp mẫu thông báo (A-15, T2.C5).

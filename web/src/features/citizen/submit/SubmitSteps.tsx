@@ -1,14 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, FileUp, PenLine } from "lucide-react";
+import { Check, FileUp } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
-import { Button, ButtonLink, ErrorState, LoadingState } from "@/design";
+import { Button, ErrorState, LoadingState } from "@/design";
 import { formatArea, formatPriceShort, formatVnd } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
+import { CaseSubmitSigning } from "../shared/CaseSubmitSigning";
 import { ALLOWED_MIME, uploadDocument, useDocumentTypes, validateFile } from "../shared/documents";
 import { SUBMIT_CASE_TYPE_LABEL, documentRows, missingRequired, type SubmitCaseType } from "./submitView";
 
@@ -249,31 +250,14 @@ export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
   );
 }
 
-/**
- * Bước 5: ký số và gửi. Hợp đồng có POST /cases/{id}/submit nhưng chưa có endpoint để công dân tạo chữ ký số
- * (signature_id, certificate_serial). Không dựng nút gửi giả; hồ sơ nháp được giữ nguyên.
- */
+/** Bước 5: ký số và gửi (C-09, dùng lại ở C-18..C-20). */
 export function SubmitSign({ detail, onBack }: Omit<StepProps, "onNext" | "caseType">) {
   return (
     <section className="cd sb-sec" aria-labelledby="sb-sign">
       <h2 id="sb-sign" className="cc-h3">
         Ký số và gửi
       </h2>
-      <div className="cd cd--alert-warn sb-note" role="status">
-        <p>
-          <PenLine size={15} aria-hidden="true" /> <strong>Chức năng ký số hồ sơ trên sàn chưa mở.</strong>
-        </p>
-        <p>
-          Hồ sơ nháp <span className="mono">{detail.case_code}</span> đã được lưu với thông tin và giấy tờ bạn khai. Khi chức
-          năng ký số bằng chữ ký số cá nhân mở, bạn mở lại hồ sơ này để ký và gửi; không cần khai lại.
-        </p>
-      </div>
-      <div className="sb-actions">
-        <Button variant="secondary" onClick={onBack}>
-          Quay lại
-        </Button>
-        <ButtonLink href={`/ho-so/${encodeURIComponent(detail.case_code ?? "")}`}>Xem hồ sơ nháp</ButtonLink>
-      </div>
+      <CaseSubmitSigning detail={detail} onBack={onBack} />
     </section>
   );
 }

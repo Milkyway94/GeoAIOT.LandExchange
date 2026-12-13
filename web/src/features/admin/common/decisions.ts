@@ -44,16 +44,15 @@ export interface RejectDraft {
   reasonCode: string;
 }
 
-/** Thân yêu cầu từ chối: chỉ mã lý do theo mẫu và chữ ký số — không có lý do tự do (ràng buộc 7, QT-AC10). */
-export function buildRejectBody(
-  draft: RejectDraft,
-  reasons: readonly RejectReason[],
-  signature: Signature,
-): { reject_reason_code: string; signature: Signature } {
+/**
+ * Thân yêu cầu từ chối (phần được ký, chưa có khối signature): chỉ mã lý do theo mẫu — không có lý do tự do
+ * (ràng buộc 7, QT-AC10). Khối signature gắn sau khi ký (signing.ts).
+ */
+export function buildRejectBody(draft: RejectDraft, reasons: readonly RejectReason[]): { reject_reason_code: string } {
   if (!reasons.some((r) => r.code === draft.reasonCode)) {
     throw new Error("Phải chọn một lý do theo mẫu chuẩn trước khi từ chối.");
   }
-  return { reject_reason_code: draft.reasonCode, signature };
+  return { reject_reason_code: draft.reasonCode };
 }
 
 export function rejectError(draft: RejectDraft, reasons: readonly RejectReason[]): string | null {
@@ -109,8 +108,8 @@ export function approveGate(v: VerificationDetail, requiresTwoLevel: boolean): A
   return { allowed: true, label };
 }
 
-/** Thân yêu cầu duyệt: kết quả đủ bốn khoản và mảng kiểm bổ sung riêng (QT-AC4, QT-V55-2). */
-export function buildApproveBody(v: VerificationDetail, signature: Signature, note: string) {
+/** Thân yêu cầu duyệt (phần được ký): kết quả đủ bốn khoản và mảng kiểm bổ sung riêng (QT-AC4, QT-V55-2). */
+export function buildApproveBody(v: VerificationDetail, note: string) {
   const verification_results = orderedConditions(v.conditions).map(({ code, check }) => ({
     condition_code: code,
     result: check?.result ?? "pending",
@@ -123,7 +122,7 @@ export function buildApproveBody(v: VerificationDetail, signature: Signature, no
     data_source: s.data_source ?? "officer_manual",
     ...(s.source_reference ? { source_reference: s.source_reference } : {}),
   }));
-  return { verification_results, supplementary_check_results, signature, ...(note.trim() ? { note: note.trim() } : {}) };
+  return { verification_results, supplementary_check_results, ...(note.trim() ? { note: note.trim() } : {}) };
 }
 
 export const SUPPLEMENT_MIN_REASON = 10;

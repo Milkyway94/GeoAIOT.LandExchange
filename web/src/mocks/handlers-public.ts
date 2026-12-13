@@ -13,6 +13,7 @@ import {
   mockNewsVersion,
 } from "./fixtures-public";
 import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
+import { isMockLandTypeCodeOnly } from "./scenario";
 
 type ListingSummary = Transaction["schemas"]["ListingSummary"];
 
@@ -88,7 +89,9 @@ export const publicHandlers = [
   http.get(`${BASE}/listings/:id`, async ({ params }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
-    const detail = mockListingDetail(String(params.id));
+    const found = mockListingDetail(String(params.id));
+    // G14: transaction-service thật trả land_type chỉ có code; client tra tên từ GET /land-types.
+    const detail = found && isMockLandTypeCodeOnly() && found.land_type ? { ...found, land_type: { code: found.land_type.code } } : found;
     return detail ? json({ data: detail }) : envelope(404, "NOT_FOUND", "Không tìm thấy tin rao bán.");
   }),
 

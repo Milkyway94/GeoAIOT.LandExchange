@@ -17,7 +17,10 @@ import {
   type VerificationDetail,
 } from "../common/decisions";
 import { ANCHOR_PENDING_TEXT } from "../common/anchor";
-import { signDecision } from "../common/signing";
+import { signOfficerAction, useOfficerSigning } from "../common/signing";
+import { isSigningError } from "@/features/signing/remoteSigning";
+import { SigningPanel } from "@/features/signing/SigningPanel";
+import type { RemoteSigning } from "@/features/signing/useRemoteSigning";
 import { Dialog } from "../common/ui";
 
 export interface DecisionTarget {
@@ -37,8 +40,44 @@ interface DialogBaseProps {
   onDone: (outcome: DecisionOutcome) => void;
 }
 
+function ifMatchOf(target: DecisionTarget): string {
+  return String(target.version ?? "");
+}
+
 function headers(target: DecisionTarget) {
-  return { "Idempotency-Key": newIdempotencyKey(), "If-Match": String(target.version ?? "") };
+  return { "Idempotency-Key": newIdempotencyKey(), "If-Match": ifMatchOf(target) };
+}
+
+/** Lỗi ký hiện ở khối ký (SigningPanel); lỗi của thao tác hiện ở dòng lỗi và cho ký lại bằng yêu cầu mới. */
+function failureHandler(signing: RemoteSigning, setSubmitError: (m: string | null) => void) {
+  return (err: unknown) => {
+    if (isSigningError(err)) {
+      setSubmitError(null);
+      return;
+    }
+    signing.reset();
+    setSubmitError(errorMessage(err));
+  };
+}
+
+/** Nút phụ của UI-11: đang chờ xác nhận ký thì là "Dừng chờ ký", ngoài ra là "Huỷ". */
+function SecondaryButton({ signing, busy, onClose }: { signing: RemoteSigning; busy: boolean; onClose: () => void }) {
+  if (signing.state.phase === "pending") {
+    return (
+      <Button variant="secondary" size="sm" onClick={signing.cancel}>
+        Dừng chờ ký
+      </Button>
+    );
+  }
+  return (
+    <Button variant="secondary" size="sm" onClick={onClose} disabled={busy}>
+      Huỷ
+    </Button>
+  );
+}
+
+function pendingLabel(signing: RemoteSigning): string {
+  return signing.state.phase === "signed" ? "Đang gửi…" : "Đang chờ ký số…";
 }
 
 function useInvalidateCase() {
@@ -79,9 +118,17 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
   const selected = reasons.find((r) => r.code === reasonCode);
   const validation = rejectError({ reasonCode }, reasons);
 
+  const signing = useOfficerSigning();
   const mutation = useMutation({
     mutationFn: async () => {
-      const body = buildRejectBody({ reasonCode }, reasons, await signDecision(`Từ chối hồ sơ ${target.caseCode}`));
+      const body = await signOfficerAction(signing, {
+        actionCode: "case.reject",
+        targetType: "transaction_case",
+        targetId: target.id,
+        ifMatch: ifMatchOf(target),
+        body: buildRejectBody({ reasonCode }, reasons),
+        displayText: `Từ chối hồ sơ ${target.caseCode}`,
+      });
       return unwrap(
         api.transaction.POST("/admin/cases/{id}/reject", { params: { path: { id: target.id }, header: headers(target) }, body }),
       );
@@ -102,7 +149,7 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
       });
     },
     // Ký số hoặc gửi thất bại: không đóng hộp thoại, giữ lựa chọn của cán bộ (UI-11).
-    onError: (err: unknown) => setSubmitError(err instanceof Error && err.name === "SigningError" ? err.message : errorMessage(err)),
+    onError: failureHandler(signing, setSubmitError),
   });
 
   function submit(): void {
@@ -147,11 +194,9 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
       busy={mutation.isPending}
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={mutation.isPending}>
-            Huỷ
-          </Button>
+          <SecondaryButton signing={signing} busy={mutation.isPending} onClose={onClose} />
           <Button size="sm" onClick={submit} disabled={mutation.isPending || reasons.length === 0}>
-            {mutation.isPending ? "Đang ký số và gửi…" : "Ký số và từ chối"}
+            {mutation.isPending ? pendingLabel(signing) : "Ký số và từ chối"}
           </Button>
         </>
       }
@@ -161,6 +206,7 @@ export function RejectDialog({ target, onClose, onDone }: DialogBaseProps) {
         Đây không phải “trả lại”: trả lại chỉ áp dụng khi quá hạn bổ sung.
       </p>
       {body}
+      <SigningPanel state={signing.state} audience="officer" sending={mutation.isPending} />
       <SubmitError message={submitError} />
     </Dialog>
   );
@@ -279,9 +325,17 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
   const [submitError, setSubmitError] = useState<string | null>(null);
   const invalidate = useInvalidateCase();
   const gate = approveGate(verification, requiresTwoLevel);
+  const signing = useOfficerSigning();
   const mutation = useMutation({
     mutationFn: async () => {
-      const body = buildApproveBody(verification, await signDecision(`Duyệt hồ sơ ${target.caseCode}`), "");
+      const body = await signOfficerAction(signing, {
+        actionCode: "case.approve",
+        targetType: "transaction_case",
+        targetId: target.id,
+        ifMatch: ifMatchOf(target),
+        body: buildApproveBody(verification, ""),
+        displayText: `Duyệt hồ sơ ${target.caseCode}`,
+      });
       return unwrap(
         api.transaction.POST("/admin/cases/{id}/approve", { params: { path: { id: target.id }, header: headers(target) }, body }),
       );
@@ -295,7 +349,7 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
           : ["Hồ sơ đã chuyển sang bước tiếp theo."];
       onDone({ title: `Đã duyệt hồ sơ ${target.caseCode}`, lines: [...lines, ANCHOR_LINE] });
     },
-    onError: (err: unknown) => setSubmitError(err instanceof Error && err.name === "SigningError" ? err.message : errorMessage(err)),
+    onError: failureHandler(signing, setSubmitError),
   });
   return (
     <Dialog
@@ -304,11 +358,16 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
       busy={mutation.isPending}
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={mutation.isPending}>
-            Huỷ
-          </Button>
-          <Button size="sm" disabled={!gate.allowed || mutation.isPending} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? "Đang ký số và gửi…" : `Ký số và ${gate.label.toLowerCase()}`}
+          <SecondaryButton signing={signing} busy={mutation.isPending} onClose={onClose} />
+          <Button
+            size="sm"
+            disabled={!gate.allowed || mutation.isPending}
+            onClick={() => {
+              setSubmitError(null);
+              mutation.mutate();
+            }}
+          >
+            {mutation.isPending ? pendingLabel(signing) : `Ký số và ${gate.label.toLowerCase()}`}
           </Button>
         </>
       }
@@ -318,6 +377,7 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
         văn bản ngăn chặn trước khi ghi; phát sinh ngăn chặn mới thì hồ sơ tự chuyển tạm dừng.
       </p>
       {!gate.allowed ? <p className="field__error">{gate.reason}</p> : null}
+      <SigningPanel state={signing.state} audience="officer" sending={mutation.isPending} />
       <SubmitError message={submitError} />
     </Dialog>
   );
@@ -327,13 +387,21 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, onClose,
 export function LeaderApproveDialog({ target, onClose, onDone }: DialogBaseProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const invalidate = useInvalidateCase();
+  const signing = useOfficerSigning();
   const mutation = useMutation({
     mutationFn: async () => {
-      const signature = await signDecision(`Lãnh đạo duyệt hồ sơ ${target.caseCode}`);
+      const body = await signOfficerAction(signing, {
+        actionCode: "case.leader_approve",
+        targetType: "transaction_case",
+        targetId: target.id,
+        ifMatch: ifMatchOf(target),
+        body: { decision: "approve" as const },
+        displayText: `Lãnh đạo duyệt hồ sơ ${target.caseCode}`,
+      });
       return unwrap(
         api.transaction.POST("/admin/cases/{id}/leader-approve", {
           params: { path: { id: target.id }, header: headers(target) },
-          body: { decision: "approve", signature },
+          body,
         }),
       );
     },
@@ -341,7 +409,7 @@ export function LeaderApproveDialog({ target, onClose, onDone }: DialogBaseProps
       invalidate();
       onDone({ title: `Lãnh đạo đã duyệt hồ sơ ${target.caseCode}`, lines: [ANCHOR_LINE] });
     },
-    onError: (err: unknown) => setSubmitError(err instanceof Error && err.name === "SigningError" ? err.message : errorMessage(err)),
+    onError: failureHandler(signing, setSubmitError),
   });
   return (
     <Dialog
@@ -350,16 +418,22 @@ export function LeaderApproveDialog({ target, onClose, onDone }: DialogBaseProps
       busy={mutation.isPending}
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={mutation.isPending}>
-            Huỷ
-          </Button>
-          <Button size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-            {mutation.isPending ? "Đang ký số và gửi…" : "Ký số và duyệt cấp hai"}
+          <SecondaryButton signing={signing} busy={mutation.isPending} onClose={onClose} />
+          <Button
+            size="sm"
+            disabled={mutation.isPending}
+            onClick={() => {
+              setSubmitError(null);
+              mutation.mutate();
+            }}
+          >
+            {mutation.isPending ? pendingLabel(signing) : "Ký số và duyệt cấp hai"}
           </Button>
         </>
       }
     >
       <p className="a-modal__lead">Hồ sơ vượt ngưỡng giá trị duyệt hai cấp; cán bộ xác thực đã kết luận đủ bốn khoản Điều 55.</p>
+      <SigningPanel state={signing.state} audience="officer" sending={mutation.isPending} />
       <SubmitError message={submitError} />
     </Dialog>
   );

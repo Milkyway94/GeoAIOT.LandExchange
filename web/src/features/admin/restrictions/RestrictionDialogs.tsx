@@ -19,7 +19,9 @@ import {
   type RestrictionSource,
   type RestrictionType,
 } from "../common/labels";
-import { signDecision } from "../common/signing";
+import { signOfficerAction, useOfficerSigning } from "../common/signing";
+import { isSigningError } from "@/features/signing/remoteSigning";
+import { SigningPanel } from "@/features/signing/SigningPanel";
 import { Dialog } from "../common/ui";
 
 type CreateRequest = Lp["schemas"]["RestrictionCreateRequest"];
@@ -258,13 +260,22 @@ export function ReleaseDialog({ restriction, onClose, onDone }: ReleaseProps) {
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const qc = useQueryClient();
+  const signing = useOfficerSigning();
+  const ifMatch = String(restriction.version ?? "");
   const m = useMutation({
     mutationFn: async () => {
-      const signature = await signDecision(`Gỡ chặn văn bản ${restriction.document_no}`);
+      const body = await signOfficerAction(signing, {
+        actionCode: "restriction.release",
+        targetType: "parcel_restriction",
+        targetId: restriction.id,
+        ifMatch,
+        body: { release_note: note.trim() },
+        displayText: `Gỡ chặn văn bản ${restriction.document_no}`,
+      });
       return unwrap(
         api.landParcel.POST("/admin/restrictions/{id}/release", {
-          params: { path: { id: restriction.id }, header: { "If-Match": String(restriction.version ?? "") } },
-          body: { release_note: note.trim(), signature },
+          params: { path: { id: restriction.id }, header: { "If-Match": ifMatch } },
+          body,
         }),
       );
     },
@@ -272,7 +283,12 @@ export function ReleaseDialog({ restriction, onClose, onDone }: ReleaseProps) {
       void qc.invalidateQueries({ queryKey: ["admin", "restrictions"] });
       onDone(`Đã gỡ chặn văn bản ${restriction.document_no}. Ghi mốc sổ cái: đang chờ ghi mốc.`);
     },
-    onError: (e: unknown) => setErr(e instanceof Error && e.name === "SigningError" ? e.message : errorMessage(e)),
+    // Lỗi ký hiện ở khối ký; lỗi gỡ chặn hiện ở dòng lỗi, giữ nguyên căn cứ đã nhập (UI-11).
+    onError: (e: unknown) => {
+      if (isSigningError(e)) return;
+      signing.reset();
+      setErr(errorMessage(e));
+    },
   });
   return (
     <Dialog
@@ -281,9 +297,15 @@ export function ReleaseDialog({ restriction, onClose, onDone }: ReleaseProps) {
       busy={m.isPending}
       footer={
         <>
-          <Button variant="secondary" size="sm" onClick={onClose} disabled={m.isPending}>
-            Huỷ
-          </Button>
+          {signing.state.phase === "pending" ? (
+            <Button variant="secondary" size="sm" onClick={signing.cancel}>
+              Dừng chờ ký
+            </Button>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={onClose} disabled={m.isPending}>
+              Huỷ
+            </Button>
+          )}
           <Button
             size="sm"
             disabled={m.isPending}
@@ -293,7 +315,7 @@ export function ReleaseDialog({ restriction, onClose, onDone }: ReleaseProps) {
               else m.mutate();
             }}
           >
-            {m.isPending ? "Đang ký số và gửi…" : "Ký số và gỡ chặn"}
+            {m.isPending ? (signing.state.phase === "signed" ? "Đang gửi…" : "Đang chờ ký số…") : "Ký số và gỡ chặn"}
           </Button>
         </>
       }
@@ -307,6 +329,7 @@ export function ReleaseDialog({ restriction, onClose, onDone }: ReleaseProps) {
         </label>
         <textarea id="rel-note" className="field__control a-textarea" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
+      <SigningPanel state={signing.state} audience="officer" sending={m.isPending} />
       {err ? (
         <p className="field__error" role="alert">
           {err}

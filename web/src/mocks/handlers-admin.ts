@@ -32,6 +32,7 @@ import { BASE, envelope, isEmpty, json, scenarioResponse } from "./respond";
 import { mockOfficer } from "./fixtures";
 import { withReviewDate } from "./handlers-access-review";
 import { syncDecisionActorId } from "./handlers-integrations";
+import { checkMockSignature } from "./handlers-signing";
 import { getMockOfficerRole } from "./scenario";
 
 function denied(permission: string): Response | null {
@@ -143,6 +144,8 @@ export const adminHandlers = [
     }
     const reason = MOCK_REJECT_REASONS.find((x) => x.code === body.reject_reason_code);
     if (!reason) return envelope(400, "VALIDATION_FAILED", "Mã lý do từ chối không có trong danh mục mẫu.");
+    const sig = checkMockSignature(request, body, { actionCode: "case.reject", targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
+    if (sig) return sig;
     const c = findCase(params.id);
     return json({
       data: {
@@ -152,14 +155,24 @@ export const adminHandlers = [
       },
     });
   }),
-  http.post(`${BASE}/admin/cases/:id/approve`, async ({ params }) => {
+  http.post(`${BASE}/admin/cases/:id/approve`, async ({ params, request }) => {
     const d = denied("case.approve");
     if (d) return d;
+    const body = (await request.json()) as Record<string, unknown>;
+    const sig = checkMockSignature(request, body, { actionCode: "case.approve", targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
+    if (sig) return sig;
     const c = findCase(params.id);
     const dual = c?.id === MOCK_ADMIN_CASES[1]?.id;
     return json({ data: { case_code: c?.case_code, state: dual ? "pending_leader_approval" : "published", message: dual ? "Giá trị giao dịch vượt ngưỡng, hồ sơ chuyển chờ lãnh đạo đơn vị duyệt thêm." : undefined } });
   }),
-  http.post(`${BASE}/admin/cases/:id/leader-approve`, async () => denied("case.approve.dual") ?? json({ data: { state: "published" } })),
+  http.post(`${BASE}/admin/cases/:id/leader-approve`, async ({ params, request }) => {
+    const d = denied("case.approve.dual");
+    if (d) return d;
+    const body = (await request.json()) as Record<string, unknown>;
+    const actionCode = body.decision === "reject" ? "case.leader_reject" : "case.leader_approve";
+    const sig = checkMockSignature(request, body, { actionCode, targetType: "transaction_case", targetId: String(params.id), useIfMatch: true });
+    return sig ?? json({ data: { state: "published" } });
+  }),
   http.post(`${BASE}/admin/cases/:id/request-supplement`, async () => denied("case.request_supplement") ?? json({ data: { state: "awaiting_supplement", due_at: "2026-12-28T23:59:59+07:00" } })),
   http.post(`${BASE}/admin/cases/:id/suspend`, async () => denied("case.suspend") ?? json({ data: { state: "suspended" } })),
   http.get(`${BASE}/admin/workload`, async () => {
@@ -263,9 +276,12 @@ export const adminHandlers = [
     if (d) return d;
     return json({ data: { ...MOCK_RESTRICTIONS[0], document_no: "VB GL-MOI", side_effects: { parcel_trade_status_set_to: "restricted", suspended_cases: ["GL-HS-2026-0001"] } } });
   }),
-  http.post(`${BASE}/admin/restrictions/:id/release`, async ({ params }) => {
+  http.post(`${BASE}/admin/restrictions/:id/release`, async ({ params, request }) => {
     const d = denied("restriction.release");
     if (d) return d;
+    const body = (await request.json()) as Record<string, unknown>;
+    const sig = checkMockSignature(request, body, { actionCode: "restriction.release", targetType: "parcel_restriction", targetId: String(params.id), useIfMatch: true });
+    if (sig) return sig;
     const x = MOCK_RESTRICTIONS.find((y) => y.id === params.id);
     return json({ data: { ...x, status: "released" } });
   }),
