@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { ThemeToggle, WipInline } from "@/design";
 import { BrandMark } from "@/layout/BrandMark";
+import { currentPortal } from "@/lib/env";
+import { adminPortalHref } from "./adminPortalLink";
 import { VneidLoginButton } from "./VneidLoginButton";
 
 /**
@@ -15,6 +17,8 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ children }: LoginPageProps = {}) {
+  // Truy cập nguyên văn process.env.NEXT_PUBLIC_* để Next nhúng giá trị lúc build.
+  const adminHref = adminPortalHref(currentPortal(), process.env.NEXT_PUBLIC_ADMIN_PORTAL_URL);
   return (
     <div className="l-shell">
       <aside className="l-hero" aria-label="Giới thiệu sàn">
@@ -60,12 +64,15 @@ export function LoginPage({ children }: LoginPageProps = {}) {
                 </p>
               </div>
             </div>
-            <p className="l-note">
-              Cán bộ nghiệp vụ đăng nhập tại{" "}
-              <Link href="/admin" className="l-note__link">
-                cổng quản trị nội bộ
-              </Link>
-            </p>
+            {adminHref && (
+              <p className="l-note">
+                Cán bộ nghiệp vụ đăng nhập tại{" "}
+                {/* Thẻ <a> thường: cổng quản trị là đơn vị triển khai khác, không prefetch RSC. */}
+                <a href={adminHref} className="l-note__link">
+                  cổng quản trị nội bộ
+                </a>
+              </p>
+            )}
           </div>
         </main>
         <footer className="l-footer">
