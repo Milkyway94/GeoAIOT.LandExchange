@@ -108,6 +108,7 @@ function advance(s: StoredRequest): SigningRequest {
   if (outcome === "pending") return r;
   if (outcome === "declined") next = { ...r, ...done, status: "rejected", status_reason: "declined_by_signer" };
   else if (outcome === "provider_rejected") next = { ...r, ...done, status: "rejected", status_reason: "provider_rejected" };
+  else if (outcome === "provider_mismatch") next = { ...r, ...done, status: "rejected", status_reason: "provider_mismatch" };
   else if (outcome === "expired") next = { ...r, ...done, status: "expired", status_reason: "expired_unconfirmed" };
   else {
     const signatureId = crypto.randomUUID();

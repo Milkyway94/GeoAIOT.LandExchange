@@ -8,20 +8,22 @@ import {
   readJwtExp,
   safeReturnPath,
 } from "@/features/citizen/session/session";
+import { isSecureRequest, publicOrigin, publicUrl } from "@/lib/publicOrigin";
 
 /**
  * Làm mới phiên công dân khi access_token (15 phút) hết hạn mà refresh_token (30 ngày) còn: middleware chuyển
  * về đây, route gọi POST /auth/refresh (docs/04 mục 2.3) rồi quay lại trang cũ. Token làm mới dùng một lần;
  * không làm mới được thì xoá phiên và đưa về trang đăng nhập VNeID.
  * API_INTERNAL_URL: địa chỉ gateway nhìn từ máy chủ web (không có tiền tố NEXT_PUBLIC_, không lộ ra trình duyệt).
- * Không đặt thì dùng cùng nguồn với yêu cầu: {origin}/api/v1.
+ * Không đặt thì dùng cùng nguồn công khai với yêu cầu: {origin công khai}/api/v1 (T2.13f: origin lấy từ header
+ * gateway chuyển tới, không từ địa chỉ máy chủ Next lắng nghe).
  */
 function apiBase(req: NextRequest): string {
-  return process.env.API_INTERNAL_URL ?? `${req.nextUrl.origin}/api/v1`;
+  return process.env.API_INTERNAL_URL ?? `${publicOrigin(req)}/api/v1`;
 }
 
 function toLogin(req: NextRequest, returnTo: string) {
-  const login = new URL("/dang-nhap", req.url);
+  const login = publicUrl(req, "/dang-nhap");
   login.searchParams.set("quay_lai", returnTo);
   const res = NextResponse.redirect(login);
   res.cookies.delete(SESSION_COOKIE);
@@ -57,8 +59,8 @@ export async function GET(req: NextRequest) {
   const now = nowSeconds();
   if (checkSession(access, now) !== "valid" || nextRefresh === "") return toLogin(req, returnTo);
 
-  const res = NextResponse.redirect(new URL(returnTo, req.url));
-  const base = { httpOnly: true, sameSite: "lax" as const, secure: req.nextUrl.protocol === "https:", path: "/" };
+  const res = NextResponse.redirect(publicUrl(req, returnTo));
+  const base = { httpOnly: true, sameSite: "lax" as const, secure: isSecureRequest(req), path: "/" };
   res.cookies.set(SESSION_COOKIE, access, { ...base, maxAge: Math.max((readJwtExp(access) ?? now) - now, 0) });
   res.cookies.set(REFRESH_COOKIE, nextRefresh, { ...base, maxAge: REFRESH_MAX_AGE_SECONDS });
   return res;

@@ -25,15 +25,44 @@ const CHECK_ORIGIN = "http://cong-cong-dan.invalid";
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
-function isLoginRoute(pathname: string): boolean {
-  let decoded = pathname;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return true;
+/** Số lớp mã hoá phần trăm tối đa được giải; còn mã hoá sau từng ấy lớp thì coi là không hợp lệ. */
+const MAX_DECODE_ROUNDS = 4;
+
+/** Giải mã phần trăm lặp đến khi ổn định (`%252F` → `%2F` → `/`). Lỗi giải mã hoặc quá số lớp thì trả null. */
+function decodeFully(value: string): string | null {
+  let current = value;
+  for (let i = 0; i < MAX_DECODE_ROUNDS; i += 1) {
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return null;
+    }
+    if (next === current) return current;
+    current = next;
   }
-  const p = decoded.toLowerCase();
+  return null;
+}
+
+function isLoginRoute(decodedPathname: string): boolean {
+  const p = decodedPathname.toLowerCase();
   return p === LOGIN_ROUTE || p.startsWith(`${LOGIN_ROUTE}/`);
+}
+
+/** Luật hình thức QT-VR4 trên một chuỗi đường dẫn: đúng một `/` đầu, không `\`, không ký tự điều khiển. */
+function passesShapeRules(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//")) return false;
+  return !path.includes("\\") && !CONTROL_CHARS.test(path);
+}
+
+/** Phân tích `path` theo `base`; chỉ nhận khi vẫn cùng origin. */
+function parseSameOrigin(path: string, base: URL): URL | null {
+  try {
+    const url = new URL(path, base);
+    return url.origin === base.origin ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -41,22 +70,31 @@ function isLoginRoute(pathname: string): boolean {
  * bằng đúng một `/`, không có `\`, không có ký tự điều khiển, không lược đồ hay máy chủ, phân tích bằng
  * `new URL(path, origin)` vẫn cùng origin, dài tối đa 512 ký tự, không trỏ tới `/dang-nhap` và route con. Không đạt
  * thì trả `/tong-quan`. Gọi cả lúc lưu (trang `/dang-nhap`) lẫn lúc dùng (`/dang-nhap/xu-ly`).
+ *
+ * G-VR4-DOTSEG (T2.13f): luật được kiểm lại trên đường dẫn **đã chuẩn hoá** (dot-segment `/./`, `/../` đã gộp) và
+ * trên bản **giải mã phần trăm nhiều lớp** của nó (`%2F`, `%252F`, `%2e`), rồi trả về đường dẫn đã chuẩn hoá
+ * (`pathname + search + hash`) thay vì chuỗi gốc — nên không còn đích nào bắt đầu bằng `//` sau chuẩn hoá.
  */
 export function safeReturnPath(value: string | null | undefined, origin: string = CHECK_ORIGIN): string {
   if (!value || value.length > MAX_RETURN_PATH_LENGTH) return DEFAULT_RETURN_PATH;
-  if (!value.startsWith("/") || value.startsWith("//")) return DEFAULT_RETURN_PATH;
-  if (value.includes("\\") || CONTROL_CHARS.test(value)) return DEFAULT_RETURN_PATH;
+  if (!passesShapeRules(value)) return DEFAULT_RETURN_PATH;
   let base: URL;
-  let url: URL;
   try {
     base = new URL(origin);
-    url = new URL(value, base);
   } catch {
     return DEFAULT_RETURN_PATH;
   }
-  if (url.origin !== base.origin) return DEFAULT_RETURN_PATH;
-  if (isLoginRoute(url.pathname)) return DEFAULT_RETURN_PATH;
-  return value;
+  const url = parseSameOrigin(value, base);
+  if (!url) return DEFAULT_RETURN_PATH;
+  const normalized = `${url.pathname}${url.search}${url.hash}`;
+  if (normalized.length > MAX_RETURN_PATH_LENGTH || !passesShapeRules(url.pathname)) return DEFAULT_RETURN_PATH;
+  // Giải mã nhiều lớp rồi chuẩn hoá lại: bản giải mã cũng phải qua đủ luật (chặn `/%2F%2Fevil`, `/%2e%2e//evil`...).
+  const decoded = decodeFully(url.pathname);
+  if (decoded === null || !passesShapeRules(decoded)) return DEFAULT_RETURN_PATH;
+  const reparsed = parseSameOrigin(decoded, base);
+  if (!reparsed || !passesShapeRules(reparsed.pathname)) return DEFAULT_RETURN_PATH;
+  if (isLoginRoute(decoded) || isLoginRoute(reparsed.pathname)) return DEFAULT_RETURN_PATH;
+  return normalized;
 }
 
 function base64UrlDecode(part: string): string | null {
