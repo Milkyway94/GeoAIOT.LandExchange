@@ -109,6 +109,7 @@ function advance(s: StoredRequest): SigningRequest {
   if (outcome === "declined") next = { ...r, ...done, status: "rejected", status_reason: "declined_by_signer" };
   else if (outcome === "provider_rejected") next = { ...r, ...done, status: "rejected", status_reason: "provider_rejected" };
   else if (outcome === "provider_mismatch") next = { ...r, ...done, status: "rejected", status_reason: "provider_mismatch" };
+  else if (outcome === "signer_unverifiable") next = { ...r, ...done, status: "rejected", status_reason: "signer_identity_unverifiable" };
   else if (outcome === "expired") next = { ...r, ...done, status: "expired", status_reason: "expired_unconfirmed" };
   else {
     const signatureId = crypto.randomUUID();
@@ -125,7 +126,7 @@ function getRequest(id: string, signer: Signer): Response {
   return HttpResponse.json({ data: advance(s) });
 }
 
-function normalizeIfMatch(v: string | null): string | null {
+export function normalizeIfMatch(v: string | null): string | null {
   if (v === null) return null;
   let t = v.trim();
   if (t.startsWith("W/")) t = t.slice(2);
@@ -149,7 +150,6 @@ export function checkMockSignature(
     envelope(403, "AUTH_SIGNATURE_INVALID", "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.", [{ field: "signature", issue }]);
   if (getMockSigningOutcome() === "invalid") return invalid("certificate_revoked");
   if (getMockSigningOutcome() === "signer_mismatch") return invalid("signer_mismatch");
-  if (getMockSigningOutcome() === "signer_unverifiable") return invalid("signer_identity_unverifiable");
   const signed = signatures.get(sig.signature_id);
   if (!signed) return invalid("signature_not_found");
   const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== "signature"));

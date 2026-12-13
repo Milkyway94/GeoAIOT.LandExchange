@@ -95,10 +95,14 @@ describe("G-SR-UNVERIFIABLE: yêu cầu ký rejected theo status_reason (QT-SR6,
     expect(() => outcomeOf(req({ status_reason: reason }))).toThrow(expect.objectContaining({ kind }));
   });
 
-  it("công dân gặp provider_mismatch (đường web thật) thấy hướng dẫn số định danh và nộp tại quầy", () => {
+  it("T2.13h: provider_mismatch trở về nghĩa thuần (không khớp mã băm, chứng thư của người khác); hướng dẫn số định danh thuộc signer_identity_unverifiable", () => {
     const text = signingFailureText("provider_mismatch", "citizen");
-    expect(text).toMatch(/số định danh \(số căn cước\)/);
-    expect(text).toMatch(/nộp hồ sơ tại quầy/);
+    expect(text).toMatch(/không khớp nội dung cần ký/);
+    expect(text).toMatch(/không phải của bạn/);
+    expect(text).not.toMatch(/số định danh/);
+    expect(text).not.toMatch(/tại quầy/);
+    expect(signingFailureText("identity_unverifiable", "citizen")).toMatch(/số định danh \(số căn cước\)/);
+    expect(signingFailureText("identity_unverifiable", "citizen")).toMatch(/nộp hồ sơ tại quầy/);
     expect(signingFailureText("provider_mismatch", "officer")).not.toMatch(/tại quầy/);
   });
 

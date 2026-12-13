@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { unwrap } from "@/api/errors";
+import { ApiError, unwrap } from "@/api/errors";
 import { Button } from "@/design";
 import { ARTICLE55_LABELS, type ConditionCode } from "@/design/status/article55";
 import {
@@ -11,6 +11,7 @@ import {
   buildConclusionBody,
   conclusionError,
   conclusionErrorText,
+  versionFromEtag,
   type DataSource,
   type ManualConclusion,
 } from "../common/decisions";
@@ -26,6 +27,8 @@ export type ConcludeTarget =
 interface ConcludeDialogProps {
   caseId: string;
   caseCode: string;
+  /** Version hồ sơ vừa đọc (transaction_case.version, cùng giá trị ETag của GET /admin/cases/{id}), gửi làm If-Match. */
+  caseVersion: number | undefined;
   target: ConcludeTarget;
   onClose: () => void;
   onDone: (outcome: DecisionOutcome) => void;
@@ -50,27 +53,47 @@ function initial(t: ConcludeTarget): ManualConclusion {
 /**
  * Kết luận thủ công một dòng còn chờ (docs/07 A-04, UI-04 "nút kết luận thủ công"): chọn đạt hoặc không đạt, nguồn dữ
  * liệu, căn cứ đã tra cứu và ghi chú chứng cứ. Khoản Điều 55 gọi PATCH /admin/cases/{id}/verification/{condition_code}
- * (case.eligibility.decide); hợp đồng không có If-Match hay Idempotency-Key cho thao tác này.
+ * (case.eligibility.decide) với If-Match là version của hồ sơ (docs/04 QT-VD1, task T2.C13). Thành công thì version hồ sơ
+ * tăng và trả trong ETag: cập nhật ngay bộ đệm chi tiết hồ sơ để kết luận khoản kế tiếp và quyết định duyệt dùng version
+ * mới. 409 CONFLICT_STALE_VERSION: hồ sơ vừa đổi ở nơi khác, tải lại hồ sơ và bảng kiểm, giữ hộp thoại và dữ liệu đã nhập.
  */
-export function ConcludeDialog({ caseId, caseCode, target, onClose, onDone, onSaveDraft }: ConcludeDialogProps) {
+export function ConcludeDialog({ caseId, caseCode, caseVersion, target, onClose, onDone, onSaveDraft }: ConcludeDialogProps) {
   const [draft, setDraft] = useState<ManualConclusion>(() => initial(target));
   const [touched, setTouched] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const qc = useQueryClient();
   const validation = conclusionError(draft);
+  const reloadCase = () => {
+    void qc.invalidateQueries({ queryKey: ["admin", "case"] });
+    void qc.invalidateQueries({ queryKey: ["admin", "verifications"] });
+  };
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (version: number | undefined) => {
       if (target.kind !== "condition") throw new Error("Kiểm bổ sung không ghi qua endpoint này.");
-      return unwrap(
-        api.transaction.PATCH("/admin/cases/{id}/verification/{condition_code}", {
-          params: { path: { id: caseId, condition_code: target.code } },
-          body: buildConclusionBody(draft),
-        }),
+      // If-Match bắt buộc (QT-VD1): chưa đọc được version thì không gửi, tránh 400 thiếu If-Match.
+      if (version === undefined) throw new ApiError(409, "Chưa đọc được phiên bản hồ sơ.", "CONFLICT_STALE_VERSION");
+      let etag: string | null = null;
+      await unwrap(
+        api.transaction
+          .PATCH("/admin/cases/{id}/verification/{condition_code}", {
+            params: { path: { id: caseId, condition_code: target.code }, header: { "If-Match": String(version) } },
+            body: buildConclusionBody(draft),
+          })
+          .then((r) => {
+            etag = r.response.headers.get("ETag");
+            return r;
+          }),
       );
+      return versionFromEtag(etag);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", "case", "verification", caseId] });
-      void qc.invalidateQueries({ queryKey: ["admin", "verifications"] });
+    onSuccess: (newVersion) => {
+      if (newVersion !== null) {
+        // Cập nhật ngay version trong bộ đệm chi tiết hồ sơ (khoá ["admin", "case", case_code]) trước khi tải lại.
+        qc.setQueriesData<{ id?: string; version?: number }>({ queryKey: ["admin", "case"] }, (old) =>
+          old && typeof old === "object" && old.id === caseId && "version" in old ? { ...old, version: newVersion } : old,
+        );
+      }
+      reloadCase();
       const label = target.kind === "condition" ? `khoản ${target.clause} Điều 55` : "kiểm bổ sung";
       onDone({
         title: `Đã ghi kết luận ${label} cho hồ sơ ${caseCode}`,
@@ -82,7 +105,10 @@ export function ConcludeDialog({ caseId, caseCode, target, onClose, onDone, onSa
         ],
       });
     },
-    onError: (e: unknown) => setSubmitError(conclusionErrorText(e)),
+    onError: (e: unknown) => {
+      setSubmitError(conclusionErrorText(e));
+      if (e instanceof ApiError && (e.code === "CONFLICT_STALE_VERSION" || e.code === "CASE_INVALID_TRANSITION")) reloadCase();
+    },
   });
 
   function submit(): void {
@@ -93,7 +119,7 @@ export function ConcludeDialog({ caseId, caseCode, target, onClose, onDone, onSa
       onSaveDraft?.(draft);
       return;
     }
-    mutation.mutate();
+    mutation.mutate(caseVersion);
   }
 
   return (

@@ -1090,7 +1090,7 @@ export interface components {
             id: string;
             /** @enum {string} */
             status: "pending" | "signed" | "rejected" | "expired";
-            /** @description Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected, provider_mismatch, expired_unconfirmed, cancelled_by_relying_party). */
+            /** @description Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected, provider_mismatch, signer_identity_unverifiable, expired_unconfirmed, cancelled_by_relying_party). signer_identity_unverifiable thêm ở task T2.C13 cho trường hợp công dân ký bằng chứng thư không chứng minh được danh tính (QT-SIG6 bước c), tách khỏi provider_mismatch. */
             status_reason?: string | null;
             action_code: string;
             target_type: string;
