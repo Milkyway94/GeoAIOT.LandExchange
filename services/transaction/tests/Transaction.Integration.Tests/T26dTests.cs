@@ -66,10 +66,10 @@ public sealed class T26dTests(ServiceFixture fixture)
         var (id, _) = await ReceivedAsync();
         var officer = fixture.Officer(OfficerTa);
 
-        // received: refresh không còn nhận việc.
+        // received: refresh không còn nhận việc; người gọi chưa được phân công xác thực nên 403 (task T2.C5).
         var early = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/verification/refresh");
-        Assert.Equal(422, early.Status);
-        OpenApiContract.AssertError(early.Body, "CASE_INVALID_TRANSITION");
+        Assert.Equal(403, early.Status);
+        OpenApiContract.AssertError(early.Body, "PERMISSION_DENIED");
 
         Assert.True((await ClaimAsync(officer, id)).Status == 200);
         var before = await CountAsync("SELECT count(*) FROM transaction.verification_check WHERE case_id = @id", id);
@@ -208,6 +208,7 @@ public sealed class T26dTests(ServiceFixture fixture)
     {
         var (id, citizen) = await ReceivedAsync();
         var officer = fixture.Officer(OfficerTa);
+        Assert.True((await ClaimAsync(officer, id)).Status == 200);
 
         var bad = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/notes", new JsonObject { ["content"] = "Nội dung cũ" });
         Assert.Equal(400, bad.Status);

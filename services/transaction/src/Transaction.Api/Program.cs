@@ -48,6 +48,7 @@ app.MapCitizenEndpoints();
 app.MapOfficerEndpoints();
 app.MapPublicEndpoints();
 app.MapGrpcService<CaseAccessGrpcService>();
+app.MapGrpcService<SettingGrpcService>();
 
 await app.RunAsync();
 
