@@ -299,7 +299,11 @@ public sealed class CaseQueries(
     }
 
     /// <summary>GET /admin/cases/{id}/verification và phản hồi của refresh (VerificationDetail).</summary>
-    public async Task<JsonObject> VerificationDetailAsync(Guid id, CancellationToken cancellationToken)
+    /// <remarks>
+    /// Trả kèm version của hồ sơ để đặt ETag: đó là giá trị If-Match của
+    /// PATCH /admin/cases/{id}/verification/{condition_code} (docs/04 QT-VD1, task T2.C13).
+    /// </remarks>
+    public async Task<(JsonObject Detail, int CaseVersion)> VerificationDetailWithVersionAsync(Guid id, CancellationToken cancellationToken)
     {
         actor.Require(Permissions.CaseRead);
         var c = await store.ForOfficerAsync(id, cancellationToken);
@@ -309,7 +313,7 @@ public sealed class CaseQueries(
         var supplementary = Article55.Evaluate(
             new ParcelFacts(true, true, null, null, null, [.. restrictions.Select(r => r.ToFact())]),
             RiskFlagEvaluator.Today(time.GetUtcNow()), new HashSet<VerificationConditionCode>(), false).Supplementary;
-        return VerificationDetail(c, new CurrentChecks(rows, stored), supplementary, restrictions);
+        return (VerificationDetail(c, new CurrentChecks(rows, stored), supplementary, restrictions), c.Version);
     }
 
     /// <summary>Dựng VerificationDetail từ bản hiện hành (superseded_at IS NULL) của hai bảng kiểm.</summary>

@@ -29,7 +29,7 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
 
     /// <summary>
     /// Công dân giả lập có số định danh giả lập. <paramref name="account"/>: <c>scripted</c> — lời mời theo
-    /// <see cref="SignRequestScript"/> (ký bằng chứng thư công dân của giả lập CA); <c>officer-key</c> — ký bằng khoá officer-valid đã khai cho cán bộ; <c>none</c> — không có tài khoản ký; <c>real</c> —
+    /// <see cref="SignRequestScript"/> (ký bằng chứng thư công dân của giả lập CA); <c>officer-key</c> — ký bằng khoá officer-valid đã khai cho cán bộ; <c>unverifiable-key</c> — ký bằng khoá officer-gl-02 (không khai cho ai, không mang số định danh); <c>none</c> — không có tài khoản ký; <c>real</c> —
     /// giả lập CA thật mở tài khoản, cấp chứng thư mang UID CCCD và tự xác nhận.
     /// </summary>
     private (Guid Citizen, string NationalId) NewCitizen(string account = "scripted")
@@ -46,6 +46,11 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
         {
             // Nhà cung cấp trả chữ ký bằng chứng thư đã khai cho cán bộ thẩm định (V2 lần 3 G-SEC1).
             app.SignRequests.Accounts[nationalId] = "officer-valid";
+        }
+        else if (account == "unverifiable-key")
+        {
+            // Chứng thư không khai cho ai và không mang số định danh (officer-gl-02): QT-SIG6 bước c (task T2.C13).
+            app.SignRequests.Accounts[nationalId] = "officer-gl-02";
         }
         else if (account == "none")
         {
@@ -222,6 +227,30 @@ public sealed class RemoteSigningTests(DocumentAppFixture app)
 
         Assert.Equal(("rejected", "provider_mismatch"), (done["status"]!.GetValue<string>(), done["status_reason"]!.GetValue<string>()));
         Assert.Null(done["signature_id"]);
+    }
+
+    [Fact]
+    public async Task Citizen_request_answered_with_certificate_without_identity_is_signer_identity_unverifiable()
+    {
+        // QT-SR6, QT-SR10 (task T2.C13): QT-SIG6 bước c ghi status_reason = signer_identity_unverifiable, không còn
+        // provider_mismatch; chk_sr_status_reason (document V006) nhận mã này, không cần migration.
+        var (citizen, nationalId) = NewCitizen("unverifiable-key");
+        var (created, body) = await CreateAsCitizenAsync(citizen, new JsonObject { ["signed_object"] = Signed(Guid.CreateVersion7().ToString("D")) });
+        string id;
+        using (created)
+        {
+            id = (await DataAsync(created, body, HttpStatusCode.Created, "/signing-requests", "post"))["id"]!.GetValue<string>();
+        }
+
+        app.SignRequests.Outcomes[nationalId] = SignRequestScript.Confirm;
+        var done = await PollAsCitizenAsync(citizen, id);
+
+        Assert.Equal(("rejected", "signer_identity_unverifiable"), (done["status"]!.GetValue<string>(), done["status_reason"]!.GetValue<string>()));
+        Assert.Null(done["signature_id"]);
+        Assert.Null(done["certificate_serial"]);
+        Assert.Equal(1L, await Db.ScalarAsync<long>(app,
+            "SELECT count(*) FROM document.signing_request WHERE id = @id AND status = 'rejected' AND status_reason = 'signer_identity_unverifiable' AND signature_id IS NULL",
+            ("id", Guid.Parse(id))));
     }
 
     [Fact]

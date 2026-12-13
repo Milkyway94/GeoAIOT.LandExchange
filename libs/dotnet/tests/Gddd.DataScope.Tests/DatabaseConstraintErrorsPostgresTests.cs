@@ -24,7 +24,22 @@ public sealed class BarePostgres : IAsyncLifetime
             "CREATE TABLE parent (id int PRIMARY KEY);" +
             "CREATE TABLE child (id int CONSTRAINT uq_child_id UNIQUE, parent_id int CONSTRAINT fk_child_parent REFERENCES parent(id)," +
             " qty int NOT NULL CONSTRAINT chk_child_qty CHECK (qty > 0));" +
-            "INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1, 1, 1);",
+            "INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1, 1, 1);" +
+            // Bản thu nhỏ của ba đối tượng db/transaction V007 (cùng tên ràng buộc, cùng thông điệp trigger).
+            "CREATE TABLE reject_reason (code text PRIMARY KEY, is_active boolean NOT NULL," +
+            " CONSTRAINT chk_reject_not_return_group CHECK (code <> 'supplement_expired' OR NOT is_active));" +
+            "INSERT INTO reject_reason VALUES ('supplement_expired', false), ('ho_so_sai', true), ('cu', false);" +
+            "CREATE TABLE case_state_history (id int PRIMARY KEY, from_state text, to_state text NOT NULL, action_code text NOT NULL, reject_reason_code text," +
+            " CONSTRAINT chk_csh_reject_to_rejected CHECK (action_code <> 'reject' OR to_state = 'rejected')," +
+            " CONSTRAINT chk_csh_return_to_returned CHECK (action_code <> 'return' OR to_state = 'returned')," +
+            " CONSTRAINT chk_csh_returned_not_reject CHECK (to_state <> 'returned' OR from_state IS NOT DISTINCT FROM 'returned'" +
+            "   OR (action_code = 'return' AND reject_reason_code IS NULL)));" +
+            "CREATE FUNCTION guard_reject_reason_active() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN" +
+            " IF NOT EXISTS (SELECT 1 FROM reject_reason r WHERE r.code = NEW.reject_reason_code AND r.is_active) THEN" +
+            " RAISE EXCEPTION 'case_state_history: ly do tu choi % khong con hieu luc hoac thuoc nhom tra lai (returned)', NEW.reject_reason_code" +
+            " USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END; $f$;" +
+            "CREATE TRIGGER trg_csh_reject_reason_active BEFORE INSERT ON case_state_history FOR EACH ROW" +
+            " WHEN (NEW.action_code = 'reject') EXECUTE FUNCTION guard_reject_reason_active();",
             connection);
         await command.ExecuteNonQueryAsync();
     }
@@ -60,6 +75,49 @@ public sealed class DatabaseConstraintErrorsPostgresTests(BarePostgres pg) : ICl
         {
             Assert.Equal(detailField, Assert.Single(error.Details!).Field);
         }
+    }
+
+    [Fact]
+    public async Task Real_v007_reject_not_return_group_maps_to_is_active_return_group()
+    {
+        var ex = await FailAsync("UPDATE reject_reason SET is_active = true WHERE code = 'supplement_expired'");
+
+        Assert.Equal("chk_reject_not_return_group", ex.ConstraintName);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new InvalidOperationException("ef", ex), out var error));
+        Assert.Equal(ErrorCodes.ValidationFailed, error.Code);
+        Assert.Equal(new ErrorDetail("is_active", "return_group"), Assert.Single(error.Details!));
+        Assert.Equal("chk_reject_not_return_group", error.Reason);
+    }
+
+    [Theory]
+    [InlineData("cu")]
+    [InlineData("supplement_expired")]
+    public async Task Real_v007_inactive_reject_reason_trigger_maps_to_reject_reason_required(string code)
+    {
+        var ex = await FailAsync(
+            "INSERT INTO case_state_history VALUES (1, 'verifying', 'rejected', 'reject', '" + code + "')");
+
+        Assert.Equal("23514", ex.SqlState);
+        Assert.Null(ex.ConstraintName);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new InvalidOperationException("ef", ex), out var error));
+        Assert.Equal(ErrorCodes.CaseRejectReasonRequired, error.Code);
+        Assert.Equal(422, error.Definition.HttpStatus);
+        Assert.Equal(new ErrorDetail("reject_reason_code", "inactive"), Assert.Single(error.Details!));
+    }
+
+    [Theory]
+    [InlineData("INSERT INTO case_state_history VALUES (2, 'received', 'verifying', 'reject', 'ho_so_sai')", "chk_csh_reject_to_rejected")]
+    [InlineData("INSERT INTO case_state_history VALUES (3, 'awaiting_supplement', 'rejected', 'return', NULL)", "chk_csh_return_to_returned")]
+    [InlineData("INSERT INTO case_state_history VALUES (4, 'awaiting_supplement', 'returned', 'expire', NULL)", "chk_csh_returned_not_reject")]
+    public async Task Real_v007_case_history_shape_violation_is_internal_error(string sql, string constraint)
+    {
+        var ex = await FailAsync(sql);
+
+        Assert.Equal(constraint, ex.ConstraintName);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new InvalidOperationException("ef", ex), out var error));
+        Assert.Equal(ErrorCodes.InternalError, error.Code);
+        Assert.Equal(500, error.Definition.HttpStatus);
+        Assert.Equal(constraint, error.Reason);
     }
 
     [Fact]

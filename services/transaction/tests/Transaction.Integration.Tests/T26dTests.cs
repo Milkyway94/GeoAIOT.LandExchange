@@ -98,7 +98,8 @@ public sealed class T26dTests(ServiceFixture fixture)
         foreach (var result in new[] { "manual_check", "pass" })
         {
             var r = await Api.SendAsync(officer, HttpMethod.Patch, $"/api/v1/admin/cases/{id}/verification/no_dispute",
-                new JsonObject { ["result"] = result, ["data_source"] = "court", ["source_reference"] = "Tra cứu giả lập" });
+                new JsonObject { ["result"] = result, ["data_source"] = "court", ["source_reference"] = "Tra cứu giả lập" },
+                ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, id));
             Assert.True(r.Status == 200, r.Body);
             OpenApiContract.AssertResponse("/admin/cases/{id}/verification/{condition_code}", "patch", 200, r.Body);
         }

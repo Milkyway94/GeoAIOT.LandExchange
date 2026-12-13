@@ -223,7 +223,7 @@ public sealed partial class SigningRequestCommands(
         if (!inspection.Matches || inspection.CertificateSerial is null)
         {
             LogMismatch(logger, request.Id, inspection.Reason ?? "unknown");
-            request.Reject(SigningRequestReasons.ProviderMismatch, now);
+            request.Reject(MapMismatch(inspection.Reason), now);
             return;
         }
 
@@ -236,6 +236,15 @@ public sealed partial class SigningRequestCommands(
 
         request.MarkSigned(signatureId, inspection.CertificateSerial, inspection.SignedAt, now);
     }
+
+    /// <summary>
+    /// Mã lý do khi bản ghi chữ ký không qua bước kiểm (docs/04 QT-SR6, QT-SR10, task T2.C13): lý do
+    /// <c>signer_identity_unverifiable</c> của QT-SIG6 bước c giữ nguyên, mọi lý do khác là <c>provider_mismatch</c>.
+    /// </summary>
+    public static string MapMismatch(string? inspectionReason) =>
+        inspectionReason == SigningRequestReasons.SignerIdentityUnverifiable
+            ? SigningRequestReasons.SignerIdentityUnverifiable
+            : SigningRequestReasons.ProviderMismatch;
 
     /// <summary>
     /// Mã lý do khi nhà cung cấp trả rejected (docs/05 mục 5.16, QT-SR10, task T2.C12): <c>declined_by_signer</c> hoặc
