@@ -232,7 +232,8 @@ type QueuedError struct {
 }
 
 // QueueError ghi hoặc gom một lỗi data_conflict vào sync_error_queue theo uq_sync_error_target
-// (V005: năm biểu thức, gồm COALESCE(ilis_parcel_id, ”)).
+// (V009: sáu biểu thức, thêm COALESCE(reconcile_request_id, uuid 0) sau COALESCE(ilis_parcel_id, ”)
+// của V005). Bộ đồng bộ không đặt reconcile_request_id nên lỗi của nó gom theo uuid 0 như trước.
 // Bản ghi mới phát sync.error_queued và audit.entry_recorded trong cùng giao dịch. Giao dịch
 // mang biến phiên system (p_sync_error_system, land_parcel V008).
 func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, error) {
@@ -255,7 +256,8 @@ func (s *Store) QueueError(ctx context.Context, in ErrorInput) (QueuedError, err
 			ON CONFLICT (endpoint_code, error_code,
 			  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
-			  COALESCE(ilis_parcel_id, ''))
+			  COALESCE(ilis_parcel_id, ''),
+			  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
 			DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1,
 			  last_seen_at = EXCLUDED.last_seen_at, sync_job_id = EXCLUDED.sync_job_id,
 			  error_message = EXCLUDED.error_message, platform_value = EXCLUDED.platform_value,
