@@ -13,14 +13,23 @@ type AccessReview = Id["schemas"]["AccessReview"];
 let reviews: AccessReview[] = [...MOCK_ACCESS_REVIEWS];
 /** Tài khoản đã đánh dấu theo đợt: khoá `${reviewId}:${officerId}`. */
 let marked = new Set<string>();
+/** Ngày rà soát ghi trong phiên giả lập (officer.last_access_review_at), đè lên fixture MOCK_USERS. */
+let reviewDates = new Map<string, string>();
 
 export function resetAccessReviewMocks(): void {
   reviews = [...MOCK_ACCESS_REVIEWS];
   marked = new Set();
+  reviewDates = new Map();
+}
+
+/** Bản sao tài khoản kèm last_access_review_at mới nhất trong phiên giả lập (GET /admin/users). */
+export function withReviewDate<T extends { id?: string; last_access_review_at?: string | null }>(u: T): T {
+  const d = u.id ? reviewDates.get(u.id) : undefined;
+  return d ? { ...u, last_access_review_at: d } : u;
 }
 
 function denied(permission: string): Response | null {
-  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+  return ROLE_PERMISSIONS[getMockOfficerRole()].includes(permission) ? null : envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
 }
 
 function self() {
@@ -99,6 +108,7 @@ export const accessReviewHandlers = [
       replace({ ...r, reviewed_count: Math.min(r.account_count, r.reviewed_count + 1) });
     }
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+    reviewDates.set(officerId, today);
     return json({ data: { officer_id: officerId, last_access_review_at: today, access_review_id: r.id } });
   }),
 ];

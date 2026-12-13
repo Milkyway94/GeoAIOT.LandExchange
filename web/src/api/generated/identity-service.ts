@@ -2522,6 +2522,16 @@ export interface components {
             signing_certificate_valid_to?: string | null;
             /** Format: date-time */
             last_login_at?: string | null;
+            /**
+             * Format: date
+             * @description officer.last_access_review_at (AC-034): ngày rà soát quyền gần nhất theo Asia/Ho_Chi_Minh; null
+             *     khi chưa rà soát lần nào. Tài khoản đã rà soát trong một đợt đang mở khi giá trị này không trước
+             *     ngày của AccessReview.opened_at (Asia/Ho_Chi_Minh), cùng quy tắc đếm reviewed_count. Trả ngày
+             *     thay cho cờ "đã rà soát trong đợt đang mở" vì một tài khoản có thể thuộc hai đợt đang mở
+             *     (toàn thành phố và chi nhánh). Thêm ở task T2.C8 (báo cáo T2.13b), đề xuất (docs/04 mục 3.15).
+             *
+             */
+            last_access_review_at?: string | null;
         };
         /** @description Trường định danh lấy từ VNeID và chỉ đọc. Số định danh, điện thoại, thư
          *     điện tử chỉ trả về ở dạng che một phần; sàn không lưu ảnh giấy tờ và

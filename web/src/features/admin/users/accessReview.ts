@@ -27,6 +27,27 @@ export function reviewForOfficer(officer: Pick<Officer, "registry_branch">, revi
   return byBranch ?? open.find((r) => r.scope_kind === "city") ?? null;
 }
 
+const TZ = "Asia/Ho_Chi_Minh";
+/** Ngày dạng YYYY-MM-DD theo Asia/Ho_Chi_Minh (en-CA cho đúng thứ tự năm-tháng-ngày). */
+const ymdFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Ngày mở đợt theo Asia/Ho_Chi_Minh; null khi không đọc được. */
+export function reviewOpenedDate(review: Pick<AccessReview, "opened_at">): string | null {
+  const t = Date.parse(review.opened_at);
+  return Number.isNaN(t) ? null : ymdFmt.format(new Date(t));
+}
+
+/**
+ * Tài khoản đã rà soát trong đợt: last_access_review_at (ngày, Asia/Ho_Chi_Minh) không trước ngày mở đợt
+ * (opened_at theo Asia/Ho_Chi_Minh), cùng quy tắc máy chủ đếm reviewed_count (docs/04 mục 3.15, task T2.C8).
+ */
+export function reviewedInReview(officer: Pick<Officer, "last_access_review_at">, review: Pick<AccessReview, "opened_at">): boolean {
+  const reviewed = officer.last_access_review_at;
+  const opened = reviewOpenedDate(review);
+  if (!reviewed || !opened || !/^\d{4}-\d{2}-\d{2}$/.test(reviewed)) return false;
+  return reviewed >= opened;
+}
+
 /** Người gọi không tự đánh dấu chính mình (máy chủ trả 403): ẩn thao tác ở giao diện. */
 export function canMarkOfficer(officerId: string | undefined, selfId: string | undefined): boolean {
   return Boolean(officerId) && officerId !== selfId;

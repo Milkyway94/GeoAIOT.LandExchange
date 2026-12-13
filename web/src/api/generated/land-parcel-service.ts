@@ -69,7 +69,9 @@ export interface paths {
          *     request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
          *     scan Giấy chứng nhận là tuỳ chọn.
          *     Kênh (task T2.C5, đề xuất, docs/04 QT-P5): land-parcel-service cấp request_id (UUID) theo
-         *     Idempotency-Key, băm thân yêu cầu dạng chuẩn RFC 8785 (SHA-256) rồi gọi gRPC
+         *     Idempotency-Key, băm thân yêu cầu dạng chuẩn (định nghĩa ở docs/04 QT-P5, task T2.C9: SHA-256 của
+         *     JCS RFC 8785 của thân đã kiểm, bỏ khoảng trắng hai đầu, trường tuỳ chọn rỗng hoặc null thì vắng
+         *     mặt) rồi gọi gRPC
          *     IlisService.QueueReconcileRequest; mục ghi vào sync_error_queue.reconcile_request_id
          *     (land_parcel V009), mỗi yêu cầu một mục, không gộp. integration-gateway không phản hồi:
          *     502 INTEGRATION_UNAVAILABLE, không có mục nào được ghi, công dân gửi lại cùng Idempotency-Key.
@@ -123,7 +125,18 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
-                409: components["responses"]["Conflict"];
+                /** @description IDEMPOTENCY_KEY_REUSED (docs/04 QT-P5, ghi rõ ở task T2.C9): cùng Idempotency-Key của cùng công
+                 *     dân mà thân đã chuẩn hoá có băm khác, hoặc request_id đã thuộc công dân khác. Không ghi gì, không
+                 *     trả mục đã có.
+                 *      */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 422: components["responses"]["UnprocessableEntity"];
                 /** @description INTEGRATION_UNAVAILABLE: integration-gateway không nhận được yêu cầu (task T2.C5). Chưa ghi mục nào.
                  *      */
@@ -1670,12 +1683,14 @@ export interface components {
             };
             /**
              * Format: date-time
-             * @description Lần đồng bộ iLIS thành công gần nhất của đầu nối (GetIlisAvailabilityResponse.last_success_at, task T2.C5, đề xuất); null khi chưa có hoặc không gọi được integration-gateway.
+             * @description Lần đồng bộ iLIS thành công gần nhất của đầu nối (GetIlisAvailabilityResponse.last_success_at, task T2.C5, đề xuất). Khi chưa có hoặc không gọi được integration-gateway thì trường vắng mặt hoặc null, hai cách đều hợp lệ và cùng nghĩa (task T2.C9, đề xuất); client phải xử lý cả hai.
              */
             ilis_synced_at?: string | null;
             /** @description Trạng thái đầu nối iLIS theo integration-gateway (định nghĩa lại ở task T2.C5, báo cáo T2.7c, đề
              *     xuất): land-parcel-service gọi IlisService.GetIlisAvailability; true khi integration_endpoint
-             *     'ilis' có status = connected và bộ ngắt mạch không mở. Danh sách luôn lấy từ bản sao của sàn
+             *     'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+             *     (docs/04 QT-P6; sửa ở task T2.C9, trước đó ghi nhầm giá trị connected không có trong enum).
+             *     Danh sách luôn lấy từ bản sao của sàn
              *     (không đọc iLIS theo từng yêu cầu), nên false nghĩa là bản sao có thể chưa mới; giao diện hiện
              *     cảnh báo kèm ilis_synced_at. Không gọi được integration-gateway thì false. Bên gọi giữ đệm kết
              *     quả trong thời gian cấu hình.
@@ -2257,15 +2272,6 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
-        Conflict: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
         /** @description Vi phạm quy tắc nghiệp vụ */
         UnprocessableEntity: {
             headers: {
@@ -2277,6 +2283,15 @@ export interface components {
         };
         /** @description Không tìm thấy, hoặc nằm ngoài phạm vi dữ liệu nên không được biết là có tồn tại */
         NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
+        Conflict: {
             headers: {
                 [name: string]: unknown;
             };

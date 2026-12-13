@@ -13,6 +13,7 @@ import {
   resolveError,
   type ResolveDraft,
 } from "@/features/admin/integrations/syncErrors";
+import { canViewDecisionProof } from "@/features/admin/integrations/DecisionProof";
 import { groupAdminUnits } from "@/features/public/catalog/catalogs";
 import { unitName } from "@/lib/format";
 
@@ -147,14 +148,35 @@ describe("ghi mốc của quyết định xử lý (QT-I9, QT-AP6)", () => {
   });
 });
 
-describe("yêu cầu đối chiếu của công dân (T2.C7)", () => {
-  const citizen = { platform_value: { source: "citizen_reconcile_request", certificate_no: "GL-1", note: "ghi chú" } };
-  it("nhận biết theo khoá nguồn, nhãn cột là Công dân khai, không hiện khoá source", () => {
+describe("yêu cầu đối chiếu của công dân (T2.C7, T2.C8 QT-I11)", () => {
+  const citizen = {
+    reconcile_request_id: "c7000000-0000-4000-8000-000000000009",
+    platform_value: { source: "citizen_reconcile_request", certificate_no: "GL-1", note: "ghi chú" },
+  };
+  it("nhận biết theo reconcile_request_id, nhãn cột là Công dân khai, không hiện khoá source", () => {
     expect(isCitizenReconcile(citizen)).toBe(true);
     expect(platformColumnLabel(citizen)).toBe("Công dân khai");
-    expect(platformColumnLabel({ platform_value: { owner_name: "A" } })).toBe("Theo sàn");
+    expect(platformColumnLabel({ reconcile_request_id: null })).toBe("Theo sàn");
     const rows = compareRows(citizen.platform_value, null);
     expect(rows.map((r) => r.key)).toEqual(["certificate_no", "note"]);
     expect(rows[0]?.external).toBe("—");
+  });
+  it("không dựa khoá platform_value.source: thiếu reconcile_request_id thì không phải yêu cầu của công dân", () => {
+    expect(isCitizenReconcile({ reconcile_request_id: undefined })).toBe(false);
+    expect(isCitizenReconcile({ reconcile_request_id: "" })).toBe(false);
+  });
+});
+
+describe("quyền xem bằng chứng ghi mốc của quyết định (docs/04 mục 3.13, T2.C8)", () => {
+  it("audit.read xem được mọi quyết định trong phạm vi", () => {
+    expect(canViewDecisionProof(["audit.read"], "me", "other")).toBe(true);
+  });
+  it("audit.read_own chỉ xem quyết định của chính mình", () => {
+    expect(canViewDecisionProof(["audit.read_own"], "me", "me")).toBe(true);
+    expect(canViewDecisionProof(["audit.read_own"], "me", "other")).toBe(false);
+    expect(canViewDecisionProof(["audit.read_own"], undefined, undefined)).toBe(false);
+  });
+  it("không có mã nào thì không xem", () => {
+    expect(canViewDecisionProof([], "me", "me")).toBe(false);
   });
 });

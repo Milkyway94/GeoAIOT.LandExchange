@@ -13,7 +13,7 @@ import { formatDate, formatDateTime, formatInt } from "@/lib/format";
 import { useCan } from "../common/useCan";
 import { PageBar, Panel, StatRow } from "../common/ui";
 import { CloseAccessReviewDialog, MarkAccessReviewDialog } from "./AccessReviewDialogs";
-import { canMarkOfficer, reviewForOfficer, type AccessReview } from "./accessReview";
+import { canMarkOfficer, reviewedInReview, reviewForOfficer, type AccessReview } from "./accessReview";
 import { CreateOfficerDialog, OpenAccessReviewDialog } from "./UserDialogs";
 
 const PAGE_SIZE = 20;
@@ -105,8 +105,10 @@ interface MarkTarget {
 }
 
 /**
- * Cột "Rà soát quyền": chỉ có khi người xem có user.review.open và có đợt đang mở. Mỗi dòng mở hộp thoại
- * ghi nhận nếu tài khoản thuộc phạm vi một đợt đang mở và không phải chính người xem.
+ * Cột "Rà soát quyền": chỉ có khi người xem có user.review.open và có đợt đang mở. Trạng thái đã/chưa rà soát
+ * tính từ last_access_review_at so với ngày mở đợt (task T2.C8). Tài khoản đã rà soát trong đợt không còn nút
+ * ghi nhận (artboard A-08 không có thao tác ghi nhận lại); chưa rà soát thì mở hộp thoại ghi nhận, trừ chính
+ * người xem (máy chủ trả 403 PERMISSION_DENIED).
  */
 function reviewColumn(reviews: readonly AccessReview[], selfId: string | undefined, onMark: (t: MarkTarget) => void): Column<Officer> {
   return {
@@ -115,11 +117,29 @@ function reviewColumn(reviews: readonly AccessReview[], selfId: string | undefin
     render: (u) => {
       const review = reviewForOfficer(u, reviews);
       if (!review) return <span className="a-sub">Ngoài phạm vi đợt đang mở</span>;
-      if (!canMarkOfficer(u.id, selfId)) return <span className="a-sub">Không tự rà soát tài khoản của mình</span>;
+      if (reviewedInReview(u, review)) {
+        return (
+          <span className="a-review-cell">
+            <Badge tone="ok">Đã rà soát</Badge>
+            <span className="a-sub tn">{formatDate(u.last_access_review_at)}</span>
+          </span>
+        );
+      }
+      if (!canMarkOfficer(u.id, selfId)) {
+        return (
+          <span className="a-review-cell">
+            <Badge tone="w">Chưa rà soát</Badge>
+            <span className="a-sub">Không tự rà soát tài khoản của mình</span>
+          </span>
+        );
+      }
       return (
-        <Button variant="secondary" size="sm" onClick={() => onMark({ officer: { id: u.id ?? "", fullName: u.full_name ?? u.username ?? "" }, review })}>
-          Ghi nhận rà soát
-        </Button>
+        <span className="a-review-cell">
+          <Badge tone="w">Chưa rà soát</Badge>
+          <Button variant="secondary" size="sm" onClick={() => onMark({ officer: { id: u.id ?? "", fullName: u.full_name ?? u.username ?? "" }, review })}>
+            Ghi nhận rà soát
+          </Button>
+        </span>
       );
     },
   };

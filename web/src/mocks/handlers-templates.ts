@@ -22,7 +22,7 @@ function render(text: string, data: Readonly<Record<string, unknown>>): string {
 export const templateHandlers = [
   http.post(`${BASE}/admin/templates/:code/drafts/:draftId/preview`, async ({ params, request }) => {
     const perms = ROLE_PERMISSIONS[getMockOfficerRole()];
-    if (!perms.includes("template.read")) return envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+    if (!perms.includes("template.read")) return envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
     const d = MOCK_TEMPLATE_DRAFT;
     if (params.code !== d.code || params.draftId !== d.draft_id) return envelope(404, "NOT_FOUND", "Không tìm thấy bản nháp.");
     const body = (await request.json().catch(() => ({}))) as { sample_data?: Record<string, unknown>; channel?: string };

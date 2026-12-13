@@ -54,7 +54,7 @@ interface SessionBody {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isSameOrigin(req)) return envelope(403, "FORBIDDEN", "Yêu cầu không cùng nguồn.");
+  if (!isSameOrigin(req)) return envelope(403, "PERMISSION_DENIED", "Yêu cầu không cùng nguồn.");
   let body: SessionBody;
   try {
     body = (await req.json()) as SessionBody;
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
 }
 
 export function DELETE(req: NextRequest) {
-  if (!isSameOrigin(req)) return envelope(403, "FORBIDDEN", "Yêu cầu không cùng nguồn.");
+  if (!isSameOrigin(req)) return envelope(403, "PERMISSION_DENIED", "Yêu cầu không cùng nguồn.");
   const res = new NextResponse(null, { status: 204, headers: NO_STORE });
   res.cookies.delete(SESSION_COOKIE);
   res.cookies.delete(REFRESH_COOKIE);

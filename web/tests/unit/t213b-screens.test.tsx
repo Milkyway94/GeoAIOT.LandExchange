@@ -10,6 +10,9 @@ import { resetAccessReviewMocks } from "@/mocks/handlers-access-review";
 import { resetIntegrationMocks } from "@/mocks/handlers-integrations";
 import { MOCK_TEMPLATE_DRAFT } from "@/mocks/handlers-templates";
 import { setMockScenarioFromSearch } from "@/mocks/scenario";
+import { server } from "@/mocks/node";
+import { BASE, envelope } from "@/mocks/respond";
+import { http } from "msw";
 
 let search = "";
 const replace = vi.fn();
@@ -58,6 +61,22 @@ describe("A-08 rà soát quyền (T2.C5)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Ghi nhận đã rà soát" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByText(/Đã rà soát 2\/3 tài khoản/)).toBeInTheDocument();
+    // Sau ghi nhận: last_access_review_at mới, tài khoản hiện đã rà soát và không còn nút ghi nhận (T2.C8).
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Ghi nhận rà soát" })).toBeNull());
+    expect(screen.getAllByText("Đã rà soát")).toHaveLength(2);
+  });
+
+  it("trạng thái đã/chưa rà soát theo last_access_review_at so với ngày mở đợt (T2.C8)", async () => {
+    setMockScenarioFromSearch("?msw_role=system_admin");
+    renderWithClient(<UsersPage />);
+    const reviewedRow = (await screen.findByText("Cán bộ giả lập số 5")).closest("tr") as HTMLElement;
+    expect(within(reviewedRow).getByText("Đã rà soát")).toBeInTheDocument();
+    expect(within(reviewedRow).getByText("03/12/2026")).toBeInTheDocument();
+    expect(within(reviewedRow).queryByRole("button")).toBeNull();
+    // Rà soát ngày 10/09/2026, trước ngày mở đợt 01/12/2026: chưa rà soát trong đợt.
+    const pendingRow = screen.getByText("Cán bộ giả lập số 2").closest("tr") as HTMLElement;
+    expect(within(pendingRow).getByText("Chưa rà soát")).toBeInTheDocument();
+    expect(within(pendingRow).getByRole("button", { name: "Ghi nhận rà soát" })).toBeInTheDocument();
   });
 
   it("đóng đợt còn tài khoản chưa rà soát thì ghi chú bắt buộc; đóng xong hiện người đóng", async () => {
@@ -113,7 +132,7 @@ describe("A-10 lọc nhật ký (T2.C5) và ẩn kết xuất (CC-180)", () => {
   });
 });
 
-describe("A-11 ghi mốc quyết định và hành động theo mã lỗi (T2.C6, T2.C7)", () => {
+describe("A-11 ghi mốc quyết định và hành động theo mã lỗi (T2.C6, T2.C7, T2.C8)", () => {
   it("có quyết định mà anchor null: chưa đọc được trạng thái, không phải đang chờ, không mã", async () => {
     renderWithClient(<SyncErrorDetail id={ERR(7)} endpointName={nameOf} onClose={() => undefined} />);
     expect(await screen.findByText("Chưa đọc được trạng thái ghi mốc")).toBeInTheDocument();
@@ -128,11 +147,30 @@ describe("A-11 ghi mốc quyết định và hành động theo mã lỗi (T2.C6
     expect(await screen.findByText("Mã băm bản ghi")).toBeInTheDocument();
   });
 
-  it("cán bộ xác thực không có audit.read: không có nút bằng chứng", async () => {
+  it("cán bộ xác thực chỉ có audit.read_own: quyết định của người khác không có nút, báo không có quyền xem (CC-187)", async () => {
     setMockScenarioFromSearch("?msw_role=verification_officer");
     renderWithClient(<SyncErrorDetail id={ERR(6)} endpointName={nameOf} onClose={() => undefined} />);
     expect(await screen.findByText(ERR(906))).toBeInTheDocument();
+    expect(await screen.findByText("Không có quyền xem bằng chứng ghi mốc của quyết định này.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Xem bằng chứng ghi mốc" })).toBeNull();
+  });
+
+  it("cán bộ xác thực mở được bằng chứng quyết định của chính mình (audit.read_own, T2.C8)", async () => {
+    setMockScenarioFromSearch("?msw_role=verification_officer");
+    renderWithClient(<SyncErrorDetail id={ERR(8)} endpointName={nameOf} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByLabelText(/Không cần sửa ở đâu/));
+    fireEvent.change(screen.getByLabelText(/Ghi chú căn cứ/), { target: { value: "Đợt đồng bộ sau đã khớp số Giấy chứng nhận." } });
+    fireEvent.click(screen.getByRole("button", { name: "Ghi quyết định xử lý" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Xem bằng chứng ghi mốc" }));
+    expect(await screen.findByText(/đã nối chuỗi băm nội bộ/)).toBeInTheDocument();
+  });
+
+  it("máy chủ trả 404 cho bằng chứng: báo không có quyền xem, không hiện mã", async () => {
+    server.use(http.get(`${BASE}/admin/audit-logs/:id/proof`, () => envelope(404, "NOT_FOUND", "Không tìm thấy đối tượng.")));
+    renderWithClient(<SyncErrorDetail id={ERR(6)} endpointName={nameOf} onClose={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Xem bằng chứng ghi mốc" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Không có quyền xem bằng chứng ghi mốc của quyết định này.");
+    expect(screen.queryByText("Mã băm bản ghi")).toBeNull();
   });
 
   it("không tìm thấy GCN có ba hành động, chọn không xử lý thì bản ghi chuyển đã bỏ qua và đang chờ ghi mốc", async () => {
@@ -153,6 +191,13 @@ describe("A-11 ghi mốc quyết định và hành động theo mã lỗi (T2.C6
     expect(within(compare).getByRole("columnheader", { name: "Công dân khai" })).toBeInTheDocument();
     expect(within(compare).getByText("Ghi chú của công dân")).toBeInTheDocument();
     expect(within(compare).queryByText("source")).toBeNull();
+  });
+
+  it("bản ghi do đồng bộ phát hiện (không có reconcile_request_id): cột Theo sàn", async () => {
+    renderWithClient(<SyncErrorDetail id={ERR(7)} endpointName={nameOf} onClose={() => undefined} />);
+    const compare = await screen.findByRole("region", { name: "Đối chiếu giá trị" });
+    expect(within(compare).getByRole("columnheader", { name: "Theo sàn" })).toBeInTheDocument();
+    expect(within(compare).queryByRole("columnheader", { name: "Công dân khai" })).toBeNull();
   });
 });
 

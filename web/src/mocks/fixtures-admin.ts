@@ -309,10 +309,12 @@ const BRANCH_REF = { id: "b1000000-0000-4000-8000-000000000001", branch_code: "K
 
 export const MOCK_USERS: readonly OfficerSelf[] = [
   // Cùng id với GET /admin/me giả lập: thấy được quy tắc không tự rà soát tài khoản của mình.
-  { id: OFFICER.id, full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00" },
-  { id: id(1002), full_name: "Cán bộ giả lập số 2", username: "canbo.gialap2", roles: ["verification_officer"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T07:45:00+07:00" },
-  { id: id(1003), full_name: "Cán bộ giả lập số 3", username: "canbo.gialap3", roles: ["receiving_officer"], unit_name: "UBND phường giả lập", scope_kind: "admin_unit", account_status: "locked", last_login_at: "2026-12-11T16:40:00+07:00" },
-  { id: id(1004), full_name: "Quản trị giả lập", username: "quantri.gialap", roles: ["system_admin"], unit_name: "Văn phòng Đăng ký đất đai (giả lập)", scope_kind: "city", account_status: "active", last_login_at: "2026-12-13T07:30:00+07:00" },
+  { id: OFFICER.id, full_name: "Cán bộ giả lập", username: "canbo.gialap", roles: ["unit_leader"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T08:02:00+07:00", last_access_review_at: "2026-09-10" },
+  { id: id(1002), full_name: "Cán bộ giả lập số 2", username: "canbo.gialap2", roles: ["verification_officer"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-13T07:45:00+07:00", last_access_review_at: "2026-09-10" },
+  // Đã rà soát trong đợt chi nhánh đang mở (mở 01/12/2026): khớp reviewed_count = 1 của đợt.
+  { id: id(1005), full_name: "Cán bộ giả lập số 5", username: "canbo.gialap5", roles: ["receiving_officer"], unit_name: OFFICER.unit_name, registry_branch: BRANCH_REF, scope_kind: "branch", account_status: "active", last_login_at: "2026-12-12T15:10:00+07:00", last_access_review_at: "2026-12-03" },
+  { id: id(1003), full_name: "Cán bộ giả lập số 3", username: "canbo.gialap3", roles: ["receiving_officer"], unit_name: "UBND phường giả lập", scope_kind: "admin_unit", account_status: "locked", last_login_at: "2026-12-11T16:40:00+07:00", last_access_review_at: null },
+  { id: id(1004), full_name: "Quản trị giả lập", username: "quantri.gialap", roles: ["system_admin"], unit_name: "Văn phòng Đăng ký đất đai (giả lập)", scope_kind: "city", account_status: "active", last_login_at: "2026-12-13T07:30:00+07:00", last_access_review_at: "2026-09-10" },
 ];
 
 /** Tài khoản quá hạn rà soát quyền truy cập (giả lập): khớp bộ lọc access_review_overdue. */

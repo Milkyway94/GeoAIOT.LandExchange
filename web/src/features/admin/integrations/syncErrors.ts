@@ -187,19 +187,16 @@ const FIELD_LABEL: Readonly<Record<string, string>> = {
   note: "Ghi chú của công dân",
 };
 
-/** Khoá đánh dấu nguồn trong platform_value của yêu cầu đối chiếu công dân (docs/03 mục 10.5, task T2.C7). */
-export const CITIZEN_RECONCILE_SOURCE = "citizen_reconcile_request";
-
 /**
- * Bản ghi là yêu cầu đối chiếu của công dân: platform_value.source = citizen_reconcile_request. Lược đồ
- * SyncError chưa có reconcile_request_id nên nhận biết theo khoá nguồn (xem báo cáo, Cần sửa hợp đồng).
+ * Bản ghi là yêu cầu đối chiếu của công dân: reconcile_request_id khác null (docs/04 QT-I11, task T2.C8).
+ * Không dựa vào khoá platform_value.source; khoá đó chỉ là quy ước lưu trữ (docs/03 mục 10.5).
  */
-export function isCitizenReconcile(e: Pick<SyncError, "platform_value">): boolean {
-  return (e.platform_value as Record<string, unknown> | null | undefined)?.source === CITIZEN_RECONCILE_SOURCE;
+export function isCitizenReconcile(e: Pick<SyncError, "reconcile_request_id">): boolean {
+  return typeof e.reconcile_request_id === "string" && e.reconcile_request_id.length > 0;
 }
 
 /** Nhãn cột giá trị phía sàn: "Công dân khai" với yêu cầu đối chiếu của công dân, còn lại "Theo sàn". */
-export function platformColumnLabel(e: Pick<SyncError, "platform_value">): string {
+export function platformColumnLabel(e: Pick<SyncError, "reconcile_request_id">): string {
   return isCitizenReconcile(e) ? "Công dân khai" : "Theo sàn";
 }
 
