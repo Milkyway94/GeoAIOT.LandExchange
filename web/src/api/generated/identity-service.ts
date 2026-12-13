@@ -1068,6 +1068,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/access-reviews/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đóng một đợt rà soát quyền
+         * @description Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open (docs/06 mục 2.5; không
+         *     thêm mã quyền mới). Ghi access_review.status = closed, closed_by = người gọi, closed_at = now()
+         *     (chk_ar_closed). Đóng được cả khi còn tài khoản chưa rà soát: phản hồi trả account_count,
+         *     reviewed_count tại thời điểm đóng để người đóng thấy và nhật ký ghi lại; ghi chú đóng đợt bắt buộc
+         *     khi reviewed_count < account_count. Đợt đã đóng không mở lại (mở đợt mới bằng
+         *     POST /admin/access-reviews). Đóng làm tăng version: If-Match cũ trả 409 CONFLICT_STALE_VERSION;
+         *     gửi lại với version hiện hành của đợt đã đóng trả 200 với dữ liệu hiện có, không ghi lại. Ghi
+         *     audit_log nhóm permission_change, action_code user.review.close.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Bắt buộc (không rỗng) khi còn tài khoản chưa rà soát trong phạm vi đợt. Không có cột riêng; ghi vào details của dòng audit_log user.review.close (access_review.note là ghi chú mở đợt). */
+                        note?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Đã đóng đợt */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AccessReview"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{id}/access-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Đánh dấu một tài khoản cán bộ đã được rà soát quyền
+         * @description Task T2.C5 (báo cáo T2.2d), đề xuất của tài liệu. Mã quyền user.review.open. Ghi
+         *     officer.last_access_review_at = ngày hiện tại theo Asia/Ho_Chi_Minh. Chỉ đánh dấu được tài khoản
+         *     thuộc phạm vi một đợt đang mở mà người gọi xem được (đợt toàn thành phố, hoặc đợt của chi nhánh
+         *     phụ trách tài khoản); đợt không mở hoặc không bao tài khoản: 400 VALIDATION_FAILED, details trường
+         *     access_review_id. Người gọi không tự đánh dấu chính mình (AC-034 đối chiếu với nhân sự thực tế; tách người
+         *     rà soát và người được rà soát): 403 PERMISSION_DENIED. Kết quả rà soát giữ nguyên quyền hay đã điều
+         *     chỉnh ghi ở outcome; điều chỉnh vai trò, phạm vi làm bằng PATCH /admin/users/{id} trước khi đánh
+         *     dấu. Ghi audit_log nhóm permission_change, action_code user.review.mark, details gồm
+         *     access_review_id và outcome. Đánh dấu lại trong cùng ngày không lỗi (idempotent theo ngày).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description Đợt rà soát đang mở mà tài khoản thuộc phạm vi.
+                         */
+                        access_review_id: string;
+                        /**
+                         * @description confirmed — quyền hiện có đúng với nhân sự thực tế; adjusted — đã điều chỉnh vai trò, phạm vi hoặc khoá tài khoản trong đợt.
+                         * @enum {string}
+                         */
+                        outcome: "confirmed" | "adjusted";
+                        note?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Đã đánh dấu */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                officer_id: string;
+                                /** Format: date */
+                                last_access_review_at: string;
+                                /** Format: uuid */
+                                access_review_id: string;
+                            };
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/privacy-requests": {
         parameters: {
             query?: never;
@@ -1949,6 +2094,11 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
+                        /** @description Nhóm dữ liệu yêu cầu nhắm tới. Đề xuất của tài liệu (task T2.C5, CC-178): giá trị all (toàn bộ
+                         *     dữ liệu cá nhân sàn đang giữ về người gửi) hoặc một code của identity.personal_data_field_catalog
+                         *     có shown_to_subject = true (ví dụ citizen_phone); giá trị khác trả 400 VALIDATION_FAILED.
+                         *     Không có enum ở CSDL vì danh mục là bảng.
+                         *      */
                         subject_scope: string;
                         request_text: string;
                     };
@@ -2614,9 +2764,13 @@ export interface components {
             due_date: string;
             /** Format: date-time */
             closed_at?: string | null;
+            /** @description access_review.closed_by (task T2.C5); null khi đợt còn mở. */
+            closed_by?: components["schemas"]["OfficerRef"] | null;
             note?: string | null;
             account_count: number;
             reviewed_count: number;
+            /** @description access_review.version, giá trị If-Match của POST /admin/access-reviews/{id}/close (task T2.C5). */
+            version?: number;
         };
         /** @description Một dòng identity.delegation, nhìn từ phía công dân gọi (task T2.C3). Không có số định danh rõ. */
         Delegation: {
@@ -2650,7 +2804,11 @@ export interface components {
         /** @description Thân POST /me/privacy-requests (docs/04 mục 3.21, task T2.C3). */
         PrivacyRequestCreate: {
             request_type: components["schemas"]["PrivacyRequestType"];
-            /** @example notification_contact */
+            /**
+             * @description Như subject_scope của POST /me/deletion-request (task T2.C5, CC-178).
+             * @example citizen_phone
+             * @example all
+             */
             subject_scope: string;
             request_text: string;
             related_case_code?: string | null;
@@ -2662,6 +2820,10 @@ export interface components {
         CitizenSession: {
             sid: string;
             is_current: boolean;
+            /** @description Luôn null ở giai đoạn này (task T2.C5, báo cáo T2.2d): API quản trị phiên của Keycloak không trả
+             *     user agent, sàn không có bảng phiên công dân (CC-155). Trường giữ nullable để client hiển thị
+             *     "không rõ thiết bị"; không tự suy từ nguồn khác.
+             *      */
             device_label?: string | null;
             /** @example 113.161.4.••• */
             client_ip_masked?: string | null;

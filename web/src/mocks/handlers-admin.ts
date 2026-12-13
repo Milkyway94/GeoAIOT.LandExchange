@@ -3,7 +3,6 @@
 // trạng thái "không có quyền" — ví dụ quản trị hệ thống không đọc được hồ sơ nghiệp vụ.
 import { http, HttpResponse } from "msw";
 import {
-  MOCK_ACCESS_REVIEWS,
   MOCK_ADDRESS_RESOLUTION,
   MOCK_ADMIN_CASES,
   MOCK_ADMIN_PARCELS,
@@ -24,6 +23,7 @@ import {
   MOCK_WORKLOAD,
   ROLE_PERMISSIONS,
   mockAssignableOfficers,
+  mockAuditProof,
   mockCaseDetail,
   mockVerification,
 } from "./fixtures-admin";
@@ -42,6 +42,23 @@ async function guard(permission: string): Promise<Response | null> {
 
 function page(total: number, pageNo: number, size: number) {
   return { page: pageNo, page_size: size, total_items: total, total_pages: total === 0 ? 0 : Math.ceil(total / size) };
+}
+
+function ipv4ToInt(s: string): number | null {
+  const parts = s.split(".");
+  if (parts.length !== 4) return null;
+  return parts.reduce<number | null>((acc, x) => (acc === null || !/^\d{1,3}$/.test(x) ? null : acc * 256 + Number(x)), 0);
+}
+
+/** Mô phỏng audit_log.client_ip <<= giá trị: IPv4 theo CIDR, IPv6 so khớp đúng địa chỉ. */
+function ipMatches(value: string | null, filter: string): boolean {
+  if (!value) return false;
+  const [addr = "", bits] = filter.split("/");
+  const a = ipv4ToInt(addr);
+  const v = ipv4ToInt(value);
+  if (a === null || v === null) return value.toLowerCase() === addr.toLowerCase();
+  const block = 2 ** (32 - (bits === undefined ? 32 : Number(bits)));
+  return Math.floor(a / block) === Math.floor(v / block);
 }
 
 function findCase(caseId: string | readonly string[] | undefined) {
@@ -119,10 +136,10 @@ export const adminHandlers = [
     const body = (await request.json()) as Record<string, unknown>;
     // Thân đóng (additionalProperties: false): chỉ reject_reason_code + signature, không có lý do tự do.
     if (Object.keys(body).some((k) => k !== "reject_reason_code" && k !== "signature")) {
-      return envelope(400, "VALIDATION_ERROR", "Thân yêu cầu có trường không được phép.");
+      return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
     }
     const reason = MOCK_REJECT_REASONS.find((x) => x.code === body.reject_reason_code);
-    if (!reason) return envelope(400, "VALIDATION_ERROR", "Mã lý do từ chối không có trong danh mục mẫu.");
+    if (!reason) return envelope(400, "VALIDATION_FAILED", "Mã lý do từ chối không có trong danh mục mẫu.");
     const c = findCase(params.id);
     return json({
       data: {
@@ -285,8 +302,21 @@ export const adminHandlers = [
     if (network) rows = rows.filter((x) => x.anchor?.network === network);
     const anchorStatus = p.get("anchor_status");
     if (anchorStatus) rows = rows.filter((x) => x.anchor_status === anchorStatus);
+    // Bộ lọc T2.C5: target_label khớp đúng không phân biệt hoa thường; actor_kind; client_ip (IP hoặc CIDR IPv4).
+    const target = p.get("target_label");
+    if (target) rows = rows.filter((x) => (x.target_label ?? "").toLowerCase() === target.toLowerCase());
+    const actor = p.get("actor_kind");
+    if (actor) rows = rows.filter((x) => x.actor_kind === actor);
+    const ip = p.get("client_ip");
+    if (ip) rows = rows.filter((x) => ipMatches(x.client_ip ?? null, ip));
     const limit = Number(p.get("limit") ?? "50");
     return json({ data: rows.slice(0, limit), meta: { limit, next_cursor: null } });
+  }),
+  http.get(`${BASE}/admin/audit-logs/:id/proof`, async ({ params }) => {
+    const r = await guard("audit.read");
+    if (r) return r;
+    const proof = mockAuditProof(String(params.id));
+    return proof ? json({ data: proof }) : envelope(404, "LEDGER_RECORD_NOT_APPLICABLE", "Bản ghi này không thuộc diện ghi mốc lên sổ cái.");
   }),
   http.get(`${BASE}/admin/audit-logs/summary`, async () => {
     const r = await guard("audit.read");
@@ -312,13 +342,7 @@ export const adminHandlers = [
     if (!body.outcome || (body.note ?? "").trim().length < 10) return envelope(400, "VALIDATION_FAILED", "Cần chọn kết luận và ghi chú tối thiểu 10 ký tự.");
     return json({ data: { ...alert, review: { reviewed_by: me(), reviewed_at: new Date().toISOString(), outcome: body.outcome, note: body.note } } });
   }),
-  http.post(`${BASE}/admin/audit-logs/export`, async ({ request }) => {
-    const d = denied("audit.export");
-    if (d) return d;
-    const body = (await request.json()) as { reason?: string; occurred_from?: string; occurred_to?: string };
-    if (!body.reason?.trim() || !body.occurred_from || !body.occurred_to) return envelope(400, "VALIDATION_FAILED", "Cần khoảng thời gian và lý do xuất.");
-    return created({ export_id: crypto.randomUUID(), export_code: "GL-XNK-0001", status: "pending_approval" });
-  }),
+  // POST /admin/audit-logs/export không giả lập: tuyến chưa mở tới khi chốt CC-180 (giao diện ẩn nút).
   http.get(`${BASE}/admin/ledger/status`, async () => {
     const r = await guard("audit.read");
     if (r) return r;
@@ -363,23 +387,6 @@ export const adminHandlers = [
     const r = await scenarioResponse(true);
     if (r) return r;
     return json({ data: MOCK_BRANCHES });
-  }),
-  http.get(`${BASE}/admin/access-reviews`, async () => {
-    const r = await guard("user.list");
-    if (r) return r;
-    const rows = isEmpty() ? [] : MOCK_ACCESS_REVIEWS;
-    return json({ data: rows, meta: page(rows.length, 1, 20) });
-  }),
-  http.post(`${BASE}/admin/access-reviews`, async ({ request }) => {
-    const d = denied("user.review.open");
-    if (d) return d;
-    const body = (await request.json()) as { scope_kind?: "city" | "branch"; registry_branch_id?: string; due_date?: string; note?: string };
-    if (!body.scope_kind || !body.due_date) return envelope(400, "VALIDATION_FAILED", "Cần phạm vi và hạn hoàn thành.");
-    const branch = MOCK_BRANCHES.find((b) => b.id === body.registry_branch_id);
-    return created({
-      id: crypto.randomUUID(), scope_kind: body.scope_kind, registry_branch: branch ? { id: branch.id, branch_code: branch.branch_code, name: branch.name } : null,
-      status: "open", opened_by: me(), opened_at: new Date().toISOString(), due_date: body.due_date, note: body.note ?? null, account_count: MOCK_USERS.length, reviewed_count: 0,
-    });
   }),
   http.get(`${BASE}/admin/roles`, async () => {
     const r = await guard("user.list");

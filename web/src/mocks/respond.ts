@@ -5,9 +5,9 @@ import { getMockScenario } from "./scenario";
 export const BASE = "*/api/v1";
 const NEVER_RESOLVES_MS = 60 * 60 * 1000;
 
-export function envelope(status: number, code: string, message: string) {
+export function envelope(status: number, code: string, message: string, details?: readonly { field: string; issue: string }[]) {
   return HttpResponse.json(
-    { error: { code, message, request_id: "gia-lap-msw", occurred_at: new Date().toISOString() } },
+    { error: { code, message, request_id: "gia-lap-msw", occurred_at: new Date().toISOString(), ...(details ? { details: [...details] } : {}) } },
     { status },
   );
 }

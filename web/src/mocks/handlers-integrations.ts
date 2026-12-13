@@ -11,7 +11,15 @@ import { getMockOfficerRole } from "./scenario";
 type SyncError = Ig["schemas"]["SyncError"];
 type SyncJob = Ig["schemas"]["SyncJob"];
 
-const RESOLVE_ACTIONS = ["confirm_external", "confirm_platform", "select_admin_unit", "manual_assign", "no_action"];
+/** Hành động hợp lệ theo mã lỗi (docs/04 QT-I7, đề xuất); sai tổ hợp trả 400 VALIDATION_FAILED. */
+const ACTIONS_BY_CODE: Readonly<Record<string, readonly string[]>> = {
+  e_mismatch_owner: ["confirm_external", "confirm_platform"],
+  e_area_diff: ["confirm_external", "confirm_platform"],
+  e_addr_unresolved: ["select_admin_unit"],
+  e_treasury_ref: [],
+  e_cert_not_found: ["confirm_external", "confirm_platform", "no_action"],
+  e_other: ["confirm_external", "confirm_platform", "no_action"],
+};
 const MANUAL_JOB_TYPES = ["ilis_full", "ilis_delta"];
 const OFFICER = { id: "2d8b6e3a-0000-4000-8000-000000000001", full_name: "Cán bộ giả lập", unit_name: "Chi nhánh Văn phòng Đăng ký đất đai khu vực I" };
 
@@ -79,11 +87,11 @@ export const integrationHandlers = [
     if (!e) return envelope(404, "NOT_FOUND", "Không tìm thấy bản ghi lỗi.");
     if (e.status === "resolved" || e.status === "ignored") return envelope(409, "CONFLICT", "Bản ghi đã được xử lý.");
     const body = (await request.json()) as { resolution_action?: string; resolution_note?: string; admin_unit_code?: string; unlock_parcel?: boolean };
-    if (!body.resolution_action || !RESOLVE_ACTIONS.includes(body.resolution_action)) {
-      return envelope(400, "VALIDATION_ERROR", "Cách xử lý không hợp lệ.");
+    if (!body.resolution_action || !(ACTIONS_BY_CODE[e.error_code ?? ""] ?? []).includes(body.resolution_action)) {
+      return envelope(400, "VALIDATION_FAILED", "Cách xử lý không hợp lệ cho mã lỗi này.", [{ field: "resolution_action", issue: "Không hợp lệ với mã lỗi." }]);
     }
     if (typeof body.resolution_note !== "string" || body.resolution_note.length < 10) {
-      return envelope(400, "VALIDATION_ERROR", "Ghi chú căn cứ tối thiểu 10 ký tự.");
+      return envelope(400, "VALIDATION_FAILED", "Ghi chú căn cứ tối thiểu 10 ký tự.");
     }
     if (body.resolution_action === "select_admin_unit") {
       const codes = (e.admin_unit_candidates ?? []).map((c) => c.code);
@@ -91,9 +99,13 @@ export const integrationHandlers = [
         return envelope(422, "UNPROCESSABLE_ENTITY", "Đơn vị hành chính phải chọn trong danh sách ứng viên.");
       }
     }
+    // QT-I8: no_action chuyển ignored, mọi hành động khác chuyển resolved. QT-I9: khoá ghi mốc là id dòng nhật ký
+    // quyết định; vừa ghi thì chưa vào lô nên anchor ở dạng chờ (QT-AP6), không có mã.
     const next: SyncError = {
       ...e,
-      status: "resolved",
+      status: body.resolution_action === "no_action" ? "ignored" : "resolved",
+      resolution_audit_log_id: crypto.randomUUID(),
+      anchor: { status: "pending" },
       resolution_action: body.resolution_action,
       resolution_note: body.resolution_note,
       resolved_by: OFFICER,
@@ -106,8 +118,8 @@ export const integrationHandlers = [
     return json({ data: next });
   }),
   http.get(`${BASE}/admin/sync-jobs`, async ({ request }) => {
-    // CẦN CHỐT: T2.11-SYNC-JOB-READ — hợp đồng chưa nêu mã quyền đọc lịch sử phiên; giả lập dùng parcel.sync.trigger.
-    const r = await guard("parcel.sync.trigger");
+    // Mã quyền integration.log.read; trả toàn thành phố, không lọc theo phường, xã (task T2.C6, CC-184).
+    const r = await guard("integration.log.read");
     if (r) return r;
     const p = new URL(request.url).searchParams;
     const rows = isEmpty() ? [] : [...createdJobs, ...MOCK_SYNC_JOBS];
@@ -118,7 +130,7 @@ export const integrationHandlers = [
   http.post(`${BASE}/admin/sync-jobs`, async ({ request }) => {
     const d = denied("parcel.sync.trigger");
     if (d) return d;
-    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_ERROR", "Thiếu header Idempotency-Key.");
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu header Idempotency-Key.");
     const body = (await request.json()) as { endpoint_code?: string; job_type?: string };
     if (body.endpoint_code !== "ilis" || !MANUAL_JOB_TYPES.includes(body.job_type ?? "")) {
       return envelope(422, "UNPROCESSABLE_ENTITY", "Chỉ đầu nối VNPT iLIS chạy đồng bộ thủ công được (ilis_full, ilis_delta).");

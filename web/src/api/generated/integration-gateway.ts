@@ -583,9 +583,12 @@ export interface paths {
         };
         /**
          * Lịch sử phiên đồng bộ
-         * @description Mã quyền integration.log.read (quản trị hệ thống toàn thành phố, lãnh đạo đơn vị trong phạm vi,
-         *     khớp cột vai trò của docs/04 mục 3.15). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy
-         *     phiên mới vẫn là parcel.sync.trigger.
+         * @description Mã quyền integration.log.read (quản trị hệ thống, lãnh đạo đơn vị; khớp cột vai trò của docs/04
+         *     mục 3.14). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy phiên mới vẫn là
+         *     parcel.sync.trigger. Trả toàn thành phố, không lọc theo phường xã (task T2.C6, đề xuất, CC-184):
+         *     sync_job là phiên kỹ thuật của đầu nối, không có cột địa bàn, không chứa hồ sơ nghiệp vụ hay dữ
+         *     liệu cá nhân (docs/03 mục 10.4), nên ràng buộc 10 không áp; error_summary không được chứa dữ
+         *     liệu cá nhân.
          *
          */
         get: {
@@ -926,12 +929,21 @@ export interface components {
             admin_unit_code?: string | null;
             /** Format: uuid */
             payment_transaction_id?: string | null;
+            /** @description Giá trị theo sàn. Với yêu cầu đối chiếu của công dân (error_code = e_cert_not_found có
+             *     reconcile_request_id): nội dung công dân khai, khoá source = citizen_reconcile_request cùng
+             *     certificate_no và các khoá tuỳ chọn map_sheet_no, parcel_no, admin_unit_code, note; giao diện
+             *     ghi nhãn "Công dân khai" (docs/03 mục 10.5, task T2.C7, đề xuất).
+             *      */
             platform_value?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Giá trị theo hệ thống ngoài. null với yêu cầu đối chiếu của công dân (task T2.C7). */
             external_value?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Số lần gặp cùng sự lệch. Từ task T2.C7 có thể tăng trên bản ghi đã đóng khi lệch tái phát
+             *     với cùng giá trị sau quyết định confirm_platform hoặc ignored (docs/04 QT-I10).
+             *      */
             occurrence_count?: number;
             /** Format: date-time */
             first_seen_at?: string;
@@ -949,11 +961,22 @@ export interface components {
             admin_unit_candidates?: components["schemas"]["AdminUnitRef"][];
             /** @description Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
              *     (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
-             *     của blockchain-service. null khi chưa có quyết định hoặc không đọc được; quyết định đã ghi mà
-             *     chưa vào lô thì AnchorRef có status = pending. Giao diện hiển thị "đang chờ ghi mốc", không
-             *     bao giờ mã giả (CLAUDE.md ràng buộc 6).
+             *     của blockchain-service theo khoá (sync_error_resolution, resolution_audit_log_id) (QT-I9, task
+             *     T2.C6). null khi chưa có quyết định hoặc không đọc được trạng thái (hạn đọc CC-185); quyết
+             *     định đã ghi mà chưa vào lô thì AnchorRef ở dạng chờ (docs/04 QT-AP6): status = pending,
+             *     network, anchor_role, cross_check_status vắng mặt, các trường còn lại null hoặc vắng mặt.
+             *     Có quyết định mà anchor là null thì giao diện hiện "chưa đọc được trạng thái ghi mốc"; dạng
+             *     chờ hiện "đang chờ ghi mốc". Không bao giờ mã giả (CLAUDE.md ràng buộc 6).
              *      */
             anchor?: components["schemas"]["AnchorRef"] | null;
+            /**
+             * Format: uuid
+             * @description Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
+             *     là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
+             *     null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
+             *
+             */
+            resolution_audit_log_id?: string | null;
             version?: number;
         };
         /** @description Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2). */
@@ -1118,6 +1141,15 @@ export interface components {
          *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
          *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
          *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
          *      */
         AnchorRef: {
             /** Format: uuid */
@@ -1143,7 +1175,7 @@ export interface components {
              */
             block_number?: number | null;
             event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
+            status: components["schemas"]["AnchorStatus"];
             cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
             /** Format: date-time */
             cross_checked_at?: string | null;
