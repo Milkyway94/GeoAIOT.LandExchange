@@ -68,7 +68,7 @@ RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume t�
 ## Hồ sơ v2: service nghiệp vụ (T2.12)
 
 ```bash
-make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập CA/TSA/SMS/Zalo, rồi năm service .NET; chờ healthcheck
+make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập, trust-init, rồi tám service; chờ healthcheck
 make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
 make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
 ```
@@ -83,17 +83,29 @@ trường của container bằng `export` trong entrypoint, không ghi trong `do
 |---|---|---|
 | `identity-service`, `land-parcel-service`, `transaction-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
 | `pricing-service` | `services/pricing/Dockerfile` | chỉ kiểm cổng 8080 đang nghe: service chưa có `/healthz` |
+| `blockchain-service`, `notification-service`, `integration-gateway` | `services-go/<tên>/Dockerfile` | `<tên> -healthcheck` |
 | `ca-mock`, `tsa-mock`, `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
+| `mailpit` (hộp thư SMTP máy dev, `CẦN CHỐT: T2.4-EMAIL-RELAY`) | `axllent/mailpit:v1.27.4` | `mailpit readyz` |
+| `trust-init` (chạy một lần) | `curlimages/curl:8.11.1` | thoát 0 sau khi chép gốc CA, gốc TSA, chứng thư ký TSA vào volume `trust-bundle` |
 
-Chưa có: `blockchain-service`, `notification-service`, `reporting-service`, `integration-gateway`
-(chưa có mã nguồn trong `services/`); gateway trả 503 cho tuyến của chúng. Kiểm khói ghi các mục này là
-"CHƯA CÓ", không tính đạt.
+Service .NET: bí mật lấy từ biến môi trường của container bằng `export` trong entrypoint. Service Go (ảnh
+distroless, không shell): `GDDD_*` đặt ở `environment`, bí mật nội suy từ `.env.example`/`.env` — Makefile
+luôn truyền `--env-file .env.example` (và `.env` nếu có); gọi `docker compose` tay thì thêm cờ này. Cổng gRPC
+nội bộ của mọi service là 8081. `iss` của token là URL realm qua gateway (`KC_*_FRONTEND_URL`), JWKS lấy qua
+`keycloak:8080`.
+
+`ca-mock`, `tsa-mock` sinh khoá mỗi lần khởi động: khởi động lại giả lập thì chạy lại `make up-v2` (chạy lại
+`trust-init`) rồi khởi động lại `document-service`, `blockchain-service`.
+
+Chưa có: `reporting-service` (chưa có mã nguồn); gateway trả 503 cho tuyến của nó. Kiểm khói ghi "CHƯA CÓ",
+không tính đạt.
 
 Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm
 trong realm `officers`, đăng nhập mật khẩu + đăng ký TOTP qua `gateway-admin`, đổi code + PKCE); thêm
 bản ghi `identity.officer` GIẢ LẬP có `external_id` = `sub`; `/api/v1/admin/me` 401 khi không token, 200
-khi có; gán vai trò `system_admin` thì `/api/v1/admin/cases` trả 403 (`AC-010`); tra
-`/api/v1/verification-codes/{mã}` qua `gateway-public`. Cuối lần chạy xoá tài khoản và bản ghi tạm.
+khi có; `/api/v1/admin/sync-errors` tới `integration-gateway` (403 khi chưa có `parcel.sync.resolve`); gán vai trò `system_admin` thì `/api/v1/admin/cases` trả 403 (`AC-010`); tra
+`/api/v1/verification-codes/{mã}` qua `gateway-public` (400 sai định dạng, 200 `is_valid = false` khi không có; tra ra mã thật chưa
+được vì `blockchain-service` chưa có nguồn mã, `CẦN CHỐT: CC-103`). Cuối lần chạy xoá tài khoản và bản ghi tạm.
 
 ## Tài khoản cơ sở dữ liệu
 

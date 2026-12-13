@@ -11,6 +11,7 @@ Nội dung:
      Thêm bản ghi identity.officer (DỮ LIỆU GIẢ LẬP, external_id = sub) để identity-service nhận ra cán bộ.
   4. Gọi /api/v1/admin/me qua gateway quản trị: không token thì 401 ở gateway, có token thì 200 từ
      identity-service. Gán vai trò system_admin rồi gọi /api/v1/admin/cases: phải 403 (AC-010).
+  4c. /api/v1/admin/sync-errors tới integration-gateway: cán bộ chưa có parcel.sync.resolve bị 403.
   5. Tra mã xác minh công khai qua gateway công khai (/api/v1/verification-codes/{mã}).
 Cuối cùng xoá tài khoản Keycloak và bản ghi officer tạm.
 
@@ -38,10 +39,12 @@ COMPOSE = shlex.split(os.environ.get("COMPOSE") or
                       "docker compose -p landexchange-dev -f infra/compose/docker-compose.yml --profile v2")
 INFRA = ["postgres", "redis", "elasticsearch", "kafka", "rabbitmq", "minio", "clickhouse", "keycloak",
          "vneid-mock", "ilis-mock", "pg-tileserv", "gateway-public", "gateway-admin"]
-MOCKS = ["ca-mock", "tsa-mock", "sms-mock", "zalo-mock"]
-SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service"]
+MOCKS = ["ca-mock", "tsa-mock", "sms-mock", "zalo-mock", "mailpit"]
+SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
+            "blockchain-service", "notification-service", "integration-gateway"]
+# Ảnh .NET có bash: gọi /readyz bằng /dev/tcp. Ảnh Go distroless không có shell: kiểm qua healthcheck.
 READYZ = ["identity-service", "land-parcel-service", "transaction-service", "document-service"]
-MISSING = ["blockchain-service", "notification-service", "reporting-service", "integration-gateway"]
+MISSING = ["reporting-service"]
 
 RESULTS = {"ĐẠT": 0, "LỖI": 0, "CHƯA CÓ": 0}
 
@@ -78,7 +81,11 @@ def health():
     for svc in INFRA + MOCKS + SERVICES:
         check(f"{svc} healthy", state.get(svc) == "healthy", state.get(svc, "không có container"))
     for svc in MISSING:
-        mark("CHƯA CÓ", f"{svc}", "services/ chưa có mã nguồn, chưa có trong Compose")
+        mark("CHƯA CÓ", f"{svc}", "chưa có mã nguồn, chưa có trong Compose")
+    r = compose("ps", "-a", "--format", "json", "trust-init")
+    rows = [json.loads(line) for line in r.stdout.splitlines() if line.strip()]
+    ok = any(row.get("State") == "exited" and "Exited (0)" in row.get("Status", "") for row in rows)
+    check("trust-init thoát 0 (gốc CA, gốc TSA, chứng thư ký TSA)", ok, rows[0].get("Status") if rows else "chưa chạy")
 
 
 def readyz():
@@ -157,13 +164,31 @@ def system_admin_cannot_read_cases(token, officer_id):
     check("system_admin: GET /api/v1/admin/cases bị từ chối 403 ở transaction-service", st == 403, f"{st} {body[:300]}")
 
 
+def sync_errors(token):
+    """Hàng đợi lỗi đồng bộ (QD-V1-01) qua gateway quản trị: tới được integration-gateway, cán bộ chưa có quyền
+    parcel.sync.resolve bị 403. Luồng có quyền và lọc theo phường xã cần dữ liệu vai trò, phạm vi: V2 kiểm."""
+    print("\n== 4c. Hàng đợi lỗi đồng bộ qua gateway quản trị")
+    if not token:
+        mark("LỖI", "không thử được vì thiếu token")
+        return
+    st, _, body = kc.Browser().request("GET", kc.GW_ADM + "/api/v1/admin/sync-errors",
+                                       headers={"Authorization": "Bearer " + token})
+    check("GET /api/v1/admin/sync-errors không có parcel.sync.resolve: 403 từ integration-gateway", st == 403, f"{st} {body[:200]}")
+
+
 def verification_code():
-    print("\n== 5. Tra mã xác minh công khai")
-    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/verification-codes/SMOKE-0000")
-    if st in (502, 503, 504):
-        mark("CHƯA CÓ", "GET /api/v1/verification-codes/{mã}", f"{st}: blockchain-service chưa có trong Compose")
-    else:
-        check("GET /api/v1/verification-codes/{mã} trả từ blockchain-service (404 với mã không có)", st == 404, f"{st} {body[:200]}")
+    print("\n== 5. Tra mã xác minh công khai (gateway-public → blockchain-service)")
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/verification-codes/sai")
+    check("mã sai định dạng: 400", st == 400, f"{st} {body[:200]}")
+    st, _, body = kc.Browser().request("GET", kc.GW_PUB + "/api/v1/verification-codes/SMOKE0000000000000000000")
+    # docs/04 (tra mã xác minh): mã không có trả 200, is_valid = false, mọi trường khác null; không lộ có hay không.
+    try:
+        data = json.loads(body).get("data", {})
+    except ValueError:
+        data = {}
+    check("mã đúng định dạng, không có: 200, is_valid = false", st == 200 and data.get("is_valid") is False
+          and data.get("anchored_at") is None, f"{st} {body[:200]}")
+    mark("CHƯA CÓ", "tra ra một mã thật", "blockchain-service dùng verify.Unassigned: chưa có nguồn mã (CẦN CHỐT: CC-103)")
 
 
 def main():
@@ -179,6 +204,7 @@ def main():
             officer_id = seed_officer(claims["sub"], username)
             check("thêm identity.officer giả lập với external_id = sub", bool(officer_id), officer_id)
         gateway_admin(token)
+        sync_errors(token)
         system_admin_cannot_read_cases(token, officer_id)
         verification_code()
     finally:

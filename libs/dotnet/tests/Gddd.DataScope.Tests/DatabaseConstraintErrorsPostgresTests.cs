@@ -23,7 +23,7 @@ public sealed class BarePostgres : IAsyncLifetime
         await using var command = new NpgsqlCommand(
             "CREATE TABLE parent (id int PRIMARY KEY);" +
             "CREATE TABLE child (id int CONSTRAINT uq_child_id UNIQUE, parent_id int CONSTRAINT fk_child_parent REFERENCES parent(id)," +
-            " qty int CONSTRAINT chk_child_qty CHECK (qty > 0));" +
+            " qty int NOT NULL CONSTRAINT chk_child_qty CHECK (qty > 0));" +
             "INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1, 1, 1);",
             connection);
         await command.ExecuteNonQueryAsync();
@@ -49,6 +49,7 @@ public sealed class DatabaseConstraintErrorsPostgresTests(BarePostgres pg) : ICl
     [InlineData("INSERT INTO child VALUES (1, 1, 1)", ErrorCodes.ConflictDuplicate, null)]
     [InlineData("INSERT INTO child VALUES (2, 1, 0)", ErrorCodes.ValidationFailed, "chk_child_qty")]
     [InlineData("INSERT INTO child VALUES (3, 99, 1)", ErrorCodes.ValidationFailed, "fk_child_parent")]
+    [InlineData("INSERT INTO child (id, parent_id) VALUES (4, 1)", ErrorCodes.ValidationFailed, "qty")]
     public async Task Real_constraint_violation_maps_to_catalog_code(string sql, string expected, string? detailField)
     {
         var ex = await FailAsync(sql);
@@ -69,6 +70,18 @@ public sealed class DatabaseConstraintErrorsPostgresTests(BarePostgres pg) : ICl
 
         Assert.True(DatabaseConstraintErrors.TryTranslate(ex, out var error));
         Assert.Equal(ErrorCodes.CasePartyRoleMissing, error.Code);
+        Assert.Equal(Text, error.Reason);
+    }
+
+    [Fact]
+    public async Task Real_raise_exception_P0001_is_read_like_23000()
+    {
+        const string Text = "Thoi han thue den 2080-01-01 vuot thoi han su dung dat den 2070-01-01";
+        var ex = await FailAsync("DO $$ BEGIN RAISE EXCEPTION '" + Text + "'; END $$");
+
+        Assert.Equal("P0001", ex.SqlState);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(ex, out var error));
+        Assert.Equal(ErrorCodes.CaseLeaseTermExceedsLandTerm, error.Code);
         Assert.Equal(Text, error.Reason);
     }
 

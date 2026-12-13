@@ -44,7 +44,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(50, doc.Count);
+        Assert.Equal(52, doc.Count);
         Assert.Equal(doc.Keys.Order(), ErrorCatalog.All.Select(d => d.Code).Order());
         foreach (var definition in ErrorCatalog.All)
         {
@@ -57,7 +57,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(50, doc.Count);
+        Assert.Equal(52, doc.Count);
         var mismatches = ErrorCatalog.All
             .Where(d => !string.Equals(doc[d.Code].Message, d.DefaultMessage, StringComparison.Ordinal))
             .Select(d => $"{d.Code}: \"{d.DefaultMessage}\" != docs/04 \"{doc[d.Code].Message}\"")

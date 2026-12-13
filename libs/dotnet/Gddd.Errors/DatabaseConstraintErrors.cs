@@ -8,7 +8,9 @@ namespace Gddd.Errors;
 /// Ánh xạ lỗi ràng buộc và lỗi tuần tự hoá của PostgreSQL sang mã đã có trong danh mục docs/04 mục 1.5
 /// (QT-ER1, QT-ER3). Dùng chung cho mọi service .NET thay cho bộ dịch riêng từng service:
 /// <list type="table">
-/// <item><term>23000 integrity_constraint_violation</term><description>trigger của db/shared, db/transaction:
+/// Theo bảng "Ánh xạ lỗi cơ sở dữ liệu dùng chung" ở docs/04 mục 1.5 (task T2.C3). Bản Go tương ứng:
+/// <c>libs/go/apperr/pgerr</c>. 42501 do <see cref="DatabaseErrors"/> xử lý.
+/// <item><term>23000 integrity_constraint_violation, P0001 raise_exception</term><description>trigger của db/shared, db/transaction:
 /// khớp đoạn nguyên văn của <c>RAISE EXCEPTION</c> sang một trong chín mã nhóm ràng buộc cơ sở dữ liệu, kèm
 /// <c>reason</c> nguyên văn. Không khớp đoạn nào thì <see cref="ErrorCodes.InternalError"/> kèm <c>reason</c>
 /// nguyên văn (QT-ER3: không đoán một trong chín mã).</description></item>
@@ -16,10 +18,12 @@ namespace Gddd.Errors;
 /// mục <c>uq_case_exclusive_open</c> (hai hồ sơ độc quyền mở đồng thời trên một thửa) là
 /// <see cref="ErrorCodes.CaseTypeIncompatible"/>.</description></item>
 /// <item><term>23514 check_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>, trường là tên
-/// ràng buộc nếu có; riêng <c>chk_case_partial</c> là <see cref="ErrorCodes.CasePartialScopeUndefined"/>.</description></item>
+/// ràng buộc nếu có, <c>reason</c> nguyên văn tên ràng buộc; riêng <c>chk_case_partial</c> là <see cref="ErrorCodes.CasePartialScopeUndefined"/>.</description></item>
 /// <item><term>23503 foreign_key_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>: tham
 /// chiếu tới đối tượng không có (hoặc xoá đối tượng còn được tham chiếu).</description></item>
-/// <item><term>40001 serialization_failure</term><description><see cref="ErrorCodes.ConflictStaleVersion"/>:
+/// <item><term>23502 not_null_violation</term><description><see cref="ErrorCodes.ValidationFailed"/>, trường là
+/// tên cột (<c>ColumnName</c>).</description></item>
+/// <item><term>40001 serialization_failure, 40P01 deadlock_detected</term><description><see cref="ErrorCodes.ConflictStaleVersion"/>:
 /// giao dịch đồng thời đã đổi dữ liệu, người dùng tải lại rồi xác nhận lại.</description></item>
 /// </list>
 /// Chỉ dựa vào <see cref="DbException.SqlState"/>, văn bản thông điệp và <see cref="Exception.Data"/> (Npgsql ghi
@@ -30,6 +34,15 @@ public static class DatabaseConstraintErrors
 {
     /// <summary>SQLSTATE integrity_constraint_violation (dùng cho RAISE EXCEPTION của trigger).</summary>
     public const string IntegrityConstraintViolation = "23000";
+
+    /// <summary>SQLSTATE raise_exception (RAISE EXCEPTION không đặt ERRCODE).</summary>
+    public const string RaiseException = "P0001";
+
+    /// <summary>SQLSTATE not_null_violation.</summary>
+    public const string NotNullViolation = "23502";
+
+    /// <summary>SQLSTATE deadlock_detected.</summary>
+    public const string DeadlockDetected = "40P01";
 
     /// <summary>SQLSTATE foreign_key_violation.</summary>
     public const string ForeignKeyViolation = "23503";
@@ -65,7 +78,7 @@ public static class DatabaseConstraintErrors
 
     /// <summary>
     /// Tìm trong chuỗi lỗi (kể cả <see cref="Exception.InnerException"/>) một <see cref="DbException"/> có SQLSTATE
-    /// 23000, 23503, 23505, 23514 hoặc 40001 và dựng lỗi nghiệp vụ tương ứng. SQLSTATE khác thì trả false.
+    /// 23000, P0001, 23502, 23503, 23505, 23514, 40001 hoặc 40P01 và dựng lỗi nghiệp vụ tương ứng. SQLSTATE khác thì trả false.
     /// </summary>
     public static bool TryTranslate(Exception exception, [NotNullWhen(true)] out GdddException? error)
     {
@@ -89,17 +102,20 @@ public static class DatabaseConstraintErrors
         var constraint = DataString(db.Data, "ConstraintName");
         return db.SqlState switch
         {
-            IntegrityConstraintViolation => FromTrigger(reason, original),
+            IntegrityConstraintViolation or RaiseException => FromTrigger(reason, original),
             UniqueViolation when constraint == ExclusiveOpenCaseIndex =>
                 new GdddException(ErrorCodes.CaseTypeIncompatible, reason: reason, innerException: original),
             UniqueViolation => new GdddException(ErrorCodes.ConflictDuplicate, details: null, innerException: original),
             CheckViolation when constraint == PartialCaseCheck =>
                 new GdddException(ErrorCodes.CasePartialScopeUndefined, reason: reason, innerException: original),
-            CheckViolation => new GdddException(ErrorCodes.ValidationFailed,
+            CheckViolation => new GdddException(ErrorCodes.ValidationFailed, reason: constraint ?? "constraint",
                 details: [new ErrorDetail(constraint ?? "constraint", "check_violation")], innerException: original),
+            NotNullViolation => new GdddException(ErrorCodes.ValidationFailed,
+                details: [new ErrorDetail(DataString(db.Data, "ColumnName") ?? "field", "not_null_violation")],
+                innerException: original),
             ForeignKeyViolation => new GdddException(ErrorCodes.ValidationFailed,
                 details: [new ErrorDetail(constraint ?? "reference", "foreign_key_violation")], innerException: original),
-            SerializationFailure => new GdddException(ErrorCodes.ConflictStaleVersion, details: null, innerException: original),
+            SerializationFailure or DeadlockDetected => new GdddException(ErrorCodes.ConflictStaleVersion, details: null, innerException: original),
             _ => null,
         };
     }

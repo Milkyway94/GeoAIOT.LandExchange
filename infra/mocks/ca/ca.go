@@ -22,7 +22,13 @@ const (
 	KeyOfficerNoUsage = "officer-no-signing-usage"
 	KeyNotaryValid    = "notary-valid"
 	KeyUntrusted      = "untrusted"
+	// KeyRegistryOffice là chứng thư TỔ CHỨC của Văn phòng Đăng ký đất đai (giả lập), dùng ký phiếu quyết định.
+	// CẦN CHỐT: CC-150 — chứng thư cá nhân của cán bộ ra quyết định hay chứng thư tổ chức, khoá đặt ở HSM nào.
+	KeyRegistryOffice = "registry-office-org"
 )
+
+// KeyOrder là thứ tự liệt kê hồ sơ khoá ở GET /ca/v1/keys.
+var KeyOrder = []string{KeyOfficerValid, KeyOfficerRevoked, KeyOfficerExpired, KeyOfficerNoUsage, KeyNotaryValid, KeyUntrusted, KeyRegistryOffice}
 
 // issuer là một CA của giả lập: khoá, chứng thư và danh sách thu hồi.
 type issuer struct {
@@ -90,6 +96,7 @@ func NewAuthority(publicURL string, now time.Time) (*Authority, error) {
 		{KeyOfficerNoUsage, "CÁN BỘ GIẢ LẬP 04", "VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP", now.Add(-30 * day), now.Add(365 * day), x509.KeyUsageKeyEncipherment, a.intermediate},
 		{KeyNotaryValid, "TỔ CHỨC CÔNG CHỨNG GIẢ LẬP", "TỔ CHỨC CÔNG CHỨNG GIẢ LẬP", now.Add(-30 * day), now.Add(365 * day), signing, a.intermediate},
 		{KeyUntrusted, "NGƯỜI KÝ GIẢ LẬP KHÔNG TIN CẬY", "CA LẠ GIẢ LẬP", now.Add(-30 * day), now.Add(365 * day), signing, a.rogue},
+		{KeyRegistryOffice, "VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI THÀNH PHỐ CẦN THƠ (GIẢ LẬP)", "VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP", now.Add(-30 * day), now.Add(365 * day), signing, a.intermediate},
 	}
 	for _, p := range profiles {
 		s, err := a.newSigner(p.id, p.cn, p.org, p.notBefore, p.notAfter, p.usage, p.issuer)

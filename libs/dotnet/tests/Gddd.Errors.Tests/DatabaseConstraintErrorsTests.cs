@@ -62,13 +62,36 @@ public sealed class DatabaseConstraintErrorsTests
     [InlineData("23514", "chk_case_partial", ErrorCodes.CasePartialScopeUndefined, 422)]
     [InlineData("23514", "chk_outbox_aggregate_id", ErrorCodes.ValidationFailed, 400)]
     [InlineData("23503", "fk_case_parcel", ErrorCodes.ValidationFailed, 400)]
+    [InlineData("23502", null, ErrorCodes.ValidationFailed, 400)]
     [InlineData("40001", null, ErrorCodes.ConflictStaleVersion, 409)]
+    [InlineData("40P01", null, ErrorCodes.ConflictStaleVersion, 409)]
     public void Sqlstate_maps_to_catalog_code(string sqlState, string? constraint, string expected, int status)
     {
         Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException(sqlState, "chi tiet", constraint), out var error));
         Assert.Equal(expected, error.Code);
         Assert.Equal(status, error.Definition.HttpStatus);
-        Assert.Equal(error.Definition.IsDatabaseConstraint, error.Reason is not null);
+        // docs/04 mục 1.5: reason nguyên văn với mã ràng buộc và với 23514 (tên ràng buộc); không lộ ở mã khác.
+        Assert.Equal(error.Definition.IsDatabaseConstraint || sqlState == "23514", error.Reason is not null);
+    }
+
+    [Fact]
+    public void Raise_exception_P0001_is_read_like_23000()
+    {
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("P0001", "Thua dat dang co ho so CT-9"), out var known));
+        Assert.Equal(ErrorCodes.CaseTypeIncompatible, known.Code);
+        Assert.Equal("Thua dat dang co ho so CT-9", known.Reason);
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("P0001", "bang chi them"), out var unknown));
+        Assert.Equal(ErrorCodes.InternalError, unknown.Code);
+        Assert.Equal("bang chi them", unknown.Reason);
+    }
+
+    [Fact]
+    public void Unique_violation_does_not_leak_constraint_name()
+    {
+        Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("23505", "x", "uq_bi_mat"), out var error));
+        Assert.Null(error.Reason);
+        Assert.Null(error.Details);
+        Assert.DoesNotContain("uq_bi_mat", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -76,6 +99,11 @@ public sealed class DatabaseConstraintErrorsTests
     {
         Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("23514", "x", "chk_a"), out var check));
         Assert.Equal([new ErrorDetail("chk_a", "check_violation")], check.Details!);
+        Assert.Equal("chk_a", check.Reason);
+        var notNull = new FakePostgresException("23502", "x");
+        notNull.Data["ColumnName"] = "parcel_id";
+        Assert.True(DatabaseConstraintErrors.TryTranslate(notNull, out var nn));
+        Assert.Equal([new ErrorDetail("parcel_id", "not_null_violation")], nn.Details!);
         Assert.True(DatabaseConstraintErrors.TryTranslate(new FakePostgresException("23503", "x"), out var fk));
         Assert.Equal([new ErrorDetail("reference", "foreign_key_violation")], fk.Details!);
     }
@@ -83,7 +111,6 @@ public sealed class DatabaseConstraintErrorsTests
     [Theory]
     [InlineData("42501")]
     [InlineData("23001")]
-    [InlineData("40P01")]
     [InlineData("57014")]
     public void Other_sqlstate_is_not_translated(string sqlState)
     {

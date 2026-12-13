@@ -3,8 +3,9 @@
 
 SHELL := /bin/bash
 COMPOSE_FILE := infra/compose/docker-compose.yml
-# Cổng máy chủ đọc từ .env nếu có; không có thì dùng mặc định trong docker-compose.yml.
-ENV_FILE := $(if $(wildcard .env),--env-file .env,)
+# Nội suy biến trong docker-compose.yml: .env.example rồi .env (nếu có) đè. Cổng máy chủ có mặc định trong
+# docker-compose.yml; bí mật của service Go hồ sơ v2 chỉ có qua đây (T2.12).
+ENV_FILE := --env-file .env.example $(if $(wildcard .env),--env-file .env,)
 # Đổi tên dự án Compose (ví dụ chạy song song nhiều worktree): make up COMPOSE_PROJECT=ten-khac.
 COMPOSE_PROJECT ?= landexchange-dev
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
@@ -20,10 +21,11 @@ ILIS_MOCK_DIR := infra/mocks/ilis
 VNEID_MOCK_DIR := infra/mocks/vneid
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
-# Hồ sơ "v2" (task T2.12): service nghiệp vụ đã có mã nguồn và giả lập CA, TSA, SMS, Zalo.
+# Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, SMS, Zalo, hộp thư mailpit.
 COMPOSE_V2 := $(COMPOSE) --profile v2
-V2_MOCKS := ca-mock tsa-mock sms-mock zalo-mock
-V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service
+V2_MOCKS := ca-mock tsa-mock sms-mock zalo-mock mailpit
+V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
+	blockchain-service notification-service integration-gateway
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test \
@@ -65,6 +67,7 @@ up:
 # Gateway khởi động lại để phân giải lại tên upstream vừa có.
 up-v2: up
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
+	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh trust-init
 	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)
 
 smoke-v2:
