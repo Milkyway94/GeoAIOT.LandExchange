@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"log/slog"
+	"strings"
 	"time"
 
 	"gddd-cantho/services-go/integration-gateway/internal/anchor"
@@ -12,7 +13,7 @@ import (
 
 // defaultAnchorTimeout là hạn của lời gọi đọc trạng thái ghi mốc khi Handler.AnchorTimeout chưa đặt.
 //
-// CẦN CHỐT: T2.10c-ANCHOR-READ-TIMEOUT — tài liệu chưa có hạn cho lời gọi đọc này; giá trị cấu hình
+// CẦN CHỐT: CC-185 (trước là T2.10c-ANCHOR-READ-TIMEOUT) — tài liệu chưa có hạn cho lời gọi đọc này; giá trị cấu hình
 // GDDD_BLOCKCHAIN_ANCHOR_READ_TIMEOUT, mặc định đề xuất 2s.
 const defaultAnchorTimeout = 2 * time.Second
 
@@ -24,14 +25,25 @@ func hasDecision(e store.SyncError) bool { return e.ResolutionAction != nil }
 // không có trong kết quả (anchor null). Không đọc được blockchain-service thì kết quả rỗng (anchor
 // null theo hợp đồng "không đọc được"), không chặn phản hồi. Quyết định đã có mà blockchain-service
 // chưa nhận khoá thì pending: sự kiện ghi mốc còn trong hộp thư ra, cùng giao dịch với quyết định.
+//
+// Khoá tra là resolution_audit_log_id (QT-I9, land_parcel V010). Kết quả vẫn đánh theo id bản ghi lỗi.
+// Dòng đóng trước T2.C6 (chk_seq_resolution_audit NOT VALID) không có cột này: khoá ghi mốc của
+// chúng khi đó là chính id bản ghi lỗi (docs/09 mục 9.6, cột "Trước task T2.C6"), nên tra theo id đó.
 func (h *Handler) anchorsFor(ctx context.Context, rows []store.SyncError) map[string]*anchor.Ref {
-	var ids []string
+	keyOf := map[string]string{} // id bản ghi lỗi → khoá ghi mốc
+	var keys []string
 	for _, e := range rows {
-		if hasDecision(e) {
-			ids = append(ids, e.ID)
+		if !hasDecision(e) {
+			continue
 		}
+		key := e.ID
+		if e.ResolutionAuditLogID != nil && *e.ResolutionAuditLogID != "" {
+			key = strings.ToLower(*e.ResolutionAuditLogID)
+		}
+		keyOf[e.ID] = key
+		keys = append(keys, key)
 	}
-	if len(ids) == 0 || h.Anchors == nil {
+	if len(keys) == 0 || h.Anchors == nil {
 		return nil
 	}
 	timeout := h.AnchorTimeout
@@ -40,14 +52,14 @@ func (h *Handler) anchorsFor(ctx context.Context, rows []store.SyncError) map[st
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	got, err := h.Anchors.SyncErrorResolutions(cctx, ids)
+	got, err := h.Anchors.SyncErrorResolutions(cctx, keys)
 	if err != nil {
 		h.Logger.WarnContext(ctx, "không đọc được trạng thái ghi mốc, trả anchor null", slog.Any("err", err))
 		return nil
 	}
-	out := make(map[string]*anchor.Ref, len(ids))
-	for _, id := range ids {
-		if ref, ok := got[id]; ok {
+	out := make(map[string]*anchor.Ref, len(keyOf))
+	for id, key := range keyOf {
+		if ref, ok := got[key]; ok {
 			out[id] = ref
 		} else {
 			out[id] = anchor.Pending()
@@ -56,9 +68,10 @@ func (h *Handler) anchorsFor(ctx context.Context, rows []store.SyncError) map[st
 	return out
 }
 
-// anchorDTO dựng AnchorRef (common.yaml) hoặc null. Chưa có lô trên lớp primary thì chỉ có status và
-// các trường cho phép null; anchor_mode, network, anchor_role, cross_check_status (không nhận null)
-// vắng mặt. Không bao giờ đặt giá trị giả.
+// anchorDTO dựng AnchorRef (common.yaml) hoặc null. Chưa có lô trên lớp primary thì là dạng chờ
+// (docs/04 QT-AP6): status (pending) và các trường cho phép null đặt null; network, anchor_role,
+// cross_check_status vắng mặt; anchor_mode vắng mặt vì không biết chắc chế độ, không đoán. Không bao
+// giờ đặt giá trị giả.
 func anchorDTO(ref *anchor.Ref) any {
 	if ref == nil {
 		return nil

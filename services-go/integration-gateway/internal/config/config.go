@@ -57,7 +57,7 @@ type Config struct {
 	// phụ thuộc khoá này; không có khoá nào tắt ghi mốc (CLAUDE.md ràng buộc 6).
 	BlockchainGRPCAddr string `env:"GDDD_BLOCKCHAIN_GRPC_ADDR" required:"true"`
 	// AnchorReadTimeout là hạn lời gọi đọc trạng thái ghi mốc; quá hạn thì anchor null.
-	// CẦN CHỐT: T2.10c-ANCHOR-READ-TIMEOUT — tài liệu chưa có giá trị; mặc định đề xuất 2s.
+	// CẦN CHỐT: CC-185 (trước là T2.10c-ANCHOR-READ-TIMEOUT) — tài liệu chưa có giá trị; mặc định đề xuất 2s.
 	AnchorReadTimeout time.Duration `env:"GDDD_BLOCKCHAIN_ANCHOR_READ_TIMEOUT" default:"2s"`
 
 	// OfficerRealm là realm cán bộ của Keycloak cho tuyến /api/v1/admin/** (KC-01).

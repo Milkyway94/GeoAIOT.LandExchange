@@ -92,9 +92,16 @@ func TestAdminT210c(t *testing.T) {
 	if an, _ := d["anchor"].(map[string]any); st != 200 || an["status"] != "pending" || an["tx_hash"] != nil {
 		t.Fatalf("resolve: %d %v", st, d)
 	}
+	// QT-I9: khoá ghi mốc = resolution_audit_log_id = aggregate_id của audit.entry_recorded, khác id bản ghi lỗi.
+	keyA, _ := d["resolution_audit_log_id"].(string)
+	if keyA == "" || keyA == ids["A"] || joined(queryStrings(t, `SELECT resolution_audit_log_id::text FROM land_parcel.sync_error_queue
+		WHERE id = $1::uuid`, ids["A"])) != keyA {
+		t.Fatalf("resolution_audit_log_id: %v", d)
+	}
 	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'audit.entry_recorded'
-		AND payload->'ledger_record'->>'record_type' = 'sync_error_resolution' AND payload->'ledger_record'->>'record_id' = $1`, ids["A"]); n != 1 {
-		t.Fatalf("quyết định phải kèm ledger_record: %d", n)
+		AND aggregate_id = $1 AND payload->'ledger_record'->>'record_type' = 'sync_error_resolution'
+		AND payload->'ledger_record'->>'record_id' = $1 AND payload->'ledger_record'->>'source_table' = 'sync_error_queue'`, keyA); n != 1 {
+		t.Fatalf("quyết định phải kèm ledger_record theo khoá mới: %d", n)
 	}
 	// blockchain-service chưa nhận khoá: vẫn pending.
 	_, body, _ = a.call(t, "GET", "/api/v1/admin/sync-errors/"+ids["A"], tokA, "", nil)
@@ -104,12 +111,12 @@ func TestAdminT210c(t *testing.T) {
 	a.ledger.mu.Lock()
 	k := a.ledger.keys[len(a.ledger.keys)-1]
 	a.ledger.mu.Unlock()
-	if k.GetRecordType() != bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION || k.GetRecordId() != ids["A"] {
+	if k.GetRecordType() != bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION || k.GetRecordId() != keyA {
 		t.Fatalf("khoá tra: %v", k)
 	}
 
 	// Lô primary đã xác nhận trên Besu (giá trị giả lập của AnchorService giả): trả đúng giá trị.
-	a.ledger.set(ids["A"], &bcv1.RecordAnchorStatus{Record: k, PrimaryStatus: bcv1.AnchorStatus_ANCHOR_STATUS_CONFIRMED,
+	a.ledger.set(keyA, &bcv1.RecordAnchorStatus{Record: k, PrimaryStatus: bcv1.AnchorStatus_ANCHOR_STATUS_CONFIRMED,
 		Anchors: []*bcv1.LedgerAnchor{{AnchorId: "0193b8a4-7c1e-7d2a-9f3b-0000000000c1", AnchorGroupId: "0193b8a4-7c1e-7d2a-9f3b-0000000000c2",
 			AnchorMode: bcv1.AnchorMode_ANCHOR_MODE_BATCH, Network: bcv1.AnchorNetwork_ANCHOR_NETWORK_BESU,
 			AnchorRole: bcv1.AnchorRole_ANCHOR_ROLE_PRIMARY, Status: bcv1.AnchorStatus_ANCHOR_STATUS_CONFIRMED,
@@ -142,8 +149,9 @@ func TestAdminT210c(t *testing.T) {
 		WHERE id = $1::uuid`, otherID); joined(got) != "ignored true" {
 		t.Fatalf("no_action trên CSDL: %v", got)
 	}
-	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'audit.entry_recorded'
-		AND payload->'ledger_record'->>'record_id' = $1`, otherID); n != 1 {
+	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event e JOIN land_parcel.sync_error_queue q
+		ON q.resolution_audit_log_id::text = e.aggregate_id AND q.id = $1::uuid
+		WHERE e.event_name = 'audit.entry_recorded' AND e.payload->'ledger_record'->>'record_id' = e.aggregate_id`, otherID); n != 1 {
 		t.Fatalf("no_action vẫn ghi mốc: %d", n)
 	}
 }

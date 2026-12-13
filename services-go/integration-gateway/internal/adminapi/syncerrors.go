@@ -161,7 +161,9 @@ func (h *Handler) resolveSyncError(w http.ResponseWriter, r *http.Request, c cal
 			return store.Resolution{}, err
 		}
 		decision = d
-		return store.Resolution{Action: d.Action, Status: d.Status, Note: d.Note}, nil
+		// Id dòng nhật ký quyết định sinh TRƯỚC câu UPDATE: ghi resolution_audit_log_id cùng câu với
+		// phán quyết, làm aggregate_id của audit.entry_recorded và ledger_record.record_id (QT-I9).
+		return store.Resolution{Action: d.Action, Status: d.Status, Note: d.Note, AuditLogID: events.NewID()}, nil
 	}
 	audit := func(u store.SyncError) ([]events.Outbox, error) {
 		return resolveAudit(ctx, c, u, decision, previousStatus, at)
@@ -204,6 +206,10 @@ func resolveAudit(ctx context.Context, c caller, u store.SyncError, d resolution
 	if err != nil {
 		return nil, err
 	}
+	if u.ResolutionAuditLogID == nil || *u.ResolutionAuditLogID == "" {
+		return nil, errors.New("bản ghi đã quyết định thiếu resolution_audit_log_id")
+	}
+	auditLogID := *u.ResolutionAuditLogID
 	unit := d.AdminUnitCode
 	if unit == "" {
 		unit = u.AdminUnitCode
@@ -217,8 +223,11 @@ func resolveAudit(ctx context.Context, c caller, u store.SyncError, d resolution
 				"admin_unit_code": nullable(d.AdminUnitCode), "unlock_parcel_requested": d.UnlockParcel,
 				"resolution_note": d.Note, "version": u.Version,
 				"canonicalization_version": resolution.CanonicalVersion}},
-		Ledger: &events.LedgerRecord{RecordType: "sync_error_resolution", RecordID: u.ID,
+		// Khoá ghi mốc là id dòng nhật ký quyết định, không phải id bản ghi lỗi (docs/09 mục 9.6
+		// "Khoá ghi mốc", docs/04 QT-I9, land_parcel V010).
+		Ledger: &events.LedgerRecord{RecordType: "sync_error_resolution", RecordID: auditLogID,
 			SourceTable: "sync_error_queue", RecordHash: hash},
+		AuditLogID: auditLogID,
 	}, at)
 	if err != nil {
 		return nil, err
@@ -282,6 +291,7 @@ func toSyncErrorDTO(e store.SyncError, personal bool, ref *anchor.Ref) map[strin
 		"resolution_action": strPtr(e.ResolutionAction), "resolved_at": tsPtr(e.ResolvedAt),
 		"resolution_note": strPtr(e.ResolutionNote), "locked_parcel": e.LockedParcel,
 		"admin_unit_candidates": candidates, "anchor": anchorDTO(ref), "version": e.Version,
+		"resolution_audit_log_id": strPtr(e.ResolutionAuditLogID),
 	}
 	// resolved_by: OfficerRef hoặc null (T2.C2).
 	out["resolved_by"] = nil

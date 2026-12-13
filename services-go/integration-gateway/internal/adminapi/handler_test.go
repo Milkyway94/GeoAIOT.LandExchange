@@ -136,6 +136,7 @@ func (f *fakeStore) ResolveSyncError(_ context.Context, sc store.Scope, id strin
 	}
 	u := f.row
 	u.Status, u.ResolutionAction, u.ResolutionNote, u.ResolvedBy = r.Status, &r.Action, &r.Note, &sc.OfficerID
+	u.ResolutionAuditLogID = &r.AuditLogID
 	u.Version++
 	u.ResolvedAt = &at
 	evs, err := audit(u)
@@ -322,6 +323,12 @@ func TestResolve(t *testing.T) {
 		len(lr["record_hash"].(string)) != 64 || p["session_id"] != "sid-1" || p["actor_role_code"] != "verification_officer" ||
 		*fs.outbox[0].ActorID != officerA {
 		t.Fatalf("kiểm toán sai: %v", p)
+	}
+	// QT-I9: khoá ghi mốc là id dòng nhật ký quyết định = aggregate_id = resolution_audit_log_id, khác id bản ghi lỗi.
+	logID := body["data"].(map[string]any)["resolution_audit_log_id"]
+	if logID == nil || logID != fs.outbox[0].AggregateID || lr["record_id"] != logID || logID == errID ||
+		lr["source_table"] != "sync_error_queue" || fs.row.ResolutionAuditLogID == nil || *fs.row.ResolutionAuditLogID != logID {
+		t.Fatalf("khoá ghi mốc QT-I9: %v %s %v", logID, fs.outbox[0].AggregateID, lr)
 	}
 	rec, body = do(t, mux, "POST", path, "ok", `{"resolution_action":"no_action","resolution_note":"Đã đối chiếu văn bản thừa kế."}`, nil)
 	if rec.Code != 409 || errCode(body) != "CONFLICT_STALE_VERSION" {

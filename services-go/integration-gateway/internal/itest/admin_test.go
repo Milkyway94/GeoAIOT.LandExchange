@@ -369,7 +369,8 @@ func TestAdminResolveAudited(t *testing.T) {
 	lr, _ := p["ledger_record"].(map[string]any)
 	det, _ := p["details"].(map[string]any)
 	if p["category"] != "data_edit" || p["target_id"] != ids["A"] || p["admin_unit_code"] != wardA ||
-		lr["record_type"] != "sync_error_resolution" || lr["record_id"] != ids["A"] || lr["source_table"] != "sync_error_queue" ||
+		lr["record_type"] != "sync_error_resolution" || lr["record_id"] != joined(queryStrings(t, `SELECT resolution_audit_log_id::text FROM land_parcel.sync_error_queue
+			WHERE id = $1::uuid`, ids["A"])) || lr["record_id"] == ids["A"] || lr["source_table"] != "sync_error_queue" ||
 		len(lr["record_hash"].(string)) != 64 || det["unlock_parcel_requested"] != true || p["session_id"] == nil {
 		t.Fatalf("kiểm toán: %v", p)
 	}
