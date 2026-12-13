@@ -123,6 +123,17 @@ public static class EnumText
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 
+    /// <summary>Đọc case_type từ chuỗi đúng giá trị Postgres; sai hoặc trống trả null.</summary>
+    public static CaseType? TryParseCaseType(string? value) => value switch
+    {
+        "transfer" => CaseType.Transfer,
+        "gift" => CaseType.Gift,
+        "mortgage" => CaseType.Mortgage,
+        "inheritance" => CaseType.Inheritance,
+        "lease" => CaseType.Lease,
+        _ => null,
+    };
+
     /// <summary>case_type.</summary>
     public static string ToText(CaseType value) => value switch
     {

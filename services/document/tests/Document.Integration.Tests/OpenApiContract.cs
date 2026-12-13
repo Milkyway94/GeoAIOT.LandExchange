@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Gddd.Testing;
 using Json.Pointer;
 using Json.Schema;
-using YamlDotNet.Serialization;
 
 namespace Gddd.Document.Integration.Tests;
 
@@ -29,11 +28,55 @@ internal static class OpenApiContract
         return (options, service);
     }
 
+    // Đọc YAML thành JSON giữ kiểu của vô hướng thường (số, true/false, null). Deserialize<object> rồi
+    // JsonCompatible biến mọi vô hướng thành chuỗi, nên "minimum: 1" (DocumentType, T2.C3) không đọc được.
     private static JsonNode ReadYaml(string path)
     {
-        var yaml = new DeserializerBuilder().Build().Deserialize<object>(File.ReadAllText(path));
-        var json = new SerializerBuilder().JsonCompatible().Build().Serialize(yaml);
-        return JsonNode.Parse(json)!;
+        var stream = new YamlDotNet.RepresentationModel.YamlStream();
+        using (var reader = new StringReader(File.ReadAllText(path)))
+        {
+            stream.Load(reader);
+        }
+
+        return ToJson(stream.Documents[0].RootNode)!;
+    }
+
+    private static JsonNode? ToJson(YamlDotNet.RepresentationModel.YamlNode node) => node switch
+    {
+        YamlDotNet.RepresentationModel.YamlMappingNode map => new JsonObject(map.Children.Select(c =>
+            KeyValuePair.Create(((YamlDotNet.RepresentationModel.YamlScalarNode)c.Key).Value!, ToJson(c.Value)))),
+        YamlDotNet.RepresentationModel.YamlSequenceNode seq => new JsonArray([.. seq.Children.Select(ToJson)]),
+        YamlDotNet.RepresentationModel.YamlScalarNode scalar => Scalar(scalar),
+        _ => throw new InvalidOperationException("Nút YAML không hỗ trợ: " + node.NodeType),
+    };
+
+    private static JsonValue? Scalar(YamlDotNet.RepresentationModel.YamlScalarNode scalar)
+    {
+        var value = scalar.Value ?? string.Empty;
+        if (scalar.Style is not YamlDotNet.Core.ScalarStyle.Plain)
+        {
+            return JsonValue.Create(value);
+        }
+
+        if (value is "null" or "~" or "")
+        {
+            return null;
+        }
+
+        if (value is "true" or "false")
+        {
+            return JsonValue.Create(value == "true");
+        }
+
+        if (long.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var integer))
+        {
+            return JsonValue.Create(integer);
+        }
+
+        return System.Text.RegularExpressions.Regex.IsMatch(value, "^-?[0-9]+\\.[0-9]+$")
+            && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var real)
+            ? JsonValue.Create(real)
+            : JsonValue.Create(value);
     }
 
     /// <summary>Kiểm <paramref name="body"/> theo lược đồ phản hồi của một thao tác; sai thì ném lỗi kèm chi tiết.</summary>

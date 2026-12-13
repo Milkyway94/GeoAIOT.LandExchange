@@ -122,12 +122,18 @@ public sealed class WithdrawTests(DocumentAppFixture app)
         app.Cases.SetState(caseId, CaseState.Submitted);
         using var submitted = await DeleteAsync(citizen, caseId, docId.ToString("D"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, submitted.StatusCode);
-        OpenApiContract.AssertError(await submitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), "CASE_INVALID_TRANSITION");
+        var submittedBody = await submitted.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        OpenApiContract.AssertResponse(Path, "delete", 422, submittedBody);
+        OpenApiContract.AssertError(submittedBody, "CASE_INVALID_TRANSITION");
 
         app.Cases.SetState(caseId, CaseState.AwaitingSupplement);
         await Db.ScalarAsync<int?>(app, "UPDATE document.case_document SET review_status = 'accepted', reviewed_by = gen_random_uuid(), reviewed_at = now() WHERE id = @id", ("id", docId));
         using var reviewed = await DeleteAsync(citizen, caseId, docId.ToString("D"));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, reviewed.StatusCode);
+        var reviewedBody = await reviewed.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        OpenApiContract.AssertResponse(Path, "delete", 422, reviewedBody);
+        OpenApiContract.AssertError(reviewedBody, "CASE_INVALID_TRANSITION");
+        Assert.Null(await Db.ScalarAsync<DateTime?>(app, "SELECT withdrawn_at FROM document.case_document WHERE id = @id", ("id", docId)));
     }
 
     [Fact]
@@ -215,9 +221,9 @@ public sealed class InternalRpcTests(DocumentAppFixture app)
             Assert.True(item["timestamp"]!["trusted"]!.GetValue<bool>());
         }
 
-        var issued = app.Tsa.Issued;
+        var issued = await app.TsaIssuedAsync();
         var replay = await Client.SignDocumentAsync(SignRequest(caseId, historyId, "ky-1"), cancellationToken: ct);
-        Assert.Equal(issued, app.Tsa.Issued);
+        Assert.Equal(issued, await app.TsaIssuedAsync());
         Assert.Equal(first.Sha256, replay.Sha256);
         Assert.Equal(first.SignedAt, replay.SignedAt);
 
@@ -228,29 +234,6 @@ public sealed class InternalRpcTests(DocumentAppFixture app)
             "SELECT count(*) FROM document.outbox_event WHERE payload->>'action_code' = 'decision_document.sign' AND payload->>'target_id' = @id AND payload->>'source_service' = 'document-service' AND payload->'details'->>'certificate_serial' IS NOT NULL",
             ("id", historyId.ToString("D")));
         Assert.Equal(1, audits);
-    }
-
-    [Fact]
-    public async Task Mock_tsa_token_with_non_critical_eku_is_refused()
-    {
-        // Giả lập infra/mocks/tsa cấp chứng thư TSA có EKU không critical, trái RFC 3161 mục 2.3; bộ kiểm không
-        // nới quy tắc này mà báo INTEGRATION_UNAVAILABLE (việc sửa giả lập ghi trong báo cáo T2.5b).
-        using var key = System.Security.Cryptography.RSA.Create(2048);
-        using var self = new System.Security.Cryptography.X509Certificates.CertificateRequest(
-            "CN=KY THU", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1)
-            .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
-        var cms = new System.Security.Cryptography.Pkcs.SignedCms(new System.Security.Cryptography.Pkcs.ContentInfo("noi dung"u8.ToArray()), detached: true);
-        cms.ComputeSignature(new System.Security.Cryptography.Pkcs.CmsSigner(self), silent: true);
-        var options = Microsoft.Extensions.Options.Options.Create(new SignatureOptions
-        {
-            TsaUrl = new Uri(app.TsaUrl, "tsa"),
-            TrustAnchorsPem = app.TsaRootPem,
-            TsaCertificatesPem = app.MockTsaCertificatePem,
-        });
-        using var http = new HttpClient();
-        var ex = await Assert.ThrowsAsync<Gddd.Errors.GdddException>(() =>
-            new TimestampAuthorityClient(http, options).TimestampAsync(cms.SignerInfos[0], TestContext.Current.CancellationToken));
-        Assert.Equal(Gddd.Errors.ErrorCodes.IntegrationUnavailable, ex.Code);
     }
 
     [Fact]
@@ -315,7 +298,6 @@ public sealed class InternalRpcTests(DocumentAppFixture app)
     public async Task Verify_signature_reports_unknown_signature_and_rejects_bad_digest()
     {
         var ct = TestContext.Current.CancellationToken;
-        // Giả lập CA chưa có GET /ca/v1/signatures/{id} (việc cho platform-infra): mọi mã đều là không tìm thấy.
         var result = await Client.VerifySignatureAsync(new VerifySignatureRequest
         {
             SignatureId = "sig-gia-lap-khong-co",

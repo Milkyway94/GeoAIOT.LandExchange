@@ -28,6 +28,9 @@ public static class DocumentEndpoints
         cases.MapPost("/{id:guid}/documents", UploadAsync);
         cases.MapDelete("/{id}/documents/{doc_id}", WithdrawAsync);
         api.MapGroup("/admin").AsOfficer().MapGet("/document-types", ListDocumentTypesAsync);
+
+        // Công khai (security: [] trong hợp đồng): không đọc token, không gắn người gọi, không chạm nội dung hồ sơ.
+        api.MapGet("/document-types", ListPublicDocumentTypesAsync).AllowAnonymous();
         return app;
     }
 
@@ -77,6 +80,15 @@ public static class DocumentEndpoints
         var result = await handler.HandleAsync(new WithdrawCaseDocumentCommand(caseId, documentId), ct);
         return Results.Json(new DataEnvelope<WithdrawnDocumentDto>(new WithdrawnDocumentDto(result.DocumentId, result.WithdrawnAt)),
             DocumentJsonContext.Default.DataEnvelopeWithdrawnDocumentDto);
+    }
+
+    private static async Task<IResult> ListPublicDocumentTypesAsync(
+        [Microsoft.AspNetCore.Mvc.FromQuery(Name = "case_type")] string? caseType, DocumentQueries queries, CancellationToken ct)
+    {
+        var types = await queries.ListPublicDocumentTypesAsync(caseType, ct);
+        return Results.Json(
+            new DataEnvelope<IReadOnlyList<DocumentTypeDto>>([.. types.Select(DocumentTypeDto.From)]),
+            DocumentJsonContext.Default.DataEnvelopeIReadOnlyListDocumentTypeDto);
     }
 
     private static async Task<IResult> ListDocumentTypesAsync(int? page, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "page_size")] int? pageSize, DocumentQueries queries, CancellationToken ct)
