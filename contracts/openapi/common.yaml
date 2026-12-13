@@ -670,12 +670,19 @@ components:
         sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
         chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
         của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
-        (task T2.C3). Cách lấy signature_id: CẦN CHỐT CC-169.
+        (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+        xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+        ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+        với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+        nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+        đúng người gọi (docs/04 QT-SIG6).
       properties:
         signature_id:
           type: string
+          description: SigningRequest.signature_id do nhà cung cấp cấp.
         certificate_serial:
           type: string
+          description: SigningRequest.certificate_serial.
         signed_at:
           type: string
           format: date-time

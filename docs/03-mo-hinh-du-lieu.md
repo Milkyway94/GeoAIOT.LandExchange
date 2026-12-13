@@ -545,7 +545,7 @@ Ràng buộc: `UNIQUE (certificate_no, parcel_id)`.
 | `national_id_hash` | `bytea` | không | — | sàn | Băm để khớp với `citizen.national_id_hash`. Có chỉ mục. |
 | `national_id_masked` | `text` | không | — | sàn | Dạng che một phần để hiển thị. |
 | `tax_code_enc` | `bytea` | không | — | iLIS | Mã số thuế tổ chức, mã hoá. |
-| `citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Liên kết tới tài khoản công dân trên sàn khi khớp được bằng `national_id_hash`. Rỗng nghĩa là chủ sử dụng chưa có tài khoản. |
+| `citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Liên kết tới tài khoản công dân trên sàn khi khớp được bằng `national_id_hash`. Rỗng nghĩa là chủ sử dụng chưa có tài khoản, hoặc chưa đối chiếu. Đề xuất của tài liệu (task T2.C11, từ báo cáo T2.6f): `land-parcel-service` là bên duy nhất ghi cột này, theo [API](04-api.md) `QT-P1a` — khi công dân gọi `land-parcel-service` (băm số định danh lấy từ `AccessService.ResolveCitizenBySubject`) và khi đồng bộ iLIS tạo dòng chủ sử dụng mới (`AccessService.ResolveCitizenByNationalId` theo `national_id_hash`); không có sự kiện riêng. |
 | `organization_id` | `uuid` FK → `organization.id` | không | — | sàn | Tương tự cho tổ chức. |
 | `share_ratio` | `numeric(6,4)` | không | — | iLIS | Tỷ lệ phần quyền khi đồng sử dụng, ví dụ `0.5000`. |
 | `is_primary` | `boolean` | có | `true` | iLIS | Người đứng tên chính. |
@@ -659,7 +659,7 @@ Bắt buộc định danh điện tử tổ chức từ 01/7/2025 theo Nghị đ
 | `identity_source` | `officer_identity_source` | có | `keycloak` | sàn | Nguồn danh tính, theo `AC-063`. Theo D-08 mọi tài khoản của giai đoạn 1 là `keycloak`. `platform_db` bị ràng buộc cấm; `agency_directory`, `city_sso` chưa dùng, xem ràng buộc dưới bảng. |
 | `account_valid_to` | `date` | không | — | sàn | `AC-070`: tài khoản cán bộ **có thời hạn**, không vô thời hạn. Đến ngày này mà lãnh đạo đơn vị không gia hạn thì tài khoản tự chuyển `suspended`. |
 | `mfa_enabled` | `boolean` | có | `true` | sàn | Khẳng định xác thực hai yếu tố bắt buộc (`AC-030`); Keycloak thực thi. `CHECK (mfa_enabled = true)`, không cho đặt `false` qua API. |
-| `signing_certificate_serial` | `text` | không | — | sàn | Số sê-ri chứng thư số cá nhân dùng khi duyệt hồ sơ. |
+| `signing_certificate_serial` | `text` | không | — | sàn | Số sê-ri chứng thư số cá nhân dùng khi duyệt hồ sơ. Từ task T2.C11 không dùng để kiểm chữ ký: nguồn gắn chứng thư là `document.signer_certificate_binding` (mục 6.4b); giữ, bỏ hay đồng bộ: `CC-191`. |
 | `signing_certificate_valid_to` | `date` | không | — | sàn | Ngày hết hạn chứng thư, để cảnh báo trước. |
 | `allowed_ip_cidrs` | `cidr[]` | có | `'{}'` | sàn | Dải IP được phép đăng nhập. Mảng rỗng nghĩa là lấy theo chính sách chung trong `system_setting`. |
 | `ui_preferences` | `jsonb` | có | `'{}'` | sàn | Tuỳ chọn giao diện, trong đó `table_density` nhận `compact`, `default`, `comfortable` (xem mục 9 của [kiến trúc](02-kien-truc.md)). |
@@ -1176,6 +1176,53 @@ Thêm ở task T2.C8 (`../db/document/migrations/V004__officer_signature_verific
 | `checked_at` | `timestamptz` | có | `now()` | sàn | |
 
 Bất biến (`trg_osv_immutable`, `forbid_update_delete`); `svc_document` chỉ `SELECT`, `INSERT`. Chính sách hàng: ghi được dưới phiên `system`, phiên của chính cán bộ ký (`officer_id` là người gọi), hoặc từ task T2.C10 phiên của chính công dân ký (`citizen_id` là người gọi); đọc được dưới phiên `system` hoặc cán bộ được xem nội dung hồ sơ, quản trị hệ thống không đọc (ràng buộc 9). Thời hạn lưu: `[CẦN CHỐT]` `CC-188`; tới khi chốt không tiêu huỷ tự động.
+
+### 6.4b `signer_certificate_binding` — Gắn chứng thư cá nhân với tài khoản cán bộ
+
+Thêm ở task T2.C11 (`../db/document/migrations/V006__remote_signing.sql`, schema `document`), **đề xuất của tài liệu**, từ báo cáo V2 lần 2 lỗi L4 (`CẦN CHỐT: T2.5b-SIGNER-BINDING`). `[CẦN CHỐT]` `CC-176` vẫn mở; bảng này là đề xuất mặc định đang áp. Quản trị hệ thống khai một chứng thư cá nhân của cán bộ ở nhà cung cấp ký từ xa ([tích hợp](05-tich-hop.md) mục 5.16); `document-service` lấy chứng thư từ nhà cung cấp theo `provider_signer_ref`, kiểm chuỗi, hiệu lực, thu hồi rồi mới ghi, nên số sê-ri, tổ chức cấp, chủ thể và hiệu lực **không** do người khai gõ tay. Khi kiểm chữ ký của cán bộ, chứng thư trong bản ghi chữ ký phải trùng (`certificate_issuer`, `certificate_serial`) của một dòng `active` của chính cán bộ đó ([API](04-api.md) `QT-SIG6`). Thay hai cách gắn của task T2.5b (UID trong chủ thể chứng thư bằng `officer.id`, cấu hình `Signatures:SignerBindings`): cách thứ nhất không có ở chứng thư thật, cách thứ hai không để lại dấu vết ai gắn và không dùng được trên Compose (báo cáo V2 lần 2, L4).
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `officer_id` | `uuid` | có | — | sàn | Cán bộ dùng chứng thư. Tham chiếu `identity.officer(id)`, khác schema, không khoá ngoại. |
+| `provider_code` | `text` | có | — | sàn | Mã nhà cung cấp ký từ xa, dạng `^[a-z][a-z0-9_]*$` (máy phát triển: `ca_mock`). |
+| `provider_signer_ref` | `text` | có | — | CA | Định danh người ký ở nhà cung cấp (tài khoản ký từ xa; giả lập `infra/mocks/ca`: `key_id`). Không phải bí mật. |
+| `certificate_serial` | `text` | có | — | CA | Số sê-ri dạng chuẩn: chữ thường hệ 16, không dấu `:`, không số 0 đứng đầu (`chk_scb_serial`). |
+| `certificate_issuer`, `certificate_subject` | `text` | có | — | CA | Tên phân biệt của tổ chức cấp và của chủ thể, dạng RFC 4514. |
+| `certificate_valid_from`, `certificate_valid_to` | `timestamptz` | có | — | CA | Hiệu lực chứng thư; `valid_to > valid_from`. |
+| `status` | `text` | có | `active` | sàn | `active` hoặc `revoked` (`chk_scb_status`). |
+| `declared_by` | `uuid` | có | — | sàn | Quản trị hệ thống khai; khác `officer_id` (`chk_scb_not_self_declared`). |
+| `declared_at` | `timestamptz` | có | `now()` | sàn | |
+| `declare_reason` | `text` | có | — | sàn | Căn cứ khai (ví dụ số văn bản cấp chứng thư). |
+| `revoked_by`, `revoked_at`, `revoke_reason` | `uuid`, `timestamptz`, `text` | không | — | sàn | Cả ba có giá trị đúng khi `status = revoked` (`chk_scb_revocation`). |
+| `version` | `integer` | có | `1` | sàn | |
+
+Một chứng thư (`certificate_issuer`, `certificate_serial`) và một tài khoản ký (`provider_code`, `provider_signer_ref`) chỉ gắn với một cán bộ đang `active` (`uq_scb_active_certificate`, `uq_scb_active_provider_ref`); một cán bộ có thể có nhiều dòng `active` khi đang thay chứng thư. Chỉ một chuyển trạng thái `active` → `revoked`, chỉ sửa ba cột thu hồi và `version` tăng đúng 1 (`trg_scb_update`); không xoá (`trg_scb_no_delete`). Chính sách hàng: đọc được dưới phiên `system`, phiên cán bộ đọc dòng của chính mình, phiên có vai trò `system_admin` đọc mọi dòng (dữ liệu tài khoản cán bộ, không phải hồ sơ nghiệp vụ); khai chỉ dưới phiên `system_admin` với `declared_by` là người gọi; thu hồi dưới phiên `system_admin` (`revoked_by` là người gọi) hoặc `system`. Mỗi lần khai, thu hồi ghi `audit_log` (`signer_binding.declare`, `signer_binding.revoke`, [bảo mật](09-bao-mat.md) mục 9.5). Hai cột `identity.officer.signing_certificate_serial`, `signing_certificate_valid_to` (mục 5) **không** dùng để kiểm chữ ký từ T2.C11; giữ hay bỏ, hay đồng bộ từ bảng này: `[CẦN CHỐT]` `CC-191`.
+
+### 6.4c `signing_request` — Yêu cầu ký từ xa
+
+Thêm ở task T2.C11 (cùng migration), **đề xuất của tài liệu**, từ báo cáo V2 lần 2 lỗi L5. `[CẦN CHỐT]` `CC-169` vẫn mở; đây là đường lấy `signature_id` của đề xuất mặc định "ký từ xa qua nhà cung cấp" ([API](04-api.md) mục 3.6a). Một dòng là một lời mời ký gửi xuống thiết bị của người ký qua nhà cung cấp.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `officer_id`, `citizen_id` | `uuid` | đúng một | — | sàn | Người ký (`chk_sr_signer`), khác schema, không khoá ngoại. |
+| `binding_id` | `uuid` | khi là cán bộ | — | sàn | Dòng `signer_certificate_binding` dùng để gửi lời mời; có đúng khi `officer_id` có (`chk_sr_binding`). |
+| `provider_code` | `text` | có | — | sàn | Như mục 6.4b. |
+| `provider_request_ref` | `text` | có | — | CA | Mã yêu cầu ở nhà cung cấp; duy nhất theo nhà cung cấp (`uq_sr_provider_request`). |
+| `action_code`, `target_type`, `target_id`, `target_version` | `text` | ba khoá đầu có | — | client | Đầu đối tượng được ký ([bảo mật](09-bao-mat.md) mục 9.4a); `target_version` dạng số thập phân ngắn nhất hoặc rỗng. |
+| `canonical_json` | `bytea` | có | — | sàn | Chuỗi JCS của đối tượng được ký. Có thể chứa dữ liệu cá nhân của thân yêu cầu. |
+| `signed_digest` | `bytea` | có | — | sàn | SHA-256 của `canonical_json`, 32 byte (`chk_sr_digest`); là thứ gửi cho nhà cung cấp. |
+| `canonicalization_version` | `text` | có | `jcs-v1` | sàn | |
+| `display_text` | `text` | không | — | client | Câu ngắn hiện trên thiết bị người ký, 1–200 ký tự, không chứa dữ liệu cá nhân. |
+| `status` | `text` | có | `pending` | sàn | `pending`, `signed`, `rejected` (người ký từ chối trên thiết bị hoặc nhà cung cấp từ chối), `expired` (`chk_sr_status`). Không liên quan tới `case_state` `rejected` của hồ sơ. |
+| `status_reason` | `text` | khi `rejected`, `expired` | — | sàn | Mã lý do dạng `^[a-z][a-z0-9_]*$`, ví dụ `declined_by_signer`, `provider_rejected`, `expired_unconfirmed`. |
+| `signature_id`, `certificate_serial`, `signed_at` | `text`, `text`, `timestamptz` | khi `signed` | — | CA | Kết quả nhà cung cấp trả; `signature_id`, `certificate_serial` là hai trường của khối `Signature` client gửi kèm thao tác nghiệp vụ. |
+| `expires_at` | `timestamptz` | có | — | sàn | Hạn xác nhận; `> created_at`. |
+| `created_at`, `completed_at` | `timestamptz` | `created_at` có | `now()` | sàn | `completed_at` có đúng khi trạng thái cuối. |
+| `version` | `integer` | có | `1` | sàn | |
+
+Một người ký chỉ có một yêu cầu `pending` cho cùng `signed_digest` (`uq_sr_pending_digest`): gửi lại trả yêu cầu đang chờ, không đẩy hai lời mời xuống thiết bị. Chỉ một chuyển `pending` → `signed`, `rejected` hoặc `expired`, chỉ sửa cột kết quả, `version` tăng đúng 1 (`trg_sr_update`); bất biến sau đó và không xoá (`trg_sr_no_delete`). Chính sách hàng: đọc, tạo, cập nhật dưới phiên `system` hoặc của chính người ký (cán bộ hay công dân); quản trị hệ thống không đọc yêu cầu của người khác (ràng buộc 9). Một yêu cầu `signed` **không** thay bước kiểm chữ ký: thao tác nghiệp vụ vẫn gọi `DocumentService.VerifySignature` (`QT-SIG1`). Thời hạn lưu: như `CC-188`.
 
 ### 6.5 `case_state_history` — Lịch sử trạng thái và quyết định
 

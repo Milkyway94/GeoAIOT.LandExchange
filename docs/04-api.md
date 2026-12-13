@@ -137,6 +137,7 @@ thư viện kiểm thử đọc thẳng cột cuối, như cách đọc [`contra
 | `AUTH_IDENTITY_LEVEL_INSUFFICIENT` | 403 | Cần VNeID mức 2 cho thao tác này. | Hướng dẫn công dân nâng mức định danh. | Thao tác này cần tài khoản định danh điện tử VNeID mức 2. |
 | `AUTH_SIGNATURE_REQUIRED` | 403 | Thao tác cần chữ ký số cá nhân. | Gọi luồng ký số. | Thao tác này cần chữ ký số cá nhân. |
 | `AUTH_SIGNATURE_INVALID` | 403 | Có chữ ký số nhưng không hợp lệ: sai chữ ký, chứng thư hết hạn hoặc bị thu hồi, chứng thư không thuộc người gọi, hoặc chữ ký không khớp bản băm dạng chuẩn của thao tác ([bảo mật](09-bao-mat.md) mục 9.4a). Thêm ở task T2.C3 (báo cáo T2.7b), đề xuất của tài liệu. | Không thử lại với cùng chữ ký; ký lại hoặc kiểm chứng thư. | Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại. |
+| `SIGNER_CERTIFICATE_NOT_REGISTERED` | 422 | Chưa có chứng thư cá nhân dùng được để ký từ xa: cán bộ chưa được quản trị hệ thống khai chứng thư đang hiệu lực, hoặc nhà cung cấp ký số không có tài khoản ký cho người gọi, hoặc chứng thư được khai không hợp lệ (mục 3.6a `QT-SR2`, `QT-SR3`, `QT-SB3`). Thêm ở task T2.C11, đề xuất của tài liệu. | Cán bộ: đề nghị quản trị hệ thống khai chứng thư. Công dân: hướng dẫn đăng ký dịch vụ ký số với nhà cung cấp. Không thử lại ngay. | Chưa có chứng thư số cá nhân dùng được để ký. Vui lòng đăng ký chứng thư số rồi thử lại. |
 | `PERMISSION_DENIED` | 403 | Thiếu quyền theo hành động. | Hiện thông báo, không thử lại. | Tài khoản không có quyền thực hiện thao tác này. |
 | `DATA_SCOPE_DENIED` | 403 | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. | Hiện thông báo kèm đề nghị chuyển cán bộ phụ trách đúng địa bàn. | Đối tượng nằm ngoài địa bàn cán bộ phụ trách. |
 | `IP_NOT_ALLOWED` | 403 | Địa chỉ IP không thuộc dải mạng cơ quan. | Hiện thông báo, không thử lại. | Địa chỉ mạng không thuộc dải mạng cơ quan được phép. |
@@ -224,6 +225,8 @@ Bắt buộc header `Idempotency-Key` (chuỗi UUID v4 hoặc ULID, tối đa 64
 | `POST /api/v1/admin/users` | Tránh tạo hai tài khoản cán bộ. Thêm ở task T2.C3 (báo cáo T2.2c). |
 | `POST /api/v1/me/privacy-requests`, `POST /api/v1/me/deletion-request` | Thời hạn 72 giờ tính từ lần nhận đầu; không sinh hai yêu cầu. |
 | `POST /api/v1/me/parcels/reconcile-request` | Không xếp hai yêu cầu đối chiếu cho cùng lần bấm. Thêm ở task T2.C3. |
+| `POST /api/v1/signing-requests`, `POST /api/v1/admin/signing-requests` | Không gửi hai lời mời ký xuống thiết bị người ký cho cùng lần bấm. Thêm ở task T2.C11 (đề xuất); ngoài khoá này còn quy tắc một yêu cầu `pending` cho cùng người ký và mã băm (`QT-SR4`). |
+| `POST /api/v1/admin/signer-bindings` | Không khai hai lần cùng một chứng thư. Thêm ở task T2.C11 (đề xuất). |
 
 Hành vi: lưu khoá cùng băm của thân yêu cầu trong 24 giờ.
 
@@ -253,13 +256,25 @@ Giới hạn tần suất **do API Gateway thực thi**, không do service; xem 
 | Tra cứu công khai (`GET /listings`, `/parcels/{parcel_code}`, `/land-prices`) | 120 yêu cầu mỗi phút cho mỗi IP | Chịu được người dùng thật, chặn thu thập dữ liệu hàng loạt. |
 | Tile bản đồ (`GET /tiles/**`) | 600 yêu cầu mỗi phút cho mỗi IP | Một lần kéo bản đồ sinh nhiều tile. |
 | Đăng nhập VNeID (`POST /auth/vneid/**`) | 10 yêu cầu mỗi phút cho mỗi IP | Chống thử lại hàng loạt. |
-| Đăng nhập cán bộ (trang của realm cán bộ trên Keycloak) | Cấu hình chống dò của Keycloak, không phải giới hạn của API sàn | Theo D-08 sàn không nhận mật khẩu cán bộ. Ngưỡng 5 lần sai liên tiếp (`AC-035`, tính cả yếu tố thứ hai) đặt ở realm cán bộ; gateway cụm quản trị vẫn giới hạn 20 yêu cầu mỗi 15 phút cho mỗi IP tới trang đăng nhập (đề xuất). |
+| Đăng nhập cán bộ (trang của realm cán bộ trên Keycloak) | Cấu hình chống dò của Keycloak, không phải giới hạn của API sàn | Theo D-08 sàn không nhận mật khẩu cán bộ. Ngưỡng 5 lần sai liên tiếp (`AC-035`, tính cả yếu tố thứ hai) đặt ở realm cán bộ; gateway cụm quản trị giới hạn thêm theo IP (đề xuất, đoạn "Đếm lượt đăng nhập cán bộ" dưới bảng). |
+| Yêu cầu ký từ xa (`POST /signing-requests`, `POST /admin/signing-requests`) | 10 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11; khoá đếm theo `T2.1-RL-KEY`) | Mỗi lần tạo là một lời mời ký đẩy xuống thiết bị người ký và một lượt gọi nhà cung cấp. |
+| Thăm dò yêu cầu ký (`GET /signing-requests/{id}`, `GET /admin/signing-requests/{id}`) | 60 yêu cầu mỗi phút cho mỗi người ký (đề xuất, task T2.C11) | Client thăm dò theo `poll_after_seconds` (đề xuất 2 giây) tới khi có trạng thái cuối. |
 | Tra cứu mã xác minh công khai (`GET /verification-codes/{code}`) | 20 yêu cầu mỗi phút và 200 yêu cầu mỗi giờ cho mỗi IP | Endpoint công khai duy nhất chạm tới dữ liệu nhật ký. Chống dò quét: xem mục 3.16. |
 | Tải tệp (`POST /cases/{id}/documents`) | 30 yêu cầu mỗi giờ cho mỗi công dân | |
 | Kết xuất (`POST /admin/exports`) | 10 yêu cầu mỗi giờ cho mỗi cán bộ | |
 | Mặc định cho mọi đường dẫn đã đăng nhập | 300 yêu cầu mỗi phút | |
 
 Khi vượt: HTTP 429, `RATE_LIMITED`, header `Retry-After` (giây) và `X-RateLimit-Remaining`.
+
+**Đếm lượt đăng nhập cán bộ** — đề xuất của tài liệu (task T2.C11, từ báo cáo V2 lần 2 ghi nhận G7), chờ `CC-130` và `T2.1-RL-KEY`. "Trang đăng nhập" ở bảng trên là hai nhóm đường dẫn của realm cán bộ: `/realms/officers/protocol/openid-connect/auth` và `/realms/officers/login-actions/*`. Bản đầu (T2.18) đếm mọi yêu cầu `GET`, `POST` tới hai nhóm này, 20 mỗi 15 phút mỗi IP; một lượt đăng nhập đủ hai yếu tố tốn 4 yêu cầu (`GET` trang, `POST` mật khẩu, `GET` và `POST` bước yêu cầu thêm), nên một IP chỉ đăng nhập được 5 lượt mỗi 15 phút, và ở cơ quan dùng chung IP qua NAT đó là trần của cả cơ quan. Từ T2.C11:
+
+| Nhóm | Đếm vào giới hạn đăng nhập | Giới hạn |
+|---|---|---|
+| `POST /realms/officers/login-actions/authenticate`, `POST /realms/officers/login-actions/reset-credentials` | Có: đây là nơi gửi mật khẩu, mã TOTP và yêu cầu đặt lại mật khẩu, tức nơi dò được | **60 yêu cầu mỗi 15 phút cho mỗi IP** (đề xuất; một lượt đăng nhập đủ hai yếu tố tốn 2 yêu cầu, nên khoảng 30 lượt mỗi IP mỗi 15 phút) |
+| `GET` mọi đường dẫn `/protocol/openid-connect/auth` và `/login-actions/*`; `POST /login-actions/required-action` (đăng ký TOTP sau khi đã qua mật khẩu) | Không | Nhóm `anonymous-other` theo IP (mặc định của cụm quản trị) |
+| Endpoint token `/realms/officers/protocol/openid-connect/token` (đổi mã, làm mới token, `client_credentials`), discovery, JWKS, logout, tài nguyên tĩnh | Không | Nhóm `anonymous-other` theo IP. Realm cán bộ tắt cấp token bằng mật khẩu (`directAccessGrantsEnabled: false`) nên endpoint token không dùng để dò mật khẩu |
+
+Chống dò theo từng tài khoản vẫn do Keycloak (5 lần sai, `AC-035`); giới hạn theo IP chỉ chặn dò trải trên nhiều tài khoản. Số 60 là đề xuất, chưa có số liệu số cán bộ sau một IP; ngưỡng thật thuộc `CC-130`.
 
 ### 1.8 Header chung
 
@@ -335,6 +350,7 @@ Hai quy tắc đi kèm bảng trên:
 | `/cases/{id}/documents/**`, `/admin/document-types` | `document-service` | Bảng trước T0.7. Bỏ mẫu `admin/documents` (không có đường dẫn) |
 | `/case-procedures` | `transaction-service` | Đề xuất của tài liệu, thêm ở task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4): bước và thời hạn dự kiến theo hình thức, đọc `system_setting` do `transaction-service` sở hữu. Đường dẫn công khai |
 | `/document-types` | `document-service` | Đề xuất của tài liệu, thêm ở task T2.C3 (cùng mục 4): thành phần hồ sơ theo hình thức, bảng `document_type` do `document-service` sở hữu. Đường dẫn công khai, khác `/admin/document-types` |
+| `/signing-requests/**`, `/admin/signing-requests/**`, `/admin/signer-bindings/**` | `document-service` | Đề xuất của tài liệu, thêm ở task T2.C11 (báo cáo V2 lần 2, L4, L5; `CC-169`, `CC-176` còn mở): yêu cầu ký từ xa và gắn chứng thư (mục 3.6a). `document-service` sở hữu `signing_request`, `signer_certificate_binding` và đầu nối nhà cung cấp ký số. `/signing-requests` là đường dẫn của cụm công khai (công dân), hai nhóm sau của cụm quản trị |
 | `/admin/integrations/**`, `/admin/sync-jobs/**`, `/admin/sync-errors/**`, `/webhooks/**` | `integration-gateway` | Bảng trước T0.7 |
 | `/admin/settings/**`, `/admin/reject-reasons/**`, `/admin/transaction-type-compatibility/**` | `transaction-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (câu hỏi cấu hình dưới bảng). `transaction-service` sở hữu `system_setting`, `system_setting_history`, `reject_reason`, `transaction_type_compatibility` |
 | `/admin/data-quality/**` | `reporting-service` | Đề xuất của tài liệu, `[CẦN CHỐT]` (cùng câu hỏi cấu hình). `reporting-service` sở hữu `data_quality_threshold` |
@@ -736,6 +752,7 @@ Thân phản hồi (200):
 | Quy tắc | Nội dung |
 |---|---|
 | QT-P1 | Tìm thửa theo `parcel_owner.national_id_hash` của công dân, chỉ bản ghi `valid_to IS NULL`. Danh sách chỉ hiện thửa đã số hoá và khớp số định danh. |
+| QT-P1a | Đề xuất của tài liệu (task T2.C11, từ báo cáo T2.6f). **Gắn `parcel_owner.citizen_id`**: `land-parcel-service` là bên duy nhất ghi cột này, không có sự kiện riêng, hai thời điểm: (a) mỗi yêu cầu của công dân tới `land-parcel-service`, băm số định danh lấy từ `AccessService.ResolveCitizenBySubject` (trường `national_id_hash`, thêm ở T2.C11); trước khi chạy `QT-P1`, ghi `citizen_id` cho các dòng `valid_to IS NULL`, `owner_kind = citizen`, `citizen_id IS NULL` có cùng `national_id_hash` (lệnh cập nhật lặp lại không đổi gì); (b) khi đồng bộ iLIS tạo dòng chủ sử dụng mới có `national_id_hash`, gọi `AccessService.ResolveCitizenByNationalId` với `national_id_hash`; có công dân thì ghi `citizen_id`, `NOT_FOUND` thì để rỗng và chờ (a). Dòng đã có `citizen_id` khác với công dân khớp băm là dữ liệu lệch: không ghi đè, ghi nhật ký kỹ thuật. Mọi phép kiểm "công dân này là chủ sử dụng" ở `land-parcel-service` vẫn so theo `national_id_hash` (`QT-P1`); `citizen_id` là liên kết để service khác (`transaction-service` qua `ParcelOwner.citizen_id` của gRPC) không phải giữ băm. |
 | QT-P2 | Mọi trường có nguồn `iLIS` là chỉ đọc. Không có endpoint nào cho công dân hay cán bộ sửa trực tiếp dữ liệu gốc. |
 | QT-P3 | `reference_price` tính từ bảng giá đang hiệu lực nhân hệ số K, là **giá tham chiếu nhà nước**, không phải giá thị trường. |
 | QT-P4 | `sync_status` khác `matched` thì `trade_status` là `locked` và thửa không nộp được hồ sơ. |
@@ -1424,9 +1441,10 @@ Thân phản hồi (200):
 |---|---|
 | QT-SIG1 | **Trước khi ghi quyết định** (trước khi mở giao dịch ghi `transaction_case`, `case_state_history`, `outbox_event`), service gọi `DocumentService.VerifySignature` (gRPC) với `signature_id`, `certificate_serial`, người ký (`officer_id` của token cán bộ, hoặc `citizen_id` khi công dân nộp), `signed_digest` và **bắt buộc** `signed_object` theo [bảo mật](09-bao-mat.md) mục 9.4a: `action_code` là mã thao tác ghi `audit_log` của chính thao tác (`case.approve`, `case.reject`, `case.leader_approve`, `case.leader_reject` khi `/leader-approve` có `decision = reject`, `case.submit`), `target_type = transaction_case`, `target_id` là `id` hồ sơ, `target_version` là giá trị `If-Match` đã chuẩn hoá (chuỗi, `null` khi thao tác không dùng `If-Match`), `body` là thân yêu cầu bỏ khối `signature`. Không gọi kiểm thì không được ghi: không có cờ, cấu hình hay nhánh nào nhận `signature_id` mà không kiểm. |
 | QT-SIG2 | `valid = false` (mọi `failure_reason`, kể cả `digest_mismatch`, `signer_mismatch`, `certificate_revoked`) trả `403 AUTH_SIGNATURE_INVALID`, không ghi thay đổi, không ghi `audit_log` quyết định (lần kiểm đã được `document-service` lưu). Không đưa `failure_reason` vào `message`; được đưa vào `details` `[{"field": "signature", "issue": "<failure_reason>"}]`. |
-| QT-SIG3 | `VerifySignature` trả `UNAVAILABLE`, `DEADLINE_EXCEEDED` hoặc không gọi được: trả `502 INTEGRATION_UNAVAILABLE` (mục 1.5), không ghi thay đổi; client thử lại được với cùng `Idempotency-Key`. `INVALID_ARGUMENT` từ `VerifySignature` (ví dụ `target_version` có số 0 đứng đầu) trả `400 VALIDATION_FAILED`. |
+| QT-SIG3 | `VerifySignature` trả `UNAVAILABLE`, `DEADLINE_EXCEEDED` hoặc không gọi được: trả `502 INTEGRATION_UNAVAILABLE` (mục 1.5), không ghi thay đổi; client thử lại được với cùng `Idempotency-Key`. `INVALID_ARGUMENT` từ `VerifySignature` (ví dụ `target_version` có số 0 đứng đầu) trả `400 VALIDATION_FAILED`. `details` của lỗi 400 này (task T2.C11, đề xuất, từ báo cáo T2.6f): `[{"field": "signature", "issue": "invalid_argument"}]`; khi `If-Match` sai dạng thì như mục 9.4a ở [bảo mật](09-bao-mat.md), `details` trỏ header `If-Match`. Riêng trường hợp `document-service` từ chối vì có cả `citizen_id` và `officer_id` (gRPC `INVALID_ARGUMENT` kèm `google.rpc.BadRequest` có vi phạm trường `citizen_id`, mô tả `conflicts_with_officer_id`): `issue` là `conflicts_with_officer_id`. Đây là lỗi lập trình của bên gọi (token công dân không mang `officer_id` và ngược lại), service nên chặn trước khi gọi. |
 | QT-SIG4 | Thiếu khối `signature` ở thao tác bắt buộc ký số trả `403 AUTH_SIGNATURE_REQUIRED` như trước (`QT-AC7`). Thứ tự kiểm: bốn chặng của [phân quyền](06-phan-quyen.md) mục 7.1 trước, chữ ký sau (`AC-051`), rồi mới ghi. |
 | QT-SIG5 | Ghi `case_state_history.signature_id` bằng `signature_id` đã kiểm hợp lệ. `signed_at` của phản hồi `VerifySignature` không thay thời điểm quyết định. |
+| QT-SIG6 | Đề xuất của tài liệu (task T2.C11, thay `CẦN CHỐT: T2.5b-SIGNER-BINDING`; `CC-176`, `CC-189` còn mở). **Chứng thư phải thuộc đúng người gọi.** Cán bộ: chứng thư trong bản ghi chữ ký ở nhà cung cấp phải trùng (`certificate_issuer`, `certificate_serial`) của một dòng `signer_certificate_binding` `active` của chính `officer_id` ([mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.4b); không có thì `signer_mismatch`. Không còn hai cách gắn của T2.5b (UID trong chứng thư bằng `officer.id`, cấu hình `Signatures:SignerBindings`). Công dân: `document-service` lấy số định danh qua `AccessService.GetCitizenSignerIdentity` và so với số định danh ghi trong chủ thể chứng thư (thuộc tính UID dạng `CCCD:<12 chữ số>` hoặc `CMND:<số>`, hoặc `serialNumber` cùng dạng; dạng chính xác theo từng tổ chức cấp: `[CẦN CHỐT]` `CC-192`); lệch thì `signer_mismatch`; chứng thư không mang số định danh nhận ra được thì giữ cách của T2.C10: không kiểm gắn, ghi `evidence.signer_binding = not_checked_cc189`. Chữ ký không bắt buộc đi qua `signing_request` (mục 3.6a): quy tắc gắn áp cho mọi chữ ký, kể cả chữ ký có được bằng đường khác sau này (USB token). |
 
 #### `POST /api/v1/admin/cases/{id}/approve`
 
@@ -1579,6 +1597,64 @@ Vai trò: `verif`.
 ```
 
 `reason_code` nhận `dispute`, `restriction`, `data_mismatch`, `court_order`, `other`. Phản hồi đặt `state = 'suspended'`, dừng đếm thời hạn, và phát `case.suspended`. Hồ sơ bị dừng vì bất kỳ lý do nào thì tiền cọc (nếu đã có) giữ nguyên tại Kho bạc: hệ thống không tự hoàn trả và không tự sinh `escrow_movement` loại `refund_out` (quyết định của người điều hành dự án ngày 10/12/2026, [kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.2 mã `QD-COC-01`). Hai bên tranh chấp về chính tiền cọc thì `escrow_deposit.status = 'disputed'`. Xử lý tiền cọc sau tạm dừng theo `CC-121`, `CC-30` `[CẦN CHỐT]`, Văn phòng Đăng ký đất đai thành phố trả lời.
+
+### 3.6a Ký số cá nhân: yêu cầu ký từ xa và gắn chứng thư
+
+**Đề xuất của tài liệu** (task T2.C11, từ báo cáo V2 lần 2 lỗi L4, L5), không phải bản chốt. `[CẦN CHỐT]` `CC-169` (hình thức ký: USB token, ký từ xa, hay cả hai; đường lấy `signature_id`), `CC-176` (gắn chứng thư với cán bộ) và `CC-189` (chữ ký của công dân khi nộp) **vẫn mở**; mục này là **đề xuất mặc định đang áp** để giao diện nộp và duyệt chạy được trên môi trường thật, như đã làm với `CC-103`. Chủ đầu tư chốt khác thì sửa mục này, không sửa `QT-SIG1`–`QT-SIG5`: các thao tác nghiệp vụ chỉ nhận khối `Signature` đã có.
+
+**Hình thức đề xuất: ký từ xa (remote signing) qua nhà cung cấp dịch vụ chứng thực.** Khoá bí mật nằm ở nhà cung cấp; người ký xác nhận từng lần ký trên ứng dụng ký số của mình (giả lập `infra/mocks/ca` tự xác nhận). Sàn chỉ gửi mã băm, không gửi thân yêu cầu ([bảo mật](09-bao-mat.md) mục 9.3 "Chứng thư dùng của ai": sàn không giữ khoá của cán bộ). Ký bằng USB token tại máy cán bộ (nêu ở [kiến trúc](02-kien-truc.md) `ADR-007` và [tích hợp](05-tich-hop.md) mục 5.16) là **hướng thứ hai, chưa làm, không bỏ**: khi làm, client ký mã băm tại máy rồi gửi chữ ký cho `document-service` qua một loại yêu cầu ký khác; `QT-SIG6` áp nguyên.
+
+**Service sở hữu: `document-service`**, gọi thẳng đầu nối nhà cung cấp ký số của chính nó, không đi qua `integration-gateway`. Lý do: (1) `document-service` đã giữ đầu nối CA (bộ chuyển đổi ở [tích hợp](05-tich-hop.md) mục 5.16, kiểm chữ ký `VerifySignature`, bảng `officer_signature_verification`) và đầu nối TSA; tách phần tạo chữ ký sang `integration-gateway` thì hai service cùng gọi một nhà cung cấp với hai bộ chuyển đổi, cấu hình và chứng thư tin cậy; (2) CA và TSA là tích hợp kỹ thuật ở phần hai chương 05, không thuộc 8 đầu nối của `integration-gateway` ([kiến trúc](02-kien-truc.md) mục 3.2), và `blockchain-service` cũng gọi thẳng TSA; (3) không thêm lời gọi gRPC nào vào đường ký, nên không thêm điểm hỏng. Đổi nhà cung cấp là đổi bộ chuyển đổi của `document-service`. Ghi lời gọi ra ngoài vào `integration_call_log` hay không theo câu hỏi chung ở đầu chương 05.
+
+```mermaid
+sequenceDiagram
+  participant C as Client (web)
+  participant D as document-service
+  participant P as Nhà cung cấp ký từ xa
+  participant S as Ứng dụng ký số của người ký
+  participant T as transaction-service
+  C->>D: POST /signing-requests {signed_object}
+  D->>D: JCS, SHA-256, chọn chứng thư (QT-SR2, QT-SR3)
+  D->>P: POST /ca/v1/sign-requests {signer_ref, hash}
+  P-->>S: Lời mời ký
+  D-->>C: 201 {id, status: pending, expires_at}
+  S->>P: Xác nhận
+  loop mỗi poll_after_seconds
+    C->>D: GET /signing-requests/{id}
+    D->>P: GET /ca/v1/sign-requests/{ref}
+  end
+  D->>P: GET /ca/v1/signatures/{signature_id}
+  D-->>C: 200 {status: signed, signature_id, certificate_serial}
+  C->>T: POST /cases/{id}/submit {signature, ...}
+  T->>D: VerifySignature (QT-SIG1, QT-SIG6)
+```
+
+| Phương thức | Đường dẫn | Ai gọi | Mã quyền |
+|---|---|---|---|
+| POST | `/api/v1/signing-requests` | `citizen` | Không có mã riêng; người ký là chính công dân theo token |
+| GET | `/api/v1/signing-requests/{id}` | `citizen` | Chỉ yêu cầu của chính mình; khác người trả 404 |
+| POST | `/api/v1/admin/signing-requests` | Mọi cán bộ `ACTIVE` | Không có mã riêng; quyền của thao tác được kiểm ở bước thao tác (`QT-SIG4`) |
+| GET | `/api/v1/admin/signing-requests/{id}` | Cán bộ | Chỉ yêu cầu của chính mình |
+| GET | `/api/v1/admin/signer-bindings` | Cán bộ | `user.manage`: mọi dòng; không có: chỉ dòng của chính mình |
+| POST | `/api/v1/admin/signer-bindings` | `system_admin` | `user.manage` |
+| POST | `/api/v1/admin/signer-bindings/{id}/revoke` | `system_admin` | `user.manage` |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-SR1 | **Đối tượng được ký do client gửi** (`signed_object`: `action_code`, `target_type`, `target_id`, `target_version`, `body`), đúng đối tượng mà service nhận thao tác sẽ dựng lại theo `QT-SIG1` và [bảo mật](09-bao-mat.md) mục 9.4a. `document-service` kiểm dạng (`target_version` dạng số thập phân ngắn nhất hoặc `null`, `body` là đối tượng JSON không có khoá `signature`), tuần tự hoá JCS bằng thư viện dùng chung, băm SHA-256, lưu chuỗi JCS ở `signing_request.canonical_json`. Sai dạng: `400 VALIDATION_FAILED`. `document-service` **không** kiểm người gọi có quyền làm thao tác đó: ký một nội dung không cho quyền làm gì, quyền được kiểm khi gửi thao tác. |
+| QT-SR2 | **Cán bộ**: chọn dòng `signer_certificate_binding` `active` của chính cán bộ có `certificate_valid_to` sau thời điểm hiện tại; nhiều dòng thì lấy dòng có `certificate_valid_to` muộn nhất, trừ khi client gửi `binding_id`. Không có dòng nào, hoặc `binding_id` không phải của cán bộ, đã thu hồi hay đã hết hạn: `422 SIGNER_CERTIFICATE_NOT_REGISTERED`. Gửi nhà cung cấp `provider_signer_ref` của dòng đó. |
+| QT-SR3 | **Công dân**: lấy số định danh qua `AccessService.GetCitizenSignerIdentity`; tài khoản không `ACTIVE`: `403 PERMISSION_DENIED`. Định danh người ký gửi nhà cung cấp là số định danh cá nhân (đề xuất; nhà cung cấp thật định danh tài khoản ký bằng gì: `CC-192`). Số định danh không lưu ở `document-service`, không ghi nhật ký. Nhà cung cấp trả không có tài khoản ký cho người này: `422 SIGNER_CERTIFICATE_NOT_REGISTERED`. Ký số khi nộp vẫn là đề xuất `CC-189`; công dân không có chứng thư thì chưa nộp trực tuyến được, hướng dẫn nộp tại quầy. |
+| QT-SR4 | Header `Idempotency-Key` bắt buộc (mục 1.6). Ngoài ra, cùng người ký và cùng `signed_digest` mà đã có yêu cầu `pending` chưa quá hạn thì trả `200` với yêu cầu đó, không gửi lời mời mới (`uq_sr_pending_digest`). |
+| QT-SR5 | **Thời hạn**: `expires_at` = thời điểm tạo cộng cấu hình `Signatures:SigningRequestTtl`, mặc định **5 phút** (đề xuất, `CC-194`), không dài hơn hạn nhà cung cấp trả về. Hết hạn mà nhà cung cấp chưa xác nhận: `expired`, `status_reason = expired_unconfirmed`, và `document-service` báo huỷ cho nhà cung cấp nếu nhà cung cấp hỗ trợ. Một tiến trình nền đánh dấu `expired` các yêu cầu `pending` quá hạn mà client không hỏi lại. |
+| QT-SR6 | **Thăm dò**: `GET` một yêu cầu `pending` thì `document-service` hỏi nhà cung cấp rồi cập nhật trước khi trả. Nhà cung cấp báo đã ký: lấy bản ghi chữ ký (`GET /ca/v1/signatures/{signature_id}`), kiểm mã băm bằng `signed_digest` và chứng thư thuộc đúng người ký theo `QT-SIG6`; khớp thì `signed` kèm `signature_id`, `certificate_serial` (dạng chuẩn như [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 6.4b), `signed_at`; lệch thì `rejected`, `status_reason = provider_mismatch` — không bao giờ đưa cho client một `signature_id` mà bước kiểm sẽ từ chối. Người ký từ chối: `rejected`, `declined_by_signer`; nhà cung cấp từ chối: `rejected`, `provider_rejected`. Nhà cung cấp không phản hồi: `502 INTEGRATION_UNAVAILABLE`, yêu cầu giữ `pending`. Phản hồi có `poll_after_seconds` (đề xuất 2) khi còn `pending`. Trạng thái cuối không đổi nữa. |
+| QT-SR7 | Một yêu cầu `signed` **không** thay bước kiểm: thao tác nghiệp vụ vẫn gọi `DocumentService.VerifySignature` (`QT-SIG1`), lần kiểm đó được lưu ở `officer_signature_verification`. Yêu cầu ký không phải quyết định hành chính nên không ghi `audit_log`; nhật ký kỹ thuật không chứa `canonical_json` và số định danh. |
+| QT-SR8 | **Không có chữ ký giả.** Mã sản phẩm không có cờ, cấu hình hay nhánh nào tự đặt `signed` hoặc tự sinh `signature_id`; mọi `signature_id` do nhà cung cấp cấp. Máy phát triển và Compose trỏ `Signatures:RemoteSigningUrl` tới `infra/mocks/ca`, là bên duy nhất tự xác nhận. |
+| QT-SR9 | Giao diện: bước ký của hộp thoại `UI-11` (cổng quản trị) và bước 5 "Ký số và gửi" (cổng công dân, [màn hình](07-man-hinh.md) `C-09`, `C-18`–`C-20`) gọi `POST`, hiện "Đang chờ xác nhận trên ứng dụng ký số" kèm thời gian còn lại, thăm dò, rồi gửi thao tác với `signature_id`, `certificate_serial` vừa nhận. `rejected`, `expired` hoặc thao tác trả `403 AUTH_SIGNATURE_INVALID`: giữ nguyên dữ liệu đã nhập, cho ký lại bằng yêu cầu mới. Thân thao tác gửi đi phải đúng `body` đã ký, nếu không thì `digest_mismatch`. |
+| QT-SB1 | `GET /admin/signer-bindings`: có `user.manage` thì đọc mọi dòng, lọc theo `officer_id`, `status`; không có thì chỉ dòng của chính mình (để màn hình ký báo trước "chưa có chứng thư"). Không có nội dung hồ sơ nên không vướng ràng buộc 9. |
+| QT-SB2 | `POST /admin/signer-bindings`: mã quyền `user.manage`; không khai cho chính mình (`403 PERMISSION_DENIED`, CSDL chặn bằng `chk_scb_not_self_declared`); cán bộ được khai phải tồn tại và `ACTIVE` (không: `404 NOT_FOUND`). |
+| QT-SB3 | `document-service` lấy chứng thư từ nhà cung cấp theo `provider_signer_ref`, kiểm chuỗi tới gốc tin cậy, hiệu lực, mục đích dùng khoá (`digitalSignature` hoặc `nonRepudiation`), thu hồi (OCSP rồi CRL), rồi ghi số sê-ri, tổ chức cấp, chủ thể, hiệu lực **lấy từ chứng thư**. Không lấy được hoặc chứng thư không đạt: `422 SIGNER_CERTIFICATE_NOT_REGISTERED`, `details` `[{"field": "provider_signer_ref", "issue": "<lý do>"}]` cùng mã lý do như `failure_reason` của `VerifySignature`. OCSP và CRL đều không phản hồi: `502 INTEGRATION_UNAVAILABLE`. |
+| QT-SB4 | Chứng thư hoặc tài khoản ký đã gắn với một cán bộ đang `active`: `409 CONFLICT_DUPLICATE` (`uq_scb_active_certificate`, `uq_scb_active_provider_ref`). Mỗi lần khai ghi `audit_log` `signer_binding.declare` (người khai, cán bộ, số sê-ri; không ghi khoá, không ghi số định danh). Không ghi mốc lên sổ cái (không thuộc `ledger_record_type`). |
+| QT-SB5 | `POST /admin/signer-bindings/{id}/revoke`: `user.manage`, `If-Match`, lý do bắt buộc; chỉ `active` → `revoked`, không mở lại (khai dòng mới). Chữ ký tạo trước thời điểm thu hồi giữ giá trị ([bảo mật](09-bao-mat.md) mục 9.3 nguyên tắc 4); từ thời điểm thu hồi, `VerifySignature` trả `signer_mismatch` với chứng thư đó. Ghi `audit_log` `signer_binding.revoke`. |
 
 ### 3.7 Xác thực pháp lý
 
@@ -2204,7 +2280,7 @@ Hệ thống có **ba lớp sổ cái theo một lộ trình**, không phải ba
 
 | Giá trị `network` | Lớp | Vai trò theo lộ trình |
 |---|---|---|
-| `local_hash_chain` | Chuỗi băm nội bộ trong PostgreSQL: bảng `transaction_hash_chain`, mỗi bản ghi chứa mã băm của bản ghi trước, kèm WAL và tác vụ định kỳ kiểm toàn vẹn. Mỗi mắt chuỗi có chữ ký PKI và dấu thời gian TSA | `primary` ở Phase 1 và Phase 2a; `archive` từ Phase 2b, **vẫn ghi**, không bỏ |
+| `local_hash_chain` | Chuỗi băm nội bộ trong PostgreSQL: bảng `transaction_hash_chain`, mỗi bản ghi chứa mã băm của bản ghi trước, kèm WAL và tác vụ định kỳ kiểm toàn vẹn. Mỗi mắt chuỗi có chữ ký PKI và dấu thời gian TSA; khi TSA không phản hồi, mắt chuỗi được ghi **không** kèm dấu riêng và thời điểm của nó được chứng nhận bằng dấu TSA mức lô trên `merkle_root` chứa nó, đóng khi TSA trở lại (đề xuất, task T2.C11, [tích hợp](05-tich-hop.md) mục 5.17, `CC-193`) | `primary` ở Phase 1 và Phase 2a; `archive` từ Phase 2b, **vẫn ghi**, không bỏ |
 | `besu` | Mạng **Hyperledger Besu riêng cấp thành phố**: 4 validator cộng 1 boot node, đồng thuận **IBFT 2.0**, smart contract Solidity, JSON-RPC chuẩn Ethereum | Testnet ở Phase 1; `secondary` ở Phase 2a (dual-write); `primary` từ Phase 2b; `archive` từ Phase 3+ |
 | `ndachain` | NDAChain, sổ cái quốc gia | **Đích đến ở Phase 3+**: `primary` từ Phase 3+. Chưa có đầu nối, chưa có vai trò nào |
 

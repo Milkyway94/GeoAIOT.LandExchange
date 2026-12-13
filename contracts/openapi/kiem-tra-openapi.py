@@ -69,6 +69,12 @@ ADDED_AFTER_T07 = (
     "/admin/audit-logs/security-alerts/{id}/acknowledge",  # T2.C3: ghi nhan canh bao (docs/07 muc 3, muc 4)
     "/admin/users/{id}/access-review",  # T2.C5: danh dau can bo da ra soat quyen (AC-034, bao cao T2.2d)
     "/admin/access-reviews/{id}/close",  # T2.C5: dong dot ra soat quyen (bao cao T2.2d)
+    "/signing-requests",  # T2.C11: yeu cau ky tu xa cua cong dan (de xuat mac dinh CC-169, V2 lan 2 L5)
+    "/signing-requests/{id}",  # T2.C11
+    "/admin/signing-requests",  # T2.C11: yeu cau ky tu xa cua can bo
+    "/admin/signing-requests/{id}",  # T2.C11
+    "/admin/signer-bindings",  # T2.C11: gan chung thu voi can bo (de xuat mac dinh CC-176, V2 lan 2 L4)
+    "/admin/signer-bindings/{id}/revoke",  # T2.C11
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")

@@ -225,8 +225,12 @@ GET    /api/v1/land-prices/parcel/{parcel_code}
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
+
+Bước 5 "Ký số và gửi" (đề xuất của tài liệu, task T2.C11, `CC-169`, `CC-189` còn mở; [API](04-api.md) mục 3.6a, `QT-SR9`): dựng đối tượng được ký của `POST /cases/{id}/submit` (`action_code = case.submit`, `target_type = transaction_case`, `target_id` là `id` hồ sơ, `target_version = null`, `body` là thân gửi đi bỏ khối `signature`), gọi `POST /signing-requests`, hiện "Đang chờ xác nhận trên ứng dụng ký số" kèm thời gian còn lại, thăm dò `GET /signing-requests/{id}` theo `poll_after_seconds`, khi `signed` thì gửi `submit` với `signature_id`, `certificate_serial` vừa nhận. `422 SIGNER_CERTIFICATE_NOT_REGISTERED` thì hướng dẫn đăng ký dịch vụ ký số với nhà cung cấp hoặc nộp tại quầy. Artboard `SubmitTransaction.dc.html` chỉ vẽ nhãn bước "Ký số và gửi", không vẽ chi tiết bước ký; bố cục bước chờ dùng khung của `UI-11`. Ba màn `C-18`, `C-19`, `C-20` làm giống hệt.
 
 Ba endpoint `*-detail` **không gọi ở màn hình này**: chúng thuộc ba màn hình nộp theo hình thức là `C-18` (thế chấp), `C-20` (cho thuê), `C-19` (thừa kế) theo QĐ-3; danh sách trên giữ lại để thấy toàn bộ tập endpoint của luồng nộp hồ sơ. Danh mục thành phần hồ sơ theo hình thức giao dịch chưa có endpoint phía công dân, xem `[CẦN CHỐT]` ở cuối mục 2.
 Trạng thái rỗng: không có thửa đất nào đủ điều kiện thì chặn luồng ngay ở bước 1 và dẫn sang màn hình Thửa đất của tôi để xem lý do từng thửa.
@@ -393,6 +397,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -415,6 +421,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -438,6 +446,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -615,7 +625,11 @@ POST  /api/v1/admin/cases/{id}/resume
 POST  /api/v1/admin/cases/{id}/assign
 POST  /api/v1/admin/cases/{id}/notes
 GET   /api/v1/admin/reject-reasons
+POST  /api/v1/admin/signing-requests
+GET   /api/v1/admin/signing-requests/{id}
 ```
+
+Bước ký số của duyệt, từ chối, trình lãnh đạo duyệt (đề xuất của tài liệu, task T2.C11; [API](04-api.md) mục 3.6a, `QT-SR9`): hộp thoại `UI-11` dựng đối tượng được ký của chính thao tác (`action_code` theo `QT-SIG1`, `target_version` là `If-Match` đã chuẩn hoá, `body` bỏ khối `signature`), gọi `POST /admin/signing-requests`, thăm dò tới `signed`, rồi gửi thao tác. Cán bộ chưa có chứng thư được khai (`422 SIGNER_CERTIFICATE_NOT_REGISTERED`) thì hộp thoại nêu rõ phải đề nghị quản trị hệ thống khai chứng thư, không đóng hộp thoại. Cùng cách ký áp cho mọi màn có `UI-11` (`A-03`, `A-05`, `A-06`, `A-07`, `A-11`).
 
 Ghi kết luận chính thức cho một điều kiện Điều 55 là `PATCH /api/v1/admin/cases/{id}/verification/{condition_code}`. Chương này trước đây ghi `POST .../eligibility/{condition_code}/decide`, là một đường dẫn không có trong đặc tả; đã sửa theo `../specs/openapi.yaml`. Nút trình lãnh đạo duyệt khi vượt ngưỡng giá trị gọi `leader-approve`, không gọi `approve`.
 Trạng thái rỗng: hàng chờ trống thì nêu rõ không có hồ sơ chờ xử lý trong phạm vi phụ trách, không hiển thị danh sách giả.
@@ -703,7 +717,12 @@ POST  /api/v1/admin/access-reviews/{id}/close
 POST  /api/v1/admin/users/{id}/access-review
 GET   /api/v1/admin/settings
 PUT   /api/v1/admin/settings/{key}
+GET   /api/v1/admin/signer-bindings
+POST  /api/v1/admin/signer-bindings
+POST  /api/v1/admin/signer-bindings/{id}/revoke
 ```
+
+Chứng thư ký số cá nhân của từng cán bộ (đề xuất của tài liệu, task T2.C11, `CC-176` còn mở; [API](04-api.md) `QT-SB1`–`QT-SB5`): quản trị hệ thống khai tài khoản ký ở nhà cung cấp cho một cán bộ, hệ thống tự lấy số sê-ri, tổ chức cấp, hiệu lực từ chứng thư; thu hồi có lý do. Không khai cho chính mình. Artboard `UserManagement.dc.html` chỉ có dòng chính sách "Ký số khi duyệt hồ sơ — Chữ ký số cá nhân, không dùng mật khẩu", không vẽ khối khai chứng thư; khối này đặt trong trang sửa tài khoản cán bộ, dùng bảng và trường theo hệ thiết kế, không thêm màn riêng.
 
 Ma trận vai trò và quyền hạn nằm trong `GET /api/v1/admin/roles`, không có endpoint `/permissions` riêng. Phạm vi dữ liệu và vai trò đặt bằng `PATCH /api/v1/admin/users/{id}`. Chính sách bảo mật tài khoản là các khoá cấu hình nhóm `security`, đọc và sửa qua `/admin/settings`. Mở đợt rà soát quyền là `POST /api/v1/admin/access-reviews`, danh sách đợt là `GET` cùng đường dẫn (task T2.C3); đánh dấu từng tài khoản đã rà soát và đóng đợt thêm ở task T2.C5 (đề xuất). Thẻ "công dân" của màn này: không có endpoint danh sách công dân cho cổng quản trị, vì [phân quyền](06-phan-quyen.md) không có mã quyền nào cho cán bộ hay quản trị hệ thống xem danh sách tài khoản công dân và ràng buộc 9 cấm quản trị hệ thống xem dữ liệu cá nhân của công dân; thẻ hiển thị gì: `[CẦN CHỐT]` `CC-183`, tới khi chốt giao diện hiển thị dấu gạch.
 Trạng thái rỗng: đơn vị chưa có cán bộ nào thì nêu rõ, vì đây có thể là thiếu sót cần xử lý.

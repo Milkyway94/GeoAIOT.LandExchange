@@ -196,6 +196,13 @@ ALLOW = {
  "service_account":"ma vai tro ngoai bang role - xem bao cao",
  "statistics_officer":"vai tro thu nam dang cho chot (doc 03 muc 5.4)",
  "withdraw_case":"gia tri scope_actions de xuat, da danh dau [CAN CHOT]",
+ # T2.C11: ky tu xa va gan chung thu (de xuat mac dinh CC-169, CC-176, CC-189), G8
+ "signer_ref":"truong dau noi CA sign-requests (ch05 muc 5.16, de xuat theo gia lap infra/mocks/ca)",
+ "expires_in_seconds":"truong dau noi CA sign-requests (ch05 muc 5.16, de xuat theo gia lap infra/mocks/ca)",
+ "poll_after_seconds":"truong API SigningRequest (ch04 muc 3.6a), khong phai cot",
+ "signer_binding":"truong evidence cua DocumentService.VerifySignature (ch04 QT-SIG6), khong phai cot",
+ "permission_codes":"truong proto OfficerRole.permission_codes (identity AccessService), khong phai cot",
+ "chk_thc_tsa":"ten rang buoc CHECK cua transaction_hash_chain (db/blockchain V001)",
 }
 
 total_bad = 0
