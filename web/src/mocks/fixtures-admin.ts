@@ -94,15 +94,22 @@ export const MOCK_ADMIN_CASES: readonly OfficerCaseSummary[] = [
     declared_price_vnd: 3_200_000_000, price_deviation_pct: 1.1, risk_flags: [],
     assigned_officer: OFFICER_2, submitted_at: "2026-11-02T08:45:00+07:00", current_step_due_at: null, sla_breached: false, version: 9,
   },
+  {
+    // Hồ sơ vừa nộp, chờ cán bộ tiếp nhận (A-03 nút "Tiếp nhận hồ sơ", docs/07 A-03, CC-195).
+    id: id(6), case_code: "GL-HS-2026-0006", case_type: "transfer", state: "submitted", step_no: 2,
+    parcel: { parcel_code: "412-GL-2026", area_m2: 186.5, admin_unit: TAN_AN },
+    declared_price_vnd: 1_850_000_000, price_deviation_pct: 2.4, risk_flags: [],
+    submitted_at: "2026-12-13T08:40:00+07:00", current_step_due_at: "2026-12-14T17:00:00+07:00", sla_breached: false, version: 1,
+  },
 ];
 
 export const MOCK_CASE_FACETS = {
-  by_state: { verifying: 2, awaiting_supplement: 1, received: 1, completed: 1 },
+  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1 },
   sla_breached: 1,
   awaiting_supplement: 1,
   suspended: 0,
   has_risk_flag: 1,
-  unassigned: 1,
+  unassigned: 2,
 };
 
 const PASS = (code: "has_certificate" | "no_dispute" | "no_seizure" | "within_term", clause: string, source: Tx["schemas"]["VerificationDataSource"], ref: string) => ({
@@ -172,7 +179,9 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
     fees: { items: [], totals: {} },
     history: [
       { id: id(801), to_state: "submitted", action_code: "case.submit", actor_kind: "citizen", actor_label: "Công dân giả lập A", occurred_at: summary.submitted_at ?? undefined },
-      { id: id(802), from_state: "submitted", to_state: "received", action_code: "case.receive", actor_kind: "officer", actor_label: "Cán bộ giả lập", occurred_at: "2026-12-02T08:30:00+07:00" },
+      ...(summary.state === "submitted"
+        ? []
+        : [{ id: id(802), from_state: "submitted" as const, to_state: "received" as const, action_code: "case.receive", actor_kind: "officer" as const, actor_label: "Cán bộ giả lập", occurred_at: "2026-12-02T08:30:00+07:00" }]),
     ],
     assignment: { officer: summary.assigned_officer, officer_open_case_count: 12, officer_breached_case_count: 1 },
     requires_two_level_approval: summary.id === id(2),
@@ -198,6 +207,15 @@ export const MOCK_REJECT_REASONS: readonly RejectReason[] = [
   { code: "seized_for_enforcement", name: "Quyền sử dụng đất bị kê biên", legal_basis: "Khoản 3 Điều 55 Luật Kinh doanh bất động sản 2023", related_condition: "no_seizure", is_appealable: true, appeal_days: 30, is_active: true, sort_order: 30 },
   { code: "term_expired", name: "Hết thời hạn sử dụng đất", legal_basis: "Khoản 4 Điều 55 Luật Kinh doanh bất động sản 2023", related_condition: "within_term", is_appealable: true, appeal_days: 30, is_active: true, sort_order: 40 },
   { code: "restricted_by_planning", name: "Thửa đất bị hạn chế quyền", legal_basis: "Luật Đất đai 2024 — kiểm bổ sung, không thuộc Điều 55", related_condition: null, is_appealable: true, appeal_days: 30, is_active: true, sort_order: 50 },
+];
+
+/**
+ * Mẫu đã ngừng dùng: GET /admin/reject-reasons không trả (QT-AC10a), POST reject với mã này trả 422
+ * CASE_REJECT_REASON_REQUIRED issue inactive. Quá hạn bổ sung là trả lại (returned), không phải lý do từ chối
+ * (transaction V007).
+ */
+export const MOCK_INACTIVE_REJECT_REASONS: readonly RejectReason[] = [
+  { code: "supplement_expired", name: "Quá hạn bổ sung hồ sơ", legal_basis: "Ngừng dùng: quá hạn bổ sung là trả lại hồ sơ", related_condition: null, is_appealable: false, appeal_days: 30, is_active: false, sort_order: 90 },
 ];
 
 export const MOCK_WORKLOAD: WorkloadReport = {

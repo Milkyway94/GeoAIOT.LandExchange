@@ -10,25 +10,38 @@ import { safeReturnPath } from "@/features/citizen/session/session";
 
 export { safeReturnPath };
 
+/** Route xử lý quay về từ VNeID (C-05). */
+export const CALLBACK_PATH = "/dang-nhap/xu-ly";
+
+/**
+ * `redirect_uri` gửi cho GET /auth/vneid/authorize-url (docs/04 QT-VR1, QT-VR2): đúng `<origin>/dang-nhap/xu-ly`,
+ * không chuỗi truy vấn, không phân đoạn `#`. identity-service và Keycloak so khớp tuyệt đối với giá trị này.
+ */
+export function citizenRedirectUri(origin: string): string {
+  return `${new URL(origin).origin}${CALLBACK_PATH}`;
+}
+
 /**
  * Đường đăng nhập duy nhất của công dân (CLAUDE.md ràng buộc 4, D-08): lấy địa chỉ uỷ quyền
  * từ GET /auth/vneid/authorize-url rồi chuyển sang realm công dân của Keycloak → VNeID.
+ * Đích quay lại không đi trong `redirect_uri` mà lưu ở sessionStorage gắn với `state` (QT-VR3), dùng một lần.
  */
 export function VneidLoginButton() {
   const search = useSearchParams();
-  const returnTo = safeReturnPath(search.get("quay_lai"));
 
   const login = useMutation({
     mutationFn: async () => {
-      const redirect = new URL("/dang-nhap/xu-ly", window.location.origin);
-      redirect.searchParams.set("quay_lai", returnTo);
+      const origin = window.location.origin;
+      // Kiểm lần một lúc lưu (QT-VR4); lần hai ở /dang-nhap/xu-ly lúc dùng.
+      const returnTo = safeReturnPath(search.get("quay_lai"), origin);
       const body = await unwrap(
-        api.identity.GET("/auth/vneid/authorize-url", { params: { query: { redirect_uri: redirect.toString() } } }),
+        api.identity.GET("/auth/vneid/authorize-url", { params: { query: { redirect_uri: citizenRedirectUri(origin) } } }),
       );
       const url = body.data?.authorize_url;
-      if (!url) throw new Error("Thiếu địa chỉ uỷ quyền");
-      // Giữ state để đối chiếu ở bước quay về (chống giả mạo yêu cầu), cùng đường quay lại.
-      rememberLoginAttempt({ state: body.data?.state ?? "", returnTo });
+      const state = body.data?.state;
+      if (!url || !state) throw new Error("Thiếu địa chỉ uỷ quyền");
+      // Giữ state để đối chiếu ở bước quay về (chống giả mạo yêu cầu), cùng đích quay lại.
+      rememberLoginAttempt({ state, returnTo });
       return url;
     },
     onSuccess: (url) => window.location.assign(url),

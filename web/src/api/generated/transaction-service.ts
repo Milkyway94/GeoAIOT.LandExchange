@@ -668,6 +668,8 @@ export interface paths {
          *     hệ số K và gắn cờ rủi ro nếu khai giá thấp hơn ngưỡng cho phép.
          *     Bên nhận chuyển nhượng xác định bằng số định danh; công dân không phải
          *     tải ảnh giấy tờ nhân thân vì hệ thống lấy từ VNeID.
+         *     Phản hồi không có parties (docs/04 QT-C9a, task T2.C12): parties trong thân thay mọi bên tham gia trừ dòng
+         *     của công dân tạo hồ sơ; đọc lại bằng GET /cases/{id}.
          *
          */
         patch: {

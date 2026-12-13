@@ -23,6 +23,9 @@ import { MOCK_LISTINGS } from "./fixtures-public";
 import { BASE, envelope, isEmpty, json, pageMeta, scenarioResponse } from "./respond";
 import { checkMockSignature } from "./handlers-signing";
 
+/** Hồ sơ giả lập đã tiếp nhận nhưng giấy tiếp nhận chưa sinh (G2, V2 lần 3). */
+const RECEIPT_NOT_GENERATED: readonly string[] = ["GL-HS-0002"];
+
 type CitizenCaseSummary = Transaction["schemas"]["CitizenCaseSummary"];
 type CitizenCaseDetail = Transaction["schemas"]["CitizenCaseDetail"];
 type CaseDocument = Transaction["schemas"]["CaseDocument"];
@@ -376,7 +379,14 @@ const caseHandlers = [
   }),
   http.get(`${BASE}/cases/:id/intake-receipt`, async ({ params }) => {
     const d = findDetail(String(params.id));
-    if (!d || !(d.timeline ?? []).some((e) => e.to_state === "received")) return notFound();
+    if (!d) return notFound();
+    if (!(d.timeline ?? []).some((e) => e.to_state === "received")) {
+      return envelope(404, "NOT_FOUND", "Hồ sơ chưa được tiếp nhận.", [{ field: "case", issue: "not_received" }]);
+    }
+    // Đã tiếp nhận mà chưa có tệp (CC-170 chưa chốt mẫu): 404 not_generated, như transaction-service thật (T2.C5).
+    if (RECEIPT_NOT_GENERATED.includes(d.case_code ?? "")) {
+      return envelope(404, "NOT_FOUND", "Giấy tiếp nhận chưa phát hành.", [{ field: "intake_receipt", issue: "not_generated" }]);
+    }
     return json({
       data: {
         download_url: `/gia-lap/giay-tiep-nhan-${d.case_code}.pdf`,

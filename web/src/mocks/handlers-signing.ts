@@ -147,6 +147,8 @@ export function checkMockSignature(
   const invalid = (issue: string) =>
     envelope(403, "AUTH_SIGNATURE_INVALID", "Chữ ký số không hợp lệ. Vui lòng kiểm tra chứng thư số và ký lại.", [{ field: "signature", issue }]);
   if (getMockSigningOutcome() === "invalid") return invalid("certificate_revoked");
+  if (getMockSigningOutcome() === "signer_mismatch") return invalid("signer_mismatch");
+  if (getMockSigningOutcome() === "signer_unverifiable") return invalid("signer_identity_unverifiable");
   const signed = signatures.get(sig.signature_id);
   if (!signed) return invalid("signature_not_found");
   const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== "signature"));

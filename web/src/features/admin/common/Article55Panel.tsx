@@ -1,12 +1,25 @@
-import { Badge } from "@/design";
+import { Badge, Button } from "@/design";
 import { ARTICLE55_LABELS, article55ResultView } from "@/design/status/article55";
 import { formatDateTime } from "@/lib/format";
-import { article55Score, orderedConditions, type SupplementaryCheck, type VerificationCheck } from "./decisions";
+import type { ConcludeTarget } from "../verify/ConcludeDialog";
+import { article55Score, needsConclusion, orderedConditions, type ManualConclusion, type SupplementaryCheck, type VerificationCheck } from "./decisions";
 import { DATA_SOURCE_LABEL } from "./labels";
 
 interface Article55PanelProps {
   conditions: readonly VerificationCheck[] | undefined;
   supplementary: readonly SupplementaryCheck[] | undefined;
+  /** Có thì dòng còn chờ hiện nút "Kết luận" (UI-04 ở cổng quản trị, A-04; người có case.eligibility.decide). */
+  onConclude?: (target: ConcludeTarget) => void;
+  /** Kết luận kiểm bổ sung thứ năm đã lưu ở trình duyệt, gửi cùng quyết định duyệt. */
+  suppDraft?: ManualConclusion | null;
+}
+
+function ConcludeButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="secondary" size="sm" onClick={onClick} aria-label={label}>
+      Kết luận
+    </Button>
+  );
 }
 
 function SourceLine({ source, reference, note, at }: { source?: string; reference?: string | null; note?: string | null; at?: string | null }) {
@@ -24,8 +37,9 @@ function SourceLine({ source, reference, note, at }: { source?: string; referenc
  * Khối kiểm Điều 55 (UI-04): đúng bốn khoản, đếm trên 4; kiểm bổ sung "Không bị hạn chế quyền"
  * tách thành khối riêng, không cộng vào số đạt, không được dẫn làm khoản của Điều 55.
  */
-export function Article55Panel({ conditions, supplementary }: Article55PanelProps) {
+export function Article55Panel({ conditions, supplementary, onConclude, suppDraft = null }: Article55PanelProps) {
   const score = article55Score(conditions);
+  const draftOf = (s: SupplementaryCheck): ManualConclusion | null => (s.result !== "pass" ? suppDraft : null);
   return (
     <div className="a55">
       <div className="a55__head">
@@ -50,7 +64,15 @@ export function Article55Panel({ conditions, supplementary }: Article55PanelProp
                   at={check?.checked_at}
                 />
               </div>
-              <Badge tone={view.tone}>{view.label}</Badge>
+              <span className="a55__end">
+                <Badge tone={view.tone}>{view.label}</Badge>
+                {onConclude && needsConclusion(check?.result) ? (
+                  <ConcludeButton
+                    label={`Kết luận khoản ${clause} Điều 55`}
+                    onClick={() => onConclude({ kind: "condition", code, clause, dataSource: check?.data_source })}
+                  />
+                ) : null}
+              </span>
             </li>
           );
         })}
@@ -79,8 +101,22 @@ export function Article55Panel({ conditions, supplementary }: Article55PanelProp
                       at={s.checked_at}
                     />
                     {s.legal_clause ? <p className="a55__src">Căn cứ: {s.legal_clause}</p> : null}
+                    {draftOf(s) ? (
+                      <p className="a55__src">
+                        Kết luận của bạn: <strong>{draftOf(s)?.result === "pass" ? "Đạt" : "Không đạt"}</strong> · {draftOf(s)?.sourceReference} — gửi
+                        và ký số cùng quyết định duyệt.
+                      </p>
+                    ) : null}
                   </div>
-                  <Badge tone={view.tone}>{view.label}</Badge>
+                  <span className="a55__end">
+                    <Badge tone={view.tone}>{view.label}</Badge>
+                    {onConclude && s.result !== "pass" ? (
+                      <ConcludeButton
+                        label="Kết luận kiểm bổ sung Không bị hạn chế quyền"
+                        onClick={() => onConclude({ kind: "supplementary", dataSource: s.data_source, draft: suppDraft })}
+                      />
+                    ) : null}
+                  </span>
                 </li>
               );
             })}

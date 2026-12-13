@@ -1,11 +1,11 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Clock, FileText, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/api/client";
-import { errorMessage, unwrap } from "@/api/errors";
+import { ApiError, errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge, Button } from "@/design";
 import { formatDate, unitName } from "@/lib/format";
@@ -63,15 +63,63 @@ export function hasIntakeReceipt(c: Pick<CitizenCaseDetail, "state" | "timeline"
   return (c.timeline ?? []).some((e) => e.to_state === "received");
 }
 
-/** "Tải giấy tiếp nhận" (GET /cases/{id}/intake-receipt): đường tải ngắn hạn, mở ở thẻ mới. */
+export type IntakeReceiptStatus = "ready" | "not_generated" | "not_received" | "error";
+
+/**
+ * Phân loại kết quả GET /cases/{id}/intake-receipt (hợp đồng T2.C5, T2.C6): 404 `intake_receipt`/`not_generated` là
+ * giấy chưa phát hành (mẫu chưa chốt, CC-170), 404 `case`/`not_received` là hồ sơ chưa tiếp nhận; khác là lỗi tải.
+ */
+export function intakeReceiptStatus(error: unknown): IntakeReceiptStatus {
+  if (!error) return "ready";
+  if (error instanceof ApiError && error.status === 404) {
+    if (error.details.some((d) => d.issue === "not_received")) return "not_received";
+    return "not_generated";
+  }
+  return "error";
+}
+
+function openReceipt(url: string): void {
+  const safe = safeHttpUrl(url);
+  if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+}
+
+/**
+ * "Tải giấy tiếp nhận": kiểm trước xem giấy đã phát hành chưa; chưa phát hành (404 not_generated) thì không hiện nút,
+ * nêu rõ trạng thái, không hiện đường tải giả (G2, V2 lần 3). Đường tải ngắn hạn nên lấy lại mỗi lần bấm.
+ */
 export function IntakeReceiptButton({ caseId }: { caseId: string }) {
-  const m = useMutation({
-    mutationFn: () => unwrap(api.transaction.GET("/cases/{id}/intake-receipt", { params: { path: { id: caseId } } })),
-    onSuccess: (res) => {
-      const url = safeHttpUrl(res.data.download_url);
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-    },
-  });
+  const fetchReceipt = () => unwrap(api.transaction.GET("/cases/{id}/intake-receipt", { params: { path: { id: caseId } } }));
+  const probe = useQuery({ queryKey: ["case", caseId, "intake-receipt"], queryFn: fetchReceipt, retry: false, staleTime: 0 });
+  const m = useMutation({ mutationFn: fetchReceipt, onSuccess: (res) => openReceipt(res.data.download_url) });
+  if (probe.isPending) {
+    return (
+      <p className="cc-sub cc-receipt" role="status">
+        Đang kiểm tra giấy tiếp nhận…
+      </p>
+    );
+  }
+  const status = intakeReceiptStatus(probe.error);
+  if (status === "not_generated" || status === "not_received") {
+    return (
+      <p className="cc-sub cc-receipt" role="status">
+        {status === "not_generated"
+          ? "Giấy tiếp nhận điện tử chưa phát hành. Bạn sẽ nhận thông báo khi cơ quan tiếp nhận phát hành giấy."
+          : "Hồ sơ chưa được tiếp nhận nên chưa có giấy tiếp nhận."}
+      </p>
+    );
+  }
+  if (status === "error") {
+    return (
+      <div className="cc-receipt">
+        <p className="field__error" role="alert">
+          Chưa kiểm tra được giấy tiếp nhận: {errorMessage(probe.error)}
+        </p>
+        <Button size="sm" variant="secondary" onClick={() => void probe.refetch()}>
+          Thử lại
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="cc-receipt">
       <Button size="sm" variant="secondary" icon={<FileText size={15} aria-hidden="true" />} onClick={() => m.mutate()} disabled={m.isPending}>
@@ -79,7 +127,7 @@ export function IntakeReceiptButton({ caseId }: { caseId: string }) {
       </Button>
       {m.isError ? (
         <p className="field__error" role="alert">
-          {errorMessage(m.error)}
+          {intakeReceiptStatus(m.error) === "not_generated" ? "Giấy tiếp nhận điện tử chưa phát hành." : errorMessage(m.error)}
         </p>
       ) : null}
     </div>

@@ -12,11 +12,50 @@ export const REFRESH_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 /** Đường mặc định sau khi đăng nhập. */
 export const DEFAULT_RETURN_PATH = "/tong-quan";
 
-/** Chỉ nhận đường dẫn nội bộ để tránh chuyển hướng mở (open redirect). */
-export function safeReturnPath(value: string | null | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+/** Độ dài tối đa của đích quay lại (docs/04 QT-VR4). */
+export const MAX_RETURN_PATH_LENGTH = 512;
+
+/** Route đăng nhập và các route con: không làm đích quay lại để tránh vòng lặp (QT-VR4). */
+const LOGIN_ROUTE = "/dang-nhap";
+
+/** Origin giả dùng khi kiểm ở nơi không có window (middleware, route handler): chỉ để so cùng origin. */
+const CHECK_ORIGIN = "http://cong-cong-dan.invalid";
+
+// Ký tự điều khiển C0, DEL và C1 (U+0000–U+001F, U+007F–U+009F).
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
+
+function isLoginRoute(pathname: string): boolean {
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return true;
+  }
+  const p = decoded.toLowerCase();
+  return p === LOGIN_ROUTE || p.startsWith(`${LOGIN_ROUTE}/`);
+}
+
+/**
+ * Kiểm đích quay lại, chống chuyển hướng mở (docs/04 QT-VR4): chỉ nhận đường dẫn nội bộ của cổng công dân — bắt đầu
+ * bằng đúng một `/`, không có `\`, không có ký tự điều khiển, không lược đồ hay máy chủ, phân tích bằng
+ * `new URL(path, origin)` vẫn cùng origin, dài tối đa 512 ký tự, không trỏ tới `/dang-nhap` và route con. Không đạt
+ * thì trả `/tong-quan`. Gọi cả lúc lưu (trang `/dang-nhap`) lẫn lúc dùng (`/dang-nhap/xu-ly`).
+ */
+export function safeReturnPath(value: string | null | undefined, origin: string = CHECK_ORIGIN): string {
+  if (!value || value.length > MAX_RETURN_PATH_LENGTH) return DEFAULT_RETURN_PATH;
+  if (!value.startsWith("/") || value.startsWith("//")) return DEFAULT_RETURN_PATH;
+  if (value.includes("\\") || CONTROL_CHARS.test(value)) return DEFAULT_RETURN_PATH;
+  let base: URL;
+  let url: URL;
+  try {
+    base = new URL(origin);
+    url = new URL(value, base);
+  } catch {
     return DEFAULT_RETURN_PATH;
   }
+  if (url.origin !== base.origin) return DEFAULT_RETURN_PATH;
+  if (isLoginRoute(url.pathname)) return DEFAULT_RETURN_PATH;
   return value;
 }
 

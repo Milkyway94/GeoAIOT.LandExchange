@@ -226,3 +226,23 @@ export function signingFailureText(kind: SigningFailure, audience: SigningAudien
       return "Chưa ký được. Vui lòng thử lại.";
   }
 }
+
+/**
+ * Câu hiển thị khi thao tác trả 403 AUTH_SIGNATURE_INVALID theo `details[].issue` (docs/04 danh mục `failure_reason`
+ * của VerifySignature, QT-SIG6; docs/07 C-09 bước 5). Mã lạ hoặc lỗi khác: null, bên gọi dùng câu chung.
+ */
+export function signatureInvalidText(e: unknown, audience: SigningAudience): string | null {
+  if (!(e instanceof ApiError) || e.code !== "AUTH_SIGNATURE_INVALID") return null;
+  const issues = e.details.map((d) => d.issue);
+  if (issues.includes("signer_identity_unverifiable")) {
+    return audience === "citizen"
+      ? "Chứng thư số đã dùng để ký không mang số định danh cá nhân, nên hệ thống không xác định được chứng thư này là của bạn. Hãy ký bằng chứng thư số cá nhân có số định danh (số căn cước), hoặc nộp hồ sơ tại quầy của chi nhánh Văn phòng Đăng ký đất đai nơi có đất."
+      : "Chứng thư số đã dùng để ký không xác định được người ký. Ký lại bằng chứng thư số cá nhân đã khai cho tài khoản của bạn.";
+  }
+  if (issues.includes("signer_mismatch")) {
+    return audience === "citizen"
+      ? "Chứng thư số đã dùng để ký không phải của bạn (không khớp số định danh của tài khoản VNeID đang đăng nhập). Hãy ký bằng chứng thư số cá nhân của chính bạn."
+      : "Chứng thư số đã dùng để ký không phải chứng thư đang khai cho tài khoản của bạn, hoặc đã bị thu hồi. Đề nghị quản trị hệ thống kiểm tra chứng thư đã khai rồi ký lại.";
+  }
+  return null;
+}

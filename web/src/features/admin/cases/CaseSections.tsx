@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Badge, EmptyState } from "@/design";
 import { formatArea, formatDate, formatDateTime, formatPricePerM2, formatPriceShort, formatVnd, unitName } from "@/lib/format";
 import { CERT_STATUS_VIEW, DOC_REVIEW_VIEW, DOC_SIGNATURE_VIEW, RESTRICTION_STATUS_VIEW, RESTRICTION_TYPE_LABEL } from "../common/labels";
+import { visibleCaseDocuments } from "../common/documents";
 import { Panel } from "../common/ui";
 import type { OfficerCaseDetail } from "./queries";
 
@@ -152,7 +153,8 @@ export function RestrictionsNote({ d }: { d: OfficerCaseDetail }) {
 }
 
 export function DocumentsSection({ d }: { d: OfficerCaseDetail }) {
-  const docs = d.documents ?? [];
+  // Không có dòng giấy tờ nhân thân (ràng buộc 8, docs/07 A-04): lấy từ VNeID.
+  const docs = visibleCaseDocuments(d.documents);
   return (
     <Panel title={`Tài liệu đính kèm (${docs.length})`} id="a-cd-docs">
       {docs.length === 0 ? (

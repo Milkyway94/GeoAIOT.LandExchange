@@ -16,15 +16,53 @@ const ROLES: readonly MockOfficerRole[] = [
  * Kết cục của yêu cầu ký từ xa khi MSW đóng vai nhà cung cấp ký số (?msw_sign=, task T2.13d):
  * signed (mặc định), pending (không bao giờ xác nhận), declined, provider_rejected, expired,
  * not_registered (422 SIGNER_CERTIFICATE_NOT_REGISTERED), unavailable (502), invalid (thao tác trả 403
- * AUTH_SIGNATURE_INVALID dù đã ký).
+ * AUTH_SIGNATURE_INVALID dù đã ký), signer_mismatch, signer_unverifiable (thao tác trả 403 AUTH_SIGNATURE_INVALID với
+ * details[].issue signer_mismatch hoặc signer_identity_unverifiable, docs/04 QT-SIG6, task T2.13e).
  */
-export type MockSigningOutcome = "signed" | "pending" | "declined" | "provider_rejected" | "expired" | "not_registered" | "unavailable" | "invalid";
-const SIGNING_OUTCOMES: readonly MockSigningOutcome[] = ["signed", "pending", "declined", "provider_rejected", "expired", "not_registered", "unavailable", "invalid"];
+export type MockSigningOutcome =
+  | "signed"
+  | "pending"
+  | "declined"
+  | "provider_rejected"
+  | "expired"
+  | "not_registered"
+  | "unavailable"
+  | "invalid"
+  | "signer_mismatch"
+  | "signer_unverifiable";
+const SIGNING_OUTCOMES: readonly MockSigningOutcome[] = [
+  "signed",
+  "pending",
+  "declined",
+  "provider_rejected",
+  "expired",
+  "not_registered",
+  "unavailable",
+  "invalid",
+  "signer_mismatch",
+  "signer_unverifiable",
+];
 
 let scenario: MockScenario = "normal";
 let signingOutcome: MockSigningOutcome = "signed";
 /** ?msw_land_type=code_only: LandTypeRef chỉ có code như transaction-service thật trả (G14, CC-136). */
 let landTypeCodeOnly = false;
+/**
+ * ?msw_reject=inactive: POST /admin/cases/{id}/reject trả 422 CASE_REJECT_REASON_REQUIRED issue inactive, như khi mẫu lý
+ * do vừa bị ngừng dùng sau lúc hộp thoại tải danh mục (QT-AC10a, task T2.13e).
+ */
+let rejectReasonInactive = false;
+
+export function isMockRejectReasonInactive(): boolean {
+  return rejectReasonInactive;
+}
+
+/** ?msw_receive=stale: POST /admin/cases/{id}/receive trả 409 CONFLICT_STALE_VERSION (hồ sơ vừa đổi ở nơi khác). */
+let receiveStale = false;
+
+export function isMockReceiveStale(): boolean {
+  return receiveStale;
+}
 
 export function isMockLandTypeCodeOnly(): boolean {
   return landTypeCodeOnly;
@@ -57,6 +95,8 @@ export function setMockScenarioFromSearch(search: string): void {
   const sg = params.get("msw_sign");
   signingOutcome = SIGNING_OUTCOMES.find((x) => x === sg) ?? "signed";
   landTypeCodeOnly = params.get("msw_land_type") === "code_only";
+  rejectReasonInactive = params.get("msw_reject") === "inactive";
+  receiveStale = params.get("msw_receive") === "stale";
 }
 
 export function resetMockScenario(): void {
@@ -64,4 +104,6 @@ export function resetMockScenario(): void {
   officerRole = "unit_leader";
   signingOutcome = "signed";
   landTypeCodeOnly = false;
+  rejectReasonInactive = false;
+  receiveStale = false;
 }

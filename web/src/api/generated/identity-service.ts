@@ -22,6 +22,12 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    /** @description Task T2.C12 (docs/04 QT-VR1-QT-VR4, đề xuất của tài liệu, báo cáo V2 lần 3 L6). Đúng một giá trị cho
+                     *     mỗi cổng công dân, cổng web là <origin cổng công dân>/dang-nhap/xu-ly, không có chuỗi truy vấn hay
+                     *     phân đoạn; so khớp tuyệt đối với cấu hình CitizenLogin:AllowedRedirectUris (cùng giá trị khai ở client
+                     *     của realm công dân trên Keycloak). Đích quay lại không đi trong tham số này: client lưu phía trình duyệt
+                     *     gắn với state (QT-VR3) và kiểm là đường dẫn nội bộ (QT-VR4).
+                     *      */
                     redirect_uri: string;
                 };
                 header?: never;
@@ -46,6 +52,15 @@ export interface paths {
                                 code_challenge_method: "S256";
                             };
                         };
+                    };
+                };
+                /** @description VALIDATION_FAILED, details [{"field":"redirect_uri","issue":"not_allowed"}] khi redirect_uri không khớp tuyệt đối giá trị đã cấu hình (QT-VR2). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
                     };
                 };
                 429: components["responses"]["RateLimited"];
