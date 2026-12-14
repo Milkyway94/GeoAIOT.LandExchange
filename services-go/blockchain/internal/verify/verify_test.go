@@ -168,7 +168,7 @@ func (statusStore) CategoryForRecord(context.Context, ledger.RecordType, string)
 }
 
 type fixedAdapter struct {
-	ledger.BesuAdapter
+	*ledger.BesuAdapter
 	n   ledger.Network
 	err error
 }
@@ -178,7 +178,7 @@ func (f fixedAdapter) Verify(context.Context, ledger.Batch) error { return f.err
 
 func TestLookupIntegrityOnPrimary(t *testing.T) {
 	at := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
-	reg, _ := ledger.NewRegistry(fixedAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
+	reg, _ := ledger.NewRegistry(fixedAdapter{n: ledger.NetworkLocalHashChain}, &ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
 	mk := func(primary ledger.Status) *Service {
 		anchors := []store.AnchorView{
 			{Anchor: store.Anchor{Network: ledger.NetworkLocalHashChain, Role: ledger.RolePrimary, Status: primary, ConfirmedAt: &at}},

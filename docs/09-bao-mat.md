@@ -318,8 +318,24 @@ Cảnh báo bảo mật đi qua sự kiện `security.alert_raised` (v2, không 
 | `integration_verbose_logging_enabled` | `integration-gateway` | Bật cửa sổ ghi nội dung thông điệp của một đầu nối ([API](04-api.md) `QT-IL3`, `QT-IL9`; thêm ở task T3.C2, đề xuất) | `warning` | Bật ghi nội dung thông điệp đầu nối | `config_change` | `needs_review` |
 | `integration_verbose_logging_disabled` | `integration-gateway` | Tắt cửa sổ ghi nội dung thông điệp, bằng tay hoặc hết hạn (cùng căn cứ) | `info` | Tắt ghi nội dung thông điệp đầu nối | `config_change` | `needs_review` |
 | `webhook_signature_invalid` | `integration-gateway` | Webhook nhận vào có chữ ký sai (`QT-F6`, `QT-IL9`; thêm ở task T3.C2, đề xuất) | `warning` | Webhook có chữ ký không hợp lệ | `integration` | `needs_review` |
+| `ledger_unknown_anchor` | `blockchain-service` | Đối chiếu ngược hợp đồng ghi mốc thấy một lô có trên hợp đồng (`anchorCount`, `anchorGroupIdAt`) mà không có dòng `blockchain_anchor` cùng `network`, `anchor_group_id`: có tài khoản khác ghi lên hợp đồng, xử lý như sự cố an toàn thông tin theo mục 9.10 ([khoá ghi mốc](runbooks/khoa-ghi-moc.md) mục 2; thêm ở task T5.C1, đề xuất) | `critical` | Lô trên hợp đồng ghi mốc không có bản ghi tại sàn | `integration` | `needs_review` |
 
 Ba cột cuối thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.3c, thay `CẦN CHỐT: T2.3c-ALERT-CATEGORY`). Mọi dòng cảnh báo có `result = needs_review` (chờ người xem, không đếm vào số đăng nhập thất bại của `GET /api/v1/admin/audit-logs/summary`). `verification_code_scanning` thuộc `data_access` vì là đọc trang công khai, không phải đăng nhập; hiện thực T2.3c đang ghi `auth` cho cả ba mã, phải sửa theo bảng.
+
+**`ledger_unknown_anchor`** (đề xuất của tài liệu, task T5.C1, thay nhật ký kỹ thuật mức lỗi của hiện thực task T5.5). Mức `critical` vì lô lạ trên hợp đồng nghĩa là khoá ký ghi mốc có thể đã lộ hoặc có người ghi được cấp sai; `category = integration` vì phát hiện qua đầu nối lớp chuỗi khối, không qua đăng nhập. `blockchain-service` phát qua hộp thư ra của mình (như `verification_code_scanning`), rồi chính nó tiêu thụ và ghi dòng `security.alert.ledger_unknown_anchor`:
+
+| Trường | Giá trị |
+|---|---|
+| `event_id` | UUID phiên bản 5, namespace `NameSpaceURL` như `ledger.contract.*` ở dưới, tên `ledger_unknown_anchor:<chain_id>:<địa chỉ hợp đồng>:<anchor_group_id>` (`anchor_group_id` dạng uuid chữ thường có gạch). Cùng một lô lạ luôn ra cùng `event_id`, kể cả sau khi khởi động lại (con trỏ đối chiếu ngược nằm trong bộ nhớ, bắt đầu lại từ lô 0) |
+| `occurred_at` | `anchoredAt` của lô trên hợp đồng (thời điểm khối), không phải lúc phát hiện, để `(source_event_id, occurred_at)` của `audit_log` khử trùng khi phát lại |
+| `aggregate_type`, `aggregate_id` | `audit_log`, bằng `event_id` (không có bản ghi kiểm toán đi kèm) |
+| `actor` | `system` |
+| `payload.actor_label` | Nhãn tác nhân hệ thống của service |
+| `payload.client_ip_hash` | `null` (không có IP) |
+| `payload.admin_unit_code` | Vắng (chỉ người xem toàn thành phố thấy) |
+| `payload.details` | `network` (`besu`), `chain_id` (chuỗi số thập phân), `contract_address`, `seq` (số thứ tự lô trên hợp đồng), `anchor_group_id`, và nếu đọc được bằng `getAnchor`: `merkle_root`, `event_count`, `block_number`, `submitter_address` (hex chữ thường có `0x`) |
+
+Phát một lần cho mỗi lô lạ: lô vẫn thiếu ở lượt sau không phát lại (nếu có phát lại thì khử trùng theo `event_id` lo). Lô do chính sàn gửi không gây cảnh báo nhầm vì dòng `blockchain_anchor` có trước khi giao dịch được gửi. Cảnh báo đã phát không thu lại; người xem ghi nhận đã xem kèm kết luận theo mục 9.10. Nhật ký kỹ thuật mức lỗi giữ nguyên bên cạnh cảnh báo.
 
 **Mã ngoài danh mục** (thay `CẦN CHỐT: T2.3c-ALERT-UNKNOWN-CODE`, đề xuất): `blockchain-service` **vẫn ghi** (không bỏ một cảnh báo bảo mật) với nhãn `Cảnh báo bảo mật chưa có trong danh mục: <alert_code>`, mức `warning`, `category = auth`, `result = needs_review`, ghi nhật ký kỹ thuật mức cảnh báo để bổ sung danh mục. `alert_code` sai dạng `[a-z][a-z0-9_]*` thì vào dead letter như lỗi hợp đồng.
 
@@ -339,6 +355,29 @@ Mã thao tác (`audit_log.action_code`) đang được hiện thực dùng, ngo�
 | Đọc nhật ký (thêm ở task T2.C5, đề xuất, thay `CẦN CHỐT: T2.3c-READ-ACTION-CODES`; `category = data_access`, `target_type = audit_log`) | `audit.read` (đọc danh sách nhật ký), `audit.read_own` (đọc nhật ký của chính mình), `audit.proof.read` (đọc bằng chứng ghi mốc), `audit.security_alert.read` (đọc danh sách cảnh báo), `audit.security_alert.acknowledge` (ghi nhận đã xem một cảnh báo). Ba mã sau không dùng tiền tố `security.alert.` để không lẫn với dòng cảnh báo |
 | Rà soát quyền (thêm ở task T2.C5, đề xuất; `category = permission_change`) | `user.review.open`, `user.review.mark`, `user.review.close` |
 | Gắn chứng thư cá nhân (thêm ở task T2.C11, đề xuất; `category = permission_change`, `target_type = signer_certificate_binding`; không thuộc `ledger_record_type` nên không ghi mốc) | `signer_binding.declare`, `signer_binding.revoke` ([API](04-api.md) `QT-SB4`, `QT-SB5`) |
+| Hợp đồng ghi mốc trên lớp chuỗi khối (thêm ở task T5.4, đề xuất; `category = config_change`, `actor_kind = system`, `target_type = anchor_contract`, `target_id` để trống (cột `uuid`, không chứa được địa chỉ hợp đồng; sửa ở task T5.C1), địa chỉ hợp đồng ở `target_label` và `details.contract_address`; trường của `details` ở đoạn dưới; chỉ có địa chỉ tài khoản chuỗi khối, không có dữ liệu cá nhân) | `ledger.contract.deploy` (sự kiện `AdminTransferred` của hàm tạo), `ledger.contract.writer_add` (`WriterAdded`), `ledger.contract.writer_remove` (`WriterRemoved`), `ledger.contract.admin_transfer_start` (`AdminTransferStarted`), `ledger.contract.admin_transfer_accept` (`AdminTransferred` ngoài hàm tạo) |
+
+Cách ghi nhóm `ledger.contract.*` (đề xuất của tài liệu, task T5.4): khoá quản trị nằm ngoại tuyến nên thao tác không đi qua API của sàn; `blockchain-service` theo dõi sự kiện quản trị của hợp đồng đang cấu hình trên chuỗi và ghi mỗi sự kiện **một** dòng `audit_log` thẳng vào bảng của mình (như dòng đọc nhật ký), `source_event_id` là UUID phiên bản 5 tính từ `<chain_id>:<địa chỉ hợp đồng>:<tx_hash>:<log_index>` nên đọc lại sự kiện không sinh dòng thứ hai. Không thêm sự kiện Kafka: sự kiện trên chuỗi đã là bản ghi không sửa được, và người tiêu thụ duy nhất là nhật ký. Người thực hiện ngoài đời (người giữ khoá quản trị) ghi ở biên bản theo [khoá ghi mốc](runbooks/khoa-ghi-moc.md). Các dòng này **không ghi mốc** riêng (không có giá trị `ledger_record_type` tương ứng); có cần ghi mốc hay không: `[CẦN CHỐT]` `CC-218`.
+
+Dạng dòng `ledger.contract.*` (đề xuất của tài liệu, task T5.C1, ghi lại hiện thực task T5.5):
+
+| Cột hoặc trường | Giá trị |
+|---|---|
+| `target_id` | Trống. `audit_log.target_id` là `uuid`; địa chỉ hợp đồng không phải uuid nên không đặt vào cột này |
+| `target_label` | Địa chỉ hợp đồng, hex chữ thường có `0x` (ví dụ `0x5fbdb2315678afecb367f032d93f642f64180aa3`) |
+| `action_label` | Nhãn tiếng Việt ở cột `audit_log.action_label` (ví dụ "Cấp quyền ghi cho tài khoản ký ghi mốc"), **không** lặp trong `details`: cột đã có, lặp thì hai chỗ có thể lệch nhau |
+| `occurred_at` | Thời điểm của khối chứa sự kiện (không phải lúc service đọc), nên đọc lại sự kiện cho cùng `occurred_at` và khử trùng được theo `(source_event_id, occurred_at)` |
+| `details.network` | `besu` |
+| `details.chain_id` | Chain ID dạng chuỗi số thập phân (ví dụ `"92612"`) |
+| `details.contract_address` | Như `target_label` |
+| `details.tx_hash` | Hex chữ thường có `0x` |
+| `details.block_number`, `details.log_index` | Số nguyên |
+| `details.event_name` | Tên sự kiện trong ABI: `WriterAdded`, `WriterRemoved`, `AdminTransferStarted`, `AdminTransferred` |
+| `details.caller_address` | Tài khoản gửi giao dịch (người gọi), hex chữ thường có `0x`; `null` khi không đọc được giao dịch |
+| `details.subject_address` | Địa chỉ bị tác động: `writer` với `writer_add`, `writer_remove`; `pending_admin` với `admin_transfer_start`; `new_admin` với `deploy`, `admin_transfer_accept`; `null` khi sự kiện không có tham số đó |
+| `details.event_args` | Mọi tham số địa chỉ của sự kiện, khoá snake_case theo tên tham số trong ABI (`writer`, `by`, `current_admin`, `pending_admin`, `previous_admin`, `new_admin`), giá trị hex chữ thường có `0x` |
+
+`source_event_id` (đề xuất của tài liệu, task T5.C1, ghi lại hiện thực task T5.5): UUID phiên bản 5 (RFC 4122 mục 4.3, SHA-1) với namespace `NameSpaceURL` của RFC 4122 phụ lục C (`6ba7b811-9dad-11d1-80b4-00c04fd430c8`), tên là chuỗi UTF-8 `<chain_id>:<địa chỉ hợp đồng>:<tx_hash>:<log_index>`: `chain_id` và `log_index` số thập phân không có số 0 đứng đầu, địa chỉ hợp đồng và `tx_hash` hex chữ thường có tiền tố `0x` (địa chỉ 40 chữ số hex, `tx_hash` 64). Ví dụ tên `92612:0x5fbdb2315678afecb367f032d93f642f64180aa3:0x<64 chữ số hex>:0`. Không dùng dạng địa chỉ có chữ hoa kiểu EIP-55: hai bên tính khác dạng thì ra hai UUID cho cùng một sự kiện.
 
 ### Hành vi bắt buộc ghi
 
@@ -574,6 +613,26 @@ Cơ chế đồng thuận chỉ hiển thị khi lớp đang xem là một mạn
 
 Khác RFC 9162 ở một điểm có chủ ý: lá không mang tiền tố `0x00` vì lá đã là mã băm của bản ghi chuẩn hoá, không phải dữ liệu thô; tách miền giữa lá và nút trong vẫn giữ nhờ nút trong luôn có tiền tố `0x01` và mọi lá có độ dài cố định 32 byte.
 
+### Hợp đồng ghi mốc trên lớp chuỗi khối
+
+Việc dùng smart contract Solidity trên Besu và NDAChain là **theo bản chốt** (mục "Kiến trúc ba lớp" ở trên, `ADR-005`). Thiết kế cụ thể của hợp đồng dưới đây là **đề xuất của tài liệu** (task T5.1), chưa phải bản chốt. Mã nguồn, kiểm thử và ABI ở `contracts/solidity/` (hợp đồng `AnchorRegistry`, cách build và kiểm ở `contracts/solidity/README.md`).
+
+| Phần | Đề xuất |
+|---|---|
+| Dữ liệu lên chuỗi | Mỗi lô một lần gọi `anchor(anchorGroupId, merkleRoot, eventCount)`: `blockchain_anchor.anchor_group_id` (uuid, 16 byte), `merkle_root` (32 byte, định dạng cây phiên bản 1 ở mục trên), `event_count`. Hợp đồng tự ghi số thứ tự lô, mốc thời gian khối, số khối và địa chỉ người gửi. Không có `record_id`, `record_type`, dữ liệu cá nhân, nội dung hồ sơ hay số tiền (quy tắc `besu_hash_only` ở [tích hợp](05-tich-hop.md) mục 5.19) |
+| Khoá của lô | `anchor_group_id`, không phải `blockchain_anchor.id`: hai lớp của cùng một lô dùng chung giá trị này nên đối chiếu được `cross_check_status`, và giữ nguyên khi di trú sang NDAChain |
+| Chống ghi trùng, ghi đè | Mỗi `anchor_group_id` và mỗi `merkle_root` ghi đúng một lần. Gửi lại cùng lô cùng gốc (mất biên nhận rồi gửi lại) bị từ chối với lỗi `AnchorAlreadyRecorded`: đầu nối đọc lại lô và coi là đã ghi. Cùng lô khác gốc (`AnchorConflict`) hoặc cùng gốc khác lô (`MerkleRootAlreadyAnchored`) là sự cố toàn vẹn theo mục 9.10, không tự ghi lại |
+| Không sửa, không xoá, không tắt | Hợp đồng không có hàm sửa hay xoá mốc, không có cờ tạm dừng, không có proxy nâng cấp. Đổi hợp đồng là deploy hợp đồng mới và đổi địa chỉ trong cấu hình của `blockchain-service` ([kiến trúc](02-kien-truc.md) mục 6.3) |
+| Người ghi | Chỉ địa chỉ được cấp (tài khoản ký giao dịch của `blockchain-service`, khoá trong hệ quản lý khoá theo [tích hợp](05-tich-hop.md) mục 5.19). Quản trị thêm, bớt người ghi; **không bớt được người ghi cuối cùng**, nên quyền quản trị không thành công tắc tắt ghi mốc. Thay khoá ký là thêm khoá mới rồi thu khoá cũ |
+| Quản trị | Một địa chỉ quản trị, chuyển giao hai bước (đề cử rồi nhận), không từ bỏ được. Ai giữ, có dùng ví đa chữ ký giữa các cơ quan vận hành validator hay không: `[CẦN CHỐT]` `CC-213` |
+| Tra cứu | `getAnchor`, `isAnchored`, `anchorGroupIdOf(merkleRoot)`, `anchorGroupIdAt(seq)`, `anchorCount` (liệt kê toàn bộ lô khi di trú), và `verifyInclusion`, `verifyProof` kiểm đường dẫn Merkle ngay trên chuỗi bằng cùng thuật toán với lớp 1 (kiểm thử dùng véc-tơ sinh từ chính mã `services-go/blockchain/internal/merkle`) |
+| Sự kiện | `AnchorRecorded(anchorGroupId, merkleRoot, seq, eventCount, anchoredAt, submitter)` để đối chiếu với `blockchain_anchor`; `WriterAdded`, `WriterRemoved`, `AdminTransferStarted`, `AdminTransferred` cho thao tác quản trị |
+| Trình biên dịch | Solidity 0.8.28, `evmVersion` London: không sinh `PUSH0` (Shanghai) hay mã lệnh Cancun, nên chạy trên genesis Besu chỉ bật tới London và trên mạng EVM chưa rõ mốc nâng cấp (NDAChain, `CC-10`). Genesis của mạng thử (task T5.2) phải bật ít nhất London |
+| Chain ID và mốc EVM của mạng thành phố | Đề xuất của tài liệu (task T5.4), `[CẦN CHỐT]` `CC-215`. Genesis của mạng Besu thành phố bật ít nhất London (`berlinBlock`, `londonBlock` bằng 0) để chạy bytecode `evmVersion` London; giữ `evmVersion` London cho tới khi biết mốc EVM của NDAChain (`CC-10`). Chain ID là một số chưa có trong danh sách chain ID công khai của các mạng EVM, khác chain ID của mọi mạng thử (`92612` là chain ID của mạng thử task T5.2, chỉ dùng cho mạng thử), ghi vào quy chế vận hành chung (`CC-102`) và **không đổi trong suốt đời mạng**: đổi chain ID là dựng mạng mới, lô cũ chỉ kiểm lại được qua đầu nối lưu trữ ([quy trình di trú NDAChain](runbooks/di-tru-ndachain.md) mục 6). Chain ID và địa chỉ hợp đồng là cấu hình của `blockchain-service` (`GDDD_BESU_CHAIN_ID`, `GDDD_BESU_CONTRACT_ADDRESS`), không viết cứng |
+| Thao tác quản trị hợp đồng | Deploy, thêm và bớt người ghi, chuyển quyền quản trị đều có dòng `audit_log` (mã thao tác `ledger.contract.*` ở mục 9.5) và có quy trình ở [khoá ghi mốc](runbooks/khoa-ghi-moc.md). Thay khoá ký là thêm khoá mới, đổi cấu hình, rồi thu khoá cũ; không chạy hai tiến trình gửi cùng một khoá ký |
+
+Hợp đồng ghi mốc ở thời điểm khối của Besu. Khi di trú sang NDAChain ở Pha 3, hợp đồng deploy lại sẽ ghi thời điểm khối của NDAChain, không phải thời điểm gốc. Cách giữ thời điểm gốc khi ghi lại lịch sử là đề xuất của tài liệu (task T5.4) ở [quy trình di trú NDAChain](runbooks/di-tru-ndachain.md) mục 4: không đổi hợp đồng; thời điểm gốc chứng minh bằng dấu thời gian mức lô `blockchain_anchor.tsa_token`, `tsa_authority`, `tsa_timestamp`, bằng `anchoredAt` và số khối trên mạng Besu giữ làm node lưu trữ, và bằng chuỗi băm lớp 1. Dòng ghi lại trên NDAChain mang vai `secondary` của lô cũ, không đổi vai của các dòng đã có.
+
 ### Xử lý khi sổ cái không khả dụng
 
 **Sổ cái không khả dụng không được chặn nghiệp vụ.** Đây là nguyên tắc bắt buộc. Lý do: thời hạn xử lý hồ sơ là thời hạn hành chính với công dân; không thể để một hồ sơ quá hạn vì hạ tầng blockchain đang lỗi.
@@ -585,6 +644,7 @@ Cơ chế:
 3a. Giai đoạn 2a có hai lớp, nên **một lớp gián đoạn không làm lớp kia dừng**. Besu gián đoạn: bản ghi secondary ở `pending`, lớp 1 vẫn là primary nên mã xác minh vẫn có và nghiệp vụ không bị ảnh hưởng. Lớp 1 không ghi được là sự cố nặng hơn, vì lớp 1 nằm trong cùng cơ sở dữ liệu với nghiệp vụ. Sau cutover ở Pha 2b thì quan hệ này đảo lại, và đó là một lý do nữa để cutover chỉ thực hiện sau khi `cross_check_status` đã `matched` liên tục qua hết Pha 2a.
 4. Giao diện cán bộ và giao diện công dân hiển thị "đang chờ ghi mốc" chứ không hiển thị mã xác minh chưa có. Không hiển thị mã giả.
 5. Hàng đợi ghi mốc tồn đọng vượt `[CẦN CHỐT: ngưỡng bao nhiêu bản ghi hoặc bao lâu?]` thì cảnh báo quản trị hệ thống ở mức cao, vì tồn đọng lâu làm giảm giá trị chứng cứ (bản ghi chưa ghi mốc thì chưa có bảo đảm chống sửa từ sổ cái; lúc này chỉ còn ba lớp còn lại ở mục 9.5).
+5a. **Hợp đồng ghi mốc từ chối (revert) không phải sổ cái không khả dụng, và không phải lúc nào cũng là sự cố toàn vẹn.** Đề xuất của tài liệu (task T5.4, ghi lại hiện thực task T5.3, quy tắc `besu_revert` ở [tích hợp](05-tich-hop.md) mục 5.19): `AnchorConflict`, `MerkleRootAlreadyAnchored` là sự cố toàn vẹn, điều tra theo mục 9.10; revert khác (ví dụ khoá ký chưa có quyền ghi) là hợp đồng từ chối. Cả hai chuyển lô của lớp đó sang `failed` và phát `audit.anchor_failed` một lần; lô vẫn được kiểm lại theo giãn cách bằng thao tác chỉ đọc và tự gửi lại khi nguyên nhân hết. `failed` **không** nghĩa là bỏ ghi mốc: không có lô nào bị loại khỏi hàng đợi.
 6. Khi sổ cái trở lại, ghi mốc theo thứ tự thời gian quyết định, giữ đúng chuỗi `prev_chain_hash`. Thứ tự này là bắt buộc, không phải tối ưu: ghi sai thứ tự làm vỡ chuỗi băm, và `UNIQUE (prev_chain_hash)` ở cơ sở dữ liệu sẽ từ chối bản ghi sai thứ tự chứ không âm thầm nhận.
 
 ## 9.7. Tuân thủ TCVN 11930:2017 và ISO/IEC 27001

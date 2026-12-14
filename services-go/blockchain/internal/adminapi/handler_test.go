@@ -149,7 +149,7 @@ func sysAdmin() access.Context {
 
 func newHandler(t *testing.T, ac access.Context, st *fakeStore) (*Handler, *fakeAccess) {
 	t.Helper()
-	reg, err := ledger.NewRegistry(healthy{ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
+	reg, err := ledger.NewRegistry(healthy{ledger.NetworkLocalHashChain}, &ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
 	if err != nil {
 		t.Fatal(err)
 	}

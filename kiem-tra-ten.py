@@ -99,6 +99,27 @@ SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 
 # Phan loai cac dinh danh hop le khong co trong schema
 ALLOW = {
+ # T5.4: quy tac dau noi Besu (ch05 muc 5.19), truong LedgerLayerStatus, ma thao tac va khoa details
+ # cua nhom ledger.contract.* (ch09 muc 9.5)
+ "besu_revert":"ma quy tac ch05 (T5.4)", "besu_validators_online":"ma quy tac ch05 (T5.4)",
+ "validators_online":"truong LedgerLayerStatus cua GET /admin/ledger/status (OpenAPI blockchain-service)",
+ "writer_add":"ma thao tac ledger.contract.writer_add (ch09 muc 9.5, T5.4)",
+ "writer_remove":"ma thao tac ledger.contract.writer_remove (ch09 muc 9.5, T5.4)",
+ "admin_transfer_start":"ma thao tac ledger.contract.admin_transfer_start (ch09 muc 9.5, T5.4)",
+ "admin_transfer_accept":"ma thao tac ledger.contract.admin_transfer_accept (ch09 muc 9.5, T5.4)",
+ "anchor_contract":"gia tri audit_log.target_type cua nhom ledger.contract.* (ch09 muc 9.5, T5.4)",
+ "contract_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.4)",
+ "caller_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "subject_address":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "event_args":"khoa details cua nhom ledger.contract.* (ch09 muc 9.5, T5.C1)",
+ "current_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "pending_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "previous_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "new_admin":"tham so su kien AnchorRegistry, khoa details.event_args (ch09 muc 9.5, T5.C1)",
+ "submitter_address":"khoa details cua canh bao ledger_unknown_anchor (ch09 muc 9.5, T5.C1)",
+ "event_id":"truong vo su kien (contracts/events/common/envelope.v1.schema.json), khong phai cot",
+ "ledger_unknown_anchor":"ma canh bao (ch09 muc 9.5, T5.C1)",
+ "log_index":"khoa details, chi so log su kien tren chuoi (ch09 muc 9.5, T5.4)",
  # T2.C8: truong dau noi Kho bac phia san (de xuat theo gia lap infra/mocks/treasury, cho CC-15)
  "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
  "beneficiary_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "client_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",

@@ -1,6 +1,7 @@
 package adminapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -193,16 +194,20 @@ func (h *Handler) ledgerStatus(w http.ResponseWriter, r *http.Request, c caller)
 		"layers": layers}})
 }
 
-// validatorsOnline đọc số validator đang trả lời của một lớp đã kết nối (T2.3c). null khi hiện thực lớp
-// không báo được (lớp 1, lớp chưa có đầu nối) hoặc khi đọc lỗi; không suy từ validator_count.
+// validatorsOnline đọc số validator đang ký khối của một lớp đã kết nối (T2.3c, QT-AL7; Besu theo
+// besu_validators_online từ T5.5). null khi hiện thực lớp không báo được (lớp 1, NDAChain), chưa cấu hình RPC
+// vận hành, mạng đứng hoặc khi đọc lỗi; không suy từ validator_count.
 func (h *Handler) validatorsOnline(r *http.Request, a ledger.Adapter) any {
 	vr, ok := a.(ledger.ValidatorReporter)
 	if !ok {
 		return nil
 	}
 	n, err := vr.ValidatorsOnline(r.Context())
+	if errors.Is(err, ledger.ErrNoOperatorRPC) {
+		return nil // chưa cấu hình RPC vận hành (tuỳ chọn, CC-216): null, không phải lỗi
+	}
 	if err != nil || n < 0 {
-		h.Logger.WarnContext(r.Context(), "không đọc được số validator đang trả lời",
+		h.Logger.WarnContext(r.Context(), "không đọc được số validator đang ký khối",
 			slog.String("network", string(a.Network())), slog.Any("err", err))
 		return nil
 	}

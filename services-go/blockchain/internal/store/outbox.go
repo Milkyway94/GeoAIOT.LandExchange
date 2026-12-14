@@ -27,8 +27,11 @@ type Outbox struct {
 	Payload       json.RawMessage
 }
 
-// systemActorLabel là nhãn tác nhân của sự kiện do chính service sinh.
-const systemActorLabel = "Hệ thống ghi mốc sổ cái"
+// SystemActorLabel là nhãn tác nhân của sự kiện và dòng nhật ký do chính service sinh (QT-AA1: hệ thống là
+// "Hệ thống" hoặc tên tác vụ nền).
+const SystemActorLabel = "Hệ thống ghi mốc sổ cái"
+
+const systemActorLabel = SystemActorLabel
 
 func systemEvent(name, aggType, aggID string, at time.Time, payload []byte) Outbox {
 	return Outbox{ID: kafka.NewEventID(), EventName: name, EventVersion: 1, AggregateType: aggType,
@@ -52,6 +55,26 @@ func insertOutbox(ctx context.Context, t pgx.Tx, evs ...Outbox) error {
 // InsertOutbox ghi sự kiện độc lập (ví dụ cảnh báo bảo mật) trong một giao dịch.
 func (s *Store) InsertOutbox(ctx context.Context, evs ...Outbox) error {
 	return s.tx(ctx, func(t pgx.Tx) error { return insertOutbox(ctx, t, evs...) })
+}
+
+// InsertOutboxOnce ghi một sự kiện có event_id cố định (UUIDv5, ví dụ ledger_unknown_anchor); đã có dòng
+// cùng id thì không ghi lại và trả inserted=false. Bên tiêu thụ còn khử trùng theo event_id.
+func (s *Store) InsertOutboxOnce(ctx context.Context, e Outbox) (bool, error) {
+	var inserted bool
+	err := s.tx(ctx, func(t pgx.Tx) error {
+		tag, err := t.Exec(ctx, `INSERT INTO blockchain.outbox_event
+			(id, event_name, event_version, aggregate_type, aggregate_id, occurred_at, actor_kind, actor_id,
+			 actor_label, request_id, traceparent, payload)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (id) DO NOTHING`,
+			e.ID, e.EventName, e.EventVersion, e.AggregateType, e.AggregateID, e.OccurredAt, e.ActorKind,
+			e.ActorID, e.ActorLabel, e.RequestID, e.Traceparent, []byte(e.Payload))
+		if err != nil {
+			return fmt.Errorf("ghi outbox %s: %w", e.EventName, err)
+		}
+		inserted = tag.RowsAffected() == 1
+		return nil
+	})
+	return inserted, err
 }
 
 // NewSystemEvent dựng sự kiện do service sinh (tác nhân system).

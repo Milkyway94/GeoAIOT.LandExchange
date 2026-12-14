@@ -1,0 +1,172 @@
+# Mạng thử Hyperledger Besu cấp thành phố (task T5.2, M-23): 4 validator IBFT 2.0 + 1 boot node.
+# MẠNG THỬ, KHÔNG PHẢI SẢN XUẤT: ở môi trường thật mỗi validator chạy trên máy ảo riêng của một cơ quan,
+# không nằm trong Kubernetes của sàn (docs/10 mục 10.2).
+# Chạy qua Makefile (make besu-up) để nạp .env.example/.env và kiểm khoá đã sinh.
+# Khoá và genesis nằm ở ./generated (bị .gitignore), sinh bằng scripts/sinh-khoa.sh.
+
+name: ${BESU_COMPOSE_PROJECT:-gddd-besu}
+
+x-besu-node: &besu-node
+  image: ${BESU_IMAGE:-hyperledger/besu:24.12.2}
+  restart: unless-stopped
+  stop_grace_period: 30s
+  environment:
+    JAVA_OPTS: "-Xmx1g"
+  healthcheck:
+    # Ảnh Besu không có curl: kiểm cổng metrics đã mở bằng /dev/tcp của bash.
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9545"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 30s
+
+services:
+  gddd-besu-boot:
+    <<: *besu-node
+    container_name: gddd-besu-boot
+    hostname: gddd-besu-boot
+    # Boot node: không có khoá trong extraData nên không tham gia đồng thuận.
+    # RPC vận hành (ADMIN, IBFT) chỉ trong mạng riêng, không gắn cổng máy chủ.
+    command:
+      - --config-file=/config/besu-node.toml
+      - --p2p-host=${BESU_IP_PREFIX:-10.77.26}.10
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,IBFT,ADMIN
+      - --host-allowlist=gddd-besu-boot
+    volumes:
+      - ./generated/config:/config:ro
+      - ./generated/keys/boot:/keys:ro
+      - boot-data:/opt/besu/data
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.10
+
+  gddd-besu-validator1:
+    <<: *besu-node
+    container_name: gddd-besu-validator1
+    hostname: gddd-besu-validator1
+    # Validator 1 (Sở Nông nghiệp và Môi trường theo docs/09 mục 9.6) kiêm RPC ghi mốc cho blockchain-service.
+    # Chỉ ETH, NET, WEB3: không mở IBFT/ADMIN để bên gọi không bỏ phiếu đổi validator được.
+    command:
+      - --config-file=/config/besu-node.toml
+      - --p2p-host=${BESU_IP_PREFIX:-10.77.26}.11
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3
+      - --host-allowlist=gddd-besu-validator1,${BESU_RPC_HOST_ALLOWLIST:-localhost,127.0.0.1}
+    ports:
+      - "127.0.0.1:${BESU_RPC_HOST_PORT:-28545}:8545"
+    volumes:
+      - ./generated/config:/config:ro
+      - ./generated/keys/validator1:/keys:ro
+      - validator1-data:/opt/besu/data
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.11
+    depends_on:
+      gddd-besu-boot: {condition: service_healthy}
+
+  gddd-besu-validator2:
+    <<: *besu-node
+    container_name: gddd-besu-validator2
+    hostname: gddd-besu-validator2
+    command:
+      - --config-file=/config/besu-node.toml
+      - --p2p-host=${BESU_IP_PREFIX:-10.77.26}.12
+      # Header Host được nhận ở cổng metrics (Prometheus gọi bằng tên container).
+      - --host-allowlist=gddd-besu-validator2
+    volumes:
+      - ./generated/config:/config:ro
+      - ./generated/keys/validator2:/keys:ro
+      - validator2-data:/opt/besu/data
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.12
+    depends_on:
+      gddd-besu-boot: {condition: service_healthy}
+
+  gddd-besu-validator3:
+    <<: *besu-node
+    container_name: gddd-besu-validator3
+    hostname: gddd-besu-validator3
+    command:
+      - --config-file=/config/besu-node.toml
+      - --p2p-host=${BESU_IP_PREFIX:-10.77.26}.13
+      # Header Host được nhận ở cổng metrics (Prometheus gọi bằng tên container).
+      - --host-allowlist=gddd-besu-validator3
+    volumes:
+      - ./generated/config:/config:ro
+      - ./generated/keys/validator3:/keys:ro
+      - validator3-data:/opt/besu/data
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.13
+    depends_on:
+      gddd-besu-boot: {condition: service_healthy}
+
+  gddd-besu-validator4:
+    <<: *besu-node
+    container_name: gddd-besu-validator4
+    hostname: gddd-besu-validator4
+    command:
+      - --config-file=/config/besu-node.toml
+      - --p2p-host=${BESU_IP_PREFIX:-10.77.26}.14
+      # Header Host được nhận ở cổng metrics (Prometheus gọi bằng tên container).
+      - --host-allowlist=gddd-besu-validator4
+    volumes:
+      - ./generated/config:/config:ro
+      - ./generated/keys/validator4:/keys:ro
+      - validator4-data:/opt/besu/data
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.14
+    depends_on:
+      gddd-besu-boot: {condition: service_healthy}
+
+  # Hồ sơ giam-sat: Prometheus thu chỉ số 5 node. make besu-up GIAM_SAT=co
+  gddd-besu-prometheus:
+    image: ${PROMETHEUS_IMAGE:-prom/prometheus:v2.55.1}
+    container_name: gddd-besu-prometheus
+    profiles: ["giam-sat"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:${BESU_PROMETHEUS_HOST_PORT:-28590}:9090"
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      besu:
+        ipv4_address: ${BESU_IP_PREFIX:-10.77.26}.20
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+networks:
+  besu:
+    name: gddd-besu-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${BESU_SUBNET:-10.77.26.0/24}
+
+volumes:
+  boot-data:
+    name: gddd-besu-boot-data
+  validator1-data:
+    name: gddd-besu-validator1-data
+  validator2-data:
+    name: gddd-besu-validator2-data
+  validator3-data:
+    name: gddd-besu-validator3-data
+  validator4-data:
+    name: gddd-besu-validator4-data
+  prometheus-data:
+    name: gddd-besu-prometheus-data
