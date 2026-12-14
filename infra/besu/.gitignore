@@ -1,0 +1,8 @@
+# Khoá validator, khoá boot node, khoá ký của blockchain-service và genesis sinh ra: không bao giờ vào git.
+generated/
+backups/
+.env
+# Phòng hờ: tệp khoá đặt nhầm chỗ.
+key
+*.key
+*.pem
