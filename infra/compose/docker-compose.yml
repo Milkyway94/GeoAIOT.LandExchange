@@ -421,9 +421,63 @@ services:
     build:
       context: ../mocks/treasury
     image: landexchange-dev/treasury-mock:local
+    # T3.1: thông báo biến động có chữ ký gửi integration-gateway (CẦN CHỐT: CC-15 — Kho bạc có thông báo không).
+    environment:
+      TREASURY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/treasury
+      TREASURY_MOCK_WEBHOOK_SECRET: "${TREASURY_WEBHOOK_SECRET:-dev-treasury-webhook-secret-gia-lap}"
     healthcheck:
       <<: *hc
       test: ["CMD", "/treasury-mock", "-healthcheck"]
+
+  # Giả lập Cổng thanh toán Dịch vụ công quốc gia (infra/mocks/payment-gateway, T3.1): yêu cầu thanh toán, webhook kết
+  # quả có chữ ký. Dữ liệu GIẢ LẬP, không có dòng tiền thật. CẦN CHỐT: CC-16 — đặc tả, khoá ký thật.
+  # Bí mật dưới đây là GIÁ TRỊ GIẢ cho máy phát triển (mặc định khi .env không khai).
+  payment-gateway-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/payment-gateway
+    image: landexchange-dev/payment-gateway-mock:local
+    environment:
+      PAYMENT_MOCK_TOKEN: "${PAYMENT_MOCK_TOKEN:-dev-payment-mock-token}"
+      PAYMENT_MOCK_REQUEST_SECRET: "${PAYMENT_REQUEST_SECRET:-dev-payment-request-secret-gia-lap}"
+      PAYMENT_MOCK_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-dev-payment-webhook-secret-gia-lap}"
+      PAYMENT_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/payment-gateway
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/payment-gateway-mock", "-healthcheck"]
+
+  # Giả lập Chi cục Thuế (infra/mocks/tax, T3.1): tờ khai bất đồng bộ, thông báo nghĩa vụ, xác nhận đã nộp.
+  # Số tiền do giả lập sinh. CẦN CHỐT: CC-17.
+  tax-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/tax
+    image: landexchange-dev/tax-mock:local
+    environment:
+      TAX_MOCK_TOKEN: "${TAX_MOCK_TOKEN:-dev-tax-mock-token}"
+      TAX_MOCK_REQUEST_SECRET: "${TAX_REQUEST_SECRET:-dev-tax-request-secret-gia-lap}"
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/tax-mock", "-healthcheck"]
+
+  # Giả lập tổ chức công chứng (infra/mocks/notary, T3.1): nhận hồ sơ, webhook kết quả công chứng có chữ ký.
+  # CẦN CHỐT: CC-18.
+  notary-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/notary
+    image: landexchange-dev/notary-mock:local
+    environment:
+      NOTARY_MOCK_TOKEN: "${NOTARY_MOCK_TOKEN:-dev-notary-mock-token}"
+      NOTARY_MOCK_REQUEST_SECRET: "${NOTARY_REQUEST_SECRET:-dev-notary-request-secret-gia-lap}"
+      NOTARY_MOCK_WEBHOOK_SECRET: "${NOTARY_WEBHOOK_SECRET:-dev-notary-webhook-secret-gia-lap}"
+      NOTARY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/notary
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/notary-mock", "-healthcheck"]
 
   # Giả lập SMS Brandname (infra/mocks/sms). Không gửi tin thật.
   sms-mock:
@@ -748,6 +802,42 @@ services:
       GDDD_OFFICER_REALM_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
       GDDD_OFFICER_REALM_AUDIENCE: gddd-admin-api
       GDDD_OFFICER_REALM_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
+      # T3.1: Cổng thanh toán DVCQG, Kho bạc, Thuế, công chứng — mọi lời gọi tới giả lập infra/mocks.
+      # CẦN CHỐT: CC-12, CC-15, CC-16, CC-17, CC-18, CC-79 — giao thức, khoá, thời hạn, giới hạn tần suất thật.
+      GDDD_PAYMENT_BASE_URL: http://payment-gateway-mock:8080
+      GDDD_PAYMENT_BEARER_TOKEN: "${PAYMENT_MOCK_TOKEN:-dev-payment-mock-token}"
+      GDDD_PAYMENT_REQUEST_SECRET: "${PAYMENT_REQUEST_SECRET:-dev-payment-request-secret-gia-lap}"
+      GDDD_PAYMENT_WEBHOOK_SECRET: "${PAYMENT_WEBHOOK_SECRET:-dev-payment-webhook-secret-gia-lap}"
+      GDDD_TREASURY_BASE_URL: http://treasury-mock:8080
+      GDDD_TREASURY_BEARER_TOKEN: "${TREASURY_MOCK_TOKEN:-}"
+      GDDD_TREASURY_WEBHOOK_SECRET: "${TREASURY_WEBHOOK_SECRET:-dev-treasury-webhook-secret-gia-lap}"
+      GDDD_TAX_BASE_URL: http://tax-mock:8080
+      GDDD_TAX_BEARER_TOKEN: "${TAX_MOCK_TOKEN:-dev-tax-mock-token}"
+      GDDD_TAX_REQUEST_SECRET: "${TAX_REQUEST_SECRET:-dev-tax-request-secret-gia-lap}"
+      GDDD_NOTARY_BASE_URL: http://notary-mock:8080
+      GDDD_NOTARY_BEARER_TOKEN: "${NOTARY_MOCK_TOKEN:-dev-notary-mock-token}"
+      GDDD_NOTARY_REQUEST_SECRET: "${NOTARY_REQUEST_SECRET:-dev-notary-request-secret-gia-lap}"
+      GDDD_NOTARY_WEBHOOK_SECRET: "${NOTARY_WEBHOOK_SECRET:-dev-notary-webhook-secret-gia-lap}"
+      GDDD_PAYMENT_HTTP_TIMEOUT: 10s
+      GDDD_PAYMENT_RATE_LIMIT_PER_SECOND: "5"
+      GDDD_PAYMENT_RATE_LIMIT_BURST: "5"
+      GDDD_PAYMENT_CIRCUIT_FAILURE_THRESHOLD: "3"
+      GDDD_PAYMENT_CIRCUIT_OPEN_DURATION: 1m
+      GDDD_TREASURY_HTTP_TIMEOUT: 10s
+      GDDD_TREASURY_RATE_LIMIT_PER_SECOND: "5"
+      GDDD_TREASURY_RATE_LIMIT_BURST: "5"
+      GDDD_TREASURY_CIRCUIT_FAILURE_THRESHOLD: "3"
+      GDDD_TREASURY_CIRCUIT_OPEN_DURATION: 1m
+      GDDD_TAX_HTTP_TIMEOUT: 10s
+      GDDD_TAX_RATE_LIMIT_PER_SECOND: "5"
+      GDDD_TAX_RATE_LIMIT_BURST: "5"
+      GDDD_TAX_CIRCUIT_FAILURE_THRESHOLD: "3"
+      GDDD_TAX_CIRCUIT_OPEN_DURATION: 1m
+      GDDD_NOTARY_HTTP_TIMEOUT: 10s
+      GDDD_NOTARY_RATE_LIMIT_PER_SECOND: "5"
+      GDDD_NOTARY_RATE_LIMIT_BURST: "5"
+      GDDD_NOTARY_CIRCUIT_FAILURE_THRESHOLD: "3"
+      GDDD_NOTARY_CIRCUIT_OPEN_DURATION: 1m
     healthcheck:
       <<: *hc
       test: ["CMD", "/integration-gateway", "-healthcheck"]

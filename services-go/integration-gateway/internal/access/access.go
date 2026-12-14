@@ -131,3 +131,32 @@ func FromResponse(resp *idv1.GetOfficerAccessContextResponse) Context {
 	}
 	return c
 }
+
+// Các mã quyền nhật ký gọi kết nối (docs/06 mục 2.2 dòng "Nhật ký gọi kết nối", task T3.1).
+const (
+	// PermIntegrationVerboseEnable: bật, tắt ghi tạm nội dung thông điệp (Duyệt: cần người duyệt khác).
+	PermIntegrationVerboseEnable = "integration.log.verbose_enable"
+	// PermIntegrationLogExport: kết xuất nhật ký gọi kết nối.
+	PermIntegrationLogExport = "integration.log.export"
+	// PermConfigIntegration: cấu hình đầu nối và lịch đồng bộ.
+	PermConfigIntegration = "config.integration"
+)
+
+// ByIDProvider đọc ngữ cảnh phân quyền theo identity.officer.id (người duyệt ghi tạm nội dung, QT-IL3).
+type ByIDProvider interface {
+	OfficerAccessByID(ctx context.Context, officerID string) (Context, error)
+}
+
+// OfficerAccessByID gọi AccessService.GetOfficerAccessContext. NOT_FOUND thành ErrOfficerNotFound.
+func (p *GRPCProvider) OfficerAccessByID(ctx context.Context, officerID string) (Context, error) {
+	resp, err := p.client.GetOfficerAccessContext(ctx, &idv1.GetOfficerAccessContextRequest{OfficerId: officerID})
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return Context{}, ErrOfficerNotFound
+		}
+		return Context{}, fmt.Errorf("gọi AccessService.GetOfficerAccessContext: %w", err)
+	}
+	c := FromResponse(resp)
+	c.OfficerID = strings.ToLower(c.OfficerID)
+	return c, nil
+}

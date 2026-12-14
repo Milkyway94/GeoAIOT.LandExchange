@@ -133,6 +133,7 @@ type application struct {
 	consumer *kafka.Consumer
 	kafka    *kgo.Client
 	lpConn   *grpc.ClientConn
+	partners *partners
 	closers  []func()
 }
 
@@ -195,8 +196,29 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	if err != nil {
 		return nil, err
 	}
+	if app.partners, err = wirePartners(ctx, cfg, st, logger); err != nil {
+		return nil, err
+	}
+	monitors := map[string]*monitor.Monitor{ilis.EndpointCode: mon}
+	for code, m := range app.partners.monitors {
+		monitors[code] = m
+	}
+	approvers, ok := admin.Access.(access.ByIDProvider)
+	if !ok {
+		return nil, errors.New("AccessService không hỗ trợ tra cán bộ theo officer_id (người duyệt QT-IL3)")
+	}
+	integrations := &adminapi.Integrations{Handler: admin, Store: st, Approvers: approvers,
+		ExportMaxRecords: cfg.ExportMaxRecords, OnLatencyWarning: func(code string, ms int) {
+			if m, ok := monitors[code]; ok {
+				m.SetLatencyWarning(time.Duration(ms) * time.Millisecond)
+			}
+		}}
 	h := &webhook.Handler{Token: cfg.Ilis.WebhookToken, Receipts: st, Audit: st, Ready: st.Ping, Logger: logger,
-		Extra: admin.Register}
+		Extra: func(mux *http.ServeMux) {
+			admin.Register(mux)
+			integrations.Register(mux)
+			app.partners.webhooks.Register(mux)
+		}}
 	app.http = &http.Server{Addr: cfg.HTTPAddr, Handler: otel.HTTPMiddleware(logger, "integration-gateway", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 

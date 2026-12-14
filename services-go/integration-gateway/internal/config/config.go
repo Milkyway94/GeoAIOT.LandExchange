@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -66,6 +67,97 @@ type Config struct {
 	// NationalIDPepper là muối cố định của băm số định danh theo ADR-011
 	// (sha256(value || pepper)); phải trùng với land-parcel-service và identity-service.
 	NationalIDPepper string `env:"GDDD_NATIONAL_ID_PEPPER" required:"true" secret:"true"`
+
+	// Bốn đầu nối có dòng tiền hoặc hồ sơ (task T3.1). Ở máy phát triển và kiểm thử, BaseURL trỏ tới giả lập
+	// infra/mocks (payment-gateway, treasury, tax, notary), không bao giờ trỏ tới hệ thống thật.
+	// CẦN CHỐT: CC-16 (Cổng thanh toán), CC-15 (Kho bạc), CC-17 (Thuế), CC-18 (công chứng), CC-12 (trục LGSP).
+	Payment  Partner `prefix:"GDDD_PAYMENT_"`
+	Treasury Partner `prefix:"GDDD_TREASURY_"`
+	Tax      Partner `prefix:"GDDD_TAX_"`
+	Notary   Partner `prefix:"GDDD_NOTARY_"`
+
+	// ExportMaxRecords là số bản ghi tối đa kết xuất nhật ký gọi kết nối không cần phê duyệt (docs/04 QT-IL7, AC-032:
+	// 500). CẦN CHỐT: T3.1-EXPORT-THRESHOLD — nguồn chuẩn là system_setting export_approval_records của
+	// reporting-service; integration-gateway chưa có đường đọc nên để cấu hình.
+	ExportMaxRecords int `env:"GDDD_INTEGRATION_EXPORT_MAX_RECORDS" default:"500"`
+}
+
+// Partner là cấu hình một đầu nối đối tác (Cổng thanh toán, Kho bạc, Thuế, công chứng). Các số chưa có trong tài
+// liệu là khoá bắt buộc; giãn cách thử lại theo đề xuất docs/05 mục 5.9 (CẦN CHỐT: CC-79).
+type Partner struct {
+	BaseURL string `env:"BASE_URL" required:"true"`
+	// CẦN CHỐT: CC-12 — mTLS (treasury, tax) hay khoá API kèm chữ ký (payment_gateway, notary) theo
+	// integration_endpoint.auth_method; giả lập dùng Bearer. Rỗng thì không gửi Authorization.
+	BearerToken string `env:"BEARER_TOKEN" secret:"true"`
+	// RequestSecret là khoá ký thân yêu cầu gửi đối tác (gói signature). Bắt buộc với payment_gateway, notary
+	// (auth_method api_key_signed).
+	RequestSecret string `env:"REQUEST_SECRET" secret:"true"`
+	// WebhookSecrets là các khoá kiểm chữ ký webhook vào, phân cách bằng dấu phẩy (nhiều khoá khi xoay khoá).
+	// Bắt buộc với payment_gateway, treasury, notary để webhook không bao giờ mở.
+	WebhookSecrets string `env:"WEBHOOK_SECRET" secret:"true"`
+	// CẦN CHỐT: CC-16 — độ lệch thời gian tối đa của chữ ký webhook (chống phát lại); đề xuất 5 phút.
+	WebhookTolerance time.Duration `env:"WEBHOOK_TOLERANCE" default:"5m"`
+	// CẦN CHỐT: CC-16 — dải IP nguồn được gửi webhook; rỗng thì không lọc theo IP (vẫn kiểm chữ ký).
+	WebhookAllowedCIDRs []string `env:"WEBHOOK_ALLOWED_CIDRS"`
+	// Thời hạn mỗi lời gọi, giới hạn tần suất, bộ ngắt mạch: tài liệu chưa có số nên bắt buộc khai.
+	HTTPTimeout             time.Duration `env:"HTTP_TIMEOUT" required:"true"`
+	RateLimitPerSecond      int           `env:"RATE_LIMIT_PER_SECOND" required:"true"`
+	RateLimitBurst          int           `env:"RATE_LIMIT_BURST" required:"true"`
+	TransportBackoff        []string      `env:"TRANSPORT_BACKOFF" default:"30s,2m,8m,30m,2h"`
+	RateLimitBackoff        []string      `env:"RATE_LIMIT_BACKOFF" default:"5m,15m,30m,1h,2h"`
+	JitterPercent           int           `env:"JITTER_PERCENT" default:"20"`
+	CircuitFailureThreshold int           `env:"CIRCUIT_FAILURE_THRESHOLD" required:"true"`
+	CircuitOpenDuration     time.Duration `env:"CIRCUIT_OPEN_DURATION" required:"true"`
+}
+
+// validate kiểm một đầu nối đối tác; prefix là tiền tố khoá để báo lỗi.
+func (p Partner) validate(prefix string, needRequestSecret, needWebhook bool) []error {
+	var errs []error
+	if u, err := url.Parse(p.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		errs = append(errs, fmt.Errorf("%sBASE_URL không hợp lệ: %q", prefix, p.BaseURL))
+	}
+	if p.HTTPTimeout <= 0 || p.RateLimitPerSecond <= 0 || p.RateLimitBurst <= 0 || p.CircuitFailureThreshold <= 0 || p.CircuitOpenDuration <= 0 {
+		errs = append(errs, fmt.Errorf("%sHTTP_TIMEOUT, RATE_LIMIT_*, CIRCUIT_* phải > 0", prefix))
+	}
+	if p.JitterPercent < 0 || p.JitterPercent > 100 {
+		errs = append(errs, fmt.Errorf("%sJITTER_PERCENT trong khoảng 0–100", prefix))
+	}
+	for name, list := range map[string][]string{"TRANSPORT_BACKOFF": p.TransportBackoff, "RATE_LIMIT_BACKOFF": p.RateLimitBackoff} {
+		if _, err := ParseDurations(list); err != nil {
+			errs = append(errs, fmt.Errorf("%s%s: %w", prefix, name, err))
+		}
+	}
+	if needRequestSecret && len(p.RequestSecret) < 16 {
+		errs = append(errs, fmt.Errorf("%sREQUEST_SECRET bắt buộc, tối thiểu 16 ký tự", prefix))
+	}
+	if needWebhook {
+		if len(strings.TrimSpace(p.WebhookSecrets)) < 16 {
+			errs = append(errs, fmt.Errorf("%sWEBHOOK_SECRET bắt buộc, tối thiểu 16 ký tự", prefix))
+		}
+		if p.WebhookTolerance <= 0 {
+			errs = append(errs, fmt.Errorf("%sWEBHOOK_TOLERANCE phải > 0", prefix))
+		}
+	}
+	if _, err := ParseCIDRs(p.WebhookAllowedCIDRs); err != nil {
+		errs = append(errs, fmt.Errorf("%sWEBHOOK_ALLOWED_CIDRS: %w", prefix, err))
+	}
+	return errs
+}
+
+// ParseCIDRs đọc danh sách dải IP.
+func ParseCIDRs(items []string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, s := range items {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		_, n, err := net.ParseCIDR(s)
+		if err != nil {
+			return nil, fmt.Errorf("dải IP không hợp lệ %q", s)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 // OfficerRealm là cấu hình kiểm token realm cán bộ (docs/06 mục 5.3 KC-01): khoá công khai lấy
@@ -185,6 +277,13 @@ func (c Config) Validate() error {
 	}
 	if c.AnchorReadTimeout <= 0 {
 		errs = append(errs, errors.New("GDDD_BLOCKCHAIN_ANCHOR_READ_TIMEOUT phải > 0"))
+	}
+	errs = append(errs, c.Payment.validate("GDDD_PAYMENT_", true, true)...)
+	errs = append(errs, c.Treasury.validate("GDDD_TREASURY_", false, true)...)
+	errs = append(errs, c.Tax.validate("GDDD_TAX_", false, false)...)
+	errs = append(errs, c.Notary.validate("GDDD_NOTARY_", true, true)...)
+	if c.ExportMaxRecords <= 0 {
+		errs = append(errs, errors.New("GDDD_INTEGRATION_EXPORT_MAX_RECORDS phải > 0"))
 	}
 	if len(c.NationalIDPepper) < 16 {
 		errs = append(errs, errors.New("GDDD_NATIONAL_ID_PEPPER quá ngắn (tối thiểu 16 ký tự)"))
