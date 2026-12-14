@@ -11,6 +11,11 @@ export type LandType = components["schemas"]["LandTypePublic"];
 /** Danh mục đổi rất ít; giữ trong bộ nhớ đệm phía trình duyệt một giờ. */
 const CATALOG_STALE_MS = 60 * 60 * 1000;
 
+/**
+ * Chỉ dùng ở vùng công khai và cổng công dân. Cổng quản trị đi qua cụm gateway quản trị nên dùng
+ * useOfficerAdminUnits (GET /admin/admin-units, đọc đủ các trang) ở features/admin/common/adminUnits.ts
+ * (V2 lần 5, G-ADMIN-UNITS).
+ */
 export function useAdminUnits() {
   return useQuery({
     queryKey: ["catalog", "admin-units"],

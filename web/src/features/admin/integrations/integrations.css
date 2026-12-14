@@ -59,3 +59,16 @@
   .a-i-group { flex-direction: column; }
   .a-i-detail { margin-inline: var(--sp-3); }
 }
+
+/* A-14 Nhật ký gọi kết nối (ApiCallLog.dc.html), task T3.3 */
+.acl-note { padding-top: 0; }
+.acl-op { font-size: var(--fs-12); color: var(--tx2); }
+.acl-row--denied td { background: var(--warnl); }
+.acl-pager { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--bd2); }
+.acl-pager__btns { display: inline-flex; gap: var(--sp-2); }
+.acl-conn li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--bd2); font-size: var(--fs-13); }
+.acl-conn li:first-child { border-top: 0; }
+.acl-rules li { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-1) 0; }
+.acl-rules li svg { flex-shrink: 0; margin-top: 3px; color: var(--pri); }
+.acl-gap { margin-top: var(--sp-3); }
+.acl-filters { align-items: flex-end; }

@@ -14,6 +14,7 @@ import { PageBar, Panel, StatRow } from "../common/ui";
 import { ACTOR_KINDS, ACTOR_KIND_LABEL, auditTextQuery, clientIpError, isActorKind, type ActorKind } from "./auditFilters";
 import { SecurityAlerts } from "./SecurityAlerts";
 import { LedgerStatusTable } from "./LedgerStatus";
+import { actorDisplay } from "../common/actor";
 
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 const LIMIT = 50;
@@ -82,7 +83,7 @@ function anchorCell(e: AuditLogEntry) {
 
 const COLUMNS: Column<AuditLogEntry>[] = [
   { key: "time", header: "Thời gian", render: (e) => <span className="tn">{e.occurred_at ? timeFmt.format(new Date(e.occurred_at)) : "—"}</span> },
-  { key: "actor", header: "Người dùng", render: (e) => e.actor_label ?? (e.actor_kind === "unknown" ? "Không xác định" : "—") },
+  { key: "actor", header: "Người dùng", render: (e) => (e.actor_label || e.actor_kind ? actorDisplay(e) : "—") },
   {
     key: "action",
     header: "Hành động",

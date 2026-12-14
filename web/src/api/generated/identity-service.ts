@@ -547,6 +547,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cán bộ đăng xuất phiên hiện tại
+         * @description Đề xuất của tài liệu, không phải bản chốt (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; docs/04
+         *     QT-SS10). Thu hồi phiên cán bộ của chính token gọi (theo sid): kết thúc officer_session với
+         *     end_reason logout, đưa sid vào danh sách thu hồi, phát security.session_revoked, ghi nhật ký đăng
+         *     nhập; rồi kết thúc phiên ở realm cán bộ của Keycloak (bằng refresh_token nếu có, không thì theo
+         *     sid qua API quản trị). Không cần mã quyền riêng ngoài phiên hợp lệ. Gọi lại với phiên đã thu hồi
+         *     trả 401. Không bỏ qua ghi nhật ký. Đường dẫn thuộc cụm quản trị (/api/v1/admin/**); POST
+         *     /auth/logout của cụm công khai giữ nguyên cho công dân.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["LogoutRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã thu hồi phiên hiện tại, không có thân phản hồi */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/users/{id}/sessions": {
         parameters: {
             query?: never;
@@ -2437,7 +2487,7 @@ export interface components {
             notification_channels?: components["schemas"]["NotificationChannel"][];
             notification_topics?: ("case_state" | "supplement" | "financial" | "area_news")[];
         };
-        /** @description Thân POST /auth/logout, có thể rỗng (task T2.C2). */
+        /** @description Thân POST /auth/logout, có thể rỗng (task T2.C2); dùng chung cho POST /admin/auth/logout (task T3.C0, đề xuất). */
         LogoutRequest: {
             /** @description Thu hồi luôn refresh token này ở Keycloak. */
             refresh_token?: string;

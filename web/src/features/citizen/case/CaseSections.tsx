@@ -1,8 +1,9 @@
 import { AlertCircle, Check } from "lucide-react";
 import type { components } from "@/api/generated/transaction-service";
-import { Badge } from "@/design";
+import { Badge, ButtonLink } from "@/design";
 import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
 import { formatArea, formatDate, formatDateTime, formatPriceShort, formatVnd } from "@/lib/format";
+import { documentTypeName, useDocumentTypes } from "../shared/documents";
 import { TIMELINE_TITLE, documentRowView, visibleTimeline } from "./caseDetailView";
 
 type CitizenCaseDetail = components["schemas"]["CitizenCaseDetail"];
@@ -111,12 +112,19 @@ export function CaseFees({ c }: { c: CitizenCaseDetail }) {
       <p className="cc-sub">
         Khi đến hạn, hệ thống thông báo cho bạn. Số thuế chính thức do cơ quan thuế xác định; sàn không tự tính lại.
       </p>
+      {f?.tax_notice && c.case_code ? (
+        <ButtonLink size="sm" href={`/ho-so/${encodeURIComponent(c.case_code)}/thanh-toan`}>
+          Nộp nghĩa vụ tài chính
+        </ButtonLink>
+      ) : null}
     </section>
   );
 }
 
 export function CaseDocuments({ c }: { c: CitizenCaseDetail }) {
   const docs = c.documents ?? [];
+  // G-DOC-LABEL (V2 lần 5): transaction-service có thể chỉ trả mã loại giấy tờ; tên tiếng Việt tra từ GET /document-types.
+  const types = useDocumentTypes(c.case_type ?? undefined);
   return (
     <section className="cd cc-block" aria-labelledby="cc-docs">
       <h2 id="cc-docs" className="cc-h2">
@@ -134,7 +142,7 @@ export function CaseDocuments({ c }: { c: CitizenCaseDetail }) {
                   {v.needsResubmit ? <AlertCircle size={15} /> : <Check size={15} />}
                 </span>
                 <span className="cc-doc__name">
-                  {d.document_type?.name ?? d.document_type?.code}
+                  {documentLabel(d.document_type, types.data)}
                   {d.review_note ? <span className="cc-doc__note">{d.review_note}</span> : null}
                 </span>
                 <Badge tone={v.tone}>{v.label}</Badge>
@@ -153,6 +161,17 @@ export function CaseDocuments({ c }: { c: CitizenCaseDetail }) {
       )}
     </section>
   );
+}
+
+/** Tên loại giấy tờ: tên trong bản ghi, rồi tên trong danh mục; không có thì nhãn chung, không hiện mã thô. */
+export function documentLabel(
+  t: { code?: string | null; name?: string | null } | null | undefined,
+  catalog: Parameters<typeof documentTypeName>[1],
+): string {
+  if (t?.name) return t.name;
+  if (!t?.code) return "Giấy tờ";
+  const name = documentTypeName(t.code, catalog);
+  return name === t.code ? "Giấy tờ khác" : name;
 }
 
 export function CaseTimeline({ c }: { c: CitizenCaseDetail }) {
