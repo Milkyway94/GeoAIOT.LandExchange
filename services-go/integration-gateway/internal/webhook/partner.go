@@ -28,6 +28,7 @@ import (
 	"gddd-cantho/libs/go/apperr"
 	"gddd-cantho/libs/go/requestid"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 	"gddd-cantho/services-go/integration-gateway/internal/signature"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 )
@@ -117,14 +118,14 @@ func (h *PartnerHandler) serve(w http.ResponseWriter, r *http.Request, p Partner
 	}
 	parsed, err := p.Parse(body)
 	if err != nil {
-		h.recordInbound(ctx, call, http.StatusBadRequest, "schema_error", "bad_request", start)
+		h.recordInbound(ctx, call, http.StatusBadRequest, resultcode.SchemaError, "bad_request", start)
 		apperr.WriteHTTP(w, apperr.New(apperr.ValidationFailed,
 			apperr.WithDetails(apperr.FieldDetail{Field: "body", Issue: err.Error()})), reqID)
 		return
 	}
 	masked, err := MaskPayload(body)
 	if err != nil {
-		h.recordInbound(ctx, call, http.StatusBadRequest, "schema_error", "bad_request", start)
+		h.recordInbound(ctx, call, http.StatusBadRequest, resultcode.SchemaError, "bad_request", start)
 		apperr.WriteHTTP(w, apperr.New(apperr.ValidationFailed,
 			apperr.WithDetails(apperr.FieldDetail{Field: "body", Issue: "phải là đối tượng JSON"})), reqID)
 		return
@@ -168,7 +169,7 @@ func (h *PartnerHandler) rejectSignature(ctx context.Context, p Partner, call st
 	if err != nil {
 		h.Logger.ErrorContext(ctx, "không ghi được kiểm toán webhook sai chữ ký", slog.String("endpoint", p.Endpoint), slog.Any("err", err))
 	}
-	h.recordInbound(ctx, call, http.StatusUnauthorized, "signature_invalid", "auth", start)
+	h.recordInbound(ctx, call, http.StatusUnauthorized, resultcode.SignatureInvalid, "auth", start)
 }
 
 func (h *PartnerHandler) recordInbound(ctx context.Context, call store.InboundCall, status int, code, class string, start time.Time) {

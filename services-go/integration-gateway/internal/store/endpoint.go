@@ -10,6 +10,7 @@ import (
 
 	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 )
 
 // RecordCall ghi một dòng integration_call_log. masking_applied luôn true (chk_icl_masked):
@@ -26,6 +27,9 @@ func (s *Store) RecordCall(ctx context.Context, endpoint string, r ilis.CallReco
 	if r.RecordCount >= 0 {
 		v := r.RecordCount
 		count = &v
+	}
+	if !resultcode.Valid(r.ResultCode) {
+		return fmt.Errorf("result_code %q ngoài danh mục QT-IL10", r.ResultCode)
 	}
 	return s.tx(ctx, func(t pgx.Tx) error {
 		_, err := t.Exec(ctx, `INSERT INTO land_parcel.integration_call_log

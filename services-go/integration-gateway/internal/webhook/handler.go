@@ -96,8 +96,15 @@ func (h *Handler) ilis(w http.ResponseWriter, r *http.Request) {
 			Result: "failure", IsSensitive: true,
 			Details: map[string]any{"endpoint_code": "ilis", "path": "/api/v1/webhooks/ilis"},
 		}, h.now())
+		var alert events.Outbox
 		if err == nil {
-			err = h.Audit.InsertOutbox(ctx, ev)
+			// QT-IL9, QT-F6, docs/09 mục 9.5 (T3.C2): cảnh báo webhook_signature_invalid đi kèm bản ghi kiểm toán, cùng
+			// giao dịch — như webhook của các đối tác khác (partner.go).
+			alert, err = events.NewSecurityAlertRaised(ctx, events.SecurityAlert{AlertCode: events.AlertWebhookSignatureFailed,
+				RelatedAuditLogID: ev.AggregateID, Details: map[string]any{"endpoint_code": "ilis", "path": "/api/v1/webhooks/ilis"}}, h.now())
+		}
+		if err == nil {
+			err = h.Audit.InsertOutbox(ctx, ev, alert)
 		}
 		if err != nil {
 			h.Logger.ErrorContext(ctx, "không ghi được kiểm toán webhook sai chữ ký", slog.Any("err", err))

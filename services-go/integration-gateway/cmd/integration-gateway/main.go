@@ -51,6 +51,7 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/syncer"
 	"gddd-cantho/services-go/integration-gateway/internal/taxjob"
+	"gddd-cantho/services-go/integration-gateway/internal/verbosesweep"
 	"gddd-cantho/services-go/integration-gateway/internal/webhook"
 )
 
@@ -133,6 +134,7 @@ type application struct {
 	http     *http.Server
 	relay    *outbox.Relay
 	parts    *partition.Maintainer
+	verbose  *verbosesweep.Sweeper
 	consumer *kafka.Consumer
 	kafka    *kgo.Client
 	lpConn   *grpc.ClientConn
@@ -241,6 +243,8 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	// Phân vùng tháng integration_call_log: khi khởi động và mỗi ngày (docs/10 mục 10.6).
 	app.parts = &partition.Maintainer{Store: st, MonthsAhead: partition.DefaultMonthsAhead,
 		Interval: partition.DefaultInterval, Logger: logger}
+	// Tự tắt cửa sổ ghi tạm hết hạn kèm kiểm toán và cảnh báo (QT-IL2, QT-IL3; task T3.8).
+	app.verbose = &verbosesweep.Sweeper{Store: st, Interval: verbosesweep.DefaultInterval, Logger: logger}
 	if err := app.wireLockConsumer(cfg, st, rc, logger); err != nil {
 		return nil, err
 	}
@@ -338,6 +342,7 @@ func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog
 	})
 	g.Go(func() error { return a.relay.Run(gctx) })
 	g.Go(func() error { return a.parts.Run(gctx) })
+	g.Go(func() error { return a.verbose.Run(gctx) })
 	g.Go(func() error { return a.consumer.Run(gctx) })
 	g.Go(func() error { return a.taxPoll.Run(gctx, cfg.TaxPoll.Tick) })
 	g.Go(func() error { a.syncer.Work(gctx, cfg.Ilis.WorkerPollInterval); return nil })

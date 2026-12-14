@@ -50,6 +50,13 @@ hợp đồng; webhook đối tác ghi biên nhận với `processed_at` rỗng 
 nội dung (`integration_verbose_window`) chỉ ghi cửa sổ, kiểm toán `config_change` nhạy cảm; service chưa lưu nội
 dung thông điệp (`payload_capture` luôn `none`, `CẦN CHỐT: CC-124`).
 
+Task T3.8 (hợp đồng T3.C2): `SubmitTaxDeclaration` đọc `case_id` (trường 8); metadata `x-gddd-case-id` chỉ còn
+dự phòng một mốc, bỏ ở Mốc 4. Giá khai 0 chỉ nhận với `gift`, `inheritance`. `result_code` của nhật ký gọi theo
+danh mục `IntegrationResultCode` (QT-IL10, gói `internal/resultcode`): mã ngoài danh mục không ghi được, bộ lọc
+trả 400. Mỗi đầu nối có `success_rate_24h`. Kết quả Điều 55 gửi công chứng nguyên giá trị `pass`, `fail`,
+`manual_check`. Cảnh báo `security.alert_raised`: bật, tắt ghi tạm (kể cả tự tắt khi hết hạn, `internal/verbosesweep`
+quét mỗi phút, ghi kiểm toán `config_change` tác nhân system) và webhook sai chữ ký (cả iLIS lẫn đối tác).
+
 Không có khoá cấu hình nào tắt nhật ký gọi kết nối hay ghi mốc. Khoá cấu hình xem
 `config.example.env` và `internal/config/config.go`.
 

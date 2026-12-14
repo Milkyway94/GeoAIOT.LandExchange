@@ -101,6 +101,15 @@ func TestRestrictionAndValidation(t *testing.T) {
 	if code, _ := call(t, ts, "POST", "/notary/v1/dossiers", strings.Replace(dossier, `"clause_4":"pass",`, ``, 1), nil); code != 400 {
 		t.Fatalf("thiếu khoản 4 phải 400: %d", code)
 	}
+	// Từ vựng verification_result của sàn (T3.8): manual_check nhận, manual_review (từ vựng cũ T3.1) bị từ chối.
+	review := strings.Replace(strings.Replace(dossier, `"clause_3":"pass"`, `"clause_3":"manual_review"`, 1), "HS-CC-1", "HS-CC-R", 1)
+	if code, _ := call(t, ts, "POST", "/notary/v1/dossiers", review, nil); code != 400 {
+		t.Fatalf("manual_review phải 400: %d", code)
+	}
+	check := strings.Replace(strings.Replace(dossier, `"clause_3":"pass"`, `"clause_3":"manual_check"`, 1), "HS-CC-1", "HS-CC-M", 1)
+	if code, _ := call(t, ts, "POST", "/notary/v1/dossiers", check, nil); code != 201 {
+		t.Fatalf("manual_check phải 201: %d", code)
+	}
 	code, out := call(t, ts, "POST", "/notary/v1/dossiers", dossier, nil)
 	id := data(out)["dossier_id"].(string)
 	if code != 201 {

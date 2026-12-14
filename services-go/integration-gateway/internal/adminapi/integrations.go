@@ -31,6 +31,7 @@ import (
 	"gddd-cantho/libs/go/apperr"
 	"gddd-cantho/services-go/integration-gateway/internal/access"
 	"gddd-cantho/services-go/integration-gateway/internal/events"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 )
 
@@ -80,7 +81,8 @@ func endpointView(e store.Endpoint) map[string]any {
 		"status": e.Status, "sync_mode": e.SyncMode, "sync_schedule_cron": e.SyncScheduleCron, "avg_latency_ms": e.AvgLatencyMs,
 		"latency_warning_ms": e.LatencyWarningMs, "last_sync_at": tsPtr(e.LastSyncAt), "pending_error_count": e.PendingErrorCount,
 		"circuit_state": e.CircuitState, "risk_note": e.RiskNote, "is_active": e.IsActive, "version": e.Version,
-		"calls_24h": e.Calls24h, "p95_latency_ms_24h": e.P95LatencyMs24h, "rejected_24h": e.Rejected24h}
+		"calls_24h": e.Calls24h, "p95_latency_ms_24h": e.P95LatencyMs24h, "rejected_24h": e.Rejected24h,
+		"success_rate_24h": e.SuccessRate24h}
 }
 
 func callView(c store.Call) map[string]any {
@@ -260,6 +262,9 @@ type callFilterInput struct {
 func (in callFilterInput) filter() (store.CallFilter, error) {
 	f := store.CallFilter{EndpointCode: strings.TrimSpace(in.EndpointCode), ResultCode: strings.TrimSpace(in.ResultCode),
 		From: in.OccurredFrom, To: in.OccurredTo, MinLatencyMs: in.MinLatencyMs, CaseCode: strings.TrimSpace(in.CaseCode)}
+	if f.ResultCode != "" && !resultcode.Valid(f.ResultCode) {
+		return f, validation("result_code", "một mã của danh mục IntegrationResultCode (QT-IL10), ví dụ ok, http_503")
+	}
 	if f.CaseCode != "" && !store.ValidCaseCode(f.CaseCode) {
 		return f, validation("case_code", "mã hồ sơ dạng XX-XX-000-0000")
 	}

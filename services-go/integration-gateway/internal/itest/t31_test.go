@@ -300,7 +300,7 @@ func TestT31TreasuryTaxNotary(t *testing.T) {
 	nc := notary.New(partnerClient(t, st, notary.EndpointCode, nurl, t31ReqKey))
 	dos, err := nc.SubmitDossier(ctx, notary.DossierRequest{DossierRef: "HS-T31-1", CaseCode: "CT-T31-1", CaseType: "transfer",
 		ParcelRef: "GL-1", PriceVND: 1_000_000_000,
-		Article55:          notary.Article55Result{Clause1: "pass", Clause2: "pass", Clause3: "pass", Clause4: "pass", NotRestricted: "pass"},
+		Article55:          notary.Article55Result{Clause1: "pass", Clause2: "pass", Clause3: "manual_check", Clause4: "pass", NotRestricted: "pass"},
 		RestrictionRecheck: notary.RecheckClear, RestrictionCheckAt: time.Now(), PartyRefs: []string{"P-GL-1", "P-GL-2"}})
 	if err != nil {
 		t.Fatalf("chuyển công chứng: %v", err)

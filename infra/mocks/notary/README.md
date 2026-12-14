@@ -11,7 +11,7 @@ mục 5.7 và 5.12. Sàn không thay công chứng viên kết luận; tệp h�
 
 | Phương thức, đường dẫn | Dùng cho |
 |---|---|
-| `POST /notary/v1/dossiers` | nhận hồ sơ `{dossier_ref, case_code, case_type, parcel_ref, price_vnd, article55{clause_1..clause_4, not_restricted, court_data_as_of, court_data_note}, restriction_recheck_result, restriction_recheck_at, party_refs[], authorization_document_ref}` → `201 received`; bốn khoản Điều 55 cộng kiểm bổ sung thứ năm `not_restricted`; `restriction_recheck_result` khác `clear` → `422 restriction_active` |
+| `POST /notary/v1/dossiers` | nhận hồ sơ `{dossier_ref, case_code, case_type, parcel_ref, price_vnd, article55{clause_1..clause_4, not_restricted, court_data_as_of, court_data_note}, restriction_recheck_result, restriction_recheck_at, party_refs[], authorization_document_ref}` → `201 received`; bốn khoản Điều 55 cộng kiểm bổ sung thứ năm `not_restricted`, mỗi giá trị `pass`, `fail` hoặc `manual_check` (enum `verification_result` của sàn; T3.8 đổi từ `manual_review`, docs/05 mục 5.7a); `restriction_recheck_result` khác `clear` → `422 restriction_active` |
 | `GET /notary/v1/dossiers/{id}` | tra hồ sơ |
 | `POST /mock/dossiers/{id}/decide` | chỉ cho kiểm thử: `{outcome: notarized\|refused, refusal_reason?}` rồi gửi webhook có chữ ký `{notary_ref, dossier_ref, case_code, outcome, notary_office, contract_no, notarized_at, document{sha256, signature_format}, refusal_reason}` tới `NOTARY_MOCK_WEBHOOK_URL` |
 | `GET /mock/scenarios`, `PUT /mock/scenario`, `DELETE /mock/state` | chỉ cho kiểm thử |

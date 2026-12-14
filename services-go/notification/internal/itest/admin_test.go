@@ -57,8 +57,8 @@ func TestSeededTemplatesPublishedWithAudit(t *testing.T) {
 		FROM notification.notification_template_version`).Scan(&published, &drafts); err != nil {
 		t.Fatal(err)
 	}
-	if published < 4 {
-		t.Fatalf("bốn mẫu khởi tạo phải đã phát hành: %d", published)
+	if published < 5 {
+		t.Fatalf("năm mẫu khởi tạo phải đã phát hành: %d", published)
 	}
 	// Phát hành ghi audit.entry_recorded kèm người soạn và người phát hành, job phát lên Kafka.
 	waitFor(t, "audit.entry_recorded đã phát lên Kafka", 30*time.Second, func() bool {

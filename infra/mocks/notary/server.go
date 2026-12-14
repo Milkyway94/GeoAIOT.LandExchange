@@ -171,7 +171,9 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-var checkValues = map[string]bool{"pass": true, "fail": true, "manual_review": true}
+// checkValues là enum verification_result của sàn: pass, fail, manual_check (notary_service.proto, docs/05 mục 5.7a;
+// task T3.8 đổi manual_review của T3.1 sang manual_check). Từ vựng thật của đối tác chưa có đặc tả (CC-18).
+var checkValues = map[string]bool{"pass": true, "fail": true, "manual_check": true}
 
 func (s *Server) submit(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
 	var in DossierInput
@@ -185,7 +187,7 @@ func (s *Server) submit(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
 		!checkValues[a.NotRestricted] {
 		writeError(w, http.StatusBadRequest, "invalid_request",
 			"Cần dossier_ref, case_code, parcel_ref, price_vnd, restriction_recheck_at, ít nhất hai party_refs và kết quả "+
-				"bốn khoản Điều 55 cùng kiểm bổ sung not_restricted (pass, fail, manual_review)")
+				"bốn khoản Điều 55 cùng kiểm bổ sung not_restricted (pass, fail, manual_check)")
 		return
 	}
 	// recheck_before_notary (docs/05 mục 5.12): kiểm lại ngăn chặn ngay trước khi gửi; có ngăn chặn thì không nhận.

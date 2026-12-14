@@ -123,7 +123,9 @@ func TestAlertCategoryResultAndAdminUnit(t *testing.T) {
 	st := &fakeStore{}
 	h := &AlertHandler{Store: st, Backoff: func(int) time.Duration { return 0 }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	cases := map[string]string{"verification_code_scanning": "data_access", "ip_out_of_range": "auth",
-		"second_factor_reset": "auth", "ma_ngoai_danh_muc": "auth"}
+		"second_factor_reset": "auth", "ma_ngoai_danh_muc": "auth",
+		"integration_verbose_logging_enabled": "config_change", "integration_verbose_logging_disabled": "config_change",
+		"webhook_signature_invalid": "integration"}
 	for code, cat := range cases {
 		p := goodAlert()
 		p["alert_code"] = code
@@ -161,5 +163,34 @@ func TestAlertCategoryResultAndAdminUnit(t *testing.T) {
 	p["admin_unit_code"] = " "
 	if err := h.Handle(context.Background(), alertEnv(t, p)); !retry.IsPermanent(err) {
 		t.Fatalf("admin_unit_code rỗng là lỗi hợp đồng: %v", err)
+	}
+}
+
+// Ba mã của integration-gateway (docs/09 mục 9.5, task T3.C2): nhãn, mức, category, bên phát theo bảng.
+func TestAlertCatalogIntegrationGatewayCodes(t *testing.T) {
+	st := &fakeStore{}
+	h := &AlertHandler{Store: st, Backoff: func(int) time.Duration { return 0 }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	cases := []struct{ code, title, severity, category string }{
+		{"integration_verbose_logging_enabled", "Bật ghi nội dung thông điệp đầu nối", "warning", "config_change"},
+		{"integration_verbose_logging_disabled", "Tắt ghi nội dung thông điệp đầu nối", "info", "config_change"},
+		{"webhook_signature_invalid", "Webhook có chữ ký không hợp lệ", "warning", "integration"},
+	}
+	for _, c := range cases {
+		if _, ok := SpecOf(c.code); !ok {
+			t.Fatalf("%s phải có trong danh mục", c.code)
+		}
+		p := goodAlert()
+		p["alert_code"] = c.code
+		if err := h.Handle(context.Background(), alertEnv(t, p)); err != nil {
+			t.Fatalf("%s: %v", c.code, err)
+		}
+		r := st.rows[len(st.rows)-1]
+		var d map[string]any
+		_ = json.Unmarshal(r.Details, &d)
+		if r.ActionLabel != c.title || d["severity"] != c.severity || r.Category != c.category || r.Result != "needs_review" ||
+			r.SourceService != "integration-gateway" || r.ActionCode != "security.alert."+c.code {
+			t.Fatalf("%s: nhãn %q mức %v category %s bên phát %s mã %s", c.code, r.ActionLabel, d["severity"], r.Category,
+				r.SourceService, r.ActionCode)
+		}
 	}
 }
