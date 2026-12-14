@@ -991,9 +991,34 @@ paths:
       tags:
       - privacy
       summary: Danh sách yêu cầu, lọc theo loại, trạng thái, hạn
+      description: |
+        unit_leader (privacy.request.list) thấy yêu cầu trong phạm vi; cán bộ chỉ có privacy.request.handle
+        thấy đúng yêu cầu giao cho mình (QT-PR11). system_admin không có quyền này (AC-008a, ràng buộc 9).
+        Bộ lọc thêm ở task T4.C0 (đề xuất của tài liệu).
       security:
       - officerToken: []
       parameters:
+      - name: request_type
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyRequestType'
+        style: form
+        explode: false
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyRequestStatus'
+        style: form
+        explode: false
+      - name: is_overdue
+        in: query
+        description: true chỉ lấy yêu cầu đã quá due_at mà chưa trả lời; false chỉ lấy yêu cầu chưa quá hạn.
+        schema:
+          type: boolean
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -1048,14 +1073,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestAssign'
       responses:
         '200':
           description: Thành công
@@ -1065,7 +1094,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1074,6 +1103,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/privacy-requests/{id}/refuse:
@@ -1088,14 +1119,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestRefuse'
       responses:
         '200':
           description: Thành công
@@ -1105,7 +1140,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1114,6 +1149,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/privacy-requests/{id}/respond:
@@ -1125,14 +1162,18 @@ paths:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - name: If-Match
+        in: header
+        required: false
+        description: Tuỳ chọn (QT-PR13). Có thì phải bằng version của yêu cầu, lệch trả 409 CONFLICT_STALE_VERSION.
+        schema:
+          type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/PrivacyRequestRespond'
       responses:
         '200':
           description: Thành công
@@ -1142,7 +1183,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/PrivacyRequest'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -1151,6 +1192,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/registry-branches:
@@ -2496,10 +2539,34 @@ components:
           type: string
         request_text:
           type: string
+        related_case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: data_subject_request.related_case_id (T4.C0).
         related_case_code:
           type:
           - string
           - 'null'
+          description: |
+            Mã hồ sơ của related_case_id, identity-service lấy bằng gRPC CaseAccessService.GetCaseAccessContext
+            lúc đọc (không lưu cột). Không gọi được transaction-service thì null, related_case_id vẫn có (QT-PR14).
+        subject_full_name:
+          type:
+          - string
+          - 'null'
+          description: |
+            Họ tên chủ thể dữ liệu (citizen.full_name, hoặc tên tổ chức). Chỉ trả ở /admin/privacy-requests**
+            cho người có privacy.request.list hoặc privacy.request.handle; mỗi lần xem ghi audit_log mức bản ghi
+            (QT-PR8). Thêm ở T4.C0 cho A-17 (đề xuất).
+        subject_national_id_masked:
+          type:
+          - string
+          - 'null'
+          description: |
+            Số định danh đã che theo mẫu duy nhất docs/09 mục 9.4 (ví dụ 0920•••••417); tổ chức thì mã số thuế
+            đã che. Không bao giờ trả số đầy đủ. Thêm ở T4.C0 (đề xuất).
         received_at:
           type: string
           format: date-time
@@ -2867,6 +2934,58 @@ components:
           format: date-time
         version:
           type: integer
+    PrivacyRequestAssign:
+      type: object
+      additionalProperties: false
+      required:
+      - assigned_officer_id
+      description: Thân POST /admin/privacy-requests/{id}/assign (task T4.C0, đề xuất). Ghi data_subject_request.assigned_officer_id, assigned_by_officer_id, assigned_at; dòng data_subject_request_action assigned hoặc reassigned.
+      properties:
+        assigned_officer_id:
+          type: string
+          format: uuid
+          description: Cán bộ có privacy.request.handle trong phạm vi của yêu cầu; không thoả trả 422 details assigned_officer_id.
+        note:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+    PrivacyRequestRespond:
+      type: object
+      additionalProperties: false
+      required:
+      - response_text
+      description: Thân POST /admin/privacy-requests/{id}/respond (task T4.C0, đề xuất). Chuyển status sang answered; ghi mốc privacy_request_decision (QT-PR12).
+      properties:
+        response_text:
+          type: string
+          minLength: 1
+        response_document_key:
+          type:
+          - string
+          - 'null'
+          description: Khoá tệp văn bản trả lời (document-service), soạn từ mẫu ở A-15.
+    PrivacyRequestRefuse:
+      type: object
+      additionalProperties: false
+      required:
+      - refusal_legal_basis
+      - response_text
+      description: |
+        Thân POST /admin/privacy-requests/{id}/refuse (task T4.C0, đề xuất). Chỉ request_type = deletion;
+        loại khác trả 422 refuse_only_deletion. Chuyển status sang refused; ghi mốc privacy_request_decision.
+        refusal_legal_basis là căn cứ pháp lý nguyên văn tới khi có danh mục căn cứ theo mẫu (CC-223).
+      properties:
+        refusal_legal_basis:
+          type: string
+          minLength: 1
+        response_text:
+          type: string
+          minLength: 1
+        response_document_key:
+          type:
+          - string
+          - 'null'
     PrivacyRequestCreate:
       type: object
       additionalProperties: false
@@ -2888,10 +3007,16 @@ components:
         request_text:
           type: string
           minLength: 1
-        related_case_code:
+        related_case_id:
           type:
           - string
           - 'null'
+          format: uuid
+          description: |
+            Hồ sơ liên quan (shared.transaction_case.id), thay related_case_code ở task T4.C0 vì CSDL chỉ có
+            related_case_id (đề xuất; PHÁ TƯƠNG THÍCH với thân cũ). identity-service kiểm bằng gRPC
+            CaseAccessService.GetCaseAccessContext: hồ sơ phải có và công dân là người lập hoặc một bên;
+            không thoả trả 422 details related_case_id (QT-PR14).
     CitizenSession:
       type: object
       required:

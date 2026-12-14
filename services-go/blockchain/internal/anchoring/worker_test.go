@@ -153,7 +153,7 @@ func TestNotImplementedLayerStaysPending(t *testing.T) {
 		ledger.NetworkLocalHashChain: {{ID: "l1", Network: ledger.NetworkLocalHashChain, Stamped: true}},
 	}}
 	layers, _ := ledger.Layers(ledger.NetworkBesu, nil)
-	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, layers)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, &ledger.BesuAdapter{}, layers)
 	if err := w.SubmitOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -168,10 +168,30 @@ func TestNotImplementedLayerStaysPending(t *testing.T) {
 func TestIntegrityErrorIsFailed(t *testing.T) {
 	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {{ID: "l1", Stamped: true}}}}
 	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, nil)
-	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain, submitErr: ledger.ErrIntegrity}, ledger.BesuAdapter{}, layers)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain, submitErr: ledger.ErrIntegrity}, &ledger.BesuAdapter{}, layers)
 	_ = w.SubmitOnce(context.Background())
 	if len(st.failures) != 1 || !st.failures[0].permanent || len(st.receipts) != 0 {
 		t.Fatalf("sai lệch toàn vẹn: failed, không xác nhận: %+v", st.failures)
+	}
+}
+
+// Hợp đồng từ chối (revert khác sự cố toàn vẹn, quy tắc besu_retry): không thử lại ngay, lô failed
+// và phát audit.anchor_failed làm cảnh báo; lô sau không vượt.
+func TestRejectedByContractIsFailed(t *testing.T) {
+	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{
+		ledger.NetworkBesu:           {{ID: "b1", Network: ledger.NetworkBesu}, {ID: "b2", Network: ledger.NetworkBesu}},
+		ledger.NetworkLocalHashChain: {{ID: "l1", Network: ledger.NetworkLocalHashChain, Stamped: true}},
+	}}
+	besu := ledger.NetworkBesu
+	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, &besu)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain},
+		stubAdapter{n: ledger.NetworkBesu, submitErr: ledger.ErrRejected}, layers)
+	_ = w.SubmitOnce(context.Background())
+	if len(st.failures) != 1 || st.failures[0] != (failure{"b1", true}) {
+		t.Fatalf("revert: lô b1 failed, b2 chờ: %+v", st.failures)
+	}
+	if len(st.receipts) != 1 || st.receipts[0] != "l1" {
+		t.Fatal("lớp 1 primary vẫn được ghi khi Besu từ chối")
 	}
 }
 
@@ -181,7 +201,7 @@ func TestLocalBatchWithoutStampStaysPending(t *testing.T) {
 	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {
 		{ID: "l1", Network: ledger.NetworkLocalHashChain}, {ID: "l2", Network: ledger.NetworkLocalHashChain, Stamped: true}}}}
 	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, nil)
-	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, layers)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, &ledger.BesuAdapter{}, layers)
 	if err := w.SubmitOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +221,7 @@ func TestBackoffDefersRetry(t *testing.T) {
 	st := &fakeStore{anchors: map[ledger.Network][]store.Anchor{ledger.NetworkLocalHashChain: {
 		{ID: "l1", RetryCount: 1, UpdatedAt: time.Unix(1_800_000_000, 0).Add(-time.Minute)}}}}
 	layers, _ := ledger.Layers(ledger.NetworkLocalHashChain, nil)
-	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, ledger.BesuAdapter{}, layers)
+	w := worker(t, st, stubAdapter{n: ledger.NetworkLocalHashChain}, &ledger.BesuAdapter{}, layers)
 	_ = w.SubmitOnce(context.Background())
 	if len(st.receipts) != 0 {
 		t.Fatal("chưa hết giãn cách thì chưa gửi lại")

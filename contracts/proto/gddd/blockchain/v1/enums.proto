@@ -52,8 +52,8 @@ enum AnchorCrossCheckStatus {
   ANCHOR_CROSS_CHECK_STATUS_MISMATCHED = 4;
 }
 
-// Postgres: ledger_record_type. Danh sách đóng chín loại bản ghi bắt buộc ghi mốc
-// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc chín loại này.
+// Postgres: ledger_record_type. Danh sách đóng mười loại bản ghi bắt buộc ghi mốc
+// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc mười loại này.
 enum LedgerRecordType {
   LEDGER_RECORD_TYPE_UNSPECIFIED = 0;
   LEDGER_RECORD_TYPE_CASE_APPROVAL = 1;
@@ -65,6 +65,8 @@ enum LedgerRecordType {
   LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION = 7;
   LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION = 8;
   LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE = 9;
+  // Thêm ở task T4.C0 (đề xuất, blockchain V006): quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu.
+  LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION = 10;
 }
 
 // Postgres: audit_action_category. Dùng cho event_category của tra cứu mã xác minh.

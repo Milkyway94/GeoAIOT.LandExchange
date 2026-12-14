@@ -65,13 +65,17 @@ func TestEnumsMatchSchema(t *testing.T) {
 	}
 }
 
-func TestEVMAdaptersNotImplemented(t *testing.T) {
-	for _, a := range []Adapter{BesuAdapter{}, NDAChainAdapter{}} {
-		if _, err := a.Submit(context.Background(), Batch{}); !errors.Is(err, ErrNotImplemented) {
-			t.Fatalf("%s: muốn ErrNotImplemented", a.Network())
+func TestEVMAdaptersWithoutConnectorWait(t *testing.T) {
+	for _, tc := range []struct {
+		a    Adapter
+		want error
+	}{{&BesuAdapter{}, ErrNotConfigured}, {NDAChainAdapter{}, ErrNotImplemented}} {
+		a := tc.a
+		if _, err := a.Submit(context.Background(), Batch{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: muốn %v", a.Network(), tc.want)
 		}
-		if err := a.Verify(context.Background(), Batch{}); !errors.Is(err, ErrNotImplemented) {
-			t.Fatalf("%s: muốn ErrNotImplemented", a.Network())
+		if err := a.Verify(context.Background(), Batch{}); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: muốn %v", a.Network(), tc.want)
 		}
 		if a.Health(context.Background()) != HealthNotConnected {
 			t.Fatal("chưa kết nối")
@@ -80,7 +84,7 @@ func TestEVMAdaptersNotImplemented(t *testing.T) {
 }
 
 func TestRegistryNeedsAllThreeLayers(t *testing.T) {
-	if _, err := NewRegistry(BesuAdapter{}, NDAChainAdapter{}); err == nil {
+	if _, err := NewRegistry(&BesuAdapter{}, NDAChainAdapter{}); err == nil {
 		t.Fatal("thiếu lớp 1 phải lỗi")
 	}
 }

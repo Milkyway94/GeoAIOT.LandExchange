@@ -1847,3 +1847,47 @@ SELECT tc.case_code, cid.share_mode, sum(cp.share_pct) AS tong_ty_le, sum(cp.sha
  WHERE tc.parcel_id IN ('00000000-0000-0000-0000-00000000a069','00000000-0000-0000-0000-00000000a070')
  GROUP BY tc.case_code, cid.share_mode ORDER BY tc.case_code;
 ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- T70 (task T4.C0, đề xuất của tài liệu; land_parcel V014): bản chiếu hồ sơ đang mở của thửa
+-- land_parcel.parcel_open_case, nguồn MyParcel.open_case (docs/04 QT-P7). Chạy dưới svc_land_parcel,
+-- phiên system toàn thành phố (như lời gọi gRPC SetParcelCaseHold). Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T70. (a) svc_land_parcel, phien system: them dong -> THANH CONG; (b) trung (parcel_id, case_id), case_code rong, case_code co khoang trang hai dau, UPDATE -> 4 lenh BI CHAN; (c) DELETE -> THANH CONG; (d) cong dan khong dung ten thua doc 0 dong'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a071','GIA-LAP-71','971','001','92','ODT',200.00,'indefinite');
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET LOCAL app.actor_kind = 'system';
+SET LOCAL app.city_wide = 'on';
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c711','CT-GL-971-001');
+SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c711','CT-GL-971-001');
+ROLLBACK TO SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c712','');
+ROLLBACK TO SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c713',' CT-GL-971-003');
+ROLLBACK TO SAVEPOINT t70b;
+UPDATE land_parcel.parcel_open_case SET held_at = now()
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071';
+ROLLBACK TO SAVEPOINT t70b;
+SELECT case_code FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071' ORDER BY held_at DESC LIMIT 1;
+\echo '### T70. (d) cong dan khong dung ten thua doc 0 dong'
+SET LOCAL app.actor_kind = 'citizen';
+SET LOCAL app.actor_id = '00000000-0000-0000-0000-0000000c7001';
+SELECT count(*) AS cong_dan_khac_thay FROM land_parcel.parcel_open_case;
+\echo '### T70. (c) DELETE -> THANH CONG'
+SET LOCAL app.actor_kind = 'system';
+DELETE FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071' AND case_id = '00000000-0000-0000-0000-00000000c711';
+SELECT count(*) AS con_lai FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071';
+ROLLBACK;
+RESET SESSION AUTHORIZATION;
+RESET ALL;

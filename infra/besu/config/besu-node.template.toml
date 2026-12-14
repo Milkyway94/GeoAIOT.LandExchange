@@ -1,0 +1,31 @@
+# Cấu hình chung cho 5 node (sinh vào generated/config/besu-node.toml bằng scripts/sinh-khoa.sh).
+# Tuỳ chọn riêng từng node (p2p-host, RPC) truyền bằng dòng lệnh trong docker-compose.yml.
+genesis-file="/config/genesis.json"
+data-path="/opt/besu/data"
+node-private-key-file="/keys/key"
+
+p2p-enabled=true
+p2p-port=30303
+nat-method="NONE"
+discovery-enabled=true
+bootnodes=["__BOOT_ENODE__"]
+# Kết nối thẳng 5 node đã biết, không chờ discovery (giảm thời gian dựng mạng).
+static-nodes-file="/config/static-nodes.json"
+
+# Mạng riêng: chỉ node trong danh sách được kết nối (local permissioning).
+permissions-nodes-config-file-enabled=true
+permissions-nodes-config-file="/config/permissions_config.toml"
+
+sync-mode="FULL"
+min-gas-price=0
+
+# Mặc định không mở RPC; validator1 (RPC ghi mốc) và boot node (RPC vận hành nội bộ) bật bằng dòng lệnh.
+rpc-http-enabled=false
+rpc-ws-enabled=false
+graphql-http-enabled=false
+
+metrics-enabled=true
+metrics-host="0.0.0.0"
+metrics-port=9545
+
+logging="INFO"

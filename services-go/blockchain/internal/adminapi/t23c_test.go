@@ -193,7 +193,7 @@ func TestValidatorsOnlineOnlyFromAdapter(t *testing.T) {
 		want any
 	}{{reporting{healthy: healthy{ledger.NetworkLocalHashChain}, n: 3}, float64(3)},
 		{reporting{healthy: healthy{ledger.NetworkLocalHashChain}, err: errors.New("rpc")}, nil}} {
-		reg, err := ledger.NewRegistry(tc.a, ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
+		reg, err := ledger.NewRegistry(tc.a, &ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
 		if err != nil {
 			t.Fatal(err)
 		}

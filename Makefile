@@ -60,6 +60,7 @@ help:
 	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
 	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
 	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
+	@echo "make besu-<việc>      mạng thử Besu tách riêng (infra/besu): keygen, up, health, drill, backup, down, reset; xem make besu-help"
 	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
 
@@ -175,3 +176,9 @@ gen-events:
 
 gen-events-check:
 	python3 -I infra/compose/scripts/sinh-cau-hinh-su-kien.py --check
+
+# Mạng thử Hyperledger Besu (T5.2): dự án Compose riêng trong infra/besu, không thuộc make up / up-v2.
+BESU_TARGETS := besu-help besu-config besu-keygen besu-up besu-down besu-reset besu-health besu-drill besu-backup besu-xoa-khoa
+.PHONY: $(BESU_TARGETS)
+$(BESU_TARGETS):
+	@$(MAKE) --no-print-directory -C infra/besu $(patsubst besu-%,%,$@)

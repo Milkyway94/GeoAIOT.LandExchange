@@ -626,6 +626,7 @@ components:
       - sync_error_resolution
       - retention_destruction
       - periodic_report_finalize
+      - privacy_request_decision
       description: 'Enum ledger_record_type của specs/schema.sql. Loại bản ghi được ghi lên sổ cái: DANH
         SÁCH ĐÓNG, đúng bằng danh sách hành vi bắt buộc ghi mốc ở docs/09-bao-mat.md mục 9.6. Không có
         cấu hình nào tắt được việc ghi mốc các loại này, trên bất kỳ lớp nào.'
@@ -687,8 +688,9 @@ components:
           - 'null'
           minimum: 0
           description: |
-            Số validator đang trả lời (eth_syncing/qbft getValidatorsByBlockNumber qua RPC, task T2.C3, báo cáo T2.9).
-            null với local_hash_chain và khi không đọc được. Không suy từ validator_count.
+            Số validator đang ký khối, đọc qua hiện thực của lớp (task T2.C3, báo cáo T2.9). Với besu: nguồn và cách
+            đếm theo quy tắc besu_validators_online ở docs/05 mục 5.19 (đề xuất T5.4, CC-216; QT-AL7). null với
+            local_hash_chain, với lớp chưa kết nối, khi mạng đứng và khi không đọc được. Không suy từ validator_count.
     LedgerStatus:
       type: object
       required:

@@ -5084,9 +5084,22 @@ components:
       allOf:
       - $ref: '#/components/schemas/OfficerCaseSummary'
       - type: object
+        required:
+        - parcel_detail
+        - current_certificate_id
         properties:
+          current_certificate_id:
+            type:
+            - string
+            - 'null'
+            format: uuid
+            description: |
+              transaction_case.current_certificate_id (shared V005): Giấy chứng nhận đang có lúc
+              lập hồ sơ. null khi hồ sơ lập trước V005 hoặc khi lúc lập thửa không có đúng một
+              giấy issued (QT-F15a). Luôn có mặt trong phản hồi, kể cả khi null. Thêm ở task
+              T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2 G-20).
           parcel_detail:
-            $ref: common.yaml#/components/schemas/AdminParcelDetail
+            $ref: '#/components/schemas/OfficerCaseParcelDetail'
           parties:
             type: array
             items:
@@ -5123,7 +5136,13 @@ components:
             type: object
             properties:
               step_limit_working_days:
-                type: integer
+                type:
+                - integer
+                - 'null'
+                description: |
+                  Hạn của bước hiện tại theo ngày làm việc. null khi bước hiện tại không có hạn
+                  (ví dụ hồ sơ đã kết thúc, hoặc trạng thái không tính hạn theo BR SLA). Khai
+                  nullable ở task T4.C0 (đề xuất của tài liệu, theo hiện thực T3.14).
               elapsed_working_days:
                 type: integer
               paused_seconds:
@@ -5131,6 +5150,37 @@ components:
                 format: int64
               total_elapsed_days:
                 type: integer
+    OfficerCaseParcelDetail:
+      description: |
+        Thửa của hồ sơ trong GET /admin/cases/{id} (task T4.C0, đề xuất của tài liệu, báo cáo V3
+        lần 2 G-17). transaction-service dựng từ gRPC LandParcelService.GetParcel (Parcel và
+        certificates). Khác AdminParcelDetail ở chỗ certificates và address_resolution_status
+        bắt buộc: A-03 cảnh báo "Thửa có nhiều Giấy chứng nhận đang hiệu lực" khi
+        current_certificate_id null mà certificates có từ hai giấy status issued (QT-F15a), và
+        hiện địa chỉ cũ cần đối chiếu theo address_resolution_status. Không bắt buộc owners,
+        case_history, admin_unit_candidates: cán bộ xem các phần đó ở GET /admin/parcels/{id}.
+      allOf:
+      - $ref: common.yaml#/components/schemas/AdminParcelDetail
+      - type: object
+        required:
+        - certificates
+        - address_resolution_status
+        properties:
+          certificates:
+            type: array
+            description: |
+              Mọi Giấy chứng nhận của thửa theo GetParcelResponse.certificates, gồm cả giấy đã
+              thay thế hoặc thu hồi; lọc theo status ở giao diện. Mỗi phần tử tối thiểu có id,
+              certificate_no, issued_date, status. Mảng rỗng khi thửa chưa có giấy trên sàn.
+            items:
+              allOf:
+              - $ref: common.yaml#/components/schemas/Certificate
+              - type: object
+                required:
+                - id
+                - certificate_no
+                - issued_date
+                - status
     CaseAssignment:
       type: object
       properties:
@@ -5736,6 +5786,15 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/FeeStatus'
+        waive_reason:
+          type:
+          - string
+          - 'null'
+          description: |
+            fee_item.waive_reason. Có giá trị khi status = waived (CSDL bắt buộc,
+            chk_fee_waived), null với trạng thái khác. Nguyên văn lý do trên thông báo thuế, hoặc
+            câu mặc định của QT-F27 cho khoản 0 đồng. Giao diện hiển thị trường này, không tự
+            dựng câu. Thêm ở task T4.C0 (đề xuất của tài liệu, báo cáo V3 lần 2).
         due_at:
           type:
           - string

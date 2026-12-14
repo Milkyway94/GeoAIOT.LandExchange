@@ -1,0 +1,19 @@
+ok  	gddd-cantho/services-go/blockchain/internal/access	1.014s
+ok  	gddd-cantho/services-go/blockchain/internal/adminapi	1.054s
+ok  	gddd-cantho/services-go/blockchain/internal/anchoring	1.126s
+ok  	gddd-cantho/services-go/blockchain/internal/auth	1.139s
+ok  	gddd-cantho/services-go/blockchain/internal/backoff	1.014s
+ok  	gddd-cantho/services-go/blockchain/internal/canon	1.015s
+ok  	gddd-cantho/services-go/blockchain/internal/chain	1.014s
+ok  	gddd-cantho/services-go/blockchain/internal/config	1.138s
+ok  	gddd-cantho/services-go/blockchain/internal/contractmon	3.262s
+ok  	gddd-cantho/services-go/blockchain/internal/grpcapi	1.029s
+ok  	gddd-cantho/services-go/blockchain/internal/ingest	1.036s
+ok  	gddd-cantho/services-go/blockchain/internal/ledger	5.504s
+ok  	gddd-cantho/services-go/blockchain/internal/merkle	1.054s
+ok  	gddd-cantho/services-go/blockchain/internal/partition	1.014s
+ok  	gddd-cantho/services-go/blockchain/internal/settings	1.024s
+ok  	gddd-cantho/services-go/blockchain/internal/store	1.025s
+ok  	gddd-cantho/services-go/blockchain/internal/tsa	1.080s
+ok  	gddd-cantho/services-go/blockchain/internal/verify	1.056s
+unit=0

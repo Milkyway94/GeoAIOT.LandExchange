@@ -125,7 +125,7 @@ func TestAlertCategoryResultAndAdminUnit(t *testing.T) {
 	cases := map[string]string{"verification_code_scanning": "data_access", "ip_out_of_range": "auth",
 		"second_factor_reset": "auth", "ma_ngoai_danh_muc": "auth",
 		"integration_verbose_logging_enabled": "config_change", "integration_verbose_logging_disabled": "config_change",
-		"webhook_signature_invalid": "integration"}
+		"webhook_signature_invalid": "integration", "ledger_unknown_anchor": "integration"}
 	for code, cat := range cases {
 		p := goodAlert()
 		p["alert_code"] = code
@@ -192,5 +192,14 @@ func TestAlertCatalogIntegrationGatewayCodes(t *testing.T) {
 			t.Fatalf("%s: nhãn %q mức %v category %s bên phát %s mã %s", c.code, r.ActionLabel, d["severity"], r.Category,
 				r.SourceService, r.ActionCode)
 		}
+	}
+}
+
+// ledger_unknown_anchor (docs/09 mục 9.5, task T5.C1): critical, integration, bên phát blockchain-service.
+func TestAlertCatalogLedgerUnknownAnchor(t *testing.T) {
+	s, ok := SpecOf("ledger_unknown_anchor")
+	if !ok || s.Title != "Lô trên hợp đồng ghi mốc không có bản ghi tại sàn" || s.Severity != "critical" ||
+		s.Producer != "blockchain-service" || s.Category != "integration" || s.Result != "needs_review" {
+		t.Fatalf("danh mục ledger_unknown_anchor sai: %+v %v", s, ok)
 	}
 }

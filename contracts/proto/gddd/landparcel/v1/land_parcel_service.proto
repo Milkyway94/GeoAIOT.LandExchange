@@ -54,6 +54,8 @@ service LandParcelService {
   // báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
   // not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
   // đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+  // Từ T4.C0 (đề xuất): mỗi lần mở hoặc kết thúc hồ sơ gửi kèm case_id, case_code, case_ended để
+  // land-parcel-service giữ land_parcel.parcel_open_case (MyParcel.open_case).
   rpc SetParcelCaseHold(SetParcelCaseHoldRequest) returns (SetParcelCaseHoldResponse);
 
   // Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
@@ -121,8 +123,20 @@ message SetParcelCaseHoldRequest {
   string parcel_id = 1;
   // true khi thửa còn ít nhất một hồ sơ chưa kết thúc.
   bool has_open_case = 2;
-  // shared.transaction_case.id gây ra lời gọi (ghi vào trade_status_reason, nhật ký).
+  // shared.transaction_case.id gây ra lời gọi (ghi nhật ký; khoá của land_parcel.parcel_open_case).
+  // Không đưa vào trade_status_reason: chuỗi đó hiển thị cho công dân, không hiện UUID (sửa ở T4.C0).
   optional string case_id = 3;
+  // Thêm ở task T4.C0 (đề xuất của tài liệu, báo cáo V3): transaction_case.case_code của case_id.
+  // Khi trade_status đặt thành in_case, trade_status_reason ghi mã hồ sơ, dạng
+  // "Thửa đang có hồ sơ <case_code> chưa kết thúc." (đề xuất). Vắng thì trade_status_reason
+  // "Thửa đang có hồ sơ chưa kết thúc." không kèm mã.
+  optional string case_code = 4;
+  // Thêm ở task T4.C0 (đề xuất của tài liệu): trạng thái của chính hồ sơ case_id, để
+  // land-parcel-service giữ bản chiếu land_parcel.parcel_open_case (nguồn MyParcel.open_case,
+  // docs/04 QT-P7). false: hồ sơ vừa mở hoặc đang mở, thêm dòng (cần case_id, case_code);
+  // true: hồ sơ vừa kết thúc, xoá dòng. Vắng: không đổi bản chiếu (lời gọi sau restriction.released).
+  // has_open_case = false thì xoá mọi dòng của thửa bất kể trường này.
+  optional bool case_ended = 5;
 }
 
 message SetParcelCaseHoldResponse {
