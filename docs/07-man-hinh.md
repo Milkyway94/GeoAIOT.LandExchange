@@ -711,6 +711,7 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET   /api/v1/admin/users
 POST  /api/v1/admin/users
+GET   /api/v1/admin/users/{id}
 PATCH /api/v1/admin/users/{id}
 POST  /api/v1/admin/users/{id}/lock
 POST  /api/v1/admin/users/{id}/unlock
@@ -1319,7 +1320,7 @@ Suy ra từ 43 bản thiết kế màn hình máy tính. Mỗi thành phần dù
 | `UI-21` | Thẻ chọn hình thức giao dịch | Mỗi hình thức một thẻ: mô tả, cơ quan giải quyết, giấy tờ chính, số bước, kết luận mở được hay không mở được kèm lý do; thẻ không mở được vẫn hiển thị đầy đủ nội dung, chỉ khoá nút | C-08, C-17 |
 | `UI-22` | Ô nhập mã tra cứu | Dán nguyên chuỗi, không phân biệt chữ hoa chữ thường, chấp nhận cả tiền tố; ba trạng thái kết quả: đã xác minh, không tìm thấy kèm nguyên nhân thường gặp, và sai lệch mã băm. Trạng thái không tìm thấy không được diễn giải thành giả mạo | C-01, C-21 |
 | `UI-23` | Khối soạn và phát hành tách người | Hai bước và hai mã quyền khác nhau trên cùng một đối tượng; không có nút gộp "lưu và phát hành"; chặn ở tầng quyền khi người phát hành là người soạn bản nháp đó; lịch sử phiên bản kèm người soạn và người phát hành từng bản | A-12, A-15, A-21 |
-| `UI-24` | Bảng ma trận tương thích hình thức giao dịch | Ma trận năm nhân năm với ba trạng thái ô: mở được cùng lúc, không mở được cùng lúc, chờ Văn phòng Đăng ký đất đai duyệt. Ô chờ duyệt không được thể hiện giống ô mở được | C-17, C-18, C-19, C-20, A-12 |
+| `UI-24` | Bảng ma trận tương thích hình thức giao dịch | Ma trận năm nhân năm với ba trạng thái ô: mở được cùng lúc, không mở được cùng lúc, chờ Văn phòng Đăng ký đất đai duyệt. Ô chờ duyệt không được thể hiện giống ô mở được. Cách tính trạng thái từng ô từ dữ liệu `GET /api/v1/transaction-type-compatibility`: [nghiệp vụ](01-nghiep-vu.md) mục 3.4 đoạn "Ba trạng thái hiển thị của một ô" (đề xuất, task T3.C4): `is_compatible = true` là "Được" kể cả khi `approved_at` rỗng; "Chờ duyệt" chỉ ở hai cặp `transfer`↔`lease`, `mortgage`↔`mortgage` khi `approved_at` rỗng | C-17, C-18, C-19, C-20, A-12 |
 | `UI-25` | Khối phần đất và kiểm chồng lấn | Chia thửa thành phần đang thế chấp, phần đã cho thuê, phần còn trống kèm diện tích và vị trí; kiểm chồng lấn cả diện tích và khoảng thời gian, chặn ngay ở bước khai khi chồng lấn | C-18, C-20 |
 | `UI-26` | Bảng phiên và thiết bị | Mỗi dòng: người dùng, thiết bị, địa chỉ IP kèm nhãn trong hay ngoài dải cho phép, thời điểm đăng nhập, hoạt động cuối, nút buộc đăng xuất. Phiên của chính mình và phiên của tài khoản khác dùng hai nguồn dữ liệu và hai mã quyền khác nhau | C-15, A-08, A-16 |
 | `UI-27` | Bảng tác vụ định kỳ | Mỗi dòng: tên tác vụ, tần suất, lần chạy gần nhất, kết quả bằng câu nêu rõ đã xử lý bao nhiêu bản ghi; nêu lần chạy tới; tác vụ ở chế độ chỉ rà soát phải ghi rõ là chỉ rà soát, không hiển thị như đã xử lý | A-18, A-19 |

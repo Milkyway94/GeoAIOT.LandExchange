@@ -1315,6 +1315,41 @@ paths:
         user.manage. Idempotency-Key bắt buộc (task T2.C3, docs/04 mục 1.6): mạng chậm bấm hai lần
         không tạo hai tài khoản; bản phát lại không chứa mật khẩu tạm.
   /admin/users/{id}:
+    get:
+      tags:
+      - officer-auth
+      summary: Một tài khoản cán bộ
+      description: |
+        Đề xuất của tài liệu (task T3.C4, từ báo cáo V3 ghi nhận G-05: đường dẫn này trả 405 vì hợp đồng
+        chỉ có PATCH, client phải đọc version từ danh sách). Cùng mã quyền user.list và cùng phạm vi với
+        GET /admin/users: tài khoản ngoài phạm vi trả 404 như không tồn tại. Chỉ trả cán bộ, không trả
+        công dân (ràng buộc 9). ETag là officer.version, dùng làm If-Match cho PATCH /admin/users/{id},
+        lock, unlock.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          headers:
+            ETag:
+              description: officer.version dạng "<version>".
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerSelf'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
     patch:
       tags:
       - officer-auth
@@ -2242,6 +2277,13 @@ components:
             ngày của AccessReview.opened_at (Asia/Ho_Chi_Minh), cùng quy tắc đếm reviewed_count. Trả ngày
             thay cho cờ "đã rà soát trong đợt đang mở" vì một tài khoản có thể thuộc hai đợt đang mở
             (toàn thành phố và chi nhánh). Thêm ở task T2.C8 (báo cáo T2.13b), đề xuất (docs/04 mục 3.15).
+        version:
+          type: integer
+          readOnly: true
+          description: |
+            officer.version, giá trị If-Match của PATCH /admin/users/{id}, lock, unlock và các thao tác ghi
+            khác trên tài khoản. Thêm ở task T3.C4 (báo cáo V3 ghi nhận G-05), đề xuất; bản trước không có
+            trường này nên client không có nguồn version theo hợp đồng.
     Citizen:
       type: object
       description: |

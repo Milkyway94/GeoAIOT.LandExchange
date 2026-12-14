@@ -363,6 +363,16 @@ Tác động lên trạng thái thửa đất: `land_parcel.trade_status = in_ca
 
 `[CẦN CHỐT]` Toàn bộ ma trận trên cần Văn phòng Đăng ký đất đai thành phố duyệt trước khi nạp vào `transaction_type_compatibility`. Năm nguyên tắc đã được chủ đầu tư chốt (hai hồ sơ chuyển nhượng: không; chuyển nhượng và thế chấp: không; thế chấp và cho thuê: được; nhiều hợp đồng thuê trên các phần khác nhau: được; thừa kế hoặc tặng cho đồng thời với bất kỳ hình thức nào: không). Bốn ô còn lại do tài liệu này suy ra và cần xác nhận: `transfer` với `lease`, `mortgage` với `mortgage`, `lease` với `lease` khi cho thuê toàn bộ thửa, và cách xác định hai phần diện tích có chồng lấn hay không khi phần cho thuê chỉ được mô tả bằng lời chứ không có ranh giới trên bản đồ. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
 
+**Ba trạng thái hiển thị của một ô** (đề xuất của tài liệu, task T3.C4, từ báo cáo V3 ghi nhận G-12; đối chiếu artboard `C-17` `TransactionTypeSelect`, bảng trên và dữ liệu khởi tạo `shared` V001). Artboard `C-17` khớp bảng trên từng ô: "Được" ở ba ô `mortgage`→`lease`, `lease`→`mortgage`, `lease`→`lease` (hai nguyên tắc đã chốt); "Chờ duyệt" ở hai cặp tài liệu suy ra `transfer`↔`lease` và `mortgage`↔`mortgage` (trong lúc chờ, hệ thống tạm chặn, `is_compatible = false`); còn lại "Không". Giao diện bản T3.10 lấy "chờ duyệt" là mọi ô `approved_at` rỗng; vì cả 25 ô đang rỗng (chờ Văn phòng Đăng ký đất đai duyệt cả ma trận), ba ô "Được" hiện thành "Chờ duyệt" trong khi cơ sở dữ liệu cho mở cùng lúc thật. Bên đúng là artboard. Quy tắc hiển thị:
+
+| Trạng thái ô | Điều kiện |
+|---|---|
+| Được (mở được cùng lúc) | `is_compatible = true` |
+| Chờ duyệt (tạm chặn) | `is_compatible = false`, `approved_at` rỗng, và cặp là một trong hai cặp tài liệu suy ra: `transfer`↔`lease`, `mortgage`↔`mortgage` |
+| Không | Còn lại |
+
+Danh sách hai cặp chờ duyệt là dữ liệu của tài liệu này, không phải của bảng: bảng chưa có cột phân biệt "ô theo nguyên tắc đã chốt" với "ô tài liệu suy ra". Khi Văn phòng Đăng ký đất đai duyệt (ghi `approved_at`) thì ô theo `is_compatible`. Ô "Chờ duyệt" không được thể hiện giống ô "Được" (`UI-24`). Có thêm cột vào bảng thay cho danh sách cố định không: đi cùng câu hỏi duyệt ma trận ở đoạn `[CẦN CHỐT]` trên (`CC-24`).
+
 ### 3.5 Đường đi theo từng hình thức giao dịch
 
 Đường đi của `transfer` là sơ đồ ở mục 3.3. Bốn hình thức còn lại bỏ bước 4 và bước 5, nên ngắn hơn. Sơ đồ dưới đây là đường đi của `mortgage`; `lease` đi đúng đường này, chỉ khác văn bản ở bước 6 và kết quả ở bước 7. `gift` và `inheritance` cũng đi đường này, với văn bản và kết quả của mình.
@@ -680,7 +690,17 @@ Số thuế do cơ quan thuế xác định; sàn hiển thị số tạm tính 
 | Khoản nào | `transfer`, `gift`, `inheritance`, `lease`: phí đăng ký biến động (`change_registration_fee`) và phí thẩm định (`appraisal_fee`). `mortgage`: phí đăng ký thế chấp (`mortgage_registration_fee`) và phí thẩm định |
 | Mức | Đọc `system_setting.fee_schedule_hdnd` (`change_registration_fee_vnd`, `mortgage_registration_fee_vnd`, `appraisal_fee_vnd`) tại thời điểm sinh. Mức null: không sinh khoản đó, ghi lịch sử nội bộ "chưa có mức phí theo nghị quyết", không chặn bước đăng ký, không tự đặt số (`QT-F25`) |
 | Ai nộp | Đề xuất của tài liệu, mặc định đang áp (`CC-210` giữ câu hỏi, cùng mặc định này; thống nhất ở task T3.C3): bên có quyền sử dụng đất (`transferor`, `donor`, `mortgagor`, `lessor`); thừa kế là người thừa kế lập hồ sơ (`heir`), một khoản, chưa chia theo phần nhận. Chỉ áp cho khoản theo mức Hội đồng nhân dân; khoản từ thông báo thuế theo bên nộp ghi trên thông báo (`payer_role` của `tax.notice_received`). Đổi theo câu trả lời `CC-210` |
-| Hạn nộp | Trước khi hoàn tất đăng ký: `complete-registration` đòi mọi `fee_item` đã `paid`, `waived` hoặc `cancelled` (`QT-F15`) |
+| Hạn nộp | Trước khi hoàn tất đăng ký: `complete-registration` chặn khi còn `fee_item` ở `unpaid` hoặc `pending_settlement` có `amount_vnd > 0` (`QT-F15`; khoản 0 đồng theo `BR-092`, sửa ở task T3.C4, đề xuất) |
+
+**Khoản 0 đồng trên thông báo thuế** (đề xuất của tài liệu, task T3.C4, từ báo cáo V3 lỗi L3; chờ `CC-219`, cùng câu hỏi miễn thuế thu nhập cá nhân cho tặng cho và thừa kế ở "Bảng so sánh năm hình thức giao dịch"). Thông báo nghĩa vụ tài chính có thể ghi một khoản 0 đồng: người được miễn thuế thu nhập cá nhân khi tặng cho hoặc thừa kế giữa người thân, hoặc căn cứ tính bằng 0. Bản trước ghi khoản đó là `unpaid`; khoản 0 đồng không nộp được (đơn nộp tiền từ chối khoản `amount_vnd <= 0`), mà hoàn tất đăng ký lại đòi mọi khoản đã thu, nên hồ sơ kẹt vĩnh viễn ở `registering` và cán bộ không có thao tác nào gỡ. Quy tắc `BR-092`:
+
+| Khoản mục | Nội dung |
+|---|---|
+| Khoản có lý do miễn | Dòng của thông báo có `waive_reason` thì ghi `fee_item.status = waived`, `waive_reason` lấy nguyên văn từ thông báo, bất kể số tiền (như trước) |
+| Khoản 0 đồng không kèm lý do | Ghi `status = waived`, `waive_reason` = "Số phải nộp 0 đồng theo thông báo của cơ quan thuế" kèm số thông báo. Sàn không tự suy ra căn cứ miễn: câu này chỉ ghi lại con số do cơ quan thuế xác định |
+| Khoản lớn hơn 0 đồng không kèm lý do | `status = unpaid` như trước |
+| Chặn hoàn tất | `complete-registration` chỉ chặn khi còn khoản `unpaid` hoặc `pending_settlement` có `amount_vnd > 0`. Khoản `unpaid` 0 đồng ghi theo quy tắc cũ (hồ sơ đã kẹt trước khi sửa) không chặn |
+| Thao tác tay của cán bộ | Không có. Cán bộ không miễn, không huỷ, không sửa số tiền của khoản (sàn không có thẩm quyền điều chỉnh số thu ngân sách, như quy tắc đối soát). Có cần thao tác miễn hoặc huỷ khoản thủ công cho trường hợp khác không: `CC-219` |
 
 ---
 
@@ -770,5 +790,6 @@ Bảng tổng hợp để mã nguồn tham chiếu. Các quy tắc `BR-030` tr�
 | `BR-089` | Hồ sơ không thuộc hình thức có bước đặt cọc thì không sinh `escrow_deposit`; mọi lời gọi tạo cọc trên hồ sơ đó bị từ chối | 1 bước 5, 10 |
 | `BR-090` | Đề xuất của tài liệu (task T3.C2, `CC-209`). Khoản phí theo mức của Hội đồng nhân dân thành phố (phí đăng ký biến động, phí đăng ký thế chấp, phí thẩm định) do sàn sinh từ `fee_schedule_hdnd` khi hồ sơ bắt đầu đăng ký biến động, cho cả năm hình thức; mức trống thì không sinh và ghi lịch sử nội bộ | 10.4 |
 | `BR-091` | Đề xuất của tài liệu (task T3.C2, `CC-207`). Hồ sơ `inheritance` do người thừa kế lập, không do chủ sử dụng đứng tên: người lập hồ sơ khai số định danh người để lại di sản, hệ thống đối chiếu với chủ sử dụng đang đứng tên và tự tạo dòng `decedent` | 1 (Người lập hồ sơ theo hình thức) |
+| `BR-092` | Đề xuất của tài liệu (task T3.C4, `CC-219`). Khoản trên thông báo nghĩa vụ tài chính có lý do miễn hoặc số tiền 0 đồng ghi `waived` kèm lý do (lý do trên thông báo, không có thì "Số phải nộp 0 đồng theo thông báo của cơ quan thuế"). Hoàn tất đăng ký chỉ chặn khoản `unpaid` hoặc `pending_settlement` lớn hơn 0 đồng. Cán bộ không có thao tác miễn, huỷ khoản | 10.4 |
 
 Quy tắc `BR-006` đã được thay bằng ma trận tương thích theo quyết định của chủ đầu tư; việc còn lại là Văn phòng Đăng ký đất đai duyệt từng ô của ma trận, ghi ở mục 3.4.
