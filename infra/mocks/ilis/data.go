@@ -114,6 +114,7 @@ type Store struct {
 	byID    map[string]int
 	mapping []AdminUnitMapping
 	certSeq int
+	devSeed bool
 }
 
 func decodeParcels(name string, raw []byte) ([]Parcel, error) {
@@ -126,16 +127,21 @@ func decodeParcels(name string, raw []byte) ([]Parcel, error) {
 	return doc.Parcels, nil
 }
 
-func LoadStore() (*Store, error) {
+// LoadStore nạp bộ dữ liệu giả lập. includeDevSeed thêm các thửa đối chiếu với dev seed
+// infra/compose/gia-lap (ILIS-GL-DEV-*); Compose bật qua ILIS_MOCK_DEV_SEED, kiểm thử tích hợp của
+// integration-gateway không bật để giữ đúng bộ dữ liệu gốc (V3 lần 2, L5).
+func LoadStore(includeDevSeed bool) (*Store, error) {
 	parcels, err := decodeParcels("parcels.json", parcelsJSON)
 	if err != nil {
 		return nil, err
 	}
-	devSeed, err := decodeParcels("dev-seed-parcels.json", devSeedParcelsJSON)
-	if err != nil {
-		return nil, err
+	if includeDevSeed {
+		devSeed, err := decodeParcels("dev-seed-parcels.json", devSeedParcelsJSON)
+		if err != nil {
+			return nil, err
+		}
+		parcels = append(parcels, devSeed...)
 	}
-	parcels = append(parcels, devSeed...)
 	var units adminUnits
 	if err := json.Unmarshal(adminUnitsJSON, &units); err != nil {
 		return nil, fmt.Errorf("đọc admin-units.json: %w", err)
@@ -151,7 +157,7 @@ func LoadStore() (*Store, error) {
 		parcels[i].Simulated = true
 		byID[parcels[i].IlisParcelID] = i
 	}
-	return &Store{parcels: parcels, byID: byID, mapping: units.Mapping}, nil
+	return &Store{parcels: parcels, byID: byID, mapping: units.Mapping, devSeed: includeDevSeed}, nil
 }
 
 // clone trả bản sao sâu, không còn khối drift.

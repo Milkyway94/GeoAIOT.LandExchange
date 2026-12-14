@@ -193,7 +193,7 @@ func TestRegistrationIssuesCertificate(t *testing.T) {
 }
 
 func TestIssueCertificateConcurrent(t *testing.T) {
-	store, err := LoadStore()
+	store, err := LoadStore(true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,5 +223,34 @@ func TestIssueCertificateConcurrent(t *testing.T) {
 			t.Fatalf("số Giấy chứng nhận trùng: %s", c.CertificateNo)
 		}
 		seen[c.CertificateNo] = true
+	}
+}
+
+func TestDevSeedParcelsOnlyWhenEnabled(t *testing.T) {
+	without, err := LoadStore(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with, err := LoadStore(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	countDev := func(s *Store) int {
+		n := 0
+		for _, p := range s.parcels {
+			if strings.HasPrefix(p.IlisParcelID, "ILIS-GL-DEV-") {
+				n++
+			}
+		}
+		return n
+	}
+	if countDev(without) != 0 {
+		t.Fatalf("không bật dev seed mà có %d thửa ILIS-GL-DEV-*", countDev(without))
+	}
+	if countDev(with) == 0 || len(with.parcels) != len(without.parcels)+countDev(with) {
+		t.Fatalf("bật dev seed phải thêm đúng các thửa ILIS-GL-DEV-*: %d so với %d", len(with.parcels), len(without.parcels))
+	}
+	if err := without.Reset(); err != nil || countDev(without) != 0 {
+		t.Fatalf("Reset phải giữ lựa chọn dev seed: err=%v dev=%d", err, countDev(without))
 	}
 }

@@ -49,6 +49,7 @@ func loadConfig() (Config, error) {
 		WritebackEnabled: !strings.EqualFold(env("ILIS_MOCK_WRITEBACK_ENABLED", "true"), "false"),
 		WebhookURL:       env("ILIS_MOCK_WEBHOOK_URL", ""),
 		WebhookToken:     env("ILIS_MOCK_WEBHOOK_TOKEN", ""),
+		DevSeed:          strings.EqualFold(env("ILIS_MOCK_DEV_SEED", "false"), "true"),
 	}
 	var err error
 	if cfg.TimeoutDelay, err = envDuration("ILIS_MOCK_TIMEOUT_DELAY", 35*time.Second); err != nil {
@@ -95,7 +96,7 @@ func main() {
 	if *hc {
 		os.Exit(healthcheck(cfg.Addr))
 	}
-	store, err := LoadStore()
+	store, err := LoadStore(cfg.DevSeed)
 	if err != nil {
 		log.Error("nạp dữ liệu giả lập", "err", err)
 		os.Exit(2)

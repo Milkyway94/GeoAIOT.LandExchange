@@ -21,7 +21,8 @@ vào hai đơn vị mới nên iLIS không trả phường, xã hiện hành (`a
 `data/dev-seed-parcels.json` (T3.13, sinh cùng script): bản đối chiếu sáu thửa GL-000002 đến GL-000007 của dev
 seed `infra/compose/gia-lap/du-lieu-gia-lap.sql` (Phường Giả Lập Một `GL00001`, tờ 901), cùng diện tích, loại đất,
 thời hạn, số Giấy chứng nhận, chủ sử dụng giả lập (số giả `999000000001`), mã `ILIS-GL-DEV-00000n`. Đổi dev seed thì
-đổi cùng script này. GL-000001 (hồ sơ giả lập đang xử lý) không có ở đây.
+đổi cùng script này. GL-000001 (hồ sơ giả lập đang xử lý) không có ở đây. Chỉ nạp khi `ILIS_MOCK_DEV_SEED=true`
+(Compose bật; mặc định tắt để kiểm thử tích hợp của integration-gateway giữ đúng bộ dữ liệu gốc).
 
 Luồng hoàn tất đăng ký biến động trên cụm dev (docs/04 `QT-F15a`, `CC-212`): hồ sơ vào `registering` →
 `POST /mock/certificates {"admin_unit_code":"GL00001","map_sheet_no":"901","parcel_no":"<n>"}` (cổng

@@ -38,6 +38,8 @@ type Config struct {
 	WebhookURL string
 	// WebhookToken là mã Bearer gửi kèm thông báo biến động (khớp GDDD_ILIS_WEBHOOK_TOKEN của integration-gateway).
 	WebhookToken string
+	// DevSeed thêm các thửa ILIS-GL-DEV-* đối chiếu với dev seed của Compose (ILIS_MOCK_DEV_SEED=true).
+	DevSeed bool
 }
 
 type Server struct {

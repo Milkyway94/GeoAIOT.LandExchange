@@ -324,6 +324,8 @@ services:
     # integration-gateway qua webhook iLIS để chạy ilis_delta. integration-gateway chỉ có ở hồ sơ v2: không có thì
     # thông báo lỗi, giả lập vẫn cấp (sàn đọc lại theo lịch hoặc POST /api/v1/admin/sync-jobs).
     environment:
+      # Thêm các thửa ILIS-GL-DEV-* đối chiếu với dev seed infra/compose/gia-lap (mặc định tắt).
+      ILIS_MOCK_DEV_SEED: "true"
       ILIS_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/ilis
       ILIS_MOCK_WEBHOOK_TOKEN: "${INTEGRATION_GATEWAY_ILIS_WEBHOOK_TOKEN:-}"
     ports:

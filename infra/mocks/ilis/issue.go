@@ -139,7 +139,7 @@ func (s *Store) nextSourceUpdatedAt(now time.Time) time.Time {
 
 // Reset nạp lại bộ dữ liệu gốc, bỏ mọi Giấy chứng nhận giả lập đã cấp (DELETE /mock/state).
 func (s *Store) Reset() error {
-	fresh, err := LoadStore()
+	fresh, err := LoadStore(s.devSeed)
 	if err != nil {
 		return err
 	}
