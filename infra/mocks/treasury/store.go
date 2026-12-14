@@ -49,6 +49,15 @@ type Account struct {
 	ClientRef         string     `json:"client_ref"`
 	CreatedAt         time.Time  `json:"created_at"`
 	ClosedAt          *time.Time `json:"closed_at"`
+	// Shared: tài khoản dùng chung mở sẵn lúc khởi động (TREASURY_MOCK_PRESET_ACCOUNTS, T3.13): tài khoản tạm giữ cọc
+	// chung hoặc tài khoản thu ngân sách của transaction-service. Không gắn hồ sơ, không tự đóng khi số dư về 0.
+	Shared bool `json:"shared"`
+}
+
+// PresetAccount là một tài khoản dùng chung mở sẵn (số tài khoản và nhãn giả lập).
+type PresetAccount struct {
+	AccountNo string
+	Label     string
 }
 
 type Entry struct {
@@ -78,6 +87,7 @@ type Disbursement struct {
 
 type Store struct {
 	mu            sync.Mutex
+	presets       []PresetAccount
 	seq           int
 	accounts      map[string]*Account
 	byClientRef   map[string]string
@@ -86,8 +96,9 @@ type Store struct {
 	byRequestRef  map[string]string
 }
 
-func NewStore() *Store {
-	s := &Store{}
+// NewStore tạo kho trong bộ nhớ, mở sẵn các tài khoản dùng chung (mở lại sau mỗi lần Reset).
+func NewStore(presets ...PresetAccount) *Store {
+	s := &Store{presets: append([]PresetAccount(nil), presets...)}
 	s.reset()
 	return s
 }
@@ -99,6 +110,12 @@ func (s *Store) reset() {
 	s.entries = nil
 	s.disbursements = map[string]*Disbursement{}
 	s.byRequestRef = map[string]string{}
+	for _, p := range s.presets {
+		s.accounts[p.AccountNo] = &Account{
+			AccountNo: p.AccountNo, AccountMasked: "•••• " + p.AccountNo[len(p.AccountNo)-4:], Status: AccountOpen,
+			ClientRef: "preset:" + p.Label, Shared: true,
+		}
+	}
 }
 
 // Reset xoá toàn bộ trạng thái (DELETE /mock/state).
@@ -124,8 +141,11 @@ func (s *Store) CreateAccount(caseCode, clientRef string, expected int64, now ti
 		}
 		return *a, false, nil
 	}
-	// Số tài khoản giả lập: tiền tố 9999 không trùng dạng số tài khoản thật.
+	// Số tài khoản giả lập: tiền tố 9999 không trùng dạng số tài khoản thật; bỏ qua số đã có (tài khoản mở sẵn).
 	no := fmt.Sprintf("9999%08d", s.next())
+	for s.accounts[no] != nil {
+		no = fmt.Sprintf("9999%08d", s.next())
+	}
 	a := &Account{
 		AccountNo: no, AccountMasked: "•••• " + no[len(no)-4:], CaseCode: caseCode,
 		ExpectedAmountVND: expected, Status: AccountOpen, ClientRef: clientRef, CreatedAt: now,
@@ -231,7 +251,7 @@ func (s *Store) RequestDisbursement(in DisbursementInput, reject string, now tim
 		d.TreasuryRef = &e.TreasuryRef
 		d.ExecutedAt = &now
 		a.BalanceVND -= in.AmountVND
-		if a.BalanceVND == 0 {
+		if a.BalanceVND == 0 && !a.Shared {
 			a.Status = AccountClosed
 			a.ClosedAt = &now
 		}

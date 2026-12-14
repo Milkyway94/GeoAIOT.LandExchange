@@ -155,6 +155,50 @@ UNITS = {
 }
 
 
+# Bản đối chiếu của dev seed infra/compose/gia-lap/du-lieu-gia-lap.sql (task T3.13, V3 G-07): thửa GL-000002 đến
+# GL-000007 của Phường Giả Lập Một (mã GL00001, tờ 901), cùng thuộc tính, cùng số Giấy chứng nhận, cùng chủ sử dụng
+# giả lập (số định danh giả 999000000001) để đồng bộ iLIS trên cụm dev không sinh lệch, và để giả lập cấp được Giấy
+# chứng nhận mới cho các thửa này sau đăng ký biến động. GL-000001 (hồ sơ giả lập đang xử lý) không có ở đây. Đổi
+# dev seed thì đổi cùng danh sách này. source_updated_at trước mọi bản ghi khác: không đổi kết quả ilis_delta cũ.
+DEV_SEED_UNIT = "GL00001"
+DEV_SEED_SHEET = "901"
+# Mốc UTC: land-parcel-service ghi source_updated_at vào timestamptz qua Npgsql, chỉ nhận độ lệch 0; mốc +07:00 làm
+# sự kiện ilis.parcel_snapshot_synced lỗi lặp vô hạn (báo cáo T3.13). 01:00Z là 08:00 giờ Việt Nam.
+DEV_SEED_UPDATED = "2025-09-01T01:00:00Z"
+# (số thửa, loại đất, thời hạn, ngày hết hạn, kinh độ góc tây nam): khớp shared.land_parcel, parcel_geometry của dev seed.
+DEV_SEED = [
+    (2, "ODT", "indefinite", None, 105.7702),
+    (3, "CLN", "fixed_term", "2050-12-31", 105.7704),
+    (4, "ODT", "indefinite", None, 105.7706),
+    (5, "ODT", "indefinite", None, 105.7708),
+    (6, "CLN", "fixed_term", "2050-12-31", 105.7710),
+    (7, "ODT", "indefinite", None, 105.7712),
+]
+
+
+def envelope(x0):
+    """Ô vuông 0,0001 độ, đúng ST_MakeEnvelope của dev seed (vĩ độ 10,0300 đến 10,0301)."""
+    ring = [[x0, 10.03], [round(x0 + 0.0001, 7), 10.03], [round(x0 + 0.0001, 7), 10.0301], [x0, 10.0301], [x0, 10.03]]
+    return {"type": "MultiPolygon", "coordinates": [[ring]]}
+
+
+def dev_seed_parcels():
+    out = []
+    for n, lt, term, term_end, x0 in DEV_SEED:
+        addr = "Thửa giả lập số %d, Phường Giả Lập Một (giả lập)" % n
+        c = cert("GL %06d" % n, "2025-09-01", addr, DEV_SEED_UNIT, 100.0, term, term_end)
+        out.append({
+            "ilis_parcel_id": "ILIS-GL-DEV-%06d" % n, "map_sheet_no": DEV_SEED_SHEET, "parcel_no": str(n),
+            "admin_unit_code": DEV_SEED_UNIT, "address_text": addr,
+            "legacy_address_text": None, "legacy_admin_unit_code": None,
+            "land_type_code": lt, "area_m2": 100.0, "term_type": term, "term_end_date": term_end,
+            "ownership_form": "sole", "use_origin": "Dữ liệu giả lập", "source_updated_at": DEV_SEED_UPDATED,
+            "srid": 4326, "geometry": envelope(x0), "certificate": c,
+            "land_users": [owner(1, "Nguyễn Văn A (giả lập)")], "restrictions": [],
+        })
+    return out
+
+
 def write(name, obj):
     with open(os.path.join(HERE, name), "w", encoding="utf-8") as fh:
         json.dump(obj, fh, ensure_ascii=False, indent=2)
@@ -170,3 +214,8 @@ if __name__ == "__main__":
         "parcels": PARCELS,
     })
     write("admin-units.json", UNITS)
+    write("dev-seed-parcels.json", {
+        "_note": ("DỮ LIỆU GIẢ LẬP. Bản đối chiếu của dev seed infra/compose/gia-lap/du-lieu-gia-lap.sql (thửa "
+                  "GL-000002 đến GL-000007, Phường Giả Lập Một). Không phải dữ liệu địa chính thật."),
+        "parcels": dev_seed_parcels(),
+    })

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -19,6 +20,11 @@ var parcelsJSON []byte
 
 //go:embed data/admin-units.json
 var adminUnitsJSON []byte
+
+// devSeedParcelsJSON là bản đối chiếu của dev seed infra/compose/gia-lap (task T3.13, V3 G-07).
+//
+//go:embed data/dev-seed-parcels.json
+var devSeedParcelsJSON []byte
 
 // areaDriftFactor làm diện tích lệch 1,2%, vượt ngưỡng gắn cờ 0,5% của e_area_diff.
 // CẦN CHỐT: CC-64 (ngưỡng lệch diện tích theo nhóm tỷ lệ bản đồ).
@@ -82,8 +88,12 @@ type Parcel struct {
 	Certificate         *Certificate    `json:"certificate"`
 	LandUsers           []LandUser      `json:"land_users"`
 	Restrictions        []Restriction   `json:"restrictions"`
-	Simulated           bool            `json:"is_simulated"`
-	Drift               *drift          `json:"drift,omitempty"`
+	// PreviousCertificates là Giấy chứng nhận cũ đã bị thay (status replaced) sau đăng ký biến động (T3.13). Trường
+	// ĐỀ XUẤT phía sàn, chỉ có khi thửa đã được cấp Giấy chứng nhận mới; adapter hiện bỏ qua trường lạ.
+	// CẦN CHỐT: CC-08 — iLIS thật trả lịch sử Giấy chứng nhận thế nào.
+	PreviousCertificates []Certificate `json:"previous_certificates,omitempty"`
+	Simulated            bool          `json:"is_simulated"`
+	Drift                *drift        `json:"drift,omitempty"`
 }
 
 type AdminUnitMapping struct {
@@ -96,33 +106,52 @@ type adminUnits struct {
 	Mapping []AdminUnitMapping `json:"mapping"`
 }
 
-// Store giữ bộ dữ liệu chỉ đọc. Mọi hàm trả bản sao, không sửa bản gốc.
+// Store giữ bộ dữ liệu giả lập. Bản ghi chỉ đổi qua IssueCertificate (cấp Giấy chứng nhận mới sau đăng ký biến
+// động, T3.13): phần tử bị thay nguyên khối dưới khoá, không sửa tại chỗ, nên bản sao đã trả ra không đổi theo.
 type Store struct {
+	mu      sync.RWMutex
 	parcels []Parcel
 	byID    map[string]int
 	mapping []AdminUnitMapping
+	certSeq int
 }
 
-func LoadStore() (*Store, error) {
+func decodeParcels(name string, raw []byte) ([]Parcel, error) {
 	var doc struct {
 		Parcels []Parcel `json:"parcels"`
 	}
-	if err := json.Unmarshal(parcelsJSON, &doc); err != nil {
-		return nil, fmt.Errorf("đọc parcels.json: %w", err)
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("đọc %s: %w", name, err)
 	}
+	return doc.Parcels, nil
+}
+
+func LoadStore() (*Store, error) {
+	parcels, err := decodeParcels("parcels.json", parcelsJSON)
+	if err != nil {
+		return nil, err
+	}
+	devSeed, err := decodeParcels("dev-seed-parcels.json", devSeedParcelsJSON)
+	if err != nil {
+		return nil, err
+	}
+	parcels = append(parcels, devSeed...)
 	var units adminUnits
 	if err := json.Unmarshal(adminUnitsJSON, &units); err != nil {
 		return nil, fmt.Errorf("đọc admin-units.json: %w", err)
 	}
-	sort.SliceStable(doc.Parcels, func(i, j int) bool {
-		return doc.Parcels[i].IlisParcelID < doc.Parcels[j].IlisParcelID
+	sort.SliceStable(parcels, func(i, j int) bool {
+		return parcels[i].IlisParcelID < parcels[j].IlisParcelID
 	})
-	byID := make(map[string]int, len(doc.Parcels))
-	for i := range doc.Parcels {
-		doc.Parcels[i].Simulated = true
-		byID[doc.Parcels[i].IlisParcelID] = i
+	byID := make(map[string]int, len(parcels))
+	for i := range parcels {
+		if _, dup := byID[parcels[i].IlisParcelID]; dup {
+			return nil, fmt.Errorf("trùng ilis_parcel_id %s", parcels[i].IlisParcelID)
+		}
+		parcels[i].Simulated = true
+		byID[parcels[i].IlisParcelID] = i
 	}
-	return &Store{parcels: doc.Parcels, byID: byID, mapping: units.Mapping}, nil
+	return &Store{parcels: parcels, byID: byID, mapping: units.Mapping}, nil
 }
 
 // clone trả bản sao sâu, không còn khối drift.
@@ -138,10 +167,13 @@ func clone(p Parcel) Parcel {
 	if out.Restrictions == nil {
 		out.Restrictions = []Restriction{}
 	}
+	out.PreviousCertificates = append([]Certificate(nil), p.PreviousCertificates...)
 	return out
 }
 
 func (s *Store) Get(id string) (Parcel, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	i, ok := s.byID[id]
 	if !ok {
 		return Parcel{}, false
@@ -149,9 +181,16 @@ func (s *Store) Get(id string) (Parcel, bool) {
 	return s.parcels[i], true
 }
 
-func (s *Store) All() []Parcel { return s.parcels }
+// All trả bản chụp danh sách thửa (slice mới; phần tử không bị sửa tại chỗ về sau).
+func (s *Store) All() []Parcel {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]Parcel(nil), s.parcels...)
+}
 
 func (s *Store) FindByLocation(unit, sheet, no string) (Parcel, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, p := range s.parcels {
 		if p.AdminUnitCode != nil && *p.AdminUnitCode == unit && p.MapSheetNo == sheet && p.ParcelNo == no {
 			return p, true
@@ -160,13 +199,21 @@ func (s *Store) FindByLocation(unit, sheet, no string) (Parcel, bool) {
 	return Parcel{}, false
 }
 
-func (s *Store) FindByCertificate(no string) (Parcel, bool) {
+// FindByCertificate tìm Giấy chứng nhận theo số, cả giấy hiện hành lẫn giấy đã bị thay (status replaced).
+func (s *Store) FindByCertificate(no string) (Parcel, Certificate, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	for _, p := range s.parcels {
 		if p.Certificate != nil && p.Certificate.CertificateNo == no {
-			return p, true
+			return p, *p.Certificate, true
+		}
+		for _, c := range p.PreviousCertificates {
+			if c.CertificateNo == no {
+				return p, c, true
+			}
 		}
 	}
-	return Parcel{}, false
+	return Parcel{}, Certificate{}, false
 }
 
 // ambiguousLegacyUnit trả mã đơn vị cũ đầu tiên tách vào từ hai đơn vị mới trở lên.

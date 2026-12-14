@@ -27,7 +27,7 @@ Nội dung:
      mạng mặc định của dự án Compose), không ghi IP giả, không ghi IP container gateway. Gọi thẳng cổng Keycloak
      kèm header giả: Keycloak bỏ header (nguồn không tin cậy).
   6d. Dev seed (T2.20, V2 lần 2 L4): ba dòng document.signer_certificate_binding của cán bộ giả lập trùng số sê-ri,
-     tổ chức cấp, chủ thể, hiệu lực của tài khoản ký officer-gl-01..03 ở ca-mock (GET /ca/v1/signers/{ref}).
+     tổ chức cấp, chủ thể, hiệu lực của tài khoản ký officer-gl-01..04 ở ca-mock (GET /ca/v1/signers/{ref}).
   6c. Luồng có ký thật (T2.20, T2.21 L1): thửa GL-000003, công dân tạo hồ sơ, PATCH giá khai cùng bên nhận chuyển
      nhượng (transferee, docs/04 PATCH /cases/{id}: transfer phải đủ transferor, transferee), tải đủ giấy tờ bắt buộc, POST /signing-requests
      (ca-mock tự xác nhận) rồi submit; cán bộ dev seed GL 01 (gắn tạm với một tài khoản Keycloak tạm) tiếp nhận, nhận
@@ -444,7 +444,8 @@ def case_and_upload(token):
 # Cán bộ giả lập của dev seed và tài khoản ký riêng ở infra/mocks/ca (OfficerAccounts của ca.go).
 SEED_SIGNERS = [("officer-gl-01", "00000000-0000-4000-8000-0000000b0001"),
                 ("officer-gl-02", "00000000-0000-4000-8000-0000000b0002"),
-                ("officer-gl-03", "00000000-0000-4000-8000-0000000b0003")]
+                ("officer-gl-03", "00000000-0000-4000-8000-0000000b0003"),
+                ("officer-gl-04", "00000000-0000-4000-8000-0000000b0004")]
 SIGNER_OFFICER_ID = SEED_SIGNERS[0][1]
 SIGNER_PLACEHOLDER = "gia-lap-chua-gan-keycloak-gl-01"
 SIGNED_PARCEL = "GL-000003"

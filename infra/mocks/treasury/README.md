@@ -72,7 +72,14 @@ xuất phía sàn (`CẦN CHỐT: CC-15`, `CC-12`); thông báo chỉ là tín h
 
 `TREASURY_MOCK_ADDR` (`:8080`), `TREASURY_MOCK_TOKEN` (rỗng thì không kiểm), `TREASURY_MOCK_SCENARIO`
 (`normal`), `TREASURY_MOCK_SLOW_DELAY`, `TREASURY_MOCK_TIMEOUT_DELAY`, `TREASURY_MOCK_FLAKY_FAIL_COUNT` (`2`),
-`TREASURY_MOCK_WEBHOOK_URL`, `TREASURY_MOCK_WEBHOOK_SECRET` (task T3.1).
+`TREASURY_MOCK_WEBHOOK_URL`, `TREASURY_MOCK_WEBHOOK_SECRET` (task T3.1), `TREASURY_MOCK_PRESET_ACCOUNTS` (task T3.13).
+
+`TREASURY_MOCK_PRESET_ACCOUNTS` dạng `so_tai_khoan=nhan,so_tai_khoan=nhan` (8 đến 20 chữ số, không trùng): tài khoản
+dùng chung mở sẵn lúc khởi động và mở lại sau `DELETE /mock/state`, `shared: true`, không gắn hồ sơ, không tự đóng khi
+số dư về 0. Compose mở `999800000001=holding` (tạm giữ cọc) và `999800000002=revenue` (thu ngân sách), khớp
+`Finance__HoldingAccount`, `Finance__RevenueAccount` của `transaction-service` (V3 L1). Số sinh cho từng hồ sơ
+(`9999xxxxxxxx`) bỏ qua số đã mở sẵn. `CẦN CHỐT: CC-15` — số tài khoản thật, một tài khoản chung hay mỗi hồ sơ một
+tài khoản.
 
 ## Chạy
 

@@ -320,6 +320,12 @@ services:
     build:
       context: ../mocks/ilis
     image: landexchange-dev/ilis-mock:local
+    # T3.13 (V3 G-07): sau POST /mock/certificates (cấp Giấy chứng nhận mới sau đăng ký biến động) giả lập báo
+    # integration-gateway qua webhook iLIS để chạy ilis_delta. integration-gateway chỉ có ở hồ sơ v2: không có thì
+    # thông báo lỗi, giả lập vẫn cấp (sàn đọc lại theo lịch hoặc POST /api/v1/admin/sync-jobs).
+    environment:
+      ILIS_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/ilis
+      ILIS_MOCK_WEBHOOK_TOKEN: "${INTEGRATION_GATEWAY_ILIS_WEBHOOK_TOKEN:-}"
     ports:
       - "127.0.0.1:${ILIS_MOCK_HOST_PORT:-15490}:8080"
     healthcheck:
@@ -425,6 +431,10 @@ services:
     environment:
       TREASURY_MOCK_WEBHOOK_URL: http://integration-gateway:8080/api/v1/webhooks/treasury
       TREASURY_MOCK_WEBHOOK_SECRET: "${TREASURY_WEBHOOK_SECRET:-dev-treasury-webhook-secret-gia-lap}"
+      # T3.13 (V3 L1): mở sẵn tài khoản tạm giữ cọc chung và tài khoản thu ngân sách, cùng số với Finance__HoldingAccount,
+      # Finance__RevenueAccount của transaction-service. Số tài khoản GIẢ LẬP (tiền tố 9998, không trùng dải 9999 giả lập
+      # sinh cho từng hồ sơ). CẦN CHỐT: CC-15 — số tài khoản thật, một tài khoản chung hay mỗi hồ sơ một tài khoản.
+      TREASURY_MOCK_PRESET_ACCOUNTS: "${TREASURY_HOLDING_ACCOUNT:-999800000001}=holding,${TREASURY_REVENUE_ACCOUNT:-999800000002}=revenue"
     healthcheck:
       <<: *hc
       test: ["CMD", "/treasury-mock", "-healthcheck"]
@@ -563,6 +573,14 @@ services:
     depends_on: *svc_deps
     environment:
       Observability__UseOtlpExporter: "false"
+      # T3.13 (V3 L1): tài khoản Kho bạc và thời hạn đơn nộp trực tuyến. Thiếu tài khoản thì đặt cọc, nộp tiền trả 503
+      # INTEGRATION_NOT_CONNECTED; thiếu thời hạn thì đơn nộp qua Cổng thanh toán không có expires_at. Giá trị GIẢ LẬP cho
+      # máy phát triển, khớp tài khoản mở sẵn của treasury-mock (TREASURY_MOCK_PRESET_ACCOUNTS).
+      # CẦN CHỐT: CC-15 — số tài khoản Kho bạc thật. CẦN CHỐT: T3.2-ORDER-EXPIRY — thời hạn đơn nộp (tài liệu chưa nêu;
+      # 1.00:00:00 là một ngày, dạng TimeSpan của .NET, chỉ để chạy dev).
+      Finance__HoldingAccount: "${TREASURY_HOLDING_ACCOUNT:-999800000001}"
+      Finance__RevenueAccount: "${TREASURY_REVENUE_ACCOUNT:-999800000002}"
+      Finance__OnlineOrderLifetime: "${TRANSACTION_ONLINE_ORDER_LIFETIME:-1.00:00:00}"
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Transaction=\"$$SVC_TRANSACTION_PG_CONNECTION\"; exec dotnet Transaction.Api.dll"]
     healthcheck: *dotnet_hc
 
@@ -593,6 +611,23 @@ services:
       Pricing__ZoneDeclarations__Items__1__ParcelId: 00000000-0000-4000-8000-00000000a004
       Pricing__ZoneDeclarations__Items__1__ZoneCode: GL-Z01
       Pricing__ZoneDeclarations__Items__1__PositionCode: position_1
+      # T3.13 (V3 G-03): mọi thửa còn lại của dev seed (GL-000001, GL-000003, GL-000005..GL-000007) cùng vùng giả lập
+      # GL-Z01 vị trí 1, để thửa nào cũng có giá tham chiếu (dòng giá ODT, CLN giả lập trong du-lieu-gia-lap.sql).
+      Pricing__ZoneDeclarations__Items__2__ParcelId: 00000000-0000-4000-8000-00000000a001
+      Pricing__ZoneDeclarations__Items__2__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__2__PositionCode: position_1
+      Pricing__ZoneDeclarations__Items__3__ParcelId: 00000000-0000-4000-8000-00000000a003
+      Pricing__ZoneDeclarations__Items__3__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__3__PositionCode: position_1
+      Pricing__ZoneDeclarations__Items__4__ParcelId: 00000000-0000-4000-8000-00000000a005
+      Pricing__ZoneDeclarations__Items__4__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__4__PositionCode: position_1
+      Pricing__ZoneDeclarations__Items__5__ParcelId: 00000000-0000-4000-8000-00000000a006
+      Pricing__ZoneDeclarations__Items__5__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__5__PositionCode: position_1
+      Pricing__ZoneDeclarations__Items__6__ParcelId: 00000000-0000-4000-8000-00000000a007
+      Pricing__ZoneDeclarations__Items__6__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__6__PositionCode: position_1
     entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Pricing=\"$$SVC_PRICING_PG_CONNECTION\"; exec dotnet Gddd.Pricing.Api.dll"]
     healthcheck:
       <<: *hc

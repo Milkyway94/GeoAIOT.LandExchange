@@ -121,8 +121,8 @@ tự gắn `parcel_owner.citizen_id` theo `docs/04` QT-P1a (thấy cả hai th�
 và cuối cùng huỷ hồ sơ. Kiểm tuyến gateway so với OpenAPI: `make gateway-route-test`.
 
 Mục 6c, 6d (T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11, docs/04 mục 3.6a): ký từ xa qua `ca-mock`.
-- 6d: ba dòng `document.signer_certificate_binding` của dev seed (cán bộ giả lập `gia-lap-can-bo-gl-01`, `-gl-02`,
-  `-gh-03`, tài khoản ký `officer-gl-01..03`) phải trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực của chứng thư ở
+- 6d: bốn dòng `document.signer_certificate_binding` của dev seed (cán bộ giả lập `gia-lap-can-bo-gl-01`, `-gl-02`,
+  `-gh-03`, `-gl-04`, tài khoản ký `officer-gl-01..04`) phải trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực của chứng thư ở
   `ca-mock` (`GET /ca/v1/signers/{ref}`, gọi trong mạng Compose bằng ảnh `trust-init`).
 - 6c: trên thửa `GL-000003`, công dân tạo hồ sơ, `PATCH` giá khai cùng bên nhận chuyển nhượng (`parties`: vai
   `transferee`, công dân giả lập `999000000002`; hồ sơ `transfer` phải đủ cặp `transferor`, `transferee`, thiếu thì
@@ -191,6 +191,18 @@ distroless, không shell): `GDDD_*` đặt ở `environment`, bí mật nội su
 luôn truyền `--env-file .env.example` (và `.env` nếu có); gọi `docker compose` tay thì thêm cờ này. Cổng gRPC
 nội bộ của mọi service là 8081. `iss` của token là URL realm qua gateway (`KC_*_FRONTEND_URL`), JWKS lấy qua
 `keycloak:8080`.
+
+Dữ liệu dev cho Mốc 3 (T3.13, V3 L1, G-03, G-06, G-07, G-08; mọi giá trị là GIẢ LẬP):
+- `transaction-service` có `Finance__HoldingAccount`, `Finance__RevenueAccount`, `Finance__OnlineOrderLifetime` (từ
+  `TREASURY_HOLDING_ACCOUNT`, `TREASURY_REVENUE_ACCOUNT`, `TRANSACTION_ONLINE_ORDER_LIFETIME` của `.env.example`);
+  `treasury-mock` mở sẵn hai tài khoản cùng số (`TREASURY_MOCK_PRESET_ACCOUNTS`). `CẦN CHỐT: CC-15`,
+  `T3.2-ORDER-EXPIRY`.
+- Dev seed có bảy thửa GL-000001..GL-000007; mọi thửa khai vùng giá giả lập `GL-Z01` vị trí 1
+  (`Pricing__ZoneDeclarations`), có dòng giá ODT và CLN giả lập. Bốn cán bộ giả lập được giao đủ năm hình thức;
+  `gia-lap-can-bo-gl-04` là lãnh đạo đơn vị phạm vi toàn thành phố, thấy dòng đối soát Kho bạc lệch không gắn hồ sơ
+  (`CẦN CHỐT: T3.13-RECON-OWNER`).
+- Bước 7: iLIS giả lập cấp Giấy chứng nhận mới bằng `POST http://localhost:${ILIS_MOCK_HOST_PORT}/mock/certificates`
+  rồi báo `integration-gateway` qua webhook iLIS (xem `infra/mocks/ilis/README.md`).
 
 `ca-mock`, `tsa-mock` sinh khoá lần đầu rồi giữ trong volume `ca-mock-data`, `tsa-mock-data` (T2.15): khởi động
 lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xoá volume (`make down-v2`) thì khoá sinh lại cùng
