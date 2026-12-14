@@ -49,6 +49,46 @@ public sealed class SyncResolutionTests(ServiceFixture fx)
         return JsonNode.Parse(text)!;
     }
 
+    private Task<long> OpenCaseRowsAsync(Guid parcelId) =>
+        fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.parcel_open_case WHERE parcel_id = @p", ("p", parcelId));
+
+    /// <summary>
+    /// open_case.case_id của GET /me/parcels/{parcel_code} (QT-P7); null khi vắng hoặc null. Kiểm cả danh sách GET
+    /// /me/parcels trả cùng giá trị và phản hồi khớp đặc tả.
+    /// </summary>
+    private static async Task<string?> OpenCaseAsync(HttpClient citizen, string parcelCode, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        using var response = await citizen.GetAsync(new Uri($"/api/v1/me/parcels/{parcelCode}", UriKind.Relative), Ct);
+        Assert.Equal(expected, response.StatusCode);
+        if (expected != HttpStatusCode.OK)
+        {
+            return null;
+        }
+
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        OpenApiContract.AssertResponse("/me/parcels/{parcel_code}", "get", 200, body);
+        var detail = OpenCaseId(JsonNode.Parse(body)!["data"]!);
+
+        using var list = await citizen.GetAsync(new Uri("/api/v1/me/parcels", UriKind.Relative), Ct);
+        var listBody = await list.Content.ReadAsStringAsync(Ct);
+        OpenApiContract.AssertResponse("/me/parcels", "get", 200, listBody);
+        var item = JsonNode.Parse(listBody)!["data"]!.AsArray().Single(p => p!["parcel_code"]!.GetValue<string>() == parcelCode)!;
+        Assert.Equal(detail, OpenCaseId(item));
+        return detail;
+    }
+
+    private static string? OpenCaseId(JsonNode parcel)
+    {
+        if (parcel["open_case"] is not JsonObject openCase)
+        {
+            return null;
+        }
+
+        Assert.False(string.IsNullOrWhiteSpace(openCase["case_code"]?.GetValue<string>()));
+        Assert.Null(openCase["state"]); // land-parcel-service không giữ trạng thái hồ sơ (QT-P7)
+        return openCase["case_id"]!.GetValue<string>();
+    }
+
     private Task<long> CountAsync(string eventName, Guid parcelId) =>
         fx.ScalarAsync<long>(
             "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = @e AND (payload->>'parcel_id' = @p OR payload->>'target_id' = @p)",
@@ -234,21 +274,52 @@ public sealed class SyncResolutionTests(ServiceFixture fx)
     {
         using var channel = GrpcChannel.ForAddress(fx.Factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = fx.Factory.Server.CreateHandler() });
         var client = new LandParcelService.LandParcelServiceClient(channel);
+        var parcelId = Seed.ParcelCaseHold.ToString("D");
         var caseId = Guid.CreateVersion7().ToString("D");
+        var secondCaseId = Guid.CreateVersion7().ToString("D");
 
+        // Lời gọi mở hồ sơ (T4.C0): trade_status_reason ghi mã hồ sơ, không ghi case_id; thêm dòng parcel_open_case.
         var hold = await client.SetParcelCaseHoldAsync(
-            new SetParcelCaseHoldRequest { ParcelId = Seed.ParcelCaseHold.ToString("D"), HasOpenCase = true, CaseId = caseId }, cancellationToken: Ct);
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true, CaseId = caseId, CaseCode = "CT-TA-056-001", CaseEnded = false }, cancellationToken: Ct);
         Assert.True(hold.Changed);
         Assert.Equal(Gddd.Landparcel.V1.ParcelTradeStatus.InCase, hold.TradeStatus);
         var again = await client.SetParcelCaseHoldAsync(
-            new SetParcelCaseHoldRequest { ParcelId = Seed.ParcelCaseHold.ToString("D"), HasOpenCase = true, CaseId = caseId }, cancellationToken: Ct);
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true, CaseId = caseId, CaseCode = "CT-TA-056-001", CaseEnded = false }, cancellationToken: Ct);
         Assert.False(again.Changed); // idempotent
-        Assert.Contains(caseId, await ColumnAsync("trade_status_reason", Seed.ParcelCaseHold), StringComparison.Ordinal);
+        var reason = await ColumnAsync("trade_status_reason", Seed.ParcelCaseHold);
+        Assert.Equal("Thửa đang có hồ sơ CT-TA-056-001 chưa kết thúc.", reason);
+        Assert.DoesNotContain(caseId, reason!, StringComparison.Ordinal);
+        Assert.Equal(1L, await OpenCaseRowsAsync(Seed.ParcelCaseHold));
+        Assert.Equal(caseId, await OpenCaseAsync(fx.Citizen(Seed.CitizenCaseHold), "GL-TA-056"));
+
+        // Hồ sơ thứ hai mở sau: open_case là hồ sơ có held_at mới nhất.
+        await client.SetParcelCaseHoldAsync(
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true, CaseId = secondCaseId, CaseCode = "CT-TA-056-002", CaseEnded = false }, cancellationToken: Ct);
+        Assert.Equal(2L, await OpenCaseRowsAsync(Seed.ParcelCaseHold));
+        Assert.Equal(secondCaseId, await OpenCaseAsync(fx.Citizen(Seed.CitizenCaseHold), "GL-TA-056"));
+        Assert.Null(await OpenCaseAsync(fx.Citizen(Seed.CitizenOther), "GL-TA-056", HttpStatusCode.NotFound));
+
+        // Lời gọi sau restriction.released (case_ended vắng) không đổi bản chiếu.
+        await client.SetParcelCaseHoldAsync(new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true }, cancellationToken: Ct);
+        Assert.Equal(2L, await OpenCaseRowsAsync(Seed.ParcelCaseHold));
+
+        // Hồ sơ thứ hai kết thúc: xoá dòng của nó, open_case quay về hồ sơ đầu.
+        var ended = await client.SetParcelCaseHoldAsync(
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true, CaseId = secondCaseId, CaseCode = "CT-TA-056-002", CaseEnded = true }, cancellationToken: Ct);
+        Assert.False(ended.Changed);
+        Assert.Equal(caseId, await OpenCaseAsync(fx.Citizen(Seed.CitizenCaseHold), "GL-TA-056"));
+
+        // case_ended = false thiếu case_code: INVALID_ARGUMENT, không ghi gì.
+        var missingCode = await Assert.ThrowsAsync<Grpc.Core.RpcException>(async () => await client.SetParcelCaseHoldAsync(
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = true, CaseId = Guid.CreateVersion7().ToString("D"), CaseEnded = false }, cancellationToken: Ct));
+        Assert.Equal(Grpc.Core.StatusCode.InvalidArgument, missingCode.StatusCode);
 
         var release = await client.SetParcelCaseHoldAsync(
-            new SetParcelCaseHoldRequest { ParcelId = Seed.ParcelCaseHold.ToString("D"), HasOpenCase = false }, cancellationToken: Ct);
+            new SetParcelCaseHoldRequest { ParcelId = parcelId, HasOpenCase = false, CaseId = caseId, CaseCode = "CT-TA-056-001", CaseEnded = true }, cancellationToken: Ct);
         Assert.True(release.Changed);
         Assert.Equal(Gddd.Landparcel.V1.ParcelTradeStatus.Tradable, release.TradeStatus);
+        Assert.Equal(0L, await OpenCaseRowsAsync(Seed.ParcelCaseHold));
+        Assert.Null(await OpenCaseAsync(fx.Citizen(Seed.CitizenCaseHold), "GL-TA-056"));
         Assert.Equal(2L, await CountAsync("parcel.trade_status_changed", Seed.ParcelCaseHold));
         var inCase = await KafkaEvents.FindAsync(fx.KafkaBootstrap, "gddd.domain.parcel",
             n => n["event_name"]?.GetValue<string>() == "parcel.trade_status_changed"

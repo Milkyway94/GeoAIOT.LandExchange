@@ -113,15 +113,36 @@ public sealed class SyncResolutionUnitTests
     {
         var parcel = Parcel.Create(Guid.CreateVersion7(), "GL-CH-1", "1", "1", "92TA", "ODT", 50m, LandUseTermType.Indefinite,
             tradeStatus: start, syncStatus: ParcelSyncStatus.Matched);
-        var caseId = Guid.CreateVersion7();
-        var change = parcel.SetCaseHold(hasOpenCase, caseId);
+        var change = parcel.SetCaseHold(hasOpenCase, "CT-NK-025-148");
 
         Assert.Equal(expected, parcel.TradeStatus);
         Assert.Equal(start != expected, change.Changed);
         if (expected == ParcelTradeStatus.InCase && change.Changed)
         {
-            Assert.Contains(caseId.ToString("D"), parcel.TradeStatusReason, StringComparison.Ordinal);
+            Assert.Equal("Thửa đang có hồ sơ CT-NK-025-148 chưa kết thúc.", parcel.TradeStatusReason);
         }
+    }
+
+    [Theory]
+    [InlineData(null, "Thửa đang có hồ sơ chưa kết thúc.")]
+    [InlineData("", "Thửa đang có hồ sơ chưa kết thúc.")]
+    [InlineData("  CT-NK-025-148 ", "Thửa đang có hồ sơ CT-NK-025-148 chưa kết thúc.")]
+    public void Case_hold_reason_shows_case_code_never_case_id(string? caseCode, string expected)
+    {
+        var parcel = Parcel.Create(Guid.CreateVersion7(), "GL-CH-2", "1", "2", "92TA", "ODT", 50m, LandUseTermType.Indefinite,
+            tradeStatus: ParcelTradeStatus.Tradable, syncStatus: ParcelSyncStatus.Matched);
+
+        parcel.SetCaseHold(true, caseCode);
+
+        Assert.Equal(expected, parcel.TradeStatusReason);
+    }
+
+    [Fact]
+    public void Parcel_open_case_trims_case_code_and_rejects_blank()
+    {
+        var row = ParcelOpenCase.Open(Guid.CreateVersion7(), Guid.CreateVersion7(), " CT-NK-025-148 ", DateTimeOffset.UnixEpoch);
+        Assert.Equal("CT-NK-025-148", row.CaseCode);
+        Assert.ThrowsAny<ArgumentException>(() => ParcelOpenCase.Open(Guid.CreateVersion7(), Guid.CreateVersion7(), " ", DateTimeOffset.UnixEpoch));
     }
 
     [Fact]

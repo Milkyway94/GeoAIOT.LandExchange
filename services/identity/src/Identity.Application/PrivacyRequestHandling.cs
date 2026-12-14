@@ -32,6 +32,7 @@ public sealed class PrivacyRequestHandlingService(
     IIdentityStore store,
     IPrivacyRequestStore requests,
     OfficerAccessService accessService,
+    PrivacyRequestViewFactory views,
     ISystemSettings settings,
     TimeProvider time)
 {
@@ -44,6 +45,8 @@ public sealed class PrivacyRequestHandlingService(
         var scope = ScopeOf(principal);
         var now = time.GetUtcNow();
         var (items, total) = await requests.ListAsync(scope, filter, now, page, pageSize, cancellationToken).ConfigureAwait(false);
+        // Danh sách có họ tên, số định danh đã che của chủ thể (A-17): ghi mức bản ghi, nêu từng yêu cầu được xem
+        // (QT-PR8, AC-009).
         store.RecordAudit(
             Audit(principal, AuditCategory.DataAccess, "privacy.request.list", "Xem danh sách yêu cầu của chủ thể dữ liệu", null, new JsonObject
             {
@@ -53,12 +56,13 @@ public sealed class PrivacyRequestHandlingService(
                 ["overdue"] = filter.Overdue,
                 ["page"] = page,
                 ["result_count"] = items.Count,
+                ["request_ids"] = new JsonArray([.. items.Select(i => (JsonNode?)i.Id.ToString("D"))]),
             }),
             principal.Actor,
             principal.Meta.RequestId,
             now);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return (await ViewsAsync(items, now, cancellationToken).ConfigureAwait(false), total);
+        return (await views.ForOfficerAsync(items, now, cancellationToken).ConfigureAwait(false), total);
     }
 
     /// <summary>
@@ -142,7 +146,8 @@ public sealed class PrivacyRequestHandlingService(
         EnsureOpen(request);
         var now = time.GetUtcNow();
         request.Answer(principal.Officer.Id, text, Blank(command.ResponseDocumentKey), now);
-        RecordDecision(principal, request, DataSubjectRequestActionCode.Answered, "privacy.request.answer", "Trả lời yêu cầu của chủ thể dữ liệu", now);
+        await RecordDecisionAsync(principal, request, DataSubjectRequestActionCode.Answered, "privacy.request.answer", "Trả lời yêu cầu của chủ thể dữ liệu", now, cancellationToken)
+            .ConfigureAwait(false);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return await ViewAsync(request, now, cancellationToken).ConfigureAwait(false);
     }
@@ -177,12 +182,14 @@ public sealed class PrivacyRequestHandlingService(
         EnsureOpen(request);
         if (request.RequestType != DataSubjectRequestType.Deletion)
         {
+            // QT-PR12: 422 refuse_only_deletion; cùng vướng mã lỗi như already_closed (xem EnsureOpen).
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("request_type", "refuse_only_deletion")]);
         }
 
         var now = time.GetUtcNow();
         request.Refuse(principal.Officer.Id, command.RefusalLegalBasis!.Trim(), command.ResponseText!.Trim(), Blank(command.ResponseDocumentKey), now);
-        RecordDecision(principal, request, DataSubjectRequestActionCode.Refused, "privacy.request.refuse", "Từ chối yêu cầu xoá dữ liệu vì thuộc diện lưu trữ nhà nước", now);
+        await RecordDecisionAsync(principal, request, DataSubjectRequestActionCode.Refused, "privacy.request.refuse", "Từ chối yêu cầu xoá dữ liệu vì thuộc diện lưu trữ nhà nước", now, cancellationToken)
+            .ConfigureAwait(false);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return await ViewAsync(request, now, cancellationToken).ConfigureAwait(false);
     }
@@ -197,8 +204,8 @@ public sealed class PrivacyRequestHandlingService(
             return new PrivacyRequestScope(access.IsCityWide, access.EffectiveAdminUnitCodes, principal.Officer.Id, false);
         }
 
-        // CẦN CHỐT: T4.2-DSR-VERIF-LIST — docs/06 mục 2.7 không cấp privacy.request.list cho cán bộ xác thực nhưng màn
-        // A-17 cho họ thấy yêu cầu "theo phân công": người chỉ có privacy.request.handle thấy đúng yêu cầu giao cho mình.
+        // QT-PR11 (T4.C0): người chỉ có privacy.request.handle thấy đúng yêu cầu giao cho mình, ở cả danh sách và chi
+        // tiết; yêu cầu khác trả 404 (LoadVisibleAsync).
         if (access.Has(Permissions.PrivacyRequestHandle))
         {
             return new PrivacyRequestScope(false, [], principal.Officer.Id, true);
@@ -246,9 +253,13 @@ public sealed class PrivacyRequestHandlingService(
         return request;
     }
 
-    private void RecordDecision(
-        OfficerPrincipal principal, DataSubjectRequest request, DataSubjectRequestActionCode code, string actionCode, string label, DateTimeOffset now)
+    private async Task RecordDecisionAsync(
+        OfficerPrincipal principal, DataSubjectRequest request, DataSubjectRequestActionCode code, string actionCode, string label, DateTimeOffset now,
+        CancellationToken cancellationToken)
     {
+        // QT-PR12: ghi ngay khi anchor_immediate có privacy_request_decision (transaction V010); không đọc được thì ghi
+        // theo lô, vẫn ghi mốc.
+        var immediate = await settings.AnchorImmediateTypesAsync(cancellationToken).ConfigureAwait(false);
         var action = NewAction(request, code, principal, now, null);
         var record = new JsonObject
         {
@@ -279,11 +290,10 @@ public sealed class PrivacyRequestHandlingService(
         {
             // Ràng buộc 6: trả lời, từ chối yêu cầu của chủ thể dữ liệu là quyết định hành chính, ghi mốc. Bản ghi nguồn là
             // dòng data_subject_request_action của quyết định (bảng bất biến).
-            // CẦN CHỐT: T4.2-DSR-LEDGER-TYPE — enum ledger_record_type (danh sách đóng, docs/09 mục 9.6) chưa có loại
-            // riêng cho nhóm này; tạm dùng legal_data_change (ghi mốc tức thời).
-            LedgerRecord = new LedgerRecord(LedgerRecordType.LegalDataChange, action.Id, "data_subject_request_action", LedgerHash.Of(record)),
+            // QT-PR12 (T4.C0): loại privacy_request_decision (blockchain V006). Không có nhánh nào bỏ ghi mốc (ràng buộc 6).
+            LedgerRecord = new LedgerRecord(LedgerRecordType.PrivacyRequestDecision, action.Id, "data_subject_request_action", LedgerHash.Of(record)),
         };
-        action.AuditLogId = store.RecordAudit(entry, principal.Actor, principal.Meta.RequestId, now);
+        action.AuditLogId = store.RecordAudit(entry, principal.Actor, principal.Meta.RequestId, now, immediate);
         requests.AddAction(action);
     }
 
@@ -327,29 +337,15 @@ public sealed class PrivacyRequestHandlingService(
             TargetLabel = request.RequestCode,
         };
 
-    private async Task<IReadOnlyList<PrivacyRequestView>> ViewsAsync(IReadOnlyList<DataSubjectRequest> items, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var reminder = await settings.PrivacyRequestReminderHoursAsync(cancellationToken).ConfigureAwait(false);
-        var names = new Dictionary<Guid, AssignedOfficerName?>();
-        foreach (var id in items.Select(i => i.AssignedOfficerId).OfType<Guid>().Distinct())
-        {
-            names[id] = await NameAsync(id, cancellationToken).ConfigureAwait(false);
-        }
-
-        return items.Select(r => new PrivacyRequestView(r, reminder, r.AssignedOfficerId is { } a ? names.GetValueOrDefault(a) : null, now)).ToList();
-    }
-
     private async Task<PrivacyRequestView> ViewAsync(DataSubjectRequest request, DateTimeOffset now, CancellationToken cancellationToken) =>
-        (await ViewsAsync([request], now, cancellationToken).ConfigureAwait(false))[0];
-
-    private async Task<AssignedOfficerName?> NameAsync(Guid officerId, CancellationToken cancellationToken) =>
-        await store.FindOfficerAsync(officerId, cancellationToken).ConfigureAwait(false) is { } o ? new AssignedOfficerName(o.Id, o.FullName, o.UnitName) : null;
+        (await views.ForOfficerAsync([request], now, cancellationToken).ConfigureAwait(false))[0];
 
     private static void EnsureOpen(DataSubjectRequest request)
     {
         if (!request.IsOpen)
         {
-            // Cần sửa hợp đồng: chưa có mã lỗi 422 riêng cho yêu cầu đã đóng.
+            // QT-PR12 ghi 422 details already_closed. Cần sửa hợp đồng: docs/04 mục 1.5 (và Gddd.Errors) chưa có mã 422
+            // nào cho yêu cầu của chủ thể dữ liệu; VALIDATION_FAILED là 400. Tạm giữ VALIDATION_FAILED tới khi có mã.
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("status", "already_closed")]);
         }
     }

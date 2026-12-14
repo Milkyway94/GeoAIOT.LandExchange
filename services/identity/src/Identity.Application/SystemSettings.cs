@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Gddd.Errors;
+using Gddd.Outbox;
 using Microsoft.Extensions.Logging;
 
 namespace Identity.Application;
@@ -17,8 +18,15 @@ public static class SettingKeys
     /// </summary>
     public const string PrivacyRequestReminderHours = "privacy_request_reminder_hours";
 
+    /// <summary>
+    /// Loại bản ghi ghi mốc ngay ngoài tập bắt buộc của Gddd.Outbox (db/transaction V004, V010; docs/04 QT-PR12). Chỉ
+    /// thêm được loại vào lớp tức thời, không bật tắt được việc ghi mốc (ràng buộc 6).
+    /// </summary>
+    public const string AnchorImmediate = "anchor_immediate";
+
     /// <summary>Khoá được đệm và làm mới khi nhận setting.changed.</summary>
-    public static IReadOnlySet<string> Tracked { get; } = new HashSet<string>(StringComparer.Ordinal) { AccessReviewMonths, PrivacyRequestReminderHours };
+    public static IReadOnlySet<string> Tracked { get; } =
+        new HashSet<string>(StringComparer.Ordinal) { AccessReviewMonths, PrivacyRequestReminderHours, AnchorImmediate };
 }
 
 /// <summary>Một dòng system_setting đọc được từ service sở hữu.</summary>
@@ -52,6 +60,12 @@ public interface ISystemSettings
     /// docs/03 mục 10.11 và docs/04 QT-PR5 nêu; mốc nhắc không làm thay đổi due_at.
     /// </summary>
     Task<int> PrivacyRequestReminderHoursAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// anchor_immediate: loại ghi mốc ngay thêm vào tập bắt buộc của Gddd.Outbox. Không đọc được thì tập rỗng: bản ghi
+    /// vẫn ghi mốc (theo lô), không có nhánh nào bỏ ghi mốc (ràng buộc 6).
+    /// </summary>
+    Task<IReadOnlySet<LedgerRecordType>> AnchorImmediateTypesAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Tuỳ chọn đệm cấu hình hệ thống (mục <c>Gddd:Settings</c>).</summary>
@@ -110,6 +124,58 @@ public sealed partial class CachedSystemSettings(
         }
 
         return Identity.Domain.PrivacyDeadline.DefaultReminderHours;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlySet<LedgerRecordType>> AnchorImmediateTypesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var json = await GetJsonAsync(SettingKeys.AnchorImmediate, cancellationToken).ConfigureAwait(false);
+            return ParseLedgerTypes(json);
+        }
+        catch (GdddException ex)
+        {
+            LogAnchorImmediateUnavailable(logger, ex, SettingKeys.AnchorImmediate);
+            return new HashSet<LedgerRecordType>();
+        }
+    }
+
+    /// <summary>Mảng JSON tên ledger_record_type; tên lạ bỏ qua.</summary>
+    internal static IReadOnlySet<LedgerRecordType> ParseLedgerTypes(string? json)
+    {
+        var result = new HashSet<LedgerRecordType>();
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return result;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return result;
+            }
+
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                var text = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+                foreach (var type in Enum.GetValues<LedgerRecordType>())
+                {
+                    if (string.Equals(AuditRecorder.ToText(type), text, StringComparison.Ordinal))
+                    {
+                        result.Add(type);
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Giá trị hỏng: chỉ còn tập bắt buộc, vẫn ghi mốc.
+        }
+
+        return result;
     }
 
     /// <summary>Cận trên của privacy_request_reminder_hours (system_setting.max_value ở db/transaction V001).</summary>
@@ -224,6 +290,9 @@ public sealed partial class CachedSystemSettings(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Chưa đọc được {Key}; dùng mốc nhắc mặc định 12 giờ theo docs/03 mục 10.11")]
     private static partial void LogReminderDefault(ILogger logger, Exception exception, string key);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chưa đọc được {Key}; chỉ tập ghi mốc ngay bắt buộc, loại khác ghi mốc theo lô")]
+    private static partial void LogAnchorImmediateUnavailable(ILogger logger, Exception exception, string key);
 
     private sealed record Entry(string Json, int? Version, DateTimeOffset FreshUntil);
 }

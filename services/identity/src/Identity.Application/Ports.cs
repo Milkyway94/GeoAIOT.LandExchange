@@ -155,7 +155,8 @@ public interface IIdentityStore
     void AddAccessReview(AccessReview review);
 
     /// <summary>Ghi bản ghi kiểm toán vào outbox, cùng giao dịch với thay đổi (Gddd.Outbox.AuditRecorder).</summary>
-    Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt);
+    Guid RecordAudit(
+        AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt, IReadOnlySet<LedgerRecordType>? additionalImmediateTypes = null);
 
     /// <summary>Ghi một sự kiện khác vào outbox (ví dụ security.alert_raised).</summary>
     void Enqueue(string eventName, string aggregateId, EventActor actor, string? requestId, DateTimeOffset occurredAt, JsonObject payload);
