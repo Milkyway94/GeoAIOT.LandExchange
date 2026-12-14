@@ -1,6 +1,7 @@
 // Package httpapi phục vụ HTTP của notification-service theo
 // contracts/openapi/notification-service.openapi.yaml: /healthz, /readyz, bốn tuyến thông báo trong
-// ứng dụng (docs/04 mục 3.19a) và tám tuyến mẫu thông báo /admin/templates/** (mục 3.19).
+// ứng dụng (docs/04 mục 3.19a), tám tuyến mẫu thông báo /admin/templates/** (mục 3.19) và bảy
+// tuyến tin tức /admin/news/**, /news/** (mục 3.24, task T4.4).
 //
 // Xác thực theo mẫu services-go/integration-gateway (auth + access): kiểm token của realm, rồi tra
 // người gọi ở identity-service mỗi yêu cầu — công dân qua ResolveCitizenBySubject
@@ -55,6 +56,7 @@ type OfficerNames interface {
 type Handler struct {
 	Inbox     Inbox
 	Templates Templates
+	News      News
 	Citizen   TokenVerifier
 	Officer   TokenVerifier
 	Directory Directory
@@ -76,6 +78,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/notifications", h.officer("", h.officerInbox(h.list)))
 	mux.HandleFunc("POST /api/v1/admin/notifications/{id}/read", h.officer("", h.officerInbox(h.markRead)))
 	h.registerTemplates(mux)
+	h.registerNews(mux)
 	return mux
 }
 

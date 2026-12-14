@@ -1,0 +1,233 @@
+//go:build integration
+
+package itest
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// publicList gọi GET /api/v1/news (không token), trả mã, header Cache-Control, data và meta.
+func publicList(t *testing.T, query string) (int, string, []map[string]any, map[string]any) {
+	t.Helper()
+	resp, err := http.Get(apiURL + "/api/v1/news?" + query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct {
+		Data []map[string]any `json:"data"`
+		Meta map[string]any   `json:"meta"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, resp.Header.Get("Cache-Control"), out.Data, out.Meta
+}
+
+func publicDetail(t *testing.T, slug, query string) (int, apiResp) {
+	t.Helper()
+	return api(t, "GET", "/api/v1/news/"+slug+query, "", "", nil)
+}
+
+func listedSlugs(data []map[string]any) []string {
+	var out []string
+	for _, d := range data {
+		out = append(out, d["slug"].(string))
+	}
+	return out
+}
+
+func countPublicationLog(t *testing.T, slug, action, actedBy string) int {
+	t.Helper()
+	var n int
+	if err := adminPool.QueryRow(context.Background(), `SELECT count(*) FROM notification.content_publication_log
+		WHERE content_kind = 'news_article' AND content_ref = $1 AND action = $2::notification.content_publication_action
+		  AND acted_by_officer_id = $3::uuid`, slug, action, actedBy).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestNewsDraftPublishWithdrawFlow: soạn (quản trị), sửa (người thứ hai), chặn người đã sửa tự phát
+// hành, lãnh đạo khác phát hành; phiên bản mới; thu hồi giữ nội dung và lịch sử; nhật ký phát hành
+// và audit.entry_recorded kèm cả hai người. Nội dung tin là dữ liệu giả lập.
+func TestNewsDraftPublishWithdrawFlow(t *testing.T) {
+	ctx := context.Background()
+	admin, leader, both := officerToken(t, "kc-admin"), officerToken(t, "kc-leader"), officerToken(t, "kc-both")
+	marker := strings.ReplaceAll(uuid.NewString()[:8], "-", "")
+	title := "Hướng dẫn nộp hồ sơ trực tuyến (dữ liệu giả lập) " + marker
+	draft := `{"category":"guide","title":"` + title + `","summary":"Tóm tắt giả lập","body":"Toàn văn giả lập, dùng cho kiểm thử."}`
+
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", leader, draft, nil); code != 403 || r.Error.Code != "PERMISSION_DENIED" {
+		t.Fatalf("soạn tin cần news.draft: %d %+v", code, r)
+	}
+	code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, draft, nil)
+	if code != 201 || r.Data["status"] != "draft" || r.Data["version_no"] != float64(1) {
+		t.Fatalf("tạo bản nháp: %d %+v", code, r)
+	}
+	id, slug := r.Data["id"].(string), r.Data["slug"].(string)
+	if slug != "huong-dan-nop-ho-so-truc-tuyen-du-lieu-gia-lap-"+marker {
+		t.Fatalf("slug dựng từ tiêu đề: %q", slug)
+	}
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin,
+		`{"slug":"`+slug+`","category":"guide","title":"t","summary":"s","body":"b"}`, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
+		t.Fatalf("slug trùng phải 409: %d %+v", code, r)
+	}
+	if code, _ := publicDetail(t, slug, ""); code != 404 {
+		t.Fatalf("bản nháp không mở được công khai: %d", code)
+	}
+
+	// Quản trị không phát hành được (AC-008).
+	pubPath := "/api/v1/admin/news/drafts/" + id + "/publish"
+	if code, r := api(t, "POST", pubPath, admin, `{}`, nil); code != 403 || r.Error.Code != "PERMISSION_DENIED" {
+		t.Fatalf("quản trị phát hành: %d %+v", code, r)
+	}
+	// kc-both sửa bản nháp: từ đây là người đã sửa, không được phát hành (QT-NW2).
+	patch := "/api/v1/admin/news/drafts/" + id
+	if code, r := api(t, "PATCH", patch, both, `{"summary":"Tóm tắt đã sửa (giả lập)"}`, map[string]string{"If-Match": "99"}); code != 409 ||
+		r.Error.Code != "CONFLICT_STALE_VERSION" {
+		t.Fatalf("If-Match cũ: %d %+v", code, r)
+	}
+	code, r = api(t, "PATCH", patch, both, `{"summary":"Tóm tắt đã sửa (giả lập)","category":"policy"}`, map[string]string{"If-Match": "1"})
+	if code != 200 || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["category"] != "policy" || r.Data["version"] != float64(2) {
+		t.Fatalf("sửa bản nháp: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 403 || r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+		t.Fatalf("người đã sửa tự phát hành: %d %+v", code, r)
+	}
+	code, r = api(t, "POST", pubPath, leader, `{"effective_from":null,"publish_note":"Đã rà soát nội dung"}`, nil)
+	if code != 200 || r.Data["status"] != "published" || toJSON(r.Data["published_by"]) !=
+		`{"full_name":"Trần Thị Lãnh Đạo","id":"`+officerLeader+`","unit_name":"Văn phòng Đăng ký đất đai"}` {
+		t.Fatalf("lãnh đạo phát hành: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", pubPath, leader, `{}`, nil); code != 422 || r.Error.Code != "CASE_INVALID_TRANSITION" {
+		t.Fatalf("phát hành lại khi không còn bản nháp: %d %+v", code, r)
+	}
+	// Tin đã phát hành không đổi loại tin, không sửa trực tiếp (QT-NW4).
+	if code, r := api(t, "PATCH", patch, both, `{"title":"x"}`, map[string]string{"If-Match": "3"}); code != 422 {
+		t.Fatalf("sửa tin đã phát hành: %d %+v", code, r)
+	}
+
+	code, cache, data, meta := publicList(t, "category=policy&q="+url.QueryEscape(marker))
+	if code != 200 || cache != "public, max-age=300" || len(data) != 1 || data[0]["slug"] != slug || data[0]["body"] != nil ||
+		data[0]["drafted_by"] != nil || meta["total_items"] != float64(1) {
+		t.Fatalf("danh sách công khai: %d %q %v %v", code, cache, data, meta)
+	}
+	if code, _, data, meta = publicList(t, "category=guide&q="+url.QueryEscape(marker)); len(data) != 0 ||
+		meta["category_counts"].(map[string]any)["policy"] != float64(1) {
+		t.Fatalf("category_counts bỏ qua lọc loại: %d %v %v", code, data, meta)
+	}
+
+	// Phiên bản 2: quản trị soạn từ bản đang phát hành; công khai vẫn là phiên bản 1 tới khi phát hành.
+	code, r = api(t, "POST", "/api/v1/admin/news/drafts", admin, `{"article_id":"`+id+`","title":"`+title+` (cập nhật)"}`, nil)
+	if code != 201 || r.Data["version_no"] != float64(2) || r.Data["summary"] != "Tóm tắt đã sửa (giả lập)" || r.Data["article_status"] != "published" {
+		t.Fatalf("bản nháp phiên bản 2: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts", admin, `{"article_id":"`+id+`"}`, nil); code != 409 || r.Error.Code != "CONFLICT_DUPLICATE" {
+		t.Fatalf("hai bản nháp mở: %d %+v", code, r)
+	}
+	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(1) || r.Data["title"] != title {
+		t.Fatalf("công khai vẫn phiên bản 1: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", pubPath, both, `{}`, nil); code != 200 || r.Data["version_no"] != float64(2) {
+		t.Fatalf("kc-both phát hành phiên bản 2 do quản trị soạn: %d %+v", code, r)
+	}
+	if code, r := publicDetail(t, slug, ""); code != 200 || r.Data["version_no"] != float64(2) || len(r.Data["version_history"].([]any)) != 2 {
+		t.Fatalf("chi tiết phiên bản 2: %d %+v", code, r)
+	}
+	if code, r := publicDetail(t, slug, "?version_no=1"); code != 200 || r.Data["title"] != title {
+		t.Fatalf("mở phiên bản 1: %d %+v", code, r)
+	}
+
+	// Thu hồi: bắt buộc lý do; không xoá, đường dẫn cũ vẫn mở kèm người, lúc, lý do (AC-007, QT-NW7).
+	wd := "/api/v1/admin/news/" + id + "/withdraw"
+	if code, r := api(t, "POST", wd, leader, `{"reason":" "}`, nil); code != 400 {
+		t.Fatalf("thu hồi thiếu lý do: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", wd, leader, `{"reason":"Văn bản đã được thay thế (giả lập)"}`, nil); code != 200 || r.Data["status"] != "withdrawn" {
+		t.Fatalf("thu hồi: %d %+v", code, r)
+	}
+	if code, r := api(t, "POST", wd, leader, `{"reason":"lần hai"}`, nil); code != 422 {
+		t.Fatalf("thu hồi tin đã thu hồi: %d %+v", code, r)
+	}
+	if _, _, data, _ := publicList(t, "q="+url.QueryEscape(marker)); len(data) != 0 {
+		t.Fatalf("tin đã thu hồi không còn trong danh sách: %v", listedSlugs(data))
+	}
+	code, r = publicDetail(t, slug, "")
+	if code != 200 || r.Data["status"] != "withdrawn" || r.Data["withdraw_reason"] != "Văn bản đã được thay thế (giả lập)" ||
+		r.Data["withdrawn_at"] == nil || toJSON(r.Data["withdrawn_by"]) == "null" {
+		t.Fatalf("chi tiết tin đã thu hồi: %d %+v", code, r)
+	}
+
+	// Nhật ký phát hành: soạn, sửa, phát hành (hai lần), thu hồi; dòng published ghi cả hai người.
+	for _, c := range []struct {
+		action, by string
+		want       int
+	}{
+		{"draft_created", officerAdmin, 2}, {"draft_updated", officerBoth, 1},
+		{"published", officerLeader, 1}, {"published", officerBoth, 1}, {"withdrawn", officerLeader, 1},
+	} {
+		if n := countPublicationLog(t, slug, c.action, c.by); n != c.want {
+			t.Errorf("content_publication_log %s bởi %s: %d, muốn %d", c.action, c.by, n, c.want)
+		}
+	}
+	var linked int
+	if err := adminPool.QueryRow(ctx, `SELECT count(*) FROM notification.content_publication_log l
+		JOIN notification.outbox_event o ON o.aggregate_id = l.audit_log_id::text
+		WHERE l.content_ref = $1 AND l.action = 'published' AND l.drafted_by_officer_id::text = $2
+		  AND l.published_by_officer_id::text = $3 AND l.reason = 'Đã rà soát nội dung'
+		  AND o.payload->>'action_code' = 'news.publish'
+		  AND o.payload->'details'->>'drafted_by_officer_id' = $2 AND o.payload->'details'->>'published_by_officer_id' = $3
+		  AND o.payload->'details'->'editor_officer_ids' @> to_jsonb(ARRAY[$4::text])`,
+		slug, officerAdmin, officerLeader, officerBoth).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if linked != 1 {
+		t.Fatalf("dòng published phải trỏ tới audit.entry_recorded kèm người soạn, người sửa, người phát hành: %d", linked)
+	}
+	waitFor(t, "audit.entry_recorded của tin đã phát lên Kafka", 30*time.Second, func() bool {
+		var n int
+		_ = adminPool.QueryRow(ctx, `SELECT count(*) FROM notification.outbox_event
+			WHERE event_name = 'audit.entry_recorded' AND payload->'details'->>'slug' = $1
+			  AND payload->>'action_code' IN ('news.publish', 'news.withdraw') AND published_at IS NOT NULL`, slug).Scan(&n)
+		return n == 3
+	})
+	// Tin không xoá được: tài khoản service không có quyền DELETE; nhật ký phát hành bất biến.
+	if _, err := adminPool.Exec(ctx, `UPDATE notification.content_publication_log SET reason = 'x' WHERE content_ref = $1`, slug); err == nil {
+		t.Fatal("trg_cpl_immutable phải chặn sửa nhật ký phát hành")
+	}
+
+	code, r = api(t, "GET", "/api/v1/admin/news?page_size=100", admin, "", nil)
+	if code != 200 {
+		t.Fatalf("danh sách quản trị: %d %+v", code, r)
+	}
+}
+
+// TestNewsDrafterCannotSelfPublish: người soạn có cả news.draft và news.publish vẫn bị chặn
+// (AC-006), và ràng buộc chk_nav_no_self_publish chặn thêm một lần ở CSDL.
+func TestNewsDrafterCannotSelfPublish(t *testing.T) {
+	ctx := context.Background()
+	both := officerToken(t, "kc-both")
+	code, r := api(t, "POST", "/api/v1/admin/news/drafts", both,
+		`{"slug":"thong-bao-gia-lap-`+strconv.FormatInt(time.Now().UnixNano(), 36)+`","category":"announcement","title":"Thông báo giả lập","summary":"Tóm tắt","body":"Toàn văn"}`, nil)
+	if code != 201 {
+		t.Fatalf("tạo bản nháp: %d %+v", code, r)
+	}
+	id := r.Data["id"].(string)
+	if code, r := api(t, "POST", "/api/v1/admin/news/drafts/"+id+"/publish", both, `{"publish_note":null}`, nil); code != 403 ||
+		r.Error.Code != "PUBLISH_SELF_APPROVAL_FORBIDDEN" {
+		t.Fatalf("người soạn tự phát hành: %d %+v", code, r)
+	}
+	if _, err := adminPool.Exec(ctx, `UPDATE notification.news_article_version
+		SET status = 'published', published_by_officer_id = drafted_by_officer_id, published_at = now()
+		WHERE article_id = $1::uuid`, id); err == nil {
+		t.Fatal("chk_nav_no_self_publish phải chặn ở CSDL")
+	}
+}
