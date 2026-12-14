@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Gddd.Errors;
+using Gddd.Time;
 using LandParcel.Domain;
 
 namespace LandParcel.Application;
@@ -238,7 +239,7 @@ public static class RestrictionInput
                 {
                     if (DateTimeOffset.TryParse(signedAtText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at))
                     {
-                        signedAt = at;
+                        signedAt = VietnamTime.ToStorage(at);
                     }
                     else
                     {

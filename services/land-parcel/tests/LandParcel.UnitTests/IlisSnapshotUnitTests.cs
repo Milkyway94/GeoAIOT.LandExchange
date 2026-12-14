@@ -16,6 +16,24 @@ public sealed class IlisSnapshotUnitTests
         Parcel.Create(Guid.CreateVersion7(), "GL-1", "1", "1", "92TA", "ODT", 100m, LandUseTermType.Indefinite, tradeStatus: trade, syncStatus: sync);
 
     [Fact]
+    public void Normalize_timestamps_converts_plus_seven_to_utc_same_instant()
+    {
+        var plusSeven = TimeSpan.FromHours(7);
+        var evt = new IlisParcelSnapshotEvent(
+            Guid.CreateVersion7(), null, "GL-ILIS-1", null, null,
+            new DateTimeOffset(2026, 12, 6, 9, 0, 0, plusSeven), new DateTimeOffset(2026, 12, 6, 10, 0, 0, plusSeven),
+            new IlisSnapshotParcel("1", "1", "92TA", null, 100m, "ODT", LandUseTermType.Indefinite, null), [], [], []);
+
+        var normalized = IlisSnapshotCommands.NormalizeTimestamps(evt);
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 6, 2, 0, 0, TimeSpan.Zero), normalized.SourceUpdatedAt);
+        Assert.Equal(TimeSpan.Zero, normalized.SourceUpdatedAt!.Value.Offset);
+        Assert.Equal(new DateTimeOffset(2026, 12, 6, 3, 0, 0, TimeSpan.Zero), normalized.FetchedAt);
+        Assert.Equal(TimeSpan.Zero, normalized.FetchedAt.Offset);
+        Assert.Null(IlisSnapshotCommands.NormalizeTimestamps(evt with { SourceUpdatedAt = null }).SourceUpdatedAt);
+    }
+
+    [Fact]
     public void Dedup_id_is_deterministic_per_event_and_rfc_version_8()
     {
         var eventId = Guid.CreateVersion7();
