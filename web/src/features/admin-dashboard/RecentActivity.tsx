@@ -6,6 +6,7 @@ import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { formatDateTime } from "@/lib/format";
+import { actorDisplay } from "@/features/admin/common/actor";
 
 const LIMIT = 5;
 
@@ -35,7 +36,7 @@ export function RecentActivity() {
             {(d.data ?? []).map((e) => (
               <li key={e.id} className="a-activity__row">
                 <span>
-                  <strong className="a-activity__actor">{e.actor_label ?? "Hệ thống"}</strong> {e.action_label ?? e.action_code}
+                  <strong className="a-activity__actor">{actorDisplay(e)}</strong> {e.action_label ?? e.action_code}
                   {e.target_label ? <span className="mono"> {e.target_label}</span> : null}
                   {e.result === "failure" ? <span className="a-activity__fail"> — không thành công</span> : null}
                 </span>

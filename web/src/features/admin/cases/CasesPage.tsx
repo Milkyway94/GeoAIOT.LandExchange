@@ -9,8 +9,9 @@ import { errorMessage, unwrap } from "@/api/errors";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, CaseStateBadge, DataTable, Pagination, Tabs, type Column } from "@/design";
 import { STEP_LABELS } from "@/design/status/caseStep";
-import { useAdminUnits } from "@/features/public/catalog/catalogs";
-import { formatArea, formatDate, formatInt, formatPriceShort, unitName } from "@/lib/format";
+import { useOfficerAdminUnits } from "../common/adminUnits";
+import { formatArea, formatDate, formatInt, formatPriceShort } from "@/lib/format";
+import { UnitName } from "../common/UnitName";
 import { CASE_TYPE_LABEL, CASE_TYPES } from "../common/labels";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel } from "../common/ui";
@@ -87,7 +88,7 @@ function columns(now: Date, sel: Selection | null): Column<OfficerCaseSummary>[]
           <span className="tn">
             {c.parcel?.parcel_code ?? "—"} · {formatArea(c.parcel?.area_m2)}
           </span>
-          <span className="a-cell2__sub">{unitName(c.parcel?.admin_unit)}</span>
+          <span className="a-cell2__sub"><UnitName unit={c.parcel?.admin_unit} /></span>
         </span>
       ),
     },
@@ -279,7 +280,7 @@ function StepTimes() {
 export function CasesPage() {
   const { filters, update } = useCaseFilters();
   const can = useCan();
-  const units = useAdminUnits();
+  const units = useOfficerAdminUnits();
   const [draftQ, setDraftQ] = useState(filters.q);
   const [picked, setPicked] = useState<string[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);

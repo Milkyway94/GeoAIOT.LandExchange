@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { Badge, EmptyState } from "@/design";
-import { formatArea, formatDate, formatDateTime, formatPricePerM2, formatPriceShort, formatVnd, unitName } from "@/lib/format";
+import { formatArea, formatDate, formatDateTime, formatPricePerM2, formatPriceShort, formatVnd } from "@/lib/format";
+import { UnitName } from "../common/UnitName";
 import { CERT_STATUS_VIEW, DOC_REVIEW_VIEW, DOC_SIGNATURE_VIEW, RESTRICTION_STATUS_VIEW, RESTRICTION_TYPE_LABEL } from "../common/labels";
 import { visibleCaseDocuments } from "../common/documents";
 import { Panel } from "../common/ui";
 import type { OfficerCaseDetail } from "./queries";
+import { actorDisplay } from "../common/actor";
+import { deviationOrNull, knownReference } from "@/lib/referencePrice";
 
 const pctFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1, signDisplay: "always" });
 
@@ -83,7 +86,7 @@ export function PartiesSection({ d }: { d: OfficerCaseDetail }) {
               </div>
               <p className="a-party__name">{pt.full_name}</p>
               <p className="a-party__meta tn">
-                CCCD: {pt.national_id_masked ?? "—"} · Nơi cư trú: {unitName(pt.residence_admin_unit)} · Điện thoại: {pt.phone_masked ?? "—"}
+                CCCD: {pt.national_id_masked ?? "—"} · Nơi cư trú: <UnitName unit={pt.residence_admin_unit} /> · Điện thoại: {pt.phone_masked ?? "—"}
               </p>
               {pt.owner_match_status ? (
                 <p className={pt.owner_match_status === "matched" ? "a-party__check a-text-ok" : "a-party__check a-text-w"}>{OWNER_MATCH_TEXT[pt.owner_match_status]}</p>
@@ -98,6 +101,8 @@ export function PartiesSection({ d }: { d: OfficerCaseDetail }) {
 
 export function PriceSection({ d }: { d: OfficerCaseDetail }) {
   const ref = d.parcel_detail?.reference_price;
+  // G-REFPRICE: chưa có giá tham chiếu thì không hiện tỉ lệ lệch.
+  const deviation = deviationOrNull(knownReference(ref?.total_vnd), d.price_deviation_pct);
   const fees = d.fees?.items ?? [];
   return (
     <Panel title="Giá, thuế và lệ phí" id="a-cd-price">
@@ -105,10 +110,10 @@ export function PriceSection({ d }: { d: OfficerCaseDetail }) {
         <div><dt>Giá các bên khai báo</dt><dd className="tn a-kv__big">{formatPriceShort(d.declared_price_vnd)}</dd></div>
         <div>
           <dt>Bảng giá đất × hệ số K</dt>
-          <dd className="tn a-kv__big">{formatPriceShort(ref?.total_vnd)}</dd>
+          <dd className="tn a-kv__big">{knownReference(ref?.total_vnd) === null ? "Chưa xác định" : formatPriceShort(ref?.total_vnd)}</dd>
           <dd className="tn a-kv__sub">{formatPricePerM2(ref?.price_per_m2)}{ref?.k_coefficient ? ` · K = ${String(ref.k_coefficient).replace(".", ",")}` : ""}</dd>
         </div>
-        <div><dt>Đối chiếu</dt><dd className="tn a-kv__big">{d.price_deviation_pct === null || d.price_deviation_pct === undefined ? "—" : `${pctFmt.format(d.price_deviation_pct)}%`}</dd></div>
+        <div><dt>Đối chiếu</dt><dd className="tn a-kv__big">{deviation === null ? "—" : `${pctFmt.format(deviation)}%`}</dd></div>
       </dl>
       {fees.length === 0 ? (
         <p className="a-hint a-pad">Chưa có thông báo nghĩa vụ tài chính; số tiền thuế và lệ phí do Chi cục Thuế xác định, sàn không tự tính.</p>
@@ -191,7 +196,7 @@ export function HistorySection({ d }: { d: OfficerCaseDetail }) {
           {items.map((h) => (
             <li key={h.id} className="a-timeline__item">
               <p className="a-timeline__head">
-                <strong>{h.actor_label}</strong>
+                <strong>{actorDisplay(h)}</strong>
                 <span className="tn a-timeline__time">{formatDateTime(h.occurred_at)}</span>
                 {h.is_internal_note ? <Badge tone="m">Ghi chú nội bộ</Badge> : null}
               </p>

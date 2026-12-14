@@ -37,6 +37,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend", "case.document.download",
     "case.print", "parcel.read", "parcel.legal.update", "parcel.admin_unit.resolve", "parcel.sync.trigger",
     "parcel.sync.resolve", "restriction.create", "restriction.release", "report.read", "export.small", "audit.read_own",
+    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read", "retention.read",
   ],
   unit_leader: [
     "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve",
@@ -45,12 +46,15 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "parcel.admin_unit.resolve", "parcel.sync.trigger", "parcel.sync.resolve", "restriction.create",
     "restriction.release", "report.read", "export.small", "export.large", "export.approve", "audit.read",
     "audit.export", "audit.read_own", "security.alert.read", "user.list", "integration.log.read", "template.read", "template.publish",
+    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run",
+    "treasury.reconcile.read", "integration.log.verbose_enable", "integration.log.export", "retention.read",
   ],
   // Quản trị hệ thống không có quyền nào với nội dung hồ sơ nghiệp vụ (CLAUDE.md ràng buộc 9).
   system_admin: [
     "parcel.sync.trigger", "audit.read", "audit.export", "audit.read_own", "security.alert.read", "user.list",
     "user.manage", "user.scope.assign", "user.review.open", "config.business_rule", "integration.log.read",
-    "template.read", "template.draft",
+    "template.read", "template.draft", "treasury.reconcile.run", "integration.log.verbose_enable", "integration.log.export",
+    "retention.read",
   ],
 };
 

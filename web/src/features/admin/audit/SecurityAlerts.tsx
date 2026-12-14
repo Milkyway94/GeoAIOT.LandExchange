@@ -12,6 +12,7 @@ import { Button } from "@/design";
 import { formatDateTime } from "@/lib/format";
 import { useCan } from "../common/useCan";
 import { Dialog, Panel } from "../common/ui";
+import { actorDisplay } from "../common/actor";
 
 type SecurityAlert = Bc["schemas"]["SecurityAlert"];
 type Outcome = Bc["schemas"]["SecurityAlertReview"]["outcome"];
@@ -118,7 +119,7 @@ export function SecurityAlerts() {
                   {a.detail ? <p className="a-sub">{a.detail}</p> : null}
                   <p className="a-sub tn">
                     {formatDateTime(a.occurred_at)}
-                    {a.actor_label ? ` · ${a.actor_label}` : ""}
+                    {a.actor_label ? ` · ${actorDisplay(a)}` : ""}
                   </p>
                   {a.review ? (
                     <p className="a-alerts__review">

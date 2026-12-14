@@ -8,7 +8,7 @@ import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components as Id } from "@/api/generated/identity-service";
 import { Button } from "@/design";
-import { useAdminUnits } from "@/features/public/catalog/catalogs";
+import { useOfficerAdminUnits } from "../common/adminUnits";
 import { formatDate } from "@/lib/format";
 import { newIdempotencyKey } from "../common/decisions";
 import { Dialog } from "../common/ui";
@@ -118,7 +118,7 @@ export function CreateOfficerDialog({ roles, onClose }: { roles: readonly { code
   const [key] = useState(newIdempotencyKey);
   const qc = useQueryClient();
   const branches = useBranches();
-  const units = useAdminUnits();
+  const units = useOfficerAdminUnits();
   const set = (p: Partial<OfficerDraft>) => setD((cur) => ({ ...cur, ...p }));
   const m = useMutation({
     mutationFn: () => unwrap(api.identity.POST("/admin/users", { params: { header: { "Idempotency-Key": key } }, body: buildOfficerCreate(d) })),

@@ -10,8 +10,10 @@ import type { components as Lp } from "@/api/generated/land-parcel-service";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, Pagination, type Column } from "@/design";
 import { ARTICLE55_LABELS, ARTICLE55_ORDER } from "@/design/status/article55";
-import { useAdminUnits, useLandTypes } from "@/features/public/catalog/catalogs";
-import { formatArea, formatDateTime, formatInt, unitName } from "@/lib/format";
+import { useLandTypes } from "@/features/public/catalog/catalogs";
+import { useOfficerAdminUnits } from "../common/adminUnits";
+import { formatArea, formatDateTime, formatInt } from "@/lib/format";
+import { UnitName } from "../common/UnitName";
 import { CERT_STATUS_VIEW, SYNC_STATUS_VIEW, type ParcelSyncStatus } from "../common/labels";
 import { useCan } from "../common/useCan";
 import { DisabledAction, PageBar, Panel, StatRow } from "../common/ui";
@@ -212,7 +214,7 @@ function columns(canSync: boolean, resync: ReturnType<typeof useResync>): Column
   const cols: Column<AdminParcel>[] = [
     { key: "code", header: "Mã thửa", render: (p) => <span className="mono">{p.parcel_code}</span> },
     { key: "sheet", header: "Số tờ BĐ", render: (p) => <span className="tn">{p.map_sheet_no ?? "—"}</span> },
-    { key: "addr", header: "Địa chỉ", render: (p) => p.admin_unit?.name ?? p.address_text ?? unitName(p.admin_unit) },
+    { key: "addr", header: "Địa chỉ", render: (p) => p.admin_unit?.name ?? p.address_text ?? <UnitName unit={p.admin_unit} /> },
     { key: "area", header: "Diện tích", numeric: true, render: (p) => formatArea(p.area_m2) },
     { key: "owner", header: "Chủ sử dụng", render: (p) => p.owners?.[0]?.full_name ?? "—" },
     {
@@ -243,7 +245,7 @@ function columns(canSync: boolean, resync: ReturnType<typeof useResync>): Column
 export function ParcelsPage() {
   const { f, update } = useParcelFilters();
   const can = useCan();
-  const units = useAdminUnits();
+  const units = useOfficerAdminUnits();
   const landTypes = useLandTypes();
   const resync = useResync();
   const [draft, setDraft] = useState(f.q);

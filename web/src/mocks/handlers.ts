@@ -7,11 +7,14 @@ import { adminHandlers } from "./handlers-admin";
 import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrations";
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
+import { paymentHandlers } from "./handlers-payment";
+import { financeHandlers } from "./handlers-finance";
+import { apiCallHandlers } from "./handlers-api-calls";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
 import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
-import { getMockOfficerRole, getMockScenario } from "./scenario";
+import { getMockOfficerRole, getMockScenario, isMockTreasuryDown } from "./scenario";
 
 const MOCK_AUDIT = [
   {
@@ -75,8 +78,14 @@ export const handlers = [
   ...accessReviewHandlers,
   // Xem thử bản nháp mẫu thông báo (A-15, T2.C5).
   ...templateHandlers,
+  // A-14 nhật ký gọi kết nối (T3.3).
+  ...apiCallHandlers,
   // A-11 hàng đợi lỗi đồng bộ và phiên đồng bộ (T2.11).
   ...integrationHandlers,
+  // C-11 nộp nghĩa vụ tài chính và đặt cọc (T3.3), đứng trước handler /cases/:id/fees của T2.8.
+  ...paymentHandlers,
+  // A-07 tài chính và đặt cọc (T3.3).
+  ...financeHandlers,
   // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
   ...citizenHandlers,
   ...publicHandlers,
@@ -155,7 +164,9 @@ export const handlers = [
   http.get(`${BASE}/admin/integrations`, async () => {
     const r = await scenarioResponse(true);
     if (r) return r;
-    const data = isEmpty() ? [] : MOCK_INTEGRATIONS;
+    const base = isEmpty() ? [] : MOCK_INTEGRATIONS;
+    // ?msw_treasury=down: đầu nối Kho bạc lỗi (A-07 vô hiệu hoá nút chạy đối soát, T3.3).
+    const data = isMockTreasuryDown() ? base.map((d) => (d.code === "treasury" ? { ...d, status: "down" as const } : d)) : base;
     return json({
       data,
       // calls_24h, success_rate_24h, avg_latency_ms bỏ trống: không bịa số liệu vận hành (giao diện hiện dấu gạch).

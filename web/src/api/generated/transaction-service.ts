@@ -1302,6 +1302,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1829,6 +1831,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1882,6 +1886,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version của hồ sơ (transaction_case.version) sau khi đọc lại, dạng "<version>"; refresh không đổi trạng thái hồ sơ (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -4101,6 +4107,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version mới của hồ sơ (transaction_case.version) sau khi nhận việc, dạng "<version>" (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
