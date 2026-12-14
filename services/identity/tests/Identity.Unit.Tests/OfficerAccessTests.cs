@@ -162,6 +162,24 @@ public sealed class OfficerAccessTests
         Assert.Equal(["case.approve", "case.leader_approve", "case.read"], access.PermissionCodes);
     }
 
+    [Fact]
+    public void EachRole_CarriesRoleNameFromCatalog()
+    {
+        // proto OfficerRole.role_name (task T3.C2, docs/04 QT-AA1): tên hiển thị lấy từ role.name, không ghép từ mã.
+        var officer = NewOfficer();
+        var role = new Role { Code = "verification_officer", Name = "Cán bộ xác thực", CanViewCaseContent = true, RequiresDataScope = true };
+        var data = new AccessData(
+            [(new OfficerRole { OfficerId = officer.Id, RoleCode = role.Code, ValidFrom = Today.AddDays(-1) }, role)],
+            [new RoleGrant { RoleCode = role.Code, PermissionCode = "case.read" }],
+            [Scope(officer, ScopeKinds.City)],
+            [],
+            []);
+
+        var access = OfficerAccessBuilder.Build(officer, data, Today);
+
+        Assert.Equal("Cán bộ xác thực", Assert.Single(access.Roles).RoleName);
+    }
+
     private static Officer NewOfficer() => new() { Id = Guid.CreateVersion7(), Username = "can-bo-gia-lap", AccountStatus = AccountStatus.Active };
 
     private static Role Role(string code, bool content) => new() { Code = code, Name = code, CanViewCaseContent = content, RequiresDataScope = code != "system_admin" };

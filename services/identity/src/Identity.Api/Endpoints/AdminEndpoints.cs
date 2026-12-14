@@ -20,6 +20,8 @@ public static class AdminEndpoints
         admin.MapGet("/me", MeAsync).RequireOfficer();
         admin.MapGet("/me/sessions", OwnSessionsAsync).RequireOfficer(Permissions.SessionReadOwn);
         admin.MapPost("/me/sessions/{sid}/revoke", RevokeOwnAsync).RequireOfficer(Permissions.SessionRevokeOwn);
+        // docs/04 QT-SS10 (task T3.C0, đề xuất): đăng xuất phiên hiện tại, chỉ cần phiên hợp lệ, không cần mã quyền riêng.
+        admin.MapPost("/auth/logout", LogoutAsync).RequireOfficer();
 
         // docs/06 mục 2.7: danh sách người dùng là user.list; danh mục vai trò cũng dùng mã này (đề xuất của service).
         admin.MapGet("/roles", RolesAsync).RequireOfficer(Permissions.UserList);
@@ -91,6 +93,18 @@ public static class AdminEndpoints
         var (page, size) = Http.Paging(http);
         var items = await sessions.ListOwnAsync(p, http.RequestAborted).ConfigureAwait(false);
         return SessionPage(items, p.Session.Sid, page, size);
+    }
+
+    /// <summary>
+    /// POST /admin/auth/logout (QT-SS10): thu hồi phiên của chính token gọi theo sid, phát security.session_revoked, ghi
+    /// nhật ký đăng nhập, rồi kết thúc phiên ở realm cán bộ của Keycloak. Thân LogoutRequest có thể rỗng; trả 204.
+    /// </summary>
+    private static async Task<IResult> LogoutAsync(HttpContext http, SessionManagementService sessions)
+    {
+        var body = Http.Only(await Http.BodyAsync(http, allowEmpty: true).ConfigureAwait(false), "refresh_token");
+        var refreshToken = Http.Str(body, "refresh_token");
+        await sessions.LogoutAsync(RequestContext.Officer(http), refreshToken, http.RequestAborted).ConfigureAwait(false);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> RevokeOwnAsync(HttpContext http, string sid, SessionManagementService sessions)

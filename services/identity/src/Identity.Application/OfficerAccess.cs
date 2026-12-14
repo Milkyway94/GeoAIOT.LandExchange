@@ -12,8 +12,13 @@ namespace Identity.Application;
 /// Mã quyền của riêng vai trò này theo role_permission, sắp xếp (proto OfficerRole.permission_codes, task T2.C10);
 /// bên gọi chọn vai trò thẩm quyền theo docs/06 AC-060.
 /// </param>
+/// <param name="RoleName">
+/// role.name: tên hiển thị tiếng Việt từ danh mục vai trò trong CSDL identity (proto OfficerRole.role_name, task T3.C2;
+/// docs/04 QT-AA1).
+/// </param>
 public sealed record EffectiveRole(
-    string RoleCode, bool CanViewCaseContent, bool RequiresDataScope, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> PermissionCodes);
+    string RoleCode, bool CanViewCaseContent, bool RequiresDataScope, DateOnly ValidFrom, DateOnly? ValidTo, IReadOnlyList<string> PermissionCodes,
+    string RoleName);
 
 /// <summary>Dữ liệu thô để dựng ngữ cảnh phân quyền, đọc từ cơ sở dữ liệu ở mỗi lời gọi (AC-005).</summary>
 public sealed record AccessData(
@@ -102,7 +107,7 @@ public static class OfficerAccessBuilder
             .Where(r => r.Assignment.OfficerId == officer.Id && r.Assignment.IsEffectiveOn(today))
             .Select(r => new EffectiveRole(
                 r.Role.Code, r.Role.CanViewCaseContent, r.Role.RequiresDataScope, r.Assignment.ValidFrom, r.Assignment.ValidTo,
-                PermissionsOf(r.Role.Code, data.RolePermissions)))
+                PermissionsOf(r.Role.Code, data.RolePermissions), r.Role.Name))
             .OrderBy(r => r.RoleCode, StringComparer.Ordinal)
             .ToList();
         var roleCodes = roles.Select(r => r.RoleCode).ToHashSet(StringComparer.Ordinal);

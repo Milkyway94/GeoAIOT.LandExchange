@@ -256,6 +256,8 @@ public sealed class AccessGrpcService(
                 CanViewCaseContent = role.CanViewCaseContent,
                 RequiresDataScope = role.RequiresDataScope,
                 ValidFrom = ToProto(role.ValidFrom),
+                // Proto trường 7 (task T3.C2): tên hiển thị từ identity.role.name, bên gọi dựng actor_label theo QT-AA1.
+                RoleName = role.RoleName,
             };
             if (role.ValidTo is { } to)
             {
