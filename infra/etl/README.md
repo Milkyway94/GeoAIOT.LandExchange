@@ -22,14 +22,20 @@ bảng dbt sinh ra với tệp này; kiểm thử tích hợp của reporting-se
 `agg_digitization_by_unit` và `etl_run` là đề xuất của task (chưa có trong docs/03 mục 14.2); `fact_officer_workload`,
 `agg_dashboard_daily` chưa dựng vì chưa endpoint nào dùng.
 
-`etl_run` ghi mốc mỗi lần `dbt build` đạt; reporting-service trả `meta.aggregated_at` từ đây và trả 503 khi chưa có lần
-nào. Lần chạy lỗi không ghi mốc.
+`etl_run` ghi mốc mỗi lần `dbt build` đạt; reporting-service trả `meta.aggregated_at` từ đây và trả 502 `INTEGRATION_UNAVAILABLE` khi
+chưa có lần nào. Lần chạy lỗi không ghi mốc.
 
 ## Chạy trên máy phát triển
 
 ```bash
 docker compose -p landexchange-dev -f infra/compose/docker-compose.yml -f infra/etl/docker-compose.etl.yml \
   --profile v2 --profile etl up -d
+```
+
+Chạy tay một lần trong container `dbt` (khoá Data Lake chỉ export trong entrypoint):
+
+```bash
+docker compose ... exec dbt sh -c 'export LAKE_ACCESS_KEY="$MINIO_ROOT_USER" LAKE_SECRET_KEY="$MINIO_ROOT_PASSWORD"; dbt build'
 ```
 
 Kiểm thử đường ETL trên DỮ LIỆU GIẢ LẬP (MinIO, ClickHouse tạm tên `t41-etl-*`, tự dọn):

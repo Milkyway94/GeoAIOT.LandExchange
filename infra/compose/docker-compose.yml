@@ -380,8 +380,8 @@ services:
   # theo appsettings.json của service; giá trị bí mật lấy từ biến môi trường của container (.env.example,
   # .env) qua lệnh export trong entrypoint, không viết vào tệp này. Không lộ cổng máy chủ: gọi qua hai
   # gateway. Tên dịch vụ trùng tên node upstream trong infra/gateway/apisix/*.yaml.
-  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm. reporting-service
-  # chưa có mã nguồn nên chưa có ở đây; gateway trả 503 cho tuyến của nó.
+  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm, sau đó reporting-service
+  # (T4.1).
   # ---------------------------------------------------------------------------------------------
 
   # Giả lập CA (infra/mocks/ca): ký số từ xa, OCSP, CRL. Dữ liệu GIẢ LẬP.
@@ -881,8 +881,8 @@ services:
 
   # reporting-service (task T4.1): báo cáo tổng hợp, kết xuất có phê duyệt, báo cáo định kỳ; đọc kho báo cáo
   # ClickHouse (schema reporting do dbt của infra/etl dựng), ghi tệp kết xuất và Data Lake vào MinIO. Đường CDC đầy đủ
-  # (Debezium, dbt) ở lớp phủ infra/etl/docker-compose.etl.yml, hồ sơ etl. Chưa chạy ETL thì API báo cáo trả 503
-  # (chưa có lần tổng hợp nào), không trả số giả.
+  # (Debezium, dbt) ở lớp phủ infra/etl/docker-compose.etl.yml, hồ sơ etl. Chưa chạy ETL thì API báo cáo trả 502
+  # INTEGRATION_UNAVAILABLE (chưa có lần tổng hợp nào), không trả số giả.
   reporting-init:
     <<: *env
     profiles: [v2]

@@ -212,7 +212,7 @@ lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xo�
 
 `reporting-service` (T4.1) đọc kho báo cáo ClickHouse (database `reporting`, `reporting-init` tạo database rỗng)
 và ghi tệp kết xuất (bucket `report-exports`), Data Lake (bucket `data-lake`) vào MinIO; service tự tạo hai bucket.
-Chưa chạy ETL thì API báo cáo trả 503 `INTEGRATION_UNAVAILABLE` (chưa có lần tổng hợp nào), không trả số giả.
+Chưa chạy ETL thì API báo cáo trả 502 `INTEGRATION_UNAVAILABLE` (chưa có lần tổng hợp nào), không trả số giả.
 Đường CDC đầy đủ (Debezium, dbt) chạy bằng lớp phủ `infra/etl/docker-compose.etl.yml`, xem `infra/etl/README.md`.
 
 Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm

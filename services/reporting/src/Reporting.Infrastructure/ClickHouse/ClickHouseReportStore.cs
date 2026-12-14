@@ -19,6 +19,14 @@ public sealed class ClickHouseReportStore(ClickHouseClient client) : IReportStor
     /// <inheritdoc />
     public async Task<DateTimeOffset?> AggregatedAtAsync(CancellationToken cancellationToken)
     {
+        // dbt tạo etl_run ở lần chạy đầu: chưa có bảng nghĩa là chưa có lần tổng hợp nào, không phải kho lỗi.
+        var exists = await client.QueryAsync(
+            "SELECT count() AS n FROM system.tables WHERE database = currentDatabase() AND name = 'etl_run'", [], cancellationToken);
+        if (exists.Count != 1 || exists[0].Long("n") == 0)
+        {
+            return null;
+        }
+
         var rows = await client.QueryAsync("SELECT count() AS runs, max(aggregated_at) AS aggregated_at FROM etl_run", [], cancellationToken);
         return rows.Count == 1 && rows[0].Long("runs") > 0 ? rows[0].NTime("aggregated_at") : null;
     }
