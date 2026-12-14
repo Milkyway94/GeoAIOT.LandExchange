@@ -142,7 +142,8 @@ export interface paths {
         /**
          * Trạng thái tám đầu nối hệ thống ngoài
          * @description Toà án nhân dân và Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối;
-         *     trường risk_note nêu rõ rủi ro của việc nhập tay.
+         *     trường risk_note nêu rõ rủi ro của việc nhập tay. Quyền integration.read (thêm ở
+         *     task T3.C1, đề xuất; hiện thực T3.1 đang mượn integration.log.read).
          *
          */
         get: {
@@ -218,7 +219,9 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["Unauthorized"];
+                429: components["responses"]["RateLimited"];
             };
         };
         delete?: never;
@@ -237,12 +240,21 @@ export interface paths {
         /**
          * Nhật ký gọi kết nối, phân trang theo con trỏ
          * @description Nhật ký gọi kết nối, phân trang theo con trỏ. Lọc theo đầu nối, mã kết
-         *     quả, khoảng thời gian, độ trễ.
+         *     quả, khoảng thời gian, độ trễ, mã hồ sơ (tham số theo hiện thực T3.1; case_code
+         *     thêm ở task T3.C1, đề xuất, cần cột integration_call_log.case_code của land_parcel
+         *     V013). Tham số lạ: 400. Phạm vi: QT-IL6.
          *
          */
         get: {
             parameters: {
                 query?: {
+                    endpoint_code?: string;
+                    result_code?: string;
+                    occurred_from?: string;
+                    /** @description Phải sau occurred_from. */
+                    occurred_to?: string;
+                    min_latency_ms?: number;
+                    case_code?: string;
                     /** @description Con trỏ phân trang do server sinh. Client không tự dựng con trỏ. */
                     cursor?: components["parameters"]["Cursor"];
                     limit?: components["parameters"]["Limit"];
@@ -288,7 +300,11 @@ export interface paths {
         put?: never;
         /**
          * Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3
-         * @description Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12.
+         * @description Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12. Theo hiện thực T3.1
+         *     (đề xuất của tài liệu, task T3.C1): dưới ngưỡng export_approval_records trả thẳng các
+         *     dòng siêu dữ liệu (không có nội dung thông điệp, QT-IL4); vượt ngưỡng thì 422
+         *     EXPORT_APPROVAL_REQUIRED và giao diện tạo yêu cầu POST /api/v1/admin/exports với
+         *     report_code integration_call_log, filters là thân yêu cầu này (QT-IL7).
          *
          */
         post: {
@@ -300,7 +316,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["IntegrationCallFilter"];
                 };
             };
             responses: {
@@ -311,7 +327,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["IntegrationCallExport"];
                         };
                     };
                 };
@@ -486,7 +502,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["VerboseLoggingWindowView"];
                         };
                     };
                 };
@@ -494,10 +510,14 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
-        /** Tắt trước thời hạn */
+        /**
+         * Tắt trước thời hạn
+         * @description Không có cửa sổ đang mở thì 404.
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -516,7 +536,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["VerboseLoggingWindowView"];
                         };
                     };
                 };
@@ -769,7 +789,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số */
+        /**
+         * Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số
+         * @description Kiểm chữ ký trước khi đọc nội dung (sai: 401, ghi nhật ký kiểm toán
+         *     webhook.signature_invalid). Lần đến trùng notary_ref trả status duplicate, không phát
+         *     lại sự kiện. Hợp lệ thì phát notary.result_received (đề xuất của tài liệu, task T3.C1).
+         *     Lược đồ thân theo hiện thực T3.1; đặc tả thật của tổ chức công chứng: CC-18.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -779,22 +806,34 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["NotaryWebhookPayload"];
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["WebhookReceipt"];
+                        };
+                    };
+                };
+                /** @description Đã nhận, status = received */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["WebhookReceipt"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -817,7 +856,10 @@ export interface paths {
          * Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ
          * @description Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ. [CẦN CHỐT] Kho
          *     bạc chỉ cung cấp sao kê theo lịch hay có webhook — Kho bạc Nhà nước TP Cần
-         *     Thơ trả lời.
+         *     Thơ trả lời (CC-15). Kiểm chữ ký trước khi đọc nội dung (sai: 401). Lần đến
+         *     trùng notification_ref trả status duplicate. Hợp lệ thì phát
+         *     treasury.statement_entry_received (đề xuất của tài liệu, task T3.C1); không thay
+         *     đối soát định kỳ.
          *
          */
         post: {
@@ -829,22 +871,34 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["TreasuryWebhookPayload"];
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["WebhookReceipt"];
+                        };
+                    };
+                };
+                /** @description Đã nhận, status = received */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["WebhookReceipt"];
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -868,6 +922,13 @@ export interface components {
             id?: string;
             endpoint_code?: string;
             operation?: string;
+            /**
+             * @description integration_call_direction (land_parcel V001). Thêm vào đặc tả ở T3.C1 theo hiện thực T3.1.
+             * @enum {string}
+             */
+            direction?: "outbound" | "inbound";
+            /** @description Mã hồ sơ của lần gọi nếu có (integration_call_log.case_code, land_parcel V013, T3.C1). */
+            case_code?: string | null;
             /** Format: date-time */
             occurred_at?: string;
             http_status?: number | null;
@@ -893,6 +954,93 @@ export interface components {
              * @description Phải khác người thực hiện
              */
             approved_by_officer_id: string;
+        };
+        /** @description Cửa sổ gỡ lỗi đã bật (integration_verbose_window). Theo hiện thực T3.1, đề xuất của tài liệu (T3.C1). */
+        VerboseLoggingWindowView: {
+            /** Format: uuid */
+            id?: string;
+            endpoint_code?: string;
+            /** Format: uuid */
+            enabled_by_officer_id?: string;
+            /** Format: uuid */
+            approved_by_officer_id?: string;
+            reason?: string;
+            duration_minutes?: number;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            /** Format: date-time */
+            disabled_at?: string | null;
+            /** Format: uuid */
+            disabled_by_officer_id?: string | null;
+            payload_retention_days?: number;
+        };
+        /** @description Bộ lọc kết xuất nhật ký gọi kết nối (theo hiện thực T3.1; case_code thêm ở T3.C1). */
+        IntegrationCallFilter: {
+            endpoint_code?: string;
+            result_code?: string;
+            /** Format: date-time */
+            occurred_from?: string;
+            /** Format: date-time */
+            occurred_to?: string;
+            min_latency_ms?: number;
+            case_code?: string;
+        };
+        IntegrationCallExport: {
+            record_count: number;
+            /** Format: date-time */
+            generated_at: string;
+            filters: components["schemas"]["IntegrationCallFilter"];
+            items: components["schemas"]["IntegrationApiCall"][];
+        };
+        WebhookReceipt: {
+            /** @description Mã tham chiếu của đối tác (notary_ref, notification_ref). */
+            webhook_ref: string;
+            /**
+             * Format: uuid
+             * @description integration_webhook_receipt.id.
+             */
+            receipt_id: string;
+            /** @enum {string} */
+            status: "received" | "duplicate";
+        };
+        /** @description Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-18. */
+        NotaryWebhookPayload: {
+            notary_ref: string;
+            dossier_ref: string;
+            case_code: string;
+            /** @enum {string} */
+            outcome: "notarized" | "refused";
+            /** @description Bắt buộc khi outcome = notarized. */
+            contract_no?: string;
+            /**
+             * Format: date-time
+             * @description Bắt buộc khi outcome = notarized.
+             */
+            notarized_at?: string;
+            notary_office: string;
+            /** @description Bắt buộc khi outcome = refused. */
+            refusal_reason?: string;
+            document?: {
+                sha256: string;
+                signature_format?: string;
+            };
+        };
+        /** @description Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-15. */
+        TreasuryWebhookPayload: {
+            notification_ref: string;
+            account_no: string;
+            treasury_ref: string;
+            /** @enum {string} */
+            direction: "credit" | "debit";
+            /** Format: int64 */
+            amount_vnd: number;
+            memo?: string;
+            /** Format: date */
+            value_date: string;
+            /** Format: date-time */
+            occurred_at: string;
         };
         PaymentWebhookPayload: {
             /** @description Duy nhất; lần đến trùng bị bỏ qua về mặt nghiệp vụ */
@@ -1053,6 +1201,16 @@ export interface components {
             /** @enum {string} */
             circuit_state?: "closed" | "open" | "half_open";
             risk_note?: string | null;
+            /** @description integration_endpoint.is_active. Thêm vào đặc tả ở T3.C1 theo hiện thực T3.1. */
+            readonly is_active?: boolean;
+            /** @description Dùng làm ETag cho PATCH (If-Match). Thêm vào đặc tả ở T3.C1. */
+            readonly version?: number;
+            /** @description Số lần gọi trong 24 giờ qua (T3.C1, đề xuất; gom từ T3.3). */
+            readonly calls_24h?: number;
+            /** @description Độ trễ phân vị 95 trong 24 giờ qua; null khi không có lần gọi (T3.C1, đề xuất). */
+            readonly p95_latency_ms_24h?: number | null;
+            /** @description Số lần gọi trong 24 giờ qua bị đối tác từ chối, tức error_class là auth hoặc rate_limit (T3.C1, đề xuất). */
+            readonly rejected_24h?: number;
         };
         IntegrationMeta: {
             active_connectors?: number;

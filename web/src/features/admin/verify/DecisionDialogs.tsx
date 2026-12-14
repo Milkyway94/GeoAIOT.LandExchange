@@ -51,7 +51,7 @@ function headers(target: DecisionTarget) {
 }
 
 /** Lỗi ký hiện ở khối ký (SigningPanel); lỗi của thao tác hiện ở dòng lỗi và cho ký lại bằng yêu cầu mới. */
-function failureHandler(signing: RemoteSigning, setSubmitError: (m: string | null) => void) {
+export function failureHandler(signing: RemoteSigning, setSubmitError: (m: string | null) => void) {
   return (err: unknown) => {
     if (isSigningError(err)) {
       setSubmitError(null);
@@ -63,7 +63,7 @@ function failureHandler(signing: RemoteSigning, setSubmitError: (m: string | nul
 }
 
 /** Nút phụ của UI-11: đang chờ xác nhận ký thì là "Dừng chờ ký", ngoài ra là "Huỷ". */
-function SecondaryButton({ signing, busy, onClose }: { signing: RemoteSigning; busy: boolean; onClose: () => void }) {
+export function SecondaryButton({ signing, busy, onClose }: { signing: RemoteSigning; busy: boolean; onClose: () => void }) {
   if (signing.state.phase === "pending") {
     return (
       <Button variant="secondary" size="sm" onClick={signing.cancel}>
@@ -78,7 +78,7 @@ function SecondaryButton({ signing, busy, onClose }: { signing: RemoteSigning; b
   );
 }
 
-function pendingLabel(signing: RemoteSigning): string {
+export function pendingLabel(signing: RemoteSigning): string {
   return signing.state.phase === "signed" ? "Đang gửi…" : "Đang chờ ký số…";
 }
 
@@ -92,9 +92,9 @@ function useInvalidateCase() {
 }
 
 /** Dòng trạng thái ghi mốc sau một quyết định: luôn "đang chờ" cho tới khi chi tiết hồ sơ trả mốc đã xác nhận. */
-const ANCHOR_LINE = `Ghi mốc sổ cái: ${ANCHOR_PENDING_TEXT.toLowerCase()} — mã hiển thị ở khối Ghi mốc sổ cái khi lớp sổ cái xác nhận.`;
+export const ANCHOR_LINE = `Ghi mốc sổ cái: ${ANCHOR_PENDING_TEXT.toLowerCase()} — mã hiển thị ở khối Ghi mốc sổ cái khi lớp sổ cái xác nhận.`;
 
-function SubmitError({ message }: { message: string | null }) {
+export function SubmitError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
     <p className="field__error a-modal__error" role="alert">

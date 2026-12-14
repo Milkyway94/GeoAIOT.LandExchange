@@ -10,11 +10,11 @@ import {
   ESCROW_STATUS_VIEW,
   FEE_STATUS_VIEW,
   FEE_TYPE_SHORT,
-  isMine,
+  otherPartyItems,
+  otherPartyTitle,
   receiptFeeLabel,
   type EscrowDeposit,
   type FeeItem,
-  type FeePayerRole,
 } from "./paymentView";
 import { receiptDownloadUrl, useCaseEscrow, useReceipts } from "./queries";
 
@@ -68,14 +68,14 @@ export function NextSteps() {
 }
 
 /** "Tình trạng bên nhận": khoản của bên kia, chỉ để xem. Không xác định được bạn là bên nào thì không hiện. */
-export function OtherParty({ items, role }: { items: readonly FeeItem[]; role: FeePayerRole | null }) {
-  const others = items.filter((i) => isMine(i, role) === false);
-  if (role === null || others.length === 0) return null;
+export function OtherParty({ items }: { items: readonly FeeItem[] }) {
+  const others = otherPartyItems(items);
+  if (others.length === 0) return null;
   const name = others[0]?.payer_name;
   return (
     <section className="cd py-side" aria-labelledby="py-other">
       <h2 id="py-other" className="lb">
-        {role === "transferor" ? "Tình trạng bên nhận" : "Tình trạng bên chuyển nhượng"}
+        {otherPartyTitle(others)}
       </h2>
       {name ? <p className="py-other__name">{name}</p> : null}
       <ul className="py-other">

@@ -75,6 +75,12 @@ let feesNotice = false;
 let gatewayDown = false;
 /** ?msw_treasury=down: đầu nối Kho bạc lỗi, A-07 vô hiệu hoá nút chạy đối soát (docs/07 A-07). */
 let treasuryDown = false;
+/** ?msw_export=approval: POST /admin/integrations/api-calls/export trả 422 EXPORT_APPROVAL_REQUIRED (QT-IL7, T3.3b). */
+let exportApproval = false;
+
+export function isMockExportApproval(): boolean {
+  return exportApproval;
+}
 
 export function isMockFeesNotice(): boolean {
   return feesNotice;
@@ -124,6 +130,7 @@ export function setMockScenarioFromSearch(search: string): void {
   feesNotice = params.get("msw_fees") === "notice";
   gatewayDown = params.get("msw_gateway") === "down";
   treasuryDown = params.get("msw_treasury") === "down";
+  exportApproval = params.get("msw_export") === "approval";
 }
 
 export function resetMockScenario(): void {
@@ -136,4 +143,5 @@ export function resetMockScenario(): void {
   feesNotice = false;
   gatewayDown = false;
   treasuryDown = false;
+  exportApproval = false;
 }

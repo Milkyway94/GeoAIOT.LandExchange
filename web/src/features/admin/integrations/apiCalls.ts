@@ -5,27 +5,66 @@ import type { BadgeTone } from "@/design";
 
 export type ApiCall = Ig["schemas"]["IntegrationApiCall"];
 
-/** Mã kết quả trên bộ lọc của artboard. */
-export const RESULT_CODES: readonly { value: number; label: string }[] = [
-  { value: 200, label: "200 — thành công" },
-  { value: 400, label: "400 — dữ liệu gửi không hợp lệ" },
-  { value: 403, label: "403 — bị từ chối quyền" },
-  { value: 404, label: "404 — không tìm thấy" },
-  { value: 409, label: "409 — xung đột dữ liệu" },
-  { value: 429, label: "429 — vượt hạn mức gọi" },
-  { value: 500, label: "500 — lỗi hệ thống đối tác" },
-  { value: 504, label: "504 — quá thời gian chờ" },
+export type IntegrationCallFilter = Ig["schemas"]["IntegrationCallFilter"];
+export type IntegrationCallExport = Ig["schemas"]["IntegrationCallExport"];
+
+/**
+ * Mã kết quả trên bộ lọc của artboard, ánh xạ sang result_code (QT-IL8). result_code là "mã theo quy ước đầu nối"
+ * (land_parcel V001), hợp đồng chưa có danh mục; ánh xạ theo hiện thực T3.1: ok, http_<mã>, not_found, timeout.
+ * CẦN CHỐT: T3.3b-RESULT-CODE-MAP — danh mục result_code hoặc tham số lọc theo http_status.
+ */
+export const RESULT_CODES: readonly { value: string; label: string }[] = [
+  { value: "ok", label: "200 — thành công" },
+  { value: "http_400", label: "400 — dữ liệu gửi không hợp lệ" },
+  { value: "http_403", label: "403 — bị từ chối quyền" },
+  { value: "not_found", label: "404 — không tìm thấy" },
+  { value: "http_409", label: "409 — xung đột dữ liệu" },
+  { value: "http_429", label: "429 — vượt hạn mức gọi" },
+  { value: "http_500", label: "500 — lỗi hệ thống đối tác" },
+  { value: "timeout", label: "504 — quá thời gian chờ" },
 ];
 
 export interface ApiCallFilters {
   endpoint: string;
+  /** result_code */
   status: string;
   /** yyyy-mm-dd theo giờ Việt Nam; rỗng là không giới hạn. */
   from: string;
   to: string;
+  caseCode: string;
+  /** Số nguyên ms dạng chuỗi; rỗng là không giới hạn. */
+  minLatency: string;
 }
 
-export const EMPTY_FILTERS: ApiCallFilters = { endpoint: "", status: "", from: "", to: "" };
+export const EMPTY_FILTERS: ApiCallFilters = { endpoint: "", status: "", from: "", to: "", caseCode: "", minLatency: "" };
+
+/** Mẫu mã hồ sơ của tham số case_code (integration-gateway.openapi.yaml). */
+export const CASE_CODE_PATTERN = /^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$/;
+
+export function apiCallFilterError(f: ApiCallFilters): string | null {
+  const code = f.caseCode.trim().toUpperCase();
+  if (code && !CASE_CODE_PATTERN.test(code)) return "Mã hồ sơ có dạng XX-XX-000-0000 (ví dụ CT-NK-025-148).";
+  if (f.minLatency.trim() && !/^\d+$/.test(f.minLatency.trim())) return "Độ trễ tối thiểu là số nguyên mili giây, không âm.";
+  if (f.from && f.to && f.to < f.from) return "Ngày “đến” phải sau hoặc bằng ngày “từ”.";
+  return null;
+}
+
+/**
+ * Tham số lọc gửi lên máy chủ (QT-IL8), cũng là thân kết xuất IntegrationCallFilter. Ngày theo giờ Việt Nam:
+ * từ 00:00:00 ngày đầu đến 23:59:59 ngày cuối, kèm múi giờ +07:00.
+ */
+export function toCallFilter(f: ApiCallFilters): IntegrationCallFilter {
+  const code = f.caseCode.trim().toUpperCase();
+  const lat = f.minLatency.trim();
+  return {
+    ...(f.endpoint ? { endpoint_code: f.endpoint } : {}),
+    ...(f.status ? { result_code: f.status } : {}),
+    ...(f.from ? { occurred_from: `${f.from}T00:00:00+07:00` } : {}),
+    ...(f.to ? { occurred_to: `${f.to}T23:59:59+07:00` } : {}),
+    ...(lat ? { min_latency_ms: Number(lat) } : {}),
+    ...(code ? { case_code: code } : {}),
+  };
+}
 
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" });
 
@@ -53,19 +92,8 @@ export function statusTone(code: number | null | undefined): BadgeTone {
   return "e";
 }
 
-export function applyFilters(rows: readonly ApiCall[], f: ApiCallFilters): ApiCall[] {
-  return rows.filter((c) => {
-    if (f.endpoint && c.endpoint_code !== f.endpoint) return false;
-    if (f.status && String(c.http_status ?? "") !== f.status) return false;
-    const day = vnDay(c.occurred_at);
-    if (f.from && day < f.from) return false;
-    if (f.to && day > f.to) return false;
-    return true;
-  });
-}
-
 export function hasFilters(f: ApiCallFilters): boolean {
-  return Boolean(f.endpoint || f.status || f.from || f.to);
+  return Boolean(f.endpoint || f.status || f.from || f.to || f.caseCode.trim() || f.minLatency.trim());
 }
 
 export interface ConnectorStat {
@@ -95,12 +123,56 @@ export function statsByConnector(rows: readonly ApiCall[], codes: readonly strin
   });
 }
 
-/** Phần dữ liệu trả về của POST /admin/integrations/api-calls/export (khai `type: object`), đọc phòng thủ. */
-export function exportOutcome(data: unknown): { code: string | null; pendingApproval: boolean } {
-  if (!data || typeof data !== "object") return { code: null, pendingApproval: false };
-  const d = data as Record<string, unknown>;
+/** Tổng hợp 24 giờ theo đầu nối từ GET /admin/integrations (QT-IL8): tổng lượt gọi, tổng bị từ chối, p95 cao nhất. */
+export interface Totals24h {
+  calls: number | null;
+  rejected: number | null;
+  /** p95 cao nhất trong các đầu nối có lượt gọi; null khi không đầu nối nào có số. */
+  worstP95: { code: string; ms: number } | null;
+}
+
+interface EndpointStats {
+  code?: string;
+  calls_24h?: number;
+  p95_latency_ms_24h?: number | null;
+  rejected_24h?: number;
+}
+
+export function totals24h(endpoints: readonly EndpointStats[]): Totals24h {
+  const withCalls = endpoints.filter((e) => typeof e.calls_24h === "number");
+  const withRejected = endpoints.filter((e) => typeof e.rejected_24h === "number");
+  let worst: { code: string; ms: number } | null = null;
+  for (const e of endpoints) {
+    const ms = e.p95_latency_ms_24h;
+    if (typeof ms === "number" && (worst === null || ms > worst.ms)) worst = { code: e.code ?? "", ms };
+  }
   return {
-    code: typeof d.export_code === "string" ? d.export_code : null,
-    pendingApproval: d.status === "pending_approval",
+    calls: withCalls.length ? withCalls.reduce((s, e) => s + (e.calls_24h ?? 0), 0) : null,
+    rejected: withRejected.length ? withRejected.reduce((s, e) => s + (e.rejected_24h ?? 0), 0) : null,
+    worstP95: worst,
   };
+}
+
+/** Lỗi 422 EXPORT_APPROVAL_REQUIRED: vượt ngưỡng, chuyển sang luồng POST /admin/exports (QT-IL7). */
+export function needsExportApproval(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: unknown }).code === "EXPORT_APPROVAL_REQUIRED";
+}
+
+const CSV_COLUMNS: readonly (keyof ApiCall)[] = [
+  "occurred_at", "endpoint_code", "operation", "direction", "case_code", "http_status", "result_code", "latency_ms", "retry_count", "trace_id",
+];
+
+function csvCell(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  const s = String(v);
+  // Chặn công thức bảng tính (CSV injection) và thoát dấu nháy.
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** Tệp CSV siêu dữ liệu lượt gọi (không có nội dung thông điệp, QT-IL4). */
+export function callsToCsv(items: readonly ApiCall[]): string {
+  const head = CSV_COLUMNS.join(",");
+  const rows = items.map((c) => CSV_COLUMNS.map((k) => csvCell(c[k])).join(","));
+  return [head, ...rows].join("\r\n");
 }

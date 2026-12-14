@@ -250,6 +250,45 @@ export const adminHandlers = [
     if (key) saveMockReceiveReplay(key, { fingerprint, data });
     return json({ data });
   }),
+  // Bước 7 (QT-F14): contract_signing -> registering; If-Match, Idempotency-Key; thân { note? }, không ký số.
+  http.post(`${BASE}/admin/cases/:id/start-registration`, async ({ params, request }) => {
+    const d = denied("case.register");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    if (normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    if (Object.keys(body).some((k) => k !== "note")) return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
+    if (c.state !== "contract_signing") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước ký hợp đồng.");
+    const next = updateMockCase(c.id, { state: "registering", step_no: 7, version: (c.version ?? 1) + 1 });
+    return json({ data: { case_id: next?.id, case_code: next?.case_code, state: "registering", completed_at: null, new_certificate_id: null, version: next?.version } });
+  }),
+  // Bước 7 (QT-F15): registering -> completed; ký số case.complete_registration; new_certificate_id theo hình thức.
+  http.post(`${BASE}/admin/cases/:id/complete-registration`, async ({ params, request }) => {
+    const d = denied("case.register");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    if (normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
+    const body = (await request.json()) as Record<string, unknown>;
+    if (Object.keys(body).some((k) => !["new_certificate_id", "note", "signature"].includes(k))) {
+      return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
+    }
+    const needsCert = c.case_type === "transfer" || c.case_type === "gift" || c.case_type === "inheritance";
+    if (needsCert !== (typeof body.new_certificate_id === "string")) {
+      return envelope(400, "VALIDATION_FAILED", "new_certificate_id không khớp hình thức giao dịch.", [{ field: "new_certificate_id", issue: needsCert ? "required" : "not_allowed" }]);
+    }
+    if (c.state !== "registering") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước đăng ký biến động.");
+    const sig = checkMockSignature(request, body, { actionCode: "case.complete_registration", targetType: "transaction_case", targetId: c.id, useIfMatch: true });
+    if (sig) return sig;
+    const completedAt = new Date().toISOString();
+    const next = updateMockCase(c.id, { state: "completed", step_no: 8, version: (c.version ?? 1) + 1 });
+    return json({
+      data: { case_id: next?.id, case_code: next?.case_code, state: "completed", completed_at: completedAt, new_certificate_id: (body.new_certificate_id as string | undefined) ?? null, version: next?.version },
+    });
+  }),
   // Kết luận chính thức một khoản Điều 55 (case.eligibility.decide). If-Match bắt buộc là version của hồ sơ (QT-VD1):
   // thiếu 400 issue required, sai dạng 400 issue invalid_format, lệch 409; thành công tăng version, trả ETag mới.
   http.patch(`${BASE}/admin/cases/:id/verification/:code`, async ({ params, request }) => {

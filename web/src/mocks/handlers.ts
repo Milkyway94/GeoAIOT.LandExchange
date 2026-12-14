@@ -10,6 +10,7 @@ import { citizenHandlers } from "./handlers-citizen";
 import { paymentHandlers } from "./handlers-payment";
 import { financeHandlers } from "./handlers-finance";
 import { apiCallHandlers } from "./handlers-api-calls";
+import { exportHandlers } from "./handlers-exports";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
@@ -78,6 +79,8 @@ export const handlers = [
   ...accessReviewHandlers,
   // Xem thử bản nháp mẫu thông báo (A-15, T2.C5).
   ...templateHandlers,
+  // POST /admin/exports cho A-07, A-14 (T3.3b).
+  ...exportHandlers,
   // A-14 nhật ký gọi kết nối (T3.3).
   ...apiCallHandlers,
   // A-11 hàng đợi lỗi đồng bộ và phiên đồng bộ (T2.11).

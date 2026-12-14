@@ -10,7 +10,9 @@ import { useRemoteSigning, type RemoteSigning } from "@/features/signing/useRemo
 export interface OfficerAction<B extends Record<string, unknown>> {
   /** Mã thao tác theo QT-SIG1, ví dụ case.reject, restriction.release. */
   actionCode: string;
-  targetType: "transaction_case" | "parcel_restriction";
+  // CẦN CHỐT: T3.3b-ESCROW-SIGN-TARGET — docs/09 mục 9.4a, QT-F17 chưa nêu target_type khi ký thao tác trên khoản cọc;
+  // dùng tên bảng escrow_deposit như transaction_case, parcel_restriction.
+  targetType: "transaction_case" | "parcel_restriction" | "escrow_deposit";
   targetId: string;
   /** Giá trị If-Match gửi kèm thao tác; null khi thao tác không dùng khoá lạc quan. */
   ifMatch: string | null;

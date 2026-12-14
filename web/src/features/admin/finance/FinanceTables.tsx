@@ -7,88 +7,190 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, DataTable, Pagination, type Column } from "@/design";
 import { formatDate, formatDateTime, formatInt, formatVnd } from "@/lib/format";
 import { Dialog } from "../common/ui";
+import { DisputeCloseDialog, DisputeOpenDialog } from "./DisputeDialogs";
 import {
+  CASE_CODE_MAX,
+  EMPTY_ESCROW_FILTERS,
   ESCROW_STATUSES,
   ESCROW_STATUS_VIEW,
   MISMATCH_STATUSES,
   RECON_STATUS_VIEW,
   RESOLVE_ACTION_LABEL,
+  disputeActionOf,
+  escrowFilterError,
   escrowNote,
+  hasEscrowFilters,
   resolveActionsFor,
   validateResolve,
   type EscrowDeposit,
+  type EscrowFilters,
   type EscrowStatus,
   type ResolveDraft,
   type TreasuryReconciliation,
 } from "./financeView";
 import { useEscrowList, useReconciliations, useResolveReconciliation } from "./queries";
 
-const ESCROW_COLUMNS: readonly Column<EscrowDeposit>[] = [
-  {
-    key: "code",
-    header: "Mã hồ sơ",
-    render: (e) => (
-      <span className="a-cell2">
-        <Link className="mono a-link" href={`/admin/ho-so/${encodeURIComponent(e.case_code ?? "")}`}>
-          {e.case_code ?? "—"}
-        </Link>
-        {escrowNote(e) ? <span className="a-cell2__sub">{escrowNote(e)}</span> : null}
-      </span>
-    ),
-  },
-  { key: "who", header: "Bên đặt cọc", render: (e) => e.depositor_name ?? "—" },
-  { key: "amount", header: "Số tiền (đ)", numeric: true, render: (e) => <span className="tn">{formatVnd(e.amount_vnd)}</span> },
-  { key: "in", header: "Ngày nộp", render: (e) => <span className="tn">{formatDate(e.deposited_at)}</span> },
-  { key: "until", header: "Giữ đến", render: (e) => <span className="tn">{e.status === "holding" || e.status === "overdue" ? formatDate(e.hold_until) : "—"}</span> },
-  {
-    key: "status",
-    header: "Trạng thái",
-    render: (e) => (e.status ? <Badge tone={ESCROW_STATUS_VIEW[e.status].tone}>{ESCROW_STATUS_VIEW[e.status].label}</Badge> : "—"),
-  },
-];
+const DISPUTE_BUTTON_LABEL = { open: "Ghi nhận tranh chấp", close: "Ghi nhận căn cứ đóng" } as const;
+
+function escrowColumns(canRecord: boolean, onAct: (e: EscrowDeposit, kind: "open" | "close") => void): Column<EscrowDeposit>[] {
+  return [
+    {
+      key: "code",
+      header: "Mã hồ sơ",
+      render: (e) => (
+        <span className="a-cell2">
+          <Link className="mono a-link" href={`/admin/ho-so/${encodeURIComponent(e.case_code ?? "")}`}>
+            {e.case_code ?? "—"}
+          </Link>
+          {escrowNote(e) ? <span className="a-cell2__sub">{escrowNote(e)}</span> : null}
+        </span>
+      ),
+    },
+    { key: "who", header: "Bên đặt cọc", render: (e) => e.depositor_name ?? "—" },
+    { key: "amount", header: "Số tiền (đ)", numeric: true, render: (e) => <span className="tn">{formatVnd(e.amount_vnd)}</span> },
+    { key: "in", header: "Ngày nộp", render: (e) => <span className="tn">{formatDate(e.deposited_at)}</span> },
+    { key: "until", header: "Giữ đến", render: (e) => <span className="tn">{e.status === "holding" || e.status === "overdue" ? formatDate(e.hold_until) : "—"}</span> },
+    {
+      key: "status",
+      header: canRecord ? "Trạng thái · ghi nhận" : "Trạng thái",
+      render: (e) => {
+        const badge = e.status ? <Badge tone={ESCROW_STATUS_VIEW[e.status].tone}>{ESCROW_STATUS_VIEW[e.status].label}</Badge> : "—";
+        // Không có nút giải ngân, hoàn trả ở đây; khoản đang tranh chấp chỉ có ghi nhận căn cứ đóng (BR-044).
+        const kind = canRecord ? disputeActionOf(e.status) : null;
+        if (!kind || !e.id) return badge;
+        return (
+          <span className="fin-status-act">
+            {badge}
+            <Button variant="secondary" size="sm" onClick={() => onAct(e, kind)}>
+              {DISPUTE_BUTTON_LABEL[kind]}
+            </Button>
+          </span>
+        );
+      },
+    },
+  ];
+}
 
 interface EscrowTableProps {
   /** Cố định trạng thái (thẻ "Hoàn trả"); không truyền thì có bộ lọc trạng thái. */
   fixed?: readonly EscrowStatus[];
+  /** Có quyền escrow.dispute.record: hiện cột ghi nhận tranh chấp. */
+  canRecordDispute?: boolean;
 }
 
-/** Bảng tiền cọc theo trạng thái (Escrow.dc.html). Không có nút giải ngân, hoàn trả: artboard không vẽ. */
-export function EscrowTable({ fixed }: EscrowTableProps) {
-  const [status, setStatus] = useState<EscrowStatus | "">("");
+function EscrowFilterBar({ value, onApply }: { value: EscrowFilters; onApply: (f: EscrowFilters) => void }) {
+  const [draft, setDraft] = useState<EscrowFilters>(value);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <form
+      className="a-filters"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const found = escrowFilterError(draft);
+        setErr(found);
+        if (!found) onApply(draft);
+      }}
+    >
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="esc-status">
+          Trạng thái
+        </label>
+        <select
+          id="esc-status"
+          className="field__control field__control--dense"
+          value={draft.status}
+          onChange={(e) => setDraft({ ...draft, status: e.target.value as EscrowStatus | "" })}
+        >
+          <option value="">Tất cả trạng thái</option>
+          {ESCROW_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {ESCROW_STATUS_VIEW[s].label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="esc-code">
+          Mã hồ sơ
+        </label>
+        <input
+          id="esc-code"
+          className="field__control field__control--dense mono"
+          maxLength={CASE_CODE_MAX}
+          placeholder="Khớp đúng hoặc phần đầu"
+          value={draft.caseCode}
+          onChange={(e) => setDraft({ ...draft, caseCode: e.target.value })}
+        />
+      </div>
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="esc-from">
+          Nộp từ ngày
+        </label>
+        <input id="esc-from" type="date" className="field__control field__control--dense" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+      </div>
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="esc-to">
+          Đến ngày
+        </label>
+        <input id="esc-to" type="date" className="field__control field__control--dense" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+      </div>
+      <Button type="submit" variant="secondary" size="sm">
+        Lọc
+      </Button>
+      {hasEscrowFilters(value) ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => {
+            setDraft(EMPTY_ESCROW_FILTERS);
+            setErr(null);
+            onApply(EMPTY_ESCROW_FILTERS);
+          }}
+        >
+          Xoá bộ lọc
+        </Button>
+      ) : null}
+      {err ? (
+        <p className="field__error fin-filter-err" role="alert">
+          {err}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+/** Bảng tiền cọc theo trạng thái (Escrow.dc.html), lọc ở máy chủ. Không có nút giải ngân, hoàn trả: artboard không vẽ. */
+export function EscrowTable({ fixed, canRecordDispute = false }: EscrowTableProps) {
+  const [filters, setFilters] = useState<EscrowFilters>(EMPTY_ESCROW_FILTERS);
   const [page, setPage] = useState(1);
-  const statuses = fixed ?? (status ? [status] : []);
-  const q = useEscrowList(statuses, page);
+  const [acting, setActing] = useState<{ deposit: EscrowDeposit; kind: "open" | "close" } | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const q = useEscrowList(filters, page, fixed);
   const meta = q.data?.meta;
+  const filtered = hasEscrowFilters(filters);
   return (
     <>
       {fixed ? null : (
-        <div className="a-filters">
-          <div className="a-filters__field">
-            <label className="field__label" htmlFor="esc-status">
-              Trạng thái
-            </label>
-            <select
-              id="esc-status"
-              className="field__control field__control--dense"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as EscrowStatus | "");
-                setPage(1);
-              }}
-            >
-              <option value="">Tất cả trạng thái</option>
-              {ESCROW_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {ESCROW_STATUS_VIEW[s].label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <EscrowFilterBar
+          value={filters}
+          onApply={(f) => {
+            setFilters(f);
+            setPage(1);
+          }}
+        />
       )}
+      {done ? (
+        <p className="a-hint a-pad fin-done" role="status">
+          {done}
+        </p>
+      ) : null}
       <DataTable
         caption="Tiền đặt cọc"
-        columns={ESCROW_COLUMNS}
+        columns={escrowColumns(canRecordDispute, (deposit, kind) => {
+          setDone(null);
+          setActing({ deposit, kind });
+        })}
         rows={q.data?.data}
         rowKey={(e) => e.id ?? e.case_code ?? ""}
         isLoading={q.isPending}
@@ -97,13 +199,33 @@ export function EscrowTable({ fixed }: EscrowTableProps) {
         empty={
           fixed
             ? { title: "Chưa có khoản hoàn trả", reason: "Chưa có khoản tiền cọc nào được Kho bạc hoàn trả trong phạm vi của bạn." }
-            : { title: "Không có khoản tiền cọc nào", reason: status ? "Không có khoản nào ở trạng thái đang lọc." : "Chưa có hồ sơ nào ở bước đặt cọc trong phạm vi của bạn." }
+            : { title: "Không có khoản tiền cọc nào", reason: filtered ? "Không có khoản nào khớp bộ lọc đang áp." : "Chưa có hồ sơ nào ở bước đặt cọc trong phạm vi của bạn." }
         }
         totalItems={meta?.total_items}
         unitLabel="khoản"
         dense
       />
       {(meta?.total_pages ?? 0) > 1 ? <Pagination page={page} totalPages={meta?.total_pages ?? 1} onChange={setPage} label="Phân trang tiền cọc" /> : null}
+      {acting?.kind === "open" ? (
+        <DisputeOpenDialog
+          deposit={acting.deposit}
+          onClose={() => setActing(null)}
+          onDone={(m) => {
+            setActing(null);
+            setDone(m);
+          }}
+        />
+      ) : null}
+      {acting?.kind === "close" ? (
+        <DisputeCloseDialog
+          deposit={acting.deposit}
+          onClose={() => setActing(null)}
+          onDone={(m) => {
+            setActing(null);
+            setDone(m);
+          }}
+        />
+      ) : null}
     </>
   );
 }
