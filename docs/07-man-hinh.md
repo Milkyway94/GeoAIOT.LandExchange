@@ -924,10 +924,20 @@ PATCH /api/v1/admin/templates/{code}/drafts/{draft_id}
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/preview
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/publish
 POST  /api/v1/admin/templates/{code}/versions/{version_no}/withdraw
+GET   /api/v1/admin/document-templates
+POST  /api/v1/admin/document-templates
+GET   /api/v1/admin/document-templates/{code}
+POST  /api/v1/admin/document-templates/{code}/drafts
+PATCH /api/v1/admin/document-templates/{code}/drafts/{draft_id}
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/preview
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/publish
+POST  /api/v1/admin/document-templates/{code}/versions/{version_no}/withdraw
 GET   /api/v1/admin/reject-reasons
 PUT   /api/v1/admin/reject-reasons/{code}
 GET   /api/v1/admin/settings
 ```
+
+Hai nhóm mẫu gọi hai nhóm đường dẫn (task T4.C1, **đề xuất của tài liệu**, `CC-152` còn mở; [API](04-api.md) mục 3.19, `QT-TP9`): nhóm "Mẫu thông báo" dùng `/admin/templates/**` (`notification-service`), nhóm "Biểu mẫu hành chính" dùng `/admin/document-templates/**` (`document-service`). Bảng mẫu gộp hai danh sách và ghi cột loại; mã quyền, hai bước soạn và phát hành, và luật người phát hành khác người soạn giống nhau ở cả hai nhóm.
 
 Mẫu **không sửa trực tiếp**: soạn bản nháp (`template.draft`, chỉ `system_admin`) rồi phát hành (`template.publish`, chỉ `unit_leader`), và người phát hành không được là người soạn bản nháp đó (`AC-006`, `AC-008`). Màn hình không được có một nút gộp hai bước. Mỗi văn bản đã gửi lưu mã mẫu, số phiên bản đã dùng và toàn văn sau khi điền biến, nên khi công dân khiếu nại thì cán bộ mở đúng bản đã gửi, không phải bản mẫu hiện tại. Mẫu từ chối hồ sơ và mẫu trả lại hồ sơ là hai mẫu tách riêng, đúng theo phân biệt `rejected` và `returned`. Cán bộ chọn lý do từ chối từ danh mục chuẩn, không nhập tự do, và căn cứ pháp lý tự điền theo lý do đã chọn (`BR-009`).
 Trạng thái rỗng: nhóm mẫu được chọn chưa có mẫu nào thì nêu rõ; không hiển thị bảng trống.
@@ -982,10 +992,18 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 GET  /api/v1/admin/retention-policies
 GET  /api/v1/admin/retention-policies/{code}
 PUT  /api/v1/admin/retention-policies/{code}
+POST /api/v1/admin/retention-policies
+GET  /api/v1/admin/retention-policies/{code}/history
 GET  /api/v1/admin/retention-due-items
 POST /api/v1/admin/retention-due-items/{id}/confirm-destruction
+GET  /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds/{id}/release
 GET  /api/v1/admin/templates
+GET  /api/v1/admin/document-templates
 ```
+
+Từ task T4.C1 (**đề xuất của tài liệu**, [API](04-api.md) `QT-RT5a`–`QT-RT12`): **đề nghị tiêu huỷ là việc của tác vụ nền, duyệt là việc của lãnh đạo đơn vị** (`QT-RT7`); màn hình không có nút cán bộ đề nghị tiêu huỷ một tài liệu chưa đến hạn. Khối "hồ sơ bị khoá không được huỷ" đọc `/admin/retention-legal-holds`; đặt và gỡ cờ là hai nút của `unit_leader`, đều buộc nhập lý do, không có nút gộp. Lịch sử sửa một dòng danh mục mở từ `/admin/retention-policies/{code}/history`. Danh mục thêm bằng `POST /admin/retention-policies` khi Sở cung cấp thời hạn (`QT-RT6a`). `system_admin` xem và sửa danh mục nhưng danh sách tài liệu đến hạn và danh sách cờ giữ lại của họ luôn rỗng (`QT-RT12`, ràng buộc 9; `CC-227`).
 
 Xác nhận tiêu huỷ tài liệu đến hạn là `POST /api/v1/admin/retention-due-items/{id}/confirm-destruction`, mã quyền `retention.destroy.confirm`, bước phê duyệt của `unit_leader`; **không tác vụ nào được huỷ dữ liệu mà không có người duyệt**, tác vụ chỉ lập danh sách đề nghị. Cờ khoá huỷ (`legal_hold`) đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm, thông báo đã gửi và nhật ký của hồ sơ đó.
 Trạng thái rỗng: chưa có nhóm nào đến hạn thì danh sách đề nghị huỷ để trống và nêu rõ, không hiển thị như lỗi.

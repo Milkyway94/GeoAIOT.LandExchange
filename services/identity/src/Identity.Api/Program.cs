@@ -61,6 +61,7 @@ public static class Program
         services.AddScoped<AccessDirectoryService>();
         services.AddScoped<AccessReviewService>();
         services.AddScoped<SubjectScopeValidator>();
+        services.AddScoped<PrivacyRequestViewFactory>();
         services.AddScoped<PrivacyRequestIntakeService>();
         services.AddScoped<PrivacyRequestHandlingService>();
         services.AddScoped<PrivacyDeadlineMonitor>();

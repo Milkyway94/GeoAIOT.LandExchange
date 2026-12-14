@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Identity.Application;
 using Identity.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -69,9 +70,16 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
             "UPDATE identity.data_subject_request SET due_at = due_at + interval '24 hours' WHERE id = @id", ("id", id)));
         Assert.Contains("72", ex.MessageText, StringComparison.Ordinal);
 
-        using (var related = await SubmitAsync(citizen, Create("access", relatedCase: "HS-GIA-LAP-1"), NewKey()))
+        // related_case_code đã bỏ khỏi thân (T4.C0, phá tương thích): khoá lạ.
+        using (var oldField = await SubmitAsync(citizen, new JsonObject
         {
-            Assert.Equal(HttpStatusCode.BadRequest, related.StatusCode);
+            ["request_type"] = "access",
+            ["subject_scope"] = "all",
+            ["request_text"] = "x",
+            ["related_case_code"] = "CT-TA-012-033",
+        }, NewKey()))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, oldField.StatusCode);
         }
 
         using (var badScope = await SubmitAsync(citizen, Create("access", scope: "khong_co_trong_danh_muc"), NewKey()))
@@ -222,6 +230,7 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
             && e["payload"]?["details"]?["request_id"]?.GetValue<string>() == id.ToString("D"));
         var ledger = audit["payload"]!["ledger_record"]!;
         Assert.Equal("data_subject_request_action", ledger["source_table"]!.GetValue<string>());
+        Assert.Equal("privacy_request_decision", ledger["record_type"]!.GetValue<string>());
         Assert.Equal("immediate", audit["payload"]!["anchor_mode"]!.GetValue<string>());
         Assert.Equal(TestData.LeaderA.Id.ToString("D"), audit["actor"]!["id"]!.GetValue<string>());
         var actionId = Guid.Parse(ledger["record_id"]!.GetValue<string>());
@@ -229,10 +238,16 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
             "SELECT action_code::text FROM identity.data_subject_request_action WHERE id = @a AND audit_log_id = @l",
             ("a", actionId), ("l", Guid.Parse(audit["aggregate_id"]!.GetValue<string>()))))?.ToString());
 
-        // Đã trả lời thì không trả lời lại.
+        // Đã trả lời thì không trả lời, phân công, từ chối lại (details already_closed; xem báo cáo T4.9 về mã 422).
         using (var again = await RespondAsync(TestData.LeaderA, id))
         {
             Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+            Assert.Contains("already_closed", await again.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        using (var reassign = await AssignAsync(id, TestData.VerifierA.Id))
+        {
+            Assert.Contains("already_closed", await reassign.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
 
         using var own = await app.SendAsync(HttpMethod.Get, $"/api/v1/me/privacy-requests/{id}", citizen);
@@ -250,6 +265,7 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         using (var refuseAccess = await RefuseAsync(TestData.LeaderA, id, "Căn cứ giả lập"))
         {
             Assert.Equal(HttpStatusCode.BadRequest, refuseAccess.StatusCode);
+            Assert.Contains("refuse_only_deletion", await refuseAccess.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
 
         using (var notYours = await RespondAsync(TestData.VerifierA, id))
@@ -268,7 +284,8 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         Assert.Equal("answered", JsonNode.Parse(answeredText)!["data"]!["status"]!.GetValue<string>());
         var audit = await app.WaitForEventAsync("audit.entry_recorded", e => e["payload"]?["action_code"]?.GetValue<string>() == "privacy.request.answer"
             && e["payload"]?["details"]?["request_id"]?.GetValue<string>() == id.ToString("D"));
-        Assert.Equal("legal_data_change", audit["payload"]!["ledger_record"]!["record_type"]!.GetValue<string>());
+        Assert.Equal("privacy_request_decision", audit["payload"]!["ledger_record"]!["record_type"]!.GetValue<string>());
+        Assert.Equal("immediate", audit["payload"]!["anchor_mode"]!.GetValue<string>());
         Assert.Equal(TestData.VerifierA.Id.ToString("D"), (await app.ScalarAsync(
             "SELECT answered_by_officer_id FROM identity.data_subject_request WHERE id = @id", ("id", id)))!.ToString());
     }
@@ -301,11 +318,18 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         Assert.Equal(1L, await app.ScalarAsync(
             "SELECT count(*) FROM identity.data_subject_request_action WHERE request_id = @id AND action_code = 'reminder_sent'", ("id", dueSoon)));
 
-        await app.WaitForEventAsync("security.alert_raised", e => e["payload"]?["alert_code"]?.GetValue<string>() == "privacy_request_overdue"
-            && e["payload"]?["details"]?["request_id"]?.GetValue<string>() == late.ToString("D")
+        // Sự kiện riêng privacy_request.* (T4.C0), không còn security.alert_raised; đúng schema, không có dữ liệu cá nhân.
+        var overdueEvent = await app.WaitForEventAsync("privacy_request.overdue", e => e["payload"]?["request_id"]?.GetValue<string>() == late.ToString("D")
             && e["payload"]?["admin_unit_code"]?.GetValue<string>() == TestData.WardA1);
-        await app.WaitForEventAsync("security.alert_raised", e => e["payload"]?["alert_code"]?.GetValue<string>() == "privacy_request_due_soon"
-            && e["payload"]?["details"]?["request_id"]?.GetValue<string>() == dueSoon.ToString("D"));
+        var dueSoonEvent = await app.WaitForEventAsync("privacy_request.due_soon", e => e["payload"]?["request_id"]?.GetValue<string>() == dueSoon.ToString("D"));
+        foreach (var (evt, schemaFile) in new[] { (overdueEvent, "privacy_request.overdue"), (dueSoonEvent, "privacy_request.due_soon") })
+        {
+            var result = EventSchemas.Evaluate($"schemas/{schemaFile}.v1.schema.json", System.Text.Encoding.UTF8.GetBytes(evt.ToJsonString()));
+            Assert.True(result.IsValid, EventSchemas.Describe(result));
+        }
+
+        await app.WaitForEventAsync("audit.entry_recorded", e => e["payload"]?["action_code"]?.GetValue<string>() == "privacy.request.overdue"
+            && e["payload"]?["target_id"]?.GetValue<string>() == late.ToString("D"));
 
         // Quá hạn vẫn hiện trong bộ lọc quá hạn của lãnh đạo và vẫn trả lời được (không tự đóng).
         using var overdueList = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/privacy-requests?is_overdue=true&page_size=100", Officer(TestData.LeaderA));
@@ -315,6 +339,102 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         using var lateAnswer = await RespondAsync(TestData.LeaderA, late);
         Assert.Equal(HttpStatusCode.OK, lateAnswer.StatusCode);
         Assert.True(JsonNode.Parse(await lateAnswer.Content.ReadAsStringAsync(Ct))!["data"]!["is_overdue"]!.GetValue<bool>());
+
+        // Bộ lọc is_overdue (T4.C0): true chỉ yêu cầu quá hạn mà chưa trả lời; đã trả lời (kể cả trễ) thuộc false.
+        using var afterAnswer = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/privacy-requests?is_overdue=true&page_size=100", Officer(TestData.LeaderA));
+        var afterText = await afterAnswer.Content.ReadAsStringAsync(Ct);
+        OpenApiContract.AssertResponse("/admin/privacy-requests", "get", 200, afterText);
+        Assert.DoesNotContain(JsonNode.Parse(afterText)!["data"]!.AsArray(), r => r!["id"]!.GetValue<string>() == late.ToString("D"));
+        using var notOverdue = await app.SendAsync(
+            HttpMethod.Get, "/api/v1/admin/privacy-requests?is_overdue=false&request_type=restriction&page_size=100", Officer(TestData.LeaderA));
+        var notOverdueData = JsonNode.Parse(await notOverdue.Content.ReadAsStringAsync(Ct))!["data"]!.AsArray();
+        Assert.Contains(notOverdueData, r => r!["id"]!.GetValue<string>() == late.ToString("D"));
+        Assert.Contains(notOverdueData, r => r!["id"]!.GetValue<string>() == fresh.ToString("D"));
+        Assert.All(notOverdueData, r => Assert.Equal("restriction", r!["request_type"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task RelatedCase_CheckedByCaseAccess_AndCodeResolvedOnRead()
+    {
+        var (citizen, citizenId) = await CitizenAsync(TestData.WardA1);
+        var ownCase = Guid.CreateVersion7();
+        var partyCase = Guid.CreateVersion7();
+        var foreignCase = Guid.CreateVersion7();
+        app.CaseReferences.Cases[ownCase] = new CaseReference(ownCase, "CT-TA-012-033", citizenId, []);
+        app.CaseReferences.Cases[partyCase] = new CaseReference(partyCase, "TC-TA-012-040", Guid.CreateVersion7(), [citizenId]);
+        app.CaseReferences.Cases[foreignCase] = new CaseReference(foreignCase, "CT-NK-025-148", Guid.CreateVersion7(), [Guid.CreateVersion7()]);
+
+        // Hồ sơ không có và hồ sơ của người khác trả cùng một lỗi trên trường related_case_id, không ghi gì.
+        foreach (var bad in new[] { Guid.CreateVersion7(), foreignCase })
+        {
+            using var rejected = await SubmitAsync(citizen, Create("access", relatedCase: bad), NewKey());
+            var text = await rejected.Content.ReadAsStringAsync(Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Equal("related_case_id", JsonNode.Parse(text)!["error"]!["details"]![0]!["field"]!.GetValue<string>());
+        }
+
+        var unreachable = Guid.CreateVersion7();
+        app.CaseReferences.Unavailable[unreachable] = true;
+        using (var down = await SubmitAsync(citizen, Create("access", relatedCase: unreachable), NewKey()))
+        {
+            Assert.Equal(HttpStatusCode.BadGateway, down.StatusCode);
+            OpenApiContract.AssertError(await down.Content.ReadAsStringAsync(Ct), "INTEGRATION_UNAVAILABLE");
+        }
+
+        Assert.Equal(0L, await app.ScalarAsync("SELECT count(*) FROM identity.data_subject_request WHERE citizen_id = @c", ("c", citizenId)));
+
+        using var created = await SubmitAsync(citizen, Create("access", relatedCase: ownCase), NewKey());
+        var createdText = await created.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        OpenApiContract.AssertResponse("/me/privacy-requests", "post", 201, createdText);
+        var data = JsonNode.Parse(createdText)!["data"]!;
+        Assert.Equal(ownCase.ToString("D"), data["related_case_id"]!.GetValue<string>());
+        Assert.Equal("CT-TA-012-033", data["related_case_code"]!.GetValue<string>());
+        Assert.Null(data["subject_full_name"]); // khối chủ thể chỉ ở /admin/privacy-requests**
+        var id = Guid.Parse(data["id"]!.GetValue<string>());
+        Assert.Equal(ownCase, (Guid)(await app.ScalarAsync("SELECT related_case_id FROM identity.data_subject_request WHERE id = @id", ("id", id)))!);
+
+        using (var asParty = await SubmitAsync(citizen, Create("correction", relatedCase: partyCase), NewKey()))
+        {
+            Assert.Equal(HttpStatusCode.Created, asParty.StatusCode);
+        }
+
+        // Không gọi được transaction-service lúc đọc: related_case_code null, related_case_id vẫn có.
+        app.CaseReferences.Unavailable[ownCase] = true;
+        try
+        {
+            using var own = await app.SendAsync(HttpMethod.Get, $"/api/v1/me/privacy-requests/{id}", citizen);
+            var ownData = JsonNode.Parse(await own.Content.ReadAsStringAsync(Ct))!["data"]!;
+            Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+            Assert.Equal(ownCase.ToString("D"), ownData["related_case_id"]!.GetValue<string>());
+            Assert.Null(ownData["related_case_code"]);
+        }
+        finally
+        {
+            app.CaseReferences.Unavailable.TryRemove(ownCase, out _);
+        }
+
+        // Phía cán bộ: chủ thể đã che (A-17), mã hồ sơ, và bản ghi kiểm toán danh sách nêu từng yêu cầu.
+        using var leaderOne = await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/privacy-requests/{id}", Officer(TestData.LeaderA));
+        var leaderText = await leaderOne.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.OK, leaderOne.StatusCode);
+        OpenApiContract.AssertResponse("/admin/privacy-requests/{id}", "get", 200, leaderText);
+        var leaderData = JsonNode.Parse(leaderText)!["data"]!;
+        Assert.Equal("CT-TA-012-033", leaderData["related_case_code"]!.GetValue<string>());
+        Assert.False(string.IsNullOrWhiteSpace(leaderData["subject_full_name"]!.GetValue<string>()));
+        var masked = leaderData["subject_national_id_masked"]!.GetValue<string>();
+        var stored = (string)(await app.ScalarAsync("SELECT national_id_masked FROM identity.citizen WHERE id = @c", ("c", citizenId)))!;
+        Assert.Equal(stored, masked);
+        Assert.Contains('•', masked);
+
+        using var leaderList = await app.SendAsync(HttpMethod.Get, "/api/v1/admin/privacy-requests?request_type=access,correction&status=submitted,processing&page_size=100", Officer(TestData.LeaderA));
+        var listText = await leaderList.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.OK, leaderList.StatusCode);
+        OpenApiContract.AssertResponse("/admin/privacy-requests", "get", 200, listText);
+        Assert.Contains(JsonNode.Parse(listText)!["data"]!.AsArray(), r => r!["id"]!.GetValue<string>() == id.ToString("D")
+            && r["subject_national_id_masked"]!.GetValue<string>() == stored);
+        await app.WaitForEventAsync("audit.entry_recorded", e => e["payload"]?["action_code"]?.GetValue<string>() == "privacy.request.list"
+            && e["payload"]?["details"]?["request_ids"] is JsonArray ids && ids.Any(x => x?.GetValue<string>() == id.ToString("D")));
     }
 
     [Fact]
@@ -409,12 +529,12 @@ public sealed class PrivacyRequestApiTests(IdentityAppFixture app)
         return (token, id);
     }
 
-    private static JsonObject Create(string type, string scope = "all", string? relatedCase = null) => new()
+    private static JsonObject Create(string type, string scope = "all", Guid? relatedCase = null) => new()
     {
         ["request_type"] = type,
         ["subject_scope"] = scope,
         ["request_text"] = "Nội dung yêu cầu giả lập",
-        ["related_case_code"] = relatedCase,
+        ["related_case_id"] = relatedCase?.ToString("D"),
     };
 
     private static string NewKey() => "kiem-thu-" + Guid.NewGuid().ToString("N");

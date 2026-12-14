@@ -38,8 +38,8 @@ public static class Masking
     public static string DateOfBirth(DateOnly value) =>
         $"{Dot}{Dot}/{Dot}{Dot}/{value.Year.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)}";
 
-    /// <summary>Mã số thuế: hiện 4 ký tự đầu và 4 ký tự cuối.</summary>
-    public static string TaxCode(string value) => KeepEnds(value, 4, 4);
+    /// <summary>Mã số thuế: che cùng mẫu số định danh, 4 ký tự đầu và 3 ký tự cuối (docs/09 mục 9.4, task T4.C0).</summary>
+    public static string TaxCode(string value) => KeepEnds(value, 4, 3);
 
     /// <summary>
     /// Địa chỉ IP che tám bit cuối (officer_session.client_ip_masked): IPv4 thay byte cuối, IPv6 thay nhóm cuối.
