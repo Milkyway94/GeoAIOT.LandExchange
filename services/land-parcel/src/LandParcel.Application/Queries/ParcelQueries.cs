@@ -195,8 +195,9 @@ public sealed class ParcelQueries(
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderBy(p => p.ParcelCode).Skip(page.Skip).Take(page.PageSize).AsSingleQuery().ToListAsync(cancellationToken);
         var catalog = await catalogProvider.GetAsync(cancellationToken);
+        var openCases = await LatestOpenCasesAsync([.. items.Select(p => p.Id)], cancellationToken);
         return (
-            new PagedResult<ParcelDto>([.. items.Select(p => ParcelMapper.ToCitizenDto(p, catalog))], page.Meta(total)),
+            new PagedResult<ParcelDto>([.. items.Select(p => ParcelMapper.ToCitizenDto(p, catalog, openCases.GetValueOrDefault(p.Id)))], page.Meta(total)),
             summary.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal));
     }
 
@@ -207,7 +208,34 @@ public sealed class ParcelQueries(
             .FirstOrDefaultAsync(p => p.ParcelCode == parcelCode, cancellationToken)
             ?? throw new GdddException(ErrorCodes.NotFound);
         var catalog = await catalogProvider.GetAsync(cancellationToken);
-        return ParcelMapper.ToCitizenDto(parcel, catalog);
+        var openCases = await LatestOpenCasesAsync([parcel.Id], cancellationToken);
+        return ParcelMapper.ToCitizenDto(parcel, catalog, openCases.GetValueOrDefault(parcel.Id));
+    }
+
+    /// <summary>
+    /// Hồ sơ đang mở mới nhất (held_at lớn nhất) của mỗi thửa trong bản chiếu parcel_open_case (QT-P7). Chỉ gọi với
+    /// thửa đã lọc theo chủ sử dụng hiện hành; chính sách hàng p_parcel_open_case_citizen giới hạn tiếp ở CSDL.
+    /// </summary>
+    private async Task<Dictionary<Guid, OpenCaseDto>> LatestOpenCasesAsync(IReadOnlyList<Guid> parcelIds, CancellationToken cancellationToken)
+    {
+        if (parcelIds.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = parcelIds.ToList();
+        var rows = await db.OpenCases.AsNoTracking()
+            .Where(o => ids.Contains(o.ParcelId))
+            .OrderByDescending(o => o.HeldAt).ThenByDescending(o => o.CaseId)
+            .Select(o => new { o.ParcelId, o.CaseId, o.CaseCode })
+            .ToListAsync(cancellationToken);
+        var latest = new Dictionary<Guid, OpenCaseDto>();
+        foreach (var row in rows)
+        {
+            latest.TryAdd(row.ParcelId, new OpenCaseDto(row.CaseId, row.CaseCode));
+        }
+
+        return latest;
     }
 
     private IQueryable<Parcel> CitizenParcels(Guid citizenId) =>

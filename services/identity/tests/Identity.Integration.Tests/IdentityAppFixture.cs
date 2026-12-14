@@ -75,6 +75,9 @@ public sealed class IdentityAppFixture : IAsyncLifetime
     /// <summary>CaseAccessService.HasOpenCases giả (task T4.2).</summary>
     internal FakeOpenCases OpenCases { get; } = new();
 
+    /// <summary>CaseAccessService.GetCaseAccessContext giả (QT-PR14, task T4.9).</summary>
+    internal FakeCaseReferences CaseReferences { get; } = new();
+
     public IServiceProvider Services => _app!.Services;
 
     public async ValueTask InitializeAsync()
@@ -125,6 +128,7 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                 services.AddSingleton<ICitizenSessions>(CitizenSessions);
                 services.AddSingleton<ISettingSource>(Settings);
                 services.AddSingleton<IOpenCaseLookup>(OpenCases);
+                services.AddSingleton<ICaseReferenceLookup>(CaseReferences);
                 services.AddSingleton<IEventPublisher>(Events);
                 services.AddSingleton<IAdminUnitDirectory, FakeAdminUnits>();
                 services.AddSingleton<IStartupFilter, TestClientIpFilter>();

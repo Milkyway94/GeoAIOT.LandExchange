@@ -76,6 +76,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddGrpcClient<CaseAccessService.CaseAccessServiceClient>(o =>
             o.Address = grpc.TransactionService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:TransactionService."));
         services.AddSingleton<IOpenCaseLookup, GrpcOpenCaseLookup>();
+        // Hồ sơ liên quan của yêu cầu chủ thể dữ liệu (QT-PR14, task T4.C0): CaseAccessService.GetCaseAccessContext.
+        services.AddSingleton<ICaseReferenceLookup, GrpcCaseReferenceLookup>();
 
         // Nhắc hạn và đánh dấu quá hạn yêu cầu của chủ thể dữ liệu (QT-PR5, QT-PR6). Không đổi due_at.
         services.Configure<PrivacyDeadlineOptions>(configuration.GetSection(PrivacyDeadlineOptions.SectionName));
