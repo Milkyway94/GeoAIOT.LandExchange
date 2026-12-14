@@ -104,10 +104,10 @@ const (
 	CrossMismatched    CrossCheck = "mismatched"
 )
 
-// RecordType là enum ledger_record_type: danh sách đóng chín loại bản ghi bắt buộc ghi mốc.
+// RecordType là enum ledger_record_type: danh sách đóng mười loại bản ghi bắt buộc ghi mốc (blockchain V006).
 type RecordType string
 
-// Chín loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6).
+// Mười loại bản ghi bắt buộc ghi mốc (docs/09 mục 9.6, docs/04 QT-LG4b).
 const (
 	RecordCaseApproval           RecordType = "case_approval"
 	RecordCaseRejection          RecordType = "case_rejection"
@@ -118,12 +118,15 @@ const (
 	RecordSyncErrorResolution    RecordType = "sync_error_resolution"
 	RecordRetentionDestruction   RecordType = "retention_destruction"
 	RecordPeriodicReportFinalize RecordType = "periodic_report_finalize"
+	// RecordPrivacyRequestDecision: quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (QT-PR12;
+	// db/blockchain V006, task T4.C0, đề xuất của tài liệu).
+	RecordPrivacyRequestDecision RecordType = "privacy_request_decision"
 )
 
-// RecordTypes là đúng chín giá trị của ledger_record_type, theo thứ tự trong lược đồ.
+// RecordTypes là đúng mười giá trị của ledger_record_type, theo thứ tự trong lược đồ.
 var RecordTypes = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordCaseStepChange,
 	RecordLegalDataChange, RecordRestrictionAdd, RecordRestrictionRemove, RecordSyncErrorResolution,
-	RecordRetentionDestruction, RecordPeriodicReportFinalize}
+	RecordRetentionDestruction, RecordPeriodicReportFinalize, RecordPrivacyRequestDecision}
 
 // ParseRecordType kiểm giá trị ledger_record_type.
 func ParseRecordType(s string) (RecordType, error) {
@@ -137,6 +140,8 @@ func ParseRecordType(s string) (RecordType, error) {
 // MandatoryImmediate là bốn loại bản ghi luôn ghi mốc tức thời: đúng tập tối thiểu của khoá
 // anchor_immediate mà trigger guard_system_setting giữ (db/transaction, docs/03 mục 10.6, docs/09
 // QT-R5; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Danh sách chỉ được thêm, không được bớt.
+// privacy_request_decision CHƯA thuộc tập này (docs/09 mục 9.6: chỉ có trong giá trị mặc định của
+// anchor_immediate từ transaction V010); nó nằm trong mặc định GDDD_ANCHOR_IMMEDIATE_TYPES ở config.
 var MandatoryImmediate = []RecordType{RecordCaseApproval, RecordCaseRejection, RecordLegalDataChange, RecordRestrictionAdd}
 
 // Layer là một lớp được ghi trong mỗi lô, kèm vai trò của nó ở pha hiện tại.

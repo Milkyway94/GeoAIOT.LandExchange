@@ -71,3 +71,22 @@ func TestContentValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateAttachmentKeys(t *testing.T) {
+	if err := ValidateAttachmentKeys([]string{"doc/a.pdf", "doc/b.pdf"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateAttachmentKeys(nil); err != nil {
+		t.Fatal(err)
+	}
+	many := make([]string, MaxAttachmentKeys+1)
+	for i := range many {
+		many[i] = string(rune('a'+i%26)) + strings.Repeat("x", i)
+	}
+	for name, keys := range map[string][]string{"rỗng": {""}, "khoảng trắng": {" a"}, "trùng": {"a", "a"},
+		"ký tự điều khiển": {"a\nb"}, "quá dài": {strings.Repeat("k", MaxAttachmentKeyLen+1)}, "quá nhiều": many} {
+		if err := ValidateAttachmentKeys(keys); !IsFieldError(err) {
+			t.Errorf("%s: phải lỗi trường, được %v", name, err)
+		}
+	}
+}

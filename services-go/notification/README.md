@@ -10,7 +10,8 @@ RabbitMQ, nghe sự kiện trên Kafka.
 service nguồn ──tác vụ──▶ RabbitMQ gddd.tasks ─┬─ notification.dispatch.zalo   ─▶ Zalo ZNS (giả lập infra/mocks/zalo)
                                                ├─ notification.dispatch.sms    ─▶ SMS brandname (giả lập infra/mocks/sms)
 Kafka gddd.domain.case ─────▶ events ─tác vụ──┤─ notification.dispatch.email  ─▶ SMTP (mailpit ở dev)
-Kafka gddd.domain.security ─▶ events ─tác vụ──└─ notification.dispatch.in_app ─▶ chỉ ghi bảng notification
+Kafka gddd.domain.security ─▶ events ─tác vụ──┤
+Kafka gddd.domain.privacy_request ─▶ events ──└─ notification.dispatch.in_app ─▶ chỉ ghi bảng notification
                                                  sai schema, lỗi dữ liệu, hoặc lỗi quá 1 + 5 lần giao ─▶ gddd.tasks.dlq
 ```
 
@@ -35,6 +36,14 @@ Sự kiện:
   không tra các bên khác, không họ tên, số định danh. Chống trùng: event_id (Kafka) và `dedup_key`
   `case_party_linked:<case_party_id>:<citizen_id>` (một lần gắn một thông báo dù sự kiện phát lại).
 
+- `privacy_request.due_soon`, `privacy_request.overdue` (topic `gddd.domain.privacy_request`, task T4.11,
+  QT-PR5, QT-PR6): lãnh đạo đơn vị (`unit_leader`, qua `ListOfficersForAssignment` theo `admin_unit_code`
+  của yêu cầu) nhận trong ứng dụng, mẫu `privacy_request_due_soon`, `privacy_request_overdue` (chỉ `in_app`,
+  biến là mã yêu cầu và hạn, đường dẫn `/admin/yeu-cau-du-lieu`). Chủ đề `case_state` là giá trị gần nhất của
+  `chk_notif_topic` (chờ sửa hợp đồng). `dedup_key` `<mẫu>:<request_id>:<officer_id>`. Cán bộ được giao chưa
+  được báo (payload không có `assigned_officer_id`). `admin_unit_code` null hoặc không có lãnh đạo nào: dead
+  letter (CẦN CHỐT T4.11-PRIVACY-CITYWIDE), không bỏ âm thầm.
+
 ## Mẫu thông báo
 
 Lưu ở `notification.notification_template` và `notification_template_version` (db/notification V003).
@@ -58,8 +67,9 @@ qua `libs/go/apperr/pgerr`.
 notification-service -config cau-hinh.env -seed-templates -seed-drafted-by <officer.id người soạn>
 ```
 
-Lệnh ghi đầu mục và **bản nháp v1** cho năm mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4,
-`officer_session_revoked` và `case_party_linked` của T3.8), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
+Lệnh ghi đầu mục và **bản nháp v1** cho bảy mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4,
+`officer_session_revoked`, `case_party_linked` của T3.8, `privacy_request_due_soon`, `privacy_request_overdue`
+của T4.11), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
 thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `officer_session_revoked` chủ đề
 `case_state` phải sửa tay hoặc nạp lại). Sau đó một lãnh
 đạo khác người soạn phát hành từng bản nháp:
@@ -74,13 +84,20 @@ mục 3.24). Tuyến:
 | Tuyến | Mã quyền | Việc |
 |---|---|---|
 | `GET /api/v1/admin/news` | `news.draft` | Mọi tin kể cả bản nháp, tin đã thu hồi; mỗi tin trả phiên bản mới nhất kèm `article_status`, `published_version_no` |
-| `POST /api/v1/admin/news/drafts` | `news.draft` | Tin mới (`category`, `title`, `summary`, `body`, `slug` tuỳ chọn — vắng thì dựng từ tiêu đề) hoặc bản nháp phiên bản mới của tin đã có (`article_id`, các trường còn lại lấy từ phiên bản mới nhất) |
-| `PATCH /api/v1/admin/news/drafts/{id}` | `news.draft` | Sửa bản nháp đang mở của tin `{id}` (= `NewsItem.id`), `If-Match` là `version` của bản nháp |
+| `POST /api/v1/admin/news/drafts` | `news.draft` | Thân `NewsDraftWrite`: tin mới, hoặc bản nháp phiên bản mới của tin đã có (`article_id`) |
+| `PATCH /api/v1/admin/news/drafts/{id}` | `news.draft` | Thân `NewsDraftWrite` (không `article_id`): sửa bản nháp đang mở của tin `{id}` (= `NewsItem.id`), `If-Match` là `version` của bản nháp |
 | `POST /api/v1/admin/news/drafts/{id}/publish` | `news.publish` | Phát hành bản nháp đang mở |
-| `POST /api/v1/admin/news/{id}/withdraw` | `news.publish` | Thu hồi, bắt buộc `reason` |
+| `POST /api/v1/admin/news/{id}/withdraw` | `news.publish` | Thu hồi, thân `NewsWithdrawRequest`: bắt buộc `reason`; `reason_code` có giá trị thì 400 tới khi chốt CC-224 |
 | `GET /api/v1/news`, `GET /api/v1/news/{slug}` | không đăng nhập | Tin đang phát hành (`category`, `q`, `sort`, `meta.category_counts`); chi tiết kèm `version_history`, `version_no`; tin đã thu hồi vẫn mở được kèm người, lúc, lý do. `Cache-Control: public, max-age=300` |
 
-- Không có cờ phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400.
+- `NewsDraftWrite` (QT-NW9, T4.C0): `category`, `title`, `summary`, `body` bắt buộc ở cả POST và PATCH; `slug`
+  tuỳ chọn (vắng thì dựng từ tiêu đề); `is_pinned` vắng thì giữ; `attachment_keys` vắng thì rỗng. Không có cờ
+  phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400. `is_pinned` là cột của tin, không theo phiên bản:
+  chỉ đổi được khi tin chưa từng phát hành, nếu không trả 422 (CẦN CHỐT T4.11-NEWS-PIN).
+- Phản hồi tạo, sửa, phát hành, thu hồi là `NewsItem`; ở `/admin/news**` có thêm `article_status`,
+  `published_version_no`, `is_pinned`, `attachment_keys`.
+- Dòng `audit_log` của phát hành, thu hồi dùng `category = config_change` (QT-NW12), mã `news.publish`,
+  `news.withdraw`.
 - Người phát hành không được là người soạn **hoặc người đã sửa** bản nháp (đọc từ các dòng
   `draft_created`, `draft_updated` của `content_publication_log`), kể cả khi có cả hai quyền: 403
   `PUBLISH_SELF_APPROVAL_FORBIDDEN` (QT-NW2, AC-006). `chk_nav_no_self_publish` chặn thêm ở CSDL.

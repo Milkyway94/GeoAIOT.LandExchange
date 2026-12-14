@@ -16,7 +16,7 @@ func baseParcel() ilis.Parcel {
 		IlisParcelID: "ILIS-GL-000001", MapSheetNo: "25", ParcelNo: "148", AdminUnitCode: "92TA",
 		AreaCentiM2: 12050,
 		Certificate: &ilis.Certificate{CertificateNo: "GL 000101", Status: "issued", AreaCentiM2: 12050},
-		LandUsers:   []ilis.LandUser{{OwnerKind: "citizen", FullName: "Nguyễn Văn A", NationalID: "999000000001", NationalIDMasked: "999******001"}},
+		LandUsers:   []ilis.LandUser{{OwnerKind: "citizen", FullName: "Nguyễn Văn A", NationalID: "999000000001", NationalIDMasked: "9990•••••001"}},
 	}
 }
 
@@ -75,7 +75,7 @@ func TestOwnerMismatch(t *testing.T) {
 	if f := OwnerMismatch(p.LandUsers, same, pepper); f != nil {
 		t.Fatalf("cùng người: %+v", f)
 	}
-	diff := []platform.Owner{{FullName: "Nguyễn Văn Á", NationalIDHash: hash, NationalIDMasked: "999******001"}}
+	diff := []platform.Owner{{FullName: "Nguyễn Văn Á", NationalIDHash: hash, NationalIDMasked: "9990•••••001"}}
 	f := OwnerMismatch(p.LandUsers, diff, pepper)
 	if f == nil || f.Code != CodeMismatchOwner {
 		t.Fatal("khác dấu thanh phải là lệch")
@@ -120,8 +120,8 @@ func TestHashMatchesADR011(t *testing.T) {
 // của quy tắc lệch tái phát (docs/03 mục 10.5) ổn định giữa các lượt.
 func TestOwnerMismatchStableOrder(t *testing.T) {
 	users := []ilis.LandUser{
-		{OwnerKind: "citizen", FullName: "Trần Thị B", NationalIDMasked: "999******002"},
-		{OwnerKind: "citizen", FullName: "Lê Văn C", NationalIDMasked: "999******003"},
+		{OwnerKind: "citizen", FullName: "Trần Thị B", NationalIDMasked: "9990•••••002"},
+		{OwnerKind: "citizen", FullName: "Lê Văn C", NationalIDMasked: "9990•••••003"},
 	}
 	owners := []platform.Owner{{FullName: "Phạm Văn D"}, {FullName: "Ngô Thị E"}}
 	rev := func(u []ilis.LandUser, o []platform.Owner) ([]ilis.LandUser, []platform.Owner) {

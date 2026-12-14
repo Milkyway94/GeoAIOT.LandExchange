@@ -8,6 +8,7 @@
 
 | Gói | Việc |
 |---|---|
+| `internal/idmask` | Mẫu che số định danh duy nhất (docs/09 mục 9.4, T4.C0): 4 chữ số đầu, mỗi chữ số giữa một `•`, 3 chữ số cuối; không quá 7 chữ số che toàn bộ; chuỗi không toàn chữ số (đã che kiểu khác) không dựng. `owner_ref_masked` của `ilis.parcel_snapshot_synced` và `national_id_masked` của chủ sử dụng iLIS đều dựng lại từ `national_id`, không chuyển `national_id_masked` do iLIS gửi (task T4.11) |
 | `internal/ilis` | Client HTTP: timeout, giới hạn tần suất, thử lại theo nhóm lỗi (transport, rate_limit; auth và contract không thử lại), bộ ngắt mạch, kiểm lược đồ phản hồi, che đường dẫn |
 | `internal/monitor` | Ghi `integration_call_log` cho mọi lần gọi; đánh giá healthy, degraded, down; phát `integration.degraded` |
 | `internal/syncer` | Phiên `ilis_full` theo lịch, `ilis_delta` theo lịch và theo webhook; so khớp bốn loại lệch |

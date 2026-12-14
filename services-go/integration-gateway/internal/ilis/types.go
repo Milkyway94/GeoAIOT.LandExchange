@@ -15,6 +15,8 @@ import (
 	"math/big"
 	"strings"
 	"time"
+
+	"gddd-cantho/services-go/integration-gateway/internal/idmask"
 )
 
 // Parcel là thửa đất theo iLIS sau khi kiểm lược đồ. Diện tích lưu bằng phần trăm mét vuông
@@ -54,9 +56,10 @@ type Certificate struct {
 // LandUser là chủ sử dụng theo iLIS. NationalID là dữ liệu cá nhân dạng rõ: chỉ dùng để băm
 // (ADR-011), không ghi log, không lưu, không đưa vào sự kiện.
 type LandUser struct {
-	OwnerKind        string // enum party_kind
-	FullName         string
-	NationalID       string
+	OwnerKind  string // enum party_kind
+	FullName   string
+	NationalID string
+	// NationalIDMasked dựng từ NationalID theo mẫu che chung (idmask); rỗng khi không dựng được.
 	NationalIDMasked string
 	ShareRatio       string // thập phân bốn chữ số hoặc rỗng
 	IsPrimary        bool
@@ -365,10 +368,12 @@ func (w wireLandUser) toLandUser() (LandUser, error) {
 		return LandUser{}, err
 	}
 	return LandUser{
-		OwnerKind:        w.OwnerKind,
-		FullName:         w.FullName,
-		NationalID:       strings.TrimSpace(w.NationalID),
-		NationalIDMasked: w.NationalIDMasked,
+		OwnerKind:  w.OwnerKind,
+		FullName:   w.FullName,
+		NationalID: strings.TrimSpace(w.NationalID),
+		// Dựng lại theo mẫu che chung (docs/09 mục 9.4); bỏ national_id_masked do iLIS gửi vì iLIS có
+		// thể che kiểu khác ("999******001"), không chuyển nguyên chuỗi đó đi đâu.
+		NationalIDMasked: idmask.NationalIDOrEmpty(w.NationalID),
 		ShareRatio:       ratio,
 		IsPrimary:        w.IsPrimary,
 	}, nil

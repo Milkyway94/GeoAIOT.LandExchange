@@ -268,8 +268,8 @@ func publishSeeds(ctx context.Context) error {
 		drafts[code] = id
 	}
 	rows.Close()
-	if len(drafts) != 5 {
-		return fmt.Errorf("phải có năm bản nháp khởi tạo (T3.8 thêm case_party_linked), có %d", len(drafts))
+	if len(drafts) != 7 {
+		return fmt.Errorf("phải có bảy bản nháp khởi tạo (T3.8 thêm case_party_linked, T4.11 thêm hai mẫu privacy_request_*), có %d", len(drafts))
 	}
 	tok, err := signOfficer("kc-leader", "sid-leader")
 	if err != nil {
@@ -305,9 +305,10 @@ func createTopic(ctx context.Context) error {
 		return err
 	}
 	id := "0193b8a4-7c1e-7d2a-9f3b-0000000000ff"
-	// Một sự kiện service bỏ qua trên mỗi topic: gddd.domain.case, gddd.domain.security (tiêu thụ),
+	// Một sự kiện service bỏ qua trên mỗi topic: gddd.domain.case, gddd.domain.security,
+	// gddd.domain.privacy_request (tiêu thụ; tên sự kiện thăm dò không có trong catalog, handler bỏ qua),
 	// gddd.domain.audit (service phát audit.entry_recorded).
-	for _, name := range []string{"case.created", "security.alert_raised", "audit.anchor_confirmed"} {
+	for _, name := range []string{"case.created", "security.alert_raised", "privacy_request.topic_probe", "audit.anchor_confirmed"} {
 		if err := prod.Publish(ctx, id, kafka.Envelope{EventID: kafka.NewEventID(), EventName: name, EventVersion: 1,
 			OccurredAt: time.Now().UTC(), AggregateType: "transaction_case", AggregateID: id,
 			Actor: kafka.Actor{Kind: kafka.ActorSystem, Label: "Hệ thống"}, Payload: json.RawMessage(`{"case_id":"` + id + `"}`)}); err != nil {
@@ -497,6 +498,18 @@ func (fakeIdentity) BatchGetOfficerNames(_ context.Context, r *idv1.BatchGetOffi
 		}
 	}
 	return out, nil
+}
+
+// privacyUnit là phường, xã giả có lãnh đạo đơn vị officerLeader; phường, xã khác không có ai.
+const privacyUnit = "31117"
+
+func (fakeIdentity) ListOfficersForAssignment(_ context.Context, r *idv1.ListOfficersForAssignmentRequest) (*idv1.ListOfficersForAssignmentResponse, error) {
+	if r.GetRoleCode() != "unit_leader" || r.GetAdminUnitCode() != privacyUnit {
+		return &idv1.ListOfficersForAssignmentResponse{}, nil
+	}
+	n := officerNames[officerLeader]
+	return &idv1.ListOfficersForAssignmentResponse{Officers: []*idv1.OfficerName{{OfficerId: officerLeader, FullName: n[0], UnitName: n[1],
+		AccountStatus: idv1.AccountStatus_ACCOUNT_STATUS_ACTIVE}}}, nil
 }
 
 // startGRPC phục vụ CaseAccessService và AccessService giả trên một cổng.

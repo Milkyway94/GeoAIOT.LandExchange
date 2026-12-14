@@ -21,6 +21,17 @@ import (
 // trên trang công khai, đổi ở bản nháp sẽ đổi ngay danh sách công khai trước khi phát hành).
 var ErrNewsCategoryFrozen = errors.New("tin đã phát hành không đổi được loại tin")
 
+// ErrNewsPinFrozen: đổi is_pinned của tin đã từng phát hành qua bản nháp. is_pinned là cột của
+// news_article (không theo phiên bản) và quyết định thứ tự trên trang công khai, nên đổi ở bản nháp sẽ
+// đổi trang công khai ngay mà không qua người phát hành (AC-006).
+// CẦN CHỐT: T4.11-NEWS-PIN — ghim hoặc bỏ ghim tin đã phát hành đi qua bước nào (cột theo phiên bản
+// hay thao tác riêng có quyền news.publish); tới khi chốt chỉ đổi được khi tin chưa từng phát hành.
+var ErrNewsPinFrozen = errors.New("tin đã phát hành không đổi được trạng thái ghim qua bản nháp")
+
+// NewsAuditCategory là audit_action_category của dòng kiểm toán phát hành, thu hồi tin (docs/04
+// QT-NW12, task T4.C0, đề xuất của tài liệu): config_change, không thêm giá trị enum.
+const NewsAuditCategory = "config_change"
+
 // NewsArticle là một dòng news_article.
 type NewsArticle struct {
 	ID                 string
@@ -51,6 +62,7 @@ type NewsVersion struct {
 	WithdrawnBy    *string
 	WithdrawnAt    *time.Time
 	WithdrawReason *string
+	AttachmentKeys []string
 	Version        int
 }
 
@@ -85,6 +97,11 @@ type NewsDraftInput struct {
 	Title     *string
 	Summary   *string
 	Body      *string
+	// IsPinned nil thì giữ giá trị cũ (tin mới: false).
+	IsPinned *bool
+	// AttachmentKeys là khoá tệp đính kèm của phiên bản; nil hay rỗng là không có tệp (NewsDraftWrite:
+	// vắng thì rỗng).
+	AttachmentKeys []string
 }
 
 // PublicNewsFilter là bộ lọc của GET /news.
@@ -99,7 +116,7 @@ const newsArticleCols = `a.id::text, a.slug, a.category::text, a.status::text, a
 
 const newsVersionCols = `v.id::text, v.article_id::text, v.version_no, v.title, v.summary, v.body, v.status::text,
 	v.drafted_by_officer_id::text, v.drafted_at, v.published_by_officer_id::text, v.published_at,
-	v.withdrawn_by_officer_id::text, v.withdrawn_at, v.withdraw_reason, v.version`
+	v.withdrawn_by_officer_id::text, v.withdrawn_at, v.withdraw_reason, v.attachment_keys, v.version`
 
 func newsArticleDest(a *NewsArticle) []any {
 	return []any{&a.ID, &a.Slug, &a.Category, &a.Status, &a.CurrentVersionNo, &a.PublishedVersionNo,
@@ -108,7 +125,7 @@ func newsArticleDest(a *NewsArticle) []any {
 
 func newsVersionDest(v *NewsVersion) []any {
 	return []any{&v.ID, &v.ArticleID, &v.VersionNo, &v.Title, &v.Summary, &v.Body, &v.Status, &v.DraftedBy, &v.DraftedAt,
-		&v.PublishedBy, &v.PublishedAt, &v.WithdrawnBy, &v.WithdrawnAt, &v.WithdrawReason, &v.Version}
+		&v.PublishedBy, &v.PublishedAt, &v.WithdrawnBy, &v.WithdrawnAt, &v.WithdrawReason, &v.AttachmentKeys, &v.Version}
 }
 
 func scanNewsEntry(row pgx.Row) (NewsEntry, error) {
@@ -143,6 +160,7 @@ func wrapNewsErr(what string, err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNotDraft), errors.Is(err, ErrNotPublished),
 		errors.Is(err, ErrSelfPublish), errors.Is(err, ErrStaleVersion), errors.Is(err, ErrNewsCategoryFrozen),
+		errors.Is(err, ErrNewsPinFrozen),
 		errors.As(err, &od), news.IsFieldError(err):
 		return err
 	}
@@ -274,17 +292,39 @@ func (s *Store) createArticle(ctx context.Context, tx pgx.Tx, by outbox.Officer,
 		return NewsEntry{}, err
 	}
 	var articleID string
-	if err := tx.QueryRow(ctx, `INSERT INTO notification.news_article (slug, category, current_version_no)
-		VALUES ($1, $2::notification.news_category, 1) RETURNING id::text`, slug, *in.Category).Scan(&articleID); err != nil {
+	pinned := in.IsPinned != nil && *in.IsPinned
+	if err := tx.QueryRow(ctx, `INSERT INTO notification.news_article (slug, category, current_version_no, is_pinned)
+		VALUES ($1, $2::notification.news_category, 1, $3) RETURNING id::text`, slug, *in.Category, pinned).Scan(&articleID); err != nil {
 		return NewsEntry{}, err
 	}
-	return insertNewsVersion(ctx, tx, articleID, 1, c, by.ID, at)
+	return insertNewsVersion(ctx, tx, articleID, 1, c, attachmentKeys(in), by.ID, at)
 }
 
-func insertNewsVersion(ctx context.Context, tx pgx.Tx, articleID string, no int, c news.Content, drafter string, at time.Time) (NewsEntry, error) {
+// attachmentKeys trả khoá tệp của bản nháp, không bao giờ nil (cột NOT NULL DEFAULT '{}').
+func attachmentKeys(in NewsDraftInput) []string {
+	if in.AttachmentKeys == nil {
+		return []string{}
+	}
+	return in.AttachmentKeys
+}
+
+// pinChange kiểm đổi is_pinned qua bản nháp: chỉ khi tin chưa từng phát hành (ErrNewsPinFrozen).
+// changed = true khi cần ghi giá trị mới vào news_article.
+func pinChange(a NewsArticle, in NewsDraftInput) (changed bool, err error) {
+	if in.IsPinned == nil || *in.IsPinned == a.IsPinned {
+		return false, nil
+	}
+	if a.PublishedVersionNo != nil || a.Status != news.StatusDraft {
+		return false, ErrNewsPinFrozen
+	}
+	return true, nil
+}
+
+func insertNewsVersion(ctx context.Context, tx pgx.Tx, articleID string, no int, c news.Content, keys []string, drafter string,
+	at time.Time) (NewsEntry, error) {
 	if _, err := tx.Exec(ctx, `INSERT INTO notification.news_article_version
-		(article_id, version_no, title, summary, body, drafted_by_officer_id, drafted_at)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6::uuid, $7)`, articleID, no, c.Title, c.Summary, c.Body, drafter, at); err != nil {
+		(article_id, version_no, title, summary, body, attachment_keys, drafted_by_officer_id, drafted_at)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::uuid, $8)`, articleID, no, c.Title, c.Summary, c.Body, keys, drafter, at); err != nil {
 		return NewsEntry{}, err
 	}
 	return entryByVersion(ctx, tx, articleID, no)
@@ -311,6 +351,9 @@ func (s *Store) createNextVersion(ctx context.Context, tx pgx.Tx, by outbox.Offi
 	if in.Category != nil && *in.Category != a.Category {
 		return NewsEntry{}, ErrNewsCategoryFrozen
 	}
+	if _, err := pinChange(a, in); err != nil {
+		return NewsEntry{}, err
+	}
 	var draftID string
 	err = tx.QueryRow(ctx, `SELECT id::text FROM notification.news_article_version
 		WHERE article_id = $1::uuid AND status = 'draft'`, a.ID).Scan(&draftID)
@@ -336,7 +379,7 @@ func (s *Store) createNextVersion(ctx context.Context, tx pgx.Tx, by outbox.Offi
 		WHERE id = $1::uuid`, a.ID, cur+1); err != nil {
 		return NewsEntry{}, fmt.Errorf("cập nhật tin: %w", err)
 	}
-	return insertNewsVersion(ctx, tx, a.ID, cur+1, c, by.ID, at)
+	return insertNewsVersion(ctx, tx, a.ID, cur+1, c, attachmentKeys(in), by.ID, at)
 }
 
 // UpdateNewsDraft sửa bản nháp đang mở của tin articleID với khoá lạc quan theo version của bản
@@ -368,12 +411,23 @@ func (s *Store) UpdateNewsDraft(ctx context.Context, articleID string, ifMatch i
 				return fmt.Errorf("đổi loại tin: %w", err)
 			}
 		}
+		pin, err := pinChange(a, in)
+		if err != nil {
+			return err
+		}
+		if pin {
+			if _, err := tx.Exec(ctx, `UPDATE notification.news_article SET is_pinned = $2, version = version + 1
+				WHERE id = $1::uuid`, a.ID, *in.IsPinned); err != nil {
+				return fmt.Errorf("đổi trạng thái ghim: %w", err)
+			}
+		}
 		c := mergeContent(d, in)
 		if err := c.Validate(); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE notification.news_article_version SET title = $2, summary = $3, body = $4,
-			version = version + 1 WHERE id = $1::uuid AND status = 'draft'`, d.ID, c.Title, c.Summary, c.Body); err != nil {
+			attachment_keys = $5, version = version + 1 WHERE id = $1::uuid AND status = 'draft'`,
+			d.ID, c.Title, c.Summary, c.Body, attachmentKeys(in)); err != nil {
 			return fmt.Errorf("sửa bản nháp tin: %w", err)
 		}
 		if err := logPublication(ctx, tx, a.Slug, d.VersionNo, news.ActionDraftUpdated, &d.DraftedBy, nil, by.ID, at, nil, nil); err != nil {
@@ -503,11 +557,11 @@ func (s *Store) WithdrawNews(ctx context.Context, articleID string, by outbox.Of
 // Bản ghi kiểm toán đi vào lô Merkle ghi mốc của blockchain-service như mọi bản ghi khác; không có
 // nhánh nào bỏ qua.
 //
-// CẦN CHỐT: T4.4-NEWS-AUDIT-CATEGORY — enum audit_action_category không có nhóm cho phát hành nội
-// dung; dùng config_change như mẫu thông báo (đề xuất của T2.4b), tới khi chốt.
+// Nhóm kiểm toán là config_change theo docs/04 QT-NW12 (task T4.C0, đề xuất của tài liệu; thay
+// CẦN CHỐT T4.4-NEWS-AUDIT-CATEGORY), mã thao tác news.publish, news.withdraw.
 func (s *Store) newsAudit(ctx context.Context, tx pgx.Tx, by outbox.Officer, action, label, slug string, v NewsVersion,
 	details map[string]any, at time.Time) (string, error) {
-	ev, err := outbox.NewOfficerAudit(ctx, by, outbox.Audit{Category: "config_change", ActionCode: action, ActionLabel: label,
+	ev, err := outbox.NewOfficerAudit(ctx, by, outbox.Audit{Category: NewsAuditCategory, ActionCode: action, ActionLabel: label,
 		TargetType: "news_article_version", TargetID: v.ID, TargetLabel: fmt.Sprintf("%s@v%d", slug, v.VersionNo),
 		Details: details}, at)
 	if err != nil {

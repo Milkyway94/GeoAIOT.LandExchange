@@ -7,12 +7,10 @@ import (
 	"unicode"
 
 	"gddd-cantho/services-go/integration-gateway/internal/events"
+	"gddd-cantho/services-go/integration-gateway/internal/idmask"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
 	"gddd-cantho/services-go/integration-gateway/internal/reconcile"
 )
-
-// maskChar là ký tự che, cùng dạng national_id_masked ("0920•••••417").
-const maskChar = "•"
 
 // BuildSnapshot dựng payload ilis.parcel_snapshot_synced từ một thửa iLIS. Họ tên đầy đủ và số
 // định danh dạng rõ không vào payload (QT-E3): chỉ băm có muối (ADR-011, cùng cách băm với
@@ -50,8 +48,9 @@ func BuildSnapshot(p ilis.Parcel, adminUnitCode, parcelID, jobID, pepper string,
 		if h := reconcile.HashNationalID(u.NationalID, pepper); h != nil {
 			v := hex.EncodeToString(h)
 			lu.OwnerRefHash = &v
-			m := MaskRef(u.NationalID)
-			lu.OwnerRefMasked = &m
+			// Dạng che luôn dựng lại từ national_id theo mẫu chung; national_id_masked do iLIS gửi
+			// không bao giờ được chuyển tiếp (iLIS có thể che kiểu khác, ví dụ "999******001").
+			lu.OwnerRefMasked = MaskRef(u.NationalID)
 		}
 		s.LandUsers = append(s.LandUsers, lu)
 	}
@@ -64,15 +63,9 @@ func BuildSnapshot(p ilis.Parcel, adminUnitCode, parcelID, jobID, pepper string,
 	return s
 }
 
-// MaskRef che số định danh hoặc mã số thuế: giữ 4 ký tự đầu và 3 ký tự cuối như
-// national_id_masked; chuỗi ngắn hơn 8 ký tự che toàn bộ. Không tin dạng che do iLIS gửi.
-func MaskRef(ref string) string {
-	r := []rune(strings.TrimSpace(ref))
-	if len(r) < 8 {
-		return strings.Repeat(maskChar, len(r))
-	}
-	return string(r[:4]) + strings.Repeat(maskChar, len(r)-7) + string(r[len(r)-3:])
-}
+// MaskRef che số định danh hoặc mã số thuế theo mẫu chung (docs/09 mục 9.4), xem idmask.NationalID.
+// Không tin dạng che do iLIS gửi.
+func MaskRef(ref string) *string { return idmask.NationalID(ref) }
 
 // MaskName che họ tên: chỉ giữ chữ cái đầu của mỗi từ bắt đầu bằng chữ cái, ví dụ
 // "Nguyễn Văn An" thành "N. V. A.".

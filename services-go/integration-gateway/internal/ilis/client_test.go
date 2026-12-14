@@ -19,7 +19,7 @@ const parcelJSON = `{"ilis_parcel_id":"ILIS-GL-000001","map_sheet_no":"25","parc
 "certificate":{"ilis_certificate_id":"ILIS-GCN-1","certificate_no":"GL 000101","issued_date":"2025-09-12",
 "issued_by":"VPĐK","status":"issued","area_m2":120.5,"term_type":"indefinite","term_end_date":null},
 "land_users":[{"owner_kind":"citizen","full_name":"Nguyễn Văn A (giả lập)","national_id":"999000000001",
-"national_id_masked":"999******001","share_ratio":null,"is_primary":true}],"restrictions":[]}`
+"national_id_masked":"9990•••••001","share_ratio":null,"is_primary":true}],"restrictions":[]}`
 
 type recObserver struct {
 	mu   sync.Mutex
@@ -74,6 +74,10 @@ func TestGetParcelOK(t *testing.T) {
 	}
 	if p.AreaCentiM2 != 12050 || p.Certificate.CertificateNo != "GL 000101" || p.LandUsers[0].NationalID != "999000000001" {
 		t.Fatalf("giải mã sai: %+v", p)
+	}
+	// Dạng che dựng lại từ national_id theo mẫu che chung (docs/09 mục 9.4).
+	if p.LandUsers[0].NationalIDMasked != "9990•••••001" {
+		t.Fatalf("dạng che phải theo mẫu chung, được %q", p.LandUsers[0].NationalIDMasked)
 	}
 	recs := obs.all()
 	if len(recs) != 1 || recs[0].ResultCode != "ok" || recs[0].ErrorClass != "" || recs[0].RecordCount != 1 {
@@ -326,5 +330,24 @@ func TestParseFormatCenti(t *testing.T) {
 	}
 	if FormatCenti(12540) != "125.40" {
 		t.Fatal(FormatCenti(12540))
+	}
+}
+
+// national_id_masked do iLIS gửi không bao giờ được chuyển tiếp: iLIS che kiểu khác thì vẫn dựng lại theo
+// mẫu chung từ national_id; không có national_id thì rỗng (task T4.11).
+func TestLandUserIgnoresIlisMask(t *testing.T) {
+	for _, c := range []struct{ id, ilisMask, want string }{
+		{"999000000001", "999******001", "9990•••••001"},
+		{"999000000001", "khác hẳn", "9990•••••001"},
+		{"", "999******001", ""},
+	} {
+		u, err := wireLandUser{OwnerKind: "citizen", FullName: "Nguyễn Văn A (giả lập)", NationalID: c.id,
+			NationalIDMasked: c.ilisMask}.toLandUser()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.NationalIDMasked != c.want {
+			t.Fatalf("%q/%q: được %q, muốn %q", c.id, c.ilisMask, u.NationalIDMasked, c.want)
+		}
 	}
 }

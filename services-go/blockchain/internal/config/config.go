@@ -63,7 +63,9 @@ type Config struct {
 	AnchorBatchMaxRecords int `env:"GDDD_ANCHOR_BATCH_MAX_RECORDS" default:"1000"`
 	// AnchorImmediateTypes là loại bản ghi luôn ghi mốc tức thời (khoá anchor_immediate,
 	// docs/03 mục 10.6); phải chứa đủ case_approval, case_rejection, legal_data_change, restriction_add.
-	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change,restriction_add"`
+	// Mặc định thêm privacy_request_decision theo giá trị mặc định của anchor_immediate (transaction V010,
+	// docs/04 QT-PR12: quyết định về yêu cầu của chủ thể dữ liệu ghi mốc ngay; đề xuất của tài liệu).
+	AnchorImmediateTypes []string `env:"GDDD_ANCHOR_IMMEDIATE_TYPES" default:"case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision"`
 	// AnchorPollInterval là chu kỳ gửi các lô chưa xác nhận.
 	AnchorPollInterval time.Duration `env:"GDDD_ANCHOR_POLL_INTERVAL" default:"1s"`
 	// AnchorRetryBackoff là giãn cách thử lại gửi lô theo nhóm transport của docs/05 mục 5.9 (đề

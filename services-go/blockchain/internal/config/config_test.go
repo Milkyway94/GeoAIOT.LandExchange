@@ -37,8 +37,8 @@ func TestDefaults(t *testing.T) {
 		t.Fatalf("mặc định sai: %+v", c)
 	}
 	types, _ := c.ImmediateTypes()
-	if len(types) != 4 || !types[ledger.RecordRestrictionAdd] {
-		t.Fatal("bốn loại tức thời mặc định, gồm restriction_add")
+	if len(types) != 5 || !types[ledger.RecordRestrictionAdd] || !types[ledger.RecordPrivacyRequestDecision] {
+		t.Fatal("năm loại tức thời mặc định, gồm restriction_add và privacy_request_decision (transaction V010)")
 	}
 }
 

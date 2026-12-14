@@ -230,7 +230,7 @@ func (a *App) wireEvents(dd dedup.Store, pub *rabbitmq.Publisher) error {
 	a.relay = &outbox.Relay{Store: a.store, Publisher: prod, Interval: a.cfg.OutboxInterval, BatchSize: a.cfg.OutboxBatch,
 		Logger: a.logger}
 	h := &events.Handler{Cases: events.NewGRPCCases(a.txConn), Contacts: a.identity, Names: a.identity,
-		Templates: a.store, Publisher: pub, Logger: a.logger}
+		Officers: a.identity, Templates: a.store, Publisher: pub, Logger: a.logger}
 	a.events, err = kafka.NewConsumer(a.kafka, kafka.ConsumerConfig{Service: a.cfg.ServiceName, Handler: h.Handle,
 		Dedup: dd, Logger: a.logger})
 	return err
