@@ -484,6 +484,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/auth/logout:
+    post:
+      tags:
+      - officer-auth
+      summary: Cán bộ đăng xuất phiên hiện tại
+      description: |
+        Đề xuất của tài liệu, không phải bản chốt (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; docs/04
+        QT-SS10). Thu hồi phiên cán bộ của chính token gọi (theo sid): kết thúc officer_session với
+        end_reason logout, đưa sid vào danh sách thu hồi, phát security.session_revoked, ghi nhật ký đăng
+        nhập; rồi kết thúc phiên ở realm cán bộ của Keycloak (bằng refresh_token nếu có, không thì theo
+        sid qua API quản trị). Không cần mã quyền riêng ngoài phiên hợp lệ. Gọi lại với phiên đã thu hồi
+        trả 401. Không bỏ qua ghi nhật ký. Đường dẫn thuộc cụm quản trị (/api/v1/admin/**); POST
+        /auth/logout của cụm công khai giữ nguyên cho công dân.
+      security:
+      - officerToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Đã thu hồi phiên hiện tại, không có thân phản hồi
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
   /admin/users/{id}/sessions:
     get:
       tags:
@@ -2494,6 +2522,14 @@ paths:
       tags:
       - admin-units
       summary: Danh mục 103 phường, xã đang hiệu lực
+      description: |
+        Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
+        Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
+        khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
+        (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
+        tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+        công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
+        đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
       security:
       - officerToken: []
       parameters:
@@ -2510,7 +2546,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminUnitAdmin'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
         '401':
@@ -4254,6 +4290,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/OfficerCaseDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là
+                giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -4666,6 +4708,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là
+                giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -4689,6 +4737,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version của hồ sơ (transaction_case.version) sau khi đọc lại, dạng "<version>";
+                refresh không đổi trạng thái hồ sơ (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -6406,6 +6460,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version) sau khi nhận việc, dạng "<version>"
+                (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '404':
@@ -12135,7 +12195,8 @@ components:
     LogoutRequest:
       type: object
       additionalProperties: false
-      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2); dùng chung cho POST /admin/auth/logout
+        (task T3.C0, đề xuất).
       properties:
         refresh_token:
           type: string
@@ -13307,6 +13368,67 @@ components:
           - other
         is_tradable:
           type: boolean
+    AdminUnitAdmin:
+      type: object
+      description: |
+        Một đơn vị hành chính trong danh mục của cổng quản trị (GET /admin/admin-units, task T3.C0,
+        đề xuất của tài liệu). Cùng tên trường với AdminUnitRef công khai cho phần chung; thêm trường
+        phiên bản danh mục. Không có cấp huyện.
+      required:
+      - code
+      - name
+      - level
+      - status
+      - valid_from
+      - version
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        short_code:
+          type:
+          - string
+          - 'null'
+        level:
+          type: string
+          enum:
+          - city
+          - ward
+          - commune
+        parent_code:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          enum:
+          - active
+          - merged
+          - dissolved
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        previous_code:
+          type:
+          - string
+          - 'null'
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        legacy_province_code:
+          type:
+          - string
+          - 'null'
+          description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
+        version:
+          type: integer
     AdminUnitMapping:
       type: object
       description: |

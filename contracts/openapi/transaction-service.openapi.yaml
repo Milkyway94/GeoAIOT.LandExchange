@@ -1120,6 +1120,11 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/OfficerCaseDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: common.yaml#/components/responses/Forbidden
         '404':
@@ -1532,6 +1537,11 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: common.yaml#/components/responses/Forbidden
         '404':
@@ -1555,6 +1565,11 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version của hồ sơ (transaction_case.version) sau khi đọc lại, dạng "<version>"; refresh không đổi trạng thái hồ sơ (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -3272,6 +3287,11 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version) sau khi nhận việc, dạng "<version>" (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '404':

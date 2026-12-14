@@ -393,6 +393,34 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+  /admin/auth/logout:
+    post:
+      tags:
+      - officer-auth
+      summary: Cán bộ đăng xuất phiên hiện tại
+      description: |
+        Đề xuất của tài liệu, không phải bản chốt (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; docs/04
+        QT-SS10). Thu hồi phiên cán bộ của chính token gọi (theo sid): kết thúc officer_session với
+        end_reason logout, đưa sid vào danh sách thu hồi, phát security.session_revoked, ghi nhật ký đăng
+        nhập; rồi kết thúc phiên ở realm cán bộ của Keycloak (bằng refresh_token nếu có, không thì theo
+        sid qua API quản trị). Không cần mã quyền riêng ngoài phiên hợp lệ. Gọi lại với phiên đã thu hồi
+        trả 401. Không bỏ qua ghi nhật ký. Đường dẫn thuộc cụm quản trị (/api/v1/admin/**); POST
+        /auth/logout của cụm công khai giữ nguyên cho công dân.
+      security:
+      - officerToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Đã thu hồi phiên hiện tại, không có thân phản hồi
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
   /admin/users/{id}/sessions:
     get:
       tags:
@@ -2015,7 +2043,7 @@ components:
     LogoutRequest:
       type: object
       additionalProperties: false
-      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2); dùng chung cho POST /admin/auth/logout (task T3.C0, đề xuất).
       properties:
         refresh_token:
           type: string

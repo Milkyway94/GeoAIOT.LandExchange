@@ -62,6 +62,8 @@ Mốc 2 (task T2.C12, từ báo cáo V2 lần 3: lỗi L6, L7, L10, ghi nhận G
 
 Mốc 2 (task T2.C13, gom "Cần sửa hợp đồng" của báo cáo V2 lần 4 và của task T2.23) thêm hai mục cần chốt trước nghiệm thu ở cuối bảng Phần 2: `CC-196` (CSP của trang web còn `'unsafe-inline'`, mã `T2.23-WEB-CSP`) và `CC-197` (giới hạn tần suất ở tuyến trang web, mã `T2.23-WEB-RL`), người trả lời chính là bộ phận an toàn thông tin. Các việc kỹ thuật khác của T2.C13 có đề xuất của tài liệu, không thành mục: gateway là ingress cùng nguồn của hai cổng web ([kiến trúc](02-kien-truc.md) mục 2.1), `redirect_uri` công dân trong Compose là origin gateway công khai ([API](04-api.md) `QT-VR1`), `redirect_uri` và địa chỉ quay về sau đăng xuất của hai cổng khớp tuyệt đối (`QT-VR5`, `QT-VR6`), mã `status_reason` `signer_identity_unverifiable` (`QT-SR10`), `Idempotency-Key` tuỳ chọn cho `/receive` (`QT-RC1`) và `If-Match` bắt buộc cho kết luận điều kiện Điều 55 (`QT-VD1`), đường đi của kiểm bổ sung thứ năm qua `/approve` (`QT-V55-6`), đường dẫn tra tài khoản ký của giả lập CA ([tích hợp](05-tich-hop.md) mục 5.16). Mọi thay đổi hợp đồng của T2.C13 là đề xuất của tài liệu, không phải bản chốt. Dòng tổng của bảng Phần 4 đếm lại theo số mã thật. Tổng mã đã dùng tới `CC-197`.
 
+Mốc 3 (task T3.C0, dọn hợp đồng sau Mốc 2 theo báo cáo V2 lần 5) không thêm mục `CC`; thêm một mâu thuẫn còn treo ở mục 5.2: `P5-24` (artboard cổng quản trị không có nút đăng xuất). Các việc kỹ thuật khác của T3.C0 có đề xuất của tài liệu, không thành mục: `POST /admin/auth/logout` ([API](04-api.md) `QT-SS10`), header `ETag` ở bốn phản hồi của `transaction-service` (`QT-VD1`), danh mục phường xã cho cổng quản trị `GET /admin/admin-units` ([API](04-api.md) mục 3 nhóm danh mục), bảng gán endpoint chưa hiện thực cho task ([kế hoạch thực thi](13-ke-hoach-thuc-thi.md) mục 13.14). Mọi thay đổi hợp đồng của T3.C0 là đề xuất của tài liệu, không phải bản chốt. Tổng mã đã dùng vẫn tới `CC-197`.
+
 ---
 
 ## Phần 1 — Những việc chặn lập trình
@@ -552,6 +554,14 @@ vì chưa nạp dữ liệu thật.
 **Vì sao là vấn đề.** `transaction-service` cần cán bộ gọi `/receive`, nhưng không màn hình nào có thao tác đó, nên hồ sơ nộp trực tuyến đứng mãi ở `submitted` (báo cáo V2 lần 3, lỗi L7).
 
 **Hiện trạng.** Đề xuất mặc định (task T2.C12): nút "Tiếp nhận hồ sơ" ở `A-03`, câu trên artboard đọc là phân công tự động. Câu hỏi gửi Văn phòng Đăng ký đất đai ở `CC-195`.
+
+#### P5-24. Cổng quản trị không có nút đăng xuất trên artboard
+
+**Mâu thuẫn.** Không artboard nào của cổng quản trị (21 màn hình, `A-01` đến `A-21`) vẽ nút đăng xuất cho cán bộ, trong khi [API](04-api.md) `QT-VR5` có địa chỉ quay về sau đăng xuất và [API](04-api.md) mục 2.3 quy định đăng xuất thu hồi phiên ở cả sàn và Keycloak. Đây là chỗ thiếu của bản thiết kế, không phải hai yêu cầu nói khác nhau.
+
+**Vì sao là vấn đề.** Cán bộ dùng máy chung ở điểm tiếp nhận không có đường kết thúc phiên; phiên còn sống tới khi hết hạn (8 giờ với `refresh_token` cán bộ).
+
+**Hiện trạng.** Đề xuất của tài liệu (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; web đã dựng ở task T2.13i): nút có icon kèm nhãn truy cập "Đăng xuất" ở khối người dùng cuối thanh điều hướng dọc, cạnh nút đổi giao diện ([màn hình](07-man-hinh.md) mục 3); endpoint đề xuất `POST /api/v1/admin/auth/logout` ([API](04-api.md) `QT-SS10`). Việc còn lại: chủ thiết kế xác nhận vị trí và vẽ nút lên artboard. Người quyết: chủ thiết kế giao diện, qua chủ đầu tư.
 
 ### 5.3 Nhận xét chung về cách xử lý các mâu thuẫn
 
