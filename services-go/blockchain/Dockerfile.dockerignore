@@ -3,3 +3,4 @@
 !libs/go/**
 !services-go/blockchain/**
 services-go/blockchain/internal/itest/**
+services-go/blockchain/.bin/**

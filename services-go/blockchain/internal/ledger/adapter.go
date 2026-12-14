@@ -15,6 +15,17 @@ var ErrNotImplemented = errors.New("lớp sổ cái chưa hiện thực")
 // hoà giải, không tự ghi lại.
 var ErrIntegrity = errors.New("sai lệch toàn vẹn sổ cái")
 
+// ErrRejected báo hợp đồng ghi mốc từ chối giao dịch (revert) vì lý do khác sự cố toàn vẹn, ví dụ
+// tài khoản ký chưa được cấp quyền ghi. Không thử lại ngay (docs/05 quy tắc besu_retry): lô chuyển
+// failed và phát audit.anchor_failed để quản trị hệ thống xử lý; lô vẫn được kiểm lại theo giãn cách
+// (chỉ đọc, ước lượng lại), không bao giờ bị bỏ (docs/09 mục 9.6).
+var ErrRejected = errors.New("hợp đồng ghi mốc từ chối giao dịch")
+
+// ErrNotConfigured báo lớp sổ cái có hiện thực nhưng service chưa được cấu hình đầu nối (RPC, hợp
+// đồng, khoá ký). Lô trên lớp đó nằm chờ pending như khi lớp không khả dụng, không bao giờ được coi
+// là đã ghi.
+var ErrNotConfigured = errors.New("lớp sổ cái chưa được cấu hình đầu nối")
+
 // Leaf là một bản ghi trong lô ghi mốc.
 type Leaf struct {
 	Seq        int64

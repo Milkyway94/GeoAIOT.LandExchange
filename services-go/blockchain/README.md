@@ -1,11 +1,13 @@
-# blockchain-service (task T2.3, T2.3b, T2.3c)
+# blockchain-service (task T2.3, T2.3b, T2.3c, T5.3)
 
 Service hạ tầng Go giữ sổ cái ba lớp sau một interface Adapter/Strategy (CLAUDE.md ràng buộc 6,
 docs/02 ADR-005, docs/09 mục 9.6, docs/11 mục 11.4a).
 
 | Thành phần | Gói | Ghi chú |
 |---|---|---|
-| Interface `ledger.Adapter` và ba hiện thực | `internal/ledger` | `LocalHashStore` (lớp 1, hiện thực), `BesuAdapter` (CẦN CHỐT: D-04), `NDAChainAdapter` (CC-10): hai lớp sau trả `ErrNotImplemented`, lô nằm chờ `pending` |
+| Interface `ledger.Adapter` và ba hiện thực | `internal/ledger` | `LocalHashStore` (lớp 1), `BesuAdapter` (lớp 2, go-ethereum theo đề xuất D-04, task T5.3), `NDAChainAdapter` (CC-10, trả `ErrNotImplemented`, lô nằm chờ `pending`) |
+| Đầu nối Besu | `internal/ledger` (`besu.go`, `besu_errors.go`, `besu_setup.go`), `internal/ledger/anchorregistry` (binding sinh bằng `abigen`) | Gọi `anchor(anchorGroupId bytes16 RFC 4122, merkleRoot, eventCount)` của AnchorRegistry (T5.1), chỉ mã băm. Trước khi gửi đọc `getAnchor`: lô đã có cùng gốc thì coi là đã ghi (không gửi lần hai), khác gốc thì `ErrIntegrity`; giao dịch lần trước còn trong pool thì chờ tiếp. Revert `AnchorAlreadyRecorded` → đọc lại, coi là đã ghi; `AnchorConflict`, `MerkleRootAlreadyAnchored` → `ErrIntegrity`; revert khác → `ErrRejected`; cả hai chuyển `failed`, phát `audit.anchor_failed`, không gửi lại ngay. Lỗi mạng/node thử lại theo `GDDD_BESU_RPC_RETRY_BACKOFF` rồi lô vào hàng đợi chờ (không giới hạn). `confirmed` khi đủ `GDDD_BESU_CONFIRMATIONS` khối và đọc lại `getAnchor` khớp. Nonce đọc từ node dưới khoá tuần tự. `Verify` so `getAnchor` với lô tại chỗ. Chưa cấu hình: `ErrNotConfigured`, lô nằm chờ, trạng thái `not_connected` |
+| Ghi kép, cutover | `internal/ledger` (`Layers`), `internal/anchoring` | Mỗi lô logic đúng một dòng primary; lớp 1 luôn ghi (primary hoặc archive). Pha 2a `local_hash_chain`/`besu`: lớp 1 quyết định trạng thái và mã xác minh, Besu chạy vòng gửi riêng (chậm hay ngừng không làm chậm lớp 1), đối chiếu `cross_check_status` (`matched`/`mismatched`). Cutover Pha 2b chỉ đổi `GDDD_LEDGER_PRIMARY_NETWORK=besu`, `GDDD_LEDGER_SECONDARY_NETWORK=none`, không sửa lược đồ |
 | Chuỗi băm `transaction_hash_chain` | `internal/chain`, `internal/store` | Trigger CSDL (V003) lấy khoá 761001 rồi cấp lại `seq`, tính `chain_hash`; service vẫn lấy khoá 761001 đầu giao dịch để tuần tự hoá bước "đọc mắt đã có rồi mới nối" |
 | Ghi `audit_log` từ `audit.entry_recorded` | `internal/ingest` | Khử trùng theo `source_event_id`; `ledger_record` vào cột `ledger_record_type`, `ledger_record_id` (đọc tương thích `details.ledger_record` của dòng cũ); `source_service` lấy từ sự kiện, vắng thì `unknown`; tuần tự hoá chuẩn phiên bản 2 cho dòng có hai cột này (`internal/canon`); lỗi hạ tầng thử lại mãi, lỗi hợp đồng vào DLT |
 | Gom Merkle theo chu kỳ | `internal/merkle`, `internal/anchoring` | Cây kiểu RFC 9162 (đề xuất, xem đầu `merkle.go`); mỗi nhóm lô đúng một dòng primary |
@@ -28,6 +30,9 @@ chờ, không bao giờ sinh `tx_hash`, số khối hay mã xác minh giả.
 make build vet test fmt-check lint
 make test-integration   # cần Docker: PostGIS, Kafka (testcontainers), giả lập TSA dựng từ mã nguồn
 make docker             # ngữ cảnh build là gốc kho
+make abigen-check       # binding AnchorRegistry khớp contracts/solidity/abi (abigen theo phiên bản go-ethereum trong go.mod)
+make besu-deploy        # deploy AnchorRegistry lên mạng thử infra/besu, in GDDD_BESU_CONTRACT_ADDRESS
+make test-besu          # kiểm thử tích hợp với mạng thử Besu thật; cần `make besu-keygen && make besu-up` ở gốc kho
 ```
 
 Cấu hình: `config.example.env`.

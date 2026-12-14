@@ -1,5 +1,5 @@
 // Lệnh blockchain-service: sổ cái ba lớp sau một interface Adapter/Strategy (lớp 1 chuỗi băm nội
-// bộ hiện thực; Besu và NDAChain chưa hiện thực), ghi audit_log từ audit.entry_recorded, gom Merkle,
+// bộ và Besu qua hợp đồng AnchorRegistry hiện thực; NDAChain chưa hiện thực), ghi audit_log từ audit.entry_recorded, gom Merkle,
 // dấu thời gian TSA RFC 3161 (mắt chuỗi và gốc Merkle của lô), gRPC AnchorService, tra cứu mã xác
 // minh công khai, tuyến quản trị /api/v1/admin/** (nhật ký kiểm toán, lô ghi mốc, trạng thái lớp sổ
 // cái, cảnh báo bảo mật), lưu cảnh báo security.alert_raised, giữ phân vùng tháng của audit_log.
@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/ethclient"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
@@ -158,13 +161,18 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	layers, _ := cfg.Layers()
 	immediate, _ := cfg.ImmediateTypes()
 	for _, l := range layers {
-		if l.Network != ledger.NetworkLocalHashChain {
+		if l.Network == ledger.NetworkNDAChain {
 			logger.Warn("lớp sổ cái chưa hiện thực đang được ghi: lô trên lớp này nằm chờ, không có mã xác nhận",
 				slog.String("network", string(l.Network)), slog.String("role", string(l.Role)))
 		}
 	}
-	registry, err := ledger.NewRegistry(ledger.LocalHashStore{Chain: st}, ledger.BesuAdapter{}, ledger.NDAChainAdapter{})
+	besu, closeBesu, err := wireBesu(cfg.Besu, logger)
 	if err != nil {
+		return nil, err
+	}
+	registry, err := ledger.NewRegistry(ledger.LocalHashStore{Chain: st}, besu, ledger.NDAChainAdapter{})
+	if err != nil {
+		closeBesu()
 		return nil, err
 	}
 	trust, err := tsa.LoadTrustPool(cfg.TSATrustRootsFile)
@@ -182,7 +190,7 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		return nil, err
 	}
 
-	app := &App{}
+	app := &App{closers: []func(){closeBesu}}
 	verifySvc := &verify.Service{Resolver: verify.TableResolver{Codes: st}, Store: st, Registry: registry}
 	app.GRPC, err = grpcserver.New(grpcserver.Options{Logger: logger, Environment: cfg.Environment})
 	if err != nil {
@@ -236,6 +244,41 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 		Backoff: backoff.Schedule(anchorSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
 	app.Verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: cfg.ChainVerifyInterval, Logger: logger}
 	return app, nil
+}
+
+// wireBesu dựng đầu nối lớp Besu (task T5.3). Chưa cấu hình thì trả đầu nối rỗng (lô nằm chờ,
+// trạng thái not_connected); config.Validate đã bắt buộc đủ khoá khi Besu là lớp ghi. Không gọi mạng ở
+// đây: Besu không khả dụng lúc khởi động không chặn service.
+func wireBesu(c config.Besu, logger *slog.Logger) (*ledger.BesuAdapter, func(), error) {
+	if !c.Configured() {
+		return &ledger.BesuAdapter{}, func() {}, nil
+	}
+	if ledger.KeyFileTooOpen(c.SignerKeyFile) {
+		logger.Warn("tệp khoá ký Besu đọc được bởi nhóm hoặc người khác; nên đặt quyền 600",
+			slog.String("file", c.SignerKeyFile))
+	}
+	key, err := ledger.LoadSignerKey(c.SignerKeyFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	retry, err := config.ParseDurations(c.RPCRetryBackoff)
+	if err != nil {
+		return nil, nil, fmt.Errorf("GDDD_BESU_RPC_RETRY_BACKOFF: %w", err)
+	}
+	client, err := ethclient.Dial(c.RPCURL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("RPC Besu: %w", err)
+	}
+	a, err := ledger.NewBesuAdapter(ledger.BesuConfig{ChainID: new(big.Int).SetUint64(c.ChainID),
+		Contract: common.HexToAddress(c.ContractAddress), Confirmations: c.Confirmations, ReceiptTimeout: c.ReceiptTimeout,
+		CallTimeout: c.CallTimeout, RPCRetry: retry, GasLimit: c.GasLimit}, client, key, logger)
+	if err != nil {
+		client.Close()
+		return nil, nil, err
+	}
+	logger.Info("đầu nối sổ cái Besu", slog.String("rpc", c.RPCURL), slog.Uint64("chain_id", c.ChainID),
+		slog.String("contract", c.ContractAddress), slog.String("signer", a.Signer().Hex()))
+	return a, client.Close, nil
 }
 
 // wireAdmin dựng tuyến /api/v1/admin/** (task T2.3b): token realm cán bộ kiểm theo JWKS, ngữ cảnh phân

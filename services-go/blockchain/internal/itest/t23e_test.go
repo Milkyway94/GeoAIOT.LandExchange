@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	bcv1 "gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1"
+	"gddd-cantho/services-go/blockchain/internal/anchoring"
 	"gddd-cantho/services-go/blockchain/internal/grpcapi"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/store"
@@ -135,8 +136,7 @@ func TestVerificationCodeBackfillConcurrent(t *testing.T) {
 			if i%2 == 0 {
 				n, err = st.AssignVerificationCodes(ctx, ids[0])
 			} else {
-				w := *e.worker
-				w.Store = st
+				w := &anchoring.Worker{Store: st, Registry: e.worker.Registry, Layers: e.worker.Layers, Logger: discard()}
 				n, err = w.AssignCodesOnce(ctx)
 			}
 			totals <- n
