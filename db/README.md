@@ -297,14 +297,17 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 ### Chính sách hàng
 
-`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 28 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 34 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3; đếm lại trên cơ sở
+dữ liệu nạp thật ở T4.C1, bản trước ghi 28): `shared`:
 `land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
 `sync_error_queue` (T2.C2, hai chính sách), `parcel_open_case` (T4.C0, hai chính sách);
-`document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
+`document`: `case_document`, `officer_signature_verification` (T2.C8), `signer_certificate_binding`,
+`signing_request` (T2.C11), `retention_due_item`, `retention_legal_hold` (T4.C1, hai chính sách mỗi bảng); `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
 `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
-`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 38 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`, cộng 1 của `supplementary_check`).
+`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 52 chính sách trên cơ sở dữ liệu nạp thật sau T4.C1
+(48 trước T4.C1; bản trước ghi 38 là số sau T2.C3).
 
 Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
 `notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
@@ -766,3 +769,19 @@ Không phá tương thích với mã đã hợp nhất (thêm bảng, thêm giá
 `SetParcelCaseHold` có `case_ended`; `transaction-service` phải gửi `case_id`, `case_code`, `case_ended` và gửi lại
 một lần cho mọi hồ sơ đang mở sau khi triển khai. `specs/kiem-thu-rang-buoc.sql` T70 kiểm bảng mới (4 lệnh bị chặn,
 tổng 195).
+
+## Thay đổi ở T4.C1 (hợp đồng sau T4.3 document-service)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V007__retention_legal_hold.sql` | `ledger_record_type` thêm `retention_legal_hold` (đặt, gỡ cờ giữ lại vì lý do pháp lý; `docs/04` `QT-RT9`); dựng lại kiểu như V006. Ghi theo lô, không thêm vào `anchor_immediate`. |
+| `transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql` | Bổ sung từ báo cáo T4.9: định nghĩa lại `guard_system_setting`, tập tối thiểu của `anchor_immediate` thêm `privacy_request_decision` (năm loại; trước chỉ có trong giá trị từ V010). Câu `UPDATE` chỉ chạy khi giá trị thiếu loại này. `services-go/blockchain` (`MandatoryImmediate`, mặc định `GDDD_ANCHOR_IMMEDIATE_TYPES`) và `libs/dotnet/Gddd.Outbox` (`AuditRecorder.MandatoryImmediateTypes`) phải thêm; tới khi đó `kiem-tra-ghi-moc-tuc-thoi.py` ghi `[CHO]` cho đúng loại này. |
+| `document/migrations/V007__retention_hold_history.sql` | (1) `document_type.retention_policy_code` (khoá ngoài, rỗng là chưa gắn thời hạn). (2) Bảng `retention_policy_history` (chỉ thêm, ghi bằng `trg_retention_policy_history_ins`, `_upd`); `retention_policy` không xoá, không đổi mã, mỗi lần sửa tăng `version` (`trg_retention_policy_guard_upd`, `trg_retention_policy_no_delete`); `retention_due_item.policy_version`. (3) Bảng `retention_legal_hold` (cờ mức hồ sơ, `uq_rlh_active_case`, `chk_rlh_*`, `trg_rlh_guard_upd`, `trg_rlh_no_delete`); `retention_due_item.legal_hold_id`, `legal_hold_release_reason` (`chk_rdi_hold_release`); `trg_rdi_hold_blocks_destroy` với hàm `retention_case_on_hold` (`SECURITY DEFINER`, chủ `gddd_integrity`). (4) `case_document.destroyed_at`, `destroyed_by_due_item_id` (`chk_doc_destroyed`, `trg_case_document_destroyed`). (5) Chính sách hàng `p_rdi_scope`, `p_rdi_system`, `p_rlh_scope`, `p_rlh_system`; `svc_document` S I trên `retention_policy_history`, S I U trên `retention_legal_hold`. |
+
+Đếm sau T4.C1 trên cơ sở dữ liệu nạp thật: 34 bảng có chính sách hàng, 52 chính sách. Không phá tương thích với mã đã
+hợp nhất, trừ một điểm: `retention_due_item` bật chính sách hàng, nên `document-service` phải chạy tiến trình nền dưới
+phiên `system` và đọc, xác nhận dưới phiên cán bộ có phạm vi (đã làm vậy ở T4.3 theo báo cáo; nếu chưa thì danh sách
+trả rỗng). Bộ ánh xạ `ledger_record_type` của `libs/dotnet/Gddd.Outbox` và `services-go/blockchain` phải thêm
+`retention_legal_hold` trước khi `document-service` ghi loại này. `specs/kiem-thu-rang-buoc.sql` T71 kiểm phần mới.

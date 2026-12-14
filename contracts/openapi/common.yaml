@@ -255,6 +255,14 @@ components:
             type: string
             format: binary
   schemas:
+    PublishableContentStatus:
+      type: string
+      description: Trạng thái nội dung soạn và phát hành (tin tức, mẫu thông báo, biểu mẫu hành chính). Chuyển từ notification-service ở task T4.C1 vì hai service dùng.
+      x-pg-enum: publishable_content_status
+      enum:
+      - draft
+      - published
+      - withdrawn
     CaseType:
       type: string
       x-pg-enum: case_type
@@ -1152,14 +1160,24 @@ components:
           - string
           - 'null'
         download_url:
-          type: string
-          description: Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client
+          type:
+          - string
+          - 'null'
+          description: Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client. null khi giấy tờ đã tiêu huỷ (destroyed_at khác null; task T4.C1, đề xuất, QT-RT11).
         download_url_expires_at:
           type: string
           format: date-time
         uploaded_at:
           type: string
           format: date-time
+        destroyed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: |
+            Thêm ở task T4.C1 (đề xuất; document V007). Tệp đã tiêu huỷ theo quyết định ở retention_due_item: dòng
+            giữ lại làm dấu vết, download_url null, mọi đường tải hoặc thao tác trên tệp trả 410 DOCUMENT_DESTROYED.
         version:
           type: integer
     VerificationCheckPublic:

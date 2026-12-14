@@ -172,6 +172,10 @@ message IlisCertificate {
   optional string issued_by = 4;
   // Ứng với certificate.status.
   gddd.landparcel.v1.CertificateStatus status = 5;
+  // Thêm ở task T4.C1 (đề xuất của tài liệu, G-21; docs/05 mục 5.2 "Giấy chứng nhận bị thay"): chỉ có khi
+  // status = REPLACED, số Giấy chứng nhận mới đã thay giấy này; land-parcel-service ghi certificate.replaced_by_id
+  // khi tìm được giấy mới cùng thửa. Vắng khi iLIS không báo (CẦN CHỐT: CC-08).
+  optional string replaced_by_certificate_no = 6;
 }
 
 // Chủ sử dụng theo iLIS.

@@ -24,6 +24,7 @@ import (
 	v1 "gddd-cantho/libs/go/gen/proto/gddd/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -102,9 +103,18 @@ type GetCaseAccessContextResponse struct {
 	// Các bên của hồ sơ, chỉ khoá định danh và vai (case_party), không có họ tên, số định danh.
 	Parties []*CasePartyRef `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`
 	// transaction_case.version.
-	Version       int32 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version int32 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
+	// Thêm ở task T4.C1 (đề xuất của tài liệu, từ báo cáo T4.3; docs/04 QT-RT8): thời điểm hồ sơ vào trạng thái
+	// completed (occurred_at của dòng case_state_history có to_state = completed). Vắng khi hồ sơ chưa hoàn tất.
+	// document-service dùng làm mốc start_event = case_completed của thời hạn lưu trữ.
+	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=completed_at,json=completedAt,proto3,oneof" json:"completed_at,omitempty"`
+	// Thêm ở task T4.C1 (đề xuất của tài liệu): thời điểm ban hành quyết định hành chính cuối cùng về nội dung hồ
+	// sơ, là occurred_at của dòng case_state_history gần nhất có action_code approve hoặc reject. Vắng khi chưa
+	// có quyết định. Trả lại hồ sơ (return, trạng thái returned) không phải quyết định về nội dung, không tính.
+	// document-service dùng làm mốc start_event = decision_issued.
+	DecisionIssuedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=decision_issued_at,json=decisionIssuedAt,proto3,oneof" json:"decision_issued_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetCaseAccessContextResponse) Reset() {
@@ -205,6 +215,20 @@ func (x *GetCaseAccessContextResponse) GetVersion() int32 {
 		return x.Version
 	}
 	return 0
+}
+
+func (x *GetCaseAccessContextResponse) GetCompletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return nil
+}
+
+func (x *GetCaseAccessContextResponse) GetDecisionIssuedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DecisionIssuedAt
+	}
+	return nil
 }
 
 // Khoá định danh của một bên trong hồ sơ, ứng với một dòng transaction.case_party.
@@ -401,9 +425,9 @@ var File_gddd_transaction_v1_case_access_service_proto protoreflect.FileDescript
 
 const file_gddd_transaction_v1_case_access_service_proto_rawDesc = "" +
 	"\n" +
-	"-gddd/transaction/v1/case_access_service.proto\x12\x13gddd.transaction.v1\x1a\x1agddd/common/v1/enums.proto\"6\n" +
+	"-gddd/transaction/v1/case_access_service.proto\x12\x13gddd.transaction.v1\x1a\x1agddd/common/v1/enums.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"6\n" +
 	"\x1bGetCaseAccessContextRequest\x12\x17\n" +
-	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xf4\x03\n" +
+	"\acase_id\x18\x01 \x01(\tR\x06caseId\"\xaf\x05\n" +
 	"\x1cGetCaseAccessContextResponse\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1b\n" +
 	"\tcase_code\x18\x02 \x01(\tR\bcaseCode\x125\n" +
@@ -415,9 +439,13 @@ const file_gddd_transaction_v1_case_access_service_proto_rawDesc = "" +
 	"\x15created_by_citizen_id\x18\b \x01(\tH\x01R\x12createdByCitizenId\x88\x01\x01\x12;\n" +
 	"\aparties\x18\t \x03(\v2!.gddd.transaction.v1.CasePartyRefR\aparties\x12\x18\n" +
 	"\aversion\x18\n" +
-	" \x01(\x05R\aversionB\x15\n" +
+	" \x01(\x05R\aversion\x12B\n" +
+	"\fcompleted_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampH\x02R\vcompletedAt\x88\x01\x01\x12M\n" +
+	"\x12decision_issued_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampH\x03R\x10decisionIssuedAt\x88\x01\x01B\x15\n" +
 	"\x13_registry_branch_idB\x18\n" +
-	"\x16_created_by_citizen_id\"\xbc\x02\n" +
+	"\x16_created_by_citizen_idB\x0f\n" +
+	"\r_completed_atB\x15\n" +
+	"\x13_decision_issued_at\"\xbc\x02\n" +
 	"\fCasePartyRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x121\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x1d.gddd.common.v1.CasePartyRoleR\x04role\x128\n" +
@@ -462,24 +490,27 @@ var file_gddd_transaction_v1_case_access_service_proto_goTypes = []any{
 	(*HasOpenCasesResponse)(nil),         // 4: gddd.transaction.v1.HasOpenCasesResponse
 	(v1.CaseType)(0),                     // 5: gddd.common.v1.CaseType
 	(v1.CaseState)(0),                    // 6: gddd.common.v1.CaseState
-	(v1.CasePartyRole)(0),                // 7: gddd.common.v1.CasePartyRole
-	(v1.PartyKind)(0),                    // 8: gddd.common.v1.PartyKind
+	(*timestamppb.Timestamp)(nil),        // 7: google.protobuf.Timestamp
+	(v1.CasePartyRole)(0),                // 8: gddd.common.v1.CasePartyRole
+	(v1.PartyKind)(0),                    // 9: gddd.common.v1.PartyKind
 }
 var file_gddd_transaction_v1_case_access_service_proto_depIdxs = []int32{
 	5, // 0: gddd.transaction.v1.GetCaseAccessContextResponse.case_type:type_name -> gddd.common.v1.CaseType
 	6, // 1: gddd.transaction.v1.GetCaseAccessContextResponse.state:type_name -> gddd.common.v1.CaseState
 	2, // 2: gddd.transaction.v1.GetCaseAccessContextResponse.parties:type_name -> gddd.transaction.v1.CasePartyRef
-	7, // 3: gddd.transaction.v1.CasePartyRef.role:type_name -> gddd.common.v1.CasePartyRole
-	8, // 4: gddd.transaction.v1.CasePartyRef.party_kind:type_name -> gddd.common.v1.PartyKind
-	0, // 5: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:input_type -> gddd.transaction.v1.GetCaseAccessContextRequest
-	3, // 6: gddd.transaction.v1.CaseAccessService.HasOpenCases:input_type -> gddd.transaction.v1.HasOpenCasesRequest
-	1, // 7: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:output_type -> gddd.transaction.v1.GetCaseAccessContextResponse
-	4, // 8: gddd.transaction.v1.CaseAccessService.HasOpenCases:output_type -> gddd.transaction.v1.HasOpenCasesResponse
-	7, // [7:9] is the sub-list for method output_type
-	5, // [5:7] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	7, // 3: gddd.transaction.v1.GetCaseAccessContextResponse.completed_at:type_name -> google.protobuf.Timestamp
+	7, // 4: gddd.transaction.v1.GetCaseAccessContextResponse.decision_issued_at:type_name -> google.protobuf.Timestamp
+	8, // 5: gddd.transaction.v1.CasePartyRef.role:type_name -> gddd.common.v1.CasePartyRole
+	9, // 6: gddd.transaction.v1.CasePartyRef.party_kind:type_name -> gddd.common.v1.PartyKind
+	0, // 7: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:input_type -> gddd.transaction.v1.GetCaseAccessContextRequest
+	3, // 8: gddd.transaction.v1.CaseAccessService.HasOpenCases:input_type -> gddd.transaction.v1.HasOpenCasesRequest
+	1, // 9: gddd.transaction.v1.CaseAccessService.GetCaseAccessContext:output_type -> gddd.transaction.v1.GetCaseAccessContextResponse
+	4, // 10: gddd.transaction.v1.CaseAccessService.HasOpenCases:output_type -> gddd.transaction.v1.HasOpenCasesResponse
+	9, // [9:11] is the sub-list for method output_type
+	7, // [7:9] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_gddd_transaction_v1_case_access_service_proto_init() }

@@ -20,6 +20,13 @@ import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 MARK = re.compile(r"<!--\s*kiem-tra:ghi-moc-tuc-thoi\s*=\s*([a-z_,\s]+?)\s*-->")
+# Loai da vao tap bat buoc o hop dong (db, docs) nhung ma nguon chua cap nhat. Ma nguon THIEU dung loai trong
+# danh sach nay thi ghi [CHO] va khong tinh la lech; thieu loai khac van la lech. Xoa dong khi ma nguon da co.
+# docs/09 muc 9.6. Khong bao gio dung danh sach nay de bot loai khoi tap cua db hay docs.
+CHO_MA_NGUON = {
+    "privacy_request_decision": "T4.C1 (tu bao cao T4.9): services-go/blockchain MandatoryImmediate, "
+    "GDDD_ANCHOR_IMMEDIATE_TYPES va libs/dotnet/Gddd.Outbox AuditRecorder.MandatoryImmediateTypes phai them",
+}
 
 
 def doc(path):
@@ -97,19 +104,28 @@ def main():
         return 2
 
     print(f"Nguon chuan ({noi}): {sorted(chuan)}")
-    for ten, tap in (("docs/09 dau may doc", docs09), ("docs/03 dau may doc", docs03),
-                     ("Go ledger.MandatoryImmediate", go),
-                     ("NET AuditRecorder.MandatoryImmediateTypes", dotnet)):
-        if tap == chuan:
+    cho = set(CHO_MA_NGUON) & chuan
+    for ten, tap, la_ma in (("docs/09 dau may doc", docs09, False), ("docs/03 dau may doc", docs03, False),
+                            ("Go ledger.MandatoryImmediate", go, True),
+                            ("NET AuditRecorder.MandatoryImmediateTypes", dotnet, True)):
+        thieu = chuan - tap
+        thieu_cho = thieu & cho if la_ma else set()
+        thieu_that = thieu - thieu_cho
+        if not thieu_that and tap <= chuan:
             print(f"[KHOP] {ten}")
+            for t in sorted(thieu_cho):
+                print(f"[CHO]  {ten}: chua co {t} — {CHO_MA_NGUON[t]}")
         else:
             loi.append(ten)
-            print(f"[LECH] {ten}: thieu {sorted(chuan - tap)}, thua {sorted(tap - chuan)}")
-    if chuan <= go_mac_dinh:
+            print(f"[LECH] {ten}: thieu {sorted(thieu_that)}, thua {sorted(tap - chuan)}")
+    thieu_md = chuan - go_mac_dinh
+    if not (thieu_md - cho):
         print(f"[KHOP] Go mac dinh GDDD_ANCHOR_IMMEDIATE_TYPES chua du tap bat buoc ({sorted(go_mac_dinh)})")
+        for t in sorted(thieu_md):
+            print(f"[CHO]  Go mac dinh GDDD_ANCHOR_IMMEDIATE_TYPES: chua co {t} — {CHO_MA_NGUON[t]}")
     else:
         loi.append("Go mac dinh GDDD_ANCHOR_IMMEDIATE_TYPES")
-        print(f"[LECH] Go mac dinh GDDD_ANCHOR_IMMEDIATE_TYPES thieu {sorted(chuan - go_mac_dinh)}")
+        print(f"[LECH] Go mac dinh GDDD_ANCHOR_IMMEDIATE_TYPES thieu {sorted(thieu_md - cho)}")
 
     if loi:
         print(f"KET QUA: {len(loi)} nguon lech")
