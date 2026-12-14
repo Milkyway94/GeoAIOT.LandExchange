@@ -212,6 +212,10 @@ message OfficerRole {
   // quyền ghi vào actor_role_code theo docs/06 AC-060: vai trò đầu tiên, theo thứ tự cố định ở AC-060,
   // có mã quyền của hành động. Rỗng khi tài khoản không ACTIVE.
   repeated string permission_codes = 6;
+  // role.name: tên hiển thị tiếng Việt của vai trò, ví dụ "Cán bộ xác thực". Thêm ở task T3.C2 (đề xuất,
+  // từ báo cáo T3.1b mã T3.1b-ROLE-NAME), tương thích ngược: bên gọi dựng actor_label "<họ tên> (<tên vai
+  // trò thẩm quyền>)" theo docs/04 QT-AA1 mà không giữ bảng tên vai trò riêng.
+  string role_name = 7;
 }
 
 // Một dòng phạm vi dữ liệu, ứng với bảng identity.officer_data_scope.

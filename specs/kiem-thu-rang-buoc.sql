@@ -1681,3 +1681,64 @@ VALUES ('2026-12-10 09:00:00+07','tax','submit_declaration','/tax/v1/declaration
 \echo '### T66. (h) report_code integration_call_log, treasury_reconciliation co trong CHECK'
 SELECT pg_get_constraintdef(oid) LIKE '%integration_call_log%treasury_reconciliation%' AS co_hai_ma_moi
   FROM pg_constraint WHERE conname = 'chk_export_report_code';
+
+-- -----------------------------------------------------------------------------
+-- T67: hợp đồng sau đợt 3a'/3b (task T3.C2, đề xuất của tài liệu; transaction V009). Chỉ mục duy nhất
+-- case_party xét băm số định danh khi chưa gắn công dân; vai người nộp theo vai bên nộp; loại đơn nộp tiền;
+-- số đăng ký thế chấp; trường mới của artboard ba hình thức. 7 lệnh BI CHAN. Chạy bằng siêu người dùng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T67. (a) hai ben nhan tang cho chua gan cong dan, khac bam -> THANH CONG; trung bam -> BI CHAN;'
+\echo '###        dong da gan va dong chua gan cung bam -> BI CHAN; hai dong khong dinh danh cung vai -> BI CHAN'
+INSERT INTO "transaction".case_party (id, case_id, role, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-0000000e6701','00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 1', sha256('gl-cccd-1'::bytea)),
+       ('00000000-0000-0000-0000-0000000e6702','00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 2', sha256('gl-cccd-2'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 1 lap lai', sha256('gl-cccd-1'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, citizen_id, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donee','00000000-0000-0000-0000-0000000c0e67','Nguoi nhan gia lap 2 da gan', sha256('gl-cccd-2'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, full_name)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donor','Nguoi gia lap khong dinh danh');
+SELECT count(*) AS so_ben_nhan_tang_cho FROM "transaction".case_party
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca12' AND role = 'donee';
+\echo ''
+\echo '### T67. (b) fee_payer_role 9 gia tri, fee_type co mortgage_registration_fee; fee_schedule_hdnd co muc the chap (null)'
+SELECT enum_range(NULL::"transaction".fee_payer_role) AS fee_payer_role;
+SELECT 'mortgage_registration_fee' = ANY (enum_range(NULL::"transaction".fee_type)::text[]) AS co_phi_dang_ky_the_chap;
+SELECT value ? 'mortgage_registration_fee_vnd' AS co_khoa, value -> 'mortgage_registration_fee_vnd' AS muc
+  FROM "transaction".system_setting WHERE key = 'fee_schedule_hdnd';
+\echo ''
+\echo '### T67. (c) fee_item payer_role transferee cho ben nhan tang cho -> BI CHAN; donee -> THANH CONG'
+INSERT INTO "transaction".fee_item (case_id, fee_type, name, amount_vnd, payer_role, payer_party_id)
+VALUES ('00000000-0000-0000-0000-00000000ca12','registration_fee','Le phi truoc ba',1000000,'transferee','00000000-0000-0000-0000-0000000e6701');
+INSERT INTO "transaction".fee_item (case_id, fee_type, name, amount_vnd, payer_role, payer_party_id)
+VALUES ('00000000-0000-0000-0000-00000000ca12','registration_fee','Le phi truoc ba',1000000,'donee','00000000-0000-0000-0000-0000000e6701');
+DELETE FROM "transaction".fee_item WHERE case_id = '00000000-0000-0000-0000-00000000ca12';
+\echo ''
+\echo '### T67. (d) payment_order order_kind la -> BI CHAN; mac dinh fee'
+INSERT INTO "transaction".payment_order (order_code, case_id, payer_party_id, total_amount_vnd, method, beneficiary_name,
+                                         beneficiary_account, idempotency_key, order_kind)
+VALUES ('DN-2026-967001','00000000-0000-0000-0000-00000000ca12','00000000-0000-0000-0000-0000000e6701',1000000,'online_gateway',
+        'Kho bac gia lap','GL-TK-67','gl-t67-1','refund');
+SELECT column_default FROM information_schema.columns
+ WHERE table_schema = 'transaction' AND table_name = 'payment_order' AND column_name = 'order_kind';
+\echo ''
+\echo '### T67. (e) the chap: registered_at khong co registration_no -> BI CHAN; co so -> THANH CONG (rollback)'
+BEGIN;
+INSERT INTO "transaction".case_party (id, case_id, role, party_kind, full_name)
+VALUES ('00000000-0000-0000-0000-0000000e6711','00000000-0000-0000-0000-00000000ca13','mortgagee','organization','To chuc tin dung gia lap');
+INSERT INTO "transaction".case_mortgage_detail (id, case_id, mortgagee_party_id, credit_institution_name, secured_amount_vnd, term_from)
+VALUES ('00000000-0000-0000-0000-0000000e6712','00000000-0000-0000-0000-00000000ca13','00000000-0000-0000-0000-0000000e6711',
+        'To chuc tin dung gia lap', 500000000, DATE '2027-01-01');
+SAVEPOINT t67e;
+UPDATE "transaction".case_mortgage_detail SET registered_at = now() WHERE id = '00000000-0000-0000-0000-0000000e6712';
+ROLLBACK TO SAVEPOINT t67e;
+UPDATE "transaction".case_mortgage_detail SET registered_at = now(), registration_no = 'DKTC-GL-67'
+ WHERE id = '00000000-0000-0000-0000-0000000e6712';
+ROLLBACK;
+DELETE FROM "transaction".case_party WHERE id IN ('00000000-0000-0000-0000-0000000e6701', '00000000-0000-0000-0000-0000000e6702');
+\echo ''
+\echo '### T67. (f) ca nhan co ma so doanh nghiep -> BI CHAN; lease_rent_cycle co semiannual giua quarterly va yearly'
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash, tax_code)
+VALUES ('00000000-0000-0000-0000-00000000ca13','lessee','Nguoi thue gia lap', sha256('gl-cccd-67f'::bytea), '1800000000');
+SELECT enum_range(NULL::"transaction".lease_rent_cycle) AS lease_rent_cycle;

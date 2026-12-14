@@ -662,8 +662,12 @@ type OfficerRole struct {
 	// quyền ghi vào actor_role_code theo docs/06 AC-060: vai trò đầu tiên, theo thứ tự cố định ở AC-060,
 	// có mã quyền của hành động. Rỗng khi tài khoản không ACTIVE.
 	PermissionCodes []string `protobuf:"bytes,6,rep,name=permission_codes,json=permissionCodes,proto3" json:"permission_codes,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// role.name: tên hiển thị tiếng Việt của vai trò, ví dụ "Cán bộ xác thực". Thêm ở task T3.C2 (đề xuất,
+	// từ báo cáo T3.1b mã T3.1b-ROLE-NAME), tương thích ngược: bên gọi dựng actor_label "<họ tên> (<tên vai
+	// trò thẩm quyền>)" theo docs/04 QT-AA1 mà không giữ bảng tên vai trò riêng.
+	RoleName      string `protobuf:"bytes,7,opt,name=role_name,json=roleName,proto3" json:"role_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OfficerRole) Reset() {
@@ -736,6 +740,13 @@ func (x *OfficerRole) GetPermissionCodes() []string {
 		return x.PermissionCodes
 	}
 	return nil
+}
+
+func (x *OfficerRole) GetRoleName() string {
+	if x != nil {
+		return x.RoleName
+	}
+	return ""
 }
 
 // Một dòng phạm vi dữ liệu, ứng với bảng identity.officer_data_scope.
@@ -1866,7 +1877,7 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x05phone\x18\x05 \x01(\tH\x00R\x05phone\x88\x01\x01\x12\x19\n" +
 	"\x05email\x18\x06 \x01(\tH\x01R\x05email\x88\x01\x01B\b\n" +
 	"\x06_phoneB\b\n" +
-	"\x06_email\"\xc0\x02\n" +
+	"\x06_email\"\xdd\x02\n" +
 	"\vOfficerRole\x12\x1b\n" +
 	"\trole_code\x18\x01 \x01(\tR\broleCode\x121\n" +
 	"\x15can_view_case_content\x18\x02 \x01(\bR\x12canViewCaseContent\x12.\n" +
@@ -1874,7 +1885,8 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\n" +
 	"valid_from\x18\x04 \x01(\v2\x1c.gddd.common.v1.CalendarDateR\tvalidFrom\x12<\n" +
 	"\bvalid_to\x18\x05 \x01(\v2\x1c.gddd.common.v1.CalendarDateH\x00R\avalidTo\x88\x01\x01\x12)\n" +
-	"\x10permission_codes\x18\x06 \x03(\tR\x0fpermissionCodesB\v\n" +
+	"\x10permission_codes\x18\x06 \x03(\tR\x0fpermissionCodes\x12\x1b\n" +
+	"\trole_name\x18\a \x01(\tR\broleNameB\v\n" +
 	"\t_valid_to\"\xfd\x02\n" +
 	"\tDataScope\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +

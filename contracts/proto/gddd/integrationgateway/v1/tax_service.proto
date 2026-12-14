@@ -43,7 +43,8 @@ service TaxService {
 // Bên giao dịch trên tờ khai: chỉ tham chiếu phía sàn, không gửi dữ liệu cá nhân qua RPC này.
 // Dữ liệu nhân thân cơ quan thuế cần và cách integration-gateway lấy: CẦN CHỐT: CC-17.
 message TaxPartyRef {
-  // transferor hoặc transferee.
+  // Vai bên trên tờ khai, trùng vai case_party (chuyển nhượng transferor, transferee; tặng cho donor,
+  // donee; thừa kế heir; task T3.C2).
   gddd.transaction.v1.FeePayerRole role = 1;
   // case_party.id.
   string party_ref = 2;
@@ -58,12 +59,19 @@ message SubmitTaxDeclarationRequest {
   gddd.common.v1.CaseType case_type = 3;
   // Mã thửa phía iLIS (land_parcel.ilis_parcel_id) hoặc mã thửa của sàn khi chưa có.
   string parcel_ref = 4;
-  // Giá khai, đồng, > 0.
+  // Giá khai, đồng, >= 0. Chuyển nhượng: > 0 (bắt buộc). Tặng cho, thừa kế: 0 nghĩa là các bên không
+  // khai giá; cơ quan thuế xác định căn cứ tính lệ phí trước bạ và miễn, giảm từ reference_price_vnd và
+  // quan hệ giữa các bên (task T3.C2, đề xuất, nới ràng buộc cũ "> 0"; CC-211). Không áp hình thức khác
+  // (thế chấp, cho thuê không gửi tờ khai qua RPC này, docs/04 QT-F14).
   int64 declared_price_vnd = 5;
   // Giá theo bảng giá đất và hệ số K, đồng, >= 0 (pricing-service).
   int64 reference_price_vnd = 6;
   // Các bên, ít nhất một.
   repeated TaxPartyRef parties = 7;
+  // shared.transaction_case.id (UUID) của hồ sơ. Thêm ở task T3.C2 (đề xuất, thay metadata tạm
+  // x-gddd-case-id của T3.2b, mã T3.1b-TAX-CASE-ID); integration-gateway ghi vào
+  // tax_declaration_tracking.case_id. Bắt buộc; thiếu hoặc sai dạng: INVALID_ARGUMENT.
+  string case_id = 8;
 }
 
 message SubmitTaxDeclarationResponse {

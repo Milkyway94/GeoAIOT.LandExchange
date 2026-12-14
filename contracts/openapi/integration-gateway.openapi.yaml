@@ -236,8 +236,9 @@ paths:
           type: string
       - name: result_code
         in: query
+        description: Khớp chính xác một mã của danh mục IntegrationResultCode (QT-IL10).
         schema:
-          type: string
+          $ref: '#/components/schemas/IntegrationResultCode'
       - name: occurred_from
         in: query
         schema:
@@ -802,7 +803,7 @@ components:
           - integer
           - 'null'
         result_code:
-          type: string
+          $ref: '#/components/schemas/IntegrationResultCode'
         latency_ms:
           type: integer
         retry_count:
@@ -878,6 +879,19 @@ components:
           format: uuid
         payload_retention_days:
           type: integer
+    IntegrationResultCode:
+      type: string
+      pattern: ^(ok|not_found|schema_error|timeout|network_error|circuit_open|duplicate|signature_invalid|http_[1-5][0-9]{2})$
+      description: |
+        Danh mục integration_call_log.result_code (QT-IL10, task T3.C2, đề xuất; theo hiện thực Go của
+        integration-gateway). Lần gọi ra (outbound): ok (2xx), http_<mã HTTP> (đối tác trả mã khác 2xx,
+        hoặc kết quả nghiệp vụ trong dải chấp nhận), not_found, schema_error (2xx nhưng thân sai hợp đồng),
+        timeout, network_error, circuit_open (bộ ngắt mạch mở, không gọi). Lần nhận vào (inbound, webhook):
+        ok, duplicate (biên nhận trùng), signature_invalid, schema_error. Lọc theo mã HTTP cụ thể dùng
+        http_<mã>, ví dụ http_503. Thêm mã mới thì thêm vào đây và docs/04 QT-IL10 trước.
+      examples:
+      - ok
+      - http_503
     IntegrationCallFilter:
       type: object
       additionalProperties: false
@@ -886,7 +900,7 @@ components:
         endpoint_code:
           type: string
         result_code:
-          type: string
+          $ref: '#/components/schemas/IntegrationResultCode'
         occurred_from:
           type: string
           format: date-time
@@ -1341,6 +1355,18 @@ components:
           - 'null'
           readOnly: true
           description: Độ trễ phân vị 95 trong 24 giờ qua; null khi không có lần gọi (T3.C1, đề xuất).
+        success_rate_24h:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+          readOnly: true
+          description: |
+            Tỉ lệ thành công phần trăm, hai chữ số thập phân, của đầu nối này trong 24 giờ qua: số lần
+            gọi có error_class rỗng chia calls_24h. Null khi calls_24h = 0. Cùng cách tính và đơn vị với
+            IntegrationMeta.success_rate_24h (hiện thực T3.1). Task T3.C2, đề xuất; tính từ
+            integration_call_log, không đọc cột integration_endpoint.success_rate_24h (không duy trì).
         rejected_24h:
           type: integer
           readOnly: true

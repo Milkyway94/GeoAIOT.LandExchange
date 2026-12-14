@@ -58,7 +58,9 @@ type CreatePaymentRequestRequest struct {
 	// Thời hạn đơn nộp còn CẦN CHỐT: T3.2-ORDER-EXPIRY; bên gọi lấy từ cấu hình.
 	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	// Kênh công dân chọn (payment_transaction.channel_name: atm_card, internet_banking, qr_code,
-	// e_wallet, bank_counter, treasury_counter). Vắng mặt thì cổng cho chọn.
+	// e_wallet, bank_counter, treasury_counter). Vắng mặt thì cổng cho chọn. Task T3.C2 (đề xuất): đặc tả
+	// cổng chưa có trường tương ứng (CC-16), nên bộ chuyển đổi chưa gửi sang cổng và cổng luôn cho chọn;
+	// kênh thật lấy từ kết quả cổng trả về (payment.gateway_result_received) để ghi channel_name.
 	ChannelName *string `protobuf:"bytes,7,opt,name=channel_name,json=channelName,proto3,oneof" json:"channel_name,omitempty"`
 	// Địa chỉ quay về sau khi thanh toán. Không dùng làm căn cứ đã thu tiền (docs/05 mục 5.4).
 	ReturnUrl     *string `protobuf:"bytes,8,opt,name=return_url,json=returnUrl,proto3,oneof" json:"return_url,omitempty"`

@@ -736,3 +736,18 @@ Thay đổi phá tương thích với mã đã hợp nhất: `uq_sync_error_targ
 `COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid)` vào cuối danh sách
 biểu thức, nếu không PostgreSQL báo "there is no unique or exclusion constraint matching the ON CONFLICT
 specification". `specs/kiem-thu-rang-buoc.sql` T57 đã sửa theo; T66 kiểm các ràng buộc mới (10 lệnh bị chặn).
+
+## Thay đổi ở T3.C2 (hợp đồng sau đợt 3a'/3b)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt; mã `CC` ở `docs/12`.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V009__party_unique_fee_roles.sql` | (1) Bỏ `uq_case_party`, thay bằng bốn chỉ mục duy nhất một phần: `uq_case_party_citizen` (`citizen_id`), `uq_case_party_nid` (`national_id_hash`, kể cả dòng đã gắn công dân), `uq_case_party_org` (`organization_id` khi không có băm), `uq_case_party_unknown` (dòng không định danh, một dòng mỗi vai như cũ). Nhiều người thừa kế chưa đăng nhập sàn ghi được cùng lúc (mã `T3.4-PARTY-UNIQUE`). (2) `fee_payer_role` thêm `donor`, `donee`, `heir`, `mortgagor`, `mortgagee`, `lessor`, `lessee`; `fee_type` thêm `mortgage_registration_fee`. Làm bằng đổi tên kiểu cũ, `CREATE TYPE` kiểu mới cùng tên, đổi kiểu cột, xoá kiểu cũ (không dùng `ADD VALUE`, lý do ở đầu tệp); giá trị mới đặt sau giá trị cũ để số thứ tự `.proto` không đổi. `trg_fee_item_payer_role_ins`, `_upd`: `payer_role` phải trùng vai của `payer_party_id`; dòng cũ của hồ sơ không phải chuyển nhượng được đổi theo vai thật. (3) `fee_schedule_hdnd` thêm khoá `mortgage_registration_fee_vnd` (null, `CC-51`). (4) `payment_order.order_kind` (`fee`, `escrow_deposit`; `chk_order_kind`). (5) `chk_mortgage_registration_no` (`NOT VALID`): thế chấp đã ghi `registered_at` phải có `registration_no`. (6) Trường của artboard ba màn nộp hồ sơ (báo cáo T3.5): `case_mortgage_detail.credit_institution_branch`, `loan_purpose` (`chk_mortgage_loan_purpose`); `case_lease_detail.land_use_purpose`; `lease_rent_cycle` thêm `semiannual` (đổi kiểu như mục 2; không có trong `.proto`); `case_inheritance_detail.decedent_died_on`, `decedent_last_residence_text`; `case_party.is_minor`, `resides_abroad`, `tax_code`, `representative_name`, `head_office_address` (`chk_party_org_fields`). |
+
+Thay đổi phá tương thích với mã đã hợp nhất (`transaction-service` sau T3.4): (a) ghi `fee_item` của tặng cho,
+thừa kế, thế chấp, cho thuê với `payer_role` `transferor`/`transferee` nay bị chặn: phải ghi đúng vai của bên
+nộp (`FeeEstimator.PayerRole`, `FeeEstimator.PartyRole`, `FinanceQueries.PayerRoleOf`); (b) hoàn tất đăng ký thế
+chấp ghi `registered_at` mà không ghi `registration_no` nay bị chặn (`docs/04` `QT-F15`); (c) `EnsureNoUnlinkedDuplicates`
+trong `CitizenCaseCommands` không còn cần (CSDL chỉ chặn trùng thật, `409 CONFLICT_DUPLICATE`). T67 của
+`specs/kiem-thu-rang-buoc.sql` kiểm các ràng buộc mới (7 lệnh bị chặn, tổng 183).

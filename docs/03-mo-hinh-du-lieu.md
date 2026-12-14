@@ -1089,7 +1089,7 @@ Giá tham chiếu nhà nước (giá bảng nhân hệ số K nhân diện tích
 
 ### 6.3 `case_party` — Các bên tham gia hồ sơ
 
-Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình thức có cặp vai riêng, xem `role` dưới đây. Bảng **đỡ được thừa kế nhiều người nhận**: nhiều dòng cùng `case_id` và cùng `role = 'heir'` là hợp lệ, vì chỉ mục duy nhất tính cả `citizen_id` (`uq_case_party`), nên mỗi người nhận là một dòng. Phần nhận của từng người ghi ở `share_pct` hoặc `share_area_m2`.
+Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình thức có cặp vai riêng, xem `role` dưới đây. Bảng **đỡ được thừa kế nhiều người nhận**: nhiều dòng cùng `case_id` và cùng `role = 'heir'` là hợp lệ, nên mỗi người nhận là một dòng. Từ task T3.C2 (`transaction` V009, đề xuất của tài liệu; mã `T3.4-PARTY-UNIQUE`) `uq_case_party` cũ (khoá `COALESCE(citizen_id, <uuid 0>)`, gộp mọi dòng chưa gắn công dân cùng vai thành một khoá, nên hai người thừa kế chưa đăng nhập sàn không ghi được cùng lúc) được thay bằng bốn chỉ mục duy nhất một phần trên `(case_id, role, …)`: `uq_case_party_citizen` theo `citizen_id` khi có; `uq_case_party_nid` theo `national_id_hash` khi có, **kể cả** dòng đã gắn công dân (một người không đứng hai dòng cùng vai); `uq_case_party_org` theo `organization_id` khi không có băm; `uq_case_party_unknown` cho dòng không có cả ba (một dòng mỗi vai, như cũ). Phần nhận của từng người ghi ở `share_pct` hoặc `share_area_m2`.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
@@ -1115,6 +1115,8 @@ Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình th�
 | `relation_to_subject` | `text` | không | — | sàn | Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét miễn thuế thu nhập cá nhân. `[CẦN CHỐT]` danh mục quan hệ được miễn — cơ quan thuế trả lời. |
 | `delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | |
 | `signed_at` | `timestamptz` | không | — | sàn | Thời điểm bên này ký số. |
+| `is_minor`, `resides_abroad` | `boolean` | không | — | dân cư, sàn | Người chưa đủ 18 tuổi (hệ thống suy từ ngày sinh trong dữ liệu dân cư), người đang ở nước ngoài (công dân khai): cờ để cán bộ xét riêng (artboard `SubmitInheritance`), không chặn gửi. Null là chưa biết. Thêm ở task T3.C2, đề xuất. |
+| `tax_code`, `representative_name`, `head_office_address` | `text` | không | — | sàn | Bên là tổ chức: mã số doanh nghiệp, người đại diện theo pháp luật, địa chỉ trụ sở (artboard `SubmitLease`); đối chiếu Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp khi có đầu nối (`CC-20`). Bên là cá nhân thì để trống (`chk_party_org_fields`). Thêm ở task T3.C2, đề xuất. |
 | `citizen_linked_at` | `timestamptz` | không | — | sàn | Thời điểm `citizen_id` được gắn. Thêm ở task T3.C1 (`transaction` V008), đề xuất, [nghiệp vụ](01-nghiep-vu.md) mục 3.6. |
 | `citizen_link_method` | `text` | không | — | sàn | `creator` (người lập hồ sơ tự là bên này) hoặc `national_id_hash_match` (công dân đăng nhập VNeID có băm số định danh khớp, [API](04-api.md) `QT-C19`). Cùng có hoặc cùng rỗng với `citizen_linked_at`, có thì phải có `citizen_id`. Chỉ mục `idx_party_unlinked_hash` tìm dòng chưa gắn theo băm. Chờ `CC-204`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
@@ -1418,7 +1420,9 @@ Một dòng cho một hồ sơ `case_type = 'mortgage'`.
 | `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | `UNIQUE`: một hồ sơ một dòng. |
 | `mortgagee_party_id` | `uuid` FK → `case_party.id` | có | — | sàn | Bên nhận thế chấp, trỏ tới dòng `case_party` vai `mortgagee`. Không lưu trùng tên và định danh tổ chức ở bảng này. |
 | `credit_institution_name` | `text` | có | — | sàn | Tên tổ chức tín dụng, chốt tại thời điểm nộp hồ sơ, không đổi khi tổ chức đổi tên về sau. |
-| `credit_institution_code` | `text` | không | — | sàn | Mã tổ chức tín dụng. `[CẦN CHỐT]` dùng danh mục mã nào (mã do Ngân hàng Nhà nước cấp, hay mã số thuế) — Văn phòng Đăng ký đất đai và Ngân hàng Nhà nước chi nhánh khu vực trả lời. |
+| `credit_institution_code` | `text` | không | — | sàn | Mã tổ chức tín dụng. `[CẦN CHỐT]` dùng danh mục mã nào (mã do Ngân hàng Nhà nước cấp, hay mã số thuế) — Văn phòng Đăng ký đất đai và Ngân hàng Nhà nước chi nhánh khu vực trả lời (`CC-85`). |
+| `credit_institution_branch` | `text` | không | — | sàn | Chi nhánh, phòng giao dịch nơi ký hợp đồng thế chấp (artboard `SubmitMortgage`). Thêm ở task T3.C2, đề xuất. |
+| `loan_purpose` | `text` | không | — | sàn | Mục đích vay, thông tin thống kê: `business`, `housing`, `consumption`, `other` (`chk_mortgage_loan_purpose`). Thêm ở task T3.C2, đề xuất. |
 | `secured_amount_vnd` | `numeric(18,0)` | có | — | sàn | Số tiền của nghĩa vụ được bảo đảm, đồng. |
 | `term_from` | `date` | có | — | sàn | Ngày bắt đầu thời hạn thế chấp. |
 | `term_to` | `date` | không | — | sàn | Ngày kết thúc. Rỗng khi hợp đồng ghi thời hạn theo nghĩa vụ được bảo đảm; khi đó ghi rõ ở `term_note`. |
@@ -1429,7 +1433,7 @@ Một dòng cho một hồ sơ `case_type = 'mortgage'`.
 | `released_at` | `timestamptz` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (case_id)`, `CHECK (secured_amount_vnd > 0)`, `CHECK (term_to IS NULL OR term_to > term_from)`.
+Ràng buộc: `UNIQUE (case_id)`, `CHECK (secured_amount_vnd > 0)`, `CHECK (term_to IS NULL OR term_to > term_from)`, `chk_mortgage_registration_no` (đã có `registered_at` thì `registration_no` không rỗng; thêm ở task T3.C2, `transaction` V009, `NOT VALID`, đề xuất; cán bộ ghi số này khi hoàn tất đăng ký, [API](04-api.md) `QT-F15`).
 
 Khi hồ sơ thế chấp hoàn tất, hệ thống sinh một `parcel_restriction` loại `mortgage` đang hiệu lực trên thửa đất; từ đó hồ sơ `transfer` và `gift` bị chặn cho tới khi có văn bản giải chấp (`BR-085`). Hai cột `release_document_no` và `released_at` ở đây chỉ để tra cứu nhanh từ hồ sơ; bản ghi có hiệu lực pháp lý về việc gỡ chặn là `parcel_restriction`.
 
@@ -1447,7 +1451,8 @@ Một dòng cho một hồ sơ `case_type = 'lease'`.
 | `lease_from` | `date` | có | — | sàn | Ngày bắt đầu thuê. |
 | `lease_to` | `date` | có | — | sàn | Ngày kết thúc thuê. Không được vượt `land_parcel.term_end_date` khi thửa đất có thời hạn (`BR-082`). |
 | `rent_amount_vnd` | `numeric(18,0)` | có | — | sàn | Giá thuê, đồng, theo kỳ ở `rent_cycle`. |
-| `rent_cycle` | `lease_rent_cycle` | có | — | sàn | `monthly`, `quarterly`, `yearly`, `lump_sum` (trả một lần cho cả thời hạn). |
+| `rent_cycle` | `lease_rent_cycle` | có | — | sàn | `monthly`, `quarterly`, `semiannual` (sáu tháng, thêm ở task T3.C2, `transaction` V009, đề xuất), `yearly`, `lump_sum` (trả một lần cho cả thời hạn). |
+| `land_use_purpose` | `text` | không | — | sàn | Mục đích sử dụng đất trong thời gian thuê (artboard `SubmitLease`). Thêm ở task T3.C2, đề xuất. |
 | `rent_note` | `text` | không | — | sàn | Diễn giải cách tính giá thuê khi không phải một số cố định theo kỳ. |
 | `sublease_allowed` | `boolean` | có | `false` | sàn | Hợp đồng có cho cho thuê lại hay không. Ghi nhận để cán bộ xét, sàn không suy diễn hệ quả. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
@@ -1470,6 +1475,8 @@ Một dòng cho một hồ sơ `case_type = 'inheritance'`. Người nhận và 
 | `will_notary_organization` | `text` | không | — | sàn | Tổ chức công chứng di chúc. |
 | `declaration_document_no` | `text` | không | — | sàn | Số văn bản khai nhận hoặc văn bản phân chia di sản. |
 | `declaration_notarized_at` | `timestamptz` | không | — | sàn | |
+| `decedent_died_on` | `date` | không | — | sàn | Ngày mất của người để lại di sản. Công dân khai theo giấy chứng tử, cán bộ đối chiếu ở bước 3 (`CC-207`); khi có đầu nối Cơ sở dữ liệu quốc gia về dân cư thì hệ thống điền. Thêm ở task T3.C2, đề xuất. |
+| `decedent_last_residence_text` | `text` | không | — | sàn | Nơi thường trú cuối cùng, như trên giấy chứng tử. Cùng nguồn và cùng task. |
 | `share_mode` | `text` | có | `percentage` | sàn | `percentage` chia theo tỷ lệ, dùng `case_party.share_pct`; `area` chia theo diện tích, dùng `case_party.share_area_m2`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
@@ -1604,12 +1611,12 @@ Nguyên tắc NT-3: sàn không giữ tiền. Mọi bảng trong nhóm này là 
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | |
-| `fee_type` | `fee_type` | có | — | sàn | `personal_income_tax` thuế thu nhập cá nhân, `registration_fee` lệ phí trước bạ, `appraisal_fee` phí thẩm định hồ sơ, `change_registration_fee` phí đăng ký biến động, `notary_fee` phí công chứng, `other`. |
+| `fee_type` | `fee_type` | có | — | sàn | `personal_income_tax` thuế thu nhập cá nhân, `registration_fee` lệ phí trước bạ, `appraisal_fee` phí thẩm định hồ sơ, `change_registration_fee` phí đăng ký biến động, `notary_fee` phí công chứng, `other`, `mortgage_registration_fee` phí đăng ký thế chấp (thêm ở task T3.C2, `transaction` V009, đề xuất; đặt sau `other` để số thứ tự `.proto` không đổi). |
 | `name` | `text` | có | — | sàn | Tên khoản in trên đơn nộp. |
 | `rate_desc` | `text` | không | — | sàn | Diễn giải mức, ví dụ `2% trên giá chuyển nhượng`, `0,5%`, `Theo mức phí của Hội đồng nhân dân thành phố`. |
 | `budget_sub_item` | `text` | không | — | thuế | Tiểu mục mục lục ngân sách, ví dụ `1012`. Cần để Kho bạc hạch toán đúng. |
 | `amount_vnd` | `numeric(18,0)` | có | — | thuế | Số tiền, đồng. Do Chi cục Thuế xác định với thuế và lệ phí; theo biểu phí với phí. |
-| `payer_role` | `fee_payer_role` | có | — | sàn | `transferor` bên chuyển nhượng, `transferee` bên nhận. |
+| `payer_role` | `fee_payer_role` | có | — | sàn | Vai của bên nộp, **trùng `case_party.role` của `payer_party_id`** (`trg_fee_item_payer_role_ins`, `_upd`): chuyển nhượng `transferor`, `transferee`; tặng cho `donor`, `donee`; thừa kế `heir`; thế chấp `mortgagor`, `mortgagee`; cho thuê `lessor`, `lessee`. Bảy giá trị sau thêm ở task T3.C2 (`transaction` V009, đề xuất); trước đó hiện thực T3.4 ghi `transferor`/`transferee` cho mọi hình thức. Ai nộp khoản nào của bốn hình thức ngoài chuyển nhượng: `CC-210`. |
 | `payer_party_id` | `uuid` FK → `case_party.id` | có | — | sàn | Bên cụ thể phải nộp. |
 | `status` | `fee_status` | có | `unpaid` | sàn | `unpaid` chưa thu, `pending_settlement` đã nộp đang chờ đối soát, `paid` đã thu và đã đối soát, `waived` được miễn, `cancelled` đã huỷ. |
 | `determined_by` | `text` | không | — | sàn | `tax_office` do Chi cục Thuế xác định, `platform_schedule` theo biểu phí, `officer_manual`. |
@@ -1621,7 +1628,7 @@ Nguyên tắc NT-3: sàn không giữ tiền. Mọi bảng trong nhóm này là 
 | `waive_reason` | `text` | không | — | sàn | Bắt buộc khi `status = 'waived'`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (case_id, fee_type, payer_role)`, `CHECK (amount_vnd >= 0)`, `CHECK (status <> 'waived' OR waive_reason IS NOT NULL)`.
+Ràng buộc: `UNIQUE (case_id, fee_type, payer_role)`, `CHECK (amount_vnd >= 0)`, `CHECK (status <> 'waived' OR waive_reason IS NOT NULL)`, trigger `trg_fee_item_payer_role_ins`, `trg_fee_item_payer_role_upd` (vai người nộp trùng vai bên nộp).
 
 Sàn **không tự tính lại** số tiền do Chi cục Thuế xác định. Công dân không đồng ý thì gửi kiến nghị qua `complaint`.
 
@@ -1640,12 +1647,13 @@ Sàn **không tự tính lại** số tiền do Chi cục Thuế xác định. C
 | `transfer_memo` | `text` | không | — | sàn | Nội dung chuyển khoản phải ghi, dạng `<case_code> <số định danh che một phần>`. Sai nội dung là nguyên nhân chính của lệch đối soát. |
 | `beneficiary_name` | `text` | có | — | sàn | Đơn vị thụ hưởng, `Kho bạc Nhà nước TP Cần Thơ`. |
 | `beneficiary_account` | `text` | có | — | kho bạc | Số tài khoản thu ngân sách. |
+| `order_kind` | `text` | có | `fee` | sàn | `fee` đơn nộp nghĩa vụ tài chính (gom `fee_item`), `escrow_deposit` đơn nộp tiền cọc vào tài khoản tạm giữ tại Kho bạc (chỉ chuyển nhượng, `BR-089`). `chk_order_kind`. Thêm ở task T3.C2 (`transaction` V009, đề xuất); trước đó phân biệt bằng tài khoản thụ hưởng. |
 | `idempotency_key` | `text` | có | — | sàn | `UNIQUE`. Khoá chống tạo trùng, xem `ADR-008`. |
 | `expires_at` | `timestamptz` | không | — | sàn | Hết hạn đơn nộp trực tuyến. |
 | `paid_at` | `timestamptz` | không | — | sàn | |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `CHECK (total_amount_vnd > 0)`.
+Ràng buộc: `CHECK (total_amount_vnd > 0)`, `chk_order_kind`. Chỉ mục `idx_order_case_kind (case_id, order_kind, status)`.
 
 ### 8.3 `payment_transaction` — Lần nộp tiền
 
@@ -2169,7 +2177,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `anchor_batch_interval_seconds` | `automation` | `600` | giây | Chu kỳ gom lô ghi mốc. |
 | `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change","restriction_add","restriction_remove"]` (từ task T2.C2) | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt tập tối thiểu: trigger `trg_system_setting_guard_ins`, `trg_system_setting_guard_upd` chặn ở tầng cơ sở dữ liệu mọi giá trị không phải mảng chứa đủ `case_approval`, `case_rejection`, `legal_data_change`, `restriction_add`, và chặn đổi `is_editable` của khoá này. `restriction_add` vào tập tối thiểu ở task T2.C2 (`transaction` V004) vì `QT-R5` đòi ghi nhận văn bản ngăn chặn ghi mốc ngay; `restriction_remove` có trong giá trị mặc định nhưng chưa vào tập tối thiểu, là đề xuất của tài liệu: `[CẦN CHỐT]` `CC-160`. `requires_leader_approval = true`. |
 | `admin_catalog_version` | `admin_catalog` | `"NQ-1668-2025-07-01"` | — | Phiên bản danh mục hành chính đang áp dụng. |
-| `fee_schedule_hdnd` | `admin_catalog` | `{"resolution_no": null, "issued_date": null, "change_registration_fee_vnd": null, "appraisal_fee_vnd": null}` | đồng | Mức phí theo nghị quyết của Hội đồng nhân dân thành phố. Mọi mức để trống chờ `CC-51`; gặp trống thì không sinh khoản đó, không tự đặt số. Sửa cần lãnh đạo duyệt. Thêm ở task T3.C1 (`transaction` V008), đề xuất. |
+| `fee_schedule_hdnd` | `admin_catalog` | `{"resolution_no": null, "issued_date": null, "change_registration_fee_vnd": null, "appraisal_fee_vnd": null, "mortgage_registration_fee_vnd": null}` | đồng | Mức phí theo nghị quyết của Hội đồng nhân dân thành phố. Khoá `mortgage_registration_fee_vnd` (phí đăng ký thế chấp) thêm ở task T3.C2 (`transaction` V009), đề xuất. Mọi mức để trống chờ `CC-51`; gặp trống thì không sinh khoản đó, không tự đặt số. Sửa cần lãnh đạo duyệt. Thêm ở task T3.C1 (`transaction` V008), đề xuất. |
 | `province_code` | `admin_catalog` | `"92"` | — | Mã địa bàn triển khai. **Tham số của bản triển khai**, đổi khi nhân bản sang tỉnh khác. |
 | `province_name` | `admin_catalog` | `"Thành phố Cần Thơ"` | — | Tên địa bàn triển khai, dùng trong tiêu đề, biểu mẫu và tệp kết xuất. **Tham số của bản triển khai.** |
 | `case_code_province_prefix` | `admin_catalog` | `"CT"` | — | Hai chữ cái đầu của mã hồ sơ. **Tham số của bản triển khai**, `is_editable = false` vì đổi giữa vòng đời sẽ làm mã hồ sơ cũ và mới không cùng dạng. |
@@ -2888,6 +2896,7 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `law` | Thừa kế theo pháp luật |
 | `lease_rent_cycle` | `monthly` | Trả tiền thuê theo tháng |
 | | `quarterly` | Theo quý |
+| | `semiannual` | Sáu tháng một lần (T3.C2, đề xuất, artboard `SubmitLease`) |
 | | `yearly` | Theo năm |
 | | `lump_sum` | Trả một lần cho cả thời hạn thuê |
 | `verification_condition_code` | `has_certificate` | Khoản 1 — có Giấy chứng nhận quyền sử dụng đất |
@@ -2943,8 +2952,16 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `change_registration_fee` | Phí đăng ký biến động đất đai |
 | | `notary_fee` | Phí công chứng |
 | | `other` | Khoản khác |
+| | `mortgage_registration_fee` | Phí đăng ký thế chấp (T3.C2, đề xuất) |
 | `fee_payer_role` | `transferor` | Bên chuyển nhượng nộp |
 | | `transferee` | Bên nhận chuyển nhượng nộp |
+| | `donor` | Bên tặng cho nộp (T3.C2, đề xuất) |
+| | `donee` | Bên nhận tặng cho nộp |
+| | `heir` | Người thừa kế nộp |
+| | `mortgagor` | Bên thế chấp nộp |
+| | `mortgagee` | Bên nhận thế chấp nộp |
+| | `lessor` | Bên cho thuê nộp |
+| | `lessee` | Bên thuê nộp |
 | `fee_status` | `unpaid` | Chưa thu |
 | | `pending_settlement` | Đã nộp, chờ đối soát |
 | | `paid` | Đã thu và đã đối soát |

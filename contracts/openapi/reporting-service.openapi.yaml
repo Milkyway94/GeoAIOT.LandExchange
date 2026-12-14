@@ -271,6 +271,16 @@ paths:
               required:
               - report_code
               - format
+              if:
+                required:
+                - report_code
+                properties:
+                  report_code:
+                    const: treasury_reconciliation
+              then:
+                properties:
+                  filters:
+                    $ref: '#/components/schemas/TreasuryReconciliationExportFilters'
               properties:
                 report_code:
                   type: string
@@ -302,7 +312,9 @@ paths:
                 filters:
                   type: object
                   additionalProperties: true
-                  description: Tham số truy vấn của báo cáo nguồn.
+                  description: |
+                    Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                    TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
                 format:
                   type: string
                   enum:
@@ -1009,6 +1021,33 @@ components:
         format: date
       description: Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này
   schemas:
+    TreasuryReconciliationExportFilters:
+      type: object
+      additionalProperties: false
+      description: |
+        filters của POST /admin/exports với report_code = treasury_reconciliation (QT-F13, task T3.C2,
+        đề xuất): đúng tham số lọc của GET /admin/reconciliations (transaction-service). Vắng khoá nào thì
+        không lọc theo khoá đó. Khoá lạ: 400 VALIDATION_FAILED.
+      properties:
+        status:
+          type: array
+          description: Giá trị enum reconciliation_status (transaction V001).
+          items:
+            type: string
+            enum:
+            - matched
+            - unmatched_reference
+            - amount_mismatch
+            - missing_in_treasury
+            - missing_in_platform
+            - resolved
+        reconciled_from:
+          type: string
+          format: date
+        reconciled_to:
+          type: string
+          format: date
+          description: Tính cả ngày này; trước reconciled_from thì 400.
     ReportMeta:
       type: object
       required:

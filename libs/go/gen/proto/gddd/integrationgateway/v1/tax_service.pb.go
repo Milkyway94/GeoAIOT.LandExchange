@@ -45,7 +45,8 @@ const (
 // Dữ liệu nhân thân cơ quan thuế cần và cách integration-gateway lấy: CẦN CHỐT: CC-17.
 type TaxPartyRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// transferor hoặc transferee.
+	// Vai bên trên tờ khai, trùng vai case_party (chuyển nhượng transferor, transferee; tặng cho donor,
+	// donee; thừa kế heir; task T3.C2).
 	Role v1.FeePayerRole `protobuf:"varint,1,opt,name=role,proto3,enum=gddd.transaction.v1.FeePayerRole" json:"role,omitempty"`
 	// case_party.id.
 	PartyRef      string `protobuf:"bytes,2,opt,name=party_ref,json=partyRef,proto3" json:"party_ref,omitempty"`
@@ -107,12 +108,19 @@ type SubmitTaxDeclarationRequest struct {
 	CaseType v11.CaseType `protobuf:"varint,3,opt,name=case_type,json=caseType,proto3,enum=gddd.common.v1.CaseType" json:"case_type,omitempty"`
 	// Mã thửa phía iLIS (land_parcel.ilis_parcel_id) hoặc mã thửa của sàn khi chưa có.
 	ParcelRef string `protobuf:"bytes,4,opt,name=parcel_ref,json=parcelRef,proto3" json:"parcel_ref,omitempty"`
-	// Giá khai, đồng, > 0.
+	// Giá khai, đồng, >= 0. Chuyển nhượng: > 0 (bắt buộc). Tặng cho, thừa kế: 0 nghĩa là các bên không
+	// khai giá; cơ quan thuế xác định căn cứ tính lệ phí trước bạ và miễn, giảm từ reference_price_vnd và
+	// quan hệ giữa các bên (task T3.C2, đề xuất, nới ràng buộc cũ "> 0"; CC-211). Không áp hình thức khác
+	// (thế chấp, cho thuê không gửi tờ khai qua RPC này, docs/04 QT-F14).
 	DeclaredPriceVnd int64 `protobuf:"varint,5,opt,name=declared_price_vnd,json=declaredPriceVnd,proto3" json:"declared_price_vnd,omitempty"`
 	// Giá theo bảng giá đất và hệ số K, đồng, >= 0 (pricing-service).
 	ReferencePriceVnd int64 `protobuf:"varint,6,opt,name=reference_price_vnd,json=referencePriceVnd,proto3" json:"reference_price_vnd,omitempty"`
 	// Các bên, ít nhất một.
-	Parties       []*TaxPartyRef `protobuf:"bytes,7,rep,name=parties,proto3" json:"parties,omitempty"`
+	Parties []*TaxPartyRef `protobuf:"bytes,7,rep,name=parties,proto3" json:"parties,omitempty"`
+	// shared.transaction_case.id (UUID) của hồ sơ. Thêm ở task T3.C2 (đề xuất, thay metadata tạm
+	// x-gddd-case-id của T3.2b, mã T3.1b-TAX-CASE-ID); integration-gateway ghi vào
+	// tax_declaration_tracking.case_id. Bắt buộc; thiếu hoặc sai dạng: INVALID_ARGUMENT.
+	CaseId        string `protobuf:"bytes,8,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -194,6 +202,13 @@ func (x *SubmitTaxDeclarationRequest) GetParties() []*TaxPartyRef {
 		return x.Parties
 	}
 	return nil
+}
+
+func (x *SubmitTaxDeclarationRequest) GetCaseId() string {
+	if x != nil {
+		return x.CaseId
+	}
+	return ""
 }
 
 type SubmitTaxDeclarationResponse struct {
@@ -764,7 +779,7 @@ const file_gddd_integrationgateway_v1_tax_service_proto_rawDesc = "" +
 	",gddd/integrationgateway/v1/tax_service.proto\x12\x1agddd.integrationgateway.v1\x1a\x1agddd/common/v1/enums.proto\x1a\x1fgddd/transaction/v1/enums.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"a\n" +
 	"\vTaxPartyRef\x125\n" +
 	"\x04role\x18\x01 \x01(\x0e2!.gddd.transaction.v1.FeePayerRoleR\x04role\x12\x1b\n" +
-	"\tparty_ref\x18\x02 \x01(\tR\bpartyRef\"\xda\x02\n" +
+	"\tparty_ref\x18\x02 \x01(\tR\bpartyRef\"\xf3\x02\n" +
 	"\x1bSubmitTaxDeclarationRequest\x12'\n" +
 	"\x0fdeclaration_ref\x18\x01 \x01(\tR\x0edeclarationRef\x12\x1b\n" +
 	"\tcase_code\x18\x02 \x01(\tR\bcaseCode\x125\n" +
@@ -773,7 +788,8 @@ const file_gddd_integrationgateway_v1_tax_service_proto_rawDesc = "" +
 	"parcel_ref\x18\x04 \x01(\tR\tparcelRef\x12,\n" +
 	"\x12declared_price_vnd\x18\x05 \x01(\x03R\x10declaredPriceVnd\x12.\n" +
 	"\x13reference_price_vnd\x18\x06 \x01(\x03R\x11referencePriceVnd\x12A\n" +
-	"\aparties\x18\a \x03(\v2'.gddd.integrationgateway.v1.TaxPartyRefR\aparties\"l\n" +
+	"\aparties\x18\a \x03(\v2'.gddd.integrationgateway.v1.TaxPartyRefR\aparties\x12\x17\n" +
+	"\acase_id\x18\b \x01(\tR\x06caseId\"l\n" +
 	"\x1cSubmitTaxDeclarationResponse\x12L\n" +
 	"\vdeclaration\x18\x01 \x01(\v2*.gddd.integrationgateway.v1.TaxDeclarationR\vdeclaration\"A\n" +
 	"\x18GetTaxDeclarationRequest\x12%\n" +
