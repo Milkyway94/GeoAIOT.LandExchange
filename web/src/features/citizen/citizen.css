@@ -466,6 +466,11 @@
   background: var(--errl);
 }
 
+.cc-alert--ok {
+  border-left-color: var(--ok);
+  background: var(--okl);
+}
+
 .cc-alert__title {
   font-size: var(--fs-14);
   font-weight: 600;
@@ -1077,12 +1082,26 @@
 
 .sb-check {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-1) var(--sp-3);
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--bd);
   font-size: var(--fs-13);
+}
+
+/* Nhãn điều kiện co giãn, không bị nhãn trạng thái (không xuống dòng) ép hẹp; thiếu chỗ thì nhãn trạng thái xuống dòng
+   dưới (V3 L4: nhãn còn 44px ở khung 390). */
+.sb-check > span:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.sb-check > .bd {
+  flex: none;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .sb-check--extra {

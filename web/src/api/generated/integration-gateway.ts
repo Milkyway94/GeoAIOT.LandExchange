@@ -1337,6 +1337,15 @@ export interface components {
          *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
          *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
          *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+         *
+         *     Hai dạng, không có dạng thứ ba (docs/04 QT-AP7, task T3.C4, đề xuất, từ báo cáo V3 ghi nhận G-09):
+         *     dạng lô (có id) mang đủ anchor_group_id, anchor_mode, network, anchor_role, status,
+         *     cross_check_status; khi status = confirmed thì có thêm merkle_root. Dạng chờ (id null hoặc vắng
+         *     mặt) chỉ nhận status = pending. Bên nhúng chỉ biết trạng thái mà không biết lô (ví dụ chỉ giữ
+         *     cờ "đã xác nhận" từ sự kiện) KHÔNG được trả {status: confirmed} trơn: phải đọc lô của lớp primary
+         *     qua gRPC AnchorService.GetRecordAnchorStatus hoặc BatchGetRecordAnchorStatus (trường anchors) để
+         *     trả dạng lô; đọc không được thì trả dạng chờ. Trả dạng chờ cho bản ghi thật ra đã xác nhận chỉ
+         *     làm giao diện hiện "đang chờ ghi mốc" (an toàn, không có mã giả), nhưng là lỗi của bên nhúng.
          *      */
         AnchorRef: {
             /** Format: uuid */

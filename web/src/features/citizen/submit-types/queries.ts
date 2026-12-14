@@ -40,6 +40,14 @@ export function useMyParcels() {
   });
 }
 
+/** Hồ sơ của công dân (để hiện mã hồ sơ thay vì định danh nội bộ ở panel "Thửa đất khác của bạn"). */
+export function useMyCases() {
+  return useQuery({
+    queryKey: ["cases", "mine-for-parcels"],
+    queryFn: () => unwrap(api.transaction.GET("/cases", { params: { query: { page: 1, page_size: 100 } } })),
+  });
+}
+
 export function useCaseDetail(caseId: string) {
   return useQuery({
     queryKey: ["case", caseId],

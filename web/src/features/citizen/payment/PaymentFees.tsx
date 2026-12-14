@@ -11,6 +11,7 @@ import {
   canPay,
   dueText,
   feeSubline,
+  hasPayableItems,
   isMine,
   isSelectable,
   selectedTotal,
@@ -32,6 +33,22 @@ export function DeadlineBanner({ fees, now }: { fees: CaseFees; now: Date }) {
           Cơ quan thuế chưa gửi thông báo nghĩa vụ tài chính cho hồ sơ này. Khi có thông báo, hệ thống báo cho bạn và mở chức năng nộp
           tiền. Số tiền chính thức do cơ quan thuế xác định; sàn không tự tính lại.
         </p>
+      </div>
+    );
+  }
+  if (!hasPayableItems(fees.items ?? [])) {
+    return (
+      <div className="cd cc-alert cc-alert--ok py-banner" role="status">
+        <span className="py-banner__icon" aria-hidden="true">
+          <Check size={18} />
+        </span>
+        <div>
+          <p className="cc-alert__title">Bạn không còn khoản nào phải nộp cho hồ sơ này</p>
+          <p className="cc-alert__text">
+            Các khoản của bạn đã nộp đủ hoặc được miễn theo thông báo của cơ quan thuế. Biên lai điện tử của khoản đã nộp nằm ở
+            mục Biên lai điện tử bên dưới.
+          </p>
+        </div>
       </div>
     );
   }
@@ -154,7 +171,7 @@ export function FeeTable({ fees, selected, onToggle }: FeeTableProps) {
                     <td>
                       <span className="py-item">{i.name ?? "—"}</span>
                       <span className="py-item__sub">
-                        {feeSubline(i, fmtDate) || (isMine(i) === false ? "Bên kia nộp riêng, không tính vào đơn của bạn" : "")}
+                        {feeSubline(i, fmtDate, notice?.tax_notice_no) || (isMine(i) === false ? "Bên kia nộp riêng, không tính vào đơn của bạn" : "")}
                       </span>
                       {st && i.status !== "unpaid" && i.status !== "paid" ? <Badge tone={st.tone}>{st.label}</Badge> : null}
                     </td>
@@ -169,6 +186,7 @@ export function FeeTable({ fees, selected, onToggle }: FeeTableProps) {
           </table>
         </div>
       )}
+      {hasPayableItems(items) || !canPay(fees) ? (
       <div className="py-total">
         <div>
           <p className="py-total__label">Tổng tiền bạn nộp lần này</p>
@@ -176,6 +194,7 @@ export function FeeTable({ fees, selected, onToggle }: FeeTableProps) {
         </div>
         <p className="tn py-total__value">{formatVnd(total)} đ</p>
       </div>
+      ) : null}
       {fees.notice ? <p className="cc-sub">{fees.notice}</p> : null}
     </section>
   );

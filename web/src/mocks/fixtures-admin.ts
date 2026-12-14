@@ -206,7 +206,12 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       { id: id(702), document_type: { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
     ],
     active_restrictions: [],
-    fees: { items: summary.id === id(8) ? REGISTERING_FEES : summary.id === id(9) ? MORTGAGE_REG_FEES : [], totals: {} },
+    fees: {
+      items: summary.id === id(8) ? REGISTERING_FEES : summary.id === id(9) ? MORTGAGE_REG_FEES : completed ? COMPLETED_FEES : [],
+      tax_notice: completed ? { tax_notice_no: "GL-TB-0005", determined_at: "2026-11-12T09:00:00+07:00", determined_by: "tax_office" } : null,
+      totals: {},
+    },
+    ...(completed ? { escrow: COMPLETED_ESCROW } : {}),
     history: [
       { id: id(801), to_state: "submitted", action_code: "case.submit", actor_kind: "citizen", actor_label: "Công dân giả lập A", occurred_at: summary.submitted_at ?? undefined },
       ...(summary.state === "submitted"
@@ -218,7 +223,11 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
     blockchain_anchor: completed
       ? { id: id(951), network: "besu", anchor_role: "primary", status: "confirmed", tx_hash: "0x5f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f41", block_number: 182_044, event_count: 37, confirmed_at: "2026-11-20T14:00:00+07:00" }
       : { id: id(952), network: "besu", anchor_role: "primary", status: "pending", tx_hash: null, block_number: null },
-    sla: { step_limit_working_days: 3, elapsed_working_days: summary.sla_breached ? 6 : 1, total_elapsed_days: 12 },
+    // Hồ sơ đã hoàn tất: không còn bước đang chạy nên không có định mức và số ngày của bước (hợp đồng không cho null nên bỏ
+    // trường); A-03 hiện "—". Ca máy chủ trả null (V3 L2) có test đơn vị riêng ở t315.
+    sla: completed
+      ? { paused_seconds: 0, total_elapsed_days: 0 }
+      : { step_limit_working_days: 3, elapsed_working_days: summary.sla_breached ? 6 : 1, total_elapsed_days: 12 },
   };
 }
 
@@ -227,6 +236,20 @@ const REGISTERING_FEES = [
   { id: id(1201), fee_type: "change_registration_fee" as const, name: "Phí đăng ký biến động", amount_vnd: 350_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0081" },
   { id: id(1202), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "transferor" as const, status: "waived" as const },
 ];
+
+/** Khoản thu của hồ sơ chuyển nhượng đã hoàn tất: đã nộp đủ, một khoản được miễn 0 đồng theo thông báo. Số tiền giả lập. */
+const COMPLETED_FEES = [
+  { id: id(1221), fee_type: "personal_income_tax" as const, name: "Thuế thu nhập cá nhân", rate_desc: "2%", amount_vnd: 20_000_000, payer_role: "transferor" as const, status: "paid" as const, paid_at: "2026-11-14T10:00:00+07:00", receipt_no: "GL-BL-0101" },
+  { id: id(1222), fee_type: "registration_fee" as const, name: "Lệ phí trước bạ", rate_desc: "0,5%", amount_vnd: 5_000_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-11-14T10:05:00+07:00", receipt_no: "GL-BL-0102" },
+  { id: id(1223), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 0, payer_role: "transferor" as const, status: "waived" as const },
+];
+
+/** Tiền đặt cọc của hồ sơ đã hoàn tất: đã giải ngân. Số tiền, số tài khoản giả lập. */
+const COMPLETED_ESCROW = {
+  id: id(1231), case_id: id(5), case_code: "GL-HS-2026-0005", depositor_name: "Công dân giả lập B", amount_vnd: 100_000_000,
+  treasury_account_masked: "•••• 0001", status: "released" as const, deposited_at: "2026-10-20T09:00:00+07:00",
+  hold_until: "2026-11-19T23:59:59+07:00", released_at: "2026-11-20T14:00:00+07:00", movements: [], version: 3,
+};
 
 /** Khoản thu của hồ sơ thế chấp đang đăng ký (BR-090: phí đăng ký thế chấp, bên thế chấp nộp). Số tiền giả lập. */
 const MORTGAGE_REG_FEES = [

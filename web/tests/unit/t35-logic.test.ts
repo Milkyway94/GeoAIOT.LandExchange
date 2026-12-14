@@ -136,12 +136,21 @@ describe("người nhận thừa kế", () => {
 });
 
 describe("ma trận tương thích và thủ tục", () => {
-  it("ô không tương thích là không, ô tương thích chưa duyệt là chờ duyệt (không giống ô mở được)", () => {
-    const ml = MOCK_COMPATIBILITY.find((c) => c.type_a === "mortgage" && c.type_b === "lease");
-    const tt = MOCK_COMPATIBILITY.find((c) => c.type_a === "transfer" && c.type_b === "transfer");
-    expect(compatCell(tt)).toBe("blocked");
-    expect(compatCell(ml)).toBe("pending");
-    expect(compatCell(ml && { ...ml, approved_at: "2027-01-05" })).toBe("allowed");
+  it("ba trạng thái ô theo docs/01 mục 3.4 (T3.C4): được khi tương thích, chờ duyệt chỉ hai cặp suy ra, còn lại không", () => {
+    const at = (a: string, b: string) => MOCK_COMPATIBILITY.find((c) => c.type_a === a && c.type_b === b);
+    expect(compatCell(at("transfer", "transfer"))).toBe("blocked");
+    // Ba ô "Được" của artboard dù approved_at rỗng.
+    expect(compatCell(at("mortgage", "lease"))).toBe("allowed");
+    expect(compatCell(at("lease", "mortgage"))).toBe("allowed");
+    expect(compatCell(at("lease", "lease"))).toBe("allowed");
+    // Hai cặp tài liệu suy ra: chờ duyệt khi approved_at rỗng.
+    expect(compatCell(at("transfer", "lease"))).toBe("pending");
+    expect(compatCell(at("lease", "transfer"))).toBe("pending");
+    expect(compatCell(at("mortgage", "mortgage"))).toBe("pending");
+    // Đã duyệt thì theo is_compatible.
+    const mm = at("mortgage", "mortgage");
+    expect(compatCell(mm && { ...mm, approved_at: "2027-01-05" })).toBe("blocked");
+    expect(compatCell(undefined)).toBe("blocked");
     expect(MOCK_COMPATIBILITY).toHaveLength(25);
   });
 

@@ -3,6 +3,7 @@
 // Mọi khoản nộp vào tài khoản Kho bạc Nhà nước; sàn không giữ tiền, không bảo lãnh, không xử tranh chấp.
 import type { components } from "@/api/generated/transaction-service";
 import type { BadgeTone } from "@/design";
+import { waivedText } from "@/lib/feeWaive";
 
 export type CaseFees = components["schemas"]["CaseFees"];
 export type FeeItem = components["schemas"]["FeeItem"];
@@ -97,10 +98,21 @@ export function isMine(item: FeeItem): boolean | null {
   return item.is_mine;
 }
 
-/** Chọn được khi chưa nộp và không phải khoản của bên kia. */
-export function isSelectable(item: FeeItem): boolean {
-  return item.status === "unpaid" && isMine(item) !== false && typeof item.id === "string";
+/** Khoản 0 đồng không tạo đơn nộp được (máy chủ trả not_payable), nên không cho chọn (V3 L3, G-13). */
+export function isZeroAmount(item: FeeItem): boolean {
+  return typeof item.amount_vnd === "number" && item.amount_vnd <= 0;
 }
+
+/** Chọn được khi chưa nộp, có số tiền phải nộp và không phải khoản của bên kia. */
+export function isSelectable(item: FeeItem): boolean {
+  return item.status === "unpaid" && isMine(item) !== false && typeof item.id === "string" && !isZeroAmount(item);
+}
+
+/** Còn khoản nào công dân nộp được không. Không còn (đã nộp đủ, được miễn, hồ sơ đã xong) thì không hiện khung chọn cách nộp. */
+export function hasPayableItems(items: readonly FeeItem[]): boolean {
+  return items.some((i) => isSelectable(i));
+}
+
 
 /** Các khoản của bên kia (chỉ để xem ở khối "Tình trạng bên ..."). */
 export function otherPartyItems(items: readonly FeeItem[]): FeeItem[] {
@@ -143,7 +155,8 @@ export function dueText(dueAt: string | null | undefined, now: Date, formatDate:
 }
 
 /** Dòng mô tả dưới tên khoản: mức thu, tiểu mục ngân sách, hoặc ngày nộp và số biên lai. */
-export function feeSubline(item: FeeItem, formatDate: (iso: string) => string): string {
+export function feeSubline(item: FeeItem, formatDate: (iso: string) => string, taxNoticeNo?: string | null): string {
+  if (item.status === "waived") return waivedText(item, taxNoticeNo);
   if (item.status === "paid") {
     const parts = [item.paid_at ? `Đã nộp ${formatDate(item.paid_at)}` : "Đã nộp", item.receipt_no ? `biên lai ${item.receipt_no}` : ""];
     return parts.filter(Boolean).join(" · ");

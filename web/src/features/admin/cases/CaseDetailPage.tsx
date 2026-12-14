@@ -18,6 +18,7 @@ import { ConfirmUnitDialog, SuspendDialog } from "./CaseDialogs";
 import { ReceiveButton } from "./ReceiveButton";
 import { CompleteRegistrationDialog, StartRegistrationDialog } from "./RegistrationDialogs";
 import { registrationActionOf, registrationBlocker } from "./registration";
+import { daysText } from "./caseFinance";
 import { DocumentsSection, HistorySection, ParcelHistory, ParcelSection, PartiesSection, PriceSection, RestrictionsNote } from "./CaseSections";
 import { slaLabel, useCaseDetail, useVerification, type OfficerCaseDetail } from "./queries";
 
@@ -126,9 +127,9 @@ function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open
       </Panel>
       <Panel title="Thời hạn xử lý" id="a-cd-sla" mock={false}>
         <dl className="a-kv a-pad">
-          <div><dt>Định mức bước hiện tại</dt><dd className="tn">{d.sla?.step_limit_working_days ? `${d.sla.step_limit_working_days} ngày làm việc` : "—"}</dd></div>
-          <div><dt>Đã xử lý</dt><dd className="tn">{d.sla?.elapsed_working_days !== undefined ? `${d.sla.elapsed_working_days} ngày` : "—"}</dd></div>
-          <div><dt>Tổng thời gian hồ sơ</dt><dd className="tn">{d.sla?.total_elapsed_days !== undefined ? `${d.sla.total_elapsed_days} ngày` : "—"}</dd></div>
+          <div><dt>Định mức bước hiện tại</dt><dd className="tn">{daysText(d.sla?.step_limit_working_days, "ngày làm việc")}</dd></div>
+          <div><dt>Đã xử lý</dt><dd className="tn">{daysText(d.sla?.elapsed_working_days)}</dd></div>
+          <div><dt>Tổng thời gian hồ sơ</dt><dd className="tn">{daysText(d.sla?.total_elapsed_days)}</dd></div>
         </dl>
       </Panel>
       <Panel title="Cán bộ phụ trách" id="a-cd-officer" mock={false}>

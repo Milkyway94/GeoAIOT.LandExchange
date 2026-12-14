@@ -75,8 +75,8 @@ function anchorCell(e: AuditLogEntry) {
   if (v.kind === "none") return <span className="a-sub">—</span>;
   return (
     <span className="a-cell2">
-      <Badge tone={v.kind === "confirmed" ? "ok" : "w"}>{v.text}</Badge>
-      {v.networkLabel ? <span className="a-cell2__sub">{v.networkLabel}</span> : null}
+      <Badge tone={v.kind === "confirmed" ? "ok" : v.kind === "unknown" ? "m" : "w"}>{v.kind === "unknown" ? "Chưa đọc được lô" : v.text}</Badge>
+      {v.kind !== "unknown" && v.networkLabel ? <span className="a-cell2__sub">{v.networkLabel}</span> : null}
     </span>
   );
 }
