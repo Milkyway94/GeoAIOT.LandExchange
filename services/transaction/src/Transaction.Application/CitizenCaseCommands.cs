@@ -128,6 +128,9 @@ public sealed partial class CitizenCaseCommands(
             Role = SubjectRole(input.CaseType),
             PartyKind = PartyKind.Citizen,
             CitizenId = citizenId,
+            // docs/04 QT-C19: người lập hồ sơ tự là một bên (CẦN CHỐT: CC-204).
+            CitizenLinkedAt = now,
+            CitizenLinkMethod = PartyLinker.CreatorMethod,
             FullName = owner.FullName,
             NationalIdHash = owner.NationalIdHash,
             NationalIdMasked = owner.NationalIdMasked,

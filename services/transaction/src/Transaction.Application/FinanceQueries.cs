@@ -6,6 +6,13 @@ using Transaction.Domain;
 
 namespace Transaction.Application;
 
+/// <summary>Bộ lọc của GET /admin/escrow.</summary>
+/// <param name="Statuses">escrow_status, rỗng là mọi trạng thái.</param>
+/// <param name="CaseCode">Mã hồ sơ, khớp đúng hoặc tiền tố.</param>
+/// <param name="DepositedFrom">Ngày nộp cọc từ (tính cả).</param>
+/// <param name="DepositedTo">Ngày nộp cọc đến (tính cả).</param>
+public sealed record EscrowFilter(IReadOnlyList<EscrowStatus> Statuses, string? CaseCode, DateOnly? DepositedFrom, DateOnly? DepositedTo);
+
 /// <summary>
 /// Truy vấn nhóm tài chính. Công dân: chỉ hồ sơ mình lập hoặc là một bên (CaseStore), lớp 2 là chính sách hàng EXISTS theo
 /// hồ sơ. Cán bộ: bảng tài chính lọc qua hồ sơ cha trong phạm vi (bộ lọc địa bàn của shared.transaction_case nằm trong
@@ -34,7 +41,7 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         foreach (var f in items)
         {
             var receipt = f.PaymentOrderId is { } o ? receipts.FirstOrDefault(r => r.PaymentOrderId == o)?.ReceiptNo : null;
-            nodes.Add((JsonNode)FinanceViews.FeeItem(f, parties.FirstOrDefault(p => p.Id == f.PayerPartyId)?.FullName, f.Status == FeeStatus.Paid ? receipt : null));
+            nodes.Add((JsonNode)FinanceViews.FeeItem(f, parties.FirstOrDefault(p => p.Id == f.PayerPartyId)?.FullName, f.Status == FeeStatus.Paid ? receipt : null, mine.Contains(f.PayerPartyId)));
         }
 
         var taxNotice = items.Where(f => f.DeterminedBy == "tax_office" && f.TaxNoticeNo != null).OrderByDescending(f => f.DeterminedAt).FirstOrDefault();
@@ -63,14 +70,15 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         var c = await store.ForCitizenReadAsync(caseId, cancellationToken);
         var me = actor.RequireCitizenId();
         var parties = await store.Children(db.Parties).AsNoTracking().Where(p => p.CaseId == c.Id).ToListAsync(cancellationToken);
-        var lines = FeeEstimator.Estimate(c.CaseType, c.DeclaredPriceVnd is { } p ? (long)p : null, finance.Value.Rates());
+        var settings = await CaseSettings.LoadAsync(db, cancellationToken);
+        var lines = FeeEstimator.Estimate(c.CaseType, c.DeclaredPriceVnd is { } p ? (long)p : null, finance.Value.Rates(settings.FeeSchedule));
 
         var nodes = new JsonArray();
         var totals = new List<(bool Mine, long Amount, bool Paid)>();
         foreach (var line in lines)
         {
             var payer = parties.FirstOrDefault(x => x.Role == PartyRole(line.PayerRole));
-            nodes.Add((JsonNode)FinanceViews.EstimateItem(line, payer?.FullName));
+            nodes.Add((JsonNode)FinanceViews.EstimateItem(line, payer, payer is not null && payer.CitizenId == me));
             totals.Add((payer?.CitizenId == me, line.AmountVnd, false));
         }
 
@@ -81,7 +89,10 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
             ["due_at"] = null,
             ["items"] = nodes,
             ["totals"] = Totals(totals),
-            ["notice"] = lines.Count == 0 ? FinanceViews.NoEstimateNotice : FinanceViews.EstimateNotice,
+            ["notice"] = lines.Count == 0 ? FinanceViews.NoEstimateNotice
+                : settings.FeeSchedule.ChangeRegistrationFeeVnd is null || settings.FeeSchedule.AppraisalFeeVnd is null
+                    ? FinanceViews.EstimateNotice + " " + FinanceViews.FeeScheduleMissingNotice
+                    : FinanceViews.EstimateNotice,
         };
     }
 
@@ -106,9 +117,9 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
             return FinanceViews.Deposit(deposit, c.CaseCode, parties.FirstOrDefault(p => p.Id == deposit.DepositorPartyId)?.FullName, movements);
         }
 
-        var prefix = PaymentCodes.DepositPrefix + "-";
+        var holding = finance.Value.HoldingAccount ?? throw Errors.NotFound();
         var order = await store.Children(db.PaymentOrders).AsNoTracking()
-            .Where(o => o.CaseId == c.Id && o.OrderCode.StartsWith(prefix) && OpenOrderStatuses.Contains(o.Status))
+            .Where(o => o.CaseId == c.Id && o.BeneficiaryAccount == holding && OpenOrderStatuses.Contains(o.Status))
             .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken) ?? throw Errors.NotFound();
         return FinanceViews.PendingDeposit(c, order, parties.FirstOrDefault(p => p.Id == order.PayerPartyId)?.FullName, EscrowRules.MaskAccount(order.BeneficiaryAccount));
@@ -172,12 +183,38 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         };
     }
 
-    /// <summary>GET /admin/escrow (escrow.read).</summary>
-    public async Task<PageResult> AdminEscrowAsync(IReadOnlyList<EscrowStatus> statuses, int page, int pageSize, CancellationToken cancellationToken)
+    /// <summary>
+    /// GET /admin/escrow (escrow.read). Lọc trạng thái, mã hồ sơ (khớp đúng hoặc tiền tố), ngày nộp cọc theo giờ Việt Nam
+    /// (QT-F24). Phạm vi địa bàn lọc ở truy vấn qua hồ sơ cha.
+    /// </summary>
+    public async Task<PageResult> AdminEscrowAsync(EscrowFilter filter, int page, int pageSize, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(filter);
         actor.Require(FinancePermissions.EscrowRead);
+        if (filter.DepositedFrom is { } df && filter.DepositedTo is { } dt && dt < df)
+        {
+            throw Errors.Validation("deposited_to", "before_from");
+        }
+
         var scoped = ScopedDeposits();
-        var query = statuses.Count == 0 ? scoped : scoped.Where(d => statuses.Contains(d.Status));
+        var query = filter.Statuses.Count == 0 ? scoped : scoped.Where(d => filter.Statuses.Contains(d.Status));
+        if (filter.CaseCode is { Length: > 0 } code)
+        {
+            query = query.Where(d => db.Cases.Any(c => c.Id == d.CaseId && c.CaseCode.StartsWith(code)));
+        }
+
+        if (filter.DepositedFrom is { } from)
+        {
+            var at = StartOfDay(from);
+            query = query.Where(d => d.DepositedAt >= at);
+        }
+
+        if (filter.DepositedTo is { } to)
+        {
+            var at = StartOfDay(to.AddDays(1));
+            query = query.Where(d => d.DepositedAt < at);
+        }
+
         var total = await query.CountAsync(cancellationToken);
         var rows = await query.OrderBy(d => d.HoldUntil).ThenBy(d => d.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var ids = rows.Select(d => d.Id).ToList();
@@ -294,6 +331,17 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         var cityWide = db.DataScope.IsCityWide;
         return db.Reconciliations.Where(r => r.CaseId == null ? cityWide : db.Cases.Any(c => c.Id == r.CaseId));
     }
+
+    /// <summary>
+    /// Bên nộp ứng với vai trò của bên trong hồ sơ: phía chuyển quyền (chuyển nhượng, tặng cho) là
+    /// transferor; phía nhận quyền (nhận chuyển nhượng, nhận tặng cho, người thừa kế) là transferee; vai trò khác null.
+    /// </summary>
+    public static FeePayerRole? PayerRoleOf(CasePartyRole role) => role switch
+    {
+        CasePartyRole.Transferor or CasePartyRole.Donor => FeePayerRole.Transferor,
+        CasePartyRole.Transferee or CasePartyRole.Donee or CasePartyRole.Heir => FeePayerRole.Transferee,
+        _ => null,
+    };
 
     /// <summary>Vai trò của bên trong hồ sơ ứng với người nộp khoản.</summary>
     public static CasePartyRole PartyRole(FeePayerRole role) => role == FeePayerRole.Transferor ? CasePartyRole.Transferor : CasePartyRole.Transferee;

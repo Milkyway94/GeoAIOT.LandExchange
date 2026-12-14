@@ -25,6 +25,12 @@ public interface IOfficerAccessProvider
     /// kèm trạng thái phiên theo claim sid. Không có cán bộ thì AUTH_REQUIRED.
     /// </summary>
     Task<OfficerAccessLookup> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Họ tên cán bộ (BatchGetOfficerNames) cho nhãn actor_label theo docs/04 QT-AA1; không tra được thì null (nhãn chỉ ghi
+    /// tên vai trò). Mặc định null cho bản hiện thực không tra tên.
+    /// </summary>
+    Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
 
 /// <summary>Kết quả tra công dân theo claim vneid_subject_id.</summary>
@@ -87,6 +93,23 @@ public sealed class GrpcOfficerAccessProvider(AccessService.AccessServiceClient 
         catch (RpcException ex)
         {
             throw Translate(ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var request = new BatchGetOfficerNamesRequest();
+        request.OfficerIds.Add(officerId.ToString("D"));
+        try
+        {
+            var response = await client.BatchGetOfficerNamesAsync(request, cancellationToken: cancellationToken);
+            return response.Officers.FirstOrDefault(o => Guid.TryParse(o.OfficerId, out var id) && id == officerId)?.FullName is { Length: > 0 } name ? name : null;
+        }
+        catch (RpcException)
+        {
+            // Họ tên chỉ phục vụ nhãn hiển thị: identity-service tạm lỗi thì ghi tên vai trò, không chặn thao tác.
+            return null;
         }
     }
 

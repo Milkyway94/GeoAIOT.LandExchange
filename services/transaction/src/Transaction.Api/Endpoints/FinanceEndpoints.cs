@@ -117,7 +117,15 @@ internal static class FinanceEndpoints
         g.MapGet("/escrow", async (HttpContext http, FinanceQueries q) =>
         {
             var (page, size) = Http.Paging(http);
-            return Http.Page(await q.AdminEscrowAsync(Http.QueryEnums<EscrowStatus>(http, "status"), page, size, http.RequestAborted), page, size);
+            var caseCode = Http.QueryStr(http, "case_code");
+            if (caseCode is { Length: > 32 })
+            {
+                throw Http.Invalid("case_code");
+            }
+
+            var filter = new EscrowFilter(Http.QueryEnums<EscrowStatus>(http, "status"), caseCode,
+                Http.QueryDate(http, "deposited_from"), Http.QueryDate(http, "deposited_to"));
+            return Http.Page(await q.AdminEscrowAsync(filter, page, size, http.RequestAborted), page, size);
         });
 
         g.MapGet("/escrow/summary", async (HttpContext http, FinanceQueries q, TimeProvider time) =>
@@ -134,7 +142,8 @@ internal static class FinanceEndpoints
                 return replay;
             }
 
-            Http.RequireOnly(body, "movement_type", "amount_vnd", "treasury_ref", "occurred_at", "legal_basis", "note");
+            Http.RequireOnly(body, "movement_type", "amount_vnd", "treasury_ref", "occurred_at", "legal_basis", "note", "signature");
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
             var occurred = Http.Str(body, "occurred_at") is { } text
                 ? (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && text.Contains('T', StringComparison.Ordinal) ? at : throw Http.Invalid("occurred_at"))
                 : throw Required("occurred_at");
@@ -145,10 +154,48 @@ internal static class FinanceEndpoints
                 occurred,
                 Http.Str(body, "legal_basis"),
                 Http.Str(body, "note"));
-            var movement = await commands.RecordMovementAsync(id, input, http.RequestAborted);
+            var movement = await commands.RecordMovementAsync(id, input, signature, http.RequestAborted);
             var data = FinanceViews.Movement(movement);
             await guard.StoreAsync(http, scope, key, body, data);
             return Http.Data(data, StatusCodes.Status201Created);
+        });
+
+        // QT-F16: ghi nhận mở tranh chấp tiền cọc (quyền escrow.dispute.record kiểm trong EscrowCommands).
+        g.MapPost("/escrow/{id:guid}/dispute", async (Guid id, HttpContext http, EscrowCommands commands) =>
+        {
+            var version = Http.IfMatch(http);
+            var body = await Http.BodyAsync(http);
+            Http.RequireOnly(body, "dispute_note");
+            var (deposit, c) = await commands.OpenDisputeAsync(id, Http.RequiredStr(body, "dispute_note"), version, http.RequestAborted);
+            return Http.Data(await DepositViewAsync(http, deposit, c), StatusCodes.Status200OK, Http.ETag(deposit.Version));
+        });
+
+        // QT-F17: ghi nhận căn cứ đóng tranh chấp, ký số; sàn không phán quyết.
+        g.MapPost("/escrow/{id:guid}/dispute/close", async (Guid id, HttpContext http, EscrowCommands commands, ActorContext actor, IDistributedCache cache) =>
+        {
+            var key = IdempotencyGuard.RequireKey(http);
+            var version = Http.IfMatch(http);
+            var body = await Http.BodyAsync(http);
+            var guard = new IdempotencyGuard(cache);
+            var scope = actor.Label + ":escrow-dispute-close:" + id.ToString("N");
+            if (await guard.ReplayAsync(http, scope, key, body) is { } replay)
+            {
+                return replay;
+            }
+
+            Http.RequireOnly(body, "resolution_kind", "resolution_basis", "document_no", "document_date", "document_sha256", "signature");
+            var date = Http.RequiredStr(body, "document_date");
+            var input = new DisputeCloseInput(
+                Http.RequiredStr(body, "resolution_kind"),
+                Http.RequiredStr(body, "resolution_basis"),
+                Http.RequiredStr(body, "document_no"),
+                DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw Http.Invalid("document_date"),
+                Http.RequiredStr(body, "document_sha256"));
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
+            var (deposit, c) = await commands.CloseDisputeAsync(id, input, signature, version, http.RequestAborted);
+            var data = await DepositViewAsync(http, deposit, c);
+            await guard.StoreAsync(http, scope, key, body, data);
+            return Http.Data(data, StatusCodes.Status200OK, Http.ETag(deposit.Version));
         });
 
         g.MapGet("/reconciliations", async (HttpContext http, FinanceQueries q) =>
@@ -173,12 +220,22 @@ internal static class FinanceEndpoints
 
         g.MapPost("/reconciliations/run", async (HttpContext http, ReconciliationService service) =>
         {
-            // Thân chưa định nghĩa trong hợp đồng (báo cáo T3.2): nhận đối tượng rỗng, không có tham số.
+            // QT-F20: thân là đối tượng rỗng; cửa sổ sao kê do hệ thống tính.
             var body = await Http.BodyAsync(http, allowEmpty: true);
             Http.RequireOnly(body);
             var summary = await service.RunNowAsync(http.RequestAborted);
             return Http.Data(summary.ToJson());
         });
+    }
+
+    private static async Task<JsonObject> DepositViewAsync(HttpContext http, EscrowDeposit deposit, TransactionCase c)
+    {
+        var db = http.RequestServices.GetRequiredService<ITransactionDb>();
+        var movements = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.EscrowMovements.Where(m => m.EscrowDepositId == deposit.Id), http.RequestAborted);
+        var name = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+            db.Parties.Where(p => p.Id == deposit.DepositorPartyId).Select(p => p.FullName), http.RequestAborted);
+        return FinanceViews.Deposit(deposit, c.CaseCode, name, movements);
     }
 
     private static async Task<string?> CaseCodeAsync(HttpContext http, Guid? caseId)

@@ -145,6 +145,12 @@ public sealed class CaseParty : ICaseContent
 
     public DateTimeOffset? SignedAt { get; set; }
 
+    /// <summary>Thời điểm gắn citizen_id (transaction V008, docs/04 QT-C19).</summary>
+    public DateTimeOffset? CitizenLinkedAt { get; set; }
+
+    /// <summary>creator hoặc national_id_hash_match (chk_party_link_method). CẦN CHỐT: CC-204.</summary>
+    public string? CitizenLinkMethod { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public int Version { get; set; } = 1;

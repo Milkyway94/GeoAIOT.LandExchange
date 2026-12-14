@@ -132,19 +132,19 @@ public static partial class TreasuryMatcher
 /// <summary>Mã đơn nộp và nội dung chuyển khoản do server sinh (QT-F3).</summary>
 public static class PaymentCodes
 {
-    /// <summary>Tiền tố đơn nộp nghĩa vụ tài chính.</summary>
-    public const string FeePrefix = "DN";
-
-    /// <summary>Tiền tố đơn nộp tiền đặt cọc. CẦN CHỐT: T3.2-ORDER-CODE.</summary>
-    public const string DepositPrefix = "DC";
+    /// <summary>code_kind của business_code_sequence (chk_bcs_kind).</summary>
+    public const string OrderCodeKind = "payment_order";
 
     /// <summary>
-    /// Mã đơn: tiền tố, mã hồ sơ, số thứ tự đơn trong hồ sơ hai chữ số (DN-CT-NK-025-148-01). Tài liệu chỉ có ví dụ
-    /// DN-2026-004871, CSDL chưa có bảng số thứ tự cho đơn nộp; đánh số theo hồ sơ thì không cần đọc đơn của hồ sơ khác
-    /// (chính sách hàng). CẦN CHỐT: T3.2-ORDER-CODE.
+    /// Mã đơn nộp DN-&lt;năm&gt;-&lt;6 chữ số&gt; (docs/03 mục 2.2, docs/04 QT-F22): số thứ tự toàn thành phố theo năm giờ Việt
+    /// Nam, dùng chung cho đơn nộp nghĩa vụ tài chính và đơn nộp tiền cọc. CẦN CHỐT: CC-200.
     /// </summary>
-    public static string OrderCode(string prefix, string caseCode, int sequence) =>
-        $"{prefix}-{caseCode}-{sequence.ToString("00", System.Globalization.CultureInfo.InvariantCulture)}";
+    public static string OrderCode(int year, long sequence)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(sequence, 999_999L);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"DN-{year}-{sequence:000000}");
+    }
 
     /// <summary>
     /// Nội dung chuyển khoản theo QT-F3: "&lt;case_code&gt; &lt;số định danh che một phần&gt;". Bên nộp chưa có số định danh che

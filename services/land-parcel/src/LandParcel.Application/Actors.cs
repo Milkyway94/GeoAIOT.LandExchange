@@ -93,10 +93,23 @@ public sealed class ActorContext
     public Guid RequireCitizenId() =>
         Kind == ActorKind.Citizen && Id is { } id ? id : throw new GdddException(ErrorCodes.AuthRequired);
 
+    /// <summary>Họ tên cán bộ từ identity-service, chỉ dùng cho nhãn hiển thị; null khi chưa tra được.</summary>
+    public string? OfficerFullName { get; private set; }
+
+    /// <summary>Đặt họ tên cán bộ cho nhãn hiển thị (docs/04 QT-AA1).</summary>
+    public void SetOfficerFullName(string? fullName) =>
+        OfficerFullName = Kind == ActorKind.Officer && !string.IsNullOrWhiteSpace(fullName) ? fullName.Trim() : null;
+
+    /// <summary>
+    /// Nhãn hiển thị ghi vào actor_label (docs/04 QT-AA1, task T3.C1): cán bộ "&lt;họ tên&gt; (&lt;tên vai trò&gt;)", thiếu họ tên
+    /// thì tên vai trò; loại khác giữ <see cref="Label"/>. Định danh nằm ở actor_officer_id.
+    /// </summary>
+    public string DisplayLabel => Kind == ActorKind.Officer ? ActorLabels.Officer(OfficerFullName, PrimaryRole) : Label;
+
     /// <summary>Tác nhân của sự kiện và bản ghi kiểm toán.</summary>
     public EventActor ToEventActor() => Kind switch
     {
-        ActorKind.Officer when Id is { } id => EventActor.Officer(id, Label),
+        ActorKind.Officer when Id is { } id => EventActor.Officer(id, DisplayLabel),
         ActorKind.Citizen when Id is { } id => EventActor.Citizen(id, Label),
         ActorKind.System => EventActor.System(Label),
         _ => EventActor.Unknown(),

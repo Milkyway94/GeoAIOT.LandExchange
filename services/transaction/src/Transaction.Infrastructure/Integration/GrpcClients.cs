@@ -35,6 +35,9 @@ public sealed class ServiceEndpointsOptions
     /// <summary>identity-service.</summary>
     public Uri? Identity { get; set; }
 
+    /// <summary>integration-gateway (Cổng thanh toán, Kho bạc, Thuế, công chứng; task T3.C1).</summary>
+    public Uri? IntegrationGateway { get; set; }
+
     /// <summary>Thời hạn (deadline) mỗi lời gọi.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
 }
@@ -298,7 +301,8 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 /// <param name="CitizenId">identity.citizen.id.</param>
 /// <param name="IsActive">account_status = active.</param>
 /// <param name="RepresentedOrganizationId">citizen.represented_organization_id (docs/06 AC-060, task T2.C11).</param>
-public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null);
+/// <param name="NationalIdHash">citizen.national_id_hash (băm có muối, 32 byte) để gắn bên giao dịch theo docs/04 QT-C19; không ghi nhật ký.</param>
+public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null, byte[]? NationalIdHash = null);
 
 /// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
 public interface ICitizenDirectory
@@ -323,7 +327,8 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
         }
 
         Guid? organization = r.HasRepresentedOrganizationId && Guid.TryParse(r.RepresentedOrganizationId, out var org) ? org : null;
-        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization);
+        var hash = r.HasNationalIdHash && r.NationalIdHash.Length == 32 ? r.NationalIdHash.ToByteArray() : null;
+        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization, hash);
     }
 }
 
@@ -372,5 +377,13 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
         return r is null || !Guid.TryParse(r.RegistryBranchId, out var id)
             ? null
             : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null);
+    }
+    /// <inheritdoc />
+    public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var request = new Idn.BatchGetOfficerNamesRequest();
+        request.OfficerIds.Add(officerId.ToString("D"));
+        var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
+        return r.Officers.FirstOrDefault(x => Guid.TryParse(x.OfficerId, out var id) && id == officerId)?.FullName;
     }
 }

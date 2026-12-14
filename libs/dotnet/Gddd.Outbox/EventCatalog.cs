@@ -9,7 +9,7 @@ namespace Gddd.Outbox;
 public sealed record EventDefinition(string Name, int Version, string AggregateType, string KafkaTopic, string PartitionKey);
 
 /// <summary>
-/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 47 sự kiện).
+/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 51 sự kiện; bốn sự kiện kết quả liên thông thêm ở T3.C1).
 /// Kiểm thử EventCatalogTests đọc catalog.yaml và so từng dòng; hợp đồng đổi mà bảng này không đổi
 /// thì kiểm thử thất bại. Không thêm sự kiện ở đây trước khi catalog.yaml có sự kiện đó.
 /// </summary>
@@ -90,6 +90,10 @@ public static class EventCatalog
         new("security.alert_raised", 2, "audit_log", "gddd.domain.security", "payload.alert_code"),
         new("security.session_revoked", 1, "officer_session", "gddd.domain.security", "payload.officer_id"),
         new("setting.changed", 1, "system_setting_history", "gddd.domain.setting", "payload.setting_key"),
+        new("payment.gateway_result_received", 1, "integration_webhook_receipt", "gddd.domain.payment", "payload.order_code"),
+        new("treasury.statement_entry_received", 1, "integration_webhook_receipt", "gddd.domain.treasury", "payload.treasury_ref"),
+        new("notary.result_received", 1, "integration_webhook_receipt", "gddd.domain.notary", "payload.case_code"),
+        new("tax.notice_received", 1, "tax_declaration_tracking", "gddd.domain.tax", "payload.case_code"),
     ];
 
     private static readonly Dictionary<string, EventDefinition> ByName =

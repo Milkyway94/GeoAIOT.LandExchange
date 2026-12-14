@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Transaction.Application;
 using Transaction.Domain;
 using Transaction.Infrastructure;
+using Transaction.Infrastructure.Messaging;
 
 namespace Transaction.Integration.Tests;
 
@@ -18,10 +19,14 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
 
     private sealed record Published(string Id, Guid Transferor, Guid Transferee, string CaseCode, FakeParcels.Entry Parcel);
 
-    /// <summary>Hồ sơ chuyển nhượng đã công bố, thanh toán qua sàn; bên nhận chuyển nhượng gắn với một công dân.</summary>
+    /// <summary>
+    /// Hồ sơ chuyển nhượng đã công bố, thanh toán qua sàn; bên nhận chuyển nhượng gắn với công dân theo QT-C19 (đăng nhập
+    /// VNeID, khớp national_id_hash), không dựng bằng SQL.
+    /// </summary>
     private async Task<Published> PublishedAsync(string paymentMode = "through_platform")
     {
-        var (id, transferor, parcel) = await CaseFlowTests.SubmittedAsync(fixture);
+        var transfereeNationalId = FakeCitizens.NewNationalId();
+        var (id, transferor, parcel) = await CaseFlowTests.SubmittedAsync(fixture, transfereeNationalId: transfereeNationalId);
         var officer = fixture.Officer(FakeOfficerAccess.OfficerTa);
         var received = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{id}/receive", new JsonObject(), ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, id));
         Assert.True(received.Status == 200, received.Body);
@@ -38,9 +43,11 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.True(approve.Status == 200, approve.Body);
         Assert.Equal("published", approve.Data["state"]!.GetValue<string>());
 
-        // Liên kết bên nhận chuyển nhượng với tài khoản công dân: chưa có luồng trong hợp đồng (báo cáo T3.2), dựng bằng SQL.
+        // QT-C19: bên nhận chuyển nhượng đăng nhập; service gắn case_party chưa gắn có cùng national_id_hash.
         var transferee = Guid.CreateVersion7();
-        await fixture.ExecuteAsync("UPDATE transaction.case_party SET citizen_id = @c WHERE case_id = @id AND role = 'transferee'", ("c", transferee), ("id", Guid.Parse(id)));
+        fixture.Citizens.NationalIds[transferee] = transfereeNationalId;
+        var linked = await Api.GetAsync(fixture.Citizen(transferee), "/api/v1/cases/" + id);
+        Assert.True(linked.Status == 200, linked.Body);
         await fixture.ExecuteAsync("UPDATE shared.transaction_case SET payment_mode = @m WHERE id = @id", ("m", paymentMode), ("id", Guid.Parse(id)));
         var code = await fixture.ScalarAsync<string>("SELECT case_code FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(id)));
         return new Published(id, transferor, transferee, code!, parcel);
@@ -182,9 +189,28 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal(422, early.Status);
         OpenApiContract.AssertError(early.Body, "CASE_INVALID_TRANSITION");
 
-        Assert.Equal(NotarizationOutcome.Notarized,
-            await SystemAsync(sp => sp.GetRequiredService<CaseStepCommands>().RecordNotarizationAsync(Guid.Parse(p.Id), Notarized(), CancellationToken.None)));
+        // Hồ sơ vào deposit_held: gửi hồ sơ sang tổ chức công chứng qua integration-gateway (CC-203).
+        Assert.True(await ProcessAsync("case.state_changed", new JsonObject
+        {
+            ["case_id"] = p.Id,
+            ["case_code"] = p.CaseCode,
+            ["from_state"] = "published",
+            ["to_state"] = "deposit_held",
+        }));
+        var dossier = Assert.Single(fixture.Treasury.Dossiers.Values, d => d.CaseCode == p.CaseCode);
+        Assert.Equal("clear", dossier.RestrictionRecheckResult);
+        Assert.Equal("pass", dossier.Article55.NotRestricted);
+        Assert.Equal(2, dossier.PartyRefs.Count);
+
+        // Kết quả công chứng về qua sự kiện notary.result_received; sự kiện lặp không ghi lần hai.
+        var notaryEvent = NotaryEvent(p.CaseCode);
+        var notaryId = Guid.NewGuid();
+        Assert.True(await ProcessAsync("notary.result_received", notaryEvent, notaryId));
+        Assert.False(await ProcessAsync("notary.result_received", notaryEvent, notaryId));
+        Assert.True(await ProcessAsync("notary.result_received", notaryEvent));
         Assert.Equal("contract_signing", await StateAsync(p.Id));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.case_state_history WHERE case_id = @id AND action_code = 'notarize'", ("id", Guid.Parse(p.Id))));
         Assert.Equal("2026/HĐ-CC-GL", await fixture.ScalarAsync<string>("SELECT notarized_contract_no FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(p.Id))));
 
         // Chỉ có escrow.read: không ghi nhận được giải ngân.
@@ -241,8 +267,14 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.DoesNotContain(fixture.Events.For("escrow.refunded"), e => EventSchemas.Payload(e)["escrow_deposit_id"]?.GetValue<string>() == depositId);
 
         // Tranh chấp tiền cọc: giữ nguyên, mọi biến động trả ESCROW_DISPUTED; sàn chỉ ghi nhận, không phán quyết.
-        var disputed = await AsOfficerAsync(Leader, sp => sp.GetRequiredService<EscrowCommands>().OpenDisputeAsync(Guid.Parse(depositId), "Hai bên không thống nhất về tiền cọc (giả lập).", null, CancellationToken.None));
-        Assert.Equal(EscrowStatus.Disputed, disputed.Status);
+        var leader = fixture.Officer(Leader);
+        Assert.Equal(403, (await Api.SendAsync(fixture.Officer(FakeOfficerAccess.EscrowReaderTa), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute",
+            new JsonObject { ["dispute_note"] = "Thử không có quyền (giả lập)." }, ifMatch: await DepositVersionAsync(depositId))).Status);
+        var disputed = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute",
+            new JsonObject { ["dispute_note"] = "Hai bên không thống nhất về tiền cọc (giả lập)." }, ifMatch: await DepositVersionAsync(depositId));
+        Assert.True(disputed.Status == 200, disputed.Body);
+        OpenApiContract.AssertResponse("/admin/escrow/{id}/dispute", "post", 200, disputed.Body);
+        Assert.Equal("disputed", disputed.Data["status"]!.GetValue<string>());
         EventSchemas.AssertValid(await Wait.ForEventAsync(fixture.Events, "escrow.disputed", e => e["escrow_deposit_id"]?.GetValue<string>() == depositId));
         var refundWhileDisputed = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements",
             Movement("refund_out", "KB-GL-REF-" + depositId[..8]), idempotent: true);
@@ -250,9 +282,32 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         OpenApiContract.AssertError(refundWhileDisputed.Body, "ESCROW_DISPUTED");
 
         // Ra khỏi tranh chấp chỉ bằng văn bản (thoả thuận công chứng hoặc bản án), có ký số; về holding.
-        var closed = await AsOfficerAsync(Leader, sp => sp.GetRequiredService<EscrowCommands>().CloseDisputeAsync(Guid.Parse(depositId),
-            "Bản án số 01/2026/DS-ST (giả lập)", new SignedRequest("sig-gia-lap-" + Guid.NewGuid().ToString("N"), "GL-SERIAL-01", new JsonObject(), null), null, CancellationToken.None));
-        Assert.Equal(EscrowStatus.Holding, closed.Status);
+        var closeBody = new JsonObject
+        {
+            ["resolution_kind"] = "court_judgment",
+            ["resolution_basis"] = "Bản án dân sự sơ thẩm (giả lập) xác định bên nhận lại tiền cọc.",
+            ["document_no"] = "01/2026/DS-ST (giả lập)",
+            ["document_date"] = DateTimeOffset.UtcNow.AddDays(-3).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["document_sha256"] = new string('a', 64),
+            ["signature"] = Api.Signature(),
+        };
+        var badKind = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute/close",
+            With(closeBody, "resolution_kind", "platform_decision"), ifMatch: await DepositVersionAsync(depositId), idempotent: true);
+        Assert.Equal(400, badKind.Status);
+        var closed = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute/close", closeBody,
+            ifMatch: await DepositVersionAsync(depositId), idempotent: true);
+        Assert.True(closed.Status == 200, closed.Body);
+        OpenApiContract.AssertResponse("/admin/escrow/{id}/dispute/close", "post", 200, closed.Body);
+        Assert.Equal("holding", closed.Data["status"]!.GetValue<string>());
+        Assert.Equal("court_judgment", closed.Data["dispute_resolution_kind"]!.GetValue<string>());
+        Assert.NotNull(await fixture.ScalarAsync<DateTime?>("SELECT dispute_closed_at FROM transaction.escrow_deposit WHERE id = @id", ("id", Guid.Parse(depositId))));
+        // Ghi nhận căn cứ đóng tranh chấp là sửa dữ liệu pháp lý: ghi mốc tức thời (không tắt được).
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            """
+            SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'target_id' = @id
+              AND payload->>'action_code' = 'escrow.dispute_close' AND payload->'ledger_record'->>'record_type' = 'legal_data_change'
+              AND payload->>'anchor_mode' = 'immediate' AND actor_label NOT LIKE 'officer:%'
+            """, ("id", p.Id)));
 
         // Hoàn trả theo lệnh của cán bộ có thẩm quyền khi hồ sơ tạm dừng (QT-F12).
         var refund = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements",
@@ -302,22 +357,35 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
     {
         var p = await PublishedAsync(paymentMode: "direct_transfer");
         // Thanh toán ngoài sàn: chuyển bước 6 ngay khi công chứng (docs/01 bước 5 "Ngoại lệ").
-        Assert.Equal(NotarizationOutcome.Notarized,
-            await SystemAsync(sp => sp.GetRequiredService<CaseStepCommands>().RecordNotarizationAsync(Guid.Parse(p.Id), Notarized(), CancellationToken.None)));
+        Assert.True(await ProcessAsync("notary.result_received", NotaryEvent(p.CaseCode)));
+        Assert.Equal("contract_signing", await StateAsync(p.Id));
+
+        // Hồ sơ vào contract_signing: nộp tờ khai thuế qua integration-gateway (CC-17); bên nộp chỉ là tham chiếu case_party.
+        Assert.True(await ProcessAsync("case.state_changed", new JsonObject
+        {
+            ["case_id"] = p.Id,
+            ["case_code"] = p.CaseCode,
+            ["from_state"] = "published",
+            ["to_state"] = "contract_signing",
+        }));
+        var declaration = Assert.Single(fixture.Treasury.Declarations.Values, d => d.CaseCode == p.CaseCode);
+        Assert.Equal(p.Id, fixture.Treasury.TaxCaseIds[declaration.DeclarationRef]);
+        Assert.Equal(1_900_000_000, declaration.DeclaredPriceVnd);
+        Assert.Equal(2, declaration.Parties.Count);
 
         // Chưa có thông báo thuế: không bắt đầu đăng bộ được.
-        var early = await Assert.ThrowsAsync<Gddd.Errors.GdddException>(() =>
-            AsOfficerAsync(Leader, sp => sp.GetRequiredService<CaseStepCommands>().StartRegistrationAsync(Guid.Parse(p.Id), null, CancellationToken.None)));
-        Assert.Equal("CASE_INVALID_TRANSITION", early.Code);
+        var leader = fixture.Officer(Leader);
+        var early = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/start-registration", new JsonObject(),
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.Equal(422, early.Status);
+        OpenApiContract.AssertError(early.Body, "CASE_INVALID_TRANSITION");
 
-        var notice = new TaxNotice("TB-GL-0001", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(10),
-        [
-            new TaxNoticeLine(FeeType.PersonalIncomeTax, FeePayerRole.Transferor, 38_000_000, "2% trên giá chuyển nhượng", "1012"),
-            new TaxNoticeLine(FeeType.ChangeRegistrationFee, FeePayerRole.Transferor, 350_000, "Theo mức phí của Hội đồng nhân dân thành phố", null),
-            new TaxNoticeLine(FeeType.RegistrationFee, FeePayerRole.Transferee, 9_500_000, "0,5%", "2802"),
-        ]);
-        var items = await SystemAsync(sp => sp.GetRequiredService<CaseStepCommands>().RecordTaxNoticeAsync(Guid.Parse(p.Id), notice, CancellationToken.None));
-        Assert.Equal(3, items.Count);
+        // Thông báo nghĩa vụ tài chính về qua sự kiện tax.notice_received (không có đường nhập tay, CC-199); lặp thì bỏ qua.
+        var notice = TaxNoticeEvent(p);
+        Assert.True(await ProcessAsync("tax.notice_received", notice));
+        Assert.True(await ProcessAsync("tax.notice_received", notice));
+        Assert.Equal(3L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.fee_item WHERE case_id = @id AND determined_by = 'tax_office' AND tax_notice_no = 'TB-GL-0001'", ("id", Guid.Parse(p.Id))));
 
         var fees = await Api.GetAsync(fixture.Citizen(p.Transferor), $"/api/v1/cases/{p.Id}/fees");
         Assert.True(fees.Status == 200, fees.Body);
@@ -327,8 +395,16 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal(9_500_000, fees.Data["totals"]!["other_party_payable_vnd"]!.GetValue<long>());
         var feeItems = fees.Data["items"]!.AsArray();
         string Fee(string type) => feeItems.Single(i => i!["fee_type"]!.GetValue<string>() == type)!["id"]!.GetValue<string>();
+        // QT-F23: is_mine theo bên nộp của chính công dân đăng nhập.
+        Assert.True(feeItems.Single(i => i!["fee_type"]!.GetValue<string>() == "personal_income_tax")!["is_mine"]!.GetValue<bool>());
+        Assert.False(feeItems.Single(i => i!["fee_type"]!.GetValue<string>() == "registration_fee")!["is_mine"]!.GetValue<bool>());
+        var transfereeFees = await Api.GetAsync(fixture.Citizen(p.Transferee), $"/api/v1/cases/{p.Id}/fees");
+        Assert.True(transfereeFees.Data["items"]!.AsArray().Single(i => i!["fee_type"]!.GetValue<string>() == "registration_fee")!["is_mine"]!.GetValue<bool>());
 
-        await AsOfficerAsync(Leader, sp => sp.GetRequiredService<CaseStepCommands>().StartRegistrationAsync(Guid.Parse(p.Id), null, CancellationToken.None));
+        var started = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/start-registration", new JsonObject { ["note"] = "Bắt đầu đăng bộ (giả lập)." },
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.True(started.Status == 200, started.Body);
+        OpenApiContract.AssertResponse("/admin/cases/{id}/start-registration", "post", 200, started.Body);
         Assert.Equal("registering", await StateAsync(p.Id));
 
         // QT-F1: gom khoản của bên khác -> PERMISSION_DENIED.
@@ -350,6 +426,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.True(order.Status == 201, order.Body);
         OpenApiContract.AssertResponse("/payment-orders", "post", 201, order.Body);
         Assert.Equal(38_350_000, order.Data["total_amount_vnd"]!.GetValue<long>());
+        Assert.Matches("^DN-[0-9]{4}-[0-9]{6}$", order.Data["order_code"]!.GetValue<string>());
         Assert.Equal("pending", order.Data["status"]!.GetValue<string>());
         Assert.Equal(ServiceFixture.RevenueAccount, order.Data["beneficiary_account"]!.GetValue<string>());
         var orderId = order.Data["id"]!.GetValue<string>();
@@ -381,20 +458,35 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.True(txn.Status == 201, txn.Body);
         OpenApiContract.AssertResponse("/payment-orders/{id}/transactions", "post", 201, txn.Body);
         Assert.StartsWith("https://thanhtoan.gia-lap.invalid/pay/", txn.Data["gateway_redirect_url"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains(fixture.Treasury.PaymentRequests, r => r.OrderCode == online.Data["order_code"]!.GetValue<string>() && r.AmountVnd == 9_500_000);
 
         // Cổng báo thành công: khoản chỉ sang pending_settlement (QT-F8); báo lại cùng provider_txn_ref thì bỏ qua (QT-F7).
         var onlineCode = online.Data["order_code"]!.GetValue<string>();
-        var result = new GatewayPaymentResult("DVCQG-GL-" + onlineId[..8], onlineCode, 9_500_000, "succeeded", DateTimeOffset.UtcNow.AddMinutes(-2),
-            "internet_banking", "BL-GL-" + onlineId[..8], true, "{\"gia_lap\":true}");
-        Assert.Equal(GatewayResultOutcome.Succeeded, await SystemAsync(sp => sp.GetRequiredService<PaymentCommands>().RecordGatewayResultAsync(result, CancellationToken.None)));
-        Assert.Equal(GatewayResultOutcome.Duplicate, await SystemAsync(sp => sp.GetRequiredService<PaymentCommands>().RecordGatewayResultAsync(result, CancellationToken.None)));
+        var providerRef = "DVCQG-GL-" + onlineId[..8];
+        var receiptNo = "BL-GL-" + onlineId[..8];
+        var gatewayEvent = new JsonObject
+        {
+            ["receipt_id"] = Guid.NewGuid().ToString("D"),
+            ["order_code"] = onlineCode,
+            ["provider_txn_ref"] = providerRef,
+            ["amount_vnd"] = 9_500_000,
+            ["gateway_status"] = "succeeded",
+            ["paid_at"] = Iso(DateTimeOffset.UtcNow.AddMinutes(-2)),
+            ["channel"] = "internet_banking",
+            ["receipt_no"] = receiptNo,
+            ["received_at"] = Iso(DateTimeOffset.UtcNow.AddMinutes(-1)),
+        };
+        Assert.True(await ProcessAsync("payment.gateway_result_received", gatewayEvent));
+        Assert.True(await ProcessAsync("payment.gateway_result_received", gatewayEvent));
         Assert.Equal("pending_settlement", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.fee_item WHERE id = @id", ("id", Guid.Parse(Fee("registration_fee")))));
-        Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.payment_transaction WHERE provider_txn_ref = @r", ("r", result.ProviderTxnRef)));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.payment_transaction WHERE provider_txn_ref = @r", ("r", providerRef)));
 
         // Chưa đối soát: chưa hoàn tất đăng bộ được (pending_settlement chưa đủ).
-        var notYet = await Assert.ThrowsAsync<Gddd.Errors.GdddException>(() => AsOfficerAsync(Leader, sp =>
-            sp.GetRequiredService<CaseStepCommands>().CompleteRegistrationAsync(Guid.Parse(p.Id), Guid.NewGuid(), Signature(), null, CancellationToken.None)));
-        Assert.Equal("CASE_INVALID_TRANSITION", notYet.Code);
+        var notYet = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
+            new JsonObject { ["new_certificate_id"] = Guid.NewGuid().ToString("D"), ["signature"] = Api.Signature() },
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.Equal(422, notYet.Status);
+        OpenApiContract.AssertError(notYet.Body, "CASE_INVALID_TRANSITION");
 
         // Kho bạc có hai bút toán khớp mã hồ sơ và số tiền.
         fixture.Treasury.Credit(order.Data["transfer_memo"]!.GetValue<string>(), 38_350_000);
@@ -406,13 +498,25 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         var receipts = await Api.GetAsync(fixture.Citizen(p.Transferee), "/api/v1/me/receipts");
         Assert.True(receipts.Status == 200, receipts.Body);
         OpenApiContract.AssertResponse("/me/receipts", "get", 200, receipts.Body);
-        Assert.Contains(receipts.Data.AsArray(), r => r!["receipt_no"]!.GetValue<string>() == result.ReceiptNo);
+        Assert.Contains(receipts.Data.AsArray(), r => r!["receipt_no"]!.GetValue<string>() == receiptNo);
+
+        // Bắt buộc ký số.
+        var unsigned = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
+            new JsonObject { ["new_certificate_id"] = Guid.NewGuid().ToString("D") }, ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.NotEqual(200, unsigned.Status);
+        Assert.Equal("registering", await StateAsync(p.Id));
 
         var certificate = Guid.NewGuid();
-        var (completed, _) = await AsOfficerAsync(Leader, sp =>
-            sp.GetRequiredService<CaseStepCommands>().CompleteRegistrationAsync(Guid.Parse(p.Id), certificate, Signature(), null, CancellationToken.None));
-        Assert.Equal(CaseState.Completed, completed.State);
-        EventSchemas.AssertValid(await Wait.ForEventAsync(fixture.Events, "case.completed", e => Wait.IsCase(e, p.Id)));
+        var completed = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
+            new JsonObject { ["new_certificate_id"] = certificate.ToString("D"), ["signature"] = Api.Signature() },
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.True(completed.Status == 200, completed.Body);
+        OpenApiContract.AssertResponse("/admin/cases/{id}/complete-registration", "post", 200, completed.Body);
+        Assert.Equal("completed", completed.Data["state"]!.GetValue<string>());
+        Assert.Equal(certificate.ToString("D"), completed.Data["new_certificate_id"]!.GetValue<string>());
+        var completedEvent = await Wait.ForEventAsync(fixture.Events, "case.completed", e => Wait.IsCase(e, p.Id));
+        EventSchemas.AssertValid(completedEvent);
+        Assert.Equal("transfer", EventSchemas.Payload(completedEvent)["case_type"]!.GetValue<string>());
         // Hoàn tất là quyết định hành chính: ghi mốc tức thời (case_approval).
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             """
@@ -441,6 +545,12 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal("amount_mismatch", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.treasury_reconciliation WHERE id = @id", ("id", mismatchId)));
         Assert.Equal(-1_000m, await fixture.ScalarAsync<decimal>("SELECT difference_vnd FROM transaction.treasury_reconciliation WHERE id = @id", ("id", mismatchId)));
         EventSchemas.AssertValid(await Wait.ForEventAsync(fixture.Events, "payment.reconciliation_mismatch", e => e["reconciliation_id"]?.GetValue<string>() == mismatchId.ToString("D")));
+
+        // QT-F21: dòng lệch xếp vào hàng đợi e_treasury_ref của integration-gateway.
+        var queued = fixture.Treasury.Queued[mismatchId.ToString("D")];
+        Assert.Equal("amount_mismatch", queued.ReconciliationStatus);
+        Assert.Equal(Deposit - 1_000, queued.AmountVnd);
+        Assert.Equal(p.Id, queued.CaseId);
 
         // Chạy lại: bút toán đã đối soát bỏ qua, không ghi trùng.
         await ReconcileAsync();
@@ -473,6 +583,9 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         OpenApiContract.AssertResponse("/admin/reconciliations/{id}/resolve", "post", 200, resolved.Body);
         Assert.Equal("resolved", resolved.Data["status"]!.GetValue<string>());
         Assert.Equal(Leader.ToString("D"), resolved.Data["resolved_by"]!["id"]!.GetValue<string>());
+        var closedQueue = fixture.Treasury.Closed[mismatchId.ToString("D")];
+        Assert.Equal("confirm_external", closedQueue.ResolutionAction);
+        Assert.Equal(Leader.ToString("D"), closedQueue.ResolvedByOfficerId);
         Assert.Equal("pending", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.payment_order WHERE id = @id",
             ("id", Guid.Parse(created.Data["payment_order"]!["id"]!.GetValue<string>()))));
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
@@ -512,7 +625,177 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal("holding", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.escrow_deposit WHERE case_id = @id", ("id", Guid.Parse(p.Id))));
     }
 
-    private static SignedRequest Signature() => new("sig-gia-lap-" + Guid.NewGuid().ToString("N"), "GL-SERIAL-01", new JsonObject(), null);
+    [Fact]
+    public async Task TreasuryEntryEvent_ReconcilesDepositEarly_Idempotent()
+    {
+        var p = await PublishedAsync();
+        var created = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/cases/{p.Id}/escrow",
+            new JsonObject { ["amount_vnd"] = Deposit, ["method"] = "bank_transfer" }, idempotent: true);
+        Assert.True(created.Status == 201, created.Body);
+        var at = DateTimeOffset.UtcNow.AddMinutes(-3);
+        var entry = new JsonObject
+        {
+            ["receipt_id"] = Guid.NewGuid().ToString("D"),
+            ["treasury_ref"] = "KB-GL-EV-" + Guid.NewGuid().ToString("N")[..10],
+            ["account_no"] = ServiceFixture.HoldingAccount,
+            ["direction"] = "credit",
+            ["amount_vnd"] = Deposit,
+            ["memo"] = created.Data["payment_order"]!["transfer_memo"]!.GetValue<string>(),
+            ["value_date"] = Gddd.Time.VietnamTime.ToDisplay(at).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            ["occurred_at"] = Iso(at),
+            ["received_at"] = Iso(at.AddSeconds(5)),
+        };
+        Assert.True(await ProcessAsync("treasury.statement_entry_received", entry));
+        Assert.True(await ProcessAsync("treasury.statement_entry_received", entry));
+        Assert.Equal("deposit_held", await StateAsync(p.Id));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.treasury_reconciliation WHERE treasury_ref = @r",
+            ("r", entry["treasury_ref"]!.GetValue<string>())));
+    }
+
+    [Fact]
+    public async Task AdminEscrow_FiltersByCaseCodeAndDepositDate()
+    {
+        var p = await PublishedAsync();
+        var depositId = await DepositHeldAsync(p);
+        var leader = fixture.Officer(Leader);
+        var today = Gddd.Time.VietnamTime.ToDisplay(DateTimeOffset.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var byCode = await Api.GetAsync(leader, $"/api/v1/admin/escrow?case_code={Uri.EscapeDataString(p.CaseCode)}&deposited_from={today}&deposited_to={today}");
+        Assert.True(byCode.Status == 200, byCode.Body);
+        OpenApiContract.AssertResponse("/admin/escrow", "get", 200, byCode.Body);
+        Assert.Equal(depositId, Assert.Single(byCode.Data.AsArray())!["id"]!.GetValue<string>());
+        var future = await Api.GetAsync(leader, $"/api/v1/admin/escrow?case_code={Uri.EscapeDataString(p.CaseCode)}&deposited_from=2999-01-01");
+        Assert.Empty(future.Data.AsArray());
+        var inverted = await Api.GetAsync(leader, "/api/v1/admin/escrow?deposited_from=2026-12-10&deposited_to=2026-12-01");
+        Assert.Equal(400, inverted.Status);
+
+        var summary = await Api.GetAsync(leader, "/api/v1/admin/escrow/summary");
+        Assert.True(summary.Status == 200, summary.Body);
+        OpenApiContract.AssertResponse("/admin/escrow/summary", "get", 200, summary.Body);
+    }
+
+    [Fact]
+    public async Task Movement_WithoutSignature_IsRejected()
+    {
+        var p = await PublishedAsync();
+        var depositId = await DepositHeldAsync(p);
+        Assert.True(await ProcessAsync("notary.result_received", NotaryEvent(p.CaseCode)));
+        var body = Movement("release_out", "KB-GL-NOSIG-" + depositId[..8]);
+        body.Remove("signature");
+        var unsigned = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements", body, idempotent: true);
+        Assert.NotEqual(201, unsigned.Status);
+        Assert.Equal("holding", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.escrow_deposit WHERE id = @id", ("id", Guid.Parse(depositId))));
+    }
+
+    [Fact]
+    public async Task PartyLink_OnCitizenLogin_LinksUnlinkedParty_WithAudit()
+    {
+        var nationalId = FakeCitizens.NewNationalId();
+        var (id, _, _) = await CaseFlowTests.SubmittedAsync(fixture, transfereeNationalId: nationalId);
+        var stranger = Guid.CreateVersion7();
+        Assert.Equal(404, (await Api.GetAsync(fixture.Citizen(stranger), "/api/v1/cases/" + id)).Status);
+
+        var transferee = Guid.CreateVersion7();
+        fixture.Citizens.NationalIds[transferee] = nationalId;
+        var first = await Api.GetAsync(fixture.Citizen(transferee), "/api/v1/cases/" + id);
+        Assert.True(first.Status == 200, first.Body);
+        Assert.Equal(transferee, await fixture.ScalarAsync<Guid>(
+            "SELECT citizen_id FROM transaction.case_party WHERE case_id = @id AND role = 'transferee'", ("id", Guid.Parse(id))));
+        Assert.Equal("national_id_hash_match", await fixture.ScalarAsync<string>(
+            "SELECT citizen_link_method FROM transaction.case_party WHERE case_id = @id AND role = 'transferee' AND citizen_linked_at IS NOT NULL", ("id", Guid.Parse(id))));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'case.party_link' AND payload->>'target_id' = @id",
+            ("id", id)));
+
+        // Lần đăng nhập sau: đã gắn, không ghi thêm.
+        Assert.Equal(200, (await Api.GetAsync(fixture.Citizen(transferee), "/api/v1/cases/" + id)).Status);
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'case.party_link' AND payload->>'target_id' = @id",
+            ("id", id)));
+    }
+
+    [Fact]
+    public async Task NotarySubmission_PartnerRefuses_RecordsNote_NoRetry()
+    {
+        var p = await PublishedAsync(paymentMode: "direct_transfer");
+        fixture.Treasury.NotaryRefuses[p.CaseCode] = true;
+        // Đối tác từ chối có chủ đích (business): không ném lỗi (không thử lại), ghi lịch sử nội bộ.
+        Assert.True(await ProcessAsync("case.state_changed", new JsonObject
+        {
+            ["case_id"] = p.Id,
+            ["case_code"] = p.CaseCode,
+            ["from_state"] = "approved",
+            ["to_state"] = "published",
+        }));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.case_state_history WHERE case_id = @id AND action_code = 'note' AND reason_text LIKE '%NOTARY_NOT_ACCEPTED_GIA_LAP%'",
+            ("id", Guid.Parse(p.Id))));
+        Assert.DoesNotContain(fixture.Treasury.Dossiers.Values, d => d.CaseCode == p.CaseCode);
+        Assert.Equal("published", await StateAsync(p.Id));
+    }
+
+    private async Task<bool> ProcessAsync(string eventName, JsonObject payload, Guid? eventId = null)
+    {
+        var processor = fixture.Factory.Services.GetRequiredService<IntegrationEventProcessor>();
+        var received = new ReceivedEvent(eventId ?? Guid.NewGuid(), eventName, 1, "req-gia-lap", System.Text.Json.JsonDocument.Parse(payload.ToJsonString()).RootElement.Clone());
+        return await processor.HandleAsync(received, CancellationToken.None);
+    }
+
+    private async Task<int> DepositVersionAsync(string depositId) =>
+        await fixture.ScalarAsync<int>("SELECT version FROM transaction.escrow_deposit WHERE id = @id", ("id", Guid.Parse(depositId)));
+
+    private static string Iso(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static JsonObject With(JsonObject body, string name, string value)
+    {
+        var copy = body.DeepClone().AsObject();
+        copy[name] = value;
+        return copy;
+    }
+
+    private static JsonObject NotaryEvent(string caseCode) => new()
+    {
+        ["receipt_id"] = Guid.NewGuid().ToString("D"),
+        ["case_code"] = caseCode,
+        ["dossier_ref"] = Guid.NewGuid().ToString("D"),
+        ["notary_ref"] = "CC-GL-REF",
+        ["outcome"] = "notarized",
+        ["contract_no"] = "2026/HĐ-CC-GL",
+        ["notarized_at"] = Iso(DateTimeOffset.UtcNow.AddMinutes(-10)),
+        ["notary_office"] = "Văn phòng công chứng Giả Lập",
+        ["refusal_reason"] = null,
+        ["document_digest"] = new string('b', 64),
+        ["received_at"] = Iso(DateTimeOffset.UtcNow.AddMinutes(-5)),
+    };
+
+    private static JsonObject TaxNoticeEvent(Published p) => new()
+    {
+        ["tracking_id"] = Guid.NewGuid().ToString("D"),
+        ["case_id"] = p.Id,
+        ["case_code"] = p.CaseCode,
+        ["declaration_ref"] = Guid.NewGuid().ToString("D"),
+        ["declaration_id"] = "TK-GL-0001",
+        ["outcome"] = "determined",
+        ["tax_notice_no"] = "TB-GL-0001",
+        ["determined_at"] = Iso(DateTimeOffset.UtcNow.AddMinutes(-1)),
+        ["due_at"] = Iso(DateTimeOffset.UtcNow.AddDays(10)),
+        ["items"] = new JsonArray(
+            TaxItem("personal_income_tax", "transferor", 38_000_000, "1012", "2% trên giá chuyển nhượng"),
+            TaxItem("change_registration_fee", "transferor", 350_000, "2201", "Theo mức phí của Hội đồng nhân dân thành phố (giả lập)"),
+            TaxItem("registration_fee", "transferee", 9_500_000, "2802", "0,5%")),
+        ["total_vnd"] = 47_850_000,
+        ["reject_reason"] = null,
+        ["result_at"] = Iso(DateTimeOffset.UtcNow),
+    };
+
+    private static JsonObject TaxItem(string type, string role, long amount, string subItem, string rate) => new()
+    {
+        ["fee_type"] = type,
+        ["payer_role"] = role,
+        ["amount_vnd"] = amount,
+        ["budget_sub_item"] = subItem,
+        ["rate_desc"] = rate,
+        ["waive_reason"] = null,
+    };
 
     private static JsonObject Movement(string type, string treasuryRef, long amount = Deposit) => new()
     {
@@ -522,6 +805,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         ["occurred_at"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ssK", System.Globalization.CultureInfo.InvariantCulture),
         ["legal_basis"] = "Hợp đồng công chứng (giả lập)",
         ["note"] = "Ghi nhận theo chứng từ Kho bạc (giả lập).",
+        ["signature"] = Api.Signature(),
     };
 
     private static JsonObject Condition(string code, string source) => new()

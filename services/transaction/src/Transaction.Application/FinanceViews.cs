@@ -15,12 +15,16 @@ public static class FinanceViews
     public const string EstimateNotice =
         "Số tạm tính theo giá vừa khai, chỉ để tham khảo. Số chính thức do Chi cục Thuế xác định trong thông báo nghĩa vụ tài chính; sàn không tự tính lại.";
 
+    /// <summary>Báo thiếu cấu hình mức phí của Hội đồng nhân dân thành phố (QT-F25, CC-51).</summary>
+    public const string FeeScheduleMissingNotice =
+        "Mức phí đăng ký biến động hoặc phí thẩm định hồ sơ theo nghị quyết của Hội đồng nhân dân thành phố chưa được cấu hình nên chưa có trong số tạm tính.";
+
     /// <summary>Ghi chú khi hình thức giao dịch chưa có biểu tạm tính.</summary>
     public const string NoEstimateNotice =
         "Hình thức giao dịch này chưa có biểu tạm tính trên sàn. Số chính thức do Chi cục Thuế xác định trong thông báo nghĩa vụ tài chính.";
 
-    /// <summary>FeeItem.</summary>
-    public static JsonObject FeeItem(FeeItem f, string? payerName, string? receiptNo) => new()
+    /// <summary>FeeItem. is_mine: bên nộp gắn với chính công dân đang đăng nhập (QT-F23); phiên cán bộ luôn false.</summary>
+    public static JsonObject FeeItem(FeeItem f, string? payerName, string? receiptNo, bool isMine) => new()
     {
         ["id"] = f.Id.ToString("D"),
         ["fee_type"] = EnumText.Of(f.FeeType),
@@ -29,6 +33,8 @@ public static class FinanceViews
         ["budget_sub_item"] = f.BudgetSubItem,
         ["amount_vnd"] = (long)f.AmountVnd,
         ["payer_role"] = EnumText.Of(f.PayerRole),
+        ["payer_party_id"] = f.PayerPartyId.ToString("D"),
+        ["is_mine"] = isMine,
         ["payer_name"] = payerName ?? string.Empty,
         ["status"] = EnumText.Of(f.Status),
         ["due_at"] = Json.Time(f.DueAt),
@@ -38,7 +44,7 @@ public static class FinanceViews
     };
 
     /// <summary>Một khoản tạm tính (chưa có id, chưa lưu).</summary>
-    public static JsonObject EstimateItem(FeeEstimateLine line, string? payerName) => new()
+    public static JsonObject EstimateItem(FeeEstimateLine line, CaseParty? payer, bool isMine) => new()
     {
         ["fee_type"] = EnumText.Of(line.FeeType),
         ["name"] = line.Name,
@@ -46,7 +52,9 @@ public static class FinanceViews
         ["budget_sub_item"] = null,
         ["amount_vnd"] = line.AmountVnd,
         ["payer_role"] = EnumText.Of(line.PayerRole),
-        ["payer_name"] = payerName ?? string.Empty,
+        ["payer_party_id"] = payer?.Id.ToString("D"),
+        ["is_mine"] = isMine,
+        ["payer_name"] = payer?.FullName ?? string.Empty,
         ["status"] = EnumText.Of(FeeStatus.Unpaid),
         ["due_at"] = null,
         ["paid_at"] = null,
@@ -130,6 +138,10 @@ public static class FinanceViews
         ["dispute_opened_at"] = Json.Time(d.DisputeOpenedAt),
         ["dispute_note"] = d.DisputeNote,
         ["resolution_basis"] = d.ResolutionBasis,
+        ["dispute_closed_at"] = Json.Time(d.DisputeClosedAt),
+        ["dispute_resolution_kind"] = d.DisputeResolutionKind,
+        ["dispute_resolution_document_no"] = d.DisputeResolutionDocumentNo,
+        ["dispute_resolution_document_date"] = Json.Day(d.DisputeResolutionDocumentDate),
         ["movements"] = new JsonArray([.. movements.OrderBy(m => m.OccurredAt).Select(m => (JsonNode)Movement(m))]),
         ["version"] = d.Version,
     };

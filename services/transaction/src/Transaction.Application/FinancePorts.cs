@@ -14,6 +14,9 @@ public static class FinancePermissions
     /// <summary>Ra lệnh (ghi nhận) hoàn trả cọc.</summary>
     public const string EscrowRefundOrder = "escrow.refund_order";
 
+    /// <summary>Ghi nhận mở và đóng tranh chấp tiền cọc (identity V005, docs/06 mục 2.3; CẦN CHỐT: CC-198).</summary>
+    public const string EscrowDisputeRecord = "escrow.dispute.record";
+
     /// <summary>Gán thủ công giao dịch nộp tiền lệch.</summary>
     public const string EscrowManualMatch = "escrow.manual_match";
 
@@ -39,12 +42,6 @@ public sealed class FinanceOptions
     /// <summary>Lệ phí trước bạ, phần trăm (docs/01 mục 10.4, docs/05 mục 5.6).</summary>
     public decimal RegistrationFeePct { get; set; } = 0.5m;
 
-    /// <summary>Phí đăng ký biến động. CẦN CHỐT: T3.2-FEE-SCHEDULE — mức của Hội đồng nhân dân thành phố.</summary>
-    public long? ChangeRegistrationFeeVnd { get; set; }
-
-    /// <summary>Phí thẩm định hồ sơ. CẦN CHỐT: T3.2-FEE-SCHEDULE — mức của Hội đồng nhân dân thành phố.</summary>
-    public long? AppraisalFeeVnd { get; set; }
-
     /// <summary>Đơn vị thụ hưởng (docs/03 mục 8.2).</summary>
     public string BeneficiaryName { get; set; } = "Kho bạc Nhà nước TP Cần Thơ";
 
@@ -63,8 +60,15 @@ public sealed class FinanceOptions
     /// <summary>Số ngày sao kê lùi lại mỗi lần đối soát (đọc lại để bắt bút toán đến muộn; bút toán đã đối soát bỏ qua).</summary>
     public int ReconcileLookbackDays { get; set; } = 3;
 
-    /// <summary>Đổi sang tham số tính số tạm tính.</summary>
-    public FeeRates Rates() => new(PersonalIncomeTaxPct, RegistrationFeePct, ChangeRegistrationFeeVnd, AppraisalFeeVnd);
+    /// <summary>
+    /// Đổi sang tham số tính số tạm tính. Mức phí của Hội đồng nhân dân đọc từ system_setting.fee_schedule_hdnd (QT-F25), không
+    /// từ appsettings.
+    /// </summary>
+    public FeeRates Rates(FeeScheduleHdnd schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+        return new(PersonalIncomeTaxPct, RegistrationFeePct, schedule.ChangeRegistrationFeeVnd, schedule.AppraisalFeeVnd);
+    }
 }
 
 /// <summary>Yêu cầu thu gửi Cổng thanh toán Dịch vụ công quốc gia (docs/05 mục 5.4).</summary>
@@ -76,8 +80,8 @@ public sealed record GatewayPaymentRequest(
 public sealed record GatewayPaymentSession(string RedirectUrl, string? ProviderCode, string? ProviderTxnRef);
 
 /// <summary>
-/// Cổng thanh toán, gọi qua integration-gateway. CHỜ HỢP ĐỒNG: contracts/proto/gddd/integrationgateway chưa có dịch vụ
-/// thanh toán (báo cáo T3.2, mục "Cần sửa hợp đồng"); hiện thực hạ tầng trả INTEGRATION_NOT_CONNECTED.
+/// Cổng thanh toán Dịch vụ công quốc gia qua integration-gateway (gddd.integrationgateway.v1.PaymentGatewayService,
+/// task T3.C1). Kết quả thanh toán về qua sự kiện payment.gateway_result_received.
 /// </summary>
 public interface IPaymentGateway
 {
@@ -95,10 +99,7 @@ public interface IPaymentGateway
 /// <param name="OccurredAt">Thời điểm bút toán.</param>
 public sealed record TreasuryStatementLine(string TreasuryRef, string? AccountNo, string Direction, long AmountVnd, string? Memo, DateOnly ValueDate, DateTimeOffset OccurredAt);
 
-/// <summary>
-/// Sao kê Kho bạc qua integration-gateway. CHỜ HỢP ĐỒNG như <see cref="IPaymentGateway"/>; hiện thực hạ tầng trả
-/// INTEGRATION_NOT_CONNECTED.
-/// </summary>
+/// <summary>Sao kê Kho bạc qua integration-gateway (TreasuryService.ListStatementEntries, task T3.C1).</summary>
 public interface ITreasuryStatementSource
 {
     /// <summary>Bút toán trong khoảng thời gian.</summary>
@@ -119,3 +120,92 @@ public sealed record TaxNoticeLine(FeeType FeeType, FeePayerRole PayerRole, long
 
 /// <summary>Thông báo nghĩa vụ tài chính.</summary>
 public sealed record TaxNotice(string TaxNoticeNo, DateTimeOffset DeterminedAt, DateTimeOffset? DueAt, IReadOnlyList<TaxNoticeLine> Lines);
+
+/// <summary>Một dòng đối soát lệch gửi sang hàng đợi e_treasury_ref (docs/04 QT-F21).</summary>
+/// <param name="ReconciliationId">treasury_reconciliation.id.</param>
+/// <param name="TreasuryRef">Mã giao dịch Kho bạc.</param>
+/// <param name="AmountVnd">Số tiền bút toán.</param>
+/// <param name="Memo">Nội dung chuyển khoản.</param>
+/// <param name="ValueDate">Ngày giá trị.</param>
+/// <param name="Status">reconciliation_status.</param>
+/// <param name="PaymentTransactionId">Lần nộp đã đoán được.</param>
+/// <param name="CaseId">Hồ sơ đã đoán được.</param>
+/// <param name="AdminUnitCode">Phường, xã của hồ sơ.</param>
+public sealed record TreasuryMismatch(
+    Guid ReconciliationId, string TreasuryRef, long AmountVnd, string? Memo, DateOnly ValueDate, ReconciliationStatus Status,
+    Guid? PaymentTransactionId, Guid? CaseId, string? AdminUnitCode);
+
+/// <summary>Quyết định xử lý dòng lệch gửi để đóng mục e_treasury_ref (TreasuryService.CloseTreasuryRefMismatch).</summary>
+public sealed record TreasuryMismatchResolution(
+    Guid ReconciliationId, string ResolutionAction, Guid ResolvedByOfficerId, DateTimeOffset ResolvedAt, string ResolutionNote, Guid AuditLogId);
+
+/// <summary>
+/// Hàng đợi e_treasury_ref của integration-gateway (bên duy nhất ghi sync_error_queue; docs/04 QT-F21). Idempotent theo
+/// treasury_reconciliation_id.
+/// </summary>
+public interface ITreasuryMismatchRegistry
+{
+    /// <summary>QueueTreasuryRefMismatch; trả true khi tạo mục mới.</summary>
+    Task<bool> QueueAsync(TreasuryMismatch mismatch, CancellationToken cancellationToken);
+
+    /// <summary>CloseTreasuryRefMismatch; mục chưa có (chưa từng xếp hàng) thì trả false.</summary>
+    Task<bool> CloseAsync(TreasuryMismatchResolution resolution, CancellationToken cancellationToken);
+}
+
+/// <summary>Kết quả kiểm Điều 55 gửi kèm hồ sơ công chứng: bốn khoản và kiểm bổ sung thứ năm, không gộp.</summary>
+public sealed record NotaryArticle55(string Clause1, string Clause2, string Clause3, string Clause4, string NotRestricted);
+
+/// <summary>Hồ sơ gửi tổ chức công chứng (NotaryService.SubmitNotaryDossier). Chỉ tham chiếu, không gửi dữ liệu cá nhân.</summary>
+public sealed record NotaryDossierRequest(
+    string DossierRef, string CaseCode, CaseType CaseType, string ParcelRef, long PriceVnd, NotaryArticle55 Article55,
+    DateTimeOffset RestrictionRecheckAt, IReadOnlyList<Guid> PartyRefs);
+
+/// <summary>Tổ chức công chứng qua integration-gateway (task T3.C1). Kết quả về qua sự kiện notary.result_received.</summary>
+public interface INotaryGateway
+{
+    /// <summary>Gửi hồ sơ (idempotent theo dossier_ref); trả dossier_id và trạng thái tiếp nhận.</summary>
+    Task<(string DossierId, string Status)> SubmitAsync(NotaryDossierRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Tờ khai gửi cơ quan thuế (TaxService.SubmitTaxDeclaration). Bên giao dịch chỉ là tham chiếu case_party.id.</summary>
+public sealed record TaxDeclarationRequest(
+    Guid CaseId, Guid DeclarationRef, string CaseCode, CaseType CaseType, string ParcelRef, long DeclaredPriceVnd, long ReferencePriceVnd,
+    IReadOnlyList<(FeePayerRole Role, Guid PartyId)> Parties);
+
+/// <summary>Cơ quan thuế qua integration-gateway (task T3.C1). Thông báo nghĩa vụ về qua sự kiện tax.notice_received.</summary>
+public interface ITaxGateway
+{
+    /// <summary>Nộp tờ khai (idempotent theo declaration_ref); trả declaration_id và trạng thái.</summary>
+    Task<(string DeclarationId, string Status)> SubmitAsync(TaxDeclarationRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Phân loại lỗi của integration-gateway theo contracts/proto/LOI.md mục 7.</summary>
+public static class IntegrationErrors
+{
+    /// <summary>Trường chi tiết mang integration_error_class.</summary>
+    public const string ClassField = "integration_error_class";
+
+    /// <summary>Trường chi tiết mang partner_reason.</summary>
+    public const string PartnerReasonField = "partner_reason";
+
+    /// <summary>Đối tác từ chối có chủ đích: không thử lại.</summary>
+    public const string Business = "business";
+
+    /// <summary>Lỗi không nên thử lại: đối tác từ chối có chủ đích hoặc đầu nối chưa kết nối.</summary>
+    public static bool IsFinal(Gddd.Errors.GdddException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception.Code == Gddd.Errors.ErrorCodes.IntegrationNotConnected || IsBusiness(exception);
+    }
+
+    /// <summary>Lỗi do đối tác từ chối có chủ đích (integration_error_class = business).</summary>
+    public static bool IsBusiness(Gddd.Errors.GdddException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        return exception.Details?.Any(d => d.Field == ClassField && d.Issue == Business) == true;
+    }
+
+    /// <summary>partner_reason nếu có.</summary>
+    public static string? PartnerReason(Gddd.Errors.GdddException exception) =>
+        exception?.Details?.FirstOrDefault(d => d.Field == PartnerReasonField)?.Issue;
+}

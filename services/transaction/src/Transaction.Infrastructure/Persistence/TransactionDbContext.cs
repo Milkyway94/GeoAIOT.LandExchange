@@ -103,6 +103,19 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     }
 
     /// <inheritdoc />
+    public async Task<long> NextBusinessCodeAsync(string codeKind, int codeYear, CancellationToken cancellationToken)
+    {
+        var values = await Database.SqlQuery<long>($"""
+            INSERT INTO "transaction".business_code_sequence (code_kind, code_year)
+            VALUES ({codeKind}, {codeYear})
+            ON CONFLICT (code_kind, code_year)
+            DO UPDATE SET last_value = business_code_sequence.last_value + 1
+            RETURNING last_value AS "Value"
+            """).ToListAsync(cancellationToken);
+        return values[0];
+    }
+
+    /// <inheritdoc />
     public async Task SaveAsync(CancellationToken cancellationToken)
     {
         try
