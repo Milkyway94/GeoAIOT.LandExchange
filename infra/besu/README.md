@@ -111,7 +111,7 @@ theo M-23):**
 - Validator chạy trên máy ảo, **không trong Kubernetes của sàn** (docs/10 mục 10.2). Khoá để trong kho bí mật của
   cơ quan (HashiCorp Vault hoặc HSM), nạp vào tệp tmpfs quyền 600 khi khởi động dịch vụ.
 - Khoá ký `ghi-moc` của `blockchain-service` (service chạy trong Kubernetes của sàn): Kubernetes Secret mã hoá
-  ở etcd hoặc Vault Agent Injector, gắn dạng tệp chỉ đọc, service đọc qua biến `BESU_SIGNER_KEY_FILE`. Khoá
+  ở etcd hoặc Vault Agent Injector, gắn dạng tệp chỉ đọc, service đọc qua biến `GDDD_BESU_SIGNER_KEY_FILE` (cấu hình của `blockchain-service`; `BESU_SIGNER_KEY_FILE` trong `generated/thong-tin-mang.env` chỉ là tóm tắt của mạng thử). Khoá
   `quan-tri` không đưa vào cụm; chỉ dùng khi deploy/đổi quyền hợp đồng, giữ ngoại tuyến.
 - Sao lưu khoá: bản mã hoá, hai người giữ, nơi cất khác máy chạy node. Thay khoá validator: thêm khoá mới bằng
   `ibft_proposeValidatorVote` (đa số validator bỏ phiếu) rồi bỏ khoá cũ; thay từng node một.

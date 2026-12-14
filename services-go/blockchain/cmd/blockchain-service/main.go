@@ -26,6 +26,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
@@ -33,6 +34,7 @@ import (
 
 	libcfg "gddd-cantho/libs/go/config"
 	bcv1 "gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1"
+	txv1 "gddd-cantho/libs/go/gen/proto/gddd/transaction/v1"
 	"gddd-cantho/libs/go/grpcserver"
 	"gddd-cantho/libs/go/kafka"
 	golog "gddd-cantho/libs/go/log"
@@ -43,6 +45,7 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/auth"
 	"gddd-cantho/services-go/blockchain/internal/backoff"
 	"gddd-cantho/services-go/blockchain/internal/config"
+	"gddd-cantho/services-go/blockchain/internal/contractmon"
 	"gddd-cantho/services-go/blockchain/internal/grpcapi"
 	"gddd-cantho/services-go/blockchain/internal/httpapi"
 	"gddd-cantho/services-go/blockchain/internal/ingest"
@@ -50,6 +53,7 @@ import (
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/outbox"
 	"gddd-cantho/services-go/blockchain/internal/partition"
+	"gddd-cantho/services-go/blockchain/internal/settings"
 	"gddd-cantho/services-go/blockchain/internal/store"
 	"gddd-cantho/services-go/blockchain/internal/tsa"
 	"gddd-cantho/services-go/blockchain/internal/verify"
@@ -123,6 +127,9 @@ func run(files []string) error {
 		return err
 	}
 	defer app.close()
+	if err := app.startupChecks(ctx, cfg, logger); err != nil {
+		return err
+	}
 	return app.serve(ctx, cfg, logger)
 }
 
@@ -136,6 +143,12 @@ type App struct {
 	Verifier *integrity.Verifier
 	Scanner  *verify.Scanner
 	Parts    *partition.Maintainer
+	// Guard kiểm hợp đồng Besu đang cấu hình (task T5.5); nil khi Besu chưa cấu hình.
+	Guard *contractmon.Guard
+	// Monitor theo dõi sự kiện quản trị và đối chiếu ngược hợp đồng Besu; nil khi Besu chưa cấu hình.
+	Monitor *contractmon.Monitor
+	// Settings đọc system_setting qua transaction-service; nil khi chưa cấu hình địa chỉ.
+	Settings settings.Source
 	closers  []func()
 }
 
@@ -191,6 +204,9 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 	}
 
 	app := &App{closers: []func(){closeBesu}}
+	if err := app.wireSettings(cfg); err != nil {
+		return nil, err
+	}
 	verifySvc := &verify.Service{Resolver: verify.TableResolver{Codes: st}, Store: st, Registry: registry}
 	app.GRPC, err = grpcserver.New(grpcserver.Options{Logger: logger, Environment: cfg.Environment})
 	if err != nil {
@@ -241,7 +257,17 @@ func wire(cfg config.Config, st *store.Store, logger *slog.Logger) (*App, error)
 
 	app.Worker = &anchoring.Worker{Store: st, Registry: registry, TSA: tsaClient, Layers: layers, BatchInterval: cfg.BatchInterval(),
 		MaxRecords: cfg.AnchorBatchMaxRecords, PollInterval: cfg.AnchorPollInterval,
-		Backoff: backoff.Schedule(anchorSteps, cfg.AnchorRetryJitterPercent), Logger: logger}
+		Backoff: backoff.Schedule(anchorSteps, cfg.AnchorRetryJitterPercent), Logger: logger,
+		Exclusive: map[ledger.Network]anchoring.Locker{}, Ready: map[ledger.Network]func(context.Context) error{}}
+	// Một bản sao chạy vòng gửi của mỗi lớp chuỗi khối (khoá tư vấn PostgreSQL, task T5.5); lớp 1 không khoá.
+	for _, l := range layers {
+		if key, ok := store.SendLockKey(l.Network); ok {
+			lock := st.SessionLock(key)
+			app.Worker.Exclusive[l.Network] = lock
+			app.closers = append(app.closers, func() { lock.Release(context.Background()) })
+		}
+	}
+	app.wireContractMonitor(cfg.Besu, st, besu, logger)
 	app.Verifier = &integrity.Verifier{Store: st, TSATrust: trust, Interval: cfg.ChainVerifyInterval, Logger: logger}
 	return app, nil
 }
@@ -271,14 +297,87 @@ func wireBesu(c config.Besu, logger *slog.Logger) (*ledger.BesuAdapter, func(), 
 	}
 	a, err := ledger.NewBesuAdapter(ledger.BesuConfig{ChainID: new(big.Int).SetUint64(c.ChainID),
 		Contract: common.HexToAddress(c.ContractAddress), Confirmations: c.Confirmations, ReceiptTimeout: c.ReceiptTimeout,
-		CallTimeout: c.CallTimeout, RPCRetry: retry, GasLimit: c.GasLimit}, client, key, logger)
+		CallTimeout: c.CallTimeout, RPCRetry: retry, GasLimit: c.GasLimit, BlockPeriod: c.BlockPeriod}, client, key, logger)
 	if err != nil {
 		client.Close()
 		return nil, nil, err
 	}
+	closeAll := client.Close
+	if c.OpsRPCURL != "" {
+		// RPC vận hành của boot node (besu_validators_online, CẦN CHỐT: CC-216); chỉ đọc.
+		ops, err := rpc.Dial(c.OpsRPCURL)
+		if err != nil {
+			client.Close()
+			return nil, nil, fmt.Errorf("RPC vận hành Besu: %w", err)
+		}
+		a.WithOperatorRPC(ops)
+		closeAll = func() { ops.Close(); client.Close() }
+	}
 	logger.Info("đầu nối sổ cái Besu", slog.String("rpc", c.RPCURL), slog.Uint64("chain_id", c.ChainID),
-		slog.String("contract", c.ContractAddress), slog.String("signer", a.Signer().Hex()))
-	return a, client.Close, nil
+		slog.String("contract", c.ContractAddress), slog.String("signer", a.Signer().Hex()),
+		slog.Bool("ops_rpc", c.OpsRPCURL != ""))
+	return a, closeAll, nil
+}
+
+// wireSettings nối SettingService của transaction-service (tuỳ chọn, CẦN CHỐT: EV-07).
+func (a *App) wireSettings(cfg config.Config) error {
+	if cfg.TransactionGRPCAddr == "" {
+		return nil
+	}
+	// CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực gRPC nội bộ; tạm kênh không mã hoá trong cụm.
+	conn, err := grpc.NewClient(cfg.TransactionGRPCAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), otel.GRPCClientOption(),
+		grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+	if err != nil {
+		return fmt.Errorf("kết nối transaction-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = conn.Close() })
+	a.Settings = settings.GRPCSource{Client: txv1.NewSettingServiceClient(conn)}
+	return nil
+}
+
+// wireContractMonitor dựng kiểm hợp đồng, theo dõi sự kiện quản trị và đối chiếu ngược khi Besu đã cấu
+// hình (task T5.5), kể cả khi Besu chưa là lớp ghi.
+func (a *App) wireContractMonitor(c config.Besu, st *store.Store, besu *ledger.BesuAdapter, logger *slog.Logger) {
+	if !besu.Configured() {
+		return
+	}
+	a.Guard = &contractmon.Guard{Store: st, Chain: besu, Logger: logger}
+	a.Worker.Ready[ledger.NetworkBesu] = a.Guard.Ready
+	lock := st.SessionLock(store.MonitorLockBesu)
+	a.closers = append(a.closers, func() { lock.Release(context.Background()) })
+	a.Monitor = &contractmon.Monitor{
+		Watcher:    &contractmon.AdminWatcher{Store: st, Chain: besu, DeployBlock: c.ContractDeployBlock, Logger: logger},
+		Reconciler: &contractmon.Reconciler{Store: st, Chain: besu, Logger: logger}, Lock: lock,
+		WatchInterval: c.MonitorInterval, ReconcileInterval: c.ReconcileInterval, Logger: logger}
+}
+
+// startupCheckTimeout giới hạn thời gian các kiểm lúc khởi động gọi ra ngoài.
+const startupCheckTimeout = 30 * time.Second
+
+// startupChecks: (1) hai khoá chọn lớp trong system_setting khớp biến môi trường (lệch thì từ chối khởi
+// động; không đọc được thì cảnh báo); (2) hợp đồng Besu đang cấu hình chứa các lô Besu đã ghi (không thì
+// từ chối khởi động; RPC Besu không khả dụng thì cảnh báo, vòng gửi Besu kiểm lại trước khi gửi).
+func (a *App) startupChecks(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	cctx, cancel := context.WithTimeout(ctx, startupCheckTimeout)
+	defer cancel()
+	if err := settings.CheckLedgerKeys(cctx, a.Settings, cfg.LedgerPrimaryNetwork, cfg.LedgerSecondaryNetwork, logger); err != nil {
+		return err
+	}
+	if a.Guard == nil {
+		return nil
+	}
+	err := a.Guard.Check(cctx)
+	switch {
+	case err == nil:
+		a.Guard.MarkChecked()
+	case errors.Is(err, contractmon.ErrContractMismatch):
+		return err
+	default:
+		logger.Warn("chưa kiểm được hợp đồng ghi mốc Besu lúc khởi động; vòng gửi Besu kiểm lại trước khi gửi",
+			slog.String("error", err.Error()))
+	}
+	return nil
 }
 
 // wireAdmin dựng tuyến /api/v1/admin/** (task T2.3b): token realm cán bộ kiểm theo JWKS, ngữ cảnh phân
@@ -326,6 +425,9 @@ func (a *App) serve(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	g.Go(func() error { return a.Worker.Run(gctx) })
 	g.Go(func() error { return a.Verifier.Run(gctx) })
 	g.Go(func() error { return a.Parts.Run(gctx) })
+	if a.Monitor != nil {
+		g.Go(func() error { return a.Monitor.Run(gctx) })
+	}
 	g.Go(func() error {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

@@ -108,6 +108,10 @@ type Config struct {
 	// tiếp (QT-VC5). CẦN CHỐT: T2.3-VC5-DELAY — tài liệu chỉ ghi "tăng dần".
 	VerifyScanDelayStep time.Duration `env:"GDDD_VERIFY_SCAN_DELAY_STEP" required:"true"`
 	VerifyScanDelayMax  time.Duration `env:"GDDD_VERIFY_SCAN_DELAY_MAX" required:"true"`
+	// TransactionGRPCAddr là địa chỉ gRPC của transaction-service (SettingService.GetSettings), tuỳ chọn: khi
+	// khởi động so ledger_primary_network, ledger_secondary_network với hai biến chọn lớp, lệch thì từ chối
+	// khởi động (docs/runbooks/cutover-besu.md mục 1). Rỗng thì không so. CẦN CHỐT: EV-07.
+	TransactionGRPCAddr string `env:"GDDD_TRANSACTION_GRPC_ADDR"`
 	// IdentityGRPCAddr là địa chỉ gRPC của identity-service (AccessService.GetOfficerAccessContextByExternalId:
 	// mã quyền, phạm vi dữ liệu, trạng thái phiên của cán bộ, đọc ở mỗi yêu cầu theo docs/06 mục 5.3).
 	IdentityGRPCAddr string `env:"GDDD_IDENTITY_GRPC_ADDR" required:"true"`
@@ -134,20 +138,21 @@ type OfficerRealm struct {
 type Besu struct {
 	// RPCURL là JSON-RPC HTTP của validator 1 (mạng thử T5.2: http://127.0.0.1:28545).
 	RPCURL string `env:"RPC_URL"`
-	// ChainID của mạng. CẦN CHỐT: BESU-CHAIN-ID (mạng thử: 92612).
+	// ChainID của mạng. CẦN CHỐT: CC-215 (mạng thử: 92612).
 	ChainID uint64 `env:"CHAIN_ID"`
 	// ContractAddress là địa chỉ AnchorRegistry đã deploy (tiện ích cmd/besu-deploy in ra).
 	ContractAddress string `env:"CONTRACT_ADDRESS"`
 	// SignerKeyFile là đường tệp khoá riêng của tài khoản ký (initialWriter), gắn dạng tệp chỉ đọc.
 	// Khoá không nhận qua biến môi trường dạng chuỗi và không bao giờ ghi nhật ký.
 	SignerKeyFile string `env:"SIGNER_KEY_FILE"`
-	// Confirmations là số khối tối thiểu để coi là hoàn tất. CẦN CHỐT: besu_finality_depth (docs/05
-	// mục 5.19) — tài liệu chưa đặt số, nên không có mặc định; bắt buộc khi Besu đang ghi.
-	Confirmations uint64 `env:"CONFIRMATIONS"`
+	// Confirmations là số khối tối thiểu để coi là hoàn tất (besu_finality_depth, docs/05 mục 5.19).
+	// Mặc định 1 là đề xuất của tài liệu (task T5.4): IBFT 2.0 hoàn tất ngay, lô chỉ confirmed khi đọc lại
+	// getAnchor khớp. CẦN CHỐT: CC-214.
+	Confirmations uint64 `env:"CONFIRMATIONS" default:"1"`
 	// RPCRetryBackoff là giãn cách thử lại lỗi mạng/node trong một lần gửi; hết danh sách thì lô vào
-	// hàng đợi chờ (GDDD_ANCHOR_RETRY_BACKOFF). CẦN CHỐT: besu_retry — số lần tối đa chưa có trong
-	// tài liệu, nên không có mặc định; bắt buộc khi Besu đang ghi.
-	RPCRetryBackoff []string `env:"RPC_RETRY_BACKOFF"`
+	// hàng đợi chờ (GDDD_ANCHOR_RETRY_BACKOFF, không giới hạn số lần). Mặc định 3 lần 1s, 2s, 4s là đề
+	// xuất của tài liệu (besu_retry, docs/05 mục 5.19, task T5.4). CẦN CHỐT: CC-214.
+	RPCRetryBackoff []string `env:"RPC_RETRY_BACKOFF" default:"1s,2s,4s"`
 	// ReceiptTimeout là thời gian chờ biên nhận trong một lần gửi (đề xuất kỹ thuật của T5.3: 6 chu kỳ
 	// khối 5 giây của mạng thử); hết hạn thì lô ở submitted, hỏi lại lượt sau.
 	ReceiptTimeout time.Duration `env:"RECEIPT_TIMEOUT" default:"30s"`
@@ -155,6 +160,22 @@ type Besu struct {
 	CallTimeout time.Duration `env:"CALL_TIMEOUT" default:"10s"`
 	// GasLimit cố định cho giao dịch ghi mốc; 0 thì ước lượng (eth_estimateGas).
 	GasLimit uint64 `env:"GAS_LIMIT" default:"0"`
+	// BlockPeriod là chu kỳ khối của genesis (blockperiodseconds; mạng thử T5.2: 5 giây). Khối mới nhất cũ
+	// hơn 3 × BlockPeriod là mạng đứng: Health down, validators_online null (besu_validators_online, docs/05
+	// mục 5.19, QT-AL7). Phải bằng giá trị genesis của mạng thật. CẦN CHỐT: CC-216.
+	BlockPeriod time.Duration `env:"BLOCK_PERIOD" default:"5s"`
+	// OpsRPCURL là RPC vận hành của boot node (namespace IBFT, chỉ mở trong mạng riêng), tuỳ chọn: đọc
+	// ibft_getValidatorsByBlockNumber, ibft_getSignerMetrics cho validators_online (besu_validators_online,
+	// CẦN CHỐT: CC-216). Rỗng thì validators_online là null. Không dùng RPC ghi mốc của validator 1.
+	OpsRPCURL string `env:"OPS_RPC_URL"`
+	// ContractDeployBlock là khối deploy hợp đồng (cmd/besu-deploy in ra); tác vụ theo dõi sự kiện quản trị
+	// đọc từ khối này ở lần chạy đầu (docs/09 mục 9.5 ledger.contract.*).
+	ContractDeployBlock uint64 `env:"CONTRACT_DEPLOY_BLOCK" default:"0"`
+	// MonitorInterval là chu kỳ đọc sự kiện quản trị của hợp đồng (đề xuất kỹ thuật T5.5).
+	MonitorInterval time.Duration `env:"MONITOR_INTERVAL" default:"30s"`
+	// ReconcileInterval là chu kỳ đối chiếu ngược lô trên hợp đồng với blockchain_anchor (đề xuất kỹ thuật
+	// T5.5; tài liệu chỉ ghi "định kỳ").
+	ReconcileInterval time.Duration `env:"RECONCILE_INTERVAL" default:"10m"`
 }
 
 // UsesBesu cho biết Besu là lớp primary hoặc secondary.
@@ -186,13 +207,21 @@ func (b Besu) Validate(required bool) []error {
 		errs = append(errs, errors.New("GDDD_BESU_SIGNER_KEY_FILE bắt buộc"))
 	}
 	if b.Confirmations < 1 {
-		errs = append(errs, errors.New("GDDD_BESU_CONFIRMATIONS bắt buộc, >= 1 (CẦN CHỐT: besu_finality_depth)"))
+		errs = append(errs, errors.New("GDDD_BESU_CONFIRMATIONS phải >= 1 (CẦN CHỐT: CC-214)"))
 	}
 	if _, err := ParseDurations(b.RPCRetryBackoff); err != nil {
-		errs = append(errs, fmt.Errorf("GDDD_BESU_RPC_RETRY_BACKOFF (CẦN CHỐT: besu_retry): %w", err))
+		errs = append(errs, fmt.Errorf("GDDD_BESU_RPC_RETRY_BACKOFF (CẦN CHỐT: CC-214): %w", err))
 	}
 	if b.ReceiptTimeout <= 0 || b.CallTimeout <= 0 {
 		errs = append(errs, errors.New("GDDD_BESU_RECEIPT_TIMEOUT, GDDD_BESU_CALL_TIMEOUT phải dương"))
+	}
+	if b.BlockPeriod <= 0 || b.MonitorInterval <= 0 || b.ReconcileInterval <= 0 {
+		errs = append(errs, errors.New("GDDD_BESU_BLOCK_PERIOD, GDDD_BESU_MONITOR_INTERVAL, GDDD_BESU_RECONCILE_INTERVAL phải dương"))
+	}
+	if b.OpsRPCURL != "" {
+		if u, err := url.Parse(b.OpsRPCURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("GDDD_BESU_OPS_RPC_URL không hợp lệ: %q", b.OpsRPCURL))
+		}
 	}
 	return errs
 }

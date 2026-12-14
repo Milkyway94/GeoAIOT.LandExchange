@@ -26,7 +26,7 @@ test-integration:
 
 # Thêm kiểm thử với mạng thử Besu thật (T5.3): cần `make besu-keygen && make besu-up` ở gốc kho trước.
 test-besu:
-	GDDD_ITEST_BESU=1 go test -race -tags integration -count=1 -run 'TestBesu' ./internal/itest/
+	GDDD_ITEST_BESU=1 go test -race -tags integration -count=1 -timeout 30m -run 'TestBesu' ./internal/itest/
 
 # Binding Go của AnchorRegistry sinh bằng abigen (go-ethereum, phiên bản theo go.mod).
 abigen:
