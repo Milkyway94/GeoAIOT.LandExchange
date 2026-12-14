@@ -65,6 +65,7 @@ public static class FinanceViews
     public static JsonObject Order(PaymentOrder o, string? redirectUrl = null) => new()
     {
         ["id"] = o.Id.ToString("D"),
+        ["order_kind"] = o.OrderKind,
         ["order_code"] = o.OrderCode,
         ["case_id"] = o.CaseId.ToString("D"),
         ["total_amount_vnd"] = (long)o.TotalAmountVnd,

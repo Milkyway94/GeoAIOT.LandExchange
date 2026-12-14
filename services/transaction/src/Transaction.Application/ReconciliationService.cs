@@ -449,7 +449,7 @@ public sealed partial class ReconciliationService(
             });
         }
 
-        if (PaymentCommands.IsDepositOrder(order, finance.Value))
+        if (PaymentCommands.IsDepositOrder(order))
         {
             await DepositArrivedAsync(order, row, line, c, now, settings, cancellationToken);
         }
@@ -515,7 +515,7 @@ public sealed partial class ReconciliationService(
     }
 
     private async Task<bool> DepositBlockedAsync(PaymentOrder order, CancellationToken cancellationToken) =>
-        PaymentCommands.IsDepositOrder(order, finance.Value)
+        PaymentCommands.IsDepositOrder(order)
         && await db.EscrowDeposits.AnyAsync(d => d.CaseId == order.CaseId, cancellationToken);
 
     private static TreasuryReconciliation NewRow(TreasuryStatementLine line, Guid jobId, DateTimeOffset now, ReconciliationStatus status) => new()

@@ -9,7 +9,7 @@ namespace Gddd.Outbox;
 public sealed record EventDefinition(string Name, int Version, string AggregateType, string KafkaTopic, string PartitionKey);
 
 /// <summary>
-/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 51 sự kiện; bốn sự kiện kết quả liên thông thêm ở T3.C1).
+/// Danh mục sự kiện, chép từ contracts/events/catalog.yaml (catalog_version 2, 52 sự kiện; bốn sự kiện kết quả liên thông thêm ở T3.C1, case.party_linked thêm ở T3.C2).
 /// Kiểm thử EventCatalogTests đọc catalog.yaml và so từng dòng; hợp đồng đổi mà bảng này không đổi
 /// thì kiểm thử thất bại. Không thêm sự kiện ở đây trước khi catalog.yaml có sự kiện đó.
 /// </summary>
@@ -47,6 +47,7 @@ public static class EventCatalog
         new("case.submitted", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
         new("case.state_changed", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
         new("case.assigned", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
+        new("case.party_linked", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
         new("case.sla_breached", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
         new("case.supplement_requested", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),
         new("case.supplement_expired", 1, "transaction_case", "gddd.domain.case", "payload.case_id"),

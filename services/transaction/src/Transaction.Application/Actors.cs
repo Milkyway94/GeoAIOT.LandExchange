@@ -210,13 +210,17 @@ public sealed class ActorContext
     /// <summary>Tổ chức mà công dân đang nhân danh trong thao tác hiện tại (đã đối chiếu với case_party); null nếu không.</summary>
     public Guid? ActingOrganizationId { get; private set; }
 
+    /// <summary>citizen.national_id_hash của công dân đang đăng nhập (ResolveCitizenBySubject); không ghi nhật ký.</summary>
+    public byte[]? NationalIdHash { get; private set; }
+
     /// <summary>Đặt công dân (đăng nhập VNeID).</summary>
-    public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null)
+    public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null, byte[]? nationalIdHash = null)
     {
         EnsureUnset();
         Kind = ActorKind.Citizen;
         Id = citizenId;
         RepresentedOrganizationId = representedOrganizationId;
+        NationalIdHash = nationalIdHash is { Length: 32 } ? nationalIdHash : null;
         Label = "citizen:" + citizenId.ToString("D")[..8] + "…";
     }
 

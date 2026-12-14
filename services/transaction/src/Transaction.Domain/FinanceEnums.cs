@@ -1,6 +1,7 @@
 namespace Transaction.Domain;
 
-// Enum nhóm tài chính lấy đúng từ db/transaction/migrations/V001__init.sql (mục 8). Không tự đặt giá trị mới.
+// Enum nhóm tài chính lấy đúng từ db/transaction/migrations/V001__init.sql (mục 8) và V009__party_unique_fee_roles.sql
+// (fee_type, fee_payer_role thêm giá trị ở task T3.C2). Không tự đặt giá trị mới.
 
 /// <summary>transaction.fee_type.</summary>
 public enum FeeType
@@ -22,9 +23,12 @@ public enum FeeType
 
     /// <summary>Khoản khác.</summary>
     Other,
+
+    /// <summary>Phí đăng ký thế chấp (transaction V009).</summary>
+    MortgageRegistrationFee,
 }
 
-/// <summary>transaction.fee_payer_role.</summary>
+/// <summary>transaction.fee_payer_role: trùng vai case_party của bên nộp (transaction V009, trg_fee_item_payer_role).</summary>
 public enum FeePayerRole
 {
     /// <summary>Bên chuyển nhượng.</summary>
@@ -32,6 +36,27 @@ public enum FeePayerRole
 
     /// <summary>Bên nhận chuyển nhượng.</summary>
     Transferee,
+
+    /// <summary>Bên tặng cho.</summary>
+    Donor,
+
+    /// <summary>Bên nhận tặng cho.</summary>
+    Donee,
+
+    /// <summary>Người thừa kế.</summary>
+    Heir,
+
+    /// <summary>Bên thế chấp.</summary>
+    Mortgagor,
+
+    /// <summary>Bên nhận thế chấp.</summary>
+    Mortgagee,
+
+    /// <summary>Bên cho thuê.</summary>
+    Lessor,
+
+    /// <summary>Bên thuê.</summary>
+    Lessee,
 }
 
 /// <summary>transaction.fee_status.</summary>

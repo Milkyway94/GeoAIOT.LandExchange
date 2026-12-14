@@ -152,9 +152,10 @@ public sealed class CaseStepCommands(
                 throw Errors.Validation("amount_vnd", "out_of_range");
             }
 
-            var payer = parties.FirstOrDefault(p => FinanceQueries.PayerRoleOf(p.Role) == line.PayerRole)
-                ?? throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("payer_role", "party_missing", EnumText.Of(line.PayerRole))]);
-            var item = existing.FirstOrDefault(f => f.FeeType == line.FeeType && f.PayerRole == line.PayerRole);
+            var payerRole = NormalizeNoticeRole(c.CaseType, line.PayerRole);
+            var payer = FinanceQueries.PayerParty(parties, payerRole)
+                ?? throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("payer_role", "party_missing", EnumText.Of(payerRole))]);
+            var item = existing.FirstOrDefault(f => f.FeeType == line.FeeType && f.PayerRole == payerRole);
             if (item is { Status: FeeStatus.Paid or FeeStatus.PendingSettlement })
             {
                 continue;
@@ -162,7 +163,7 @@ public sealed class CaseStepCommands(
 
             if (item is null)
             {
-                item = new FeeItem { Id = Guid.CreateVersion7(), CaseId = c.Id, FeeType = line.FeeType, PayerRole = line.PayerRole, CreatedAt = now, UpdatedAt = now };
+                item = new FeeItem { Id = Guid.CreateVersion7(), CaseId = c.Id, FeeType = line.FeeType, PayerRole = payerRole, CreatedAt = now, UpdatedAt = now };
                 db.FeeItems.Add(item);
             }
             else
@@ -221,7 +222,9 @@ public sealed class CaseStepCommands(
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
         var history = await workflow.TransitionAsync(c, CaseState.Registering, "register", settings,
             new TransitionInput { ReasonText = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
-        workflow.RecordDecision(c, history, "case.start_registration", "Bắt đầu đăng ký biến động", LedgerRecordType.CaseStepChange, settings);
+        var generated = await AddScheduleFeesAsync(c, settings, history.OccurredAt, cancellationToken);
+        workflow.RecordDecision(c, history, "case.start_registration", "Bắt đầu đăng ký biến động", LedgerRecordType.CaseStepChange, settings,
+            new JsonObject { ["schedule_fee_types"] = Json.Strings(generated.Select(f => EnumText.Of(f.FeeType))) });
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
         return c;
@@ -233,7 +236,8 @@ public sealed class CaseStepCommands(
     /// nhận mới với hình thức sang tên). Quyết định ghi mốc tức thời (case_approval).
     /// </summary>
     public async Task<(TransactionCase Case, Guid AuditId)> CompleteRegistrationAsync(
-        Guid caseId, Guid? newCertificateId, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken, string? note = null)
+        Guid caseId, Guid? newCertificateId, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken, string? note = null,
+        string? registrationNo = null)
     {
         actor.Require(RegistrationPermission);
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
@@ -256,6 +260,28 @@ public sealed class CaseStepCommands(
             throw Errors.Validation("new_certificate_id", "not_applicable");
         }
 
+        registrationNo = string.IsNullOrWhiteSpace(registrationNo) ? null : registrationNo.Trim();
+        if (c.CaseType == CaseType.Mortgage && registrationNo is null)
+        {
+            // QT-F15: số đăng ký thế chấp bắt buộc với thế chấp (chk_mortgage_registration_no).
+            throw Errors.Validation("registration_no", "required");
+        }
+
+        if (c.CaseType != CaseType.Mortgage && registrationNo is not null)
+        {
+            throw Errors.Validation("registration_no", "not_applicable");
+        }
+
+        if (registrationNo is { Length: > MaxRegistrationNoLength })
+        {
+            throw Errors.Validation("registration_no", "max_length");
+        }
+
+        if (newCertificateId is { } certificateId)
+        {
+            await CheckNewCertificateAsync(c, certificateId, cancellationToken);
+        }
+
         var outstanding = await db.FeeItems.Where(f => f.CaseId == c.Id && (f.Status == FeeStatus.Unpaid || f.Status == FeeStatus.PendingSettlement))
             .Select(f => f.Id).ToListAsync(cancellationToken);
         if (outstanding.Count > 0)
@@ -276,11 +302,11 @@ public sealed class CaseStepCommands(
             listing.Version++;
         }
 
-        // QT-MD5: thế chấp đăng ký xong thì ghi thời điểm đăng ký. Số đăng ký thế chấp chưa có trường trong thân
-        // complete-registration nên để trống (báo cáo T3.4, "Cần sửa hợp đồng").
+        // QT-MD5, QT-F15: thế chấp đăng ký xong thì ghi số đăng ký thế chấp và thời điểm đăng ký (chk_mortgage_registration_no).
         if (c.CaseType == CaseType.Mortgage
             && await db.MortgageDetails.FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken) is { } mortgage)
         {
+            mortgage.RegistrationNo = registrationNo;
             mortgage.RegisteredAt = history.OccurredAt;
             mortgage.UpdatedAt = history.OccurredAt;
             mortgage.Version++;
@@ -296,11 +322,107 @@ public sealed class CaseStepCommands(
         });
 
         var audit = workflow.RecordDecision(c, history, "case.complete_registration", "Hoàn tất đăng ký biến động", LedgerRecordType.CaseApproval, settings,
-            new JsonObject { ["new_certificate_id"] = Json.Id(newCertificateId), ["signature_id"] = signatureId });
+            new JsonObject { ["new_certificate_id"] = Json.Id(newCertificateId), ["registration_no"] = registrationNo, ["signature_id"] = signatureId });
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
         return (c, audit);
     }
+
+    /// <summary>Độ dài tối đa của số đăng ký thế chấp (contracts/openapi CaseRegistrationCompleteRequest.registration_no).</summary>
+    public const int MaxRegistrationNoLength = 100;
+
+    /// <summary>
+    /// QT-F15a: Giấy chứng nhận mới phải là certificate của chính thửa (GetParcel), status issued, khác Giấy chứng nhận đã có
+    /// lúc lập hồ sơ. Không thoả thì 422 CASE_INVALID_TRANSITION, details trường new_certificate_id.
+    /// CẦN CHỐT: T3.7-CERT-CURRENT — hồ sơ không lưu Giấy chứng nhận lúc lập; tạm coi Giấy chứng nhận có ngày cấp trước ngày
+    /// lập hồ sơ (giờ Việt Nam) là Giấy chứng nhận đang có lúc lập hồ sơ.
+    /// </summary>
+    private async Task CheckNewCertificateAsync(TransactionCase c, Guid certificateId, CancellationToken cancellationToken)
+    {
+        var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken);
+        var certificate = parcel?.Certificates.FirstOrDefault(x => x.Id == certificateId);
+        string? issue = certificate switch
+        {
+            null => "not_found",
+            { Status: not "issued" } => "not_issued",
+            { IssuedDate: { } issued } when issued < DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(c.CreatedAt).DateTime) => "same_as_current",
+            _ => null,
+        };
+        if (issue is not null)
+        {
+            throw new GdddException(ErrorCodes.CaseInvalidTransition, details: [Errors.Detail("new_certificate_id", issue)]);
+        }
+    }
+
+    /// <summary>
+    /// BR-090, QT-F14: sinh khoản phí theo mức của Hội đồng nhân dân thành phố khi hồ sơ sang registering, trong cùng giao
+    /// dịch. Khoản cùng fee_type đã có thì không sinh lại; mức null thì không sinh, ghi lịch sử nội bộ, không chặn (QT-F25).
+    /// Bên nộp theo mặc định của docs/01 mục 10.4 (CẦN CHỐT: CC-210); thiếu dòng bên nộp thì không sinh và ghi lịch sử nội bộ.
+    /// </summary>
+    private async Task<IReadOnlyList<FeeItem>> AddScheduleFeesAsync(TransactionCase c, CaseSettings settings, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var schedule = settings.FeeSchedule;
+        var rates = new FeeRates(0m, 0m, schedule.ChangeRegistrationFeeVnd, schedule.AppraisalFeeVnd, schedule.MortgageRegistrationFeeVnd);
+        var lines = FeeEstimator.ScheduleLines(c.CaseType, rates);
+        var existingTypes = await db.FeeItems.Where(f => f.CaseId == c.Id).Select(f => f.FeeType).ToListAsync(cancellationToken);
+        var parties = await db.Parties.AsNoTracking().Where(p => p.CaseId == c.Id).ToListAsync(cancellationToken);
+        var created = new List<FeeItem>();
+        var missing = FeeEstimator.ScheduleFeeTypes(c.CaseType).Where(t => lines.All(l => l.FeeType != t) && !existingTypes.Contains(t)).ToList();
+        foreach (var line in lines.Where(l => !existingTypes.Contains(l.FeeType)))
+        {
+            var payer = FinanceQueries.PayerParty(parties, line.PayerRole);
+            if (payer is null)
+            {
+                missing.Add(line.FeeType);
+                continue;
+            }
+
+            var item = new FeeItem
+            {
+                Id = Guid.CreateVersion7(),
+                CaseId = c.Id,
+                FeeType = line.FeeType,
+                Name = line.Name,
+                RateDesc = line.RateDesc,
+                AmountVnd = line.AmountVnd,
+                PayerRole = line.PayerRole,
+                PayerPartyId = payer.Id,
+                Status = FeeStatus.Unpaid,
+                DeterminedBy = "platform_schedule",
+                DeterminedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now,
+            };
+            db.FeeItems.Add(item);
+            created.Add(item);
+        }
+
+        if (missing.Count > 0)
+        {
+            workflow.AddHistory(c, "note",
+                "Chưa có mức phí theo nghị quyết của Hội đồng nhân dân thành phố: " + string.Join(", ", missing.Select(FeeEstimator.Name)) + ". Khoản này chưa được sinh.",
+                true, false);
+        }
+
+        return created;
+    }
+
+    /// <summary>
+    /// Vai người nộp trên thông báo thuế phải trùng vai case_party (transaction V009, trg_fee_item_payer_role). Thông báo của
+    /// hồ sơ không phải chuyển nhượng còn ghi transferor/transferee (giả lập tax trước T3.C2) thì đổi sang vai tương ứng của
+    /// hình thức, đúng cách V009 đổi dòng đã ghi: transferor là bên có quyền (thừa kế: người thừa kế), transferee là bên nhận.
+    /// </summary>
+    public static FeePayerRole NormalizeNoticeRole(CaseType caseType, FeePayerRole role) => (caseType, role) switch
+    {
+        (CaseType.Transfer, _) => role,
+        (_, FeePayerRole.Transferor) => FeeEstimator.SchedulePayer(caseType),
+        (_, FeePayerRole.Transferee) => FeeEstimator.ReceiverRole(caseType) ?? caseType switch
+        {
+            CaseType.Mortgage => FeePayerRole.Mortgagee,
+            _ => FeePayerRole.Lessee,
+        },
+        _ => role,
+    };
 
     /// <summary>Hình thức có nghĩa vụ thuế khi sang tên.</summary>
     public static bool HasTaxObligation(CaseType type) => type is CaseType.Transfer or CaseType.Gift or CaseType.Inheritance;

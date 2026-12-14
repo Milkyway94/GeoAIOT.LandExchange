@@ -42,21 +42,28 @@ public interface ISignatureVerifier
 /// </summary>
 public sealed class SignatureGate(ISignatureVerifier verifier, ActorContext actor)
 {
-    /// <summary>Loại đối tượng được ký của mọi thao tác trên hồ sơ.</summary>
+    /// <summary>Loại đối tượng được ký của thao tác trên hồ sơ (docs/09 mục 9.4a).</summary>
     public const string TargetType = "transaction_case";
+
+    /// <summary>Loại đối tượng được ký của thao tác trên khoản cọc: escrow.dispute_close, escrow.movement_record (QT-F17, QT-F18).</summary>
+    public const string EscrowTargetType = "escrow_deposit";
 
     /// <summary>
     /// Thiếu khối chữ ký: AUTH_SIGNATURE_REQUIRED (QT-SIG4). Có: dựng đối tượng được ký năm khoá, gọi kiểm; không hợp lệ:
     /// AUTH_SIGNATURE_INVALID kèm details signature/failure_reason (QT-SIG2). Trả signature_id đã kiểm hợp lệ (QT-SIG5).
     /// </summary>
-    public async Task<string> VerifyAsync(SignedRequest? signature, string actionCode, Guid caseId, CancellationToken cancellationToken)
+    public Task<string> VerifyAsync(SignedRequest? signature, string actionCode, Guid caseId, CancellationToken cancellationToken) =>
+        VerifyAsync(signature, actionCode, TargetType, caseId, cancellationToken);
+
+    /// <summary>Như trên với loại đối tượng được ký <paramref name="targetType"/> và mã đối tượng <paramref name="targetId"/>.</summary>
+    public async Task<string> VerifyAsync(SignedRequest? signature, string actionCode, string targetType, Guid targetId, CancellationToken cancellationToken)
     {
         if (signature is null || string.IsNullOrWhiteSpace(signature.SignatureId) || string.IsNullOrWhiteSpace(signature.CertificateSerial))
         {
             throw new GdddException(ErrorCodes.AuthSignatureRequired);
         }
 
-        var action = BuildAction(signature, actionCode, caseId);
+        var action = BuildAction(signature, actionCode, targetType, targetId);
         var result = await verifier.VerifyAsync(signature, CurrentSigner(), action, cancellationToken);
         if (!result.Valid)
         {
@@ -72,7 +79,11 @@ public sealed class SignatureGate(ISignatureVerifier verifier, ActorContext acto
     /// Đối tượng được ký (docs/09 mục 9.4a): target_version là If-Match chuẩn hoá bằng Gddd.Signing; sai dạng (ví dụ số 0
     /// đứng đầu) trả VALIDATION_FAILED If-Match invalid_format; thân ngoài I-JSON trả VALIDATION_FAILED body.
     /// </summary>
-    public static SignedAction BuildAction(SignedRequest signature, string actionCode, Guid caseId)
+    public static SignedAction BuildAction(SignedRequest signature, string actionCode, Guid caseId) =>
+        BuildAction(signature, actionCode, TargetType, caseId);
+
+    /// <summary>Đối tượng được ký với loại đối tượng tuỳ thao tác (docs/09 mục 9.4a, task T3.C2).</summary>
+    public static SignedAction BuildAction(SignedRequest signature, string actionCode, string targetType, Guid targetId)
     {
         ArgumentNullException.ThrowIfNull(signature);
         string? version;
@@ -85,7 +96,7 @@ public sealed class SignatureGate(ISignatureVerifier verifier, ActorContext acto
             throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("If-Match", "invalid_format")], innerException: ex);
         }
 
-        var action = new SignedAction(actionCode, TargetType, caseId.ToString("D"), version, signature.Body);
+        var action = new SignedAction(actionCode, targetType, targetId.ToString("D"), version, signature.Body);
         try
         {
             _ = action.ToCanonicalJson();

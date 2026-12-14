@@ -77,8 +77,7 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         var totals = new List<(bool Mine, long Amount, bool Paid)>();
         foreach (var line in lines)
         {
-            var role = FeeEstimator.PartyRole(c.CaseType, line.PayerRole);
-            var payer = role is null ? null : parties.FirstOrDefault(x => x.Role == role);
+            var payer = PayerParty(parties, line.PayerRole, me);
             nodes.Add((JsonNode)FinanceViews.EstimateItem(line, payer, payer is not null && payer.CitizenId == me));
             totals.Add((payer?.CitizenId == me, line.AmountVnd, false));
         }
@@ -91,7 +90,7 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
             ["items"] = nodes,
             ["totals"] = Totals(totals),
             ["notice"] = lines.Count == 0 ? FinanceViews.NoEstimateNotice
-                : settings.FeeSchedule.ChangeRegistrationFeeVnd is null || settings.FeeSchedule.AppraisalFeeVnd is null
+                : FeeEstimator.ScheduleLines(c.CaseType, finance.Value.Rates(settings.FeeSchedule)).Count < FeeEstimator.ScheduleFeeTypes(c.CaseType).Count
                     ? FinanceViews.EstimateNotice + " " + FinanceViews.FeeScheduleMissingNotice
                     : FinanceViews.EstimateNotice,
         };
@@ -118,9 +117,8 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
             return FinanceViews.Deposit(deposit, c.CaseCode, parties.FirstOrDefault(p => p.Id == deposit.DepositorPartyId)?.FullName, movements);
         }
 
-        var holding = finance.Value.HoldingAccount ?? throw Errors.NotFound();
         var order = await store.Children(db.PaymentOrders).AsNoTracking()
-            .Where(o => o.CaseId == c.Id && o.BeneficiaryAccount == holding && OpenOrderStatuses.Contains(o.Status))
+            .Where(o => o.CaseId == c.Id && o.OrderKind == PaymentOrderKinds.EscrowDeposit && OpenOrderStatuses.Contains(o.Status))
             .OrderByDescending(o => o.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken) ?? throw Errors.NotFound();
         return FinanceViews.PendingDeposit(c, order, parties.FirstOrDefault(p => p.Id == order.PayerPartyId)?.FullName, EscrowRules.MaskAccount(order.BeneficiaryAccount));
@@ -275,6 +273,7 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
 
         return new JsonObject
         {
+            ["treasury_account_masked"] = finance.Value.HoldingAccount is { Length: > 0 } holdingAccount ? EscrowRules.MaskAccount(holdingAccount) : null,
             ["escrow_by_status"] = statuses,
             ["holding_total_vnd"] = (long)(byStatus.FirstOrDefault(x => x.Status == EscrowStatus.Holding)?.Total ?? 0m),
             ["revenue_period"] = new JsonObject { ["from"] = Json.Day(start), ["to"] = Json.Day(end), ["collected_vnd"] = (long)revenue },
@@ -334,11 +333,24 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
     }
 
     /// <summary>
-    /// Bên nộp ứng với vai trò của bên trong hồ sơ: bên có quyền sử dụng đất (chuyển nhượng, tặng cho, thế chấp, cho thuê)
-    /// là transferor; bên nhận (nhận chuyển nhượng, nhận tặng cho, người thừa kế, nhận thế chấp, thuê) là transferee; vai
-    /// trò khác null (task T3.4; fee_payer_role chỉ có hai giá trị).
+    /// Bên nộp ứng với vai trò của bên trong hồ sơ: fee_payer_role trùng tên vai case_party (transaction V009, QT-F26); vai
+    /// không nộp khoản nào (người để lại di sản, đồng sở hữu...) null.
     /// </summary>
     public static FeePayerRole? PayerRoleOf(CasePartyRole role) => FeeEstimator.PayerRole(role);
+
+    /// <summary>
+    /// Dòng bên nộp của một vai: ưu tiên dòng của công dân <paramref name="preferredCitizenId"/> (người thừa kế đang xem), không
+    /// có thì dòng khai trước nhất. CẦN CHỐT: T3.4-HEIR-PAYER — nhiều người cùng vai.
+    /// </summary>
+    public static CaseParty? PayerParty(IReadOnlyList<CaseParty> parties, FeePayerRole role, Guid? preferredCitizenId = null)
+    {
+        ArgumentNullException.ThrowIfNull(parties);
+        var partyRole = FeeEstimator.PartyRole(role);
+        var candidates = parties.Where(p => p.Role == partyRole).OrderBy(p => p.CreatedAt).ToList();
+        return candidates.FirstOrDefault(p => preferredCitizenId is not null && p.CitizenId == preferredCitizenId)
+            ?? candidates.FirstOrDefault(p => p.CitizenLinkMethod == "creator")
+            ?? candidates.FirstOrDefault();
+    }
 
     /// <summary>Đầu ngày theo giờ Việt Nam.</summary>
     public static DateTimeOffset StartOfDay(DateOnly day)

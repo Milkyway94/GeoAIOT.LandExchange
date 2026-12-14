@@ -151,6 +151,21 @@ public sealed class CaseParty : ICaseContent
     /// <summary>creator hoặc national_id_hash_match (chk_party_link_method). CẦN CHỐT: CC-204.</summary>
     public string? CitizenLinkMethod { get; set; }
 
+    /// <summary>Chưa đủ 18 tuổi (nguồn dữ liệu dân cư; null là chưa biết). transaction V009, QT-ID6b.</summary>
+    public bool? IsMinor { get; set; }
+
+    /// <summary>Đang ở nước ngoài, công dân khai. transaction V009.</summary>
+    public bool? ResidesAbroad { get; set; }
+
+    /// <summary>Mã số doanh nghiệp, chỉ bên là tổ chức (chk_party_org_fields).</summary>
+    public string? TaxCode { get; set; }
+
+    /// <summary>Người đại diện theo pháp luật của bên là tổ chức.</summary>
+    public string? RepresentativeName { get; set; }
+
+    /// <summary>Địa chỉ trụ sở của bên là tổ chức.</summary>
+    public string? HeadOfficeAddress { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public int Version { get; set; } = 1;

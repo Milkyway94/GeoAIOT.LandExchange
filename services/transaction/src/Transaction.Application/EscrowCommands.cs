@@ -72,7 +72,7 @@ public sealed class EscrowCommands(
         var account = PaymentCommands.RequireAccount(finance.Value.HoldingAccount, "holding_account");
         var hasDeposit = await store.Children(db.EscrowDeposits).AnyAsync(d => d.CaseId == c.Id, cancellationToken);
         var hasOpenOrder = await store.Children(db.PaymentOrders).AnyAsync(
-            o => o.CaseId == c.Id && o.BeneficiaryAccount == account
+            o => o.CaseId == c.Id && o.OrderKind == PaymentOrderKinds.EscrowDeposit
                 && (o.Status == PaymentOrderStatus.Created || o.Status == PaymentOrderStatus.Pending || o.Status == PaymentOrderStatus.PartiallyPaid),
             cancellationToken);
         if (hasDeposit || hasOpenOrder)
@@ -81,7 +81,7 @@ public sealed class EscrowCommands(
         }
 
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
-        var order = await payments.NewOrderAsync(c, depositor, amountVnd, method, account, idempotencyKey, cancellationToken);
+        var order = await payments.NewOrderAsync(c, depositor, amountVnd, method, account, idempotencyKey, cancellationToken, PaymentOrderKinds.EscrowDeposit);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
         return (c, order, depositor);
@@ -123,7 +123,7 @@ public sealed class EscrowCommands(
             throw Errors.Validation("occurred_at", "in_future");
         }
 
-        var signatureId = await signatures.VerifyAsync(signature, MovementActionCode, c.Id, cancellationToken);
+        var signatureId = await signatures.VerifyAsync(signature, MovementActionCode, SignatureGate.EscrowTargetType, deposit.Id, cancellationToken);
         var movement = new EscrowMovement
         {
             Id = Guid.CreateVersion7(),
@@ -260,7 +260,7 @@ public sealed class EscrowCommands(
             throw Errors.Validation("document_date", "in_future");
         }
 
-        var signatureId = await signatures.VerifyAsync(signature, "escrow.dispute_close", c.Id, cancellationToken);
+        var signatureId = await signatures.VerifyAsync(signature, "escrow.dispute_close", SignatureGate.EscrowTargetType, deposit.Id, cancellationToken);
         deposit.Status = EscrowStatus.Holding;
         deposit.ResolutionBasis = input.ResolutionBasis.Trim();
         deposit.DisputeClosedAt = now;

@@ -229,7 +229,7 @@ public sealed class FakeParcels : IParcelDirectory
 
     public sealed class Entry
     {
-        public required ParcelInfo Info { get; init; }
+        public required ParcelInfo Info { get; set; }
 
         public required OwnerInfo Owner { get; init; }
 
@@ -247,6 +247,18 @@ public sealed class FakeParcels : IParcelDirectory
         var entry = new Entry { Info = info, Owner = owner };
         _byId[id] = entry;
         return entry;
+    }
+
+    /// <summary>
+    /// iLIS cấp Giấy chứng nhận mới cho thửa, vào sàn qua đồng bộ (QT-F15a). Ngày cấp mặc định là hôm nay theo giờ Việt Nam.
+    /// </summary>
+    public Guid IssueCertificate(Guid parcelId, string status = "issued", DateOnly? issuedDate = null)
+    {
+        var e = _byId[parcelId];
+        var certificate = new CertificateInfo(Guid.NewGuid(), $"GL-CERT-MOI-{Interlocked.Increment(ref _counter):0000}", status,
+            issuedDate ?? DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(DateTimeOffset.UtcNow).DateTime));
+        e.Info = e.Info with { Certificates = [.. e.Info.Certificates, certificate] };
+        return certificate.Id;
     }
 
     public Task<ParcelInfo?> GetParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>

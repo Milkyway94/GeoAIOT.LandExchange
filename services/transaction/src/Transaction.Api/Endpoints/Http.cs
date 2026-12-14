@@ -180,8 +180,16 @@ internal static class Http
     }
 
     /// <summary>Vỏ tuỳ ý (data và meta).</summary>
-    public static IResult Envelope(JsonNode data, JsonObject meta) =>
-        new JsonResult(new JsonObject { ["data"] = data, ["meta"] = meta }, StatusCodes.Status200OK, null);
+    public static IResult Envelope(JsonNode data, JsonObject meta, string? etagVersion = null) =>
+        new JsonResult(new JsonObject { ["data"] = data, ["meta"] = meta }, StatusCodes.Status200OK, etagVersion);
+
+    /// <summary>QT-MD5: meta.ignored_fields liệt kê trường chỉ đọc client gửi lên đã bị bỏ qua (mảng rỗng khi không có).</summary>
+    public static JsonObject IgnoredFieldsMeta(JsonObject body, IEnumerable<string> readOnlyFields)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(readOnlyFields);
+        return new JsonObject { ["ignored_fields"] = Array(readOnlyFields.Where(body.ContainsKey)) };
+    }
 
     /// <summary>Tham số truy vấn lặp lại hoặc phân tách bằng dấu phẩy.</summary>
     public static IReadOnlyList<string> QueryList(HttpContext http, string name)

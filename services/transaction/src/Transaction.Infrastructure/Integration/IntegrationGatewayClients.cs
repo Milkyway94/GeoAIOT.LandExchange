@@ -157,9 +157,6 @@ public sealed class GrpcNotaryGateway(Ig.NotaryService.NotaryServiceClient clien
 /// <summary>ITaxGateway qua TaxService.SubmitTaxDeclaration (bước 7, task T3.C1).</summary>
 public sealed class GrpcTaxGateway(Ig.TaxService.TaxServiceClient client, IOptions<ServiceEndpointsOptions> options) : ITaxGateway
 {
-    /// <summary>Metadata mang mã hồ sơ cho SubmitTaxDeclaration (CẦN CHỐT: T3.1b-TAX-CASE-ID).</summary>
-    public const string CaseIdHeader = "x-gddd-case-id";
-
     /// <inheritdoc />
     public async Task<(string DeclarationId, string Status)> SubmitAsync(TaxDeclarationRequest request, CancellationToken cancellationToken)
     {
@@ -172,16 +169,15 @@ public sealed class GrpcTaxGateway(Ig.TaxService.TaxServiceClient client, IOptio
             ParcelRef = request.ParcelRef,
             DeclaredPriceVnd = request.DeclaredPriceVnd,
             ReferencePriceVnd = request.ReferencePriceVnd,
+            CaseId = request.CaseId.ToString("D"),
         };
         message.Parties.AddRange(request.Parties.Select(p => new Ig.TaxPartyRef
         {
             Role = ProtoEnums.From<FeePayerRole, Tx.FeePayerRole>(p.Role),
             PartyRef = p.PartyId.ToString("D"),
         }));
-        // CẦN CHỐT: T3.1b-TAX-CASE-ID — SubmitTaxDeclarationRequest chưa có case_id; integration-gateway đọc metadata
-        // x-gddd-case-id (UUID hồ sơ). Bỏ khi proto có trường.
-        var headers = new Metadata { { CaseIdHeader, request.CaseId.ToString("D") } };
-        var r = await IntegrationCall.RunAsync(o => client.SubmitTaxDeclarationAsync(message, o.WithHeaders(headers)), options.Value.Timeout, cancellationToken);
+        // SubmitTaxDeclarationRequest.case_id (trường 8, task T3.C2) thay metadata x-gddd-case-id của T3.1b.
+        var r = await IntegrationCall.RunAsync(o => client.SubmitTaxDeclarationAsync(message, o), options.Value.Timeout, cancellationToken);
         return (r.Declaration?.DeclarationId ?? string.Empty, r.Declaration?.Status ?? string.Empty);
     }
 }

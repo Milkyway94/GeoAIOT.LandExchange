@@ -67,7 +67,7 @@ public sealed class FinanceOptions
     public FeeRates Rates(FeeScheduleHdnd schedule)
     {
         ArgumentNullException.ThrowIfNull(schedule);
-        return new(PersonalIncomeTaxPct, RegistrationFeePct, schedule.ChangeRegistrationFeeVnd, schedule.AppraisalFeeVnd);
+        return new(PersonalIncomeTaxPct, RegistrationFeePct, schedule.ChangeRegistrationFeeVnd, schedule.AppraisalFeeVnd, schedule.MortgageRegistrationFeeVnd);
     }
 }
 

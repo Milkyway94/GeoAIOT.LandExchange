@@ -24,6 +24,9 @@ public enum LeaseRentCycle
     /// <summary>Hằng quý.</summary>
     Quarterly,
 
+    /// <summary>Sáu tháng một lần (transaction V009).</summary>
+    Semiannual,
+
     /// <summary>Hằng năm.</summary>
     Yearly,
 
@@ -43,6 +46,12 @@ public sealed class CaseMortgageDetail : ICaseContent
     public string CreditInstitutionName { get; set; } = string.Empty;
 
     public string? CreditInstitutionCode { get; set; }
+
+    /// <summary>Chi nhánh, phòng giao dịch nơi ký hợp đồng (transaction V009, QT-MD7).</summary>
+    public string? CreditInstitutionBranch { get; set; }
+
+    /// <summary>Mục đích vay: business, housing, consumption, other (chk_mortgage_loan_purpose, QT-MD7).</summary>
+    public string? LoanPurpose { get; set; }
 
     public decimal SecuredAmountVnd { get; set; }
 
@@ -90,6 +99,9 @@ public sealed class CaseLeaseDetail : ICaseContent
 
     public bool SubleaseAllowed { get; set; }
 
+    /// <summary>Mục đích sử dụng đất trong thời gian thuê (transaction V009, QT-LD5).</summary>
+    public string? LandUsePurpose { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
@@ -121,6 +133,12 @@ public sealed class CaseInheritanceDetail : ICaseContent
     public string? DeclarationDocumentNo { get; set; }
 
     public DateTimeOffset? DeclarationNotarizedAt { get; set; }
+
+    /// <summary>Ngày mất của người để lại di sản, công dân khai (transaction V009, QT-ID6b, CC-207).</summary>
+    public DateOnly? DecedentDiedOn { get; set; }
+
+    /// <summary>Nơi thường trú cuối cùng của người để lại di sản (transaction V009).</summary>
+    public string? DecedentLastResidenceText { get; set; }
 
     public string ShareMode { get; set; } = PercentageMode;
 

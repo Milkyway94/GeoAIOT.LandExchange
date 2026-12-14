@@ -66,7 +66,7 @@ public sealed partial class PartyLinker(ITransactionDb db, ActorContext actor, C
             row.Party.CitizenLinkedAt = now;
             row.Party.CitizenLinkMethod = HashMatchMethod;
             row.Party.Version++;
-            // docs/04 QT-C19 ghi category = data_change; enum audit_category của Gddd.Outbox có data_edit (báo cáo T3.2b).
+            // docs/04 QT-C19 (sửa ở T3.C2): category = data_edit, action_code = case.party_link.
             recorder.Record(AuditCategory.DataEdit, "case.party_link", "Gắn bên giao dịch với tài khoản công dân", "transaction_case", row.Case.Id,
                 row.Case.CaseCode, row.Case.AdminUnitCode,
                 new JsonObject
@@ -77,10 +77,21 @@ public sealed partial class PartyLinker(ITransactionDb db, ActorContext actor, C
                     ["citizen_link_method"] = HashMatchMethod,
                 },
                 null, settings, now);
+
+            // QT-C19 (task T3.C2): case.party_linked cùng giao dịch; notification-service tạo thông báo trong ứng dụng.
+            workflow.Enqueue("case.party_linked", row.Case.Id, now, new JsonObject
+            {
+                ["case_id"] = row.Case.Id.ToString("D"),
+                ["case_code"] = row.Case.CaseCode,
+                ["case_type"] = EnumText.Of(row.Case.CaseType),
+                ["case_party_id"] = row.Party.Id.ToString("D"),
+                ["party_role"] = EnumText.Of(row.Party.Role),
+                ["citizen_id"] = citizenId.ToString("D"),
+                ["linked_at"] = Gddd.Time.VietnamTime.ToUtcRfc3339(now),
+                ["admin_unit_code"] = row.Case.AdminUnitCode,
+            });
         }
 
-        // Thông báo trong ứng dụng cho công dân vừa được gắn: chưa có sự kiện nào trong contracts/events cho việc này
-        // (báo cáo T3.2b, "Cần sửa hợp đồng"); notification-service chỉ tạo thông báo từ sự kiện miền.
         await db.SaveAsync(cancellationToken);
         return rows.Count;
     }

@@ -36,7 +36,7 @@ public sealed class FakeIntegrationGateway : IAsyncDisposable
     /// <summary>Hồ sơ công chứng đã nhận, theo dossier_ref.</summary>
     public ConcurrentDictionary<string, Ig.SubmitNotaryDossierRequest> Dossiers { get; } = new();
 
-    /// <summary>x-gddd-case-id đã nhận kèm tờ khai, theo declaration_ref.</summary>
+    /// <summary>case_id (trường 8) đã nhận kèm tờ khai, theo declaration_ref.</summary>
     public ConcurrentDictionary<string, string> TaxCaseIds { get; } = new();
 
     /// <summary>Tờ khai thuế đã nhận, theo declaration_ref.</summary>
@@ -209,14 +209,14 @@ public sealed class FakeIntegrationGateway : IAsyncDisposable
     {
         public override Task<Ig.SubmitTaxDeclarationResponse> SubmitTaxDeclaration(Ig.SubmitTaxDeclarationRequest request, ServerCallContext context)
         {
-            // Như integration-gateway T3.1b: case_id đọc từ metadata x-gddd-case-id, thiếu thì INVALID_ARGUMENT.
-            var caseId = context.RequestHeaders.GetValue("x-gddd-case-id");
-            if (!Guid.TryParse(caseId, out _))
+            // tax_service.proto (task T3.C2): case_id là trường 8, bắt buộc; metadata x-gddd-case-id không còn dùng.
+            var caseId = request.CaseId;
+            if (!Guid.TryParse(caseId, out _) || context.RequestHeaders.GetValue("x-gddd-case-id") is not null)
             {
                 throw new RpcException(new Status(StatusCode.InvalidArgument, "VALIDATION_FAILED"), ErrorTrailers(StatusCode.InvalidArgument, "VALIDATION_FAILED", null));
             }
 
-            gateway.TaxCaseIds[request.DeclarationRef] = caseId!;
+            gateway.TaxCaseIds[request.DeclarationRef] = caseId;
             gateway.Declarations[request.DeclarationRef] = request;
             return Task.FromResult(new Ig.SubmitTaxDeclarationResponse
             {
