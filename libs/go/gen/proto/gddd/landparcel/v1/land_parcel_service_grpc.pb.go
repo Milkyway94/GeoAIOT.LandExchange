@@ -77,6 +77,8 @@ type LandParcelServiceClient interface {
 	// báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
 	// not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
 	// đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+	// Từ T4.C0 (đề xuất): mỗi lần mở hoặc kết thúc hồ sơ gửi kèm case_id, case_code, case_ended để
+	// land-parcel-service giữ land_parcel.parcel_open_case (MyParcel.open_case).
 	SetParcelCaseHold(ctx context.Context, in *SetParcelCaseHoldRequest, opts ...grpc.CallOption) (*SetParcelCaseHoldResponse, error)
 	// Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
 	// (docs/02 mục 5.2).
@@ -204,6 +206,8 @@ type LandParcelServiceServer interface {
 	// báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
 	// not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
 	// đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+	// Từ T4.C0 (đề xuất): mỗi lần mở hoặc kết thúc hồ sơ gửi kèm case_id, case_code, case_ended để
+	// land-parcel-service giữ land_parcel.parcel_open_case (MyParcel.open_case).
 	SetParcelCaseHold(context.Context, *SetParcelCaseHoldRequest) (*SetParcelCaseHoldResponse, error)
 	// Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
 	// (docs/02 mục 5.2).
