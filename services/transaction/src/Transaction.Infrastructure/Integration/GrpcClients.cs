@@ -241,12 +241,42 @@ public sealed class GrpcAnchorStatusSource(Bc.AnchorService.AnchorServiceClient 
             var key = new Bc.LedgerRecordKey { RecordType = ProtoEnums.From<Gddd.Outbox.LedgerRecordType, Bc.LedgerRecordType>(type), RecordId = recordId.ToString("D") };
             var r = await GrpcCall.RunAsync(o => client.GetRecordAnchorStatusAsync(new Bc.GetRecordAnchorStatusRequest { Record = key }, o), options.Value.Timeout, cancellationToken, true);
             var s = r?.Status;
-            return s is null ? null : new AnchorStatusInfo(ProtoEnums.Text(s.PrimaryStatus), s.HasVerificationCode ? s.VerificationCode : null, ProtoEnums.Time(s.AnchoredAt));
+            return s is null ? null : new AnchorStatusInfo(ProtoEnums.Text(s.PrimaryStatus), s.HasVerificationCode ? s.VerificationCode : null, ProtoEnums.Time(s.AnchoredAt))
+            {
+                Anchors = [.. s.Anchors.Select(Layer).OfType<AnchorLayerInfo>()],
+            };
         }
         catch (GdddException)
         {
             return null;
         }
+    }
+
+    /// <summary>LedgerAnchor sang AnchorLayerInfo (task T3.14 — V3 G-09). Mã lô không phải UUID thì bỏ lô đó, không dựng id giả.</summary>
+    public static AnchorLayerInfo? Layer(Bc.LedgerAnchor a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if (!Guid.TryParse(a.AnchorId, out var id) || !Guid.TryParse(a.AnchorGroupId, out var group))
+        {
+            return null;
+        }
+
+        return new AnchorLayerInfo(
+            id,
+            group,
+            ProtoEnums.Text(a.AnchorMode),
+            ProtoEnums.Text(a.Network),
+            ProtoEnums.Text(a.AnchorRole),
+            ProtoEnums.Text(a.Status),
+            ProtoEnums.Text(a.CrossCheckStatus),
+            a.MerkleRoot.IsEmpty ? null : Convert.ToHexStringLower(a.MerkleRoot.Span),
+            a.EventCount,
+            a.HasChainId ? a.ChainId : null,
+            a.HasTxHash ? a.TxHash : null,
+            a.HasBlockNumber ? a.BlockNumber : null,
+            ProtoEnums.Time(a.SubmittedAt),
+            ProtoEnums.Time(a.ConfirmedAt),
+            a.RetryCount);
     }
 }
 

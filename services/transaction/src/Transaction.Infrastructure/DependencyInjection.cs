@@ -47,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();
         services.Configure<FinanceOptions>(configuration.GetSection(FinanceOptions.SectionName));
+        // V3 L1 (task T3.14): cảnh báo thiếu tài khoản Kho bạc, thời hạn đơn trực tuyến ngay lúc khởi động.
+        services.AddHostedService<FinanceConfigurationCheck>();
         services.AddScoped<FinanceRecorder>();
         services.AddScoped<FinanceQueries>();
         services.AddScoped<PaymentCommands>();

@@ -27,6 +27,51 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
     {
         var c = await store.ForCitizenReadAsync(caseId, cancellationToken);
         var me = actor.RequireCitizenId();
+        return await BuildFeesAsync(c, me, cancellationToken);
+    }
+
+    /// <summary>
+    /// Khối fees của OfficerCaseDetail (GET /admin/cases/{id}, task T3.14 — V3 L2): cùng lược đồ CaseFees như phía công dân,
+    /// is_mine luôn false và mọi khoản chưa nộp tính vào other_party_payable_vnd. Bên gọi đã nạp hồ sơ qua bộ lọc phạm vi của
+    /// cán bộ (CaseStore.ForOfficerAsync) và kiểm quyền đọc hồ sơ.
+    /// </summary>
+    public Task<JsonObject> OfficerFeesAsync(TransactionCase c, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        return BuildFeesAsync(c, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Khối escrow của OfficerCaseDetail (task T3.14 — V3 L2): khoản cọc đã về Kho bạc, hoặc khoản đang chờ kèm đơn nộp còn mở;
+    /// hồ sơ chưa có gì về tiền cọc thì null (bên gọi bỏ trường). Bên gọi đã nạp hồ sơ qua bộ lọc phạm vi của cán bộ.
+    /// </summary>
+    public async Task<JsonObject?> OfficerEscrowAsync(TransactionCase c, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        var deposit = await db.EscrowDeposits.AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+        if (deposit is not null)
+        {
+            var movements = await db.EscrowMovements.AsNoTracking().Where(m => m.EscrowDepositId == deposit.Id).ToListAsync(cancellationToken);
+            var depositor = await db.Parties.AsNoTracking().Where(p => p.Id == deposit.DepositorPartyId).Select(p => p.FullName).FirstOrDefaultAsync(cancellationToken);
+            return FinanceViews.Deposit(deposit, c.CaseCode, depositor, movements);
+        }
+
+        var order = await db.PaymentOrders.AsNoTracking()
+            .Where(o => o.CaseId == c.Id && o.OrderKind == PaymentOrderKinds.EscrowDeposit && OpenOrderStatuses.Contains(o.Status))
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (order is null)
+        {
+            return null;
+        }
+
+        var payer = await db.Parties.AsNoTracking().Where(p => p.Id == order.PayerPartyId).Select(p => p.FullName).FirstOrDefaultAsync(cancellationToken);
+        return FinanceViews.PendingDeposit(c, order, payer, EscrowRules.MaskAccount(order.BeneficiaryAccount));
+    }
+
+    // CaseFees của một hồ sơ đã kiểm quyền đọc. me null: phiên cán bộ (không có khoản "của tôi").
+    private async Task<JsonObject> BuildFeesAsync(TransactionCase c, Guid? me, CancellationToken cancellationToken)
+    {
         var parties = await store.Children(db.Parties).AsNoTracking().Where(p => p.CaseId == c.Id).ToListAsync(cancellationToken);
         var items = await store.Children(db.FeeItems).AsNoTracking().Where(f => f.CaseId == c.Id)
             .OrderBy(f => f.PayerRole).ThenBy(f => f.FeeType).ToListAsync(cancellationToken);
@@ -35,7 +80,7 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
             .Where(t => orderIds.Contains(t.PaymentOrderId) && t.Status == PaymentTxnStatus.Succeeded && t.ReceiptNo != null)
             .Select(t => new { t.PaymentOrderId, t.ReceiptNo })
             .ToListAsync(cancellationToken);
-        var mine = parties.Where(p => p.CitizenId == me).Select(p => p.Id).ToHashSet();
+        var mine = me is { } citizenId ? parties.Where(p => p.CitizenId == citizenId).Select(p => p.Id).ToHashSet() : [];
 
         var nodes = new JsonArray();
         foreach (var f in items)

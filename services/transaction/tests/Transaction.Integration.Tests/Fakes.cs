@@ -304,8 +304,13 @@ public sealed class FakePrices : IReferencePriceSource
 {
     public static readonly Guid PeriodId = Guid.Parse("0195f100-0000-7000-8000-0000000000b1");
 
+    /// <summary>Thửa chưa khai vùng giá (V3 G-03, L3): pricing-service trả PRICE_REFERENCE_UNAVAILABLE.</summary>
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
     public Task<ReferencePrice> GetAsync(Guid parcelId, DateOnly effectiveOn, long? declaredPriceVnd, CancellationToken cancellationToken) =>
-        Task.FromResult(new ReferencePrice(PeriodId, 2_000_000_000, null));
+        Unavailable.ContainsKey(parcelId)
+            ? throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.PriceReferenceUnavailable)
+            : Task.FromResult(new ReferencePrice(PeriodId, 2_000_000_000, null));
 }
 
 /// <summary>Giả lập document-service: một loại giấy tờ bắt buộc; hồ sơ nào có trong <see cref="WithDocuments"/> mới đủ.</summary>

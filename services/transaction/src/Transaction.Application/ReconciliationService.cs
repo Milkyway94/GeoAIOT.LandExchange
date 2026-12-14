@@ -424,6 +424,11 @@ public sealed partial class ReconciliationService(
             txn.SettledAt = line.OccurredAt;
         }
 
+        // V3 G-15 (task T3.14): lần nộp đã đối soát khớp phải có số biên lai. Biên lai do bên thu tiền cấp (docs/03 mục 8.3: nguồn
+        // kho bạc): lần nộp qua cổng giữ số cổng đã báo; chuyển khoản, nộp tại quầy không qua cổng nên lấy mã giao dịch Kho bạc của
+        // bút toán khớp (duy nhất, do Kho bạc cấp), không tự sinh số. CẦN CHỐT: T3.14-TREASURY-RECEIPT — sao kê Kho bạc chưa có
+        // trường số biên lai điện tử riêng (dạng BL-<năm>-<5 chữ số> của docs/03 mục 2.2).
+        txn.ReceiptNo ??= line.TreasuryRef;
         row.PaymentTransactionId = txn.Id;
         order.Status = PaymentOrderStatus.Paid;
         order.PaidAt = line.OccurredAt;

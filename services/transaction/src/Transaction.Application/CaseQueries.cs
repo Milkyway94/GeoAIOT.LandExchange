@@ -66,6 +66,7 @@ public sealed class CaseQueries(
     IAnchorStatusSource anchors,
     IOfficerDirectory officers,
     ISystemScope system,
+    FinanceQueries finance,
     TimeProvider time)
 {
     /// <summary>Hai vai nhận phân công (AssignableOfficer, bulk-assign).</summary>
@@ -288,23 +289,29 @@ public sealed class CaseQueries(
 
         if (await LatestDecisionAsync(c.Id, cancellationToken) is { } decision)
         {
-            var anchor = await anchors.GetAsync(decision.Type, decision.Id, cancellationToken);
-            node["blockchain_anchor"] = new JsonObject
-            {
-                ["status"] = anchor?.Status ?? "pending",
-                ["anchor_mode"] = "immediate",
-                ["confirmed_at"] = Json.Time(anchor?.AnchoredAt),
-            };
+            node["blockchain_anchor"] = AnchorViews.AnchorRef(await anchors.GetAsync(decision.Type, decision.Id, cancellationToken));
+        }
+
+        // V3 L2 (task T3.14): fees và escrow của OfficerCaseDetail. Hồ sơ chưa có gì về tiền cọc thì bỏ trường escrow.
+        node["fees"] = await finance.OfficerFeesAsync(c, cancellationToken);
+        if (await finance.OfficerEscrowAsync(c, cancellationToken) is { } escrow)
+        {
+            node["escrow"] = escrow;
         }
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
-        node["sla"] = new JsonObject
+        var now = time.GetUtcNow();
+        var sla = new JsonObject();
+        if (StepLimit(c.State, settings) is { } limit)
         {
-            ["step_limit_working_days"] = StepLimit(c.State, settings),
-            ["elapsed_working_days"] = ElapsedWorkingDays(c, settings, time.GetUtcNow()),
-            ["paused_seconds"] = c.SlaPausedSeconds,
-            ["total_elapsed_days"] = c.TotalElapsedDays ?? (c.SubmittedAt is { } submitted ? (int)Math.Floor((time.GetUtcNow() - submitted).TotalDays) : 0),
-        };
+            // Hợp đồng khai integer, không nhận null: bước không có hạn ngày làm việc thì bỏ trường.
+            sla["step_limit_working_days"] = limit;
+        }
+
+        sla["elapsed_working_days"] = await ElapsedWorkingDaysAsync(c, settings, now, cancellationToken);
+        sla["paused_seconds"] = c.SlaPausedSeconds;
+        sla["total_elapsed_days"] = c.TotalElapsedDays ?? (c.SubmittedAt is { } submitted ? (int)Math.Floor((now - submitted).TotalDays) : 0);
+        node["sla"] = sla;
         return node;
     }
 
@@ -830,8 +837,19 @@ public sealed class CaseQueries(
         _ => null,
     };
 
-    private static int? ElapsedWorkingDays(TransactionCase c, CaseSettings s, DateTimeOffset now)
+    /// <summary>
+    /// Số ngày làm việc đã qua của bước hiện tại (OfficerCaseDetail.sla.elapsed_working_days, kiểu integer, không null — V3
+    /// L2). Mốc vào bước: bước 2 là lúc gửi, bước 3 (tiếp nhận, thẩm định, chờ lãnh đạo) là lúc tiếp nhận, bước công khai là
+    /// lúc công khai; bước khác là lần chuyển gần nhất vào trạng thái hiện tại trong case_state_history. Hồ sơ đã đóng không
+    /// còn bước đang chạy nên là 0.
+    /// </summary>
+    private async Task<int> ElapsedWorkingDaysAsync(TransactionCase c, CaseSettings s, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (CaseStateMachine.IsTerminal(c.State))
+        {
+            return 0;
+        }
+
         var start = c.State switch
         {
             CaseState.Submitted => c.SubmittedAt,
@@ -839,8 +857,13 @@ public sealed class CaseQueries(
             CaseState.Published => c.PublishedAt,
             _ => null,
         };
-        return start is { } st
-            ? s.Calendar.WorkingDaysBetween(RiskFlagEvaluator.Today(st), RiskFlagEvaluator.Today(now))
-            : null;
+        var state = c.State;
+        start ??= await db.History.AsNoTracking()
+            .Where(h => h.CaseId == c.Id && h.ToState == state && h.FromState != state)
+            .OrderByDescending(h => h.OccurredAt)
+            .Select(h => (DateTimeOffset?)h.OccurredAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        start ??= c.SubmittedAt ?? c.CreatedAt;
+        return Math.Max(0, s.Calendar.WorkingDaysBetween(RiskFlagEvaluator.Today(start.Value), RiskFlagEvaluator.Today(now)));
     }
 }
