@@ -913,14 +913,22 @@ paths:
                   $ref: '#/components/schemas/PaymentMethod'
       responses:
         '201':
-          description: Đã tạo khoản cọc
+          description: |
+            Đã tạo đơn nộp tiền cọc; khoản cọc CHƯA có (đề xuất của tài liệu, task T3.C1, theo hiện thực
+            T3.2). Bản ghi escrow_deposit chỉ sinh khi đối soát Kho bạc khớp (docs/01 mục 10.2), nên phản
+            hồi là dạng chờ: deposited_at, hold_until null, movements rỗng, kèm payment_order để công dân
+            chuyển khoản hoặc sang Cổng thanh toán.
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/EscrowDeposit'
+                    $ref: '#/components/schemas/EscrowDepositPending'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /complaints:
@@ -1670,6 +1678,24 @@ paths:
             $ref: '#/components/schemas/EscrowStatus'
         style: form
         explode: false
+      - name: case_code
+        in: query
+        description: Tìm theo mã hồ sơ, khớp đúng hoặc tiền tố (artboard A-07; đề xuất của tài liệu, task T3.C1).
+        schema:
+          type: string
+          maxLength: 32
+      - name: deposited_from
+        in: query
+        description: Ngày nộp cọc từ (giờ Việt Nam, tính cả).
+        schema:
+          type: string
+          format: date
+      - name: deposited_to
+        in: query
+        description: Ngày nộp cọc đến (giờ Việt Nam, tính cả). Trước deposited_from thì 400.
+        schema:
+          type: string
+          format: date
       - $ref: common.yaml#/components/parameters/Page
       - $ref: common.yaml#/components/parameters/PageSize
       responses:
@@ -1713,6 +1739,7 @@ paths:
               - amount_vnd
               - treasury_ref
               - occurred_at
+              - signature
               properties:
                 movement_type:
                   $ref: '#/components/schemas/EscrowMovementType'
@@ -1729,6 +1756,11 @@ paths:
                   type: string
                 note:
                   type: string
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
+                  description: Chữ ký số cá nhân của cán bộ ghi nhận (đề xuất của tài liệu, task T3.C1;
+                    QT-SIG1-QT-SIG5, action_code escrow.movement_record). Biến động tiền cọc là dữ liệu
+                    tài chính có hệ quả pháp lý; ghi nhật ký kiểm toán và ghi mốc.
       responses:
         '201':
           description: Đã ghi nhận
@@ -1739,12 +1771,200 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/EscrowMovement'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '403':
-          $ref: common.yaml#/components/responses/Forbidden
+          $ref: '#/components/responses/ForbiddenDecision'
         '409':
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /admin/escrow/{id}/dispute:
+    post:
+      tags:
+      - finance
+      summary: Ghi nhận mở tranh chấp tiền cọc
+      description: |
+        Đề xuất của tài liệu (task T3.C1; BR-044). Cán bộ GHI NHẬN việc hai bên không thống nhất về
+        tiền cọc: holding hoặc overdue sang disputed, phát escrow.disputed. Tiền giữ nguyên tại Kho bạc
+        đến khi có thoả thuận của hai bên hoặc phán quyết của toà; sàn không phán quyết, không ra lệnh
+        giải ngân hay hoàn trả khoản đang disputed (CLAUDE.md ràng buộc 5). Quyền escrow.dispute.record.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowDisputeOpenRequest'
+      responses:
+        '200':
+          description: Đã ghi nhận tranh chấp
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/escrow/{id}/dispute/close:
+    post:
+      tags:
+      - finance
+      summary: Ghi nhận căn cứ đóng tranh chấp tiền cọc
+      description: |
+        Đề xuất của tài liệu (task T3.C1; BR-045). Ra khỏi disputed chỉ bằng hai căn cứ do bên khác lập:
+        văn bản thoả thuận của hai bên có công chứng, hoặc bản án, quyết định của toà. Cán bộ ghi nhận
+        loại căn cứ, số, ngày, SHA-256 tệp văn bản và ký số (action_code escrow.dispute_close); khoản cọc
+        về holding. Giải ngân hay hoàn trả theo căn cứ đó là lệnh riêng (escrow.release_order,
+        escrow.refund_order). Sàn không phán quyết. Cách đưa tệp văn bản lên: CC-202.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowDisputeCloseRequest'
+      responses:
+        '200':
+          description: Đã ghi nhận căn cứ, khoản cọc về holding
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /admin/cases/{id}/start-registration:
+    post:
+      tags:
+      - cases-officer
+      summary: Bắt đầu đăng ký biến động (bước 7)
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). contract_signing sang registering. Điều
+        kiện: đã có kết quả công chứng (notary.result_received); với chuyển nhượng, tặng cho, thừa kế đã có
+        thông báo nghĩa vụ tài chính (tax.notice_received). Thiếu điều kiện: 422 CASE_INVALID_TRANSITION.
+        Quyền case.register, phạm vi địa bàn. Ghi nhật ký kiểm toán, ghi mốc case_step_change.
+        Kết quả công chứng và thông báo thuế chỉ vào qua sự kiện của integration-gateway, không có endpoint
+        nhập tay (CC-199).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseStartRegistrationRequest'
+      responses:
+        '200':
+          description: Đã chuyển sang registering
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseRegistrationResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+  /admin/cases/{id}/complete-registration:
+    post:
+      tags:
+      - cases-officer
+      summary: Hoàn tất đăng ký biến động (bước 7)
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). registering sang completed. Chuyển nhượng,
+        tặng cho, thừa kế bắt buộc new_certificate_id (Giấy chứng nhận mới); thế chấp, cho thuê không có
+        (null hoặc vắng). Mọi khoản thu phải đã nộp, miễn hoặc huỷ. Bắt buộc ký số cá nhân (action_code
+        case.complete_registration, QT-SIG1-QT-SIG5): không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm
+        được 502 INTEGRATION_UNAVAILABLE. Quyền case.register. Ghi nhật ký kiểm toán, ghi mốc tức thời
+        case_approval (quyết định hành chính, CLAUDE.md ràng buộc 6); phát case.completed.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseCompleteRegistrationRequest'
+      responses:
+        '200':
+          description: Đã hoàn tất
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseRegistrationResult'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/reconciliations:
     get:
       tags:
@@ -2558,8 +2778,23 @@ paths:
       tags:
       - finance
       summary: Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch
+      description: Lược đồ data theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1). Số liệu trong phạm vi
+        địa bàn của cán bộ.
       security:
       - officerToken: []
+      parameters:
+      - name: from
+        in: query
+        description: Đầu kỳ thu ngân sách (ngày, giờ Việt Nam). Vắng thì ngày đầu tháng hiện tại.
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Cuối kỳ (tính cả). Vắng thì hôm nay. Trước from thì 400.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -2569,7 +2804,9 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/EscrowSummary'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -2680,6 +2917,11 @@ paths:
       tags:
       - finance
       summary: Chạy đối soát Kho bạc ngay
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). Thân là đối tượng rỗng: cửa sổ sao kê do
+        hệ thống tính (reconcile_lookback_days ngày gần nhất, cấu hình), không cho chọn khoảng để không
+        đối soát lại tuỳ ý. Bút toán đã đối soát trước đó bỏ qua (already_reconciled_count). Đầu nối Kho
+        bạc chưa kết nối: 502 INTEGRATION_UNAVAILABLE.
       security:
       - officerToken: []
       requestBody:
@@ -2688,8 +2930,8 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              maxProperties: 0
       responses:
         '200':
           description: Thành công
@@ -2699,7 +2941,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ReconciliationRunResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2708,6 +2950,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/reject-reasons:
     get:
       tags:
@@ -5249,6 +5493,17 @@ components:
           format: int64
         payer_role:
           $ref: '#/components/schemas/FeePayerRole'
+        payer_party_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: case_party.id của bên nộp (thêm ở T3.C1, đề xuất). null khi khoản chưa gán bên cụ thể.
+        is_mine:
+          type: boolean
+          description: Thêm ở T3.C1 (đề xuất). Chỉ có nghĩa với phiên công dân; true khi case_party của
+            payer_party_id có citizen_id là công dân đang đăng nhập. Web dùng cờ này, không so
+            national_id_masked. Phiên cán bộ luôn false.
         payer_name:
           type: string
         status:
@@ -5429,9 +5684,11 @@ components:
         Tiền giữ tại tài khoản Kho bạc Nhà nước. Sàn không có quyền rút tiền.
         Hợp đồng công chứng xong thì giải ngân cho bên bán trong 2 ngày làm việc.
         Quá 30 ngày chưa ký thì cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
-        Giao dịch bị dừng do tranh chấp hoặc ngăn chặn thì hoàn trả nguyên vẹn.
-        Hai bên không thống nhất thì tiền giữ nguyên tại Kho bạc đến khi có thoả
-        thuận hoặc phán quyết của toà; sàn không phán quyết.
+        Hồ sơ tạm dừng vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ
+        lý, lệch dữ liệu với iLIS) thì tiền cọc giữ nguyên tại Kho bạc, hệ thống
+        không tự hoàn trả (BR-043, QD-COC-01). Hai bên không thống nhất thì tiền
+        giữ nguyên tại Kho bạc đến khi có thoả thuận của hai bên có công chứng
+        hoặc phán quyết của toà (BR-044, BR-045); sàn không phán quyết.
       properties:
         id:
           type: string
@@ -5485,11 +5742,252 @@ components:
           type:
           - string
           - 'null'
+        dispute_closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thêm ở T3.C1 (đề xuất). Lần đóng tranh chấp gần nhất.
+        dispute_resolution_kind:
+          oneOf:
+          - $ref: '#/components/schemas/EscrowDisputeResolutionKind'
+          - type: 'null'
+        dispute_resolution_document_no:
+          type:
+          - string
+          - 'null'
+        dispute_resolution_document_date:
+          type:
+          - string
+          - 'null'
+          format: date
         movements:
           type: array
           items:
             $ref: '#/components/schemas/EscrowMovement'
         version:
+          type: integer
+    EscrowDepositPending:
+      type: object
+      description: |
+        Phản hồi của POST /cases/{id}/escrow (đề xuất của tài liệu, task T3.C1, theo hiện thực T3.2):
+        đơn nộp tiền cọc đã tạo, khoản cọc chưa có. deposited_at, hold_until luôn null, movements rỗng
+        cho tới khi đối soát Kho bạc khớp; khi đó GET /cases/{id}/escrow trả EscrowDeposit.
+      required:
+      - case_id
+      - case_code
+      - amount_vnd
+      - deposited_at
+      - hold_until
+      - movements
+      - payment_order
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        depositor_name:
+          type: string
+        amount_vnd:
+          type: integer
+          format: int64
+        treasury_account_masked:
+          type: string
+        deposited_at:
+          type: 'null'
+        hold_until:
+          type: 'null'
+        movements:
+          type: array
+          maxItems: 0
+          items:
+            $ref: '#/components/schemas/EscrowMovement'
+        payment_order:
+          $ref: '#/components/schemas/PaymentOrder'
+    EscrowDisputeResolutionKind:
+      type: string
+      description: Căn cứ ra khỏi disputed (BR-045; CHECK chk_escrow_dispute_kind, transaction V008).
+      enum:
+      - parties_agreement_notarized
+      - court_judgment
+    EscrowDisputeOpenRequest:
+      type: object
+      required:
+      - dispute_note
+      additionalProperties: false
+      properties:
+        dispute_note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Ghi nhận nội dung hai bên không thống nhất; không phải nhận định của sàn.
+    EscrowDisputeCloseRequest:
+      type: object
+      required:
+      - resolution_kind
+      - resolution_basis
+      - document_no
+      - document_date
+      - document_sha256
+      - signature
+      additionalProperties: false
+      properties:
+        resolution_kind:
+          $ref: '#/components/schemas/EscrowDisputeResolutionKind'
+        resolution_basis:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Tóm tắt nội dung văn bản (ghi escrow_deposit.resolution_basis).
+        document_no:
+          type: string
+          minLength: 1
+          maxLength: 100
+        document_date:
+          type: string
+          format: date
+        document_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 tệp văn bản, chữ thường. Tệp lưu ở document-service (CC-202).
+        signature:
+          $ref: common.yaml#/components/schemas/Signature
+    CaseStartRegistrationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+    CaseCompleteRegistrationRequest:
+      type: object
+      required:
+      - signature
+      additionalProperties: false
+      properties:
+        new_certificate_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease.
+        note:
+          type: string
+          maxLength: 2000
+        signature:
+          $ref: common.yaml#/components/schemas/Signature
+    CaseRegistrationResult:
+      type: object
+      required:
+      - case_id
+      - case_code
+      - state
+      - version
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: common.yaml#/components/schemas/CaseState
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        new_certificate_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        version:
+          type: integer
+    EscrowSummary:
+      type: object
+      description: Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1).
+      required:
+      - escrow_by_status
+      - holding_total_vnd
+      - revenue_period
+      - pending_reconciliation_count
+      - mismatch_count
+      - last_reconciled_at
+      properties:
+        escrow_by_status:
+          type: object
+          description: Khoá là giá trị escrow_status (đủ năm khoá, kể cả khi bằng 0).
+          propertyNames:
+            $ref: '#/components/schemas/EscrowStatus'
+          additionalProperties:
+            type: object
+            required:
+            - count
+            - total_vnd
+            properties:
+              count:
+                type: integer
+              total_vnd:
+                type: integer
+                format: int64
+        holding_total_vnd:
+          type: integer
+          format: int64
+        revenue_period:
+          type: object
+          required:
+          - from
+          - to
+          - collected_vnd
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+            collected_vnd:
+              type: integer
+              format: int64
+        pending_reconciliation_count:
+          type: integer
+          description: Đơn nộp còn mở (created, pending, partially_paid) chờ đối soát.
+        mismatch_count:
+          type: integer
+          description: Dòng đối soát chưa khớp và chưa xử lý.
+        last_reconciled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ReconciliationRunResult:
+      type: object
+      description: Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1).
+      required:
+      - statement_from
+      - statement_to
+      - line_count
+      - already_reconciled_count
+      - matched_count
+      - mismatch_count
+      - missing_in_treasury_count
+      properties:
+        statement_from:
+          type: string
+          format: date
+        statement_to:
+          type: string
+          format: date
+        line_count:
+          type: integer
+        already_reconciled_count:
+          type: integer
+        matched_count:
+          type: integer
+        mismatch_count:
+          type: integer
+        missing_in_treasury_count:
           type: integer
     EscrowMovement:
       type: object

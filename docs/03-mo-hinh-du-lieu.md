@@ -713,7 +713,7 @@ Chi tiết chính sách mật khẩu, yếu tố thứ hai và việc thu hồi 
 | `is_sensitive` | `boolean` | có | `false` | sàn | Quyền nhạy cảm, mọi lần sử dụng ghi `audit_log` với `category = 'case_decision'` hoặc `'data_edit'`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Bảng `permission` nạp đủ 90 mã quyền ở `../specs/schema.sql` mục 12.4, và `role_permission` nạp 190 dòng gán cho bốn vai trò cán bộ ở mục 12.5. Năm mã chỉ của bên dân (`case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage`) không có dòng gán nào, vì bảng `role` chỉ chứa vai trò cán bộ; quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem [phân quyền](06-phan-quyen.md) mục 7.1.
+Bảng `permission` nạp đủ 93 mã quyền ở `../specs/schema.sql` mục 12.4 (90 mã ở `identity` V001, ba mã ở V005 từ task T3.C1), và `role_permission` nạp 196 dòng gán cho bốn vai trò cán bộ ở mục 12.5. Năm mã chỉ của bên dân (`case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage`) không có dòng gán nào, vì bảng `role` chỉ chứa vai trò cán bộ; quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem [phân quyền](06-phan-quyen.md) mục 7.1.
 
 ### 5.6 `role_permission` — Gán quyền cho vai trò
 
@@ -1115,6 +1115,8 @@ Một bảng dùng chung cho cả năm hình thức giao dịch; mỗi hình th�
 | `relation_to_subject` | `text` | không | — | sàn | Quan hệ với người để lại di sản hoặc với bên tặng cho, phục vụ xét miễn thuế thu nhập cá nhân. `[CẦN CHỐT]` danh mục quan hệ được miễn — cơ quan thuế trả lời. |
 | `delegation_id` | `uuid` FK → `delegation.id` | không | — | sàn | |
 | `signed_at` | `timestamptz` | không | — | sàn | Thời điểm bên này ký số. |
+| `citizen_linked_at` | `timestamptz` | không | — | sàn | Thời điểm `citizen_id` được gắn. Thêm ở task T3.C1 (`transaction` V008), đề xuất, [nghiệp vụ](01-nghiep-vu.md) mục 3.6. |
+| `citizen_link_method` | `text` | không | — | sàn | `creator` (người lập hồ sơ tự là bên này) hoặc `national_id_hash_match` (công dân đăng nhập VNeID có băm số định danh khớp, [API](04-api.md) `QT-C19`). Cùng có hoặc cùng rỗng với `citizen_linked_at`, có thì phải có `citizen_id`. Chỉ mục `idx_party_unlinked_hash` tìm dòng chưa gắn theo băm. Chờ `CC-204`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Ràng buộc: `UNIQUE (case_id, role, COALESCE(citizen_id, '00000000-0000-0000-0000-000000000000'))` — cho nhiều dòng cùng vai khi khác người, chặn trùng người trong cùng một vai; `CHECK (party_kind = 'organization' OR citizen_id IS NOT NULL OR full_name IS NOT NULL)`; `CHECK (share_pct IS NULL OR (share_pct > 0 AND share_pct <= 100))`; `CHECK (share_area_m2 IS NULL OR share_area_m2 > 0)`.
@@ -1391,6 +1393,17 @@ Bảng kỹ thuật phục vụ quy tắc đánh mã ở mục 2.2. Lấy số b
 | `admin_unit_code` | `text` FK → `admin_unit.code` | có | — | sàn | Phần khoá chính kép. Phường, xã nơi có đất. |
 | `map_sheet_no` | `text` | có | — | sàn | Phần khoá chính kép. Nhóm thứ 3 **đã chuẩn hoá** của mã hồ sơ (đúng 3 chữ số, mục 2.2), không phải nguyên văn số tờ của iLIS. `chk_case_seq_sheet_group` (`map_sheet_no ~ '^[0-9]{3}$'`, `NOT VALID`, task T2.C10, `../db/transaction/migrations/V006__case_code_sheet_group.sql`). |
 | `next_value` | `integer` | có | `1` | sàn | Số thứ tự tiếp theo của nhóm thứ tư trong mã hồ sơ. |
+| `updated_at` | `timestamptz` | có | `now()` | sàn | |
+
+### 6.10a `business_code_sequence` — Bộ đếm mã nghiệp vụ toàn thành phố
+
+Đề xuất của tài liệu (task T3.C1, `transaction` V008), chờ `CC-200`. Bộ đếm theo năm cho mã nghiệp vụ không gắn địa bàn, hiện chỉ có `order_code` dạng `DN-<năm>-<6 chữ số>` (mục 2.2). Lấy số bằng một câu `INSERT ... ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = last_value + 1 RETURNING last_value` trong cùng giao dịch tạo đơn nộp. Không chính sách hàng, như `case_code_sequence`.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `code_kind` | `text` | có | — | sàn | Phần khoá chính kép. Loại mã, `chk_bcs_kind`: hiện chỉ `payment_order`. |
+| `code_year` | `integer` | có | — | sàn | Phần khoá chính kép. Năm theo giờ Việt Nam. |
+| `last_value` | `bigint` | có | `1` | sàn | Số đã cấp gần nhất. |
 | `updated_at` | `timestamptz` | có | `now()` | sàn | |
 
 ### 6.11 `case_mortgage_detail` — Điều khoản thế chấp
@@ -1679,6 +1692,11 @@ Tiền giữ tại tài khoản Kho bạc Nhà nước. Sàn không có quyền 
 | `dispute_opened_at` | `timestamptz` | không | — | sàn | |
 | `dispute_note` | `text` | không | — | sàn | |
 | `resolution_basis` | `text` | không | — | sàn | Căn cứ kết thúc tranh chấp: thoả thuận hai bên hoặc phán quyết của toà. Sàn **không** phán quyết. |
+| `dispute_closed_at` | `timestamptz` | không | — | sàn | Lần đóng tranh chấp gần nhất. Thêm ở task T3.C1 (`transaction` V008), đề xuất. |
+| `dispute_resolution_kind` | `text` | không | — | sàn | `parties_agreement_notarized` hoặc `court_judgment` (`BR-045`). |
+| `dispute_resolution_document_no` | `text` | không | — | sàn | Số văn bản thoả thuận hoặc bản án, quyết định. |
+| `dispute_resolution_document_date` | `date` | không | — | sàn | Ngày văn bản. |
+| `dispute_resolution_document_sha256` | `bytea` | không | — | sàn | SHA-256 tệp văn bản, 32 byte. Cách lưu tệp: `CC-202`. `chk_escrow_dispute_closed`: có `dispute_closed_at` thì đủ bốn cột căn cứ và `resolution_basis`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Ràng buộc: `CHECK (amount_vnd > 0)`, `CHECK (status <> 'disputed' OR dispute_opened_at IS NOT NULL)`.
@@ -2086,6 +2104,7 @@ Bản ghi không tự đồng bộ được, cần cán bộ địa chính quy�
 | `reconcile_request_id` | `uuid` | không | — | sàn | `request_id` của yêu cầu đối chiếu do công dân gửi (`POST /me/parcels/reconcile-request`, [API](04-api.md) QT-P5). Thêm ở task T2.C5 (`land_parcel` V009), đề xuất. Chỉ mục duy nhất một phần `uq_sync_error_reconcile_request`. |
 | `requested_by_citizen_id` | `uuid` | không | — | sàn | Công dân gửi yêu cầu đối chiếu. Tham chiếu `identity.citizen(id)`, không khoá ngoại. Thêm ở task T2.C5. |
 | `request_payload_sha256` | `bytea` | không | — | sàn | SHA-256 (32 byte) thân yêu cầu dạng chuẩn; cùng `request_id` khác băm thì từ chối. Ba cột cùng có hoặc cùng rỗng, và khi có thì `error_code = 'e_cert_not_found'` (`chk_seq_reconcile_request`). Thêm ở task T2.C5. |
+| `treasury_reconciliation_id` | `uuid` | không | — | sàn | Dòng đối soát Kho bạc của mục `e_treasury_ref` (`BR-046`), ghi qua `TreasuryService.QueueTreasuryRefMismatch`. Chỉ có ở dòng `error_code = 'e_treasury_ref'` (`chk_seq_treasury_recon`); chỉ mục duy nhất `uq_sync_error_treasury_recon`, và là biểu thức thứ bảy của `uq_sync_error_target`. Thêm ở task T3.C1 (`land_parcel` V013), đề xuất. |
 | `resolution_audit_log_id` | `uuid` | không | — | sàn | Id dòng nhật ký kiểm toán của quyết định xử lý (`aggregate_id` của `audit.entry_recorded`, tức `blockchain.audit_log.id`), cũng là `ledger_record.record_id` của `sync_error_resolution` ([bảo mật](09-bao-mat.md) mục 9.6 "Khoá ghi mốc", [API](04-api.md) QT-I9). Ghi cùng câu lệnh với phán quyết. Dòng đã đóng (`resolved`, `ignored`) phải có, chỉ có khi có `resolution_action` (`chk_seq_resolution_audit`, `NOT VALID` cho dòng cũ); không trùng giữa hai dòng (`uq_sync_error_resolution_audit`). Thêm ở task T2.C6 (`land_parcel` V010), đề xuất. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
@@ -2128,6 +2147,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `sla_step7_register_days` | `sla` | `10` | ngày làm việc | Thời hạn đăng bộ, sang tên. |
 | `supplement_response_days` | `sla` | `15` | ngày | Thời hạn công dân bổ sung hồ sơ. |
 | `escrow_hold_days` | `sla` | `30` | ngày | Thời hạn giữ tiền đặt cọc. |
+| `escrow_release_due_working_days` | `sla` | `2` | ngày làm việc | Hạn đề nghị Kho bạc giải ngân sau khi công chứng xong (`BR-041`). Thêm ở task T3.C1 (`transaction` V008), đề xuất. |
 | `complaint_feedback_days` | `sla` | `15` | ngày | Thời hạn trả lời phản ánh, kiến nghị. |
 | `complaint_appeal_days` | `sla` | `30` | ngày | Thời hạn trả lời khiếu nại. |
 | `complaint_denunciation_days` | `sla` | `30` | ngày | Thời hạn trả lời tố cáo. |
@@ -2149,6 +2169,7 @@ Các khoá bắt buộc có khi khởi tạo hệ thống:
 | `anchor_batch_interval_seconds` | `automation` | `600` | giây | Chu kỳ gom lô ghi mốc. |
 | `anchor_immediate` | `automation` | `["case_approval","case_rejection","legal_data_change","restriction_add","restriction_remove"]` (từ task T2.C2) | — | Loại bản ghi ghi mốc ngay, không chờ lô (`ADR-005`, lớp tức thời). Phần tử phải thuộc enum `ledger_record_type`. Được thêm loại, không được bớt tập tối thiểu: trigger `trg_system_setting_guard_ins`, `trg_system_setting_guard_upd` chặn ở tầng cơ sở dữ liệu mọi giá trị không phải mảng chứa đủ `case_approval`, `case_rejection`, `legal_data_change`, `restriction_add`, và chặn đổi `is_editable` của khoá này. `restriction_add` vào tập tối thiểu ở task T2.C2 (`transaction` V004) vì `QT-R5` đòi ghi nhận văn bản ngăn chặn ghi mốc ngay; `restriction_remove` có trong giá trị mặc định nhưng chưa vào tập tối thiểu, là đề xuất của tài liệu: `[CẦN CHỐT]` `CC-160`. `requires_leader_approval = true`. |
 | `admin_catalog_version` | `admin_catalog` | `"NQ-1668-2025-07-01"` | — | Phiên bản danh mục hành chính đang áp dụng. |
+| `fee_schedule_hdnd` | `admin_catalog` | `{"resolution_no": null, "issued_date": null, "change_registration_fee_vnd": null, "appraisal_fee_vnd": null}` | đồng | Mức phí theo nghị quyết của Hội đồng nhân dân thành phố. Mọi mức để trống chờ `CC-51`; gặp trống thì không sinh khoản đó, không tự đặt số. Sửa cần lãnh đạo duyệt. Thêm ở task T3.C1 (`transaction` V008), đề xuất. |
 | `province_code` | `admin_catalog` | `"92"` | — | Mã địa bàn triển khai. **Tham số của bản triển khai**, đổi khi nhân bản sang tỉnh khác. |
 | `province_name` | `admin_catalog` | `"Thành phố Cần Thơ"` | — | Tên địa bàn triển khai, dùng trong tiêu đề, biểu mẫu và tệp kết xuất. **Tham số của bản triển khai.** |
 | `case_code_province_prefix` | `admin_catalog` | `"CT"` | — | Hai chữ cái đầu của mã hồ sơ. **Tham số của bản triển khai**, `is_editable = false` vì đổi giữa vòng đời sẽ làm mã hồ sơ cũ và mới không cùng dạng. |
@@ -2263,7 +2284,7 @@ Kết xuất quá 500 bản ghi cần lãnh đạo phê duyệt.
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `export_code` | `text` | có | — | sàn | `UNIQUE`, ví dụ `BC-T12-2026`. |
 | `requested_by` | `uuid` FK → `officer.id` | có | — | sàn | |
-| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`, `case_list` (danh sách hồ sơ của A-02, thêm ở task T2.C5, `reporting` V003, đề xuất). |
+| `report_code` | `text` | có | — | sàn | Mã báo cáo: `case_volume`, `case_by_admin_unit`, `case_by_type`, `article55_pass_rate`, `revenue_by_fee_type`, `escrow_balance`, `audit_trail`, `case_list` (danh sách hồ sơ của A-02, thêm ở task T2.C5, `reporting` V003, đề xuất), `integration_call_log` (nhật ký gọi kết nối vượt ngưỡng phê duyệt, QT-IL7), `treasury_reconciliation` (bảng đối soát Kho bạc của A-07) — hai mã sau thêm ở task T3.C1, `reporting` V004, đề xuất. |
 | `filters` | `jsonb` | có | `'{}'` | sàn | Bộ lọc đã chọn: khoảng thời gian, địa bàn, khu vực đăng ký, địa bàn trước sắp xếp, loại giao dịch. |
 | `format` | `text` | có | — | sàn | `xlsx`, `pdf`, `csv`. |
 | `estimated_record_count` | `integer` | không | — | sàn | Số bản ghi dự kiến, tính trước để quyết định có cần phê duyệt. |
@@ -2648,6 +2669,7 @@ Nhóm chức năng 2. Bảng **phân vùng theo tháng** như `audit_log`, vì �
 | `verbose_window_id` | `uuid` | không | — | sàn | Trỏ tới `integration_verbose_window.id`. |
 | `payload_ref` | `text` | không | — | sàn | Khoá tới vùng lưu riêng. **Nội dung không nằm trong bảng này.** |
 | `payload_expires_at` | `timestamptz` | không | — | sàn | Thời điểm nội dung tự xoá, tối đa 7 ngày sau khi ghi. |
+| `case_code` | `text` | không | — | sàn | Mã hồ sơ của lần gọi nếu lời gọi gắn một hồ sơ (yêu cầu thanh toán, tờ khai, hồ sơ công chứng, đề nghị chi), để lọc ở A-14. Không phải dữ liệu cá nhân. Thêm ở task T3.C1 (`land_parcel` V013), đề xuất. |
 
 Ràng buộc `chk_icl_payload` buộc ba cột `payload_*` và `verbose_window_id` cùng rỗng khi `payload_capture = 'none'`, và cùng có giá trị khi `payload_capture = 'verbose_window'`. Nghĩa là không ghi được nội dung thông điệp ngoài một cửa sổ gỡ lỗi đã được phê duyệt.
 
@@ -2673,6 +2695,27 @@ Thêm ở task T1.C5, theo [API](04-api.md) mục 4.1 QT-W2 (tham chiếu duy nh
 Ràng buộc: chỉ mục duy nhất `uq_webhook_receipt_ref` trên `(endpoint_code, webhook_ref)`; `chk_iwr_ref`, `chk_iwr_masking`. Chỉ mục một phần `idx_webhook_receipt_pending` cho bản ghi chưa xử lý.
 
 ---
+
+### 10.26a `tax_declaration_tracking` — Theo dõi tờ khai thuế
+
+Đề xuất của tài liệu (task T3.C1, `land_parcel` V013). Tờ khai `transaction-service` đã nộp qua `TaxService.SubmitTaxDeclaration` mà chưa có kết quả; tác vụ `tax_obligation` của `integration-gateway` thăm dò dòng `processing` và phát `tax.notice_received` đúng một lần khi cơ quan thuế ra thông báo hoặc từ chối ([tích hợp](05-tich-hop.md) mục 5.6: gọi bất đồng bộ). Không chứa dữ liệu cá nhân, không chính sách hàng, như `sync_job`. Chỉ `svc_integration_gateway` đọc ghi.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | `aggregate_id` của `tax.notice_received`. |
+| `declaration_ref` | `uuid` | có | — | sàn | `UNIQUE`. Khoá idempotent do `transaction-service` cấp. |
+| `declaration_id` | `text` | không | — | thuế | Mã tờ khai do cơ quan thuế cấp. |
+| `case_id` | `uuid` | có | — | sàn | Tham chiếu `transaction_case.id`, không khoá ngoại. |
+| `case_code` | `text` | có | — | sàn | |
+| `status` | `text` | có | `processing` | sàn | `processing`, `determined`, `rejected`, `abandoned` (quá số lần thăm dò tối đa, `CC-17`; không tự quyết thay cơ quan thuế). |
+| `submitted_at` | `timestamptz` | có | `now()` | sàn | |
+| `last_polled_at` | `timestamptz` | không | — | sàn | |
+| `next_poll_at` | `timestamptz` | có | `now()` | sàn | Chỉ mục `idx_tdt_due` trên dòng `processing`. |
+| `poll_count` | `integer` | có | `0` | sàn | |
+| `result_at` | `timestamptz` | không | — | sàn | Bắt buộc khi khác `processing` (`chk_tdt_result`). |
+| `tax_notice_no` | `text` | không | — | thuế | Bắt buộc khi `determined`. |
+| `result_event_id` | `uuid` | không | — | sàn | `integration_outbox_event.id` của sự kiện đã phát. |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 ### 10.27 `notification_template` — Mẫu thông báo
 

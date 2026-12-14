@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "treasury.statement_entry_received v1",
+  "description": "Đề xuất của tài liệu (task T3.C1). integration-gateway phát sau khi nhận thông báo biến động POST /api/v1/webhooks/treasury hợp lệ (lần nhận trùng không phát lại). Có thông báo biến động hay chỉ có sao kê: CC-15. transaction-service tiêu thụ để đối soát sớm một bút toán; đối soát định kỳ 06:00, 18:00 qua TreasuryService.ListStatementEntries vẫn chạy và là nguồn đủ (bút toán không có sự kiện vẫn được đối soát).",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "treasury.statement_entry_received"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "integration_webhook_receipt"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "receipt_id",
+        "treasury_ref",
+        "account_no",
+        "direction",
+        "amount_vnd",
+        "memo",
+        "value_date",
+        "occurred_at",
+        "received_at"
+      ],
+      "properties": {
+        "receipt_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "integration_webhook_receipt.id; cũng là aggregate_id."
+        },
+        "treasury_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã giao dịch Kho bạc, duy nhất. Khoá phân vùng."
+        },
+        "account_no": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tài khoản thu ngân sách hoặc tài khoản tạm giữ của Nhà nước."
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "credit",
+            "debit"
+          ]
+        },
+        "amount_vnd": {
+          "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+        },
+        "memo": {
+          "type": "string",
+          "description": "Nội dung chuyển khoản nguyên văn (dạng QT-F3 có số định danh đã che)."
+        },
+        "value_date": {
+          "$ref": "../common/types.v1.schema.json#/$defs/date"
+        },
+        "occurred_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        },
+        "received_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

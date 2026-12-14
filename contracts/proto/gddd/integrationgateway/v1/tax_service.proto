@@ -1,0 +1,154 @@
+// TaxService — cơ quan thuế qua integration-gateway.
+// Server: integration-gateway. Bên gọi: transaction-service (bước 7: tờ khai, thông báo nghĩa vụ
+// tài chính, xác nhận đã nộp).
+//
+// Thêm ở task T3.C1. ĐỀ XUẤT của tài liệu, dựng theo bộ chuyển đổi T3.1
+// (services-go/integration-gateway/internal/tax); không phải bản chốt. Còn CẦN CHỐT: CC-17 (sàn gửi
+// tờ khai thay công dân hay chỉ gửi dữ liệu; thời gian phản hồi cam kết; có kênh bất đồng bộ không).
+//
+// Đầu nối thuế chậm (docs/05 mục 5.6): gọi BẤT ĐỒNG BỘ. SubmitTaxDeclaration chỉ nộp tờ khai và trả
+// ngay trạng thái tiếp nhận; integration-gateway theo dõi tờ khai chưa có kết quả bằng tác vụ
+// tax_obligation (bảng land_parcel.tax_declaration_tracking, V013) và phát sự kiện tax.notice_received
+// khi cơ quan thuế ra thông báo (determined) hoặc từ chối (rejected). transaction-service ghi thông báo
+// từ sự kiện; GetTaxDeclaration chỉ để đọc lại khi cần (màn hình, đối chiếu).
+// Số thuế do cơ quan thuế xác định; sàn không tự tính lại (docs/01 mục 10.4).
+//
+// Mã lỗi: contracts/proto/LOI.md mục 6 và mục 7.
+syntax = "proto3";
+
+package gddd.integrationgateway.v1;
+
+import "gddd/common/v1/enums.proto";
+import "gddd/transaction/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Tờ khai, thông báo nghĩa vụ tài chính, xác nhận đã nộp.
+service TaxService {
+  // Nộp tờ khai của một hồ sơ. Idempotent theo declaration_ref: cùng declaration_ref cùng nội dung trả
+  // tờ khai đã có; khác nội dung ALREADY_EXISTS (IDEMPOTENCY_KEY_REUSED). Ghi một dòng
+  // tax_declaration_tracking để tác vụ tax_obligation theo dõi; tờ khai trả về ngay với status
+  // determined (cơ quan thuế trả kết quả đồng bộ) thì integration-gateway vẫn phát tax.notice_received
+  // trong cùng giao dịch ghi dòng theo dõi, để bên gọi chỉ có một đường nhận kết quả.
+  rpc SubmitTaxDeclaration(SubmitTaxDeclarationRequest) returns (SubmitTaxDeclarationResponse);
+
+  // Đọc lại một tờ khai. Không có: NOT_FOUND.
+  rpc GetTaxDeclaration(GetTaxDeclarationRequest) returns (GetTaxDeclarationResponse);
+
+  // Báo cơ quan thuế khoản đã nộp và đã đối soát Kho bạc khớp (chỉ gọi sau payment.settled). Idempotent
+  // theo confirmation_ref. Cơ quan thuế từ chối (số tiền lệch thông báo, thông báo không còn hiệu lực):
+  // FAILED_PRECONDITION, INTEGRATION_UNAVAILABLE, integration_error_class = business (LOI.md mục 7).
+  rpc ConfirmTaxPayment(ConfirmTaxPaymentRequest) returns (ConfirmTaxPaymentResponse);
+}
+
+// Bên giao dịch trên tờ khai: chỉ tham chiếu phía sàn, không gửi dữ liệu cá nhân qua RPC này.
+// Dữ liệu nhân thân cơ quan thuế cần và cách integration-gateway lấy: CẦN CHỐT: CC-17.
+message TaxPartyRef {
+  // transferor hoặc transferee.
+  gddd.transaction.v1.FeePayerRole role = 1;
+  // case_party.id.
+  string party_ref = 2;
+}
+
+message SubmitTaxDeclarationRequest {
+  // Khoá idempotent do transaction-service cấp (đề xuất: UUID mới cho mỗi lần khai của hồ sơ).
+  string declaration_ref = 1;
+  // Mã hồ sơ.
+  string case_code = 2;
+  // Hình thức giao dịch.
+  gddd.common.v1.CaseType case_type = 3;
+  // Mã thửa phía iLIS (land_parcel.ilis_parcel_id) hoặc mã thửa của sàn khi chưa có.
+  string parcel_ref = 4;
+  // Giá khai, đồng, > 0.
+  int64 declared_price_vnd = 5;
+  // Giá theo bảng giá đất và hệ số K, đồng, >= 0 (pricing-service).
+  int64 reference_price_vnd = 6;
+  // Các bên, ít nhất một.
+  repeated TaxPartyRef parties = 7;
+}
+
+message SubmitTaxDeclarationResponse {
+  // Tờ khai.
+  TaxDeclaration declaration = 1;
+}
+
+message GetTaxDeclarationRequest {
+  // TaxDeclaration.declaration_id do cơ quan thuế cấp.
+  string declaration_id = 1;
+}
+
+message GetTaxDeclarationResponse {
+  // Tờ khai.
+  TaxDeclaration declaration = 1;
+}
+
+// Một tờ khai (bộ chuyển đổi T3.1, tax.Declaration).
+message TaxDeclaration {
+  // Mã do cơ quan thuế cấp.
+  string declaration_id = 1;
+  // declaration_ref đã gửi.
+  string declaration_ref = 2;
+  // Mã hồ sơ.
+  string case_code = 3;
+  // processing, determined hoặc rejected.
+  string status = 4;
+  // Thời điểm cơ quan thuế nhận.
+  google.protobuf.Timestamp received_at = 5;
+  // Thông báo nghĩa vụ tài chính; có khi status = determined.
+  optional TaxNotice notice = 6;
+  // Lý do từ chối; có khi status = rejected.
+  optional string reject_reason = 7;
+}
+
+// Thông báo nghĩa vụ tài chính (docs/05 mục 5.6, fee_item của docs/03 mục 8.1).
+message TaxNotice {
+  // Số thông báo (fee_item.tax_notice_no).
+  string tax_notice_no = 1;
+  // Thời điểm xác định (fee_item.determined_at).
+  google.protobuf.Timestamp determined_at = 2;
+  // Hạn nộp (fee_item.due_at).
+  google.protobuf.Timestamp due_at = 3;
+  // Từng khoản, ít nhất một.
+  repeated TaxNoticeItem items = 4;
+  // Tổng các khoản, đồng; bằng tổng amount_vnd của items (bộ chuyển đổi kiểm).
+  int64 total_vnd = 5;
+  // Căn cứ miễn giảm chung nếu có.
+  optional string exemption = 6;
+}
+
+// Một khoản của thông báo.
+message TaxNoticeItem {
+  // fee_item.fee_type.
+  gddd.transaction.v1.FeeType fee_type = 1;
+  // fee_item.payer_role.
+  gddd.transaction.v1.FeePayerRole payer_role = 2;
+  // Số tiền, đồng, >= 0.
+  int64 amount_vnd = 3;
+  // Tiểu mục ngân sách (fee_item.budget_sub_item).
+  string budget_sub_item = 4;
+  // Mô tả cách tính (fee_item.rate_desc).
+  optional string rate_desc = 5;
+  // Lý do miễn giảm của khoản (fee_item.waive_reason); có thì khoản là waived.
+  optional string waive_reason = 6;
+}
+
+message ConfirmTaxPaymentRequest {
+  // Số thông báo.
+  string tax_notice_no = 1;
+  // Khoá idempotent do bên gọi cấp (đề xuất: payment_transaction.id).
+  string confirmation_ref = 2;
+  // Số tiền đã nộp, đồng, > 0.
+  int64 amount_vnd = 3;
+  // Mã giao dịch Kho bạc của bút toán đã đối soát khớp.
+  string treasury_ref = 4;
+  // Thời điểm nộp.
+  google.protobuf.Timestamp paid_at = 5;
+}
+
+message ConfirmTaxPaymentResponse {
+  // confirmation_ref đã gửi.
+  string confirmation_ref = 1;
+  // Trạng thái cơ quan thuế ghi nhận (chuỗi nguyên văn của đối tác; CC-17).
+  string status = 2;
+  // Thời điểm cơ quan thuế xác nhận.
+  google.protobuf.Timestamp confirmed_at = 3;
+}

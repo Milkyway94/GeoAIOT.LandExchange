@@ -83,8 +83,8 @@ Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supp
 |---|---|
 | Ai làm | Bên nhận chuyển nhượng nộp cọc; Kho bạc Nhà nước giữ tiền |
 | Đầu vào | Hồ sơ `published`; số tiền cọc theo thoả thuận hai bên |
-| Hệ thống làm | Sinh mã nộp tiền theo mã hồ sơ, chuyển người nộp sang Cổng thanh toán Dịch vụ công quốc gia hoặc hướng dẫn chuyển khoản theo nội dung chuẩn; đối soát với Kho bạc hai lần mỗi ngày lúc 06:00 và 18:00 |
-| Đầu ra | `escrow_deposit` trạng thái `held`; hồ sơ chuyển `deposit_held` |
+| Hệ thống làm | Tạo đơn nộp tiền cọc (`payment_order`, mã đơn theo `CC-200`) với nội dung chuyển khoản chứa mã hồ sơ, chuyển người nộp sang Cổng thanh toán Dịch vụ công quốc gia hoặc hướng dẫn chuyển khoản theo nội dung chuẩn; kết quả từ Cổng thanh toán chỉ là tạm tin; đối soát với Kho bạc hai lần mỗi ngày lúc 06:00 và 18:00. Chưa đối soát khớp thì **chưa có** bản ghi `escrow_deposit`: màn hình hiển thị đơn nộp đang chờ (đề xuất của tài liệu, task T3.C1, [API](04-api.md) `QT-F19`) |
+| Đầu ra | `escrow_deposit` trạng thái `holding` (sinh khi đối soát khớp); hồ sơ chuyển `deposit_held` |
 | Thời hạn | Giữ tiền 30 ngày kể từ ngày đối soát khớp |
 | Điều kiện chuyển bước | Đối soát Kho bạc khớp mã hồ sơ và số tiền |
 | Ngoại lệ | Người nộp ghi sai nội dung chuyển khoản: bản ghi vào hàng đợi `e_treasury_ref`, cán bộ gán thủ công. Quá 30 ngày chưa ký hợp đồng: `BR-042`. Hình thức thanh toán ngoài sàn: hồ sơ không có `escrow_deposit`, chuyển bước 6 ngay, nhưng hệ thống ghi rõ sàn không giữ tiền và không có cơ chế bảo vệ cọc |
@@ -95,8 +95,8 @@ Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supp
 |---|---|
 | Ai làm | Tổ chức công chứng; hai bên giao dịch |
 | Đầu vào | Hồ sơ `deposit_held` (hoặc `published` nếu không đặt cọc qua sàn) |
-| Hệ thống làm | Liên thông dữ liệu hồ sơ tới tổ chức công chứng; nhận lại số hợp đồng công chứng và bản hợp đồng có chữ ký số |
-| Đầu ra | Trạng thái `contract_signing`; lệnh giải ngân cọc cho bên chuyển nhượng |
+| Hệ thống làm | Liên thông dữ liệu hồ sơ tới tổ chức công chứng (ai gửi, lúc nào, chọn tổ chức nào: `CC-203`); kiểm lại văn bản ngăn chặn ngay trước khi gửi; nhận lại số hợp đồng công chứng và bản hợp đồng có chữ ký số qua `integration-gateway` (sự kiện `notary.result_received`, đề xuất của tài liệu, task T3.C1). Không có đường cán bộ nhập tay kết quả công chứng (`CC-199`) |
+| Đầu ra | Trạng thái `contract_signing`; lệnh giải ngân cọc cho bên chuyển nhượng, đề nghị Kho bạc trong `system_setting.escrow_release_due_working_days` ngày làm việc (mặc định 2, `BR-041`) |
 | Thời hạn | `[CẦN CHỐT]` Thời hạn bước công chứng. Tài liệu nguồn không nêu; màn hình `TransactionCases.dc.html` hiển thị định mức 7 ngày cho bước ký hợp đồng. Câu hỏi: 7 ngày là định mức nội bộ để theo dõi hay thời hạn quy định, và tính theo ngày làm việc hay ngày lịch. Ai trả lời: Sở Nông nghiệp và Môi trường |
 | Điều kiện chuyển bước | Nhận được xác nhận công chứng từ tổ chức công chứng |
 | Ngoại lệ | Sau khi công chứng, công dân không còn quyền rút hồ sơ (`BR-007`). Giải ngân cọc cho bên chuyển nhượng trong 2 ngày làm việc (`BR-041`) |
@@ -107,8 +107,8 @@ Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supp
 |---|---|
 | Ai làm | Cán bộ xác thực của chi nhánh Văn phòng Đăng ký đất đai; cơ quan thuế xác định nghĩa vụ tài chính |
 | Đầu vào | Hồ sơ `contract_signing`; thông báo nghĩa vụ tài chính từ cơ quan thuế |
-| Hệ thống làm | Hiển thị các khoản phải nộp và người nộp từng khoản; thu qua Cổng thanh toán Dịch vụ công quốc gia; gửi dữ liệu đăng ký biến động sang iLIS; đối chiếu địa chỉ cũ trên Giấy chứng nhận với đơn vị hành chính hiện hành |
-| Đầu ra | Trạng thái `completed`; Giấy chứng nhận mới; biên lai điện tử |
+| Hệ thống làm | Gửi tờ khai sang cơ quan thuế và nhận thông báo nghĩa vụ tài chính bất đồng bộ (sự kiện `tax.notice_received`, đề xuất của tài liệu, task T3.C1); hiển thị các khoản phải nộp và người nộp từng khoản; thu qua Cổng thanh toán Dịch vụ công quốc gia; gửi dữ liệu đăng ký biến động sang iLIS; đối chiếu địa chỉ cũ trên Giấy chứng nhận với đơn vị hành chính hiện hành. Cán bộ có quyền `case.register` bấm bắt đầu và hoàn tất đăng ký, hoàn tất có ký số ([API](04-api.md) `QT-F14`, `QT-F15`) |
+| Đầu ra | Trạng thái `completed`; Giấy chứng nhận mới với `transfer`, `gift`, `inheritance` (thế chấp và cho thuê chỉ đăng ký biến động, không cấp Giấy chứng nhận mới); biên lai điện tử; sự kiện `case.completed` cho cả năm hình thức, `new_certificate_id` null với thế chấp và cho thuê |
 | Thời hạn | 10 ngày làm việc |
 | Điều kiện chuyển bước | Hai bên hoàn thành nghĩa vụ tài chính; iLIS xác nhận cập nhật biến động |
 | Ngoại lệ | Địa chỉ cũ không xác định được đơn vị hành chính mới: bản ghi vào hàng đợi `e_addr_unresolved`, cán bộ địa chính chọn đơn vị, thời hạn tạm dừng đếm. Quá hạn nộp nghĩa vụ tài chính: tính tiền chậm nộp theo quy định về quản lý thuế, hệ thống chỉ cảnh báo, không tự tính tiền chậm nộp |
@@ -250,7 +250,7 @@ Cột tác dụng phụ dưới đây nhắc hai việc luôn đi kèm mỗi bư
 | `awaiting_supplement` | `verifying` | Công dân (nộp lại) | Nộp đủ giấy tờ trong 15 ngày; yêu cầu bổ sung phát sinh ở bước xác thực (`verifying`) `[CẦN CHỐT: CC-122]` | Tiếp tục đếm SLA từ chỗ đã dừng; thông báo cán bộ phụ trách |
 | `awaiting_supplement` | `submitted` | Công dân (nộp lại) | Nộp đủ giấy tờ trong 15 ngày; yêu cầu bổ sung phát sinh ở bước tiếp nhận (`submitted`). Đề xuất của tài liệu `[CẦN CHỐT: CC-122]` | Tiếp tục đếm SLA bước 2 từ chỗ đã dừng; hồ sơ quay về hàng chờ tiếp nhận; thông báo cán bộ tiếp nhận |
 | `awaiting_supplement` | `returned` | Hệ thống | Quá 15 ngày không phản hồi | Trả lại hồ sơ, **không phải quyết định từ chối về nội dung**: công dân nộp lại hồ sơ mới mà không phải khiếu nại. Thông báo công dân; ghi nhật ký và ghi mốc sổ cái. Không có mẫu lý do từ chối nào cho trường hợp này: cán bộ không từ chối được hồ sơ "vì quá hạn bổ sung" (task T2.C12, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 3.10, [API](04-api.md) `QT-AC10a`) |
-| `published` | `deposit_held` | Hệ thống | Đối soát Kho bạc khớp mã hồ sơ và số tiền cọc | `escrow_deposit.status = held`; đặt mốc giữ 30 ngày; `listing.status = reserved` |
+| `published` | `deposit_held` | Hệ thống | Đối soát Kho bạc khớp mã hồ sơ và số tiền cọc | `escrow_deposit.status = holding`; đặt mốc giữ 30 ngày; `listing.status = reserved` |
 | `published` | `contract_signing` | Hệ thống | Hình thức thanh toán không qua sàn và tổ chức công chứng đã trả kết quả | Ghi rõ hồ sơ không có cọc giữ tại Kho bạc |
 | `published` | `cancelled` | Công dân | Chưa có cọc; tập trạng thái được rút `[CẦN CHỐT: CC-119]` | Gỡ tin rao bán; phí đã nộp không hoàn |
 | `deposit_held` | `contract_signing` | Hệ thống | Tổ chức công chứng trả kết quả có số hợp đồng và bản ký số | Sinh lệnh giải ngân cọc cho bên chuyển nhượng, hạn 2 ngày làm việc; bắt đầu đếm SLA bước 7 |
@@ -396,6 +396,18 @@ Hai khác biệt so với đường của `transfer`, cần chú ý khi hiện t
 Bước 7 của `mortgage` và `lease` **không đổi chủ sử dụng và không cấp Giấy chứng nhận mới**: kết quả là một bản ghi đăng ký biến động và nội dung ghi nhận trên Giấy chứng nhận đang có. Khi hoàn tất hồ sơ `mortgage`, thửa đất phát sinh một `parcel_restriction` loại `mortgage` đang hiệu lực, và từ đó mọi hồ sơ `transfer` hoặc `gift` trên thửa này bị chặn ở kiểm `EC-05` cho tới khi có văn bản giải chấp (`BR-085`).
 
 ---
+
+### 3.6 Gắn bên giao dịch với tài khoản công dân
+
+Đề xuất của tài liệu (task T3.C1), chờ `CC-204` ([việc cần chốt](12-viec-can-chot.md)); không phải bản chốt.
+
+Người lập hồ sơ khai các bên còn lại (bên nhận chuyển nhượng, bên nhận tặng cho, người thừa kế, bên nhận thế chấp là cá nhân, bên thuê) bằng họ tên và số định danh. Người được khai thường chưa đăng nhập sàn nên dòng `case_party` của họ chưa có `citizen_id`: họ không thấy hồ sơ, không nộp được khoản của mình, không theo dõi được bước công chứng. Sàn không cho đăng ký tài khoản ngoài VNeID (ràng buộc 4), nên việc gắn đi theo đăng nhập VNeID:
+
+1. Khi công dân đăng nhập VNeID và gọi `transaction-service`, hệ thống lấy băm số định danh của công dân từ `identity-service` (băm có muối bí mật dùng chung, cùng cách gắn chủ sử dụng thửa đất ở [API](04-api.md) `QT-P1a`), không nhận số định danh từ trình duyệt.
+2. Mọi dòng `case_party` chưa gắn, có cùng băm, thuộc hồ sơ chưa kết thúc (khác `completed`, `rejected`, `returned`, `cancelled`) được gắn với công dân đó; ghi thời điểm gắn và cách gắn (`citizen_linked_at`, `citizen_link_method`).
+3. Mỗi lần gắn ghi nhật ký kiểm toán và gửi thông báo trong ứng dụng cho công dân vừa được gắn. Dòng đã gắn với công dân khác không bị ghi đè.
+
+Rủi ro đã biết: người lập hồ sơ khai nhầm số định danh thì người bị khai nhầm thấy hồ sơ của người lạ. Có cần bước công dân xác nhận tham gia trước khi thấy hồ sơ không là câu hỏi của `CC-204`.
 
 ## 4. Máy trạng thái tin rao bán
 

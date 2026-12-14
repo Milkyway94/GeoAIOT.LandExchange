@@ -7803,6 +7803,297 @@ COMMENT ON CONSTRAINT chk_csh_returned_not_reject ON case_state_history IS
 
 CALL common.transfer_schema_ownership('transaction');
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/identity/migrations/V005__finance_permissions.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/identity/migrations/V005__finance_permissions.sql
+--
+-- Task T3.C1 (hợp đồng dòng tiền và tích hợp sau đợt 3a). ĐỀ XUẤT của tài liệu, không phải bản chốt:
+-- ba mã quyền thay ba mã tạm mà hiện thực T3.1, T3.2 đang mượn (docs/06 mục 2.3, 2.5, 2.8):
+--   case.register          Hoàn tất đăng ký biến động (bước 7: bắt đầu và hoàn tất đăng ký). Thay
+--                          case.approve mà T3.2 mượn (CẦN CHỐT T3.2-PERM-REGISTRATION). Duyệt hồ sơ
+--                          (bước 3) và đăng ký biến động (bước 7) là hai quyết định khác nhau.
+--   escrow.dispute.record  Ghi nhận mở và đóng tranh chấp tiền cọc. Thay escrow.release_order mà T3.2
+--                          mượn (CẦN CHỐT T3.2-PERM-DISPUTE). Chỉ GHI NHẬN: sàn không phán quyết tranh
+--                          chấp (CLAUDE.md ràng buộc 5); đóng tranh chấp phải kèm thoả thuận của hai
+--                          bên hoặc phán quyết của toà và chữ ký số.
+--   integration.read       Xem danh sách, cấu hình, trạng thái đầu nối (/admin/integrations). Thay
+--                          integration.log.read mà T3.1 mượn (CẦN CHỐT T3.1-INTEGRATIONS-READ-PERMISSION).
+-- Gán vai trò theo docs/06 mục 2.3 và 2.5 (đề xuất): case.register, escrow.dispute.record cho cán bộ
+-- xác thực và lãnh đạo đơn vị (phạm vi địa bàn); integration.read cho lãnh đạo đơn vị và quản trị hệ
+-- thống (không chứa nội dung hồ sơ, ràng buộc 9 không bị chạm).
+-- Ba mã cũ GIỮ NGUYÊN, không đổi nghĩa. Bỏ mượn mã ở service là việc của task service (báo cáo T3.C1).
+-- Phụ thuộc: identity V001, V002 (quyền DELETE của role_permission không đổi).
+-- =============================================================================
+
+SET search_path TO identity, common, public;
+
+INSERT INTO permission (code, name, module, is_sensitive) VALUES
+  ('case.register',               'Hoàn tất đăng ký biến động',               'case',      true),
+  ('escrow.dispute.record',       'Ghi nhận tranh chấp tiền cọc',             'payment',   true),
+  ('integration.read',            'Xem cấu hình và trạng thái đầu nối',       'settings',  false);
+
+INSERT INTO role_permission (role_code, permission_code) VALUES
+  ('verification_officer', 'case.register'),
+  ('verification_officer', 'escrow.dispute.record'),
+  ('unit_leader', 'case.register'),
+  ('unit_leader', 'escrow.dispute.record'),
+  ('unit_leader', 'integration.read'),
+  ('system_admin', 'integration.read');
+
+CALL common.transfer_schema_ownership('identity');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V008__finance_registration.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V008__finance_registration.sql
+--
+-- Task T3.C1 (hợp đồng dòng tiền và tích hợp sau đợt 3a, gom "Cần sửa hợp đồng" của T3.1, T3.2).
+-- Mọi mục dưới đây là ĐỀ XUẤT của tài liệu, không phải bản chốt; mã CC ở docs/12.
+--
+-- 1. Khoá cấu hình:
+--    escrow_release_due_working_days = 2  BR-041 "thực hiện trong 2 ngày làm việc" (docs/01 mục 10.3):
+--                                         hạn đề nghị Kho bạc giải ngân sau khi công chứng xong. Con số
+--                                         có sẵn trong nghiệp vụ, không đặt mới.
+--    fee_schedule_hdnd                    Mức phí của Hội đồng nhân dân thành phố (phí đăng ký biến động,
+--                                         phí thẩm định hồ sơ; docs/01 mục 10.4). Mọi mức để null: CHƯA
+--                                         CÓ số hiệu nghị quyết và mức phí (CC-51). transaction-service gặp
+--                                         null thì không sinh fee_item tương ứng và báo thiếu cấu hình,
+--                                         không tự đặt số (T3.2-FEE-SCHEDULE). Sửa phải có lãnh đạo duyệt.
+-- 2. Bộ đếm mã nghiệp vụ toàn thành phố business_code_sequence(code_kind, code_year, last_value) cho
+--    order_code dạng DN-<năm>-<6 chữ số> (docs/03 mục 2.2). last_value là số ĐÃ CẤP gần nhất; lấy số mới
+--    bằng một câu trong cùng giao dịch tạo đơn nộp (rollback thì không nhảy số, như case_code_sequence):
+--      INSERT INTO business_code_sequence (code_kind, code_year) VALUES ('payment_order', <năm>)
+--      ON CONFLICT (code_kind, code_year)
+--      DO UPDATE SET last_value = business_code_sequence.last_value + 1
+--      RETURNING last_value;
+--    Năm là năm theo giờ Việt Nam của thời điểm tạo đơn. Không chính sách
+--    hàng (bộ đếm không chứa dữ liệu hồ sơ; cùng cách case_code_sequence), chỉ svc_transaction có quyền.
+--    Dạng mã của đơn nộp tiền cọc và có giữ một bộ đếm chung hay không: CC-200.
+-- 3. Căn cứ đóng tranh chấp tiền cọc (BR-045): loại căn cứ (thoả thuận hai bên có công chứng, hoặc bản
+--    án, quyết định của toà), số và ngày văn bản, SHA-256 tệp văn bản, thời điểm đóng. Sàn chỉ GHI NHẬN
+--    văn bản do bên khác lập (CLAUDE.md ràng buộc 5). Cách đưa tệp văn bản lên: CC-202.
+--    chk_escrow_dispute_closed: đủ bốn cột căn cứ khi có dispute_closed_at.
+-- 4. Gắn bên giao dịch với tài khoản công dân (docs/01 mục 3.6, docs/04 QT-C19; CC-204): hai cột
+--    citizen_linked_at, citizen_link_method và chỉ mục tìm dòng chưa gắn theo national_id_hash.
+-- Quyền: bảng mới cấp cho svc_transaction; cột mới thuộc bảng đã cấp. Chính sách hàng không đổi.
+-- Phụ thuộc: transaction V001, V002.
+-- =============================================================================
+
+SET search_path TO "transaction", common, public;
+
+-- 1. Khoá cấu hình ------------------------------------------------------------------
+INSERT INTO system_setting (key, value, value_type, group_code, name, description, unit,
+                            min_value, max_value, requires_leader_approval, is_editable) VALUES
+  ('escrow_release_due_working_days', '2', 'integer', 'sla',
+   'Thời hạn đề nghị giải ngân tiền cọc',
+   'Từ khi ký hợp đồng công chứng thành công đến khi gửi đề nghị giải ngân sang Kho bạc (BR-041)',
+   'ngày làm việc', 1, 10, false, true),
+  ('fee_schedule_hdnd',
+   '{"resolution_no": null, "issued_date": null, "change_registration_fee_vnd": null, "appraisal_fee_vnd": null}',
+   'object', 'admin_catalog',
+   'Mức phí theo nghị quyết của Hội đồng nhân dân thành phố',
+   'Phí đăng ký biến động đất đai và phí thẩm định hồ sơ. Chưa có số liệu: chờ CC-51; không tự đặt số',
+   'đồng', NULL, NULL, true, true);
+
+-- 2. Bộ đếm mã nghiệp vụ toàn thành phố --------------------------------------------
+CREATE TABLE business_code_sequence (
+  code_kind     text NOT NULL,
+  code_year     integer NOT NULL,
+  last_value    bigint NOT NULL DEFAULT 1,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (code_kind, code_year),
+  CONSTRAINT chk_bcs_kind CHECK (code_kind IN ('payment_order')),
+  CONSTRAINT chk_bcs_year CHECK (code_year BETWEEN 2025 AND 2999),
+  CONSTRAINT chk_bcs_positive CHECK (last_value > 0)
+);
+COMMENT ON TABLE business_code_sequence IS
+  'Bo dem ma nghiep vu toan thanh pho theo nam (order_code DN-<nam>-<6 chu so>, docs/03 muc 2.2). T3.C1, de xuat; CC-200.';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON business_code_sequence
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+GRANT SELECT, INSERT, UPDATE ON business_code_sequence TO svc_transaction;
+
+-- 3. Căn cứ đóng tranh chấp tiền cọc ---------------------------------------------
+ALTER TABLE escrow_deposit
+  ADD COLUMN dispute_closed_at                  timestamptz,
+  ADD COLUMN dispute_resolution_kind            text,
+  ADD COLUMN dispute_resolution_document_no     text,
+  ADD COLUMN dispute_resolution_document_date   date,
+  ADD COLUMN dispute_resolution_document_sha256 bytea;
+ALTER TABLE escrow_deposit
+  ADD CONSTRAINT chk_escrow_dispute_kind CHECK (dispute_resolution_kind IS NULL
+    OR dispute_resolution_kind IN ('parties_agreement_notarized', 'court_judgment')),
+  ADD CONSTRAINT chk_escrow_dispute_doc_sha CHECK (dispute_resolution_document_sha256 IS NULL
+    OR octet_length(dispute_resolution_document_sha256) = 32),
+  ADD CONSTRAINT chk_escrow_dispute_closed CHECK (dispute_closed_at IS NULL
+    OR (dispute_resolution_kind IS NOT NULL
+        AND dispute_resolution_document_no IS NOT NULL
+        AND btrim(dispute_resolution_document_no) <> ''
+        AND dispute_resolution_document_date IS NOT NULL
+        AND dispute_resolution_document_sha256 IS NOT NULL
+        AND resolution_basis IS NOT NULL));
+COMMENT ON COLUMN escrow_deposit.dispute_resolution_kind IS
+  'Căn cứ ra khỏi disputed (BR-045): parties_agreement_notarized hoặc court_judgment. Sàn chỉ ghi nhận, không phán quyết.';
+COMMENT ON COLUMN escrow_deposit.dispute_resolution_document_sha256 IS
+  'SHA-256 tệp văn bản thoả thuận hoặc bản án, 32 byte. Cách lưu tệp: CC-202.';
+
+-- 4. Gắn bên giao dịch với tài khoản công dân ----------------------------------------
+ALTER TABLE case_party
+  ADD COLUMN citizen_linked_at    timestamptz,
+  ADD COLUMN citizen_link_method  text;
+ALTER TABLE case_party
+  ADD CONSTRAINT chk_party_link_method CHECK (citizen_link_method IS NULL
+    OR citizen_link_method IN ('creator', 'national_id_hash_match')),
+  ADD CONSTRAINT chk_party_link_pair CHECK ((citizen_link_method IS NULL) = (citizen_linked_at IS NULL)),
+  ADD CONSTRAINT chk_party_link_citizen CHECK (citizen_link_method IS NULL OR citizen_id IS NOT NULL);
+COMMENT ON COLUMN case_party.citizen_link_method IS
+  'Cách citizen_id được gắn: creator (người lập hồ sơ tự là bên này) hoặc national_id_hash_match (công dân đăng nhập VNeID có băm số định danh khớp, docs/04 QT-C19). Dòng gắn trước T3.C1 để rỗng. CC-204.';
+CREATE INDEX idx_party_unlinked_hash ON case_party (national_id_hash)
+  WHERE citizen_id IS NULL AND national_id_hash IS NOT NULL;
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V013__treasury_queue_tax_tracking.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V013__treasury_queue_tax_tracking.sql
+--
+-- Task T3.C1 (hợp đồng dòng tiền và tích hợp sau đợt 3a). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- 1. Hàng đợi e_treasury_ref (docs/01 BR-046, docs/05 mục 5.10) cho dòng đối soát không khớp mã hồ sơ,
+--    ghi qua RPC TreasuryService.QueueTreasuryRefMismatch (contracts/proto/.../treasury_service.proto).
+--    Bút toán không khớp mã thường KHÔNG có payment_transaction_id, nên hai bút toán khác nhau trùng
+--    đích của uq_sync_error_target. Thêm cột khoá treasury_reconciliation_id (transaction.treasury_reconciliation.id,
+--    không khoá ngoại vì khác schema) làm biểu thức thứ bảy của uq_sync_error_target, và chỉ mục duy
+--    nhất riêng uq_sync_error_treasury_recon cho idempotent theo dòng đối soát (kể cả khi đã đóng).
+--    PHÁ TƯƠNG THÍCH với mã đã hợp nhất: services-go/integration-gateway/internal/store/syncjob.go
+--    (QueueError) phải thêm
+--      COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid)
+--    vào cuối danh sách biểu thức của ON CONFLICT, nếu không PostgreSQL báo "there is no unique or
+--    exclusion constraint matching the ON CONFLICT specification". Ghi ở báo cáo T3.C1.
+--    chk_seq_treasury_recon: cột này chỉ có ở dòng e_treasury_ref.
+-- 2. tax_declaration_tracking: tờ khai đã nộp sang cơ quan thuế mà chưa có kết quả. integration-gateway
+--    ghi khi SubmitTaxDeclaration, tác vụ tax_obligation (sync_job_type có sẵn) thăm dò dòng
+--    status = processing và phát tax.notice_received khi có kết quả (docs/05 mục 5.6: gọi bất đồng bộ).
+--    Không chứa dữ liệu cá nhân (chỉ mã hồ sơ, mã tờ khai); không chính sách hàng, như sync_job.
+--    Khoảng thăm dò và số lần tối đa là cấu hình của integration-gateway: CẦN CHỐT CC-17.
+-- 3. integration_call_log.case_code: mã hồ sơ của lần gọi (nếu lời gọi gắn một hồ sơ: tạo yêu cầu thanh
+--    toán, tờ khai, hồ sơ công chứng, đề nghị chi), để A-14 lọc theo hồ sơ (gom "Cần sửa hợp đồng" T3.3).
+--    Mã hồ sơ không phải dữ liệu cá nhân và không phải nội dung hồ sơ, nên quản trị hệ thống thấy được
+--    như các cột siêu dữ liệu khác (ràng buộc 9 không bị chạm). Thêm cột vào bảng cha phân vùng: áp cho
+--    mọi phân vùng có và sẽ tạo. Dòng cũ để null.
+-- Quyền: svc_integration_gateway S I U bảng mới; svc_land_parcel không có quyền (không phải bảng của
+-- land-parcel-service). Cột mới của sync_error_queue thuộc quyền bảng đã cấp.
+-- Phụ thuộc: land_parcel V001, V003, V008, V011.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+-- 1. Khoá dòng đối soát của hàng đợi e_treasury_ref ---------------------------------
+ALTER TABLE sync_error_queue ADD COLUMN treasury_reconciliation_id uuid;  -- tham chiếu transaction.treasury_reconciliation(id), không khoá ngoại
+COMMENT ON COLUMN sync_error_queue.treasury_reconciliation_id IS
+  'Dòng đối soát Kho bạc của mục e_treasury_ref (BR-046, T3.C1). Chỉ có ở dòng error_code = e_treasury_ref.';
+ALTER TABLE sync_error_queue
+  ADD CONSTRAINT chk_seq_treasury_recon CHECK (
+    treasury_reconciliation_id IS NULL OR error_code = 'e_treasury_ref');
+
+CREATE UNIQUE INDEX uq_sync_error_treasury_recon ON sync_error_queue (treasury_reconciliation_id)
+  WHERE treasury_reconciliation_id IS NOT NULL;
+
+DROP INDEX uq_sync_error_target;
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  WHERE status IN ('open', 'investigating');
+
+-- 3. Mã hồ sơ trong nhật ký gọi kết nối -----------------------------------------
+ALTER TABLE integration_call_log ADD COLUMN case_code text;
+ALTER TABLE integration_call_log
+  ADD CONSTRAINT chk_icl_case_code CHECK (case_code IS NULL OR case_code ~ '^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$');
+COMMENT ON COLUMN integration_call_log.case_code IS
+  'Mã hồ sơ của lần gọi nếu lời gọi gắn một hồ sơ (T3.C1). Không phải dữ liệu cá nhân.';
+CREATE INDEX idx_icl_case_code ON integration_call_log (case_code, occurred_at DESC)
+  WHERE case_code IS NOT NULL;
+
+-- 2. Theo dõi tờ khai thuế -------------------------------------------------------
+CREATE TABLE tax_declaration_tracking (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  declaration_ref       uuid NOT NULL UNIQUE,
+  declaration_id        text,
+  case_id               uuid NOT NULL,  -- tham chiếu shared.transaction_case(id), không khoá ngoại
+  case_code             text NOT NULL,
+  status                text NOT NULL DEFAULT 'processing',
+  submitted_at          timestamptz NOT NULL DEFAULT now(),
+  last_polled_at        timestamptz,
+  next_poll_at          timestamptz NOT NULL DEFAULT now(),
+  poll_count            integer NOT NULL DEFAULT 0,
+  result_at             timestamptz,
+  tax_notice_no         text,
+  result_event_id       uuid,  -- integration_outbox_event.id của tax.notice_received đã phát
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_tdt_status CHECK (status IN ('processing', 'determined', 'rejected', 'abandoned')),
+  CONSTRAINT chk_tdt_poll_count CHECK (poll_count >= 0),
+  CONSTRAINT chk_tdt_result CHECK (
+    (status = 'processing' AND result_at IS NULL)
+    OR (status = 'determined' AND result_at IS NOT NULL AND tax_notice_no IS NOT NULL)
+    OR (status IN ('rejected', 'abandoned') AND result_at IS NOT NULL))
+);
+COMMENT ON TABLE tax_declaration_tracking IS
+  'To khai thue cho ket qua; tac vu tax_obligation tham do va phat tax.notice_received (T3.C1, de xuat). Khong chua du lieu ca nhan.';
+COMMENT ON COLUMN tax_declaration_tracking.status IS
+  'abandoned: quá số lần thăm dò tối đa (cấu hình, CC-17); ghi nhật ký và cảnh báo, không tự quyết thay cơ quan thuế.';
+CREATE INDEX idx_tdt_due ON tax_declaration_tracking (next_poll_at) WHERE status = 'processing';
+CREATE INDEX idx_tdt_case ON tax_declaration_tracking (case_id, submitted_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON tax_declaration_tracking
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+GRANT SELECT, INSERT, UPDATE ON tax_declaration_tracking TO svc_integration_gateway;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/reporting/migrations/V004__export_integration_reconciliation.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/reporting/migrations/V004__export_integration_reconciliation.sql
+--
+-- Task T3.C1 (gom "Cần sửa hợp đồng" của T3.1, T3.3). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- chk_export_report_code thêm hai mã cho luồng kết xuất có phê duyệt POST /api/v1/admin/exports:
+--   integration_call_log      nhật ký gọi kết nối (QT-IL7). Chỉ siêu dữ liệu, không có nội dung thông
+--                             điệp (QT-IL4) và không có dữ liệu cá nhân (includes_personal_data = false).
+--                             Quyền integration.log.export. Dưới ngưỡng export_approval_records,
+--                             integration-gateway trả thẳng ở POST /admin/integrations/api-calls/export;
+--                             vượt ngưỡng thì 422 EXPORT_APPROVAL_REQUIRED và màn A-14 tạo yêu cầu ở đây.
+--   treasury_reconciliation   bảng đối soát Kho bạc (A-07). Có nội dung chuyển khoản nguyên văn, có thể
+--                             chứa số định danh đã che: includes_personal_data = true. Quyền
+--                             treasury.reconcile.read cộng export.small hoặc export.large; quản trị hệ
+--                             thống không tạo được (ràng buộc 9).
+-- reporting-service thuộc Mốc 4 (T4.1): tới khi đó hai mã chưa có nơi xử lý.
+-- Phụ thuộc: reporting V001, V002, V003.
+-- =============================================================================
+
+SET search_path TO reporting, common, public;
+
+ALTER TABLE report_export_request DROP CONSTRAINT chk_export_report_code;
+ALTER TABLE report_export_request ADD CONSTRAINT chk_export_report_code CHECK (report_code IN
+  ('case_volume', 'case_by_admin_unit', 'case_by_type', 'article55_pass_rate',
+   'revenue_by_fee_type', 'escrow_balance', 'audit_trail', 'case_list',
+   'integration_call_log', 'treasury_reconciliation'));
+
+CALL common.transfer_schema_ownership('reporting');
+
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem
 -- db/README.md mục "Dữ liệu không nằm trong migration".

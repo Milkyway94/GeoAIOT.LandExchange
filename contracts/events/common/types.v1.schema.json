@@ -389,6 +389,28 @@
       ],
       "x-source": "specs/schema.sql: CREATE TYPE parcel_trade_status",
       "description": "Enum parcel_trade_status (db/shared/migrations), cột land_parcel.trade_status."
+    },
+    "fee_type": {
+      "type": "string",
+      "enum": [
+        "personal_income_tax",
+        "registration_fee",
+        "appraisal_fee",
+        "change_registration_fee",
+        "notary_fee",
+        "other"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE fee_type",
+      "description": "Loại khoản thu (fee_item.fee_type). Thêm ở T3.C1."
+    },
+    "fee_payer_role": {
+      "type": "string",
+      "enum": [
+        "transferor",
+        "transferee"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE fee_payer_role",
+      "description": "Bên nộp (fee_item.payer_role). Thêm ở T3.C1."
     }
   }
 }

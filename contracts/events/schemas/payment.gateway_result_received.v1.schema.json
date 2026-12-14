@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.gateway_result_received v1",
+  "description": "Đề xuất của tài liệu (task T3.C1). integration-gateway phát sau khi nhận POST /api/v1/webhooks/payment-gateway, kiểm chữ ký và lược đồ đạt, ghi biên nhận (lần nhận trùng webhook_ref không phát lại). Webhook chữ ký sai không phát. transaction-service tiêu thụ: cập nhật payment_transaction ở trạng thái tạm tin; không đánh dấu khoản đã thu (docs/04 QT-F8, docs/05 mục 5.4).",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "payment.gateway_result_received"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "integration_webhook_receipt"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "receipt_id",
+        "order_code",
+        "provider_txn_ref",
+        "amount_vnd",
+        "gateway_status",
+        "paid_at",
+        "channel",
+        "receipt_no",
+        "received_at"
+      ],
+      "properties": {
+        "receipt_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "integration_webhook_receipt.id; cũng là aggregate_id."
+        },
+        "order_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "payment_order.order_code. Khoá phân vùng."
+        },
+        "provider_txn_ref": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã giao dịch của Cổng thanh toán."
+        },
+        "amount_vnd": {
+          "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+        },
+        "gateway_status": {
+          "type": "string",
+          "enum": [
+            "succeeded",
+            "failed",
+            "expired"
+          ],
+          "description": "Trạng thái cổng báo. Tạm tin (QT-F8): khoản chỉ sang paid khi đối soát Kho bạc khớp."
+        },
+        "paid_at": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Có khi gateway_status = succeeded."
+        },
+        "channel": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Phương thức thanh toán cổng báo."
+        },
+        "receipt_no": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Số biên lai cổng báo."
+        },
+        "received_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp",
+          "description": "Thời điểm integration-gateway nhận webhook và kiểm chữ ký xong."
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "gateway_status": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "paid_at": {
+                "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "unevaluatedProperties": false
+}
