@@ -1,10 +1,12 @@
 // Logic thuần của nút bước 7 trên A-03 (docs/01 bước 7 và bảng chuyển trạng thái; docs/04 QT-F14, QT-F15).
 import { ApiError, errorMessage } from "@/api/errors";
+import type { components as LandParcel } from "@/api/generated/land-parcel-service";
 import type { components } from "@/api/generated/transaction-service";
 
 type CaseType = components["schemas"]["CaseType"];
 type CaseState = components["schemas"]["CaseState"];
 type FeeItem = components["schemas"]["FeeItem"];
+type Certificate = LandParcel["schemas"]["Certificate"];
 
 /** Chuyển nhượng, tặng cho, thừa kế cấp Giấy chứng nhận mới; thế chấp, cho thuê thì không (docs/01 mục 2). */
 const NEW_CERT_TYPES: readonly CaseType[] = ["transfer", "gift", "inheritance"];
@@ -40,26 +42,59 @@ export function registrationBlocker(
   return null;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Thế chấp: số đăng ký thế chấp do cơ quan đăng ký cấp, bắt buộc khi hoàn tất (QT-F15, QT-MD5; T3.C2). */
+export function needsRegistrationNo(t: CaseType | undefined): boolean {
+  return t === "mortgage";
+}
 
-export function completeRegistrationError(t: CaseType | undefined, certId: string): string | null {
-  if (!issuesNewCertificate(t)) return null;
-  const v = certId.trim();
-  if (!v) return "Nhập mã định danh Giấy chứng nhận mới.";
-  if (!UUID.test(v)) return "Mã định danh Giấy chứng nhận mới không đúng dạng UUID.";
+export const REGISTRATION_NO_MAX = 100;
+
+export interface CompleteRegistrationInput {
+  certId: string;
+  registrationNo: string;
+  note: string;
+}
+
+export function completeRegistrationError(t: CaseType | undefined, input: Pick<CompleteRegistrationInput, "certId" | "registrationNo">): string | null {
+  if (issuesNewCertificate(t) && !input.certId) return "Chọn Giấy chứng nhận mới trong danh sách Giấy chứng nhận của thửa.";
+  if (needsRegistrationNo(t)) {
+    const v = input.registrationNo.trim();
+    if (!v) return "Nhập số đăng ký thế chấp do cơ quan đăng ký đất đai cấp.";
+    if (v.length > REGISTRATION_NO_MAX) return `Số đăng ký thế chấp tối đa ${REGISTRATION_NO_MAX} ký tự.`;
+  }
   return null;
 }
 
-/** Thân gửi đi (chưa có signature): thế chấp, cho thuê không gửi new_certificate_id; ghi chú rỗng thì bỏ. */
-export function completeRegistrationBody(t: CaseType | undefined, certId: string, note: string): { new_certificate_id?: string; note?: string } {
+/**
+ * Thân gửi đi (chưa có signature): new_certificate_id chỉ với chuyển nhượng, tặng cho, thừa kế; registration_no chỉ với thế
+ * chấp (hình thức khác gửi thì 400); ghi chú rỗng thì bỏ.
+ */
+export function completeRegistrationBody(
+  t: CaseType | undefined,
+  input: CompleteRegistrationInput,
+): { new_certificate_id?: string; registration_no?: string; note?: string } {
   return {
-    ...(issuesNewCertificate(t) ? { new_certificate_id: certId.trim().toLowerCase() } : {}),
-    ...(note.trim() ? { note: note.trim() } : {}),
+    ...(issuesNewCertificate(t) ? { new_certificate_id: input.certId } : {}),
+    ...(needsRegistrationNo(t) ? { registration_no: input.registrationNo.trim() } : {}),
+    ...(input.note.trim() ? { note: input.note.trim() } : {}),
   };
 }
 
+/** Giấy chứng nhận chọn được (QT-F15a): của chính thửa, status issued. Máy chủ kiểm thêm "khác Giấy chứng nhận lúc lập hồ sơ". */
+export function selectableCertificates(certs: readonly Certificate[] | undefined): Certificate[] {
+  return (certs ?? []).filter((c) => c.id && c.status === "issued");
+}
+
+const CERT_ISSUE_TEXT: Readonly<Record<string, string>> = {
+  not_found: "Giấy chứng nhận đã chọn không thuộc thửa đất của hồ sơ. Đồng bộ lại thửa từ VNPT iLIS rồi chọn lại.",
+  not_issued: "Giấy chứng nhận đã chọn chưa ở trạng thái đã cấp. Chọn Giấy chứng nhận mới đã cấp.",
+  same_as_current: "Giấy chứng nhận đã chọn là Giấy chứng nhận đang có lúc lập hồ sơ. Chọn Giấy chứng nhận mới do VNPT iLIS cấp.",
+};
+
 export function registrationErrorText(e: unknown): string {
   if (e instanceof ApiError) {
+    const cert = e.details.find((d) => d.field === "new_certificate_id" && d.issue && CERT_ISSUE_TEXT[d.issue]);
+    if (cert?.issue) return CERT_ISSUE_TEXT[cert.issue] ?? errorMessage(e);
     if (e.code === "CASE_INVALID_TRANSITION")
       return "Hồ sơ chưa đủ điều kiện chuyển bước: cần kết quả công chứng và (với chuyển nhượng, tặng cho, thừa kế) thông báo nghĩa vụ tài chính của cơ quan thuế.";
     if (e.code === "CONFLICT_STALE_VERSION") return "Hồ sơ vừa thay đổi ở nơi khác. Đã tải lại; kiểm tra rồi thực hiện lại.";

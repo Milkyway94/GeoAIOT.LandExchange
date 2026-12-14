@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import { Button, LoadingState, ErrorState } from "@/design";
 import { formatDate } from "@/lib/format";
+import { transactionValueLine } from "./approveValue";
 import {
   approveGate,
   buildApproveBody,
@@ -364,7 +365,8 @@ export function ApproveDialog({ target, verification, requiresTwoLevel, suppDraf
         d?.state === "pending_leader_approval"
           ? [d.message ?? "Giá trị giao dịch vượt ngưỡng, hồ sơ chuyển chờ lãnh đạo đơn vị duyệt thêm."]
           : ["Hồ sơ đã chuyển sang bước tiếp theo."];
-      onDone({ title: `Đã duyệt hồ sơ ${target.caseCode}`, lines: [...lines, ANCHOR_LINE] });
+      const value = transactionValueLine(d);
+      onDone({ title: `Đã duyệt hồ sơ ${target.caseCode}`, lines: [...lines, ...(value ? [value] : []), ANCHOR_LINE] });
     },
     onError: failureHandler(signing, setSubmitError),
   });

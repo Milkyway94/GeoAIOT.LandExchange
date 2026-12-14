@@ -125,8 +125,8 @@ const OWNER_NOT_HEIR =
 
 /** Thửa đang thế chấp một phần và cho thuê một phần (giả lập cho C-20, khối phần đất UI-25). */
 const PARTIAL_OPEN = [
-  { case_code: "GL-HS-0101", case_type: "mortgage" as const, state: "completed" as const, is_partial: true, partial_area_m2: 3000, partial_description: "Phần phía Đông (giả lập)" },
-  { case_code: "GL-HS-0102", case_type: "lease" as const, state: "completed" as const, is_partial: true, partial_area_m2: 1200, partial_description: "Phần phía Nam (giả lập)" },
+  { case_code: "GL-HS-0101", case_type: "mortgage" as const, state: "completed" as const, is_partial: true, partial_area_m2: 3000, partial_description: "Phần phía Đông (giả lập)", lease_to: null },
+  { case_code: "GL-HS-0102", case_type: "lease" as const, state: "completed" as const, is_partial: true, partial_area_m2: 1200, partial_description: "Phần phía Nam (giả lập)", lease_to: "2028-12-31" },
 ];
 
 /**

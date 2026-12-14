@@ -3,11 +3,12 @@
 // Bước 7 trên A-03 (docs/01 bước 7, docs/04 QT-F14, QT-F15; đề xuất của tài liệu, task T3.C1). Quyền case.register.
 // Bắt đầu: contract_signing → registering. Hoàn tất: registering → completed, bắt buộc ký số (quyết định hành chính,
 // ghi nhật ký kiểm toán và ghi mốc tức thời, CLAUDE.md ràng buộc 6).
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "@/api/client";
-import { ApiError, unwrap } from "@/api/errors";
-import { Button } from "@/design";
+import { ApiError, errorMessage, unwrap } from "@/api/errors";
+import { Button, ErrorState, LoadingState } from "@/design";
+import { formatDate } from "@/lib/format";
 import { SigningPanel } from "@/features/signing/SigningPanel";
 import { newIdempotencyKey } from "../common/decisions";
 import { signOfficerAction, useOfficerSigning } from "../common/signing";
@@ -21,7 +22,16 @@ import {
   type DecisionOutcome,
   type DecisionTarget,
 } from "../verify/DecisionDialogs";
-import { completeRegistrationBody, completeRegistrationError, issuesNewCertificate, registrationErrorText } from "./registration";
+import { useCan } from "../common/useCan";
+import {
+  REGISTRATION_NO_MAX,
+  completeRegistrationBody,
+  completeRegistrationError,
+  issuesNewCertificate,
+  needsRegistrationNo,
+  registrationErrorText,
+  selectableCertificates,
+} from "./registration";
 import type { OfficerCaseDetail } from "./queries";
 
 interface Props {
@@ -94,11 +104,76 @@ export function StartRegistrationDialog({ target, onClose, onDone }: Props) {
   );
 }
 
+interface CertPickerProps {
+  parcelId: string;
+  value: string;
+  onChange: (id: string) => void;
+}
+
+/**
+ * Chọn Giấy chứng nhận mới trong certificates của GET /admin/parcels/{id} (QT-F15a). Giấy chứng nhận mới do VNPT iLIS cấp,
+ * vào sàn qua đồng bộ; chưa thấy thì đồng bộ lại thửa. Sàn không tự tạo Giấy chứng nhận (ràng buộc 3).
+ */
+function CertificatePicker({ parcelId, value, onChange }: CertPickerProps) {
+  const can = useCan();
+  const q = useQuery({
+    queryKey: ["admin", "parcel", parcelId],
+    queryFn: async () => (await unwrap(api.landParcel.GET("/admin/parcels/{id}", { params: { path: { id: parcelId } } }))).data,
+    enabled: parcelId !== "",
+  });
+  const resync = useMutation({
+    mutationFn: () => unwrap(api.landParcel.POST("/admin/parcels/{id}/resync", { params: { path: { id: parcelId } }, body: {} })),
+    onSuccess: () => void q.refetch(),
+  });
+  if (q.isPending) return <LoadingState label="Đang tải Giấy chứng nhận của thửa" lines={2} />;
+  if (q.isError) return <ErrorState blockName="Giấy chứng nhận của thửa" message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
+  const certs = selectableCertificates(q.data?.certificates);
+  return (
+    <fieldset className="a-form">
+      <legend className="field__label">
+        Giấy chứng nhận mới <span className="field__req">(bắt buộc)</span>
+      </legend>
+      {/* CẦN CHỐT: CC-212 — thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn. */}
+      {certs.length === 0 ? (
+        <p className="a-hint">Thửa chưa có Giấy chứng nhận đã cấp nào trên sàn. Đồng bộ lại thửa từ VNPT iLIS sau khi iLIS cấp Giấy chứng nhận mới.</p>
+      ) : (
+        certs.map((c) => (
+          <label key={c.id} className={c.id === value ? "a-reason on" : "a-reason"}>
+            <input type="radio" name="reg-cert" value={c.id} checked={c.id === value} onChange={() => onChange(c.id ?? "")} />
+            <span>
+              <span className="a-reason__name mono">{c.certificate_no ?? "—"}</span>
+              <span className="a-reason__basis">
+                Cấp ngày {formatDate(c.issued_date)}
+                {c.issued_by ? ` · ${c.issued_by}` : ""}
+              </span>
+            </span>
+          </label>
+        ))
+      )}
+      <span className="field__hint">Chọn Giấy chứng nhận mới do VNPT iLIS cấp, khác Giấy chứng nhận đang có lúc lập hồ sơ.</span>
+      {can("parcel.sync.trigger") ? (
+        <div>
+          <Button variant="secondary" size="sm" onClick={() => resync.mutate()} disabled={resync.isPending}>
+            {resync.isPending ? "Đang đồng bộ…" : "Đồng bộ lại thửa từ VNPT iLIS"}
+          </Button>
+          {resync.isError ? (
+            <span className="field__error" role="alert">
+              {errorMessage(resync.error)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
 /** Hoàn tất đăng ký biến động (UI-11, ký số case.complete_registration). */
 export function CompleteRegistrationDialog({ target, detail, onClose, onDone }: Props) {
   const caseType = detail.case_type;
   const needsCert = issuesNewCertificate(caseType);
+  const needsRegNo = needsRegistrationNo(caseType);
   const [certId, setCertId] = useState("");
+  const [registrationNo, setRegistrationNo] = useState("");
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -106,7 +181,7 @@ export function CompleteRegistrationDialog({ target, detail, onClose, onDone }: 
   const refresh = useRefreshCase();
   const signing = useOfficerSigning();
   const onFailure = failureHandler(signing, setSubmitError);
-  const validation = completeRegistrationError(caseType, certId);
+  const validation = completeRegistrationError(caseType, { certId, registrationNo });
   const ifMatch = String(target.version ?? "");
   const m = useMutation({
     mutationFn: async () => {
@@ -115,7 +190,7 @@ export function CompleteRegistrationDialog({ target, detail, onClose, onDone }: 
         targetType: "transaction_case",
         targetId: target.id,
         ifMatch,
-        body: completeRegistrationBody(caseType, certId, note),
+        body: completeRegistrationBody(caseType, { certId, registrationNo, note }),
         displayText: `Hoàn tất đăng ký biến động hồ sơ ${target.caseCode}`,
       });
       return unwrap(
@@ -169,17 +244,28 @@ export function CompleteRegistrationDialog({ target, detail, onClose, onDone }: 
         được miễn hoặc đã huỷ; iLIS đã xác nhận cập nhật biến động.
       </p>
       {needsCert ? (
-        <div className="field">
-          <label className="field__label" htmlFor="reg-cert">
-            Mã định danh Giấy chứng nhận mới <span className="field__req">(bắt buộc)</span>
-          </label>
-          {/* CẦN CHỐT: T3.3b-NEW-CERT-LOOKUP — hợp đồng chưa có đường tra Giấy chứng nhận mới do iLIS cấp; cán bộ nhập mã định danh. */}
-          <input id="reg-cert" className="field__control mono" value={certId} onChange={(e) => setCertId(e.target.value)} />
-          <span className="field__hint">Mã định danh (UUID) của Giấy chứng nhận mới đã đồng bộ từ VNPT iLIS.</span>
-        </div>
+        <CertificatePicker parcelId={detail.parcel_detail?.id ?? ""} value={certId} onChange={setCertId} />
       ) : (
         <p className="a-hint">Thế chấp, cho thuê chỉ đăng ký biến động trên Giấy chứng nhận đang có, không cấp Giấy chứng nhận mới.</p>
       )}
+      {needsRegNo ? (
+        <div className="field">
+          <label className="field__label" htmlFor="reg-no">
+            Số đăng ký thế chấp <span className="field__req">(bắt buộc)</span>
+          </label>
+          <input
+            id="reg-no"
+            className="field__control mono"
+            maxLength={REGISTRATION_NO_MAX}
+            value={registrationNo}
+            onChange={(e) => setRegistrationNo(e.target.value)}
+            aria-describedby="reg-no-hint"
+          />
+          <span id="reg-no-hint" className="field__hint">
+            Số do cơ quan đăng ký đất đai cấp khi đăng ký biện pháp bảo đảm; hệ thống ghi ngày đăng ký cùng lúc.
+          </span>
+        </div>
+      ) : null}
       <div className="field">
         <label className="field__label" htmlFor="reg-done-note">
           Ghi chú (không bắt buộc)

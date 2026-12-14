@@ -12,7 +12,9 @@ import { CitizenBlock } from "../shared/CitizenBlock";
 import { CaseSubmitSigning } from "../shared/CaseSubmitSigning";
 import { ALLOWED_MIME, uploadDocument, useDocumentTypes, validateFile } from "../shared/documents";
 import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
+import { PAYER_ROLE_LABEL } from "../payment/paymentView";
 import { FeePlaceholderList } from "../submit-types/FeePlaceholderList";
+import { FEE_PLACEHOLDER } from "../submit-types/typeView";
 import { documentRows, missingRequired } from "./submitView";
 
 type Detail = components["schemas"]["CitizenCaseDetail"];
@@ -143,7 +145,7 @@ function FeeTable({ fees }: { fees: components["schemas"]["CaseFees"] }) {
                 {i.name}
                 {i.rate_desc ? <span className="cc-muted"> · {i.rate_desc}</span> : null}
               </td>
-              <td>{i.payer_name ?? (i.payer_role === "transferor" ? "Bên chuyển" : "Bên nhận")}</td>
+              <td>{i.payer_name ?? (i.payer_role ? PAYER_ROLE_LABEL[i.payer_role] : "—")}</td>
               <td className="tr tn">{formatVnd(i.amount_vnd)}</td>
             </tr>
           ))}
@@ -202,6 +204,7 @@ export function FeeEstimate({ caseId, compact, caseType }: { caseId: string; com
             <>
               <FeeTable fees={d.data} />
               {d.data.notice ? <p className="cc-sub">{d.data.notice}</p> : null}
+              {placeholderType ? <p className="cc-sub">{FEE_PLACEHOLDER[placeholderType].note}</p> : null}
             </>
           )
         ) : null

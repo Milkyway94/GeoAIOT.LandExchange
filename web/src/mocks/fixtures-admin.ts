@@ -14,6 +14,7 @@ type VerificationDetail = Tx["schemas"]["VerificationDetail"];
 type VerificationQueueItem = Tx["schemas"]["VerificationQueueItem"];
 type ParcelRestriction = Lp["schemas"]["ParcelRestriction"];
 type AdminParcel = Lp["schemas"]["AdminParcel"];
+type AdminParcelDetail = Lp["schemas"]["AdminParcelDetail"];
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 type LedgerStatus = Bc["schemas"]["LedgerStatus"];
 type RejectReason = Tx["schemas"]["RejectReason"];
@@ -123,10 +124,17 @@ export const MOCK_ADMIN_CASES: readonly OfficerCaseSummary[] = [
     declared_price_vnd: 900_000_000, price_deviation_pct: null, risk_flags: [],
     assigned_officer: OFFICER, submitted_at: "2026-11-05T10:15:00+07:00", current_step_due_at: "2026-12-22T17:00:00+07:00", sla_breached: false, version: 9,
   },
+  {
+    // Thế chấp đang đăng ký biện pháp bảo đảm: hoàn tất phải nhập số đăng ký thế chấp (QT-F15, T3.C2).
+    id: id(9), case_code: "GL-HS-2026-0009", case_type: "mortgage", state: "registering", step_no: 7,
+    parcel: { parcel_code: "711-GL-2026", area_m2: 420, admin_unit: TAN_AN },
+    declared_price_vnd: null, price_deviation_pct: null, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-20T09:30:00+07:00", current_step_due_at: "2026-12-24T17:00:00+07:00", sla_breached: false, version: 6,
+  },
 ];
 
 export const MOCK_CASE_FACETS = {
-  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1, contract_signing: 1, registering: 1 },
+  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1, contract_signing: 1, registering: 2 },
   sla_breached: 1,
   awaiting_supplement: 1,
   suspended: 0,
@@ -198,7 +206,7 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       { id: id(702), document_type: { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
     ],
     active_restrictions: [],
-    fees: { items: summary.id === id(8) ? REGISTERING_FEES : [], totals: {} },
+    fees: { items: summary.id === id(8) ? REGISTERING_FEES : summary.id === id(9) ? MORTGAGE_REG_FEES : [], totals: {} },
     history: [
       { id: id(801), to_state: "submitted", action_code: "case.submit", actor_kind: "citizen", actor_label: "Công dân giả lập A", occurred_at: summary.submitted_at ?? undefined },
       ...(summary.state === "submitted"
@@ -218,6 +226,12 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
 const REGISTERING_FEES = [
   { id: id(1201), fee_type: "change_registration_fee" as const, name: "Phí đăng ký biến động", amount_vnd: 350_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0081" },
   { id: id(1202), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "transferor" as const, status: "waived" as const },
+];
+
+/** Khoản thu của hồ sơ thế chấp đang đăng ký (BR-090: phí đăng ký thế chấp, bên thế chấp nộp). Số tiền giả lập. */
+const MORTGAGE_REG_FEES = [
+  { id: id(1211), fee_type: "mortgage_registration_fee" as const, name: "Phí đăng ký thế chấp", amount_vnd: 350_000, payer_role: "mortgagor" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0091" },
+  { id: id(1212), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "mortgagor" as const, status: "waived" as const },
 ];
 
 /** Hàng chờ xác thực: hồ sơ đã tiếp nhận (chờ nhận xử lý, bước "Nhận hồ sơ" của A-04) và đang xác thực. */
@@ -419,4 +433,21 @@ export function mockAuditProof(auditLogId: string): AnchorProof | null {
     audit_log_id: auditLogId, record_type: "sync_error_resolution", primary_network: "besu", anchor_status: "pending",
     record_hash: "0x0d1f3b5a7c9e2d4f6a8c0b2e4d6f8a1c3e5b7d9f0a2c4e6b8d1f3a5c7e9b0d21", hash_chain_seq: 52_240, anchors: [],
   };
+}
+
+/**
+ * GET /admin/parcels/{id} (AdminParcelDetail) cho hộp thoại hoàn tất đăng ký (QT-F15a): Giấy chứng nhận cũ đã bị thay và
+ * Giấy chứng nhận mới do iLIS cấp vào sàn qua đồng bộ. Số Giấy chứng nhận giả lập.
+ */
+export function mockAdminParcelDetail(parcelId: string): AdminParcelDetail {
+  const summary = MOCK_ADMIN_CASES.find((c) => id(500 + Number(c.id?.slice(-2))) === parcelId);
+  const base = summary ? mockCaseDetail(summary).parcel_detail : undefined;
+  return {
+    ...(base ?? { id: parcelId, parcel_code: "000-GL-2026", area_m2: 0, admin_unit: TAN_AN }),
+    id: parcelId,
+    certificates: [
+      { id: id(1301), certificate_no: "GL-CS 000148", issued_date: "2019-05-14", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "replaced" },
+      { id: id(1302), certificate_no: "GL-CS 009301", issued_date: "2026-12-11", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "issued" },
+    ],
+  } as AdminParcelDetail;
 }

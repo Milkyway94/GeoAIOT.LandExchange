@@ -9,10 +9,22 @@ import { useAllowedCaseTypes } from "./queries";
 import { ParcelParts } from "./ParcelParts";
 import { SaveBar } from "./SaveBar";
 import { ScopeFields } from "./ScopeFields";
-import { AREA_DECIMALS, TAX_CODE_PATTERN, fromApiNumber, mortgageTermProblem, partiesOf, sameScope, scopeFromDetail, validateScope } from "./typeView";
+import { counterPartyId, counterPartyPlan } from "./parties";
+import {
+  AREA_DECIMALS,
+  LOAN_PURPOSE_LABEL,
+  TAX_CODE_PATTERN,
+  fromApiNumber,
+  mortgageTermProblem,
+  partiesOf,
+  sameScope,
+  scopeFromDetail,
+  validateScope,
+} from "./typeView";
 import { useDraftSave } from "./useDraftSave";
 
 type Detail = components["schemas"]["CitizenCaseDetail"];
+type LoanPurpose = keyof typeof LOAN_PURPOSE_LABEL;
 
 interface FormProps {
   detail: Detail;
@@ -39,8 +51,9 @@ export function MortgageForm({ detail, onDirty, onNext }: FormProps) {
   // Phần còn trống tính cả phần của chính hồ sơ này (đã nằm trong committed nếu hồ sơ là một phần).
   const maxUnits = remaining !== null ? remaining + ownPartial : null;
   const [name, setName] = useState(md?.credit_institution_name ?? "");
-  const [code, setCode] = useState(md?.credit_institution_code ?? "");
-  const [taxCode, setTaxCode] = useState("");
+  const [branch, setBranch] = useState(md?.credit_institution_branch ?? "");
+  const [purpose, setPurpose] = useState<LoanPurpose | null>(md?.loan_purpose ?? null);
+  const [taxCode, setTaxCode] = useState(mortgagee?.tax_code ?? "");
   const [amount, setAmount] = useState(formatPriceInput(md?.secured_amount_vnd ?? null));
   const [from, setFrom] = useState(md?.term_from ?? "");
   const [to, setTo] = useState(md?.term_to ?? "");
@@ -64,7 +77,7 @@ export function MortgageForm({ detail, onDirty, onNext }: FormProps) {
     const found: Errors = {};
     const secured = parsePriceInput(amount);
     if (!name.trim()) found.name = "Nhập tên tổ chức tín dụng nhận thế chấp đúng như trên hợp đồng.";
-    if (!mortgagee && !TAX_CODE_PATTERN.test(taxCode)) found.taxCode = "Mã số doanh nghiệp gồm 10 chữ số (chi nhánh thêm 3 chữ số).";
+    if (!TAX_CODE_PATTERN.test(taxCode)) found.taxCode = "Mã số doanh nghiệp gồm 10 chữ số (chi nhánh thêm 3 chữ số).";
     if (secured === null || secured <= 0) found.amount = "Nhập số tiền được bảo đảm, đơn vị đồng.";
     const term = mortgageTermProblem(from, to, byObligation, note);
     if (term) found.term = term;
@@ -73,22 +86,27 @@ export function MortgageForm({ detail, onDirty, onNext }: FormProps) {
     setErrors(found);
     if (Object.keys(found).length > 0 || secured === null) return;
     const scopeChanged = !sameScope(scope, initialScope);
-    const partyNeeded = !mortgagee || taxCode !== "";
-    const patch = scopeChanged || partyNeeded
-      ? {
-          ...(scopeChanged ? sc.fields : {}),
-          ...(partyNeeded ? { parties: [{ role: "mortgagee" as const, party_kind: "organization" as const, tax_code: taxCode }] } : {}),
-        }
-      : null;
+    // Bên nhận thế chấp là tổ chức: sửa tại chỗ bằng id (tên, mã số doanh nghiệp), không thay dòng (QT-C9f).
+    const plan = counterPartyPlan(
+      detail.parties,
+      "mortgagee",
+      { role: "mortgagee", party_kind: "organization", full_name: name.trim(), tax_code: taxCode },
+      mortgagee,
+      mortgagee?.party_kind === "organization",
+    );
     save.mutate(
       {
-        patch,
+        patch: { ...(scopeChanged ? sc.fields : {}), parties: plan.parties },
+        pruneId: plan.pruneId,
         detail: {
           kind: "mortgage",
           build: (fresh) => ({
-            mortgagee_party_id: partiesOf(fresh.parties, "mortgagee")[0]?.id ?? "",
+            mortgagee_party_id: counterPartyId(fresh.parties, "mortgagee", plan.pruneId),
             credit_institution_name: name.trim(),
-            credit_institution_code: code.trim() || null,
+            // QT-MD7: chưa có danh mục tổ chức tín dụng (CC-85), mã để trống.
+            credit_institution_code: null,
+            credit_institution_branch: branch.trim() || null,
+            loan_purpose: purpose,
             secured_amount_vnd: secured,
             term_from: from,
             term_to: byObligation ? null : to,
@@ -111,24 +129,26 @@ export function MortgageForm({ detail, onDirty, onNext }: FormProps) {
       </p>
       <fieldset className="ac-fs">
         <legend className="cc-h4">Bên nhận thế chấp</legend>
-        {/* CẦN CHỐT: docs/07 mục 2 dòng 8 — chưa có endpoint danh mục tổ chức tín dụng đã kết nối với sàn; nhập theo hợp đồng. */}
+        {/* CẦN CHỐT: CC-85 — chưa có danh mục và endpoint tổ chức tín dụng; QT-MD7 cho nhập tên tự do, mã để trống. */}
         <p className="cc-sub">
           Danh mục tổ chức tín dụng đã kết nối với sàn đang chờ Văn phòng Đăng ký đất đai thành phố công bố. Trong thời gian chờ,
           nhập đúng tên và mã số doanh nghiệp của tổ chức tín dụng như trên hợp đồng thế chấp; cán bộ đối chiếu khi tiếp nhận.
         </p>
         <div className="st-grid2">
           <TextField id="st-ci-name" label="Tổ chức tín dụng" required value={name} onChange={(e) => touch(setName)(e.target.value)} error={errors.name} />
-          <TextField id="st-ci-code" label="Mã tổ chức tín dụng" value={code} onChange={(e) => touch(setCode)(e.target.value)} hint="Nếu hợp đồng có ghi." />
+          <TextField
+            id="st-ci-branch"
+            label="Chi nhánh, phòng giao dịch"
+            maxLength={200}
+            value={branch}
+            onChange={(e) => touch(setBranch)(e.target.value)}
+            hint="Nơi ký hợp đồng thế chấp"
+          />
         </div>
-        {mortgagee ? (
-          <p className="cc-sub">
-            Bên nhận thế chấp đã khai: <strong>{mortgagee.full_name}</strong>. Nhập mã số doanh nghiệp bên dưới nếu cần đổi.
-          </p>
-        ) : null}
         <TextField
           id="st-ci-tax"
           label="Mã số doanh nghiệp của bên nhận thế chấp"
-          required={!mortgagee}
+          required
           inputMode="numeric"
           value={taxCode}
           onChange={(e) => touch(setTaxCode)(e.target.value.replace(/[^0-9-]/g, "").slice(0, 14))}
@@ -163,6 +183,18 @@ export function MortgageForm({ detail, onDirty, onNext }: FormProps) {
             {errors.term}
           </p>
         ) : null}
+        <fieldset className="st-mode" aria-describedby="st-purpose-hint">
+          <legend className="lb">Mục đích vay</legend>
+          {(Object.keys(LOAN_PURPOSE_LABEL) as LoanPurpose[]).map((k) => (
+            <label key={k} className="cc-radio">
+              <input type="radio" name="st-purpose" checked={purpose === k} onChange={() => touch(setPurpose)(k)} />
+              {LOAN_PURPOSE_LABEL[k]}
+            </label>
+          ))}
+          <span id="st-purpose-hint" className="cc-sub">
+            Thông tin thống kê, không ảnh hưởng điều kiện
+          </span>
+        </fieldset>
       </fieldset>
       <ScopeFields
         idPrefix="st-mg"

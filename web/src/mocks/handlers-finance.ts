@@ -133,6 +133,8 @@ export const financeHandlers = [
         holding_total_vnd: held.reduce((s2, e) => s2 + (e.amount_vnd ?? 0), 0),
         revenue_period: { from, to, collected_vnd: isEmpty() ? 0 : 71_350_000 },
         pending_reconciliation_count: isEmpty() ? 0 : 2,
+        // Tài khoản tạm giữ đã che (QT-F24, T3.C2); số giả lập.
+        treasury_account_masked: "•••• 0001",
         mismatch_count: mismatch,
         last_reconciled_at: isEmpty() ? null : "2026-12-08T06:00:00+07:00",
       },

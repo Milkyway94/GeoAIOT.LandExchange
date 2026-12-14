@@ -1,13 +1,16 @@
 // Danh sách người nhận thừa kế của C-19. Hàm thuần, có kiểm thử đơn vị. Phần nhận giữ bằng số nguyên
 // (1/10.000 % hoặc 0,01 m²) để tổng đúng tuyệt đối 100%.
+// Từ T3.C2 (QT-C2a, QT-C9f, QT-ID6b): dòng heir của người khai do hệ thống tạo khi lập hồ sơ, nhận bằng is_me; dòng đã
+// lưu gửi lại bằng id (không gửi lại số định danh); chỉ dòng mới phải có số định danh đầy đủ.
 import type { components } from "@/api/generated/transaction-service";
+import { keptParties, type PartyInput } from "./parties";
 import {
   AREA_DECIMALS,
   NATIONAL_ID_PATTERN,
   PCT_DECIMALS,
   formatScaled,
   fromApiNumber,
-  isCreatorRow,
+  isMyRow,
   parseScaled,
   partiesOf,
   shareTotal,
@@ -17,17 +20,24 @@ import {
 } from "./typeView";
 
 type CaseParty = components["schemas"]["CaseParty"];
-type PartyInput = NonNullable<components["schemas"]["CasePatchRequest"]["parties"]>[number];
 
 export interface HeirRow {
   key: string;
-  /** Số định danh đầy đủ vừa nhập; rỗng với dòng đọc từ máy chủ chưa nhập lại. */
+  /** id dòng case_party đã lưu; null với dòng mới thêm trên màn hình. */
+  id: string | null;
+  /** Dòng của người khai hồ sơ (is_me): không xoá được, không đổi người. */
+  isMe: boolean;
+  /** Số định danh đầy đủ vừa nhập; chỉ dòng mới. */
   nationalId: string;
   /** Số đã che do máy chủ trả (dòng đã lưu). */
   masked: string | null;
   fullName: string | null;
   relation: string;
   share: string;
+  /** Công dân tự khai (resides_abroad). */
+  residesAbroad: boolean;
+  /** Hệ thống suy từ dữ liệu dân cư (is_minor), chỉ đọc; null là chưa biết. */
+  isMinor: boolean | null;
 }
 
 export function decimalsOf(mode: ShareMode): number {
@@ -42,37 +52,37 @@ function partyShareUnits(p: CaseParty, mode: ShareMode): number | null {
   return mode === "percentage" ? fromApiNumber(p.share_pct, PCT_DECIMALS) : fromApiNumber(p.share_area_m2, AREA_DECIMALS);
 }
 
-/** Dòng của người khai (không sửa được qua PATCH: dòng người lập hồ sơ được giữ nguyên, docs/04 QT-C9a). */
-export function creatorHeir(parties: readonly CaseParty[] | undefined, meMasked: string | null | undefined): CaseParty | null {
-  return partiesOf(parties, "heir").find((p) => isCreatorRow(p, meMasked)) ?? null;
+let rowSeq = 0;
+export function newHeirRow(): HeirRow {
+  rowSeq += 1;
+  return { key: `new-${rowSeq}`, id: null, isMe: false, nationalId: "", masked: null, fullName: null, relation: "", share: "", residesAbroad: false, isMinor: null };
 }
 
-export function creatorShareUnits(creator: CaseParty | null, mode: ShareMode): number {
-  return creator ? (partyShareUnits(creator, mode) ?? 0) : 0;
-}
-
-/** Dòng người nhận đã lưu (trừ người khai) thành dòng sửa được. */
-export function heirRowsFromParties(parties: readonly CaseParty[] | undefined, meMasked: string | null | undefined, mode: ShareMode): HeirRow[] {
-  return partiesOf(parties, "heir")
-    .filter((p) => !isCreatorRow(p, meMasked))
-    .map((p, i) => ({
-      key: p.id ?? `saved-${i}`,
-      nationalId: "",
-      masked: p.national_id_masked ?? null,
-      fullName: p.full_name ?? null,
-      relation: p.relation_to_subject ?? "",
-      share: shareText(partyShareUnits(p, mode), mode),
-    }));
+/** Mọi dòng heir đã lưu thành dòng sửa được; dòng của người khai lên đầu. */
+export function heirRowsFromParties(parties: readonly CaseParty[] | undefined, mode: ShareMode): HeirRow[] {
+  const heirs = partiesOf(parties, "heir");
+  const ordered = [...heirs.filter(isMyRow), ...heirs.filter((p) => !isMyRow(p))];
+  return ordered.map((p, i) => ({
+    key: p.id ?? `saved-${i}`,
+    id: p.id ?? null,
+    isMe: isMyRow(p),
+    nationalId: "",
+    masked: p.national_id_masked ?? null,
+    fullName: p.full_name ?? null,
+    relation: p.relation_to_subject ?? "",
+    share: shareText(partyShareUnits(p, mode), mode),
+    residesAbroad: p.resides_abroad === true,
+    isMinor: p.is_minor ?? null,
+  }));
 }
 
 export function rowShareUnits(row: HeirRow, mode: ShareMode): number | null {
   return parseScaled(row.share, decimalsOf(mode));
 }
 
-/** Tổng gồm phần của người khai và các dòng đang sửa; dòng nhập sai dạng tính là 0 (đã báo lỗi tại dòng). */
-export function heirTotal(rows: readonly HeirRow[], creatorUnits: number, hasCreator: boolean, mode: ShareMode, parcelAreaUnits: number): ShareTotal {
-  const shares = rows.map((r) => rowShareUnits(r, mode) ?? 0);
-  return shareTotal(mode, hasCreator ? [creatorUnits, ...shares] : shares, parcelAreaUnits);
+/** Tổng phần nhận của mọi dòng; dòng nhập sai dạng tính là 0 (đã báo lỗi tại dòng). */
+export function heirTotal(rows: readonly HeirRow[], mode: ShareMode, parcelAreaUnits: number): ShareTotal {
+  return shareTotal(mode, rows.map((r) => rowShareUnits(r, mode) ?? 0), parcelAreaUnits);
 }
 
 export interface HeirValidation {
@@ -80,40 +90,58 @@ export interface HeirValidation {
   parties: PartyInput[] | null;
 }
 
-/**
- * Kiểm từng dòng và dựng các bên gửi trong PATCH (vai heir). PATCH thay mọi bên trừ người lập hồ sơ, nên mọi dòng phải có
- * số định danh đầy đủ; dòng đã lưu chỉ còn số đã che thì phải nhập lại (CẦN CHỐT: T3.5-PARTY-KEEP).
- */
+function rowError(r: HeirRow, mode: ShareMode, seen: ReadonlySet<string>): { nationalId?: string; share?: string } {
+  const err: { nationalId?: string; share?: string } = {};
+  if (r.id === null) {
+    if (!NATIONAL_ID_PATTERN.test(r.nationalId)) err.nationalId = "Số định danh cá nhân gồm 12 chữ số.";
+    else if (seen.has(r.nationalId)) err.nationalId = "Người nhận này đã có trong danh sách.";
+  }
+  const units = rowShareUnits(r, mode);
+  if (units === null || units <= 0) {
+    err.share = mode === "percentage" ? "Nhập phần trăm lớn hơn 0, tối đa bốn chữ số thập phân." : "Nhập diện tích lớn hơn 0, tối đa hai chữ số thập phân.";
+  }
+  return err;
+}
+
+/** Kiểm từng dòng và dựng các dòng vai heir của PATCH: dòng đã lưu theo id, dòng mới kèm số định danh. */
 export function validateHeirs(rows: readonly HeirRow[], mode: ShareMode): HeirValidation {
   const rowErrors: HeirValidation["rowErrors"] = {};
   const parties: PartyInput[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
-    const err: { nationalId?: string; share?: string } = {};
-    if (!NATIONAL_ID_PATTERN.test(r.nationalId)) {
-      err.nationalId = r.masked
-        ? "Nhập lại số định danh đầy đủ: hệ thống chỉ trả số đã che, cần nhập lại khi lưu thay đổi danh sách."
-        : "Số định danh cá nhân gồm 12 chữ số.";
-    } else if (seen.has(r.nationalId)) {
-      err.nationalId = "Người nhận này đã có trong danh sách.";
-    }
-    seen.add(r.nationalId);
-    const units = rowShareUnits(r, mode);
-    if (units === null || units <= 0) {
-      err.share = mode === "percentage" ? "Nhập phần trăm lớn hơn 0, tối đa bốn chữ số thập phân." : "Nhập diện tích lớn hơn 0, tối đa hai chữ số thập phân.";
-    }
+    const err = rowError(r, mode, seen);
+    if (r.id === null) seen.add(r.nationalId);
     if (err.nationalId || err.share) {
       rowErrors[r.key] = err;
       continue;
     }
-    const value = toApiNumber(units ?? 0, decimalsOf(mode));
+    const value = toApiNumber(rowShareUnits(r, mode) ?? 0, decimalsOf(mode));
     parties.push({
+      ...(r.id ? { id: r.id } : { national_id: r.nationalId }),
       role: "heir",
       party_kind: "citizen",
-      national_id: r.nationalId,
       relation_to_subject: r.relation.trim() || null,
+      resides_abroad: r.residesAbroad,
       ...(mode === "percentage" ? { share_pct: value } : { share_area_m2: value }),
     });
   }
   return { rowErrors, parties: Object.keys(rowErrors).length === 0 ? parties : null };
+}
+
+/** parties đầy đủ của PATCH hồ sơ thừa kế: giữ mọi dòng không phải heir (decedent, đồng sở hữu...) theo id, cộng các dòng heir. */
+export function inheritanceParties(saved: readonly CaseParty[] | undefined, heirs: readonly PartyInput[]): PartyInput[] {
+  return [...keptParties(saved, ["heir"]), ...heirs];
+}
+
+export interface ReviewFlag {
+  name: string;
+  minor: boolean;
+  abroad: boolean;
+}
+
+/** Người nhận cần cán bộ xét riêng (chưa đủ 18 tuổi, đang ở nước ngoài): không chặn gửi (QT-ID6b, docs/07 C-19). */
+export function reviewFlags(rows: readonly HeirRow[]): ReviewFlag[] {
+  return rows
+    .map((r, i) => ({ name: r.fullName ?? `Người nhận ${i + 1}`, minor: r.isMinor === true, abroad: r.residesAbroad }))
+    .filter((f) => f.minor || f.abroad);
 }

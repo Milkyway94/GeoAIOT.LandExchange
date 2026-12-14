@@ -2,7 +2,7 @@
 
 import type { components } from "@/api/generated/transaction-service";
 import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
-import { formatArea } from "@/lib/format";
+import { formatArea, formatDate } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { useAllowedCaseTypes, useCompatibility } from "./queries";
 import { COMPAT_LABEL, compatCell, findCompat } from "./typeView";
@@ -56,6 +56,7 @@ export function ParcelParts({ parcelCode, caseType, ownCaseCode }: ParcelPartsPr
                       <span>
                         <strong>{c.case_type ? CASE_TYPE_LABEL[c.case_type] : "Hồ sơ"}</strong> <span className="mono">{c.case_code}</span>
                         {c.is_partial ? ` · ${formatArea(c.partial_area_m2)}${c.partial_description ? ` · ${c.partial_description}` : ""}` : " · toàn bộ thửa"}
+                        {c.lease_to ? ` · Hợp đồng đến ${formatDate(c.lease_to)}` : null}
                       </span>
                       {compat.isSuccess ? (
                         <span className={`st-cell st-cell--${cell} st-parts__verdict`}>{COMPAT_LABEL[cell]}</span>

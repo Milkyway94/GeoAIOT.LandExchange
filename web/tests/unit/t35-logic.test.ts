@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateHeirs, heirTotal, type HeirRow } from "@/features/citizen/submit-types/heirs";
+import { heirRowsFromParties, heirTotal, inheritanceParties, reviewFlags, validateHeirs, type HeirRow } from "@/features/citizen/submit-types/heirs";
 import {
   FEE_PLACEHOLDER,
   PCT_DECIMALS,
@@ -61,17 +61,31 @@ describe("số thập phân chính xác của phần nhận", () => {
 });
 
 describe("người nhận thừa kế", () => {
-  const row = (over: Partial<HeirRow>): HeirRow => ({ key: "k", nationalId: "", masked: null, fullName: null, relation: "", share: "", ...over });
-
-  it("dòng đã lưu chỉ còn số đã che phải nhập lại số định danh đầy đủ", () => {
-    const v = validateHeirs([row({ key: "a", masked: "0920•••••133", share: "40" })], "percentage");
-    expect(v.parties).toBeNull();
-    expect(v.rowErrors.a?.nationalId).toMatch(/Nhập lại số định danh đầy đủ/);
+  const row = (over: Partial<HeirRow>): HeirRow => ({
+    key: "k",
+    id: null,
+    isMe: false,
+    nationalId: "",
+    masked: null,
+    fullName: null,
+    relation: "",
+    share: "",
+    residesAbroad: false,
+    isMinor: null,
+    ...over,
   });
 
-  it("dựng vai heir với share_pct, không gửi share_area_m2; trùng người thì báo", () => {
+  it("dòng đã lưu gửi lại bằng id, không gửi lại số định danh (QT-C9f)", () => {
+    const v = validateHeirs([row({ key: "a", id: "p-1", masked: "0920•••••133", share: "40", residesAbroad: true })], "percentage");
+    expect(v.rowErrors).toEqual({});
+    expect(v.parties).toEqual([{ id: "p-1", role: "heir", party_kind: "citizen", relation_to_subject: null, resides_abroad: true, share_pct: 40 }]);
+  });
+
+  it("dòng mới bắt buộc số định danh; dựng vai heir với share_pct; trùng người thì báo", () => {
+    const missing = validateHeirs([row({ key: "a", share: "40" })], "percentage");
+    expect(missing.rowErrors.a?.nationalId).toBe("Số định danh cá nhân gồm 12 chữ số.");
     const ok = validateHeirs([row({ key: "a", nationalId: "092012345133", share: "60", relation: "Vợ" })], "percentage");
-    expect(ok.parties).toEqual([{ role: "heir", party_kind: "citizen", national_id: "092012345133", relation_to_subject: "Vợ", share_pct: 60 }]);
+    expect(ok.parties).toEqual([{ national_id: "092012345133", role: "heir", party_kind: "citizen", relation_to_subject: "Vợ", resides_abroad: false, share_pct: 60 }]);
     const dup = validateHeirs(
       [row({ key: "a", nationalId: "092012345133", share: "50" }), row({ key: "b", nationalId: "092012345133", share: "50" })],
       "percentage",
@@ -79,9 +93,39 @@ describe("người nhận thừa kế", () => {
     expect(dup.rowErrors.b?.nationalId).toBe("Người nhận này đã có trong danh sách.");
   });
 
-  it("tổng tính cả phần của người khai", () => {
-    const t = heirTotal([row({ share: "70" })], 300_000, true, "percentage", 18_600);
-    expect(t.ok).toBe(true);
+  it("dòng của người khai nhận bằng is_me, lên đầu và tính vào tổng", () => {
+    const rows = heirRowsFromParties(
+      [
+        { id: "x", role: "heir", party_kind: "citizen", full_name: "B", share_pct: 70, is_me: false },
+        { id: "me", role: "heir", party_kind: "citizen", full_name: "A", share_pct: 30, is_me: true, is_minor: null },
+        { id: "d", role: "decedent", party_kind: "citizen", full_name: "C" },
+      ],
+      "percentage",
+    );
+    expect(rows.map((r) => [r.id, r.isMe])).toEqual([
+      ["me", true],
+      ["x", false],
+    ]);
+    expect(heirTotal(rows, "percentage", 18_600).ok).toBe(true);
+  });
+
+  it("giữ dòng decedent và bên khác bằng id khi gửi danh sách người nhận", () => {
+    const saved = [
+      { id: "d", role: "decedent" as const, party_kind: "citizen" as const },
+      { id: "me", role: "heir" as const, party_kind: "citizen" as const },
+    ];
+    expect(inheritanceParties(saved, [{ id: "me", role: "heir", party_kind: "citizen", share_pct: 100 }])).toEqual([
+      { id: "d", role: "decedent", party_kind: "citizen" },
+      { id: "me", role: "heir", party_kind: "citizen", share_pct: 100 },
+    ]);
+  });
+
+  it("người nhận chưa đủ 18 tuổi hoặc ở nước ngoài thì cần xét riêng, không chặn", () => {
+    const flags = reviewFlags([row({ fullName: "Khoa", isMinor: true }), row({ residesAbroad: true }), row({ fullName: "An" })]);
+    expect(flags).toEqual([
+      { name: "Khoa", minor: true, abroad: false },
+      { name: "Người nhận 2", minor: false, abroad: true },
+    ]);
   });
 });
 

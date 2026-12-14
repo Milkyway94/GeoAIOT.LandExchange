@@ -7,6 +7,7 @@ import { formatArea, formatDate, formatPriceShort, formatVnd } from "@/lib/forma
 import type { components } from "@/api/generated/transaction-service";
 import {
   FEE_STATUS_VIEW,
+  PAYER_ROLE_LABEL,
   canPay,
   dueText,
   feeSubline,
@@ -78,7 +79,7 @@ export function CaseRecap({ c }: { c: CaseDetail }) {
 function PayerBadge({ item }: { item: FeeItem }) {
   const mine = isMine(item);
   if (mine === true) return <Badge tone="i">Bạn</Badge>;
-  return <Badge tone="m">{item.payer_name || (item.payer_role === "transferee" ? "Bên nhận" : "Bên chuyển")}</Badge>;
+  return <Badge tone="m">{item.payer_name || (item.payer_role ? PAYER_ROLE_LABEL[item.payer_role] : "—")}</Badge>;
 }
 
 function RowMark({ item, checked, onToggle }: { item: FeeItem; checked: boolean; onToggle: () => void }) {

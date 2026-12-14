@@ -9,9 +9,11 @@ import { useAllowedCaseTypes } from "./queries";
 import { ParcelParts } from "./ParcelParts";
 import { SaveBar } from "./SaveBar";
 import { ScopeFields } from "./ScopeFields";
+import { counterPartyId, counterPartyPlan, type PartyInput } from "./parties";
 import {
   AREA_DECIMALS,
   NATIONAL_ID_PATTERN,
+  RENT_CYCLE_LABEL,
   TAX_CODE_PATTERN,
   fromApiNumber,
   leaseTermProblem,
@@ -27,14 +29,6 @@ type Detail = components["schemas"]["CitizenCaseDetail"];
 type RentCycle = components["schemas"]["LeaseRentCycle"];
 type PartyKind = "organization" | "citizen";
 
-/** Kỳ trả tiền thuê theo enum lease_rent_cycle (db/transaction). */
-const RENT_CYCLE_LABEL: Readonly<Record<RentCycle, string>> = {
-  monthly: "Một tháng một lần",
-  quarterly: "Ba tháng một lần",
-  yearly: "Một năm một lần",
-  lump_sum: "Trả một lần cho cả thời hạn",
-};
-
 interface FormProps {
   detail: Detail;
   onDirty: (dirty: boolean) => void;
@@ -43,6 +37,7 @@ interface FormProps {
 
 interface Errors {
   lesseeId?: string;
+  orgName?: string;
   term?: string;
   rent?: string;
   area?: string;
@@ -63,7 +58,13 @@ export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
   const wholeDisabled = committed > 0 ? "Không chọn được vì thửa đang có phần đã thế chấp hoặc đã cho thuê" : null;
   const parcel = detail.parcel;
   const [kind, setKind] = useState<PartyKind>(lessee?.party_kind ?? "organization");
-  const [lesseeId, setLesseeId] = useState("");
+  const savedOrg = lessee?.party_kind === "organization" ? lessee : null;
+  // Tổ chức: mã số doanh nghiệp đọc lại được (CaseParty.tax_code); cá nhân: số định danh chỉ nhập khi thêm hoặc đổi người.
+  const [lesseeId, setLesseeId] = useState(savedOrg?.tax_code ?? "");
+  const [orgName, setOrgName] = useState(savedOrg?.full_name ?? "");
+  const [repName, setRepName] = useState(savedOrg?.representative_name ?? "");
+  const [hqAddress, setHqAddress] = useState(savedOrg?.head_office_address ?? "");
+  const [landUse, setLandUse] = useState(ld?.land_use_purpose ?? "");
   const initialScope = scopeFromDetail(detail);
   const [scope, setScope] = useState(initialScope);
   const [from, setFrom] = useState(ld?.lease_from ?? "");
@@ -88,11 +89,10 @@ export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
     e.preventDefault();
     const found: Errors = {};
     const rentVnd = parsePriceInput(rent);
-    const partyNeeded = !lessee || lesseeId !== "";
-    if (partyNeeded) {
-      const ok = kind === "organization" ? TAX_CODE_PATTERN.test(lesseeId) : NATIONAL_ID_PATTERN.test(lesseeId);
-      if (!ok) found.lesseeId = kind === "organization" ? "Mã số doanh nghiệp gồm 10 chữ số (chi nhánh thêm 3 chữ số)." : "Số định danh cá nhân gồm 12 chữ số.";
-    }
+    const keepCitizen = kind === "citizen" && lessee?.party_kind === "citizen" && lesseeId === "";
+    const idOk = kind === "organization" ? TAX_CODE_PATTERN.test(lesseeId) : keepCitizen || NATIONAL_ID_PATTERN.test(lesseeId);
+    if (!idOk) found.lesseeId = kind === "organization" ? "Mã số doanh nghiệp gồm 10 chữ số (chi nhánh thêm 3 chữ số)." : "Số định danh cá nhân gồm 12 chữ số.";
+    if (kind === "organization" && !orgName.trim()) found.orgName = "Nhập tên tổ chức thuê như trên Giấy chứng nhận đăng ký doanh nghiệp.";
     const term = leaseTermProblem(from, to, parcel?.term_type, parcel?.term_end_date);
     if (term) found.term = term;
     if (rentVnd === null || rentVnd <= 0) found.rent = "Nhập giá thuê, đơn vị đồng.";
@@ -101,24 +101,36 @@ export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
     setErrors(found);
     if (Object.keys(found).length > 0 || rentVnd === null) return;
     const scopeChanged = !sameScope(effScope, initialScope);
-    const party =
+    const next: PartyInput =
       kind === "organization"
-        ? { role: "lessee" as const, party_kind: "organization" as const, tax_code: lesseeId }
-        : { role: "lessee" as const, party_kind: "citizen" as const, national_id: lesseeId };
-    const patch = scopeChanged || partyNeeded ? { ...(scopeChanged ? sc.fields : {}), ...(partyNeeded ? { parties: [party] } : {}) } : null;
+        ? {
+            role: "lessee",
+            party_kind: "organization",
+            full_name: orgName.trim(),
+            tax_code: lesseeId,
+            representative_name: repName.trim() || undefined,
+            head_office_address: hqAddress.trim() || undefined,
+          }
+        : { role: "lessee", party_kind: "citizen", national_id: lesseeId };
+    // Cùng tổ chức sửa tại chỗ bằng id; giữ cá nhân đã khai thì sửa tại chỗ; đổi người hoặc đổi loại bên thì thêm dòng mới
+    // rồi bỏ dòng cũ sau khi lease-detail trỏ sang dòng mới (QT-C9f).
+    const inPlace = lessee?.party_kind === kind && (kind === "organization" || keepCitizen);
+    const plan = counterPartyPlan(detail.parties, "lessee", next, lessee, inPlace);
     save.mutate(
       {
-        patch,
+        patch: { ...(scopeChanged ? sc.fields : {}), parties: plan.parties },
+        pruneId: plan.pruneId,
         detail: {
           kind: "lease",
           build: (fresh) => ({
-            lessee_party_id: partiesOf(fresh.parties, "lessee")[0]?.id ?? "",
+            lessee_party_id: counterPartyId(fresh.parties, "lessee", plan.pruneId),
             lease_from: from,
             lease_to: to,
             rent_amount_vnd: rentVnd,
             rent_cycle: cycle,
             // Artboard không có ô cho thuê lại; giữ giá trị đã lưu, mặc định false theo OpenAPI.
             sublease_allowed: ld?.sublease_allowed ?? false,
+            land_use_purpose: landUse.trim() || null,
           }),
         },
       },
@@ -151,41 +163,67 @@ export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
         <legend className="cc-h4">Bên thuê</legend>
         <div className="st-scope__opts">
           <label className="st-opt">
-            <input type="radio" name="st-lessee-kind" checked={kind === "organization"} onChange={() => touch(setKind)("organization")} />
+            <input type="radio" name="st-lessee-kind" checked={kind === "organization"} onChange={() => {
+                touch(setKind)("organization");
+                setLesseeId(savedOrg?.tax_code ?? "");
+              }} />
             <span>
               <strong>Tổ chức</strong>
               <span className="cc-sub">Doanh nghiệp, hợp tác xã, đơn vị sự nghiệp</span>
             </span>
           </label>
           <label className="st-opt">
-            <input type="radio" name="st-lessee-kind" checked={kind === "citizen"} onChange={() => touch(setKind)("citizen")} />
+            <input type="radio" name="st-lessee-kind" checked={kind === "citizen"} onChange={() => {
+                touch(setKind)("citizen");
+                setLesseeId("");
+              }} />
             <span>
               <strong>Cá nhân</strong>
               <span className="cc-sub">Đối chiếu qua số định danh cá nhân</span>
             </span>
           </label>
         </div>
-        {lessee ? (
-          <p className="cc-sub">
-            Bên thuê đã khai: <strong>{lessee.full_name}</strong>
-            {lessee.national_id_masked ? <> · <span className="mono">{lessee.national_id_masked}</span></> : null}. Nhập lại bên dưới nếu cần đổi.
-          </p>
-        ) : null}
-        <TextField
-          id="st-lessee-id"
-          label={kind === "organization" ? "Mã số doanh nghiệp của bên thuê" : "Số định danh cá nhân của bên thuê"}
-          required={!lessee}
-          inputMode="numeric"
-          autoComplete="off"
-          value={lesseeId}
-          onChange={(e) => touch(setLesseeId)(e.target.value.replace(/[^0-9-]/g, "").slice(0, kind === "organization" ? 14 : 12))}
-          error={errors.lesseeId}
-          hint={
-            kind === "organization"
-              ? "Chưa đối chiếu được với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp (đầu nối chưa kết nối); cán bộ kiểm thủ công khi tiếp nhận."
-              : "Thông tin nhân thân của bên thuê lấy từ VNeID khi họ xác nhận tham gia."
-          }
-        />
+        {kind === "organization" ? (
+          <>
+            <div className="st-grid2">
+              <TextField id="st-org-name" label="Tên tổ chức thuê" required value={orgName} onChange={(e) => touch(setOrgName)(e.target.value)} error={errors.orgName} />
+              <TextField
+                id="st-lessee-id"
+                label="Mã số doanh nghiệp"
+                required
+                inputMode="numeric"
+                autoComplete="off"
+                value={lesseeId}
+                onChange={(e) => touch(setLesseeId)(e.target.value.replace(/[^0-9-]/g, "").slice(0, 14))}
+                error={errors.lesseeId}
+                hint="Đối chiếu với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp khi có đầu nối; tới đó cán bộ kiểm khi tiếp nhận."
+              />
+              <TextField id="st-org-rep" label="Người đại diện theo pháp luật" value={repName} onChange={(e) => touch(setRepName)(e.target.value)} />
+              <TextField id="st-org-hq" label="Địa chỉ trụ sở" value={hqAddress} onChange={(e) => touch(setHqAddress)(e.target.value)} />
+            </div>
+          </>
+        ) : (
+          <>
+            {lessee?.party_kind === "citizen" ? (
+              <p className="cc-sub">
+                Bên thuê đã khai: <strong>{lessee.full_name}</strong>
+                {lessee.national_id_masked ? <> · <span className="mono">{lessee.national_id_masked}</span></> : null}. Chỉ nhập số định danh bên dưới khi
+                đổi người thuê.
+              </p>
+            ) : null}
+            <TextField
+              id="st-lessee-id"
+              label="Số định danh cá nhân của bên thuê"
+              required={lessee?.party_kind !== "citizen"}
+              inputMode="numeric"
+              autoComplete="off"
+              value={lesseeId}
+              onChange={(e) => touch(setLesseeId)(e.target.value.replace(/[^0-9]/g, "").slice(0, 12))}
+              error={errors.lesseeId}
+              hint="Thông tin nhân thân của bên thuê lấy từ VNeID khi họ xác nhận tham gia."
+            />
+          </>
+        )}
       </fieldset>
       <ScopeFields
         idPrefix="st-ls"
@@ -247,6 +285,23 @@ export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
             onChange={(e) => touch(setCycle)(e.target.value as RentCycle)}
             options={(Object.keys(RENT_CYCLE_LABEL) as RentCycle[]).map((c) => ({ value: c, label: RENT_CYCLE_LABEL[c] }))}
           />
+        </div>
+        <div className="field">
+          <label className="field__label" htmlFor="st-land-use">
+            Mục đích sử dụng đất trong thời gian thuê
+          </label>
+          <textarea
+            id="st-land-use"
+            className="field__control"
+            rows={3}
+            maxLength={500}
+            value={landUse}
+            onChange={(e) => touch(setLandUse)(e.target.value)}
+            aria-describedby="st-land-use-hint"
+          />
+          <span id="st-land-use-hint" className="field__hint">
+            Bên thuê không được thay đổi mục đích sử dụng đất. Vi phạm thì hợp đồng thuê bị xử lý theo pháp luật về đất đai.
+          </span>
         </div>
       </fieldset>
       <section className="st-impact" aria-labelledby="st-no-steps">
