@@ -215,6 +215,38 @@ describe("A-03 bước 7: đăng ký biến động", () => {
     expect(body.signature).toBeTruthy();
   });
 
+  it("registering (thế chấp): bắt buộc số đăng ký thế chấp, gửi registration_no (QT-F15, T3.C2)", async () => {
+    const seen = captureRequests((u, m) => m === "POST" && u.pathname.endsWith("/complete-registration"));
+    renderWithClient(<CaseDetailPage caseCode="GL-HS-2026-0009" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Hoàn tất đăng ký" }, WAIT));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ký số và hoàn tất" }));
+    expect(await within(dialog).findByText("Nhập số đăng ký thế chấp do cơ quan đăng ký đất đai cấp.")).toBeInTheDocument();
+    expect(seen).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText(/Số đăng ký thế chấp/), { target: { value: "DK-GL-0091" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ký số và hoàn tất" }));
+    expect(await screen.findByText("Đã hoàn tất đăng ký biến động hồ sơ GL-HS-2026-0009", undefined, WAIT)).toBeInTheDocument();
+    const body = (await seen[0]!.json()) as Record<string, unknown>;
+    expect(body.registration_no).toBe("DK-GL-0091");
+    expect(body).not.toHaveProperty("new_certificate_id");
+  });
+
+  it("registering (chuyển nhượng): chọn Giấy chứng nhận mới trong danh sách của thửa (QT-F15a)", async () => {
+    const seen = captureRequests((u, m) => m === "POST" && u.pathname.endsWith("/complete-registration"));
+    renderWithClient(<CaseDetailPage caseCode="GL-HS-2026-0007" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu đăng ký biến động" }, WAIT));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Bắt đầu đăng ký biến động" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hoàn tất đăng ký" }, WAIT));
+    const dialog = await screen.findByRole("dialog");
+    const radio = await within(dialog).findByRole("radio", { name: /GL-CS 009301/ }, WAIT);
+    expect(within(dialog).queryByRole("radio", { name: /GL-CS 000148/ })).toBeNull();
+    fireEvent.click(radio);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ký số và hoàn tất" }));
+    expect(await screen.findByText("Đã hoàn tất đăng ký biến động hồ sơ GL-HS-2026-0007", undefined, WAIT)).toBeInTheDocument();
+    const body = (await seen[0]!.json()) as Record<string, unknown>;
+    expect(body.new_certificate_id).toBe("7c1a0000-0000-4000-8000-000000001302");
+  });
+
   it("thiếu case.register hoặc trạng thái khác thì không hiện nút", async () => {
     setMockScenarioFromSearch("?msw_role=receiving_officer");
     renderWithClient(<CaseDetailPage caseCode="GL-HS-2026-0007" />);

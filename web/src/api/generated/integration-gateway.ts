@@ -249,7 +249,8 @@ export interface paths {
             parameters: {
                 query?: {
                     endpoint_code?: string;
-                    result_code?: string;
+                    /** @description Khớp chính xác một mã của danh mục IntegrationResultCode (QT-IL10). */
+                    result_code?: components["schemas"]["IntegrationResultCode"];
                     occurred_from?: string;
                     /** @description Phải sau occurred_from. */
                     occurred_to?: string;
@@ -932,7 +933,7 @@ export interface components {
             /** Format: date-time */
             occurred_at?: string;
             http_status?: number | null;
-            result_code?: string;
+            result_code?: components["schemas"]["IntegrationResultCode"];
             latency_ms?: number;
             retry_count?: number;
             trace_id?: string;
@@ -976,10 +977,22 @@ export interface components {
             disabled_by_officer_id?: string | null;
             payload_retention_days?: number;
         };
+        /**
+         * @description Danh mục integration_call_log.result_code (QT-IL10, task T3.C2, đề xuất; theo hiện thực Go của
+         *     integration-gateway). Lần gọi ra (outbound): ok (2xx), http_<mã HTTP> (đối tác trả mã khác 2xx,
+         *     hoặc kết quả nghiệp vụ trong dải chấp nhận), not_found, schema_error (2xx nhưng thân sai hợp đồng),
+         *     timeout, network_error, circuit_open (bộ ngắt mạch mở, không gọi). Lần nhận vào (inbound, webhook):
+         *     ok, duplicate (biên nhận trùng), signature_invalid, schema_error. Lọc theo mã HTTP cụ thể dùng
+         *     http_<mã>, ví dụ http_503. Thêm mã mới thì thêm vào đây và docs/04 QT-IL10 trước.
+         *
+         * @example ok
+         * @example http_503
+         */
+        IntegrationResultCode: string;
         /** @description Bộ lọc kết xuất nhật ký gọi kết nối (theo hiện thực T3.1; case_code thêm ở T3.C1). */
         IntegrationCallFilter: {
             endpoint_code?: string;
-            result_code?: string;
+            result_code?: components["schemas"]["IntegrationResultCode"];
             /** Format: date-time */
             occurred_from?: string;
             /** Format: date-time */
@@ -1209,6 +1222,12 @@ export interface components {
             readonly calls_24h?: number;
             /** @description Độ trễ phân vị 95 trong 24 giờ qua; null khi không có lần gọi (T3.C1, đề xuất). */
             readonly p95_latency_ms_24h?: number | null;
+            /** @description Tỉ lệ thành công phần trăm, hai chữ số thập phân, của đầu nối này trong 24 giờ qua: số lần
+             *     gọi có error_class rỗng chia calls_24h. Null khi calls_24h = 0. Cùng cách tính và đơn vị với
+             *     IntegrationMeta.success_rate_24h (hiện thực T3.1). Task T3.C2, đề xuất; tính từ
+             *     integration_call_log, không đọc cột integration_endpoint.success_rate_24h (không duy trì).
+             *      */
+            readonly success_rate_24h?: number | null;
             /** @description Số lần gọi trong 24 giờ qua bị đối tác từ chối, tức error_class là auth hoặc rate_limit (T3.C1, đề xuất). */
             readonly rejected_24h?: number;
         };

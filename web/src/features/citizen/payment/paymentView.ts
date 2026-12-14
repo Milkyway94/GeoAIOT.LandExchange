@@ -43,6 +43,20 @@ export const FEE_TYPE_SHORT: Readonly<Record<FeeType, string>> = {
   change_registration_fee: "Phí đăng ký biến động",
   notary_fee: "Phí công chứng",
   other: "Khoản khác",
+  mortgage_registration_fee: "Phí đăng ký thế chấp",
+};
+
+/** Nhãn bên nộp theo FeePayerRole (transaction V009: vai bên nộp trùng vai case_party, QT-F26). */
+export const PAYER_ROLE_LABEL: Readonly<Record<FeePayerRole, string>> = {
+  transferor: "Bên chuyển",
+  transferee: "Bên nhận",
+  donor: "Bên tặng cho",
+  donee: "Bên được tặng cho",
+  heir: "Người nhận thừa kế",
+  mortgagor: "Bên thế chấp",
+  mortgagee: "Bên nhận thế chấp",
+  lessor: "Bên cho thuê",
+  lessee: "Bên thuê",
 };
 
 export const FEE_STATUS_VIEW: Readonly<Record<FeeStatus, ToneLabel>> = {

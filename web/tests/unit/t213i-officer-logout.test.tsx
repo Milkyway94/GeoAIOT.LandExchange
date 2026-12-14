@@ -19,20 +19,16 @@ function seedSession(): void {
   window.sessionStorage.setItem("san_officer_pending_login", JSON.stringify({ state: "s", verifier: "v", returnTo: "/admin" }));
 }
 
-/** Ghi lại lời gọi tới hai đường phiên của chính mình; trả kèm Authorization để kiểm token còn gắn khi thu hồi. */
-function recordSessionCalls(opts: { listStatus?: number } = {}) {
-  const calls: { method: string; path: string; auth: string | null }[] = [];
+/** Ghi lại lời gọi POST /admin/auth/logout (QT-SS10, T3.9) kèm Authorization và thân để kiểm token và refresh_token. */
+function recordSessionCalls(opts: { status?: number } = {}) {
+  const calls: { method: string; path: string; auth: string | null; body: string }[] = [];
   server.use(
-    http.get("*/api/v1/admin/me/sessions", ({ request }) => {
-      calls.push({ method: "GET", path: new URL(request.url).pathname, auth: request.headers.get("Authorization") });
-      if (opts.listStatus) {
-        return HttpResponse.json({ error: { code: "SERVICE_UNAVAILABLE", message: "x", request_id: "r", occurred_at: "2026-12-08T00:00:00Z" } }, { status: opts.listStatus });
+    http.post("*/api/v1/admin/auth/logout", async ({ request }) => {
+      calls.push({ method: "POST", path: new URL(request.url).pathname, auth: request.headers.get("Authorization"), body: await request.text() });
+      if (opts.status && opts.status !== 204) {
+        return HttpResponse.json({ error: { code: opts.status === 401 ? "AUTH_TOKEN_INVALID" : "SERVICE_UNAVAILABLE", message: "x", request_id: "r", occurred_at: "2026-12-08T00:00:00Z" } }, { status: opts.status });
       }
-      return HttpResponse.json({ data: [{ sid: "sid-khac", is_current: false }, { sid: "sid-hien-tai", is_current: true }] });
-    }),
-    http.post("*/api/v1/admin/me/sessions/:sid/revoke", ({ request }) => {
-      calls.push({ method: "POST", path: new URL(request.url).pathname, auth: request.headers.get("Authorization") });
-      return HttpResponse.json({ data: { sid: "sid-hien-tai", revoked_at: "2026-12-08T13:00:00+07:00" } });
+      return new HttpResponse(null, { status: 204 });
     }),
   );
   return calls;
@@ -66,8 +62,8 @@ describe("buildLogoutUrl (QT-VR5)", () => {
   });
 });
 
-describe("logoutOfficer (T2.13i)", () => {
-  it("thu hồi phiên hiện tại (còn mang token), xoá phiên trình duyệt, rồi chuyển tới end-session", async () => {
+describe("logoutOfficer (T2.13i, đổi sang POST /admin/auth/logout ở T3.10)", () => {
+  it("gọi POST /admin/auth/logout mang token và refresh_token, xoá phiên trình duyệt, rồi chuyển tới end-session", async () => {
     vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
     installOfficerAuth();
     seedSession();
@@ -76,11 +72,9 @@ describe("logoutOfficer (T2.13i)", () => {
 
     const target = await logoutOfficer(navigate);
 
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      "GET /api/v1/admin/me/sessions",
-      "POST /api/v1/admin/me/sessions/sid-hien-tai/revoke",
-    ]);
-    expect(calls.every((c) => c.auth === "Bearer at-gia-lap")).toBe(true);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /api/v1/admin/auth/logout"]);
+    expect(calls[0]?.auth).toBe("Bearer at-gia-lap");
+    expect(JSON.parse(calls[0]?.body ?? "")).toEqual({ refresh_token: "rt-gia-lap" });
     expect(loadTokens()).toBeNull();
     expect(window.sessionStorage.getItem("san_officer_tokens")).toBeNull();
     expect(window.sessionStorage.getItem("san_officer_pending_login")).toBeNull();
@@ -90,15 +84,24 @@ describe("logoutOfficer (T2.13i)", () => {
     expect(navigate).toHaveBeenCalledWith(target);
   });
 
-  it("API thu hồi lỗi vẫn xoá phiên và đăng xuất tiếp", async () => {
+  it("không giữ refresh token thì thân rỗng", async () => {
+    vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
+    installOfficerAuth();
+    saveTokens({ accessToken: "at-gia-lap", refreshToken: null, idToken: null, expiresAt: Date.now() + 600_000 });
+    const calls = recordSessionCalls();
+    await logoutOfficer(vi.fn());
+    expect(JSON.parse(calls[0]?.body || "{}")).toEqual({});
+  });
+
+  it.each([401, 503])("API trả %i vẫn xoá phiên và đăng xuất tiếp", async (status) => {
     vi.stubEnv("NEXT_PUBLIC_OFFICER_OIDC_ISSUER", ISSUER);
     seedSession();
-    const calls = recordSessionCalls({ listStatus: 503 });
+    const calls = recordSessionCalls({ status });
     const navigate = vi.fn();
 
     const target = await logoutOfficer(navigate);
 
-    expect(calls.map((c) => c.method)).toEqual(["GET"]);
+    expect(calls.map((c) => c.method)).toEqual(["POST"]);
     expect(loadTokens()).toBeNull();
     expect(target.startsWith(`${ISSUER}/protocol/openid-connect/logout?`)).toBe(true);
     expect(navigate).toHaveBeenCalledTimes(1);
@@ -137,7 +140,7 @@ describe("Nút Đăng xuất ở khối người dùng (T2.13i)", () => {
       const url = new URL(String(assign.mock.calls[0]?.[0]));
       expect(url.searchParams.get("post_logout_redirect_uri")).toBe(`${original.origin}/admin`);
       expect(url.searchParams.get("id_token_hint")).toBe("idt-gia-lap");
-      expect(calls.map((c) => c.method)).toEqual(["GET", "POST"]);
+      expect(calls.map((c) => c.path)).toEqual(["/api/v1/admin/auth/logout"]);
       expect(loadTokens()).toBeNull();
     } finally {
       Object.defineProperty(window, "location", { configurable: true, value: original });

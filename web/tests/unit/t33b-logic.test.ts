@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { registrationActionOf, registrationBlocker, completeRegistrationBody, completeRegistrationError, issuesNewCertificate } from "@/features/admin/cases/registration";
+import { ApiError } from "@/api/errors";
+import {
+  registrationActionOf,
+  registrationBlocker,
+  completeRegistrationBody,
+  completeRegistrationError,
+  issuesNewCertificate,
+  registrationErrorText,
+  selectableCertificates,
+} from "@/features/admin/cases/registration";
+import { transactionValueLine } from "@/features/admin/verify/approveValue";
 import { exportCreatedText, exportDraftError } from "@/features/admin/exports/exportRequest";
 import {
   EMPTY_ESCROW_FILTERS,
@@ -58,6 +68,7 @@ describe("A-07 lọc tiền cọc và kỳ thu ngân sách (QT-F24)", () => {
       pending_reconciliation_count: 0,
       mismatch_count: 0,
       last_reconciled_at: null,
+      treasury_account_masked: null,
     };
     expect(countOf(s, "holding")).toBe(2);
     expect(countOf(s, "overdue")).toBeNull();
@@ -139,15 +150,31 @@ describe("A-03 bước 7 (QT-F14, QT-F15)", () => {
     expect(registrationBlocker("complete", { addressNeedsUnit: false, fees: [{ status: "paid" }, { status: "waived" }, { status: "cancelled" }] })).toBeNull();
   });
 
-  it("Giấy chứng nhận mới bắt buộc với chuyển nhượng, tặng cho, thừa kế; không gửi với thế chấp, cho thuê", () => {
+  it("Giấy chứng nhận mới bắt buộc với chuyển nhượng, tặng cho, thừa kế; số đăng ký bắt buộc với thế chấp (QT-F15, T3.C2)", () => {
     expect(issuesNewCertificate("transfer")).toBe(true);
     expect(issuesNewCertificate("lease")).toBe(false);
-    expect(completeRegistrationError("gift", "")).not.toBeNull();
-    expect(completeRegistrationError("gift", "không-phải-uuid")).not.toBeNull();
-    expect(completeRegistrationError("mortgage", "")).toBeNull();
-    const id = "7C1A0000-0000-4000-8000-000000000999";
-    expect(completeRegistrationBody("inheritance", id, "")).toEqual({ new_certificate_id: id.toLowerCase() });
-    expect(completeRegistrationBody("lease", id, " Đã đăng ký ")).toEqual({ note: "Đã đăng ký" });
+    expect(completeRegistrationError("gift", { certId: "", registrationNo: "" })).toMatch(/Chọn Giấy chứng nhận mới/);
+    expect(completeRegistrationError("lease", { certId: "", registrationNo: "" })).toBeNull();
+    expect(completeRegistrationError("mortgage", { certId: "", registrationNo: " " })).toMatch(/số đăng ký thế chấp/);
+    expect(completeRegistrationError("mortgage", { certId: "", registrationNo: "x".repeat(101) })).toMatch(/tối đa 100/);
+    const id = "7c1a0000-0000-4000-8000-000000000999";
+    expect(completeRegistrationBody("inheritance", { certId: id, registrationNo: "", note: "" })).toEqual({ new_certificate_id: id });
+    expect(completeRegistrationBody("lease", { certId: id, registrationNo: "", note: " Đã đăng ký " })).toEqual({ note: "Đã đăng ký" });
+    expect(completeRegistrationBody("mortgage", { certId: "", registrationNo: " DK-01/2026 ", note: "" })).toEqual({ registration_no: "DK-01/2026" });
+  });
+
+  it("chỉ chọn được Giấy chứng nhận đã cấp; lỗi new_certificate_id nêu rõ lý do (QT-F15a)", () => {
+    expect(selectableCertificates([{ id: "a", status: "issued" }, { id: "b", status: "replaced" }, { status: "issued" }]).map((c) => c.id)).toEqual(["a"]);
+    const e = new ApiError(422, "x", "CASE_INVALID_TRANSITION", undefined, [{ field: "new_certificate_id", issue: "same_as_current" }]);
+    expect(registrationErrorText(e)).toMatch(/đang có lúc lập hồ sơ/);
+  });
+
+  it("căn cứ giá trị so ngưỡng duyệt hai cấp theo hình thức (QT-AC14)", () => {
+    expect(transactionValueLine({ transaction_value_vnd: 1_500_000_000, transaction_value_basis: "secured_amount", threshold_vnd: 5_000_000_000 })).toBe(
+      "Giá trị giao dịch so ngưỡng: 1.500.000.000 đ (căn cứ số tiền nghĩa vụ được bảo đảm). Ngưỡng duyệt hai cấp: 5.000.000.000 đ.",
+    );
+    expect(transactionValueLine({ transaction_value_vnd: null, transaction_value_basis: "none" })).toMatch(/không coi là vượt ngưỡng/);
+    expect(transactionValueLine({})).toBeNull();
   });
 });
 

@@ -140,7 +140,7 @@ function Side({ meta, summary }: { meta: EscrowListMeta | null | undefined; summ
             </div>
             <div>
               <dt>Số tài khoản</dt>
-              <dd className="mono tn">{meta?.treasury_account_masked ?? "—"}</dd>
+              <dd className="mono tn">{summary?.treasury_account_masked ?? meta?.treasury_account_masked ?? "Chưa cấu hình"}</dd>
             </div>
             <div>
               <dt>Đối soát tự động</dt>

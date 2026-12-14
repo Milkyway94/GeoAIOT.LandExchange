@@ -14,6 +14,7 @@ type CaseType = Transaction["schemas"]["CaseType"];
 type CaseParty = Transaction["schemas"]["CaseParty"];
 type CasePartyRole = Transaction["schemas"]["CasePartyRole"];
 type PatchBody = Transaction["schemas"]["CasePatchRequest"];
+type PartyIn = NonNullable<PatchBody["parties"]>[number];
 type MortgageDetail = Transaction["schemas"]["CaseMortgageDetail"];
 type LeaseDetail = Transaction["schemas"]["CaseLeaseDetail"];
 type InheritanceDetail = Transaction["schemas"]["CaseInheritanceDetail"];
@@ -53,6 +54,31 @@ function shareScenario(): string | null {
   return SHARE_SCENARIO;
 }
 
+/** ?msw_fee_estimate=empty lúc mở trang: fee-estimate trả rỗng (giao diện ghi từng khoản bằng chữ). Đọc một lần khi nạp. */
+let feeEstimateEmptyFlag = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("msw_fee_estimate") === "empty" : false;
+export function setMockFeeEstimateEmpty(v: boolean): void {
+  feeEstimateEmptyFlag = v;
+}
+function feeEstimateEmpty(): boolean {
+  return feeEstimateEmptyFlag;
+}
+
+type FeeItem = Transaction["schemas"]["FeeItem"];
+type FeePayerRole = Transaction["schemas"]["FeePayerRole"];
+const PAYER: Readonly<Partial<Record<CaseType, FeePayerRole>>> = { gift: "donor", inheritance: "heir", mortgage: "mortgagor", lease: "lessor" };
+
+/** Hai khoản theo BR-090; bên nộp là người khai hồ sơ (is_mine). Số tiền giả lập, không phải mức thật. */
+function mockPlatformFees(d: Detail): FeeItem[] {
+  const t = d.case_type ?? "gift";
+  const payer = (d.parties ?? []).find((p) => p.is_me);
+  const base = { payer_party_id: payer?.id, is_mine: true, payer_name: payer?.full_name, payer_role: PAYER[t] ?? "donor", status: "unpaid" as const, rate_desc: "Mức giả lập — chờ nghị quyết HĐND (CC-51)" };
+  const reg: FeeItem =
+    t === "mortgage"
+      ? { ...base, id: newId("f1"), fee_type: "mortgage_registration_fee", name: "Phí đăng ký thế chấp", amount_vnd: 350_000 }
+      : { ...base, id: newId("f1"), fee_type: "change_registration_fee", name: "Phí đăng ký biến động", amount_vnd: 350_000 };
+  return [{ ...base, id: newId("f2"), fee_type: "appraisal_fee", name: "Phí thẩm định hồ sơ", amount_vnd: 500_000 }, reg];
+}
+
 const mask = (id: string) => `${id.slice(0, 4)}•••••${id.slice(-3)}`;
 let partySeq = 0;
 const newId = (prefix: string) => {
@@ -71,12 +97,53 @@ function creatorParty(t: CaseType): CaseParty {
     owner_match_status: "matched",
     share_pct: null,
     share_area_m2: null,
+    is_me: true,
+    is_minor: false,
+    resides_abroad: null,
   };
 }
 
-const isCreator = (p: CaseParty) => p.national_id_masked === MOCK_ME.national_id_masked && p.owner_match_status === "matched";
+/** Số định danh giả lập của người đứng tên thửa di sản 119-GL-2018 (QT-C2a: khớp thì lập được hồ sơ, không thì 403). */
+export const MOCK_DECEDENT_NATIONAL_ID = "092012345201";
 
-function newDraft(t: CaseType, parcelCode: string, body: { is_partial?: boolean; partial_area_m2?: number | null; partial_description?: string | null }): Detail | Response {
+function decedentParty(): CaseParty {
+  return {
+    id: newId("de"),
+    role: "decedent",
+    party_kind: "citizen",
+    full_name: "Người để lại di sản (giả lập)",
+    national_id_masked: mask(MOCK_DECEDENT_NATIONAL_ID),
+    vneid_verified: false,
+    owner_match_status: "matched",
+    is_me: false,
+    is_minor: null,
+    resides_abroad: null,
+  };
+}
+
+/** Dòng hệ thống giữ, không xoá được qua PATCH: người lập hồ sơ, decedent, dòng *-detail đang trỏ tới (QT-C9f). */
+function protectedIds(d: Detail): Set<string> {
+  const ids = (d.parties ?? []).filter((p) => p.is_me || p.role === "decedent").map((p) => p.id ?? "");
+  const refs = [d.mortgage_detail?.mortgagee_party_id, d.lease_detail?.lessee_party_id, d.inheritance_detail?.decedent_party_id];
+  return new Set([...ids, ...refs.filter((x): x is string => Boolean(x))]);
+}
+
+type CreateBody = { is_partial?: boolean; partial_area_m2?: number | null; partial_description?: string | null; decedent_national_id?: string };
+
+function newDraft(t: CaseType, parcelCode: string, body: CreateBody): Detail | Response {
+  if (t === "inheritance" && !/^[0-9]{12}$/.test(body.decedent_national_id ?? "")) {
+    return envelope(400, "VALIDATION_FAILED", "Thiếu số định danh của người để lại di sản.", [{ field: "decedent_national_id", issue: "required" }]);
+  }
+  if (t !== "inheritance" && body.decedent_national_id !== undefined) {
+    return envelope(400, "VALIDATION_FAILED", "Chỉ hồ sơ thừa kế khai người để lại di sản.", [{ field: "decedent_national_id", issue: "not_allowed" }]);
+  }
+  // QT-C2a: không khớp người đứng tên thì 403 không kèm details (không cho dò ai đứng tên thửa nào).
+  if (t === "inheritance" && (parcelCode !== "119-GL-2018" || body.decedent_national_id !== MOCK_DECEDENT_NATIONAL_ID)) {
+    return HttpResponse.json(
+      { error: { code: "PERMISSION_DENIED", message: "Bạn không có quyền thực hiện thao tác này.", request_id: "gia-lap-msw", occurred_at: new Date().toISOString() } },
+      { status: 403 },
+    );
+  }
   const parcel = parcelForCode(parcelCode);
   const allowed = typedAllowed(parcelCode);
   if (!parcel || !allowed) return envelope(404, "NOT_FOUND", "Không tìm thấy thửa đất.");
@@ -112,7 +179,7 @@ function newDraft(t: CaseType, parcelCode: string, body: { is_partial?: boolean;
     partial_area_m2: body.is_partial ? (body.partial_area_m2 ?? null) : null,
     partial_description: body.is_partial ? (body.partial_description ?? null) : null,
     parcel,
-    parties: [creatorParty(t)],
+    parties: t === "inheritance" ? [decedentParty(), creatorParty(t)] : [creatorParty(t)],
     documents: [],
     timeline: [],
     mortgage_detail: null,
@@ -124,31 +191,69 @@ function newDraft(t: CaseType, parcelCode: string, body: { is_partial?: boolean;
   } as Detail;
 }
 
-function applyParties(d: Detail, parties: NonNullable<PatchBody["parties"]>): Detail | Response {
-  const allowed = ALLOWED_ROLES[d.case_type ?? ""] ?? [];
-  const issues: { field: string; issue: string }[] = [];
-  parties.forEach((p, i) => {
-    if (!allowed.includes(p.role)) issues.push({ field: `parties[${i}].role`, issue: "role_not_allowed_for_case_type" });
-    if (p.party_kind === "citizen" && !/^[0-9]{12}$/.test(p.national_id ?? "")) issues.push({ field: `parties[${i}].national_id`, issue: "required" });
-    if (p.party_kind === "organization" && !p.tax_code) issues.push({ field: `parties[${i}].tax_code`, issue: "required" });
-    if (p.share_pct != null && p.share_area_m2 != null) issues.push({ field: `parties[${i}].share_pct`, issue: "exclusive_with_share_area_m2" });
-  });
-  if (issues.length > 0) return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", issues);
-  const kept = (d.parties ?? []).filter(isCreator);
-  const added: CaseParty[] = parties.map((p) => ({
+/** Bên giao dịch mới thêm (không có id). is_minor giả lập: số định danh tận cùng 945 là người chưa đủ 18 tuổi. */
+function addedParty(p: PartyIn): CaseParty {
+  const citizen = p.party_kind === "citizen";
+  return {
     id: newId("b2"),
     role: p.role,
     party_kind: p.party_kind,
     // Như transaction-service: họ tên chờ đối chiếu Cơ sở dữ liệu quốc gia về dân cư (CẦN CHỐT: T2.6-PARTY-NAME).
-    full_name: p.party_kind === "citizen" ? "Chờ xác minh VNeID" : "Chờ xác minh tổ chức",
-    national_id_masked: p.party_kind === "citizen" && p.national_id ? mask(p.national_id) : null,
+    full_name: citizen ? "Chờ xác minh VNeID" : (p.full_name ?? "Chờ xác minh tổ chức"),
+    national_id_masked: citizen && p.national_id ? mask(p.national_id) : null,
     vneid_verified: false,
     owner_match_status: "pending",
     share_pct: p.share_pct ?? null,
     share_area_m2: p.share_area_m2 ?? null,
     relation_to_subject: p.relation_to_subject ?? null,
-  }));
-  return { ...d, parties: [...kept, ...added] };
+    is_me: false,
+    is_minor: citizen ? Boolean(p.national_id?.endsWith("945")) : null,
+    resides_abroad: p.resides_abroad ?? null,
+    tax_code: citizen ? null : (p.tax_code ?? null),
+    representative_name: citizen ? null : (p.representative_name ?? null),
+    head_office_address: citizen ? null : (p.head_office_address ?? null),
+  };
+}
+
+/** Sửa tại chỗ dòng đã lưu theo id: chỉ trường gửi kèm; role, số định danh không đổi (QT-C9f). */
+function editedParty(saved: CaseParty, p: PartyIn): CaseParty {
+  const pick = <K extends keyof PartyIn>(k: K) => (k in p ? { [k]: p[k] ?? null } : {});
+  return {
+    ...saved,
+    ...pick("share_pct"),
+    ...pick("share_area_m2"),
+    ...pick("relation_to_subject"),
+    ...pick("resides_abroad"),
+    ...(saved.party_kind === "organization" ? { ...pick("tax_code"), ...pick("representative_name"), ...pick("head_office_address"), ...pick("full_name") } : {}),
+  };
+}
+
+function partyIssues(d: Detail, parties: readonly PartyIn[]): { field: string; issue: string }[] {
+  const allowed = ALLOWED_ROLES[d.case_type ?? ""] ?? [];
+  const savedIds = new Set((d.parties ?? []).map((p) => p.id));
+  const issues: { field: string; issue: string }[] = [];
+  parties.forEach((p, i) => {
+    if (!allowed.includes(p.role)) issues.push({ field: `parties[${i}].role`, issue: "role_not_allowed_for_case_type" });
+    if (p.id && !savedIds.has(p.id)) issues.push({ field: `parties[${i}].id`, issue: "not_a_party_of_case" });
+    if (!p.id && p.party_kind === "citizen" && !/^[0-9]{12}$/.test(p.national_id ?? "")) issues.push({ field: `parties[${i}].national_id`, issue: "required" });
+    if (!p.id && p.party_kind === "organization" && (!p.tax_code || !p.full_name)) issues.push({ field: `parties[${i}].full_name`, issue: "required" });
+    if (p.share_pct != null && p.share_area_m2 != null) issues.push({ field: `parties[${i}].share_pct`, issue: "exclusive_with_share_area_m2" });
+  });
+  const sent = new Set(parties.map((p) => p.id).filter(Boolean));
+  for (const id of protectedIds(d)) if (!sent.has(id)) issues.push({ field: "parties", issue: "party_referenced" });
+  return issues;
+}
+
+/** PATCH parties theo QT-C9f: có id giữ và sửa tại chỗ; không id thêm mới; dòng đã lưu vắng mặt bị xoá (trừ dòng được giữ). */
+function applyParties(d: Detail, parties: readonly PartyIn[]): Detail | Response {
+  const issues = partyIssues(d, parties);
+  if (issues.length > 0) return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", issues);
+  const byId = new Map((d.parties ?? []).map((p) => [p.id, p]));
+  const next = parties.map((p) => {
+    const saved = p.id ? byId.get(p.id) : undefined;
+    return saved ? editedParty(saved, p) : addedParty(p);
+  });
+  return { ...d, parties: next };
 }
 
 function staleVersion(request: Request, version: number | undefined) {
@@ -157,12 +262,11 @@ function staleVersion(request: Request, version: number | undefined) {
     : null;
 }
 
-/** If-Match của *-detail: version của bảng chi tiết nếu đã có, chưa có thì version hồ sơ (CẦN CHỐT: T3.5-DETAIL-IF-MATCH). */
-function detailStale(request: Request, d: Detail, existing: { version?: number } | null | undefined) {
-  const expected = existing?.version ?? d.version;
-  return request.headers.get("If-Match") !== String(expected ?? "")
-    ? envelope(409, "CONFLICT_STALE_VERSION", "Hồ sơ đã được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.")
-    : null;
+/** Trường chỉ đọc client gửi lên bị bỏ qua, liệt kê ở meta.ignored_fields (QT-MD5). */
+const READ_ONLY_DETAIL_FIELDS = ["id", "case_id", "version", "registration_no", "registered_at", "release_document_no", "released_at", "land_term_end_date", "heir_share_total"];
+
+function ignoredOf(body: object): string[] {
+  return READ_ONLY_DETAIL_FIELDS.filter((k) => k in body);
 }
 
 function typedDraft(id: string, t: CaseType): Detail | Response {
@@ -215,7 +319,7 @@ const catalogHandlers = [
 
 const caseHandlers = [
   http.post(`${BASE}/cases`, async ({ request }) => {
-    const body = (await request.clone().json()) as { parcel_code: string; case_type: CaseType; is_partial?: boolean; partial_area_m2?: number | null; partial_description?: string | null };
+    const body = (await request.clone().json()) as CreateBody & { parcel_code: string; case_type: CaseType };
     if (!TYPED.includes(body.case_type)) return undefined;
     const r = await scenarioResponse(false);
     if (r) return r;
@@ -261,9 +365,11 @@ const caseHandlers = [
   http.put(`${BASE}/cases/:id/mortgage-detail`, async ({ params, request }) => {
     const d = typedDraft(String(params.id), "mortgage");
     if (d instanceof Response) return d;
-    const stale = detailStale(request, d, d.mortgage_detail);
+    const stale = staleVersion(request, d.version);
     if (stale) return stale;
-    const b = (await request.json()) as MortgageDetail;
+    const raw = (await request.json()) as MortgageDetail;
+    const ignored = ignoredOf(raw);
+    const b: MortgageDetail = { ...raw, registration_no: d.mortgage_detail?.registration_no ?? null, registered_at: d.mortgage_detail?.registered_at ?? null };
     if (!hasParty(d, b.mortgagee_party_id, "mortgagee")) {
       return envelope(400, "VALIDATION_FAILED", "Bên nhận thế chấp không thuộc hồ sơ.", [{ field: "mortgagee_party_id", issue: "not_a_mortgagee_of_case" }]);
     }
@@ -275,14 +381,15 @@ const caseHandlers = [
     }
     const saved: MortgageDetail = { ...b, id: d.mortgage_detail?.id ?? newId("d3"), case_id: d.id, version: (d.mortgage_detail?.version ?? 0) + 1 };
     mockDraftStore.set({ ...d, mortgage_detail: saved, version: (d.version ?? 1) + 1 });
-    return json({ data: saved });
+    return json({ data: saved, meta: { ignored_fields: ignored } });
   }),
   http.put(`${BASE}/cases/:id/lease-detail`, async ({ params, request }) => {
     const d = typedDraft(String(params.id), "lease");
     if (d instanceof Response) return d;
-    const stale = detailStale(request, d, d.lease_detail);
+    const stale = staleVersion(request, d.version);
     if (stale) return stale;
     const b = (await request.json()) as LeaseDetail;
+    const ignored = ignoredOf(b);
     if (!hasParty(d, b.lessee_party_id, "lessee")) {
       return envelope(400, "VALIDATION_FAILED", "Bên thuê không thuộc hồ sơ.", [{ field: "lessee_party_id", issue: "not_a_lessee_of_case" }]);
     }
@@ -293,14 +400,15 @@ const caseHandlers = [
     }
     const saved: LeaseDetail = { ...b, id: d.lease_detail?.id ?? newId("d4"), case_id: d.id, land_term_end_date: termEnd, version: (d.lease_detail?.version ?? 0) + 1 };
     mockDraftStore.set({ ...d, lease_detail: saved, version: (d.version ?? 1) + 1 });
-    return json({ data: saved });
+    return json({ data: saved, meta: { ignored_fields: ignored } });
   }),
   http.put(`${BASE}/cases/:id/inheritance-detail`, async ({ params, request }) => {
     const d = typedDraft(String(params.id), "inheritance");
     if (d instanceof Response) return d;
-    const stale = detailStale(request, d, d.inheritance_detail);
+    const stale = staleVersion(request, d.version);
     if (stale) return stale;
     const b = (await request.json()) as InheritanceDetail;
+    const ignored = ignoredOf(b);
     if (!hasParty(d, b.decedent_party_id, "decedent")) {
       return envelope(400, "VALIDATION_FAILED", "Người để lại di sản không thuộc hồ sơ.", [{ field: "decedent_party_id", issue: "not_a_decedent_of_case" }]);
     }
@@ -310,7 +418,7 @@ const caseHandlers = [
     const mode = b.share_mode ?? "percentage";
     const saved: InheritanceDetail = { ...b, share_mode: mode, id: d.inheritance_detail?.id ?? newId("d5"), case_id: d.id, heir_share_total: heirTotal(d, mode), version: (d.inheritance_detail?.version ?? 0) + 1 };
     mockDraftStore.set({ ...d, inheritance_detail: saved, version: (d.version ?? 1) + 1 });
-    return json({ data: saved });
+    return json({ data: saved, meta: { ignored_fields: ignored } });
   }),
   // Kiểm tính đủ ở bước gửi (QT-C15a). Đủ thì trả undefined để handler T2.8 kiểm chữ ký và chuyển submitted.
   http.post(`${BASE}/cases/:id/submit`, async ({ params }) => {
@@ -329,20 +437,26 @@ const caseHandlers = [
     }
     return undefined;
   }),
-  // Phí tạm tính: transaction-service chỉ có biểu cho chuyển nhượng; bốn hình thức còn lại trả danh sách rỗng
-  // (CẦN CHỐT: T3.2-FEE-OTHER-TYPES). Hồ sơ chuyển nhượng để handler T2.8 trả.
+  // Phí tạm tính của bốn hình thức không phải chuyển nhượng theo BR-090 (docs/01 mục 10.4): phí thẩm định cộng phí đăng ký
+  // biến động (thế chấp: phí đăng ký thế chấp), bên nộp theo mặc định của bảng BR-090. Số tiền GIẢ LẬP: mức thật theo nghị
+  // quyết Hội đồng nhân dân thành phố chưa có (CC-51). Hồ sơ chuyển nhượng để handler T2.8 trả.
   http.get(`${BASE}/cases/:id/fee-estimate`, async ({ params }) => {
     const d = mockDraftStore.find(String(params.id));
     if (!d || d.case_type === "transfer") return undefined;
     const r = await scenarioResponse(false);
     if (r) return r;
+    const empty = feeEstimateEmpty();
+    const items = empty ? [] : mockPlatformFees(d);
+    const total = items.reduce((a, i) => a + (i.amount_vnd ?? 0), 0);
     return json({
       data: {
         ...MOCK_FEES,
         case_code: d.case_code,
-        items: [],
-        totals: { my_payable_vnd: 0, my_paid_vnd: 0, other_party_payable_vnd: 0, all_parties_total_vnd: 0 },
-        notice: "Hình thức này chưa có biểu tạm tính (giả lập).",
+        items,
+        totals: { my_payable_vnd: total, my_paid_vnd: 0, other_party_payable_vnd: 0, all_parties_total_vnd: total },
+        notice: empty
+          ? "Hình thức này chưa có biểu tạm tính (giả lập)."
+          : "Số tiền giả lập: mức phí theo nghị quyết của Hội đồng nhân dân thành phố chưa công bố. Khoản chính thức sinh khi hồ sơ tới bước đăng ký.",
       },
     });
   }),

@@ -6,11 +6,14 @@ import type { components } from "@/api/generated/transaction-service";
 import { Button } from "@/design";
 import { Precheck } from "../submit/SubmitPrice";
 import { precheckGate } from "../submit/submitView";
+import { savePartyErrorText } from "./parties";
+import { ignoredFieldsText } from "./typeView";
+import type { SaveResult } from "./useDraftSave";
 
 type PrecheckResult = { data?: components["schemas"]["VerificationSummary"] };
 
 interface SaveBarProps {
-  save: { isPending: boolean; isError: boolean; error: unknown };
+  save: { isPending: boolean; isError: boolean; error: unknown; data?: SaveResult };
   precheck: UseMutationResult<PrecheckResult, Error, void>;
   dirty: boolean;
   /** Chặn "Tiếp tục" vì lý do riêng của hình thức (ví dụ tổng phần nhận chưa đủ 100%). */
@@ -25,7 +28,12 @@ export function SaveBar({ save, precheck, dirty, blockReason, onNext }: SaveBarP
     <>
       {save.isError ? (
         <p className="field__error" role="alert">
-          {errorMessage(save.error)}
+          {savePartyErrorText(save.error)}
+        </p>
+      ) : null}
+      {save.data && save.data.ignoredFields.length > 0 ? (
+        <p className="cc-sub" role="status">
+          {ignoredFieldsText(save.data.ignoredFields)}
         </p>
       ) : null}
       {precheck.isPending ? (

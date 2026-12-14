@@ -7,6 +7,8 @@ type CaseParty = components["schemas"]["CaseParty"];
 type CasePartyRole = components["schemas"]["CasePartyRole"];
 type Compatibility = components["schemas"]["TransactionTypeCompatibility"];
 type CaseProcedure = components["schemas"]["CaseProcedure"];
+type RentCycle = components["schemas"]["LeaseRentCycle"];
+type LoanPurpose = NonNullable<components["schemas"]["CaseMortgageDetail"]["loan_purpose"]>;
 
 /** Ba hình thức có màn nộp riêng (C-18, C-19, C-20). Chuyển nhượng và tặng cho dùng chung C-09. */
 export const TYPED_CASE_TYPES = ["mortgage", "inheritance", "lease"] as const;
@@ -276,12 +278,9 @@ export function partiesOf(parties: readonly CaseParty[] | undefined, role: CaseP
   return (parties ?? []).filter((p) => p.role === role);
 }
 
-/**
- * Dòng của chính người khai trong danh sách người nhận. CaseParty chưa có cờ "là tôi" nên so số định danh đã che với
- * GET /me — chỉ để gắn nhãn hiển thị, không dùng cho kiểm quyền. CẦN CHỐT: T3.5-HEIR-CREATOR-ROW.
- */
-export function isCreatorRow(p: CaseParty, meMasked: string | null | undefined): boolean {
-  return Boolean(meMasked) && p.national_id_masked === meMasked;
+/** Dòng gắn với công dân đang đăng nhập (CaseParty.is_me, QT-ID6b, task T3.C2). Chỉ để hiển thị, không dùng kiểm quyền. */
+export function isMyRow(p: CaseParty): boolean {
+  return p.is_me === true;
 }
 
 export const NATIONAL_ID_PATTERN = /^[0-9]{12}$/;
@@ -370,4 +369,45 @@ export function sameScope(a: ScopeValue, b: ScopeValue): boolean {
   if (a.isPartial !== b.isPartial) return false;
   if (!a.isPartial) return true;
   return parseScaled(a.area, AREA_DECIMALS) === parseScaled(b.area, AREA_DECIMALS) && a.description.trim() === b.description.trim();
+}
+
+// ---------- Nhãn enum của bảng chi tiết ----------
+
+/**
+ * Kỳ trả tiền thuê theo LeaseRentCycle của OpenAPI, thứ tự theo artboard SubmitLease.
+ * CẦN CHỐT: T3.10-RENT-CYCLE-SEMIANNUAL — transaction V009 và docs/04 QT-LD1 đã thêm semiannual ("Sáu tháng một lần") nhưng
+ * lược đồ LeaseRentCycle của contracts/openapi/transaction-service.openapi.yaml chưa có; client sinh không gửi được giá trị
+ * này. Khi hợp đồng sửa, typecheck sẽ đòi thêm nhãn ở đây.
+ */
+export const RENT_CYCLE_LABEL: Readonly<Record<RentCycle, string>> = {
+  yearly: "Một năm một lần",
+  quarterly: "Ba tháng một lần",
+  monthly: "Một tháng một lần",
+  lump_sum: "Trả một lần cho cả thời hạn",
+};
+
+/** Mục đích vay (case_mortgage_detail.loan_purpose, QT-MD7), nhãn theo artboard SubmitMortgage. */
+export const LOAN_PURPOSE_LABEL: Readonly<Record<LoanPurpose, string>> = {
+  business: "Sản xuất, kinh doanh",
+  housing: "Xây dựng, sửa chữa nhà ở",
+  consumption: "Tiêu dùng",
+  other: "Mục đích khác",
+};
+
+/** Tên hiển thị của trường chỉ đọc mà máy chủ bỏ qua (meta.ignored_fields, QT-MD5). Trường lạ hiện nguyên tên. */
+const IGNORED_FIELD_LABEL: Readonly<Record<string, string>> = {
+  registration_no: "số đăng ký thế chấp",
+  registered_at: "ngày đăng ký thế chấp",
+  release_document_no: "số văn bản xoá đăng ký thế chấp",
+  released_at: "ngày xoá đăng ký thế chấp",
+  land_term_end_date: "thời hạn sử dụng đất của thửa",
+  heir_share_total: "tổng phần được nhận",
+  id: "mã bản ghi",
+  case_id: "mã hồ sơ",
+  version: "phiên bản",
+};
+
+export function ignoredFieldsText(fields: readonly string[]): string {
+  const names = fields.map((f) => IGNORED_FIELD_LABEL[f] ?? f).join(", ");
+  return `Đã lưu. Hệ thống không ghi các thông tin do cán bộ hoặc hệ thống điền: ${names}.`;
 }
