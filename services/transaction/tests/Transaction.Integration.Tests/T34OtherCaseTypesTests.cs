@@ -9,7 +9,7 @@ namespace Transaction.Integration.Tests;
 /// Task T3.4: thế chấp, tặng cho, thừa kế, cho thuê đi đủ 7 bước (không tin rao bán, không đặt cọc, BR-088/BR-089). HTTP thật,
 /// CSDL thật (svc_transaction), hệ thống ngoài qua giả lập. Mọi số tiền, số định danh là DỮ LIỆU GIẢ LẬP.
 /// </summary>
-public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
+public sealed partial class T34OtherCaseTypesTests(ServiceFixture fixture)
 {
     private static readonly Guid Officer = FakeOfficerAccess.OfficerTaAllTypes;
 
@@ -162,8 +162,8 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal(d.Id, declaration.CaseId);
         // Bên trên tờ khai mang vai thật (donor, donee), không còn transferor/transferee.
         Assert.Equal(["Donee", "Donor"], declaration.Parties.Select(x => x.Role.ToString()).Order(StringComparer.Ordinal));
-        Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code)));
-        // Thông báo ghi payer_role kiểu cũ (transferee): đổi sang vai bên nhận tặng cho (trg_fee_item_payer_role).
+        Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code, "donee")));
+        // Giả lập thuế trả payer_role theo case_type (docs/05 5.7a, T3.C3): tặng cho cả hai khoản là donee.
         Assert.Equal(2L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.fee_item WHERE case_id = @id AND determined_by = 'tax_office' AND payer_role = 'donee'", ("id", Guid.Parse(d.Id))));
         await RegisterAndCompleteAsync(d, certificate: fixture.Parcels.IssueCertificate(d.Parcel.Info.Id), caseType: "gift");
@@ -189,6 +189,9 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         var parties = detail.Data["parties"]!.AsArray();
         var mine = Assert.Single(parties, x => x!["is_me"]!.GetValue<bool>());
         Assert.Equal("heir", mine!["role"]!.GetValue<string>());
+        // T3.C3 (QT-C2a): họ tên, số che của người lập hồ sơ lấy từ identity-service, không ghi nhãn chờ xác minh.
+        Assert.Equal(FakeCitizens.FullNameOf(d.Owner), mine["full_name"]!.GetValue<string>());
+        Assert.Equal(FakeCitizens.MaskOf(fixture.Citizens.NationalIds[d.Owner]), mine["national_id_masked"]!.GetValue<string>());
         Assert.Equal(40m, mine["share_pct"]!.GetValue<decimal>());
         var decedent = Assert.Single(parties, x => x!["role"]!.GetValue<string>() == "decedent");
         Assert.Equal("Nguyễn Văn Giả Lập", decedent!["full_name"]!.GetValue<string>());
@@ -226,7 +229,14 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal(d.Id, declaration.CaseId);
         Assert.Equal(3, declaration.Parties.Count);
         Assert.All(declaration.Parties, x => Assert.Equal("Heir", x.Role.ToString()));
-        Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code)));
+        Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code, "heir")));
+        // docs/05 5.7a (T3.C3): khoản vai heir gán cho dòng heir của người lập hồ sơ.
+        Assert.Equal(2L, await fixture.ScalarAsync<long>(
+            """
+            SELECT count(*) FROM transaction.fee_item f JOIN transaction.case_party p ON p.id = f.payer_party_id
+            WHERE f.case_id = @id AND f.determined_by = 'tax_office' AND f.payer_role = 'heir'
+              AND p.citizen_link_method = 'creator' AND p.citizen_id = @c
+            """, ("id", caseId), ("c", d.Owner)));
         await RegisterAndCompleteAsync(d, certificate: fixture.Parcels.IssueCertificate(d.Parcel.Info.Id), caseType: "inheritance");
     }
 
@@ -677,7 +687,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
     };
 
     /// <summary>Thông báo thuế giả lập: mọi khoản được miễn (waive_reason), để bước 7 không phụ thuộc luồng nộp tiền đã kiểm ở T3.2.</summary>
-    private static JsonObject WaivedNotice(string id, string code) => new()
+    private static JsonObject WaivedNotice(string id, string code, string payerRole) => new()
     {
         ["tracking_id"] = Guid.NewGuid().ToString("D"),
         ["case_id"] = id,
@@ -692,7 +702,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
             new JsonObject
             {
                 ["fee_type"] = "personal_income_tax",
-                ["payer_role"] = "transferee",
+                ["payer_role"] = payerRole,
                 ["amount_vnd"] = 0,
                 ["budget_sub_item"] = "1012",
                 ["rate_desc"] = "Miễn theo quan hệ (giả lập)",
@@ -701,7 +711,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
             new JsonObject
             {
                 ["fee_type"] = "registration_fee",
-                ["payer_role"] = "transferee",
+                ["payer_role"] = payerRole,
                 ["amount_vnd"] = 0,
                 ["budget_sub_item"] = "2802",
                 ["rate_desc"] = "Miễn theo quan hệ (giả lập)",

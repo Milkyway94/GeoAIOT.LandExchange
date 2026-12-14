@@ -100,6 +100,7 @@ public static class ActorResolution
             sp.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(citizen.CitizenId));
             var actor = sp.GetRequiredService<ActorContext>();
             actor.SetCitizen(citizen.CitizenId, citizen.RepresentedOrganizationId, citizen.NationalIdHash);
+            actor.SetCitizenVneidData(citizen.FullName, citizen.NationalIdMasked);
 
             // Phiên công dân không có bảng phiên trên sàn (CẦN CHỐT: CC-155): sid chỉ ghi vào nhật ký, không kiểm.
             actor.SessionId = ReadClaim(http.User, "sid");

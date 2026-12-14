@@ -184,8 +184,20 @@ public sealed class FakeCitizens : ICitizenDirectory
 
         Guid? organization = RepresentedOrganizations.TryGetValue(id, out var org) ? org : null;
         byte[]? hash = NationalIds.TryGetValue(id, out var nationalId) ? HashOf(nationalId) : null;
-        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization, hash));
+        // T3.C3: họ tên, số che từ dữ liệu VNeID đã lưu (ResolveCitizenBySubject trường 5, 6). DỮ LIỆU GIẢ LẬP.
+        var fullName = NoVneidData.ContainsKey(id) ? null : FullNameOf(id);
+        var masked = nationalId is null || NoVneidData.ContainsKey(id) ? null : MaskOf(nationalId);
+        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization, hash, fullName, masked));
     }
+
+    /// <summary>Công dân mà identity-service giả lập không trả họ tên và số che (bản identity trước T3.C3).</summary>
+    public ConcurrentDictionary<Guid, bool> NoVneidData { get; } = new();
+
+    /// <summary>Họ tên giả lập theo mã công dân (DỮ LIỆU GIẢ LẬP).</summary>
+    public static string FullNameOf(Guid citizenId) => "Công Dân Giả Lập " + citizenId.ToString("N")[..6].ToUpperInvariant();
+
+    /// <summary>Số che như identity-service (4 số đầu, phần giữa che, 3 số cuối).</summary>
+    public static string MaskOf(string nationalId) => nationalId[..4] + "•••••" + nationalId[^3..];
 
     /// <summary>Số định danh giả lập của công dân (citizen.national_id_hash trả ở ResolveCitizenBySubject, QT-C19).</summary>
     public ConcurrentDictionary<Guid, string> NationalIds { get; } = new();

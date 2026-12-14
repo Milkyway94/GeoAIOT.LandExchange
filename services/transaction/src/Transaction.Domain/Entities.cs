@@ -87,6 +87,12 @@ public sealed class TransactionCase : IAdminUnitScoped, ICaseContent
     /// <summary>Giấy chứng nhận mới do iLIS cấp ở bước 7 (land_parcel.certificate.id).</summary>
     public Guid? NewCertificateId { get; set; }
 
+    /// <summary>
+    /// Giấy chứng nhận hiện có (status issued) của thửa lúc lập hồ sơ (shared V005, T3.C3); null khi thửa không có đúng một
+    /// giấy issued hoặc hồ sơ lập trước V005. Ghi một lần ở POST /cases, CSDL chặn sửa (trg_case_current_certificate_immutable_upd).
+    /// </summary>
+    public Guid? CurrentCertificateId { get; set; }
+
     public bool IsPartial { get; set; }
 
     public decimal? PartialAreaM2 { get; set; }

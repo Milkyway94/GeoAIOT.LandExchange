@@ -213,6 +213,27 @@ public sealed class ActorContext
     /// <summary>citizen.national_id_hash của công dân đang đăng nhập (ResolveCitizenBySubject); không ghi nhật ký.</summary>
     public byte[]? NationalIdHash { get; private set; }
 
+    /// <summary>citizen.full_name từ dữ liệu VNeID (ResolveCitizenBySubject trường 5, T3.C3); không ghi nhật ký.</summary>
+    public string? CitizenFullName { get; private set; }
+
+    /// <summary>citizen.national_id_masked (ResolveCitizenBySubject trường 6, T3.C3).</summary>
+    public string? CitizenNationalIdMasked { get; private set; }
+
+    /// <summary>
+    /// Họ tên và số định danh đã che của công dân đang đăng nhập (docs/04 QT-C2a, T3.C3): ghi vào dòng heir của người lập hồ
+    /// sơ thừa kế. Chỉ đặt được sau <see cref="SetCitizen"/>.
+    /// </summary>
+    public void SetCitizenVneidData(string? fullName, string? nationalIdMasked)
+    {
+        if (Kind != ActorKind.Citizen)
+        {
+            throw new InvalidOperationException("Chỉ đặt dữ liệu VNeID cho công dân.");
+        }
+
+        CitizenFullName = string.IsNullOrWhiteSpace(fullName) ? null : fullName.Trim();
+        CitizenNationalIdMasked = string.IsNullOrWhiteSpace(nationalIdMasked) ? null : nationalIdMasked.Trim();
+    }
+
     /// <summary>Đặt công dân (đăng nhập VNeID).</summary>
     public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null, byte[]? nationalIdHash = null)
     {
