@@ -254,3 +254,25 @@ internal sealed class FakeSettingSource : ISettingSource
         return Task.FromResult(result);
     }
 }
+
+/// <summary>
+/// CaseAccessService.HasOpenCases giả của transaction-service. Mặc định mọi công dân còn hồ sơ đang xử lý (giữ hành vi
+/// chặn rút đồng ý case_processing của các kiểm thử cũ); <see cref="NoOpenCases"/> và <see cref="Unavailable"/> đặt riêng
+/// từng công dân.
+/// </summary>
+internal sealed class FakeOpenCases : IOpenCaseLookup
+{
+    public ConcurrentDictionary<Guid, bool> NoOpenCases { get; } = new();
+
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
+    public Task<bool> HasOpenCasesAsync(Guid citizenId, CancellationToken cancellationToken)
+    {
+        if (Unavailable.ContainsKey(citizenId))
+        {
+            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable);
+        }
+
+        return Task.FromResult(!NoOpenCases.ContainsKey(citizenId));
+    }
+}

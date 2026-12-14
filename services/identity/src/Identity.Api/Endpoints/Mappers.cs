@@ -166,6 +166,44 @@ internal static class Mappers
         return o;
     }
 
+    /// <summary>
+    /// PrivacyRequest (docs/04 mục 3.21). deadline_hours, deadline_counts_calendar_hours đọc từ bản ghi (CSDL giữ cố định
+    /// 72 và true). assigned_officer chỉ có khi đã phân công và người xem là cán bộ. related_case_code luôn null
+    /// (CẦN CHỐT: T4.2-DSR-RELATED-CASE).
+    /// </summary>
+    public static JsonObject PrivacyRequest(PrivacyRequestView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var r = view.Request;
+        var o = new JsonObject
+        {
+            ["id"] = r.Id,
+            ["request_code"] = r.RequestCode,
+            ["request_type"] = EnumText.Of(r.RequestType),
+            ["status"] = EnumText.Of(r.Status),
+            ["subject_scope"] = r.SubjectScope,
+            ["request_text"] = r.RequestText,
+            ["related_case_code"] = null,
+            ["received_at"] = Http.Time(r.ReceivedAt),
+            ["due_at"] = Http.Time(r.DueAt),
+            ["due_basis"] = EnumText.Of(r.DueBasis),
+            ["deadline_hours"] = (int)r.DeadlineHours,
+            ["deadline_counts_calendar_hours"] = r.DeadlineCountsCalendarHours,
+            ["reminder_before_hours"] = view.ReminderBeforeHours,
+            ["answered_at"] = Http.Time(r.AnsweredAt),
+            ["response_text"] = r.ResponseText,
+            ["refusal_legal_basis"] = r.RefusalLegalBasis,
+            ["is_overdue"] = r.IsOverdueAt(view.Now),
+            ["version"] = r.Version,
+        };
+        if (view.AssignedOfficer is { } officer)
+        {
+            o["assigned_officer"] = new JsonObject { ["id"] = officer.Id, ["full_name"] = officer.FullName, ["unit_name"] = officer.UnitName };
+        }
+
+        return o;
+    }
+
     /// <summary>Consent.</summary>
     public static JsonObject Consent(Consent consent) => new()
     {

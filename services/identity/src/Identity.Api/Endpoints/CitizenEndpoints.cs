@@ -12,8 +12,9 @@ namespace Identity.Api.Endpoints;
 
 /// <summary>
 /// Đăng nhập VNeID qua realm công dân (D-08) và hồ sơ của chính công dân. Không có đăng ký email, mật khẩu, OTP
-/// SMS (ràng buộc 4), không có ô tải giấy tờ nhân thân (ràng buộc 8). Chưa làm trong T2.2 (lý do ở báo cáo):
-/// /me/delegations/**, /me/privacy-requests/**, /me/data-export, /me/deletion-request.
+/// SMS (ràng buộc 4), không có ô tải giấy tờ nhân thân (ràng buộc 8). /me/privacy-requests/**, /me/data-export,
+/// /me/deletion-request ở <see cref="PrivacyEndpoints"/> (task T4.2). Chưa làm: /me/delegations/** (CẦN CHỐT:
+/// T3.C0-DELEGATIONS, chưa giao task).
 /// CẦN CHỐT: CC-155 — đăng xuất từ xa phiên công dân chưa có.
 /// </summary>
 public static class CitizenEndpoints

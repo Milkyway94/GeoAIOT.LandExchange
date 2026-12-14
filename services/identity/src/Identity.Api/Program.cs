@@ -61,6 +61,9 @@ public static class Program
         services.AddScoped<AccessDirectoryService>();
         services.AddScoped<AccessReviewService>();
         services.AddScoped<SubjectScopeValidator>();
+        services.AddScoped<PrivacyRequestIntakeService>();
+        services.AddScoped<PrivacyRequestHandlingService>();
+        services.AddScoped<PrivacyDeadlineMonitor>();
         services.AddScoped<ICitizenTokenReader, JwtCitizenTokenReader>();
         services.AddSingleton<IdempotencyGuard>();
         services.AddSingleton<IGrpcCallerResolver, ClientCertificateCallerResolver>();
@@ -90,6 +93,7 @@ public static class Program
         var api = app.MapGroup(Prefix);
         api.MapCitizenEndpoints();
         api.MapAdminEndpoints();
+        api.MapPrivacyEndpoints();
         app.MapGrpcService<AccessGrpcService>();
         return app;
     }

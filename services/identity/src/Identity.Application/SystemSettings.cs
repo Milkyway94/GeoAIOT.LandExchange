@@ -10,6 +10,15 @@ public static class SettingKeys
 {
     /// <summary>Kỳ rà soát quyền định kỳ theo tháng (AC-034, docs/03 bảng system_setting).</summary>
     public const string AccessReviewMonths = "access_review_months";
+
+    /// <summary>
+    /// Mốc nhắc trước hạn trả lời yêu cầu của chủ thể dữ liệu, theo giờ (db/transaction V001, khoảng 1–48). Tham số DUY
+    /// NHẤT của nhóm thời hạn 72 giờ (QT-PR5); không có khoá nào đặt được chính thời hạn 72 giờ.
+    /// </summary>
+    public const string PrivacyRequestReminderHours = "privacy_request_reminder_hours";
+
+    /// <summary>Khoá được đệm và làm mới khi nhận setting.changed.</summary>
+    public static IReadOnlySet<string> Tracked { get; } = new HashSet<string>(StringComparer.Ordinal) { AccessReviewMonths, PrivacyRequestReminderHours };
 }
 
 /// <summary>Một dòng system_setting đọc được từ service sở hữu.</summary>
@@ -37,6 +46,12 @@ public interface ISystemSettings
     /// <see cref="GdddException"/> INTERNAL_ERROR, không tự đặt số.
     /// </summary>
     Task<int> AccessReviewMonthsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// privacy_request_reminder_hours (1–48). Chưa đọc được hoặc giá trị ngoài khoảng thì dùng mặc định 12 giờ do
+    /// docs/03 mục 10.11 và docs/04 QT-PR5 nêu; mốc nhắc không làm thay đổi due_at.
+    /// </summary>
+    Task<int> PrivacyRequestReminderHoursAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Tuỳ chọn đệm cấu hình hệ thống (mục <c>Gddd:Settings</c>).</summary>
@@ -78,13 +93,35 @@ public sealed partial class CachedSystemSettings(
         throw Missing(SettingKeys.AccessReviewMonths, "giá trị không phải số nguyên dương");
     }
 
+    /// <inheritdoc />
+    public async Task<int> PrivacyRequestReminderHoursAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var json = await GetJsonAsync(SettingKeys.PrivacyRequestReminderHours, cancellationToken).ConfigureAwait(false);
+            if (TryParsePositiveInt(json, out var hours) && hours <= MaxReminderHours)
+            {
+                return hours;
+            }
+        }
+        catch (GdddException ex)
+        {
+            LogReminderDefault(logger, ex, SettingKeys.PrivacyRequestReminderHours);
+        }
+
+        return Identity.Domain.PrivacyDeadline.DefaultReminderHours;
+    }
+
+    /// <summary>Cận trên của privacy_request_reminder_hours (system_setting.max_value ở db/transaction V001).</summary>
+    internal const int MaxReminderHours = 48;
+
     /// <summary>
     /// Xử lý sự kiện setting.changed: giữ giá trị mới làm giá trị đệm gần nhất và đánh dấu phải hỏi lại nguồn ở lần đọc
     /// kế tiếp. Khoá không theo dõi thì bỏ qua.
     /// </summary>
     public void OnSettingChanged(string settingKey, string? newValueJson)
     {
-        if (settingKey != SettingKeys.AccessReviewMonths)
+        if (!SettingKeys.Tracked.Contains(settingKey))
         {
             return;
         }
@@ -184,6 +221,9 @@ public sealed partial class CachedSystemSettings(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Khoá cấu hình {Key} không có trong system_setting")]
     private static partial void LogKeyAbsent(ILogger logger, string key);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chưa đọc được {Key}; dùng mốc nhắc mặc định 12 giờ theo docs/03 mục 10.11")]
+    private static partial void LogReminderDefault(ILogger logger, Exception exception, string key);
 
     private sealed record Entry(string Json, int? Version, DateTimeOffset FreshUntil);
 }

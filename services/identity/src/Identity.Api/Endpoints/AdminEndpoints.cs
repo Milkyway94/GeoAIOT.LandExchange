@@ -8,7 +8,7 @@ namespace Identity.Api.Endpoints;
 
 /// <summary>
 /// Đường dẫn của cổng quản trị (realm cán bộ). Mọi đường dẫn kiểm token, phiên, dải IP và mã quyền trong service
-/// (không trông vào gateway). Chưa làm (lý do ở báo cáo T2.2): /admin/privacy-requests/**.
+/// (không trông vào gateway). /admin/privacy-requests/** ở <see cref="PrivacyEndpoints"/> (task T4.2).
 /// </summary>
 public static class AdminEndpoints
 {
@@ -37,6 +37,7 @@ public static class AdminEndpoints
 
         admin.MapGet("/users", ListUsersAsync).RequireOfficer(Permissions.UserList);
         admin.MapPost("/users", CreateUserAsync).RequireOfficer(Permissions.UserManage);
+        admin.MapGet("/users/{id:guid}", GetUserAsync).RequireOfficer(Permissions.UserList);
         admin.MapPatch("/users/{id:guid}", UpdateUserAsync).RequireOfficer(Permissions.UserManage);
         admin.MapPost("/users/{id:guid}/lock", LockAsync).RequireOfficer(Permissions.UserManage);
         admin.MapPost("/users/{id:guid}/unlock", UnlockAsync).RequireOfficer(Permissions.UserManage);
@@ -78,6 +79,8 @@ public static class AdminEndpoints
             ["last_login_at"] = Http.Time(p.Officer.LastLoginAt),
             // Task T2.C8: cùng lược đồ OfficerSelf với GET /admin/users.
             ["last_access_review_at"] = Http.Day(p.Officer.LastAccessReviewAt),
+            // OfficerSelf.version (task T3.C4): giá trị If-Match của các thao tác ghi trên tài khoản.
+            ["version"] = p.Officer.Version,
         };
         if (factors.Count > 0)
         {
@@ -292,6 +295,13 @@ public static class AdminEndpoints
         await idempotency.StoreAsync(http, scope, key, body, data, IdempotencyGuard.OneTimePasswordFields).ConfigureAwait(false);
 
         return Http.Data(data, StatusCodes.Status201Created, created.Officer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static async Task<IResult> GetUserAsync(HttpContext http, Guid id, OfficerAccountService accounts, IIdentityStore store)
+    {
+        var (officer, roles) = await accounts.GetAsync(RequestContext.Officer(http), id, http.RequestAborted).ConfigureAwait(false);
+        var branch = officer.RegistryBranchId is { } b ? await store.FindBranchAsync(b, http.RequestAborted).ConfigureAwait(false) : null;
+        return Http.Data(Mappers.Officer(officer, roles, branch), etagVersion: officer.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static async Task<IResult> UpdateUserAsync(HttpContext http, Guid id, OfficerAccountService accounts)
