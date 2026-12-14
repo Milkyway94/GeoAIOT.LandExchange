@@ -164,7 +164,18 @@ public sealed class GrpcParcelDirectory(Lp.LandParcelService.LandParcelServiceCl
         ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(p.TradeStatus),
         ProtoEnums.To<Lp.ParcelSyncStatus, ParcelSyncStatus>(p.SyncStatus),
         p.IsDigitized,
-        [.. certificates.Select(c => new CertificateInfo(Guid.Parse(c.Id), c.CertificateNo, ProtoEnums.Text(c.Status), ProtoEnums.Date(c.IssuedDate)))]);
+        [.. certificates.Select(c => new CertificateInfo(
+            Guid.Parse(c.Id), c.CertificateNo, ProtoEnums.Text(c.Status), ProtoEnums.Date(c.IssuedDate),
+            c.HasIssuedBy ? c.IssuedBy : null,
+            c.HasIssuedAddressText ? c.IssuedAddressText : null,
+            c.HasIssuedAdminUnitCode ? c.IssuedAdminUnitCode : null,
+            c.HasAreaM2 ? ProtoEnums.Dec(c.AreaM2) : null))],
+        // QT-CD2 (task T4.C0): address_resolution_status bắt buộc trong OfficerCaseParcelDetail.
+        p.AddressResolutionStatus,
+        p.HasLegacyAddressText ? p.LegacyAddressText : null,
+        p.HasLegacyAdminUnitCode ? p.LegacyAdminUnitCode : null,
+        p.HasTradeStatusReason ? p.TradeStatusReason : null,
+        p.Version);
 }
 
 /// <summary>IReferencePriceSource qua gddd.pricing.v1.PricingService.</summary>
@@ -372,15 +383,27 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
 public sealed class GrpcParcelCaseHold(Lp.LandParcelService.LandParcelServiceClient client, IOptions<ServiceEndpointsOptions> options) : IParcelCaseHold
 {
     /// <inheritdoc />
-    public async Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    public async Task<ParcelTradeStatus?> SetAsync(ParcelCaseHoldRequest request, CancellationToken cancellationToken)
     {
-        var request = new Lp.SetParcelCaseHoldRequest { ParcelId = parcelId.ToString("D"), HasOpenCase = hasOpenCase };
-        if (caseId is { } id)
+        ArgumentNullException.ThrowIfNull(request);
+        var message = new Lp.SetParcelCaseHoldRequest { ParcelId = request.ParcelId.ToString("D"), HasOpenCase = request.HasOpenCase };
+        if (request.CaseId is { } id)
         {
-            request.CaseId = id.ToString("D");
+            message.CaseId = id.ToString("D");
         }
 
-        var r = await GrpcCall.RunAsync(o => client.SetParcelCaseHoldAsync(request, o), options.Value.Timeout, cancellationToken);
+        // Task T4.C0: case_code (trade_status_reason) và case_ended (bản chiếu parcel_open_case, QT-P7).
+        if (!string.IsNullOrWhiteSpace(request.CaseCode))
+        {
+            message.CaseCode = request.CaseCode;
+        }
+
+        if (request.CaseEnded is { } ended)
+        {
+            message.CaseEnded = ended;
+        }
+
+        var r = await GrpcCall.RunAsync(o => client.SetParcelCaseHoldAsync(message, o), options.Value.Timeout, cancellationToken);
         return r.TradeStatus == Lp.ParcelTradeStatus.Unspecified ? null : ProtoEnums.To<Lp.ParcelTradeStatus, ParcelTradeStatus>(r.TradeStatus);
     }
 }
@@ -422,4 +445,15 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
         var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
         return r.Officers.FirstOrDefault(x => Guid.TryParse(x.OfficerId, out var id) && id == officerId)?.FullName;
     }
+}
+
+/// <summary>
+/// ILedgerStatusSource khi chưa có lời gọi trạng thái lớp sổ cái trong contracts/proto/gddd/blockchain/v1 (chỉ có
+/// GET /admin/ledger/status qua REST của blockchain-service, sau gateway): luôn trả null, nghĩa là không xác nhận được điều
+/// kiện cutover, nên đổi ledger_primary_network bị từ chối LEDGER_CUTOVER_NOT_READY. Cần sửa hợp đồng (báo cáo T4.5).
+/// </summary>
+public sealed class UnavailableLedgerStatusSource : ILedgerStatusSource
+{
+    /// <inheritdoc />
+    public Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken) => Task.FromResult<LedgerLayerStatus?>(null);
 }

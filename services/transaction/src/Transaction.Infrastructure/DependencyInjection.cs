@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddScoped<PartyLinker>();
         services.AddScoped<IntegrationResultCommands>();
         services.AddScoped<ISystemScope, SystemScope>();
+        services.AddScoped<SettingCommands>();
+        services.AddScoped<ComplaintCommands>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
         // Outbox: mọi sự kiện và bản ghi kiểm toán phát qua Gddd.Outbox; không có cờ tắt ghi mốc.
@@ -83,6 +85,8 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
         services.TryAddScoped<ICitizenDirectory, GrpcCitizenDirectory>();
         services.TryAddScoped<IParcelCaseHold, GrpcParcelCaseHold>();
+        // Hợp đồng gRPC chưa có trạng thái lớp sổ cái (Cần sửa hợp đồng, báo cáo T4.5): không xác nhận được thì không cutover.
+        services.TryAddScoped<ILedgerStatusSource, UnavailableLedgerStatusSource>();
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
@@ -116,6 +120,9 @@ public static class DependencyInjection
         services.AddHostedService<CaseIntegrationConsumer>();
         services.AddHostedService<CaseTimersService>();
         services.AddHostedService<TreasuryReconcileScheduler>();
+        // Gửi lại SetParcelCaseHold một lần cho hồ sơ đang mở sau khi triển khai (task T4.5, QT-P7).
+        services.Configure<ParcelHoldResyncOptions>(configuration.GetSection(ParcelHoldResyncOptions.SectionName));
+        services.AddHostedService<ParcelHoldResyncService>();
 
         // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).
         services.Configure<PartitionOptions>(configuration.GetSection(PartitionOptions.SectionName));
@@ -154,6 +161,8 @@ public static class DependencyInjection
         o.MapEnum<ReconciliationStatus>("reconciliation_status", "transaction");
         o.MapEnum<InheritanceBasis>("inheritance_basis", "transaction");
         o.MapEnum<LeaseRentCycle>("lease_rent_cycle", "transaction");
+        o.MapEnum<ComplaintType>("complaint_type", "transaction");
+        o.MapEnum<ComplaintStatus>("complaint_status", "transaction");
     }
 
     private static Uri Require(Uri? value, string name) =>

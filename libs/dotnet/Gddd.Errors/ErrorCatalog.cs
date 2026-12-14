@@ -93,6 +93,11 @@ public static class ErrorCatalog
         Add(ErrorCodes.PublishSelfApprovalForbidden, 403, StatusCode.PermissionDenied, "Người soạn bản nháp không được tự phát hành.");
         Add(ErrorCodes.SessionRevokeReasonRequired, 422, StatusCode.InvalidArgument, "Cần nhập lý do buộc đăng xuất.");
         Add(ErrorCodes.ConsentRequired, 403, StatusCode.FailedPrecondition, "Cần đồng ý xử lý dữ liệu cá nhân trước khi tiếp tục.");
+        Add(ErrorCodes.PrivacyRequestInvalidTransition, 422, StatusCode.FailedPrecondition, "Yêu cầu về dữ liệu cá nhân không thực hiện được ở trạng thái hiện tại.");
+
+        // CẦN CHỐT: LOI-410 — contracts/proto/LOI.md mục 3 chưa có dòng HTTP 410. Tạm FAILED_PRECONDITION theo tiêu chí
+        // của mục 3 (trạng thái hệ thống không cho phép, gọi lại y nguyên vẫn lỗi); chờ contract-owner thêm dòng 410.
+        Add(ErrorCodes.DocumentDestroyed, 410, StatusCode.FailedPrecondition, "Giấy tờ này đã được tiêu huỷ theo quyết định của cơ quan, không còn tải được.");
         Add(ErrorCodes.NotFound, 404, StatusCode.NotFound, "Không tìm thấy đối tượng.");
         Add(ErrorCodes.ConflictStaleVersion, 409, StatusCode.Aborted, "Dữ liệu vừa được người khác cập nhật. Vui lòng tải lại và xác nhận lại.");
         Add(ErrorCodes.ConflictDuplicate, 409, StatusCode.AlreadyExists, "Dữ liệu bị trùng.");

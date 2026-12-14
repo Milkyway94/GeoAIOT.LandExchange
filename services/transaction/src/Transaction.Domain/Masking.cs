@@ -20,6 +20,50 @@ public static class Masking
     /// <summary>Số định danh: hiện 4 chữ số đầu và 3 chữ số cuối, ví dụ 0920•••••417.</summary>
     public static string NationalId(string value) => KeepEnds(value, NationalIdHead, NationalIdTail);
 
+    /// <summary>
+    /// Đưa số định danh đã che từ nguồn khác (land-parcel-service, identity-service, dữ liệu cũ) về đúng mẫu chung
+    /// 0920•••••417 (docs/09 mục 9.4 "Một mẫu che số định danh cho mọi nơi", task T4.C0): giữ 4 chữ số đầu và 3 chữ số cuối,
+    /// mỗi ký tự ở giữa thành đúng một "•", bỏ khoảng trắng và dấu chấm chen giữa. Chuỗi toàn chữ số (chưa che) thì che theo
+    /// mẫu. Không đọc được 4 chữ số đầu và 3 chữ số cuối thì null: bên gọi không tự che lại theo cách khác.
+    /// </summary>
+    public static string? NormalizeMaskedNationalId(string? masked)
+    {
+        if (string.IsNullOrWhiteSpace(masked))
+        {
+            return null;
+        }
+
+        var compact = new StringBuilder(masked.Length);
+        foreach (var ch in masked.Trim())
+        {
+            if (!char.IsWhiteSpace(ch) && ch != '.')
+            {
+                compact.Append(ch);
+            }
+        }
+
+        var text = compact.ToString();
+        if (text.Length <= NationalIdHead + NationalIdTail)
+        {
+            return null;
+        }
+
+        if (text.All(char.IsAsciiDigit))
+        {
+            return NationalId(text);
+        }
+
+        var head = text[..NationalIdHead];
+        var tail = text[^NationalIdTail..];
+        var middle = text[NationalIdHead..^NationalIdTail];
+        if (!head.All(char.IsAsciiDigit) || !tail.All(char.IsAsciiDigit) || middle.Any(char.IsAsciiDigit))
+        {
+            return null;
+        }
+
+        return head + new string(Dot, middle.Length) + tail;
+    }
+
     private static string KeepEnds(string value, int head, int tail)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);

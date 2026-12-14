@@ -95,6 +95,15 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     public DbSet<TreasuryReconciliation> Reconciliations => Set<TreasuryReconciliation>();
 
     /// <inheritdoc />
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+
+    /// <inheritdoc />
+    public DbSet<ComplaintResponse> ComplaintResponses => Set<ComplaintResponse>();
+
+    /// <inheritdoc />
+    public DbSet<SystemSettingHistory> SettingHistory => Set<SystemSettingHistory>();
+
+    /// <inheritdoc />
     public DbContext Context => this;
 
     /// <inheritdoc />
@@ -320,6 +329,39 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             b.ToTable("system_setting", Schema);
             b.HasKey(e => e.Key);
             b.Property(e => e.Value).HasColumnType("jsonb");
+            b.Property(e => e.MinValue).HasColumnType("numeric");
+            b.Property(e => e.MaxValue).HasColumnType("numeric");
+            b.Property(e => e.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<SystemSettingHistory>(b =>
+        {
+            b.ToTable("system_setting_history", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.OldValue).HasColumnType("jsonb");
+            b.Property(e => e.NewValue).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<Complaint>(b =>
+        {
+            // Khoá ngoại khai cho EF để thứ tự ghi đúng (chính sách hàng EXISTS theo hồ sơ).
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("complaint", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<ComplaintResponse>(b =>
+        {
+            b.HasOne<Complaint>().WithMany().HasForeignKey(e => e.ComplaintId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("complaint_response", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
         });
 
         modelBuilder.Entity<LandParcelRow>(b =>
