@@ -320,9 +320,25 @@
   }
   .c-header {
     height: var(--h-appbar);
+    gap: var(--sp-3);
     padding: 0 14px;
     box-shadow: none;
     border-bottom: 1px solid var(--bd);
+  }
+  /* T3.5b: thanh ứng dụng M-Main.dc.html — khối thương hiệu co lại, tên cắt bằng dấu ba chấm,
+     không đẩy nút bên phải ra ngoài khung 320–767px. */
+  .c-brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .c-brand__text {
+    min-width: 0;
+  }
+  .c-brand__name,
+  .c-brand__city {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .c-brand__name {
     font-size: var(--fs-14);
@@ -337,6 +353,7 @@
   }
   .c-header__actions {
     margin-left: auto;
+    gap: var(--sp-2);
   }
   .c-section,
   .c-page-head {

@@ -173,6 +173,21 @@
   color: var(--tx3);
 }
 
+/* T3.5b: điện thoại (M-*.dc.html) không có tên người dùng trên thanh ứng dụng; Tài khoản đã có ở thanh tab dưới (8.5).
+   Chỉ giữ ô chữ viết tắt làm vùng chạm 40px; tên công dân vẫn nằm trong aria-label của liên kết. */
+@media (max-width: 767px) {
+  .ct-user {
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    padding: var(--sp-1);
+  }
+
+  .ct-user__text {
+    display: none;
+  }
+}
+
 /* ---------- C-07 Bảng điều khiển ---------- */
 .cdb-page {
   display: flex;
@@ -1658,6 +1673,14 @@
   .ob-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+}
+
+/* T3.5b: dưới khung 390px của M-CitizenDashboard (máy 320px), hai cột lối tắt quá hẹp cho nhãn
+   "Đang phát triển" (không xuống dòng, 8.7a) nên chuyển một cột; từ 360px giữ hai cột như artboard. */
+@media (max-width: 359px) {
+  .cdb-quick {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
