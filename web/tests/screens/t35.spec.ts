@@ -36,13 +36,14 @@ async function createDraft(page: Page, url: string): Promise<void> {
   await page.getByRole("button", { name: "Tạo hồ sơ nháp và tiếp tục" }).click({ timeout: T });
 }
 
+// Từ T3.10 (QT-C2a): dòng 1 là người khai hồ sơ (is_me), người nhận khác thêm từ dòng 2.
 async function fillInheritance(page: Page, shares: readonly string[]): Promise<void> {
-  await page.getByLabel(/Số định danh cá nhân của người để lại di sản/).fill("092012345201", { timeout: T });
-  const ids = ["092012345133", "092012345628", "092012345945", "092012345417"];
-  for (let i = 0; i < shares.length; i += 1) {
+  await page.getByLabel("Phần của người nhận 1").fill(shares[0] ?? "", { timeout: T });
+  const ids = ["092012345133", "092012345628", "092012345945"];
+  for (let i = 1; i < shares.length; i += 1) {
     await page.getByRole("button", { name: /Thêm người nhận/ }).click();
-    await page.getByLabel(`Số định danh người nhận ${i + 1}`).fill(ids[i] ?? "");
-    await page.getByLabel(`Quan hệ của người nhận ${i + 1}`).fill(["Vợ", "Con gái", "Cháu nội", "Con trai"][i] ?? "");
+    await page.getByLabel(`Số định danh người nhận ${i + 1}`).fill(ids[i - 1] ?? "");
+    await page.getByLabel(`Quan hệ của người nhận ${i + 1}`).fill(["Vợ", "Con gái", "Cháu nội"][i - 1] ?? "");
     await page.getByLabel(`Phần của người nhận ${i + 1}`).fill(shares[i] ?? "");
   }
 }
@@ -80,7 +81,7 @@ for (const w of WIDTHS) {
     }
 
     test("C-18 bước 1 và bước 2 thông tin thế chấp", async ({ page }) => {
-      await page.goto("/ho-so/tao/the-chap?thua=032-GL-2025");
+      await page.goto("/ho-so/tao/the-chap?thua=032-GL-2025&msw_fee_estimate=empty");
       await expect(page.getByText(/mở được hình thức thế chấp/)).toBeVisible({ timeout: T });
       await shoot(page, `c18-buoc-1-${w}`);
       await page.getByRole("button", { name: "Tạo hồ sơ nháp và tiếp tục" }).click();
@@ -109,15 +110,16 @@ for (const w of WIDTHS) {
     });
 
     test("C-19 thừa kế: lệch tổng, đủ 100% và lỗi máy chủ khi gửi", async ({ page }) => {
-      await page.goto("/ho-so/tao/thua-ke?thua=119-GL-2018&msw_share=invalid");
-      await expect(page.getByText(/mở được hình thức thừa kế/)).toBeVisible({ timeout: T });
+      await page.goto("/ho-so/tao/thua-ke?msw_share=invalid");
+      await page.getByLabel(/Mã thửa di sản/).fill("119-GL-2018", { timeout: T });
+      await page.getByLabel(/Số định danh cá nhân của người để lại di sản/).fill("092012345201");
       await shoot(page, `c19-buoc-1-${w}`);
       await page.getByRole("button", { name: "Tạo hồ sơ nháp và tiếp tục" }).click();
       await fillInheritance(page, ["40", "30", "20"]);
       await expect(page.getByText(/Còn thiếu 10,0%/).first()).toBeVisible({ timeout: T });
       await shoot(page, `c19-tong-thieu-${w}`);
       await page.getByRole("button", { name: /Thêm người nhận/ }).click();
-      await page.getByLabel("Số định danh người nhận 4").fill("092012345418");
+      await page.getByLabel("Số định danh người nhận 4").fill("092012345945");
       await page.getByLabel("Quan hệ của người nhận 4").fill("Con trai");
       await page.getByLabel("Phần của người nhận 4").fill("10");
       await expect(page.getByText("Tổng phần được nhận đang bằng 100% diện tích thửa đất, hồ sơ đủ điều kiện gửi.")).toBeVisible();
@@ -142,7 +144,8 @@ for (const w of WIDTHS) {
       await page.getByLabel(/Vị trí, ranh giới phần cho thuê/).fill("Phần phía Bắc, giáp kênh (giả lập)");
       await shoot(page, `c20-buoc-1-${w}`);
       await page.getByRole("button", { name: "Tạo hồ sơ nháp và tiếp tục" }).click();
-      await page.getByLabel(/Mã số doanh nghiệp của bên thuê/).fill("1801234542", { timeout: T });
+      await page.getByLabel(/Tên tổ chức thuê/).fill("Hợp tác xã giả lập", { timeout: T });
+      await page.getByLabel(/^Mã số doanh nghiệp/).fill("1801234542");
       await page.getByLabel(/Thuê từ ngày/).fill("2027-02-01");
       await page.getByLabel(/^Đến ngày/).fill("2045-01-31");
       await page.getByLabel(/Giá thuê/).fill("28800000");
@@ -156,7 +159,7 @@ for (const w of WIDTHS) {
     });
 
     test("C-09 tặng cho: phí chưa có số tạm tính", async ({ page }) => {
-      await createDraft(page, "/ho-so/tao?thua=032-GL-2025&hinh_thuc=gift");
+      await createDraft(page, "/ho-so/tao?thua=032-GL-2025&hinh_thuc=gift&msw_fee_estimate=empty");
       await expect(page.getByText(/chưa có số tạm tính trên sàn/).first()).toBeVisible({ timeout: T });
       await shoot(page, `c09-tang-cho-phi-${w}`);
     });
