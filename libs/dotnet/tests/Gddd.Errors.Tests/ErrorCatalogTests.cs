@@ -44,7 +44,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(53, doc.Count);
+        Assert.Equal(55, doc.Count);
         Assert.Equal(doc.Keys.Order(), ErrorCatalog.All.Select(d => d.Code).Order());
         foreach (var definition in ErrorCatalog.All)
         {
@@ -57,7 +57,7 @@ public sealed partial class ErrorCatalogTests
     {
         var doc = ReadDocTable();
 
-        Assert.Equal(53, doc.Count);
+        Assert.Equal(55, doc.Count);
         var mismatches = ErrorCatalog.All
             .Where(d => !string.Equals(doc[d.Code].Message, d.DefaultMessage, StringComparison.Ordinal))
             .Select(d => $"{d.Code}: \"{d.DefaultMessage}\" != docs/04 \"{doc[d.Code].Message}\"")
@@ -153,6 +153,34 @@ public sealed partial class ErrorCatalogTests
         var back = GrpcErrors.FromRpcException(GrpcErrors.ToRpcException(original));
         Assert.Equal(ErrorCodes.SignerCertificateNotRegistered, back.Code);
         Assert.Equal("provider_signer_ref", Assert.Single(back.Details!).Field);
+    }
+
+    [Fact]
+    public void Privacy_request_invalid_transition_is_422_failed_precondition_with_issue_detail()
+    {
+        // docs/04 mục 1.5 và QT-PR12, QT-PR14 (T4.C1): lý do cụ thể ở details[].issue, không ở reason.
+        var definition = ErrorCatalog.Get(ErrorCodes.PrivacyRequestInvalidTransition);
+        Assert.Equal(422, definition.HttpStatus);
+        Assert.Equal(StatusCode.FailedPrecondition, definition.GrpcStatus);
+
+        var original = new GdddException(ErrorCodes.PrivacyRequestInvalidTransition,
+            details: [new ErrorDetail("request_type", "refuse_only_deletion")]);
+        var back = GrpcErrors.FromRpcException(GrpcErrors.ToRpcException(original));
+        Assert.Equal(ErrorCodes.PrivacyRequestInvalidTransition, back.Code);
+        Assert.Equal("refuse_only_deletion", Assert.Single(back.Details!).Issue);
+    }
+
+    [Fact]
+    public void Document_destroyed_is_410_and_round_trips_through_grpc()
+    {
+        // docs/04 mục 1.5 và QT-RT11 (T4.C1). Mã gRPC tạm: CẦN CHỐT LOI-410 (LOI.md mục 3 chưa có dòng 410).
+        var definition = ErrorCatalog.Get(ErrorCodes.DocumentDestroyed);
+        Assert.Equal(410, definition.HttpStatus);
+        Assert.Equal(StatusCode.FailedPrecondition, definition.GrpcStatus);
+
+        var back = GrpcErrors.FromRpcException(GrpcErrors.ToRpcException(new GdddException(ErrorCodes.DocumentDestroyed)));
+        Assert.Equal(ErrorCodes.DocumentDestroyed, back.Code);
+        Assert.Equal(410, ErrorCatalog.Get(back.Code).HttpStatus);
     }
 
     [Fact]

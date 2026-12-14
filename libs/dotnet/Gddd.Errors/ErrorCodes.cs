@@ -1,7 +1,7 @@
 namespace Gddd.Errors;
 
 /// <summary>
-/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (53 mã). Client phân nhánh theo mã, không theo
+/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (55 mã). Client phân nhánh theo mã, không theo
 /// message. Không thêm mã ở đây trước khi chương 04 có mã đó.
 /// Bảy mã của luồng đăng nhập cán bộ bằng mật khẩu đã bỏ theo D-08 và không có ở đây.
 /// </summary>
@@ -25,6 +25,8 @@ public static class ErrorCodes
     public const string PublishSelfApprovalForbidden = "PUBLISH_SELF_APPROVAL_FORBIDDEN";
     public const string SessionRevokeReasonRequired = "SESSION_REVOKE_REASON_REQUIRED";
     public const string ConsentRequired = "CONSENT_REQUIRED";
+    public const string PrivacyRequestInvalidTransition = "PRIVACY_REQUEST_INVALID_TRANSITION";
+    public const string DocumentDestroyed = "DOCUMENT_DESTROYED";
     public const string NotFound = "NOT_FOUND";
     public const string ConflictStaleVersion = "CONFLICT_STALE_VERSION";
     public const string ConflictDuplicate = "CONFLICT_DUPLICATE";
