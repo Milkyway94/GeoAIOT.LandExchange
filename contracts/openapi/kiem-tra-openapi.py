@@ -21,6 +21,13 @@ Cac viec kiem:
      service dung thi o tep service do; securitySchemes o common.yaml; khong thanh phan mo coi.
   6. Moi duong dan nam dung service theo bang dinh tuyen docs/04-api.md muc 1.9 (doc truc
      tiep tu chuong 04); moi mau trong bang khop it nhat mot duong dan.
+  7. Enum doi chieu Postgres (task T3.C3, de xuat cua tai lieu): moi schema co
+     'x-pg-enum: <ten>' phai co 'enum' khop 1-1 (dung gia tri, dung thu tu; bo qua null
+     cua schema nullable) voi enum Postgres cung ten trong db/<schema>/migrations/ (ban
+     sau cung neu enum duoc tao lai); schema co description bat dau 'Enum <ten>' ma <ten>
+     la enum Postgres thi phai co x-pg-enum cung ten; schema 'enum' khong danh dau ma tap
+     gia tri bang dung tap cua mot enum Postgres thi phai danh dau (de enum moi khong lot).
+     Tap con co chu y (bo loc, trang thai tinh) khong danh dau va khong bi kiem.
 Thoat 0 khi sach, 1 khi co loi.
 """
 import importlib.util
@@ -308,6 +315,55 @@ def check_components(docs, errors):
 
 
 # ----------------------------------------------------------------- chinh
+PG_ENUM = re.compile(r"CREATE TYPE\s+([a-z_0-9]+)\s+AS ENUM\s*\(([^)]*)\)", re.S | re.I)
+DESC_ENUM = re.compile(r"^\s*Enum\s+([a-z_0-9]+)")
+
+
+def load_pg_enums():
+    enums = {}
+    db = os.path.join(ROOT, "db")
+    for schema in sorted(os.listdir(db)):
+        mig = os.path.join(db, schema, "migrations")
+        if not os.path.isdir(mig):
+            continue
+        for f in sorted(os.listdir(mig)):
+            if f.endswith(".sql"):
+                with io.open(os.path.join(mig, f), encoding="utf-8") as fh:
+                    for name, body in PG_ENUM.findall(fh.read()):
+                        enums[name] = re.findall(r"'([^']+)'", body)
+    return enums
+
+
+def check_pg_enums(name, node, pg, errors, where="", counter=None):
+    if isinstance(node, dict):
+        vals = node.get("enum")
+        mark = node.get("x-pg-enum")
+        desc = node.get("description") if isinstance(node.get("description"), str) else ""
+        dm = DESC_ENUM.match(desc)
+        if mark is not None:
+            counter[0] += 1
+            actual = [v for v in (vals or []) if v is not None]
+            if mark not in pg:
+                errors.append("%s%s: x-pg-enum %s khong co trong db/" % (name, where, mark))
+            elif actual != pg[mark]:
+                errors.append("%s%s: enum lech %s\n      OpenAPI:  %s\n      Postgres: %s"
+                              % (name, where, mark, actual, pg[mark]))
+        if dm and dm.group(1) in pg and mark != dm.group(1):
+            errors.append("%s%s: description 'Enum %s' nhung x-pg-enum la %s"
+                          % (name, where, dm.group(1), mark))
+        if mark is None and isinstance(vals, list):
+            s = set(v for v in vals if v is not None)
+            for pname, pvals in pg.items():
+                if s == set(pvals):
+                    errors.append("%s%s: enum bang tap enum Postgres %s, thieu x-pg-enum"
+                                  % (name, where, pname))
+        for k, v in node.items():
+            check_pg_enums(name, v, pg, errors, "%s/%s" % (where, k), counter)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            check_pg_enums(name, v, pg, errors, "%s[%d]" % (where, i), counter)
+
+
 def main():
     errors = []
     names = [COMMON] + [service_file(s) for s in SERVICES]
@@ -398,6 +454,16 @@ def main():
         print("  [OK]   moi duong dan dung service; moi mau deu dung")
     print("  %d mau, %d duong dan thuoc dong [CAN CHOT] (gan theo de xuat): %s"
           % (len(rules), n_can_chot, ", ".join(can_chot)))
+
+    print("7. Enum doi chieu Postgres (x-pg-enum)")
+    before = len(errors)
+    pg = load_pg_enums()
+    counter = [0]
+    for n in names:
+        check_pg_enums(n, docs[n], pg, errors, counter=counter)
+    print("  %d enum Postgres, %d schema danh dau x-pg-enum" % (len(pg), counter[0]))
+    if len(errors) == before:
+        print("  [OK]   moi schema danh dau khop 1-1 enum Postgres")
 
     print("\nSo duong dan theo service:")
     nops_total = 0

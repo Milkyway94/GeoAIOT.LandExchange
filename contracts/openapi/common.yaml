@@ -257,6 +257,7 @@ components:
   schemas:
     CaseType:
       type: string
+      x-pg-enum: case_type
       enum:
       - transfer
       - gift
@@ -277,6 +278,7 @@ components:
         Thiếu thì bước gửi hồ sơ trả 422 CASE_TYPE_DETAIL_MISSING.
     CaseState:
       type: string
+      x-pg-enum: case_state
       enum:
       - draft
       - submitted
@@ -300,11 +302,13 @@ components:
         công dân thu hồi
     PartyKind:
       type: string
+      x-pg-enum: party_kind
       enum:
       - citizen
       - organization
     ParcelTradeStatus:
       type: string
+      x-pg-enum: parcel_trade_status
       enum:
       - tradable
       - restricted
@@ -316,6 +320,7 @@ components:
         tạm khoá do lệch dữ liệu với VNPT iLIS; chưa số hoá
     ParcelSyncStatus:
       type: string
+      x-pg-enum: parcel_sync_status
       enum:
       - matched
       - syncing
@@ -325,12 +330,14 @@ components:
       - not_found
     LandUseTermType:
       type: string
+      x-pg-enum: land_use_term_type
       enum:
       - indefinite
       - fixed_term
       description: Lâu dài; có thời hạn
     CertificateStatus:
       type: string
+      x-pg-enum: certificate_status
       enum:
       - issued
       - processing
@@ -339,12 +346,14 @@ components:
       - replaced
     OwnershipForm:
       type: string
+      x-pg-enum: ownership_form
       enum:
       - sole
       - joint_household
       - co_owned
     VerificationConditionCode:
       type: string
+      x-pg-enum: verification_condition_code
       enum:
       - has_certificate
       - no_dispute
@@ -364,6 +373,7 @@ components:
         căn cứ Luật Đất đai 2024, KHÔNG thuộc Điều 55: xem SupplementaryCheck.
     VerificationResult:
       type: string
+      x-pg-enum: verification_result
       enum:
       - pass
       - fail
@@ -371,6 +381,7 @@ components:
       - manual_check
     RestrictionType:
       type: string
+      x-pg-enum: restriction_type
       enum:
       - seizure
       - mortgage
@@ -379,6 +390,7 @@ components:
       - other
     RestrictionStatus:
       type: string
+      x-pg-enum: restriction_status
       enum:
       - active
       - expiring
@@ -387,6 +399,7 @@ components:
       - pending_review
     RestrictionSource:
       type: string
+      x-pg-enum: restriction_source
       enum:
       - ilis_sync
       - enforcement_agency
@@ -396,12 +409,14 @@ components:
       - officer_manual
     RestrictionImpact:
       type: string
+      x-pg-enum: restriction_impact
       enum:
       - block_all
       - partial_limit
       - informational
     DocumentSignatureStatus:
       type: string
+      x-pg-enum: document_signature_status
       enum:
       - valid
       - invalid
@@ -409,6 +424,7 @@ components:
       - not_applicable
     DocumentReviewStatus:
       type: string
+      x-pg-enum: document_review_status
       enum:
       - pending
       - accepted
@@ -416,6 +432,7 @@ components:
       - resubmit_required
     SyncErrorCode:
       type: string
+      x-pg-enum: sync_error_code
       enum:
       - e_mismatch_owner
       - e_area_diff
@@ -425,6 +442,7 @@ components:
       - e_other
     SyncErrorStatus:
       type: string
+      x-pg-enum: sync_error_status
       enum:
       - open
       - investigating
@@ -432,6 +450,7 @@ components:
       - ignored
     IntegrationStatus:
       type: string
+      x-pg-enum: integration_status
       enum:
       - healthy
       - degraded
@@ -439,6 +458,7 @@ components:
       - not_connected
     AnchorStatus:
       type: string
+      x-pg-enum: anchor_status
       enum:
       - pending
       - submitted
@@ -446,6 +466,7 @@ components:
       - failed
     AnchorNetwork:
       type: string
+      x-pg-enum: anchor_network
       enum:
       - local_hash_chain
       - besu
@@ -469,6 +490,7 @@ components:
         đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
     AnchorRole:
       type: string
+      x-pg-enum: anchor_role
       enum:
       - primary
       - secondary
@@ -480,6 +502,7 @@ components:
         có cấu hình nào tắt được việc ghi mốc.'
     AnchorCrossCheckStatus:
       type: string
+      x-pg-enum: anchor_cross_check_status
       enum:
       - not_applicable
       - pending
@@ -592,6 +615,7 @@ components:
             (task T2.C1). Trường vẫn luôn có mặt.
         level:
           type: string
+          x-pg-enum: admin_unit_level
           enum:
           - city
           - ward
@@ -1214,6 +1238,7 @@ components:
             trị này. Đó là cách biểu diễn dual-write của Phase 2a.
         anchor_mode:
           type: string
+          x-pg-enum: anchor_mode
           enum:
           - batch
           - immediate

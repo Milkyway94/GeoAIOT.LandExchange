@@ -1742,3 +1742,46 @@ DELETE FROM "transaction".case_party WHERE id IN ('00000000-0000-0000-0000-00000
 INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash, tax_code)
 VALUES ('00000000-0000-0000-0000-00000000ca13','lessee','Nguoi thue gia lap', sha256('gl-cccd-67f'::bytea), '1800000000');
 SELECT enum_range(NULL::"transaction".lease_rent_cycle) AS lease_rent_cycle;
+
+-- -----------------------------------------------------------------------------
+-- T68 (task T3.C3, đề xuất của tài liệu; shared V005): Giấy chứng nhận hiện có lúc lập hồ sơ.
+-- new_certificate_id không được trùng current_certificate_id (chk_case_new_certificate_differs);
+-- current_certificate_id đã ghi thì không đổi, không xoá (trg_case_current_certificate_immutable_upd).
+-- Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T68. (a) hoan tat voi new_certificate_id trung giay hien co -> BI CHAN; giay khac -> THANH CONG'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a068','GIA-LAP-68','968','001','92','ODT',150.00,'indefinite');
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing,
+                                     current_certificate_id)
+VALUES ('00000000-0000-0000-0000-00000000c068','TC-GL-968-001','gift','received','00000000-0000-0000-0000-00000000a068','92',
+        false, '00000000-0000-0000-0000-0000000ce681');
+SAVEPOINT t68a;
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce681'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68a;
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce682'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+\echo ''
+\echo '### T68. (b) doi current_certificate_id da ghi -> BI CHAN; xoa ve null -> BI CHAN'
+SAVEPOINT t68b;
+UPDATE shared.transaction_case SET current_certificate_id = '00000000-0000-0000-0000-0000000ce683'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68b;
+UPDATE shared.transaction_case SET current_certificate_id = NULL
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68b;
+\echo ''
+\echo '### T68. (c) ho so chua co giay hien co (null): ghi lan dau -> THANH CONG; new_certificate_id bat ky -> THANH CONG'
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('00000000-0000-0000-0000-00000000c069','TC-GL-968-002','lease','draft','00000000-0000-0000-0000-00000000a068','92',
+        false);
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce681'
+ WHERE id = '00000000-0000-0000-0000-00000000c069';
+UPDATE shared.transaction_case SET current_certificate_id = '00000000-0000-0000-0000-0000000ce684'
+ WHERE id = '00000000-0000-0000-0000-00000000c069';
+SELECT case_code, current_certificate_id IS NOT NULL AS co_giay_hien_co, new_certificate_id IS NOT NULL AS co_giay_moi
+  FROM shared.transaction_case WHERE parcel_id = '00000000-0000-0000-0000-00000000a068' ORDER BY case_code;
+ROLLBACK;

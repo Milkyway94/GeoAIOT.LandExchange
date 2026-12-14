@@ -1064,6 +1064,7 @@ Quy tắc: mọi chuyển trạng thái đi qua `CaseStateMachine.transition()`,
 | `notarized_contract_no` | `text` | không | — | công chứng | Số hợp đồng công chứng. |
 | `notarized_at` | `timestamptz` | không | — | công chứng | |
 | `new_certificate_id` | `uuid` FK → `certificate.id` | không | — | sàn | Giấy chứng nhận mới cấp ở bước 7. |
+| `current_certificate_id` | `uuid` FK → `certificate.id` | không | — | sàn | Đề xuất của tài liệu (task T3.C3, `shared` V005). Giấy chứng nhận hiện có (`status = issued`) của thửa lúc lập hồ sơ, `transaction-service` ghi một lần khi tạo hồ sơ từ `LandParcelService.GetParcel`; thửa không có đúng một giấy `issued` thì null. Đã ghi thì không đổi, không xoá (`trg_case_current_certificate_immutable_upd`). Dùng để kiểm `same_as_current` của `new_certificate_id` ([API](04-api.md) `QT-F15a`). Hồ sơ lập trước V005 có cột null. |
 | `is_partial` | `boolean` | có | `false` | sàn | Hồ sơ chỉ ràng buộc một phần thửa đất. Giai đoạn 1 chỉ `mortgage` và `lease` được là hồ sơ một phần. Cột để ở bảng này chứ không ở bảng chi tiết vì trigger kiểm tương thích đọc nó mà không join. |
 | `partial_area_m2` | `numeric(14,2)` | không | — | sàn | Diện tích phần bị ràng buộc. Bắt buộc khi `is_partial = true`. |
 | `partial_description` | `text` | không | — | sàn | Mô tả vị trí phần đó và căn cứ xác định (trích đo, bản vẽ kèm hợp đồng). Bắt buộc khi `is_partial = true` (`BR-083`). |
@@ -1080,6 +1081,8 @@ Ba ràng buộc thêm theo phạm vi năm hình thức giao dịch:
 | `chk_case_partial` | `is_partial = true` buộc có `partial_area_m2 > 0` và `partial_description` không rỗng | `BR-083` |
 | `chk_case_partial_type` | `is_partial = true` chỉ cho `case_type IN ('mortgage','lease')` | mục 1 của [chương nghiệp vụ](01-nghiep-vu.md) |
 | `chk_case_publish_listing` | `publish_listing = true` chỉ cho `case_type = 'transfer'` | `BR-088` |
+
+Ràng buộc Giấy chứng nhận (task T3.C3, `shared` V005, đề xuất của tài liệu): `chk_case_new_certificate_differs` — `new_certificate_id` khác `current_certificate_id` khi cả hai có giá trị.
 
 Ràng buộc địa bàn tạm (task T1.C1): `chk_case_provisional_unit` — hoặc `admin_unit_provisional = false` và `admin_unit_candidate_codes IS NULL`, hoặc `admin_unit_provisional = true`, danh sách ứng viên có ít nhất hai phần tử, không phần tử rỗng, và chứa `admin_unit_code`. Chỉ mục GIN một phần `idx_case_provisional_units` trên `admin_unit_candidate_codes` khi `admin_unit_provisional = true`. Theo `AC-002`, mọi lượt xem hồ sơ địa bàn tạm đều ghi nhật ký; việc đó ở tầng ứng dụng.
 
@@ -2930,7 +2933,7 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | `risk_flag_code` | `low_price` | Khai giá thấp hơn bảng giá quá ngưỡng |
 | | `quick_resale` | Cùng thửa giao dịch lại trong thời gian ngắn |
 | | `land_accumulation` | Một cá nhân nhận chuyển nhượng nhiều thửa trong 12 tháng |
-| | `high_value` | Giá trị vượt ngưỡng duyệt hai cấp |
+| | `high_value` | Giá trị vượt ngưỡng duyệt hai cấp; giá trị theo hình thức như duyệt hai cấp ([API](04-api.md) `QT-AC14`, task T3.C3, đề xuất, `CC-208`) |
 | | `owner_mismatch` | Lệch chủ sử dụng so với hồ sơ địa chính |
 | | `area_mismatch` | Lệch diện tích so với trích lục bản đồ |
 | `risk_flag_status` | `open` | Chưa xử lý |

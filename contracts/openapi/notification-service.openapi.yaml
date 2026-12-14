@@ -557,6 +557,7 @@ paths:
                   description: Giá trị thế chỗ placeholder; vắng mặt thì dùng sample_data đã lưu của bản nháp.
                 channel:
                   type: string
+                  x-pg-enum: notification_channel
                   enum:
                   - zalo
                   - sms
@@ -775,6 +776,7 @@ components:
   schemas:
     NewsCategory:
       type: string
+      x-pg-enum: news_category
       enum:
       - policy
       - guide
@@ -789,6 +791,7 @@ components:
         docs/12-viec-can-chot.md, CC-117).
     PublishableContentStatus:
       type: string
+      x-pg-enum: publishable_content_status
       enum:
       - draft
       - published
@@ -806,6 +809,7 @@ components:
           type: string
         kind:
           type: string
+          x-pg-enum: document_template_kind
           enum:
           - administrative_form
           - notification_template
@@ -823,6 +827,7 @@ components:
           description: notification_template.channels; rỗng với biểu mẫu hành chính.
           items:
             type: string
+            x-pg-enum: notification_channel
             enum:
             - zalo
             - sms
@@ -896,6 +901,7 @@ components:
         status:
           type: string
           description: Enum notification_status.
+          x-pg-enum: notification_status
           enum:
           - queued
           - sent
@@ -1008,6 +1014,7 @@ components:
           uniqueItems: true
           items:
             type: string
+            x-pg-enum: notification_channel
             enum:
             - zalo
             - sms

@@ -350,6 +350,7 @@ paths:
                         type: string
                       status:
                         type: string
+                        x-pg-enum: export_request_status
                         enum:
                         - pending_approval
                         - approved
@@ -1034,6 +1035,7 @@ components:
           description: Giá trị enum reconciliation_status (transaction V001).
           items:
             type: string
+            x-pg-enum: reconciliation_status
             enum:
             - matched
             - unmatched_reference
@@ -1470,6 +1472,7 @@ components:
           $ref: common.yaml#/components/schemas/SyncErrorCode
         severity:
           type: string
+          x-pg-enum: data_quality_severity
           enum:
           - low
           - medium
@@ -1510,6 +1513,7 @@ components:
           type: string
         value_type:
           type: string
+          x-pg-enum: data_quality_value_type
           enum:
           - integer
           - decimal
@@ -1567,6 +1571,7 @@ components:
           format: date-time
         status:
           type: string
+          x-pg-enum: periodic_report_status
           enum:
           - not_started
           - preparing
@@ -1613,6 +1618,7 @@ components:
           type: string
         frequency:
           type: string
+          x-pg-enum: report_frequency
           enum:
           - monthly
           - quarterly
