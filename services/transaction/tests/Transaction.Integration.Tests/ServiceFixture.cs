@@ -204,19 +204,24 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public HttpClient Citizen(Guid citizenId) => Client(AuthOptions.CitizenScheme, citizenId);
 
-    /// <summary>Thêm một thửa đất giả lập (shared.land_parcel) và đăng ký vào land-parcel-service giả.</summary>
-    public async Task<FakeParcels.Entry> NewParcelAsync(string unit, Guid owner, string mapSheet = "12")
+    /// <summary>
+    /// Thêm một thửa đất giả lập (shared.land_parcel) và đăng ký vào land-parcel-service giả. Có <paramref name="termEndDate"/>
+    /// thì thửa có thời hạn sử dụng đất (fixed_term) đến ngày đó; không có thì lâu dài.
+    /// </summary>
+    public async Task<FakeParcels.Entry> NewParcelAsync(string unit, Guid owner, string mapSheet = "12", DateOnly? termEndDate = null, string? ownerNationalId = null)
     {
-        var entry = Parcels.Add(unit, owner, mapSheet);
+        var entry = Parcels.Add(unit, owner, mapSheet, termEndDate, ownerNationalId);
         await ExecuteAsync(
             """
             INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text,
-                address_resolution_status, land_type_code, area_m2, ownership_form, use_origin, term_type, trade_status,
+                address_resolution_status, land_type_code, area_m2, ownership_form, use_origin, term_type, term_end_date, trade_status,
                 sync_status, synced_at, is_digitized)
             VALUES (@id, @code, @sheet, @no, @unit, 'Đường Giả Lập', 'confirmed', 'ODT', 100.00, 'sole', 'Giả lập',
-                'indefinite', 'tradable', 'matched', now(), true)
+                CAST(@term AS common.land_use_term_type), CAST(NULLIF(@end, '') AS date), 'tradable', 'matched', now(), true)
             """,
-            ("id", entry.Info.Id), ("code", entry.Info.ParcelCode), ("sheet", mapSheet), ("no", entry.Info.ParcelNo), ("unit", unit));
+            ("id", entry.Info.Id), ("code", entry.Info.ParcelCode), ("sheet", mapSheet), ("no", entry.Info.ParcelNo), ("unit", unit),
+            ("term", termEndDate is null ? "indefinite" : "fixed_term"),
+            ("end", termEndDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty));
         return entry;
     }
 

@@ -18,6 +18,15 @@ public interface ITransactionDb
     /// <summary>transaction.supplement_request.</summary>
     DbSet<SupplementRequest> Supplements { get; }
 
+    /// <summary>transaction.case_mortgage_detail.</summary>
+    DbSet<CaseMortgageDetail> MortgageDetails { get; }
+
+    /// <summary>transaction.case_lease_detail.</summary>
+    DbSet<CaseLeaseDetail> LeaseDetails { get; }
+
+    /// <summary>transaction.case_inheritance_detail.</summary>
+    DbSet<CaseInheritanceDetail> InheritanceDetails { get; }
+
     /// <summary>transaction.case_state_history.</summary>
     DbSet<CaseStateHistory> History { get; }
 

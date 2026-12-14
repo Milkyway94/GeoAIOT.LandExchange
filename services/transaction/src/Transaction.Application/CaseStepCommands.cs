@@ -133,7 +133,9 @@ public sealed class CaseStepCommands(
             throw new GdddException(ErrorCodes.CaseInvalidTransition, details: [Errors.Detail("state", "tax_notice_not_expected", EnumText.Of(c.State))]);
         }
 
-        var parties = await db.Parties.AsNoTracking().Where(p => p.CaseId == c.Id).ToListAsync(cancellationToken);
+        // CẦN CHỐT: T3.4-HEIR-PAYER — thừa kế nhiều người nhận: khoản của bên nhận gắn người nhận khai trước nhất; chia theo
+        // phần nhận hay mỗi người một thông báo do cơ quan thuế quyết (thông báo hiện chỉ ghi payer_role, không ghi người).
+        var parties = await db.Parties.AsNoTracking().Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken);
         var existing = await db.FeeItems.Where(f => f.CaseId == c.Id).ToListAsync(cancellationToken);
         if (existing.Any(f => f.TaxNoticeNo == notice.TaxNoticeNo.Trim()))
         {
@@ -272,6 +274,16 @@ public sealed class CaseStepCommands(
         {
             listing.Status = ListingStatus.Completed;
             listing.Version++;
+        }
+
+        // QT-MD5: thế chấp đăng ký xong thì ghi thời điểm đăng ký. Số đăng ký thế chấp chưa có trường trong thân
+        // complete-registration nên để trống (báo cáo T3.4, "Cần sửa hợp đồng").
+        if (c.CaseType == CaseType.Mortgage
+            && await db.MortgageDetails.FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken) is { } mortgage)
+        {
+            mortgage.RegisteredAt = history.OccurredAt;
+            mortgage.UpdatedAt = history.OccurredAt;
+            mortgage.Version++;
         }
 
         // case.completed cho cả năm hình thức; new_certificate_id null với thế chấp, cho thuê (docs/04 mục 4.2, task T3.C1).

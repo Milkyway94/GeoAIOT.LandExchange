@@ -32,6 +32,15 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     public DbSet<SupplementRequest> Supplements => Set<SupplementRequest>();
 
     /// <inheritdoc />
+    public DbSet<CaseMortgageDetail> MortgageDetails => Set<CaseMortgageDetail>();
+
+    /// <inheritdoc />
+    public DbSet<CaseLeaseDetail> LeaseDetails => Set<CaseLeaseDetail>();
+
+    /// <inheritdoc />
+    public DbSet<CaseInheritanceDetail> InheritanceDetails => Set<CaseInheritanceDetail>();
+
+    /// <inheritdoc />
     public DbSet<CaseStateHistory> History => Set<CaseStateHistory>();
 
     /// <inheritdoc />
@@ -172,6 +181,42 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.SharePct).HasPrecision(7, 4);
             b.Property(e => e.ShareAreaM2).HasPrecision(14, 2);
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseMortgageDetail>(b =>
+        {
+            // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ, bên tham gia trước bảng chi tiết.
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.MortgageePartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_mortgage_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.SecuredAmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseLeaseDetail>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.LesseePartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_lease_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.RentAmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseInheritanceDetail>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.DecedentPartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_inheritance_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.Version).IsConcurrencyToken();
             ScopeAsCaseContent(b);
         });

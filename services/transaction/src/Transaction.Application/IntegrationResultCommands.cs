@@ -115,7 +115,14 @@ public sealed partial class IntegrationResultCommands(
         var declared = (long)(c.DeclaredPriceVnd ?? 0m);
         if (declared <= 0 || refs.Count == 0)
         {
-            workflow.AddHistory(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false);
+            // CẦN CHỐT: T3.4-TAX-ZERO-PRICE — tặng cho, thừa kế thường không có giá giữa hai bên, nhưng TaxService nhận
+            // declared_price_vnd > 0 (tax_service.proto). Chưa có căn cứ thay thế (giá bảng giá đất hay giá trị kê khai),
+            // nên không gửi, ghi lịch sử nội bộ để cán bộ liên hệ cơ quan thuế; thông báo nghĩa vụ tài chính vẫn nhận qua
+            // tax.notice_received. Miễn thuế thu nhập cá nhân theo quan hệ: cơ quan thuế xác định (docs/01 mục 1 [CẦN CHỐT]).
+            var blockedNote = declared <= 0 && c.CaseType is CaseType.Gift or CaseType.Inheritance
+                ? "Chưa nộp tờ khai thuế qua liên thông: hồ sơ tặng cho, thừa kế không khai giá; cán bộ liên hệ cơ quan thuế để xác định nghĩa vụ tài chính (miễn, giảm nếu có)."
+                : "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.";
+            workflow.AddHistory(c, "note", blockedNote, true, false);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
