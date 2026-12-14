@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Thực thể và quy tắc của transaction-service: máy trạng thái hồ sơ, 4 điều kiện Điều 55 và kiểm bổ sung thứ
+    năm, ma trận tương thích, lịch ngày làm việc, mã hồ sơ. Bật phân tích AOT (QD-AOT-01). Chỉ tham chiếu
+    Gddd.DataScope để đánh dấu thực thể có phạm vi dữ liệu (IAdminUnitScoped, ICaseContent).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Transaction.Domain</RootNamespace>
+    <AssemblyName>Transaction.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Transaction.Unit.Tests" />
+  </ItemGroup>
+</Project>

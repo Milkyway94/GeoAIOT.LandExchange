@@ -34,6 +34,9 @@ for part in src.split("CREATE TABLE ")[1:]:
         if m and m.group(1).upper() not in (
             "CONSTRAINT","PRIMARY","FOREIGN","UNIQUE","CHECK","EXCLUDE","LIKE","PARTITION"):
             cols.add(m.group(1))
+# Cot them bang ALTER TABLE ... ADD COLUMN [IF NOT EXISTS] ten (T2.C6): migration sau V001 them cot
+# theo cach nay, ten cot do cung la ten chuan.
+cols |= set(re.findall(r"ADD COLUMN\s+(?:IF NOT EXISTS\s+)?([a-z][a-z_0-9]*)\s", src))
 
 # gia tri du lieu nap san trong schema (khoa system_setting, ma dau noi,
 # ma vai tro, ma quyen, ma ly do tu choi, ma loai giay to) cung la ten chuan
@@ -96,6 +99,20 @@ SNAKE = re.compile(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$")
 
 # Phan loai cac dinh danh hop le khong co trong schema
 ALLOW = {
+ # T2.C8: truong dau noi Kho bac phia san (de xuat theo gia lap infra/mocks/treasury, cho CC-15)
+ "account_masked":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "account_no":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "beneficiary_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "client_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "expected_amount_vnd":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)", "request_ref":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ "value_date":"truong dau noi Kho bac (ch05 muc 5.5, cho CC-15)",
+ # T2.C3
+ "certificate_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)", "chain_pem":"truong phan hoi dau noi CA (ch05 muc 5.16)",
+ "hash_algorithm":"truong phan hoi dau noi CA (ch05 muc 5.16)", "key_id":"truong phan hoi dau noi CA (ch05 muc 5.16)",
+ "handling_agency":"truong API CitizenCaseDetail", "target_version":"khoa doi tuong ky (ch09 muc 9.4a)",
+ "alert_code":"truong su kien security.alert_raised", "client_ip_hash":"truong su kien security.alert_raised",
+ "verification_code_scanning":"ma canh bao (ch09 muc 9.5)", "second_factor_reset":"ma canh bao, ma thao tac (ch09 muc 9.5)",
+ "password_reset":"ma thao tac user.password_reset", "revoke_all":"ma thao tac session.revoke_all",
+ "signature_invalid":"ma thao tac webhook.signature_invalid",
+ "ledger_record_id":"cot audit_log them bang ALTER TABLE o blockchain V003",
  # tham so duong dan cua specs/openapi.yaml
  "sup_id":"tham so API", "doc_id":"tham so API", "draft_id":"tham so API",
  "flag_id":"tham so API", "verification_code":"tham so API",
@@ -107,6 +124,7 @@ ALLOW = {
  "data_quality":"ma quyen", "business_rule":"ma quyen", "erase_request":"ma quyen",
  "land_price":"ma quyen / nhom cau hinh", "access_mode":"ma quyen",
  "verbose_enable":"ma quyen", "legal_hold":"co giu lai theo phap ly",
+ "security_alert":"doan giua cua ma thao tac audit.security_alert.read, .acknowledge (docs/09 muc 9.5, T2.C5)",
  # phan loai loi o tang adapter (chuong 05 muc 5.9)
  "data_conflict":"nhom loi adapter", "rate_limit":"nhom loi adapter",
  "error_class":"nhom loi adapter",
@@ -178,6 +196,40 @@ ALLOW = {
  "service_account":"ma vai tro ngoai bang role - xem bao cao",
  "statistics_officer":"vai tro thu nam dang cho chot (doc 03 muc 5.4)",
  "withdraw_case":"gia tri scope_actions de xuat, da danh dau [CAN CHOT]",
+ # T2.C11: ky tu xa va gan chung thu (de xuat mac dinh CC-169, CC-176, CC-189), G8
+ "signer_ref":"truong dau noi CA sign-requests (ch05 muc 5.16, de xuat theo gia lap infra/mocks/ca)",
+ "expires_in_seconds":"truong dau noi CA sign-requests (ch05 muc 5.16, de xuat theo gia lap infra/mocks/ca)",
+ "poll_after_seconds":"truong API SigningRequest (ch04 muc 3.6a), khong phai cot",
+ "signer_binding":"truong evidence cua DocumentService.VerifySignature (ch04 QT-SIG6), khong phai cot",
+ "permission_codes":"truong proto OfficerRole.permission_codes (identity AccessService), khong phai cot",
+ "chk_thc_tsa":"ten rang buoc CHECK cua transaction_hash_chain (db/blockchain V001)",
+ # T2.C12: ma ly do ky so, dau noi CA, redirect_uri cong dan (V2 lan 3 L6, G-SEC1)
+ "declined_by_signer":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "provider_rejected":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "provider_mismatch":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "expired_unconfirmed":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "cancelled_by_relying_party":"ma status_reason cua signing_request (ch04 QT-SR10), gia tri text, khong phai enum",
+ "signer_mismatch":"ma failure_reason cua VerifySignature (ch04 muc 3.6), khong phai cot",
+ "signer_identity_unverifiable":"ma failure_reason cua VerifySignature (ch04 muc 3.6, T2.C12), khong phai cot",
+ "when_present":"gia tri tham so Signatures:CitizenCertificateIdentity (ch04 QT-SIG6), khong phai enum",
+ "serial_number":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "not_before":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "not_after":"truong phan hoi dau noi CA GET /ca/v1/signers (ch05 muc 5.16)",
+ "anchor_service":"ten tep proto anchor_service.proto (contracts/proto)",
+ "redirect_uri":"tham so OAuth cua GET /auth/vneid/authorize-url (ch04 QT-VR1), khong phai cot",
+ "quay_lai":"tham so truy van cua route /dang-nhap (ch07), khong phai cot",
+ "tax_code":"truong than PATCH /cases/{id} cho ben to chuc (openapi CasePatchRequest), khong phai cot",
+ # T2.C13: ingress cung nguon cua web (T2.23), gia lap CA GET /ca/v1/signers, kiem bo sung thu nam (V2 lan 4)
+ "allow_credential":"tham so plugin cors cua APISIX (infra/gateway, ch02 muc 2.1), khong phai cot",
+ "web_csp":"tham so plugin gddd-edge (infra/gateway, ch02 muc 2.1), khong phai cot",
+ "citizen_no_national_id":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "sign_no_account":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "sign_timeout":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "signing_down":"ten kich ban gia lap infra/mocks/ca (ch05 muc 5.16), khong phai enum",
+ "signer_not_found":"ma loi cua gia lap infra/mocks/ca GET /ca/v1/signers (ch05 muc 5.16), khong phai enum",
+ "passed_count":"truong API GET /admin/cases/{id}/verification (ch04 QT-V55-1), khong phai cot",
+ "supplementary_checks":"truong API kiem bo sung thu nam (ch04 QT-V55-2), khong phai cot",
+ "supplementary_check_results":"truong than POST /admin/cases/{id}/approve (ch04 QT-V55-2, QT-V55-6), khong phai cot",
 }
 
 total_bad = 0

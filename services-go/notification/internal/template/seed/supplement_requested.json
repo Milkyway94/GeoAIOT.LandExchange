@@ -1,0 +1,13 @@
+{
+  "code": "supplement_requested",
+  "name": "Yêu cầu bổ sung giấy tờ",
+  "topic": "supplement",
+  "channels": ["in_app", "zalo", "sms", "email"],
+  "description": "Báo công dân hồ sơ cần bổ sung giấy tờ kèm hạn bổ sung (sự kiện case.supplement_requested).",
+  "placeholders": ["case_code", "due_date"],
+  "title": "Hồ sơ {{case_code}} cần bổ sung giấy tờ",
+  "body": "Hồ sơ {{case_code}} của Ông/Bà cần bổ sung giấy tờ trước ngày {{due_date}}. Quá thời hạn này, hồ sơ bị trả lại và Ông/Bà nộp hồ sơ mới. Danh sách giấy tờ cần bổ sung xem tại mục Hồ sơ của tôi.",
+  "short_body": "Sàn GDĐĐ Cần Thơ: hồ sơ {{case_code}} cần bổ sung giấy tờ trước ngày {{due_date}}.",
+  "sample_data": {"case_code": "HS-2026-000123", "due_date": "28/12/2026"},
+  "change_note": "Nạp từ mẫu v1 của task T2.4 (đề xuất, chờ Văn phòng Đăng ký đất đai duyệt câu chữ)."
+}

@@ -36,6 +36,72 @@ import "google/protobuf/timestamp.proto";
 service IlisService {
   // Ảnh dữ liệu hiện thời của một thửa trên iLIS: thửa, Giấy chứng nhận, chủ sử dụng, hạn chế quyền.
   rpc GetIlisParcelSnapshot(GetIlisParcelSnapshotRequest) returns (GetIlisParcelSnapshotResponse);
+
+  // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.7c). Xếp yêu cầu đối chiếu Giấy chứng nhận
+  // của công dân (POST /me/parcels/reconcile-request của land-parcel-service) thành một mục
+  // e_cert_not_found trong land_parcel.sync_error_queue, đầu nối ilis. Không gọi iLIS, không ghi về
+  // iLIS, không đổi bản sao thửa: cán bộ xử lý qua /admin/sync-errors (docs/04 mục 3.14).
+  // integration-gateway là bên duy nhất ghi sync_error_queue (db/land_parcel V003), nên dùng RPC chứ
+  // không cấp quyền ghi cho land-parcel-service; chọn RPC thay sự kiện parcel.reconcile_requested vì
+  // endpoint trả request_id và trạng thái ngay, và cần biết chắc mục đã vào hàng đợi trước khi trả 200.
+  // Idempotent theo request_id: gọi lại cùng request_id, cùng payload_sha256 và cùng citizen_id trả
+  // đúng mục đã có (created = false), kể cả khi mục đã đóng; cùng request_id mà khác payload_sha256
+  // HOẶC khác citizen_id trả ALREADY_EXISTS với ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED, không ghi
+  // gì và không trả thông tin của mục đã có (task T2.C7). Nội dung công dân khai ghi vào
+  // sync_error_queue.platform_value dạng {"source": "citizen_reconcile_request", "certificate_no",
+  // "map_sheet_no"?, "parcel_no"?, "admin_unit_code"?, "note"?} (trường tuỳ chọn không khai thì vắng
+  // mặt), external_value rỗng (docs/03 mục 10.5, chk_seq_reconcile_value của land_parcel V011, task
+  // T2.C7). Thiếu trường, sai dạng: INVALID_ARGUMENT
+  // (VALIDATION_FAILED). Không ghi được CSDL: UNAVAILABLE (INTERNAL_ERROR theo LOI.md mục 4).
+  rpc QueueReconcileRequest(QueueReconcileRequestRequest) returns (QueueReconcileRequestResponse);
+
+  // Thêm ở task T2.C5 (đề xuất của tài liệu): trạng thái đầu nối ilis theo integration-gateway, cho
+  // meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = true khi integration_endpoint
+  // 'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+  // (circuit_state khác 'open' và bộ ngắt mạch trong bộ nhớ của integration-gateway không mở);
+  // status down, not_connected hoặc bộ ngắt mạch mở thì false (docs/04 QT-P6, sửa ở task T2.C7:
+  // bản trước ghi status 'connected', giá trị không có trong enum).
+  rpc GetIlisAvailability(GetIlisAvailabilityRequest) returns (GetIlisAvailabilityResponse);
+}
+
+message QueueReconcileRequestRequest {
+  // Mã yêu cầu do land-parcel-service cấp (UUID), ghi vào sync_error_queue.reconcile_request_id.
+  string request_id = 1;
+  // identity.citizen.id của người gửi, ghi vào sync_error_queue.requested_by_citizen_id.
+  string citizen_id = 2;
+  // SHA-256 (đúng 32 byte) của thân yêu cầu dạng chuẩn RFC 8785, ghi vào request_payload_sha256.
+  bytes payload_sha256 = 3;
+  // Số phát hành hoặc số vào sổ cấp Giấy chứng nhận, như công dân khai.
+  string certificate_no = 4;
+  // Số tờ bản đồ nếu công dân biết.
+  optional string map_sheet_no = 5;
+  // Số thửa nếu công dân biết.
+  optional string parcel_no = 6;
+  // Mã phường, xã hiện hành nếu công dân khai; ghi vào sync_error_queue.admin_unit_code để áp phạm vi.
+  // Vắng mặt thì chỉ cán bộ có phạm vi toàn thành phố thấy mục này.
+  optional string admin_unit_code = 7;
+  // Ghi chú của công dân (địa chỉ cũ...), tối đa 1000 ký tự.
+  optional string note = 8;
+}
+
+message QueueReconcileRequestResponse {
+  // sync_error_queue.id.
+  string sync_error_id = 1;
+  // request_id đã nhận.
+  string request_id = 2;
+  // sync_error_queue.status.
+  gddd.landparcel.v1.SyncErrorStatus status = 3;
+  // true khi lời gọi này tạo mục mới; false khi trả mục đã có cùng request_id.
+  bool created = 4;
+}
+
+message GetIlisAvailabilityRequest {}
+
+message GetIlisAvailabilityResponse {
+  // Đầu nối dùng được: status healthy hoặc degraded và bộ ngắt mạch không mở (docs/04 QT-P6).
+  bool available = 1;
+  // integration_endpoint.last_success_at của đầu nối ilis.
+  optional google.protobuf.Timestamp last_success_at = 2;
 }
 
 // Khoá thửa theo vị trí.

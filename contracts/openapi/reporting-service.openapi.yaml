@@ -256,6 +256,9 @@ paths:
       tags:
       - reports
       summary: Tạo yêu cầu kết xuất
+      description: |
+        Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
+        thì status = pending_approval (QT-RP3).
       security:
       - officerToken: []
       requestBody:
@@ -264,8 +267,46 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - report_code
+              - format
+              properties:
+                report_code:
+                  type: string
+                  enum:
+                  - case_volume
+                  - case_by_admin_unit
+                  - case_by_type
+                  - article55_pass_rate
+                  - revenue_by_fee_type
+                  - escrow_balance
+                  - audit_trail
+                  - case_list
+                  description: |
+                    Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                    đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
+                    case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
+                    case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
+                    revenue_by_fee_type — /admin/reports/revenue; escrow_balance — số dư đặt cọc (Mốc 3); audit_trail —
+                    chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
+                    filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
+                    (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                filters:
+                  type: object
+                  additionalProperties: true
+                  description: Tham số truy vấn của báo cáo nguồn.
+                format:
+                  type: string
+                  enum:
+                  - xlsx
+                  - pdf
+                  - csv
+                purpose:
+                  type:
+                  - string
+                  - 'null'
+                  description: Mục đích kết xuất, hiển thị cho người duyệt.
       responses:
         '201':
           description: Thành công
@@ -273,9 +314,35 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - id
+                    - export_code
+                    - status
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      export_code:
+                        type: string
+                      status:
+                        type: string
+                        enum:
+                        - pending_approval
+                        - approved
+                        - rejected
+                        - completed
+                        - failed
+                      estimated_record_count:
+                        type:
+                        - integer
+                        - 'null'
+                      includes_personal_data:
+                        type: boolean
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -712,8 +779,31 @@ paths:
       tags:
       - reports
       summary: Thời gian xử lý trung bình theo bước, so với định mức
+      description: |
+        Mã quyền report.read, trong phạm vi dữ liệu. Lược đồ theo tên trường web đọc ở T2.9 (task T2.C3,
+        đề xuất). Số ngày là ngày làm việc; limit_days lấy từ system_setting sla_step*_days, null với
+        bước không có khoá. Không tự đặt định mức.
       security:
       - officerToken: []
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: case_type
+        in: query
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      - name: admin_unit_code
+        in: query
+        schema:
+          type: string
       responses:
         '200':
           description: Thành công
@@ -721,9 +811,49 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - steps
+                    properties:
+                      steps:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                          - step_no
+                          - case_count
+                          properties:
+                            step_no:
+                              type: integer
+                              minimum: 1
+                              maximum: 8
+                            case_count:
+                              type: integer
+                              minimum: 0
+                            avg_days:
+                              type:
+                              - number
+                              - 'null'
+                            limit_days:
+                              type:
+                              - integer
+                              - 'null'
+                            breached_count:
+                              type: integer
+                              minimum: 0
+                  meta:
+                    type: object
+                    properties:
+                      aggregated_at:
+                        type: string
+                        format: date-time
+                        description: QT-RP2.
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':

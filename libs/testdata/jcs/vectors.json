@@ -1,0 +1,335 @@
+{
+  "$comment": "Vector JCS dùng chung (task T2.15): libs/dotnet/tests/Gddd.Signing.Tests và libs/go/jcs đọc cùng tệp này, nên hai bản cho cùng chuỗi byte. canonicalize và signed_action: expected sinh bằng JSON.parse/JSON.stringify của Node (V8) với khoá sắp theo đơn vị mã UTF-16; numbers: RFC 8785 Phụ lục B; invalid: đầu vào ngoài I-JSON phải bị từ chối.",
+  "canonicalize": [
+    {
+      "name": "rfc8785_3_2_2_example",
+      "input": "{\n  \"numbers\": [333333333.33333329, 1E30, 4.50, 2e-3, 0.000000000000000000000000001],\n  \"string\": \"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\",\n  \"literals\": [null, true, false]\n}",
+      "expected": "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}"
+    },
+    {
+      "name": "rfc8785_3_2_3_sorting",
+      "input": "{\n  \"\\u20ac\": \"Euro Sign\",\n  \"\\r\": \"Carriage Return\",\n  \"\\ufb33\": \"Hebrew Letter Dalet With Dagesh\",\n  \"1\": \"One\",\n  \"\\ud83d\\ude00\": \"Emoji: Grinning Face\",\n  \"\\u0080\": \"Control\",\n  \"\\u00f6\": \"Latin Small Letter O With Diaeresis\"\n}",
+      "expected": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}"
+    },
+    {
+      "name": "utf16_sort_supplementary_before_bmp_high",
+      "input": "{\"\\uffff\":1,\"\\ud800\\udc00\":2,\"\\ue000\":3,\"a\":4}",
+      "expected": "{\"a\":4,\"𐀀\":2,\"\":3,\"￿\":1}"
+    },
+    {
+      "name": "nested_whitespace_vietnamese",
+      "input": "{ \"b\" : [ 1.0 , {\"z\":1,\"a\":\"Cần Thơ\"} ], \"a\" : \"\\u0041\" }",
+      "expected": "{\"a\":\"A\",\"b\":[1,{\"a\":\"Cần Thơ\",\"z\":1}]}"
+    },
+    {
+      "name": "control_chars_and_slash",
+      "input": "[\"\\u0000\\u001f\\u007f\",\"\\b\\f\\n\\r\\t\",\"<\\/script>\",\"\\u2028\\u2029\"]",
+      "expected": "[\"\\u0000\\u001f\",\"\\b\\f\\n\\r\\t\",\"</script>\",\"  \"]"
+    },
+    {
+      "name": "numbers_misc",
+      "input": "[-0, 0.0, -0.0, 1e0, 100, 1e21, 1e20, 123456789012345678901, 0.1, 1e-6, 1e-7, -1.5e-7, 9007199254740993, 5e-324, 1e-400]",
+      "expected": "[0,0,0,1,100,1e+21,100000000000000000000,123456789012345680000,0.1,0.000001,1e-7,-1.5e-7,9007199254740992,5e-324,0]"
+    },
+    {
+      "name": "empty_containers",
+      "input": "{\"a\":{},\"b\":[],\"c\":[{}],\"d\":\"\"}",
+      "expected": "{\"a\":{},\"b\":[],\"c\":[{}],\"d\":\"\"}"
+    },
+    {
+      "name": "scalar_top_level_string",
+      "input": "\"Phường Ninh Kiều\"",
+      "expected": "\"Phường Ninh Kiều\""
+    },
+    {
+      "name": "scalar_top_level_number",
+      "input": "  42.000  ",
+      "expected": "42"
+    },
+    {
+      "name": "literals_top_level",
+      "input": "null",
+      "expected": "null"
+    },
+    {
+      "name": "deep_mixed",
+      "input": "{\"z\":[{\"y\":[true,false,null],\"x\":{\"b\":2,\"a\":1}}],\"A\":\"hoa\",\"_\":\"gạch\"}",
+      "expected": "{\"A\":\"hoa\",\"_\":\"gạch\",\"z\":[{\"x\":{\"a\":1,\"b\":2},\"y\":[true,false,null]}]}"
+    }
+  ],
+  "numbers": [
+    {
+      "ieee_hex": "0000000000000000",
+      "expected": "0"
+    },
+    {
+      "ieee_hex": "8000000000000000",
+      "expected": "0"
+    },
+    {
+      "ieee_hex": "0000000000000001",
+      "expected": "5e-324"
+    },
+    {
+      "ieee_hex": "8000000000000001",
+      "expected": "-5e-324"
+    },
+    {
+      "ieee_hex": "7fefffffffffffff",
+      "expected": "1.7976931348623157e+308"
+    },
+    {
+      "ieee_hex": "ffefffffffffffff",
+      "expected": "-1.7976931348623157e+308"
+    },
+    {
+      "ieee_hex": "4340000000000000",
+      "expected": "9007199254740992"
+    },
+    {
+      "ieee_hex": "c340000000000000",
+      "expected": "-9007199254740992"
+    },
+    {
+      "ieee_hex": "4430000000000000",
+      "expected": "295147905179352830000"
+    },
+    {
+      "ieee_hex": "44b52d02c7e14af5",
+      "expected": "9.999999999999997e+22"
+    },
+    {
+      "ieee_hex": "44b52d02c7e14af6",
+      "expected": "1e+23"
+    },
+    {
+      "ieee_hex": "44b52d02c7e14af7",
+      "expected": "1.0000000000000001e+23"
+    },
+    {
+      "ieee_hex": "444b1ae4d6e2ef4e",
+      "expected": "999999999999999700000"
+    },
+    {
+      "ieee_hex": "444b1ae4d6e2ef4f",
+      "expected": "999999999999999900000"
+    },
+    {
+      "ieee_hex": "444b1ae4d6e2ef50",
+      "expected": "1e+21"
+    },
+    {
+      "ieee_hex": "3eb0c6f7a0b5ed8c",
+      "expected": "9.999999999999997e-7"
+    },
+    {
+      "ieee_hex": "3eb0c6f7a0b5ed8d",
+      "expected": "0.000001"
+    },
+    {
+      "ieee_hex": "41b3de4355555553",
+      "expected": "333333333.3333332"
+    },
+    {
+      "ieee_hex": "41b3de4355555554",
+      "expected": "333333333.33333325"
+    },
+    {
+      "ieee_hex": "41b3de4355555555",
+      "expected": "333333333.3333333"
+    },
+    {
+      "ieee_hex": "41b3de4355555556",
+      "expected": "333333333.3333334"
+    },
+    {
+      "ieee_hex": "41b3de4355555557",
+      "expected": "333333333.33333343"
+    },
+    {
+      "ieee_hex": "becbf647612f3696",
+      "expected": "-0.0000033333333333333333"
+    },
+    {
+      "ieee_hex": "43143ff3c1cb0959",
+      "expected": "1424953923781206.2"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "duplicate_key",
+      "input": "{\"a\":1,\"a\":2}"
+    },
+    {
+      "name": "duplicate_key_nested",
+      "input": "[{\"x\":{\"k\":1,\"k\":1}}]"
+    },
+    {
+      "name": "lone_high_surrogate",
+      "input": "\"\\ud800\""
+    },
+    {
+      "name": "lone_low_surrogate_in_key",
+      "input": "{\"\\udc00\":1}"
+    },
+    {
+      "name": "number_overflow",
+      "input": "1e400"
+    },
+    {
+      "name": "negative_number_overflow",
+      "input": "[-1e309]"
+    },
+    {
+      "name": "trailing_comma",
+      "input": "[1,2,]"
+    },
+    {
+      "name": "comment",
+      "input": "{\"a\":1 /* x */}"
+    },
+    {
+      "name": "leading_zero",
+      "input": "012"
+    },
+    {
+      "name": "nan_literal",
+      "input": "NaN"
+    },
+    {
+      "name": "single_quotes",
+      "input": "{'a':1}"
+    },
+    {
+      "name": "raw_control_char_in_string",
+      "input": "\"a\u0001b\""
+    },
+    {
+      "name": "trailing_garbage",
+      "input": "{} {}"
+    },
+    {
+      "name": "empty",
+      "input": ""
+    },
+    {
+      "name": "too_deep",
+      "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+    }
+  ],
+  "depth_ok": {
+    "name": "depth_64",
+    "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+    "expected": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+  },
+  "signed_action": [
+    {
+      "name": "case_reject_with_if_match",
+      "action_code": "case.reject",
+      "target_type": "transaction_case",
+      "target_id": "0193b7c2-0000-7000-8000-000000000001",
+      "if_match": "\"4\"",
+      "body": "{\"reason_code\":\"R01\",\"legal_basis\":\"Điều 55\",\"signature\":{\"certificate\":\"MII...\",\"value\":\"abc\"}}",
+      "expected": "{\"action_code\":\"case.reject\",\"body\":{\"legal_basis\":\"Điều 55\",\"reason_code\":\"R01\"},\"target_id\":\"0193b7c2-0000-7000-8000-000000000001\",\"target_type\":\"transaction_case\",\"target_version\":\"4\"}",
+      "sha256": "e16210c62c0f270ea05166e04f49886fb8eada2dd0eb178111e2efa3289b2f4e"
+    },
+    {
+      "name": "weak_etag",
+      "action_code": "case.approve",
+      "target_type": "transaction_case",
+      "target_id": "0193b7c2-0000-7000-8000-000000000002",
+      "if_match": "W/\"12\"",
+      "body": "{\"note\":\"Đủ điều kiện\",\"amounts\":[1000000,2.5]}",
+      "expected": "{\"action_code\":\"case.approve\",\"body\":{\"amounts\":[1000000,2.5],\"note\":\"Đủ điều kiện\"},\"target_id\":\"0193b7c2-0000-7000-8000-000000000002\",\"target_type\":\"transaction_case\",\"target_version\":\"12\"}",
+      "sha256": "d24ca6104c6942db76b79d6f11b9330376a20733106ca3f912a744199bac3a1a"
+    },
+    {
+      "name": "no_if_match",
+      "action_code": "restriction.lift",
+      "target_type": "land_parcel",
+      "target_id": "0193b7c2-0000-7000-8000-000000000003",
+      "if_match": null,
+      "body": "{\"signature\":{\"value\":\"x\"}}",
+      "expected": "{\"action_code\":\"restriction.lift\",\"body\":{},\"target_id\":\"0193b7c2-0000-7000-8000-000000000003\",\"target_type\":\"land_parcel\",\"target_version\":null}",
+      "sha256": "df02920d3c81bf088a42b43920394972f44774e5f952fff71df2c948732184eb"
+    },
+    {
+      "name": "null_body",
+      "action_code": "export.approve",
+      "target_type": "export_request",
+      "target_id": "0193b7c2-0000-7000-8000-000000000004",
+      "if_match": "\"0\"",
+      "body": null,
+      "expected": "{\"action_code\":\"export.approve\",\"body\":{},\"target_id\":\"0193b7c2-0000-7000-8000-000000000004\",\"target_type\":\"export_request\",\"target_version\":\"0\"}",
+      "sha256": "4377caa81bd098630fee132cfda3917968a74101aeefa69f0450ceed74805e8e"
+    },
+    {
+      "name": "nested_signature_kept",
+      "action_code": "case.reject",
+      "target_type": "transaction_case",
+      "target_id": "id-5",
+      "if_match": "7",
+      "body": "{\"items\":[{\"signature\":\"giữ\"}],\"b\":1,\"a\":2}",
+      "expected": "{\"action_code\":\"case.reject\",\"body\":{\"a\":2,\"b\":1,\"items\":[{\"signature\":\"giữ\"}]},\"target_id\":\"id-5\",\"target_type\":\"transaction_case\",\"target_version\":\"7\"}",
+      "sha256": "b53c5764de4d4d8bdd08d74e1046333e6d2de7a13c41591062f60ac292d73569"
+    }
+  ],
+  "target_version": {
+    "valid": [
+      {
+        "if_match": "\"3\"",
+        "expected": "3"
+      },
+      {
+        "if_match": "W/\"3\"",
+        "expected": "3"
+      },
+      {
+        "if_match": "3",
+        "expected": "3"
+      },
+      {
+        "if_match": "  \"42\"  ",
+        "expected": "42"
+      },
+      {
+        "if_match": "\"0\"",
+        "expected": "0"
+      },
+      {
+        "if_match": "0",
+        "expected": "0"
+      },
+      {
+        "if_match": "W/\"10\"",
+        "expected": "10"
+      },
+      {
+        "if_match": "",
+        "expected": null
+      },
+      {
+        "if_match": "   ",
+        "expected": null
+      }
+    ],
+    "invalid": [
+      "*",
+      "\"abc\"",
+      "\"-1\"",
+      "\"1.5\"",
+      "W/\"\"",
+      "\"\"",
+      "\"3",
+      "3\"",
+      "W/ \"3\"",
+      "\"+3\"",
+      "\"007\"",
+      "007",
+      "W/\"007\"",
+      "\"00\"",
+      "00",
+      "\"01\""
+    ]
+  }
+}

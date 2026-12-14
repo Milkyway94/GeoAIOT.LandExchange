@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Dạng chuẩn JSON RFC 8785 (JCS) và đối tượng được ký năm khoá của docs/09 mục 9.4a (task T2.15).
+       Bản Go tương đương: libs/go/jcs; hai bản kiểm trên cùng tệp vector libs/testdata/jcs/vectors.json. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Signing</RootNamespace>
+  </PropertyGroup>
+</Project>

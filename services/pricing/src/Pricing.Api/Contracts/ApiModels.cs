@@ -122,11 +122,13 @@ public sealed record DataMetaEnvelope<T, TMeta>(
 /// <param name="Name">name.</param>
 /// <param name="Level">level; bỏ khi không rõ.</param>
 /// <param name="LegacyProvinceCode">legacy_province_code.</param>
+/// <param name="LegacyProvinceName">legacy_province_name (từ cấu hình, CẦN CHỐT: CC-99); null khi không có.</param>
 public sealed record AdminUnitRefDto(
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("level"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Level,
-    [property: JsonPropertyName("legacy_province_code")] string? LegacyProvinceCode);
+    [property: JsonPropertyName("legacy_province_code")] string? LegacyProvinceCode,
+    [property: JsonPropertyName("legacy_province_name")] string? LegacyProvinceName);
 
 /// <summary>
 /// common.yaml LandTypeRef. Chỉ có code: tên loại đất do land-parcel-service sở hữu, chưa có nguồn tra
@@ -295,6 +297,10 @@ public sealed record ParcelLandPriceDto
 
 /// <summary>Bộ tuần tự hoá sinh sẵn (NativeAOT).</summary>
 [JsonSourceGenerationOptions(WriteIndented = false)]
+/// <summary>Thân phản hồi /healthz, /readyz: <c>{"status": "ok" | "ready" | "not_ready"}</c>.</summary>
+/// <param name="Status">Trạng thái.</param>
+public sealed record HealthStatusDto([property: JsonPropertyName("status")] string Status);
+
 [JsonSerializable(typeof(IssuePricePeriodRequest))]
 [JsonSerializable(typeof(DataEnvelope<IssuedPeriodDto>))]
 [JsonSerializable(typeof(DataMetaEnvelope<LandPriceDto, LandPriceMetaDto>))]
@@ -304,4 +310,5 @@ public sealed record ParcelLandPriceDto
 [JsonSerializable(typeof(PageEnvelope<PeriodDto>))]
 [JsonSerializable(typeof(PageEnvelope<KCoefficientDto>))]
 [JsonSerializable(typeof(ErrorResponse))]
+[JsonSerializable(typeof(HealthStatusDto))]
 public sealed partial class PricingJsonContext : JsonSerializerContext;

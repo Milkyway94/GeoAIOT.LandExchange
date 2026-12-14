@@ -1,6 +1,7 @@
 # Cụm gateway CÔNG KHAI (api-gateway-public, docs/02 mục 2): phục vụ /api/v1/** không có tiền tố
-# admin. Đường dẫn /api/v1/admin/** KHÔNG được khai ở tệp này (docs/04 mục 1.9): mọi đường dẫn
-# không khớp tuyến nào trả 404 NOT_FOUND do gateway sinh.
+# admin. Đường dẫn /api/v1/admin/** KHÔNG được khai ở tệp này (docs/04 mục 1.9): mọi đường dẫn /api/**,
+# /realms/**, /resources/**, /admin/** không khớp tuyến nào trả 404 NOT_FOUND do gateway sinh. Đường dẫn còn lại
+# (trang, /_next/*) tới cổng web công dân citizen-web: gateway là ingress cùng nguồn (task T2.23, cuối tệp).
 #
 # Bảng định tuyến theo docs/04 mục 1.9 (gán nhóm đường dẫn cho service là đề xuất của tài liệu);
 # giới hạn tần suất theo docs/04 mục 1.7, số đọc từ .env.example (GATEWAY_RL_*).
@@ -12,6 +13,9 @@
 #   chưa thực thi. CẦN CHỐT: T1.9-VERIFY-HOURLY.
 # - Khoá đếm của người đã đăng nhập phải là citizen_id; hiện đếm theo băm IP vì realm công dân
 #   chưa có (T2.1). CẦN CHỐT: T2.1-RL-KEY.
+#
+# Thứ tự ưu tiên: bộ định tuyến radixtree_uri_with_parameter (config.yaml). Tuyến cụ thể trùng tiền tố với
+# tuyến bắt rộng phải có priority cao hơn. make gateway-route-test kiểm mọi đường dẫn của contracts/openapi.
 #
 # Upstream: chín service chưa chạy trong Compose; nút trỏ tên service dự kiến, cổng HTTP 8080 là
 # đề xuất (chưa tài liệu nào chốt cổng). Gọi tới service chưa chạy trả 503 INTERNAL_ERROR.
@@ -52,7 +56,12 @@ upstreams:
   # Keycloak, chỉ realm công dân. Realm cán bộ KHÔNG đi qua cụm công khai.
   - id: keycloak
     type: roundrobin
-    nodes: { "keycloak:8080": 1 }
+    # Bí danh trên mạng keycloak-edge (T2.17): Keycloak chỉ tin X-Forwarded-For đến từ mạng này.
+    nodes: { "keycloak-edge:8080": 1 }
+  # Cổng web công dân (infra/web/Dockerfile, task T2.23): gateway là ingress cùng nguồn của web (docs/02 mục 2.1).
+  - id: citizen-web
+    type: roundrobin
+    nodes: { "citizen-web:3000": 1 }
 
 global_rules:
   - id: public-edge
@@ -61,7 +70,14 @@ global_rules:
         header_name: X-Request-Id
         include_in_response: true
         algorithm: uuid
-      gddd-edge: {}
+      # Trang Keycloak giữ CSP, X-Frame-Options, trang lỗi HTML của Keycloak; tuyến khác CSP default-src 'none'.
+      gddd-edge:
+        browser_page_upstreams: [keycloak]
+        # Trang của citizen-web (T2.23): CSP riêng cho trang web, trang lỗi HTML của web giữ nguyên.
+        # 'unsafe-inline' ở script-src: Next.js 14 chèn script nội tuyến khi dựng trang; bản dùng nonce cần
+        # middleware của web sinh nonce theo từng yêu cầu. CẦN CHỐT: T2.23-WEB-CSP. worker-src blob: cho MapLibre.
+        web_page_upstreams: [citizen-web]
+        web_csp: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
       cors:
         allow_origins: "${{GATEWAY_CORS_ALLOW_ORIGINS}}"
         allow_methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
@@ -279,9 +295,18 @@ routes:
       limit-count: *rl_anonymous_other
 
   - id: transaction-type-compatibility
-    uri: /api/v1/transaction-type-compatibility
+    uris: [/api/v1/transaction-type-compatibility, /api/v1/case-procedures]
     methods: [GET, OPTIONS]
     upstream_id: transaction-service
+    plugins:
+      limit-count: *rl_anonymous_other
+
+  # Danh mục loại giấy tờ (T2.18, V2 L2): công khai, không token (contracts/openapi/document-service,
+  # security: []). Cổng công dân đọc danh mục này ở bước nộp hồ sơ.
+  - id: public-document-types
+    uri: /api/v1/document-types
+    methods: [GET, OPTIONS]
+    upstream_id: document-service
     plugins:
       limit-count: *rl_anonymous_other
 
@@ -373,6 +398,19 @@ routes:
       openid-connect: *oidc_citizen
       limit-count: *rl_authenticated
 
+  # Hộp thông báo trong ứng dụng của công dân (T2.18, V2 L2; contracts/openapi/notification-service,
+  # security citizenToken).
+  - id: citizen-notifications
+    uris: [/api/v1/notifications, /api/v1/notifications/*]
+    methods: [GET, POST, OPTIONS]
+    upstream_id: notification-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count: *rl_authenticated
+
+  # Tuyến có tham số ":id" (hai tuyến dưới, citizen-transaction-me) cần apisix.router.http =
+  # radixtree_uri_with_parameter (config.yaml). priority 10 thắng tuyến bắt rộng citizen-cases (priority 0)
+  # có cùng tiền tố /api/v1/cases/.
   # Tải tệp: 30 yêu cầu mỗi giờ cho mỗi công dân (docs/04 mục 1.7); khoá: CẦN CHỐT T2.1-RL-KEY.
   - id: citizen-documents-upload
     uri: /api/v1/cases/:id/documents
@@ -393,6 +431,44 @@ routes:
         redis_port: 6379
         redis_password: "${{REDIS_PASSWORD}}"
 
+  # Yêu cầu ký từ xa của công dân (T2.C11, docs/04 mục 3.6a, 1.7 đề xuất): tạo 10 mỗi phút, thăm dò 60 mỗi phút.
+  # Khoá đếm theo người ký là CẦN CHỐT T2.1-RL-KEY; hiện băm IP như mọi tuyến.
+  - id: citizen-signing-requests-create
+    uri: /api/v1/signing-requests
+    methods: [POST, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_CREATE_PER_MIN}}"
+        time_window: 60
+        group: signing-create
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
+  - id: citizen-signing-requests-poll
+    uri: /api/v1/signing-requests/*
+    methods: [GET, OPTIONS]
+    upstream_id: document-service
+    plugins:
+      openid-connect: *oidc_citizen
+      limit-count:
+        count: "${{GATEWAY_RL_SIGNING_POLL_PER_MIN}}"
+        time_window: 60
+        group: signing-poll
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
   - id: citizen-documents
     priority: 10
     uris: [/api/v1/cases/:id/documents, /api/v1/cases/:id/documents/*]
@@ -401,4 +477,19 @@ routes:
     plugins:
       openid-connect: *oidc_citizen
       limit-count: *rl_authenticated
+
+  # ---------------------------------------------------------------------------------------------
+  # Cổng web công dân (task T2.23, V2 lần 4 L11): mọi đường dẫn còn lại (/, /_next/*, trang, route của web như
+  # /dang-nhap/phien) tới citizen-web, cùng nguồn với /api/v1 và /realms/citizens (web/src/api/client.ts mặc định
+  # "/api/v1", credentials "include"; không nới CORS). Tuyến bắt rộng nhất, priority thấp nhất; vars loại các tiền
+  # tố của gateway để 404 của /api/**, /realms/<realm khác>/** vẫn là 404 JSON do gateway sinh (route_id "-"), và
+  # cổng quản trị /admin/** không có mặt trên ingress công khai (docs/02 dòng 960): gateway trả 404, không tới web.
+  # Không giới hạn tần suất (một lần mở trang tải hàng chục tệp /_next/static): CẦN CHỐT: T2.23-WEB-RL.
+  # ---------------------------------------------------------------------------------------------
+  - id: citizen-web
+    uris: [/, /*]
+    priority: -100
+    methods: [GET, HEAD, POST, DELETE]
+    vars: [["uri", "!", "~~", "^/(api|realms|resources|admin)(/|$)"]]
+    upstream_id: citizen-web
 #END

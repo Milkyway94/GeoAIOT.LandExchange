@@ -15,6 +15,9 @@ func TestExampleFileLoadsAndValidates(t *testing.T) {
 	if c.Ilis.FullSyncCron != "0 2 * * *" || c.Ilis.DeltaSyncCron != "0 */2 * * *" || c.Ilis.AreaDiffThresholdPercent != "0.5" {
 		t.Fatalf("mặc định lịch hoặc ngưỡng sai: %+v", c.Ilis)
 	}
+	if c.BlockchainGRPCAddr == "" || c.AnchorReadTimeout.String() != "2s" {
+		t.Fatalf("blockchain-service: %q %v", c.BlockchainGRPCAddr, c.AnchorReadTimeout)
+	}
 	if d, _ := ParseDurations(c.Ilis.TransportBackoff); len(d) != 5 {
 		t.Fatal("năm lần thử lại theo docs/05 mục 5.9")
 	}
@@ -30,7 +33,7 @@ func TestMissingRequiredKeys(t *testing.T) {
 	if err == nil {
 		t.Fatal("thiếu khoá bắt buộc phải lỗi")
 	}
-	for _, k := range []string{"GDDD_PG_URL", "GDDD_ILIS_HTTP_TIMEOUT", "GDDD_ILIS_RATE_LIMIT_PER_SECOND", "GDDD_ILIS_WEBHOOK_TOKEN", "GDDD_NATIONAL_ID_PEPPER", "GDDD_REDIS_URL", "GDDD_ILIS_GRPC_DEADLINE_MARGIN"} {
+	for _, k := range []string{"GDDD_PG_URL", "GDDD_ILIS_HTTP_TIMEOUT", "GDDD_ILIS_RATE_LIMIT_PER_SECOND", "GDDD_ILIS_WEBHOOK_TOKEN", "GDDD_NATIONAL_ID_PEPPER", "GDDD_REDIS_URL", "GDDD_ILIS_GRPC_DEADLINE_MARGIN", "GDDD_BLOCKCHAIN_GRPC_ADDR"} {
 		if !strings.Contains(err.Error(), k) {
 			t.Fatalf("lỗi phải nêu %s: %v", k, err)
 		}

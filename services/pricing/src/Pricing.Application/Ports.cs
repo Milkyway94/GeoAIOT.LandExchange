@@ -17,16 +17,11 @@ public sealed record ParcelSnapshot(Guid Id, string ParcelCode, string AdminUnit
 /// <param name="Name">admin_unit.name.</param>
 /// <param name="Level">admin_unit.level (city, ward, commune); null khi không rõ.</param>
 /// <param name="LegacyProvinceCode">admin_unit.legacy_province_code.</param>
-public sealed record AdminUnitInfo(string Code, string Name, string? Level, string? LegacyProvinceCode);
-
-/// <summary>Kết quả tra thửa theo mã thửa.</summary>
-/// <param name="Supported">false khi land-parcel-service chưa có RPC tra theo parcel_code.</param>
-/// <param name="Parcel">Thửa; null khi không có (chỉ có nghĩa khi <paramref name="Supported"/> là true).</param>
-public sealed record ParcelByCodeLookup(bool Supported, ParcelSnapshot? Parcel)
-{
-    /// <summary>Nguồn chưa hỗ trợ tra theo mã thửa.</summary>
-    public static ParcelByCodeLookup NotSupported { get; } = new(false, null);
-}
+/// <param name="LegacyProvinceName">
+/// Tên hiển thị của địa bàn cũ ứng với <paramref name="LegacyProvinceCode"/>, lấy từ cấu hình của bản triển khai
+/// (common.yaml AdminUnitRef.legacy_province_name); null khi không có mã hoặc không có cấu hình. CẦN CHỐT: CC-99.
+/// </param>
+public sealed record AdminUnitInfo(string Code, string Name, string? Level, string? LegacyProvinceCode, string? LegacyProvinceName = null);
 
 /// <summary>Tra thửa đất và đơn vị hành chính ở land-parcel-service.</summary>
 public interface ILandParcelDirectory
@@ -34,8 +29,8 @@ public interface ILandParcelDirectory
     /// <summary>Thửa theo id; null khi land-parcel-service trả NOT_FOUND.</summary>
     Task<ParcelSnapshot?> FindParcelAsync(Guid parcelId, CancellationToken cancellationToken);
 
-    /// <summary>Thửa theo land_parcel.parcel_code.</summary>
-    Task<ParcelByCodeLookup> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken);
+    /// <summary>Thửa theo land_parcel.parcel_code (RPC GetParcelByCode); null khi land-parcel-service trả NOT_FOUND.</summary>
+    Task<ParcelSnapshot?> FindParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken);
 
     /// <summary>Đơn vị hành chính theo mã; null khi không có.</summary>
     Task<AdminUnitInfo?> FindAdminUnitAsync(string adminUnitCode, CancellationToken cancellationToken);
@@ -169,9 +164,17 @@ public sealed record OfficerAccess(Guid OfficerId, bool IsActive, IReadOnlyList<
     public bool Has(string permissionCode) => IsActive && PermissionCodes.Contains(permissionCode);
 }
 
+/// <summary>Kết quả tra cán bộ theo claim sub.</summary>
+/// <param name="Access">Ngữ cảnh phân quyền.</param>
+/// <param name="SessionActive">Có khi tra kèm sid: true khi phiên còn hiệu lực; null khi không gửi sid.</param>
+public sealed record OfficerLookup(OfficerAccess Access, bool? SessionActive);
+
 /// <summary>Đọc vai trò và mã quyền của cán bộ qua gRPC AccessService (identity-service).</summary>
 public interface IOfficerAccessProvider
 {
-    /// <summary>Ngữ cảnh của cán bộ; null khi identity-service trả NOT_FOUND.</summary>
-    Task<OfficerAccess?> GetAsync(Guid officerId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Tra cán bộ theo officer.external_id (claim sub) bằng GetOfficerAccessContextByExternalId, kèm
+    /// <paramref name="sid"/> để kiểm phiên trong cùng lời gọi; null khi identity-service trả NOT_FOUND.
+    /// </summary>
+    Task<OfficerLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
 }

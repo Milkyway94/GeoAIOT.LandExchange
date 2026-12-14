@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { components } from "@/api/generated/integration-gateway";
 
 type IntegrationEndpoint = components["schemas"]["IntegrationEndpoint"];
@@ -16,9 +17,10 @@ export function integrationStatusView(status: IntegrationStatus | undefined) {
   return status ? STATUS_VIEW[status] : { label: "Không xác định", tone: "none" as const };
 }
 
-export function SystemHealthList({ items }: { items: readonly IntegrationEndpoint[] }) {
+export function SystemHealthList({ items, before, after }: { items: readonly IntegrationEndpoint[]; before?: ReactNode; after?: ReactNode }) {
   return (
     <ul className="a-health">
+      {before}
       {items.map((it) => {
         const v = integrationStatusView(it.status);
         return (
@@ -31,6 +33,7 @@ export function SystemHealthList({ items }: { items: readonly IntegrationEndpoin
           </li>
         );
       })}
+      {after}
     </ul>
   );
 }

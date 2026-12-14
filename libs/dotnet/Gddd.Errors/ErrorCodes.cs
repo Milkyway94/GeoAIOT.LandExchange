@@ -1,7 +1,7 @@
 namespace Gddd.Errors;
 
 /// <summary>
-/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (49 mã). Client phân nhánh theo mã, không theo
+/// Mã lỗi lấy nguyên văn từ docs/04-api.md mục 1.5 (53 mã). Client phân nhánh theo mã, không theo
 /// message. Không thêm mã ở đây trước khi chương 04 có mã đó.
 /// Bảy mã của luồng đăng nhập cán bộ bằng mật khẩu đã bỏ theo D-08 và không có ở đây.
 /// </summary>
@@ -16,6 +16,8 @@ public static class ErrorCodes
     public const string AuthPasswordPolicyViolation = "AUTH_PASSWORD_POLICY_VIOLATION";
     public const string AuthIdentityLevelInsufficient = "AUTH_IDENTITY_LEVEL_INSUFFICIENT";
     public const string AuthSignatureRequired = "AUTH_SIGNATURE_REQUIRED";
+    public const string AuthSignatureInvalid = "AUTH_SIGNATURE_INVALID";
+    public const string SignerCertificateNotRegistered = "SIGNER_CERTIFICATE_NOT_REGISTERED";
     public const string PermissionDenied = "PERMISSION_DENIED";
     public const string DataScopeDenied = "DATA_SCOPE_DENIED";
     public const string IpNotAllowed = "IP_NOT_ALLOWED";
@@ -45,12 +47,14 @@ public static class ErrorCodes
     public const string ParcelNotTradable = "PARCEL_NOT_TRADABLE";
     public const string ParcelDataLocked = "PARCEL_DATA_LOCKED";
     public const string RestrictionActive = "RESTRICTION_ACTIVE";
+    public const string RestrictionInvalidTransition = "RESTRICTION_INVALID_TRANSITION";
     public const string PriceReferenceUnavailable = "PRICE_REFERENCE_UNAVAILABLE";
     public const string PaymentAmountMismatch = "PAYMENT_AMOUNT_MISMATCH";
     public const string PaymentAlreadySettled = "PAYMENT_ALREADY_SETTLED";
     public const string EscrowDisputed = "ESCROW_DISPUTED";
     public const string ExportApprovalRequired = "EXPORT_APPROVAL_REQUIRED";
     public const string LedgerCutoverNotReady = "LEDGER_CUTOVER_NOT_READY";
+    public const string LedgerRecordNotApplicable = "LEDGER_RECORD_NOT_APPLICABLE";
     public const string ComplaintAppealWindowClosed = "COMPLAINT_APPEAL_WINDOW_CLOSED";
     public const string RateLimited = "RATE_LIMITED";
     public const string IntegrationUnavailable = "INTEGRATION_UNAVAILABLE";

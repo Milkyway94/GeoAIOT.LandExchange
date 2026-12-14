@@ -1,4 +1,6 @@
+import "@/features/admin/admin-pages.css";
 import type { ReactNode } from "react";
+import { OfficerAuthProvider } from "@/features/admin/auth/OfficerAuthProvider";
 import { AdminShell } from "@/layout/AdminShell";
 
 export const metadata = {
@@ -7,5 +9,9 @@ export const metadata = {
 };
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <AdminShell>{children}</AdminShell>;
+  return (
+    <OfficerAuthProvider>
+      <AdminShell>{children}</AdminShell>
+    </OfficerAuthProvider>
+  );
 }

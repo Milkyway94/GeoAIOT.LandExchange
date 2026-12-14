@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "parcel.trade_status_changed v1",
+  "description": "Sự kiện parcel.trade_status_changed theo docs/04-api.md mục 4.2 (QT-R8). Thêm ở task T2.C2 theo báo cáo T2.7, đề xuất của tài liệu: mỗi lần land_parcel.trade_status đổi, để chỉ mục công khai (Elasticsearch) và transaction-service cập nhật.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "parcel.trade_status_changed"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "land_parcel"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "parcel_id",
+        "admin_unit_code",
+        "from_status",
+        "to_status",
+        "trade_status_reason"
+      ],
+      "properties": {
+        "parcel_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "admin_unit_code": {
+          "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+        },
+        "from_status": {
+          "$ref": "../common/types.v1.schema.json#/$defs/parcel_trade_status"
+        },
+        "to_status": {
+          "$ref": "../common/types.v1.schema.json#/$defs/parcel_trade_status"
+        },
+        "trade_status_reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "land_parcel.trade_status_reason; không chứa dữ liệu cá nhân."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

@@ -79,8 +79,10 @@ public sealed class ParcelQueries(
     }
 
     /// <summary>
-    /// Tình trạng quy hoạch công khai (GET /map/parcels/{parcel_code}/planning). Chỉ đọc view công khai:
-    /// planning_affected_area_m2 không có trong view nên trả null, is_affected null.
+    /// Tình trạng quy hoạch công khai (GET /map/parcels/{parcel_code}/planning). Chỉ đọc view công khai
+    /// (planning_status, planning_affected_area_m2). is_affected: diện tích lớn hơn 0 là true, bằng 0 là false,
+    /// chưa có dữ liệu là null. Không suy is_affected từ chuỗi planning_status.
+    /// CẦN CHỐT: T1.9-PLANNING-LAYER — chưa có bảng quy hoạch nên chưa trả loại quy hoạch, tên dự án, hình học.
     /// </summary>
     public async Task<ParcelPlanningDto> GetPlanningAsync(string parcelCode, CancellationToken cancellationToken)
     {
@@ -91,13 +93,12 @@ public sealed class ParcelQueries(
 
         var row = await db.PublicParcels.AsNoTracking()
             .Where(p => p.ParcelCode == parcelCode)
-            .Select(p => new { p.ParcelCode, p.PlanningStatus })
+            .Select(p => new { p.ParcelCode, p.PlanningStatus, p.PlanningAffectedAreaM2 })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new GdddException(ErrorCodes.NotFound);
-
-        // CẦN CHỐT: T1.C1-PUBLIC-COLUMNS — planning_affected_area_m2 chưa thuộc view công khai; CẦN CHỐT:
-        // T1.9-PLANNING-LAYER — chưa có bảng quy hoạch. Không suy is_affected từ chuỗi planning_status.
-        return new ParcelPlanningDto(row.ParcelCode, string.IsNullOrWhiteSpace(row.PlanningStatus) ? null : row.PlanningStatus, null, null);
+        bool? affected = row.PlanningAffectedAreaM2 is { } area ? area > 0 : null;
+        return new ParcelPlanningDto(
+            row.ParcelCode, string.IsNullOrWhiteSpace(row.PlanningStatus) ? null : row.PlanningStatus, row.PlanningAffectedAreaM2, affected);
     }
 
     /// <summary>Danh sách thửa trong phạm vi phụ trách (GET /admin/parcels).</summary>
@@ -136,26 +137,43 @@ public sealed class ParcelQueries(
         return ParcelMapper.ToOfficerDto(parcel, catalog, detail: true, Today);
     }
 
-    /// <summary>Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính, trong phạm vi.</summary>
-    public async Task<AddressResolutionQueueDto> AddressResolutionQueueAsync(PageRequest page, CancellationToken cancellationToken)
+    /// <summary>
+    /// Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính (GET /admin/parcels/address-resolution, lược đồ
+    /// task T2.C3): thửa có address_resolution_status khác confirmed, trong phạm vi (lớp 1 qua
+    /// <see cref="ILandParcelDb.Parcels"/>). Quyền parcel.admin_unit.resolve. count_by_status đếm theo mọi trạng
+    /// thái mở trong phạm vi, không theo bộ lọc, để giao diện hiện số trên từng thẻ lọc.
+    /// </summary>
+    public async Task<(AddressResolutionQueueDto Queue, PageMetaDto Meta)> AddressResolutionQueueAsync(
+        string? status, PageRequest page, CancellationToken cancellationToken)
     {
-        actor.Require(Permissions.ParcelRead);
-        string[] open = [AddressResolutionStatus.Pending, AddressResolutionStatus.NeedsManual, AddressResolutionStatus.Unresolved];
+        actor.Require(Permissions.ParcelAdminUnitResolve);
+        string[] open = [AddressResolutionStatus.Pending, AddressResolutionStatus.AutoMatched, AddressResolutionStatus.NeedsManual, AddressResolutionStatus.Unresolved];
+        string[] wanted = open;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            wanted = open.Contains(status, StringComparer.Ordinal)
+                ? [status]
+                : throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("address_resolution_status", "unknown_value")]);
+        }
+
         var counts = await db.Parcels.AsNoTracking()
             .Where(p => open.Contains(p.AddressResolutionStatus))
             .GroupBy(p => p.AddressResolutionStatus)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
-        var items = await WithChildren(db.Parcels.AsNoTracking())
-            .Where(p => open.Contains(p.AddressResolutionStatus))
+        var filtered = db.Parcels.AsNoTracking().Where(p => wanted.Contains(p.AddressResolutionStatus));
+        var total = await filtered.CountAsync(cancellationToken);
+        var items = await WithChildren(filtered)
             .OrderBy(p => p.ParcelCode)
             .Skip(page.Skip).Take(page.PageSize)
             .AsSingleQuery()
             .ToListAsync(cancellationToken);
         var catalog = await catalogProvider.GetAsync(cancellationToken);
-        return new AddressResolutionQueueDto(
-            [.. items.Select(p => ParcelMapper.ToOfficerDto(p, catalog, detail: true, Today))],
-            counts.ToDictionary(c => c.Key, c => c.Count, StringComparer.Ordinal));
+        return (
+            new AddressResolutionQueueDto(
+                [.. items.Select(p => ParcelMapper.ToOfficerDto(p, catalog, detail: true, Today))],
+                counts.ToDictionary(c => c.Key, c => c.Count, StringComparer.Ordinal)),
+            page.Meta(total));
     }
 
     /// <summary>
@@ -163,13 +181,12 @@ public sealed class ParcelQueries(
     /// không trả gì; truy vấn tự lọc theo chủ sử dụng hiện hành, lớp 2 (p_parcel_owner_citizen) giới hạn
     /// tiếp ở cơ sở dữ liệu.
     /// </summary>
-    public async Task<(PagedResult<ParcelDto> Page, IReadOnlyDictionary<string, int> Summary, DateTimeOffset? SyncedAt)> ListForCitizenAsync(
+    public async Task<(PagedResult<ParcelDto> Page, IReadOnlyDictionary<string, int> Summary)> ListForCitizenAsync(
         IReadOnlyList<string> tradeStatuses, PageRequest page, CancellationToken cancellationToken)
     {
         var query = CitizenParcels(actor.RequireCitizenId());
         var statuses = Input.Enums<ParcelTradeStatus>(tradeStatuses, "trade_status");
         var summary = await query.GroupBy(p => p.TradeStatus).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(cancellationToken);
-        var syncedAt = await query.MaxAsync(p => p.SyncedAt, cancellationToken);
         if (statuses.Count > 0)
         {
             query = query.Where(p => statuses.Contains(p.TradeStatus));
@@ -180,8 +197,7 @@ public sealed class ParcelQueries(
         var catalog = await catalogProvider.GetAsync(cancellationToken);
         return (
             new PagedResult<ParcelDto>([.. items.Select(p => ParcelMapper.ToCitizenDto(p, catalog))], page.Meta(total)),
-            summary.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal),
-            syncedAt);
+            summary.ToDictionary(s => EnumText.Of(s.Key), s => s.Count, StringComparer.Ordinal));
     }
 
     /// <summary>Một thửa của công dân (GET /me/parcels/{parcel_code}); không đứng tên thì NOT_FOUND.</summary>

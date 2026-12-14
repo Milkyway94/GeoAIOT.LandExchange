@@ -9,6 +9,7 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Tabs, WipBadge, WIP_SCOPE_TEXT } from "@/design";
 import { changeRatio, formatDateTime, formatInt, formatPercent } from "@/lib/format";
 import { PERIOD_LABELS, periodOf, type Period, type PeriodKind } from "@/lib/period";
+import { LedgerHealthRows, NoSourceRow } from "@/features/admin/audit/LedgerStatus";
 import { AreaBreakdown } from "./AreaBreakdown";
 import { RecentActivity } from "./RecentActivity";
 import { SystemHealthList } from "./SystemHealthList";
@@ -99,7 +100,17 @@ function SystemHealth() {
       >
         {(d) => (
           <div className="a-block__body a-health-wrap">
-            <SystemHealthList items={d.data ?? []} />
+            {/* V1 G8: API Gateway và CSDL chưa có endpoint trạng thái trong hợp đồng; sổ cái từ GET /admin/ledger/status. */}
+            <SystemHealthList
+              items={d.data ?? []}
+              before={
+                <>
+                  <NoSourceRow name="API Gateway" />
+                  <LedgerHealthRows />
+                </>
+              }
+              after={<NoSourceRow name="Cơ sở dữ liệu" />}
+            />
             {/* Khối AI — đang phát triển (QĐ-2, 8.7a) */}
             <div className="wip a-wip-row" aria-disabled="true">
               <div>

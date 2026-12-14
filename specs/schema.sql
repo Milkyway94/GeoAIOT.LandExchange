@@ -5707,6 +5707,50 @@ GRANT EXECUTE ON FUNCTION public_parcel_geometry_in_bbox(geometry) TO gddd_publi
 
 CALL common.transfer_schema_ownership('land_parcel');
 
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/shared/migrations/V004__parcel_source_time.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/shared/migrations/V004__parcel_source_time.sql
+--
+-- Task T2.C1, từ báo cáo T1.6b. Cả hai thay đổi là ĐỀ XUẤT của tài liệu.
+--
+-- 1. Cột land_parcel.source_updated_at: thời điểm VNPT iLIS cập nhật bản ghi thửa. Căn cứ
+--    docs/05 mục 5.11 nguyên tắc 4 ("mỗi bản ghi đồng bộ lưu source_updated_at và synced_at;
+--    khi so sánh luôn so theo source_updated_at"). Nguồn giá trị: payload.source_updated_at của
+--    sự kiện ilis.parcel_snapshot_synced. null khi iLIS không trả trường này (CC-08): bên áp
+--    ảnh dữ liệu không được suy đoán thứ tự, không lấy synced_at thay.
+--    Không thêm vào view công khai.
+--
+-- 2. View shared.public_land_parcel thêm cột planning_affected_area_m2 (cuối danh sách cột).
+--    planning_status đã công khai; diện tích bị quy hoạch là thông tin quy hoạch cùng loại,
+--    không phải dữ liệu cá nhân. Vẫn thuộc CẦN CHỐT: T1.C1-PUBLIC-COLUMNS (Văn phòng Đăng ký
+--    đất đai thành phố trả lời danh sách cột công khai).
+--    View vẫn không WHERE, không JOIN: không cần security_barrier (T1.C8, T41a kiểm).
+--    CREATE OR REPLACE VIEW giữ quyền đã cấp và chủ sở hữu; tuỳ chọn view đặt lại theo câu lệnh
+--    (không có security_barrier, đúng như shared V003).
+--
+-- Phụ thuộc: shared V003, land_parcel V006 (view public_parcel_geometry nối view này).
+-- =============================================================================
+
+SET search_path TO shared, common, public;
+
+ALTER TABLE land_parcel ADD COLUMN IF NOT EXISTS source_updated_at timestamptz;
+COMMENT ON COLUMN land_parcel.source_updated_at IS
+  'Thời điểm VNPT iLIS cập nhật bản ghi (docs/05 mục 5.11 nguyên tắc 4); null khi iLIS không trả (CC-08). So thứ tự theo cột này, không theo synced_at.';
+
+CREATE OR REPLACE VIEW public_land_parcel AS
+  SELECT id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text,
+         land_type_code, area_m2, term_type, planning_status, trade_status,
+         planning_affected_area_m2
+    FROM land_parcel;
+COMMENT ON VIEW public_land_parcel IS
+  'Cột thửa đất công khai cho tra cứu không đăng nhập; đọc dưới vai trò gddd_public_read. Không WHERE: '
+  'dòng do chính sách hàng của shared.land_parcel lọc, nên không cần security_barrier (T1.C8). Thêm WHERE thì bật lại security_barrier. '
+  'planning_affected_area_m2 thêm ở T2.C1 (CẦN CHỐT: T1.C1-PUBLIC-COLUMNS).';
+
+CALL common.transfer_schema_ownership('shared');
+
 -- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V003__cdc.sql
 
 -- =============================================================================
@@ -5767,6 +5811,1997 @@ BEGIN
 END;
 $$;
 ALTER PUBLICATION gddd_cdc_publication OWNER TO gddd_owner;
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V004__temp_privilege.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V004__temp_privilege.sql
+--
+-- Thu quyền TEMP (tạo bảng tạm, schema pg_temp) của PUBLIC trên cơ sở dữ liệu hiện tại
+-- (task T2.C1, mã QD-TEMP-01). Đề xuất của task T1.C8 (db/README.md mục "Thay đổi ở T1.C8"),
+-- người điều hành dự án đồng ý ngày 12/12/2026 (docs/13 mục 13.2, bảng quyết định của người
+-- điều hành dự án). Đây KHÔNG phải quyết định của chủ đầu tư.
+--
+-- Vì sao: mặc định PUBLIC có TEMP, nên mọi tài khoản (kể cả svc_land_parcel, svc_transaction
+-- sau SET ROLE gddd_public_read) tạo được hàm pg_temp.<tên> bằng plpgsql để ghi lại mọi giá
+-- trị nó nhận (hàm "rò rỉ" đưa vào điều kiện WHERE). Thu TEMP bớt một đường tạo hàm rò rỉ;
+-- KHÔNG thay được security_barrier: luật "view công khai tự lọc dòng phải giữ barrier" giữ
+-- nguyên (T41 kiểm cả hai).
+--
+-- Cấp lại TEMP cho ai: không ai. Đã tìm trong services/, services-go/, libs/, infra/ (CREATE
+-- TEMP, CREATE TEMPORARY, pg_temp, ON COMMIT DROP): không có mã nào dùng bảng tạm. Service nào
+-- về sau cần bảng tạm thì thêm migration mới GRANT TEMP đúng tài khoản đó, kèm lý do.
+-- Siêu người dùng (công cụ di trú lần đầu, quản trị cụm) không bị ảnh hưởng.
+--
+-- Quyền trên cơ sở dữ liệu không đi theo bản sao lược đồ: dựng cơ sở dữ liệu mới (bản triển
+-- khai tỉnh khác, M-22) phải chạy lại tệp này trên chính cơ sở dữ liệu đó; tên lấy bằng
+-- current_database(), không viết cứng.
+--
+-- PHẢI CHẠY BẰNG SIÊU NGƯỜI DÙNG hoặc chủ cơ sở dữ liệu. Chạy lại không lỗi.
+-- Phép thử: specs/kiem-thu-rang-buoc.sql T42 (và T41d dùng hàm rò rỉ do siêu người dùng tạo).
+-- =============================================================================
+
+DO $$
+BEGIN
+  EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+END $$;
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V005__monthly_partitions.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V005__monthly_partitions.sql
+--
+-- Task T2.C2 (gom "Cần sửa hợp đồng" của đợt 2a). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Bốn bảng phân vùng theo tháng (blockchain.audit_log, notification.notification,
+-- land_parcel.integration_call_log, "transaction".listing_view) chỉ có hai, ba phân vùng tạo sẵn
+-- trong V001. Hết tháng cuối thì câu INSERT lỗi "no partition of relation found for row" và mất
+-- ghi (với audit_log là mất nhật ký kiểm toán, trái ràng buộc 6). Cơ chế đề xuất:
+--   1. Mỗi bảng có một phân vùng DEFAULT (tạo ở migration của schema sở hữu): dòng ngoài mọi
+--      phân vùng tháng vẫn ghi được, không mất.
+--   2. Hàm tạo phân vùng tháng ở đây, chạy dưới quyền gddd_owner (chủ bảng). Service sở hữu bảng
+--      gọi hàm bọc của schema mình (ensure_<bảng>_partitions) theo lịch, mặc định tạo trước ba
+--      tháng. Không dùng pg_partman: bảng 13.3 không có phần mở rộng này, ảnh postgis/postgis:16
+--      không cài sẵn; nếu hạ tầng cài thì thay được mà không đổi tên phân vùng.
+--   3. Phân vùng DEFAULT có dòng trong khoảng của tháng cần tạo thì PostgreSQL từ chối tạo
+--      phân vùng đó (ràng buộc phân vùng của DEFAULT bị vi phạm). Hàm báo lỗi rõ, KHÔNG tự chuyển
+--      dòng (audit_log bất biến, chuyển dòng cần xoá khỏi DEFAULT). Giám sát phải cảnh báo khi
+--      DEFAULT có dòng: docs/10 mục "Phân vùng theo tháng".
+--
+-- Tên phân vùng giữ quy ước của V001: <bảng>_<yyyy>m<mm>; ranh giới tháng theo giờ
+-- Asia/Ho_Chi_Minh (+07), giống các phân vùng tạo sẵn.
+-- Hai hàm ở đây không cấp cho tài khoản ứng dụng nào: chỉ hàm bọc SECURITY DEFINER của từng
+-- schema (chủ gddd_owner) gọi được.
+-- Phụ thuộc: common V002 (vai trò gddd_owner, transfer_schema_ownership).
+-- =============================================================================
+
+SET search_path TO common, public;
+
+CREATE OR REPLACE FUNCTION create_monthly_partition(p_parent regclass, p_month date)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  v_schema name;
+  v_table  name;
+  v_name   text;
+  v_from   timestamptz;
+  v_to     timestamptz;
+  v_first  date;
+  v_next   date;
+BEGIN
+  IF p_parent IS NULL OR p_month IS NULL THEN
+    RAISE EXCEPTION 'create_monthly_partition: thiếu bảng cha hoặc tháng';
+  END IF;
+  SELECT n.nspname, c.relname INTO v_schema, v_table
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.oid = p_parent AND c.relkind = 'p';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'create_monthly_partition: % không phải bảng phân vùng', p_parent;
+  END IF;
+
+  -- Tính bằng ngày (không múi giờ) rồi mới gắn +07, để không phụ thuộc TimeZone của phiên.
+  v_first := make_date(extract(year FROM p_month)::int, extract(month FROM p_month)::int, 1);
+  v_next  := (v_first + interval '1 month')::date;
+  v_from  := make_timestamptz(extract(year FROM v_first)::int, extract(month FROM v_first)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_to    := make_timestamptz(extract(year FROM v_next)::int, extract(month FROM v_next)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_name := v_table || '_' || to_char(p_month, 'YYYY"m"MM');
+
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = v_schema AND c.relname = v_name) THEN
+    RETURN NULL;  -- đã có
+  END IF;
+
+  BEGIN
+    EXECUTE format('CREATE TABLE %I.%I PARTITION OF %I.%I FOR VALUES FROM (%L) TO (%L)',
+                   v_schema, v_name, v_schema, v_table, v_from, v_to);
+  EXCEPTION WHEN check_violation THEN
+    RAISE EXCEPTION 'Phân vùng DEFAULT của %.% đang có dòng trong khoảng [%, %): không tạo được phân vùng %',
+      v_schema, v_table, v_from, v_to, v_name
+      USING ERRCODE = 'check_violation',
+            HINT = 'Không tự chuyển dòng. Xử lý theo docs/10 mục "Phân vùng theo tháng" (người quản trị cụm, có biên bản).';
+  END;
+  RETURN v_name;
+END;
+$$;
+COMMENT ON FUNCTION create_monthly_partition(regclass, date) IS
+  'Tạo phân vùng tháng <bảng>_<yyyy>m<mm> (ranh giới +07). Trả tên phân vùng vừa tạo, NULL khi đã có. '
+  'Lỗi check_violation khi DEFAULT có dòng trong khoảng (T2.C2, đề xuất).';
+
+CREATE OR REPLACE FUNCTION ensure_monthly_partitions(p_parent regclass, p_months_ahead integer)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  v_month   date;
+  v_created integer := 0;
+  i         integer;
+BEGIN
+  IF p_months_ahead IS NULL OR p_months_ahead < 0 OR p_months_ahead > 24 THEN
+    RAISE EXCEPTION 'ensure_monthly_partitions: p_months_ahead phải từ 0 đến 24, nhận %', p_months_ahead;
+  END IF;
+  v_month := date_trunc('month', (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'))::date;
+  FOR i IN 0 .. p_months_ahead LOOP
+    IF common.create_monthly_partition(p_parent, (v_month + make_interval(months => i))::date) IS NOT NULL THEN
+      v_created := v_created + 1;
+    END IF;
+  END LOOP;
+  RETURN v_created;
+END;
+$$;
+COMMENT ON FUNCTION ensure_monthly_partitions(regclass, integer) IS
+  'Bảo đảm có phân vùng cho tháng hiện tại (giờ +07) và p_months_ahead tháng kế. Trả số phân vùng vừa tạo (T2.C2, đề xuất).';
+
+REVOKE ALL ON FUNCTION create_monthly_partition(regclass, date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION ensure_monthly_partitions(regclass, integer) FROM PUBLIC;
+
+CALL transfer_schema_ownership('common');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/identity/migrations/V003__officer_role_same_day.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/identity/migrations/V003__officer_role_same_day.sql
+--
+-- Task T2.C2, từ báo cáo T2.2. Sửa lỗi (CẦN CHỐT T2.2-OFFICER-ROLE-SAME-DAY trong identity-service).
+--
+-- chk_officer_role_validity đòi valid_to > valid_from. Vai trò gán rồi thu hồi trong cùng ngày
+-- (gán nhầm) không đóng được: svc_identity không có DELETE trên officer_role (lịch sử gán vai trò
+-- là dữ liệu kiểm toán), còn đặt valid_to = valid_from thì vi phạm CHECK. identity-service đang lùi
+-- valid_from một ngày, làm sai lịch sử (vai trò như đã hiệu lực từ hôm qua).
+-- Sửa: cho phép valid_to = valid_from. Khoảng [valid_from, valid_to) khi hai ngày bằng nhau là khoảng
+-- rỗng: vai trò KHÔNG hiệu lực ngày nào, đúng với định nghĩa "đang hiệu lực" (valid_from <= hôm nay
+-- và valid_to trống hoặc sau hôm nay, contracts/proto/gddd/identity/v1/access_service.proto). Dòng
+-- vẫn giữ để biết ai đã gán và thu hồi.
+-- Phụ thuộc: identity V002.
+-- =============================================================================
+
+SET search_path TO identity, common, public;
+
+ALTER TABLE officer_role DROP CONSTRAINT chk_officer_role_validity;
+ALTER TABLE officer_role ADD CONSTRAINT chk_officer_role_validity
+  CHECK (valid_to IS NULL OR valid_to >= valid_from);
+COMMENT ON CONSTRAINT chk_officer_role_validity ON officer_role IS
+  'valid_to = valid_from là khoảng rỗng: gán rồi thu hồi trong cùng ngày, vai trò không hiệu lực ngày nào (T2.C2).';
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V003__version_head_withdraw.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V003__version_head_withdraw.sql
+--
+-- Task T2.C2, từ báo cáo T2.5. Mục 1 sửa lỗi; mục 2 là ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- 1. Sửa lỗi: chính sách p_case_document_citizen chỉ cho công dân thấy tệp chính mình tải. Khi hai
+--    bên của cùng hồ sơ tải cùng loại giấy tờ, bên sau không thấy bản của bên trước, tính
+--    version_no = 1 và vấp uq_case_document_version (409 mãi mãi, QT-C10 không chạy được).
+--    Hai cách đã cân nhắc:
+--      (a) chính sách đọc thêm cho mọi bên của hồ sơ: phải biết ai là bên của hồ sơ, mà bảng bên
+--          (transaction.case_party) thuộc schema khác, document-service không được đọc (ADR-001
+--          hệ quả 1); và chính sách đọc theo dòng mở cả nội dung (file_name, sha256, storage_key,
+--          signature_info) của bản bên kia tải, rộng hơn mức cần.
+--      (b) hàm SECURITY DEFINER chỉ trả "đầu" của chuỗi phiên bản theo (case_id, document_type_code):
+--          mã và số phiên bản của bản mới nhất, số phiên bản kế tiếp. Không trả cột nội dung nào.
+--    Chọn (b). Hàm chủ là gddd_integrity (BYPASSRLS, như các hàm kiểm ràng buộc liên dòng), được
+--    SELECT đúng bốn cột id, case_id, document_type_code, version_no; chỉ svc_document được EXECUTE;
+--    phiên phải có ngữ cảnh (app.actor_kind là officer, citizen hoặc system), không có thì lỗi.
+--    Điều lộ ra cho công dân: một loại giấy tờ của hồ sơ mình đã có bao nhiêu phiên bản và mã bản
+--    mới nhất (để đặt supersedes_id). Quyền tải lên hồ sơ (là bên của hồ sơ) vẫn do
+--    document-service kiểm qua transaction-service trước khi gọi hàm.
+--    Bản đã rút (mục 2) vẫn tính vào chuỗi phiên bản: số phiên bản không bao giờ dùng lại.
+-- 2. Rút giấy tờ (DELETE /cases/{id}/documents/{doc_id}): không xoá dòng (svc_document không có
+--    DELETE; giấy tờ đã tải là dữ liệu hồ sơ có thời hạn lưu trữ), mà đặt withdrawn_at,
+--    withdrawn_by_citizen_id. Đã rút thì không bỏ rút, không đổi người rút (trigger). Tệp trên
+--    MinIO giữ nguyên tới khi tiêu huỷ theo retention_due_item. svc_document đã có UPDATE mức bảng
+--    trên case_document từ V002, không cấp thêm; chính sách p_case_document_citizen cho công dân
+--    chỉ rút được tệp của chính mình.
+-- Cột admin_unit_code cho lọc địa bàn ở tầng cơ sở dữ liệu KHÔNG thêm: CẦN CHỐT T1.C1-DOC-SCOPE,
+-- CC-151 (docs/12).
+-- Phụ thuộc: common V002, document V002.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+-- 1. Đầu chuỗi phiên bản --------------------------------------------------------
+GRANT USAGE ON SCHEMA document TO gddd_integrity;
+GRANT SELECT (id, case_id, document_type_code, version_no) ON case_document TO gddd_integrity;
+
+CREATE OR REPLACE FUNCTION case_document_version_head(p_case_id uuid, p_document_type_code text)
+RETURNS TABLE (latest_id uuid, latest_version_no integer, next_version_no integer)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = document, common, pg_catalog
+AS $$
+BEGIN
+  IF common.app_actor_kind() IS NULL OR common.app_actor_kind() = 'public' THEN
+    RAISE EXCEPTION 'case_document_version_head: phiên không có ngữ cảnh người gọi'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF p_case_id IS NULL OR p_document_type_code IS NULL THEN
+    RAISE EXCEPTION 'case_document_version_head: thiếu case_id hoặc document_type_code';
+  END IF;
+  RETURN QUERY
+    SELECT h.id, h.version_no, coalesce(h.version_no, 0) + 1
+      FROM (SELECT NULL::uuid AS id, NULL::integer AS version_no) z
+      LEFT JOIN LATERAL (
+        SELECT d.id, d.version_no
+          FROM case_document d
+         WHERE d.case_id = p_case_id AND d.document_type_code = p_document_type_code
+         ORDER BY d.version_no DESC
+         LIMIT 1) h ON true;
+END;
+$$;
+COMMENT ON FUNCTION case_document_version_head(uuid, text) IS
+  'Đầu chuỗi phiên bản giấy tờ theo (case_id, document_type_code), không lọc theo người tải: mã, số phiên bản bản mới nhất '
+  '(NULL khi chưa có) và số phiên bản kế tiếp. Không trả cột nội dung. Chủ gddd_integrity, chỉ svc_document gọi (T2.C2).';
+ALTER FUNCTION case_document_version_head(uuid, text) OWNER TO gddd_integrity;
+REVOKE ALL ON FUNCTION case_document_version_head(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION case_document_version_head(uuid, text) TO svc_document;
+
+-- 2. Rút giấy tờ ------------------------------------------------------------------
+ALTER TABLE case_document ADD COLUMN IF NOT EXISTS withdrawn_at timestamptz;
+ALTER TABLE case_document ADD COLUMN IF NOT EXISTS withdrawn_by_citizen_id uuid;  -- tham chiếu identity.citizen(id), đồng bộ qua sự kiện, không khoá ngoại
+ALTER TABLE case_document ADD CONSTRAINT chk_doc_withdrawn CHECK (
+  (withdrawn_at IS NULL) = (withdrawn_by_citizen_id IS NULL));
+COMMENT ON COLUMN case_document.withdrawn_at IS
+  'Thời điểm công dân rút giấy tờ (DELETE /cases/{id}/documents/{doc_id}); dòng và tệp giữ lại (T2.C2, đề xuất).';
+COMMENT ON COLUMN case_document.withdrawn_by_citizen_id IS
+  'Công dân rút giấy tờ; trigger trg_case_document_withdrawn chặn bỏ rút và đổi người rút.';
+
+CREATE OR REPLACE FUNCTION guard_case_document_withdrawn() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.withdrawn_at IS NOT NULL
+     AND (NEW.withdrawn_at IS DISTINCT FROM OLD.withdrawn_at
+          OR NEW.withdrawn_by_citizen_id IS DISTINCT FROM OLD.withdrawn_by_citizen_id) THEN
+    RAISE EXCEPTION 'Giấy tờ % đã rút: không bỏ rút, không đổi người rút', OLD.id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_case_document_withdrawn BEFORE UPDATE OF withdrawn_at, withdrawn_by_citizen_id
+  ON case_document FOR EACH ROW EXECUTE FUNCTION guard_case_document_withdrawn();
+
+CREATE INDEX IF NOT EXISTS idx_case_doc_active ON case_document (case_id, document_type_code, version_no DESC)
+  WHERE withdrawn_at IS NULL;
+
+CALL common.transfer_schema_ownership('document');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V003__chain_seq_audit_ledger.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V003__chain_seq_audit_ledger.sql
+--
+-- Task T2.C2, từ báo cáo T2.3. Mục 1 sửa lỗi; mục 2–5 là ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- 1. Sửa lỗi: transaction_hash_chain.seq (IDENTITY) được cấp khi PostgreSQL tính giá trị mặc định,
+--    TRƯỚC trigger BEFORE INSERT, tức trước khi trigger lấy khoá khuyến nghị 761001. Hai giao dịch
+--    đồng thời có thể nhận seq theo một thứ tự rồi nối chuỗi theo thứ tự ngược lại: mắt có seq nhỏ
+--    hơn lại trỏ prev_chain_hash vào mắt có seq lớn hơn, bộ kiểm toàn vẹn duyệt theo seq báo vỡ chuỗi.
+--    Sửa: trigger cấp lại seq bằng nextval() SAU khi lấy khoá. Giá trị cấp trước trigger bị bỏ, để
+--    lại khoảng trống trong seq (như khi giao dịch rollback); thứ tự seq và thứ tự nối chuỗi trùng
+--    nhau vì khoá giữ tới hết giao dịch. Bên gọi đang tự lấy khoá 761001 trước INSERT
+--    (blockchain-service, store.chainLockKey) vẫn đúng: khoá khuyến nghị cùng giao dịch lấy lại được.
+--    svc_blockchain cần USAGE trên sequence để trigger (chạy bằng quyền người gọi) gọi nextval();
+--    quyền này chỉ cho phép tạo khoảng trống, không đặt lại được giá trị (setval cần UPDATE).
+-- 2. audit_log thêm ledger_record_type, ledger_record_id: bản ghi kiểm toán mang ledger_record nào
+--    (khi có), để tra hai chiều giữa nhật ký và chuỗi băm mà không phải đọc details. Rỗng cả hai
+--    hoặc có cả hai. Bảng bất biến: chỉ đặt lúc INSERT.
+-- 3. blockchain_anchor thêm dấu thời gian RFC 3161 mức lô (tsa_token, tsa_authority, tsa_timestamp)
+--    cho merkle_root của lô, cùng ràng buộc như transaction_hash_chain.chk_thc_tsa.
+-- 4. audit_log có phân vùng DEFAULT và hàm bọc ensure_audit_log_partitions (common V005).
+-- 5. Chỉ mục anchor_record_link (record_type, record_id) báo cáo T2.3 đề nghị: ĐÃ CÓ từ V001
+--    (idx_arl_record), không thêm.
+-- Cột lưu mã xác minh (băm) KHÔNG thêm: CC-103 chưa chốt nguồn của mã xác minh.
+-- Phụ thuộc: common V005, blockchain V002.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+-- 1. Cấp seq sau khi lấy khoá -------------------------------------------------
+CREATE OR REPLACE FUNCTION enforce_hash_chain_link() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = blockchain, common, public
+AS $$
+DECLARE
+  last_chain_hash bytea;
+BEGIN
+  PERFORM pg_advisory_xact_lock(761001);
+  -- seq cấp trước trigger có thể nhỏ hơn seq của giao dịch vừa nối xong: cấp lại sau khoá.
+  NEW.seq := nextval(pg_get_serial_sequence('blockchain.transaction_hash_chain', 'seq'));
+  SELECT chain_hash INTO last_chain_hash
+    FROM transaction_hash_chain
+    ORDER BY seq DESC
+    LIMIT 1;
+  NEW.prev_chain_hash := COALESCE(last_chain_hash,
+    '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
+  NEW.chain_hash := sha256(NEW.prev_chain_hash || NEW.record_hash || int8send(NEW.seq));
+  RETURN NEW;
+END;
+$$;
+COMMENT ON FUNCTION enforce_hash_chain_link() IS
+  'Nối chuỗi băm: lấy khoá khuyến nghị 761001, cấp seq bằng nextval() sau khoá (T2.C2), tính prev_chain_hash, chain_hash.';
+
+DO $$
+BEGIN
+  EXECUTE format('GRANT USAGE ON SEQUENCE %s TO svc_blockchain',
+                 pg_get_serial_sequence('blockchain.transaction_hash_chain', 'seq'));
+END;
+$$;
+
+-- 2. audit_log: bản ghi sổ cái đi kèm ------------------------------------------
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ledger_record_type ledger_record_type;
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ledger_record_id uuid;
+ALTER TABLE audit_log ADD CONSTRAINT chk_audit_ledger_record CHECK (
+  (ledger_record_type IS NULL) = (ledger_record_id IS NULL));
+COMMENT ON COLUMN audit_log.ledger_record_type IS
+  'ledger_record.record_type của sự kiện audit.entry_recorded; rỗng khi hành động không thuộc loại bắt buộc ghi mốc (T2.C2).';
+COMMENT ON COLUMN audit_log.ledger_record_id IS
+  'ledger_record.record_id; cùng ledger_record_type trỏ tới transaction_hash_chain (record_type, record_id) (T2.C2).';
+CREATE INDEX IF NOT EXISTS idx_audit_ledger_record ON audit_log (ledger_record_type, ledger_record_id)
+  WHERE ledger_record_id IS NOT NULL;
+
+-- 3. Dấu thời gian TSA mức lô ---------------------------------------------------
+ALTER TABLE blockchain_anchor ADD COLUMN IF NOT EXISTS tsa_token bytea;
+ALTER TABLE blockchain_anchor ADD COLUMN IF NOT EXISTS tsa_authority text;
+ALTER TABLE blockchain_anchor ADD COLUMN IF NOT EXISTS tsa_timestamp timestamptz;
+ALTER TABLE blockchain_anchor ADD CONSTRAINT chk_anchor_tsa CHECK (
+  tsa_token IS NULL OR (tsa_authority IS NOT NULL AND tsa_timestamp IS NOT NULL));
+COMMENT ON COLUMN blockchain_anchor.tsa_token IS
+  'Token RFC 3161 (TimeStampToken, DER) trên merkle_root của lô; rỗng khi chưa đóng dấu được (T2.C2, đề xuất).';
+
+-- 4. Phân vùng DEFAULT và hàm bọc ------------------------------------------------
+CREATE TABLE audit_log_default PARTITION OF audit_log DEFAULT;
+COMMENT ON TABLE audit_log_default IS
+  'Phân vùng DEFAULT: nhận dòng ngoài mọi phân vùng tháng để không mất nhật ký. Phải rỗng khi vận hành bình thường (docs/10).';
+
+CREATE OR REPLACE FUNCTION ensure_audit_log_partitions(p_months_ahead integer DEFAULT 3)
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+  SELECT common.ensure_monthly_partitions('blockchain.audit_log'::regclass, p_months_ahead)
+$$;
+COMMENT ON FUNCTION ensure_audit_log_partitions(integer) IS
+  'blockchain-service gọi định kỳ: tạo phân vùng tháng hiện tại và p_months_ahead tháng kế của audit_log (T2.C2).';
+REVOKE ALL ON FUNCTION ensure_audit_log_partitions(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ensure_audit_log_partitions(integer) TO svc_blockchain;
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V003__templates_dedup_partitions.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/notification/migrations/V003__templates_dedup_partitions.sql
+--
+-- Task T2.C2, từ báo cáo T2.4. Mục 2 sửa lỗi; mục 1, 3, 4 là ĐỀ XUẤT của tài liệu, không phải
+-- bản chốt.
+--
+-- 1. Mẫu thông báo theo phiên bản do notification-service sở hữu (CẦN CHỐT T2.4-TEMPLATE-STORE,
+--    CC-152): notification_template, notification_template_version. Lý do: /admin/templates/** định
+--    tuyến tới notification-service (docs/04 mục 1.9) nhưng bảng mẫu ở schema document, svc_notification
+--    không đọc được (ADR-001 hệ quả 1); và document_template_version chỉ có một cột body, thiếu tiêu
+--    đề và bản ngắn cho SMS, Zalo. Quy tắc giữ như biểu mẫu (AC-006, AC-007, QT-TP2, QT-TP6): người
+--    soạn không tự phát hành; mỗi mẫu tối đa một bản nháp mở; phiên bản đã phát hành không sửa nội
+--    dung (trigger trg_ntv_content_frozen, chặt hơn document_template_version).
+--    Ghi nhật ký phát hành vào content_publication_log: enum content_kind chưa có giá trị cho mẫu
+--    thông báo; thêm giá trị là việc của CC-152 (không tự đặt).
+-- 2. Sửa lỗi khử trùng: uq_notification_dedup là (dedup_key, created_at) vì khoá duy nhất của bảng
+--    phân vùng phải chứa khoá phân vùng; hai lần nhận cùng sự kiện ở hai thời điểm khác nhau có
+--    created_at khác nhau nên KHÔNG bị chặn. Bảng notification_dedup_key không phân vùng, khoá chính
+--    là dedup_key; service ghi vào đây cùng giao dịch với dòng notification (INSERT ... ON CONFLICT
+--    DO NOTHING, không có dòng thì bỏ qua). Không cấp DELETE: dọn khoá cũ đi theo chính sách lưu
+--    trữ của notification (retention_due_item target_type notification), làm sau.
+-- 3. notification.template_version_no: phiên bản mẫu đã dựng nội dung, để tái lập thông báo đã gửi
+--    (ContentTemplateVersion, docs/04 mục 3.19). Rỗng với dòng tạo trước T2.C2.
+-- 4. Phân vùng DEFAULT và hàm bọc ensure_notification_partitions (common V005).
+-- Phụ thuộc: common V005, notification V002.
+-- =============================================================================
+
+SET search_path TO notification, common, public;
+
+-- 1. Mẫu thông báo ---------------------------------------------------------------
+-- 10.27 Mẫu thông báo. Đầu mục; nội dung ở notification_template_version.
+CREATE TABLE notification_template (
+  code                  text PRIMARY KEY,
+  name                  text NOT NULL,
+  topic                 text NOT NULL,
+  channels              notification_channel[] NOT NULL DEFAULT '{in_app}',
+  description           text,
+  status                publishable_content_status NOT NULL DEFAULT 'draft',
+  published_version_no  integer,
+  published_at          timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_nt_code CHECK (code ~ '^[a-z][a-z0-9_]*$'),
+  CONSTRAINT chk_nt_topic CHECK (topic IN ('case_state', 'supplement', 'financial', 'area_news')),
+  CONSTRAINT chk_nt_channels CHECK (cardinality(channels) > 0),
+  CONSTRAINT chk_nt_published CHECK (
+    status <> 'published' OR (published_version_no IS NOT NULL AND published_at IS NOT NULL))
+);
+COMMENT ON TABLE notification_template IS
+  'Mẫu thông báo do notification-service sở hữu (T2.C2, đề xuất; CC-152). Biểu mẫu hành chính vẫn ở document.document_template.';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON notification_template
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- 10.28 Phiên bản mẫu thông báo. title, body dùng cho in_app, email; short_body cho sms, zalo.
+CREATE TABLE notification_template_version (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  template_code           text NOT NULL REFERENCES notification_template(code),
+  version_no              integer NOT NULL,
+  title                   text NOT NULL,
+  body                    text NOT NULL,
+  short_body              text,
+  placeholders            text[] NOT NULL DEFAULT '{}',
+  sample_data             jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status                  publishable_content_status NOT NULL DEFAULT 'draft',
+  change_note             text,
+  drafted_by_officer_id   uuid NOT NULL,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  drafted_at              timestamptz NOT NULL DEFAULT now(),
+  published_by_officer_id uuid,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  published_at            timestamptz,
+  effective_from          timestamptz,
+  withdrawn_by_officer_id uuid,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  withdrawn_at            timestamptz,
+  withdraw_reason         text,
+  created_at              timestamptz NOT NULL DEFAULT now(),
+  updated_at              timestamptz NOT NULL DEFAULT now(),
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT uq_ntv_version UNIQUE (template_code, version_no),
+  CONSTRAINT chk_ntv_version_no CHECK (version_no >= 1),
+  CONSTRAINT chk_ntv_title CHECK (btrim(title) <> ''),
+  CONSTRAINT chk_ntv_body CHECK (btrim(body) <> ''),
+  CONSTRAINT chk_ntv_short_body CHECK (short_body IS NULL OR btrim(short_body) <> ''),
+  CONSTRAINT chk_ntv_no_self_publish CHECK (
+    published_by_officer_id IS NULL
+    OR published_by_officer_id <> drafted_by_officer_id),
+  CONSTRAINT chk_ntv_published CHECK (
+    status <> 'published'
+    OR (published_by_officer_id IS NOT NULL AND published_at IS NOT NULL)),
+  CONSTRAINT chk_ntv_withdrawn CHECK (
+    status <> 'withdrawn'
+    OR (withdrawn_by_officer_id IS NOT NULL AND withdrawn_at IS NOT NULL
+        AND withdraw_reason IS NOT NULL AND btrim(withdraw_reason) <> ''))
+);
+CREATE UNIQUE INDEX uq_ntv_open_draft
+  ON notification_template_version (template_code) WHERE status = 'draft';
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON notification_template_version
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Phiên bản đã rời trạng thái nháp: nội dung không đổi được (AC-007).
+CREATE OR REPLACE FUNCTION guard_notification_template_version() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status <> 'draft'
+     AND (NEW.title IS DISTINCT FROM OLD.title
+          OR NEW.body IS DISTINCT FROM OLD.body
+          OR NEW.short_body IS DISTINCT FROM OLD.short_body
+          OR NEW.placeholders IS DISTINCT FROM OLD.placeholders
+          OR NEW.version_no IS DISTINCT FROM OLD.version_no
+          OR NEW.template_code IS DISTINCT FROM OLD.template_code) THEN
+    RAISE EXCEPTION 'Phiên bản mẫu %@v% đã phát hành hoặc thu hồi: không sửa nội dung, tạo bản nháp mới',
+      OLD.template_code, OLD.version_no USING ERRCODE = 'check_violation';
+  END IF;
+  IF OLD.status = 'withdrawn' AND NEW.status <> 'withdrawn' THEN
+    RAISE EXCEPTION 'Phiên bản mẫu %@v% đã thu hồi: không phát hành lại', OLD.template_code, OLD.version_no
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_ntv_content_frozen BEFORE UPDATE ON notification_template_version
+  FOR EACH ROW EXECUTE FUNCTION guard_notification_template_version();
+
+-- 2. Khoá khử trùng không phân vùng ---------------------------------------------
+-- 10.29 Khoá khử trùng thông báo.
+CREATE TABLE notification_dedup_key (
+  dedup_key                 text PRIMARY KEY,
+  notification_id           uuid NOT NULL,
+  notification_created_at   timestamptz NOT NULL,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_ndk_key CHECK (btrim(dedup_key) <> '')
+);
+COMMENT ON TABLE notification_dedup_key IS
+  'Khoá khử trùng của notification, không phân vùng: một dedup_key sinh tối đa một thông báo dù sự kiện giao lại lúc nào (T2.C2).';
+COMMENT ON COLUMN notification_dedup_key.notification_id IS
+  'notification.id; cùng notification_created_at là khoá chính của dòng notification (bảng phân vùng, không khoá ngoại).';
+CREATE INDEX idx_ndk_created ON notification_dedup_key (created_at);
+
+-- 3. Phiên bản mẫu đã dựng --------------------------------------------------------
+ALTER TABLE notification ADD COLUMN IF NOT EXISTS template_version_no integer;
+ALTER TABLE notification ADD CONSTRAINT chk_notif_template_version CHECK (
+  template_version_no IS NULL OR template_version_no >= 1);
+COMMENT ON COLUMN notification.template_version_no IS
+  'Phiên bản mẫu (notification_template_version.version_no) đã dựng title, body; rỗng với dòng trước T2.C2.';
+
+-- 4. Phân vùng DEFAULT và hàm bọc --------------------------------------------------
+CREATE TABLE notification_default PARTITION OF notification DEFAULT;
+COMMENT ON TABLE notification_default IS
+  'Phân vùng DEFAULT: nhận dòng ngoài mọi phân vùng tháng. Phải rỗng khi vận hành bình thường (docs/10).';
+
+CREATE OR REPLACE FUNCTION ensure_notification_partitions(p_months_ahead integer DEFAULT 3)
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+  SELECT common.ensure_monthly_partitions('notification.notification'::regclass, p_months_ahead)
+$$;
+COMMENT ON FUNCTION ensure_notification_partitions(integer) IS
+  'notification-service gọi định kỳ: tạo phân vùng tháng hiện tại và p_months_ahead tháng kế (T2.C2).';
+REVOKE ALL ON FUNCTION ensure_notification_partitions(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ensure_notification_partitions(integer) TO svc_notification;
+
+-- Quyền ---------------------------------------------------------------------------
+GRANT SELECT, INSERT, UPDATE ON notification_template, notification_template_version TO svc_notification;
+GRANT SELECT, INSERT ON notification_dedup_key TO svc_notification;
+
+CALL common.transfer_schema_ownership('notification');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V007__call_log_partitions.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V007__call_log_partitions.sql
+--
+-- Task T2.C2. ĐỀ XUẤT của tài liệu, không phải bản chốt. integration_call_log (bảng của
+-- integration-gateway trong schema land_parcel) có phân vùng DEFAULT để không mất nhật ký kết nối
+-- khi chưa có phân vùng tháng, và hàm bọc ensure_integration_call_log_partitions để
+-- integration-gateway tạo trước phân vùng tháng theo lịch. Cơ chế chung: common V005,
+-- docs/10 mục "Phân vùng theo tháng".
+-- Phụ thuộc: common V005, land_parcel V003.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+CREATE TABLE integration_call_log_default PARTITION OF integration_call_log DEFAULT;
+COMMENT ON TABLE integration_call_log_default IS
+  'Phân vùng DEFAULT: nhận dòng ngoài mọi phân vùng tháng. Phải rỗng khi vận hành bình thường (docs/10).';
+
+CREATE OR REPLACE FUNCTION ensure_integration_call_log_partitions(p_months_ahead integer DEFAULT 3)
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+  SELECT common.ensure_monthly_partitions('land_parcel.integration_call_log'::regclass, p_months_ahead)
+$$;
+COMMENT ON FUNCTION ensure_integration_call_log_partitions(integer) IS
+  'integration-gateway gọi định kỳ: tạo phân vùng tháng hiện tại và p_months_ahead tháng kế (T2.C2).';
+REVOKE ALL ON FUNCTION ensure_integration_call_log_partitions(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ensure_integration_call_log_partitions(integer) TO svc_integration_gateway;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V003__listing_view_partitions.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V003__listing_view_partitions.sql
+--
+-- Task T2.C2. ĐỀ XUẤT của tài liệu, không phải bản chốt. listing_view có phân vùng DEFAULT để
+-- không mất lượt xem khi chưa có phân vùng tháng, và hàm bọc ensure_listing_view_partitions để
+-- transaction-service tạo trước phân vùng tháng theo lịch. Cơ chế chung: common V005,
+-- docs/10 mục "Phân vùng theo tháng".
+-- Phụ thuộc: common V005, transaction V002.
+-- =============================================================================
+
+SET search_path TO "transaction", common, public;
+
+CREATE TABLE listing_view_default PARTITION OF listing_view DEFAULT;
+COMMENT ON TABLE listing_view_default IS
+  'Phân vùng DEFAULT: nhận dòng ngoài mọi phân vùng tháng. Phải rỗng khi vận hành bình thường (docs/10).';
+
+CREATE OR REPLACE FUNCTION ensure_listing_view_partitions(p_months_ahead integer DEFAULT 3)
+RETURNS integer
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+  SELECT common.ensure_monthly_partitions('"transaction".listing_view'::regclass, p_months_ahead)
+$$;
+COMMENT ON FUNCTION ensure_listing_view_partitions(integer) IS
+  'transaction-service gọi định kỳ: tạo phân vùng tháng hiện tại và p_months_ahead tháng kế (T2.C2).';
+REVOKE ALL ON FUNCTION ensure_listing_view_partitions(integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ensure_listing_view_partitions(integer) TO svc_transaction;
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V008__sync_error_scope.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V008__sync_error_scope.sql
+--
+-- Task T2.C2, từ báo cáo T2.10 (CẦN CHỐT T2.10-SYNC-ERROR-SCOPE). ĐỀ XUẤT của tài liệu, không phải
+-- bản chốt; phần chính sách hàng thực thi ràng buộc 9 và 10 (CLAUDE.md) đã chốt.
+--
+-- sync_error_queue chứa giá trị theo sàn và theo iLIS, gồm tên chủ sử dụng (dữ liệu cá nhân), nhưng
+-- không có cột địa bàn và chưa bật row level security: phạm vi phường xã chỉ lọc ở lớp 1 của
+-- integration-gateway, đọc từ platform_value (jsonb). Sửa:
+--   1. Cột admin_unit_code (nơi có thửa đất, AC-001) và admin_unit_candidate_codes (lỗi
+--      e_addr_unresolved: mọi đơn vị ứng viên, AC-002). Rỗng khi chưa biết (thửa chưa có trên sàn):
+--      chỉ cán bộ có phạm vi toàn thành phố thấy. integration-gateway ghi hai cột khi phát hiện
+--      lệch; dòng đã có lấy từ platform_value.admin_unit_code, platform_value.candidate_admin_unit_codes
+--      (khoá T2.10 đang ghi).
+--   2. ENABLE và FORCE ROW LEVEL SECURITY, hai chính sách:
+--      p_sync_error_scope   cán bộ theo phạm vi qua common.app_case_unit_in_scope (loại phiên mang
+--                           system_admin, ràng buộc 9; địa bàn tạm như hồ sơ, AC-002);
+--      p_sync_error_system  tiến trình nền của service (app.actor_kind = system): bộ đồng bộ, bộ đối
+--                           soát, bộ tiêu thụ khoá thửa của integration-gateway và tiến trình nền của
+--                           land-parcel-service ghi, đọc không theo địa bàn. Phiên system không đặt
+--                           app.city_wide (integration-gateway đặt off) nên không dựa vào
+--                           app_case_unit_in_scope được.
+--   Quyền không đổi: svc_integration_gateway S I U, svc_land_parcel S (V003).
+-- Phụ thuộc: common V002, land_parcel V005.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE sync_error_queue ADD COLUMN IF NOT EXISTS admin_unit_code text;  -- tham chiếu land_parcel.admin_unit(code), không khoá ngoại để không chặn ghi lỗi đồng bộ
+ALTER TABLE sync_error_queue ADD COLUMN IF NOT EXISTS admin_unit_candidate_codes text[] NOT NULL DEFAULT '{}';
+COMMENT ON COLUMN sync_error_queue.admin_unit_code IS
+  'Phường, xã của thửa (AC-001); rỗng khi chưa biết, khi đó chỉ cán bộ toàn thành phố thấy (T2.C2).';
+COMMENT ON COLUMN sync_error_queue.admin_unit_candidate_codes IS
+  'Đơn vị ứng viên khi địa chỉ cũ chưa giải được (e_addr_unresolved, AC-002): cán bộ của mọi đơn vị ứng viên đều thấy (T2.C2).';
+
+UPDATE sync_error_queue
+   SET admin_unit_code = nullif(btrim(platform_value->>'admin_unit_code'), '')
+ WHERE admin_unit_code IS NULL AND platform_value ? 'admin_unit_code';
+UPDATE sync_error_queue
+   SET admin_unit_candidate_codes = ARRAY(SELECT jsonb_array_elements_text(platform_value->'candidate_admin_unit_codes'))
+ WHERE cardinality(admin_unit_candidate_codes) = 0
+   AND jsonb_typeof(platform_value->'candidate_admin_unit_codes') = 'array';
+
+CREATE INDEX IF NOT EXISTS idx_sync_error_unit ON sync_error_queue (admin_unit_code, status);
+
+ALTER TABLE sync_error_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sync_error_queue FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY p_sync_error_scope ON sync_error_queue
+  USING (common.app_case_unit_in_scope(admin_unit_code,
+                                       cardinality(admin_unit_candidate_codes) > 0,
+                                       admin_unit_candidate_codes))
+  WITH CHECK (common.app_case_unit_in_scope(admin_unit_code,
+                                            cardinality(admin_unit_candidate_codes) > 0,
+                                            admin_unit_candidate_codes));
+
+CREATE POLICY p_sync_error_system ON sync_error_queue
+  USING (common.app_actor_kind() = 'system')
+  WITH CHECK (common.app_actor_kind() = 'system');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V004__anchor_immediate_restriction.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V004__anchor_immediate_restriction.sql
+--
+-- Task T2.C2, từ báo cáo T2.7 (CẦN CHỐT T2.7-RESTRICTION-ANCHOR-MODE). docs/04 QT-R5 đòi ghi nhận
+-- văn bản ngăn chặn ghi mốc NGAY (anchor_mode immediate), nhưng giá trị mặc định của khoá
+-- anchor_immediate chỉ có ba quyết định pháp lý. Sửa:
+--   1. Thêm restriction_add vào giá trị (theo QT-R5) và vào tập tối thiểu mà trigger
+--      guard_system_setting giữ: từ nay không bớt được restriction_add, như ba loại trước.
+--   2. Thêm restriction_remove vào giá trị: ĐỀ XUẤT của tài liệu (gỡ chặn mở lại khả năng giao dịch
+--      của thửa, cùng mức hệ quả với ghi nhận). Chưa đưa vào tập tối thiểu: CẦN CHỐT CC-160.
+-- Đây là thêm loại vào lớp tức thời, không phải cờ bật tắt ghi mốc: mọi loại vẫn được ghi mốc, chỉ
+-- khác ghi ngay hay theo lô (CLAUDE.md ràng buộc 6).
+-- Phụ thuộc: transaction V001.
+-- =============================================================================
+
+SET search_path TO transaction, common, public;
+
+CREATE OR REPLACE FUNCTION guard_system_setting() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+    RAISE EXCEPTION
+      'system_setting: khong duoc xoa khoa cau hinh (%)', TG_OP
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.key IS DISTINCT FROM OLD.key THEN
+      RAISE EXCEPTION 'system_setting %: khong duoc doi key', OLD.key
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.is_editable = false AND NEW.is_editable = true THEN
+      RAISE EXCEPTION 'system_setting %: is_editable = false khong chuyen lai thanh true', OLD.key
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.key = 'anchor_immediate' AND NEW.is_editable IS DISTINCT FROM OLD.is_editable THEN
+      RAISE EXCEPTION 'system_setting anchor_immediate: khong duoc doi is_editable'
+        USING ERRCODE = 'restrict_violation';
+    END IF;
+  END IF;
+  -- Tập tối thiểu: ba quyết định pháp lý (ràng buộc 6) cộng restriction_add (QT-R5, T2.C2).
+  IF NEW.key = 'anchor_immediate'
+     AND NOT (jsonb_typeof(NEW.value) = 'array'
+              AND NEW.value @> '["case_approval", "case_rejection", "legal_data_change", "restriction_add"]'::jsonb) THEN
+    RAISE EXCEPTION
+      'system_setting anchor_immediate phai chua du case_approval, case_rejection, legal_data_change, restriction_add: chi duoc them loai, khong duoc bot (CLAUDE.md rang buoc 6, QT-R5)'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Thêm hai loại vào giá trị hiện hành, giữ mọi loại đã có (kể cả loại cấu hình đã thêm).
+WITH cur AS (
+  SELECT value AS old_value FROM system_setting WHERE key = 'anchor_immediate'
+), upd AS (
+  UPDATE system_setting s
+     SET value = (SELECT jsonb_agg(DISTINCT e ORDER BY e)
+                    FROM jsonb_array_elements_text(s.value || '["restriction_add","restriction_remove"]'::jsonb) AS e)
+   WHERE s.key = 'anchor_immediate'
+     AND NOT s.value @> '["restriction_add","restriction_remove"]'::jsonb
+  RETURNING s.value AS new_value
+)
+INSERT INTO system_setting_history (setting_key, old_value, new_value, change_note, changed_by_label)
+SELECT 'anchor_immediate', cur.old_value, upd.new_value,
+       'Migration transaction V004 (T2.C2): thêm restriction_add theo QT-R5 và restriction_remove (đề xuất, CC-160).',
+       'migration'
+  FROM cur, upd;
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V005__reject_template_checks.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V005__reject_template_checks.sql
+--
+-- Task T2.C3, gom "Cần sửa hợp đồng" của T2.6, T2.9. Bốn thay đổi (mục 1 gồm cả giá trị
+-- action_code 'note' cho ghi chú của cán bộ), đều là ĐỀ XUẤT của tài liệu
+-- (không phải bản chốt của chủ đầu tư), trừ mục 1 là thực thi ràng buộc đã chốt:
+--
+--   1. CLAUDE.md ràng buộc 7 (đã chốt): từ chối hồ sơ chỉ theo lý do mẫu kèm căn cứ pháp lý, không
+--      cho nhập lý do tự do. Thân POST /admin/cases/{id}/reject bỏ reason_text (task T2.C3, báo cáo
+--      T2.9); ở đây chặn luôn tầng CSDL: dòng case_state_history có action_code = 'reject' không được
+--      có reason_text. Áp cho cả lãnh đạo từ chối ở bước duyệt hai cấp (cùng action_code 'reject').
+--   2. BR-015 (docs/01 mục 6.2): mỗi lần kiểm điều kiện sinh một bản ghi verification_check mới, không
+--      ghi đè. uq_verification_check (case_id, condition_code, is_preliminary) buộc ghi đè (báo cáo
+--      T2.6). Thay bằng: cột superseded_at, superseded_by; chỉ mục duy nhất một phần trên bản ghi
+--      hiện hành (superseded_at IS NULL); trigger chỉ cho UPDATE đặt superseded_at, superseded_by một
+--      lần, không sửa nội dung, không xoá.
+--   3. Kiểm bổ sung thứ năm "không bị hạn chế quyền" (docs/04 mục 3.7, QT-V55-2): enum riêng
+--      supplementary_check_code và bảng riêng supplementary_check, KHÔNG thêm giá trị thứ năm vào
+--      verification_condition_code (Điều 55 đúng 4 khoản, CLAUDE.md). Cùng quy tắc BR-015.
+--      Kiểm bổ sung chặn hay chỉ cảnh báo: CẦN CHỐT CC-167.
+-- Phụ thuộc: transaction V001, V002.
+-- =============================================================================
+
+SET search_path TO "transaction", common, public;
+
+-- -----------------------------------------------------------------------------
+-- 1. Từ chối không có lý do tự do
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE case_state_history
+  ADD CONSTRAINT chk_csh_reject_no_free_text CHECK (action_code <> 'reject' OR reason_text IS NULL);
+COMMENT ON CONSTRAINT chk_csh_reject_no_free_text ON case_state_history IS
+  'CLAUDE.md rang buoc 7: tu choi chi theo ly do mau (reject_reason_code) kem can cu phap ly, khong ly do tu do (T2.C3).';
+
+-- Ghi chú của cán bộ (POST /admin/cases/{id}/notes, case.internal_note): một dòng case_state_history
+-- action_code = 'note', from_state = to_state, không đổi trạng thái hồ sơ. chk_csh_action thay bằng chk_csh_action_code (đổi tên để bản gộp chỉ có một định nghĩa hiện hành của tập giá trị). Trước đây chk_csh_action
+-- không có giá trị nào cho ghi chú (báo cáo T2.9, CẦN CHỐT T2.9-NOTE-BODY). Đề xuất của tài liệu.
+ALTER TABLE case_state_history DROP CONSTRAINT chk_csh_action;
+ALTER TABLE case_state_history ADD CONSTRAINT chk_csh_action_code CHECK (action_code IN
+    ('submit', 'receive', 'assign', 'approve', 'reject', 'request_supplement',
+     'fulfil_supplement', 'suspend', 'resume', 'return', 'cancel', 'publish',
+     'deposit', 'notarize', 'register', 'complete', 'leader_approve', 'data_edit', 'note'));
+ALTER TABLE case_state_history
+  ADD CONSTRAINT chk_csh_note CHECK (action_code <> 'note'
+    OR (from_state = to_state AND reason_text IS NOT NULL AND length(btrim(reason_text)) > 0
+        AND (NOT is_internal_note OR NOT visible_to_citizen)));
+
+-- -----------------------------------------------------------------------------
+-- 2. verification_check: chỉ thêm, không ghi đè (BR-015)
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE verification_check DROP CONSTRAINT uq_verification_check;
+ALTER TABLE verification_check
+  ADD COLUMN superseded_at timestamptz,
+  ADD COLUMN superseded_by uuid REFERENCES verification_check(id) DEFERRABLE INITIALLY DEFERRED,
+  ADD CONSTRAINT chk_verification_superseded CHECK ((superseded_at IS NULL) = (superseded_by IS NULL)),
+  ADD CONSTRAINT chk_verification_not_self CHECK (superseded_by IS DISTINCT FROM id);
+COMMENT ON COLUMN verification_check.superseded_at IS
+  'Thoi diem ban ghi bi thay boi lan kiem moi (BR-015). NULL la ban ghi hien hanh.';
+-- Mỗi điều kiện có đúng một bản ghi hiện hành cho mỗi loại (sơ bộ, chính thức).
+CREATE UNIQUE INDEX uq_verification_check_current
+  ON verification_check (case_id, condition_code, is_preliminary) WHERE superseded_at IS NULL;
+
+-- Hàm chung cho hai bảng kiểm: UPDATE chỉ được đặt superseded_at, superseded_by từ NULL sang có giá
+-- trị (cùng lúc set_updated_at đổi updated_at, service tăng version); mọi cột khác giữ nguyên.
+CREATE OR REPLACE FUNCTION guard_check_append_only() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  movable CONSTANT text[] := ARRAY['superseded_at', 'superseded_by', 'updated_at', 'version'];
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION '%: khong duoc xoa ban ghi kiem (BR-015)', TG_TABLE_NAME
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF OLD.superseded_at IS NOT NULL THEN
+    RAISE EXCEPTION '% %: ban ghi da bi thay, khong sua duoc (BR-015)', TG_TABLE_NAME, OLD.id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.superseded_at IS NULL THEN
+    RAISE EXCEPTION '% %: chi duoc dat superseded_at, superseded_by; ket qua moi phai la ban ghi moi (BR-015)',
+      TG_TABLE_NAME, OLD.id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF (to_jsonb(NEW) - movable) IS DISTINCT FROM (to_jsonb(OLD) - movable) THEN
+    RAISE EXCEPTION '% %: khong duoc sua noi dung ban ghi kiem (BR-015)', TG_TABLE_NAME, OLD.id
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_verification_check_append_only
+  BEFORE UPDATE OR DELETE ON verification_check
+  FOR EACH ROW EXECUTE FUNCTION guard_check_append_only();
+
+-- -----------------------------------------------------------------------------
+-- 3. Kiểm bổ sung thứ năm, tách khỏi Điều 55
+-- -----------------------------------------------------------------------------
+
+-- Đúng một giá trị. Không gộp vào verification_condition_code.
+CREATE TYPE supplementary_check_code AS ENUM ('no_right_restriction');
+
+CREATE TABLE supplementary_check (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id                   uuid NOT NULL REFERENCES shared.transaction_case(id),
+  check_code                supplementary_check_code NOT NULL,
+  legal_clause              text NOT NULL,
+  result                    verification_result NOT NULL DEFAULT 'pending',
+  is_preliminary            boolean NOT NULL DEFAULT true,
+  data_source               verification_data_source NOT NULL,
+  source_reference          text,
+  source_snapshot           jsonb,
+  evidence_note             text,
+  related_restriction_id    uuid,  -- tham chiếu land_parcel.parcel_restriction(id), đồng bộ qua sự kiện, không khoá ngoại
+  checked_by                uuid,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  checked_at                timestamptz,
+  superseded_at             timestamptz,
+  superseded_by             uuid REFERENCES supplementary_check(id) DEFERRABLE INITIALLY DEFERRED,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  updated_at                timestamptz NOT NULL DEFAULT now(),
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_supplementary_official CHECK (is_preliminary = true OR checked_by IS NOT NULL),
+  CONSTRAINT chk_supplementary_superseded CHECK ((superseded_at IS NULL) = (superseded_by IS NULL)),
+  CONSTRAINT chk_supplementary_not_self CHECK (superseded_by IS DISTINCT FROM id),
+  -- QT-V55-3: căn cứ của kiểm bổ sung không viện dẫn một khoản nào của Điều 55.
+  CONSTRAINT chk_supplementary_not_article55 CHECK (
+    legal_clause !~* 'kho[aả]n[[:space:]]+[0-9]+[[:space:]]+(đ|d)i[eềê]u[[:space:]]+55')
+);
+COMMENT ON TABLE supplementary_check IS
+  'Kiem bo sung ngoai Dieu 55 (khong bi han che quyen, Luat Dat dai 2024). Khong cong vao passed_count (QT-V55-1, QT-V55-2). Chi them, khong ghi de (BR-015).';
+CREATE UNIQUE INDEX uq_supplementary_check_current
+  ON supplementary_check (case_id, check_code, is_preliminary) WHERE superseded_at IS NULL;
+CREATE INDEX idx_supplementary_case ON supplementary_check (case_id, check_code);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON supplementary_check
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TRIGGER trg_supplementary_check_append_only
+  BEFORE UPDATE OR DELETE ON supplementary_check
+  FOR EACH ROW EXECUTE FUNCTION guard_check_append_only();
+
+GRANT SELECT, INSERT, UPDATE ON supplementary_check TO svc_transaction;
+ALTER TABLE supplementary_check ENABLE ROW LEVEL SECURITY;
+ALTER TABLE supplementary_check FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_supplementary_check_case ON supplementary_check
+  USING (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = supplementary_check.case_id))
+  WITH CHECK (EXISTS (SELECT 1 FROM shared.transaction_case c WHERE c.id = supplementary_check.case_id));
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/identity/migrations/V004__access_review.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/identity/migrations/V004__access_review.sql
+--
+-- Task T2.C3, từ báo cáo T2.9 (docs/07 mục 3, bảng "Endpoint màn hình cổng quản trị cần nhưng đặc tả
+-- chưa có" mục 3: danh sách các đợt rà soát quyền đã mở, A-08). ĐỀ XUẤT của tài liệu.
+--
+-- AC-034 (docs/06): rà soát quyền định kỳ, chu kỳ theo system_setting access_review_months; hệ thống
+-- hiển thị số tài khoản chưa được rà soát và cho mở đợt rà soát. Trước đây chỉ có
+-- officer.last_access_review_at, không lưu được đợt. Bảng access_review lưu mỗi đợt; tài khoản "đã rà
+-- soát trong đợt" là tài khoản trong phạm vi đợt có officer.last_access_review_at >= ngày mở đợt,
+-- nên không cần bảng dòng con.
+-- Phụ thuộc: identity V001, V002.
+-- =============================================================================
+
+SET search_path TO identity, common, public;
+
+CREATE TABLE access_review (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  scope_kind            text NOT NULL,
+  registry_branch_id    uuid REFERENCES registry_branch(id),
+  opened_by             uuid NOT NULL REFERENCES officer(id),
+  opened_at             timestamptz NOT NULL DEFAULT now(),
+  due_date              date NOT NULL,
+  note                  text,
+  status                text NOT NULL DEFAULT 'open',
+  closed_by             uuid REFERENCES officer(id),
+  closed_at             timestamptz,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  version               integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_ar_scope CHECK (scope_kind IN ('city', 'branch')
+    AND (scope_kind = 'branch') = (registry_branch_id IS NOT NULL)),
+  CONSTRAINT chk_ar_status CHECK (status IN ('open', 'closed')),
+  CONSTRAINT chk_ar_closed CHECK ((status = 'closed') = (closed_at IS NOT NULL AND closed_by IS NOT NULL)),
+  CONSTRAINT chk_ar_due CHECK (due_date >= (opened_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+);
+COMMENT ON TABLE access_review IS
+  'Dot ra soat quyen dinh ky (AC-034). Tai khoan da ra soat: last_access_review_at >= ngay mo dot (T2.C3, de xuat).';
+-- Mỗi phạm vi chỉ một đợt đang mở.
+CREATE UNIQUE INDEX uq_access_review_open
+  ON access_review (scope_kind, coalesce(registry_branch_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  WHERE status = 'open';
+CREATE INDEX idx_access_review_opened ON access_review (opened_at DESC);
+CREATE TRIGGER trg_set_updated_at BEFORE UPDATE ON access_review
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+GRANT SELECT, INSERT, UPDATE ON access_review TO svc_identity;
+
+CALL common.transfer_schema_ownership('identity');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V004__security_alert_review.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V004__security_alert_review.sql
+--
+-- Task T2.C3, từ báo cáo T2.9 (docs/07 mục 3, bảng "Endpoint màn hình cổng quản trị cần nhưng đặc tả
+-- chưa có" mục 4: ghi nhận đã xem một cảnh báo bảo mật, A-10, A-16). ĐỀ XUẤT của tài liệu.
+--
+-- Cảnh báo bảo mật là bản ghi audit_log có action_code thuộc danh mục cảnh báo (docs/09 mục
+-- "Danh mục mã cảnh báo và mã thao tác"). audit_log bất biến nên việc "đã xem, đã xử lý" ghi ở bảng
+-- riêng, mỗi cảnh báo nhiều nhất một dòng, bản thân dòng cũng bất biến (một quyết định đã ghi thì
+-- không sửa). Ghi nhận đã xem KHÔNG xoá, không ẩn cảnh báo và không đổi audit_log.result.
+-- Phụ thuộc: blockchain V001, V002.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+CREATE TABLE security_alert_review (
+  id                    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  audit_log_id          uuid NOT NULL,
+  audit_occurred_at     timestamptz NOT NULL,
+  reviewed_by           uuid NOT NULL,  -- tham chiếu identity.officer(id), đồng bộ qua sự kiện, không khoá ngoại
+  reviewed_at           timestamptz NOT NULL DEFAULT now(),
+  outcome               text NOT NULL,
+  note                  text NOT NULL,
+  created_at            timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT fk_sar_audit FOREIGN KEY (audit_log_id, audit_occurred_at)
+    REFERENCES audit_log (id, occurred_at),
+  CONSTRAINT uq_sar_audit UNIQUE (audit_log_id),
+  -- false_positive: không phải sự cố; handled: đã xử lý (khoá tài khoản, thu hồi phiên...);
+  -- escalated: chuyển bộ phận an toàn thông tin.
+  CONSTRAINT chk_sar_outcome CHECK (outcome IN ('false_positive', 'handled', 'escalated')),
+  CONSTRAINT chk_sar_note CHECK (length(btrim(note)) > 0)
+);
+COMMENT ON TABLE security_alert_review IS
+  'Ghi nhan can bo da xem, da xu ly mot canh bao bao mat (ban ghi audit_log). Bat bien (T2.C3, de xuat).';
+CREATE INDEX idx_sar_reviewed ON security_alert_review (reviewed_at DESC);
+CREATE TRIGGER trg_security_alert_review_immutable
+  BEFORE UPDATE OR DELETE ON security_alert_review
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+GRANT SELECT, INSERT ON security_alert_review TO svc_blockchain;
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/notification/migrations/V004__account_security_topic.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/notification/migrations/V004__account_security_topic.sql
+--
+-- Task T2.C3, từ báo cáo T2.4b. ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Chủ đề account_security cho thông báo an ninh tài khoản (phiên bị người khác thu hồi, QT-SS8;
+--    nhận security.session_revoked). Thêm vào chk_notif_topic và chk_nt_topic. Chủ đề này không có
+--    trong notification_topics mà công dân bật tắt (identity): thông báo an ninh tài khoản không tắt
+--    được.
+-- Không đổi content_kind: phát hành, thu hồi mẫu thông báo ghi audit_log nhóm config_change (docs/09
+-- mục 9.5, nhóm Cấu hình: "mẫu thông báo"), không ghi content_publication_log, tới khi chốt CC-152 (nơi
+-- phục vụ biểu mẫu). Ghi chú phát hành (PublishRequest.publish_note) chỉ lưu trong audit_log.details của
+-- thao tác phát hành, không thêm cột (báo cáo T2.4b).
+-- Phụ thuộc: notification V001, V003.
+-- =============================================================================
+
+SET search_path TO notification, common, public;
+
+ALTER TABLE notification DROP CONSTRAINT chk_notif_topic;
+ALTER TABLE notification ADD CONSTRAINT chk_notif_topic CHECK (topic IN
+    ('case_state', 'supplement', 'financial', 'area_news', 'account_security'));
+
+ALTER TABLE notification_template DROP CONSTRAINT chk_nt_topic;
+ALTER TABLE notification_template ADD CONSTRAINT chk_nt_topic CHECK (topic IN
+    ('case_state', 'supplement', 'financial', 'area_news', 'account_security'));
+
+
+CALL common.transfer_schema_ownership('notification');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/common/migrations/V006__partition_concurrency.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/common/migrations/V006__partition_concurrency.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.6d). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Lỗi: hai phiên gọi cùng lúc một hàm ensure_*_partitions (hai bản transaction-service chạy lịch
+-- cùng giờ) cùng thấy phân vùng tháng chưa có ở bước kiểm tồn tại, cùng chạy CREATE TABLE ...
+-- PARTITION OF; phiên sau chờ khoá rồi nhận 42P07 (duplicate_table) hoặc 23505 (trùng
+-- pg_type_typname_nsp_index) và cả lần gọi định kỳ của nó lỗi.
+--
+-- Sửa ở một chỗ cho cả bốn hàm bọc (blockchain.ensure_audit_log_partitions,
+-- notification.ensure_notification_partitions, land_parcel.ensure_integration_call_log_partitions,
+-- "transaction".ensure_listing_view_partitions), vì cả bốn đều gọi common.ensure_monthly_partitions
+-- rồi common.create_monthly_partition:
+--   1. Khoá tư vấn mức giao dịch theo bảng cha (pg_advisory_xact_lock với khoá là oid bảng cha,
+--      không gian khoá riêng 0x47444450 'GDDP') trước bước kiểm tồn tại: phiên thứ hai chờ phiên đầu
+--      kết thúc giao dịch rồi mới kiểm, thấy phân vùng đã có thì trả NULL.
+--   2. Lưới an toàn: vẫn bắt duplicate_table và unique_violation của câu CREATE (bên gọi chạy ở
+--      REPEATABLE READ thì ảnh chụp cũ không thấy phân vùng phiên kia vừa tạo) và trả NULL như
+--      "đã có". Không nuốt lỗi nào khác.
+-- Chữ ký, quyền và chủ sở hữu hai hàm không đổi (CREATE OR REPLACE giữ GRANT, REVOKE của V005).
+-- Phụ thuộc: common V005.
+-- =============================================================================
+
+SET search_path TO common, public;
+
+CREATE OR REPLACE FUNCTION create_monthly_partition(p_parent regclass, p_month date)
+RETURNS text
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $$
+DECLARE
+  v_schema name;
+  v_table  name;
+  v_name   text;
+  v_from   timestamptz;
+  v_to     timestamptz;
+  v_first  date;
+  v_next   date;
+BEGIN
+  IF p_parent IS NULL OR p_month IS NULL THEN
+    RAISE EXCEPTION 'create_monthly_partition: thiếu bảng cha hoặc tháng';
+  END IF;
+  SELECT n.nspname, c.relname INTO v_schema, v_table
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE c.oid = p_parent AND c.relkind = 'p';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'create_monthly_partition: % không phải bảng phân vùng', p_parent;
+  END IF;
+
+  -- Tuần tự hoá mọi lần tạo phân vùng của cùng một bảng cha tới hết giao dịch (T2.C5).
+  PERFORM pg_advisory_xact_lock(1195656272, p_parent::oid::integer);
+
+  -- Tính bằng ngày (không múi giờ) rồi mới gắn +07, để không phụ thuộc TimeZone của phiên.
+  v_first := make_date(extract(year FROM p_month)::int, extract(month FROM p_month)::int, 1);
+  v_next  := (v_first + interval '1 month')::date;
+  v_from  := make_timestamptz(extract(year FROM v_first)::int, extract(month FROM v_first)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_to    := make_timestamptz(extract(year FROM v_next)::int, extract(month FROM v_next)::int, 1,
+                              0, 0, 0, 'Asia/Ho_Chi_Minh');
+  v_name := v_table || '_' || to_char(p_month, 'YYYY"m"MM');
+
+  IF EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = v_schema AND c.relname = v_name) THEN
+    RETURN NULL;  -- đã có
+  END IF;
+
+  BEGIN
+    EXECUTE format('CREATE TABLE %I.%I PARTITION OF %I.%I FOR VALUES FROM (%L) TO (%L)',
+                   v_schema, v_name, v_schema, v_table, v_from, v_to);
+  EXCEPTION
+    WHEN duplicate_table OR unique_violation THEN
+      RETURN NULL;  -- phiên khác vừa tạo (ảnh chụp REPEATABLE READ không thấy): coi như đã có
+    WHEN check_violation THEN
+      RAISE EXCEPTION 'Phân vùng DEFAULT của %.% đang có dòng trong khoảng [%, %): không tạo được phân vùng %',
+        v_schema, v_table, v_from, v_to, v_name
+        USING ERRCODE = 'check_violation',
+              HINT = 'Không tự chuyển dòng. Xử lý theo docs/10 mục "Phân vùng theo tháng" (người quản trị cụm, có biên bản).';
+  END;
+  RETURN v_name;
+END;
+$$;
+COMMENT ON FUNCTION create_monthly_partition(regclass, date) IS
+  'Tạo phân vùng tháng <bảng>_<yyyy>m<mm> (ranh giới +07). Trả tên phân vùng vừa tạo, NULL khi đã có. '
+  'Khoá tư vấn theo bảng cha, gọi đồng thời an toàn (T2.C5). '
+  'Lỗi check_violation khi DEFAULT có dòng trong khoảng (T2.C2, đề xuất).';
+
+REVOKE ALL ON FUNCTION create_monthly_partition(regclass, date) FROM PUBLIC;
+
+CALL transfer_schema_ownership('common');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V009__reconcile_request.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V009__reconcile_request.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.7c). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- POST /me/parcels/reconcile-request (land-parcel-service) xếp một mục e_cert_not_found vào
+-- sync_error_queue qua RPC IlisService.QueueReconcileRequest của integration-gateway (chủ duy nhất
+-- ghi bảng này, docs/04 mục 3.2 QT-P5). Yêu cầu của công dân chưa có parcel_id, ilis_parcel_id:
+-- theo uq_sync_error_target cũ mọi yêu cầu như vậy gộp thành MỘT bản ghi. Sửa:
+--   1. Ba cột: reconcile_request_id (request_id do land-parcel-service cấp, khoá chống lặp của RPC),
+--      requested_by_citizen_id, request_payload_sha256 (SHA-256 thân yêu cầu dạng chuẩn, 32 byte;
+--      gọi lại cùng request_id mà khác băm thì integration-gateway trả ALREADY_EXISTS).
+--   2. uq_sync_error_target thêm biểu thức thứ sáu COALESCE(reconcile_request_id, uuid 0):
+--      PHÁ TƯƠNG THÍCH với mệnh đề ON CONFLICT năm biểu thức đang có ở integration-gateway
+--      (services-go/integration-gateway/internal/store/syncjob.go) — phải thêm biểu thức thứ sáu.
+--   3. uq_sync_error_reconcile_request: một request_id một dòng.
+-- Quyền không đổi (svc_integration_gateway S I U, svc_land_parcel S). Chính sách hàng không đổi:
+-- integration-gateway ghi dưới phiên system; admin_unit_code lấy từ mã phường xã công dân khai
+-- nếu có, rỗng thì chỉ cán bộ toàn thành phố thấy (V008).
+-- Phụ thuộc: land_parcel V005, V008.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE sync_error_queue
+  ADD COLUMN reconcile_request_id     uuid,
+  ADD COLUMN requested_by_citizen_id  uuid,  -- tham chiếu identity.citizen(id), đồng bộ qua sự kiện, không khoá ngoại
+  ADD COLUMN request_payload_sha256   bytea,
+  ADD CONSTRAINT chk_seq_reconcile_request CHECK (
+    (reconcile_request_id IS NULL AND requested_by_citizen_id IS NULL AND request_payload_sha256 IS NULL)
+    OR (reconcile_request_id IS NOT NULL AND requested_by_citizen_id IS NOT NULL
+        AND request_payload_sha256 IS NOT NULL AND octet_length(request_payload_sha256) = 32
+        AND error_code = 'e_cert_not_found'));
+COMMENT ON COLUMN sync_error_queue.reconcile_request_id IS
+  'request_id của yêu cầu đối chiếu do công dân gửi (POST /me/parcels/reconcile-request, T2.C5). Rỗng với lỗi do đồng bộ phát hiện.';
+COMMENT ON COLUMN sync_error_queue.requested_by_citizen_id IS
+  'Công dân gửi yêu cầu đối chiếu (T2.C5).';
+COMMENT ON COLUMN sync_error_queue.request_payload_sha256 IS
+  'SHA-256 thân yêu cầu đối chiếu dạng chuẩn; khác băm cùng request_id thì từ chối (T2.C5).';
+
+DROP INDEX uq_sync_error_target;
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+CREATE UNIQUE INDEX uq_sync_error_reconcile_request ON sync_error_queue (reconcile_request_id)
+  WHERE reconcile_request_id IS NOT NULL;
+CREATE INDEX idx_sync_error_citizen ON sync_error_queue (requested_by_citizen_id, created_at DESC)
+  WHERE requested_by_citizen_id IS NOT NULL;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/reporting/migrations/V003__export_case_list.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/reporting/migrations/V003__export_case_list.sql
+--
+-- Task T2.C5 (gom "Cần sửa hợp đồng" của T2.13: nút "Xuất danh sách" của A-02). ĐỀ XUẤT của tài
+-- liệu, không phải bản chốt.
+--
+-- chk_export_report_code thêm 'case_list' (danh sách hồ sơ theo bộ lọc của A-02). Danh sách hồ sơ
+-- có dữ liệu cá nhân (tên các bên) nên reporting-service đặt includes_personal_data = true; người
+-- yêu cầu cần case.list trong phạm vi và export.small hoặc export.large (docs/06 mục 2), quá
+-- export_approval_records thì chờ phê duyệt (QT-RP3). Quản trị hệ thống không kết xuất được
+-- (ràng buộc 9). reporting-service thuộc Mốc 4 (T4.1): tới khi đó nút xuất của A-02 chưa có nơi xử lý.
+-- Phụ thuộc: reporting V001, V002.
+-- =============================================================================
+
+SET search_path TO reporting, common, public;
+
+ALTER TABLE report_export_request DROP CONSTRAINT chk_export_report_code;
+ALTER TABLE report_export_request ADD CONSTRAINT chk_export_report_code CHECK (report_code IN
+  ('case_volume', 'case_by_admin_unit', 'case_by_type', 'article55_pass_rate',
+   'revenue_by_fee_type', 'escrow_balance', 'audit_trail', 'case_list'));
+
+CALL common.transfer_schema_ownership('reporting');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V010__sync_error_resolution_key.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V010__sync_error_resolution_key.sql
+--
+-- Task T2.C6 (gom "Cần sửa hợp đồng" của T2.10c). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Khoá ghi mốc của quyết định xử lý lỗi đồng bộ (ledger_record_type sync_error_resolution). Trước
+-- T2.C6, ledger_record.record_id = sync_error_queue.id. blockchain-service coi (record_type,
+-- record_id) là khoá của một bản ghi quyết định: cùng khoá mà khác record_hash thì không nối chuỗi
+-- lần hai (AnchorService trả ALREADY_EXISTS; đường sự kiện ghi audit_log nhưng không ghi mốc, coi là
+-- sự cố toàn vẹn). Một bản ghi lỗi có quyết định thứ hai (kể cả dòng có reconcile_request_id) sẽ
+-- không bao giờ được ghi mốc: trái ràng buộc 6. Sửa (docs/09 mục 9.6 "Khoá ghi mốc", docs/04 QT-I9):
+--   1. Cột resolution_audit_log_id: id dòng nhật ký kiểm toán của quyết định (aggregate_id của
+--      audit.entry_recorded = blockchain.audit_log.id), cũng là ledger_record.record_id. Mỗi quyết
+--      định một id mới, nên khoá ghi mốc không bao giờ trùng giữa hai quyết định. Ghi trong CÙNG câu
+--      UPDATE với phán quyết.
+--   2. chk_seq_resolution_audit: dòng đã đóng (resolved, ignored) phải có id này; id này chỉ có khi
+--      có resolution_action. NOT VALID để không chặn nạp trên CSDL đã có dòng đóng trước T2.C6;
+--      vẫn áp cho mọi dòng chèn hoặc sửa từ nay. PHÁ TƯƠNG THÍCH với câu UPDATE phán quyết hiện tại
+--      của integration-gateway (services-go/integration-gateway/internal/store/admin.go): phải đặt
+--      resolution_audit_log_id.
+--   3. uq_sync_error_resolution_audit: một dòng nhật ký quyết định ứng với một dòng lỗi.
+-- Quyền không đổi (svc_integration_gateway S I U, svc_land_parcel S). Chính sách hàng không đổi.
+-- Phụ thuộc: land_parcel V001, V009.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE sync_error_queue
+  ADD COLUMN resolution_audit_log_id uuid;  -- tham chiếu blockchain.audit_log(id), khác schema, không khoá ngoại
+COMMENT ON COLUMN sync_error_queue.resolution_audit_log_id IS
+  'Id dòng nhật ký kiểm toán của quyết định xử lý (aggregate_id của audit.entry_recorded), cũng là ledger_record.record_id của sync_error_resolution (T2.C6).';
+
+ALTER TABLE sync_error_queue
+  ADD CONSTRAINT chk_seq_resolution_audit CHECK (
+    (status NOT IN ('resolved', 'ignored') OR resolution_audit_log_id IS NOT NULL)
+    AND (resolution_audit_log_id IS NULL OR resolution_action IS NOT NULL)) NOT VALID;
+
+CREATE UNIQUE INDEX uq_sync_error_resolution_audit ON sync_error_queue (resolution_audit_log_id)
+  WHERE resolution_audit_log_id IS NOT NULL;
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V011__sync_error_recurrence.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V011__sync_error_recurrence.sql
+--
+-- Task T2.C7 (gom "Cần sửa hợp đồng" của T2.10d). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- 1. Lệch tái phát sau khi bản ghi lỗi đã đóng (docs/03 mục 10.5 "Lệch tái phát", docs/04 QT-I10).
+--    uq_sync_error_target (V009) không phân biệt trạng thái: một khoá đối tượng chỉ có MỘT dòng trong
+--    cả vòng đời, nên khi dòng đã resolved hoặc ignored thì mọi lần lệch sau của cùng đối tượng va
+--    vào dòng đã đóng, mệnh đề ON CONFLICT ... DO UPDATE ... WHERE status IN ('open','investigating')
+--    của integration-gateway bỏ qua lặng lẽ: lệch mới không vào hàng đợi, thửa không bị khoá (trái
+--    CLAUDE.md ràng buộc 3). Sửa: uq_sync_error_target thành chỉ mục duy nhất MỘT PHẦN trên dòng mở
+--    (open, investigating). Cùng một đối tượng có nhiều nhất một dòng mở, và có thể có nhiều dòng đã
+--    đóng (lịch sử quyết định). Lệch tái phát mở dòng mới, trừ trường hợp ngoại lệ do integration-gateway
+--    xét (quyết định đóng gần nhất là confirm_platform hoặc ignored và cặp platform_value,
+--    external_value không đổi: không mở dòng mới; CẦN CHỐT CC-186). idx_sync_error_target_closed
+--    phục vụ câu tra quyết định đóng gần nhất đó.
+--    PHÁ TƯƠNG THÍCH với hai câu INSERT của integration-gateway:
+--      a. bộ đồng bộ (internal/store/syncjob.go): ON CONFLICT phải kèm vị từ chỉ mục
+--         "WHERE status IN ('open', 'investigating')" sau danh sách sáu biểu thức, nếu không
+--         PostgreSQL báo "there is no unique or exclusion constraint matching the ON CONFLICT
+--         specification".
+--      b. yêu cầu đối chiếu của công dân (internal/store/reconcile.go): đích xung đột đổi thành
+--         "ON CONFLICT (reconcile_request_id) WHERE reconcile_request_id IS NOT NULL DO NOTHING"
+--         (uq_sync_error_reconcile_request, V009), vì dòng của request_id đó có thể đã đóng.
+-- 2. Nội dung công dân khai trong yêu cầu đối chiếu (docs/03 mục 10.5, docs/04 QT-P5). Ghi vào
+--    platform_value dạng
+--      {"source": "citizen_reconcile_request", "certificate_no": ..., "map_sheet_no"?, "parcel_no"?,
+--       "admin_unit_code"?, "note"?}
+--    (khoá tuỳ chọn vắng mặt khi công dân không khai, không ghi chuỗi rỗng); external_value rỗng vì
+--    RPC không gọi iLIS. chk_seq_reconcile_value áp hình dạng này cho dòng có reconcile_request_id và
+--    cấm khoá source = citizen_reconcile_request ở dòng do đồng bộ phát hiện. NOT VALID để không chặn
+--    nạp trên CSDL đã có dòng trước T2.C7; vẫn áp cho mọi dòng chèn hoặc sửa từ nay. Khớp hiện thực
+--    T2.10d (CẦN CHỐT T2.10d-RECONCILE-VALUE gỡ được).
+-- Quyền không đổi (svc_integration_gateway S I U, svc_land_parcel S). Chính sách hàng không đổi.
+-- Phụ thuộc: land_parcel V009, V010.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+-- 1. Lệch tái phát -------------------------------------------------------------
+DROP INDEX uq_sync_error_target;
+-- Nhiều nhất một dòng MỞ cho mỗi đối tượng; dòng đã đóng giữ làm lịch sử quyết định.
+CREATE UNIQUE INDEX uq_sync_error_target ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  WHERE status IN ('open', 'investigating');
+
+-- Tra quyết định đóng gần nhất của cùng đối tượng (ngoại lệ lệch tái phát, QT-I10).
+CREATE INDEX idx_sync_error_target_closed ON sync_error_queue (
+  endpoint_code,
+  error_code,
+  COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(ilis_parcel_id, ''),
+  resolved_at DESC)
+  WHERE status IN ('resolved', 'ignored');
+
+-- 2. Nội dung công dân khai ----------------------------------------------------------
+ALTER TABLE sync_error_queue
+  ADD CONSTRAINT chk_seq_reconcile_value CHECK (
+    CASE WHEN reconcile_request_id IS NULL THEN
+      platform_value IS NULL
+      OR jsonb_typeof(platform_value) <> 'object'
+      OR platform_value->>'source' IS DISTINCT FROM 'citizen_reconcile_request'
+    ELSE
+      -- COALESCE: biểu thức NULL (thiếu khoá, platform_value rỗng) phải là vi phạm, không phải "qua".
+      COALESCE(
+        external_value IS NULL
+        AND jsonb_typeof(platform_value) = 'object'
+        AND platform_value->>'source' = 'citizen_reconcile_request'
+        AND jsonb_typeof(platform_value->'certificate_no') = 'string'
+        AND btrim(platform_value->>'certificate_no') <> ''
+        AND (platform_value - ARRAY['source', 'certificate_no', 'map_sheet_no', 'parcel_no',
+                                    'admin_unit_code', 'note']) = '{}'::jsonb,
+        false)
+    END) NOT VALID;
+
+COMMENT ON COLUMN sync_error_queue.platform_value IS
+  'Giá trị theo sàn. Với dòng có reconcile_request_id: nội dung công dân khai, khoá source = citizen_reconcile_request (chk_seq_reconcile_value, T2.C7).';
+COMMENT ON COLUMN sync_error_queue.external_value IS
+  'Giá trị theo hệ thống ngoài. Rỗng với dòng có reconcile_request_id (RPC không gọi iLIS, T2.C7).';
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V004__officer_signature_verification.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V004__officer_signature_verification.sql
+--
+-- Task T2.C8 (gom "Cần sửa hợp đồng" của T2.5d). ĐỀ XUẤT của tài liệu, không phải bản chốt.
+--
+-- Chỗ lưu chuỗi JCS của đối tượng được ký (docs/09 mục 9.4a cột "Lưu", mục 9.3 nguyên tắc 2; proto
+-- DocumentService.VerifySignature, VerifySignatureRequest.signed_object). Trước T2.C8 schema document không có
+-- bảng hay cột cho bản ghi kiểm chữ ký số cá nhân của cán bộ, nên document-service không lưu bền được chuỗi
+-- JCS (CẦN CHỐT: T2.5d-JCS-STORAGE). Không ghi vào audit_log.details vì thân yêu cầu có thể chứa dữ liệu cá
+-- nhân (docs/09 mục 9.4).
+--
+-- Chọn bảng trong CSDL (phương án a), không chọn kho đối tượng (phương án b): bản ghi nhỏ (vài KB), phải tra
+-- được theo signature_id, người ký và đối tượng; giữ được tính bất biến và chính sách hàng ở tầng CSDL như các
+-- bảng nhật ký khác; kho đối tượng phải thêm khoá, siêu dữ liệu và lịch tiêu huỷ riêng.
+--
+-- Lưu MỌI lần kiểm có đối tượng được ký và đi tới kết luận, hợp lệ và không hợp lệ (kể cả digest_mismatch):
+-- lần kiểm không hợp lệ là dấu vết của chữ ký giả hoặc client tính sai, cần cho điều tra an toàn thông tin.
+-- Không lưu: yêu cầu sai đầu vào (INVALID_ARGUMENT, chưa kiểm), lần kiểm không có kết luận (UNAVAILABLE khi
+-- OCSP, CRL không phản hồi), và yêu cầu không gửi signed_object (không có chuỗi JCS để lưu).
+-- Bảng bất biến (forbid_update_delete); svc_document chỉ SELECT, INSERT. Thời hạn lưu: CẦN CHỐT CC-188
+-- (docs/12); tới khi chốt không tiêu huỷ tự động.
+-- Phụ thuộc: common V001 (forbid_update_delete), V002 (hàm ngữ cảnh phiên), document V002.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+CREATE TABLE officer_signature_verification (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  signature_id              text NOT NULL,
+  certificate_serial        text NOT NULL,
+  officer_id                uuid NOT NULL,   -- identity.officer(id), khác schema, không khoá ngoại
+  action_code               text NOT NULL,
+  target_type               text NOT NULL,
+  target_id                 text NOT NULL,
+  target_version            text,
+  signed_digest             bytea NOT NULL,
+  canonical_json            bytea NOT NULL,
+  canonical_sha256          bytea NOT NULL,
+  canonicalization_version  text NOT NULL DEFAULT 'jcs-v1',
+  is_valid                  boolean NOT NULL,
+  failure_reason            text,
+  evidence                  jsonb NOT NULL DEFAULT '{}'::jsonb,
+  signed_at                 timestamptz,
+  checked_at                timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chk_osv_refs CHECK (
+    length(btrim(signature_id)) > 0 AND length(btrim(certificate_serial)) > 0
+    AND length(btrim(action_code)) > 0 AND length(btrim(target_type)) > 0 AND length(btrim(target_id)) > 0),
+  CONSTRAINT chk_osv_target_version CHECK (target_version IS NULL OR target_version ~ '^(0|[1-9][0-9]*)$'),
+  CONSTRAINT chk_osv_digest CHECK (octet_length(signed_digest) = 32 AND octet_length(canonical_sha256) = 32),
+  CONSTRAINT chk_osv_canonical_hash CHECK (canonical_sha256 = sha256(canonical_json)),
+  CONSTRAINT chk_osv_version CHECK (canonicalization_version IN ('jcs-v1')),
+  CONSTRAINT chk_osv_result CHECK (
+    (is_valid AND failure_reason IS NULL AND canonical_sha256 = signed_digest)
+    OR (NOT is_valid AND failure_reason IS NOT NULL AND length(btrim(failure_reason)) > 0)),
+  CONSTRAINT chk_osv_evidence CHECK (jsonb_typeof(evidence) = 'object')
+);
+COMMENT ON TABLE officer_signature_verification IS
+  'Moi lan kiem chu ky so ca nhan cua can bo co doi tuong duoc ky (docs/09 muc 9.4a), hop le va khong hop le. Bat bien (T2.C8, de xuat).';
+COMMENT ON COLUMN officer_signature_verification.canonical_json IS
+  'Chuoi byte JCS (RFC 8785) cua doi tuong duoc ky; co the chua du lieu ca nhan cua than yeu cau.';
+COMMENT ON COLUMN officer_signature_verification.evidence IS
+  'Bang chung kiem: chuoi chung thu, phan hoi OCSP hoac CRL, ket qua tung buoc (docs/05 muc 5.16).';
+
+CREATE INDEX idx_osv_signature ON officer_signature_verification (signature_id);
+CREATE INDEX idx_osv_officer ON officer_signature_verification (officer_id, checked_at DESC);
+CREATE INDEX idx_osv_target ON officer_signature_verification (target_type, target_id, checked_at DESC);
+
+CREATE TRIGGER trg_osv_immutable
+  BEFORE UPDATE OR DELETE ON officer_signature_verification
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+GRANT SELECT, INSERT ON officer_signature_verification TO svc_document;
+
+-- Chính sách hàng: chuỗi JCS là nội dung thao tác nghiệp vụ (ràng buộc 9: quản trị hệ thống không đọc).
+ALTER TABLE officer_signature_verification ENABLE ROW LEVEL SECURITY;
+ALTER TABLE officer_signature_verification FORCE ROW LEVEL SECURITY;
+
+-- Ghi: tiến trình nền, hoặc phiên của chính cán bộ ký (không ghi thay người khác).
+CREATE POLICY p_osv_insert ON officer_signature_verification FOR INSERT
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id()));
+
+-- Đọc: tiến trình nền và cán bộ được xem nội dung hồ sơ (loại system_admin qua app_scope_reader).
+CREATE POLICY p_osv_read ON officer_signature_verification FOR SELECT
+  USING (common.app_actor_kind() = 'system' OR common.app_content_reader());
+
+CALL common.transfer_schema_ownership('document');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/blockchain/migrations/V005__verification_code.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/blockchain/migrations/V005__verification_code.sql
+--
+-- Task T2.C10, từ báo cáo V2 (lỗi L1, CC-103). ĐỀ XUẤT MẶC ĐỊNH của tài liệu, không phải bản chốt:
+-- CC-103 (nguồn của mã xác minh) vẫn mở; bảng này cho phép lập trình trong khi chờ trả lời
+-- (CLAUDE.md "làm được bằng tham số hoá thì làm"). Xem docs/09 mục 9.6 "Mã xác minh và mã giao
+-- dịch: hai thứ khác nhau", docs/04 mục 3.16 QT-VC3, QT-VC9, QT-VC10, docs/03 mục 10.2c.
+--
+-- Mã xác minh là KHOÁ TRA CỨU cho công dân, không phải bằng chứng kỹ thuật:
+--   - sinh bằng bộ sinh số ngẫu nhiên an toàn, 16 byte (128 bit), mã hoá base64url không đệm, đúng
+--     22 ký tự (QT-VC3); không suy ra được từ mã hồ sơ, id bản ghi hay thời điểm;
+--   - một mã cho một bản ghi được ghi mốc (record_type, record_id), gán MỘT LẦN, CHỈ KHI bản ghi đã thuộc
+--     một lô primary ở trạng thái confirmed (trigger trg_vc_guard). Chưa ghi mốc thì không có mã nào
+--     (CLAUDE.md ràng buộc 6: không mã giả);
+--   - không đổi khi chuyển pha (cutover chỉ đổi anchor_role): trạng thái toàn vẹn khi tra luôn tính lại
+--     trên lớp đang là primary của lô (docs/03 mục 10.2a), nên mã giữ nguyên còn nguồn đối chiếu đổi.
+-- Mã giao dịch trên sổ cái (blockchain_anchor.tx_hash, mắt chuỗi băm) là bằng chứng kỹ thuật, cán bộ
+-- xem; KHÔNG dùng làm mã xác minh cho công dân.
+--
+-- Bảng bất biến (forbid_update_delete), svc_blockchain chỉ SELECT, INSERT như ba bảng bất biến khác của
+-- schema (V002). Không chính sách hàng: schema blockchain không bật RLS ở bảng nào; endpoint tra cứu
+-- công khai đọc qua blockchain-service, không trả cột nào của bảng ngoài bốn trường QT-VC8.
+-- Phụ thuộc: common V001 (forbid_update_delete), blockchain V001, V002.
+-- =============================================================================
+
+SET search_path TO blockchain, common, public;
+
+CREATE TABLE verification_code (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code         text NOT NULL,
+  record_type  ledger_record_type NOT NULL,
+  record_id    uuid NOT NULL,
+  anchor_id    uuid NOT NULL REFERENCES blockchain_anchor(id),
+  assigned_at  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_vc_code   UNIQUE (code),
+  CONSTRAINT uq_vc_record UNIQUE (record_type, record_id),
+  -- base64url không đệm của đúng 16 byte: 22 ký tự, ký tự cuối chỉ mang 2 bit nên thuộc {A, Q, g, w}.
+  -- Chặn mã ngắn, mã có tiền tố dễ đoán và mã không phải mã hoá chuẩn của 16 byte ngẫu nhiên.
+  CONSTRAINT chk_vc_code_format CHECK (code ~ '^[A-Za-z0-9_-]{21}[AQgw]$')
+);
+COMMENT ON TABLE verification_code IS
+  'Ma xac minh cua cong dan: khoa tra cuu ngau nhien 128 bit, gan mot lan khi ban ghi da thuoc lo primary confirmed. Bat bien (T2.C10, de xuat mac dinh, CC-103 con mo).';
+COMMENT ON COLUMN verification_code.code IS
+  'base64url khong dem cua 16 byte tu bo sinh so ngau nhien an toan, dung 22 ky tu (QT-VC3). Hien thi nguyen van.';
+COMMENT ON COLUMN verification_code.anchor_id IS
+  'Lo primary da confirmed tai thoi diem gan ma. Tra cuu van tinh trang thai tren lop dang la primary cua lo (anchor_group_id), khong tren cot nay.';
+
+CREATE INDEX idx_vc_anchor ON verification_code (anchor_id);
+
+-- Chỉ gán mã khi bản ghi đã nằm trong một lô primary đã confirmed. Không có cờ, cấu hình hay nhánh
+-- nào gán mã sớm hơn (ràng buộc 6: không mã giả, không mã tạm).
+CREATE OR REPLACE FUNCTION guard_verification_code() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = blockchain, common, public
+AS $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+      FROM blockchain_anchor a
+      JOIN anchor_record_link l ON l.anchor_id = a.id
+     WHERE a.id = NEW.anchor_id
+       AND a.anchor_role = 'primary'
+       AND a.status = 'confirmed'
+       AND l.record_type = NEW.record_type
+       AND l.record_id = NEW.record_id) THEN
+    RAISE EXCEPTION
+      'verification_code: chi gan ma khi ban ghi (%, %) thuoc lo primary da confirmed; lo % chua dat (rang buoc 6, khong ma gia)',
+      NEW.record_type, NEW.record_id, NEW.anchor_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+COMMENT ON FUNCTION guard_verification_code() IS
+  'Chan gan ma xac minh cho ban ghi chua thuoc lo primary confirmed (T2.C10).';
+
+CREATE TRIGGER trg_vc_guard
+  BEFORE INSERT ON verification_code
+  FOR EACH ROW EXECUTE FUNCTION guard_verification_code();
+
+CREATE TRIGGER trg_vc_immutable
+  BEFORE UPDATE OR DELETE ON verification_code
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+GRANT SELECT, INSERT ON verification_code TO svc_blockchain;
+
+CALL common.transfer_schema_ownership('blockchain');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/land_parcel/migrations/V012__admin_unit_short_code_required.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/land_parcel/migrations/V012__admin_unit_short_code_required.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G3, CẦN CHỐT T2.6-MAP-SHEET-FORMAT). ĐỀ XUẤT của tài liệu,
+-- không phải bản chốt. docs/03 mục 3.1: short_code "chỉ đơn vị đang hiệu lực mới cần" — nay thành
+-- ràng buộc: phường, xã đang hiệu lực (level ward hoặc commune, status active) phải có short_code.
+--
+-- Lý do chặn ngay lúc nạp chứ không chờ lúc tạo hồ sơ: admin_unit có phiên bản (ràng buộc 2), trigger
+-- guard_admin_unit_version chặn UPDATE short_code. Nạp một phường, xã đang hiệu lực thiếu short_code thì
+-- không bao giờ bổ sung được nữa (trừ tạo phiên bản mới, CC-107), và mọi hồ sơ của đơn vị đó không sinh
+-- được mã (docs/03 mục 2.2). Cấp thành phố không dùng trong mã hồ sơ nên không bắt buộc.
+--
+-- NOT VALID: dữ liệu đã nạp trước migration này (dữ liệu giả lập của máy phát triển) có thể vi phạm;
+-- ràng buộc chỉ áp cho dòng ghi mới và dòng được UPDATE. Đóng hiệu lực một dòng cũ thiếu short_code
+-- (status sang merged, dissolved) vẫn được vì dòng mới không còn active. Muốn VALIDATE thì phải nạp
+-- lại đơn vị đó dưới phiên bản mới có short_code.
+-- Hồ sơ của đơn vị còn thiếu short_code (dữ liệu cũ): transaction-service trả 422 PARCEL_NOT_TRADABLE
+-- theo docs/04 QT-C4a, không trả 500.
+-- Phụ thuộc: land_parcel V001.
+-- =============================================================================
+
+SET search_path TO land_parcel, common, public;
+
+ALTER TABLE admin_unit ADD CONSTRAINT chk_admin_unit_active_short_code CHECK (
+  level = 'city' OR status <> 'active' OR short_code IS NOT NULL) NOT VALID;
+COMMENT ON CONSTRAINT chk_admin_unit_active_short_code ON admin_unit IS
+  'Phuong, xa dang hieu luc phai co short_code de sinh ma ho so (docs/03 muc 2.2, 3.1; T2.C10, de xuat). NOT VALID.';
+
+CALL common.transfer_schema_ownership('land_parcel');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V006__case_code_sheet_group.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V006__case_code_sheet_group.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G3, CẦN CHỐT T2.6-MAP-SHEET-FORMAT). ĐỀ XUẤT của tài liệu,
+-- không phải bản chốt. Quy tắc ở docs/03 mục 2.2 ("Nhóm thứ 3 lấy từ số tờ bản đồ như thế nào") và
+-- docs/04 QT-C4a.
+--
+-- case_code_sequence.map_sheet_no lưu NHÓM THỨ 3 ĐÃ CHUẨN HOÁ của mã hồ sơ (đúng 3 chữ số), không lưu
+-- nguyên văn land_parcel.map_sheet_no của iLIS. Lý do: hai cách viết cùng một tờ ('25' và '025') cho cùng
+-- nhóm '025' nhưng hai bộ đếm riêng nếu khoá theo nguyên văn, nên số thứ tự lặp lại và mã hồ sơ trùng
+-- (UNIQUE case_code chặn, giao dịch tạo hồ sơ lỗi). land_parcel.map_sheet_no KHÔNG bị ràng buộc: đó là
+-- dữ liệu của iLIS (ràng buộc 3), sàn không từ chối đồng bộ vì dạng số tờ.
+--
+-- NOT VALID: dòng bộ đếm đã ghi theo nguyên văn trước migration này (máy phát triển) có thể vi phạm.
+-- Phụ thuộc: transaction V001.
+-- =============================================================================
+
+SET search_path TO transaction, common, public;
+
+ALTER TABLE case_code_sequence ADD CONSTRAINT chk_case_seq_sheet_group CHECK (
+  map_sheet_no ~ '^[0-9]{3}$') NOT VALID;
+COMMENT ON COLUMN case_code_sequence.map_sheet_no IS
+  'Nhom thu 3 da chuan hoa cua ma ho so (3 chu so, dem 0), khong phai nguyen van so to ban do cua iLIS (T2.C10).';
+
+CALL common.transfer_schema_ownership('transaction');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V005__citizen_signature_verification.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V005__citizen_signature_verification.sql
+--
+-- Task T2.C10, từ báo cáo V2 (ghi nhận G2, CẦN CHỐT T2.6-SIGNATURE-VERIFY). ĐỀ XUẤT của tài liệu, không
+-- phải bản chốt. POST /api/v1/cases/{id}/submit nhận khối signature của công dân; trước T2.C10 không có
+-- đường nào kiểm chữ ký đó (DocumentService.VerifySignature chỉ có officer_id, bảng chỉ có officer_id).
+-- Từ T2.C10: VerifySignatureRequest có thêm citizen_id (proto, thêm trường, tương thích ngược), và mỗi lần
+-- kiểm chữ ký của công dân có đối tượng được ký cũng ghi một dòng ở bảng này (docs/09 mục 9.4a cột "Lưu").
+-- Tên bảng giữ nguyên (đổi tên là thay đổi phá vỡ cho document-service); bảng nay lưu cả chữ ký của công
+-- dân. Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189 (docs/12).
+--
+-- Thay đổi:
+--   1. officer_id bỏ NOT NULL; thêm citizen_id (identity.citizen(id), khác schema, không khoá ngoại);
+--      đúng một trong hai có giá trị (chk_osv_signer).
+--   2. Chính sách ghi: thêm nhánh phiên công dân ghi dòng của chính mình. Chính sách đọc không đổi
+--      (tiến trình nền, cán bộ được xem nội dung hồ sơ; công dân không đọc bảng này).
+-- Phụ thuộc: document V004.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+ALTER TABLE officer_signature_verification ALTER COLUMN officer_id DROP NOT NULL;
+ALTER TABLE officer_signature_verification ADD COLUMN citizen_id uuid;  -- identity.citizen(id), không khoá ngoại
+ALTER TABLE officer_signature_verification ADD CONSTRAINT chk_osv_signer CHECK (
+  num_nonnulls(officer_id, citizen_id) = 1);
+COMMENT ON COLUMN officer_signature_verification.citizen_id IS
+  'Cong dan ky (nop ho so, T2.C10). Dung mot trong officer_id, citizen_id co gia tri (chk_osv_signer).';
+COMMENT ON TABLE officer_signature_verification IS
+  'Moi lan kiem chu ky so ca nhan (can bo, tu T2.C10 ca cong dan) co doi tuong duoc ky (docs/09 muc 9.4a), hop le va khong hop le. Bat bien (T2.C8, T2.C10, de xuat).';
+
+CREATE INDEX idx_osv_citizen ON officer_signature_verification (citizen_id, checked_at DESC)
+  WHERE citizen_id IS NOT NULL;
+
+DROP POLICY p_osv_insert ON officer_signature_verification;
+CREATE POLICY p_osv_insert ON officer_signature_verification FOR INSERT
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id() AND citizen_id IS NULL)
+              OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id() AND officer_id IS NULL));
+
+CALL common.transfer_schema_ownership('document');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/document/migrations/V006__remote_signing.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/document/migrations/V006__remote_signing.sql
+--
+-- Task T2.C11, từ báo cáo V2 lần 2 (lỗi chặn L4, L5). ĐỀ XUẤT của tài liệu, không phải bản chốt:
+-- CC-169 (hình thức ký, đường lấy signature_id), CC-176 (gắn chứng thư với cán bộ), CC-189 (chữ ký của công
+-- dân) vẫn mở; tài liệu đang áp đề xuất mặc định "ký từ xa qua nhà cung cấp dịch vụ chứng thực" (docs/05 mục
+-- 5.16, docs/04 mục 3.6a, docs/09 mục 9.3).
+--
+-- Hai bảng:
+--   1. signer_certificate_binding — gắn tài khoản cán bộ (identity.officer.id) với một chứng thư cá nhân ở nhà
+--      cung cấp ký từ xa (định danh người ký ở nhà cung cấp, số sê-ri, tổ chức cấp, chủ thể, hiệu lực). Quản
+--      trị hệ thống khai (quyền user.manage), có nhật ký kiểm toán; không khai cho chính mình. Thay cách gắn cũ
+--      của T2.5b (UID trong chứng thư bằng officer.id, hoặc cấu hình Signatures:SignerBindings), cách đó không
+--      dùng được trên Compose (báo cáo V2 lần 2, L4) và không để lại dấu vết ai gắn. Một chứng thư chỉ gắn với
+--      một cán bộ tại một thời điểm. Chỉ một chuyển trạng thái: active -> revoked; không xoá.
+--   2. signing_request — một yêu cầu ký từ xa: đối tượng được ký dạng JCS (docs/09 mục 9.4a), mã băm, mã yêu
+--      cầu ở nhà cung cấp, trạng thái (pending, signed, rejected, expired), signature_id và số sê-ri khi đã ký.
+--      Bất biến sau khi kết thúc: chỉ một chuyển pending -> trạng thái cuối. Một người ký chỉ có một yêu cầu
+--      pending cho cùng một mã băm (gửi lại trả yêu cầu đang chờ, không đẩy hai lời mời ký xuống thiết bị).
+--
+-- Ràng buộc 9: hai bảng không chứa nội dung hồ sơ có thể đọc bởi quản trị hệ thống, trừ bảng gắn chứng thư
+-- (dữ liệu tài khoản cán bộ, không phải hồ sơ nghiệp vụ). signing_request.canonical_json có thể chứa thân yêu
+-- cầu nghiệp vụ, nên chỉ chính người ký và tiến trình nền đọc được.
+-- Thời hạn lưu hai bảng: như CC-188 (docs/12); tới khi chốt không tiêu huỷ tự động.
+-- Trigger tách theo sự kiện (UPDATE riêng, DELETE riêng).
+-- Phụ thuộc: common V001 (forbid_update_delete), V002 (hàm ngữ cảnh phiên), document V002.
+-- =============================================================================
+
+SET search_path TO document, common, public;
+
+-- -----------------------------------------------------------------------------
+-- 1. Gắn chứng thư cá nhân với tài khoản cán bộ
+-- -----------------------------------------------------------------------------
+CREATE TABLE signer_certificate_binding (
+  id                      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id              uuid NOT NULL,   -- identity.officer(id), khác schema, không khoá ngoại
+  provider_code           text NOT NULL,
+  provider_signer_ref     text NOT NULL,
+  certificate_serial      text NOT NULL,
+  certificate_issuer      text NOT NULL,
+  certificate_subject     text NOT NULL,
+  certificate_valid_from  timestamptz NOT NULL,
+  certificate_valid_to    timestamptz NOT NULL,
+  status                  text NOT NULL DEFAULT 'active',
+  declared_by             uuid NOT NULL,   -- identity.officer(id) của quản trị hệ thống khai
+  declared_at             timestamptz NOT NULL DEFAULT now(),
+  declare_reason          text NOT NULL,
+  revoked_by              uuid,
+  revoked_at              timestamptz,
+  revoke_reason           text,
+  version                 integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_scb_provider_code CHECK (provider_code ~ '^[a-z][a-z0-9_]*$'),
+  CONSTRAINT chk_scb_refs CHECK (
+    length(btrim(provider_signer_ref)) > 0 AND length(btrim(certificate_issuer)) > 0
+    AND length(btrim(certificate_subject)) > 0 AND length(btrim(declare_reason)) > 0),
+  -- Số sê-ri dạng chuẩn: chữ thường hệ 16, không dấu ':', không số 0 đứng đầu (cùng cách so của document-service).
+  CONSTRAINT chk_scb_serial CHECK (certificate_serial ~ '^(0|[1-9a-f][0-9a-f]*)$'),
+  CONSTRAINT chk_scb_validity CHECK (certificate_valid_to > certificate_valid_from),
+  CONSTRAINT chk_scb_status CHECK (status IN ('active', 'revoked')),
+  CONSTRAINT chk_scb_revocation CHECK (
+    (status = 'active' AND revoked_by IS NULL AND revoked_at IS NULL AND revoke_reason IS NULL)
+    OR (status = 'revoked' AND revoked_by IS NOT NULL AND revoked_at IS NOT NULL
+        AND revoke_reason IS NOT NULL AND length(btrim(revoke_reason)) > 0)),
+  -- Không tự gắn chứng thư cho chính mình (tách người khai và người dùng chứng thư, như AC-006).
+  CONSTRAINT chk_scb_not_self_declared CHECK (declared_by <> officer_id),
+  CONSTRAINT chk_scb_version CHECK (version >= 1)
+);
+COMMENT ON TABLE signer_certificate_binding IS
+  'Gan tai khoan can bo voi chung thu ca nhan o nha cung cap ky tu xa (T2.C11, de xuat; CC-176 con mo). Chi active -> revoked, khong xoa.';
+COMMENT ON COLUMN signer_certificate_binding.provider_signer_ref IS
+  'Dinh danh nguoi ky o nha cung cap (tai khoan ky tu xa; gia lap infra/mocks/ca: key_id). Khong phai bi mat.';
+COMMENT ON COLUMN signer_certificate_binding.certificate_serial IS
+  'So se-ri chung thu dang chuan: chu thuong he 16, khong dau hai cham, khong so 0 dung dau.';
+
+-- Một chứng thư (theo tổ chức cấp và số sê-ri) chỉ gắn với một cán bộ tại một thời điểm.
+CREATE UNIQUE INDEX uq_scb_active_certificate
+  ON signer_certificate_binding (certificate_issuer, certificate_serial) WHERE status = 'active';
+-- Một tài khoản ký ở nhà cung cấp chỉ gắn với một cán bộ tại một thời điểm.
+CREATE UNIQUE INDEX uq_scb_active_provider_ref
+  ON signer_certificate_binding (provider_code, provider_signer_ref) WHERE status = 'active';
+CREATE INDEX idx_scb_officer ON signer_certificate_binding (officer_id, status);
+
+-- Chỉ một chuyển trạng thái: active -> revoked, tăng version đúng 1, mọi cột khác giữ nguyên.
+CREATE OR REPLACE FUNCTION guard_signer_binding_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  mutable constant text[] := ARRAY['status', 'revoked_by', 'revoked_at', 'revoke_reason', 'version'];
+BEGIN
+  IF OLD.status <> 'active' OR NEW.status <> 'revoked' THEN
+    RAISE EXCEPTION 'signer_certificate_binding: chi cho chuyen active -> revoked'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'signer_certificate_binding: version phai tang dung 1'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF (to_jsonb(OLD) - mutable) IS DISTINCT FROM (to_jsonb(NEW) - mutable) THEN
+    RAISE EXCEPTION 'signer_certificate_binding: chi sua duoc cot thu hoi'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_scb_update
+  BEFORE UPDATE ON signer_certificate_binding
+  FOR EACH ROW EXECUTE FUNCTION guard_signer_binding_update();
+CREATE TRIGGER trg_scb_no_delete
+  BEFORE DELETE ON signer_certificate_binding
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- -----------------------------------------------------------------------------
+-- 2. Yêu cầu ký từ xa
+-- -----------------------------------------------------------------------------
+CREATE TABLE signing_request (
+  id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  officer_id                uuid,   -- identity.officer(id), khác schema, không khoá ngoại
+  citizen_id                uuid,   -- identity.citizen(id), khác schema, không khoá ngoại
+  binding_id                uuid REFERENCES signer_certificate_binding(id),
+  provider_code             text NOT NULL,
+  provider_request_ref      text NOT NULL,
+  action_code               text NOT NULL,
+  target_type               text NOT NULL,
+  target_id                 text NOT NULL,
+  target_version            text,
+  canonical_json            bytea NOT NULL,
+  signed_digest             bytea NOT NULL,
+  canonicalization_version  text NOT NULL DEFAULT 'jcs-v1',
+  display_text              text,
+  status                    text NOT NULL DEFAULT 'pending',
+  status_reason             text,
+  signature_id              text,
+  certificate_serial        text,
+  signed_at                 timestamptz,
+  expires_at                timestamptz NOT NULL,
+  created_at                timestamptz NOT NULL DEFAULT now(),
+  completed_at              timestamptz,
+  version                   integer NOT NULL DEFAULT 1,
+  CONSTRAINT chk_sr_signer CHECK (num_nonnulls(officer_id, citizen_id) = 1),
+  -- Cán bộ ký bằng chứng thư đã gắn; công dân không có bảng gắn (CC-189: đối chiếu số định danh).
+  CONSTRAINT chk_sr_binding CHECK ((officer_id IS NOT NULL) = (binding_id IS NOT NULL)),
+  CONSTRAINT chk_sr_provider_code CHECK (provider_code ~ '^[a-z][a-z0-9_]*$'),
+  CONSTRAINT chk_sr_refs CHECK (
+    length(btrim(provider_request_ref)) > 0 AND length(btrim(action_code)) > 0
+    AND length(btrim(target_type)) > 0 AND length(btrim(target_id)) > 0),
+  CONSTRAINT chk_sr_target_version CHECK (target_version IS NULL OR target_version ~ '^(0|[1-9][0-9]*)$'),
+  CONSTRAINT chk_sr_digest CHECK (octet_length(signed_digest) = 32 AND signed_digest = sha256(canonical_json)),
+  CONSTRAINT chk_sr_canonicalization CHECK (canonicalization_version IN ('jcs-v1')),
+  CONSTRAINT chk_sr_display_text CHECK (display_text IS NULL OR char_length(btrim(display_text)) BETWEEN 1 AND 200),
+  CONSTRAINT chk_sr_status CHECK (status IN ('pending', 'signed', 'rejected', 'expired')),
+  CONSTRAINT chk_sr_status_reason CHECK (status_reason IS NULL OR status_reason ~ '^[a-z][a-z0-9_]*$'),
+  CONSTRAINT chk_sr_serial CHECK (certificate_serial IS NULL OR certificate_serial ~ '^(0|[1-9a-f][0-9a-f]*)$'),
+  CONSTRAINT chk_sr_outcome CHECK (
+    (status = 'pending' AND signature_id IS NULL AND certificate_serial IS NULL AND signed_at IS NULL
+       AND completed_at IS NULL AND status_reason IS NULL)
+    OR (status = 'signed' AND signature_id IS NOT NULL AND length(btrim(signature_id)) > 0
+       AND certificate_serial IS NOT NULL AND completed_at IS NOT NULL AND status_reason IS NULL)
+    OR (status IN ('rejected', 'expired') AND signature_id IS NULL AND certificate_serial IS NULL
+       AND signed_at IS NULL AND completed_at IS NOT NULL AND status_reason IS NOT NULL)),
+  CONSTRAINT chk_sr_expiry CHECK (expires_at > created_at),
+  CONSTRAINT chk_sr_version CHECK (version >= 1)
+);
+COMMENT ON TABLE signing_request IS
+  'Yeu cau ky tu xa qua nha cung cap (T2.C11, de xuat; CC-169 con mo). Bat bien sau khi ket thuc: chi pending -> signed, rejected, expired.';
+COMMENT ON COLUMN signing_request.canonical_json IS
+  'Chuoi byte JCS (RFC 8785) cua doi tuong duoc ky (docs/09 muc 9.4a); co the chua du lieu ca nhan cua than yeu cau.';
+COMMENT ON COLUMN signing_request.display_text IS
+  'Cau ngan hien tren thiet bi cua nguoi ky (toi da 200 ky tu); khong chua du lieu ca nhan.';
+
+CREATE UNIQUE INDEX uq_sr_provider_request ON signing_request (provider_code, provider_request_ref);
+-- Một người ký chỉ có một yêu cầu đang chờ cho cùng một mã băm.
+CREATE UNIQUE INDEX uq_sr_pending_digest
+  ON signing_request ((coalesce(officer_id, citizen_id)), signed_digest) WHERE status = 'pending';
+CREATE INDEX idx_sr_officer ON signing_request (officer_id, created_at DESC) WHERE officer_id IS NOT NULL;
+CREATE INDEX idx_sr_citizen ON signing_request (citizen_id, created_at DESC) WHERE citizen_id IS NOT NULL;
+CREATE INDEX idx_sr_signature ON signing_request (signature_id) WHERE signature_id IS NOT NULL;
+CREATE INDEX idx_sr_pending_expiry ON signing_request (expires_at) WHERE status = 'pending';
+
+-- Chỉ một chuyển: pending -> trạng thái cuối; chỉ sửa cột kết quả, version tăng đúng 1.
+CREATE OR REPLACE FUNCTION guard_signing_request_update() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  mutable constant text[] := ARRAY['status', 'status_reason', 'signature_id', 'certificate_serial',
+                                   'signed_at', 'completed_at', 'version'];
+BEGIN
+  IF OLD.status <> 'pending' OR NEW.status = 'pending' THEN
+    RAISE EXCEPTION 'signing_request: chi cho chuyen pending -> signed, rejected, expired'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF NEW.version <> OLD.version + 1 THEN
+    RAISE EXCEPTION 'signing_request: version phai tang dung 1'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  IF (to_jsonb(OLD) - mutable) IS DISTINCT FROM (to_jsonb(NEW) - mutable) THEN
+    RAISE EXCEPTION 'signing_request: chi sua duoc cot ket qua'
+      USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_sr_update
+  BEFORE UPDATE ON signing_request
+  FOR EACH ROW EXECUTE FUNCTION guard_signing_request_update();
+CREATE TRIGGER trg_sr_no_delete
+  BEFORE DELETE ON signing_request
+  FOR EACH ROW EXECUTE FUNCTION forbid_update_delete();
+
+-- -----------------------------------------------------------------------------
+-- 3. Quyền và chính sách hàng
+-- -----------------------------------------------------------------------------
+GRANT SELECT, INSERT, UPDATE ON signer_certificate_binding, signing_request TO svc_document;
+
+ALTER TABLE signer_certificate_binding ENABLE ROW LEVEL SECURITY;
+ALTER TABLE signer_certificate_binding FORCE ROW LEVEL SECURITY;
+
+-- Đọc: tiến trình nền; cán bộ đọc gắn của chính mình (kiểm chữ ký chạy dưới phiên người ký); quản trị hệ
+-- thống đọc mọi dòng (dữ liệu tài khoản cán bộ, không phải hồ sơ nghiệp vụ; service kiểm user.manage).
+CREATE POLICY p_scb_read ON signer_certificate_binding FOR SELECT
+  USING (common.app_actor_kind() = 'system'
+         OR (common.app_actor_kind() = 'officer'
+             AND (officer_id = common.app_actor_id() OR 'system_admin' = ANY (common.app_roles()))));
+
+-- Khai: chỉ phiên quản trị hệ thống, người khai là chính phiên đó. Tiến trình nền không khai được.
+CREATE POLICY p_scb_insert ON signer_certificate_binding FOR INSERT
+  WITH CHECK (common.app_actor_kind() = 'officer' AND 'system_admin' = ANY (common.app_roles())
+              AND declared_by = common.app_actor_id());
+
+-- Thu hồi: quản trị hệ thống (người thu hồi là chính phiên đó), hoặc tiến trình nền (ví dụ tài khoản cán bộ
+-- bị thu hồi; revoked_by là người thu hồi tài khoản).
+CREATE POLICY p_scb_update ON signer_certificate_binding FOR UPDATE
+  USING (common.app_actor_kind() = 'system'
+         OR (common.app_actor_kind() = 'officer' AND 'system_admin' = ANY (common.app_roles())))
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND 'system_admin' = ANY (common.app_roles())
+                  AND revoked_by = common.app_actor_id()));
+
+ALTER TABLE signing_request ENABLE ROW LEVEL SECURITY;
+ALTER TABLE signing_request FORCE ROW LEVEL SECURITY;
+
+-- Đọc, tạo, cập nhật kết quả: tiến trình nền, hoặc chính người ký (cán bộ hay công dân). Quản trị hệ thống
+-- không đọc yêu cầu ký của người khác (ràng buộc 9: canonical_json là nội dung thao tác nghiệp vụ).
+CREATE POLICY p_sr_read ON signing_request FOR SELECT
+  USING (common.app_actor_kind() = 'system'
+         OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id())
+         OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id()));
+CREATE POLICY p_sr_insert ON signing_request FOR INSERT
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id() AND citizen_id IS NULL)
+              OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id() AND officer_id IS NULL));
+CREATE POLICY p_sr_update ON signing_request FOR UPDATE
+  USING (common.app_actor_kind() = 'system'
+         OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id())
+         OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id()))
+  WITH CHECK (common.app_actor_kind() = 'system'
+              OR (common.app_actor_kind() = 'officer' AND officer_id = common.app_actor_id())
+              OR (common.app_actor_kind() = 'citizen' AND citizen_id = common.app_actor_id()));
+
+CALL common.transfer_schema_ownership('document');
+
+-- >>>>>>>>>>>>>>>>>>>> nguồn: db/transaction/migrations/V007__reject_reason_not_return.sql
+
+-- =============================================================================
+-- Sàn giao dịch đất đai thành phố Cần Thơ — PostgreSQL 16 + PostGIS 3.4
+-- db/transaction/migrations/V007__reject_reason_not_return.sql
+--
+-- Task T2.C12, từ báo cáo V2 lần 3 lỗi L10. Thực thi luật đã chốt (CLAUDE.md, quy ước mã nguồn): phân biệt
+-- `rejected` (từ chối về nội dung, công dân có quyền khiếu nại 30 ngày) với `returned` (trả lại vì quá hạn
+-- bổ sung, công dân nộp hồ sơ mới). Cách chặn ở tầng CSDL dưới đây là ĐỀ XUẤT của tài liệu.
+--
+-- V001 nạp sẵn mẫu lý do từ chối 'supplement_expired' ("Quá hạn bổ sung hồ sơ"), nên cán bộ từ chối được
+-- một hồ sơ quá hạn bổ sung và hồ sơ đó thành `rejected` có quyền khiếu nại — đúng điều luật cấm
+-- (báo cáo V2 lần 3, L10, hồ sơ CT-GL-902-001). Quá hạn bổ sung chỉ đi đường hệ thống
+-- `awaiting_supplement` -> `returned` (action_code 'return', docs/01 mục 3.2), không phải một lý do từ chối.
+--
+--   1. Ngừng dùng mẫu 'supplement_expired' (is_active = false), không xoá: case_state_history tham chiếu
+--      reject_reason(code), và dòng lịch sử đã ghi (nếu có) giữ nguyên vì bảng bất biến. Không sửa V001.
+--      chk_reject_not_return_group chặn bật lại mẫu này (kể cả qua PUT /admin/reject-reasons/{code}).
+--   2. Trigger trên case_state_history: dòng 'reject' mới chỉ nhận mẫu lý do đang hiệu lực (is_active).
+--      Áp cho mọi mẫu bị ngừng dùng sau này, không riêng 'supplement_expired'. Dòng đã ghi không bị kiểm lại.
+--   3. Ràng buộc hình dạng giữa action_code và to_state: 'reject' chỉ dẫn tới `rejected`; 'return' chỉ dẫn
+--      tới `returned`; dòng chuyển vào `returned` không mang reject_reason_code. NOT VALID như transaction
+--      V006: lịch sử đã ghi trên máy phát triển trước migration này không bị kiểm lại.
+-- Phụ thuộc: transaction V001, V002, V005.
+-- =============================================================================
+
+SET search_path TO "transaction", common, public;
+
+-- -----------------------------------------------------------------------------
+-- 1. Ngừng dùng mẫu lý do "Quá hạn bổ sung hồ sơ"
+-- -----------------------------------------------------------------------------
+
+UPDATE reject_reason
+   SET is_active = false,
+       version = version + 1
+ WHERE code = 'supplement_expired' AND is_active;
+
+ALTER TABLE reject_reason
+  ADD CONSTRAINT chk_reject_not_return_group CHECK (code <> 'supplement_expired' OR NOT is_active);
+COMMENT ON CONSTRAINT chk_reject_not_return_group ON reject_reason IS
+  'Qua han bo sung la tra lai (returned), khong phai tu choi (rejected); mau supplement_expired khong duoc bat lai (T2.C12, V2 lan 3 L10).';
+
+-- -----------------------------------------------------------------------------
+-- 2. Dòng 'reject' mới chỉ nhận mẫu lý do đang hiệu lực
+-- -----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION guard_reject_reason_active() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "transaction".reject_reason r
+                  WHERE r.code = NEW.reject_reason_code AND r.is_active) THEN
+    RAISE EXCEPTION 'case_state_history: ly do tu choi % khong con hieu luc hoac thuoc nhom tra lai (returned)',
+      NEW.reject_reason_code
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER trg_csh_reject_reason_active
+  BEFORE INSERT ON case_state_history
+  FOR EACH ROW WHEN (NEW.action_code = 'reject')
+  EXECUTE FUNCTION guard_reject_reason_active();
+
+-- -----------------------------------------------------------------------------
+-- 3. Hình dạng reject -> rejected, return -> returned
+-- -----------------------------------------------------------------------------
+
+ALTER TABLE case_state_history
+  ADD CONSTRAINT chk_csh_reject_to_rejected CHECK (action_code <> 'reject' OR to_state = 'rejected') NOT VALID;
+ALTER TABLE case_state_history
+  ADD CONSTRAINT chk_csh_return_to_returned CHECK (action_code <> 'return' OR to_state = 'returned') NOT VALID;
+ALTER TABLE case_state_history
+  ADD CONSTRAINT chk_csh_returned_not_reject CHECK (
+    to_state <> 'returned' OR from_state IS NOT DISTINCT FROM 'returned'
+    OR (action_code = 'return' AND reject_reason_code IS NULL)) NOT VALID;
+COMMENT ON CONSTRAINT chk_csh_returned_not_reject ON case_state_history IS
+  'Tra lai (returned) khong phai quyet dinh tu choi: chi action return, khong reject_reason_code (T2.C12).';
+
+CALL common.transfer_schema_ownership('transaction');
 
 -- =============================================================================
 -- Hết lược đồ. Phần dữ liệu nạp bằng tệp riêng và dữ liệu theo tỉnh: xem

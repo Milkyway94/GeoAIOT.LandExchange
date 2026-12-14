@@ -1,5 +1,9 @@
 # Ngữ cảnh build là gốc kho; chỉ gửi phần service cần.
+# Hai dòng mở lại chính thư mục (không có /**) để kiểm CopyIgnoredFile của BuildKit thấy hai
+# lệnh COPY thư mục ở Dockerfile dòng 11–12 không trỏ vào đường dẫn bị loại; nội dung gửi đi không đổi.
 *
+!libs/go
 !libs/go/**
+!services-go/integration-gateway
 !services-go/integration-gateway/**
 services-go/integration-gateway/internal/itest/**

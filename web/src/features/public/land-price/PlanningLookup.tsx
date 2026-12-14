@@ -7,7 +7,7 @@ import { ApiError, unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Button, EmptyState } from "@/design";
-import { formatArea } from "@/lib/format";
+import { formatArea, unitName } from "@/lib/format";
 
 const PARCEL_CODE_MAX = 40;
 
@@ -104,7 +104,7 @@ export function PlanningLookup() {
                 <dl className="ld-kv-rows">
                   <div>
                     <dt>Phường, xã</dt>
-                    <dd>{p?.admin_unit?.name ?? "—"}</dd>
+                    <dd>{unitName(p?.admin_unit)}</dd>
                   </div>
                   <div>
                     <dt>Diện tích</dt>

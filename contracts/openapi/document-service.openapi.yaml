@@ -31,6 +31,8 @@ tags:
   description: Cấu hình, danh mục hành chính theo phiên bản, người dùng
 - name: retention
   description: Thời hạn lưu trữ và xác nhận tiêu huỷ
+- name: signing
+  description: Ký số cá nhân qua nhà cung cấp ký từ xa và gắn chứng thư (task T2.C11, đề xuất; CC-169, CC-176)
 paths:
   /cases/{id}/documents:
     post:
@@ -100,7 +102,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/DocumentType'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -277,6 +279,10 @@ paths:
       tags:
       - cases-citizen
       summary: Xoá tệp đã tải khi hồ sơ còn ở trạng thái nháp
+      description: |
+        Xoá mềm (task T2.C2): ghi case_document.withdrawn_at, withdrawn_by_citizen_id; tệp và
+        bản ghi giữ lại, không xoá dòng, không xoá đối tượng trong kho. Giấy tờ đã rút không
+        còn trong danh sách giấy tờ của hồ sơ và không bỏ rút được (trg_case_document_withdrawn).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - name: doc_id
@@ -300,6 +306,417 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '422':
+          description: |
+            CASE_INVALID_TRANSITION: hồ sơ không ở draft hoặc awaiting_supplement, hoặc giấy tờ đã được cán
+            bộ xem xét (task T2.C3, báo cáo T2.5b). Giấy tờ đã xem xét có được rút không: CẦN CHỐT CC-177
+            (mã T2.5b-WITHDRAW-REVIEWED); tới khi chốt không cho rút.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /document-types:
+    get:
+      tags:
+      - cases-citizen
+      security: []
+      summary: Thành phần hồ sơ theo hình thức giao dịch
+      description: |
+        Task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4; báo cáo T2.8). Công khai, không cần
+        đăng nhập. Chỉ loại giấy tờ is_active, có case_type trong applies_to_case_types. Không có giấy tờ
+        nhân thân: lấy từ VNeID (CLAUDE.md ràng buộc 8). Đề xuất của tài liệu.
+      parameters:
+      - name: case_type
+        in: query
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentType'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+  /signing-requests:
+    post:
+      tags:
+      - signing
+      summary: Tạo yêu cầu ký từ xa (công dân)
+      description: |
+        Task T2.C11 (docs/04 mục 3.6a, QT-SR1-QT-SR9), đề xuất của tài liệu; CC-169, CC-189 còn mở, đang áp
+        đề xuất mặc định "ký từ xa qua nhà cung cấp dịch vụ chứng thực" (docs/05 mục 5.16). Client dựng đối
+        tượng được ký theo docs/09 mục 9.4a (đúng đối tượng mà service nhận thao tác sẽ dựng lại); service
+        tuần tự hoá JCS, băm SHA-256 và gửi mã băm (không gửi thân yêu cầu) tới nhà cung cấp kèm định danh người
+        ký lấy từ VNeID qua identity-service. Người ký xác nhận trên ứng dụng ký số của mình; client thăm dò
+        GET /signing-requests/{id} tới khi có trạng thái cuối, rồi gửi signature_id, certificate_serial trong
+        khối signature của thao tác nghiệp vụ. Không có chữ ký giả: mọi signature_id do nhà cung cấp cấp.
+        Cùng người ký, cùng mã băm, yêu cầu cũ còn pending: trả 200 với yêu cầu cũ, không gửi lời mời mới.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SigningRequestCreate'
+      responses:
+        '201':
+          description: Đã gửi lời mời ký tới nhà cung cấp
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '200':
+          description: Đã có yêu cầu pending cùng người ký và cùng mã băm, trả lại yêu cầu đó (QT-SR4)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          description: |
+            PERMISSION_DENIED: tài khoản công dân không ACTIVE, hoặc không có danh tính ký (GetCitizenSignerIdentity
+            không trả số định danh; details [{"field":"signer","issue":"no_signer_identity"}], QT-SR3, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          description: |
+            SIGNER_CERTIFICATE_NOT_REGISTERED: nhà cung cấp không có tài khoản ký từ xa cho số định danh của
+            công dân (QT-SR3). Client hướng dẫn công dân đăng ký dịch vụ ký số với nhà cung cấp.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          description: INTEGRATION_UNAVAILABLE. Nhà cung cấp ký số hoặc identity-service không phản hồi; chưa ghi yêu cầu nào.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /signing-requests/{id}:
+    get:
+      tags:
+      - signing
+      summary: Trạng thái một yêu cầu ký từ xa (công dân)
+      description: |
+        Task T2.C11 (QT-SR5, QT-SR6). Chỉ người ký đọc được yêu cầu của mình; khác người: 404. Khi yêu cầu còn
+        pending, service hỏi nhà cung cấp rồi cập nhật trạng thái trước khi trả (thăm dò không quá một lần mỗi
+        2 giây, đề xuất). Quá expires_at mà nhà cung cấp chưa xác nhận: expired. signature_id,
+        certificate_serial chỉ có khi signed.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          description: |
+            INTEGRATION_UNAVAILABLE. Nhà cung cấp không phản hồi khi yêu cầu còn pending; yêu cầu giữ pending,
+            client thăm dò lại.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/signing-requests:
+    post:
+      tags:
+      - signing
+      summary: Tạo yêu cầu ký từ xa (cán bộ)
+      description: |
+        Task T2.C11 (docs/04 mục 3.6a), như POST /signing-requests nhưng người ký là cán bộ theo token. Service
+        chọn dòng signer_certificate_binding active của chính cán bộ (QT-SR2); nhiều dòng thì client chỉ định
+        binding_id. Không cần mã quyền riêng: quyền của thao tác nghiệp vụ được kiểm ở bước thao tác (QT-SIG4).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SigningRequestCreate'
+      responses:
+        '201':
+          description: Đã gửi lời mời ký tới nhà cung cấp
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '200':
+          description: Đã có yêu cầu pending cùng người ký và cùng mã băm, trả lại yêu cầu đó (QT-SR4)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          description: |
+            SIGNER_CERTIFICATE_NOT_REGISTERED: cán bộ chưa có chứng thư cá nhân đang hiệu lực được quản trị hệ
+            thống khai (QT-SR2), hoặc binding_id không phải của cán bộ, đã thu hồi hay chứng thư đã hết hạn.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          description: INTEGRATION_UNAVAILABLE. Nhà cung cấp ký số không phản hồi; chưa ghi yêu cầu nào.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/signing-requests/{id}:
+    get:
+      tags:
+      - signing
+      summary: Trạng thái một yêu cầu ký từ xa (cán bộ)
+      description: Task T2.C11 (QT-SR5, QT-SR6). Như GET /signing-requests/{id}; chỉ chính cán bộ ký đọc được.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SigningRequest'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          description: INTEGRATION_UNAVAILABLE. Nhà cung cấp không phản hồi; yêu cầu giữ pending.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/signer-bindings:
+    get:
+      tags:
+      - signing
+      summary: Danh sách gắn chứng thư cá nhân với tài khoản cán bộ
+      description: |
+        Task T2.C11 (QT-SB1), đề xuất; CC-176 còn mở. Có user.manage: mọi dòng, lọc theo officer_id, status.
+        Không có: chỉ dòng của chính mình (officer_id khác mình bị bỏ qua, không lỗi).
+      security:
+      - officerToken: []
+      parameters:
+      - name: officer_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - active
+          - revoked
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SignerBinding'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+    post:
+      tags:
+      - signing
+      summary: Khai chứng thư cá nhân cho một cán bộ
+      description: |
+        Task T2.C11 (QT-SB2-QT-SB4), đề xuất; CC-176 còn mở. Quyền user.manage. Service lấy chứng thư từ nhà
+        cung cấp theo provider_signer_ref, kiểm chuỗi tới gốc tin cậy, hiệu lực, mục đích dùng khoá, thu hồi
+        (OCSP rồi CRL), rồi ghi số sê-ri, tổ chức cấp, chủ thể, hiệu lực lấy từ chứng thư. Không khai cho chính
+        mình. Ghi audit_log signer_binding.declare.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignerBindingCreate'
+      responses:
+        '201':
+          description: Đã khai
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SignerBinding'
+        '400':
+          description: |
+            VALIDATION_FAILED. Gồm provider_code không phải nhà cung cấp đã cấu hình ở document-service: details
+            [{"field":"provider_code","issue":"unknown_provider"}] (QT-SB2, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          description: |
+            SIGNER_CERTIFICATE_NOT_REGISTERED: nhà cung cấp không có provider_signer_ref, hoặc chứng thư không
+            hợp lệ, hết hạn, bị thu hồi, không có mục đích ký số (details: field provider_signer_ref, issue là mã
+            lý do kiểm như failure_reason của VerifySignature).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+        '502':
+          description: INTEGRATION_UNAVAILABLE. Nhà cung cấp hoặc OCSP và CRL không phản hồi; chưa ghi.
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
+  /admin/signer-bindings/{id}/revoke:
+    post:
+      tags:
+      - signing
+      summary: Thu hồi gắn chứng thư
+      description: |
+        Task T2.C11 (QT-SB5). Quyền user.manage. Chỉ active -> revoked, có lý do; không mở lại (khai dòng mới).
+        Chữ ký tạo trước thời điểm thu hồi giữ nguyên giá trị (docs/09 mục 9.3 nguyên tắc 4); từ thời điểm thu
+        hồi, VerifySignature trả signer_mismatch với chứng thư này. Ghi audit_log signer_binding.revoke.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignerBindingRevoke'
+      responses:
+        '200':
+          description: Đã thu hồi
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SignerBinding'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          description: |
+            CONFLICT_STALE_VERSION khi If-Match cũ; CONFLICT_DUPLICATE khi dòng đã revoked, details
+            [{"field":"status","issue":"already_revoked"}] (QT-SB5, task T2.C12).
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/ErrorEnvelope
 components:
   securitySchemes:
     citizenToken:
@@ -393,3 +810,294 @@ components:
           type: string
           minLength: 1
           description: Số văn bản quyết định tiêu huỷ
+    DocumentType:
+      type: object
+      required:
+      - code
+      - name
+      - applies_to_case_types
+      - is_required
+      - requires_digital_signature
+      - requires_notarization
+      - max_file_size_mb
+      - allowed_mime_types
+      description: Một dòng document.document_type (task T2.C3).
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        applies_to_case_types:
+          type: array
+          items:
+            $ref: common.yaml#/components/schemas/CaseType
+        is_required:
+          type: boolean
+        requires_digital_signature:
+          type: boolean
+        requires_notarization:
+          type: boolean
+        max_file_size_mb:
+          type: integer
+          minimum: 1
+          maximum: 100
+        allowed_mime_types:
+          type: array
+          items:
+            type: string
+        ocr_enabled:
+          type: boolean
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        sort_order:
+          type: integer
+        is_active:
+          type: boolean
+        version:
+          type: integer
+    SignerBinding:
+      type: object
+      description: |
+        Một dòng document.signer_certificate_binding (task T2.C11, docs/03 mục 6.4b). Đề xuất; CC-176 còn mở.
+      required:
+      - id
+      - officer
+      - provider_code
+      - provider_signer_ref
+      - certificate_serial
+      - certificate_issuer
+      - certificate_subject
+      - certificate_valid_from
+      - certificate_valid_to
+      - status
+      - declared_at
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        officer:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        provider_code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        provider_signer_ref:
+          type: string
+        certificate_serial:
+          type: string
+          pattern: ^(0|[1-9a-f][0-9a-f]*)$
+        certificate_issuer:
+          type: string
+        certificate_subject:
+          type: string
+        certificate_valid_from:
+          type: string
+          format: date-time
+        certificate_valid_to:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - active
+          - revoked
+        declared_by:
+          $ref: common.yaml#/components/schemas/OfficerRef
+        declared_at:
+          type: string
+          format: date-time
+        declare_reason:
+          type: string
+        revoked_by:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revoke_reason:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+    SignerBindingCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - officer_id
+      - provider_code
+      - provider_signer_ref
+      - declare_reason
+      properties:
+        officer_id:
+          type: string
+          format: uuid
+        provider_code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Mã nhà cung cấp đã cấu hình ở document-service (máy phát triển ca_mock). Mỗi bản triển khai một nhà cung cấp, không có endpoint liệt kê (QT-SB2); mã khác trả 400 unknown_provider.
+        provider_signer_ref:
+          type: string
+          minLength: 1
+          maxLength: 200
+        declare_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Căn cứ khai, ví dụ số văn bản cấp chứng thư.
+    SignerBindingRevoke:
+      type: object
+      additionalProperties: false
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    SignedObjectInput:
+      type: object
+      description: |
+        Đối tượng được ký theo docs/09 mục 9.4a, đúng đối tượng service nhận thao tác sẽ dựng lại từ yêu cầu
+        nghiệp vụ (QT-SIG1): body là thân yêu cầu nghiệp vụ đã bỏ khối signature. Service tuần tự hoá JCS (RFC
+        8785) và băm SHA-256; client không gửi mã băm.
+      additionalProperties: false
+      required:
+      - action_code
+      - target_type
+      - target_id
+      - target_version
+      - body
+      properties:
+        action_code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$
+          examples:
+          - case.approve
+        target_type:
+          type: string
+          minLength: 1
+          examples:
+          - transaction_case
+        target_id:
+          type: string
+          minLength: 1
+        target_version:
+          type:
+          - string
+          - 'null'
+          pattern: ^(0|[1-9][0-9]*)$
+          description: Giá trị If-Match đã chuẩn hoá (chuỗi số thập phân ngắn nhất); null khi thao tác không dùng If-Match.
+        body:
+          type: object
+          additionalProperties: true
+          description: |
+            Thân yêu cầu nghiệp vụ, bỏ khối signature. Khoá do đặc tả của thao tác được ký quy định; service chỉ
+            cấm khoá signature ở mức trên cùng (QT-SR1, QT-SR10; task T2.C12).
+    SigningRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - signed_object
+      properties:
+        signed_object:
+          $ref: '#/components/schemas/SignedObjectInput'
+        display_text:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            Câu ngắn hiện trên thiết bị người ký, ví dụ "Duyệt hồ sơ CT-NK-025-148". Không chứa họ tên, số định
+            danh hay dữ liệu cá nhân khác. Vắng mặt thì service dùng nhãn của action_code.
+        binding_id:
+          type: string
+          format: uuid
+          description: Chỉ ở cổng quản trị; chọn chứng thư khi cán bộ có nhiều dòng gắn active. Công dân gửi trường này thì trả 400.
+    SigningRequest:
+      type: object
+      description: |
+        Một yêu cầu ký từ xa (document.signing_request, docs/03 mục 6.4c; task T2.C11, đề xuất; CC-169 còn
+        mở). Trạng thái rejected ở đây là người ký từ chối trên thiết bị hoặc nhà cung cấp từ chối, không liên
+        quan tới trạng thái rejected của hồ sơ.
+      required:
+      - id
+      - status
+      - action_code
+      - target_type
+      - target_id
+      - signed_digest
+      - expires_at
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - pending
+          - signed
+          - rejected
+          - expired
+        status_reason:
+          type:
+          - string
+          - 'null'
+          description: Mã lý do khi rejected, expired theo docs/04 QT-SR10 (declined_by_signer, provider_rejected, provider_mismatch, signer_identity_unverifiable, expired_unconfirmed, cancelled_by_relying_party). signer_identity_unverifiable thêm ở task T2.C13 cho trường hợp công dân ký bằng chứng thư không chứng minh được danh tính (QT-SIG6 bước c), tách khỏi provider_mismatch.
+        action_code:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        target_version:
+          type:
+          - string
+          - 'null'
+        signed_digest:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 của chuỗi JCS, hệ 16 chữ thường; client đối chiếu với mã băm tự tính nếu muốn.
+        display_text:
+          type:
+          - string
+          - 'null'
+        provider_code:
+          type: string
+        signature_id:
+          type:
+          - string
+          - 'null'
+          description: Chỉ có khi signed; gửi nguyên trong Signature.signature_id của thao tác nghiệp vụ.
+        certificate_serial:
+          type:
+          - string
+          - 'null'
+          description: Chỉ có khi signed; gửi nguyên trong Signature.certificate_serial.
+        signed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        poll_after_seconds:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          description: Khi pending, số giây client chờ trước lần thăm dò sau (đề xuất 2); null khi đã kết thúc.

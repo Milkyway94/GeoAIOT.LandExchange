@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge, listingStatusView } from "@/design";
-import { formatArea, formatDate, formatPricePerM2, formatPriceShort } from "@/lib/format";
+import { formatArea, formatDate, formatPricePerM2, formatPriceShort, unitName } from "@/lib/format";
 import type { ListingSummary } from "../listing/ListingCard";
 import { listingHref } from "../listing/listingView";
 
@@ -40,7 +40,7 @@ export function ListingTable({ rows }: { rows: readonly ListingSummary[] }) {
                     Tờ {l.map_sheet_no ?? "—"} · Thửa {l.parcel_no ?? "—"}
                   </div>
                 </td>
-                <td data-label="Phường, xã">{l.admin_unit?.name ?? "—"}</td>
+                <td data-label="Phường, xã">{unitName(l.admin_unit)}</td>
                 <td data-label="Diện tích" className="num">
                   {formatArea(l.area_m2)}
                 </td>

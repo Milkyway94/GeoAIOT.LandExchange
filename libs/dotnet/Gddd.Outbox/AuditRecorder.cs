@@ -13,14 +13,17 @@ namespace Gddd.Outbox;
 public static partial class AuditRecorder
 {
     /// <summary>
-    /// Ba loại quyết định pháp lý luôn ghi mốc ngay (giá trị bắt buộc của system_setting anchor_immediate,
-    /// trigger trg_system_setting_guard_* chặn bớt). Không cấu hình bớt được.
+    /// Loại bản ghi luôn ghi mốc ngay: đúng tập tối thiểu mà trigger guard_system_setting giữ cho khoá
+    /// system_setting anchor_immediate (nguồn duy nhất: migration mới nhất của db/transaction định nghĩa hàm đó,
+    /// hiện V004__anchor_immediate_restriction.sql; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Gồm duyệt, từ chối,
+    /// sửa dữ liệu pháp lý và thêm hạn chế quyền (restriction_add, T2.18). Không cấu hình bớt được.
     /// </summary>
     public static IReadOnlySet<LedgerRecordType> MandatoryImmediateTypes { get; } = new HashSet<LedgerRecordType>
     {
         LedgerRecordType.CaseApproval,
         LedgerRecordType.CaseRejection,
         LedgerRecordType.LegalDataChange,
+        LedgerRecordType.RestrictionAdd,
     };
 
     /// <summary>Ghi một bản ghi kiểm toán vào outbox của <paramref name="dbContext"/>.</summary>
@@ -97,6 +100,11 @@ public static partial class AuditRecorder
             throw new ArgumentException("Quyết định trên hồ sơ bắt buộc có bản ghi ghi mốc (ledger_record).", nameof(entry));
         }
 
+        if (entry.SourceService is not null && !EventCatalog.Services.Contains(entry.SourceService))
+        {
+            throw new ArgumentException("source_service phải là tên một service trong contracts/events/catalog.yaml.", nameof(entry));
+        }
+
         if (entry.LedgerRecord is { RecordType: LedgerRecordType.CaseApproval or LedgerRecordType.CaseRejection }
             && entry.Category != AuditCategory.CaseDecision)
         {
@@ -118,7 +126,7 @@ public static partial class AuditRecorder
             };
         }
 
-        return new JsonObject
+        var payload = new JsonObject
         {
             ["category"] = ToText(entry.Category),
             ["action_code"] = entry.ActionCode,
@@ -137,6 +145,14 @@ public static partial class AuditRecorder
             ["anchor_mode"] = anchorMode == AnchorMode.Immediate ? "immediate" : "batch",
             ["ledger_record"] = ledger,
         };
+
+        // Schema v1 không cho null ở source_service: vắng thì bỏ hẳn trường.
+        if (entry.SourceService is not null)
+        {
+            payload["source_service"] = entry.SourceService;
+        }
+
+        return payload;
     }
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

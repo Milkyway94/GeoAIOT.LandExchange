@@ -11,7 +11,20 @@
 # chuỗi trong nháy kép, số nguyên, true/false/null. kiem-tra-su-kien.py đọc tệp bằng bộ đọc
 # riêng cho tập con này để không phụ thuộc gói ngoài.
 
-catalog_version: 1
+# Quy ước catalog_version (đề xuất của tài liệu, task T2.C1, ghi nhận G1 của V1; không phải bản chốt):
+#   - TĂNG 1 khi danh mục đổi phá tương thích: xoá một sự kiện; đổi tên sự kiện; đổi topic,
+#     partition_key, aggregate_type của sự kiện đã có; bỏ một phiên bản schema đang phát.
+#   - KHÔNG tăng khi thêm sự kiện mới, thêm người tiêu thụ, thêm phiên bản schema mới phát song
+#     song phiên bản cũ (QT-E4), hoặc sửa chú thích. Bên tiêu thụ gặp sự kiện chưa biết thì bỏ qua.
+#   Thư viện (libs/dotnet Gddd.Outbox EventCatalog.CatalogVersion, test so từng dòng với tệp này)
+#   phát hiện thêm sự kiện bằng so danh sách, không bằng số phiên bản.
+#   Giữ 1 từ bản đầu (T0.4) tới T2.C1: chỉ thêm sự kiện (sự kiện thứ 44 ilis.parcel_snapshot_synced
+#   ở T1.C5). Quy ước này cũng ở docs/04-api.md mục 4.2.
+#   Lên 2 ở T2.C2: security.alert_raised đổi sang v2 (client_ip dạng rõ thay bằng client_ip_hash, QT-VC6,
+#   QT-E3) và bỏ v1. Ngoại lệ QT-E4 (phát song song 3 tháng): chưa có môi trường vận hành nào phát v1,
+#   hai bên phát (identity-service, blockchain-service) đổi cùng đợt. Cùng đợt thêm ba sự kiện security.session_revoked,
+#   sync.error_resolved, parcel.trade_status_changed (không tính là phá tương thích).
+catalog_version: 2
 
 transport:
   # Sự kiện nghiệp vụ đi Kafka: bảng 13.3 chương 13 (theo bản Technical Design) thắng chương 04/05,
@@ -295,10 +308,25 @@ events:
     kafka_topic: "gddd.domain.parcel"
     partition_key: "payload.parcel_id"
     partition_key_status: "de_xuat"
+  - name: "parcel.trade_status_changed"
+    version: 1
+    schema: "schemas/parcel.trade_status_changed.v1.schema.json"
+    aggregate_type: "land_parcel"
+    emitted_when: "Trạng thái giao dịch của thửa đổi (QT-R8)"
+    producers: [land-parcel-service]
+    producers_status: "de_xuat"   # T2.C2, theo báo cáo T2.7
+    consumers_doc: "reporting (chỉ mục công khai), case"
+    consumers: [reporting-service, transaction-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.parcel"
+    partition_key: "payload.parcel_id"
+    partition_key_status: "de_xuat"
   - name: "restriction.created"
     version: 1
     schema: "schemas/restriction.created.v1.schema.json"
     aggregate_type: "parcel_restriction"
+    # payload.affected_case_ids có thể rỗng (T2.C1, báo cáo T1.6b): land-parcel-service không đọc
+    # shared.transaction_case; transaction-service tự tìm hồ sơ mở theo parcel_id.
     emitted_when: "Ghi nhận văn bản ngăn chặn"
     producers: [land-parcel-service]
     producers_status: "de_xuat"
@@ -546,12 +574,28 @@ events:
     kafka_topic: "gddd.domain.sync"
     partition_key: "payload.sync_error_id"
     partition_key_status: "de_xuat"
+  - name: "sync.error_resolved"
+    version: 1
+    schema: "schemas/sync.error_resolved.v1.schema.json"
+    aggregate_type: "sync_error_queue"
+    emitted_when: "Cán bộ đã quyết định xử lý một lỗi đồng bộ (QT-I6)"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"   # T2.C2, theo báo cáo T2.10
+    consumers_doc: "land-parcel (thực hiện QT-I2, QT-I3, QT-I4)"
+    consumers: [land-parcel-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.sync"
+    partition_key: "payload.sync_error_id"
+    partition_key_status: "de_xuat"
   - name: "ilis.parcel_snapshot_synced"
     # Đề xuất của tài liệu (T1.C5, báo cáo T1.7); docs/04 mục 4.2 có dòng từ T1.C7, đối chiếu như mọi sự kiện.
+    # Chỉ phát khi thửa đối chiếu không lệch (T2.C1, theo hiện thực T1.7b): thửa lệch chỉ đi
+    # sync.error_queued, không phát ảnh dữ liệu, để land-parcel-service không tự hoà giải (ràng buộc 3).
+    # payload.parcel.area_m2 ghi vào land_parcel.area_m2_cadastral (mô tả trong schema).
     version: 1
     schema: "schemas/ilis.parcel_snapshot_synced.v1.schema.json"
     aggregate_type: "ilis_parcel"
-    emitted_when: "Lấy về ảnh dữ liệu của một thửa từ iLIS"
+    emitted_when: "Lấy về ảnh dữ liệu của một thửa từ iLIS và đối chiếu không lệch"
     producers: [integration-gateway]
     producers_status: "de_xuat"
     consumers_doc: "land-parcel (cập nhật bản sao đọc)"
@@ -626,17 +670,30 @@ events:
     partition_key: "envelope.aggregate_id"
     partition_key_status: "de_xuat"
   - name: "security.alert_raised"
-    version: 1
-    schema: "schemas/security.alert_raised.v1.schema.json"
+    version: 2   # T2.C2: client_ip -> client_ip_hash, phá tương thích (catalog_version 2)
+    schema: "schemas/security.alert_raised.v2.schema.json"
     aggregate_type: "audit_log"
     emitted_when: "Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường"
     producers: [blockchain-service, identity-service]
     producers_status: "de_xuat"
-    consumers_doc: "notification (lãnh đạo, quản trị hệ thống)"
-    consumers: [notification-service]
+    consumers_doc: "notification (lãnh đạo, quản trị hệ thống); blockchain (ghi `audit_log` để xem lại và ghi nhận đã xem, task T2.C3)"
+    consumers: [notification-service, blockchain-service]   # T2.C3: blockchain lưu cảnh báo vào audit_log
     consumers_status: "de_xuat"
     kafka_topic: "gddd.domain.security"
     partition_key: "payload.alert_code"
+    partition_key_status: "de_xuat"
+  - name: "security.session_revoked"
+    version: 1
+    schema: "schemas/security.session_revoked.v1.schema.json"
+    aggregate_type: "officer_session"
+    emitted_when: "Phiên cán bộ bị thu hồi: thu hồi một phiên, mọi phiên, khoá tài khoản, đăng xuất"
+    producers: [identity-service]
+    producers_status: "de_xuat"   # T2.C2, kênh thu hồi sid theo QT-SS7
+    consumers_doc: "mọi service kiểm token cán bộ (danh sách thu hồi, QT-SS7), notification (chủ tài khoản, QT-SS8)"
+    consumers: [land-parcel-service, transaction-service, pricing-service, blockchain-service, notification-service, reporting-service, document-service, integration-gateway]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.security"
+    partition_key: "payload.officer_id"
     partition_key_status: "de_xuat"
   - name: "setting.changed"
     version: 1

@@ -5,9 +5,9 @@ import { getMockScenario } from "./scenario";
 export const BASE = "*/api/v1";
 const NEVER_RESOLVES_MS = 60 * 60 * 1000;
 
-export function envelope(status: number, code: string, message: string) {
+export function envelope(status: number, code: string, message: string, details?: readonly { field: string; issue: string }[]) {
   return HttpResponse.json(
-    { error: { code, message, request_id: "gia-lap-msw", occurred_at: new Date().toISOString() } },
+    { error: { code, message, request_id: "gia-lap-msw", occurred_at: new Date().toISOString(), ...(details ? { details: [...details] } : {}) } },
     { status },
   );
 }
@@ -33,7 +33,7 @@ export async function scenarioResponse(officer: boolean): Promise<Response | nul
     case "error":
       return envelope(503, "SERVICE_UNAVAILABLE", "Dịch vụ tạm thời không phản hồi. Vui lòng thử lại sau ít phút.");
     case "forbidden":
-      return envelope(403, "FORBIDDEN", "Bạn không có quyền với tài nguyên này.");
+      return envelope(403, "PERMISSION_DENIED", "Tài khoản không có quyền thực hiện thao tác này.");
     case "unauthorized":
       return envelope(401, "AUTH_REQUIRED", officer ? "Phiên đăng nhập cán bộ đã hết hạn." : "Phiên đăng nhập đã hết hạn.");
     default:

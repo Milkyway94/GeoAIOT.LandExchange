@@ -96,7 +96,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/Receipt'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -119,7 +119,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/DocumentDownload'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
@@ -458,6 +458,15 @@ paths:
       - cases-citizen
       summary: Hồ sơ giao dịch của công dân
       parameters:
+      - name: case_code
+        in: query
+        description: Mã hồ sơ, khớp chính xác (task T2.C3, báo cáo T2.8, T2.9). Trả 0 hoặc 1 phần tử,
+          vẫn trong phạm vi dữ liệu của người gọi; ngoài phạm vi thì 0 phần tử, không 403.
+        schema:
+          type: string
+          minLength: 1
+          examples:
+          - CT-NK-025-148
       - name: state
         in: query
         schema:
@@ -481,7 +490,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/CitizenCaseSummary'
                   meta:
-                    $ref: common.yaml#/components/schemas/PageMeta
+                    $ref: '#/components/schemas/CitizenCaseListMeta'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
     post:
@@ -497,6 +506,11 @@ paths:
 
         Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
         hiệu lực có submit_case trong scope_actions.
+
+        QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
+        PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
+        1-999 (details issue case_code_map_sheet_unsupported, CC-190) hoặc phường,
+        xã của thửa không có short_code (issue case_code_unit_short_code_missing).
 
         MỘT THỬA ĐẤT ĐƯỢC CÓ NHIỀU HỒ SƠ MỞ ĐỒNG THỜI, theo ma trận tương thích
         transaction_type_compatibility. Quy tắc cũ "một thửa một hồ sơ mở" đã bỏ;
@@ -596,6 +610,8 @@ paths:
         hệ số K và gắn cờ rủi ro nếu khai giá thấp hơn ngưỡng cho phép.
         Bên nhận chuyển nhượng xác định bằng số định danh; công dân không phải
         tải ảnh giấy tờ nhân thân vì hệ thống lấy từ VNeID.
+        Phản hồi không có parties (docs/04 QT-C9a, task T2.C12): parties trong thân thay mọi bên tham gia trừ dòng
+        của công dân tạo hồ sơ; đọc lại bằng GET /cases/{id}.
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IfMatch
@@ -656,6 +672,15 @@ paths:
         Chạy lại tiền kiểm Điều 55 và đọc trực tiếp VNPT iLIS tại thời điểm gửi.
         Phân công tự động theo địa bàn phường, xã nơi có đất. Thời hạn tính theo
         lịch ngày làm việc.
+
+        QT-C18a, QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): trước khi ghi, kiểm chữ ký
+        qua DocumentService.VerifySignature với citizen_id và signed_object
+        (action_code case.submit, target_type transaction_case, target_id là id hồ
+        sơ, target_version null; docs/09 mục 9.4a). Không hợp lệ: 403
+        AUTH_SIGNATURE_INVALID. Không kiểm được: 502 INTEGRATION_UNAVAILABLE. Hồ sơ
+        giữ draft. Gắn chứng thư với công dân: CC-189 (từ task T2.C11 đang áp đề xuất
+        mặc định: đối chiếu số định danh trong chứng thư, QT-SIG6). Lấy signature_id:
+        POST /signing-requests với signed_object như trên (docs/04 mục 3.6a).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IdempotencyKey
@@ -692,6 +717,8 @@ paths:
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: '#/components/responses/DbConstraintViolation'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /cases/{id}/supplements/{sup_id}/fulfil:
     post:
       tags:
@@ -964,6 +991,15 @@ paths:
       security:
       - officerToken: []
       parameters:
+      - name: case_code
+        in: query
+        description: Mã hồ sơ, khớp chính xác (task T2.C3, báo cáo T2.8, T2.9). Trả 0 hoặc 1 phần tử,
+          vẫn trong phạm vi dữ liệu của người gọi; ngoài phạm vi thì 0 phần tử, không 403.
+        schema:
+          type: string
+          minLength: 1
+          examples:
+          - CT-NK-025-148
       - name: state
         in: query
         schema:
@@ -1093,11 +1129,13 @@ paths:
       tags:
       - cases-officer
       summary: Tiếp nhận hồ sơ (bước 2)
-      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+      description: Thời hạn 1 ngày làm việc kể từ khi công dân gửi. If-Match bắt buộc; Idempotency-Key
+        tuỳ chọn (docs/04 QT-RC1, task T2.C13).
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: '#/components/parameters/IdempotencyKeyOptional'
       - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: false
@@ -1185,6 +1223,11 @@ paths:
         buộc ký số cá nhân. Hệ thống đọc lại trực tiếp VNPT iLIS và văn bản ngăn
         chặn trước khi ghi. Giá trị vượt ngưỡng duyệt hai cấp thì chuyển sang
         chờ lãnh đạo đơn vị duyệt thêm thay vì công bố ngay.
+
+        Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): gọi
+        DocumentService.VerifySignature kèm signed_object (action_code case.approve)
+        trước khi ghi; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502
+        INTEGRATION_UNAVAILABLE. actor_role_code theo docs/06 AC-060.
       security:
       - officerToken: []
       parameters:
@@ -1226,6 +1269,10 @@ paths:
         Bắt buộc chọn lý do theo mẫu chuẩn; hệ thống tự điền căn cứ pháp lý vào
         quyết định. Không có cách từ chối bằng lý do tự do. Công dân có quyền
         khiếu nại trong 30 ngày kể từ ngày nhận quyết định.
+
+        Chữ ký kiểm theo QT-SIG1-QT-SIG5, QT-AC13 (task T2.C10, đề xuất):
+        action_code case.reject; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không
+        kiểm được 502 INTEGRATION_UNAVAILABLE.
       security:
       - officerToken: []
       parameters:
@@ -1246,10 +1293,13 @@ paths:
                   type: string
                   examples:
                   - under_dispute
-                reason_text:
-                  type: string
                 signature:
                   $ref: common.yaml#/components/schemas/Signature
+              additionalProperties: false
+              description: |
+                CLAUDE.md ràng buộc 7: chỉ lý do theo mẫu (reject_reason_code) kèm căn cứ pháp lý sao từ mẫu.
+                Không có trường lý do tự do (task T2.C3 bỏ reason_text; gửi trường lạ trả 400). Cơ sở dữ liệu
+                chặn reason_text với action_code = reject (chk_csh_reject_no_free_text, transaction V005).
       responses:
         '200':
           description: Đã từ chối
@@ -1266,6 +1316,10 @@ paths:
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: '#/components/responses/DbConstraintViolation'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/cases/{id}/request-supplement:
     post:
       tags:
@@ -1369,7 +1423,11 @@ paths:
       tags:
       - cases-officer
       summary: Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị
-      description: Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+      description: |
+        Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+        Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): action_code
+        case.leader_approve, hoặc case.leader_reject khi decision = reject; không
+        hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502 INTEGRATION_UNAVAILABLE.
       security:
       - officerToken: []
       parameters:
@@ -1393,10 +1451,15 @@ paths:
                   - reject
                 reject_reason_code:
                   type: string
+                  description: Bắt buộc khi decision = reject (CASE_REJECT_REASON_REQUIRED).
                 note:
                   type: string
+                  description: 'Chỉ nhận khi decision = approve (ghi chú duyệt). decision = reject thì
+                    không được gửi note: từ chối chỉ theo reject_reason_code (CLAUDE.md ràng buộc 7, task
+                    T2.C3); gửi kèm trả 400.'
                 signature:
                   $ref: common.yaml#/components/schemas/Signature
+              additionalProperties: false
       responses:
         '200':
           description: Đã quyết định
@@ -1411,6 +1474,10 @@ paths:
           $ref: '#/components/responses/ForbiddenDecision'
         '422':
           $ref: '#/components/responses/DbConstraintViolation'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/verifications:
     get:
       tags:
@@ -1488,19 +1555,39 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
         '502':
           $ref: '#/components/responses/IntegrationUnavailable'
         '503':
           $ref: '#/components/responses/IntegrationNotConnected'
+      description: |
+        Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
+        state = verifying; trạng thái khác trả 422 CASE_INVALID_TRANSITION (task T2.C6, đề xuất). KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
+        POST /admin/cases/{id}/verification/claim (task T2.C3).
+        Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
+        bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
+        is_preliminary = true như claim.
   /admin/cases/{id}/verification/{condition_code}:
     patch:
       tags:
       - verification
       summary: Ghi kết quả chính thức cho một điều kiện Điều 55
+      description: If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version), không phải
+        VerificationCheck.version; thành công thì version hồ sơ tăng và trả trong ETag (docs/04 QT-VD1, task
+        T2.C13). Chỉ bốn khoản Điều 55; kiểm bổ sung thứ năm ghi qua supplementary_check_results của
+        /approve (QT-V55-6).
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       - name: condition_code
         in: path
         required: true
@@ -1539,8 +1626,17 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationCheck'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version), dạng "<version>".
+              schema:
+                type: string
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/escrow:
@@ -2075,8 +2171,33 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - case_ids
+              - officer_id
+              - role_code
+              description: Thân POST /admin/cases/bulk-assign (task T2.C3). Mã quyền case.bulk_assign.
+              properties:
+                case_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                officer_id:
+                  type: string
+                  format: uuid
+                role_code:
+                  type: string
+                  enum:
+                  - receiving_officer
+                  - verification_officer
+                note:
+                  type:
+                  - string
+                  - 'null'
       responses:
         '200':
           description: Thành công
@@ -2086,7 +2207,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/BulkAssignResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2162,8 +2283,29 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - text
+              - visibility
+              description: |
+                Thân POST /admin/cases/{id}/notes (task T2.C3, báo cáo T2.9). Ghi một dòng case_state_history
+                action_code = note (transaction V005), không đổi trạng thái. internal: is_internal_note = true,
+                visible_to_citizen = false, mã quyền case.internal_note. citizen: gửi công dân xem, visible_to_citizen =
+                true. Ghi chú không thay được lý do từ chối (ràng buộc 7).
+                Quyền của visibility = citizen (task T2.C5, báo cáo T2.6d, đề xuất; CC-181): cũng mã case.internal_note
+                (không thêm mã quyền thứ 91), cộng điều kiện người gọi là cán bộ đang được phân công hồ sơ
+                (case_assignment hiện hành) hoặc unit_leader trong phạm vi; không đạt: 403 PERMISSION_DENIED. Không
+                dùng ghi chú gửi công dân để yêu cầu bổ sung (đi qua request-supplement, có hạn 15 ngày).
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+                visibility:
+                  type: string
+                  enum:
+                  - internal
+                  - citizen
       responses:
         '201':
           description: Thành công
@@ -2173,7 +2315,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseTimelineEntry'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2572,7 +2714,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/RejectReason'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
         '401':
@@ -2601,8 +2743,39 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - name
+              - description
+              - legal_basis
+              description: Thân PUT /admin/reject-reasons/{code} (task T2.C3). Mã quyền config.business_rule.
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                description:
+                  type: string
+                  minLength: 1
+                legal_basis:
+                  type: string
+                  minLength: 1
+                related_condition:
+                  oneOf:
+                  - $ref: common.yaml#/components/schemas/VerificationConditionCode
+                  - type: 'null'
+                is_appealable:
+                  type: boolean
+                appeal_days:
+                  type: integer
+                  minimum: 1
+                remediation_hint:
+                  type:
+                  - string
+                  - 'null'
+                sort_order:
+                  type: integer
+                is_active:
+                  type: boolean
       responses:
         '200':
           description: Thành công
@@ -2612,7 +2785,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/RejectReason'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2690,11 +2863,25 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/WorkloadReport'
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+      parameters:
+      - name: admin_unit_code
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items:
+            type: string
+      - name: registry_branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
   /admin/workload/rebalance:
     post:
       tags:
@@ -2708,8 +2895,47 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - role_code
+              - moves
+              description: |
+                Thân POST /admin/workload/rebalance (task T2.C3, đề xuất). Lãnh đạo chỉ định từng hồ sơ chuyển sang
+                cán bộ nào; hệ thống không tự chọn. assignment_reason ghi auto_rebalance khi lãnh đạo dùng gợi ý,
+                reassign khi chỉ định tay.
+              properties:
+                role_code:
+                  type: string
+                  enum:
+                  - receiving_officer
+                  - verification_officer
+                moves:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                    - case_id
+                    - to_officer_id
+                    properties:
+                      case_id:
+                        type: string
+                        format: uuid
+                      to_officer_id:
+                        type: string
+                        format: uuid
+                assignment_reason:
+                  type: string
+                  enum:
+                  - auto_rebalance
+                  - reassign
+                  default: reassign
+                note:
+                  type:
+                  - string
+                  - 'null'
       responses:
         '200':
           description: Thành công
@@ -2719,7 +2945,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/BulkAssignResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2735,14 +2961,22 @@ paths:
       summary: Thu hồi hồ sơ khi còn ở draft hoặc submitted
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              description: Thân POST /cases/{id}/cancel (task T2.C3).
+              properties:
+                reason_text:
+                  type:
+                  - string
+                  - 'null'
+                  maxLength: 1000
+                  description: Lý do rút do công dân tự ghi, không bắt buộc. Lưu case_state_history.reason_text.
       responses:
         '200':
           description: Thành công
@@ -2752,7 +2986,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/CaseStateResult'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2763,6 +2997,13 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+      description: |
+        Công dân rút hồ sơ. Trạng thái được rút: CẦN CHỐT CC-119 (docs/01 mục 3.2 và docs/03 mục 6.1
+        nói khác nhau); tới khi chốt theo cạnh của docs/01 mục 3.3 (draft, published chưa có cọc,
+        deposit_held trước công chứng khi hai bên xác nhận). Hồ sơ nháp không ghi mốc sổ cái; trạng thái
+        khác ghi nhật ký và ghi mốc. Lý do hủy là lời của công dân, không phải quyết định hành chính.
   /cases/{id}/fee-estimate:
     get:
       tags:
@@ -2997,7 +3238,182 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+  /admin/cases/{id}/verification/claim:
+    post:
+      tags:
+      - cases-officer
+      - verification
+      summary: Nhận việc xác thực pháp lý (received sang verifying)
+      description: |
+        Task T2.C3 (báo cáo T2.6, CẦN CHỐT T2.6-VERIFY-CLAIM). Cạnh received -> verifying của docs/01 mục
+        3.3, người làm là cán bộ xác thực, mã quyền case.verify.claim (áp giới hạn hình thức giao dịch
+        được giao, docs/06 mục 1.4). Tự phân công người gọi với role_code verification_officer nếu hồ sơ
+        chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy máy kiểm
+        Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
+        lô (case_step_change). Đề xuất của tài liệu.
+        Kết quả máy kiểm lúc nhận việc là SƠ BỘ (task T2.C5, báo cáo T2.6d, đề xuất): verification_check và
+        supplementary_check ghi is_preliminary = true. Kết quả chính thức (is_preliminary = false, có
+        checked_by) chỉ do cán bộ ghi qua PATCH /admin/cases/{id}/verification/{condition_code} với mã quyền
+        case.eligibility.decide (docs/02 QT-01, docs/03 mục 6.7).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VerificationDetail'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /cases/{id}/intake-receipt:
+    get:
+      tags:
+      - cases-citizen
+      summary: Giấy tiếp nhận hồ sơ điện tử
+      description: |
+        Task T2.C3 (docs/01 mục 2 bước 2 và mục 3.3 cạnh submitted -> received: sinh giấy tiếp nhận điện
+        tử công dân tải được). Tệp là PDF ký PAdES lưu ở case_state_history.signed_document_key của dòng
+        action_code = receive. Mẫu và nội dung giấy: CẦN CHỐT CC-170. Hồ sơ chưa tiếp nhận: 404.
+        Đề xuất của tài liệu.
+        Task T2.C5 (báo cáo T2.6d, đề xuất): transaction-service đổi signed_document_key thành presigned URL
+        bằng gRPC DocumentService.GetDownloadUrl (case_id, storage_key); khoá lưu không rời service (QT-C11).
+        Mã trả: chưa tiếp nhận — 404 NOT_FOUND, details trường case, vấn đề not_received; đã tiếp nhận mà
+        chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
+        trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
+        hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
+        Task T2.C6 (đề xuất, ghi theo hiện thực T2.6): signed_document_key có giá trị mà
+        DocumentService.GetDownloadUrl trả NOT_FOUND (tệp chưa có trong kho đối tượng) cũng trả 404
+        NOT_FOUND, details trường intake_receipt, vấn đề not_generated, như trường hợp khoá rỗng; không
+        trả 502 vì document-service đã phản hồi.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DocumentDownload'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /case-procedures:
+    get:
+      tags:
+      - cases-citizen
+      security: []
+      summary: Các bước và thời hạn xử lý dự kiến theo hình thức giao dịch
+      description: |
+        Task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4; báo cáo T2.8). Công khai, không cần
+        đăng nhập. Bước áp dụng theo docs/01 mục 1.1 bảng bước theo hình thức; thời hạn lấy từ
+        system_setting (sla_step2_receive_days, sla_step3_verify_days, sla_step4_publish_days,
+        sla_step7_register_days), tính theo ngày làm việc (working_calendar). Bước không có khoá thời
+        hạn trả sla_working_days = null, không tự đặt số. Thành phần hồ sơ theo hình thức lấy ở
+        GET /document-types (document-service). Đề xuất của tài liệu.
+      parameters:
+      - name: case_type
+        in: query
+        required: true
+        schema:
+          $ref: common.yaml#/components/schemas/CaseType
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseProcedure'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+  /admin/cases/{id}/assignable-officers:
+    get:
+      tags:
+      - cases-officer
+      summary: Cán bộ có thể nhận phân công cho một hồ sơ
+      description: |
+        Task T2.C3 (báo cáo T2.9, CẦN CHỐT T2.9-OFFICER-LIST). transaction-service gọi
+        AccessService.ListOfficersForAssignment theo admin_unit_code, case_type của hồ sơ và role_code,
+        rồi gắn số hồ sơ đang phân công. Mã quyền case.reassign. Không trả quản trị hệ thống.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - name: role_code
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - receiving_officer
+          - verification_officer
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AssignableOfficer'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
 components:
+  parameters:
+    IdempotencyKeyOptional:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+        Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+      schema:
+        type: string
+        maxLength: 64
   securitySchemes:
     citizenToken:
       $ref: common.yaml#/components/securitySchemes/citizenToken
@@ -3023,7 +3439,8 @@ components:
         hình thức được giao cho tài khoản này (chặng 2 của luồng kiểm quyền, ngay
         sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu);
         DATA_SCOPE_DENIED hồ sơ ngoài địa bàn phụ trách;
-        AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân.
+        AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân;
+        AUTH_SIGNATURE_INVALID chữ ký có nhưng không hợp lệ (QT-SIG2, task T2.C10).
       content:
         application/json:
           schema:
@@ -3042,7 +3459,10 @@ components:
           schema:
             $ref: common.yaml#/components/schemas/ErrorEnvelope
     IntegrationUnavailable:
-      description: Hệ thống ngoài không phản hồi
+      description: |
+        INTEGRATION_UNAVAILABLE. Hệ thống ngoài không phản hồi, hoặc bước kiểm do
+        service khác của sàn thực hiện không đi tới kết luận được ghi lại (ví dụ
+        DocumentService.VerifySignature trả UNAVAILABLE; docs/04 mục 1.5, task T2.C10).
       content:
         application/json:
           schema:
@@ -3126,6 +3546,7 @@ components:
           type:
           - string
           - 'null'
+          description: null tới khi chốt CC-168; không đọc từ land_parcel.certificate.
         term_type:
           $ref: common.yaml#/components/schemas/LandUseTermType
         cover_image_url:
@@ -3138,7 +3559,16 @@ components:
           - 'null'
           format: date-time
         centroid:
-          $ref: common.yaml#/components/schemas/Point
+          oneOf:
+          - $ref: common.yaml#/components/schemas/Point
+          - type: 'null'
+          description: Tâm thửa từ land_parcel.public_parcel_geometry; null khi thửa chưa có hình học.
+      description: |
+        Tin rao bán dạng tóm tắt. Nguồn (task T2.C3, báo cáo T2.6): cột tin từ view transaction.public_listing;
+        map_sheet_no, parcel_no từ shared.public_land_parcel; centroid từ land_parcel.public_parcel_geometry
+        (view công khai, cùng vai trò gddd_public_read). case_code và certificate_no KHÔNG có trong view công
+        khai: transaction-service đọc case_code bằng tài khoản dịch vụ; certificate_no trả null. Có công
+        khai hai trường này hay không: CẦN CHỐT CC-168 (mã cũ T1.C1-PUBLIC-COLUMNS).
     AllowedCaseTypes:
       type: object
       description: |
@@ -3332,6 +3762,10 @@ components:
         Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
         và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
         mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+
+        Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
+        verification_code khác null. status = confirmed mà verification_code null (khoảng giữa
+        lúc lô được xác nhận và lúc gán mã) thì vẫn hiển thị "đang chờ ghi mốc".
       properties:
         status:
           $ref: common.yaml#/components/schemas/AnchorStatus
@@ -3341,9 +3775,10 @@ components:
           - 'null'
           description: |
             Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
-            status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
-            cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
-            mốc", không sinh mã.
+            status khác confirmed hoặc chưa gán mã. Từ task T2.C10 (đề xuất mặc định, CC-103
+            còn mở): khoá tra cứu ngẫu nhiên 16 byte, base64url không đệm, đúng 22 ký tự, đọc
+            từ blockchain.verification_code qua AnchorService (QT-VC3, QT-VC9, QT-VC10); không
+            phải tx_hash. Hiển thị nguyên văn. Không bao giờ sinh mã ở service này.
         anchored_at:
           type:
           - string
@@ -3980,6 +4415,50 @@ components:
             - string
             - 'null'
             format: date-time
+          decision_anchor:
+            oneOf:
+            - $ref: '#/components/schemas/PublicAnchorRef'
+            - type: 'null'
+            description: |
+              Task T2.C3 (báo cáo T2.8, CẦN CHỐT T2.8-CASE-ANCHOR). Mốc ghi trên lớp sổ cái primary của quyết định
+              gần nhất trong ba loại: duyệt và từ chối (case_approval, case_rejection, ghi mốc ngay) và trả lại
+              (returned, case_step_change, ghi mốc theo lô — thống nhất ở task T2.C5, báo cáo T2.6d: trả lại kéo
+              theo nghĩa vụ hành chính riêng, docs/01 mục 3.2, nên vẫn hiện mốc). null khi hồ sơ chưa có quyết
+              định nào. Có quyết định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện
+              hiển thị "đang chờ ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
+          handling_agency:
+            type:
+            - object
+            - 'null'
+            description: |
+              Cơ quan đang xử lý hồ sơ (task T2.C3, báo cáo T2.8). registry_branch lấy qua
+              AccessService.ResolveRegistryBranch theo admin_unit_code của hồ sơ; null khi phường, xã chưa gán chi
+              nhánh. Hồ sơ nháp (draft) trả null cả khối.
+            properties:
+              admin_unit:
+                $ref: common.yaml#/components/schemas/AdminUnitRef
+              registry_branch:
+                oneOf:
+                - $ref: common.yaml#/components/schemas/RegistryBranchRef
+                - type: 'null'
+          reject_reason:
+            type:
+            - object
+            - 'null'
+            description: Có khi state = rejected. Lý do mẫu và căn cứ pháp lý chốt lúc quyết định; công
+              dân có quyền khiếu nại trong appeal_days (task T2.C3).
+            properties:
+              code:
+                type: string
+              name:
+                type: string
+              legal_basis:
+                type: string
+              appeal_deadline_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
     CasePatchRequest:
       type: object
       description: |
@@ -5256,8 +5735,8 @@ components:
           type: boolean
         is_editable:
           type: boolean
-          description: false với khoá không cho sửa qua API, ví dụ case_code_province_prefix.
-            Không có khoá nào bật tắt việc ghi mốc lên sổ cái.
+          description: false với khoá không cho sửa qua API, ví dụ case_code_province_prefix. Không có
+            khoá nào bật tắt việc ghi mốc lên sổ cái.
         effective_from:
           type:
           - string
@@ -5265,3 +5744,266 @@ components:
           format: date-time
         version:
           type: integer
+    CitizenCaseListMeta:
+      allOf:
+      - $ref: common.yaml#/components/schemas/PageMeta
+      - type: object
+        required:
+        - state_counts
+        description: |
+          Task T2.C3 (báo cáo T2.8, C-07, C-08). state_counts đếm mọi hồ sơ của công dân theo case_state,
+          không theo bộ lọc state của yêu cầu, để thanh tab nhóm trạng thái không đổi khi chọn tab. Nhóm
+          hiển thị (đang xử lý, chờ công dân, đã xong) do giao diện gộp từ các khoá này; API không đặt tên nhóm.
+        properties:
+          state_counts:
+            type: object
+            description: Khoá là giá trị case_state; trạng thái không có hồ sơ có thể vắng mặt (hiểu là
+              0).
+            additionalProperties:
+              type: integer
+              minimum: 0
+    DocumentDownload:
+      type: object
+      required:
+      - download_url
+      - expires_at
+      description: Đường tải tệp qua presigned URL ngắn hạn; khoá lưu tệp không rời service (QT-C11).
+        Task T2.C3.
+      properties:
+        download_url:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        file_name:
+          type:
+          - string
+          - 'null'
+        signed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    CaseProcedure:
+      type: object
+      required:
+      - case_type
+      - steps
+      properties:
+        case_type:
+          $ref: common.yaml#/components/schemas/CaseType
+        steps:
+          type: array
+          items:
+            type: object
+            required:
+            - step_no
+            - step_label
+            - applies
+            properties:
+              step_no:
+                type: integer
+                minimum: 1
+                maximum: 8
+              step_label:
+                type: string
+              applies:
+                type: boolean
+                description: false với bước hình thức này bỏ qua (ví dụ bước 4, 5 với tặng cho, thừa kế).
+              sla_working_days:
+                type:
+                - integer
+                - 'null'
+                minimum: 0
+              handled_by:
+                type:
+                - string
+                - 'null'
+                description: Bên thực hiện theo docs/01 mục 3.3 (ví dụ "Cán bộ tiếp nhận cấp xã"), chuỗi
+                  hiển thị.
+    AssignableOfficer:
+      type: object
+      required:
+      - id
+      - full_name
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        unit_name:
+          type:
+          - string
+          - 'null'
+        open_case_count:
+          type: integer
+          minimum: 0
+          description: Số hồ sơ đang phân công (case_assignment chưa released_at), để chọn người ít việc.
+        case_load_limit:
+          type:
+          - integer
+          - 'null'
+          description: Giá trị officer_case_load_limit của system_setting.
+    WorkloadReport:
+      type: object
+      required:
+      - officers
+      - steps
+      - computed_at
+      description: |
+        GET /admin/workload (task T2.C3, theo tên trường web đọc ở T2.9, đề xuất). Trong phạm vi dữ liệu của
+        lãnh đạo gọi. Số trung bình là số ngày làm việc, null khi chưa có hồ sơ nào để tính.
+      properties:
+        officers:
+          type: array
+          items:
+            type: object
+            required:
+            - officer
+            - open_case_count
+            - breached_case_count
+            properties:
+              officer:
+                $ref: common.yaml#/components/schemas/OfficerRef
+              role_code:
+                type: string
+              open_case_count:
+                type: integer
+                minimum: 0
+              breached_case_count:
+                type: integer
+                minimum: 0
+              avg_processing_days:
+                type:
+                - number
+                - 'null'
+              case_load_limit:
+                type:
+                - integer
+                - 'null'
+        steps:
+          type: array
+          items:
+            type: object
+            required:
+            - step_no
+            properties:
+              step_no:
+                type: integer
+                minimum: 1
+                maximum: 8
+              avg_days:
+                type:
+                - number
+                - 'null'
+              limit_days:
+                type:
+                - integer
+                - 'null'
+                description: Từ system_setting sla_step*_days; null với bước không có khoá.
+        computed_at:
+          type: string
+          format: date-time
+    BulkAssignResult:
+      type: object
+      required:
+      - assigned
+      - skipped
+      description: Kết quả phân công hàng loạt và cân đối tải (task T2.C3). Mỗi hồ sơ xử lý độc lập; lỗi
+        một hồ sơ không làm hỏng các hồ sơ khác.
+      properties:
+        assigned:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseAssignment'
+        skipped:
+          type: array
+          items:
+            type: object
+            required:
+            - case_id
+            - error_code
+            properties:
+              case_id:
+                type: string
+                format: uuid
+              error_code:
+                type: string
+                description: Mã lỗi docs/04 mục 1.5, ví dụ DATA_SCOPE_DENIED, CASE_TYPE_NOT_ASSIGNED,
+                  CONFLICT_STALE_VERSION.
+    RejectReason:
+      type: object
+      required:
+      - code
+      - name
+      - legal_basis
+      - is_appealable
+      - appeal_days
+      - is_active
+      description: Một dòng transaction.reject_reason (task T2.C3). legal_basis không rỗng (chk_reject_legal_basis).
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        legal_basis:
+          type: string
+          minLength: 1
+        related_condition:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/VerificationConditionCode
+          - type: 'null'
+        is_appealable:
+          type: boolean
+        appeal_days:
+          type: integer
+          minimum: 1
+        remediation_hint:
+          type:
+          - string
+          - 'null'
+        sort_order:
+          type: integer
+        is_active:
+          type: boolean
+        version:
+          type: integer
+    Receipt:
+      type: object
+      required:
+      - id
+      - receipt_no
+      - amount_vnd
+      - method
+      - settled_at
+      description: Một lần nộp tiền đã thành công (payment_transaction.status = succeeded) của công dân,
+        kèm biên lai điện tử (task T2.C3).
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: payment_transaction.id.
+        receipt_no:
+          type: string
+        case_code:
+          type:
+          - string
+          - 'null'
+        fee_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeeType'
+        amount_vnd:
+          type: integer
+          format: int64
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        settled_at:
+          type: string
+          format: date-time
+        has_document:
+          type: boolean
+          description: false khi chưa có tệp biên lai (receipt_document_key trống).

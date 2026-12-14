@@ -209,6 +209,22 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Gọi lại cùng Idempotency-Key và cùng thân yêu cầu (docs/04 mục 1.6): trả lại kết quả
+                 *     của lần đầu, không ghi thêm. Header Idempotent-Replay = true. Đề xuất của tài liệu
+                 *     (task T2.C1, theo hiện thực T1.8b).
+                 *      */
+                200: {
+                    headers: {
+                        /** @description Luôn là true ở phản hồi này. */
+                        "Idempotent-Replay"?: "true";
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["IssuedPricePeriod"];
+                        };
+                    };
+                };
                 /** @description Thành công */
                 201: {
                     headers: {
@@ -223,6 +239,17 @@ export interface paths {
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                /** @description IDEMPOTENCY_KEY_REUSED khi cùng khoá nhưng thân yêu cầu khác lần trước;
+                 *     CONFLICT_DUPLICATE khi kỳ đã ghi mà không đọc lại được nội dung để so (docs/04 mục 1.6).
+                 *      */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -281,7 +308,8 @@ export interface paths {
                                 k_coefficient?: number;
                                 positions?: {
                                     position_code?: components["schemas"]["LandPricePosition"];
-                                    position_desc?: string;
+                                    /** @description Mô tả vị trí (land_price_table.position_desc, cột không bắt buộc). Có thể null hoặc vắng khi kỳ bảng giá không ghi mô tả; client dùng nhãn của position_code. */
+                                    position_desc?: string | null;
                                     /** Format: int64 */
                                     price_per_m2?: number;
                                     /** Format: int64 */
@@ -319,6 +347,11 @@ export interface paths {
          * @description Đề xuất của tài liệu (task T1.C6). Mỗi phần tử là một vùng giá (một đoạn đường) của
          *     phường, xã đã chọn, cùng loại đất và cùng vị trí; xếp theo price_per_m2 giảm dần.
          *
+         *     Thống nhất với GET /land-prices (task T2.C1, theo hiện thực T1.8b và docs/04 mục 3.10):
+         *     không xác định được kỳ bảng giá thì 404; có kỳ nhưng chưa có hệ số K hiệu lực thì 422
+         *     PRICE_REFERENCE_UNAVAILABLE, không trả giá chưa nhân K và không trả k_coefficient null.
+         *     Phường, xã không có vùng giá nào cho loại đất, vị trí đã chọn thì 200 với data rỗng.
+         *
          */
         get: {
             parameters: {
@@ -349,12 +382,13 @@ export interface paths {
                                 /** Format: int64 */
                                 price_per_m2?: number;
                                 /** Format: int64 */
-                                price_after_k_per_m2?: number | null;
+                                price_after_k_per_m2?: number;
                             }[];
                             meta?: components["schemas"]["LandPriceMeta"] & {
                                 land_type?: components["schemas"]["LandTypeRef"];
                                 position_code?: components["schemas"]["LandPricePosition"];
-                                k_coefficient?: number | null;
+                                /** @description Hệ số K đã nhân (numeric(6,4)). Thiếu hệ số hiệu lực thì cả endpoint trả 422. */
+                                k_coefficient?: number;
                             };
                         };
                     };
@@ -428,6 +462,9 @@ export interface paths {
          *     quy tắc làm tròn thì trả 422 PRICE_REFERENCE_UNAVAILABLE kèm details nêu trường
          *     thiếu; không trả một con số thay thế và không đoán vị trí 1.
          *
+         *     Tra thửa theo parcel_code qua gRPC LandParcelService.GetParcelByCode (thêm ở task
+         *     T2.C1); không có thửa thì 404. effective_on sai định dạng thì 400.
+         *
          */
         get: {
             parameters: {
@@ -455,6 +492,7 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 404: components["responses"]["NotFound"];
                 422: components["responses"]["UnprocessableEntity"];
                 429: components["responses"]["RateLimited"];
@@ -479,6 +517,9 @@ export interface paths {
          * Vùng giá trị trong một phường, xã
          * @description Đề xuất của tài liệu (task T1.C6). Danh sách vùng giá (đoạn đường) của một phường,
          *     xã trong kỳ bảng giá đang áp dụng; dùng dựng ô chọn "Đường / Khu vực" ở C-12.
+         *     Không có kỳ bảng giá hiệu lực tại effective_on thì 404 NOT_FOUND kèm details issue
+         *     no_effective_period (task T2.C1, theo hiện thực T1.8b); có kỳ mà phường, xã không có
+         *     vùng nào thì 200 với data rỗng.
          *
          */
         get: {
@@ -512,6 +553,7 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                404: components["responses"]["NotFound"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -667,12 +709,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         LandTypeRef: {
             /** @example ODT */
@@ -732,7 +792,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

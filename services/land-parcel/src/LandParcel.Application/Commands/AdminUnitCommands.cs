@@ -162,6 +162,7 @@ public sealed class AdminUnitCommands(ILandParcelDb db, ActorContext actor, ICat
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.DataEdit,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "admin_unit_mapping.create",
             ActionLabel = "Thêm dòng ánh xạ địa chỉ cũ sang đơn vị hành chính hiện hành",
             ActorRoleCode = actor.PrimaryRole,
@@ -238,6 +239,7 @@ public sealed class AdminUnitCommands(ILandParcelDb db, ActorContext actor, ICat
         AuditRecorder.Record(db.Context, new AuditEntry
         {
             Category = AuditCategory.ConfigChange,
+            SourceService = ServiceIdentity.Name,
             ActionCode = "admin_unit.create_version",
             ActionLabel = "Tạo phiên bản mới của danh mục đơn vị hành chính",
             ActorRoleCode = actor.PrimaryRole,
@@ -319,6 +321,7 @@ public sealed class AdminUnitCommands(ILandParcelDb db, ActorContext actor, ICat
             AuditRecorder.Record(db.Context, new AuditEntry
             {
                 Category = AuditCategory.ConfigChange,
+                SourceService = ServiceIdentity.Name,
                 ActionCode = "admin_unit.import_catalog",
                 ActionLabel = "Nạp danh mục đơn vị hành chính và bản đồ chuyển đổi địa chỉ",
                 ActorRoleCode = actor.PrimaryRole,

@@ -601,6 +601,63 @@ func (ParcelTradeStatus) EnumDescriptor() ([]byte, []int) {
 	return file_gddd_landparcel_v1_enums_proto_rawDescGZIP(), []int{9}
 }
 
+// Postgres: sync_error_status.
+// Thêm ở task T2.C5 cho IlisService.QueueReconcileRequest.
+type SyncErrorStatus int32
+
+const (
+	SyncErrorStatus_SYNC_ERROR_STATUS_UNSPECIFIED   SyncErrorStatus = 0
+	SyncErrorStatus_SYNC_ERROR_STATUS_OPEN          SyncErrorStatus = 1
+	SyncErrorStatus_SYNC_ERROR_STATUS_INVESTIGATING SyncErrorStatus = 2
+	SyncErrorStatus_SYNC_ERROR_STATUS_RESOLVED      SyncErrorStatus = 3
+	SyncErrorStatus_SYNC_ERROR_STATUS_IGNORED       SyncErrorStatus = 4
+)
+
+// Enum value maps for SyncErrorStatus.
+var (
+	SyncErrorStatus_name = map[int32]string{
+		0: "SYNC_ERROR_STATUS_UNSPECIFIED",
+		1: "SYNC_ERROR_STATUS_OPEN",
+		2: "SYNC_ERROR_STATUS_INVESTIGATING",
+		3: "SYNC_ERROR_STATUS_RESOLVED",
+		4: "SYNC_ERROR_STATUS_IGNORED",
+	}
+	SyncErrorStatus_value = map[string]int32{
+		"SYNC_ERROR_STATUS_UNSPECIFIED":   0,
+		"SYNC_ERROR_STATUS_OPEN":          1,
+		"SYNC_ERROR_STATUS_INVESTIGATING": 2,
+		"SYNC_ERROR_STATUS_RESOLVED":      3,
+		"SYNC_ERROR_STATUS_IGNORED":       4,
+	}
+)
+
+func (x SyncErrorStatus) Enum() *SyncErrorStatus {
+	p := new(SyncErrorStatus)
+	*p = x
+	return p
+}
+
+func (x SyncErrorStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SyncErrorStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_gddd_landparcel_v1_enums_proto_enumTypes[10].Descriptor()
+}
+
+func (SyncErrorStatus) Type() protoreflect.EnumType {
+	return &file_gddd_landparcel_v1_enums_proto_enumTypes[10]
+}
+
+func (x SyncErrorStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SyncErrorStatus.Descriptor instead.
+func (SyncErrorStatus) EnumDescriptor() ([]byte, []int) {
+	return file_gddd_landparcel_v1_enums_proto_rawDescGZIP(), []int{10}
+}
+
 var File_gddd_landparcel_v1_enums_proto protoreflect.FileDescriptor
 
 const file_gddd_landparcel_v1_enums_proto_rawDesc = "" +
@@ -669,7 +726,13 @@ const file_gddd_landparcel_v1_enums_proto_rawDesc = "" +
 	"\x1ePARCEL_TRADE_STATUS_RESTRICTED\x10\x02\x12\x1f\n" +
 	"\x1bPARCEL_TRADE_STATUS_IN_CASE\x10\x03\x12\x1e\n" +
 	"\x1aPARCEL_TRADE_STATUS_LOCKED\x10\x04\x12%\n" +
-	"!PARCEL_TRADE_STATUS_NOT_DIGITIZED\x10\x05B\xcd\x01\n" +
+	"!PARCEL_TRADE_STATUS_NOT_DIGITIZED\x10\x05*\xb4\x01\n" +
+	"\x0fSyncErrorStatus\x12!\n" +
+	"\x1dSYNC_ERROR_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16SYNC_ERROR_STATUS_OPEN\x10\x01\x12#\n" +
+	"\x1fSYNC_ERROR_STATUS_INVESTIGATING\x10\x02\x12\x1e\n" +
+	"\x1aSYNC_ERROR_STATUS_RESOLVED\x10\x03\x12\x1d\n" +
+	"\x19SYNC_ERROR_STATUS_IGNORED\x10\x04B\xcd\x01\n" +
 	"\x16com.gddd.landparcel.v1B\n" +
 	"EnumsProtoP\x01Z=gddd-cantho/libs/go/gen/proto/gddd/landparcel/v1;landparcelv1\xa2\x02\x03GLX\xaa\x02\x12Gddd.Landparcel.V1\xca\x02\x12Gddd\\Landparcel\\V1\xe2\x02\x1eGddd\\Landparcel\\V1\\GPBMetadata\xea\x02\x14Gddd::Landparcel::V1b\x06proto3"
 
@@ -685,7 +748,7 @@ func file_gddd_landparcel_v1_enums_proto_rawDescGZIP() []byte {
 	return file_gddd_landparcel_v1_enums_proto_rawDescData
 }
 
-var file_gddd_landparcel_v1_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
+var file_gddd_landparcel_v1_enums_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
 var file_gddd_landparcel_v1_enums_proto_goTypes = []any{
 	(AdminUnitLevel)(0),    // 0: gddd.landparcel.v1.AdminUnitLevel
 	(AdminUnitStatus)(0),   // 1: gddd.landparcel.v1.AdminUnitStatus
@@ -697,6 +760,7 @@ var file_gddd_landparcel_v1_enums_proto_goTypes = []any{
 	(OwnershipForm)(0),     // 7: gddd.landparcel.v1.OwnershipForm
 	(ParcelSyncStatus)(0),  // 8: gddd.landparcel.v1.ParcelSyncStatus
 	(ParcelTradeStatus)(0), // 9: gddd.landparcel.v1.ParcelTradeStatus
+	(SyncErrorStatus)(0),   // 10: gddd.landparcel.v1.SyncErrorStatus
 }
 var file_gddd_landparcel_v1_enums_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -716,7 +780,7 @@ func file_gddd_landparcel_v1_enums_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_landparcel_v1_enums_proto_rawDesc), len(file_gddd_landparcel_v1_enums_proto_rawDesc)),
-			NumEnums:      10,
+			NumEnums:      11,
 			NumMessages:   0,
 			NumExtensions: 0,
 			NumServices:   0,

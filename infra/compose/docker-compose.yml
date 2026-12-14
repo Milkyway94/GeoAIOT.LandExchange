@@ -5,7 +5,8 @@
 # Bí mật: không có trong tệp này. Biến môi trường của container lấy từ ../../.env.example rồi
 # đè bằng ../../.env (gitignore). Cổng máy chủ có mặc định dải 154xx, chỉ gắn 127.0.0.1.
 # T1.9 thêm: pg_tileserv (infra/geo-tile), hai cụm API Gateway APISIX (infra/gateway), mật khẩu
-# tài khoản svc_*, dữ liệu giả lập. Realm Keycloak thuộc T2.1; mạng Besu thuộc T5.2, không đặt ở đây.
+# tài khoản svc_*, dữ liệu giả lập. T2.1 thêm: realm Keycloak dạng mã (infra/keycloak), giả lập VNeID
+# (infra/mocks/vneid). Mạng Besu thuộc T5.2, không đặt ở đây.
 
 name: landexchange-dev
 
@@ -44,13 +45,15 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
 
   # Nạp lược đồ db/ bằng db/nap-thu.sh, một lần rồi thoát. db/ mount chỉ đọc.
+  # Năm dịch vụ init in dòng "gddd-init-ok" khi lệnh init thoát 0: scripts/chay-init.sh (make up)
+  # dùng dòng này khi dockerd mất sự kiện thoát (container báo Up mà không còn tiến trình).
   db-init:
     <<: *env
     image: postgis/postgis:16-3.4
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec /scripts/db-init.sh"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; /scripts/db-init.sh && echo gddd-init-ok"]
     volumes:
       - ../../db:/db:ro
       - ./scripts/db-init.sh:/scripts/db-init.sh:ro
@@ -65,20 +68,22 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec /geo-tile/init.sh"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; /geo-tile/init.sh && echo gddd-init-ok"]
     volumes:
       - ../geo-tile:/geo-tile:ro
       - ./scripts/pg-scram.pl:/scripts/pg-scram.pl:ro
     restart: "no"
 
   # DỮ LIỆU GIẢ LẬP (gia-lap/du-lieu-gia-lap.sql), một lần rồi thoát. Không phải dữ liệu thật.
+  # national_id_pepper: muối băm số định danh của identity-service (cùng env_file), để national_id_hash của chủ sử
+  # dụng giả lập khớp công dân giả lập VNeID và land-parcel-service tự gắn theo QT-P1a (T2.21, V2 lần 3 G-SEED).
   dev-seed:
     <<: *env
     image: postgis/postgis:16-3.4
     depends_on:
       db-init:
         condition: service_completed_successfully
-    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; exec psql -X -q -v ON_ERROR_STOP=1 -f /gia-lap/du-lieu-gia-lap.sql"]
+    entrypoint: ["/bin/bash", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; psql -X -q -v ON_ERROR_STOP=1 -v national_id_pepper=\"$$GDDD_NATIONAL_ID_PEPPER\" -f /gia-lap/du-lieu-gia-lap.sql && echo gddd-init-ok"]
     volumes:
       - ./gia-lap:/gia-lap:ro
     restart: "no"
@@ -166,7 +171,7 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "/scripts/kafka-init.sh"]
+    entrypoint: ["/bin/bash", "-c", "/bin/bash /scripts/kafka-init.sh && echo gddd-init-ok"]
     volumes:
       - ./kafka/topics.txt:/config/topics.txt:ro
       - ./scripts/kafka-init.sh:/scripts/kafka-init.sh:ro
@@ -195,15 +200,19 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "/scripts/rabbitmq-init.sh"]
+    entrypoint: ["/bin/sh", "-c", "/bin/sh /scripts/rabbitmq-init.sh && echo gddd-init-ok"]
     volumes:
       - ./rabbitmq/definitions.json:/config/definitions.json:ro
       - ./scripts/rabbitmq-init.sh:/scripts/rabbitmq-init.sh:ro
     restart: "no"
 
+  # Ảnh minio/minio trên Docker Hub đã không còn kéo được công khai ("repository does not exist"), quay.io
+  # trả 401 (task T2.14). Dùng bản dựng MinIO của Chainguard, ghim theo digest: bản miễn phí chỉ có thẻ
+  # latest nên digest là cách ghim duy nhất. Ảnh có sẵn mc và sh, chạy người dùng 65532.
+  # Bản MinIO trong digest này: RELEASE.2026-12-10T19-06-49Z.
   minio:
     <<: *env
-    image: minio/minio:RELEASE.2025-04-08T15-41-24Z
+    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
     command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "127.0.0.1:${MINIO_HOST_PORT:-15400}:9000"
@@ -213,6 +222,18 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "mc", "ready", "local"]
+
+  # Tạo bucket của service (task T2.12), một lần rồi thoát. Tên bucket theo appsettings.json của service:
+  # document-service Storage:Bucket, land-parcel-service RestrictionScans:Bucket. document-service báo
+  # /readyz 503 khi bucket chưa có. Ảnh MinIO của Chainguard có sẵn mc và sh.
+  minio-init:
+    <<: *env
+    image: cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c", "mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" >/dev/null && mc mb --ignore-existing local/case-documents local/land-parcel-restriction-scans && echo gddd-init-ok"]
+    restart: "no"
 
   clickhouse:
     <<: *env
@@ -230,23 +251,68 @@ services:
       <<: *hc
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8123/ping"]
 
-  # Keycloak dev mode, lưu trữ dev-file. Chưa có realm: realm công dân và cán bộ là task T2.1.
+  # Keycloak dev mode, lưu trữ dev-file. Realm dạng mã (task T2.1): infra/keycloak/realms/*.json nạp
+  # bằng --import-realm khi realm chưa có trong volume. Sửa tệp realm rồi: make keycloak-reset.
+  # Giá trị ${...} trong tệp realm Keycloak thay từ biến môi trường của container.
   keycloak:
     <<: *env
     image: quay.io/keycloak/keycloak:26.4.7
-    command: ["start-dev"]
+    # infra/keycloak/scripts/khoi-dong.sh tính KC_PROXY_TRUSTED_ADDRESSES từ dải của mạng keycloak-edge rồi
+    # chạy kc.sh với tham số của command (task T2.17).
+    entrypoint: ["/opt/gddd/khoi-dong.sh"]
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_PORT: "8080"
+      # IP người dùng (phiên, sự kiện đăng nhập) lấy từ X-Forwarded-For do gateway đặt (T2.17). Chỉ tin header
+      # từ hai gateway qua mạng keycloak-edge: khoi-dong.sh đặt KC_PROXY_TRUSTED_ADDRESSES, không đặt ở đây.
+      # Yêu cầu từ nguồn khác (service trong mạng mặc định, cổng 127.0.0.1 của máy chủ) bị bỏ header proxy.
+      KC_PROXY_HEADERS: xforwarded
+      KC_EDGE_ALIAS: keycloak-edge
+      # Hostname v2: URL trình duyệt (frontend) cố định, URL kênh sau (token, userinfo, JWKS trong
+      # discovery) theo URL của yêu cầu. Thiếu dòng này thì gateway đọc discovery qua keycloak:8080 nhưng
+      # nhận jwks_uri là localhost:<cổng gateway>, không gọi được từ trong container.
+      KC_HOSTNAME: "${KC_HOSTNAME:-http://localhost:${KEYCLOAK_HOST_PORT:-15480}}"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # URL trình duyệt thấy của từng realm, cũng là iss của token (docs/04 mục 2.3): realm công dân
+      # đi qua gateway-public, realm cán bộ qua gateway-admin (giới hạn dải IP, docs/06 mục 5.6).
+      KC_CITIZENS_FRONTEND_URL: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}"
+      KC_OFFICERS_FRONTEND_URL: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}"
+      VNEID_MOCK_ISSUER: "${VNEID_MOCK_ISSUER:-http://localhost:${VNEID_MOCK_HOST_PORT:-15491}}"
+      VNEID_MOCK_INTERNAL_URL: "http://vneid-mock:8080"
     ports:
       - "127.0.0.1:${KEYCLOAK_HOST_PORT:-15480}:8080"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ../keycloak/realms:/opt/keycloak/data/import:ro
+      - ../keycloak/scripts/khoi-dong.sh:/opt/gddd/khoi-dong.sh:ro
+    networks:
+      default: {}
+      # Hai gateway gọi Keycloak qua bí danh keycloak-edge (chỉ có trên mạng này), nên địa chỉ nguồn luôn
+      # nằm trong dải tin cậy. Service khác gọi keycloak:8080 qua mạng mặc định, không được tin header proxy.
+      keycloak-edge:
+        aliases: [keycloak-edge]
     healthcheck:
       <<: *hc
       start_period: 30s
       # Image không có curl: gọi cổng quản trị 9000 bằng /dev/tcp của bash.
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q 'HTTP/1.1 200' <&3"]
+
+  # Giả lập VNeID (infra/mocks/vneid), IdP môi giới duy nhất của realm công dân. Dữ liệu GIẢ LẬP.
+  # Không gọi VNeID thật.
+  vneid-mock:
+    <<: *env
+    build:
+      context: ../mocks/vneid
+    image: landexchange-dev/vneid-mock:local
+    environment:
+      VNEID_MOCK_ISSUER: "${VNEID_MOCK_ISSUER:-http://localhost:${VNEID_MOCK_HOST_PORT:-15491}}"
+      VNEID_MOCK_REDIRECT_PREFIXES: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/realms/citizens/broker/vneid/"
+    ports:
+      - "127.0.0.1:${VNEID_MOCK_HOST_PORT:-15491}:8080"
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/vneid-mock", "-healthcheck"]
 
   # Giả lập VNPT iLIS (infra/mocks/ilis). Dữ liệu GIẢ LẬP. Không gọi iLIS thật.
   ilis-mock:
@@ -273,6 +339,8 @@ services:
       - ../gateway/apisix/plugins:/opt/gddd:ro
     ports:
       - "127.0.0.1:${GATEWAY_PUBLIC_HOST_PORT:-15485}:9080"
+    # keycloak-edge: đường duy nhất tới Keycloak mà Keycloak tin X-Forwarded-For (T2.17).
+    networks: [default, keycloak-edge]
     healthcheck: &apisix_hc
       <<: *hc
       # Image không có curl, sh là dash: dùng /dev/tcp của bash, đọc dòng trạng thái của /status.
@@ -294,7 +362,451 @@ services:
       - ../gateway/apisix/plugins:/opt/gddd:ro
     ports:
       - "127.0.0.1:${GATEWAY_ADMIN_HOST_PORT:-15486}:9080"
+    # keycloak-edge: đường duy nhất tới Keycloak mà Keycloak tin X-Forwarded-For (T2.17).
+    networks: [default, keycloak-edge]
     healthcheck: *apisix_hc
+
+  # ---------------------------------------------------------------------------------------------
+  # V2 (task T2.12): service nghiệp vụ và giả lập còn lại, hồ sơ Compose "v2" (make up-v2). make up
+  # không dựng nhóm này. Mỗi service build từ Dockerfile của chính nó (ngữ cảnh gốc kho), cấu hình
+  # theo appsettings.json của service; giá trị bí mật lấy từ biến môi trường của container (.env.example,
+  # .env) qua lệnh export trong entrypoint, không viết vào tệp này. Không lộ cổng máy chủ: gọi qua hai
+  # gateway. Tên dịch vụ trùng tên node upstream trong infra/gateway/apisix/*.yaml.
+  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm. reporting-service
+  # chưa có mã nguồn nên chưa có ở đây; gateway trả 503 cho tuyến của nó.
+  # ---------------------------------------------------------------------------------------------
+
+  # Giả lập CA (infra/mocks/ca): ký số từ xa, OCSP, CRL. Dữ liệu GIẢ LẬP.
+  ca-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/ca
+    image: landexchange-dev/ca-mock:local
+    # Cây chứng thư giả lập sinh lần đầu rồi lưu vào volume, khởi động lại không đổi gốc tin cậy (T2.15).
+    # Tài khoản ký officer-gl-01..03 của cán bộ dev seed có số sê-ri, hiệu lực cố định (khớp gia-lap/du-lieu-gia-lap.sql);
+    # tài khoản ký công dân sinh khi có yêu cầu ký đầu tiên (T2.20). Nhịp tự xác nhận: CA_MOCK_SIGN_CONFIRM_DELAY.
+    environment:
+      CA_MOCK_STATE_FILE: /data/ca-state.json
+    volumes:
+      - ca-mock-data:/data
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/ca-mock", "-healthcheck"]
+
+  # Giả lập TSA RFC 3161 (infra/mocks/tsa). Dữ liệu GIẢ LẬP.
+  tsa-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/tsa
+    image: landexchange-dev/tsa-mock:local
+    # Chứng thư gốc và chứng thư ký TSA sinh lần đầu rồi lưu vào volume (T2.15).
+    environment:
+      TSA_MOCK_CA_CERT_FILE: /data/root.pem
+      TSA_MOCK_CA_KEY_FILE: /data/root.key
+      TSA_MOCK_TSA_CERT_FILE: /data/tsa.pem
+      TSA_MOCK_TSA_KEY_FILE: /data/tsa.key
+    volumes:
+      - tsa-mock-data:/data
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/tsa-mock", "-healthcheck"]
+
+  # Giả lập Kho bạc Nhà nước (infra/mocks/treasury, T2.15): tài khoản tạm giữ cọc, đề nghị chi, sao kê.
+  # Dữ liệu GIẢ LẬP trong bộ nhớ, không có dòng tiền thật. CẦN CHỐT: CC-15 — API thật của Kho bạc.
+  treasury-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/treasury
+    image: landexchange-dev/treasury-mock:local
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/treasury-mock", "-healthcheck"]
+
+  # Giả lập SMS Brandname (infra/mocks/sms). Không gửi tin thật.
+  sms-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/sms
+    image: landexchange-dev/sms-mock:local
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/sms-mock", "-healthcheck"]
+
+  # Giả lập Zalo ZNS (infra/mocks/zalo). Không gửi tin thật.
+  zalo-mock:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../mocks/zalo
+    image: landexchange-dev/zalo-mock:local
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/zalo-mock", "-healthcheck"]
+
+  identity-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/identity/Dockerfile
+    image: landexchange-dev/identity-service:local
+    depends_on: &svc_deps
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    environment:
+      Gddd__Outbox__BootstrapServers: kafka:9092
+      Gddd__Observability__UseOtlpExporter: "false"
+      # gRPC nội bộ (T2.2e): SettingService của transaction-service (cổng gRPC 8081); thay đổi cấu hình đến qua
+      # topic gddd.domain.setting (Kafka ở Gddd__Outbox__BootstrapServers).
+      Gddd__Grpc__TransactionService: http://transaction-service:8081
+      Gddd__Grpc__LandParcelService: http://land-parcel-service:8081
+      Gddd__Keycloak__CitizenClientId: citizen-portal
+      Gddd__Keycloak__OfficerClientId: officer-portal
+      Gddd__Keycloak__AdminClientId: identity-service-admin
+      # Đọc phiên công dân (GET /me/sessions) ở realm citizens, chỉ view-users (T2.15).
+      Gddd__Keycloak__CitizenAdminClientId: identity-service-citizen-sessions
+      Gddd__Keycloak__PublicBaseUrl: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/"
+      # redirect_uri được phép của GET /auth/vneid/authorize-url: đúng redirect URI của client citizen-portal trong
+      # realm citizens (infra/keycloak/realms). appsettings.json để trống nên thiếu dòng này thì đăng nhập công dân
+      # luôn 400 (T2.16).
+      Gddd__CitizenLogin__AllowedRedirectUris__0: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/dang-nhap/xu-ly"
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Identity=\"$$SVC_IDENTITY_PG_CONNECTION\" Gddd__Keycloak__CitizenClientSecret=\"$$KC_CITIZEN_PORTAL_CLIENT_SECRET\" Gddd__Keycloak__AdminClientSecret=\"$$KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET\" Gddd__Keycloak__CitizenAdminClientSecret=\"$$KC_IDENTITY_SERVICE_CITIZEN_SESSIONS_CLIENT_SECRET\"; exec dotnet Identity.Api.dll"]
+    healthcheck: &dotnet_hc
+      <<: *hc
+      start_period: 30s
+      # Ảnh aspnet không có curl: gọi /healthz cổng REST bằng /dev/tcp của bash.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
+
+  land-parcel-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/land-parcel/Dockerfile
+    image: landexchange-dev/land-parcel-service:local
+    depends_on:
+      <<: *svc_deps
+      elasticsearch: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    environment:
+      Observability__UseOtlpExporter: "false"
+      RestrictionScans__Endpoint: http://minio:9000
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__LandParcel=\"$$SVC_LAND_PARCEL_PG_CONNECTION\" RestrictionScans__AccessKey=\"$$MINIO_ROOT_USER\" RestrictionScans__SecretKey=\"$$MINIO_ROOT_PASSWORD\"; exec dotnet LandParcel.Api.dll"]
+    healthcheck: *dotnet_hc
+
+  transaction-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/transaction/Dockerfile
+    image: landexchange-dev/transaction-service:local
+    depends_on: *svc_deps
+    environment:
+      Observability__UseOtlpExporter: "false"
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Transaction=\"$$SVC_TRANSACTION_PG_CONNECTION\"; exec dotnet Transaction.Api.dll"]
+    healthcheck: *dotnet_hc
+
+  pricing-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/pricing/Dockerfile
+    image: landexchange-dev/pricing-service:local
+    depends_on: *svc_deps
+    environment:
+      Gddd__Outbox__BootstrapServers: kafka:9092
+      Gddd__Observability__UseOtlpExporter: "false"
+      Gddd__Grpc__LandParcelService: http://land-parcel-service:8081
+      Gddd__Grpc__IdentityService: http://identity-service:8081
+      Gddd__Auth__Authority: http://keycloak:8080/realms/officers
+      Gddd__Auth__Audience: gddd-admin-api
+      Gddd__Auth__RequireHttpsMetadata: "false"
+      # CẦN CHỐT: CC-106 — claim mang officer.id; để trống thì pricing-service từ chối mọi yêu cầu quản trị.
+      Gddd__Auth__OfficerIdClaim: ""
+      # DỮ LIỆU GIẢ LẬP (T2.18, V2 G6): thửa GL-000002 của gia-lap/du-lieu-gia-lap.sql thuộc vùng giá giả lập
+      # GL-Z01, vị trí 1. CẦN CHỐT: CC-104 — lược đồ chưa có bảng nối thửa với vùng, service đọc khai báo này.
+      Pricing__ZoneDeclarations__Items__0__ParcelId: 00000000-0000-4000-8000-00000000a002
+      Pricing__ZoneDeclarations__Items__0__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__0__PositionCode: position_1
+      # T2.22: thửa GL-000004 (giả lập) của make smoke-v2 mục 6e, cùng vùng, vị trí.
+      Pricing__ZoneDeclarations__Items__1__ParcelId: 00000000-0000-4000-8000-00000000a004
+      Pricing__ZoneDeclarations__Items__1__ZoneCode: GL-Z01
+      Pricing__ZoneDeclarations__Items__1__PositionCode: position_1
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Pricing=\"$$SVC_PRICING_PG_CONNECTION\"; exec dotnet Gddd.Pricing.Api.dll"]
+    healthcheck:
+      <<: *hc
+      start_period: 30s
+      # pricing-service đã có /healthz (V2 G9, T2.18): gọi bằng /dev/tcp của bash như service .NET khác.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *' 200 '* ]]"]
+
+  document-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/document/Dockerfile
+    image: landexchange-dev/document-service:local
+    depends_on:
+      <<: *svc_deps
+      minio: { condition: service_healthy }
+      ca-mock: { condition: service_healthy }
+      tsa-mock: { condition: service_healthy }
+    environment:
+      Gddd__Observability__UseOtlpExporter: "false"
+      # Token của hai realm mang aud gddd-admin-api, gddd-public-api (infra/keycloak/README.md); appsettings
+      # của service đặt "document-service", không token nào mang giá trị đó.
+      Auth__Officer__Audience: gddd-admin-api
+      Auth__Citizen__Audience: gddd-public-api
+      Storage__Endpoint: http://minio:9000
+      # Đầu nối CA (docs/05 mục 5.16): ký phiếu quyết định (/ca/v1/signatures), yêu cầu ký có xác nhận của cán bộ,
+      # công dân (/ca/v1/sign-requests, QT-SR8: chỉ ca-mock tự xác nhận) và chứng thư theo signer_ref
+      # (/ca/v1/signers/{ref}, QT-SB3) cùng một địa chỉ. Gắn chứng thư cán bộ: bảng document.signer_certificate_binding
+      # (dev seed, T2.20); không còn cấu hình Signatures:SignerBindings.
+      Signatures__RemoteSigningUrl: http://ca-mock:8080
+      Signatures__TsaUrl: http://tsa-mock:8080/tsa
+      # Tập tin cậy: gốc CA giả lập (chữ ký PAdES) và gốc TSA giả lập (dấu thời gian); chứng thư ký TSA ghim
+      # riêng. Ba tệp do trust-init lấy từ ca-mock, tsa-mock lúc make up-v2.
+      Signatures__TrustAnchorsPemPath: /trust/document-anchors.pem
+      Signatures__TsaCertificatesPemPath: /trust/tsa.pem
+      # Hồ sơ khoá tổ chức Văn phòng Đăng ký đất đai của ca-mock. CẦN CHỐT: CC-150.
+      Signatures__DecisionSigningKeyId: registry-office-org
+      # Yêu cầu ký có xác nhận (docs/04 mục 3.6a, T2.C11): mã nhà cung cấp ghi vào signer_certificate_binding và
+      # signing_request phải là ca_mock, khớp dòng gắn của dev seed. Thời hạn, chu kỳ thăm dò, chu kỳ quét hết hạn
+      # đặt bằng mặc định của appsettings.json (đề xuất; CẦN CHỐT: CC-194).
+      Signatures__RemoteSigningProviderCode: ca_mock
+      Signatures__SigningRequestTtl: "00:05:00"
+      Signatures__SigningRequestPollAfterSeconds: "2"
+      Signatures__SigningRequestSweepInterval: "00:00:30"
+    volumes:
+      - trust-bundle:/trust:ro
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Document=\"$$SVC_DOCUMENT_PG_CONNECTION\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\" Signatures__RemoteSigningToken=\"$$CA_MOCK_TOKEN\"; exec dotnet Gddd.Document.Api.dll"]
+    healthcheck: *dotnet_hc
+
+  # Lấy chứng thư gốc, chứng thư ký của ca-mock, tsa-mock vào volume trust-bundle cho service kiểm chữ ký và
+  # dấu thời gian (một lần rồi thoát). Hai giả lập giữ khoá trong volume ca-mock-data, tsa-mock-data (T2.15):
+  # khởi động lại giả lập không đổi gốc. Xoá volume (make down-v2) hoặc ca-mock báo "sinh cây chứng thư mới"
+  # trong nhật ký thì chạy lại trust-init rồi khởi động lại document-service, blockchain-service.
+  trust-init:
+    profiles: [v2]
+    image: curlimages/curl:8.11.1
+    user: "0"
+    depends_on:
+      ca-mock: { condition: service_healthy }
+      tsa-mock: { condition: service_healthy }
+    volumes:
+      - trust-bundle:/trust
+    entrypoint: ["/bin/sh", "-c", "set -e; curl -fsS http://ca-mock:8080/ca/v1/certs/root.pem -o /trust/ca-root.pem; curl -fsS http://tsa-mock:8080/ca.pem -o /trust/tsa-root.pem; curl -fsS http://tsa-mock:8080/tsa.pem -o /trust/tsa.pem; cat /trust/ca-root.pem /trust/tsa-root.pem > /trust/document-anchors.pem; chmod 644 /trust/*.pem; echo gddd-init-ok"]
+    restart: "no"
+
+  # Hộp thư SMTP của máy phát triển cho kênh thư điện tử của notification-service. Không gửi thư thật.
+  # CẦN CHỐT: T2.4-EMAIL-RELAY — máy chủ thư thật.
+  mailpit:
+    profiles: [v2]
+    image: axllent/mailpit:v1.27.4
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/mailpit", "readyz"]
+
+  # Ba service Go (services-go/). Ảnh distroless không có shell: biến GDDD_* đặt ở environment (đè giá trị
+  # chung của env_file), bí mật nội suy từ .env.example, .env (Makefile truyền --env-file). Cổng gRPC đặt
+  # 8081 cho khớp địa chỉ service .NET đang gọi (http://<tên>:8081). iss của token cán bộ là URL realm qua
+  # gateway-admin; JWKS lấy qua keycloak:8080 trong mạng Compose.
+  blockchain-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services-go/blockchain/Dockerfile
+    image: landexchange-dev/blockchain-service:local
+    depends_on: &go_deps
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    environment:
+      GDDD_SERVICE_NAME: blockchain-service
+      GDDD_ENV: dev
+      GDDD_GRPC_ADDR: ":8081"
+      GDDD_HTTP_ADDR: ":8080"
+      GDDD_PG_URL: "${SVC_BLOCKCHAIN_PG_URL:-}"
+      GDDD_KAFKA_BROKERS: kafka:9092
+      # Lớp 1 (local_hash_chain) luôn ghi; không có khoá tắt ghi mốc (ràng buộc 6).
+      GDDD_LEDGER_PRIMARY_NETWORK: local_hash_chain
+      GDDD_LEDGER_SECONDARY_NETWORK: none
+      # CẦN CHỐT: D-06 — chu kỳ gom lô; 600 giây là đề xuất của tài liệu.
+      GDDD_ANCHOR_BATCH_INTERVAL_SECONDS: "600"
+      # CẦN CHỐT: T2.3-CHAIN-VERIFY-INTERVAL — giá trị máy phát triển theo config.example.env.
+      GDDD_CHAIN_VERIFY_INTERVAL: 1h
+      GDDD_TSA_URL: http://tsa-mock:8080/tsa
+      GDDD_TSA_TRUST_ROOTS_FILE: /trust/tsa-root.pem
+      GDDD_TSA_TIMEOUT: 10s
+      GDDD_DECIDED_BY_PEPPER: "${BLOCKCHAIN_DECIDED_BY_PEPPER:-}"
+      GDDD_VERIFY_IP_PEPPER: "${BLOCKCHAIN_VERIFY_IP_PEPPER:-}"
+      # CẦN CHỐT: T2.3-VC1-FLOOR, T2.3-VC5-DELAY — giá trị máy phát triển theo config.example.env.
+      GDDD_VERIFY_RESPONSE_FLOOR: 200ms
+      GDDD_VERIFY_SCAN_DELAY_STEP: 500ms
+      GDDD_VERIFY_SCAN_DELAY_MAX: 10s
+      GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+      GDDD_OFFICER_REALM_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
+      GDDD_OFFICER_REALM_AUDIENCE: gddd-admin-api
+      GDDD_OFFICER_REALM_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
+    volumes:
+      - trust-bundle:/trust:ro
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/blockchain-service", "-healthcheck"]
+
+  notification-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services-go/notification/Dockerfile
+    image: landexchange-dev/notification-service:local
+    depends_on:
+      <<: *go_deps
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      GDDD_SERVICE_NAME: notification-service
+      GDDD_ENV: dev
+      GDDD_HTTP_ADDR: ":8080"
+      GDDD_PG_URL: "${SVC_NOTIFICATION_PG_URL:-}"
+      GDDD_RABBITMQ_URL: "amqp://${RABBITMQ_DEFAULT_USER:-}:${RABBITMQ_DEFAULT_PASS:-}@rabbitmq:5672/"
+      GDDD_REDIS_URL: "redis://:${REDIS_PASSWORD:-}@redis:6379/0"
+      GDDD_KAFKA_BROKERS: kafka:9092
+      GDDD_TRANSACTION_GRPC_ADDR: transaction-service:8081
+      GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+      # CẦN CHỐT: EV-04 — giãn cách thử lại; giá trị máy phát triển theo config.example.env.
+      GDDD_TASK_RETRY_BACKOFF: 2s,5s,15s,30s,60s
+      # CẦN CHỐT: T2.4-ZALO-API, T2.4-SMS-PROVIDER — kênh ngoài đi tới giả lập.
+      GDDD_ZALO_BASE_URL: http://zalo-mock:8080
+      GDDD_ZALO_ACCESS_TOKEN: "${ZALO_MOCK_ACCESS_TOKEN:-}"
+      GDDD_ZALO_TIMEOUT: 10s
+      GDDD_SMS_BASE_URL: http://sms-mock:8080
+      GDDD_SMS_TOKEN: "${SMS_MOCK_TOKEN:-}"
+      GDDD_SMS_BRANDNAME: "${SMS_MOCK_BRANDNAME:-}"
+      GDDD_SMS_TIMEOUT: 10s
+      GDDD_EMAIL_SMTP_ADDR: mailpit:1025
+      GDDD_EMAIL_FROM: "${NOTIFICATION_EMAIL_FROM:-}"
+      GDDD_EMAIL_REQUIRE_TLS: "false"
+      GDDD_EMAIL_TIMEOUT: 10s
+      GDDD_AUTH_CITIZEN_ISSUER: "${KC_CITIZENS_FRONTEND_URL:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/realms/citizens"
+      GDDD_AUTH_CITIZEN_AUDIENCE: gddd-public-api
+      GDDD_AUTH_CITIZEN_JWKS_URL: http://keycloak:8080/realms/citizens/protocol/openid-connect/certs
+      GDDD_AUTH_CITIZEN_SUBJECT_CLAIM: vneid_subject_id
+      GDDD_AUTH_OFFICER_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
+      GDDD_AUTH_OFFICER_AUDIENCE: gddd-admin-api
+      GDDD_AUTH_OFFICER_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
+      GDDD_AUTH_OFFICER_SUBJECT_CLAIM: sub
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/notification-service", "-healthcheck"]
+
+  integration-gateway:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services-go/integration-gateway/Dockerfile
+    image: landexchange-dev/integration-gateway:local
+    depends_on:
+      <<: *go_deps
+      redis: { condition: service_healthy }
+      ilis-mock: { condition: service_healthy }
+    environment:
+      GDDD_SERVICE_NAME: integration-gateway
+      GDDD_ENV: dev
+      GDDD_GRPC_ADDR: ":8081"
+      GDDD_HTTP_ADDR: ":8080"
+      GDDD_PG_URL: "${SVC_INTEGRATION_GATEWAY_PG_URL:-}"
+      GDDD_KAFKA_BROKERS: kafka:9092
+      GDDD_REDIS_URL: "redis://:${REDIS_PASSWORD:-}@redis:6379/0"
+      GDDD_LAND_PARCEL_GRPC_ADDR: land-parcel-service:8081
+      GDDD_IDENTITY_GRPC_ADDR: identity-service:8081
+      # AnchorService của blockchain-service (SyncError.anchor, T2.10c); bắt buộc từ moc-2 sau T2.10c.
+      GDDD_BLOCKCHAIN_GRPC_ADDR: blockchain-service:8081
+      # Mọi lời gọi iLIS đi tới giả lập. CẦN CHỐT: CC-08 — xác thực, thời hạn, giới hạn tần suất.
+      GDDD_ILIS_BASE_URL: http://ilis-mock:8080
+      GDDD_ILIS_BEARER_TOKEN: "${ILIS_MOCK_TOKEN:-}"
+      GDDD_ILIS_HTTP_TIMEOUT: 10s
+      GDDD_ILIS_RATE_LIMIT_PER_SECOND: "5"
+      GDDD_ILIS_RATE_LIMIT_BURST: "5"
+      # CẦN CHỐT: CC-79 — ngưỡng, thời gian mở bộ ngắt mạch.
+      GDDD_ILIS_CIRCUIT_FAILURE_THRESHOLD: "3"
+      GDDD_ILIS_CIRCUIT_OPEN_DURATION: 1m
+      # CẦN CHỐT: T1.7-STALE-JOB, T1.7b-GRPC-DEADLINE-MARGIN — giá trị máy phát triển.
+      GDDD_ILIS_STALE_JOB_AFTER: 6h
+      GDDD_ILIS_GRPC_DEADLINE_MARGIN: 200ms
+      GDDD_ILIS_WEBHOOK_TOKEN: "${INTEGRATION_GATEWAY_ILIS_WEBHOOK_TOKEN:-}"
+      GDDD_OFFICER_REALM_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
+      GDDD_OFFICER_REALM_AUDIENCE: gddd-admin-api
+      GDDD_OFFICER_REALM_JWKS_URL: http://keycloak:8080/realms/officers/protocol/openid-connect/certs
+    healthcheck:
+      <<: *hc
+      test: ["CMD", "/integration-gateway", "-healthcheck"]
+
+  # ---------------------------------------------------------------------------------------------
+  # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),
+  # build từ infra/web/Dockerfile. Không lộ cổng máy chủ: trình duyệt vào qua gateway, gateway là ingress cùng nguồn
+  # (docs/02 mục 2.1, dòng 843–844): http://localhost:<GATEWAY_PUBLIC_HOST_PORT>/ là cổng công dân (cùng nguồn với
+  # /api/v1 và /realms/citizens), http://localhost:<GATEWAY_ADMIN_HOST_PORT>/admin là cổng quản trị (cùng nguồn với
+  # /api/v1/admin và /realms/officers). Cổng quản trị không có tuyến trên gateway công khai.
+  # Không dùng env_file chung (x-env): web không cần bí mật nào của .env.example. NEXT_PUBLIC_* nhúng lúc build
+  # (build args); NEXT_PUBLIC_API_BASE_URL cố ý không đặt (mặc định "/api/v1" cùng nguồn).
+  # ---------------------------------------------------------------------------------------------
+  citizen-web:
+    profiles: [v2]
+    build:
+      context: ../../web
+      dockerfile: ../infra/web/Dockerfile
+      args:
+        PORTAL: citizen
+        # Tile vector qua gateway công khai (pg_tileserv, ADR-010); URL tuyệt đối vì MapLibre tải tile trong worker.
+        NEXT_PUBLIC_TILE_URL: "${KC_WEB_ORIGIN:-http://localhost:${GATEWAY_PUBLIC_HOST_PORT:-15485}}/api/v1/tiles"
+        # Liên kết "Cán bộ nghiệp vụ đăng nhập tại cổng quản trị nội bộ" ở /dang-nhap (T2.13g, T2.24): cổng quản trị
+        # không có trên gateway công khai nên phải là URL tuyệt đối của gateway quản trị (redirect_uri cán bộ, QT-VR5).
+        NEXT_PUBLIC_ADMIN_PORTAL_URL: "${KC_ADMIN_WEB_ORIGIN:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/admin"
+    image: landexchange-dev/citizen-web:local
+    environment:
+      # Route làm mới phiên (web/src/app/dang-nhap/phien/lam-moi/route.ts) gọi gateway từ máy chủ web, không qua
+      # địa chỉ trình duyệt thấy (localhost của máy chủ không tới được từ container). Đúng cụm: công khai.
+      API_INTERNAL_URL: http://gateway-public:9080/api/v1
+    healthcheck: &web_hc
+      <<: *hc
+      # Ảnh node alpine có wget của busybox.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/dang-nhap"]
+
+  admin-web:
+    profiles: [v2]
+    build:
+      context: ../../web
+      dockerfile: ../infra/web/Dockerfile
+      args:
+        PORTAL: admin
+        # Issuer realm cán bộ trình duyệt thấy (cùng nguồn qua gateway quản trị), oidc.ts. CẦN CHỐT: T2.1-OIDC-HOSTNAME.
+        NEXT_PUBLIC_OFFICER_OIDC_ISSUER: "${KC_OFFICERS_FRONTEND_URL:-http://localhost:${GATEWAY_ADMIN_HOST_PORT:-15486}}/realms/officers"
+    image: landexchange-dev/admin-web:local
+    environment:
+      # Gọi API phía máy chủ web đi qua gateway đúng cụm (quản trị), trong mạng Compose (xem citizen-web).
+      API_INTERNAL_URL: http://gateway-admin:9080/api/v1
+    healthcheck:
+      <<: *web_hc
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/admin"]
+
+networks:
+  default: {}
+  # Mạng riêng gateway -> Keycloak (task T2.17): chỉ keycloak, gateway-public, gateway-admin. internal: không ra
+  # ngoài, không dùng để công bố cổng. Dải do Docker cấp (không cố định để nhiều dự án Compose chạy song song);
+  # infra/keycloak/scripts/khoi-dong.sh đọc dải lúc khởi động để đặt proxy tin cậy của Keycloak.
+  keycloak-edge:
+    internal: true
 
 volumes:
   pg-data:
@@ -305,3 +817,6 @@ volumes:
   minio-data:
   clickhouse-data:
   keycloak-data:
+  trust-bundle:
+  ca-mock-data:
+  tsa-mock-data:

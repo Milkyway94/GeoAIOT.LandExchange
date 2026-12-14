@@ -102,3 +102,13 @@ enum ParcelTradeStatus {
   PARCEL_TRADE_STATUS_LOCKED = 4;
   PARCEL_TRADE_STATUS_NOT_DIGITIZED = 5;
 }
+
+// Postgres: sync_error_status.
+// Thêm ở task T2.C5 cho IlisService.QueueReconcileRequest.
+enum SyncErrorStatus {
+  SYNC_ERROR_STATUS_UNSPECIFIED = 0;
+  SYNC_ERROR_STATUS_OPEN = 1;
+  SYNC_ERROR_STATUS_INVESTIGATING = 2;
+  SYNC_ERROR_STATUS_RESOLVED = 3;
+  SYNC_ERROR_STATUS_IGNORED = 4;
+}

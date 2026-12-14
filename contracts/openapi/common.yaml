@@ -198,7 +198,8 @@ components:
     Forbidden:
       description: |
         Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-        không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+        không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+        (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
         cá nhân cho mục đích bắt buộc
       content:
         application/json:
@@ -579,9 +580,16 @@ components:
           examples:
           - 92TA
         name:
-          type: string
+          type:
+          - string
+          - 'null'
           examples:
           - Phường Tân An
+          description: |
+            Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+            từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+            có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+            (task T2.C1). Trường vẫn luôn có mặt.
         level:
           type: string
           enum:
@@ -593,6 +601,19 @@ components:
           - string
           - 'null'
           description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
+        legacy_province_name:
+          type:
+          - string
+          - 'null'
+          examples:
+          - Hậu Giang cũ
+          description: |
+            Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+            T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+            chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+            hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+            QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+            suy tên. CẦN CHỐT: CC-99.
     LandTypeRef:
       type: object
       required:
@@ -627,6 +648,10 @@ components:
           - Chi nhánh Văn phòng Đăng ký đất đai khu vực I
     OfficerRef:
       type: object
+      description: |
+        Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+        AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+        được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
       properties:
         id:
           type: string
@@ -642,12 +667,22 @@ components:
       - certificate_serial
       description: |
         Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
-        sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu.
+        sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+        chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+        của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+        (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+        xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+        ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+        với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+        nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+        đúng người gọi (docs/04 QT-SIG6).
       properties:
         signature_id:
           type: string
+          description: SigningRequest.signature_id do nhà cung cấp cấp.
         certificate_serial:
           type: string
+          description: SigningRequest.certificate_serial.
         signed_at:
           type: string
           format: date-time
@@ -1129,6 +1164,41 @@ components:
         Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
         một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
         (LedgerLayerStatus). Không đặc tả trùng.
+
+        Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+        thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+        tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+        confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+        cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+        đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+        mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+        trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+      required:
+      - status
+      if:
+        properties:
+          id:
+            type: string
+        required:
+        - id
+      then:
+        required:
+        - anchor_group_id
+        - anchor_mode
+        - network
+        - anchor_role
+        - status
+        - cross_check_status
+      else:
+        properties:
+          merkle_root:
+            type: 'null'
+          chain_id:
+            type: 'null'
+          tx_hash:
+            type: 'null'
+          block_number:
+            type: 'null'
       properties:
         id:
           type:

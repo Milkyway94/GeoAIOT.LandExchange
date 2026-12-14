@@ -68,6 +68,12 @@ Mã mới thêm ở chương 04 mà gRPC trùng mặc định của dòng HTTP t
 HTTP 422) đi theo mặc định dòng 422 là `FAILED_PRECONDITION`: thiếu bảng giá đất cho thửa là trạng thái
 hệ thống, gọi lại y nguyên vẫn lỗi.
 
+Task T2.C3 thêm hai mã đi theo mặc định, không thêm ngoại lệ: `AUTH_SIGNATURE_INVALID` (HTTP 403,
+chữ ký số sai hoặc chứng thư không hợp lệ) → `PERMISSION_DENIED`; `LEDGER_RECORD_NOT_APPLICABLE`
+(HTTP 404, bản ghi nhật ký không thuộc diện ghi mốc) → `NOT_FOUND`. Ánh xạ `SQLSTATE` sang mã chương 04
+(23505, 23503, 23514, 23502, 23000/P0001, 40001/40P01, 42501) ở chương 04 mục 1.5, đoạn "Ánh xạ lỗi
+cơ sở dữ liệu dùng chung"; hai thư viện lỗi hiện thực một lần cho mọi service (đề xuất, báo cáo T2.6).
+
 Mã HTTP mà service ở biên trả ra luôn lấy từ cột HTTP của chương 04 theo mã trong
 `ErrorInfo.reason`, không suy ngược từ mã gRPC.
 

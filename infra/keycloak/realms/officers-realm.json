@@ -1,0 +1,221 @@
+{
+  "realm": "officers",
+  "displayName": "Sàn giao dịch đất đai TP Cần Thơ — cán bộ",
+  "enabled": true,
+  "sslRequired": "${KC_SSL_REQUIRED:external}",
+  "attributes": {
+    "frontendUrl": "${KC_OFFICERS_FRONTEND_URL}"
+  },
+
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+
+  "passwordPolicy": "${KC_OFFICERS_PASSWORD_POLICY}",
+
+  "bruteForceProtected": true,
+  "permanentLockout": true,
+  "failureFactor": 5,
+  "maxTemporaryLockouts": 0,
+  "quickLoginCheckMilliSeconds": 0,
+  "minimumQuickLoginWaitSeconds": 60,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "otpPolicyLookAheadWindow": 1,
+  "otpPolicyCodeReusable": false,
+
+  "accessTokenLifespan": 1800,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": true,
+
+  "browserFlow": "officers-browser",
+  "registrationFlow": "officers-deny-all",
+  "directGrantFlow": "officers-deny-all",
+  "resetCredentialsFlow": "officers-deny-all",
+
+  "roles": {
+    "realm": [
+      { "name": "receiving_officer", "description": "Cán bộ tiếp nhận (docs/06 mục 1.1). Gán qua identity-service (KC-02).", "composite": false },
+      { "name": "verification_officer", "description": "Cán bộ xác thực (docs/06 mục 1.1). Gán qua identity-service (KC-02).", "composite": false },
+      { "name": "unit_leader", "description": "Lãnh đạo đơn vị (docs/06 mục 1.1). Gán qua identity-service (KC-02).", "composite": false },
+      { "name": "system_admin", "description": "Quản trị hệ thống (docs/06 mục 1.1). Không xem nội dung hồ sơ; AC-012 kiểm ở identity-service.", "composite": false },
+      { "name": "offline_access", "description": "Khai báo sẵn để Keycloak không tự gắn vào vai trò mặc định. Không client nào cấp offline token.", "composite": false },
+      { "name": "uma_authorization", "description": "Khai báo sẵn để Keycloak không tự gắn vào vai trò mặc định.", "composite": false },
+      { "name": "default-roles-officers", "description": "Vai trò mặc định rỗng: không quyền vào bảng điều khiển tài khoản (xoá yếu tố thứ hai chỉ qua identity-service, docs/06 mục 5.5).", "composite": false }
+    ]
+  },
+  "defaultRole": { "name": "default-roles-officers" },
+
+  "requiredActions": [
+    { "alias": "CONFIGURE_TOTP", "name": "Configure OTP", "providerId": "CONFIGURE_TOTP", "enabled": true, "defaultAction": true, "priority": 10, "config": {} },
+    { "alias": "UPDATE_PASSWORD", "name": "Update Password", "providerId": "UPDATE_PASSWORD", "enabled": true, "defaultAction": false, "priority": 30, "config": {} },
+    { "alias": "UPDATE_PROFILE", "name": "Update Profile", "providerId": "UPDATE_PROFILE", "enabled": false, "defaultAction": false, "priority": 40, "config": {} },
+    { "alias": "VERIFY_EMAIL", "name": "Verify Email", "providerId": "VERIFY_EMAIL", "enabled": false, "defaultAction": false, "priority": 50, "config": {} },
+    { "alias": "VERIFY_PROFILE", "name": "Verify Profile", "providerId": "VERIFY_PROFILE", "enabled": false, "defaultAction": false, "priority": 90, "config": {} },
+    { "alias": "TERMS_AND_CONDITIONS", "name": "Terms and Conditions", "providerId": "TERMS_AND_CONDITIONS", "enabled": false, "defaultAction": false, "priority": 20, "config": {} },
+    { "alias": "delete_account", "name": "Delete Account", "providerId": "delete_account", "enabled": false, "defaultAction": false, "priority": 60, "config": {} },
+    { "alias": "webauthn-register", "name": "Webauthn Register", "providerId": "webauthn-register", "enabled": false, "defaultAction": false, "priority": 70, "config": {} },
+    { "alias": "webauthn-register-passwordless", "name": "Webauthn Register Passwordless", "providerId": "webauthn-register-passwordless", "enabled": false, "defaultAction": false, "priority": 80, "config": {} },
+    { "alias": "delete_credential", "name": "Delete Credential", "providerId": "delete_credential", "enabled": false, "defaultAction": false, "priority": 100, "config": {} },
+    { "alias": "update_user_locale", "name": "Update User Locale", "providerId": "update_user_locale", "enabled": true, "defaultAction": false, "priority": 1000, "config": {} }
+  ],
+
+  "authenticationFlows": [
+    {
+      "alias": "officers-browser",
+      "description": "Cookie phiên, hoặc mật khẩu VÀ mã TOTP. Không có nhánh điều kiện nào bỏ qua yếu tố thứ hai (AC-030, docs/06 mục 5.5).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-cookie", "authenticatorFlow": false, "requirement": "ALTERNATIVE", "priority": 10, "userSetupAllowed": false },
+        { "flowAlias": "officers-browser-two-factor", "authenticatorFlow": true, "requirement": "ALTERNATIVE", "priority": 20, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "officers-browser-two-factor",
+      "description": "Hai yếu tố, cả hai REQUIRED. Tài khoản chưa có TOTP bị buộc đăng ký trước khi có token.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "auth-username-password-form", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false },
+        { "authenticator": "auth-otp-form", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 20, "userSetupAllowed": false }
+      ]
+    },
+    {
+      "alias": "officers-deny-all",
+      "description": "Luồng chặn: không tự đăng ký, không cấp token bằng mật khẩu (direct grant), không quên mật khẩu qua thư; đặt lại chỉ qua identity-service (docs/06 mục 5.4).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        { "authenticator": "deny-access-authenticator", "authenticatorFlow": false, "requirement": "REQUIRED", "priority": 10, "userSetupAllowed": false }
+      ]
+    }
+  ],
+
+  "clients": [
+    {
+      "clientId": "account",
+      "name": "Bảng điều khiển tài khoản (tắt)",
+      "description": "Khai báo và tắt: không tự quản lý mật khẩu, yếu tố thứ hai hay hồ sơ trên Keycloak. Đặt lại qua identity-service (docs/06 mục 5.4, 5.5); công dân sửa định danh trên VNeID.",
+      "enabled": false,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "officer-portal",
+      "name": "Cổng quản trị (cán bộ)",
+      "description": "admin-web đổi code lấy token trực tiếp (docs/04 mục 2.2): client công khai, PKCE S256 bắt buộc.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["${KC_ADMIN_WEB_ORIGIN:http://localhost:15486}/admin"],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${KC_ADMIN_WEB_ORIGIN:http://localhost:15486}/admin",
+        "use.refresh.tokens": "true",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      },
+      "defaultClientScopes": ["basic"],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        { "name": "audience-gddd-admin-api", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "config": { "included.custom.audience": "gddd-admin-api", "access.token.claim": "true", "id.token.claim": "false", "introspection.token.claim": "true" } },
+        { "name": "realm-roles", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-realm-role-mapper", "config": { "claim.name": "realm_access.roles", "multivalued": "true", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false", "introspection.token.claim": "true" } },
+        { "name": "acr-2fa", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper", "config": { "claim.name": "acr", "claim.value": "2fa", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "true", "userinfo.token.claim": "false", "introspection.token.claim": "true" } }
+      ]
+    },
+    {
+      "clientId": "api-gateway-admin",
+      "name": "API Gateway cụm quản trị",
+      "description": "Gateway kiểm chữ ký, hạn, iss bằng JWKS (bearer_only). Không có luồng cấp token nào.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GATEWAY_OIDC_OFFICER_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": [],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "identity-service-admin",
+      "name": "identity-service gọi API quản trị Keycloak",
+      "description": "KC-04: chỉ identity-service giữ client này. Gán, thu hồi vai trò (KC-02), vô hiệu tài khoản, đặt lại mật khẩu và yếu tố thứ hai (docs/06 mục 5.4, 5.5, 5.8), đọc sự kiện đăng nhập (AC-036, QT-A14).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KC_IDENTITY_SERVICE_ADMIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": true,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {
+        "client_credentials.use_refresh_token": "false"
+      },
+      "defaultClientScopes": ["basic"],
+      "optionalClientScopes": []
+    }
+  ],
+
+  "scopeMappings": [
+    {
+      "client": "officer-portal",
+      "roles": ["receiving_officer", "verification_officer", "unit_leader", "system_admin"]
+    }
+  ],
+
+  "users": [
+    {
+      "username": "service-account-identity-service-admin",
+      "enabled": true,
+      "serviceAccountClientId": "identity-service-admin",
+      "realmRoles": [],
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users", "query-users", "view-events", "view-realm"]
+      }
+    }
+  ]
+}

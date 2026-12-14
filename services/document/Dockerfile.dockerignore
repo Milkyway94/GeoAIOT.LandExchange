@@ -1,0 +1,9 @@
+# Ngữ cảnh build là gốc kho; chỉ cho qua phần document-service cần.
+**
+!libs/dotnet/**
+!contracts/proto/**
+!services/document/**
+**/bin/
+**/obj/
+**/TestResults/
+services/document/tests/

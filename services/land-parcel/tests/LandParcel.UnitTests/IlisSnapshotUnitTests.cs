@@ -29,7 +29,7 @@ public sealed class IlisSnapshotUnitTests
     public void Apply_copies_ilis_fields_and_marks_matched_from_syncing()
     {
         var parcel = NewParcel();
-        var changed = parcel.ApplyIlisData("ILIS-1", "2", "3", "Địa chỉ giả lập", 101.456m, "ONT", LandUseTermType.Indefinite, null, Fetched);
+        var changed = parcel.ApplyIlisData("ILIS-1", "2", "3", "Địa chỉ giả lập", 101.456m, "ONT", LandUseTermType.Indefinite, null, null, Fetched);
 
         Assert.Contains(Parcel.Fields.AreaM2Cadastral, changed);
         Assert.Contains(Parcel.Fields.SyncStatus, changed);
@@ -44,7 +44,7 @@ public sealed class IlisSnapshotUnitTests
     public void Apply_does_not_clear_a_reported_mismatch()
     {
         var parcel = NewParcel(ParcelSyncStatus.MismatchedOwner, ParcelTradeStatus.Locked);
-        var changed = parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, Fetched);
+        var changed = parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, null, Fetched);
 
         Assert.DoesNotContain(Parcel.Fields.SyncStatus, changed);
         Assert.Equal(ParcelSyncStatus.MismatchedOwner, parcel.SyncStatus);
@@ -56,12 +56,33 @@ public sealed class IlisSnapshotUnitTests
     {
         var parcel = NewParcel();
         var ex = Assert.Throws<GdddException>(() =>
-            parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.FixedTerm, null, Fetched));
+            parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.FixedTerm, null, null, Fetched));
         Assert.Equal(ErrorCodes.ValidationFailed, ex.Code);
 
-        parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, Fetched);
+        parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, null, Fetched);
         Assert.Throws<GdddException>(() =>
-            parcel.ApplyIlisData("ILIS-2", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, Fetched));
+            parcel.ApplyIlisData("ILIS-2", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, null, Fetched));
+    }
+
+    [Fact]
+    public void Source_updated_at_is_recorded_and_older_snapshot_is_detected()
+    {
+        var parcel = NewParcel();
+        var t1 = new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero);
+        Assert.False(parcel.IsOlderThanReplica(t1)); // chưa có giá trị đang lưu: không so được
+
+        var changed = parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, t1, Fetched);
+        Assert.Contains(Parcel.Fields.SourceUpdatedAt, changed);
+        Assert.Equal(t1, parcel.SourceUpdatedAt);
+
+        Assert.True(parcel.IsOlderThanReplica(t1.AddMinutes(-1)));
+        Assert.False(parcel.IsOlderThanReplica(t1));
+        Assert.False(parcel.IsOlderThanReplica(t1.AddMinutes(1)));
+        Assert.False(parcel.IsOlderThanReplica(null)); // iLIS không trả (CC-08): không suy đoán thứ tự
+
+        // Ảnh không có source_updated_at: ghi đúng null, không giữ giá trị cũ, không lấy synced_at thay.
+        parcel.ApplyIlisData("ILIS-1", "1", "1", null, 100m, "ODT", LandUseTermType.Indefinite, null, null, Fetched);
+        Assert.Null(parcel.SourceUpdatedAt);
     }
 
     [Fact]

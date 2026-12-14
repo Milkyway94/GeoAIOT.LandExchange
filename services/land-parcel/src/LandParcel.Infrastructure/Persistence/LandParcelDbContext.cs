@@ -13,9 +13,16 @@ namespace LandParcel.Infrastructure.Persistence;
 /// migration). Kế thừa <see cref="ScopedDbContext"/>: bộ lọc phạm vi lớp 1 khai bắt buộc, biến phiên lớp
 /// 2 đặt đầu mỗi giao dịch. Nhà cung cấp (UseNpgsql) cấu hình qua options khi đăng ký, không ở đây.
 /// </summary>
-public sealed class LandParcelDbContext(DbContextOptions<LandParcelDbContext> options, IDataScopeAccessor scopeAccessor)
+public sealed class LandParcelDbContext(
+    DbContextOptions<LandParcelDbContext> options, IDataScopeAccessor scopeAccessor, ActorContext actor, TimeProvider clock)
     : ScopedDbContext(options, scopeAccessor), ILandParcelDb
 {
+    /// <summary>Người gọi của phạm vi (tác nhân của sự kiện do <see cref="TradeStatusChangedInterceptor"/> thêm).</summary>
+    public ActorContext Actor => actor;
+
+    /// <summary>Đồng hồ của service.</summary>
+    public TimeProvider Clock => clock;
+
     /// <summary>Schema của service.</summary>
     public const string Schema = "land_parcel";
 
@@ -134,13 +141,23 @@ public sealed class LandParcelDbContext(DbContextOptions<LandParcelDbContext> op
         {
             b.ToTable("parcel_restriction", Schema);
             b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.AffectedAreaM2).HasColumnName("affected_area_m2").HasPrecision(14, 2);
+            b.Property(e => e.CreatedAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
+            b.Property(e => e.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<SyncErrorQueueEntry>(b =>
         {
             b.ToTable("sync_error_queue", Schema);
             b.HasKey(e => e.Id);
+
+            // Hai cột enum đọc dạng chuỗi (không MapEnum: tên giá trị sync_error_code có tiền tố e_); service chỉ
+            // đọc bảng này và không lọc theo hai cột này trong SQL.
+            b.Property(e => e.ErrorCode).HasColumnName("error_code");
+            b.Property(e => e.Status).HasColumnName("status");
+            b.Property(e => e.ExternalValue).HasColumnName("external_value").HasColumnType("jsonb");
+            b.Property(e => e.AdminUnitCandidateCodes).HasColumnName("admin_unit_candidate_codes");
         });
 
         modelBuilder.Entity<PublicParcelRow>(b =>

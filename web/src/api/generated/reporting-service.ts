@@ -340,7 +340,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tạo yêu cầu kết xuất */
+        /**
+         * Tạo yêu cầu kết xuất
+         * @description Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
+         *     thì status = pending_approval (QT-RP3).
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -350,7 +355,29 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /**
+                         * @description Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                         *     đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
+                         *     case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
+                         *     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
+                         *     revenue_by_fee_type — /admin/reports/revenue; escrow_balance — số dư đặt cọc (Mốc 3); audit_trail —
+                         *     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
+                         *     filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
+                         *     (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                         *
+                         * @enum {string}
+                         */
+                        report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list";
+                        /** @description Tham số truy vấn của báo cáo nguồn. */
+                        filters?: {
+                            [key: string]: unknown;
+                        };
+                        /** @enum {string} */
+                        format: "xlsx" | "pdf" | "csv";
+                        /** @description Mục đích kết xuất, hiển thị cho người duyệt. */
+                        purpose?: string | null;
+                    };
                 };
             };
             responses: {
@@ -361,7 +388,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                export_code: string;
+                                /** @enum {string} */
+                                status: "pending_approval" | "approved" | "rejected" | "completed" | "failed";
+                                estimated_record_count?: number | null;
+                                includes_personal_data?: boolean;
+                            };
                         };
                     };
                 };
@@ -994,10 +1029,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Thời gian xử lý trung bình theo bước, so với định mức */
+        /**
+         * Thời gian xử lý trung bình theo bước, so với định mức
+         * @description Mã quyền report.read, trong phạm vi dữ liệu. Lược đồ theo tên trường web đọc ở T2.9 (task T2.C3,
+         *     đề xuất). Số ngày là ngày làm việc; limit_days lấy từ system_setting sla_step*_days, null với
+         *     bước không có khoá. Không tự đặt định mức.
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    from?: string;
+                    to?: string;
+                    case_type?: components["schemas"]["CaseType"];
+                    admin_unit_code?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -1011,10 +1057,26 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                steps: {
+                                    step_no: number;
+                                    case_count: number;
+                                    avg_days?: number | null;
+                                    limit_days?: number | null;
+                                    breached_count?: number;
+                                }[];
+                            };
+                            meta?: {
+                                /**
+                                 * Format: date-time
+                                 * @description QT-RP2.
+                                 */
+                                aggregated_at?: string;
+                            };
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -1522,12 +1584,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         /** @enum {string} */
         SyncErrorStatus: "open" | "investigating" | "resolved" | "ignored";
@@ -1548,6 +1628,10 @@ export interface components {
             /** @example Chi nhánh Văn phòng Đăng ký đất đai khu vực I */
             name?: string;
         };
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -1601,6 +1685,15 @@ export interface components {
          *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
          *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
          *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
          *      */
         AnchorRef: {
             /** Format: uuid */
@@ -1626,7 +1719,7 @@ export interface components {
              */
             block_number?: number | null;
             event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
+            status: components["schemas"]["AnchorStatus"];
             cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
             /** Format: date-time */
             cross_checked_at?: string | null;
@@ -1692,7 +1785,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {

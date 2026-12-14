@@ -35,6 +35,61 @@ service DocumentService {
   // (case_document.supplement_request_id). Không đổi review_status, không tạo phiên bản mới.
   // Idempotent: gắn lại đúng cặp đã gắn không lỗi.
   rpc LinkSupplementDocuments(LinkSupplementDocumentsRequest) returns (LinkSupplementDocumentsResponse);
+
+  // Thêm ở task T2.C2 (QT-AC12, đề xuất của tài liệu): ký PAdES phiếu quyết định do
+  // transaction-service dựng, đóng dấu thời gian RFC 3161, lưu vào kho đối tượng và trả khoá lưu cho
+  // case_state_history.signed_document_key. Người ký và chứng thư dùng: CẦN CHỐT CC-150.
+  // Idempotent theo idempotency_key: gọi lại trả đúng kết quả lần đầu.
+  rpc SignDocument(SignDocumentRequest) returns (SignDocumentResponse);
+
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): lưu bản scan văn bản ngăn chặn nhập
+  // tay (QT-R2) vào kho đối tượng của document-service, trả khoá cho
+  // parcel_restriction.scanned_document_key. land-parcel-service không ghi thẳng kho đối tượng.
+  // Tệp lớn hơn giới hạn gRPC: CẦN CHỐT CC-163. Idempotent theo idempotency_key.
+  rpc StoreRestrictionScan(StoreRestrictionScanRequest) returns (StoreRestrictionScanResponse);
+
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu): kiểm một chữ ký số cá nhân của cán
+  // bộ (luồng ký từ xa của CA, giả lập trong infra/mocks) theo signature_id và số sê-ri chứng thư,
+  // dùng cho gỡ chặn (POST /admin/restrictions/{id}/release) và mọi thao tác đòi AUTH_SIGNATURE_REQUIRED.
+  // Không kiểm được thu hồi (OCSP, CRL không phản hồi): UNAVAILABLE (CC-148).
+  // Bên gọi (task T2.C5): valid = false trả người dùng 403 AUTH_SIGNATURE_INVALID (docs/04 mục 1.5);
+  // UNAVAILABLE trả 502 INTEGRATION_UNAVAILABLE và không thực hiện thao tác.
+  // Lưu (task T2.C8, đề xuất): mỗi lần kiểm có signed_object và có kết luận (valid true hoặc false) ghi một
+  // dòng document.officer_signature_verification (chuỗi JCS, jcs-v1, bằng chứng) trước khi trả phản hồi;
+  // ghi không được thì trả UNAVAILABLE. Không ghi lần INVALID_ARGUMENT, UNAVAILABLE hay thiếu signed_object.
+  rpc VerifySignature(VerifySignatureRequest) returns (VerifySignatureResponse);
+
+  // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.6d): đổi một khoá lưu do document-service
+  // cấp (SignDocumentResponse.signed_document_key, ví dụ giấy tiếp nhận ở case_state_history của dòng
+  // receive) thành presigned URL ngắn hạn để bên gọi trả cho người dùng (DocumentDownload, QT-C11:
+  // khoá lưu không rời service). Bên gọi kiểm quyền người dùng trên hồ sơ trước khi gọi; document-service
+  // chỉ cấp cho khoá thuộc đúng case_id. Thời hạn URL do document-service cấu hình, không do bên gọi đặt.
+  // Mã lỗi: INVALID_ARGUMENT (thiếu khoá); NOT_FOUND (khoá không có hoặc không thuộc case_id).
+  // Ghi rõ ở task T2.C8 (theo hiện thực T2.5d, đề xuất): chỉ nhận khoá phiếu quyết định đúng dạng
+  // "decision-documents/{case_id}/{case_state_history_id}.pdf" (UUID chữ thường có gạch, so nguyên văn với
+  // khoá dựng lại từ case_id). Mọi khoá khác (giấy tờ công dân tải lên, bản scan văn bản ngăn chặn, khoá của
+  // hồ sơ khác, khoá sai dạng) và khoá đúng dạng mà không có tệp đều trả NOT_FOUND như nhau, không lộ khoá
+  // nào tồn tại. file_name lấy từ SignDocumentRequest.file_name lưu ở siêu dữ liệu đối tượng khi ký; không có
+  // thì "phieu-quyet-dinh.pdf". URL hết hạn sau 5 phút (docs/04 QT-C11); expires_at trả đúng thời điểm đó.
+  rpc GetDownloadUrl(GetDownloadUrlRequest) returns (GetDownloadUrlResponse);
+}
+
+message GetDownloadUrlRequest {
+  // shared.transaction_case.id mà khoá lưu thuộc về.
+  string case_id = 1;
+  // Khoá lưu do document-service cấp (signed_document_key).
+  string storage_key = 2;
+}
+
+message GetDownloadUrlResponse {
+  // Presigned URL ngắn hạn.
+  string download_url = 1;
+  // Thời điểm URL hết hạn.
+  google.protobuf.Timestamp expires_at = 2;
+  // Tên tệp hiển thị.
+  string file_name = 3;
+  // Thời điểm ký theo dấu thời gian TSA, có khi tệp đã ký.
+  optional google.protobuf.Timestamp signed_at = 4;
 }
 
 // Postgres: document_review_status (db/document/migrations/V001__init.sql). Ánh xạ 1-1: giá trị 0 là
@@ -93,6 +148,127 @@ message LinkSupplementDocumentsResponse {
   repeated CaseDocument documents = 1;
 }
 
+message SignDocumentRequest {
+  // shared.transaction_case.id.
+  string case_id = 1;
+  // transaction.case_state_history.id của quyết định.
+  string case_state_history_id = 2;
+  // identity.officer.id của người quyết định (ghi vào lý do ký, không thay người ký, CC-150).
+  string decided_by_officer_id = 3;
+  // Nội dung PDF chưa ký của phiếu quyết định.
+  bytes pdf = 4;
+  // Tên tệp hiển thị.
+  string file_name = 5;
+  // Khoá chống lặp của bên gọi.
+  string idempotency_key = 6;
+}
+
+message SignDocumentResponse {
+  // Khoá lưu tệp đã ký, ghi vào case_state_history.signed_document_key. Chỉ transaction-service
+  // và document-service dùng; không trả ra ngoài API (QT-C11).
+  string signed_document_key = 1;
+  // SHA-256 của tệp đã ký, đúng 32 byte.
+  bytes sha256 = 2;
+  // Thời điểm ký theo dấu thời gian TSA.
+  google.protobuf.Timestamp signed_at = 3;
+}
+
+message StoreRestrictionScanRequest {
+  // land_parcel.parcel_restriction.id.
+  string restriction_id = 1;
+  // Nội dung tệp scan (PDF hoặc ảnh).
+  bytes content = 2;
+  // Kiểu MIME.
+  string mime_type = 3;
+  // Tên tệp gốc.
+  string file_name = 4;
+  // identity.officer.id của người nhập.
+  string entered_by_officer_id = 5;
+  // Khoá chống lặp của bên gọi.
+  string idempotency_key = 6;
+}
+
+message StoreRestrictionScanResponse {
+  // Khoá lưu, ghi vào parcel_restriction.scanned_document_key. Không trả ra ngoài API (QT-C11).
+  string scanned_document_key = 1;
+  // SHA-256 của tệp, đúng 32 byte.
+  bytes sha256 = 2;
+}
+
+message VerifySignatureRequest {
+  // Mã chữ ký do luồng ký từ xa trả về (Signature.signature_id ở common.yaml).
+  string signature_id = 1;
+  // Số sê-ri chứng thư (Signature.certificate_serial).
+  string certificate_serial = 2;
+  // identity.officer.id của người ký theo token; chứng thư phải cấp cho đúng người này.
+  // Từ task T2.C10: đúng một trong officer_id, citizen_id có giá trị (chuỗi rỗng là vắng mặt); cả hai
+  // rỗng hoặc cả hai có giá trị trả INVALID_ARGUMENT. Từ task T2.C11 (đề xuất, docs/04 QT-SIG3): cả hai có
+  // giá trị thì kèm google.rpc.BadRequest, vi phạm trường "citizen_id", mô tả "conflicts_with_officer_id".
+  // Từ task T2.C11 (đề xuất của tài liệu, CC-176 còn mở; docs/04 QT-SIG6): chứng thư trong bản ghi chữ ký
+  // phải trùng (tổ chức cấp, số sê-ri) của một dòng document.signer_certificate_binding đang active của
+  // officer_id; không có thì valid = false, failure_reason "signer_mismatch"; evidence.signer_binding =
+  // "registry", evidence.binding_id là id dòng gắn. Bỏ hai cách gắn của T2.5b (UID trong chứng thư bằng
+  // officer.id, cấu hình Signatures:SignerBindings).
+  string officer_id = 3;
+  // SHA-256 của nội dung đã ký (thân yêu cầu dạng chuẩn), đúng 32 byte. Bên gọi tính theo docs/09
+  // mục 9.4a (JCS RFC 8785 của đối tượng được ký, rồi SHA-256) khi không gửi signed_object.
+  bytes signed_digest = 4;
+  // Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.5c), tuỳ chọn, tương thích ngược: đối tượng
+  // được ký theo docs/09 mục 9.4a. Có mặt thì document-service tự tuần tự hoá JCS, băm SHA-256, so với
+  // signed_digest (lệch thì valid = false, failure_reason "digest_mismatch") và lưu chuỗi JCS kèm chữ ký
+  // (ghi chú cách tuần tự hoá jcs-v1, docs/09 mục 9.3 nguyên tắc 2). Bên gọi nên gửi; vắng mặt thì
+  // document-service chỉ kiểm chữ ký trên signed_digest và không lưu được chuỗi JCS.
+  optional SignedObject signed_object = 5;
+  // Thêm ở task T2.C10 (đề xuất của tài liệu, từ báo cáo V2 G2), tương thích ngược: identity.citizen.id
+  // của công dân ký khi nộp hồ sơ (POST /api/v1/cases/{id}/submit, docs/04 QT-SIG1). Dòng lưu ghi
+  // citizen_id (document V005). Quy tắc gắn chứng thư với công dân: CẦN CHỐT CC-189. Từ task T2.C11
+  // (đề xuất mặc định đang áp, docs/04 QT-SIG6): document-service lấy số định danh của công dân qua
+  // AccessService.GetCitizenSignerIdentity và so với số định danh ghi trong chủ thể chứng thư (thuộc tính
+  // UID 0.9.2342.19200300.100.1.1 dạng "CCCD:<12 chữ số>" hoặc "CMND:<9 hoặc 12 chữ số>", hoặc
+  // serialNumber 2.5.4.5 cùng dạng; dạng chính xác CẦN CHỐT CC-192). Khớp: evidence.signer_binding =
+  // "national_id". Lệch: valid = false, failure_reason "signer_mismatch". Chứng thư không mang số định danh
+  // nhận ra được: như trước T2.C11, không kiểm gắn và ghi evidence.signer_binding = "not_checked_cc189".
+  // Sửa ở task T2.C12 (đề xuất mặc định, báo cáo V2 lần 3 G-SEC1; CC-189 vẫn mở; docs/04 QT-SIG6):
+  //   (a) chứng thư trùng (tổ chức cấp theo DN chuẩn hoá, số sê-ri) của một dòng signer_certificate_binding
+  //       active của bất kỳ cán bộ nào: valid = false, failure_reason "signer_mismatch"; không tham số nào bỏ.
+  //   (b) có số định danh: so như trên.
+  //   (c) không mang số định danh nhận ra được, hoặc GetCitizenSignerIdentity không trả số định danh:
+  //       valid = false, failure_reason "signer_identity_unverifiable" khi cấu hình
+  //       Signatures:CitizenCertificateIdentity = "required" (mặc định). Chỉ khi cấu hình "when_present"
+  //       (dùng khi CC-189 được chốt theo hướng đó) mới giữ cách cũ "not_checked_cc189". Tham số này không
+  //       tắt được kiểm chữ ký, chuỗi, thu hồi, mã băm hay bước (a).
+  string citizen_id = 6;
+}
+
+// Đối tượng được ký của một thao tác qua API (docs/09 mục 9.4a). Thêm ở task T2.C5.
+message SignedObject {
+  // Mã thao tác, ví dụ "case.reject", "restriction.release".
+  string action_code = 1;
+  // Loại đối tượng, ví dụ "parcel_restriction".
+  string target_type = 2;
+  // Mã đối tượng.
+  string target_id = 3;
+  // Giá trị If-Match dạng chuỗi số thập phân (bỏ W/ và nháy); vắng mặt ứng với null khi thao tác không
+  // dùng khoá lạc quan.
+  optional string target_version = 4;
+  // Thân yêu cầu đã bỏ khối signature, dạng JSON (UTF-8). document-service phân tích rồi tuần tự hoá
+  // lại theo JCS, nên khoảng trắng và thứ tự khoá ở đây không ảnh hưởng mã băm.
+  string body_json = 5;
+}
+
+message VerifySignatureResponse {
+  // Chữ ký hợp lệ: chuỗi chứng thư tới gốc tin cậy, còn hiệu lực, chưa thu hồi, đúng người ký và
+  // đúng nội dung.
+  bool valid = 1;
+  // Lý do khi valid = false, ví dụ "certificate_revoked", "signer_mismatch", "digest_mismatch". Danh mục
+  // đầy đủ ở docs/04 mục 3.6 (bảng failure_reason, task T2.C12), gồm "signer_identity_unverifiable".
+  // Từ task T2.C11 (đề xuất của tài liệu): bên gọi đưa nguyên giá trị này vào details của lỗi
+  // 403 AUTH_SIGNATURE_INVALID (docs/04 QT-SIG2), nên giá trị là mã dạng [a-z][a-z0-9_]*, không là câu.
+  optional string failure_reason = 2;
+  // Thời điểm ký.
+  optional google.protobuf.Timestamp signed_at = 3;
+}
+
 // Giấy tờ của hồ sơ, ứng với bảng document.case_document. Không có storage_key (QT-C11);
 // không có ocr_* vì giai đoạn 1 luôn null (QT-C13a).
 message CaseDocument {
@@ -134,6 +310,8 @@ message CaseDocument {
   google.protobuf.Timestamp uploaded_at = 18;
   // case_document.version.
   int32 version = 19;
+  // case_document.withdrawn_at (xoá mềm, task T2.C2). ListCaseDocuments không trả giấy tờ đã rút.
+  optional google.protobuf.Timestamp withdrawn_at = 20;
 }
 
 // Loại giấy tờ, ứng với bảng document.document_type.

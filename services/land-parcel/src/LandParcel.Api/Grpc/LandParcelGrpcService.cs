@@ -9,12 +9,28 @@ using Proto = Gddd.Landparcel.V1;
 namespace LandParcel.Api.Grpc;
 
 /// <summary>
-/// gRPC <c>gddd.landparcel.v1.LandParcelService</c> cho service nội bộ (transaction-service...). Chỉ đọc.
-/// Phạm vi dữ liệu do <see cref="InternalCallInterceptor"/> gắn trước mỗi lời gọi.
+/// gRPC <c>gddd.landparcel.v1.LandParcelService</c> cho service nội bộ (transaction-service...). Đọc, trừ
+/// SetParcelCaseHold (QT-R8). Phạm vi dữ liệu do <see cref="InternalCallInterceptor"/> gắn trước mỗi lời gọi.
 /// </summary>
-public sealed class LandParcelGrpcService(ILandParcelDb db, ICatalogProvider catalogProvider, TimeProvider timeProvider)
+public sealed class LandParcelGrpcService(
+    ILandParcelDb db, ICatalogProvider catalogProvider, TimeProvider timeProvider, Application.Commands.ParcelCommands commands)
     : Proto.LandParcelService.LandParcelServiceBase
 {
+    /// <inheritdoc />
+    public override async Task<Proto.SetParcelCaseHoldResponse> SetParcelCaseHold(Proto.SetParcelCaseHoldRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        var id = ParseId(request.ParcelId, "parcel_id");
+        Guid? caseId = request.HasCaseId ? ParseId(request.CaseId, "case_id") : null;
+        var change = await commands.SetCaseHoldAsync(id, request.HasOpenCase, caseId, context.CancellationToken);
+        return new Proto.SetParcelCaseHoldResponse
+        {
+            TradeStatus = ProtoMap.Enum<Proto.ParcelTradeStatus>(change.Current),
+            Changed = change.Changed,
+        };
+    }
+
     /// <inheritdoc />
     public override async Task<Proto.GetParcelResponse> GetParcel(Proto.GetParcelRequest request, ServerCallContext context)
     {
@@ -25,6 +41,25 @@ public sealed class LandParcelGrpcService(ILandParcelDb db, ICatalogProvider cat
             .FirstOrDefaultAsync(p => p.Id == id, context.CancellationToken)
             ?? throw new GdddException(ErrorCodes.NotFound);
         var response = new Proto.GetParcelResponse { Parcel = ProtoMap.Parcel(parcel) };
+        response.Certificates.AddRange(parcel.Certificates.Select(ProtoMap.Certificate));
+        return response;
+    }
+
+    /// <inheritdoc />
+    public override async Task<Proto.GetParcelByCodeResponse> GetParcelByCode(Proto.GetParcelByCodeRequest request, ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrEmpty(request.ParcelCode))
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("parcel_code", "required")]);
+        }
+
+        // So khớp nguyên văn (không đổi hoa thường, không bỏ khoảng trắng) theo hợp đồng.
+        var parcel = await db.Parcels.AsNoTracking().Include(p => p.Certificates)
+            .FirstOrDefaultAsync(p => p.ParcelCode == request.ParcelCode, context.CancellationToken)
+            ?? throw new GdddException(ErrorCodes.NotFound);
+        var response = new Proto.GetParcelByCodeResponse { Parcel = ProtoMap.Parcel(parcel) };
         response.Certificates.AddRange(parcel.Certificates.Select(ProtoMap.Certificate));
         return response;
     }
@@ -197,6 +232,11 @@ internal static class ProtoMap
         if (p.TermEndDate is { } end)
         {
             m.TermEndDate = Date(end);
+        }
+
+        if (p.SourceUpdatedAt is { } sourceUpdated)
+        {
+            m.SourceUpdatedAt = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(sourceUpdated);
         }
 
         if (p.SyncedAt is { } synced)

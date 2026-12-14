@@ -187,6 +187,14 @@ public sealed record AuditEntry
     public bool IsSensitive { get; init; }
 
     /// <summary>
+    /// Service đã thực hiện hành động (payload <c>source_service</c> của audit.entry_recorded, thêm ở T2.C2).
+    /// Đúng một phần tử của <see cref="EventCatalog.Services"/>. Schema v1 cho vắng mặt để bên phát cũ
+    /// vẫn hợp lệ (QT-E4), nhưng bên phát mới phải gửi; vắng mặt thì blockchain-service ghi 'unknown'.
+    /// CẦN CHỐT: T2.3-AUDIT-SOURCE-SERVICE.
+    /// </summary>
+    public string? SourceService { get; init; }
+
+    /// <summary>
     /// Bản ghi phải ghi mốc. Bắt buộc với <see cref="AuditCategory.CaseDecision"/> (schema chặn null);
     /// bắt buộc với mọi hành động thuộc danh sách ghi mốc ở docs/09 mục 9.6.
     /// </summary>

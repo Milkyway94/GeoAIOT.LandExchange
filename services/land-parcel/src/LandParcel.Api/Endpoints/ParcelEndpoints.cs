@@ -16,6 +16,8 @@ public sealed record ConfirmAdminUnitRequest(string? AdminUnitCode, string? Note
 /// <summary>Đường dẫn REST của thửa đất (contracts/openapi/land-parcel-service.openapi.yaml, tag parcels, map).</summary>
 internal static class ParcelEndpoints
 {
+    private const int MaxIdempotencyKeyLength = 64;
+
     public static void MapParcelEndpoints(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api/v1");
@@ -63,9 +65,14 @@ internal static class ParcelEndpoints
             [FromQuery] string? page,
             [FromQuery(Name = "page_size")] string? pageSize,
             ParcelQueries q,
+            IIlisAvailabilitySource ilis,
             CancellationToken ct) =>
         {
-            var (result, summary, syncedAt) = await q.ListForCitizenAsync(Input.Csv(tradeStatus), QueryArgs.Page(page, pageSize), ct);
+            var (result, summary) = await q.ListForCitizenAsync(Input.Csv(tradeStatus), QueryArgs.Page(page, pageSize), ct);
+
+            // QT-P6: trạng thái đầu nối theo integration-gateway, không phải kết quả đọc iLIS của yêu cầu này (danh
+            // sách luôn lấy từ bản sao). Không gọi được thì false và null, không suy ra giá trị khác.
+            var availability = await ilis.GetAsync(ct);
             return Results.Ok(new
             {
                 data = result.Items,
@@ -76,9 +83,32 @@ internal static class ParcelEndpoints
                     total_items = result.Meta.TotalItems,
                     total_pages = result.Meta.TotalPages,
                     summary,
-                    ilis_synced_at = syncedAt,
+                    ilis_synced_at = availability.LastSuccessAt,
+                    ilis_available = availability.Available,
                 },
             });
+        });
+        me.MapPost("/parcels/reconcile-request", async (HttpRequest request, ReconcileRequestCommands commands, CancellationToken ct) =>
+        {
+            var key = request.Headers["Idempotency-Key"].ToString();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new GdddException(ErrorCodes.IdempotencyKeyRequired);
+            }
+
+            if (key.Length > MaxIdempotencyKeyLength)
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("Idempotency-Key", "max_length_64")]);
+            }
+
+            var body = await RestrictionEndpoints.ReadJsonObjectAsync(request, ct);
+            var outcome = await commands.SubmitAsync(body, key, ct);
+            if (outcome.Replayed)
+            {
+                request.HttpContext.Response.Headers["Idempotent-Replay"] = "true";
+            }
+
+            return Results.Ok(new { data = outcome.Result });
         });
         me.MapGet("/parcels/{parcel_code}", async ([FromRoute(Name = "parcel_code")] string parcelCode, ParcelQueries q, CancellationToken ct) =>
             Results.Ok(new { data = await q.GetForCitizenAsync(parcelCode, ct) }));
@@ -108,11 +138,15 @@ internal static class ParcelEndpoints
             return Results.Ok(new { data = result.Items, meta = result.Meta });
         });
         admin.MapGet("/parcels/address-resolution", async (
+            [FromQuery(Name = "address_resolution_status")] string? status,
             [FromQuery] string? page,
             [FromQuery(Name = "page_size")] string? pageSize,
             ParcelQueries q,
             CancellationToken ct) =>
-            Results.Ok(new { data = await q.AddressResolutionQueueAsync(QueryArgs.Page(page, pageSize), ct) }));
+        {
+            var (queue, meta) = await q.AddressResolutionQueueAsync(status, QueryArgs.Page(page, pageSize), ct);
+            return Results.Ok(new { data = queue, meta });
+        });
         admin.MapGet("/parcels/{id:guid}", async (Guid id, ParcelQueries q, CancellationToken ct) =>
             Results.Ok(new { data = await q.GetForOfficerAsync(id, ct) }));
         admin.MapPost("/parcels/{id:guid}/confirm-admin-unit", async (

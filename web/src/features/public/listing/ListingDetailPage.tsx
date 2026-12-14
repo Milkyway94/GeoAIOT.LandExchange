@@ -12,7 +12,7 @@ import { Badge, ButtonLink, EmptyState, listingStatusView } from "@/design";
 import { formatArea, formatDate, formatPricePerM2, formatPriceShort } from "@/lib/format";
 import type { components } from "@/api/generated/transaction-service";
 import { ListingAside } from "./ListingAside";
-import { ListingCard, listingHeading, safeImageUrl } from "./ListingCard";
+import { ListingCard, safeImageUrl, useListingHeading } from "./ListingCard";
 import { AnchorBlock, Article55Block, ProgressBlock } from "./ListingLegal";
 import { OWNERSHIP_LABEL, TERM_LABEL, isListingInactive, type ViewSource } from "./listingView";
 
@@ -108,6 +108,7 @@ function useRecordView(id: string, source: ViewSource, enabled: boolean) {
 
 function Detail({ listing: l }: { listing: ListingDetail }) {
   const st = listingStatusView(l.status);
+  const listingHeading = useListingHeading();
   const inactive = isListingInactive(l.status);
   const facts: [string, string][] = [
     ["Diện tích", formatArea(l.area_m2)],

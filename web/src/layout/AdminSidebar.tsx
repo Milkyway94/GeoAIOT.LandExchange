@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "@/design";
+import { OfficerLogoutButton } from "@/features/admin/auth/OfficerLogoutButton";
 import { BrandMark } from "./BrandMark";
 import { ADMIN_NAV, OFFICER_ROLE_LABEL, canAccess, isActive, type AdminIcon, type OfficerRole } from "./routes";
 import type { OfficerSelf } from "./useOfficer";
@@ -92,6 +93,7 @@ export function AdminSidebar({ officer }: AdminSidebarProps) {
           <span className="a-user__role">{roleLabel(roles)}</span>
         </span>
         <ThemeToggle small />
+        {officer ? <OfficerLogoutButton /> : null}
       </div>
     </aside>
   );

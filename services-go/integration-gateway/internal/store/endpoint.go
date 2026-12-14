@@ -48,14 +48,16 @@ type EndpointInfo struct {
 	Status           string
 	LatencyWarningMs int
 	CircuitState     string
+	// LastSuccessAt là integration_endpoint.last_success_at; nil khi chưa có phiên thành công.
+	LastSuccessAt *time.Time
 }
 
 // Endpoint đọc một đầu nối.
 func (s *Store) Endpoint(ctx context.Context, code string) (EndpointInfo, error) {
 	var e EndpointInfo
-	err := s.pool.QueryRow(ctx, `SELECT code, status::text, latency_warning_ms, circuit_state
+	err := s.pool.QueryRow(ctx, `SELECT code, status::text, latency_warning_ms, circuit_state, last_success_at
 		FROM land_parcel.integration_endpoint WHERE code = $1`, code).
-		Scan(&e.Code, &e.Status, &e.LatencyWarningMs, &e.CircuitState)
+		Scan(&e.Code, &e.Status, &e.LatencyWarningMs, &e.CircuitState, &e.LastSuccessAt)
 	if err != nil {
 		return e, fmt.Errorf("đọc integration_endpoint %s: %w", code, err)
 	}

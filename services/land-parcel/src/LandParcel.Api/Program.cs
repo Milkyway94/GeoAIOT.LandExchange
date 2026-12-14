@@ -38,6 +38,7 @@ if (cliCommand is not null)
 {
     // Tiến trình dòng lệnh (nạp danh mục) không chạy bộ tiêu thụ Kafka.
     builder.Services.Configure<LandParcel.Infrastructure.Messaging.ConsumerOptions>(o => o.Enabled = false);
+    builder.Services.Configure<LandParcel.Infrastructure.Messaging.RestrictionOptions>(o => o.ExpiryJobEnabled = false);
 }
 
 var app = builder.Build();
@@ -65,6 +66,7 @@ app.MapGet("/readyz", async (IServiceScopeFactory scopes, CancellationToken ct) 
 
 app.MapParcelEndpoints();
 app.MapAdminUnitEndpoints();
+app.MapRestrictionEndpoints();
 app.MapGrpcService<LandParcelGrpcService>();
 
 await app.RunAsync();

@@ -1,0 +1,15 @@
+<Project>
+  <!-- Phiên bản gói dùng chung với libs/dotnet; chỉ thêm gói riêng của service. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../libs/dotnet/Directory.Packages.props" />
+
+  <ItemGroup>
+    <!-- Server gRPC AccessService (ADR-006). -->
+    <PackageVersion Include="Grpc.AspNetCore.Server" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <!-- Kiểm token của hai realm Keycloak (docs/06 KC-01). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Ghim bản vá: JwtBearer kéo theo 10.0.2 có lỗ hổng GHSA-jhxf-6qff-p2jg (NU1903). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+</Project>

@@ -9,6 +9,7 @@ using LandParcel.Infrastructure.Integration;
 using LandParcel.Infrastructure.Messaging;
 using LandParcel.Infrastructure.Persistence;
 using LandParcel.Infrastructure.Search;
+using LandParcel.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,7 +36,9 @@ public static class DependencyInjection
 
         var connectionString = configuration.GetConnectionString(ConnectionStringName)
             ?? throw new InvalidOperationException($"Thiếu ConnectionStrings:{ConnectionStringName}.");
-        services.AddDbContext<LandParcelDbContext>(o => o.UseNpgsql(connectionString, ConfigureNpgsql));
+        // Bộ chặn SaveChanges phát parcel.trade_status_changed mỗi khi trade_status đổi (QT-R8).
+        services.AddDbContext<LandParcelDbContext>(o => o.UseNpgsql(connectionString, ConfigureNpgsql)
+            .AddInterceptors(TradeStatusChangedInterceptor.Instance));
         services.AddScoped<ILandParcelDb>(sp => sp.GetRequiredService<LandParcelDbContext>());
 
         services.Configure<SpatialOptions>(configuration.GetSection(SpatialOptions.SectionName));
@@ -47,7 +50,24 @@ public static class DependencyInjection
         services.Configure<MapOptions>(configuration.GetSection(MapOptions.SectionName));
         services.AddScoped<PublicQueries>();
         services.AddScoped<ParcelCommands>();
+        services.AddScoped<SyncResolutionCommands>();
         services.AddScoped<AdminUnitCommands>();
+        services.AddScoped<RestrictionCommands>();
+        services.AddScoped<RestrictionQueries>();
+        services.Configure<RestrictionOptions>(configuration.GetSection(RestrictionOptions.SectionName));
+        services.AddSingleton<RestrictionExpiryJob>();
+        services.AddHostedService(sp => sp.GetRequiredService<RestrictionExpiryJob>());
+        services.Configure<RestrictionScanOptions>(configuration.GetSection(RestrictionScanOptions.SectionName));
+        services.AddHttpClient<S3RestrictionScanStore>();
+        services.Configure<DocumentOptions>(configuration.GetSection(DocumentOptions.SectionName));
+        services.AddGrpcClient<Gddd.Document.V1.DocumentService.DocumentServiceClient>((sp, o) =>
+        {
+            o.Address = configuration.GetSection(DocumentOptions.SectionName).Get<DocumentOptions>()?.GrpcAddress
+                ?? throw new InvalidOperationException($"Thiếu {DocumentOptions.SectionName}:GrpcAddress.");
+        });
+        services.AddScoped<IRestrictionScanStore, DocumentServiceScanStore>();
+        services.AddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
+        services.AddScoped<ReconcileRequestCommands>();
 
         // Outbox: mọi sự kiện và bản ghi kiểm toán phát qua bộ phát của Gddd.Outbox (không tắt được).
         services.AddGdddOutbox<LandParcelDbContext>(o => configuration.GetSection(OutboxOptions.SectionName).Bind(o));
@@ -63,6 +83,9 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException($"Thiếu {IntegrationGatewayOptions.SectionName}:GrpcAddress.");
         });
         services.AddScoped<IIlisLandUserSource, GrpcIlisLandUserSource>();
+        services.AddScoped<IReconcileRequestSink, GrpcReconcileRequestSink>();
+        services.AddSingleton<IlisAvailabilityCache>();
+        services.AddScoped<IIlisAvailabilitySource, GrpcIlisAvailabilitySource>();
 
         services.Configure<ElasticsearchOptions>(configuration.GetSection(ElasticsearchOptions.SectionName));
         services.AddHttpClient<PublicParcelIndex>((sp, http) =>
@@ -74,6 +97,7 @@ public static class DependencyInjection
         services.AddTransient<IPublicParcelSearch>(sp => sp.GetRequiredService<PublicParcelIndex>());
         services.AddSingleton<PublicParcelIndexer>();
         services.AddHostedService<PublicIndexConsumer>();
+        services.AddHostedService<RestrictionIndexConsumer>();
 
         services.Configure<IdentityOptions>(configuration.GetSection(IdentityOptions.SectionName));
         services.AddGrpcClient<Gddd.Identity.V1.AccessService.AccessServiceClient>((sp, o) =>
@@ -81,7 +105,11 @@ public static class DependencyInjection
             o.Address = configuration.GetSection(IdentityOptions.SectionName).Get<IdentityOptions>()?.GrpcAddress
                 ?? throw new InvalidOperationException($"Thiếu {IdentityOptions.SectionName}:GrpcAddress.");
         });
-        services.AddScoped<IOfficerAccessProvider, GrpcOfficerAccessProvider>();
+        services.AddScoped<GrpcOfficerAccessProvider>();
+        services.AddScoped<IOfficerAccessProvider>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
+        services.AddScoped<ICitizenResolver>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
+        services.AddScoped<ICitizenDirectory>(sp => sp.GetRequiredService<GrpcOfficerAccessProvider>());
+        services.AddScoped<CitizenOwnerLinker>();
         return services;
     }
 

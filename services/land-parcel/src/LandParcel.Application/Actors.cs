@@ -23,6 +23,12 @@ public static class Permissions
 
     /// <summary>Nhập bản đồ chuyển đổi theo lô.</summary>
     public const string AdminUnitMappingImport = "admin_unit_mapping.import";
+
+    /// <summary>Ghi nhận văn bản ngăn chặn (docs/06 mục 2.2).</summary>
+    public const string RestrictionCreate = "restriction.create";
+
+    /// <summary>Xác nhận gỡ chặn (docs/06 mục 2.2).</summary>
+    public const string RestrictionRelease = "restriction.release";
 }
 
 /// <summary>Loại người gọi.</summary>

@@ -32,5 +32,56 @@ land_parcel/migrations/V005__integration_sync.sql
 # lọc dòng, thêm hàm public_parcel_geometry_in_bbox. shared V003 trước land_parcel V006.
 shared/migrations/V003__public_view_index.sql
 land_parcel/migrations/V006__public_geo_bbox.sql
+# T2.C1: land_parcel.source_updated_at (docs/05 mục 5.11 nguyên tắc 4), view công khai thêm
+# planning_affected_area_m2. Sau land_parcel V006 vì public_parcel_geometry nối view này.
+shared/migrations/V004__parcel_source_time.sql
 # Debezium: quyền đọc và publication (T1.C5); chạy bằng siêu người dùng, sau mọi bảng.
 common/migrations/V003__cdc.sql
+# T2.C1 (QD-TEMP-01): thu TEMP của PUBLIC trên cơ sở dữ liệu hiện tại; chạy bằng siêu người dùng.
+common/migrations/V004__temp_privilege.sql
+# T2.C2 (gom "Cần sửa hợp đồng" của đợt 2a): hàm tạo phân vùng tháng (common V005) trước bốn tệp
+# thêm phân vùng DEFAULT; sửa trigger seq chuỗi băm, đầu chuỗi phiên bản giấy tờ, mẫu thông báo,
+# khoá khử trùng, vai trò gán-bỏ cùng ngày.
+common/migrations/V005__monthly_partitions.sql
+identity/migrations/V003__officer_role_same_day.sql
+document/migrations/V003__version_head_withdraw.sql
+blockchain/migrations/V003__chain_seq_audit_ledger.sql
+notification/migrations/V003__templates_dedup_partitions.sql
+land_parcel/migrations/V007__call_log_partitions.sql
+transaction/migrations/V003__listing_view_partitions.sql
+land_parcel/migrations/V008__sync_error_scope.sql
+transaction/migrations/V004__anchor_immediate_restriction.sql
+# T2.C3 (gom "Cần sửa hợp đồng" của T2.2c, T2.6, T2.7b, T2.8, T2.9, T2.10b): từ chối không lý do tự do,
+# verification_check chỉ thêm (BR-015), bảng kiểm bổ sung thứ năm; đợt rà soát quyền; ghi nhận đã xem
+# cảnh báo bảo mật.
+transaction/migrations/V005__reject_template_checks.sql
+identity/migrations/V004__access_review.sql
+blockchain/migrations/V004__security_alert_review.sql
+notification/migrations/V004__account_security_topic.sql
+# T2.C5 (gom "Cần sửa hợp đồng" của T2.2d, T2.3c, T2.4c, T2.6d, T2.7c, T2.13): tạo phân vùng an toàn khi
+# gọi đồng thời; yêu cầu đối chiếu của công dân trong sync_error_queue; report_code case_list.
+common/migrations/V006__partition_concurrency.sql
+land_parcel/migrations/V009__reconcile_request.sql
+reporting/migrations/V003__export_case_list.sql
+# T2.C6 (gom "Cần sửa hợp đồng" của T2.10c): khoá ghi mốc của quyết định xử lý lỗi đồng bộ là id dòng
+# nhật ký quyết định.
+land_parcel/migrations/V010__sync_error_resolution_key.sql
+# T2.C7 (gom "Cần sửa hợp đồng" của T2.10d): uq_sync_error_target chỉ trên dòng mở (lệch tái phát mở
+# dòng mới); hình dạng nội dung công dân khai trong yêu cầu đối chiếu.
+land_parcel/migrations/V011__sync_error_recurrence.sql
+# T2.C8 (gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d): bảng lưu chuỗi JCS của mỗi lần kiểm
+# chữ ký số cá nhân của cán bộ.
+document/migrations/V004__officer_signature_verification.sql
+# T2.C10 (từ báo cáo V2: L1 CC-103, G2, G3): mã xác minh của công dân (đề xuất mặc định, CC-103 còn mở);
+# phường, xã đang hiệu lực phải có short_code; nhóm tờ bản đồ của bộ đếm mã hồ sơ đã chuẩn hoá; kiểm chữ ký
+# số của công dân khi nộp hồ sơ.
+blockchain/migrations/V005__verification_code.sql
+land_parcel/migrations/V012__admin_unit_short_code_required.sql
+transaction/migrations/V006__case_code_sheet_group.sql
+document/migrations/V005__citizen_signature_verification.sql
+# T2.C11 (từ báo cáo V2 lần 2: L4, L5; đề xuất mặc định CC-169, CC-176, CC-189 còn mở): gắn chứng thư cá nhân
+# với tài khoản cán bộ, yêu cầu ký từ xa qua nhà cung cấp.
+document/migrations/V006__remote_signing.sql
+# T2.C12 (từ báo cáo V2 lần 3, L10): ngừng dùng mẫu lý do từ chối 'supplement_expired' (quá hạn bổ sung là
+# trả lại, không phải từ chối); dòng 'reject' chỉ nhận mẫu đang hiệu lực; reject -> rejected, return -> returned.
+transaction/migrations/V007__reject_reason_not_return.sql

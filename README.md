@@ -28,7 +28,7 @@ db/
   <schema>/migrations/        Nguồn chuẩn lược đồ và enum: mỗi service một schema PostgreSQL 16 + PostGIS
   README.md                   Cách tách, quy ước migration, thứ tự nạp, nạp thử
 contracts/
-  openapi/                    Nguồn chuẩn API: OpenAPI 3.1 mỗi service một tệp, khớp chương 04, 216 đường dẫn
+  openapi/                    Nguồn chuẩn API: OpenAPI 3.1 mỗi service một tệp, khớp chương 04, 235 đường dẫn
   proto/                      Hợp đồng gRPC giữa các service
   events/                     Schema sự kiện Kafka, khớp chương 04 mục 4.2
 specs/

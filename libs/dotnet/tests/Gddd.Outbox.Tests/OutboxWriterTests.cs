@@ -203,21 +203,22 @@ public sealed class AuditRecorderTests
     [InlineData(LedgerRecordType.CaseRejection, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.LegalDataChange, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.CaseStepChange, AnchorMode.Batch)]
-    [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Batch)]
-    public void Three_legal_decisions_are_always_immediate(LedgerRecordType type, AnchorMode expected)
+    [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Immediate)]
+    [InlineData(LedgerRecordType.RestrictionRemove, AnchorMode.Batch)]
+    public void Mandatory_immediate_types_are_always_immediate(LedgerRecordType type, AnchorMode expected)
     {
         var record = new LedgerRecord(type, Guid.CreateVersion7(), "case_state_history", new string('b', 64));
 
-        // Truyền tập bổ sung rỗng: không có cách nào bớt ba loại bắt buộc.
+        // Truyền tập bổ sung rỗng: không có cách nào bớt loại bắt buộc.
         Assert.Equal(expected, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType>()));
     }
 
     [Fact]
     public void Additional_immediate_types_from_setting_can_only_add()
     {
-        var record = new LedgerRecord(LedgerRecordType.RestrictionAdd, Guid.CreateVersion7(), "parcel_restriction", new string('c', 64));
+        var record = new LedgerRecord(LedgerRecordType.CaseStepChange, Guid.CreateVersion7(), "case_state_history", new string('c', 64));
 
-        Assert.Equal(AnchorMode.Immediate, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType> { LedgerRecordType.RestrictionAdd }));
+        Assert.Equal(AnchorMode.Immediate, AuditRecorder.ResolveAnchorMode(record, new HashSet<LedgerRecordType> { LedgerRecordType.CaseStepChange }));
     }
 
     [Fact]
@@ -240,6 +241,57 @@ public sealed class AuditRecorderTests
         using var doc = JsonDocument.Parse(json);
         Assert.Equal("batch", doc.RootElement.GetProperty("payload").GetProperty("anchor_mode").GetString());
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("payload").GetProperty("ledger_record").ValueKind);
+    }
+
+    [Fact]
+    public void Source_service_is_written_when_set_and_validates_against_schema()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+            SourceService = "identity-service",
+        };
+
+        var json = EventEnvelope.Serialize(RecordAndGet(db, entry));
+        var result = EventSchemas.Evaluate("schemas/audit.entry_recorded.v1.schema.json", json);
+
+        Assert.True(result.IsValid, EventSchemas.Describe(result));
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("identity-service", doc.RootElement.GetProperty("payload").GetProperty("source_service").GetString());
+    }
+
+    [Fact]
+    public void Source_service_is_omitted_when_not_set()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+        };
+
+        var json = EventEnvelope.Serialize(RecordAndGet(db, entry));
+        using var doc = JsonDocument.Parse(json);
+        Assert.False(doc.RootElement.GetProperty("payload").TryGetProperty("source_service", out _));
+    }
+
+    [Fact]
+    public void Unknown_source_service_is_rejected()
+    {
+        using var db = OutboxTestContext.Create("Host=khong-ket-noi;Database=x");
+        var entry = new AuditEntry
+        {
+            Category = AuditCategory.DataAccess,
+            ActionCode = "citizen.read_personal_data",
+            ActionLabel = "Xem dữ liệu cá nhân",
+            SourceService = "audit-service",
+        };
+
+        Assert.Throws<ArgumentException>(() => AuditRecorder.Record(db, entry, EventActor.System("x"), null, At));
     }
 
     [Fact]

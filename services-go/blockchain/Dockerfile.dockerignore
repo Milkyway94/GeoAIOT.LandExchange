@@ -1,0 +1,5 @@
+# Ngữ cảnh build là gốc kho; chỉ gửi phần service cần.
+*
+!libs/go/**
+!services-go/blockchain/**
+services-go/blockchain/internal/itest/**

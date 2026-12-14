@@ -33,12 +33,18 @@ import (
 	"gddd-cantho/libs/go/kafka"
 	golog "gddd-cantho/libs/go/log"
 	"gddd-cantho/libs/go/otel"
+	"gddd-cantho/services-go/integration-gateway/internal/access"
+	"gddd-cantho/services-go/integration-gateway/internal/adminapi"
+	"gddd-cantho/services-go/integration-gateway/internal/anchor"
+	"gddd-cantho/services-go/integration-gateway/internal/auth"
 	"gddd-cantho/services-go/integration-gateway/internal/config"
 	"gddd-cantho/services-go/integration-gateway/internal/grpcapi"
+	"gddd-cantho/services-go/integration-gateway/internal/idempotency"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
 	"gddd-cantho/services-go/integration-gateway/internal/lockconsumer"
 	"gddd-cantho/services-go/integration-gateway/internal/monitor"
 	"gddd-cantho/services-go/integration-gateway/internal/outbox"
+	"gddd-cantho/services-go/integration-gateway/internal/partition"
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/syncer"
@@ -123,6 +129,7 @@ type application struct {
 	grpc     *grpcserver.Server
 	http     *http.Server
 	relay    *outbox.Relay
+	parts    *partition.Maintainer
 	consumer *kafka.Consumer
 	kafka    *kgo.Client
 	lpConn   *grpc.ClientConn
@@ -176,10 +183,20 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 		return nil, err
 	}
 	igv1.RegisterIlisServiceServer(app.grpc.GRPC(), &grpcapi.Server{Ilis: client, Catalog: reader,
+		Reconcile: st, Endpoints: st, Breaker: breaker,
 		Pepper: cfg.NationalIDPepper, Logger: logger,
 		CallTimeout: cfg.Ilis.HTTPTimeout, DeadlineMargin: cfg.Ilis.GRPCDeadlineMargin})
 
-	h := &webhook.Handler{Token: cfg.Ilis.WebhookToken, Receipts: st, Audit: st, Ready: st.Ping, Logger: logger}
+	rc, err := app.redis(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	admin, err := app.wireAdmin(ctx, cfg, st, rc, logger)
+	if err != nil {
+		return nil, err
+	}
+	h := &webhook.Handler{Token: cfg.Ilis.WebhookToken, Receipts: st, Audit: st, Ready: st.Ping, Logger: logger,
+		Extra: admin.Register}
 	app.http = &http.Server{Addr: cfg.HTTPAddr, Handler: otel.HTTPMiddleware(logger, "integration-gateway", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}
 
@@ -194,24 +211,63 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	}
 	app.relay = &outbox.Relay{Store: st, Publisher: producer, Interval: cfg.OutboxPollInterval,
 		BatchSize: cfg.OutboxBatchSize, Logger: logger}
-	if err := app.wireLockConsumer(ctx, cfg, st, logger); err != nil {
+	// Phân vùng tháng integration_call_log: khi khởi động và mỗi ngày (docs/10 mục 10.6).
+	app.parts = &partition.Maintainer{Store: st, MonthsAhead: partition.DefaultMonthsAhead,
+		Interval: partition.DefaultInterval, Logger: logger}
+	if err := app.wireLockConsumer(cfg, st, rc, logger); err != nil {
 		return nil, err
 	}
 	return app, nil
 }
 
-// wireLockConsumer dựng bộ tiêu thụ parcel.locked: nhóm tiêu thụ là tên service, khử trùng theo
-// event_id trên Redis (libs/go/dedup), dead letter gddd.domain.dlt.<service>.
-func (a *application) wireLockConsumer(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.Logger) error {
+// redis mở client Redis dùng chung cho khử trùng sự kiện và khoá Idempotency-Key.
+func (a *application) redis(ctx context.Context, cfg config.Config) (*redis.Client, error) {
 	opts, err := redis.ParseURL(cfg.RedisURL)
 	if err != nil {
-		return fmt.Errorf("đọc GDDD_REDIS_URL: %w", err)
+		return nil, fmt.Errorf("đọc GDDD_REDIS_URL: %w", err)
 	}
 	rc := redis.NewClient(opts)
 	a.closers = append(a.closers, func() { _ = rc.Close() })
 	if err := rc.Ping(ctx).Err(); err != nil {
-		return fmt.Errorf("kết nối Redis: %w", err)
+		return nil, fmt.Errorf("kết nối Redis: %w", err)
 	}
+	return rc, nil
+}
+
+// wireAdmin dựng tuyến quản trị /api/v1/admin/sync-errors, /api/v1/admin/sync-jobs (task T2.10):
+// token realm cán bộ kiểm theo JWKS, ngữ cảnh phân quyền đọc từ identity-service ở mỗi yêu cầu.
+func (a *application) wireAdmin(ctx context.Context, cfg config.Config, st *store.Store, rc *redis.Client,
+	logger *slog.Logger) (*adminapi.Handler, error) {
+	verifier, err := auth.NewVerifier(ctx, auth.Realm{Issuer: cfg.OfficerRealm.Issuer, Audience: cfg.OfficerRealm.Audience,
+		JWKSURL: cfg.OfficerRealm.JWKSURL})
+	if err != nil {
+		return nil, err
+	}
+	// CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — xác thực gRPC nội bộ; tạm kênh không mã hoá trong cụm.
+	conn, err := grpc.NewClient(cfg.IdentityGRPCAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), otel.GRPCClientOption(),
+		grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+	if err != nil {
+		return nil, fmt.Errorf("kết nối identity-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = conn.Close() })
+	// SyncError.anchor đọc qua AnchorService.BatchGetRecordAnchorStatus (chỉ đọc, task T2.10c).
+	// CẦN CHỐT: CC-106 (T0.5-INTERNAL-AUTH) — như trên.
+	bcConn, err := grpc.NewClient(cfg.BlockchainGRPCAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()), otel.GRPCClientOption(),
+		grpc.WithChainUnaryInterceptor(grpcserver.RequestIDClientInterceptor()))
+	if err != nil {
+		return nil, fmt.Errorf("kết nối blockchain-service: %w", err)
+	}
+	a.closers = append(a.closers, func() { _ = bcConn.Close() })
+	return &adminapi.Handler{Verifier: verifier, Access: access.NewGRPCProvider(conn), Store: st,
+		Idempotency: idempotency.NewRedis(rc, cfg.ServiceName), Anchors: anchor.NewGRPCReader(bcConn),
+		AnchorTimeout: cfg.AnchorReadTimeout, Logger: logger}, nil
+}
+
+// wireLockConsumer dựng bộ tiêu thụ parcel.locked: nhóm tiêu thụ là tên service, khử trùng theo
+// event_id trên Redis (libs/go/dedup), dead letter gddd.domain.dlt.<service>.
+func (a *application) wireLockConsumer(cfg config.Config, st *store.Store, rc *redis.Client, logger *slog.Logger) error {
 	dd, err := dedup.NewRedis(rc, cfg.ServiceName)
 	if err != nil {
 		return err
@@ -254,6 +310,7 @@ func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog
 		return a.http.Shutdown(sctx)
 	})
 	g.Go(func() error { return a.relay.Run(gctx) })
+	g.Go(func() error { return a.parts.Run(gctx) })
 	g.Go(func() error { return a.consumer.Run(gctx) })
 	g.Go(func() error { a.syncer.Work(gctx, cfg.Ilis.WorkerPollInterval); return nil })
 	logger.Info("integration-gateway sẵn sàng", slog.String("grpc", cfg.GRPCAddr), slog.String("http", cfg.HTTPAddr))

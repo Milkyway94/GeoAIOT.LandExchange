@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { MockNote } from "@/components/MockNote";
 import { QueryBlock } from "@/components/QueryBlock";
-import { formatInt } from "@/lib/format";
+import { formatInt, unitName } from "@/lib/format";
 import type { Period } from "@/lib/period";
 
 const TOP_UNITS = 4;
@@ -68,7 +68,7 @@ export function AreaBreakdown({ period }: { period: Period }) {
             <ol className="a-area__list">
               {d.data.map((r) => (
                 <li key={r.admin_unit?.code ?? r.registry_branch?.name} className="a-area__row">
-                  <span>{r.admin_unit?.name ?? "—"}</span>
+                  <span>{unitName(r.admin_unit)}</span>
                   <span className="tn a-area__num">{formatInt(r.case_count)}</span>
                 </li>
               ))}

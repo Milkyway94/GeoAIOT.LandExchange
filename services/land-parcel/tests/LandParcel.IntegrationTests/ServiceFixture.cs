@@ -52,6 +52,13 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeIlisLandUsers LandUsers { get; } = new();
 
+    public FakeScanStore Scans { get; } = new();
+
+    public FakeCitizens Citizens { get; } = new();
+
+    /// <summary>document-service và integration-gateway giả lập qua gRPC thật (TestServer).</summary>
+    public FakeGrpcServers Grpc { get; private set; } = null!;
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string KafkaBootstrap => _kafka.GetBootstrapAddress();
@@ -63,6 +70,7 @@ public sealed class ServiceFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Task.WhenAll(Database.InitializeAsync().AsTask(), _kafka.StartAsync(), _elasticsearch.StartAsync());
+        Grpc = await FakeGrpcServers.StartAsync();
         await using (var connection = new NpgsqlConnection(Database.ConnectionString))
         {
             await connection.OpenAsync();
@@ -93,14 +101,27 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Elasticsearch:PublicParcelIndex", IndexName);
         builder.UseSetting("Identity:GrpcAddress", "http://identity.invalid");
         builder.UseSetting("IntegrationGateway:GrpcAddress", "http://integration-gateway.invalid");
+        builder.UseSetting("IntegrationGateway:AvailabilityCacheDuration", "00:00:00"); // mỗi yêu cầu hỏi gateway giả lập
+        builder.UseSetting("Document:GrpcAddress", "http://document-service.invalid");
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorFileLoggerProvider>();
             services.RemoveAll<IOfficerAccessProvider>();
             services.AddSingleton<IOfficerAccessProvider>(Officers);
+            services.RemoveAll<ICitizenResolver>();
+            services.AddSingleton<ICitizenResolver>(Citizens);
+            services.RemoveAll<LandParcel.Application.ICitizenDirectory>();
+            services.AddSingleton<LandParcel.Application.ICitizenDirectory>(Citizens);
+            // Client gRPC thật tới máy chủ giả lập: kiểm cả thông điệp gửi đi và cách đổi mã lỗi gRPC.
+            services.RemoveAll<Gddd.Document.V1.DocumentService.DocumentServiceClient>();
+            services.AddSingleton(new Gddd.Document.V1.DocumentService.DocumentServiceClient(Grpc.Channel));
+            services.RemoveAll<Gddd.Integrationgateway.V1.IlisService.IlisServiceClient>();
+            services.AddSingleton(new Gddd.Integrationgateway.V1.IlisService.IlisServiceClient(Grpc.Channel));
             services.RemoveAll<LandParcel.Application.IIlisLandUserSource>();
             services.AddSingleton<LandParcel.Application.IIlisLandUserSource>(LandUsers);
+            services.RemoveAll<LandParcel.Application.IRestrictionScanStore>();
+            services.AddSingleton<LandParcel.Application.IRestrictionScanStore>(Scans);
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>
@@ -118,15 +139,20 @@ public sealed class ServiceFixture : IAsyncLifetime
         });
     }
 
-    /// <summary>Token thử cho realm <paramref name="scheme"/>, mang claim mã nội bộ.</summary>
-    public string Token(string scheme, Guid id)
+    /// <summary>
+    /// Token thử cho realm <paramref name="scheme"/>: cán bộ mang sub = officer.external_id (giả lập) và sid; công
+    /// dân mang vneid_subject_id. Không mang mã nội bộ: service tra qua identity-service (giả lập).
+    /// </summary>
+    public string Token(string scheme, Guid id, string sid = "sid-active")
     {
-        var claim = scheme == AuthOptions.OfficerScheme ? "officer_id" : "citizen_id";
+        Claim[] claims = scheme == AuthOptions.OfficerScheme
+            ? [new Claim("sub", FakeOfficerAccess.ExternalId(id)), new Claim("sid", sid)]
+            : [new Claim("sub", "keycloak-" + id.ToString("N")), new Claim("vneid_subject_id", FakeCitizens.Subject(id))];
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "test-" + scheme,
             Audience = Audience,
-            Subject = new ClaimsIdentity([new Claim("sub", "external-" + id.ToString("N")), new Claim(claim, id.ToString("D"))]),
+            Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddMinutes(10),
             SigningCredentials = new SigningCredentials(_signingKey, SecurityAlgorithms.HmacSha256),
         });
@@ -171,6 +197,11 @@ public sealed class ServiceFixture : IAsyncLifetime
             await Factory.DisposeAsync();
         }
 
+        if (Grpc is not null)
+        {
+            await Grpc.DisposeAsync();
+        }
+
         await Task.WhenAll(Database.DisposeAsync().AsTask(), _kafka.DisposeAsync().AsTask(), _elasticsearch.DisposeAsync().AsTask());
     }
 }
@@ -183,23 +214,42 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
     public static readonly Guid OfficerCity = Guid.Parse("0195f000-0000-7000-8000-0000000000a3");
     public static readonly Guid OfficerNoPermission = Guid.Parse("0195f000-0000-7000-8000-0000000000a4");
     public static readonly Guid OfficerLocked = Guid.Parse("0195f000-0000-7000-8000-0000000000a5");
+    public static readonly Guid OfficerReceivingTa = Guid.Parse("0195f000-0000-7000-8000-0000000000a6");
 
     private static readonly string[] ReadPermissions = ["parcel.read", "admin_unit_mapping.read"];
 
+    // docs/06 và db/identity: restriction.create, restriction.release của verification_officer, unit_leader.
+    private static readonly string[] VerifierPermissions = [.. ReadPermissions, "restriction.create", "restriction.release"];
+
     private readonly Dictionary<Guid, GetOfficerAccessContextResponse> _officers = new()
     {
-        [OfficerTa] = Build(OfficerTa, "verification_officer", ReadPermissions, false, ["92TA"]),
-        [OfficerNk] = Build(OfficerNk, "verification_officer", ReadPermissions, false, ["92NK"]),
+        [OfficerTa] = Build(OfficerTa, "verification_officer", VerifierPermissions, false, ["92TA"]),
+        [OfficerNk] = Build(OfficerNk, "verification_officer", VerifierPermissions, false, ["92NK"]),
+        [OfficerReceivingTa] = Build(OfficerReceivingTa, "receiving_officer", ["parcel.read"], false, ["92TA"]),
         [OfficerCity] = Build(OfficerCity, "unit_leader",
-            [.. ReadPermissions, "parcel.admin_unit.resolve", "admin_unit_mapping.update", "admin_unit_mapping.import"], true, []),
+            [.. VerifierPermissions, "parcel.admin_unit.resolve", "admin_unit_mapping.update", "admin_unit_mapping.import"], true, []),
         [OfficerNoPermission] = Build(OfficerNoPermission, "receiving_officer", [], false, ["92TA"]),
         [OfficerLocked] = Build(OfficerLocked, "verification_officer", ReadPermissions, false, ["92TA"], AccountStatus.Locked),
     };
+
+    /// <summary>Phiên đã thu hồi (giả lập).</summary>
+    public const string RevokedSid = "sid-revoked";
+
+    public static string ExternalId(Guid officerId) => "external-" + officerId.ToString("N");
 
     public Task<GetOfficerAccessContextResponse> GetAsync(Guid officerId, CancellationToken cancellationToken) =>
         _officers.TryGetValue(officerId, out var value)
             ? Task.FromResult(value)
             : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+
+    public async Task<OfficerAccessLookup> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken)
+    {
+        var id = externalId.StartsWith("external-", StringComparison.Ordinal) && Guid.TryParseExact(externalId["external-".Length..], "N", out var g)
+            ? g
+            : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+        var access = await GetAsync(id, cancellationToken);
+        return new OfficerAccessLookup(access, sid is null ? null : sid != RevokedSid);
+    }
 
     private static GetOfficerAccessContextResponse Build(
         Guid id, string role, string[] permissions, bool cityWide, string[] units, AccountStatus status = AccountStatus.Active)
@@ -219,6 +269,53 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider
         }
 
         return response;
+    }
+}
+
+/// <summary>
+/// Giả lập document-service StoreRestrictionScan (không gọi kho tệp): ghi lại khoá trả về và độ dài đã nhận.
+/// </summary>
+public sealed class FakeScanStore : LandParcel.Application.IRestrictionScanStore
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<string, int> Stored { get; } = new(StringComparer.Ordinal);
+
+    public Task<string> StoreAsync(Guid restrictionId, Guid parcelId, LandParcel.Application.ScanUpload file, Guid enteredByOfficerId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var key = $"restriction-scans/{parcelId:D}/{restrictionId:D}/{file.Sha256Hex()}";
+        Stored[key] = file.Content.Length;
+        return Task.FromResult(key);
+    }
+}
+
+/// <summary>
+/// Giả lập identity-service ResolveCitizenBySubject và ResolveCitizenByNationalId theo băm (dữ liệu giả lập). Băm số
+/// định danh của công dân chỉ trả khi kiểm thử đăng ký trong <see cref="NationalIdHashes"/> (docs/04 QT-P1a).
+/// </summary>
+public sealed class FakeCitizens : ICitizenResolver, LandParcel.Application.ICitizenDirectory
+{
+    public static string Subject(Guid citizenId) => "vneid-" + citizenId.ToString("N");
+
+    /// <summary>citizen.id → national_id_hash trả ở ResolveCitizenBySubject.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<Guid, byte[]> NationalIdHashes { get; } = new();
+
+    /// <summary>Băm (hex) không tra được vì identity-service giả lập "không gọi được".</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, bool> UnavailableHashes { get; } = new(StringComparer.Ordinal);
+
+    public Task<CitizenIdentity> ResolveAsync(string vneidSubjectId, CancellationToken cancellationToken) =>
+        vneidSubjectId.StartsWith("vneid-", StringComparison.Ordinal) && Guid.TryParseExact(vneidSubjectId["vneid-".Length..], "N", out var id)
+            ? Task.FromResult(new CitizenIdentity(id, true, NationalIdHashes.GetValueOrDefault(id)))
+            : throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.AuthRequired);
+
+    public Task<Guid?> FindCitizenIdByNationalIdHashAsync(byte[] nationalIdHash, CancellationToken cancellationToken)
+    {
+        if (UnavailableHashes.ContainsKey(Convert.ToHexString(nationalIdHash)))
+        {
+            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable);
+        }
+
+        var match = NationalIdHashes.FirstOrDefault(kv => kv.Value.AsSpan().SequenceEqual(nationalIdHash));
+        return Task.FromResult(match.Value is null ? null : (Guid?)match.Key);
     }
 }
 

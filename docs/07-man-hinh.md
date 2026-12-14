@@ -145,6 +145,7 @@ POST /api/v1/auth/vneid/callback
 POST /api/v1/auth/refresh
 POST /api/v1/auth/logout
 ```
+Quay về sau đăng nhập (đề xuất của tài liệu, task T2.C12, [API](04-api.md) `QT-VR1`–`QT-VR4`): `redirect_uri` gửi cho `authorize-url` luôn là `<origin>/dang-nhap/xu-ly`, không kèm tham số; trang `/dang-nhap/xu-ly` nhận `code`, `state`, so `state`, gọi `callback`, rồi chuyển tới đích quay lại đã lưu phía trình duyệt cùng `state` (đích lấy từ tham số `quay_lai` của `/dang-nhap`, chỉ nhận đường dẫn nội bộ, không đạt thì `/tong-quan`).
 Trạng thái lỗi: VNeID không phản hồi thì nêu rõ đây là lỗi của hệ thống định danh, kèm thời điểm thử lại, và không gợi ý cách đăng nhập khác. Mức định danh thấp hơn mức 2 thì chặn và hướng dẫn nâng mức trên ứng dụng VNeID. Không có đường "quên mật khẩu", không có đường đăng ký bằng email.
 Artboard `Login.dc.html` còn vẽ bốn đường đăng nhập. Theo bản chốt D-08 ([phân quyền](06-phan-quyen.md) mục 5.1): cổng công dân chỉ có đường VNeID; đường VNeID và đường Cổng Dịch vụ công quốc gia bỏ khỏi cổng quản trị; cán bộ đăng nhập trên trang của realm cán bộ trên Keycloak, không qua màn hình nào của sàn và không qua đường dẫn API nào của sàn; chữ ký số và USB Token là công cụ ký, không phải đường đăng nhập. Khi dựng màn hình, chỉ dựng đường VNeID.
 
@@ -212,7 +213,7 @@ Mục đích: 5 bước — chọn thửa đất, khai thông tin giao dịch, t
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
 POST   /api/v1/cases
@@ -225,8 +226,12 @@ GET    /api/v1/land-prices/parcel/{parcel_code}
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
+
+Bước 5 "Ký số và gửi" (đề xuất của tài liệu, task T2.C11, `CC-169`, `CC-189` còn mở; [API](04-api.md) mục 3.6a, `QT-SR9`): dựng đối tượng được ký của `POST /cases/{id}/submit` (`action_code = case.submit`, `target_type = transaction_case`, `target_id` là `id` hồ sơ, `target_version = null`, `body` là thân gửi đi bỏ khối `signature`), gọi `POST /signing-requests`, hiện "Đang chờ xác nhận trên ứng dụng ký số" kèm thời gian còn lại, thăm dò `GET /signing-requests/{id}` theo `poll_after_seconds`, khi `signed` thì gửi `submit` với `signature_id`, `certificate_serial` vừa nhận. `422 SIGNER_CERTIFICATE_NOT_REGISTERED` thì hướng dẫn đăng ký dịch vụ ký số với nhà cung cấp hoặc nộp tại quầy. `403 AUTH_SIGNATURE_INVALID` với `details[].issue = signer_identity_unverifiable` (task T2.C12, [API](04-api.md) `QT-SIG6`) thì nêu rõ chứng thư số đã dùng không mang số định danh cá nhân nên không xác định được là của công dân, hướng dẫn dùng chứng thư số cá nhân có số định danh hoặc nộp tại quầy; `signer_mismatch` thì nêu rõ chứng thư không phải của công dân đang đăng nhập. **Câu cam đoan trước khi ký** (đề xuất của tài liệu, task T2.C12, theo câu web đang dùng; chưa có nội dung do cơ quan duyệt, cần Văn phòng Đăng ký đất đai duyệt cùng `CC-189`): ô đánh dấu bắt buộc "Tôi cam đoan thông tin đã khai và giấy tờ đã tải lên là đúng sự thật."; chưa đánh dấu thì không cho gửi yêu cầu ký. Câu này chỉ là thao tác giao diện, không là một trường của thân `submit` và không vào đối tượng được ký. Artboard `SubmitTransaction.dc.html` chỉ vẽ nhãn bước "Ký số và gửi", không vẽ chi tiết bước ký; bố cục bước chờ dùng khung của `UI-11`. Ba màn `C-18`, `C-19`, `C-20` làm giống hệt.
 
 Ba endpoint `*-detail` **không gọi ở màn hình này**: chúng thuộc ba màn hình nộp theo hình thức là `C-18` (thế chấp), `C-20` (cho thuê), `C-19` (thừa kế) theo QĐ-3; danh sách trên giữ lại để thấy toàn bộ tập endpoint của luồng nộp hồ sơ. Danh mục thành phần hồ sơ theo hình thức giao dịch chưa có endpoint phía công dân, xem `[CẦN CHỐT]` ở cuối mục 2.
 Trạng thái rỗng: không có thửa đất nào đủ điều kiện thì chặn luồng ngay ở bước 1 và dẫn sang màn hình Thửa đất của tôi để xem lý do từng thửa.
@@ -383,7 +388,7 @@ Mục đích: 5 bước khai — chọn thửa đất, khai thông tin thế ch�
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
 POST   /api/v1/cases
@@ -393,6 +398,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -415,6 +422,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -427,7 +436,7 @@ Mục đích: 5 bước khai — chọn thửa đất, khai thông tin cho thuê
 API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn gốc `/api/v1`):
 
 ```http
-GET    /api/v1/me/parcels?tradable=true
+GET    /api/v1/me/parcels?trade_status=tradable
 GET    /api/v1/me/parcels/{parcel_code}
 GET    /api/v1/me/parcels/{parcel_code}/allowed-case-types
 GET    /api/v1/transaction-type-compatibility
@@ -438,6 +447,8 @@ POST   /api/v1/cases/{id}/precheck
 POST   /api/v1/cases/{id}/documents
 DELETE /api/v1/cases/{id}/documents/{doc_id}
 GET    /api/v1/cases/{id}/fee-estimate
+POST   /api/v1/signing-requests
+GET    /api/v1/signing-requests/{id}
 POST   /api/v1/cases/{id}/submit
 ```
 
@@ -481,10 +492,10 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 | 1 | C-01, C-02 | **Đã đóng ở task T1.C6** (đề xuất của tài liệu): `GET /api/v1/admin-units` và `GET /api/v1/land-types` của `land-parcel-service` | — |
 | 2 | C-01 | Chỉ số "giao dịch trên sàn" của khối số liệu tổng hợp ở trang chủ: chưa có định nghĩa (hồ sơ đã nộp, tin đã công bố hay giao dịch đã hoàn tất) và chưa có endpoint (`CC-131`). Ba chỉ số còn lại của khối và khối "Phạm vi triển khai" đã có nguồn là `GET /api/v1/digitization-coverage` (task T1.C2) | Thẻ "giao dịch trên sàn" hiển thị dấu gạch; không được bịa số (quy tắc dữ liệu giả ở [design system](08-design-system.md)) |
 | 3 | C-07, C-15 | Thông báo của công dân: danh sách, đếm chưa đọc, đánh dấu đã đọc. Bảng `notification` đã có trong lược đồ nhưng chưa có endpoint | Khối thông báo và lối tắt việc cần làm không dựng được, trong khi thông báo loại yêu cầu bổ sung có thời hạn 15 ngày |
-| 4 | C-09, C-17, C-18, C-19, C-20 | Danh mục thành phần hồ sơ, cơ quan giải quyết và thời hạn từng bước theo hình thức giao dịch ở vùng công dân | Bước tải giấy tờ không biết cần những giấy gì cho từng hình thức trong năm hình thức (QĐ-3); màn hình chọn hình thức không có nguồn cho ba khối cơ quan giải quyết, giấy tờ chính và số bước |
+| 4 | C-09, C-17, C-18, C-19, C-20 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/document-types?case_type=` (`document-service`) cho thành phần hồ sơ và `GET /api/v1/case-procedures?case_type=` (`transaction-service`) cho các bước và thời hạn; cơ quan đang giải quyết một hồ sơ cụ thể ở `handling_agency` của `GET /api/v1/cases/{id}` | — |
 | 5 | C-11 | Danh sách điểm nộp tiền tại quầy theo đơn vị hành chính | Người dân chọn nộp tại quầy mà không biết nộp ở đâu |
 | 6 | C-13 | Danh mục thủ tục hành chính, câu hỏi thường gặp, biểu mẫu tải về, điểm tiếp nhận hồ sơ; lược đồ chưa có bảng nguồn (`CC-132`) | Nội dung phải công khai theo quy định không có nguồn dữ liệu |
-| 7 | C-15 | Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
+| 7 | C-15 | Phần phiên **đã đóng ở task T2.C3** (đề xuất): `GET /api/v1/me/sessions`; đăng xuất từ xa phiên công dân chờ `CC-155`. Còn lại: Danh sách phiên của **công dân** (`session.read_own` của bên dân) và danh sách dữ liệu hệ thống đang lưu về mình (`privacy.data.read`). Bảng `personal_data_field_catalog` đã có trong lược đồ nhưng chưa có endpoint phía công dân | Hai mã quyền đã chốt ở [phân quyền](06-phan-quyen.md) mục 2.6 và 2.7 không có endpoint nào thực thi |
 | 8 | C-18 | Danh mục tổ chức tín dụng đã kết nối với sàn, dùng làm bên nhận thế chấp. Danh mục do Văn phòng Đăng ký đất đai thành phố quản lý | Công dân không chọn được bên nhận thế chấp từ danh mục; nếu nhập tự do thì bước đăng ký biện pháp bảo đảm không đối chiếu được tên tổ chức |
 | 9 | C-20 | Đối chiếu mã số doanh nghiệp của bên thuê với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp, ở vùng công dân | Thông tin tổ chức thuê không đối chiếu được tự động. Đầu nối này cũng chưa được cấp quyền truy cập (xem [tích hợp](05-tich-hop.md)), nên phải có đường kiểm thủ công |
 | 10 | C-22 | Đăng ký và bỏ nhận thông báo tin tức cho người **chưa đăng nhập**, theo loại tin và theo phường, xã; lược đồ chưa có bảng nguồn (`CC-135`) | Khối đăng ký nhận thông báo trên trang tin không có nguồn. Dữ liệu liên hệ thu ở đây là dữ liệu cá nhân, phải có mục đích và cơ chế rút lại theo Nghị định 13/2023/NĐ-CP |
@@ -503,7 +514,7 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 |---|---|---|---|---|---|
 | A-01 | `AdminDashboard.dc.html` | Tổng quan hệ thống | `/admin` | Tất cả vai trò cán bộ, nội dung lọc theo phạm vi dữ liệu | `report.read` |
 | A-02 | `TransactionCases.dc.html` | Danh sách hồ sơ giao dịch | `/admin/ho-so` | `receiving_officer`, `verification_officer`, `unit_leader` | `case.list`, `case.bulk_assign`, `export.small`, `export.large` |
-| A-03 | `CaseDetail.dc.html` | Chi tiết hồ sơ (quản trị) | `/admin/ho-so/:case_code` | `receiving_officer`, `verification_officer`, `unit_leader` | `case.read`, `case.document.download`, `case.reassign`, `case.internal_note`, `case.print`, `parcel.admin_unit.resolve` |
+| A-03 | `CaseDetail.dc.html` | Chi tiết hồ sơ (quản trị) | `/admin/ho-so/:case_code` | `receiving_officer`, `verification_officer`, `unit_leader` | `case.read`, `case.document.download`, `case.intake`, `case.reassign`, `case.internal_note`, `case.print`, `parcel.admin_unit.resolve` |
 | A-04 | `OfficerVerify.dc.html` | Xác thực pháp lý | `/admin/xac-thuc` và `/admin/xac-thuc/:case_code` | `verification_officer`, `unit_leader` | `case.verify.claim`, `case.eligibility.decide`, `case.approve`, `case.approve.dual`, `case.reject`, `case.request_supplement`, `case.suspend` |
 | A-05 | `Restrictions.dc.html` | Ngăn chặn và hạn chế quyền | `/admin/ngan-chan` | `verification_officer`, `unit_leader` | `parcel.read`, `restriction.create`, `restriction.release` |
 | A-06 | `LandParcelManagement.dc.html` | Quản lý thửa đất và hồ sơ pháp lý | `/admin/thua-dat` | `verification_officer`, `unit_leader` | `parcel.read`, `parcel.legal.update`, `parcel.sync.trigger`, `parcel.sync.resolve`, `admin_unit_mapping.read`, `data_quality.read` |
@@ -511,7 +522,7 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 | A-08 | `UserManagement.dc.html` | Người dùng và phân quyền | `/admin/nguoi-dung` | `system_admin`; `unit_leader` chỉ xem danh sách trong phạm vi | `user.list`, `user.manage`, `user.scope.assign`, `user.review.open`, `session.read_any`, `session.revoke_any` |
 | A-09 | `Reports.dc.html` | Báo cáo và thống kê | `/admin/bao-cao` | Tất cả vai trò cán bộ, nội dung lọc theo phạm vi dữ liệu | `report.read`, `export.small`, `export.large`, `export.approve`, `periodic_report.read` |
 | A-10 | `AuditLog.dc.html` | Nhật ký kiểm toán và bảo mật | `/admin/nhat-ky` | `unit_leader` (phạm vi), `system_admin` | `audit.read`, `audit.export`, `security.alert.read` |
-| A-11 | `Integrations.dc.html` | Tích hợp hệ thống | `/admin/tich-hop` | `system_admin`; `unit_leader` chỉ xem | `config.integration`, `integration.log.read`, `integration.log.verbose_enable`, `integration.log.export`, `parcel.sync.resolve`, `data_quality.read`, `data_quality.resolve` |
+| A-11 | `Integrations.dc.html` | Tích hợp hệ thống | `/admin/tich-hop` | `system_admin` cấu hình đầu nối và xem nhật ký gọi, không xử lý hàng đợi lỗi; `verification_officer`, `unit_leader` xử lý hàng đợi lỗi đồng bộ trong phạm vi (`parcel.sync.resolve`); `unit_leader` xem nhật ký gọi trong phạm vi và lịch sử phiên đồng bộ toàn thành phố (`integration.log.read`; phiên đồng bộ không có địa bàn, không chứa hồ sơ, đề xuất của task T2.C6, `CC-184`). Sửa ở task T2.C3 theo ma trận quyền chương 06 mục 2.2, 2.6 (bản trước ghi `unit_leader` chỉ xem) | `config.integration`, `integration.log.read`, `integration.log.verbose_enable`, `integration.log.export`, `parcel.sync.resolve`, `data_quality.read`, `data_quality.resolve` |
 | A-12 | `Settings.dc.html` | Cài đặt hệ thống | `/admin/cai-dat` | `system_admin` | `config.business_rule`, `config.automation`, `config.admin_unit`, `config.land_price`, `config.template`, `template.read`, `template.draft`, `template.publish` |
 | A-13 | `AddressMapping.dc.html` | Bản đồ chuyển đổi địa chỉ hành chính | `/admin/ban-do-dia-chi` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi; `system_admin` | `admin_unit_mapping.read`, `admin_unit_mapping.update`, `admin_unit_mapping.import`, `parcel.admin_unit.resolve` |
 | A-14 | `ApiCallLog.dc.html` | Nhật ký gọi kết nối | `/admin/nhat-ky-ket-noi` | `unit_leader` (phạm vi), `system_admin` | `integration.log.read`, `integration.log.export`, `integration.log.verbose_enable` |
@@ -579,6 +590,7 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 ```http
 GET  /api/v1/admin/cases/{id}
 GET  /api/v1/admin/cases/{id}/history
+POST /api/v1/admin/cases/{id}/receive
 GET  /api/v1/admin/cases/{id}/risk-flags
 POST /api/v1/admin/cases/{id}/risk-flags/{flag_id}/review
 POST /api/v1/admin/cases/{id}/assign
@@ -587,6 +599,10 @@ GET  /api/v1/admin/parcels/{id}
 POST /api/v1/admin/parcels/{id}/confirm-admin-unit
 GET  /api/v1/admin/admin-units/mappings/resolve
 ```
+
+**Thao tác "Tiếp nhận hồ sơ" (bước 2) trên màn hình này** (đề xuất của tài liệu, task T2.C12, từ báo cáo V2 lần 3 lỗi L7; `[CẦN CHỐT]` `CC-195`). Hồ sơ `submitted` thuộc phạm vi của người xem, người xem có `case.intake` (`receiving_officer`, `unit_leader`) và hình thức giao dịch được giao: màn hình hiện nút "Tiếp nhận hồ sơ", gọi `POST /api/v1/admin/cases/{id}/receive` với `If-Match` là `version` vừa đọc; thành công thì tải lại hồ sơ, trạng thái `received`. Hai đường còn lại của bước 2 ([nghiệp vụ](01-nghiep-vu.md) mục 3.2: thiếu thành phần hồ sơ thì yêu cầu bổ sung, không thuộc thẩm quyền hay không hợp lệ về hình thức thì từ chối theo mẫu) đặt cạnh nút này khi người xem có `case.request_supplement`, `case.reject`, và dùng cùng hộp thoại với `A-04` (từ chối qua `UI-11`, ký số). Không có trạng thái `submitted` hoặc thiếu quyền thì không hiện nút (không hiện nút tắt). Lỗi `409 CONFLICT_STALE_VERSION` thì báo hồ sơ vừa thay đổi và tải lại; `403 CASE_TYPE_NOT_ASSIGNED` nêu rõ hình thức chưa được giao. `/receive` hiện không có khối `signature` ([API](04-api.md) mục 3.6 "Kiểm chữ ký số của thao tác"); khi thêm thì nút này đi qua `UI-11` như duyệt và từ chối.
+
+Lý do chọn nút thay cho "tiếp nhận tự động": artboard `CaseDetail.dc.html` (khách đã chốt) ghi ở dòng nộp hồ sơ "tiếp nhận tự động, phân công cán bộ theo địa bàn", nhưng [nghiệp vụ](01-nghiep-vu.md) bước 2 giao việc tiếp nhận cho **cán bộ tiếp nhận** của UBND cấp xã, kèm hai ngoại lệ cần người quyết (thiếu thành phần, không thuộc thẩm quyền); hai artboard khác cũng coi tiếp nhận là một bước có thời hạn tính bằng ngày làm việc (`Settings.dc.html` "Bước 2 — Tiếp nhận hồ sơ", `TransactionCases.dc.html` "Gửi duyệt → tiếp nhận 0,4 / 1 ngày"), và [phân quyền](06-phan-quyen.md) mục 2.1 có mã quyền `case.intake` riêng. Đề xuất đọc câu trên artboard là **phân công tự động** (`BR-021`, hệ thống tự chuyển hồ sơ về chi nhánh phụ trách khi tiếp nhận), còn quyết định tiếp nhận do cán bộ bấm. Nếu chủ đầu tư chốt tiếp nhận tự động thì `transaction-service` tự chuyển `submitted → received` dưới tác nhân `system` và nút này bỏ đi; chờ trả lời ở `CC-195` ([việc cần chốt](12-viec-can-chot.md), mâu thuẫn `P5-23`).
 
 Các bên tham gia và danh sách giấy tờ nằm **trong phản hồi** của `GET /api/v1/admin/cases/{id}`, không có endpoint riêng. Xác nhận đơn vị hành chính cho địa chỉ cũ là thao tác trên thửa đất (`confirm-admin-unit`), không phải trên hồ sơ. Chức năng in hồ sơ chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 3.
 
@@ -615,9 +631,15 @@ POST  /api/v1/admin/cases/{id}/resume
 POST  /api/v1/admin/cases/{id}/assign
 POST  /api/v1/admin/cases/{id}/notes
 GET   /api/v1/admin/reject-reasons
+POST  /api/v1/admin/signing-requests
+GET   /api/v1/admin/signing-requests/{id}
 ```
 
-Ghi kết luận chính thức cho một điều kiện Điều 55 là `PATCH /api/v1/admin/cases/{id}/verification/{condition_code}`. Chương này trước đây ghi `POST .../eligibility/{condition_code}/decide`, là một đường dẫn không có trong đặc tả; đã sửa theo `../specs/openapi.yaml`. Nút trình lãnh đạo duyệt khi vượt ngưỡng giá trị gọi `leader-approve`, không gọi `approve`.
+Bước ký số của duyệt, từ chối, trình lãnh đạo duyệt (đề xuất của tài liệu, task T2.C11; [API](04-api.md) mục 3.6a, `QT-SR9`): hộp thoại `UI-11` dựng đối tượng được ký của chính thao tác (`action_code` theo `QT-SIG1`, `target_version` là `If-Match` đã chuẩn hoá, `body` bỏ khối `signature`), gọi `POST /admin/signing-requests`, thăm dò tới `signed`, rồi gửi thao tác. Cán bộ chưa có chứng thư được khai (`422 SIGNER_CERTIFICATE_NOT_REGISTERED`) thì hộp thoại nêu rõ phải đề nghị quản trị hệ thống khai chứng thư, không đóng hộp thoại. Cùng cách ký áp cho mọi màn có `UI-11` (`A-03`, `A-05`, `A-06`, `A-07`, `A-11`).
+
+**Danh sách hồ sơ đính kèm không có giấy tờ nhân thân** (CLAUDE.md ràng buộc 8, `BR-004`). Artboard `OfficerVerify.dc.html` liệt kê tệp "CMND_chu_so_huu.pdf" trong tài liệu kèm theo; đó là lỗi của artboard (mâu thuẫn `P5-22` ở [việc cần chốt](12-viec-can-chot.md), chờ chủ thiết kế sửa), không phải yêu cầu. Màn hình này và `A-03` **không** hiển thị dòng, ô tải lên hay nút tải xuống nào cho chứng minh nhân dân, căn cước, hộ khẩu: danh sách chỉ gồm giấy tờ trả về trong `documents` của `GET /api/v1/admin/cases/{id}` (danh mục `document_type` không có loại giấy tờ nhân thân), còn thông tin nhân thân của các bên hiển thị từ dữ liệu VNeID ở khối các bên tham gia kèm nhãn nguồn VNeID.
+
+Ghi kết luận chính thức cho một điều kiện Điều 55 là `PATCH /api/v1/admin/cases/{id}/verification/{condition_code}`. Lời gọi này gửi `If-Match` là `version` của hồ sơ vừa đọc, không phải `version` của dòng kiểm (task T2.C13, [API](04-api.md) `QT-VD1`); gặp `409 CONFLICT_STALE_VERSION` thì tải lại khối kiểm và hồ sơ. **Kiểm bổ sung thứ năm "Không bị hạn chế quyền" không có nút ghi riêng và không có endpoint ghi riêng** (đề xuất của tài liệu, task T2.C13, `QT-V55-6`): đường dẫn `PATCH` trên chỉ nhận bốn khoản Điều 55. Màn hình hiện kết quả kiểm bổ sung (`supplementary_checks` của `GET .../verification`) trong khối riêng của `UI-04`, cho cán bộ chọn kết luận của mình ở khối đó, giữ lựa chọn phía trình duyệt, và gửi trong `supplementary_check_results` của `POST /api/v1/admin/cases/{id}/approve`, tức đi cùng thao tác duyệt và cùng chữ ký số của thao tác duyệt. Kết luận kiểm bổ sung không vào `passed_count`, không hiện là khoản thứ năm. Không đạt thì chặn duyệt hay chỉ cảnh báo: `CC-167`. Chương này trước đây ghi `POST .../eligibility/{condition_code}/decide`, là một đường dẫn không có trong đặc tả; đã sửa theo `../specs/openapi.yaml`. Nút trình lãnh đạo duyệt khi vượt ngưỡng giá trị gọi `leader-approve`, không gọi `approve`.
 Trạng thái rỗng: hàng chờ trống thì nêu rõ không có hồ sơ chờ xử lý trong phạm vi phụ trách, không hiển thị danh sách giả.
 Trạng thái lỗi: còn điều kiện `manual_check` thì nút duyệt phải bị vô hiệu hoá kèm lý do; nếu vẫn gọi API thì trả 409 (`BR-013`). Từ chối mà chưa chọn mã lý do thì không cho gửi (`BR-009`). Ký số thất bại thì không thay đổi trạng thái hồ sơ và giữ nguyên nội dung cán bộ đã nhập. Giá trị giao dịch vượt ngưỡng thì nút duyệt chuyển thành "trình lãnh đạo duyệt" (`BR-060`). Thửa đất bị ngăn chặn trong lúc đang xác thực thì màn hình phải hiển thị ngay và chặn mọi hành động duyệt (`BR-030`).
 
@@ -697,12 +719,20 @@ GET   /api/v1/admin/users/{id}/sessions
 POST  /api/v1/admin/users/{id}/sessions/{sid}/revoke
 POST  /api/v1/admin/users/{id}/sessions/revoke-all
 GET   /api/v1/admin/roles
+GET   /api/v1/admin/access-reviews
 POST  /api/v1/admin/access-reviews
+POST  /api/v1/admin/access-reviews/{id}/close
+POST  /api/v1/admin/users/{id}/access-review
 GET   /api/v1/admin/settings
 PUT   /api/v1/admin/settings/{key}
+GET   /api/v1/admin/signer-bindings
+POST  /api/v1/admin/signer-bindings
+POST  /api/v1/admin/signer-bindings/{id}/revoke
 ```
 
-Ma trận vai trò và quyền hạn nằm trong `GET /api/v1/admin/roles`, không có endpoint `/permissions` riêng. Phạm vi dữ liệu và vai trò đặt bằng `PATCH /api/v1/admin/users/{id}`. Chính sách bảo mật tài khoản là các khoá cấu hình nhóm `security`, đọc và sửa qua `/admin/settings`. Mở đợt rà soát quyền là `POST /api/v1/admin/access-reviews`; danh sách các đợt đã mở chưa có endpoint, xem `[CẦN CHỐT]` ở cuối mục 3.
+Chứng thư ký số cá nhân của từng cán bộ (đề xuất của tài liệu, task T2.C11, `CC-176` còn mở; [API](04-api.md) `QT-SB1`–`QT-SB5`): quản trị hệ thống khai tài khoản ký ở nhà cung cấp cho một cán bộ, hệ thống tự lấy số sê-ri, tổ chức cấp, hiệu lực từ chứng thư; thu hồi có lý do. Không khai cho chính mình. Artboard `UserManagement.dc.html` chỉ có dòng chính sách "Ký số khi duyệt hồ sơ — Chữ ký số cá nhân, không dùng mật khẩu", không vẽ khối khai chứng thư; khối này đặt trong trang sửa tài khoản cán bộ, dùng bảng và trường theo hệ thiết kế, không thêm màn riêng.
+
+Ma trận vai trò và quyền hạn nằm trong `GET /api/v1/admin/roles`, không có endpoint `/permissions` riêng. Phạm vi dữ liệu và vai trò đặt bằng `PATCH /api/v1/admin/users/{id}`. Chính sách bảo mật tài khoản là các khoá cấu hình nhóm `security`, đọc và sửa qua `/admin/settings`. Mở đợt rà soát quyền là `POST /api/v1/admin/access-reviews`, danh sách đợt là `GET` cùng đường dẫn (task T2.C3); đánh dấu từng tài khoản đã rà soát và đóng đợt thêm ở task T2.C5 (đề xuất). Thẻ "công dân" của màn này: không có endpoint danh sách công dân cho cổng quản trị, vì [phân quyền](06-phan-quyen.md) không có mã quyền nào cho cán bộ hay quản trị hệ thống xem danh sách tài khoản công dân và ràng buộc 9 cấm quản trị hệ thống xem dữ liệu cá nhân của công dân; thẻ hiển thị gì: `[CẦN CHỐT]` `CC-183`, tới khi chốt giao diện hiển thị dấu gạch.
 Trạng thái rỗng: đơn vị chưa có cán bộ nào thì nêu rõ, vì đây có thể là thiếu sót cần xử lý.
 Trạng thái lỗi: không cho lưu khi gán hai vai trò xung đột (`AC-012`), khi tạo hai tài khoản cán bộ cùng số định danh (`AC-039`), hoặc khi đặt phạm vi dữ liệu rỗng cho vai trò nghiệp vụ. Khoá tài khoản khi cán bộ còn giữ hồ sơ đang xử lý thì buộc phân công lại trước (`AC-038`). Màn hình phải hiển thị cảnh báo đã có trong thiết kế: nếu không giới hạn phạm vi thì một cán bộ cấp xã xem được dữ liệu đất đai của toàn thành phố.
 
@@ -1018,10 +1048,10 @@ Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../spe
 
 | # | Màn hình | Thiếu gì | Ảnh hưởng nếu không chốt |
 |---|---|---|---|
-| 1 | A-03 | Kết xuất bản in của một hồ sơ (`case.print`) | Mã quyền `case.print` đã chốt nhưng không có endpoint nào thực thi |
-| 2 | A-06 | Nhập thửa đất theo lô từ tệp | Không có đường nạp dữ liệu ban đầu ngoài đồng bộ iLIS |
-| 3 | A-08 | Danh sách các đợt rà soát quyền đã mở. Hiện chỉ có `POST /api/v1/admin/access-reviews` để mở đợt mới | Màn hình không hiển thị được trạng thái rà soát quyền theo `AC-034` |
-| 4 | A-10, A-16 | Ghi nhận đã xem một cảnh báo bảo mật | Danh sách cảnh báo không phân biệt được cảnh báo đã xử lý với cảnh báo mới |
+| 1 | A-03 | Kết xuất bản in của một hồ sơ (`case.print`). Mẫu bản in chưa có: `[CẦN CHỐT]` `CC-170` (task T2.C3) | Mã quyền `case.print` đã chốt nhưng không có endpoint nào thực thi |
+| 2 | A-06 | Nhập thửa đất theo lô từ tệp. Định dạng tệp, nguồn và việc có cho nhập ngoài iLIS hay không: `[CẦN CHỐT]` `CC-173` (task T2.C3) | Không có đường nạp dữ liệu ban đầu ngoài đồng bộ iLIS |
+| 3 | A-08 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `GET /api/v1/admin/access-reviews`, bảng `access_review` | — |
+| 4 | A-10, A-16 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge`, bảng `security_alert_review` | — |
 | 5 | A-16 | Danh sách phiên đang hoạt động của **toàn bộ** tài khoản cán bộ, và lệnh buộc đăng xuất toàn hệ thống. Hiện chỉ có phiên của chính mình (`GET /api/v1/admin/me/sessions`) và phiên của một tài khoản (`GET /api/v1/admin/users/{id}/sessions`) | Bảng phiên toàn hệ thống không dựng được; không có đường thực hiện lệnh đóng toàn bộ phiên khi nghi có sự cố an toàn thông tin |
 | 6 | A-18, A-19 | Lịch sử các lần chạy tác vụ định kỳ và lệnh chạy ngay một tác vụ (rà soát thời hạn lưu, kiểm chất lượng dữ liệu), cùng xu hướng theo tháng của kết quả | Hai màn hình hiển thị bảng tác vụ với lần chạy gần nhất, kết quả và nút chạy ngay mà không có nguồn dữ liệu |
 | 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |
@@ -1210,6 +1240,7 @@ Quy tắc chặn: toàn bộ `/admin/*` yêu cầu phiên cán bộ đã qua xá
 | Quy ước | Nội dung |
 |---|---|
 | Tiền tố | Cổng công dân ở gốc `/`. Cổng quản trị ở `/admin`. API ở `/api/v1` |
+| Cùng nguồn qua gateway | Đề xuất của tài liệu (task T2.C13, hiện trạng từ task T2.23; quy tắc đầy đủ ở [kiến trúc](02-kien-truc.md) mục 2.1). Trình duyệt chỉ gọi origin của gateway: gateway công khai là ingress của `citizen-web` (trang công dân, `/api/v1`, `/realms/citizens` cùng một origin), gateway quản trị là ingress của `admin-web` (`/admin`, `/api/v1/admin`, `/realms/officers` cùng một origin). `/api`, `/realms`, `/resources` thuộc gateway, đường dẫn còn lại tới web; ingress công khai trả 404 cho `/admin/**`. Client API mặc định `/api/v1` tương đối, không cấu hình origin API riêng; CORS của gateway không bật credentials nên `next dev` cổng 3000 khác nguồn không đăng nhập được ([API](04-api.md) `QT-VR1`). Chuyển hướng, kiểm cùng nguồn và cờ `Secure` của cookie dựng từ `X-Forwarded-Host`, `X-Forwarded-Proto` do gateway ghi đè (`web/src/lib/publicOrigin.ts`), không từ địa chỉ máy chủ Next đang nghe. Lời gọi API phía máy chủ web dùng `API_INTERNAL_URL` tới gateway đúng cụm. `redirect_uri` của hai cổng: [API](04-api.md) `QT-VR1`, `QT-VR5`, `QT-VR6` |
 | Ngôn ngữ đường dẫn | Đường dẫn giao diện viết tiếng Việt không dấu, nối bằng dấu gạch nối, ví dụ `/thua-dat-cua-toi`. Đường dẫn API viết tiếng Anh, ví dụ `/api/v1/me/parcels` |
 | Khoá trong đường dẫn | Dùng mã nghiệp vụ đọc được khi người dân cần dẫn lại (`:case_code`), dùng khoá nội bộ khi chỉ cán bộ dùng (`:parcel_id`, `:user_id`). Ngoại lệ: chi tiết tin rao bán dùng `:id` (uuid của tin), vì bảng `listing` không có mã tin đọc được và đặc tả chỉ có `GET /api/v1/listings/{id}` (task T1.C6, đề xuất của tài liệu) |
 | Không lộ khoá tăng dần | Mã hồ sơ và mã tin không được là số tăng dần đoán được |
@@ -1265,7 +1296,7 @@ Suy ra từ 43 bản thiết kế màn hình máy tính. Mỗi thành phần dù
 | `UI-01` | Bảng dữ liệu có lọc, sắp xếp và phân trang | Cột cấu hình được, lọc nhiều tiêu chí, phân trang phía máy chủ, chọn nhiều dòng để thao tác hàng loạt, trạng thái rỗng và trạng thái lỗi riêng, công tắc mật độ (mục 6.3) | A-02, A-05, A-06, A-07, A-08, A-10, C-02 |
 | `UI-02` | Thẻ trạng thái | Nhãn màu theo enum trạng thái, dùng bảng ánh xạ duy nhất từ enum sang nhãn tiếng Việt và sang màu; không viết màu rải rác trong từng màn hình | Toàn bộ |
 | `UI-03` | Dòng thời gian các bước giao dịch | Hiển thị mốc đã qua với ngày, mốc đang xử lý, mốc chưa tới ở trạng thái mờ; hiển thị cảnh báo quá hạn tại mốc đang xử lý | C-04, C-10, A-03 |
-| `UI-04` | Khối kiểm 4 điều kiện Điều 55 | Mỗi điều kiện một dòng: tên điều kiện, nguồn dữ liệu, kết quả ba mức `pass`, `fail`, `manual_check`. Mức `manual_check` có hình thức thể hiện riêng, không được trông giống `pass`. Ở cổng quản trị có thêm nút kết luận thủ công | C-04, C-09, A-04, A-05 |
+| `UI-04` | Khối kiểm 4 điều kiện Điều 55 | Mỗi điều kiện một dòng: tên điều kiện, nguồn dữ liệu, kết quả ba mức `pass`, `fail`, `manual_check`. Mức `manual_check` có hình thức thể hiện riêng, không được trông giống `pass`. Ở cổng quản trị có thêm nút kết luận thủ công cho từng khoản (`PATCH .../verification/{condition_code}` kèm `If-Match`). Kiểm bổ sung thứ năm "Không bị hạn chế quyền" là khối riêng bên dưới, tách khỏi bốn khoản, không cộng vào số khoản đạt; ở cổng quản trị kết luận của nó chọn tại khối này nhưng chỉ gửi đi trong `supplementary_check_results` của thao tác duyệt, không có nút lưu riêng (task T2.C13, [API](04-api.md) `QT-V55-6`) | C-04, C-09, A-04, A-05 |
 | `UI-05` | Khối việc cần làm có hạn | Nêu việc, hạn, số ngày còn lại, hậu quả nếu quá hạn, và một hành động chính duy nhất | C-07, C-10, A-01, A-02 |
 | `UI-06` | Bảng đối soát | Hai cột số liệu để so sánh (sàn và bên ngoài), dòng lệch được tô riêng, mỗi dòng lệch có hành động xử lý | A-07, A-11 |
 | `UI-07` | Khung bản đồ | MapLibre GL với các lớp bật tắt được, chú giải, gom cụm, pin giá, tấm thông tin khi chọn một thửa. Trên điện thoại bộ lọc là tấm trượt từ dưới | C-03, C-04, C-12, A-06 |

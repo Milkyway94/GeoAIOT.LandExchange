@@ -13,11 +13,19 @@ make logs S=ilis-mock       # nhật ký một dịch vụ
 make db-reset               # xoá volume PostgreSQL, nạp lại lược đồ db/
 make geo-tile-reload        # nạp lại hàm MVT (infra/geo-tile/sql)
 make gateway-reload         # khởi động lại hai gateway sau khi sửa infra/gateway
+make gateway-test           # kiểm header bảo mật hai gateway (CSP API, CSP của Keycloak)
 make up COMPOSE_PROJECT=x   # tên dự án Compose khác (chạy song song nhiều worktree; đổi cả cổng trong .env)
 make mocks-test             # test tự động của giả lập iLIS
 make down                   # dừng, giữ volume
 make down-v                 # dừng và xoá volume ("make down -v" là cờ version của make)
 ```
+
+Bước init của `make up` (`scripts/chay-init.sh`, T2.1b): chạy sáu dịch vụ init theo đợt
+(`db-init,kafka-init,rabbitmq-init,minio-init` rồi `geo-tile-init,dev-seed`) bằng `up -d --no-deps`, hỏi trạng
+thái bằng `docker inspect` có hạn chờ `WAIT_TIMEOUT`. Không dùng `docker compose up` gắn đầu ra: khi
+máy tải nặng dockerd có lúc mất sự kiện thoát (container báo `Up` mà không còn tiến trình, `docker
+exec` báo `cannot exec in a stopped state`), lệnh đó chờ vô hạn. Mỗi init in dòng `gddd-init-ok` khi
+thoát 0; container báo `Up`, không tiến trình và đã có dòng này thì coi là xong kèm cảnh báo.
 
 Biến môi trường của container lấy từ `.env.example` ở gốc kho rồi đè bằng `.env` (gitignore).
 Cổng máy chủ đọc từ `.env` khi chạy qua Makefile; không có `.env` thì dùng mặc định dưới đây.
@@ -40,18 +48,165 @@ Mọi cổng chỉ gắn `127.0.0.1`.
 | `kafka-init` (chạy một lần) | `apache/kafka:3.7.2` | — | thoát 0 sau khi tạo topic |
 | `rabbitmq` | `rabbitmq:4.1-management-alpine` | 15472 → 5672, 15473 → 15672 | `/api/health/checks/port-listener/5672` |
 | `rabbitmq-init` (chạy một lần) | `curlimages/curl:8.11.1` | — | thoát 0 sau khi nạp định nghĩa |
-| `minio` | `minio/minio:RELEASE.2025-04-08T15-41-24Z` | 15400 → 9000, 15401 → 9001 | `mc ready local` |
+| `minio` | `cgr.dev/chainguard/minio@sha256:8f5871e8…` (MinIO RELEASE.2026-12-10T19-06-49Z, xem ghi chú dưới bảng) | 15400 → 9000, 15401 → 9001 | `mc ready local` |
+| `minio-init` (chạy một lần, T2.12) | cùng ảnh `minio` | — | thoát 0 sau khi tạo bucket `case-documents`, `land-parcel-restriction-scans` |
 | `clickhouse` | `clickhouse/clickhouse-server:24.8-alpine` | 15423 → 8123, 15424 → 9000 | `/ping` |
-| `keycloak` (dev mode, chưa có realm) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
+| `keycloak` (dev mode, realm `citizens`, `officers` nạp từ `infra/keycloak/realms`) | `quay.io/keycloak/keycloak:26.4.7` | 15480 → 8080 | `/health/ready` cổng 9000 |
+| `vneid-mock` | dựng từ `infra/mocks/vneid` | 15491 → 8080 | `vneid-mock -healthcheck` |
 | `ilis-mock` | dựng từ `infra/mocks/ilis` | 15490 → 8080 | `ilis-mock -healthcheck` |
+
+Ảnh MinIO (task T2.14): `minio/minio` trên Docker Hub đã báo "pull access denied ... repository does not exist",
+`quay.io/minio/minio` trả 401 khi kéo không đăng nhập. Đã thay bằng bản dựng MinIO của Chainguard, ghim digest
+`cgr.dev/chainguard/minio@sha256:8f5871e8b468f4495c6c25abd7823e8b41dd8e74eb3c6befc0447a22bcb24ad5` (bản miễn phí
+của Chainguard chỉ phát thẻ `latest`, nên ghim bằng digest). Ảnh giữ entrypoint `minio`, có sẵn `mc` và `sh`, nên
+lệnh `server /data`, healthcheck `mc ready local`, `minio-init` và hai kiểm thử tích hợp
+(`DocumentAppFixture.MinioImage`, `ScanStoreTests`) chỉ đổi tên ảnh. Đã kiểm chạy thật: tạo bucket, PUT/GET ký
+SigV4, metadata `x-amz-meta-*`, URL ký sẵn (sửa chữ ký thì 403), `/minio/health/ready`. Ứng viên đã thử:
+`bitnamilegacy/minio:2025.4.8` kéo được nhưng entrypoint là script Bitnami, `server /data` trong kiểm thử không
+chạy nếu không sửa thêm mã kiểm thử, và kho `bitnamilegacy` không còn cập nhật; `bitnami/minio:latest` không còn;
+`minio/mc` cũng bị từ chối như `minio/minio`. Khi đổi digest, kéo `cgr.dev/chainguard/minio:latest`, lấy digest
+bằng `docker image inspect --format '{{json .RepoDigests}}'`, sửa đồng thời compose và hai tệp kiểm thử trên.
 
 Trong mạng Compose các service gọi nhau bằng tên dịch vụ (`postgres:5432`, `kafka:9092`,
 `rabbitmq:5672`, `ilis-mock:8080`...).
 
-Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9). Không có ở đây: realm
-Keycloak (T2.1), mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium, Prometheus và Grafana.
+Cấu hình `pg_tileserv` ở `infra/geo-tile`, gateway ở `infra/gateway` (T1.9), realm Keycloak ở
+`infra/keycloak` (T2.1; trình duyệt vào realm qua hai gateway, cổng 15480 chỉ cho bảng điều khiển
+quản trị trên máy dev). Không có ở đây: mạng Besu (T5.2, không chạy trong cụm của sàn), Debezium,
+Prometheus và Grafana.
 
 RabbitMQ lên 4.1 ở T1.9 (thống nhất với `libs/go/rabbitmq`). Volume tạo bởi 3.13: `make down-v`.
+
+## Hồ sơ v2: service nghiệp vụ (T2.12)
+
+```bash
+make up-v2   COMPOSE_PROJECT=x   # make up, rồi giả lập, trust-init, rồi tám service; chờ healthcheck
+make smoke-v2 COMPOSE_PROJECT=x  # kiểm khói (scripts/smoke-v2.py)
+make web-smoke                   # kiểm cổng web qua hai gateway (scripts/web-smoke.py, T2.23)
+make up-web  COMPOSE_PROJECT=x   # build lại riêng citizen-web, admin-web sau khi sửa web/
+make down-v2 COMPOSE_PROJECT=x   # dừng cả hồ sơ v2, xoá volume của dự án
+```
+
+Cổng web (T2.23, V2 lần 4 L11): `up-v2` dựng thêm `citizen-web`, `admin-web` (build `infra/web/Dockerfile`,
+Node 22 alpine, chạy người dùng `node`, không cổng máy chủ). Gateway là ingress cùng nguồn: mở
+`http://localhost:15485/` (cổng công dân, cùng nguồn với `/api/v1`, `/realms/citizens`) và
+`http://localhost:15486/admin` (cổng quản trị, cùng nguồn với `/api/v1/admin`, `/realms/officers`). Vì vậy
+`KC_WEB_ORIGIN`, `KC_ADMIN_WEB_ORIGIN` trong `.env.example` là địa chỉ hai gateway; redirect URI công dân là
+`http://localhost:15485/dang-nhap/xu-ly`, redirect URI và địa chỉ quay về sau đăng xuất cán bộ là
+`http://localhost:15486/admin` (QT-VR5), quay về sau đăng xuất công dân `http://localhost:15485/` (QT-VR6). Giá trị dự
+phòng khi chưa đặt hai biến là địa chỉ gateway (không còn cổng 3000, T2.24). `citizen-web` build với
+`NEXT_PUBLIC_ADMIN_PORTAL_URL=${KC_ADMIN_WEB_ORIGIN}/admin` (liên kết "cổng quản trị nội bộ" ở `/dang-nhap`). Biến `NEXT_PUBLIC_*` nhúng lúc build (build args trong compose); sửa
+`web/` hay đổi cổng gateway thì `make up-web`.
+
+`smoke-v2` có mục đăng nhập công dân đầu-cuối (T2.16): `GET /api/v1/auth/vneid/authorize-url` → realm
+`citizens` → giả lập VNeID → `POST /api/v1/auth/vneid/callback` → `GET /api/v1/me/sessions`. `redirect_uri`
+được phép của identity-service đặt bằng `Gddd__CitizenLogin__AllowedRedirectUris__0`
+(`${KC_WEB_ORIGIN}/dang-nhap/xu-ly`, docs/04 QT-VR1, task T2.22; cùng giá trị duy nhất trong Valid Redirect URIs của
+client `citizen-portal`, không ký tự đại diện). Giá trị cũ `/auth/callback` phải bị từ chối (400, smoke-v2 mục 6). Mục 7 (T2.17) gửi `X-Forwarded-For`,
+`X-Real-IP`, `Forwarded` giả qua hai gateway và thẳng vào Keycloak, kiểm Keycloak ghi IP máy chủ gọi vào (cầu nối
+mạng mặc định của dự án), không ghi IP giả hay IP container gateway.
+
+Giới hạn đăng nhập cán bộ (T2.20, `docs/04` mục 1.7, đề xuất; `infra/gateway/README.md`): chỉ
+`POST login-actions/authenticate` và `POST login-actions/reset-credentials` của realm cán bộ đếm vào
+`GATEWAY_RL_OFFICER_LOGIN_PER_15MIN` (60 mỗi 15 phút mỗi IP). Mỗi lượt đăng nhập cán bộ mới của `smoke-v2` (mật
+khẩu rồi đăng ký TOTP) tính 1; `smoke-v2` đăng nhập hai cán bộ tạm (mục 3, mục 6c) và gửi một lần sai (mục 7).
+
+Mục 6b (T2.18, V2 G6, L2, L3; T2.21 G-SEED): tạo hồ sơ trên dev seed nguyên bản qua gateway công khai. Dev seed
+ghi `national_id_hash` của chủ sử dụng giả lập (`GL-000002`, `GL-000003`) bằng đúng công thức của identity-service
+(SHA-256 của số định danh giả `999000000001` nối `GDDD_NATIONAL_ID_PEPPER`; dịch vụ `dev-seed` truyền muối vào psql,
+không ghi trong tệp SQL). Sau khi công dân giả lập `vneid-gl-0001` đăng nhập, `smoke-v2` không sửa CSDL: kiểm băm
+của chủ sử dụng giả lập trùng `identity.citizen.national_id_hash`, gọi `GET /me/parcels` và kiểm land-parcel-service
+tự gắn `parcel_owner.citizen_id` theo `docs/04` QT-P1a (thấy cả hai thửa), rồi gọi `GET /document-types` (không token), `POST /cases` (mã `CT-GL-901-xxx`), `PATCH /cases/{id}`
+(giá tham chiếu từ kỳ bảng giá giả lập), `POST /cases/{id}/documents` dạng multipart (201 từ document-service)
+và cuối cùng huỷ hồ sơ. Kiểm tuyến gateway so với OpenAPI: `make gateway-route-test`.
+
+Mục 6c, 6d (T2.20, V2 lần 2 L4, G13; hợp đồng T2.C11, docs/04 mục 3.6a): ký từ xa qua `ca-mock`.
+- 6d: ba dòng `document.signer_certificate_binding` của dev seed (cán bộ giả lập `gia-lap-can-bo-gl-01`, `-gl-02`,
+  `-gh-03`, tài khoản ký `officer-gl-01..03`) phải trùng số sê-ri, tổ chức cấp, chủ thể, hiệu lực của chứng thư ở
+  `ca-mock` (`GET /ca/v1/signers/{ref}`, gọi trong mạng Compose bằng ảnh `trust-init`).
+- 6c: trên thửa `GL-000003`, công dân tạo hồ sơ, `PATCH` giá khai cùng bên nhận chuyển nhượng (`parties`: vai
+  `transferee`, công dân giả lập `999000000002`; hồ sơ `transfer` phải đủ cặp `transferor`, `transferee`, thiếu thì
+  `422 CASE_PARTY_ROLE_MISSING`, docs/04 QT-C15a), tải đủ giấy tờ bắt buộc, `POST /api/v1/signing-requests`
+  (ca-mock tự xác nhận sau `CA_MOCK_SIGN_CONFIRM_DELAY`), thăm dò, `POST /cases/{id}/submit` với chữ ký; cán bộ
+  GL 01 của dev seed (không có tài khoản Keycloak cài sẵn, AC-069: `smoke-v2` gắn tạm `external_id` với một tài khoản
+  Keycloak tạm rồi trả lại) tiếp nhận, nhận xử lý (`verification/claim`), `POST /api/v1/admin/signing-requests`,
+  thăm dò, `approve` với chữ ký; kiểm `case_state_history.signature_id`, chờ mã xác minh của quyết định rồi tra qua
+  gateway công khai (G13: mục kiểm ĐẠT hoặc LỖI). `document-service` chưa có đường ký thì mục ký báo CHƯA CÓ và
+  tự chuyển ĐẠT khi có. Hồ sơ công bố không thu hồi được nên mỗi stack chỉ chạy trọn luồng một lần; lần sau báo
+  CHƯA CÓ cho luồng và vẫn tra mã thật của hồ sơ đã công bố. Lần chạy trước dừng sau bước gửi (hồ sơ còn
+  `submitted`) thì lần sau chạy tiếp phía cán bộ trên chính hồ sơ đó; hồ sơ dở ở trạng thái khác thì báo CHƯA CÓ.
+  Cán bộ gọi `GET /admin/me` trước (mở phiên ở identity-service, như cổng quản trị), rồi mới tiếp nhận.
+  T2.22 (docs/04 QT-AC10a, V2 lần 3 L10): khi hồ sơ ở `verifying`, cán bộ gửi `reject` với mẫu `supplement_expired`
+  và chữ ký giữ chỗ (không ký thật, để service còn hành vi cũ không từ chối nhầm hồ sơ của luồng), mong
+  `422 CASE_REJECT_REASON_REQUIRED`, `details` `reject_reason_code`/`inactive`, hồ sơ giữ `verifying`; `GET
+  /admin/reject-reasons` không liệt kê mẫu đó; CSDL `reject_reason.is_active = false` (transaction V007).
+- 6e (T2.22, docs/04 QT-SIG6 nhánh công dân, V2 lần 3 G-SEC1): hồ sơ nháp trên `GL-000004` (thửa riêng của dev seed:
+  service hành vi cũ nhận chữ ký thì hồ sơ thành `submitted`, công dân không huỷ được) đủ điều kiện nộp trừ chữ
+  ký; chữ ký lấy thẳng ở `ca-mock` trên mã băm JCS (RFC 8785, SHA-256) của đối tượng nộp: (a) `POST /ca/v1/signatures`
+  bằng `officer-gl-01` (chứng thư có dòng gắn `active`) → nộp phải `403 AUTH_SIGNATURE_INVALID`, `signer_mismatch`;
+  (b) `POST /ca/v1/sign-requests` kèm `X-Mock-Scenario: citizen_no_national_id` (chứng thư công dân không mang số định
+  danh) → `403 AUTH_SIGNATURE_INVALID`, `signer_identity_unverifiable`. Hồ sơ huỷ ở bước dọn.
+- Ca nào phụ thuộc `transaction-service`, `document-service` chưa sửa theo hợp đồng T2.C12 (hành vi cũ) thì báo
+  CHƯA CÓ kèm kết quả thật và tự chuyển ĐẠT khi có; hành vi sai không chấp nhận được (hồ sơ bị từ chối bằng lý do
+  ngừng dùng) là LỖI.
+
+Gắn chứng thư cán bộ của dev seed (T2.20): chèn thẳng bằng siêu người dùng (chính sách hàng chỉ cho `system_admin`
+khai); người khai là tác nhân dev seed giả lập `00000000-0000-4000-8000-0000000b0000`, không phải tài khoản. Không còn
+cấu hình `Signatures:SignerBindings` (QT-SIG6); Compose đặt rõ `Signatures__RemoteSigningProviderCode=ca_mock` (khớp
+`provider_code` của dòng gắn) và `Signatures__SigningRequestTtl`, `__SigningRequestPollAfterSeconds`,
+`__SigningRequestSweepInterval` bằng mặc định của `appsettings.json` (đề xuất, `CẦN CHỐT: CC-194`). `ca-mock` cấp chứng thư cán bộ với số sê-ri `7a0001..7a0003` và hiệu
+lực cố định 2026-01-01 đến 2031-01-01 (giả lập) nên dòng gắn vẫn khớp khi cây chứng thư sinh lại; tổ chức cấp, chủ
+thể ghi dạng RFC 4514 (`CN=...,O=...,C=VN`, không khoảng trắng sau dấu phẩy) như Go in ra.
+
+Dữ liệu giả lập cho luồng này (`gia-lap/du-lieu-gia-lap.sql`, T2.18): mã viết tắt `GL`, `GH` của hai đơn vị giả
+lập đang hiệu lực; tờ bản đồ `901` (mã hồ sơ cần số tối đa 3 chữ số, `CẦN CHỐT: T2.6-MAP-SHEET-FORMAT`); giấy
+chứng nhận và chủ sử dụng giả lập của `GL-000002`; một kỳ bảng giá giả lập (vùng `GL-Z01`, ODT vị trí 1, hệ số K
+1,0000). Vùng giá của thửa khai ở `Pricing__ZoneDeclarations__Items__0__*` của `pricing-service`
+(`CẦN CHỐT: CC-104`). `admin_unit` không sửa được sau khi nạp (CC-107): volume nạp trước T2.18 phải xoá
+(`make down-v2` hoặc `make db-reset`) mới có mã viết tắt.
+
+Nhật ký ứng dụng của service .NET ra stdout dạng JSON một dòng mỗi bản ghi, đã che dữ liệu cá nhân và token
+(`libs/dotnet/Gddd.Observability`, T2.18): `docker compose logs <service>`. Tắt bằng
+`Gddd__Observability__UseConsoleExporter=false`.
+
+Mạng `keycloak-edge` (T2.17, `internal`): chỉ `keycloak`, `gateway-public`, `gateway-admin`; đường duy nhất mà
+Keycloak tin `X-Forwarded-For` (`infra/keycloak/README.md`, mục "IP người dùng sau gateway").
+
+Hồ sơ Compose `v2` (`make up` không dựng nhóm này). Service build từ Dockerfile của chính nó (ngữ cảnh
+gốc kho), không lộ cổng máy chủ: gọi qua `gateway-public`, `gateway-admin` (tên dịch vụ trùng node
+upstream trong `infra/gateway/apisix`). Cấu hình theo `appsettings.json` của từng service; giá trị bí mật
+(chuỗi kết nối `SVC_*_PG_CONNECTION`, bí mật client Keycloak, khoá MinIO, `GDDD_*`) lấy từ biến môi
+trường của container bằng `export` trong entrypoint, không ghi trong `docker-compose.yml`.
+
+| Dịch vụ | Dựng từ | Healthcheck |
+|---|---|---|
+| `identity-service`, `land-parcel-service`, `transaction-service`, `pricing-service`, `document-service` | `services/<tên>/Dockerfile` | `/healthz` cổng 8080 (bash `/dev/tcp`) |
+| `blockchain-service`, `notification-service`, `integration-gateway` | `services-go/<tên>/Dockerfile` | `<tên> -healthcheck` |
+| `ca-mock`, `tsa-mock`, `treasury-mock` (T2.15), `sms-mock`, `zalo-mock` | `infra/mocks/<tên>` | `<tên> -healthcheck` |
+| `mailpit` (hộp thư SMTP máy dev, `CẦN CHỐT: T2.4-EMAIL-RELAY`) | `axllent/mailpit:v1.27.4` | `mailpit readyz` |
+| `trust-init` (chạy một lần) | `curlimages/curl:8.11.1` | thoát 0 sau khi chép gốc CA, gốc TSA, chứng thư ký TSA vào volume `trust-bundle` |
+
+Service .NET: bí mật lấy từ biến môi trường của container bằng `export` trong entrypoint. Service Go (ảnh
+distroless, không shell): `GDDD_*` đặt ở `environment`, bí mật nội suy từ `.env.example`/`.env` — Makefile
+luôn truyền `--env-file .env.example` (và `.env` nếu có); gọi `docker compose` tay thì thêm cờ này. Cổng gRPC
+nội bộ của mọi service là 8081. `iss` của token là URL realm qua gateway (`KC_*_FRONTEND_URL`), JWKS lấy qua
+`keycloak:8080`.
+
+`ca-mock`, `tsa-mock` sinh khoá lần đầu rồi giữ trong volume `ca-mock-data`, `tsa-mock-data` (T2.15): khởi động
+lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xoá volume (`make down-v2`) thì khoá sinh lại cùng
+`trust-bundle`; `ca-mock` cũng sinh lại khi `CA_MOCK_PUBLIC_URL` đổi hoặc chứng thư hợp lệ hết hạn (nhật ký ghi
+"sinh cây chứng thư mới"), khi đó chạy lại `make up-v2` (chạy lại `trust-init`) rồi khởi động lại
+`document-service`, `blockchain-service`.
+
+Chưa có: `reporting-service` (chưa có mã nguồn); gateway trả 503 cho tuyến của nó. Kiểm khói ghi "CHƯA CÓ",
+không tính đạt.
+
+Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm
+trong realm `officers`, đăng nhập mật khẩu + đăng ký TOTP qua `gateway-admin`, đổi code + PKCE); thêm
+bản ghi `identity.officer` GIẢ LẬP có `external_id` = `sub`; `/api/v1/admin/me` 401 khi không token, 200
+khi có; `/api/v1/admin/sync-errors` tới `integration-gateway` (403 khi chưa có `parcel.sync.resolve`); gán vai trò `system_admin` thì `/api/v1/admin/cases` trả 403 (`AC-010`); tra
+`/api/v1/verification-codes/{mã}` qua `gateway-public` (400 sai định dạng, 200 `is_valid = false` khi không có; tra ra mã thật chưa
+được vì `blockchain-service` chưa có nguồn mã, `CẦN CHỐT: CC-103`). Cuối lần chạy xoá tài khoản và bản ghi tạm.
 
 ## Tài khoản cơ sở dữ liệu
 

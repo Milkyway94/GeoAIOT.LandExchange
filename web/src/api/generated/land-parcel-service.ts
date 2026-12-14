@@ -62,17 +62,44 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình */
+        /**
+         * Gửi yêu cầu đối chiếu Giấy chứng nhận khi không thấy thửa đất của mình
+         * @description Task T2.C3 (đề xuất). Không gọi iLIS đồng bộ: ghi một mục vào hàng chờ đối chiếu của
+         *     integration-gateway (sync_error_queue, error_code e_cert_not_found) để cán bộ xử lý; trả
+         *     request_id để công dân theo dõi. Không nhận ảnh căn cước (CLAUDE.md ràng buộc 8). Ảnh hoặc bản
+         *     scan Giấy chứng nhận là tuỳ chọn.
+         *     Kênh (task T2.C5, đề xuất, docs/04 QT-P5): land-parcel-service cấp request_id (UUID) theo
+         *     Idempotency-Key, băm thân yêu cầu dạng chuẩn (định nghĩa ở docs/04 QT-P5, task T2.C9: SHA-256 của
+         *     JCS RFC 8785 của thân đã kiểm, bỏ khoảng trắng hai đầu, trường tuỳ chọn rỗng hoặc null thì vắng
+         *     mặt) rồi gọi gRPC
+         *     IlisService.QueueReconcileRequest; mục ghi vào sync_error_queue.reconcile_request_id
+         *     (land_parcel V009), mỗi yêu cầu một mục, không gộp. integration-gateway không phản hồi:
+         *     502 INTEGRATION_UNAVAILABLE, không có mục nào được ghi, công dân gửi lại cùng Idempotency-Key.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Số phát hành hoặc số vào sổ cấp Giấy chứng nhận, ghi như trên giấy. */
+                        certificate_no: string;
+                        map_sheet_no?: string | null;
+                        parcel_no?: string | null;
+                        /** @description Mã phường, xã hiện hành nếu công dân biết; địa chỉ cũ ghi ở note. */
+                        admin_unit_code?: string | null;
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -83,14 +110,44 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                /** Format: uuid */
+                                request_id: string;
+                                /**
+                                 * @description Giá trị sync_error_status.
+                                 * @enum {string}
+                                 */
+                                status: "open" | "investigating" | "resolved" | "ignored";
+                            };
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
+                /** @description IDEMPOTENCY_KEY_REUSED (docs/04 QT-P5, ghi rõ ở task T2.C9): cùng Idempotency-Key của cùng công
+                 *     dân mà thân đã chuẩn hoá có băm khác, hoặc request_id đã thuộc công dân khác. Không ghi gì, không
+                 *     trả mục đã có.
+                 *      */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
                 422: components["responses"]["UnprocessableEntity"];
+                /** @description INTEGRATION_UNAVAILABLE: integration-gateway không nhận được yêu cầu (task T2.C5). Chưa ghi mục nào.
+                 *      */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -468,6 +525,8 @@ export interface paths {
                     parcel_code?: string;
                     /** @description Sắp hết hiệu lực trong số ngày tới */
                     expiring_within_days?: number;
+                    /** @description Tìm theo số văn bản, khớp một phần, không phân biệt hoa thường (task T2.C3, báo cáo T2.9). */
+                    document_no?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -519,6 +578,19 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Phát lại theo Idempotency-Key (cùng khoá, cùng thân): trả đúng kết quả lần đầu,
+                 *     không ghi nhận lần nữa (docs/04 mục 1.6; task T2.C2 theo hiện thực T2.7).
+                 *      */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["RestrictionCreateResult"];
+                        };
+                    };
+                };
                 /** @description Đã ghi nhận */
                 201: {
                     headers: {
@@ -553,7 +625,9 @@ export interface paths {
         /**
          * Xác nhận gỡ chặn
          * @description Hết hiệu lực không tự gỡ chặn: cán bộ có thẩm quyền phải xác nhận trước
-         *     khi thửa đất được giao dịch lại.
+         *     khi thửa đất được giao dịch lại. Nhận văn bản active, expired và
+         *     pending_review; đã released trả 422 RESTRICTION_INVALID_TRANSITION.
+         *     Kiểm chữ ký số qua DocumentService.VerifySignature (task T2.C2, đề xuất).
          *
          */
         post: {
@@ -588,8 +662,34 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
-                422: components["responses"]["UnprocessableEntity"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                /** @description RESTRICTION_INVALID_TRANSITION: văn bản đã gỡ hoặc ở trạng thái không cho gỡ
+                 *     (task T2.C2).
+                 *      */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+                /** @description INTEGRATION_UNAVAILABLE: không kiểm được chữ ký số vì DocumentService.VerifySignature (dịch vụ
+                 *     CA, OCSP) không phản hồi (QT-R7). Gỡ chặn không đọc iLIS (thống nhất ở task T2.C5). Văn bản giữ
+                 *     nguyên trạng thái.
+                 *      */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
             };
         };
         delete?: never;
@@ -954,10 +1054,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính */
+        /**
+         * Hàng chờ đối chiếu địa chỉ sau sắp xếp đơn vị hành chính
+         * @description Mã quyền parcel.admin_unit.resolve, trong phạm vi dữ liệu. Thửa có address_resolution_status khác
+         *     confirmed (shared.land_parcel). Lược đồ theo hiện thực T2.7 (task T2.C3, đề xuất).
+         *
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    address_resolution_status?: "pending" | "auto_matched" | "needs_manual" | "unresolved";
+                    page?: components["parameters"]["Page"];
+                    page_size?: components["parameters"]["PageSize"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -971,10 +1080,18 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                items: components["schemas"]["AdminParcel"][];
+                                /** @description Khoá là address_resolution_status (pending, auto_matched, needs_manual, unresolved). */
+                                count_by_status: {
+                                    [key: string]: number;
+                                };
+                            };
+                            meta?: components["schemas"]["PageMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -1175,7 +1292,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["ParcelRestriction"];
+                    "application/json": components["schemas"]["RestrictionUpdateRequest"];
                 };
             };
             responses: {
@@ -1531,6 +1648,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Thân PATCH /admin/restrictions/{id} (task T2.C2 theo hiện thực T2.7, đề xuất). Chỉ các
+         *     trường thông tin văn bản; status chỉ nhận active để xác nhận một mục pending_review
+         *     (iLIS không còn ghi nhận) vẫn còn hiệu lực. Gỡ chặn dùng POST /release. Mã quyền:
+         *     restriction.create (CẦN CHỐT CC-161).
+         *      */
+        RestrictionUpdateRequest: {
+            document_no?: string;
+            restriction_type?: components["schemas"]["RestrictionType"];
+            issuing_authority?: string;
+            /** Format: date */
+            issued_date?: string | null;
+            /** Format: date */
+            effective_from?: string;
+            /** Format: date */
+            effective_to?: string | null;
+            effective_to_note?: string | null;
+            impact?: components["schemas"]["RestrictionImpact"];
+            /** @description Thêm ở task T2.C3 (báo cáo T2.7b). Bắt buộc khác null khi impact (sau khi áp thân) là
+             *     partial_limit, như RestrictionCreateRequest. Mốc so sánh diện tích: CẦN CHỐT CC-165.
+             *      */
+            affected_area_m2?: number | null;
+            /** @description Thêm ở task T2.C3 (báo cáo T2.7b). Thay toàn bộ danh sách điều kiện Điều 55 bị ảnh hưởng. */
+            affects_condition?: components["schemas"]["VerificationConditionCode"][];
+            /** @constant */
+            status?: "active";
+        };
         PageMetaWithParcelSummary: components["schemas"]["PageMeta"] & {
             summary?: {
                 tradable?: number;
@@ -1538,8 +1681,21 @@ export interface components {
                 in_case?: number;
                 locked?: number;
             };
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Lần đồng bộ iLIS thành công gần nhất của đầu nối (GetIlisAvailabilityResponse.last_success_at, task T2.C5, đề xuất). Khi chưa có hoặc không gọi được integration-gateway thì trường vắng mặt hoặc null, hai cách đều hợp lệ và cùng nghĩa (task T2.C9, đề xuất); client phải xử lý cả hai.
+             */
             ilis_synced_at?: string | null;
+            /** @description Trạng thái đầu nối iLIS theo integration-gateway (định nghĩa lại ở task T2.C5, báo cáo T2.7c, đề
+             *     xuất): land-parcel-service gọi IlisService.GetIlisAvailability; true khi integration_endpoint
+             *     'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+             *     (docs/04 QT-P6; sửa ở task T2.C9, trước đó ghi nhầm giá trị connected không có trong enum).
+             *     Danh sách luôn lấy từ bản sao của sàn
+             *     (không đọc iLIS theo từng yêu cầu), nên false nghĩa là bản sao có thể chưa mới; giao diện hiện
+             *     cảnh báo kèm ilis_synced_at. Không gọi được integration-gateway thì false. Bên gọi giữ đệm kết
+             *     quả trong thời gian cấu hình.
+             *      */
+            ilis_available?: boolean;
         };
         RestrictionCreateRequest: {
             parcel_code: string;
@@ -1597,14 +1753,22 @@ export interface components {
             price_max_vnd?: number | null;
             radius_m?: number;
             /**
-             * @description Đề xuất (task T1.C6). Giá trị của enum listing_status (db/transaction), chỉ có
-             *     khi parcel_count = 1; cụm nhiều thửa trả null và dùng status_counts. Dùng cho
-             *     chú giải trạng thái trên MapSearch.dc.html.
+             * @deprecated
+             * @description KHÔNG được land-parcel-service trả (task T2.C1, từ báo cáo T1.6b): listing_status là
+             *     dữ liệu của transaction-service (schema transaction); land-parcel-service không đọc
+             *     chéo schema đó (ADR-001 hệ quả 1). Trường giữ lại để không phá tương thích lược đồ,
+             *     luôn vắng; bỏ ở phiên bản API sau. Trạng thái tin trên bản đồ lấy từ lớp
+             *     /tiles/listings (geo_tile.listings đọc transaction.public_listing, chỉ tin đã công
+             *     bố). Chú giải các trạng thái khác trên MapSearch.dc.html: CC-147.
              *
              * @enum {string|null}
              */
             status?: "pending_verification" | "published" | "deposited" | "completed" | "delisted" | "expired" | "restricted" | null;
-            /** @description Số thửa trong cụm theo listing_status; khoá là giá trị enum listing_status. */
+            /**
+             * @deprecated
+             * @description KHÔNG được land-parcel-service trả, cùng lý do với status (task T2.C1, CC-147).
+             *
+             */
             status_counts?: {
                 [key: string]: number;
             };
@@ -1627,7 +1791,10 @@ export interface components {
             parcel_code: string;
             /** @description Nguyên văn từ VNPT iLIS (cột land_parcel.planning_status); null khi chưa có dữ liệu. */
             planning_status?: string | null;
-            /** @description Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. */
+            /** @description Diện tích bị ảnh hưởng bởi quy hoạch, mét vuông, hai chữ số thập phân. Đọc từ cột
+             *     planning_affected_area_m2 của view công khai shared.public_land_parcel (thêm ở task
+             *     T2.C1, db/shared V004; CẦN CHỐT: T1.C1-PUBLIC-COLUMNS); null khi iLIS chưa có dữ liệu.
+             *      */
             planning_affected_area_m2?: number | null;
             /** @description Đề xuất: true khi planning_affected_area_m2 > 0, false khi bằng 0, null khi chưa
              *     có dữ liệu. null không được hiển thị thành "không vướng quy hoạch".
@@ -1716,6 +1883,12 @@ export interface components {
             by_source?: {
                 [key: string]: number;
             };
+            /** @description Văn bản đang hiệu lực theo restriction_type, khoá là giá trị enum (task T2.C3, báo cáo
+             *     T2.9). Loại không có văn bản có thể vắng mặt (hiểu là 0).
+             *      */
+            by_type?: {
+                [key: string]: number;
+            };
         };
         /**
          * @description Đủ điều kiện giao dịch; đang bị hạn chế quyền; đang có hồ sơ xử lý;
@@ -1727,12 +1900,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         LandTypeRef: {
             /** @example ODT */
@@ -1797,6 +1988,10 @@ export interface components {
         VerificationConditionCode: "has_certificate" | "no_dispute" | "no_seizure" | "within_term";
         /** @enum {string} */
         RestrictionSource: "ilis_sync" | "enforcement_agency" | "planning_db" | "court_manual" | "bank_manual" | "officer_manual";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -2033,10 +2228,20 @@ export interface components {
             }[];
         };
         /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
-         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu.
+         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+         *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+         *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+         *     (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+         *     xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+         *     ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+         *     với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+         *     nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+         *     đúng người gọi (docs/04 QT-SIG6).
          *      */
         Signature: {
+            /** @description SigningRequest.signature_id do nhà cung cấp cấp. */
             signature_id: string;
+            /** @description SigningRequest.certificate_serial. */
             certificate_serial: string;
             /** Format: date-time */
             signed_at?: string;
@@ -2062,7 +2267,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {
@@ -2137,6 +2343,10 @@ export interface components {
     parameters: {
         Page: number;
         PageSize: number;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
         /** @description Khung nhìn bản đồ, dạng minLon,minLat,maxLon,maxLat */
         Bbox: string;
         /** @description Tên trường, tiền tố dấu trừ là giảm dần. Chỉ cho sắp xếp theo trường có chỉ mục. */
@@ -2144,10 +2354,6 @@ export interface components {
         IdPath: string;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
-        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
-         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
-         *      */
-        IdempotencyKey: string;
         TileZ: number;
         TileX: number;
         TileY: number;

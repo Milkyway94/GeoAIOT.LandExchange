@@ -45,7 +45,7 @@
             "$ref": "../common/types.v1.schema.json#/$defs/uuid"
           },
           "uniqueItems": true,
-          "description": "Hồ sơ đang mở trên thửa bị tự tạm dừng."
+          "description": "Hồ sơ đang mở trên thửa mà bên phát biết. Có thể rỗng (đề xuất của tài liệu, task T2.C1, từ báo cáo T1.6b): land-parcel-service không đọc được shared.transaction_case (ADR-001, db/shared V002) nên để rỗng. transaction-service KHÔNG dựa vào mảng này: tự tìm mọi hồ sơ mở theo parcel_id để tạm dừng (docs/05 mục 5.11 nguyên tắc 6)."
         }
       },
       "additionalProperties": false

@@ -19,6 +19,18 @@ public sealed class IntegrationGatewayOptions
 
     /// <summary>Hạn chờ một lời gọi. Tham số kỹ thuật, đề xuất của service.</summary>
     public TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Hạn chờ GetIlisAvailability: ngắn hơn <see cref="CallTimeout"/> vì nằm trên đường tải GET /me/parcels.
+    /// Tham số kỹ thuật, đề xuất của service.
+    /// </summary>
+    public TimeSpan AvailabilityCallTimeout { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Thời gian đệm kết quả GetIlisAvailability (hợp đồng: "bên gọi giữ đệm kết quả trong thời gian cấu hình");
+    /// 0 thì không đệm. Tham số kỹ thuật, đề xuất của service.
+    /// </summary>
+    public TimeSpan AvailabilityCacheDuration { get; set; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>

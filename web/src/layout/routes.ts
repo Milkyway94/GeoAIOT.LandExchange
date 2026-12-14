@@ -125,7 +125,9 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { href: "/admin/nguoi-dung", label: "Người dùng", icon: "users", code: "A-08", title: "Người dùng và phân quyền", artboard: "UserManagement.dc.html", roles: ["system_admin", "unit_leader"] },
   { href: "/admin/bao-cao", label: "Báo cáo & thống kê", icon: "reports", code: "A-09", title: "Báo cáo và thống kê", artboard: "Reports.dc.html", roles: ALL_OFFICERS },
   { href: "/admin/nhat-ky", label: "Nhật ký kiểm toán", icon: "audit", code: "A-10", title: "Nhật ký kiểm toán và bảo mật", artboard: "AuditLog.dc.html", roles: ["unit_leader", "system_admin"] },
-  { href: "/admin/tich-hop", label: "Tích hợp hệ thống", icon: "integrations", code: "A-11", title: "Tích hợp hệ thống", artboard: "Integrations.dc.html", roles: ["system_admin", "unit_leader"] },
+  { href: "/admin/tich-hop", label: "Tích hợp hệ thống", icon: "integrations", code: "A-11", title: "Tích hợp hệ thống", artboard: "Integrations.dc.html", roles: ["system_admin", "unit_leader", "verification_officer"] },
+  // verification_officer thêm ở T2.11: hàng đợi lỗi đồng bộ (parcel.sync.resolve, docs/06 mục 2.2 "Phạm vi") chỉ
+  // nằm ở A-11 và A-06 dẫn sang đây; bảng route docs/07 chưa liệt kê vai trò này (báo cáo T2.11, cần sửa hợp đồng).
   { href: "/admin/cai-dat", label: "Cài đặt", icon: "settings", code: "A-12", title: "Cài đặt hệ thống", artboard: "Settings.dc.html", roles: ["system_admin"] },
 ];
 
@@ -153,7 +155,15 @@ export function canAccess(roles: readonly string[], allowed: readonly OfficerRol
   return roles.some((r) => (allowed as readonly string[]).includes(r));
 }
 
-/** Tìm màn quản trị theo đường dẫn (mục trên thanh dọc hoặc màn con). */
+/**
+ * Tìm màn quản trị theo đường dẫn (mục trên thanh dọc hoặc màn con). Đường dẫn con như
+ * /admin/ho-so/:case_code hay /admin/xac-thuc/:case_code nhận tiêu đề và vai trò của màn cha.
+ */
 export function findAdminScreen(pathname: string) {
-  return [...ADMIN_NAV, ...ADMIN_SUB_SCREENS].find((s) => s.href === pathname);
+  const all = [...ADMIN_NAV, ...ADMIN_SUB_SCREENS];
+  const exact = all.find((s) => s.href === pathname);
+  if (exact) return exact;
+  return all
+    .filter((s) => s.href !== "/admin" && pathname.startsWith(`${s.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0];
 }

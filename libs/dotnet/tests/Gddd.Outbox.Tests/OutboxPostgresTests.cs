@@ -287,11 +287,21 @@ public sealed class OutboxPostgresTests(OutboxDatabase database)
         var relayA = NewRelay(publisher, batchSize: 5);
         var relayB = NewRelay(publisher, batchSize: 5);
 
+        // Mỗi bộ phát chạy tới khi bảng hết dòng chưa phát, không theo số lượt cố định: lượt không giành được
+        // khoá tư vấn trả 0 ngay, nên khi máy tải nặng một bộ phát có thể đốt hết số lượt cố định trong lúc bộ
+        // kia giữ khoá, cả hai dừng khi còn dòng chưa phát (hỏng ngắt quãng, T2.12). Hạn chờ chỉ chặn treo.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(2));
+
         async Task Drain(OutboxRelay<OutboxTestContext> relay)
         {
-            for (var i = 0; i < 20; i++)
+            while (await CountAsync("published_at IS NULL") > 0)
             {
-                await relay.RelayOnceAsync(ct);
+                deadline.Token.ThrowIfCancellationRequested();
+                if (await relay.RelayOnceAsync(deadline.Token) == 0)
+                {
+                    await Task.Yield();
+                }
             }
         }
 

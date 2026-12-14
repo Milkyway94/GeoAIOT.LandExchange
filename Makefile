@@ -3,22 +3,37 @@
 
 SHELL := /bin/bash
 COMPOSE_FILE := infra/compose/docker-compose.yml
-# Cổng máy chủ đọc từ .env nếu có; không có thì dùng mặc định trong docker-compose.yml.
-ENV_FILE := $(if $(wildcard .env),--env-file .env,)
+# Nội suy biến trong docker-compose.yml: .env.example rồi .env (nếu có) đè. Cổng máy chủ có mặc định trong
+# docker-compose.yml; bí mật của service Go hồ sơ v2 chỉ có qua đây (T2.12).
+ENV_FILE := --env-file .env.example $(if $(wildcard .env),--env-file .env,)
 # Đổi tên dự án Compose (ví dụ chạy song song nhiều worktree): make up COMPOSE_PROJECT=ten-khac.
 COMPOSE_PROJECT ?= landexchange-dev
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) -f $(COMPOSE_FILE) $(ENV_FILE)
 WAIT_TIMEOUT ?= 300
-INIT_SERVICES := db-init kafka-init rabbitmq-init geo-tile-init dev-seed
-LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse keycloak ilis-mock
+# Dịch vụ init theo đợt (dấu phẩy: cùng đợt). geo-tile-init, dev-seed cần db-init xong.
+# minio-init (T2.12): bucket của document-service, land-parcel-service.
+INIT_PHASES := db-init,kafka-init,rabbitmq-init,minio-init geo-tile-init,dev-seed
+RUN_INIT := COMPOSE="$(COMPOSE)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh
+LONG_RUNNING := postgres redis elasticsearch kafka rabbitmq minio clickhouse keycloak vneid-mock ilis-mock
 # Cần CSDL đã nạp và geo-tile-init xong: dựng sau bước init.
 EDGE_SERVICES := pg-tileserv gateway-public gateway-admin
 ILIS_MOCK_DIR := infra/mocks/ilis
+VNEID_MOCK_DIR := infra/mocks/vneid
+TREASURY_MOCK_DIR := infra/mocks/treasury
+CA_MOCK_DIR := infra/mocks/ca
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
+# Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, Kho bạc (T2.15), SMS, Zalo, hộp thư mailpit.
+COMPOSE_V2 := $(COMPOSE) --profile v2
+V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit
+# Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
+V2_WEB := citizen-web admin-web
+V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
+	blockchain-service notification-service integration-gateway
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
-	gen-events gen-events-check
+	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
+	up-v2 up-web down-v2 smoke-v2 web-smoke
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -29,8 +44,17 @@ help:
 	@echo "make db-reset         xoá volume PostgreSQL và nạp lại lược đồ db/"
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
-	@echo "make mocks-test       chạy test tự động của giả lập iLIS"
+	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc và CA"
+	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
+	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
+	@echo "make gateway-route-test  kiểm mọi đường dẫn contracts/openapi khớp đúng tuyến, đúng service trên APISIX thật (hồ sơ v2)"
+	@echo "make keycloak-test    kiểm realm trên hạ tầng đang chạy (đăng nhập VNeID giả lập, OTP cán bộ)"
 	@echo "make config           kiểm docker-compose.yml"
+	@echo "make up-v2            make up rồi dựng thêm service nghiệp vụ, giả lập và cổng web (hồ sơ v2), chờ healthcheck"
+	@echo "make up-web           build lại và dựng lại riêng citizen-web, admin-web (sau khi sửa web/)"
+	@echo "make web-smoke        kiểm cổng web qua hai gateway (trang, /_next/static, API cùng nguồn, /admin không có ở cụm công khai)"
+	@echo "make smoke-v2         kiểm khói trên hạ tầng v2 đang chạy (healthz, token cán bộ, /admin, mã xác minh)"
+	@echo "make down-v2          dừng hồ sơ v2 và xoá volume của dự án"
 	@echo "make gen-events       sinh lại topic Kafka và definitions RabbitMQ từ contracts/events/"
 
 config:
@@ -39,10 +63,32 @@ config:
 # Ba bước: "up --wait" coi container chạy một lần đã thoát là lỗi, nên dịch vụ chạy lâu chờ
 # healthcheck trước, rồi các dịch vụ init chạy tới khi thoát (init nào lỗi thì make lỗi), cuối cùng
 # pg_tileserv và hai gateway (--no-deps: không chạy lại init) chờ healthcheck.
+# Bước init không dùng "compose up" gắn đầu ra: lệnh đó treo vô hạn khi dockerd mất sự kiện thoát
+# của container lúc máy tải nặng (T2.1b); chay-init.sh hỏi trạng thái có hạn chờ WAIT_TIMEOUT.
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout $(WAIT_TIMEOUT) $(LONG_RUNNING)
-	$(COMPOSE) up --no-color --abort-on-container-failure $(INIT_SERVICES)
+	$(RUN_INIT) $(INIT_PHASES)
 	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(EDGE_SERVICES)
+
+# Service nghiệp vụ dựng sau hạ tầng và init (CSDL đã nạp, tài khoản svc_* đã có mật khẩu).
+# Gateway khởi động lại để phân giải lại tên upstream vừa có.
+up-v2: up
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_MOCKS)
+	COMPOSE="$(COMPOSE_V2)" INIT_TIMEOUT=$(WAIT_TIMEOUT) bash infra/compose/scripts/chay-init.sh trust-init
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_SERVICES)
+	$(COMPOSE_V2) up -d --build --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
+
+up-web:
+	$(COMPOSE_V2) up -d --build --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) $(V2_WEB)
+
+web-smoke:
+	python3 -I infra/compose/scripts/web-smoke.py
+
+smoke-v2:
+	COMPOSE="$(COMPOSE_V2)" python3 -I infra/compose/scripts/smoke-v2.py
+
+down-v2:
+	$(COMPOSE_V2) down -v
 
 down:
 	$(COMPOSE) down
@@ -62,23 +108,46 @@ db-reset:
 	$(COMPOSE) rm -s -f postgres db-init
 	docker volume rm -f $(COMPOSE_PROJECT)_pg-data
 	$(COMPOSE) up -d --wait --wait-timeout $(WAIT_TIMEOUT) postgres
-	$(COMPOSE) up --no-color --abort-on-container-failure db-init geo-tile-init dev-seed
+	$(RUN_INIT) db-init geo-tile-init,dev-seed
 	$(COMPOSE) restart pg-tileserv
 
 geo-tile-reload:
-	$(COMPOSE) up --no-color --abort-on-container-failure --no-deps geo-tile-init
+	$(RUN_INIT) geo-tile-init
 	$(COMPOSE) restart pg-tileserv
 
 gateway-reload:
 	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) gateway-public gateway-admin
 
 mocks-test:
-	@if command -v go >/dev/null 2>&1; then \
-	  cd $(ILIS_MOCK_DIR) && go vet ./... && go test -race -count=1 -cover ./...; \
-	else \
-	  docker run --rm -v "$(CURDIR)/$(ILIS_MOCK_DIR):/src:ro" -w /src -e GOFLAGS=-buildvcs=false \
-	    -e GOCACHE=/tmp/gocache $(GO_IMAGE) sh -c 'go vet ./... && go test -count=1 -cover ./...'; \
-	fi
+	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR) $(CA_MOCK_DIR); do \
+	  echo "== $$d"; \
+	  if command -v go >/dev/null 2>&1; then \
+	    (cd $$d && go vet ./... && go test -race -count=1 -cover ./...) || exit 1; \
+	  else \
+	    docker run --rm -v "$(CURDIR)/$$d:/src:ro" -w /src -e GOFLAGS=-buildvcs=false \
+	      -e GOCACHE=/tmp/gocache $(GO_IMAGE) sh -c 'go vet ./... && go test -count=1 -cover ./...' || exit 1; \
+	  fi; \
+	done
+
+# Realm chỉ nạp khi chưa có trong volume (--import-realm): sửa infra/keycloak/realms thì chạy mục này.
+# Realm nạp lại có khoá ký mới: khởi động lại hai gateway để bỏ JWKS đã nhớ (nếu gateway đang chạy).
+keycloak-reset:
+	$(COMPOSE) rm -s -f keycloak
+	docker volume rm -f $(COMPOSE_PROJECT)_keycloak-data
+	$(COMPOSE) up -d --no-deps --wait --wait-timeout $(WAIT_TIMEOUT) keycloak
+	$(COMPOSE) restart gateway-public gateway-admin
+
+# Kiểm realm trên hạ tầng đang chạy (make up trước). Đọc cổng và bí mật DEV từ .env.example rồi .env.
+gateway-test:
+	bash infra/gateway/tests/kiem-thu-header.sh
+
+# Gửi yêu cầu thật tới hai gateway cho mọi đường dẫn + phương thức của contracts/openapi, đối chiếu nhật ký truy cập
+# (route_id, upstream_addr). Chạy sau make up-v2; cần PyYAML (T2.18).
+gateway-route-test:
+	COMPOSE="$(COMPOSE_V2)" python3 -I infra/gateway/tests/kiem-thu-tuyen.py
+
+keycloak-test:
+	python3 -I infra/keycloak/tests/kiem-thu-realm.py
 
 gen-events:
 	@if python3 -c 'import yaml' 2>/dev/null; then \

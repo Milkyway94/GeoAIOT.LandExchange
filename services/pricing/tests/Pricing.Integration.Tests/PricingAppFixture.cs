@@ -28,6 +28,9 @@ internal static class TestData
     public const string Issuer = "gddd-test-issuer";
     public const string Audience = "pricing-service-test";
     public const string OfficerIdClaim = "officer_id";
+    public const string RevokedSidPrefix = "revoked-";
+    public const string LegacyProvince = "99";
+    public const string LegacyProvinceName = "Tỉnh giả lập cũ";
 
     public static readonly Guid AdminOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000a1");
     public static readonly Guid ClerkOfficer = Guid.Parse("0193b7c2-0000-7000-8000-0000000000a2");
@@ -112,6 +115,7 @@ public sealed class PricingAppFixture : IAsyncLifetime
                     ["Gddd:Grpc:IdentityService"] = "http://identity.invalid",
                     ["Gddd:Auth:Audience"] = TestData.Audience,
                     ["Gddd:Auth:OfficerIdClaim"] = TestData.OfficerIdClaim,
+                    ["Gddd:LegacyProvinceNames:" + TestData.LegacyProvince] = TestData.LegacyProvinceName,
                     ["Pricing:ZoneDeclarations:Items:0:ParcelId"] = TestData.DeclaredParcel.ToString("D"),
                     ["Pricing:ZoneDeclarations:Items:0:ZoneCode"] = "Z-01",
                     ["Pricing:ZoneDeclarations:Items:0:PositionCode"] = "position_1",
@@ -154,15 +158,30 @@ public sealed class PricingAppFixture : IAsyncLifetime
         return Client.SendAsync(request);
     }
 
-    public static AuthenticationHeaderValue Bearer(Guid officerId)
+    /// <summary>
+    /// Token realm cán bộ giả lập: sub = "kc-" + officer.id (officer.external_id giả lập), sid tuỳ chọn, claim officer_id
+    /// tuỳ chọn (CC-106: không bắt buộc).
+    /// </summary>
+    public static AuthenticationHeaderValue Bearer(Guid officerId, string? sid = "phien-gia-lap", Guid? officerIdClaim = null, bool includeOfficerIdClaim = false, string audience = TestData.Audience)
     {
+        var claims = new List<Claim> { new("sub", "kc-" + officerId.ToString("N")) };
+        if (sid is not null)
+        {
+            claims.Add(new Claim("sid", sid));
+        }
+
+        if (includeOfficerIdClaim)
+        {
+            claims.Add(new Claim(TestData.OfficerIdClaim, (officerIdClaim ?? officerId).ToString("D")));
+        }
+
         var handler = new JsonWebTokenHandler();
         var token = handler.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = TestData.Issuer,
-            Audience = TestData.Audience,
+            Audience = audience,
             Expires = DateTime.UtcNow.AddMinutes(10),
-            Subject = new ClaimsIdentity([new Claim("sub", "kc-" + officerId.ToString("N")), new Claim(TestData.OfficerIdClaim, officerId.ToString("D"))]),
+            Subject = new ClaimsIdentity(claims),
             SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256),
         });
         return new AuthenticationHeaderValue("Bearer", token);
@@ -180,7 +199,7 @@ public sealed class PricingAppFixture : IAsyncLifetime
 
         Issue2026?.Dispose();
         Issue2027?.Dispose();
-        await _kafka.DisposeAsync();
+        await ContainerCleanup.DisposeQuietlyAsync(_kafka, "kafka");
         await Database.DisposeAsync();
     }
 

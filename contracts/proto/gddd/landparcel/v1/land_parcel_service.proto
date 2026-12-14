@@ -18,8 +18,8 @@
 // người dùng cuối (để service sở hữu dữ liệu tự áp phạm vi dữ liệu) hay không. Áp cho mọi
 // service trong contracts/proto/.
 //
-// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, id không phải UUID); NOT_FOUND (không có thửa
-// hoặc đơn vị hành chính với khoá đã cho).
+// Mã lỗi gRPC: INVALID_ARGUMENT (thiếu trường, id không phải UUID, parcel_code rỗng); NOT_FOUND
+// (không có thửa hoặc đơn vị hành chính với khoá đã cho).
 syntax = "proto3";
 
 package gddd.landparcel.v1;
@@ -34,6 +34,12 @@ service LandParcelService {
   // Thửa đất theo id, kèm mọi Giấy chứng nhận của thửa (docs/02 mục 5.1).
   rpc GetParcel(GetParcelRequest) returns (GetParcelResponse);
 
+  // Thửa đất theo mã thửa hiển thị (land_parcel.parcel_code, UNIQUE), kèm mọi Giấy chứng nhận.
+  // Cùng phản hồi với GetParcel. Không có thửa thì NOT_FOUND. Thêm ở task T2.C1 (đề xuất của
+  // tài liệu, từ báo cáo T1.8b): pricing-service tra giá tham chiếu theo parcel_code
+  // (GET /land-prices/parcel/{parcel_code}) cần ra parcel_id, loại đất, diện tích.
+  rpc GetParcelByCode(GetParcelByCodeRequest) returns (GetParcelByCodeResponse);
+
   // Thửa đất theo số tờ bản đồ, số thửa và mã đơn vị hành chính cấp xã. Mã đơn vị có thể là
   // mã hiện hành hoặc mã cũ trước 01/7/2025: với mã cũ, service tra qua admin_unit_mapping và
   // legacy_admin_unit_code. Trả mảng vì một đơn vị cũ có thể tách vào nhiều đơn vị mới (QT-AM2):
@@ -43,6 +49,12 @@ service LandParcelService {
 
   // Trạng thái giao dịch của thửa (parcel_trade_status) kèm trạng thái đồng bộ iLIS.
   rpc GetParcelTradeStatus(GetParcelTradeStatusRequest) returns (GetParcelTradeStatusResponse);
+
+  // Thêm ở task T2.C2 (theo báo cáo T2.7, đề xuất của tài liệu, docs/04 QT-R8): transaction-service
+  // báo thửa có hay không còn hồ sơ mở, land-parcel-service đặt lại trade_status theo thứ tự ưu tiên
+  // not_digitized > restricted > locked > in_case > tradable và phát parcel.trade_status_changed khi
+  // đổi. Gọi khi mở, kết thúc hồ sơ và sau khi tiêu thụ restriction.released. Idempotent.
+  rpc SetParcelCaseHold(SetParcelCaseHoldRequest) returns (SetParcelCaseHoldResponse);
 
   // Văn bản ngăn chặn và hạn chế quyền đang hiệu lực trên thửa (status ACTIVE hoặc EXPIRING)
   // (docs/02 mục 5.2).
@@ -71,6 +83,18 @@ message GetParcelResponse {
   repeated Certificate certificates = 2;
 }
 
+message GetParcelByCodeRequest {
+  // land_parcel.parcel_code, so khớp nguyên văn (không đổi hoa thường, không bỏ khoảng trắng).
+  string parcel_code = 1;
+}
+
+message GetParcelByCodeResponse {
+  // Thửa đất.
+  Parcel parcel = 1;
+  // Mọi Giấy chứng nhận của thửa, như GetParcelResponse.certificates.
+  repeated Certificate certificates = 2;
+}
+
 message GetParcelByLocationRequest {
   // Số tờ bản đồ (land_parcel.map_sheet_no).
   string map_sheet_no = 1;
@@ -90,6 +114,22 @@ message GetParcelByLocationResponse {
 message GetParcelTradeStatusRequest {
   // shared.land_parcel.id.
   string parcel_id = 1;
+}
+
+message SetParcelCaseHoldRequest {
+  // shared.land_parcel.id.
+  string parcel_id = 1;
+  // true khi thửa còn ít nhất một hồ sơ chưa kết thúc.
+  bool has_open_case = 2;
+  // shared.transaction_case.id gây ra lời gọi (ghi vào trade_status_reason, nhật ký).
+  optional string case_id = 3;
+}
+
+message SetParcelCaseHoldResponse {
+  // land_parcel.trade_status sau lời gọi.
+  ParcelTradeStatus trade_status = 1;
+  // true khi trade_status đã đổi.
+  bool changed = 2;
 }
 
 message GetParcelTradeStatusResponse {
@@ -191,6 +231,9 @@ message Parcel {
   bool is_digitized = 23;
   // land_parcel.version.
   int32 version = 24;
+  // land_parcel.source_updated_at: thời điểm VNPT iLIS cập nhật bản ghi (docs/05 mục 5.11
+  // nguyên tắc 4). Vắng khi iLIS không trả (CC-08). Thêm ở task T2.C1.
+  optional google.protobuf.Timestamp source_updated_at = 25;
 }
 
 // Giấy chứng nhận, ứng với bảng land_parcel.certificate.

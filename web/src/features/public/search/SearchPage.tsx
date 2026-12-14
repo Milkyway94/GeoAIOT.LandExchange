@@ -12,7 +12,7 @@ import { QueryBlock } from "@/components/QueryBlock";
 import { Button, Pagination, SelectField, WipBlock } from "@/design";
 import { useCoverage } from "@/features/home/HomeCoverage";
 import { groupAdminUnits, landTypeLabel, useAdminUnits, useLandTypes } from "../catalog/catalogs";
-import { formatInt } from "@/lib/format";
+import { formatInt, unitName } from "@/lib/format";
 import { ListingCard } from "../listing/ListingCard";
 import { ListingTable } from "./ListingTable";
 import {
@@ -73,7 +73,7 @@ function UnitSelect({ value, onChange }: CatalogSelectProps) {
           <optgroup key={g.key} label={g.label}>
             {g.units.map((u) => (
               <option key={u.code} value={u.code}>
-                {u.name}
+                {unitName(u)}
               </option>
             ))}
           </optgroup>
@@ -137,7 +137,7 @@ export function SearchPage() {
   const unitsQ = useAdminUnits();
   const typesQ = useLandTypes();
   const applied = activeFilterLabels(state, {
-    unit: (c) => unitsQ.data?.data?.find((u) => u.code === c)?.name,
+    unit: (c) => unitsQ.data?.data?.find((u) => u.code === c)?.name ?? undefined,
     landType: (c) => typesQ.data?.data?.find((t) => t.code === c)?.name,
   });
   const total = query.data?.meta?.total_items;

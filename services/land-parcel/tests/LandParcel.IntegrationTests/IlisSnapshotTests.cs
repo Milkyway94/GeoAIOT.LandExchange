@@ -154,6 +154,9 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal(100.00m, await fx.ScalarAsync<decimal>("SELECT area_m2 FROM shared.land_parcel WHERE id = @id", id));
         Assert.Equal("matched", await fx.ScalarAsync<string>("SELECT sync_status::text FROM shared.land_parcel WHERE id = @id", id));
         Assert.Equal("restricted", await fx.ScalarAsync<string>("SELECT trade_status::text FROM shared.land_parcel WHERE id = @id", id));
+        Assert.Equal(1L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'parcel.trade_status_changed' AND payload->>'parcel_id' = @p " +
+            "AND payload->>'from_status' = 'tradable' AND payload->>'to_status' = 'restricted'", ("p", Seed.ParcelSnapshot.ToString("D"))));
         Assert.Equal("92TA", await fx.ScalarAsync<string>("SELECT admin_unit_code FROM shared.land_parcel WHERE id = @id", id));
 
         // Giấy chứng nhận, văn bản ngăn chặn.
@@ -192,6 +195,17 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal(1L, await fx.ScalarAsync<long>(
             "SELECT count(*) FROM land_parcel.outbox_event WHERE event_name = 'restriction.created' AND payload->>'parcel_id' = @p",
             ("p", Seed.ParcelSnapshot.ToString("D"))));
+
+        // QT-R5 (T2.C10): văn bản ngăn chặn mới nhận qua iLIS ghi mốc restriction_add ở chế độ immediate.
+        var restrictionAudit = await fx.ScalarAsync<string>(
+            "SELECT payload::text FROM land_parcel.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'restriction.ilis_sync_add' AND payload->>'target_label' = 'GL-KB-21'");
+        Assert.NotNull(restrictionAudit);
+        using (var doc = JsonDocument.Parse(restrictionAudit))
+        {
+            var root = doc.RootElement;
+            Assert.Equal("restriction_add", root.GetProperty("ledger_record").GetProperty("record_type").GetString());
+            Assert.Equal("immediate", root.GetProperty("anchor_mode").GetString());
+        }
 
         // iLIS là nguồn gốc: không ghi bảng tích hợp, không ghi ngược.
         Assert.Equal(integrationRowsBefore, await fx.ScalarAsync<long>("SELECT count(*) FROM land_parcel.sync_error_queue"));
@@ -247,5 +261,31 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal(IlisSnapshotHandling.Rejected, await HandleAsync(Parse(Guid.CreateVersion7(), bad)));
         Assert.Equal("ODT", await fx.ScalarAsync<string>(
             "SELECT land_type_code FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotRedeliver)));
+    }
+
+    [Fact]
+    public async Task Snapshot_older_than_stored_source_updated_at_is_not_applied()
+    {
+        // docs/05 mục 5.11 nguyên tắc 4: so theo source_updated_at; ảnh cũ hơn bản đang lưu thì bỏ qua.
+        var payload = Payload(Seed.IlisSnapshotStale, null, "Địa chỉ cũ hơn (giả lập)", Seed.NewOwnerHash);
+        payload["parcel"]!["parcel_no"] = "23";
+        payload["source_updated_at"] = "2026-12-04T02:00:00Z";
+        Assert.Equal(IlisSnapshotHandling.Stale, await HandleAsync(Parse(Guid.CreateVersion7(), payload)));
+
+        Assert.Equal("Số 23 đường Giả Lập", await fx.ScalarAsync<string>(
+            "SELECT address_text FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotStale)));
+        Assert.Equal(0L, await fx.ScalarAsync<long>(
+            "SELECT count(*) FROM land_parcel.outbox_event WHERE payload->>'parcel_id' = @p OR payload->>'target_id' = @p",
+            ("p", Seed.ParcelSnapshotStale.ToString("D"))));
+
+        // Ảnh mới hơn thì áp và ghi lại source_updated_at.
+        payload["source_updated_at"] = "2026-12-06T02:00:00Z";
+        payload["restrictions"] = new JsonArray();
+        payload["certificates"] = new JsonArray();
+        payload["parcel"]!["area_m2"] = "120.00";
+        payload["land_users"] = new JsonArray();
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(Parse(Guid.CreateVersion7(), payload)));
+        Assert.Equal(new DateTime(2026, 12, 6, 2, 0, 0, DateTimeKind.Utc), await fx.ScalarAsync<DateTime>(
+            "SELECT source_updated_at FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotStale)));
     }
 }

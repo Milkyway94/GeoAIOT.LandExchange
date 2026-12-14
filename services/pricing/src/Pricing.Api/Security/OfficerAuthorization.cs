@@ -15,17 +15,24 @@ public sealed class OfficerAuthOptions
     /// <summary>Địa chỉ realm cán bộ của Keycloak (bên phát hành, JWKS lấy từ đây).</summary>
     public string? Authority { get; set; }
 
-    /// <summary>Giá trị aud phải có trong token.</summary>
-    public string? Audience { get; set; }
+    /// <summary>
+    /// Giá trị aud bắt buộc (docs/04 mục 2.3, KC-01): hai realm chung một Keycloak, client khác trong cùng realm
+    /// cũng xin được token đúng iss. Trống thì service không khởi động. Mặc định gddd-admin-api là đề xuất của tài liệu.
+    /// </summary>
+    public string? Audience { get; set; } = "gddd-admin-api";
 
     /// <summary>Đòi HTTPS khi lấy metadata. Chỉ tắt ở máy phát triển.</summary>
     public bool RequireHttpsMetadata { get; set; } = true;
 
+    /// <summary>Claim tra cán bộ ở identity-service: sub bằng officer.external_id (docs/04 mục 2.3, CC-106).</summary>
+    public string SubjectClaim { get; set; } = "sub";
+
+    /// <summary>Claim mã phiên Keycloak gửi kèm khi tra cán bộ để kiểm phiên (QT-SS7).</summary>
+    public string SessionClaim { get; set; } = "sid";
+
     /// <summary>
-    /// Claim mang identity.officer.id. CẦN CHỐT: CC-106 — token realm cán bộ mang <c>sub</c> =
-    /// officer.external_id (docs/06 AC-063), còn AccessService.GetOfficerAccessContext nhận officer.id và
-    /// chưa có RPC tra theo external_id (báo cáo T1.8 mục "Cần sửa hợp đồng"). Không có giá trị mặc định;
-    /// thiếu cấu hình thì mọi yêu cầu quản trị bị từ chối.
+    /// Tuỳ chọn (CC-106): claim mang identity.officer.id. Trống thì không đọc. Có cấu hình và token mang claim thì giá
+    /// trị phải trùng mã identity-service trả về, lệch thì 401. CẦN CHỐT: T1.6-TOKEN-ID-CLAIM.
     /// </summary>
     public string? OfficerIdClaim { get; set; }
 }
@@ -62,20 +69,28 @@ public sealed class OfficerPermissionFilter(string permissionCode) : IEndpointFi
         }
 
         var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<OfficerAuthOptions>>().Value;
-        var claim = string.IsNullOrWhiteSpace(options.OfficerIdClaim) ? null : result.Principal.FindFirst(options.OfficerIdClaim)?.Value;
-        if (!Guid.TryParse(claim, out var officerId))
-        {
-            throw new GdddException(ErrorCodes.AuthTokenInvalid);
-        }
+        var principal = result.Principal;
+        var subject = ReadClaim(principal, options.SubjectClaim) ?? throw new GdddException(ErrorCodes.AuthTokenInvalid);
+        var sid = ReadClaim(principal, options.SessionClaim);
 
         var provider = http.RequestServices.GetRequiredService<IOfficerAccessProvider>();
-        var access = await provider.GetAsync(officerId, http.RequestAborted).ConfigureAwait(false);
-        if (access is null || !access.Has(permissionCode))
+        var lookup = await provider.GetByExternalIdAsync(subject, sid, http.RequestAborted).ConfigureAwait(false)
+            ?? throw new GdddException(ErrorCodes.AuthRequired);
+
+        // Có sid thì phiên phải còn hiệu lực (thu hồi, đăng xuất, quá hạn, của cán bộ khác: 401; QT-A19, QT-SS7).
+        if (sid is not null && lookup.SessionActive != true)
+        {
+            throw new GdddException(ErrorCodes.AuthRequired);
+        }
+
+        var access = lookup.Access;
+        EnsureOfficerIdClaimMatches(principal, options, access.OfficerId);
+        if (!access.Has(permissionCode))
         {
             throw new GdddException(ErrorCodes.PermissionDenied);
         }
 
-        http.User = result.Principal;
+        http.User = principal;
         http.Items[AccessItemKey] = access;
         return await next(context).ConfigureAwait(false);
     }
@@ -93,8 +108,24 @@ public sealed class OfficerPermissionFilter(string permissionCode) : IEndpointFi
             http.TraceIdentifier,
             http.Connection.RemoteIpAddress,
             http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null,
-            http.User.FindFirstValue("sid"));
+            http.User.FindFirstValue(http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<OfficerAuthOptions>>().Value.SessionClaim));
     }
+
+    private static void EnsureOfficerIdClaimMatches(ClaimsPrincipal principal, OfficerAuthOptions options, Guid resolvedId)
+    {
+        if (string.IsNullOrWhiteSpace(options.OfficerIdClaim) || ReadClaim(principal, options.OfficerIdClaim) is not { } value)
+        {
+            return;
+        }
+
+        if (!Guid.TryParse(value, out var claimed) || claimed != resolvedId)
+        {
+            throw new GdddException(ErrorCodes.AuthTokenInvalid);
+        }
+    }
+
+    private static string? ReadClaim(ClaimsPrincipal principal, string claim) =>
+        principal.FindFirst(claim)?.Value is { Length: > 0 } value ? value : null;
 }
 
 /// <summary>Gắn kiểm quyền cán bộ cho một endpoint.</summary>

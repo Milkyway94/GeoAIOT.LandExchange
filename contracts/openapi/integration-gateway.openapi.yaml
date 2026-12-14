@@ -37,7 +37,9 @@ paths:
       summary: Hàng đợi lỗi đồng bộ
       description: |
         Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
-        Hệ thống không tự ghi đè dữ liệu gốc.
+        Hệ thống không tự ghi đè dữ liệu gốc. Mã quyền parcel.sync.resolve; system_admin
+        không đọc (ràng buộc 9). Lọc theo phạm vi phường xã ở tầng truy vấn (RLS-07,
+        task T2.C2).
       security:
       - officerToken: []
       parameters:
@@ -77,6 +79,10 @@ paths:
                       $ref: '#/components/schemas/SyncError'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
   /admin/sync-errors/{id}/resolve:
@@ -87,7 +93,16 @@ paths:
       description: |
         confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
         confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
-        sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+        sàn không ghi về VNPT iLIS trong cả hai trường hợp. integration-gateway
+        ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
+        trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
+        hoặc ignored.
+
+        Hành động hợp lệ theo error_code: docs/04 QT-I7 (task T2.C3, đề xuất). Hành động không hợp lệ
+        với mã lỗi trả 400 VALIDATION_FAILED. manual_assign cho e_treasury_ref chưa nhận ở đây: thiếu
+        trường đích (khoản thu, hồ sơ) và integration-gateway không sở hữu fee_item; CẦN CHỐT CC-175.
+        Tới khi chốt, gán thủ công dòng sao kê dùng POST /admin/reconciliations/{id}/resolve của
+        transaction-service.
       security:
       - officerToken: []
       parameters:
@@ -129,8 +144,16 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/integrations:
@@ -438,6 +461,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/SyncError'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -450,17 +475,19 @@ paths:
       - integrations
       summary: Chạy đồng bộ thủ công
       description: |
-        Chạy đồng bộ thủ công. Idempotency bắt buộc.
+        Chạy đồng bộ thủ công. Idempotency bắt buộc. Mã quyền parcel.sync.trigger.
+        Thân yêu cầu là đề xuất theo hiện thực T2.10 (CẦN CHỐT T2.10-SYNC-JOB-BODY):
+        chỉ đầu nối ilis có bộ đồng bộ, nhận ilis_full hoặc ilis_delta.
       security:
       - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/SyncJobCreate'
       responses:
         '201':
           description: Thành công
@@ -470,7 +497,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/SyncError'
+                    $ref: '#/components/schemas/SyncJob'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -483,6 +510,13 @@ paths:
       tags:
       - integrations
       summary: Lịch sử phiên đồng bộ
+      description: |
+        Mã quyền integration.log.read (quản trị hệ thống, lãnh đạo đơn vị; khớp cột vai trò của docs/04
+        mục 3.14). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy phiên mới vẫn là
+        parcel.sync.trigger. Trả toàn thành phố, không lọc theo phường xã (task T2.C6, đề xuất, CC-184):
+        sync_job là phiên kỹ thuật của đầu nối, không có cột địa bàn, không chứa hồ sơ nghiệp vụ hay dữ
+        liệu cá nhân (docs/03 mục 10.4), nên ràng buộc 10 không áp; error_summary không được chứa dữ
+        liệu cá nhân.
       security:
       - officerToken: []
       parameters:
@@ -499,9 +533,11 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/SyncError'
+                      $ref: '#/components/schemas/SyncJob'
                   meta:
                     $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -514,6 +550,15 @@ paths:
       description: |
         Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
         cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
+
+        Đề xuất của tài liệu (task T2.C1, theo hiện thực của integration-gateway task T1.7b);
+        nội dung thông báo và cách xác thực còn CẦN CHỐT: CC-08 (iLIS có webhook không, nội dung
+        ra sao), CC-12 (mTLS hay chữ ký). Tới khi chốt: xác thực trước khi đọc thân (QT-W1;
+        sai trả 401 và ghi kiểm toán webhook.signature_invalid); thân là đối tượng JSON tối đa
+        64 KiB, bắt buộc có webhook_ref (QT-W2). Thông báo chỉ là tín hiệu: service ghi biên nhận
+        (integration_webhook_receipt, nội dung đã che, QT-W4) và xếp một phiên ilis_delta trong
+        cùng giao dịch (QT-W3), trả 201. Cùng webhook_ref đến lại thì không xếp phiên mới, trả
+        200 với status = duplicate để bên gửi không thử lại.
       security: []
       requestBody:
         required: true
@@ -521,20 +566,68 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              required:
+              - webhook_ref
+              properties:
+                webhook_ref:
+                  type: string
+                  minLength: 1
+                  description: |
+                    Tham chiếu duy nhất của thông báo phía iLIS (QT-W2), lưu ở
+                    integration_webhook_receipt.webhook_ref với UNIQUE (endpoint_code,
+                    webhook_ref). Tên trường là đề xuất phía sàn (CẦN CHỐT: CC-08).
+              additionalProperties: true
+              description: 'Các trường khác theo tài liệu webhook của iLIS khi có (CẦN CHỐT: CC-08); lưu sau khi che.'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Thông báo trùng webhook_ref đã nhận trước đó; bỏ qua về mặt nghiệp vụ (QT-W2)
           content:
             application/json:
               schema:
                 type: object
+                required:
+                - data
                 properties:
                   data:
                     type: object
+                    required:
+                    - webhook_ref
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      status:
+                        type: string
+                        const: duplicate
+        '201':
+          description: Đã ghi biên nhận và xếp phiên đồng bộ ilis_delta
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - webhook_ref
+                    - sync_job_id
+                    - status
+                    properties:
+                      webhook_ref:
+                        type: string
+                      sync_job_id:
+                        type: string
+                        format: uuid
+                        description: sync_job.id của phiên ilis_delta vừa xếp (trigger_kind = event)
+                      status:
+                        type: string
+                        const: queued
         '400':
           $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /webhooks/notary:
@@ -720,6 +813,22 @@ components:
           type:
           - string
           - 'null'
+        parcel_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: sync_error_queue.parcel_id; null khi thửa chưa có trên sàn (thêm ở task T2.C2).
+        ilis_parcel_id:
+          type:
+          - string
+          - 'null'
+          description: Mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, thêm ở task T2.C2).
+        admin_unit_code:
+          type:
+          - string
+          - 'null'
+          description: Phường, xã của thửa (sync_error_queue.admin_unit_code, thêm ở task T2.C2).
         payment_transaction_id:
           type:
           - string
@@ -730,13 +839,22 @@ components:
           - object
           - 'null'
           additionalProperties: true
+          description: |
+            Giá trị theo sàn. Với yêu cầu đối chiếu của công dân (error_code = e_cert_not_found có
+            reconcile_request_id): nội dung công dân khai, khoá source = citizen_reconcile_request cùng
+            certificate_no và các khoá tuỳ chọn map_sheet_no, parcel_no, admin_unit_code, note; giao diện
+            ghi nhãn "Công dân khai" (docs/03 mục 10.5, task T2.C7, đề xuất).
         external_value:
           type:
           - object
           - 'null'
           additionalProperties: true
+          description: Giá trị theo hệ thống ngoài. null với yêu cầu đối chiếu của công dân (task T2.C7).
         occurrence_count:
           type: integer
+          description: |
+            Số lần gặp cùng sự lệch. Từ task T2.C7 có thể tăng trên bản ghi đã đóng khi lệch tái phát
+            với cùng giá trị sau quyết định confirm_platform hoặc ignored (docs/04 QT-I10).
         first_seen_at:
           type: string
           format: date-time
@@ -750,7 +868,15 @@ components:
           - string
           - 'null'
         resolved_by:
-          $ref: common.yaml#/components/schemas/OfficerRef
+          oneOf:
+          - $ref: common.yaml#/components/schemas/OfficerRef
+          - type: 'null'
+          description: null khi chưa có người quyết định (task T2.C2).
+        resolved_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
         resolution_note:
           type:
           - string
@@ -762,6 +888,127 @@ components:
           description: Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành
           items:
             $ref: common.yaml#/components/schemas/AdminUnitRef
+        anchor:
+          oneOf:
+          - $ref: common.yaml#/components/schemas/AnchorRef
+          - type: 'null'
+          description: |
+            Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
+            (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
+            của blockchain-service theo khoá (sync_error_resolution, resolution_audit_log_id) (QT-I9, task
+            T2.C6). null khi chưa có quyết định hoặc không đọc được trạng thái (hạn đọc CC-185); quyết
+            định đã ghi mà chưa vào lô thì AnchorRef ở dạng chờ (docs/04 QT-AP6): status = pending,
+            network, anchor_role, cross_check_status vắng mặt, các trường còn lại null hoặc vắng mặt.
+            Có quyết định mà anchor là null thì giao diện hiện "chưa đọc được trạng thái ghi mốc"; dạng
+            chờ hiện "đang chờ ghi mốc". Không bao giờ mã giả (CLAUDE.md ràng buộc 6).
+        resolution_audit_log_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
+            là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
+            null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
+        reconcile_request_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            sync_error_queue.reconcile_request_id (land_parcel V009): request_id của yêu cầu đối chiếu do
+            công dân gửi (docs/04 QT-P5). null với bản ghi do đồng bộ phát hiện. Khác null thì
+            platform_value là nội dung công dân khai và giao diện ghi nhãn "Công dân khai". Thêm ở task
+            T2.C8 (báo cáo T2.15), đề xuất (docs/04 QT-I11). Không trả kèm danh tính công dân
+            (requested_by_citizen_id không có trong lược đồ này).
+        version:
+          type: integer
+    SyncJobCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - endpoint_code
+      - job_type
+      description: Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2).
+      properties:
+        endpoint_code:
+          type: string
+          examples:
+          - ilis
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+    SyncJobType:
+      type: string
+      description: Enum sync_job_type (db/land_parcel/migrations).
+      enum:
+      - ilis_full
+      - ilis_delta
+      - treasury_reconcile
+      - planning_layer
+      - tax_obligation
+      - notary_contract
+      - population_check
+    SyncJob:
+      type: object
+      description: Một phiên đồng bộ, các cột của sync_job (task T2.C2 theo hiện thực T2.10).
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        job_type:
+          $ref: '#/components/schemas/SyncJobType'
+        trigger_kind:
+          type: string
+          description: schedule, manual hoặc event (cột text có CHECK).
+        triggered_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        status:
+          type: string
+          description: Enum sync_job_status.
+          enum:
+          - queued
+          - running
+          - succeeded
+          - failed
+          - partial
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        records_read:
+          type: integer
+        records_matched:
+          type: integer
+        records_updated:
+          type: integer
+        records_error:
+          type: integer
+        cursor_from:
+          type:
+          - string
+          - 'null'
+        cursor_to:
+          type:
+          - string
+          - 'null'
+        error_summary:
+          type:
+          - string
+          - 'null'
+        created_at:
+          type: string
+          format: date-time
         version:
           type: integer
     IntegrationEndpoint:
@@ -797,6 +1044,10 @@ components:
           - 'null'
         latency_warning_ms:
           type: integer
+          description: |
+            Ngưỡng cảnh báo độ trễ của riêng đầu nối này (integration_endpoint.latency_warning_ms). Không
+            có ngưỡng chung: giao diện so avg_latency_ms của từng đầu nối với ngưỡng của chính nó (task
+            T2.C3, báo cáo T2.11).
         last_sync_at:
           type:
           - string

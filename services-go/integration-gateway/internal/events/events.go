@@ -21,6 +21,7 @@ const (
 	SyncCompleted       = "sync.completed"
 	SyncFailed          = "sync.failed"
 	SyncErrorQueued     = "sync.error_queued"
+	SyncErrorResolved   = "sync.error_resolved"
 	IntegrationDegraded = "integration.degraded"
 	AuditEntryRecorded  = "audit.entry_recorded"
 )
@@ -109,6 +110,35 @@ func NewSyncErrorQueued(ctx context.Context, errorID, code, parcelID string, occ
 	})
 }
 
+// SyncErrorResolution là quyết định của cán bộ trên một lỗi đồng bộ, mang sang land-parcel-service
+// qua sync.error_resolved (QT-I6). Không mang giá trị đối chiếu (dữ liệu cá nhân).
+type SyncErrorResolution struct {
+	SyncErrorID  string
+	ParcelID     string // rỗng thì null
+	IlisParcelID string // rỗng thì null
+	Action       string // resolution_action (chk_seq_action)
+	// AdminUnitCode là đơn vị cán bộ chọn khi Action = select_admin_unit; rỗng thì null.
+	AdminUnitCode string
+	UnlockParcel  bool
+}
+
+// NewSyncErrorResolved dựng sync.error_resolved do cán bộ gây ra (envelope.actor kind = officer).
+func NewSyncErrorResolved(ctx context.Context, by Officer, r SyncErrorResolution, at time.Time) (Outbox, error) {
+	if by.ID == "" || by.Label == "" {
+		return Outbox{}, fmt.Errorf("sync.error_resolved thiếu mã hoặc nhãn tác nhân")
+	}
+	o, err := newOutbox(ctx, SyncErrorResolved, "sync_error_queue", r.SyncErrorID, at, map[string]any{
+		"sync_error_id": r.SyncErrorID, "parcel_id": optString(r.ParcelID), "ilis_parcel_id": optString(r.IlisParcelID),
+		"resolution_action": r.Action, "admin_unit_code": optString(r.AdminUnitCode), "unlock_parcel": r.UnlockParcel,
+	})
+	if err != nil {
+		return o, err
+	}
+	id := by.ID
+	o.ActorKind, o.ActorID, o.ActorLabel = "officer", &id, by.Label
+	return o, nil
+}
+
 // NewIntegrationDegraded dựng integration.degraded. aggregate_id là integration_endpoint.code
 // (EV-06: khoá text ghi nguyên).
 func NewIntegrationDegraded(ctx context.Context, endpoint string, avgLatencyMs *int, circuit string, at time.Time) (Outbox, error) {
@@ -125,7 +155,7 @@ func NewIntegrationDegraded(ctx context.Context, endpoint string, avgLatencyMs *
 // (docs/13 mục 13.2). Không có trường nào bỏ được việc ghi mốc; với hành động của service này
 // (category integration) ledger_record là null vì không thuộc danh sách bắt buộc ghi mốc
 // (ledger_record_type, docs/09 mục 9.6). Quyết định xử lý lỗi của cán bộ
-// (sync_error_resolution) không do service này sinh ở Mốc 1.
+// (sync_error_resolution) dùng NewOfficerAuditEntry kèm LedgerRecord (task T2.10).
 type Audit struct {
 	ActionCode    string
 	ActionLabel   string
@@ -138,37 +168,111 @@ type Audit struct {
 	IsSensitive   bool
 }
 
-// NewAuditEntry dựng audit.entry_recorded, category integration, anchor_mode batch.
+// NewAuditEntry dựng audit.entry_recorded, category integration, anchor_mode batch, tác nhân
+// system (hành động do service tự sinh).
 func NewAuditEntry(ctx context.Context, a Audit, at time.Time) (Outbox, error) {
-	auditID := NewID()
-	opt := func(s string) any {
-		if s == "" {
-			return nil
-		}
-		return s
+	return newAudit(ctx, nil, a, at)
+}
+
+// Officer là cán bộ thực hiện hành động qua API quản trị (envelope.actor kind = officer).
+type Officer struct {
+	ID       string // identity.officer.id
+	Label    string // nhãn hiển thị, không rỗng
+	RoleCode string // vai trò lúc thao tác (audit_log.actor_role_code); rỗng thì null
+	// SessionID là sid của token realm cán bộ (audit_log.session_id); rỗng thì null.
+	SessionID string
+}
+
+// LedgerRecord là bản ghi phải ghi mốc (docs/09 mục 9.6). RecordType thuộc enum
+// ledger_record_type; RecordHash là sha256 hex của bản tuần tự hoá chuẩn.
+type LedgerRecord struct {
+	RecordType  string
+	RecordID    string
+	SourceTable string
+	RecordHash  string
+}
+
+// OfficerAudit là bản ghi kiểm toán của một hành động cán bộ. Category thuộc enum
+// audit_action_category. Ledger khác nil với hành động thuộc danh sách bắt buộc ghi mốc; không
+// có trường hay cờ nào bỏ được việc ghi mốc (CLAUDE.md ràng buộc 6).
+type OfficerAudit struct {
+	Audit
+	Category string
+	Ledger   *LedgerRecord
+	// AuditLogID là id dòng nhật ký (aggregate_id của audit.entry_recorded = blockchain.audit_log.id)
+	// do bên gọi sinh trước để ghi cùng câu với quyết định (docs/04 QT-I9); rỗng thì sinh mới.
+	AuditLogID string
+}
+
+// NewOfficerAuditEntry dựng audit.entry_recorded do cán bộ gây ra, anchor_mode batch.
+func NewOfficerAuditEntry(ctx context.Context, by Officer, a OfficerAudit, at time.Time) (Outbox, error) {
+	if by.ID == "" || by.Label == "" {
+		return Outbox{}, fmt.Errorf("audit.entry_recorded của cán bộ thiếu mã hoặc nhãn tác nhân")
 	}
+	if a.Category == "" {
+		return Outbox{}, fmt.Errorf("audit.entry_recorded thiếu category")
+	}
+	return newAudit(ctx, &auditActor{officer: by, category: a.Category, ledger: a.Ledger, auditLogID: a.AuditLogID}, a.Audit, at)
+}
+
+type auditActor struct {
+	officer    Officer
+	category   string
+	ledger     *LedgerRecord
+	auditLogID string
+}
+
+func optString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+func newAudit(ctx context.Context, by *auditActor, a Audit, at time.Time) (Outbox, error) {
 	details := a.Details
 	if details == nil {
 		details = map[string]any{}
 	}
-	return newOutbox(ctx, AuditEntryRecorded, "audit_log", auditID, at, map[string]any{
+	payload := map[string]any{
 		"category":        "integration",
 		"action_code":     a.ActionCode,
 		"action_label":    a.ActionLabel,
 		"actor_role_code": nil,
-		"target_type":     opt(a.TargetType),
-		"target_id":       opt(a.TargetID),
-		"target_label":    opt(a.TargetLabel),
+		"target_type":     optString(a.TargetType),
+		"target_id":       optString(a.TargetID),
+		"target_label":    optString(a.TargetLabel),
 		"result":          a.Result,
-		"admin_unit_code": opt(a.AdminUnitCode),
-		"client_ip":       nil,
-		"user_agent":      nil,
-		"session_id":      nil,
-		"details":         details,
-		"is_sensitive":    a.IsSensitive,
-		"anchor_mode":     "batch",
-		"ledger_record":   nil,
-	})
+		"admin_unit_code": optString(a.AdminUnitCode),
+		// CẦN CHỐT: EV-03 — địa chỉ IP là dữ liệu cá nhân; chưa ghi.
+		"client_ip":     nil,
+		"user_agent":    nil,
+		"session_id":    nil,
+		"details":       details,
+		"is_sensitive":  a.IsSensitive,
+		"anchor_mode":   "batch",
+		"ledger_record": nil,
+	}
+	if by != nil {
+		payload["category"] = by.category
+		payload["actor_role_code"] = optString(by.officer.RoleCode)
+		payload["session_id"] = optString(by.officer.SessionID)
+		if l := by.ledger; l != nil {
+			payload["ledger_record"] = map[string]any{"record_type": l.RecordType, "record_id": l.RecordID,
+				"source_table": l.SourceTable, "record_hash": l.RecordHash}
+		}
+	}
+	aggID := NewID()
+	if by != nil && by.auditLogID != "" {
+		aggID = by.auditLogID
+	}
+	o, err := newOutbox(ctx, AuditEntryRecorded, "audit_log", aggID, at, payload)
+	if err != nil || by == nil {
+		return o, err
+	}
+	id := by.officer.ID
+	o.ActorKind, o.ActorID, o.ActorLabel = "officer", &id, by.officer.Label
+	return o, nil
 }
 
 // PartitionKey trả khoá phân vùng Kafka theo partition_key của catalog.yaml.
@@ -177,7 +281,7 @@ func PartitionKey(eventName, aggregateID string, payload json.RawMessage) (strin
 	switch eventName {
 	case SyncStarted, SyncCompleted, SyncFailed:
 		field = "sync_job_id"
-	case SyncErrorQueued:
+	case SyncErrorQueued, SyncErrorResolved:
 		field = "sync_error_id"
 	case IntegrationDegraded:
 		field = "endpoint_code"

@@ -16,5 +16,6 @@ public static class ProtoContracts
         Gddd.Landparcel.V1.LandParcelService.Descriptor.FullName,
         Gddd.Pricing.V1.PricingService.Descriptor.FullName,
         Gddd.Transaction.V1.CaseAccessService.Descriptor.FullName,
+        Gddd.Transaction.V1.SettingService.Descriptor.FullName,
     ];
 }

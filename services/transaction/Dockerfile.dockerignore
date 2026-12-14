@@ -1,0 +1,8 @@
+# Ngữ cảnh build là gốc kho; chỉ giữ phần transaction-service cần.
+*
+!libs/dotnet/
+!contracts/proto/
+!services/transaction/
+**/bin/
+**/obj/
+**/TestResults/

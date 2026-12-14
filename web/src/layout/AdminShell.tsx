@@ -3,13 +3,11 @@
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ApiError, errorMessage } from "@/api/errors";
-import { ButtonLink, ErrorState, ForbiddenState, LoadingState } from "@/design";
+import { ErrorState, ForbiddenState, LoadingState } from "@/design";
+import { OfficerLoginButton } from "@/features/admin/auth/OfficerLoginButton";
 import { AdminSidebar } from "./AdminSidebar";
 import { canAccess, findAdminScreen } from "./routes";
 import { useOfficer } from "./useOfficer";
-
-// CẦN CHỐT: T2.1 — địa chỉ đăng nhập realm cán bộ của Keycloak (D-08). Đặt qua biến môi trường.
-const OFFICER_LOGIN_URL = process.env.NEXT_PUBLIC_OFFICER_LOGIN_URL ?? "";
 
 interface AdminShellProps {
   children: ReactNode;
@@ -24,13 +22,10 @@ function SessionRequired() {
           Cán bộ đăng nhập trên trang của hệ thống xác thực nội bộ, có xác thực hai yếu tố, chỉ từ mạng
           cơ quan. Phiên hiện tại chưa có hoặc đã hết hạn.
         </p>
-        {OFFICER_LOGIN_URL ? (
-          <div className="state__action">
-            <ButtonLink href={OFFICER_LOGIN_URL} size="sm">
-              Đăng nhập cổng quản trị
-            </ButtonLink>
-          </div>
-        ) : null}
+        {/* Đăng nhập realm officers qua OIDC PKCE (T2.9); CẦN CHỐT: T2.1 — địa chỉ issuer theo môi trường. */}
+        <div className="state__action">
+          <OfficerLoginButton />
+        </div>
       </div>
     </div>
   );

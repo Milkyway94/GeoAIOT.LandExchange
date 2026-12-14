@@ -172,6 +172,10 @@ func TestFullSyncAddressUnresolved(t *testing.T) {
 	if st.queued[0].IlisParcelID != "ILIS-GL-000005" {
 		t.Fatalf("lỗi phải ghi mã thửa phía iLIS: %+v", st.queued[0])
 	}
+	// Ứng viên vào cột admin_unit_candidate_codes (AC-002, T2.C2); thửa chưa giải được địa bàn.
+	if c := st.queued[0].AdminUnitCandidateCodes; len(c) != 2 || c[0] != "92NK" || c[1] != "92TA" || st.queued[0].AdminUnitCode != "" {
+		t.Fatalf("phạm vi lỗi địa chỉ: %+v", st.queued[0])
+	}
 	// Chỉ thửa đồng bộ thành công (000001) phát ảnh dữ liệu; thửa có lệch (000005) không phát.
 	if len(st.outbox) != 1 || st.outbox[0].EventName != events.IlisParcelSnapshotSynced || st.outbox[0].AggregateID != "ILIS-GL-000001" {
 		t.Fatalf("%+v", st.outbox)

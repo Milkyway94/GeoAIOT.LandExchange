@@ -82,7 +82,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["Receipt"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -125,7 +125,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["DocumentDownload"];
                         };
                     };
                 };
@@ -510,6 +510,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Mã hồ sơ, khớp chính xác (task T2.C3, báo cáo T2.8, T2.9). Trả 0 hoặc 1 phần tử, vẫn trong phạm vi dữ liệu của người gọi; ngoài phạm vi thì 0 phần tử, không 403. */
+                    case_code?: string;
                     state?: components["schemas"]["CaseState"][];
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
@@ -528,7 +530,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["CitizenCaseSummary"][];
-                            meta?: components["schemas"]["PageMeta"];
+                            meta?: components["schemas"]["CitizenCaseListMeta"];
                         };
                     };
                 };
@@ -546,6 +548,11 @@ export interface paths {
          *
          *     Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
          *     hiệu lực có submit_case trong scope_actions.
+         *
+         *     QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
+         *     PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
+         *     1-999 (details issue case_code_map_sheet_unsupported, CC-190) hoặc phường,
+         *     xã của thửa không có short_code (issue case_code_unit_short_code_missing).
          *
          *     MỘT THỬA ĐẤT ĐƯỢC CÓ NHIỀU HỒ SƠ MỞ ĐỒNG THỜI, theo ma trận tương thích
          *     transaction_type_compatibility. Quy tắc cũ "một thửa một hồ sơ mở" đã bỏ;
@@ -661,6 +668,8 @@ export interface paths {
          *     hệ số K và gắn cờ rủi ro nếu khai giá thấp hơn ngưỡng cho phép.
          *     Bên nhận chuyển nhượng xác định bằng số định danh; công dân không phải
          *     tải ảnh giấy tờ nhân thân vì hệ thống lấy từ VNeID.
+         *     Phản hồi không có parties (docs/04 QT-C9a, task T2.C12): parties trong thân thay mọi bên tham gia trừ dòng
+         *     của công dân tạo hồ sơ; đọc lại bằng GET /cases/{id}.
          *
          */
         patch: {
@@ -762,6 +771,15 @@ export interface paths {
          *     Phân công tự động theo địa bàn phường, xã nơi có đất. Thời hạn tính theo
          *     lịch ngày làm việc.
          *
+         *     QT-C18a, QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): trước khi ghi, kiểm chữ ký
+         *     qua DocumentService.VerifySignature với citizen_id và signed_object
+         *     (action_code case.submit, target_type transaction_case, target_id là id hồ
+         *     sơ, target_version null; docs/09 mục 9.4a). Không hợp lệ: 403
+         *     AUTH_SIGNATURE_INVALID. Không kiểm được: 502 INTEGRATION_UNAVAILABLE. Hồ sơ
+         *     giữ draft. Gắn chứng thư với công dân: CC-189 (từ task T2.C11 đang áp đề xuất
+         *     mặc định: đối chiếu số định danh trong chứng thư, QT-SIG6). Lấy signature_id:
+         *     POST /signing-requests với signed_object như trên (docs/04 mục 3.6a).
+         *
          */
         post: {
             parameters: {
@@ -802,6 +820,7 @@ export interface paths {
                 403: components["responses"]["Forbidden"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -1210,6 +1229,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Mã hồ sơ, khớp chính xác (task T2.C3, báo cáo T2.8, T2.9). Trả 0 hoặc 1 phần tử, vẫn trong phạm vi dữ liệu của người gọi; ngoài phạm vi thì 0 phần tử, không 403. */
+                    case_code?: string;
                     state?: components["schemas"]["CaseState"][];
                     step_no?: number[];
                     case_type?: components["schemas"]["CaseType"][];
@@ -1312,12 +1333,16 @@ export interface paths {
         put?: never;
         /**
          * Tiếp nhận hồ sơ (bước 2)
-         * @description Thời hạn 1 ngày làm việc kể từ khi công dân gửi.
+         * @description Thời hạn 1 ngày làm việc kể từ khi công dân gửi. If-Match bắt buộc; Idempotency-Key tuỳ chọn (docs/04 QT-RC1, task T2.C13).
          */
         post: {
             parameters: {
                 query?: never;
                 header: {
+                    /** @description Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+                     *     Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+                     *      */
+                    "Idempotency-Key"?: components["parameters"]["IdempotencyKeyOptional"];
                     /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
                     "If-Match": components["parameters"]["IfMatch"];
                 };
@@ -1429,6 +1454,11 @@ export interface paths {
          *     chặn trước khi ghi. Giá trị vượt ngưỡng duyệt hai cấp thì chuyển sang
          *     chờ lãnh đạo đơn vị duyệt thêm thay vì công bố ngay.
          *
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): gọi
+         *     DocumentService.VerifySignature kèm signed_object (action_code case.approve)
+         *     trước khi ghi; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502
+         *     INTEGRATION_UNAVAILABLE. actor_role_code theo docs/06 AC-060.
+         *
          */
         post: {
             parameters: {
@@ -1491,6 +1521,10 @@ export interface paths {
          *     quyết định. Không có cách từ chối bằng lý do tự do. Công dân có quyền
          *     khiếu nại trong 30 ngày kể từ ngày nhận quyết định.
          *
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5, QT-AC13 (task T2.C10, đề xuất):
+         *     action_code case.reject; không hợp lệ 403 AUTH_SIGNATURE_INVALID, không
+         *     kiểm được 502 INTEGRATION_UNAVAILABLE.
+         *
          */
         post: {
             parameters: {
@@ -1513,7 +1547,6 @@ export interface paths {
                     "application/json": {
                         /** @example under_dispute */
                         reject_reason_code: string;
-                        reason_text?: string;
                         signature: components["schemas"]["Signature"];
                     };
                 };
@@ -1530,9 +1563,11 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 403: components["responses"]["ForbiddenDecision"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -1670,6 +1705,10 @@ export interface paths {
         /**
          * Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị
          * @description Ngưỡng mặc định 10 tỷ đồng, cấu hình trong two_level_approval_vnd.
+         *     Chữ ký kiểm theo QT-SIG1-QT-SIG5 (task T2.C10, đề xuất): action_code
+         *     case.leader_approve, hoặc case.leader_reject khi decision = reject; không
+         *     hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm được 502 INTEGRATION_UNAVAILABLE.
+         *
          */
         post: {
             parameters: {
@@ -1692,7 +1731,9 @@ export interface paths {
                     "application/json": {
                         /** @enum {string} */
                         decision: "approve" | "reject";
+                        /** @description Bắt buộc khi decision = reject (CASE_REJECT_REASON_REQUIRED). */
                         reject_reason_code?: string;
+                        /** @description Chỉ nhận khi decision = approve (ghi chú duyệt). decision = reject thì không được gửi note: từ chối chỉ theo reject_reason_code (CLAUDE.md ràng buộc 7, task T2.C3); gửi kèm trả 400. */
                         note?: string;
                         signature: components["schemas"]["Signature"];
                     };
@@ -1710,8 +1751,10 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 403: components["responses"]["ForbiddenDecision"];
                 422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -1815,7 +1858,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Đọc lại trực tiếp các nguồn và cập nhật kết quả tự kiểm */
+        /**
+         * Đọc lại trực tiếp các nguồn và cập nhật kết quả tự kiểm
+         * @description Đọc lại trực tiếp VNPT iLIS và các nguồn, ghi kết quả tự kiểm mới (bản ghi mới, BR-015). Chỉ khi
+         *     state = verifying; trạng thái khác trả 422 CASE_INVALID_TRANSITION (task T2.C6, đề xuất). KHÔNG đổi trạng thái hồ sơ: nhận việc từ received dùng
+         *     POST /admin/cases/{id}/verification/claim (task T2.C3).
+         *     Quyền (task T2.C5, báo cáo T2.6d, đề xuất): mã case.verify.claim, cộng điều kiện người gọi là cán
+         *     bộ xác thực đang được phân công hồ sơ; không đạt: 403 PERMISSION_DENIED. Kết quả ghi
+         *     is_preliminary = true như claim.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1838,6 +1890,10 @@ export interface paths {
                         };
                     };
                 };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["UnprocessableEntity"];
                 502: components["responses"]["IntegrationUnavailable"];
                 503: components["responses"]["IntegrationNotConnected"];
             };
@@ -1861,11 +1917,17 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Ghi kết quả chính thức cho một điều kiện Điều 55 */
+        /**
+         * Ghi kết quả chính thức cho một điều kiện Điều 55
+         * @description If-Match bắt buộc, giá trị là version của hồ sơ (transaction_case.version), không phải VerificationCheck.version; thành công thì version hồ sơ tăng và trả trong ETag (docs/04 QT-VD1, task T2.C13). Chỉ bốn khoản Điều 55; kiểm bổ sung thứ năm ghi qua supplementary_check_results của /approve (QT-V55-6).
+         */
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                     condition_code: components["schemas"]["VerificationConditionCode"];
@@ -1888,6 +1950,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version mới của hồ sơ (transaction_case.version), dạng "<version>". */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1896,7 +1960,9 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -2561,7 +2627,14 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        case_ids: string[];
+                        /** Format: uuid */
+                        officer_id: string;
+                        /** @enum {string} */
+                        role_code: "receiving_officer" | "verification_officer";
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -2572,7 +2645,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["BulkAssignResult"];
                         };
                     };
                 };
@@ -2696,7 +2769,11 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        text: string;
+                        /** @enum {string} */
+                        visibility: "internal" | "citizen";
+                    };
                 };
             };
             responses: {
@@ -2707,7 +2784,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["CaseTimelineEntry"];
                         };
                     };
                 };
@@ -3271,7 +3348,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["RejectReason"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -3315,7 +3392,17 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        name: string;
+                        description: string;
+                        legal_basis: string;
+                        related_condition?: components["schemas"]["VerificationConditionCode"] | null;
+                        is_appealable?: boolean;
+                        appeal_days?: number;
+                        remediation_hint?: string | null;
+                        sort_order?: number;
+                        is_active?: boolean;
+                    };
                 };
             };
             responses: {
@@ -3326,7 +3413,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["RejectReason"];
                         };
                     };
                 };
@@ -3439,7 +3526,10 @@ export interface paths {
         /** Khối lượng công việc theo cán bộ và thời gian xử lý trung bình theo bước */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    admin_unit_code?: string[];
+                    registry_branch_id?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3453,7 +3543,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["WorkloadReport"];
                         };
                     };
                 };
@@ -3488,7 +3578,22 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @enum {string} */
+                        role_code: "receiving_officer" | "verification_officer";
+                        moves: {
+                            /** Format: uuid */
+                            case_id: string;
+                            /** Format: uuid */
+                            to_officer_id: string;
+                        }[];
+                        /**
+                         * @default reassign
+                         * @enum {string}
+                         */
+                        assignment_reason?: "auto_rebalance" | "reassign";
+                        note?: string | null;
+                    };
                 };
             };
             responses: {
@@ -3499,7 +3604,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["BulkAssignResult"];
                         };
                     };
                 };
@@ -3524,19 +3629,32 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Thu hồi hồ sơ khi còn ở draft hoặc submitted */
+        /**
+         * Thu hồi hồ sơ khi còn ở draft hoặc submitted
+         * @description Công dân rút hồ sơ. Trạng thái được rút: CẦN CHỐT CC-119 (docs/01 mục 3.2 và docs/03 mục 6.1
+         *     nói khác nhau); tới khi chốt theo cạnh của docs/01 mục 3.3 (draft, published chưa có cọc,
+         *     deposit_held trước công chứng khi hai bên xác nhận). Hồ sơ nháp không ghi mốc sổ cái; trạng thái
+         *     khác ghi nhật ký và ghi mốc. Lý do hủy là lời của công dân, không phải quyết định hành chính.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
                 path: {
                     id: components["parameters"]["IdPath"];
                 };
                 cookie?: never;
             };
-            requestBody: {
+            requestBody?: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Lý do rút do công dân tự ghi, không bắt buộc. Lưu case_state_history.reason_text. */
+                        reason_text?: string | null;
+                    };
                 };
             };
             responses: {
@@ -3547,7 +3665,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["CaseStateResult"];
                         };
                     };
                 };
@@ -3555,6 +3673,7 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -3942,12 +4061,243 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/cases/{id}/verification/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Nhận việc xác thực pháp lý (received sang verifying)
+         * @description Task T2.C3 (báo cáo T2.6, CẦN CHỐT T2.6-VERIFY-CLAIM). Cạnh received -> verifying của docs/01 mục
+         *     3.3, người làm là cán bộ xác thực, mã quyền case.verify.claim (áp giới hạn hình thức giao dịch
+         *     được giao, docs/06 mục 1.4). Tự phân công người gọi với role_code verification_officer nếu hồ sơ
+         *     chưa có người xác thực; đã phân công cho người khác thì 422 CASE_INVALID_TRANSITION. Chạy máy kiểm
+         *     Điều 55 và kiểm bổ sung thứ năm (ghi bản ghi mới, BR-015). Ghi nhật ký và ghi mốc theo
+         *     lô (case_step_change). Đề xuất của tài liệu.
+         *     Kết quả máy kiểm lúc nhận việc là SƠ BỘ (task T2.C5, báo cáo T2.6d, đề xuất): verification_check và
+         *     supplementary_check ghi is_preliminary = true. Kết quả chính thức (is_preliminary = false, có
+         *     checked_by) chỉ do cán bộ ghi qua PATCH /admin/cases/{id}/verification/{condition_code} với mã quyền
+         *     case.eligibility.decide (docs/02 QT-01, docs/03 mục 6.7).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["VerificationDetail"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["ForbiddenDecision"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/cases/{id}/intake-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Giấy tiếp nhận hồ sơ điện tử
+         * @description Task T2.C3 (docs/01 mục 2 bước 2 và mục 3.3 cạnh submitted -> received: sinh giấy tiếp nhận điện
+         *     tử công dân tải được). Tệp là PDF ký PAdES lưu ở case_state_history.signed_document_key của dòng
+         *     action_code = receive. Mẫu và nội dung giấy: CẦN CHỐT CC-170. Hồ sơ chưa tiếp nhận: 404.
+         *     Đề xuất của tài liệu.
+         *     Task T2.C5 (báo cáo T2.6d, đề xuất): transaction-service đổi signed_document_key thành presigned URL
+         *     bằng gRPC DocumentService.GetDownloadUrl (case_id, storage_key); khoá lưu không rời service (QT-C11).
+         *     Mã trả: chưa tiếp nhận — 404 NOT_FOUND, details trường case, vấn đề not_received; đã tiếp nhận mà
+         *     chưa có tệp (signed_document_key rỗng, trong khi CC-170 chưa chốt mẫu) — 404 NOT_FOUND, details
+         *     trường intake_receipt, vấn đề not_generated; giao diện hiện "giấy tiếp nhận chưa phát hành", không
+         *     hiện đường tải giả. document-service không phản hồi — 502 INTEGRATION_UNAVAILABLE.
+         *     Task T2.C6 (đề xuất, ghi theo hiện thực T2.6): signed_document_key có giá trị mà
+         *     DocumentService.GetDownloadUrl trả NOT_FOUND (tệp chưa có trong kho đối tượng) cũng trả 404
+         *     NOT_FOUND, details trường intake_receipt, vấn đề not_generated, như trường hợp khoá rỗng; không
+         *     trả 502 vì document-service đã phản hồi.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["DocumentDownload"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+                502: components["responses"]["IntegrationUnavailable"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/case-procedures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Các bước và thời hạn xử lý dự kiến theo hình thức giao dịch
+         * @description Task T2.C3 (docs/07 mục 2, bảng endpoint còn thiếu mục 4; báo cáo T2.8). Công khai, không cần
+         *     đăng nhập. Bước áp dụng theo docs/01 mục 1.1 bảng bước theo hình thức; thời hạn lấy từ
+         *     system_setting (sla_step2_receive_days, sla_step3_verify_days, sla_step4_publish_days,
+         *     sla_step7_register_days), tính theo ngày làm việc (working_calendar). Bước không có khoá thời
+         *     hạn trả sla_working_days = null, không tự đặt số. Thành phần hồ sơ theo hình thức lấy ở
+         *     GET /document-types (document-service). Đề xuất của tài liệu.
+         *
+         */
+        get: {
+            parameters: {
+                query: {
+                    case_type: components["schemas"]["CaseType"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["CaseProcedure"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cases/{id}/assignable-officers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cán bộ có thể nhận phân công cho một hồ sơ
+         * @description Task T2.C3 (báo cáo T2.9, CẦN CHỐT T2.9-OFFICER-LIST). transaction-service gọi
+         *     AccessService.ListOfficersForAssignment theo admin_unit_code, case_type của hồ sơ và role_code,
+         *     rồi gắn số hồ sơ đang phân công. Mã quyền case.reassign. Không trả quản trị hệ thống.
+         *
+         */
+        get: {
+            parameters: {
+                query: {
+                    role_code: "receiving_officer" | "verification_officer";
+                };
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: components["schemas"]["AssignableOfficer"][];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                502: components["responses"]["IntegrationUnavailable"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
         ListingStatus: "pending_verification" | "published" | "deposited" | "completed" | "delisted" | "expired" | "restricted";
+        /** @description Tin rao bán dạng tóm tắt. Nguồn (task T2.C3, báo cáo T2.6): cột tin từ view transaction.public_listing;
+         *     map_sheet_no, parcel_no từ shared.public_land_parcel; centroid từ land_parcel.public_parcel_geometry
+         *     (view công khai, cùng vai trò gddd_public_read). case_code và certificate_no KHÔNG có trong view công
+         *     khai: transaction-service đọc case_code bằng tài khoản dịch vụ; certificate_no trả null. Có công
+         *     khai hai trường này hay không: CẦN CHỐT CC-168 (mã cũ T1.C1-PUBLIC-COLUMNS).
+         *      */
         ListingSummary: {
             /** Format: uuid */
             id: string;
@@ -3969,12 +4319,14 @@ export interface components {
             verified_at?: string | null;
             map_sheet_no?: string | null;
             parcel_no?: string | null;
+            /** @description null tới khi chốt CC-168; không đọc từ land_parcel.certificate. */
             certificate_no?: string | null;
             term_type?: components["schemas"]["LandUseTermType"];
             cover_image_url?: string | null;
             /** Format: date-time */
             published_at?: string | null;
-            centroid?: components["schemas"]["Point"];
+            /** @description Tâm thửa từ land_parcel.public_parcel_geometry; null khi thửa chưa có hình học. */
+            centroid?: components["schemas"]["Point"] | null;
         };
         /** @description Hình thức giao dịch nào còn mở được trên một thửa đất. Kết quả là GỢI Ý
          *     HIỂN THỊ, không phải phán quyết: phán quyết cuối là trigger ở cơ sở dữ
@@ -4074,13 +4426,18 @@ export interface components {
          *     Chưa ghi mốc (status khác confirmed) thì verification_code và anchored_at là null
          *     và giao diện hiển thị "đang chờ ghi mốc". KHÔNG BAO GIỜ trả hay hiển thị một mã giả,
          *     mã tạm hay mã sinh trước khi lô được xác nhận (CLAUDE.md ràng buộc 6).
+         *
+         *     Quy tắc hiển thị (QT-L5, task T2.C1): chỉ hiện mã khi status = confirmed VÀ
+         *     verification_code khác null. status = confirmed mà verification_code null (khoảng giữa
+         *     lúc lô được xác nhận và lúc gán mã) thì vẫn hiển thị "đang chờ ghi mốc".
          *      */
         PublicAnchorRef: {
             status: components["schemas"]["AnchorStatus"];
             /** @description Mã xác minh tra được ở GET /verification-codes/{verification_code}. null khi
-             *     status khác confirmed. CẦN CHỐT: CC-103 — mã lấy từ đâu (db/blockchain chưa có
-             *     cột lưu mã); tới khi chốt, service trả null và giao diện hiển thị "đang chờ ghi
-             *     mốc", không sinh mã.
+             *     status khác confirmed hoặc chưa gán mã. Từ task T2.C10 (đề xuất mặc định, CC-103
+             *     còn mở): khoá tra cứu ngẫu nhiên 16 byte, base64url không đệm, đúng 22 ký tự, đọc
+             *     từ blockchain.verification_code qua AnchorService (QT-VC3, QT-VC9, QT-VC10); không
+             *     phải tx_hash. Hiển thị nguyên văn. Không bao giờ sinh mã ở service này.
              *      */
             verification_code: string | null;
             /**
@@ -4367,6 +4724,30 @@ export interface components {
             notary_organization_name?: string | null;
             /** Format: date-time */
             current_step_due_at?: string | null;
+            /** @description Task T2.C3 (báo cáo T2.8, CẦN CHỐT T2.8-CASE-ANCHOR). Mốc ghi trên lớp sổ cái primary của quyết định
+             *     gần nhất trong ba loại: duyệt và từ chối (case_approval, case_rejection, ghi mốc ngay) và trả lại
+             *     (returned, case_step_change, ghi mốc theo lô — thống nhất ở task T2.C5, báo cáo T2.6d: trả lại kéo
+             *     theo nghĩa vụ hành chính riêng, docs/01 mục 3.2, nên vẫn hiện mốc). null khi hồ sơ chưa có quyết
+             *     định nào. Có quyết định mà chưa xác nhận: status khác confirmed, verification_code null, giao diện
+             *     hiển thị "đang chờ ghi mốc"; không bao giờ mã giả (CLAUDE.md ràng buộc 6, QT-L5).
+             *      */
+            decision_anchor?: components["schemas"]["PublicAnchorRef"] | null;
+            /** @description Cơ quan đang xử lý hồ sơ (task T2.C3, báo cáo T2.8). registry_branch lấy qua
+             *     AccessService.ResolveRegistryBranch theo admin_unit_code của hồ sơ; null khi phường, xã chưa gán chi
+             *     nhánh. Hồ sơ nháp (draft) trả null cả khối.
+             *      */
+            handling_agency?: {
+                admin_unit?: components["schemas"]["AdminUnitRef"];
+                registry_branch?: components["schemas"]["RegistryBranchRef"] | null;
+            } | null;
+            /** @description Có khi state = rejected. Lý do mẫu và căn cứ pháp lý chốt lúc quyết định; công dân có quyền khiếu nại trong appeal_days (task T2.C3). */
+            reject_reason?: {
+                code?: string;
+                name?: string;
+                legal_basis?: string;
+                /** Format: date-time */
+                appeal_deadline_at?: string | null;
+            } | null;
         };
         /** @description Đổi case_type trên hồ sơ nháp chạy lại toàn bộ phép kiểm tương thích với
          *     các hồ sơ đang mở trên thửa; không tương thích thì trả 422
@@ -4998,6 +5379,106 @@ export interface components {
             effective_from?: string | null;
             version?: number;
         };
+        CitizenCaseListMeta: components["schemas"]["PageMeta"] & {
+            /** @description Khoá là giá trị case_state; trạng thái không có hồ sơ có thể vắng mặt (hiểu là 0). */
+            state_counts: {
+                [key: string]: number;
+            };
+        };
+        /** @description Đường tải tệp qua presigned URL ngắn hạn; khoá lưu tệp không rời service (QT-C11). Task T2.C3. */
+        DocumentDownload: {
+            download_url: string;
+            /** Format: date-time */
+            expires_at: string;
+            file_name?: string | null;
+            /** Format: date-time */
+            signed_at?: string | null;
+        };
+        CaseProcedure: {
+            case_type: components["schemas"]["CaseType"];
+            steps: {
+                step_no: number;
+                step_label: string;
+                /** @description false với bước hình thức này bỏ qua (ví dụ bước 4, 5 với tặng cho, thừa kế). */
+                applies: boolean;
+                sla_working_days?: number | null;
+                /** @description Bên thực hiện theo docs/01 mục 3.3 (ví dụ "Cán bộ tiếp nhận cấp xã"), chuỗi hiển thị. */
+                handled_by?: string | null;
+            }[];
+        };
+        AssignableOfficer: {
+            /** Format: uuid */
+            id: string;
+            full_name: string;
+            unit_name?: string | null;
+            /** @description Số hồ sơ đang phân công (case_assignment chưa released_at), để chọn người ít việc. */
+            open_case_count?: number;
+            /** @description Giá trị officer_case_load_limit của system_setting. */
+            case_load_limit?: number | null;
+        };
+        /** @description GET /admin/workload (task T2.C3, theo tên trường web đọc ở T2.9, đề xuất). Trong phạm vi dữ liệu của
+         *     lãnh đạo gọi. Số trung bình là số ngày làm việc, null khi chưa có hồ sơ nào để tính.
+         *      */
+        WorkloadReport: {
+            officers: {
+                officer: components["schemas"]["OfficerRef"];
+                role_code?: string;
+                open_case_count: number;
+                breached_case_count: number;
+                avg_processing_days?: number | null;
+                case_load_limit?: number | null;
+            }[];
+            steps: {
+                step_no: number;
+                avg_days?: number | null;
+                /** @description Từ system_setting sla_step*_days; null với bước không có khoá. */
+                limit_days?: number | null;
+            }[];
+            /** Format: date-time */
+            computed_at: string;
+        };
+        /** @description Kết quả phân công hàng loạt và cân đối tải (task T2.C3). Mỗi hồ sơ xử lý độc lập; lỗi một hồ sơ không làm hỏng các hồ sơ khác. */
+        BulkAssignResult: {
+            assigned: components["schemas"]["CaseAssignment"][];
+            skipped: {
+                /** Format: uuid */
+                case_id: string;
+                /** @description Mã lỗi docs/04 mục 1.5, ví dụ DATA_SCOPE_DENIED, CASE_TYPE_NOT_ASSIGNED, CONFLICT_STALE_VERSION. */
+                error_code: string;
+            }[];
+        };
+        /** @description Một dòng transaction.reject_reason (task T2.C3). legal_basis không rỗng (chk_reject_legal_basis). */
+        RejectReason: {
+            code: string;
+            name: string;
+            description?: string;
+            legal_basis: string;
+            related_condition?: components["schemas"]["VerificationConditionCode"] | null;
+            is_appealable: boolean;
+            appeal_days: number;
+            remediation_hint?: string | null;
+            sort_order?: number;
+            is_active: boolean;
+            version?: number;
+        };
+        /** @description Một lần nộp tiền đã thành công (payment_transaction.status = succeeded) của công dân, kèm biên lai điện tử (task T2.C3). */
+        Receipt: {
+            /**
+             * Format: uuid
+             * @description payment_transaction.id.
+             */
+            id: string;
+            receipt_no: string;
+            case_code?: string | null;
+            fee_types?: components["schemas"]["FeeType"][];
+            /** Format: int64 */
+            amount_vnd: number;
+            method: components["schemas"]["PaymentMethod"];
+            /** Format: date-time */
+            settled_at: string;
+            /** @description false khi chưa có tệp biên lai (receipt_document_key trống). */
+            has_document?: boolean;
+        };
         /**
          * @description Đủ điều kiện giao dịch; đang bị hạn chế quyền; đang có hồ sơ xử lý;
          *     tạm khoá do lệch dữ liệu với VNPT iLIS; chưa số hoá
@@ -5069,12 +5550,30 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
         };
         LandTypeRef: {
             /** @example ODT */
@@ -5194,6 +5693,10 @@ export interface components {
         RestrictionImpact: "block_all" | "partial_limit" | "informational";
         /** @enum {string} */
         RestrictionSource: "ilis_sync" | "enforcement_agency" | "planning_db" | "court_manual" | "bank_manual" | "officer_manual";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -5319,15 +5822,6 @@ export interface components {
             uploaded_at?: string;
             version?: number;
         };
-        /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
-         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu.
-         *      */
-        Signature: {
-            signature_id: string;
-            certificate_serial: string;
-            /** Format: date-time */
-            signed_at?: string;
-        };
         RegistryBranchRef: {
             /** Format: uuid */
             id?: string;
@@ -5335,6 +5829,25 @@ export interface components {
             branch_code?: string;
             /** @example Chi nhánh Văn phòng Đăng ký đất đai khu vực I */
             name?: string;
+        };
+        /** @description Chữ ký số cá nhân trên phiếu quyết định. Bắt buộc với duyệt, từ chối và
+         *     sửa dữ liệu pháp lý; không chấp nhận xác nhận bằng mật khẩu. Chữ ký sai,
+         *     chứng thư hết hạn hoặc bị thu hồi, hay chữ ký không khớp bản băm dạng chuẩn
+         *     của thao tác (docs/09 mục 9.4a, RFC 8785) trả 403 AUTH_SIGNATURE_INVALID
+         *     (task T2.C3). Cách lấy signature_id: CC-169 còn mở; từ task T2.C11 đang áp đề
+         *     xuất mặc định "ký từ xa qua nhà cung cấp" (docs/04 mục 3.6a): client tạo yêu cầu
+         *     ký ở POST /signing-requests (công dân) hoặc POST /admin/signing-requests (cán bộ)
+         *     với đúng đối tượng được ký của thao tác, thăm dò tới khi status = signed, rồi gửi
+         *     nguyên signature_id, certificate_serial của yêu cầu đó ở đây. Chứng thư phải thuộc
+         *     đúng người gọi (docs/04 QT-SIG6).
+         *      */
+        Signature: {
+            /** @description SigningRequest.signature_id do nhà cung cấp cấp. */
+            signature_id: string;
+            /** @description SigningRequest.certificate_serial. */
+            certificate_serial: string;
+            /** Format: date-time */
+            signed_at?: string;
         };
         AdminParcel: components["schemas"]["MyParcel"] & {
             owners?: {
@@ -5412,6 +5925,15 @@ export interface components {
          *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
          *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
          *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
          *      */
         AnchorRef: {
             /** Format: uuid */
@@ -5437,7 +5959,7 @@ export interface components {
              */
             block_number?: number | null;
             event_count?: number | null;
-            status?: components["schemas"]["AnchorStatus"];
+            status: components["schemas"]["AnchorStatus"];
             cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
             /** Format: date-time */
             cross_checked_at?: string | null;
@@ -5474,7 +5996,8 @@ export interface components {
          *     hình thức được giao cho tài khoản này (chặng 2 của luồng kiểm quyền, ngay
          *     sau khi kiểm mã quyền và trước khi kiểm phạm vi dữ liệu);
          *     DATA_SCOPE_DENIED hồ sơ ngoài địa bàn phụ trách;
-         *     AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân.
+         *     AUTH_SIGNATURE_REQUIRED thiếu chữ ký số cá nhân;
+         *     AUTH_SIGNATURE_INVALID chữ ký có nhưng không hợp lệ (QT-SIG2, task T2.C10).
          *      */
         ForbiddenDecision: {
             headers: {
@@ -5500,7 +6023,10 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Hệ thống ngoài không phản hồi */
+        /** @description INTEGRATION_UNAVAILABLE. Hệ thống ngoài không phản hồi, hoặc bước kiểm do
+         *     service khác của sàn thực hiện không đi tới kết luận được ghi lại (ví dụ
+         *     DocumentService.VerifySignature trả UNAVAILABLE; docs/04 mục 1.5, task T2.C10).
+         *      */
         IntegrationUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -5530,7 +6056,8 @@ export interface components {
             };
         };
         /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
          *     cá nhân cho mục đích bắt buộc
          *      */
         Forbidden: {
@@ -5602,6 +6129,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Khoá chống xử lý trùng không bắt buộc (docs/04 mục 1.6 "Nhận tuỳ chọn", task T2.C13).
+         *     Có khoá thì hành vi như IdempotencyKey; không có khoá thì không lỗi.
+         *      */
+        IdempotencyKeyOptional: string;
         Page: number;
         PageSize: number;
         IdPath: string;

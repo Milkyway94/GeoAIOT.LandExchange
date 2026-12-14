@@ -43,8 +43,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccessService_GetOfficerAccessContext_FullMethodName = "/gddd.identity.v1.AccessService/GetOfficerAccessContext"
-	AccessService_CheckDataScope_FullMethodName          = "/gddd.identity.v1.AccessService/CheckDataScope"
+	AccessService_GetOfficerAccessContext_FullMethodName             = "/gddd.identity.v1.AccessService/GetOfficerAccessContext"
+	AccessService_CheckDataScope_FullMethodName                      = "/gddd.identity.v1.AccessService/CheckDataScope"
+	AccessService_GetOfficerAccessContextByExternalId_FullMethodName = "/gddd.identity.v1.AccessService/GetOfficerAccessContextByExternalId"
+	AccessService_GetCitizenContactPreferences_FullMethodName        = "/gddd.identity.v1.AccessService/GetCitizenContactPreferences"
+	AccessService_ResolveCitizenBySubject_FullMethodName             = "/gddd.identity.v1.AccessService/ResolveCitizenBySubject"
+	AccessService_ListOfficersForAssignment_FullMethodName           = "/gddd.identity.v1.AccessService/ListOfficersForAssignment"
+	AccessService_BatchGetOfficerNames_FullMethodName                = "/gddd.identity.v1.AccessService/BatchGetOfficerNames"
+	AccessService_CheckDelegation_FullMethodName                     = "/gddd.identity.v1.AccessService/CheckDelegation"
+	AccessService_ResolveCitizenByNationalId_FullMethodName          = "/gddd.identity.v1.AccessService/ResolveCitizenByNationalId"
+	AccessService_ResolveRegistryBranch_FullMethodName               = "/gddd.identity.v1.AccessService/ResolveRegistryBranch"
+	AccessService_GetCitizenSignerIdentity_FullMethodName            = "/gddd.identity.v1.AccessService/GetCitizenSignerIdentity"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -60,6 +69,54 @@ type AccessServiceClient interface {
 	// Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
 	// Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
 	CheckDataScope(ctx context.Context, in *CheckDataScopeRequest, opts ...grpc.CallOption) (*CheckDataScopeResponse, error)
+	// Thêm ở task T2.C2 (CC-106, đề xuất của tài liệu). Như GetOfficerAccessContext nhưng tra theo
+	// claim sub của token realm cán bộ (officer.external_id với identity_source = 'keycloak'), vì token
+	// không mang officer.id. Kèm trạng thái phiên khi bên gọi gửi sid (QT-SS7, KC-03): service kiểm
+	// token gọi một lần cho cả ba chặng tài khoản, quyền, phiên. Không có cán bộ: NOT_FOUND.
+	GetOfficerAccessContextByExternalId(ctx context.Context, in *GetOfficerAccessContextByExternalIdRequest, opts ...grpc.CallOption) (*GetOfficerAccessContextByExternalIdResponse, error)
+	// Thêm ở task T2.C2 (CC-154, đề xuất của tài liệu). Kênh và địa chỉ nhận thông báo của một công
+	// dân cho notification-service (citizen.notification_channels, notification_topics, phone_enc,
+	// email_enc giải mã trong identity-service). Chỉ tài khoản dịch vụ notification-service được gọi
+	// (mTLS, docs/09). Không ghi nhật ký giá trị trả về. Không có công dân: NOT_FOUND.
+	GetCitizenContactPreferences(ctx context.Context, in *GetCitizenContactPreferencesRequest, opts ...grpc.CallOption) (*GetCitizenContactPreferencesResponse, error)
+	// Thêm ở task T2.C2 (CC-106, theo báo cáo T2.7, đề xuất của tài liệu). Tra công dân theo claim
+	// vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
+	// citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
+	ResolveCitizenBySubject(ctx context.Context, in *ResolveCitizenBySubjectRequest, opts ...grpc.CallOption) (*ResolveCitizenBySubjectResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Cán bộ đang ACTIVE có vai trò
+	// đang hiệu lực role_code và có phạm vi dữ liệu phủ admin_unit_code: nguồn danh sách người nhận cho
+	// POST /admin/cases/{id}/assign, /admin/cases/bulk-assign, /admin/workload/rebalance. Có case_type
+	// thì chỉ trả cán bộ được giao hình thức đó (officer_assigned_case_type, docs/06 mục 1.4). Không trả
+	// cán bộ có vai trò system_admin (CLAUDE.md ràng buộc 9). Không có ai: danh sách rỗng, không NOT_FOUND.
+	ListOfficersForAssignment(ctx context.Context, in *ListOfficersForAssignmentRequest, opts ...grpc.CallOption) (*ListOfficersForAssignmentResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Họ tên và đơn vị của nhiều cán
+	// bộ một lần, để service khác dựng OfficerRef (id, full_name) mà không lưu bản sao tên. id không có
+	// thì vắng mặt trong kết quả, không lỗi. Tối đa 200 id mỗi lời gọi; nhiều hơn: INVALID_ARGUMENT.
+	BatchGetOfficerNames(ctx context.Context, in *BatchGetOfficerNamesRequest, opts ...grpc.CallOption) (*BatchGetOfficerNamesResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.5-DELEGATION-CHECK; đề xuất của tài liệu). Công
+	// dân agent_citizen_id có uỷ quyền đang hiệu lực (delegation.status = 'active', valid_from <= ngày
+	// tra < valid_to) của principal_citizen_id cho hành động action (một giá trị của
+	// delegation.scope_actions), và nếu có parcel_id thì scope_parcel_id trống hoặc bằng parcel_id.
+	// Không bao giờ cho phép sign_contract (chk_delegation_no_sign). Không có uỷ quyền phù hợp:
+	// allowed = false, không NOT_FOUND.
+	CheckDelegation(ctx context.Context, in *CheckDelegationRequest, opts ...grpc.CallOption) (*CheckDelegationResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.6-PARTY-NAME; đề xuất của tài liệu). Tra công dân
+	// ĐÃ CÓ TÀI KHOẢN TRÊN SÀN theo số định danh (so national_id_hash, băm có muối theo ADR-011, CC-123),
+	// để transaction-service gắn bên tham gia hồ sơ với citizen.id. Không gọi VNeID, không tra Cơ sở dữ
+	// liệu quốc gia về dân cư: tra công dân khác qua VNeID còn CC-03. Không trả số định danh rõ; họ tên
+	// chỉ trả cho bên gọi là transaction-service. Không có: NOT_FOUND.
+	ResolveCitizenByNationalId(ctx context.Context, in *ResolveCitizenByNationalIdRequest, opts ...grpc.CallOption) (*ResolveCitizenByNationalIdResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.8, T2.9; đề xuất của tài liệu). Chi nhánh Văn phòng Đăng ký đất
+	// đai đang phụ trách một phường, xã (registry_branch_coverage có valid_to trống, uq_rbc_current_unit):
+	// cơ quan đang xử lý hồ sơ hiển thị cho công dân và bộ lọc registry_branch_id của cổng quản trị.
+	// Phường, xã chưa gán chi nhánh: NOT_FOUND.
+	ResolveRegistryBranch(ctx context.Context, in *ResolveRegistryBranchRequest, opts ...grpc.CallOption) (*ResolveRegistryBranchResponse, error)
+	// Thêm ở task T2.C11 (đề xuất của tài liệu, từ báo cáo V2 lần 2 L5; CC-169, CC-189 còn mở). Danh tính người
+	// ký của một công dân cho yêu cầu ký từ xa (docs/04 mục 3.6a, QT-SR3) và đối chiếu số định danh trong chứng
+	// thư khi kiểm chữ ký (QT-SIG6): số định danh dạng rõ giải mã từ citizen.national_id_enc. CHỈ tài khoản dịch
+	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
+	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
+	GetCitizenSignerIdentity(ctx context.Context, in *GetCitizenSignerIdentityRequest, opts ...grpc.CallOption) (*GetCitizenSignerIdentityResponse, error)
 }
 
 type accessServiceClient struct {
@@ -90,6 +147,96 @@ func (c *accessServiceClient) CheckDataScope(ctx context.Context, in *CheckDataS
 	return out, nil
 }
 
+func (c *accessServiceClient) GetOfficerAccessContextByExternalId(ctx context.Context, in *GetOfficerAccessContextByExternalIdRequest, opts ...grpc.CallOption) (*GetOfficerAccessContextByExternalIdResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetOfficerAccessContextByExternalIdResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetOfficerAccessContextByExternalId_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) GetCitizenContactPreferences(ctx context.Context, in *GetCitizenContactPreferencesRequest, opts ...grpc.CallOption) (*GetCitizenContactPreferencesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCitizenContactPreferencesResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetCitizenContactPreferences_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ResolveCitizenBySubject(ctx context.Context, in *ResolveCitizenBySubjectRequest, opts ...grpc.CallOption) (*ResolveCitizenBySubjectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveCitizenBySubjectResponse)
+	err := c.cc.Invoke(ctx, AccessService_ResolveCitizenBySubject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ListOfficersForAssignment(ctx context.Context, in *ListOfficersForAssignmentRequest, opts ...grpc.CallOption) (*ListOfficersForAssignmentResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListOfficersForAssignmentResponse)
+	err := c.cc.Invoke(ctx, AccessService_ListOfficersForAssignment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) BatchGetOfficerNames(ctx context.Context, in *BatchGetOfficerNamesRequest, opts ...grpc.CallOption) (*BatchGetOfficerNamesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchGetOfficerNamesResponse)
+	err := c.cc.Invoke(ctx, AccessService_BatchGetOfficerNames_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) CheckDelegation(ctx context.Context, in *CheckDelegationRequest, opts ...grpc.CallOption) (*CheckDelegationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckDelegationResponse)
+	err := c.cc.Invoke(ctx, AccessService_CheckDelegation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ResolveCitizenByNationalId(ctx context.Context, in *ResolveCitizenByNationalIdRequest, opts ...grpc.CallOption) (*ResolveCitizenByNationalIdResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveCitizenByNationalIdResponse)
+	err := c.cc.Invoke(ctx, AccessService_ResolveCitizenByNationalId_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ResolveRegistryBranch(ctx context.Context, in *ResolveRegistryBranchRequest, opts ...grpc.CallOption) (*ResolveRegistryBranchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveRegistryBranchResponse)
+	err := c.cc.Invoke(ctx, AccessService_ResolveRegistryBranch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) GetCitizenSignerIdentity(ctx context.Context, in *GetCitizenSignerIdentityRequest, opts ...grpc.CallOption) (*GetCitizenSignerIdentityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetCitizenSignerIdentityResponse)
+	err := c.cc.Invoke(ctx, AccessService_GetCitizenSignerIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccessServiceServer is the server API for AccessService service.
 // All implementations must embed UnimplementedAccessServiceServer
 // for forward compatibility.
@@ -103,6 +250,54 @@ type AccessServiceServer interface {
 	// Cán bộ có được thực hiện một mã quyền trên bản ghi thuộc một đơn vị hành chính không.
 	// Bên gọi truyền admin_unit_code của bản ghi (của hồ sơ: theo nơi có thửa đất, AC-001).
 	CheckDataScope(context.Context, *CheckDataScopeRequest) (*CheckDataScopeResponse, error)
+	// Thêm ở task T2.C2 (CC-106, đề xuất của tài liệu). Như GetOfficerAccessContext nhưng tra theo
+	// claim sub của token realm cán bộ (officer.external_id với identity_source = 'keycloak'), vì token
+	// không mang officer.id. Kèm trạng thái phiên khi bên gọi gửi sid (QT-SS7, KC-03): service kiểm
+	// token gọi một lần cho cả ba chặng tài khoản, quyền, phiên. Không có cán bộ: NOT_FOUND.
+	GetOfficerAccessContextByExternalId(context.Context, *GetOfficerAccessContextByExternalIdRequest) (*GetOfficerAccessContextByExternalIdResponse, error)
+	// Thêm ở task T2.C2 (CC-154, đề xuất của tài liệu). Kênh và địa chỉ nhận thông báo của một công
+	// dân cho notification-service (citizen.notification_channels, notification_topics, phone_enc,
+	// email_enc giải mã trong identity-service). Chỉ tài khoản dịch vụ notification-service được gọi
+	// (mTLS, docs/09). Không ghi nhật ký giá trị trả về. Không có công dân: NOT_FOUND.
+	GetCitizenContactPreferences(context.Context, *GetCitizenContactPreferencesRequest) (*GetCitizenContactPreferencesResponse, error)
+	// Thêm ở task T2.C2 (CC-106, theo báo cáo T2.7, đề xuất của tài liệu). Tra công dân theo claim
+	// vneid_subject_id của token realm công dân (citizen.vneid_subject_id), vì token không mang
+	// citizen.id. Không có công dân: NOT_FOUND (công dân chưa đăng nhập lần đầu qua identity-service).
+	ResolveCitizenBySubject(context.Context, *ResolveCitizenBySubjectRequest) (*ResolveCitizenBySubjectResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Cán bộ đang ACTIVE có vai trò
+	// đang hiệu lực role_code và có phạm vi dữ liệu phủ admin_unit_code: nguồn danh sách người nhận cho
+	// POST /admin/cases/{id}/assign, /admin/cases/bulk-assign, /admin/workload/rebalance. Có case_type
+	// thì chỉ trả cán bộ được giao hình thức đó (officer_assigned_case_type, docs/06 mục 1.4). Không trả
+	// cán bộ có vai trò system_admin (CLAUDE.md ràng buộc 9). Không có ai: danh sách rỗng, không NOT_FOUND.
+	ListOfficersForAssignment(context.Context, *ListOfficersForAssignmentRequest) (*ListOfficersForAssignmentResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, T2.9; đề xuất của tài liệu). Họ tên và đơn vị của nhiều cán
+	// bộ một lần, để service khác dựng OfficerRef (id, full_name) mà không lưu bản sao tên. id không có
+	// thì vắng mặt trong kết quả, không lỗi. Tối đa 200 id mỗi lời gọi; nhiều hơn: INVALID_ARGUMENT.
+	BatchGetOfficerNames(context.Context, *BatchGetOfficerNamesRequest) (*BatchGetOfficerNamesResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.5-DELEGATION-CHECK; đề xuất của tài liệu). Công
+	// dân agent_citizen_id có uỷ quyền đang hiệu lực (delegation.status = 'active', valid_from <= ngày
+	// tra < valid_to) của principal_citizen_id cho hành động action (một giá trị của
+	// delegation.scope_actions), và nếu có parcel_id thì scope_parcel_id trống hoặc bằng parcel_id.
+	// Không bao giờ cho phép sign_contract (chk_delegation_no_sign). Không có uỷ quyền phù hợp:
+	// allowed = false, không NOT_FOUND.
+	CheckDelegation(context.Context, *CheckDelegationRequest) (*CheckDelegationResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.6, CẦN CHỐT T2.6-PARTY-NAME; đề xuất của tài liệu). Tra công dân
+	// ĐÃ CÓ TÀI KHOẢN TRÊN SÀN theo số định danh (so national_id_hash, băm có muối theo ADR-011, CC-123),
+	// để transaction-service gắn bên tham gia hồ sơ với citizen.id. Không gọi VNeID, không tra Cơ sở dữ
+	// liệu quốc gia về dân cư: tra công dân khác qua VNeID còn CC-03. Không trả số định danh rõ; họ tên
+	// chỉ trả cho bên gọi là transaction-service. Không có: NOT_FOUND.
+	ResolveCitizenByNationalId(context.Context, *ResolveCitizenByNationalIdRequest) (*ResolveCitizenByNationalIdResponse, error)
+	// Thêm ở task T2.C3 (theo báo cáo T2.8, T2.9; đề xuất của tài liệu). Chi nhánh Văn phòng Đăng ký đất
+	// đai đang phụ trách một phường, xã (registry_branch_coverage có valid_to trống, uq_rbc_current_unit):
+	// cơ quan đang xử lý hồ sơ hiển thị cho công dân và bộ lọc registry_branch_id của cổng quản trị.
+	// Phường, xã chưa gán chi nhánh: NOT_FOUND.
+	ResolveRegistryBranch(context.Context, *ResolveRegistryBranchRequest) (*ResolveRegistryBranchResponse, error)
+	// Thêm ở task T2.C11 (đề xuất của tài liệu, từ báo cáo V2 lần 2 L5; CC-169, CC-189 còn mở). Danh tính người
+	// ký của một công dân cho yêu cầu ký từ xa (docs/04 mục 3.6a, QT-SR3) và đối chiếu số định danh trong chứng
+	// thư khi kiểm chữ ký (QT-SIG6): số định danh dạng rõ giải mã từ citizen.national_id_enc. CHỈ tài khoản dịch
+	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
+	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
+	GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error)
 	mustEmbedUnimplementedAccessServiceServer()
 }
 
@@ -118,6 +313,33 @@ func (UnimplementedAccessServiceServer) GetOfficerAccessContext(context.Context,
 }
 func (UnimplementedAccessServiceServer) CheckDataScope(context.Context, *CheckDataScopeRequest) (*CheckDataScopeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckDataScope not implemented")
+}
+func (UnimplementedAccessServiceServer) GetOfficerAccessContextByExternalId(context.Context, *GetOfficerAccessContextByExternalIdRequest) (*GetOfficerAccessContextByExternalIdResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOfficerAccessContextByExternalId not implemented")
+}
+func (UnimplementedAccessServiceServer) GetCitizenContactPreferences(context.Context, *GetCitizenContactPreferencesRequest) (*GetCitizenContactPreferencesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCitizenContactPreferences not implemented")
+}
+func (UnimplementedAccessServiceServer) ResolveCitizenBySubject(context.Context, *ResolveCitizenBySubjectRequest) (*ResolveCitizenBySubjectResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveCitizenBySubject not implemented")
+}
+func (UnimplementedAccessServiceServer) ListOfficersForAssignment(context.Context, *ListOfficersForAssignmentRequest) (*ListOfficersForAssignmentResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListOfficersForAssignment not implemented")
+}
+func (UnimplementedAccessServiceServer) BatchGetOfficerNames(context.Context, *BatchGetOfficerNamesRequest) (*BatchGetOfficerNamesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchGetOfficerNames not implemented")
+}
+func (UnimplementedAccessServiceServer) CheckDelegation(context.Context, *CheckDelegationRequest) (*CheckDelegationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckDelegation not implemented")
+}
+func (UnimplementedAccessServiceServer) ResolveCitizenByNationalId(context.Context, *ResolveCitizenByNationalIdRequest) (*ResolveCitizenByNationalIdResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveCitizenByNationalId not implemented")
+}
+func (UnimplementedAccessServiceServer) ResolveRegistryBranch(context.Context, *ResolveRegistryBranchRequest) (*ResolveRegistryBranchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveRegistryBranch not implemented")
+}
+func (UnimplementedAccessServiceServer) GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetCitizenSignerIdentity not implemented")
 }
 func (UnimplementedAccessServiceServer) mustEmbedUnimplementedAccessServiceServer() {}
 func (UnimplementedAccessServiceServer) testEmbeddedByValue()                       {}
@@ -176,6 +398,168 @@ func _AccessService_CheckDataScope_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_GetOfficerAccessContextByExternalId_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOfficerAccessContextByExternalIdRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetOfficerAccessContextByExternalId(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetOfficerAccessContextByExternalId_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetOfficerAccessContextByExternalId(ctx, req.(*GetOfficerAccessContextByExternalIdRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_GetCitizenContactPreferences_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCitizenContactPreferencesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetCitizenContactPreferences(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetCitizenContactPreferences_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetCitizenContactPreferences(ctx, req.(*GetCitizenContactPreferencesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ResolveCitizenBySubject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveCitizenBySubjectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ResolveCitizenBySubject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ResolveCitizenBySubject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ResolveCitizenBySubject(ctx, req.(*ResolveCitizenBySubjectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ListOfficersForAssignment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOfficersForAssignmentRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ListOfficersForAssignment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ListOfficersForAssignment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ListOfficersForAssignment(ctx, req.(*ListOfficersForAssignmentRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_BatchGetOfficerNames_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchGetOfficerNamesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).BatchGetOfficerNames(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_BatchGetOfficerNames_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).BatchGetOfficerNames(ctx, req.(*BatchGetOfficerNamesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_CheckDelegation_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckDelegationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).CheckDelegation(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_CheckDelegation_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).CheckDelegation(ctx, req.(*CheckDelegationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ResolveCitizenByNationalId_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveCitizenByNationalIdRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ResolveCitizenByNationalId(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ResolveCitizenByNationalId_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ResolveCitizenByNationalId(ctx, req.(*ResolveCitizenByNationalIdRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ResolveRegistryBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveRegistryBranchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ResolveRegistryBranch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ResolveRegistryBranch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ResolveRegistryBranch(ctx, req.(*ResolveRegistryBranchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_GetCitizenSignerIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetCitizenSignerIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).GetCitizenSignerIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_GetCitizenSignerIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).GetCitizenSignerIdentity(ctx, req.(*GetCitizenSignerIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccessService_ServiceDesc is the grpc.ServiceDesc for AccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -190,6 +574,42 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckDataScope",
 			Handler:    _AccessService_CheckDataScope_Handler,
+		},
+		{
+			MethodName: "GetOfficerAccessContextByExternalId",
+			Handler:    _AccessService_GetOfficerAccessContextByExternalId_Handler,
+		},
+		{
+			MethodName: "GetCitizenContactPreferences",
+			Handler:    _AccessService_GetCitizenContactPreferences_Handler,
+		},
+		{
+			MethodName: "ResolveCitizenBySubject",
+			Handler:    _AccessService_ResolveCitizenBySubject_Handler,
+		},
+		{
+			MethodName: "ListOfficersForAssignment",
+			Handler:    _AccessService_ListOfficersForAssignment_Handler,
+		},
+		{
+			MethodName: "BatchGetOfficerNames",
+			Handler:    _AccessService_BatchGetOfficerNames_Handler,
+		},
+		{
+			MethodName: "CheckDelegation",
+			Handler:    _AccessService_CheckDelegation_Handler,
+		},
+		{
+			MethodName: "ResolveCitizenByNationalId",
+			Handler:    _AccessService_ResolveCitizenByNationalId_Handler,
+		},
+		{
+			MethodName: "ResolveRegistryBranch",
+			Handler:    _AccessService_ResolveRegistryBranch_Handler,
+		},
+		{
+			MethodName: "GetCitizenSignerIdentity",
+			Handler:    _AccessService_GetCitizenSignerIdentity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

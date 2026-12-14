@@ -29,7 +29,133 @@ tags:
   description: Biểu mẫu và mẫu thông báo
 - name: news
   description: Tin tức và thông báo chính thức
+- name: notifications
+  description: Thông báo trong ứng dụng của chính người đăng nhập (task T2.C2, đề xuất)
 paths:
+  /notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của công dân
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+  /notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - citizenToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+  /admin/notifications:
+    get:
+      tags:
+      - notifications
+      summary: Thông báo trong ứng dụng của cán bộ
+      description: |
+        Chỉ thông báo kênh in_app của chính người đăng nhập, chưa xoá (deleted_at rỗng), mới
+        nhất trước. Không cần mã quyền riêng: người nhận là chủ thể (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - name: unread_only
+        in: query
+        schema:
+          type: boolean
+          default: false
+      - $ref: common.yaml#/components/parameters/Page
+      - $ref: common.yaml#/components/parameters/PageSize
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InAppNotification'
+                  meta:
+                    $ref: common.yaml#/components/schemas/PageMeta
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+  /admin/notifications/{id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu một thông báo đã đọc
+      description: |
+        Đặt read_at và status = read. Idempotent: thông báo đã đọc trả lại bản ghi, không đổi
+        read_at. Thông báo của người khác trả 404 (task T2.C2, đề xuất).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/InAppNotification'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
   /admin/news:
     get:
       tags:
@@ -233,6 +359,43 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+    post:
+      tags:
+      - templates
+      summary: Tạo phần đầu một mẫu thông báo mới
+      description: |
+        Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
+        draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
+        thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
+        quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+      security:
+      - officerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContentTemplateCreate'
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ContentTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
   /admin/templates/{code}:
     get:
       tags:
@@ -280,9 +443,11 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              allOf:
+              - $ref: '#/components/schemas/TemplateDraftWrite'
+              - required:
+                - title
+                - body
       responses:
         '201':
           description: Thành công
@@ -292,7 +457,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ContentTemplateVersion'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -329,9 +494,10 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              allOf:
+              - $ref: '#/components/schemas/TemplateDraftWrite'
+              - minProperties: 1
+                description: Sửa từng phần; trường vắng mặt giữ nguyên.
       responses:
         '200':
           description: Thành công
@@ -341,7 +507,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ContentTemplateVersion'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -359,6 +525,11 @@ paths:
       tags:
       - templates
       summary: Kết xuất thử bản nháp với dữ liệu mẫu, không phát hành
+      description: |
+        Không ghi gì, không gửi gì (task T2.C3). Thiếu giá trị cho một placeholder trả 400 VALIDATION_FAILED,
+        details mỗi placeholder thiếu một phần tử (field = sample_data.<placeholder>, issue mô tả thiếu giá
+        trị). Đổi ở task T2.C5 (báo cáo T2.4c, đề xuất): dữ liệu mẫu thiếu là lỗi dữ liệu đầu vào, dùng mã có
+        sẵn, không thêm mã lỗi mới; bản trước ghi 422 mà chương 04 không có mã 422 phù hợp.
       security:
       - officerToken: []
       parameters:
@@ -373,13 +544,25 @@ paths:
         schema:
           type: string
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                sample_data:
+                  type: object
+                  additionalProperties: true
+                  description: Giá trị thế chỗ placeholder; vắng mặt thì dùng sample_data đã lưu của bản nháp.
+                channel:
+                  type: string
+                  enum:
+                  - zalo
+                  - sms
+                  - email
+                  - in_app
+                  default: in_app
       responses:
         '201':
           description: Thành công
@@ -389,7 +572,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/TemplatePreview'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -398,8 +581,6 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
-        '422':
-          $ref: common.yaml#/components/responses/UnprocessableEntity
   /admin/templates/{code}/drafts/{draft_id}/publish:
     post:
       tags:
@@ -628,6 +809,25 @@ components:
           enum:
           - administrative_form
           - notification_template
+          description: |
+            notification_template ở bảng notification_template của notification-service (task
+            T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
+            phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+        topic:
+          type:
+          - string
+          - 'null'
+          description: notification_template.topic; null với biểu mẫu hành chính.
+        channels:
+          type: array
+          description: notification_template.channels; rỗng với biểu mẫu hành chính.
+          items:
+            type: string
+            enum:
+            - zalo
+            - sms
+            - email
+            - in_app
         published_version_no:
           type:
           - integer
@@ -658,6 +858,58 @@ components:
           description: Lịch sử phiên bản, chỉ trả ở endpoint chi tiết
         version:
           type: integer
+    InAppNotification:
+      type: object
+      description: Một dòng notification kênh in_app (task T2.C2, đề xuất).
+      properties:
+        id:
+          type: string
+          format: uuid
+        template_code:
+          type: string
+        template_version_no:
+          type:
+          - integer
+          - 'null'
+        topic:
+          type: string
+          description: account_security thêm ở task T2.C3 (notification V004), không tắt được.
+          enum:
+          - case_state
+          - supplement
+          - financial
+          - area_news
+          - account_security
+        title:
+          type: string
+        body:
+          type: string
+        case_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        deep_link:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: Enum notification_status.
+          enum:
+          - queued
+          - sent
+          - delivered
+          - failed
+          - read
+        read_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
     ContentTemplateVersion:
       type: object
       description: |
@@ -666,10 +918,39 @@ components:
         bản sinh từ biểu mẫu ghi lại cả template_code và version_no, không chỉ
         template_code, để tái lập được văn bản đã phát ra.
       properties:
+        id:
+          type: string
+          format: uuid
+          description: notification_template_version.id, là draft_id của các đường dẫn /drafts/{draft_id} (task T2.C3).
         version_no:
           type: integer
+        version:
+          type: integer
+          description: notification_template_version.version (khoá lạc quan), giá trị If-Match khi sửa bản nháp
+            (task T2.C5, báo cáo T2.4c). Khác version_no (số phiên bản phát hành của mẫu).
+        sample_data:
+          type: object
+          additionalProperties: true
+          description: notification_template_version.sample_data, dữ liệu mẫu cho xem trước (task T2.C3).
+        title:
+          type: string
+          description: notification_template_version.title (task T2.C2).
         body:
           type: string
+        short_body:
+          type:
+          - string
+          - 'null'
+          description: Bản ngắn cho sms, zalo (notification_template_version.short_body, task T2.C2).
+        change_note:
+          type:
+          - string
+          - 'null'
+        effective_from:
+          type:
+          - string
+          - 'null'
+          format: date-time
         placeholders:
           type: array
           items:
@@ -697,6 +978,96 @@ components:
           type:
           - string
           - 'null'
+    ContentTemplateCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - name
+      - topic
+      - channels
+      description: Thân POST /admin/templates, cột notification_template (task T2.C3, đề xuất).
+      properties:
+        code:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+          minLength: 1
+        topic:
+          type: string
+          enum:
+          - case_state
+          - supplement
+          - financial
+          - area_news
+          - account_security
+        channels:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+            - zalo
+            - sms
+            - email
+            - in_app
+        description:
+          type:
+          - string
+          - 'null'
+    TemplateDraftWrite:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân tạo bản nháp (bắt buộc title, body) và sửa bản nháp, cột notification_template_version (task
+        T2.C3, đề xuất). placeholders không gửi: service tách từ title, body, short_body. Tạo bản nháp
+        thì title, body bắt buộc.
+      properties:
+        title:
+          type: string
+          minLength: 1
+        body:
+          type: string
+          minLength: 1
+        short_body:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+        change_note:
+          type:
+          - string
+          - 'null'
+        sample_data:
+          type: object
+          additionalProperties: true
+    TemplatePreview:
+      type: object
+      required:
+      - channel
+      - title
+      - body
+      properties:
+        channel:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: Nội dung đã thế placeholder; với sms, zalo là short_body nếu có.
+        missing_placeholders:
+          type: array
+          maxItems: 0
+          deprecated: true
+          description: |
+            Luôn là mảng rỗng (task T2.C6, đề xuất). Từ T2.C5 thiếu giá trị cho placeholder trả 400
+            VALIDATION_FAILED, mỗi placeholder thiếu một phần tử details (sample_data.<placeholder>), nên
+            phản hồi thành công không bao giờ có placeholder thiếu. Giữ trường để không phá tương thích
+            với bên đọc cũ; bỏ ở phiên bản API sau.
+          items:
+            type: string
     PublishRequest:
       type: object
       additionalProperties: false
@@ -716,6 +1087,10 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Không có cột riêng (task T2.C3, báo cáo T2.4b): tin tức, biểu mẫu lưu ở
+            content_publication_log.reason của dòng action = published; mẫu thông báo chỉ lưu trong
+            audit_log.details của thao tác phát hành (nhóm config_change, tới khi chốt CC-152).
     NewsItem:
       type: object
       description: |

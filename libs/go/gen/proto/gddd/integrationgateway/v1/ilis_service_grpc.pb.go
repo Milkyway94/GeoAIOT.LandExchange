@@ -46,6 +46,8 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	IlisService_GetIlisParcelSnapshot_FullMethodName = "/gddd.integrationgateway.v1.IlisService/GetIlisParcelSnapshot"
+	IlisService_QueueReconcileRequest_FullMethodName = "/gddd.integrationgateway.v1.IlisService/QueueReconcileRequest"
+	IlisService_GetIlisAvailability_FullMethodName   = "/gddd.integrationgateway.v1.IlisService/GetIlisAvailability"
 )
 
 // IlisServiceClient is the client API for IlisService service.
@@ -56,6 +58,30 @@ const (
 type IlisServiceClient interface {
 	// Ảnh dữ liệu hiện thời của một thửa trên iLIS: thửa, Giấy chứng nhận, chủ sử dụng, hạn chế quyền.
 	GetIlisParcelSnapshot(ctx context.Context, in *GetIlisParcelSnapshotRequest, opts ...grpc.CallOption) (*GetIlisParcelSnapshotResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.7c). Xếp yêu cầu đối chiếu Giấy chứng nhận
+	// của công dân (POST /me/parcels/reconcile-request của land-parcel-service) thành một mục
+	// e_cert_not_found trong land_parcel.sync_error_queue, đầu nối ilis. Không gọi iLIS, không ghi về
+	// iLIS, không đổi bản sao thửa: cán bộ xử lý qua /admin/sync-errors (docs/04 mục 3.14).
+	// integration-gateway là bên duy nhất ghi sync_error_queue (db/land_parcel V003), nên dùng RPC chứ
+	// không cấp quyền ghi cho land-parcel-service; chọn RPC thay sự kiện parcel.reconcile_requested vì
+	// endpoint trả request_id và trạng thái ngay, và cần biết chắc mục đã vào hàng đợi trước khi trả 200.
+	// Idempotent theo request_id: gọi lại cùng request_id, cùng payload_sha256 và cùng citizen_id trả
+	// đúng mục đã có (created = false), kể cả khi mục đã đóng; cùng request_id mà khác payload_sha256
+	// HOẶC khác citizen_id trả ALREADY_EXISTS với ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED, không ghi
+	// gì và không trả thông tin của mục đã có (task T2.C7). Nội dung công dân khai ghi vào
+	// sync_error_queue.platform_value dạng {"source": "citizen_reconcile_request", "certificate_no",
+	// "map_sheet_no"?, "parcel_no"?, "admin_unit_code"?, "note"?} (trường tuỳ chọn không khai thì vắng
+	// mặt), external_value rỗng (docs/03 mục 10.5, chk_seq_reconcile_value của land_parcel V011, task
+	// T2.C7). Thiếu trường, sai dạng: INVALID_ARGUMENT
+	// (VALIDATION_FAILED). Không ghi được CSDL: UNAVAILABLE (INTERNAL_ERROR theo LOI.md mục 4).
+	QueueReconcileRequest(ctx context.Context, in *QueueReconcileRequestRequest, opts ...grpc.CallOption) (*QueueReconcileRequestResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu): trạng thái đầu nối ilis theo integration-gateway, cho
+	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = true khi integration_endpoint
+	// 'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+	// (circuit_state khác 'open' và bộ ngắt mạch trong bộ nhớ của integration-gateway không mở);
+	// status down, not_connected hoặc bộ ngắt mạch mở thì false (docs/04 QT-P6, sửa ở task T2.C7:
+	// bản trước ghi status 'connected', giá trị không có trong enum).
+	GetIlisAvailability(ctx context.Context, in *GetIlisAvailabilityRequest, opts ...grpc.CallOption) (*GetIlisAvailabilityResponse, error)
 }
 
 type ilisServiceClient struct {
@@ -76,6 +102,26 @@ func (c *ilisServiceClient) GetIlisParcelSnapshot(ctx context.Context, in *GetIl
 	return out, nil
 }
 
+func (c *ilisServiceClient) QueueReconcileRequest(ctx context.Context, in *QueueReconcileRequestRequest, opts ...grpc.CallOption) (*QueueReconcileRequestResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueueReconcileRequestResponse)
+	err := c.cc.Invoke(ctx, IlisService_QueueReconcileRequest_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ilisServiceClient) GetIlisAvailability(ctx context.Context, in *GetIlisAvailabilityRequest, opts ...grpc.CallOption) (*GetIlisAvailabilityResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetIlisAvailabilityResponse)
+	err := c.cc.Invoke(ctx, IlisService_GetIlisAvailability_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IlisServiceServer is the server API for IlisService service.
 // All implementations must embed UnimplementedIlisServiceServer
 // for forward compatibility.
@@ -84,6 +130,30 @@ func (c *ilisServiceClient) GetIlisParcelSnapshot(ctx context.Context, in *GetIl
 type IlisServiceServer interface {
 	// Ảnh dữ liệu hiện thời của một thửa trên iLIS: thửa, Giấy chứng nhận, chủ sử dụng, hạn chế quyền.
 	GetIlisParcelSnapshot(context.Context, *GetIlisParcelSnapshotRequest) (*GetIlisParcelSnapshotResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu, từ báo cáo T2.7c). Xếp yêu cầu đối chiếu Giấy chứng nhận
+	// của công dân (POST /me/parcels/reconcile-request của land-parcel-service) thành một mục
+	// e_cert_not_found trong land_parcel.sync_error_queue, đầu nối ilis. Không gọi iLIS, không ghi về
+	// iLIS, không đổi bản sao thửa: cán bộ xử lý qua /admin/sync-errors (docs/04 mục 3.14).
+	// integration-gateway là bên duy nhất ghi sync_error_queue (db/land_parcel V003), nên dùng RPC chứ
+	// không cấp quyền ghi cho land-parcel-service; chọn RPC thay sự kiện parcel.reconcile_requested vì
+	// endpoint trả request_id và trạng thái ngay, và cần biết chắc mục đã vào hàng đợi trước khi trả 200.
+	// Idempotent theo request_id: gọi lại cùng request_id, cùng payload_sha256 và cùng citizen_id trả
+	// đúng mục đã có (created = false), kể cả khi mục đã đóng; cùng request_id mà khác payload_sha256
+	// HOẶC khác citizen_id trả ALREADY_EXISTS với ErrorInfo.reason = IDEMPOTENCY_KEY_REUSED, không ghi
+	// gì và không trả thông tin của mục đã có (task T2.C7). Nội dung công dân khai ghi vào
+	// sync_error_queue.platform_value dạng {"source": "citizen_reconcile_request", "certificate_no",
+	// "map_sheet_no"?, "parcel_no"?, "admin_unit_code"?, "note"?} (trường tuỳ chọn không khai thì vắng
+	// mặt), external_value rỗng (docs/03 mục 10.5, chk_seq_reconcile_value của land_parcel V011, task
+	// T2.C7). Thiếu trường, sai dạng: INVALID_ARGUMENT
+	// (VALIDATION_FAILED). Không ghi được CSDL: UNAVAILABLE (INTERNAL_ERROR theo LOI.md mục 4).
+	QueueReconcileRequest(context.Context, *QueueReconcileRequestRequest) (*QueueReconcileRequestResponse, error)
+	// Thêm ở task T2.C5 (đề xuất của tài liệu): trạng thái đầu nối ilis theo integration-gateway, cho
+	// meta.ilis_available của GET /me/parcels. Không gọi iLIS. available = true khi integration_endpoint
+	// 'ilis' có status là healthy hoặc degraded (enum integration_status) và bộ ngắt mạch không mở
+	// (circuit_state khác 'open' và bộ ngắt mạch trong bộ nhớ của integration-gateway không mở);
+	// status down, not_connected hoặc bộ ngắt mạch mở thì false (docs/04 QT-P6, sửa ở task T2.C7:
+	// bản trước ghi status 'connected', giá trị không có trong enum).
+	GetIlisAvailability(context.Context, *GetIlisAvailabilityRequest) (*GetIlisAvailabilityResponse, error)
 	mustEmbedUnimplementedIlisServiceServer()
 }
 
@@ -96,6 +166,12 @@ type UnimplementedIlisServiceServer struct{}
 
 func (UnimplementedIlisServiceServer) GetIlisParcelSnapshot(context.Context, *GetIlisParcelSnapshotRequest) (*GetIlisParcelSnapshotResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetIlisParcelSnapshot not implemented")
+}
+func (UnimplementedIlisServiceServer) QueueReconcileRequest(context.Context, *QueueReconcileRequestRequest) (*QueueReconcileRequestResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueueReconcileRequest not implemented")
+}
+func (UnimplementedIlisServiceServer) GetIlisAvailability(context.Context, *GetIlisAvailabilityRequest) (*GetIlisAvailabilityResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetIlisAvailability not implemented")
 }
 func (UnimplementedIlisServiceServer) mustEmbedUnimplementedIlisServiceServer() {}
 func (UnimplementedIlisServiceServer) testEmbeddedByValue()                     {}
@@ -136,6 +212,42 @@ func _IlisService_GetIlisParcelSnapshot_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IlisService_QueueReconcileRequest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueueReconcileRequestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IlisServiceServer).QueueReconcileRequest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IlisService_QueueReconcileRequest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IlisServiceServer).QueueReconcileRequest(ctx, req.(*QueueReconcileRequestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IlisService_GetIlisAvailability_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIlisAvailabilityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IlisServiceServer).GetIlisAvailability(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IlisService_GetIlisAvailability_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IlisServiceServer).GetIlisAvailability(ctx, req.(*GetIlisAvailabilityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IlisService_ServiceDesc is the grpc.ServiceDesc for IlisService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -146,6 +258,14 @@ var IlisService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetIlisParcelSnapshot",
 			Handler:    _IlisService_GetIlisParcelSnapshot_Handler,
+		},
+		{
+			MethodName: "QueueReconcileRequest",
+			Handler:    _IlisService_QueueReconcileRequest_Handler,
+		},
+		{
+			MethodName: "GetIlisAvailability",
+			Handler:    _IlisService_GetIlisAvailability_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -176,7 +176,11 @@ common V001 → common V002 (vai trò) → identity V001 → land_parcel V001 �
             → land_parcel V004 (view công khai hình học) → land_parcel V005 (bảng tích hợp)
             → common V003 (Debezium)                                                  (T1.C5)
             → shared V003 → land_parcel V006 (view công khai dùng được chỉ mục)        (T1.C8)
+            → shared V004 (source_updated_at, cột view công khai)                     (T2.C1)
+            → common V003 (Debezium) → common V004 (thu TEMP của PUBLIC)               (T2.C1)
 ```
+
+Từ T1.C8, `common V003` nạp sau `land_parcel V006` (xem `db/thu-tu-nap.txt`, tệp đó thắng sơ đồ này).
 
 Chín tệp `V<n>__access.sql` nạp sau khi mọi bảng đã có, vì chính sách hàng của schema này đọc bảng
 của schema kia (`transaction` ↔ `shared`, `land_parcel` ↔ `shared`).
@@ -293,13 +297,14 @@ chính sách hàng hay không, trong tệp của chính nó.
 
 ### Chính sách hàng
 
-`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 26 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
-`land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`;
+`ENABLE` và `FORCE ROW LEVEL SECURITY` trên 28 bảng (`docs/03` mục 2.7, `docs/06` mục 3.3): `shared`:
+`land_parcel`, `transaction_case`; `land_parcel`: `certificate`, `parcel_owner`, `parcel_restriction`,
+`sync_error_queue` (T2.C2, hai chính sách);
 `document`: `case_document`; `transaction`: `case_party`, `case_mortgage_detail`, `case_lease_detail`,
 `case_inheritance_detail`, `supplement_request`, `case_state_history`, `case_assignment`,
 `verification_check`, `case_risk_flag`, `listing`, `listing_media`, `saved_listing`, `payment_order`,
 `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `treasury_reconciliation`,
-`complaint`, `complaint_response`. 35 chính sách.
+`complaint`, `complaint_response`, `supplementary_check` (T2.C3). 38 chính sách (35 trước T2.C2, cộng 2 của `sync_error_queue`, cộng 1 của `supplementary_check`).
 
 Chưa bật ở: `identity` (công dân, cán bộ, uỷ quyền — đọc qua `identity-service`), `listing_view`,
 `notification`, `outbox_event`, `parcel_geometry`, bảng cấu hình và nhật ký. `FORCE` làm chủ bảng
@@ -432,10 +437,285 @@ thêm WHERE vào `public_admin_unit` hay `public_land_parcel` thì bật lại b
 khung nếu muốn dùng chỉ mục). Phép thử T41 (`specs/kiem-thu-rang-buoc.sql`) kiểm luật này, kiểm kế hoạch
 dùng chỉ mục và kiểm hàm rò rỉ `pg_temp` nhận 0 giá trị.
 
-Đề xuất làm cứng thêm, chưa làm (không đổi được hành vi đã có mà không hỏi): `REVOKE TEMP ON DATABASE ...
-FROM PUBLIC` rồi chỉ cấp `TEMP` cho vai trò cần; bớt đường tạo hàm rò rỉ nhưng không thay được barrier.
+Đề xuất làm cứng thêm `REVOKE TEMP ON DATABASE ... FROM PUBLIC`: **đã làm ở T2.C1** (`QD-TEMP-01`, mục
+"Thay đổi ở T2.C1" dưới); bớt đường tạo hàm rò rỉ nhưng không thay được barrier.
 
 **Việc của `platform-infra`** (`infra/geo-tile/sql/020-ham-mvt.sql`): trong `geo_tile.parcels` và
 `geo_tile.listings`, thay `JOIN land_parcel.public_parcel_geometry g ON g.geom && b.env_4326` bằng
 `CROSS JOIN LATERAL land_parcel.public_parcel_geometry_in_bbox(b.env_4326) g`. `geo_tile.admin_units`
 không phải đổi. `geo_tile_owner` có `EXECUTE` qua tư cách thành viên `gddd_public_read`.
+
+## Thay đổi ở T2.C1 (gom "Cần sửa hợp đồng" của Mốc 1)
+
+Hai tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T41(d) viết lại, T42 mới (`specs/kiem-thu-rang-buoc.sql`),
+số ERROR kỳ vọng 74 → 77.
+
+- `common/migrations/V004__temp_privilege.sql` — **quyết định của người điều hành dự án** `QD-TEMP-01`
+  (12/12/2026, đồng ý đề xuất của T1.C8; ghi ở `docs/13` mục 13.2), không phải quyết định của chủ đầu tư.
+  `REVOKE TEMPORARY ON DATABASE <current_database()> FROM PUBLIC` trong khối `DO`. Không cấp lại `TEMP` cho
+  vai trò nào: tìm `CREATE TEMP`, `CREATE TEMPORARY`, `pg_temp`, `ON COMMIT DROP` trong `services/`,
+  `services-go/`, `libs/`, `infra/` ra 0 kết quả. Service nào sau này cần bảng tạm thì thêm migration
+  `GRANT TEMP ON DATABASE ... TO svc_<tên>` kèm lý do. Quyền trên cơ sở dữ liệu không đi theo lược đồ:
+  dựng cơ sở dữ liệu mới thì chạy lại tệp này (siêu người dùng hoặc chủ cơ sở dữ liệu).
+  - T41(d): `gddd_public_read` không còn tự tạo được `pg_temp.<hàm>`, nhưng view vẫn phải an toàn trước
+    người gọi có hàm rò rỉ. Phép thử dựng hàm rò rỉ bằng siêu người dùng trong schema tạm `kiem_thu_ro_ri`,
+    cấp `EXECUTE` cho `gddd_public_read`, gọi dưới `svc_land_parcel SET ROLE gddd_public_read`, rồi xoá
+    schema. Phản chứng (chạy tay): bỏ barrier của `public_parcel_geometry` thì hàm vẫn nhận 1 hình học.
+  - T42: 13 vai trò `gddd_*`, `svc_*` không có `TEMP`; ba lệnh tạo bảng tạm, hàm `pg_temp` bị chặn.
+- `shared/migrations/V004__parcel_source_time.sql` — đề xuất của tài liệu, từ báo cáo T1.6b:
+  - Cột `shared.land_parcel.source_updated_at timestamptz` (`docs/05` mục 5.11 nguyên tắc 4; `docs/03`
+    mục 4.1). Nguồn: `payload.source_updated_at` của `ilis.parcel_snapshot_synced`; `null` khi iLIS không
+    trả (`CC-08`). Quyền cấp ở mức bảng nên `svc_land_parcel` ghi được ngay; publication CDC theo bảng
+    nên Debezium thấy cột mới.
+  - View `shared.public_land_parcel` thêm `planning_affected_area_m2` ở cuối (`CREATE OR REPLACE VIEW`,
+    giữ quyền, không barrier vì vẫn không WHERE, không JOIN). Vẫn thuộc `T1.C1-PUBLIC-COLUMNS`.
+  - **Việc của `land-parcel-service`**: ghi `source_updated_at` khi áp ảnh dữ liệu, bỏ qua ảnh có
+    `source_updated_at` cũ hơn giá trị đang lưu; `GET /map/parcels/{parcel_code}/planning` đọc
+    `planning_affected_area_m2` từ view công khai thay vì trả `null`.
+
+## Thay đổi ở T2.C2 (gom "Cần sửa hợp đồng" của đợt 2a)
+
+Chín tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T43–T49 mới (`specs/kiem-thu-rang-buoc.sql`), T39 ghi
+dưới phiên `system`, số ERROR kỳ vọng 77 → 96. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `common/migrations/V005__monthly_partitions.sql` — `common.create_monthly_partition`,
+  `common.ensure_monthly_partitions` (SECURITY DEFINER, chủ `gddd_owner`, không cấp `PUBLIC`). Cách chạy định
+  kỳ và xử lý khi DEFAULT có dòng: `docs/10` mục 10.6 "Phân vùng theo tháng".
+- Bốn bảng phân vùng có phân vùng DEFAULT và hàm bọc riêng, cấp `EXECUTE` cho đúng service sở hữu:
+  `blockchain.ensure_audit_log_partitions` (`svc_blockchain`, trong `blockchain` V003),
+  `notification.ensure_notification_partitions` (`svc_notification`, `notification` V003),
+  `land_parcel.ensure_integration_call_log_partitions` (`svc_integration_gateway`, `land_parcel` V007),
+  `transaction.ensure_listing_view_partitions` (`svc_transaction`, `transaction` V003).
+- `identity/migrations/V003__officer_role_same_day.sql` — `chk_officer_role_validity` cho `valid_to = valid_from`
+  (gán rồi bỏ cùng ngày).
+- `document/migrations/V003__version_head_withdraw.sql` — hàm `document.case_document_version_head` (chủ
+  `gddd_integrity`, chỉ `svc_document` gọi) cho số phiên bản kế tiếp mà bên đồng hồ sơ không thấy hết dòng;
+  xoá mềm `withdrawn_at`, `withdrawn_by_citizen_id`, trigger `trg_case_document_withdrawn`; `CC-151`.
+- `blockchain/migrations/V003__chain_seq_audit_ledger.sql` — trigger chuỗi băm cấp lại `seq` sau khoá
+  tư vấn (thứ tự `seq` bằng thứ tự nối chuỗi); `svc_blockchain` có `USAGE` trên sequence; `audit_log`
+  thêm `ledger_record_type`, `ledger_record_id`; `blockchain_anchor` thêm `tsa_token`, `tsa_authority`,
+  `tsa_timestamp`. Không thêm cột mã xác minh (`CC-103` chưa chốt).
+- `notification/migrations/V003__templates_dedup_partitions.sql` — `notification_template`,
+  `notification_template_version`, `notification_dedup_key` (S/I/U hai bảng mẫu, S/I bảng khoá cho
+  `svc_notification`), `notification.template_version_no`; `CC-152`.
+- `land_parcel/migrations/V008__sync_error_scope.sql` — `sync_error_queue.admin_unit_code`,
+  `admin_unit_candidate_codes`; `ENABLE`, `FORCE ROW LEVEL SECURITY` với `p_sync_error_scope` (theo
+  `common.app_case_unit_in_scope`) và `p_sync_error_system` (`app.actor_kind = system`). Chính sách hàng
+  nay trên 27 bảng, 37 chính sách (`docs/06` `RLS-07`).
+- `transaction/migrations/V004__anchor_immediate_restriction.sql` — `anchor_immediate` thêm
+  `restriction_add` (vào tập tối thiểu trigger giữ, QT-R5) và `restriction_remove` (chỉ giá trị, `CC-160`);
+  ghi một dòng `system_setting_history`.
+
+## Thay đổi ở T2.C3 (gom "Cần sửa hợp đồng" của đợt 2b)
+
+Bốn tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T50–T53 mới (`specs/kiem-thu-rang-buoc.sql`), số
+ERROR kỳ vọng 96 → 108. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `transaction/migrations/V005__reject_template_checks.sql`
+  - `chk_csh_reject_no_free_text`: dòng `case_state_history` với `action_code = reject` không có
+    `reason_text` (CLAUDE.md ràng buộc 7). Áp cả cho lãnh đạo từ chối.
+  - `chk_csh_action` thay bằng `chk_csh_action_code`, thêm `note` (ghi chú của cán bộ, không đổi trạng
+    thái); `chk_csh_note` buộc `from_state = to_state`, nội dung không rỗng, ghi chú nội bộ không hiện cho
+    công dân.
+  - `verification_check` chỉ thêm (BR-015): bỏ `uq_verification_check`, thêm `superseded_at`,
+    `superseded_by`, chỉ mục duy nhất một phần `uq_verification_check_current`, trigger
+    `trg_verification_check_append_only`.
+  - Enum `supplementary_check_code` (`no_right_restriction`) và bảng `supplementary_check` cho kiểm bổ
+    sung thứ năm, có chính sách hàng `p_supplementary_check_case`. Chặn hay cảnh báo: `CC-167`.
+- `identity/migrations/V004__access_review.sql` — bảng `access_review` (đợt rà soát quyền, AC-034).
+- `blockchain/migrations/V004__security_alert_review.sql` — bảng `security_alert_review` (ghi nhận đã
+  xem cảnh báo bảo mật), bất biến, `svc_blockchain` chỉ `SELECT`, `INSERT`.
+- `notification/migrations/V004__account_security_topic.sql` — chủ đề `account_security` trong
+  `chk_notif_topic`, `chk_nt_topic`; `content_kind` thêm `notification_template`.
+
+Chính sách hàng nay trên 28 bảng, 38 chính sách.
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `transaction-service` ghi `reason_text` khi từ chối (`RejectCoreAsync`, lãnh đạo từ chối kèm `note`)
+   sẽ bị CSDL từ chối. Bỏ trường; diễn giải cho công dân lấy ở `reject_reason.remediation_hint`.
+2. `transaction-service` cập nhật kết quả `verification_check` tại chỗ (`RefreshAsync`, ghi kết quả chính
+   thức) sẽ bị trigger chặn. Lần kiểm mới: trong một giao dịch, đặt `superseded_at`, `superseded_by` cho
+   bản hiện hành rồi thêm bản mới. Đọc "kết quả hiện hành" phải lọc `superseded_at IS NULL`.
+3. Mã đọc hoặc bắt tên ràng buộc `chk_csh_action` phải đổi sang `chk_csh_action_code`. Bản sao
+   `services-go/notification/internal/dispatch/contract/common/types.v1.schema.json` còn
+   `x-source` cũ, cần sao lại từ `contracts/events/common/`.
+
+**Thay đổi phá tương thích ở hợp đồng API của T2.C3** (ghi ở đây vì `contracts/` chưa có README):
+
+1. `POST /admin/cases/{id}/reject`: bỏ `reason_text`, thân `additionalProperties: false` (gửi trường lạ
+   trả 400). `POST /admin/cases/{id}/leader-approve`: thân đóng, `note` chỉ khi `decision = approve`.
+2. `POST /admin/users`: `Idempotency-Key` bắt buộc; `email`, `unit_name` bắt buộc, không nhận `null`
+   (cả ở `PATCH`); phản hồi là `OfficerAccountCreateResult`. `PasswordResetResult` bắt buộc
+   `one_time_password_redelivered`.
+3. `AnchorProof.anchors` nay được rỗng (`anchor_status = pending`); `AuditLogEntry.anchor` nay được
+   `null`. Client đang giả định có ít nhất một phần tử phải xử lý trạng thái chờ.
+4. `POST /admin/cases/{id}/verification/refresh` không còn đổi `received → verifying`; dùng
+   `POST /admin/cases/{id}/verification/claim`.
+5. `POST /admin/sync-errors/{id}/resolve`: hành động không hợp lệ với mã lỗi trả 400 (chương 04 QT-I7);
+   `manual_assign` cho `e_treasury_ref` chưa nhận (`CC-175`).
+
+Thêm mới, không phá vỡ: năm RPC của `gddd.identity.v1.AccessService` (`buf breaking` so với `moc-2`
+sạch), bảy đường dẫn, các trường tuỳ chọn, `revoked_by` của `security.session_revoked`.
+
+## Thay đổi ở T2.C5 (gom "Cần sửa hợp đồng" của T2.2d, T2.3c, T2.4c, T2.6d, T2.7c, T2.13)
+
+Ba tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T54, T55 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ
+vọng 108 → 110. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `common/migrations/V006__partition_concurrency.sql` — `common.create_monthly_partition` lấy khoá tư vấn mức
+  giao dịch theo bảng cha trước bước kiểm tồn tại, và bắt `duplicate_table`, `unique_violation` của câu
+  `CREATE TABLE ... PARTITION OF` (trả `NULL` như "đã có"). Sửa một chỗ cho cả bốn hàm bọc
+  `ensure_*_partitions` (báo cáo T2.6d: 42P07 khi hai bản `transaction-service` gọi đồng thời). T54 dựng hai
+  phiên bằng `dblink`; phản chứng đã chạy tay: nạp lại thân hàm của V005 thì phiên thứ hai báo
+  `relation "listing_view_2099m01" already exists`.
+- `land_parcel/migrations/V009__reconcile_request.sql` — `sync_error_queue` thêm `reconcile_request_id`,
+  `requested_by_citizen_id`, `request_payload_sha256`, ràng buộc `chk_seq_reconcile_request`, chỉ mục
+  `uq_sync_error_reconcile_request`; `uq_sync_error_target` thêm biểu thức thứ sáu. Cho RPC
+  `IlisService.QueueReconcileRequest` (chương 04 QT-P5).
+- `reporting/migrations/V003__export_case_list.sql` — `chk_export_report_code` thêm `case_list` (nút "Xuất danh
+  sách" của A-02).
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`: mệnh đề `ON CONFLICT` của `INSERT INTO land_parcel.sync_error_queue`
+   (`services-go/integration-gateway/internal/store/syncjob.go`) liệt kê năm biểu thức; chỉ mục nay có sáu,
+   nên câu lệnh cũ lỗi "there is no unique or exclusion constraint matching the ON CONFLICT specification".
+   Thêm `COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid)` vào cuối danh sách.
+
+**Thay đổi ở hợp đồng API, gRPC, sự kiện của T2.C5** (ghi ở đây vì `contracts/` chưa có README):
+
+Phá tương thích:
+
+1. `POST /admin/templates/{code}/drafts/{draft_id}/preview`: thiếu placeholder trả `400 VALIDATION_FAILED` (bỏ
+   `422`; hiện thực T2.4c đang trả `422 CASE_INVALID_TRANSITION`).
+2. `POST /admin/exports`: `report_code` nay là enum giá trị CSDL (`case_volume`, ..., `case_list`), không còn
+   chuỗi tự do theo đoạn đường dẫn báo cáo (ví dụ cũ `by-admin-unit` sẽ bị 400). Chưa có service nào phục vụ
+   (reporting-service ở Mốc 4).
+3. `GET /me/parcels` `meta.ilis_available`: nghĩa đổi từ "lần đọc iLIS của yêu cầu này lỗi" sang "trạng thái
+   đầu nối iLIS theo `integration-gateway`" (kiểu không đổi).
+
+Thêm mới, không phá vỡ (`buf breaking` so với `moc-2` sạch): RPC `IlisService.QueueReconcileRequest`,
+`IlisService.GetIlisAvailability`, `DocumentService.GetDownloadUrl`, trường tuỳ chọn `VerifySignatureRequest.signed_object` (thông điệp `SignedObject`, docs/09 mục 9.4a), dịch vụ mới
+`gddd.transaction.v1.SettingService.GetSettings`, enum `gddd.landparcel.v1.SyncErrorStatus`; hai đường dẫn
+`POST /admin/users/{id}/access-review`, `POST /admin/access-reviews/{id}/close` (229 đường dẫn); tham số lọc
+`target_label`, `actor_kind`, `client_ip` của `GET /admin/audit-logs`; trường `AccessReview.closed_by`,
+`AccessReview.version`, `ContentTemplateVersion.version`, `SecurityAlert.admin_unit_code`; `admin_unit_code` tuỳ
+chọn trong `security.alert_raised` v2 (bên phát cũ vẫn hợp lệ); mã `502`, `409` của
+`POST /me/parcels/reconcile-request`, `502` của `GET /cases/{id}/intake-receipt`.
+
+## Thay đổi ở T2.C6 (gom "Cần sửa hợp đồng" của T2.10c)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T56 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ vọng
+110 → 113. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `land_parcel/migrations/V010__sync_error_resolution_key.sql` — `sync_error_queue` thêm
+  `resolution_audit_log_id` (id dòng nhật ký kiểm toán của quyết định, cũng là `ledger_record.record_id` của
+  `sync_error_resolution`; chương 09 mục 9.6 "Khoá ghi mốc", chương 04 QT-I9), ràng buộc
+  `chk_seq_resolution_audit` (`NOT VALID`: dòng đóng phải có id này, id này chỉ có khi có `resolution_action`),
+  chỉ mục `uq_sync_error_resolution_audit`. Lý do: khoá cũ `record_id = sync_error_queue.id` làm quyết định
+  thứ hai của cùng một bản ghi lỗi trùng khoá khác băm, `blockchain-service` không nối chuỗi lần hai, nên quyết
+  định đó không bao giờ được ghi mốc (ràng buộc 6).
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`: câu `UPDATE land_parcel.sync_error_queue` ghi phán quyết
+   (`services-go/integration-gateway/internal/store/admin.go`) phải đặt `resolution_audit_log_id` bằng
+   `aggregate_id` của sự kiện `audit.entry_recorded` ghi cùng giao dịch; thiếu thì `chk_seq_resolution_audit`
+   chặn (23514). `ledger_record.record_id` của sự kiện đó đổi từ `sync_error_queue.id` sang cùng giá trị
+   `aggregate_id`; tra trạng thái ghi mốc (`AnchorService.BatchGetRecordAnchorStatus`) theo khoá mới.
+
+**Thay đổi ở hợp đồng API, gRPC của T2.C6** (ghi ở đây vì `contracts/` chưa có README):
+
+Phá tương thích:
+
+1. `AnchorRef` (`common.yaml`): `status` bắt buộc; có `id` (chuỗi) thì bắt buộc `anchor_group_id`, `anchor_mode`,
+   `network`, `anchor_role`, `status`, `cross_check_status`; `id` null hoặc vắng thì `merkle_root`, `chain_id`,
+   `tx_hash`, `block_number` phải null hoặc vắng (chương 04 `QT-AP6`). Hiện thực `blockchain-service`,
+   `integration-gateway`, `transaction-service` hiện có đã thoả; phá vỡ với bên trả nào đặt mã khi chưa có lô.
+2. `SyncError.anchor` (`integration-gateway`) tra theo khoá mới `(sync_error_resolution, resolution_audit_log_id)`
+   (chương 04 `QT-I9`); xem mục CSDL ở trên.
+
+Thêm mới, không phá vỡ: `SyncError.resolution_audit_log_id`; `422` của
+`POST /admin/cases/{id}/verification/refresh` (hiện thực đã trả); ghi rõ `404 intake_receipt/not_generated` của
+`GET /cases/{id}/intake-receipt` khi `DocumentService.GetDownloadUrl` trả `NOT_FOUND`; `TemplatePreview.missing_placeholders`
+`maxItems: 0`, `deprecated` (giữ trường); chú thích giới hạn 200 khoá của `SettingService.GetSettings` (chỉ đổi chú
+thích `.proto`, mã sinh không đổi hành vi).
+
+## Thay đổi ở T2.C7 (gom "Cần sửa hợp đồng" của T2.10d)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T57 mới, T55 sửa dữ liệu (`specs/kiem-thu-rang-buoc.sql`), số
+ERROR kỳ vọng 113 → 120. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `land_parcel/migrations/V011__sync_error_recurrence.sql`:
+  1. `uq_sync_error_target` thành chỉ mục duy nhất **một phần** `WHERE status IN ('open', 'investigating')`: một
+     đối tượng có nhiều nhất một dòng mở, nhiều dòng đã đóng. Trước đây lệch tái phát sau khi dòng đã `resolved`
+     hoặc `ignored` va vào dòng đã đóng và bị bỏ qua lặng lẽ (không vào hàng đợi, không khoá thửa; trái ràng buộc
+     3). Quy tắc mở lại và ngoại lệ `confirm_platform`, `ignored` cùng giá trị: chương 03 mục 10.5 "Lệch tái
+     phát", chương 04 `QT-I10`, `[CẦN CHỐT]` `CC-186`. Chỉ mục mới `idx_sync_error_target_closed` để tra quyết
+     định đóng gần nhất.
+  2. `chk_seq_reconcile_value` (`NOT VALID`): dòng có `reconcile_request_id` ghi nội dung công dân khai vào
+     `platform_value` với `source = citizen_reconcile_request`, `certificate_no` không rỗng, chỉ các khoá
+     `map_sheet_no`, `parcel_no`, `admin_unit_code`, `note` ngoài ra; `external_value` rỗng. Dòng do đồng bộ phát
+     hiện không mang `source = citizen_reconcile_request`. Khớp hiện thực T2.10d.
+
+**Thay đổi phá tương thích với mã đang chạy** (service phải sửa theo):
+
+1. `integration-gateway`, bộ đồng bộ (`services-go/integration-gateway/internal/store/syncjob.go`, `QueueError`):
+   mệnh đề `ON CONFLICT (sáu biểu thức)` phải thêm vị từ `WHERE status IN ('open', 'investigating')` ngay sau danh
+   sách biểu thức; thiếu thì lỗi "there is no unique or exclusion constraint matching the ON CONFLICT
+   specification" (T57 chứng minh). Bỏ được `WHERE sync_error_queue.status IN (...)` của `DO UPDATE` (thừa). Khi
+   không có dòng mở, thực hiện bước 2 của quy tắc lệch tái phát (chương 03 mục 10.5) trước khi chèn: tra dòng
+   đóng gần nhất, nếu `confirm_platform` hoặc `ignored` và `platform_value`, `external_value` bằng đúng thì chỉ
+   `UPDATE occurrence_count + 1, last_seen_at` của dòng đó, không chèn, không phát sự kiện. `QueuedError.Skipped`
+   chỉ còn nghĩa cho trường hợp này.
+2. `integration-gateway`, yêu cầu đối chiếu (`internal/store/reconcile.go` ở nhánh `m2/T2.10d`):
+   đổi đích xung đột thành `ON CONFLICT (reconcile_request_id) WHERE reconcile_request_id IS NOT NULL DO NOTHING`;
+   mệnh đề sáu biểu thức hiện tại lỗi như trên. Hình dạng `platform_value` đang ghi đã khớp
+   `chk_seq_reconcile_value`; gỡ `CẦN CHỐT: T2.10d-RECONCILE-VALUE`.
+
+**Thay đổi ở hợp đồng API, gRPC của T2.C7**: chỉ chú thích, không phá vỡ (`buf breaking` so với `moc-2` sạch).
+`IlisService.GetIlisAvailability`: `available` khi `status` là `healthy` hoặc `degraded` và bộ ngắt mạch không
+mở (bỏ giá trị `connected` không có trong enum; chương 04 `QT-P6`; gỡ `CẦN CHỐT: T2.10d-ILIS-AVAILABLE-STATUS`).
+`IlisService.QueueReconcileRequest`: cùng `request_id` khác `citizen_id` trả `ALREADY_EXISTS`
+(`IDEMPOTENCY_KEY_REUSED`), không lộ mục đã có (chương 04 `QT-P5`). OpenAPI `SyncError.platform_value`,
+`external_value`, `occurrence_count` thêm mô tả.
+
+## Thay đổi ở T2.C8 (gom "Cần sửa hợp đồng" của T2.15, T2.10e, T2.13b, T2.5d)
+
+Một tệp mới, thứ tự ở `db/thu-tu-nap.txt`; phép thử T58 mới (`specs/kiem-thu-rang-buoc.sql`), số ERROR kỳ vọng
+120 → 126. Mọi thay đổi là **đề xuất của tài liệu**, không phải bản chốt.
+
+- `document/migrations/V004__officer_signature_verification.sql`: bảng `officer_signature_verification` lưu chuỗi
+  JCS (`canonical_json`, `jcs-v1`) và bằng chứng của mỗi lần `DocumentService.VerifySignature` có `signed_object`
+  và có kết luận, hợp lệ lẫn không hợp lệ (chương 03 mục 6.4a, chương 09 mục 9.4a; gỡ
+  `CẦN CHỐT: T2.5d-JCS-STORAGE`). Bất biến (`forbid_update_delete`); `svc_document` chỉ `SELECT`, `INSERT`;
+  chính sách hàng: ghi dưới phiên `system` hoặc của chính cán bộ ký, đọc dưới phiên `system` hoặc cán bộ được xem
+  nội dung hồ sơ (quản trị hệ thống đọc 0 dòng). Ràng buộc: hợp lệ thì `canonical_sha256 = signed_digest`,
+  `canonical_sha256 = sha256(canonical_json)`, `target_version` dạng thập phân ngắn nhất. Thời hạn lưu `CC-188`.
+
+Không đổi lược đồ cho hai quy tắc lệch tái phát (chương 03 mục 10.5): phép tra dòng đóng gần nhất thêm vị từ
+`reconcile_request_id IS NULL` trong câu truy vấn (`idx_sync_error_target_closed` không chứa cột này); bước chỉ
+tăng `occurrence_count` cũng tăng `version`.
+
+**Service phải làm theo** (không phá câu lệnh đang chạy; phần việc mới):
+
+1. `document-service` (`VerifyOfficerSignature`): ghi một dòng `officer_signature_verification` cho mỗi lần kiểm có
+   `signed_object` và có kết luận, trước khi trả phản hồi; ghi không được thì trả `UNAVAILABLE`. Gỡ
+   `CẦN CHỐT: T2.5d-JCS-STORAGE`.
+2. `integration-gateway` (bộ đồng bộ, bước 2 lệch tái phát): câu tra dòng đóng gần nhất thêm
+   `AND reconcile_request_id IS NULL`; câu `UPDATE` chỉ tăng `occurrence_count` thêm `version = version + 1`,
+   `updated_at = now()`.
+
+## Thay đổi ở T2.C10 (từ báo cáo V2 lần 1: L1, G1–G4)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt.
+
+| Tệp | Nội dung |
+|---|---|
+| `blockchain/migrations/V005__verification_code.sql` | Bảng `verification_code` (docs/03 mục 10.2c): mã xác minh của công dân, 22 ký tự base64url, duy nhất, bất biến. `trg_vc_guard` chỉ cho gán khi bản ghi thuộc lô primary `confirmed` (CLAUDE.md ràng buộc 6). `CC-103` vẫn mở, đây là đề xuất mặc định. Phép thử T59. |
+| `land_parcel/migrations/V012__admin_unit_short_code_required.sql` | `chk_admin_unit_active_short_code` (`NOT VALID`): phường, xã đang hiệu lực phải có `short_code`, vì không sửa được sau khi nạp mà mã hồ sơ cần nó. Phép thử T60; T26, T28 thêm `short_code` cho dữ liệu thử. |
+| `transaction/migrations/V006__case_code_sheet_group.sql` | `chk_case_seq_sheet_group` (`NOT VALID`): `case_code_sequence.map_sheet_no` là nhóm thứ 3 đã chuẩn hoá, đúng 3 chữ số (docs/03 mục 2.2, `CC-190`). Phép thử T61. |
+| `document/migrations/V005__citizen_signature_verification.sql` | `officer_signature_verification`: `officer_id` thành nullable, thêm `citizen_id`, `chk_osv_signer` (đúng một người ký), `p_osv_insert` cho phép công dân ghi bản ghi của chính mình (docs/04 `QT-C18a`, `CC-189`). Phép thử T62. |
+
+Thay đổi phá tương thích với dữ liệu hiện có: seed giả lập phải có `short_code` cho mọi phường, xã `active`; `transaction-service` phải ghi khoá đã chuẩn hoá vào `case_code_sequence`; mã đọc `officer_signature_verification.officer_id` phải chịu được null.

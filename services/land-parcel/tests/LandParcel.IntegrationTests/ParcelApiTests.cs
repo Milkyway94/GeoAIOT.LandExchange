@@ -119,6 +119,7 @@ public sealed class ParcelApiTests(ServiceFixture fx)
         Assert.Equal(HttpStatusCode.OK, status);
         OpenApiContract.AssertResponse("/me/parcels", "get", 200, body);
         Assert.Equal(["GL-TA-001"], Codes(root));
+        Assert.True(root.GetProperty("meta").GetProperty("ilis_available").GetBoolean()); // gateway giả lập mặc định: đầu nối dùng được
 
         var (detail, detailBody, _) = await GetAsync(fx.Citizen(Seed.CitizenOwnerTa1), "/api/v1/me/parcels/GL-TA-001");
         Assert.Equal(HttpStatusCode.OK, detail);
@@ -126,6 +127,118 @@ public sealed class ParcelApiTests(ServiceFixture fx)
 
         var (other, _, _) = await GetAsync(fx.Citizen(Seed.CitizenOther), "/api/v1/me/parcels/GL-TA-001");
         Assert.Equal(HttpStatusCode.NotFound, other);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Body, JsonElement Root, System.Net.Http.Headers.HttpResponseHeaders Headers)> PostAsync(
+        HttpClient client, string url, string json, string? idempotencyKey)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(url, UriKind.Relative))
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        };
+        if (idempotencyKey is not null)
+        {
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
+        }
+
+        using var response = await client.SendAsync(request, Ct);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        using var doc = JsonDocument.Parse(body.Length == 0 ? "{}" : body);
+        return (response.StatusCode, body, doc.RootElement.Clone(), response.Headers);
+    }
+
+    [Fact]
+    public async Task Citizen_reconcile_request_is_queued_once_per_idempotency_key()
+    {
+        const string Url = "/api/v1/me/parcels/reconcile-request";
+        const string Body = """{"certificate_no":"CS 000777 (giả lập)","admin_unit_code":"92TA","note":"Không thấy thửa trong danh sách (giả lập)"}""";
+        var citizen = fx.Citizen(Seed.CitizenOther);
+        var key = Guid.NewGuid().ToString("D");
+
+        var (status, body, root, _) = await PostAsync(citizen, Url, Body, key);
+        Assert.Equal(HttpStatusCode.OK, status);
+        OpenApiContract.AssertResponse("/me/parcels/reconcile-request", "post", 200, body);
+        var requestId = Guid.Parse(root.GetProperty("data").GetProperty("request_id").GetString()!);
+        Assert.Equal("open", root.GetProperty("data").GetProperty("status").GetString());
+        Assert.Equal(LandParcel.Application.Commands.ReconcileRequestCommands.IdFor(Seed.CitizenOther, key), requestId);
+        var sent = fx.Grpc.Ilis.Received[requestId];
+        Assert.Equal("CS 000777 (giả lập)", sent.CertificateNo);
+        Assert.Equal(Seed.CitizenOther.ToString("D"), sent.CitizenId);
+        Assert.Equal("92TA", sent.AdminUnitCode);
+        Assert.False(sent.HasMapSheetNo); // không khai thì vắng mặt
+        Assert.False(sent.HasParcelNo);
+        Assert.Equal(
+            LandParcel.Application.Commands.ReconcileRequestCommands.PayloadSha256(
+                LandParcel.Application.Commands.ReconcileRequestCommands.Parse(System.Text.Json.Nodes.JsonNode.Parse(Body)!.AsObject())),
+            sent.PayloadSha256.ToByteArray());
+
+        // Cùng khoá, cùng thân: phát lại. Cùng khoá, thân khác: IDEMPOTENCY_KEY_REUSED.
+        var (again, _, againRoot, headers) = await PostAsync(citizen, Url, Body, key);
+        Assert.Equal(HttpStatusCode.OK, again);
+        Assert.Equal(requestId.ToString("D"), againRoot.GetProperty("data").GetProperty("request_id").GetString());
+        Assert.Equal("true", headers.GetValues("Idempotent-Replay").Single());
+        var (reused, reusedBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"CS 000778 (giả lập)"}""", key);
+        Assert.Equal(HttpStatusCode.Conflict, reused);
+        OpenApiContract.AssertError(reusedBody, "IDEMPOTENCY_KEY_REUSED");
+
+        // Thiếu khoá, trường lạ, phường xã không hiện hành, cán bộ gọi: bị chặn.
+        var (noKey, noKeyBody, _, _) = await PostAsync(citizen, Url, Body, null);
+        Assert.Equal(HttpStatusCode.BadRequest, noKey);
+        OpenApiContract.AssertError(noKeyBody, "IDEMPOTENCY_KEY_REQUIRED");
+        var (extra, extraBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"x","cccd_image":"y"}""", Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.BadRequest, extra);
+        OpenApiContract.AssertResponse("/me/parcels/reconcile-request", "post", 400, extraBody);
+        Assert.Contains("unknown_field", extraBody, StringComparison.Ordinal);
+        var (legacy, legacyBody, _, _) = await PostAsync(citizen, Url, """{"certificate_no":"x","admin_unit_code":"92L03"}""", Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.BadRequest, legacy);
+        Assert.Contains("admin_unit_code", legacyBody, StringComparison.Ordinal);
+        var (officer, _, _, _) = await PostAsync(fx.Officer(FakeOfficerAccess.OfficerTa), Url, Body, Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.Unauthorized, officer);
+
+        // Gateway không ghi được: 502 INTEGRATION_UNAVAILABLE, không trả request_id (QT-P5).
+        var (down, downBody, _, _) = await PostAsync(citizen, Url,
+            $$"""{"certificate_no":"{{FakeIlisService.UnavailableCertificate}}"}""", Guid.NewGuid().ToString("D"));
+        Assert.Equal(HttpStatusCode.BadGateway, down);
+        OpenApiContract.AssertResponse("/me/parcels/reconcile-request", "post", 502, downBody);
+        OpenApiContract.AssertError(downBody, "INTEGRATION_UNAVAILABLE");
+    }
+
+    [Fact]
+    public async Task Citizen_parcel_list_meta_reports_ilis_connector_state_from_gateway()
+    {
+        var ilis = fx.Grpc.Ilis;
+        var citizen = fx.Citizen(Seed.CitizenOwnerTa1);
+        try
+        {
+            // Đầu nối dùng được: available và last_success_at lấy nguyên từ GetIlisAvailability.
+            ilis.AvailabilityMode = FakeIlisAvailabilityMode.Available;
+            var (okStatus, okBody, ok) = await GetAsync(citizen, "/api/v1/me/parcels");
+            Assert.Equal(HttpStatusCode.OK, okStatus);
+            OpenApiContract.AssertResponse("/me/parcels", "get", 200, okBody);
+            Assert.True(ok.GetProperty("meta").GetProperty("ilis_available").GetBoolean());
+            Assert.Equal(ilis.LastSuccessAt, ok.GetProperty("meta").GetProperty("ilis_synced_at").GetDateTimeOffset());
+
+            // Đầu nối hỏng: false, mốc thành công gần nhất vẫn theo gateway; danh sách vẫn đọc từ bản sao.
+            ilis.AvailabilityMode = FakeIlisAvailabilityMode.Down;
+            var (_, _, down) = await GetAsync(citizen, "/api/v1/me/parcels");
+            Assert.False(down.GetProperty("meta").GetProperty("ilis_available").GetBoolean());
+            Assert.Equal(ilis.LastSuccessAt, down.GetProperty("meta").GetProperty("ilis_synced_at").GetDateTimeOffset());
+            Assert.Equal(["GL-TA-001"], Codes(down));
+
+            // Không gọi được gateway: false và null (QT-P6), không suy ra từ bản sao; danh sách vẫn trả 200.
+            ilis.AvailabilityMode = FakeIlisAvailabilityMode.Unreachable;
+            var (unreachableStatus, unreachableBody, unreachable) = await GetAsync(citizen, "/api/v1/me/parcels");
+            Assert.Equal(HttpStatusCode.OK, unreachableStatus);
+            OpenApiContract.AssertResponse("/me/parcels", "get", 200, unreachableBody);
+            Assert.False(unreachable.GetProperty("meta").GetProperty("ilis_available").GetBoolean());
+            // Quy ước chung của service (WhenWritingNull): trường null không xuất hiện; không có mốc nào được bịa.
+            Assert.True(!unreachable.GetProperty("meta").TryGetProperty("ilis_synced_at", out var syncedAt) || syncedAt.ValueKind == JsonValueKind.Null);
+            Assert.Equal(["GL-TA-001"], Codes(unreachable));
+        }
+        finally
+        {
+            ilis.AvailabilityMode = FakeIlisAvailabilityMode.Available;
+        }
     }
 
     [Fact]

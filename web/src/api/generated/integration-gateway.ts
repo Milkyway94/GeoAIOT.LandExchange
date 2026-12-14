@@ -14,7 +14,9 @@ export interface paths {
         /**
          * Hàng đợi lỗi đồng bộ
          * @description Bản ghi không tự đồng bộ được, cần cán bộ địa chính quyết định cách xử lý.
-         *     Hệ thống không tự ghi đè dữ liệu gốc.
+         *     Hệ thống không tự ghi đè dữ liệu gốc. Mã quyền parcel.sync.resolve; system_admin
+         *     không đọc (ràng buộc 9). Lọc theo phạm vi phường xã ở tầng truy vấn (RLS-07,
+         *     task T2.C2).
          *
          */
         get: {
@@ -44,6 +46,8 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
         };
@@ -68,7 +72,16 @@ export interface paths {
          * Quyết định cách xử lý lệch dữ liệu
          * @description confirm_external cập nhật bản sao của sàn theo hệ thống ngoài.
          *     confirm_platform giữ dữ liệu sàn và sinh văn bản đề nghị sửa ở nguồn;
-         *     sàn không ghi về VNPT iLIS trong cả hai trường hợp.
+         *     sàn không ghi về VNPT iLIS trong cả hai trường hợp. integration-gateway
+         *     ghi quyết định và phát sync.error_resolved; land-parcel-service thực hiện
+         *     trên bản sao thửa đất (QT-I6, task T2.C2). 409 khi bản ghi đã resolved
+         *     hoặc ignored.
+         *
+         *     Hành động hợp lệ theo error_code: docs/04 QT-I7 (task T2.C3, đề xuất). Hành động không hợp lệ
+         *     với mã lỗi trả 400 VALIDATION_FAILED. manual_assign cho e_treasury_ref chưa nhận ở đây: thiếu
+         *     trường đích (khoản thu, hồ sơ) và integration-gateway không sở hữu fee_item; CẦN CHỐT CC-175.
+         *     Tới khi chốt, gán thủ công dòng sao kê dùng POST /admin/reconciliations/{id}/resolve của
+         *     transaction-service.
          *
          */
         post: {
@@ -105,7 +118,11 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -543,6 +560,7 @@ export interface paths {
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
@@ -563,7 +581,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lịch sử phiên đồng bộ */
+        /**
+         * Lịch sử phiên đồng bộ
+         * @description Mã quyền integration.log.read (quản trị hệ thống, lãnh đạo đơn vị; khớp cột vai trò của docs/04
+         *     mục 3.14). Đề xuất của tài liệu, task T2.C3 (báo cáo T2.11); chạy phiên mới vẫn là
+         *     parcel.sync.trigger. Trả toàn thành phố, không lọc theo phường xã (task T2.C6, đề xuất, CC-184):
+         *     sync_job là phiên kỹ thuật của đầu nối, không có cột địa bàn, không chứa hồ sơ nghiệp vụ hay dữ
+         *     liệu cá nhân (docs/03 mục 10.4), nên ràng buộc 10 không áp; error_summary không được chứa dữ
+         *     liệu cá nhân.
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -583,11 +610,12 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["SyncError"][];
+                            data?: components["schemas"]["SyncJob"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -595,19 +623,26 @@ export interface paths {
         put?: never;
         /**
          * Chạy đồng bộ thủ công
-         * @description Chạy đồng bộ thủ công. Idempotency bắt buộc.
+         * @description Chạy đồng bộ thủ công. Idempotency bắt buộc. Mã quyền parcel.sync.trigger.
+         *     Thân yêu cầu là đề xuất theo hiện thực T2.10 (CẦN CHỐT T2.10-SYNC-JOB-BODY):
+         *     chỉ đầu nối ilis có bộ đồng bộ, nhận ilis_full hoặc ilis_delta.
          *
          */
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
                 path?: never;
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["SyncJobCreate"];
                 };
             };
             responses: {
@@ -618,7 +653,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["SyncError"];
+                            data?: components["schemas"]["SyncJob"];
                         };
                     };
                 };
@@ -648,6 +683,15 @@ export interface paths {
          * @description Thông báo thay đổi hồ sơ địa chính, nếu iLIS hỗ trợ. [CẦN CHỐT] iLIS có
          *     cung cấp webhook không — VNPT và Văn phòng Đăng ký đất đai trả lời.
          *
+         *     Đề xuất của tài liệu (task T2.C1, theo hiện thực của integration-gateway task T1.7b);
+         *     nội dung thông báo và cách xác thực còn CẦN CHỐT: CC-08 (iLIS có webhook không, nội dung
+         *     ra sao), CC-12 (mTLS hay chữ ký). Tới khi chốt: xác thực trước khi đọc thân (QT-W1;
+         *     sai trả 401 và ghi kiểm toán webhook.signature_invalid); thân là đối tượng JSON tối đa
+         *     64 KiB, bắt buộc có webhook_ref (QT-W2). Thông báo chỉ là tín hiệu: service ghi biên nhận
+         *     (integration_webhook_receipt, nội dung đã che, QT-W4) và xếp một phiên ilis_delta trong
+         *     cùng giao dịch (QT-W3), trả 201. Cùng webhook_ref đến lại thì không xếp phiên mới, trả
+         *     200 với status = duplicate để bên gửi không thử lại.
+         *
          */
         post: {
             parameters: {
@@ -658,22 +702,55 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": {
+                        /** @description Tham chiếu duy nhất của thông báo phía iLIS (QT-W2), lưu ở
+                         *     integration_webhook_receipt.webhook_ref với UNIQUE (endpoint_code,
+                         *     webhook_ref). Tên trường là đề xuất phía sàn (CẦN CHỐT: CC-08).
+                         *      */
+                        webhook_ref: string;
+                    } & {
+                        [key: string]: unknown;
+                    };
                 };
             };
             responses: {
-                /** @description Thành công */
+                /** @description Thông báo trùng webhook_ref đã nhận trước đó; bỏ qua về mặt nghiệp vụ (QT-W2) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                webhook_ref: string;
+                                /** @constant */
+                                status: "duplicate";
+                            };
+                        };
+                    };
+                };
+                /** @description Đã ghi biên nhận và xếp phiên đồng bộ ilis_delta */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data: {
+                                webhook_ref: string;
+                                /**
+                                 * Format: uuid
+                                 * @description sync_job.id của phiên ilis_delta vừa xếp (trigger_kind = event)
+                                 */
+                                sync_job_id: string;
+                                /** @constant */
+                                status: "queued";
+                            };
                         };
                     };
                 };
                 400: components["responses"]["ValidationError"];
+                401: components["responses"]["Unauthorized"];
                 429: components["responses"]["RateLimited"];
             };
         };
@@ -841,14 +918,32 @@ export interface components {
             error_message?: string;
             parcel_code?: string | null;
             case_code?: string | null;
+            /**
+             * Format: uuid
+             * @description sync_error_queue.parcel_id; null khi thửa chưa có trên sàn (thêm ở task T2.C2).
+             */
+            parcel_id?: string | null;
+            /** @description Mã thửa phía iLIS (sync_error_queue.ilis_parcel_id, thêm ở task T2.C2). */
+            ilis_parcel_id?: string | null;
+            /** @description Phường, xã của thửa (sync_error_queue.admin_unit_code, thêm ở task T2.C2). */
+            admin_unit_code?: string | null;
             /** Format: uuid */
             payment_transaction_id?: string | null;
+            /** @description Giá trị theo sàn. Với yêu cầu đối chiếu của công dân (error_code = e_cert_not_found có
+             *     reconcile_request_id): nội dung công dân khai, khoá source = citizen_reconcile_request cùng
+             *     certificate_no và các khoá tuỳ chọn map_sheet_no, parcel_no, admin_unit_code, note; giao diện
+             *     ghi nhãn "Công dân khai" (docs/03 mục 10.5, task T2.C7, đề xuất).
+             *      */
             platform_value?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Giá trị theo hệ thống ngoài. null với yêu cầu đối chiếu của công dân (task T2.C7). */
             external_value?: {
                 [key: string]: unknown;
             } | null;
+            /** @description Số lần gặp cùng sự lệch. Từ task T2.C7 có thể tăng trên bản ghi đã đóng khi lệch tái phát
+             *     với cùng giá trị sau quyết định confirm_platform hoặc ignored (docs/04 QT-I10).
+             *      */
             occurrence_count?: number;
             /** Format: date-time */
             first_seen_at?: string;
@@ -856,11 +951,83 @@ export interface components {
             last_seen_at?: string;
             status?: components["schemas"]["SyncErrorStatus"];
             resolution_action?: string | null;
-            resolved_by?: components["schemas"]["OfficerRef"];
+            /** @description null khi chưa có người quyết định (task T2.C2). */
+            resolved_by?: components["schemas"]["OfficerRef"] | null;
+            /** Format: date-time */
+            resolved_at?: string | null;
             resolution_note?: string | null;
             locked_parcel?: boolean;
             /** @description Dùng cho lỗi địa chỉ cũ tách vào nhiều đơn vị hành chính hiện hành */
             admin_unit_candidates?: components["schemas"]["AdminUnitRef"][];
+            /** @description Lô ghi mốc trên lớp primary của bản ghi nhật ký quyết định xử lý (QT-I5). Thêm ở task T2.C3
+             *     (báo cáo T2.11), đề xuất. integration-gateway đọc qua AnchorService.BatchGetRecordAnchorStatus
+             *     của blockchain-service theo khoá (sync_error_resolution, resolution_audit_log_id) (QT-I9, task
+             *     T2.C6). null khi chưa có quyết định hoặc không đọc được trạng thái (hạn đọc CC-185); quyết
+             *     định đã ghi mà chưa vào lô thì AnchorRef ở dạng chờ (docs/04 QT-AP6): status = pending,
+             *     network, anchor_role, cross_check_status vắng mặt, các trường còn lại null hoặc vắng mặt.
+             *     Có quyết định mà anchor là null thì giao diện hiện "chưa đọc được trạng thái ghi mốc"; dạng
+             *     chờ hiện "đang chờ ghi mốc". Không bao giờ mã giả (CLAUDE.md ràng buộc 6).
+             *      */
+            anchor?: components["schemas"]["AnchorRef"] | null;
+            /**
+             * Format: uuid
+             * @description Id dòng nhật ký kiểm toán của quyết định xử lý (sync_error_queue.resolution_audit_log_id), cũng
+             *     là ledger_record.record_id của sync_error_resolution (docs/04 QT-I9, task T2.C6, đề xuất).
+             *     null khi chưa có quyết định. Dùng để mở GET /admin/audit-logs/{id}/proof.
+             *
+             */
+            resolution_audit_log_id?: string | null;
+            /**
+             * Format: uuid
+             * @description sync_error_queue.reconcile_request_id (land_parcel V009): request_id của yêu cầu đối chiếu do
+             *     công dân gửi (docs/04 QT-P5). null với bản ghi do đồng bộ phát hiện. Khác null thì
+             *     platform_value là nội dung công dân khai và giao diện ghi nhãn "Công dân khai". Thêm ở task
+             *     T2.C8 (báo cáo T2.15), đề xuất (docs/04 QT-I11). Không trả kèm danh tính công dân
+             *     (requested_by_citizen_id không có trong lược đồ này).
+             *
+             */
+            reconcile_request_id?: string | null;
+            version?: number;
+        };
+        /** @description Thân POST /admin/sync-jobs (đề xuất theo hiện thực T2.10, task T2.C2). */
+        SyncJobCreate: {
+            /** @example ilis */
+            endpoint_code: string;
+            job_type: components["schemas"]["SyncJobType"];
+        };
+        /**
+         * @description Enum sync_job_type (db/land_parcel/migrations).
+         * @enum {string}
+         */
+        SyncJobType: "ilis_full" | "ilis_delta" | "treasury_reconcile" | "planning_layer" | "tax_obligation" | "notary_contract" | "population_check";
+        /** @description Một phiên đồng bộ, các cột của sync_job (task T2.C2 theo hiện thực T2.10). */
+        SyncJob: {
+            /** Format: uuid */
+            id?: string;
+            endpoint_code?: string;
+            job_type?: components["schemas"]["SyncJobType"];
+            /** @description schedule, manual hoặc event (cột text có CHECK). */
+            trigger_kind?: string;
+            /** Format: uuid */
+            triggered_by?: string | null;
+            /**
+             * @description Enum sync_job_status.
+             * @enum {string}
+             */
+            status?: "queued" | "running" | "succeeded" | "failed" | "partial";
+            /** Format: date-time */
+            started_at?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            records_read?: number;
+            records_matched?: number;
+            records_updated?: number;
+            records_error?: number;
+            cursor_from?: string | null;
+            cursor_to?: string | null;
+            error_summary?: string | null;
+            /** Format: date-time */
+            created_at?: string;
             version?: number;
         };
         IntegrationEndpoint: {
@@ -875,6 +1042,10 @@ export interface components {
             sync_mode?: "realtime" | "scheduled" | "manual_entry";
             sync_schedule_cron?: string | null;
             avg_latency_ms?: number | null;
+            /** @description Ngưỡng cảnh báo độ trễ của riêng đầu nối này (integration_endpoint.latency_warning_ms). Không
+             *     có ngưỡng chung: giao diện so avg_latency_ms của từng đầu nối với ngưỡng của chính nó (task
+             *     T2.C3, báo cáo T2.11).
+             *      */
             latency_warning_ms?: number;
             /** Format: date-time */
             last_sync_at?: string | null;
@@ -895,6 +1066,10 @@ export interface components {
         SyncErrorCode: "e_mismatch_owner" | "e_area_diff" | "e_addr_unresolved" | "e_treasury_ref" | "e_cert_not_found" | "e_other";
         /** @enum {string} */
         SyncErrorStatus: "open" | "investigating" | "resolved" | "ignored";
+        /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
+         *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
+         *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
+         *      */
         OfficerRef: {
             /** Format: uuid */
             id?: string;
@@ -904,12 +1079,123 @@ export interface components {
         AdminUnitRef: {
             /** @example 92TA */
             code: string;
-            /** @example Phường Tân An */
-            name: string;
+            /**
+             * @description Tên đơn vị (admin_unit.name). null khi service trả tham chiếu chưa tra được tên
+             *     từ land-parcel-service (ví dụ pricing-service khi gRPC GetAdminUnit lỗi hoặc không
+             *     có bản ghi, báo cáo T1.8b); client hiển thị code thay tên. Đề xuất của tài liệu
+             *     (task T2.C1). Trường vẫn luôn có mặt.
+             *
+             * @example Phường Tân An
+             */
+            name: string | null;
             /** @enum {string} */
             level?: "city" | "ward" | "commune";
             /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
             legacy_province_code?: string | null;
+            /**
+             * @description Tên hiển thị của địa bàn trước sắp xếp ứng với legacy_province_code (báo cáo
+             *     T1.10b: giao diện đang viết cứng chuỗi). Đề xuất của tài liệu (task T2.C1). Lược đồ
+             *     chưa có cột tên; tới khi chốt mã và tên chính thức (CC-99), service điền từ cấu
+             *     hình của bản triển khai (ánh xạ legacy_province_code sang tên, dữ liệu theo tỉnh,
+             *     QĐ-1), không viết cứng trong mã; không có cấu hình thì null và client không tự
+             *     suy tên. CẦN CHỐT: CC-99.
+             *
+             * @example Hậu Giang cũ
+             */
+            legacy_province_name?: string | null;
+        };
+        /**
+         * @description Lớp sổ cái. Enum anchor_network của specs/schema.sql, cột
+         *     blockchain_anchor.network; ba giá trị lấy từ specs/schema.sql và
+         *     docs/03-mo-hinh-du-lieu.md mục 10.2, là nguồn chuẩn duy nhất cho enum này.
+         *     Mặc định local_hash_chain vì đó là lớp primary của pha hiện tại.
+         *
+         *     Ba lớp theo MỘT lộ trình, không phải ba phương án thay thế nhau:
+         *     local_hash_chain là chuỗi băm nội bộ trong PostgreSQL (bảng
+         *     transaction_hash_chain, mỗi bản ghi chứa mã băm của bản ghi trước), primary
+         *     ở Phase 1 và Phase 2a, archive từ Phase 2b trở đi và vẫn ghi; besu là mạng Hyperledger Besu riêng
+         *     cấp thành phố (4 validator cộng 1 boot node, đồng thuận IBFT 2.0, smart
+         *     contract Solidity, JSON-RPC chuẩn Ethereum), testnet ở Phase 1, secondary ở
+         *     Phase 2a và primary từ Phase 2b; ndachain là sổ cái quốc gia, đích đến ở
+         *     Phase 3+ và chưa có đầu nối.
+         *
+         *     Client KHÔNG được viết cứng một giá trị: "ghi mốc" luôn nghĩa là ghi lên lớp
+         *     đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
+         *
+         * @enum {string}
+         */
+        AnchorNetwork: "local_hash_chain" | "besu" | "ndachain";
+        /**
+         * @description Enum anchor_role của specs/schema.sql, cột blockchain_anchor.anchor_role. Vai trò của một lớp trong một lô ghi mốc: primary là sổ cái đối chiếu của pha hiện tại; secondary là lớp ghi kép của Phase 2a; archive là lớp giữ lịch sử, vẫn ghi, không còn là căn cứ đối chiếu. Đúng một lớp có giá trị primary ở mọi thời điểm (QT-AL1). Không có giá trị nào nghĩa là "đã tắt": không có cấu hình nào tắt được việc ghi mốc.
+         * @enum {string}
+         */
+        AnchorRole: "primary" | "secondary" | "archive";
+        /** @enum {string} */
+        AnchorStatus: "pending" | "submitted" | "confirmed" | "failed";
+        /**
+         * @description Enum anchor_cross_check_status của specs/schema.sql. Kết quả đối chiếu giữa lớp secondary và lớp primary của cùng một lô (cùng anchor_group_id). not_applicable dùng cho bản ghi primary và archive: không có gì để đối chiếu. mismatched là lỗi phải dừng cutover, không phải sai số chấp nhận được.
+         * @enum {string}
+         */
+        AnchorCrossCheckStatus: "not_applicable" | "pending" | "matched" | "mismatched";
+        /** @description Một lô ghi mốc trên MỘT lớp sổ cái (bảng blockchain_anchor, một bản ghi một
+         *     lớp). Hành động nghiệp vụ không chờ ghi mốc thành công: lớp primary gián
+         *     đoạn thì bản ghi ở status = pending và vào hàng đợi bền có thử lại, không
+         *     chặn duyệt, từ chối hay sửa dữ liệu pháp lý (QT-LG5). Đổi lại, giao diện
+         *     không bao giờ được hiển thị "đã ghi mốc" khi hàng đợi còn bản ghi chờ
+         *     (AC-054).
+         *
+         *     Mã băm ghi lên sổ cái là mã băm của bản ghi, không bao giờ là nội dung hồ
+         *     sơ: không có dữ liệu cá nhân, không có giá, không có giấy tờ nào đi lên
+         *     chuỗi khối (QT-LG6).
+         *
+         *     Cơ chế đồng thuận và số validator KHÔNG nằm ở đây: chúng là thuộc tính của
+         *     một LỚP, không của một lô, nên đọc ở GET /admin/ledger/status
+         *     (LedgerLayerStatus). Không đặc tả trùng.
+         *
+         *     Dạng chờ, chưa vào lô (docs/04 QT-AP6, task T2.C6, đề xuất): bản ghi đã gửi ghi mốc mà chưa
+         *     thuộc lô nào trên lớp primary. status = pending; id, anchor_group_id, merkle_root, chain_id,
+         *     tx_hash, block_number, event_count, cross_checked_at, cross_check_note, submitted_at,
+         *     confirmed_at, retry_count, last_error là null hoặc vắng mặt; network, anchor_role,
+         *     cross_check_status vắng mặt (không nhận null); anchor_mode chỉ có khi bên trả biết chắc, không
+         *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
+         *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
+         *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+         *      */
+        AnchorRef: {
+            /** Format: uuid */
+            id?: string | null;
+            /**
+             * Format: uuid
+             * @description Mã lô logic. Các bản ghi của cùng một lô trên các lớp khác nhau dùng chung giá trị này. Đó là cách biểu diễn dual-write của Phase 2a.
+             */
+            anchor_group_id?: string | null;
+            /** @enum {string} */
+            anchor_mode?: "batch" | "immediate";
+            network?: components["schemas"]["AnchorNetwork"];
+            anchor_role?: components["schemas"]["AnchorRole"];
+            /** @description Gốc cây Merkle của lô. Với anchor_mode = immediate là mã băm của một bản ghi. Cutover không đổi giá trị này: hai lớp của cùng một lô phải ra cùng merkle_root. */
+            merkle_root?: string | null;
+            /** @description Chain ID của mạng EVM. null với network = local_hash_chain: chuỗi băm nội bộ không có chain ID (ràng buộc chk_anchor_local_no_block). */
+            chain_id?: string | null;
+            /** @description null với network = local_hash_chain (lớp đó không có giao dịch trên chuỗi). Chỉ duy nhất trong phạm vi một lớp, nên khoá duy nhất gồm cả network. */
+            tx_hash?: string | null;
+            /**
+             * Format: int64
+             * @description null với network = local_hash_chain (ràng buộc chk_anchor_local_no_block).
+             */
+            block_number?: number | null;
+            event_count?: number | null;
+            status: components["schemas"]["AnchorStatus"];
+            cross_check_status?: components["schemas"]["AnchorCrossCheckStatus"];
+            /** Format: date-time */
+            cross_checked_at?: string | null;
+            cross_check_note?: string | null;
+            /** Format: date-time */
+            submitted_at?: string | null;
+            /** Format: date-time */
+            confirmed_at?: string | null;
+            retry_count?: number | null;
+            last_error?: string | null;
         };
         PageMeta: {
             page: number;
@@ -955,29 +1241,8 @@ export interface components {
         };
     };
     responses: {
-        /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
-         *     không thuộc mạng cơ quan, thiếu chữ ký số, hoặc chưa đồng ý xử lý dữ liệu
-         *     cá nhân cho mục đích bắt buộc
-         *      */
-        Forbidden: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Vi phạm quy tắc nghiệp vụ */
-        UnprocessableEntity: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorEnvelope"];
-            };
-        };
-        /** @description Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ */
-        Unauthorized: {
+        /** @description Dữ liệu đầu vào không hợp lệ */
+        ValidationError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -998,8 +1263,12 @@ export interface components {
                 "application/json": components["schemas"]["ErrorEnvelope"];
             };
         };
-        /** @description Dữ liệu đầu vào không hợp lệ */
-        ValidationError: {
+        /** @description Thiếu quyền theo hành động, ngoài phạm vi dữ liệu phụ trách, địa chỉ IP
+         *     không thuộc mạng cơ quan, thiếu chữ ký số, chữ ký số không hợp lệ
+         *     (AUTH_SIGNATURE_INVALID, task T2.C3), hoặc chưa đồng ý xử lý dữ liệu
+         *     cá nhân cho mục đích bắt buộc
+         *      */
+        Forbidden: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1018,6 +1287,24 @@ export interface components {
         };
         /** @description Phiên bản đã cũ, vi phạm ràng buộc duy nhất, hoặc khoá chống trùng bị dùng lại */
         Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Vi phạm quy tắc nghiệp vụ */
+        UnprocessableEntity: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Chưa đăng nhập, token hết hạn hoặc chữ ký không hợp lệ */
+        Unauthorized: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1045,6 +1332,10 @@ export interface components {
         Limit: number;
         /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
         IfMatch: string;
+        /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+         *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+         *      */
+        IdempotencyKey: string;
     };
     requestBodies: never;
     headers: never;

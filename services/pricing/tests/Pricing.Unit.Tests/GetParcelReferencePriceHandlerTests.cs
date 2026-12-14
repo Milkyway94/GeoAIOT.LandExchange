@@ -131,22 +131,13 @@ public sealed class GetParcelReferencePriceHandlerTests
     }
 
     [Fact]
-    public async Task Parcel_by_code_returns_reference_price_when_lookup_is_supported()
+    public async Task Parcel_by_code_returns_reference_price()
     {
         var result = await ByCodeHandler(new FakeParcels(Parcel)).HandleAsync(" GL-0001 ", new DateOnly(2026, 6, 1), CancellationToken.None);
         Assert.Equal(600_000_000, result.Price.Price.ReferencePrice.Dong);
         Assert.Equal(Period2026, result.Price.Period.PeriodId);
         Assert.Equal(Ward, result.AdminUnit!.Code);
         Assert.Equal(new DateOnly(2026, 6, 1), result.EffectiveOn);
-    }
-
-    [Fact]
-    public async Task Parcel_by_code_without_lookup_source_is_price_reference_unavailable()
-    {
-        var ex = await Assert.ThrowsAsync<GdddException>(() =>
-            ByCodeHandler(new FakeParcels(Parcel) { SupportsLookupByCode = false }).HandleAsync("GL-0001", new DateOnly(2026, 6, 1), CancellationToken.None));
-        Assert.Equal(ErrorCodes.PriceReferenceUnavailable, ex.Code);
-        Assert.Equal("parcel_lookup_by_code_unavailable", Assert.Single(ex.Details!).Issue);
     }
 
     [Fact]

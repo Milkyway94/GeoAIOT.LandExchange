@@ -92,10 +92,11 @@
         "register",
         "complete",
         "leader_approve",
-        "data_edit"
+        "data_edit",
+        "note"
       ],
-      "x-source": "specs/schema.sql: CONSTRAINT chk_csh_action",
-      "description": "Mã hành động trên lịch sử trạng thái hồ sơ (case_state_history.action_code)."
+      "x-source": "specs/schema.sql: CONSTRAINT chk_csh_action_code",
+      "description": "Mã hành động trên lịch sử trạng thái hồ sơ (case_state_history.action_code). note (ghi chú của cán bộ, task T2.C3) không đổi trạng thái nên không bao giờ đi trong case.state_changed; có trong enum chỉ để khớp CHECK."
     },
     "assignment_reason": {
       "type": "string",
@@ -365,6 +366,29 @@
       "type": "string",
       "pattern": "^(0\\.[0-9]{1,4}|1(\\.0{1,4})?)$",
       "description": "Tỷ lệ sở hữu trong (0, 1], chuỗi thập phân tối đa bốn chữ số, tương ứng numeric(6,4)."
+    },
+    "notification_channel": {
+      "type": "string",
+      "enum": [
+        "zalo",
+        "sms",
+        "email",
+        "in_app"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE notification_channel",
+      "description": "Kênh gửi thông báo (notification.channel). Thêm ở task T2.C2 cho thông điệp tác vụ notification.dispatch."
+    },
+    "parcel_trade_status": {
+      "type": "string",
+      "enum": [
+        "tradable",
+        "restricted",
+        "in_case",
+        "locked",
+        "not_digitized"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE parcel_trade_status",
+      "description": "Enum parcel_trade_status (db/shared/migrations), cột land_parcel.trade_status."
     }
   }
 }
