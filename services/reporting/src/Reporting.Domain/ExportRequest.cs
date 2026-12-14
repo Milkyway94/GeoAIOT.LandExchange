@@ -87,10 +87,15 @@ public sealed class ExportRequest
 
     /// <summary>
     /// Mã kết xuất. CẦN CHỐT: T4.1-EXPORT-CODE — docs/03 mục 10.10 chỉ nêu ví dụ "BC-T12-2026", không nêu quy tắc;
-    /// đề xuất của service: "KX-" + ngày theo giờ Việt Nam + 8 ký tự hex của id, duy nhất theo id.
+    /// đề xuất của service: "KX-" + ngày theo giờ Việt Nam + 12 ký tự hex cuối của id.
+    /// Id là UUID v7: 12 ký tự hex đầu là mốc thời gian (ms), 8 ký tự đầu chỉ đổi sau khoảng 65 giây nên hai yêu cầu
+    /// gần nhau từng trùng mã và vấp UNIQUE (T4.14). 12 ký tự hex cuối nằm trong phần ngẫu nhiên (rand_b, 48 bit);
+    /// ràng buộc UNIQUE của cột export_code vẫn là lớp chặn cuối.
     /// </summary>
     public static string NewExportCode(Guid id, DateTimeOffset nowVietnam) =>
-        string.Create(CultureInfo.InvariantCulture, $"KX-{nowVietnam:yyyyMMdd}-{id.ToString("N")[..8].ToUpperInvariant()}");
+        string.Create(CultureInfo.InvariantCulture, $"KX-{nowVietnam:yyyyMMdd}-{id.ToString("N")[^RandomSuffixLength..].ToUpperInvariant()}");
+
+    private const int RandomSuffixLength = 12;
 
     /// <summary>Tạo yêu cầu. Kiểm mã báo cáo, định dạng theo ràng buộc CSDL.</summary>
     public static ExportRequest Create(

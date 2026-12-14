@@ -49,6 +49,25 @@ public sealed class ExportRequestTests
     }
 
     [Fact]
+    public void Export_codes_differ_for_uuid_v7_ids_created_in_the_same_minute()
+    {
+        // UUID v7 mang 48 bit mốc thời gian (ms) ở đầu: hai id sinh cách nhau dưới ~65 giây có chung 8 ký tự hex đầu.
+        // Mã kết xuất là cột UNIQUE nên không được lấy từ phần mốc thời gian của id.
+        var first = Guid.CreateVersion7(Now);
+        var second = Guid.CreateVersion7(Now.AddSeconds(1));
+
+        Assert.NotEqual(ExportRequest.NewExportCode(first, Now), ExportRequest.NewExportCode(second, Now));
+    }
+
+    [Fact]
+    public void Export_code_keeps_display_format()
+    {
+        var code = ExportRequest.NewExportCode(Guid.CreateVersion7(Now), new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.FromHours(7)));
+
+        Assert.Matches("^KX-20261201-[0-9A-F]{12}$", code);
+    }
+
+    [Fact]
     public void Unknown_report_code_is_rejected()
     {
         Assert.Throws<GdddException>(() =>
