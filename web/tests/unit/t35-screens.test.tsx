@@ -128,7 +128,7 @@ describe("C-19 người nhận thừa kế", () => {
     expect(inheritanceCreateError(new ApiError(403, "x", "PERMISSION_DENIED"))).toBe(INHERITANCE_DENIED);
   });
 
-  it("khai phần của chính mình qua is_me; dòng mới kèm số định danh; giữ decedent bằng id; đủ 100% thì lưu", async () => {
+  it("khai phần của chính mình qua is_me; dòng mới kèm số định danh; không gửi dòng decedent; đủ 100% thì lưu", async () => {
     const d = await draft("inheritance", "119-GL-2018", DECEDENT);
     const me = d.parties!.find((p) => p.is_me)!;
     const decedent = d.parties!.find((p) => p.role === "decedent")!;
@@ -153,10 +153,9 @@ describe("C-19 người nhận thừa kế", () => {
     fireEvent.click(screen.getByRole("button", { name: "Lưu nháp và kiểm tra điều kiện" }));
     expect(await screen.findByRole("button", { name: /Tiếp tục — Giấy tờ kèm theo/ }, WAIT)).toBeEnabled();
     const body = (await patches[0]) as { parties: { id?: string; role: string; national_id?: string; share_pct?: number; resides_abroad?: boolean }[] };
-    expect(body.parties[0]).toEqual({ id: decedent.id, role: "decedent", party_kind: "citizen" });
-    expect(body.parties[1]).toMatchObject({ id: me.id, role: "heir", share_pct: 30 });
-    expect(body.parties[1]).not.toHaveProperty("national_id");
-    expect(body.parties.slice(2).map((p) => [p.national_id, p.share_pct, p.resides_abroad])).toEqual([
+    expect(body.parties.some((p) => p.id === decedent.id)).toBe(false);
+    expect(body.parties[0]).toEqual({ id: me.id, role: "heir", party_kind: "citizen", relation_to_subject: null, resides_abroad: false, share_pct: 30 });
+    expect(body.parties.slice(1).map((p) => [p.national_id, p.share_pct, p.resides_abroad])).toEqual([
       ["092012345133", 40, false],
       ["092012345628", 30, true],
     ]);
@@ -165,13 +164,74 @@ describe("C-19 người nhận thừa kế", () => {
     expect(document.querySelectorAll('input[type="file"], input[type="password"]')).toHaveLength(0);
   });
 
-  it("PATCH thiếu dòng phải giữ: 400 party_referenced, hiện câu riêng", async () => {
+  it("PATCH vắng dòng người khai và dòng decedent: máy chủ giữ nguyên hai dòng (QT-C9f loại b)", async () => {
     const d = await draft("inheritance", "119-GL-2018", DECEDENT);
     const res = await api.transaction.PATCH("/cases/{id}", {
       params: { path: { id: d.id! }, header: { "If-Match": String(d.version) } },
       body: { parties: [{ role: "heir", party_kind: "citizen", national_id: "092012345133", share_pct: 100 }] },
     });
+    expect(res.response.status).toBe(200);
+    const fresh = await reload(d.id!);
+    expect(fresh.parties?.map((p) => [p.role, p.is_me])).toEqual([
+      ["decedent", false],
+      ["heir", true],
+      ["heir", false],
+    ]);
+  });
+
+  it("dòng decedent gửi kèm trường: 400 decedent_managed_by_system; dòng người khai đổi vai: 400 immutable; câu báo riêng", async () => {
+    const d = await draft("inheritance", "119-GL-2018", DECEDENT);
+    const me = d.parties!.find((p) => p.is_me)!;
+    const decedent = d.parties!.find((p) => p.role === "decedent")!;
+    const header = { "If-Match": String(d.version) };
+    const dec = await api.transaction.PATCH("/cases/{id}", {
+      params: { path: { id: d.id! }, header },
+      body: { parties: [{ id: decedent.id, role: "decedent", party_kind: "citizen", relation_to_subject: "Cha" }] },
+    });
+    expect(dec.response.status).toBe(400);
+    expect(dec.error?.error.details?.[0]?.issue).toBe("decedent_managed_by_system");
+    const imm = await api.transaction.PATCH("/cases/{id}", {
+      params: { path: { id: d.id! }, header },
+      body: { parties: [{ id: me.id, role: "heir", party_kind: "citizen", tax_code: "0312345678" }] },
+    });
+    expect(imm.response.status).toBe(400);
+    expect(imm.error?.error.details?.[0]?.issue).toBe("immutable");
+    expect(savePartyErrorText(new ApiError(400, "x", "VALIDATION_FAILED", undefined, [{ field: "parties[0]", issue: "decedent_managed_by_system" }]))).toMatch(
+      /Thông tin người để lại di sản do hệ thống lấy/,
+    );
+    expect(savePartyErrorText(new ApiError(400, "x", "VALIDATION_FAILED", undefined, [{ field: "parties[0]", issue: "immutable" }]))).toMatch(
+      /Không đổi được người, vai hoặc số định danh/,
+    );
+  });
+
+  it("người thừa kế gọi allowed-case-types của thửa di sản: 403 (QT-ATC6)", async () => {
+    const res = await api.transaction.GET("/me/parcels/{parcel_code}/allowed-case-types", { params: { path: { parcel_code: "119-GL-2018" } } });
+    expect(res.response.status).toBe(403);
+  });
+
+  it("PATCH thiếu dòng bên nhận thế chấp đang được tham chiếu: 400 party_referenced, hiện câu riêng", async () => {
+    const d = await draft("mortgage", "032-GL-2025");
+    await unwrap(
+      api.transaction.PATCH("/cases/{id}", {
+        params: { path: { id: d.id! }, header: { "If-Match": String(d.version) } },
+        body: { parties: [{ role: "mortgagee", party_kind: "organization", full_name: "Ngân hàng giả lập", tax_code: "0312345678" }] },
+      }),
+    );
+    const withBank = await reload(d.id!);
+    const bank = withBank.parties!.find((p) => p.role === "mortgagee")!;
+    await unwrap(
+      api.transaction.PUT("/cases/{id}/mortgage-detail", {
+        params: { path: { id: d.id! }, header: { "If-Match": String(withBank.version) } },
+        body: { mortgagee_party_id: bank.id!, credit_institution_name: "Ngân hàng giả lập", secured_amount_vnd: 1_000_000_000, term_from: "2027-01-01", term_to: "2030-01-01" },
+      }),
+    );
+    const fresh = await reload(d.id!);
+    const res = await api.transaction.PATCH("/cases/{id}", {
+      params: { path: { id: d.id! }, header: { "If-Match": String(fresh.version) } },
+      body: { parties: [] },
+    });
     expect(res.response.status).toBe(400);
+    expect(res.error?.error.details?.[0]?.issue).toBe("party_referenced");
     const err = new ApiError(400, "x", "VALIDATION_FAILED", undefined, [{ field: "parties", issue: "party_referenced" }]);
     expect(isPartyReferenced(err)).toBe(true);
     expect(savePartyErrorText(err)).toMatch(/Không bỏ được bên đang được hồ sơ tham chiếu/);

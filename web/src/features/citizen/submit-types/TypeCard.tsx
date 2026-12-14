@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge, Button, ButtonLink } from "@/design";
 import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
+import { CITIZEN_FORBIDDEN_REASON } from "../shared/CitizenBlock";
 import { documentTypesFor, useDocumentTypes } from "../shared/documents";
 import { useProcedure } from "./queries";
 import { TYPE_ACTION, TYPE_DESCRIPTION, TYPE_NOTE, appliedSteps, handlingAgencies, submitHref } from "./typeView";
@@ -11,7 +12,8 @@ import { TYPE_ACTION, TYPE_DESCRIPTION, TYPE_NOTE, appliedSteps, handlingAgencie
 type CaseType = components["schemas"]["CaseType"];
 type AllowedRow = NonNullable<components["schemas"]["AllowedCaseTypes"]["allowed"]>[number];
 
-export type AllowedState = "loading" | "error" | "ready";
+/** forbidden: allowed-case-types trả 403 (QT-ATC6: chỉ chủ sử dụng đang đứng tên gọi được), hiện câu chung không có quyền. */
+export type AllowedState = "loading" | "error" | "forbidden" | "ready";
 
 interface TypeCardProps {
   caseType: CaseType;
@@ -22,6 +24,13 @@ interface TypeCardProps {
 
 function Verdict({ caseType, parcelCode, row, allowedState }: TypeCardProps) {
   if (allowedState === "loading") return <p className="st-card__verdict">Đang kiểm hình thức này trên thửa {parcelCode}…</p>;
+  if (allowedState === "forbidden") {
+    return (
+      <p className="st-card__verdict is-err" role="alert">
+        Bạn không có quyền lập hồ sơ trên thửa đất này. {CITIZEN_FORBIDDEN_REASON}
+      </p>
+    );
+  }
   if (allowedState === "error" || !row) {
     return (
       <p className="st-card__verdict is-err" role="alert">
