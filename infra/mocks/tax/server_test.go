@@ -145,3 +145,35 @@ func TestZeroDeclaredPriceOnlyForGiftAndInheritance(t *testing.T) {
 		t.Fatalf("giá âm phải 400: %d", code)
 	}
 }
+
+func TestNoticePayerRolesFollowCaseType(t *testing.T) {
+	ts := newTest(t, 0)
+	cases := []struct{ caseType, pit, reg string }{
+		{"transfer", "transferor", "transferee"},
+		{"gift", "donee", "donee"},
+		{"inheritance", "heir", "heir"},
+	}
+	for i, c := range cases {
+		body := strings.Replace(strings.Replace(decl, `"transfer"`, `"`+c.caseType+`"`, 1),
+			"TK-REF-1", "TK-REF-R"+strconv.Itoa(i), 1)
+		code, out := call(t, ts, "POST", "/tax/v1/declarations", body, nil)
+		if code != 202 {
+			t.Fatalf("%s gửi: %d %v", c.caseType, code, out)
+		}
+		id := data(out)["declaration_id"].(string)
+		_, out = call(t, ts, "GET", "/tax/v1/declarations/"+id, "", nil)
+		n, _ := data(out)["notice"].(map[string]any)
+		items, _ := n["items"].([]any)
+		if len(items) != 2 {
+			t.Fatalf("%s: %v", c.caseType, out)
+		}
+		got := map[string]string{}
+		for _, it := range items {
+			m := it.(map[string]any)
+			got[m["fee_type"].(string)] = m["payer_role"].(string)
+		}
+		if got["personal_income_tax"] != c.pit || got["registration_fee"] != c.reg {
+			t.Fatalf("%s: %v", c.caseType, got)
+		}
+	}
+}

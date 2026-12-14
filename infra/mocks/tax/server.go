@@ -171,9 +171,10 @@ func (s *Store) advance(d *Declaration, now time.Time) {
 		return
 	}
 	base := max(d.Input.DeclaredPriceVND, d.Input.ReferencePriceVND)
+	pitPayer, regPayer := noticePayerRoles(d.Input.CaseType)
 	items := []NoticeItem{
-		{FeeType: "personal_income_tax", PayerRole: "transferor", AmountVND: base * pitBasisPoints / 10000, BudgetSubItem: "1012"},
-		{FeeType: "registration_fee", PayerRole: "transferee", AmountVND: base * regBasisPoints / 10000, BudgetSubItem: "2801"},
+		{FeeType: "personal_income_tax", PayerRole: pitPayer, AmountVND: base * pitBasisPoints / 10000, BudgetSubItem: "1012"},
+		{FeeType: "registration_fee", PayerRole: regPayer, AmountVND: base * regBasisPoints / 10000, BudgetSubItem: "2801"},
 	}
 	var total int64
 	for _, it := range items {
@@ -184,6 +185,19 @@ func (s *Store) advance(d *Declaration, now time.Time) {
 		Items: items, TotalVND: total}
 	d.Status, d.Notice = DeclDetermined, n
 	s.byNotice[n.TaxNoticeNo] = d.ID
+}
+
+// noticePayerRoles chọn vai bên nộp theo case_type (docs/05 mục 5.7a): giả lập chọn vai để
+// kiểm luồng, không phải quy tắc sàn; hệ thống thật lấy bên nộp từ thông báo (CẦN CHỐT: CC-17).
+func noticePayerRoles(caseType string) (pit, reg string) {
+	switch caseType {
+	case "gift":
+		return "donee", "donee"
+	case "inheritance":
+		return "heir", "heir"
+	default:
+		return "transferor", "transferee"
+	}
 }
 
 func (s *Store) Get(id string, now time.Time) (Declaration, error) {
