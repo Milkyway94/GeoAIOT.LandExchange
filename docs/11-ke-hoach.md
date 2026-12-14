@@ -618,6 +618,8 @@ Quan hệ với bốn giai đoạn ở mục 11.4: Pha 1 của sổ cái chạy 
 
 Smart contract ghi mốc của Pha 1 đã viết và kiểm thử ở task T5.1 (`contracts/solidity/`, hợp đồng `AnchorRegistry`). Việc có smart contract là theo bản chốt; thiết kế hợp đồng là **đề xuất của tài liệu**, mô tả ở [bảo mật](09-bao-mat.md) mục 9.6 "Hợp đồng ghi mốc trên lớp chuỗi khối": chỉ ghi `anchor_group_id`, `merkle_root` và số bản ghi của lô, không sửa, không xoá, không tạm dừng được, không thu được người ghi cuối cùng. Một điều kiện phải có trước khi deploy lên môi trường thật ở Pha 2a: ai giữ quyền quản trị hợp đồng (`CC-213`).
 
+Quy trình cutover ở Pha 2b, di trú sang NDAChain ở Pha 3, thay khoá ký ghi mốc và khôi phục mạng sau mất đồng thuận đã viết ở task T5.4, đặt ở `docs/runbooks/` ([cutover](runbooks/cutover-besu.md), [di trú NDAChain](runbooks/di-tru-ndachain.md), [khoá ghi mốc](runbooks/khoa-ghi-moc.md)). Đó là **đề xuất của tài liệu**; quy trình thật phải được bộ phận an toàn thông tin của Sở thông qua và ghi vào quy chế vận hành chung (`CC-102`). Các mục còn phải chốt: `CC-214` đến `CC-218`.
+
 `[CẦN CHỐT]` Tổng thời lượng của giai đoạn này có đúng 12 tháng như mốc tháng của lộ trình sổ cái hàm ý hay không, và tháng 1 của lộ trình tính từ ngày nào: ngày hợp đồng có hiệu lực, hay ngày khởi động dự án. Nếu tổng thời lượng khác 12 tháng thì các mốc của lộ trình sổ cái phải được chủ đầu tư đặt lại, vì chúng là mốc của bản chốt chứ không phải con số tài liệu tự suy ra. Ai trả lời: chủ đầu tư.
 
 ## 11.5. Rủi ro dự án
