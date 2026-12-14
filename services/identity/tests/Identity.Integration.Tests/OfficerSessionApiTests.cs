@@ -12,10 +12,10 @@ namespace Identity.Integration.Tests;
 public sealed class OfficerSessionApiTests(IdentityAppFixture app)
 {
     [Fact]
-    public async Task Catalog_Has90PermissionsAndSystemAdminHasNoCaseContentPermission()
+    public async Task Catalog_Has93PermissionsAndSystemAdminHasNoCaseContentPermission()
     {
-        Assert.Equal(90L, await app.ScalarAsync("SELECT count(*) FROM identity.permission"));
-        Assert.Equal(190L, await app.ScalarAsync("SELECT count(*) FROM identity.role_permission"));
+        Assert.Equal(93L, await app.ScalarAsync("SELECT count(*) FROM identity.permission"));
+        Assert.Equal(196L, await app.ScalarAsync("SELECT count(*) FROM identity.role_permission"));
         Assert.Equal(0L, await app.ScalarAsync("""
             SELECT count(*) FROM identity.role_permission
             WHERE role_code = 'system_admin'
