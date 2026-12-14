@@ -194,12 +194,13 @@ UPDATE "transaction".system_setting SET value = 'false', value_type = 'boolean' 
 UPDATE "transaction".system_setting SET value = '1.5' WHERE key = 'sla_step2_receive_days';
 SELECT count(*) AS so_khoa_cau_hinh FROM "transaction".system_setting;
 \echo ''
-\echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; them loai restriction_add -> THANH CONG (rollback)'
+\echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; bo privacy_request_decision (T4.C1) -> BI CHAN; tap bat buoc -> THANH CONG (rollback)'
 UPDATE "transaction".system_setting SET value = '[]' WHERE key = 'anchor_immediate';
 UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection"]' WHERE key = 'anchor_immediate';
 UPDATE "transaction".system_setting SET value = '{"case_approval":1,"case_rejection":1,"legal_data_change":1}' WHERE key = 'anchor_immediate';
-BEGIN;
 UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+BEGIN;
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_add"]' WHERE key = 'anchor_immediate';
 SELECT key, value FROM "transaction".system_setting WHERE key = 'anchor_immediate';
 ROLLBACK;
 \echo ''
@@ -941,9 +942,11 @@ VALUES ('ilis', 'e_area_diff', 'Gia lap B2', 'GL-ILIS-485', 'GL-9102');
 \echo '### T49. anchor_immediate sau V004 co restriction_add va restriction_remove; bo restriction_add -> BI CHAN; bo restriction_remove -> THANH CONG (rollback)'
 SELECT value @> '["restriction_add","restriction_remove"]'::jsonb AS co_hai_loai_ngan_chan
   FROM "transaction".system_setting WHERE key = 'anchor_immediate';
-UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_remove"]' WHERE key = 'anchor_immediate';
+-- Từ transaction V011 (T4.C1) tập tối thiểu có thêm privacy_request_decision: hai giá trị dưới giữ loại đó để chỉ đo
+-- đúng restriction_add và restriction_remove.
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_remove"]' WHERE key = 'anchor_immediate';
 BEGIN;
-UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_add"]' WHERE key = 'anchor_immediate';
 ROLLBACK;
 
 -- -----------------------------------------------------------------------------

@@ -112,3 +112,5 @@ transaction/migrations/V010__anchor_immediate_privacy.sql
 # hàng cho retention_due_item và retention_legal_hold; ledger_record_type thêm retention_legal_hold.
 blockchain/migrations/V007__retention_legal_hold.sql
 document/migrations/V007__retention_hold_history.sql
+# T4.C1 bổ sung (từ báo cáo T4.9): privacy_request_decision vào tập bắt buộc ghi mốc tức thời của anchor_immediate.
+transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql
