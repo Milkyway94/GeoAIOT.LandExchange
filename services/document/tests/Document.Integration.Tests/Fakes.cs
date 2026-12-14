@@ -176,6 +176,34 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
             return admin;
         }
 
+        if (request.OfficerId == TestData.Leader.ToString("D") || request.OfficerId == TestData.FarLeader.ToString("D"))
+        {
+            var leader = Context(Guid.Parse(request.OfficerId), "unit_leader", canViewContent: true);
+            if (request.OfficerId == TestData.FarLeader.ToString("D"))
+            {
+                leader.EffectiveAdminUnitCodes.Clear();
+                leader.EffectiveAdminUnitCodes.Add(TestData.OtherWard);
+            }
+
+            leader.PermissionCodes.Add("retention.read");
+            leader.PermissionCodes.Add("retention.destroy.confirm");
+            leader.PermissionCodes.Add("template.read");
+            leader.PermissionCodes.Add("template.publish");
+            return leader;
+        }
+
+        if (request.OfficerId == TestData.ContentAdmin.ToString("D"))
+        {
+            // Có cả quyền soạn và phát hành để thử QT-TP2 (dữ liệu giả lập; thực tế admin không có template.publish).
+            var admin = Context(TestData.ContentAdmin, "system_admin", canViewContent: false, cityWide: true);
+            foreach (var code in new[] { "retention.read", "retention.policy.update", "template.read", "template.draft", "template.publish" })
+            {
+                admin.PermissionCodes.Add(code);
+            }
+
+            return admin;
+        }
+
         if (request.OfficerId == TestData.LockedOfficer.ToString("D"))
         {
             return new GetOfficerAccessContextResponse { OfficerId = request.OfficerId, AccountStatus = AccountStatus.Locked };
