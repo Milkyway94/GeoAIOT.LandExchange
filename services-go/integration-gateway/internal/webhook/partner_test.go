@@ -3,6 +3,7 @@ package webhook
 import (
 	"context"
 	"encoding/json"
+	"gddd-cantho/services-go/integration-gateway/internal/events"
 	"io"
 	"log/slog"
 	"net"
@@ -87,11 +88,17 @@ func TestPartnerWebhookBadSignatureAudited(t *testing.T) {
 			t.Fatalf("%q: %d", key, rec.Code)
 		}
 	}
-	if len(f.receipts) != 0 || len(a.evs) != 2 || len(f.inbound) != 2 || f.inbound[0].ErrorClass != "auth" {
+	// Mỗi lần sai chữ ký: một bản ghi kiểm toán và một security.alert_raised trỏ về bản ghi đó (T3.1b).
+	if len(f.receipts) != 0 || len(a.evs) != 4 || len(f.inbound) != 2 || f.inbound[0].ErrorClass != "auth" {
 		t.Fatalf("kiểm toán %d, nhật ký vào %+v", len(a.evs), f.inbound)
 	}
 	if !strings.Contains(string(a.evs[0].Payload), "webhook.signature_invalid") {
 		t.Fatal("mã hành động kiểm toán")
+	}
+	alert := a.evs[1]
+	if alert.EventName != events.SecurityAlertRaised || alert.AggregateID != a.evs[0].AggregateID ||
+		!strings.Contains(string(alert.Payload), `"alert_code":"webhook_signature_invalid"`) {
+		t.Fatalf("cảnh báo bảo mật: %s %s", alert.EventName, alert.Payload)
 	}
 }
 

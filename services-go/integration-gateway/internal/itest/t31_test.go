@@ -239,8 +239,12 @@ func TestT31PaymentGatewayEndToEnd(t *testing.T) {
 	if n := count(t, `SELECT count(*) FROM land_parcel.integration_call_log WHERE request_path_masked LIKE '%PG-GL-%'`); n != 0 {
 		t.Fatal("đường dẫn phải theo mẫu, không chứa mã")
 	}
-	if n := count(t, `SELECT count(*) FROM land_parcel.integration_webhook_receipt WHERE processed_at IS NULL`); n != 1 {
-		t.Fatal("biên nhận chờ chuyển tiếp (processed_at rỗng)")
+	// T3.1b: biên nhận phát payment.gateway_result_received cùng giao dịch rồi đặt processed_at.
+	if n := count(t, `SELECT count(*) FROM land_parcel.integration_webhook_receipt WHERE processed_at IS NULL`); n != 0 {
+		t.Fatal("biên nhận đã phát sự kiện phải có processed_at")
+	}
+	if n := count(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'payment.gateway_result_received'`); n != 1 {
+		t.Fatalf("đúng một payment.gateway_result_received: %d", n)
 	}
 }
 

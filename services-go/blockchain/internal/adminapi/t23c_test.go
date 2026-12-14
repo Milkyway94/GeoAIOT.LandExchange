@@ -70,7 +70,7 @@ func TestSecurityAlertsListAndReadLog(t *testing.T) {
 	}
 	lg := st.logged[0]
 	if lg.Category != "data_access" || lg.ActionCode != "audit.security_alert.read" || *lg.ActorOfficerID != officerID ||
-		lg.ActorLabel != "Cán bộ giả lập" || lg.SourceService != "blockchain-service" || lg.LedgerRecordType != nil ||
+		lg.ActorLabel != "Cán bộ giả lập (Quản trị hệ thống)" || lg.SourceService != "blockchain-service" || lg.LedgerRecordType != nil ||
 		lg.ClientIP == nil || *lg.ClientIP != "10.80.12.40" {
 		t.Fatalf("dòng ghi lần đọc sai: %+v", lg)
 	}

@@ -264,7 +264,7 @@ func TestAdminProofPendingAndReadLog(t *testing.T) {
 		t.Fatalf("lọc pending qua HTTP: %d %v", code, m)
 	}
 	if n := queryInt(t, `SELECT count(*) FROM blockchain.audit_log WHERE category = 'data_access' AND actor_officer_id = $1
-		AND actor_label = 'Cán bộ' AND session_id = 'sid-gia-lap' AND source_event_id IS NULL`, officer); n != 3 {
+		AND actor_label = 'Quản trị hệ thống' AND actor_role_code = 'system_admin' AND session_id = 'sid-gia-lap' AND source_event_id IS NULL`, officer); n != 3 {
 		t.Fatalf("ba lần đọc thành công (proof, security-alerts, audit-logs) ghi ba dòng, được %d", n)
 	}
 	if _, err := e.worker.BuildOnce(ctx); err != nil {

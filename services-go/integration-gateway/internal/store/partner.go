@@ -23,15 +23,21 @@ type PartnerReceipt struct {
 	TraceID       string
 	Operation     string
 	PathMasked    string
-	HTTPStatus    int
-	Latency       time.Duration
-	At            time.Time
+	// HTTPStatus là mã trả cho lần đến đầu; DuplicateHTTPStatus cho lần đến trùng (QT-W2). Ghi vào nhật ký gọi.
+	HTTPStatus          int
+	DuplicateHTTPStatus int
+	// CaseCode là mã hồ sơ của thông báo nếu có (integration_call_log.case_code); sai dạng thì null.
+	CaseCode string
+	// Event dựng sự kiện kết quả với receipt_id; nil thì không phát (biên nhận để processed_at rỗng).
+	Event   func(receiptID string) (events.Outbox, error)
+	Latency time.Duration
+	At      time.Time
 }
 
-// ReceivePartnerWebhook ghi integration_webhook_receipt theo UNIQUE (endpoint_code, webhook_ref) (QT-W2) và một dòng
-// integration_call_log chiều inbound trong cùng giao dịch. Biên nhận để processed_at rỗng: chuyển kết quả cho
-// transaction-service cần hợp đồng sự kiện hoặc gRPC chưa có (báo cáo T3.1, mục Cần sửa hợp đồng); biên nhận chờ là
-// hàng đợi để không mất thông báo. Trả duplicate = true khi đã có biên nhận cùng mã.
+// ReceivePartnerWebhook ghi integration_webhook_receipt theo UNIQUE (endpoint_code, webhook_ref) (QT-W2), sự kiện kết
+// quả vào integration_outbox_event và một dòng integration_call_log chiều inbound trong CÙNG giao dịch (QT-W3, QT-W5),
+// rồi đặt processed_at. Trả duplicate = true khi đã có biên nhận cùng mã; lần trùng không phát lại sự kiện, trừ biên
+// nhận cũ chưa từng phát (processed_at rỗng, ví dụ nhận trước T3.1b): phát một lần rồi đặt processed_at.
 func (s *Store) ReceivePartnerWebhook(ctx context.Context, in PartnerReceipt) (receiptID string, duplicate bool, err error) {
 	err = s.tx(ctx, func(t pgx.Tx) error {
 		id := events.NewID()
@@ -40,18 +46,34 @@ func (s *Store) ReceivePartnerWebhook(ctx context.Context, in PartnerReceipt) (r
 			VALUES ($1, $2, $3, $4, $5, true, $6)
 			ON CONFLICT (endpoint_code, webhook_ref) DO NOTHING RETURNING id::text`,
 			id, in.Endpoint, in.WebhookRef, in.At, []byte(in.PayloadMasked), nullable(in.RequestID)).Scan(&receiptID)
-		result := "ok"
+		result, status, pending := "ok", in.HTTPStatus, true
 		if errors.Is(e, pgx.ErrNoRows) {
-			duplicate, result = true, "duplicate"
-			if e = t.QueryRow(ctx, `SELECT id::text FROM land_parcel.integration_webhook_receipt
-				WHERE endpoint_code = $1 AND webhook_ref = $2`, in.Endpoint, in.WebhookRef).Scan(&receiptID); e != nil {
+			duplicate, result, status = true, "duplicate", in.DuplicateHTTPStatus
+			var processed *time.Time
+			if e = t.QueryRow(ctx, `SELECT id::text, processed_at FROM land_parcel.integration_webhook_receipt
+				WHERE endpoint_code = $1 AND webhook_ref = $2 FOR UPDATE`, in.Endpoint, in.WebhookRef).Scan(&receiptID, &processed); e != nil {
 				return fmt.Errorf("đọc biên nhận trùng: %w", e)
 			}
+			pending = processed == nil
 		} else if e != nil {
 			return fmt.Errorf("ghi biên nhận webhook: %w", e)
 		}
+		if pending && in.Event != nil {
+			ev, err := in.Event(receiptID)
+			if err != nil {
+				return err
+			}
+			if err := insertOutbox(ctx, t, ev); err != nil {
+				return err
+			}
+			if _, err := t.Exec(ctx, `UPDATE land_parcel.integration_webhook_receipt SET processed_at = $2,
+				version = version + 1 WHERE id = $1`, receiptID, in.At); err != nil {
+				return fmt.Errorf("đánh dấu đã xử lý biên nhận webhook: %w", err)
+			}
+		}
 		return insertInbound(ctx, t, InboundCall{Endpoint: in.Endpoint, Operation: in.Operation, PathMasked: in.PathMasked,
-			HTTPStatus: in.HTTPStatus, ResultCode: result, Latency: in.Latency, TraceID: in.TraceID, RequestID: in.RequestID, At: in.At})
+			HTTPStatus: status, ResultCode: result, Latency: in.Latency, TraceID: in.TraceID, RequestID: in.RequestID, At: in.At,
+			CaseCode: in.CaseCode})
 	})
 	return receiptID, duplicate, err
 }
@@ -67,7 +89,9 @@ type InboundCall struct {
 	Latency    time.Duration
 	TraceID    string
 	RequestID  string
-	At         time.Time
+	// CaseCode là mã hồ sơ nếu có (integration_call_log.case_code); sai dạng thì null.
+	CaseCode string
+	At       time.Time
 }
 
 // RecordInbound ghi một lời gọi vào bị từ chối (sai chữ ký, sai lược đồ) vào integration_call_log.
@@ -86,10 +110,10 @@ func insertInbound(ctx context.Context, t pgx.Tx, in InboundCall) error {
 	}
 	_, err := t.Exec(ctx, `INSERT INTO land_parcel.integration_call_log
 		(id, occurred_at, endpoint_code, operation, direction, http_method, request_path_masked, http_status, result_code,
-		 error_class, latency_ms, retry_count, trace_id, request_id, masking_applied, payload_capture)
-		VALUES ($1, $2, $3, $4, 'inbound', 'POST', $5, $6, $7, $8, $9, 0, $10, $11, true, 'none')`,
+		 error_class, latency_ms, retry_count, trace_id, request_id, masking_applied, payload_capture, case_code)
+		VALUES ($1, $2, $3, $4, 'inbound', 'POST', $5, $6, $7, $8, $9, 0, $10, $11, true, 'none', $12)`,
 		events.NewID(), in.At, in.Endpoint, in.Operation, in.PathMasked, status, in.ResultCode, nullable(in.ErrorClass),
-		max(in.Latency.Milliseconds(), 0), trace, nullable(in.RequestID))
+		max(in.Latency.Milliseconds(), 0), trace, nullable(in.RequestID), callCaseCode(in.CaseCode))
 	if err != nil {
 		return fmt.Errorf("ghi nhật ký gọi kết nối chiều vào: %w", err)
 	}

@@ -80,6 +80,26 @@ type Config struct {
 	// 500). CẦN CHỐT: T3.1-EXPORT-THRESHOLD — nguồn chuẩn là system_setting export_approval_records của
 	// reporting-service; integration-gateway chưa có đường đọc nên để cấu hình.
 	ExportMaxRecords int `env:"GDDD_INTEGRATION_EXPORT_MAX_RECORDS" default:"500"`
+
+	// TaxPoll là tác vụ tax_obligation thăm dò tax_declaration_tracking (land_parcel V013, task T3.1b).
+	TaxPoll TaxPoll `prefix:"GDDD_TAX_POLL_"`
+
+	// TreasuryHoldingAccountPerCase bật TreasuryService.OpenHoldingAccount (mỗi hồ sơ một tài khoản tạm giữ). Mặc định
+	// false: transaction-service dùng một tài khoản tạm giữ chung (FinanceOptions.HoldingAccount). CẦN CHỐT: CC-15.
+	TreasuryHoldingAccountPerCase bool `env:"GDDD_TREASURY_HOLDING_ACCOUNT_PER_CASE" default:"false"`
+}
+
+// TaxPoll cấu hình tác vụ tax_obligation. CẦN CHỐT: CC-17 — tài liệu chưa có khoảng thăm dò, số lần tối đa (land_parcel
+// V013 ghi là cấu hình của integration-gateway). Mặc định dưới đây là đề xuất tạm của task T3.1b để compose chạy được;
+// MaxPolls = 0 là không tự bỏ theo dõi (không đặt số lần tối đa khi chưa chốt).
+type TaxPoll struct {
+	// Interval là khoảng giữa hai lần thăm dò một tờ khai.
+	Interval time.Duration `env:"INTERVAL" default:"1m"`
+	// MaxPolls là số lần thăm dò tối đa trước khi đánh dấu abandoned; 0 là không giới hạn.
+	MaxPolls int `env:"MAX_ATTEMPTS" default:"0"`
+	// BatchSize là số tờ khai mỗi lượt; Tick là chu kỳ tìm tờ khai đến hạn.
+	BatchSize int           `env:"BATCH_SIZE" default:"50"`
+	Tick      time.Duration `env:"TICK" default:"15s"`
 }
 
 // Partner là cấu hình một đầu nối đối tác (Cổng thanh toán, Kho bạc, Thuế, công chứng). Các số chưa có trong tài
@@ -282,6 +302,9 @@ func (c Config) Validate() error {
 	errs = append(errs, c.Treasury.validate("GDDD_TREASURY_", false, true)...)
 	errs = append(errs, c.Tax.validate("GDDD_TAX_", false, false)...)
 	errs = append(errs, c.Notary.validate("GDDD_NOTARY_", true, true)...)
+	if c.TaxPoll.Interval <= 0 || c.TaxPoll.BatchSize <= 0 || c.TaxPoll.Tick <= 0 || c.TaxPoll.MaxPolls < 0 {
+		errs = append(errs, errors.New("GDDD_TAX_POLL_INTERVAL, _BATCH_SIZE, _TICK phải > 0; GDDD_TAX_POLL_MAX_ATTEMPTS không âm"))
+	}
 	if c.ExportMaxRecords <= 0 {
 		errs = append(errs, errors.New("GDDD_INTEGRATION_EXPORT_MAX_RECORDS phải > 0"))
 	}

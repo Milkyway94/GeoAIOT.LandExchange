@@ -8,7 +8,9 @@ Cách kiểm: gửi yêu cầu THẬT tới APISIX (bộ định tuyến thật,
 của contracts/openapi, mỗi yêu cầu một X-Request-Id riêng, rồi đọc nhật ký truy cập của gateway (config.yaml:
 route_id, upstream_addr, upstream_status) theo X-Request-Id:
   1. Cụm đúng: /admin/** vào gateway quản trị, đường dẫn khác vào gateway công khai. Gửi cùng đường dẫn sang
-     cụm còn lại phải bị chính gateway trả 404 (route_id "-"), không có upstream.
+     cụm còn lại phải bị chính gateway trả 404 (route_id "-"), không có upstream. Ngoại lệ (T3.6): hai danh mục
+     công khai /land-types, /admin-units phục vụ ở cả hai cụm (cổng quản trị đọc cùng nguồn), kiểm như tuyến
+     công khai ở cả hai.
   2. Có tuyến khớp: route_id khác "-". 404 do gateway sinh (không tuyến nào khớp) là LỖI; 404 do service trả
      (upstream_status có giá trị, đối tượng giả không có) là bình thường.
   3. Đúng service đích: upstream_id của tuyến đã khớp (đọc từ apisix-*.yaml) là service khai đường dẫn đó trong
@@ -61,6 +63,8 @@ SAFE = ("GET",)
 # ADR-010: lớp tile có hàm MVT trong infra/geo-tile đi thẳng pg_tileserv, không qua service sở hữu.
 TILE_DIRECT = {"/tiles/listings/{z}/{x}/{y}.mvt", "/tiles/admin-units/{z}/{x}/{y}.mvt",
                "/tiles/parcels/{z}/{x}/{y}.mvt"}
+# Danh mục công khai mà cổng quản trị đọc cùng nguồn qua cụm quản trị (T3.6): phục vụ ở cả hai cụm, không token.
+BOTH_CLUSTERS = {"/land-types", "/admin-units"}
 # upstream_id trong apisix-*.yaml → dịch vụ Compose.
 COMPOSE_SERVICE = {"geo-tile": "pg-tileserv", "keycloak": "keycloak"}
 # Chờ tối đa khi gặp 429. Đủ cho cửa sổ 1 phút; tuyến cửa sổ 1 giờ (tải tệp, kết xuất) còn 429 sau lần gửi lại
@@ -215,6 +219,10 @@ def plan(ops, citizen, officer):
         label = f"{method} {path}"
         reqs.append({"label": label, "cluster": cluster, "method": method, "url": url, "token": token,
                      "mode": mode, "expected": expected, "service": service})
+        if path in BOTH_CLUSTERS:
+            reqs.append({"label": label, "cluster": other, "method": method, "url": url, "token": None,
+                         "mode": "anonymous", "expected": expected, "service": service})
+            continue
         reqs.append({"label": label, "cluster": other, "method": method, "url": url, "token": None,
                      "mode": "wrong-cluster", "expected": None, "service": service})
     return reqs

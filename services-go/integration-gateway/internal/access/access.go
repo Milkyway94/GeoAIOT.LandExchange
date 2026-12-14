@@ -27,6 +27,9 @@ const (
 	PermSyncTrigger = "parcel.sync.trigger"
 	// PermIntegrationLogRead: xem lịch sử phiên đồng bộ GET /admin/sync-jobs (task T2.C3).
 	PermIntegrationLogRead = "integration.log.read"
+	// PermIntegrationRead: xem danh sách và trạng thái đầu nối GET /admin/integrations, /admin/integrations/{code}
+	// (identity V005, task T3.C1, docs/04 QT-IL8).
+	PermIntegrationRead = "integration.read"
 )
 
 // ErrOfficerNotFound báo identity-service không có cán bộ mang mã này.

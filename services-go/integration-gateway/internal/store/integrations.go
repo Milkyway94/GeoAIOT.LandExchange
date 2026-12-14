@@ -34,6 +34,11 @@ type Endpoint struct {
 	RiskNote          *string
 	IsActive          bool
 	Version           int
+	// Calls24h, P95LatencyMs24h, Rejected24h tính từ integration_call_log 24 giờ qua (QT-IL8, T3.C1): rejected là
+	// error_class auth hoặc rate_limit; P95 null khi không có lần gọi.
+	Calls24h        int
+	P95LatencyMs24h *int
+	Rejected24h     int
 }
 
 // EndpointMeta là IntegrationMeta (OpenAPI).
@@ -93,6 +98,9 @@ func (s *Store) ListEndpoints(ctx context.Context, sc Scope, now time.Time) ([]E
 			v := latSum / latN
 			m.AvgLatencyMs = &v
 		}
+		if err := endpointStats(ctx, t, out, now.Add(-24*time.Hour)); err != nil {
+			return err
+		}
 		var ok int
 		if err := t.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE error_class IS NULL)
 			FROM land_parcel.integration_call_log WHERE occurred_at >= $1`, now.Add(-24*time.Hour)).Scan(&m.Calls24h, &ok); err != nil {
@@ -116,7 +124,15 @@ func (s *Store) GetEndpoint(ctx context.Context, sc Scope, code string) (Endpoin
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.New(apperr.NotFound)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		one := []Endpoint{e}
+		if err := endpointStats(ctx, t, one, time.Now().Add(-24*time.Hour)); err != nil {
+			return err
+		}
+		e = one[0]
+		return nil
 	})
 	return e, err
 }
@@ -160,6 +176,39 @@ func (s *Store) PatchEndpoint(ctx context.Context, sc Scope, code string, versio
 	return after, err
 }
 
+// endpointStats điền số liệu 24 giờ của từng đầu nối trong một câu truy vấn.
+func endpointStats(ctx context.Context, t pgx.Tx, eps []Endpoint, since time.Time) error {
+	rows, err := t.Query(ctx, `SELECT endpoint_code, count(*)::int,
+		  (percentile_disc(0.95) WITHIN GROUP (ORDER BY latency_ms))::int,
+		  (count(*) FILTER (WHERE error_class IN ('auth', 'rate_limit')))::int
+		FROM land_parcel.integration_call_log WHERE occurred_at >= $1 GROUP BY endpoint_code`, since)
+	if err != nil {
+		return fmt.Errorf("số liệu gọi 24 giờ theo đầu nối: %w", err)
+	}
+	defer rows.Close()
+	type stat struct {
+		calls, rejected int
+		p95             *int
+	}
+	byCode := map[string]stat{}
+	for rows.Next() {
+		var code string
+		var st stat
+		if err := rows.Scan(&code, &st.calls, &st.p95, &st.rejected); err != nil {
+			return fmt.Errorf("đọc số liệu gọi 24 giờ: %w", err)
+		}
+		byCode[code] = st
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range eps {
+		st := byCode[eps[i].Code]
+		eps[i].Calls24h, eps[i].P95LatencyMs24h, eps[i].Rejected24h = st.calls, st.p95, st.rejected
+	}
+	return nil
+}
+
 // Call là một dòng integration_call_log theo IntegrationApiCall (OpenAPI).
 type Call struct {
 	ID                  string
@@ -174,6 +223,8 @@ type Call struct {
 	TraceID             string
 	CorrelatedSyncJobID *string
 	MessageBodyRecorded bool
+	// CaseCode là mã hồ sơ của lần gọi nếu có (land_parcel V013).
+	CaseCode *string
 }
 
 // CallFilter là bộ lọc nhật ký gọi.
@@ -182,6 +233,7 @@ type CallFilter struct {
 	ResultCode   string
 	From, To     *time.Time
 	MinLatencyMs *int
+	CaseCode     string
 }
 
 // CallCursor là vị trí keyset (occurred_at, id) giảm dần.
@@ -191,12 +243,12 @@ type CallCursor struct {
 }
 
 const callCols = `id::text, endpoint_code, operation, direction::text, occurred_at, http_status, result_code, latency_ms,
-  retry_count, trace_id, correlated_sync_job_id::text, payload_capture = 'verbose_window'`
+  retry_count, trace_id, correlated_sync_job_id::text, payload_capture = 'verbose_window', case_code`
 
 func scanCall(row pgx.Row) (Call, error) {
 	var c Call
 	err := row.Scan(&c.ID, &c.EndpointCode, &c.Operation, &c.Direction, &c.OccurredAt, &c.HTTPStatus, &c.ResultCode,
-		&c.LatencyMs, &c.RetryCount, &c.TraceID, &c.CorrelatedSyncJobID, &c.MessageBodyRecorded)
+		&c.LatencyMs, &c.RetryCount, &c.TraceID, &c.CorrelatedSyncJobID, &c.MessageBodyRecorded, &c.CaseCode)
 	return c, err
 }
 
@@ -220,6 +272,9 @@ func (f CallFilter) where(args []any) (string, []any) {
 	}
 	if f.MinLatencyMs != nil {
 		add("latency_ms >= $%d", *f.MinLatencyMs)
+	}
+	if f.CaseCode != "" {
+		add("case_code = $%d", f.CaseCode)
 	}
 	if len(conds) == 0 {
 		return "true", args

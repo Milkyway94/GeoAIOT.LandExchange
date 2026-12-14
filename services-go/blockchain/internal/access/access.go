@@ -47,7 +47,10 @@ type Context struct {
 	Active          bool
 	RoleCodes       []string
 	PermissionCodes []string
-	IsCityWide      bool
+	// Roles là vai trò đang hiệu lực kèm mã quyền của riêng từng vai trò (OfficerRole.permission_codes, T2.C10),
+	// dùng chọn vai trò thẩm quyền theo docs/06 AC-060.
+	Roles      []Role
+	IsCityWide bool
 	// AdminUnitCodes là mã phường, xã đã giải từ phạm vi; rỗng khi IsCityWide.
 	AdminUnitCodes []string
 	// HasUnscopedRole: có vai trò đang hiệu lực với role.requires_data_scope = false (quản trị hệ
@@ -56,6 +59,39 @@ type Context struct {
 	CanViewCaseContent bool
 	// SessionActive: kết quả kiểm phiên theo sid; nil khi không gửi sid.
 	SessionActive *bool
+}
+
+// Role là một vai trò đang hiệu lực và mã quyền của riêng vai trò đó.
+type Role struct {
+	Code            string
+	PermissionCodes []string
+}
+
+// authorityOrder là thứ tự cố định chọn vai trò thẩm quyền (docs/06 AC-060).
+var authorityOrder = []string{"receiving_officer", "verification_officer", "unit_leader", "statistics_officer", "system_admin"}
+
+// AuthorityRole chọn vai trò thẩm quyền của thao tác cần mã quyền permission (docs/06 AC-060): vai trò đầu tiên theo
+// thứ tự cố định có mã quyền đó. Khi identity-service không trả mã quyền theo vai trò (mọi danh sách rỗng): đúng một
+// vai trò thì trả vai trò đó, nhiều vai trò thì rỗng (không đoán).
+func (c Context) AuthorityRole(permission string) string {
+	anyPerms := false
+	for _, r := range c.Roles {
+		anyPerms = anyPerms || len(r.PermissionCodes) > 0
+	}
+	if !anyPerms {
+		if len(c.RoleCodes) == 1 {
+			return c.RoleCodes[0]
+		}
+		return ""
+	}
+	for _, code := range authorityOrder {
+		for _, r := range c.Roles {
+			if r.Code == code && slices.Contains(r.PermissionCodes, permission) {
+				return code
+			}
+		}
+	}
+	return ""
 }
 
 // Has cho biết cán bộ đang hoạt động và có mã quyền.
@@ -126,6 +162,7 @@ func FromResponse(resp *idv1.GetOfficerAccessContextResponse) Context {
 	}
 	for _, r := range resp.GetRoles() {
 		c.RoleCodes = append(c.RoleCodes, r.GetRoleCode())
+		c.Roles = append(c.Roles, Role{Code: r.GetRoleCode(), PermissionCodes: slices.Clone(r.GetPermissionCodes())})
 		c.HasUnscopedRole = c.HasUnscopedRole || !r.GetRequiresDataScope()
 	}
 	c.PermissionCodes = slices.Clone(resp.GetPermissionCodes())

@@ -6,8 +6,13 @@ import (
 	"log/slog"
 	"time"
 
+	"google.golang.org/grpc"
+
+	igv1 "gddd-cantho/libs/go/gen/proto/gddd/integrationgateway/v1"
+
 	"gddd-cantho/services-go/integration-gateway/internal/config"
 	"gddd-cantho/services-go/integration-gateway/internal/connector"
+	"gddd-cantho/services-go/integration-gateway/internal/grpcapi"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
 	"gddd-cantho/services-go/integration-gateway/internal/monitor"
 	"gddd-cantho/services-go/integration-gateway/internal/notary"
@@ -15,13 +20,13 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/signature"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/tax"
+	"gddd-cantho/services-go/integration-gateway/internal/taxjob"
 	"gddd-cantho/services-go/integration-gateway/internal/treasury"
 	"gddd-cantho/services-go/integration-gateway/internal/webhook"
 )
 
-// partners là bốn bộ chuyển đổi đối tác (task T3.1). Chưa có dịch vụ gRPC nào phơi chúng cho transaction-service vì
-// contracts/proto chưa có PaymentGatewayService, TreasuryService, TaxService, NotaryService (báo cáo T3.1, mục Cần
-// sửa hợp đồng); khi hợp đồng có, đăng ký server gRPC trên các client này.
+// partners là bốn bộ chuyển đổi đối tác (task T3.1), phơi cho transaction-service qua PaymentGatewayService,
+// TreasuryService, TaxService, NotaryService (task T3.1b, registerPartnerServices).
 type partners struct {
 	Payment  *payment.Client
 	Treasury *treasury.Client
@@ -53,7 +58,7 @@ func newPartnerClient(ctx context.Context, st *store.Store, code string, p confi
 	return c, mon, nil
 }
 
-func partnerWebhook(code, path, label string, p config.Partner, parse func([]byte) (string, error),
+func partnerWebhook(code, path, label string, p config.Partner, parse func([]byte) (webhook.Parsed, error),
 	respond func(string, string, bool) (int, any)) webhook.Partner {
 	cidrs, _ := config.ParseCIDRs(p.WebhookAllowedCIDRs)
 	return webhook.Partner{Endpoint: code, Path: path, Label: label, AllowedCIDRs: cidrs, Parse: parse, Respond: respond,
@@ -92,4 +97,19 @@ func wirePartners(ctx context.Context, cfg config.Config, st *store.Store, logge
 			webhook.ParseNotary, webhook.RespondReceipt),
 	}}
 	return out, nil
+}
+
+// registerPartnerServices đăng ký bốn server gRPC đầu nối (contracts/proto/gddd/integrationgateway/v1, task T3.C1) trên
+// các bộ chuyển đổi đã dựng, và dựng tác vụ tax_obligation.
+func registerPartnerServices(gs *grpc.Server, p *partners, cfg config.Config, st *store.Store, logger *slog.Logger) *taxjob.Poller {
+	base := func(c config.Partner) grpcapi.PartnerBase {
+		return grpcapi.PartnerBase{Endpoints: st, CallTimeout: c.HTTPTimeout, DeadlineMargin: cfg.Ilis.GRPCDeadlineMargin, Logger: logger}
+	}
+	igv1.RegisterPaymentGatewayServiceServer(gs, &grpcapi.PaymentServer{PartnerBase: base(cfg.Payment), Payment: p.Payment})
+	igv1.RegisterTreasuryServiceServer(gs, &grpcapi.TreasuryServer{PartnerBase: base(cfg.Treasury), Treasury: p.Treasury,
+		Queue: st, HoldingAccountPerCase: cfg.TreasuryHoldingAccountPerCase})
+	igv1.RegisterTaxServiceServer(gs, &grpcapi.TaxServer{PartnerBase: base(cfg.Tax), Tax: p.Tax, Tracker: st})
+	igv1.RegisterNotaryServiceServer(gs, &grpcapi.NotaryServer{PartnerBase: base(cfg.Notary), Notary: p.Notary})
+	return &taxjob.Poller{Store: st, Tax: p.Tax, Interval: cfg.TaxPoll.Interval, MaxPolls: cfg.TaxPoll.MaxPolls,
+		BatchSize: cfg.TaxPoll.BatchSize, Logger: logger}
 }
