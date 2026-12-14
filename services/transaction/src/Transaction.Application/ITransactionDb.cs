@@ -54,6 +54,27 @@ public interface ITransactionDb
     /// <summary>shared.public_land_parcel (view công khai).</summary>
     DbSet<PublicLandParcelRow> PublicParcels { get; }
 
+    /// <summary>transaction.payment_order.</summary>
+    DbSet<PaymentOrder> PaymentOrders { get; }
+
+    /// <summary>transaction.fee_item.</summary>
+    DbSet<FeeItem> FeeItems { get; }
+
+    /// <summary>transaction.payment_transaction.</summary>
+    DbSet<PaymentTransaction> PaymentTransactions { get; }
+
+    /// <summary>transaction.escrow_deposit.</summary>
+    DbSet<EscrowDeposit> EscrowDeposits { get; }
+
+    /// <summary>transaction.escrow_movement (chỉ INSERT).</summary>
+    DbSet<EscrowMovement> EscrowMovements { get; }
+
+    /// <summary>transaction.treasury_reconciliation.</summary>
+    DbSet<TreasuryReconciliation> Reconciliations { get; }
+
+    /// <summary>Ngữ cảnh phạm vi hiện hành (bản ghi đối soát chưa gắn hồ sơ chỉ phạm vi toàn thành phố thấy).</summary>
+    Gddd.DataScope.DataScopeContext DataScope { get; }
+
     /// <summary>DbContext để ghi outbox và mở giao dịch.</summary>
     DbContext Context { get; }
 

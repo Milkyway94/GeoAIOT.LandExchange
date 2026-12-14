@@ -78,6 +78,15 @@ public sealed class TransactionCase : IAdminUnitScoped, ICaseContent
 
     public string? NotaryOrganizationName { get; set; }
 
+    /// <summary>Số hợp đồng công chứng (bước 6).</summary>
+    public string? NotarizedContractNo { get; set; }
+
+    /// <summary>Thời điểm công chứng (bước 6); release_out chỉ được ghi khi đã có (QT-F12).</summary>
+    public DateTimeOffset? NotarizedAt { get; set; }
+
+    /// <summary>Giấy chứng nhận mới do iLIS cấp ở bước 7 (land_parcel.certificate.id).</summary>
+    public Guid? NewCertificateId { get; set; }
+
     public bool IsPartial { get; set; }
 
     public decimal? PartialAreaM2 { get; set; }
