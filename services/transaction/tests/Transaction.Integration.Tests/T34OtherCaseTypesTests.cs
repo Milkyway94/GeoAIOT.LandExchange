@@ -19,7 +19,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
     public async Task Mortgage_SevenSteps_NoListingNoEscrow_CompletedWithoutCertificate()
     {
         var d = await DraftAsync("mortgage",
-            new JsonObject { ["role"] = "mortgagee", ["party_kind"] = "organization", ["tax_code"] = "0300000000" });
+            Organization("mortgagee", "0300000000"));
         var mortgagee = await PartyIdAsync(d, "mortgagee");
 
         // QT-MD3: không có term_to thì term_note bắt buộc.
@@ -37,11 +37,30 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         var wrongParty = await PutDetailAsync(d, "mortgage-detail", MortgageBody(await PartyIdAsync(d, "mortgagor")));
         Assert.Equal(400, wrongParty.Status);
 
-        var put = await PutDetailAsync(d, "mortgage-detail", MortgageBody(mortgagee));
+        // QT-MD5: trường chỉ đọc gửi lên bị bỏ qua, liệt kê ở meta.ignored_fields; QT-MD7: chi nhánh, mục đích vay.
+        var body = MortgageBody(mortgagee);
+        body["registration_no"] = "TU-KHAI-GL";
+        body["credit_institution_branch"] = "Chi nhánh Ninh Kiều (giả lập)";
+        body["loan_purpose"] = "housing";
+        var put = await PutDetailAsync(d, "mortgage-detail", body);
         Assert.True(put.Status == 200, put.Body);
         OpenApiContract.AssertResponse("/cases/{id}/mortgage-detail", "put", 200, put.Body);
         Assert.Equal(1_000_000_000, put.Data["secured_amount_vnd"]!.GetValue<long>());
         Assert.Null(put.Data["registered_at"]);
+        Assert.Null(put.Data["registration_no"]);
+        Assert.Equal("housing", put.Data["loan_purpose"]!.GetValue<string>());
+        Assert.Equal("Chi nhánh Ninh Kiều (giả lập)", put.Data["credit_institution_branch"]!.GetValue<string>());
+        Assert.Equal(["registration_no"], put.Meta!["ignored_fields"]!.AsArray().Select(x => x!.GetValue<string>()));
+        Assert.Equal(400, (await PutDetailAsync(d, "mortgage-detail", With(MortgageBody(mortgagee), "loan_purpose", "speculation"))).Status);
+
+        // Bên nhận thế chấp là tổ chức: trường của tổ chức trả về; dòng *-detail trỏ tới không xoá được qua PATCH (QT-C9f).
+        var party = await PartyAsync(d, "mortgagee");
+        Assert.Equal("0300000000", party["tax_code"]!.GetValue<string>());
+        Assert.Equal("Ngân hàng Giả Lập", party["full_name"]!.GetValue<string>());
+        var drop = await Api.SendAsync(fixture.Citizen(d.Owner), HttpMethod.Patch, "/api/v1/cases/" + d.Id,
+            new JsonObject { ["parties"] = new JsonArray() }, ifMatch: await CitizenVersionAsync(d));
+        Assert.Equal(400, drop.Status);
+        Assert.Contains("party_referenced", drop.Body, StringComparison.Ordinal);
 
         // Hình thức khác không khai được bảng của hình thức này.
         var wrongType = await PutDetailAsync(d, "lease-detail", LeaseBody(mortgagee, "2027-12-31"));
@@ -54,10 +73,14 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         // Không thuế, không lệ phí trước bạ; phí đăng ký thế chấp chưa có mức (CẦN CHỐT: T3.4-FEE-MORTGAGE-REG).
         Assert.DoesNotContain(estimate.Data["items"]!.AsArray(), i => i!["fee_type"]!.GetValue<string>() is "personal_income_tax" or "registration_fee");
 
-        var code = await SubmitAndApproveAsync(d);
+        var (code, approve) = await SubmitAndApproveAsync(d);
+        // QT-AC14: giá trị so ngưỡng duyệt hai cấp của thế chấp là số tiền được bảo đảm.
+        Assert.Equal("secured_amount", approve["transaction_value_basis"]!.GetValue<string>());
+        Assert.Equal(1_000_000_000, approve["transaction_value_vnd"]!.GetValue<long>());
         await NotarizeAsync(d, code);
         await RegisterAndCompleteAsync(d, certificate: null, caseType: "mortgage");
         Assert.NotNull(await fixture.ScalarAsync<DateTime?>("SELECT registered_at FROM transaction.case_mortgage_detail WHERE case_id = @id", ("id", Guid.Parse(d.Id))));
+        Assert.Equal("DKTC-GL-" + code, await fixture.ScalarAsync<string>("SELECT registration_no FROM transaction.case_mortgage_detail WHERE case_id = @id", ("id", Guid.Parse(d.Id))));
     }
 
     [Fact]
@@ -65,6 +88,11 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
     {
         var d = await DraftAsync("lease", Citizen("lessee"));
         var lessee = await PartyIdAsync(d, "lessee");
+        var semiannual = await PutDetailAsync(d, "lease-detail", With(With(LeaseBody(lessee, "2031-12-31"), "rent_cycle", "semiannual"), "land_use_purpose", "Trồng cây ăn trái (giả lập)"));
+        Assert.True(semiannual.Status == 200, semiannual.Body);
+        Assert.Equal("semiannual", semiannual.Data["rent_cycle"]!.GetValue<string>());
+        Assert.Equal("Trồng cây ăn trái (giả lập)", semiannual.Data["land_use_purpose"]!.GetValue<string>());
+        Assert.Empty(semiannual.Meta!["ignored_fields"]!.AsArray());
         var put = await PutDetailAsync(d, "lease-detail", LeaseBody(lessee, "2031-12-31"));
         Assert.True(put.Status == 200, put.Body);
         OpenApiContract.AssertResponse("/cases/{id}/lease-detail", "put", 200, put.Body);
@@ -79,7 +107,16 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         // Bên cho thuê là người lập hồ sơ: khoản phí đăng ký biến động là của mình (CẦN CHỐT: T3.4-FEE-PAYER).
         Assert.True(change!["is_mine"]!.GetValue<bool>());
 
-        var code = await SubmitAndApproveAsync(d);
+        var (code, approve) = await SubmitAndApproveAsync(d);
+        // QT-AC14: tổng tiền thuê 5 năm (2027-01-01 đến 2031-12-31, theo năm, kỳ lẻ tính tròn).
+        Assert.Equal("total_rent", approve["transaction_value_basis"]!.GetValue<string>());
+        Assert.Equal(600_000_000, approve["transaction_value_vnd"]!.GetValue<long>());
+
+        // QT-LD5: allowed-case-types trả lease_to của hồ sơ cho thuê đang mở.
+        var allowed = await Api.GetAsync(fixture.Citizen(d.Owner), $"/api/v1/me/parcels/{d.Parcel.Info.ParcelCode}/allowed-case-types");
+        Assert.True(allowed.Status == 200, allowed.Body);
+        Assert.Equal("2031-12-31", allowed.Data["open_cases"]!.AsArray().Single()!["lease_to"]!.GetValue<string>());
+
         await NotarizeAsync(d, code);
         await RegisterAndCompleteAsync(d, certificate: null, caseType: "lease");
     }
@@ -116,61 +153,128 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal(4_000_000, registration!["amount_vnd"]!.GetValue<long>());
         Assert.False(registration["is_mine"]!.GetValue<bool>());
 
-        var code = await SubmitAndApproveAsync(d);
+        var (code, approve) = await SubmitAndApproveAsync(d);
+        Assert.Equal("declared_price", approve["transaction_value_basis"]!.GetValue<string>());
         await NotarizeAsync(d, code);
         Assert.True(await ProcessAsync("case.state_changed", StateChanged(d.Id, code)));
         var declaration = Assert.Single(fixture.Treasury.Declarations.Values, x => x.CaseCode == code);
         Assert.Equal(800_000_000, declaration.DeclaredPriceVnd);
+        Assert.Equal(d.Id, declaration.CaseId);
+        // Bên trên tờ khai mang vai thật (donor, donee), không còn transferor/transferee.
+        Assert.Equal(["Donee", "Donor"], declaration.Parties.Select(x => x.Role.ToString()).Order(StringComparer.Ordinal));
         Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code)));
-        await RegisterAndCompleteAsync(d, certificate: Guid.NewGuid(), caseType: "gift");
+        // Thông báo ghi payer_role kiểu cũ (transferee): đổi sang vai bên nhận tặng cho (trg_fee_item_payer_role).
+        Assert.Equal(2L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.fee_item WHERE case_id = @id AND determined_by = 'tax_office' AND payer_role = 'donee'", ("id", Guid.Parse(d.Id))));
+        await RegisterAndCompleteAsync(d, certificate: fixture.Parcels.IssueCertificate(d.Parcel.Info.Id), caseType: "gift");
     }
 
     [Fact]
-    public async Task Inheritance_MultipleHeirs_SevenSteps_TaxNotSentWithoutPrice()
+    public async Task Inheritance_ByHeir_TwoUnlinkedHeirs_OwnShareById_SevenSteps()
     {
-        var ownerNationalId = FakeCitizens.NewNationalId();
-        var d = await DraftAsync("inheritance", null, ownerNationalId: ownerNationalId, parties: new JsonArray(
-            Citizen("heir", sharePct: 60, relation: "con", nationalId: ownerNationalId),
-            Citizen("heir", sharePct: 40, relation: "con"),
-            Citizen("decedent")));
-        // Người lập hồ sơ khai lại chính mình: cập nhật dòng của mình, không sinh dòng trùng.
-        Assert.Equal(2L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.case_party WHERE case_id = @id AND role = 'heir'", ("id", Guid.Parse(d.Id))));
+        // QT-C2a: người lập hồ sơ là người thừa kế, khai số định danh người để lại di sản; hệ thống tự tạo dòng decedent và heir.
+        // Hai người thừa kế khác chưa đăng nhập sàn (citizen_id rỗng) ghi được cùng lúc (transaction V009, uq_case_party_nid).
+        var d = await DraftAsync("inheritance", null, parties: new JsonArray(
+            Me("heir", sharePct: 40, relation: "con"),
+            Citizen("heir", sharePct: 30, relation: "con"),
+            Citizen("heir", sharePct: 30, relation: "con")));
+        var caseId = Guid.Parse(d.Id);
+        Assert.Equal(3L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.case_party WHERE case_id = @id AND role = 'heir'", ("id", caseId)));
+        Assert.Equal(2L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.case_party WHERE case_id = @id AND role = 'heir' AND citizen_id IS NULL", ("id", caseId)));
+        Assert.Equal(d.Owner, await fixture.ScalarAsync<Guid>(
+            "SELECT citizen_id FROM transaction.case_party WHERE case_id = @id AND role = 'heir' AND citizen_link_method = 'creator'", ("id", caseId)));
+        var detail = await Api.GetAsync(fixture.Citizen(d.Owner), "/api/v1/cases/" + d.Id);
+        OpenApiContract.AssertResponse("/cases/{id}", "get", 200, detail.Body);
+        var parties = detail.Data["parties"]!.AsArray();
+        var mine = Assert.Single(parties, x => x!["is_me"]!.GetValue<bool>());
+        Assert.Equal("heir", mine!["role"]!.GetValue<string>());
+        Assert.Equal(40m, mine["share_pct"]!.GetValue<decimal>());
+        var decedent = Assert.Single(parties, x => x!["role"]!.GetValue<string>() == "decedent");
+        Assert.Equal("Nguyễn Văn Giả Lập", decedent!["full_name"]!.GetValue<string>());
+        Assert.False(decedent["is_me"]!.GetValue<bool>());
 
-        var put = await PutDetailAsync(d, "inheritance-detail", InheritanceBody(await PartyIdAsync(d, "decedent")));
+        // Cùng người hai dòng cùng vai: chỉ mục uq_case_party_nid chặn, 409.
+        var dup = Citizen("heir", sharePct: 10);
+        var duplicate = await Api.SendAsync(fixture.Citizen(d.Owner), HttpMethod.Patch, "/api/v1/cases/" + d.Id, new JsonObject
+        {
+            ["parties"] = new JsonArray([.. KeepAll(parties), dup, dup.DeepClone()]),
+        }, ifMatch: await CitizenVersionAsync(d));
+        Assert.Equal(409, duplicate.Status);
+
+        var put = await PutDetailAsync(d, "inheritance-detail", With(With(InheritanceBody(decedent["id"]!.GetValue<string>()),
+            "decedent_died_on", "2026-10-02"), "decedent_last_residence_text", "Phường Tân An, thành phố Cần Thơ (giả lập)"));
         Assert.True(put.Status == 200, put.Body);
         OpenApiContract.AssertResponse("/cases/{id}/inheritance-detail", "put", 200, put.Body);
         Assert.Equal(100m, put.Data["heir_share_total"]!.GetValue<decimal>());
+        Assert.Equal("2026-10-02", put.Data["decedent_died_on"]!.GetValue<string>());
 
         // QT-ID4b: đổi sang chia theo diện tích khi các dòng heir đang khai tỷ lệ.
-        var mode = await PutDetailAsync(d, "inheritance-detail", With(InheritanceBody(await PartyIdAsync(d, "decedent")), "share_mode", "area"));
+        var mode = await PutDetailAsync(d, "inheritance-detail", With(InheritanceBody(decedent["id"]!.GetValue<string>()), "share_mode", "area"));
         Assert.Equal(400, mode.Status);
         OpenApiContract.AssertError(mode.Body, "VALIDATION_FAILED");
 
-        // Theo di chúc thì số di chúc bắt buộc.
-        var will = await PutDetailAsync(d, "inheritance-detail", With(InheritanceBody(await PartyIdAsync(d, "decedent")), "basis", "will"));
-        Assert.Equal(400, will.Status);
-        await AssertDetailInCaseAsync(d, "inheritance_detail");
-
-        var code = await SubmitAndApproveAsync(d);
+        var (code, approve) = await SubmitAndApproveAsync(d);
+        // QT-AC14: thừa kế không khai giá thì so ngưỡng bằng giá tham chiếu.
+        Assert.Equal("reference_price", approve["transaction_value_basis"]!.GetValue<string>());
         await NotarizeAsync(d, code);
-        // Không khai giá: không gửi tờ khai (TaxService nhận declared_price_vnd > 0), ghi lịch sử nội bộ (CẦN CHỐT: T3.4-TAX-ZERO-PRICE).
+        // CC-211 (tax_service.proto, T3.C2): không khai giá vẫn gửi tờ khai, giá khai 0, kèm giá tham chiếu và case_id.
         Assert.True(await ProcessAsync("case.state_changed", StateChanged(d.Id, code)));
-        Assert.DoesNotContain(fixture.Treasury.Declarations.Values, x => x.CaseCode == code);
-        Assert.Equal(1L, await fixture.ScalarAsync<long>(
-            "SELECT count(*) FROM transaction.case_state_history WHERE case_id = @id AND action_code = 'note' AND reason_text LIKE '%tặng cho, thừa kế không khai giá%'",
-            ("id", Guid.Parse(d.Id))));
+        var declaration = Assert.Single(fixture.Treasury.Declarations.Values, x => x.CaseCode == code);
+        Assert.Equal(0, declaration.DeclaredPriceVnd);
+        Assert.True(declaration.ReferencePriceVnd > 0);
+        Assert.Equal(d.Id, declaration.CaseId);
+        Assert.Equal(3, declaration.Parties.Count);
+        Assert.All(declaration.Parties, x => Assert.Equal("Heir", x.Role.ToString()));
         Assert.True(await ProcessAsync("tax.notice_received", WaivedNotice(d.Id, code)));
-        await RegisterAndCompleteAsync(d, certificate: Guid.NewGuid(), caseType: "inheritance");
+        await RegisterAndCompleteAsync(d, certificate: fixture.Parcels.IssueCertificate(d.Parcel.Info.Id), caseType: "inheritance");
+    }
+
+    [Fact]
+    public async Task Inheritance_DecedentNationalId_Rules()
+    {
+        var heir = NewCitizen();
+        fixture.Citizens.NationalIds[heir] = FakeCitizens.NewNationalId();
+        var decedentId = FakeCitizens.NewNationalId();
+        var parcel = await fixture.NewParcelAsync(Seed.UnitTa, NewCitizen(), ownerNationalId: decedentId);
+        var client = fixture.Citizen(heir);
+        async Task<ApiResponse> Create(JsonObject body) => await Api.SendAsync(client, HttpMethod.Post, "/api/v1/cases", body, idempotent: true);
+
+        // Thiếu: 400; gửi kèm hình thức khác: 400.
+        Assert.Equal(400, (await Create(new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = "inheritance" })).Status);
+        Assert.Equal(400, (await Create(new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = "transfer", ["decedent_national_id"] = decedentId })).Status);
+        // Không khớp chủ sử dụng đang đứng tên: 403 không kèm details, không tạo nháp.
+        var wrong = await Create(new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = "inheritance", ["decedent_national_id"] = FakeCitizens.NewNationalId() });
+        Assert.Equal(403, wrong.Status);
+        OpenApiContract.AssertError(wrong.Body, "PERMISSION_DENIED");
+        Assert.DoesNotContain("details\":[{", wrong.Body, StringComparison.Ordinal);
+        Assert.Equal(0L, await fixture.ScalarAsync<long>("SELECT count(*) FROM shared.transaction_case WHERE parcel_id = @p", ("p", parcel.Info.Id)));
+        // Người thừa kế không phải chủ sử dụng: hình thức khác vẫn 403 (QT-C2).
+        Assert.Equal(403, (await Create(new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = "gift" })).Status);
+
+        var ok = await Create(new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = "inheritance", ["decedent_national_id"] = decedentId });
+        Assert.True(ok.Status == 201, ok.Body);
+        Assert.DoesNotContain(decedentId, ok.Body, StringComparison.Ordinal);
+
+        // Dòng decedent không xoá, không khai thêm được; đổi hình thức khỏi thừa kế bị chặn.
+        var id = ok.Data["id"]!.GetValue<string>();
+        var addDecedent = await Api.SendAsync(client, HttpMethod.Patch, "/api/v1/cases/" + id,
+            new JsonObject { ["parties"] = new JsonArray(Citizen("decedent")) }, ifMatch: ok.Version);
+        Assert.Equal(400, addDecedent.Status);
+        var empty = await Api.SendAsync(client, HttpMethod.Patch, "/api/v1/cases/" + id, new JsonObject { ["parties"] = new JsonArray() }, ifMatch: ok.Version);
+        Assert.True(empty.Status == 200, empty.Body);
+        Assert.Equal(2L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.case_party WHERE case_id = @id", ("id", Guid.Parse(id))));
+        var toGift = await Api.SendAsync(client, HttpMethod.Patch, "/api/v1/cases/" + id, new JsonObject { ["case_type"] = "gift" },
+            ifMatch: await fixture.ScalarAsync<int>("SELECT version FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(id))));
+        Assert.Equal(400, toGift.Status);
     }
 
     [Fact]
     public async Task Inheritance_ShareTotalNot100_IsBlockedAtApi()
     {
-        var ownerNationalId = FakeCitizens.NewNationalId();
-        var d = await DraftAsync("inheritance", null, ownerNationalId: ownerNationalId, parties: new JsonArray(
-            Citizen("heir", sharePct: 60, nationalId: ownerNationalId),
-            Citizen("heir", sharePct: 30),
-            Citizen("decedent")));
+        var d = await DraftAsync("inheritance", null, parties: new JsonArray(
+            Me("heir", sharePct: 60),
+            Citizen("heir", sharePct: 30)));
         var put = await PutDetailAsync(d, "inheritance-detail", InheritanceBody(await PartyIdAsync(d, "decedent")));
         Assert.True(put.Status == 200, put.Body);
         Assert.Equal(90m, put.Data["heir_share_total"]!.GetValue<decimal>());
@@ -184,11 +288,9 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
     [Fact]
     public async Task Inheritance_ShareTotalNot100_IsBlockedByDatabase_OnDirectWrite()
     {
-        var ownerNationalId = FakeCitizens.NewNationalId();
-        var d = await DraftAsync("inheritance", null, ownerNationalId: ownerNationalId, parties: new JsonArray(
-            Citizen("heir", sharePct: 50, nationalId: ownerNationalId),
-            Citizen("heir", sharePct: 50),
-            Citizen("decedent")));
+        var d = await DraftAsync("inheritance", null, parties: new JsonArray(
+            Me("heir", sharePct: 50),
+            Citizen("heir", sharePct: 50)));
         Assert.Equal(200, (await PutDetailAsync(d, "inheritance-detail", InheritanceBody(await PartyIdAsync(d, "decedent")))).Status);
         var submit = await SubmitAsync(d);
         Assert.True(submit.Status == 200, submit.Body);
@@ -208,19 +310,10 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
     }
 
     [Fact]
-    public async Task Inheritance_TwoUnlinkedHeirs_AreRejectedClearly_NotAsConflict()
-    {
-        // uq_case_party gộp mọi dòng chưa gắn công dân cùng vai (CẦN CHỐT: T3.4-PARTY-UNIQUE): báo 400 rõ trường.
-        var d = await DraftAsync("inheritance", null, parties: new JsonArray(
-            Citizen("heir", sharePct: 50), Citizen("heir", sharePct: 50), Citizen("decedent")), expectPatch: 400);
-        Assert.Equal("draft", await StateAsync(d.Id));
-    }
-
-    [Fact]
     public async Task Mortgage_WithoutDetail_CannotSubmit()
     {
         var d = await DraftAsync("mortgage",
-            new JsonObject { ["role"] = "mortgagee", ["party_kind"] = "organization", ["tax_code"] = "0300000001" });
+            Organization("mortgagee", "0300000001"));
         var submit = await SubmitAsync(d);
         Assert.Equal(422, submit.Status);
         OpenApiContract.AssertError(submit.Body, "CASE_TYPE_DETAIL_MISSING");
@@ -247,21 +340,39 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal(400, again.Status);
     }
 
+    /// <summary>
+    /// Hồ sơ nháp. Thừa kế (QT-C2a): thửa đứng tên người để lại di sản, người lập hồ sơ là người thừa kế khai số định danh
+    /// người để lại di sản; phần tử parties có "id" = "$me" được thay bằng id dòng heir của người lập hồ sơ (QT-C9f).
+    /// </summary>
     private async Task<Draft> DraftAsync(string caseType, JsonObject? party, long? price = null, Guid? owner = null, FakeParcels.Entry? parcel = null,
-        string? ownerNationalId = null, JsonArray? parties = null, int expectPatch = 200)
+        JsonArray? parties = null, int expectPatch = 200)
     {
+        var inheritance = caseType == "inheritance";
         var citizen = owner ?? NewCitizen();
-        var nationalId = ownerNationalId ?? FakeCitizens.NewNationalId();
-        fixture.Citizens.NationalIds[citizen] = nationalId;
-        parcel ??= await fixture.NewParcelAsync(Seed.UnitTa, citizen, ownerNationalId: nationalId);
+        fixture.Citizens.NationalIds[citizen] = FakeCitizens.NewNationalId();
+        var decedentNationalId = FakeCitizens.NewNationalId();
+        parcel ??= inheritance
+            ? await fixture.NewParcelAsync(Seed.UnitTa, NewCitizen(), ownerNationalId: decedentNationalId)
+            : await fixture.NewParcelAsync(Seed.UnitTa, citizen, ownerNationalId: fixture.Citizens.NationalIds[citizen]);
         var client = fixture.Citizen(citizen);
-        var created = await Api.SendAsync(client, HttpMethod.Post, "/api/v1/cases",
-            new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = caseType }, idempotent: true);
+        var create = new JsonObject { ["parcel_code"] = parcel.Info.ParcelCode, ["case_type"] = caseType };
+        if (inheritance)
+        {
+            create["decedent_national_id"] = decedentNationalId;
+        }
+
+        var created = await Api.SendAsync(client, HttpMethod.Post, "/api/v1/cases", create, idempotent: true);
         Assert.True(created.Status == 201, created.Body);
         OpenApiContract.AssertResponse("/cases", "post", 201, created.Body);
         Assert.False(created.Data["publish_listing"]?.GetValue<bool>() ?? false);
         var id = created.Data["id"]!.GetValue<string>();
-        var body = new JsonObject { ["parties"] = parties ?? new JsonArray(party!) };
+        var list = parties ?? new JsonArray(party!);
+        foreach (var item in list.OfType<JsonObject>().Where(x => x["id"]?.GetValue<string>() == "$me"))
+        {
+            item["id"] = created.Data["parties"]!.AsArray().Single(x => x!["is_me"]!.GetValue<bool>())!["id"]!.GetValue<string>();
+        }
+
+        var body = new JsonObject { ["parties"] = list };
         if (price is not null)
         {
             body["declared_price_vnd"] = price;
@@ -277,6 +388,22 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         fixture.Documents.WithDocuments[Guid.Parse(id)] = true;
         return new Draft(id, citizen, parcel);
     }
+
+    private async Task<JsonObject> PartyAsync(Draft d, string role)
+    {
+        var detail = await Api.GetAsync(fixture.Citizen(d.Owner), "/api/v1/cases/" + d.Id);
+        Assert.True(detail.Status == 200, detail.Body);
+        return detail.Data["parties"]!.AsArray().First(p => p!["role"]!.GetValue<string>() == role)!.AsObject();
+    }
+
+    // Giữ mọi dòng hiện có theo id (QT-C9f).
+    private static JsonNode[] KeepAll(JsonArray parties) =>
+        [.. parties.Select(p => (JsonNode)new JsonObject
+        {
+            ["id"] = p!["id"]!.GetValue<string>(),
+            ["role"] = p["role"]!.GetValue<string>(),
+            ["party_kind"] = p["party_kind"]!.GetValue<string>(),
+        })];
 
     private async Task<int> CitizenVersionAsync(Draft d)
     {
@@ -307,8 +434,8 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         await Api.SendAsync(fixture.Citizen(d.Owner), HttpMethod.Post, $"/api/v1/cases/{d.Id}/submit",
             new JsonObject { ["confirm_declaration"] = true, ["signature"] = Api.Signature() }, idempotent: true);
 
-    /// <summary>Bước 1–3: gửi, tiếp nhận, nhận thẩm tra, duyệt; không sinh tin rao bán (BR-088). Trả mã hồ sơ.</summary>
-    private async Task<string> SubmitAndApproveAsync(Draft d)
+    /// <summary>Bước 1–3: gửi, tiếp nhận, nhận thẩm tra, duyệt; không sinh tin rao bán (BR-088). Trả mã hồ sơ và kết quả duyệt.</summary>
+    private async Task<(string Code, JsonObject Approve)> SubmitAndApproveAsync(Draft d)
     {
         var submitted = await SubmitAsync(d);
         Assert.True(submitted.Status == 200, submitted.Body);
@@ -331,7 +458,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal("published", approve.Data["state"]!.GetValue<string>());
         Assert.Null(approve.Data["listing_id"]);
         Assert.Equal(0L, await fixture.ScalarAsync<long>("SELECT count(*) FROM transaction.listing WHERE case_id = @id", ("id", Guid.Parse(d.Id))));
-        return (await fixture.ScalarAsync<string>("SELECT case_code FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(d.Id))))!;
+        return ((await fixture.ScalarAsync<string>("SELECT case_code FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(d.Id))))!, approve.Data.AsObject());
     }
 
     /// <summary>Bước 6: kết quả công chứng về qua sự kiện; hồ sơ không qua deposit_held (BR-089).</summary>
@@ -351,6 +478,7 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
             ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, d.Id), idempotent: true);
         Assert.True(started.Status == 200, started.Body);
         OpenApiContract.AssertResponse("/admin/cases/{id}/start-registration", "post", 200, started.Body);
+        await AssertScheduleFeesAsync(d, caseType);
 
         // QT-F15: sai cách dùng new_certificate_id theo hình thức thì từ chối.
         var wrong = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{d.Id}/complete-registration", new JsonObject
@@ -361,11 +489,23 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
         Assert.Equal(400, wrong.Status);
         Assert.Equal("registering", await StateAsync(d.Id));
 
-        var completed = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{d.Id}/complete-registration", new JsonObject
+        var completeBody = new JsonObject
         {
             ["new_certificate_id"] = certificate?.ToString("D"),
             ["signature"] = Api.Signature(),
-        }, ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, d.Id), idempotent: true);
+        };
+        if (caseType == "mortgage")
+        {
+            // QT-F15: thế chấp bắt buộc registration_no.
+            var missing = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{d.Id}/complete-registration", completeBody.DeepClone().AsObject(),
+                ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, d.Id), idempotent: true);
+            Assert.Equal(400, missing.Status);
+            Assert.Contains("registration_no", missing.Body, StringComparison.Ordinal);
+            completeBody["registration_no"] = "DKTC-GL-" + await fixture.ScalarAsync<string>("SELECT case_code FROM shared.transaction_case WHERE id = @id", ("id", Guid.Parse(d.Id)));
+        }
+
+        var completed = await Api.SendAsync(officer, HttpMethod.Post, $"/api/v1/admin/cases/{d.Id}/complete-registration", completeBody,
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(officer, d.Id), idempotent: true);
         Assert.True(completed.Status == 200, completed.Body);
         OpenApiContract.AssertResponse("/admin/cases/{id}/complete-registration", "post", 200, completed.Body);
         Assert.Equal("completed", completed.Data["state"]!.GetValue<string>());
@@ -389,6 +529,35 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
             SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'target_id' = @id
               AND payload->>'action_code' = 'case.complete_registration' AND payload->'ledger_record'->>'record_type' = 'case_approval'
             """, ("id", d.Id)));
+    }
+
+    /// <summary>
+    /// BR-090, QT-F14: khi sang registering hệ thống sinh khoản phí theo mức HĐND (giả lập: phí đăng ký biến động 350.000,
+    /// phí đăng ký thế chấp 90.000, phí thẩm định null nên không sinh và ghi lịch sử nội bộ). Bên nộp là bên có quyền sử
+    /// dụng đất, thừa kế là người thừa kế lập hồ sơ. Sau đó đánh dấu đã thu (giả lập luồng nộp đã kiểm ở T3.2).
+    /// </summary>
+    private async Task AssertScheduleFeesAsync(Draft d, string caseType)
+    {
+        var caseId = Guid.Parse(d.Id);
+        var (feeType, amount, payer) = caseType switch
+        {
+            "mortgage" => ("mortgage_registration_fee", 90_000L, "mortgagor"),
+            "gift" => ("change_registration_fee", 350_000L, "donor"),
+            "inheritance" => ("change_registration_fee", 350_000L, "heir"),
+            _ => ("change_registration_fee", 350_000L, "lessor"),
+        };
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            """
+            SELECT count(*) FROM transaction.fee_item f JOIN transaction.case_party p ON p.id = f.payer_party_id
+            WHERE f.case_id = @id AND f.determined_by = 'platform_schedule' AND f.fee_type::text = @t AND f.amount_vnd = @a
+              AND f.payer_role::text = @r AND p.role::text = @r AND p.citizen_id = @c
+            """, ("id", caseId), ("t", feeType), ("a", amount), ("r", payer), ("c", d.Owner)));
+        Assert.Equal(0L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.fee_item WHERE case_id = @id AND fee_type = 'appraisal_fee'", ("id", caseId)));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.case_state_history WHERE case_id = @id AND is_internal_note AND reason_text LIKE 'Chưa có mức phí theo nghị quyết%'", ("id", caseId)));
+        await fixture.ExecuteAsync(
+            "UPDATE transaction.fee_item SET status = 'paid', paid_at = now() WHERE case_id = @id AND determined_by = 'platform_schedule'", ("id", caseId));
     }
 
     private async Task<string> StateAsync(string id) =>
@@ -418,6 +587,33 @@ public sealed class T34OtherCaseTypesTests(ServiceFixture fixture)
 
         return p;
     }
+
+    // Dòng của chính người lập hồ sơ, gửi kèm id (thay "$me" trong DraftAsync).
+    private static JsonObject Me(string role, decimal? sharePct = null, string? relation = null)
+    {
+        var p = new JsonObject { ["id"] = "$me", ["role"] = role, ["party_kind"] = "citizen" };
+        if (sharePct is not null)
+        {
+            p["share_pct"] = sharePct;
+        }
+
+        if (relation is not null)
+        {
+            p["relation_to_subject"] = relation;
+        }
+
+        return p;
+    }
+
+    private static JsonObject Organization(string role, string taxCode) => new()
+    {
+        ["role"] = role,
+        ["party_kind"] = "organization",
+        ["full_name"] = "Ngân hàng Giả Lập",
+        ["tax_code"] = taxCode,
+        ["representative_name"] = "Trần Văn Đại Diện (giả lập)",
+        ["head_office_address"] = "Phường Ninh Kiều, thành phố Cần Thơ (giả lập)",
+    };
 
     private static JsonObject MortgageBody(string mortgagee) => new()
     {

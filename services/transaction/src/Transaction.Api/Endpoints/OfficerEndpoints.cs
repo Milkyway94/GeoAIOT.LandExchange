@@ -102,7 +102,7 @@ internal static class OfficerEndpoints
                 throw Http.Invalid("supplementary_check_results.check_code");
             }
 
-            var (c, audit, listing, threshold) = await commands.ApproveAsync(id, version, new ApproveInput(conditions, supplementary, Http.Str(body, "note"), signature), http.RequestAborted);
+            var (c, audit, listing, threshold, value) = await commands.ApproveAsync(id, version, new ApproveInput(conditions, supplementary, Http.Str(body, "note"), signature), http.RequestAborted);
             var data = new JsonObject
             {
                 ["id"] = c.Id.ToString("D"),
@@ -115,6 +115,8 @@ internal static class OfficerEndpoints
                 ["current_step_due_at"] = Json.Time(c.CurrentStepDueAt),
                 ["requires_two_level_approval"] = c.RequiresTwoLevelApproval,
                 ["threshold_vnd"] = threshold,
+                ["transaction_value_vnd"] = value.AmountVnd,
+                ["transaction_value_basis"] = EnumText.Of(value.Basis),
                 ["message"] = threshold is { } t ? $"Giá trị giao dịch vượt ngưỡng {t / 1_000_000_000} tỷ đồng, cần lãnh đạo đơn vị duyệt thêm." : null,
                 ["audit_log_id"] = audit.ToString("D"),
                 ["version"] = c.Version,
@@ -161,7 +163,7 @@ internal static class OfficerEndpoints
                 return replay;
             }
 
-            Http.RequireOnly(body, "new_certificate_id", "note", "signature");
+            Http.RequireOnly(body, "new_certificate_id", "registration_no", "note", "signature");
             var note = Http.Str(body, "note");
             if (note is { Length: > 2000 })
             {
@@ -169,7 +171,8 @@ internal static class OfficerEndpoints
             }
 
             var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
-            var (c, _) = await commands.CompleteRegistrationAsync(id, Http.Uuid(body, "new_certificate_id"), signature, version, http.RequestAborted, note);
+            var (c, _) = await commands.CompleteRegistrationAsync(id, Http.Uuid(body, "new_certificate_id"), signature, version, http.RequestAborted, note,
+                Http.Str(body, "registration_no"));
             var data = RegistrationResult(c);
             await guard.StoreAsync(http, scope, key, body, data);
             return Http.Data(data, StatusCodes.Status200OK, Http.ETag(c.Version));

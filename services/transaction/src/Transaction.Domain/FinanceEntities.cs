@@ -6,6 +6,16 @@ namespace Transaction.Domain;
 // Kho bạc Nhà nước. Mọi bảng là nội dung hồ sơ (ICaseContent): quản trị hệ thống không đọc được (ràng buộc 9); phạm vi
 // địa bàn đi theo hồ sơ cha (lớp 1 lọc qua shared.transaction_case, lớp 2 là chính sách hàng EXISTS theo hồ sơ).
 
+/// <summary>Giá trị payment_order.order_kind (transaction V009, chk_order_kind, docs/04 QT-F26).</summary>
+public static class PaymentOrderKinds
+{
+    /// <summary>Đơn nộp nghĩa vụ tài chính (gom fee_item).</summary>
+    public const string Fee = "fee";
+
+    /// <summary>Đơn nộp tiền cọc vào tài khoản tạm giữ tại Kho bạc (chỉ chuyển nhượng, BR-089).</summary>
+    public const string EscrowDeposit = "escrow_deposit";
+}
+
 /// <summary>transaction.payment_order: đơn nộp tiền.</summary>
 public sealed class PaymentOrder : ICaseContent
 {
@@ -30,6 +40,9 @@ public sealed class PaymentOrder : ICaseContent
     public string BeneficiaryName { get; set; } = string.Empty;
 
     public string BeneficiaryAccount { get; set; } = string.Empty;
+
+    /// <summary>fee hoặc escrow_deposit (<see cref="PaymentOrderKinds"/>), ghi khi tạo đơn (QT-F26).</summary>
+    public string OrderKind { get; set; } = PaymentOrderKinds.Fee;
 
     public string IdempotencyKey { get; set; } = string.Empty;
 

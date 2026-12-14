@@ -15,6 +15,8 @@ public sealed record ApiResponse(int Status, string Body, string? ETag)
 
     public JsonNode Data => Json["data"]!;
 
+    public JsonNode? Meta => Json["meta"];
+
     public int Version => int.Parse(ETag!.Trim('"'), System.Globalization.CultureInfo.InvariantCulture);
 }
 

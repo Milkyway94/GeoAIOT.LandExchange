@@ -38,7 +38,10 @@ internal static class CitizenEndpoints
                 Http.Bool(body, "is_partial") ?? false,
                 Http.Dec(body, "partial_area_m2"),
                 Http.Str(body, "partial_description"),
-                Http.Uuid(body, "acting_via_delegation_id"));
+                Http.Uuid(body, "acting_via_delegation_id"))
+            {
+                DecedentNationalId = Http.Str(body, "decedent_national_id"),
+            };
             var c = await commands.CreateAsync(input, http.RequestAborted);
             var data = await q.CitizenDetailAsync(c, http.RequestAborted);
             await guard.StoreAsync(http, scope, key, body, data);
@@ -192,7 +195,15 @@ internal static class CitizenEndpoints
                 Http.Str(p, "tax_code"),
                 Http.Dec(p, "share_pct"),
                 Http.Dec(p, "share_area_m2"),
-                Http.Str(p, "relation_to_subject")));
+                Http.Str(p, "relation_to_subject"))
+            {
+                Id = Http.Uuid(p, "id"),
+                FullName = Http.Str(p, "full_name"),
+                RepresentativeName = Http.Str(p, "representative_name"),
+                HeadOfficeAddress = Http.Str(p, "head_office_address"),
+                ResidesAbroad = Http.Bool(p, "resides_abroad"),
+                Present = p.Select(kv => kv.Key).ToHashSet(StringComparer.Ordinal),
+            });
         }
 
         return result;

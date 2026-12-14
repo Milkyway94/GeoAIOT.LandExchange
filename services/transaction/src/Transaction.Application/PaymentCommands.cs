@@ -110,7 +110,8 @@ public sealed class PaymentCommands(
     /// đơn ở pending tới khi đối soát Kho bạc khớp (QT-F4); cổng trực tuyến: created tới lần nộp.
     /// </summary>
     public async Task<PaymentOrder> NewOrderAsync(
-        TransactionCase c, CaseParty payer, decimal amount, PaymentMethod method, string account, string idempotencyKey, CancellationToken cancellationToken)
+        TransactionCase c, CaseParty payer, decimal amount, PaymentMethod method, string account, string idempotencyKey, CancellationToken cancellationToken,
+        string orderKind = PaymentOrderKinds.Fee)
     {
         ArgumentNullException.ThrowIfNull(c);
         ArgumentNullException.ThrowIfNull(payer);
@@ -135,6 +136,7 @@ public sealed class PaymentCommands(
             TransferMemo = PaymentCodes.TransferMemo(c.CaseCode, payer.NationalIdMasked),
             BeneficiaryName = finance.Value.BeneficiaryName,
             BeneficiaryAccount = account,
+            OrderKind = orderKind,
             IdempotencyKey = ScopedKey(idempotencyKey),
             ExpiresAt = method == PaymentMethod.OnlineGateway && finance.Value.OnlineOrderLifetime is { } life ? now + life : null,
             CreatedAt = now,
@@ -307,15 +309,11 @@ public sealed class PaymentCommands(
         });
     }
 
-    /// <summary>
-    /// Đơn nộp tiền cọc: chuyển vào tài khoản tạm giữ (FinanceOptions.HoldingAccount). Từ CC-200 mã đơn không còn tiền tố
-    /// riêng; payment_order chưa có cột phân loại đơn (báo cáo T3.2b, "Cần sửa hợp đồng").
-    /// </summary>
-    public static bool IsDepositOrder(PaymentOrder order, FinanceOptions options)
+    /// <summary>Đơn nộp tiền cọc: theo cột payment_order.order_kind (transaction V009, QT-F26), không suy từ tài khoản thụ hưởng.</summary>
+    public static bool IsDepositOrder(PaymentOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
-        ArgumentNullException.ThrowIfNull(options);
-        return options.HoldingAccount is { Length: > 0 } holding && string.Equals(order.BeneficiaryAccount, holding, StringComparison.Ordinal);
+        return order.OrderKind == PaymentOrderKinds.EscrowDeposit;
     }
 
     /// <summary>Thiếu số tài khoản Kho bạc trong cấu hình: chưa nối được, không tự đặt số (CC-15).</summary>

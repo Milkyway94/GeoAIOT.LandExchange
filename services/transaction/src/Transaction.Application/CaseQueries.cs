@@ -125,7 +125,8 @@ public sealed class CaseQueries(
         var open = (await OpenSupplementsAsync([c.Id], cancellationToken)).GetValueOrDefault(c.Id);
         var node = CitizenSummary(c, row, open);
         node["parcel"] = parcel is null ? null : MyParcel(parcel);
-        node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
+        var me = actor.Kind == ActorKind.Citizen ? actor.Id : null;
+        node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(p => Views.Party(p, me))]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
         await AddTypeDetailAsync(node, c, parcel, cancellationToken);
         var checks = await store.Children(db.Verifications).Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);

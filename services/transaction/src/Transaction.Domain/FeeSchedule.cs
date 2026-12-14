@@ -7,14 +7,16 @@ namespace Transaction.Domain;
 /// </summary>
 /// <param name="PersonalIncomeTaxPct">Thuế thu nhập cá nhân chuyển nhượng, phần trăm trên giá chuyển nhượng (docs/01: 2).</param>
 /// <param name="RegistrationFeePct">Lệ phí trước bạ, phần trăm (docs/01: 0,5).</param>
-/// <param name="ChangeRegistrationFeeVnd">Phí đăng ký biến động theo HĐND thành phố. CẦN CHỐT: T3.2-FEE-SCHEDULE.</param>
-/// <param name="AppraisalFeeVnd">Phí thẩm định hồ sơ theo HĐND thành phố. CẦN CHỐT: T3.2-FEE-SCHEDULE.</param>
-public sealed record FeeRates(decimal PersonalIncomeTaxPct, decimal RegistrationFeePct, long? ChangeRegistrationFeeVnd, long? AppraisalFeeVnd);
+/// <param name="ChangeRegistrationFeeVnd">Phí đăng ký biến động theo HĐND thành phố. CẦN CHỐT: CC-51.</param>
+/// <param name="AppraisalFeeVnd">Phí thẩm định hồ sơ theo HĐND thành phố. CẦN CHỐT: CC-51.</param>
+/// <param name="MortgageRegistrationFeeVnd">Phí đăng ký thế chấp theo HĐND thành phố (transaction V009). CẦN CHỐT: CC-51.</param>
+public sealed record FeeRates(
+    decimal PersonalIncomeTaxPct, decimal RegistrationFeePct, long? ChangeRegistrationFeeVnd, long? AppraisalFeeVnd, long? MortgageRegistrationFeeVnd = null);
 
 /// <summary>Một khoản tạm tính (chưa lưu).</summary>
 public sealed record FeeEstimateLine(FeeType FeeType, string Name, string RateDesc, long AmountVnd, FeePayerRole PayerRole, string DeterminedBy);
 
-/// <summary>Tính số tạm tính theo giá vừa khai. Hàm thuần, không đọc CSDL.</summary>
+/// <summary>Tính số tạm tính theo giá vừa khai và khoản phí theo HĐND. Hàm thuần, không đọc CSDL.</summary>
 public static class FeeEstimator
 {
     /// <summary>Tên khoản in trên đơn nộp.</summary>
@@ -24,6 +26,7 @@ public static class FeeEstimator
         FeeType.RegistrationFee => "Lệ phí trước bạ",
         FeeType.AppraisalFee => "Phí thẩm định hồ sơ",
         FeeType.ChangeRegistrationFee => "Phí đăng ký biến động đất đai",
+        FeeType.MortgageRegistrationFee => "Phí đăng ký thế chấp",
         FeeType.NotaryFee => "Phí công chứng",
         _ => "Khoản khác",
     };
@@ -32,16 +35,13 @@ public static class FeeEstimator
     /// Số tạm tính theo hình thức (docs/01 mục 1 bảng "Khác biệt ở từng hình thức", mục 10.4). Chỉ các khoản tài liệu nêu, chỉ
     /// mức đã có trong cấu hình; thiếu mức thì không sinh khoản đó, không tự đặt số:
     /// <list type="bullet">
-    /// <item>transfer: thuế thu nhập cá nhân, lệ phí trước bạ trên giá khai; phí đăng ký biến động, phí thẩm định theo HĐND.</item>
-    /// <item>gift: lệ phí trước bạ trên giá khai (nếu có khai giá), phí đăng ký biến động, phí thẩm định. Thuế thu nhập cá nhân
-    /// không tạm tính vì miễn hay không tuỳ quan hệ hai bên (CẦN CHỐT: T3.4-PIT-EXEMPTION, docs/01 mục 1).</item>
-    /// <item>inheritance: như gift; mọi khoản do bên nhận thừa kế nộp (không có bên chuyển quyền còn sống).</item>
-    /// <item>mortgage: phí thẩm định. Phí đăng ký thế chấp chưa có mức trong cấu hình fee_schedule_hdnd (CẦN CHỐT:
-    /// T3.4-FEE-MORTGAGE-REG) nên không tạm tính.</item>
-    /// <item>lease: phí đăng ký biến động, phí thẩm định. Thuế của bên cho thuê do cơ quan thuế xác định, không tạm tính.</item>
+    /// <item>transfer: thuế thu nhập cá nhân, lệ phí trước bạ trên giá khai; các khoản theo HĐND (<see cref="ScheduleLines"/>).</item>
+    /// <item>gift: lệ phí trước bạ trên giá khai (nếu có khai giá), các khoản theo HĐND. Thuế thu nhập cá nhân không tạm tính
+    /// vì miễn hay không tuỳ quan hệ hai bên (CẦN CHỐT: T3.4-PIT-EXEMPTION, docs/01 mục 1).</item>
+    /// <item>inheritance: như gift; mọi khoản do người thừa kế nộp.</item>
+    /// <item>mortgage, lease: chỉ các khoản theo HĐND (không có thông báo thuế, QT-F14).</item>
     /// </list>
-    /// CẦN CHỐT: T3.4-FEE-PAYER — người nộp phí đăng ký biến động, phí thẩm định của bốn hình thức ngoài chuyển nhượng; tạm
-    /// lấy bên có quyền sử dụng đất (bên tặng cho, bên thế chấp, bên cho thuê) như chuyển nhượng, riêng thừa kế là bên nhận.
+    /// Vai người nộp trùng vai case_party của bên nộp (transaction V009, QT-F26).
     /// CẦN CHỐT: T3.4-FEE-REGISTRATION-BASE — căn cứ tính lệ phí trước bạ của tặng cho, thừa kế (giá khai hay giá bảng giá
     /// đất); tạm tính trên giá khai, không khai giá thì không tạm tính.
     /// Làm tròn tới đồng, nửa đơn vị làm tròn lên. CẦN CHỐT: T3.2-FEE-ROUNDING — quy tắc làm tròn của cơ quan thuế.
@@ -62,52 +62,96 @@ public static class FeeEstimator
                 Percent(price!.Value, rates.PersonalIncomeTaxPct), FeePayerRole.Transferor, PlatformSchedule));
         }
 
-        if (caseType is CaseType.Transfer or CaseType.Gift or CaseType.Inheritance && price is { } basis)
+        if (ReceiverRole(caseType) is { } receiver && price is { } basis)
         {
             var desc = caseType == CaseType.Transfer ? Pct(rates.RegistrationFeePct) : $"{Pct(rates.RegistrationFeePct)} trên giá khai";
             lines.Add(new(FeeType.RegistrationFee, Name(FeeType.RegistrationFee), desc,
-                Percent(basis, rates.RegistrationFeePct), FeePayerRole.Transferee, PlatformSchedule));
+                Percent(basis, rates.RegistrationFeePct), receiver, PlatformSchedule));
         }
 
-        var schedulePayer = caseType == CaseType.Inheritance ? FeePayerRole.Transferee : FeePayerRole.Transferor;
-        if (caseType != CaseType.Mortgage && rates.ChangeRegistrationFeeVnd is { } change)
+        lines.AddRange(ScheduleLines(caseType, rates));
+        return lines;
+    }
+
+    /// <summary>
+    /// Khoản phí theo mức của Hội đồng nhân dân thành phố (BR-090, docs/04 QT-F14): transfer, gift, inheritance, lease có phí
+    /// đăng ký biến động và phí thẩm định; mortgage có phí đăng ký thế chấp và phí thẩm định. Mức null thì không sinh khoản
+    /// đó (QT-F25). Bên nộp mặc định là bên có quyền sử dụng đất, thừa kế là người thừa kế (CẦN CHỐT: CC-210).
+    /// </summary>
+    public static IReadOnlyList<FeeEstimateLine> ScheduleLines(CaseType caseType, FeeRates rates)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
+        var payer = SchedulePayer(caseType);
+        var lines = new List<FeeEstimateLine>();
+        var (registrationType, registrationVnd) = caseType == CaseType.Mortgage
+            ? (FeeType.MortgageRegistrationFee, rates.MortgageRegistrationFeeVnd)
+            : (FeeType.ChangeRegistrationFee, rates.ChangeRegistrationFeeVnd);
+        if (registrationVnd is { } registration)
         {
-            lines.Add(new(FeeType.ChangeRegistrationFee, Name(FeeType.ChangeRegistrationFee), HdndRate,
-                change, schedulePayer, PlatformSchedule));
+            lines.Add(new(registrationType, Name(registrationType), HdndRate, registration, payer, PlatformSchedule));
         }
 
         if (rates.AppraisalFeeVnd is { } appraisal)
         {
-            lines.Add(new(FeeType.AppraisalFee, Name(FeeType.AppraisalFee), HdndRate,
-                appraisal, schedulePayer, PlatformSchedule));
+            lines.Add(new(FeeType.AppraisalFee, Name(FeeType.AppraisalFee), HdndRate, appraisal, payer, PlatformSchedule));
         }
 
         return lines;
     }
 
+    /// <summary>Loại khoản HĐND của hình thức (để báo thiếu mức).</summary>
+    public static IReadOnlyList<FeeType> ScheduleFeeTypes(CaseType caseType) => caseType == CaseType.Mortgage
+        ? [FeeType.MortgageRegistrationFee, FeeType.AppraisalFee]
+        : [FeeType.ChangeRegistrationFee, FeeType.AppraisalFee];
+
     /// <summary>
-    /// Vai bên tham gia ứng với người nộp (fee_payer_role chỉ có transferor, transferee): bên có quyền sử dụng đất và bên
-    /// nhận theo từng hình thức. Thừa kế không có bên chuyển quyền còn sống: null.
+    /// Bên nộp khoản theo HĐND (BR-090 "Ai nộp", mặc định đang áp): bên có quyền sử dụng đất; thừa kế là người thừa kế.
+    /// CẦN CHỐT: CC-210.
     /// </summary>
-    public static CasePartyRole? PartyRole(CaseType caseType, FeePayerRole payer) => (caseType, payer) switch
+    public static FeePayerRole SchedulePayer(CaseType caseType) => caseType switch
     {
-        (CaseType.Transfer, FeePayerRole.Transferor) => CasePartyRole.Transferor,
-        (CaseType.Transfer, _) => CasePartyRole.Transferee,
-        (CaseType.Gift, FeePayerRole.Transferor) => CasePartyRole.Donor,
-        (CaseType.Gift, _) => CasePartyRole.Donee,
-        (CaseType.Inheritance, FeePayerRole.Transferor) => null,
-        (CaseType.Inheritance, _) => CasePartyRole.Heir,
-        (CaseType.Mortgage, FeePayerRole.Transferor) => CasePartyRole.Mortgagor,
-        (CaseType.Mortgage, _) => CasePartyRole.Mortgagee,
-        (CaseType.Lease, FeePayerRole.Transferor) => CasePartyRole.Lessor,
+        CaseType.Transfer => FeePayerRole.Transferor,
+        CaseType.Gift => FeePayerRole.Donor,
+        CaseType.Inheritance => FeePayerRole.Heir,
+        CaseType.Mortgage => FeePayerRole.Mortgagor,
+        _ => FeePayerRole.Lessor,
+    };
+
+    /// <summary>Bên nhận quyền nộp lệ phí trước bạ (chỉ hình thức sang tên).</summary>
+    public static FeePayerRole? ReceiverRole(CaseType caseType) => caseType switch
+    {
+        CaseType.Transfer => FeePayerRole.Transferee,
+        CaseType.Gift => FeePayerRole.Donee,
+        CaseType.Inheritance => FeePayerRole.Heir,
+        _ => null,
+    };
+
+    /// <summary>Vai bên tham gia của người nộp: fee_payer_role trùng tên vai case_party (transaction V009).</summary>
+    public static CasePartyRole PartyRole(FeePayerRole payer) => payer switch
+    {
+        FeePayerRole.Transferor => CasePartyRole.Transferor,
+        FeePayerRole.Transferee => CasePartyRole.Transferee,
+        FeePayerRole.Donor => CasePartyRole.Donor,
+        FeePayerRole.Donee => CasePartyRole.Donee,
+        FeePayerRole.Heir => CasePartyRole.Heir,
+        FeePayerRole.Mortgagor => CasePartyRole.Mortgagor,
+        FeePayerRole.Mortgagee => CasePartyRole.Mortgagee,
+        FeePayerRole.Lessor => CasePartyRole.Lessor,
         _ => CasePartyRole.Lessee,
     };
 
     /// <summary>Người nộp ứng với vai bên tham gia; vai không nộp khoản nào (người để lại di sản, đồng sở hữu...) thì null.</summary>
     public static FeePayerRole? PayerRole(CasePartyRole role) => role switch
     {
-        CasePartyRole.Transferor or CasePartyRole.Donor or CasePartyRole.Mortgagor or CasePartyRole.Lessor => FeePayerRole.Transferor,
-        CasePartyRole.Transferee or CasePartyRole.Donee or CasePartyRole.Heir or CasePartyRole.Mortgagee or CasePartyRole.Lessee => FeePayerRole.Transferee,
+        CasePartyRole.Transferor => FeePayerRole.Transferor,
+        CasePartyRole.Transferee => FeePayerRole.Transferee,
+        CasePartyRole.Donor => FeePayerRole.Donor,
+        CasePartyRole.Donee => FeePayerRole.Donee,
+        CasePartyRole.Heir => FeePayerRole.Heir,
+        CasePartyRole.Mortgagor => FeePayerRole.Mortgagor,
+        CasePartyRole.Mortgagee => FeePayerRole.Mortgagee,
+        CasePartyRole.Lessor => FeePayerRole.Lessor,
+        CasePartyRole.Lessee => FeePayerRole.Lessee,
         _ => null,
     };
 

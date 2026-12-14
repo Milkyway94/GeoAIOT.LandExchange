@@ -117,8 +117,11 @@ public static class Views
         };
     }
 
-    /// <summary>CaseParty (chỉ số định danh đã che).</summary>
-    public static JsonNode Party(CaseParty p)
+    /// <summary>CaseParty (chỉ số định danh đã che), phía cán bộ: is_me luôn false.</summary>
+    public static JsonNode Party(CaseParty p) => Party(p, null);
+
+    /// <summary>CaseParty; <paramref name="me"/> là công dân đang đăng nhập (is_me, QT-ID6b).</summary>
+    public static JsonNode Party(CaseParty p, Guid? me)
     {
         ArgumentNullException.ThrowIfNull(p);
         var node = new JsonObject
@@ -136,6 +139,12 @@ public static class Views
             ["share_area_m2"] = Json.Number(p.ShareAreaM2),
             ["relation_to_subject"] = p.RelationToSubject,
             ["signed_at"] = Json.Time(p.SignedAt),
+            ["is_me"] = me is not null && p.CitizenId == me,
+            ["is_minor"] = p.IsMinor,
+            ["resides_abroad"] = p.ResidesAbroad,
+            ["tax_code"] = p.TaxCode,
+            ["representative_name"] = p.RepresentativeName,
+            ["head_office_address"] = p.HeadOfficeAddress,
         };
         if (p.ResidenceAdminUnitCode is { } unit)
         {

@@ -161,10 +161,11 @@ public sealed record CaseSettings
 /// <param name="ResolutionNo">Số hiệu nghị quyết.</param>
 /// <param name="ChangeRegistrationFeeVnd">Phí đăng ký biến động đất đai, đồng.</param>
 /// <param name="AppraisalFeeVnd">Phí thẩm định hồ sơ, đồng.</param>
-public sealed record FeeScheduleHdnd(string? ResolutionNo, long? ChangeRegistrationFeeVnd, long? AppraisalFeeVnd)
+/// <param name="MortgageRegistrationFeeVnd">Phí đăng ký thế chấp, đồng (khoá thêm ở transaction V009).</param>
+public sealed record FeeScheduleHdnd(string? ResolutionNo, long? ChangeRegistrationFeeVnd, long? AppraisalFeeVnd, long? MortgageRegistrationFeeVnd = null)
 {
     /// <summary>Chưa có mức nào.</summary>
-    public static FeeScheduleHdnd Empty { get; } = new(null, null, null);
+    public static FeeScheduleHdnd Empty { get; } = new(null, null, null, null);
 
     /// <summary>Đọc đối tượng JSON; trường thiếu, null hoặc âm giữ null.</summary>
     public static FeeScheduleHdnd Parse(JsonElement? value)
@@ -177,7 +178,8 @@ public sealed record FeeScheduleHdnd(string? ResolutionNo, long? ChangeRegistrat
         return new FeeScheduleHdnd(
             o.TryGetProperty("resolution_no", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null,
             Money(o, "change_registration_fee_vnd"),
-            Money(o, "appraisal_fee_vnd"));
+            Money(o, "appraisal_fee_vnd"),
+            Money(o, "mortgage_registration_fee_vnd"));
     }
 
     private static long? Money(JsonElement o, string name) =>

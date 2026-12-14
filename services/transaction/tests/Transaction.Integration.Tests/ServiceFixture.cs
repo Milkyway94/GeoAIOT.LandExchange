@@ -71,11 +71,12 @@ public sealed class ServiceFixture : IAsyncLifetime
         await Database.InitializeAsync();
         await Treasury.StartAsync();
         await ExecuteAsync(Seed.Sql);
-        // Mức phí đăng ký biến động giả lập (CC-51 chưa có nghị quyết thật); phí thẩm định để null như bản V008.
+        // Mức phí đăng ký biến động, phí đăng ký thế chấp giả lập (CC-51 chưa có nghị quyết thật); phí thẩm định để null như
+        // bản V008 (BR-090: mức null thì không sinh khoản, ghi lịch sử nội bộ).
         await ExecuteAsync(
             """
             UPDATE "transaction".system_setting
-            SET value = '{"resolution_no": "NQ-GIA-LAP", "issued_date": null, "change_registration_fee_vnd": 350000, "appraisal_fee_vnd": null}'
+            SET value = '{"resolution_no": "NQ-GIA-LAP", "issued_date": null, "change_registration_fee_vnd": 350000, "appraisal_fee_vnd": null, "mortgage_registration_fee_vnd": 90000}'
             WHERE key = 'fee_schedule_hdnd'
             """);
         ServiceConnectionString = await Database.ConnectionStringForRoleAsync("svc_transaction");

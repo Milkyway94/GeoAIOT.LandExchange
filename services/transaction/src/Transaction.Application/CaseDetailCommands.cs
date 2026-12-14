@@ -8,16 +8,34 @@ namespace Transaction.Application;
 /// <summary>Thân PUT /cases/{id}/mortgage-detail (QT-MD1–QT-MD4).</summary>
 public sealed record MortgageDetailInput(
     Guid MortgageePartyId, string CreditInstitutionName, string? CreditInstitutionCode, long SecuredAmountVnd,
-    DateOnly TermFrom, DateOnly? TermTo, string? TermNote);
+    DateOnly TermFrom, DateOnly? TermTo, string? TermNote)
+{
+    /// <summary>Chi nhánh, phòng giao dịch (QT-MD7).</summary>
+    public string? CreditInstitutionBranch { get; init; }
+
+    /// <summary>Mục đích vay: business, housing, consumption, other (QT-MD7).</summary>
+    public string? LoanPurpose { get; init; }
+}
 
 /// <summary>Thân PUT /cases/{id}/lease-detail (QT-LD1–QT-LD3).</summary>
 public sealed record LeaseDetailInput(
-    Guid LesseePartyId, DateOnly LeaseFrom, DateOnly LeaseTo, long RentAmountVnd, LeaseRentCycle RentCycle, string? RentNote, bool SubleaseAllowed);
+    Guid LesseePartyId, DateOnly LeaseFrom, DateOnly LeaseTo, long RentAmountVnd, LeaseRentCycle RentCycle, string? RentNote, bool SubleaseAllowed)
+{
+    /// <summary>Mục đích sử dụng đất trong thời gian thuê (QT-LD5).</summary>
+    public string? LandUsePurpose { get; init; }
+}
 
 /// <summary>Thân PUT /cases/{id}/inheritance-detail (QT-ID1b–QT-ID4b).</summary>
 public sealed record InheritanceDetailInput(
     Guid DecedentPartyId, InheritanceBasis Basis, string? WillDocumentNo, string? WillNotaryOrganization,
-    string? DeclarationDocumentNo, DateTimeOffset? DeclarationNotarizedAt, string ShareMode);
+    string? DeclarationDocumentNo, DateTimeOffset? DeclarationNotarizedAt, string ShareMode)
+{
+    /// <summary>Ngày mất của người để lại di sản (QT-ID6b, CC-207).</summary>
+    public DateOnly? DecedentDiedOn { get; init; }
+
+    /// <summary>Nơi thường trú cuối cùng (QT-ID6b).</summary>
+    public string? DecedentLastResidenceText { get; init; }
+}
 
 /// <summary>
 /// Khai điều khoản theo hình thức trên hồ sơ nháp (docs/04 mục 3.4, task T3.4): thế chấp, cho thuê, căn cứ thừa kế. Chỉ
@@ -26,6 +44,14 @@ public sealed record InheritanceDetailInput(
 /// </summary>
 public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseWorkflow workflow, IParcelDirectory parcels)
 {
+    /// <summary>Giá trị loan_purpose (chk_mortgage_loan_purpose, transaction V009).</summary>
+    public static readonly IReadOnlySet<string> LoanPurposes = new HashSet<string>(StringComparer.Ordinal) { "business", "housing", "consumption", "other" };
+
+    // Độ dài tối đa theo contracts/openapi (CaseMortgageDetail, CaseLeaseDetail, CaseInheritanceDetail).
+    private const int MaxBranchLength = 200;
+    private const int MaxLandUsePurposeLength = 500;
+    private const int MaxResidenceLength = 300;
+
     /// <summary>PUT /cases/{id}/mortgage-detail.</summary>
     public async Task<(TransactionCase Case, JsonObject Detail)> PutMortgageAsync(Guid id, int? expectedVersion, MortgageDetailInput input, CancellationToken cancellationToken)
     {
@@ -54,6 +80,16 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
             issues.Add(Errors.Detail("term_to", "must_be_after_term_from"));
         }
 
+        if (input.LoanPurpose is { } purpose && !LoanPurposes.Contains(purpose))
+        {
+            issues.Add(Errors.Detail("loan_purpose", "invalid"));
+        }
+
+        if (input.CreditInstitutionBranch is { Length: > MaxBranchLength })
+        {
+            issues.Add(Errors.Detail("credit_institution_branch", "max_length"));
+        }
+
         ThrowIfAny(issues);
         var now = workflow.Now();
         var row = await db.MortgageDetails.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
@@ -74,6 +110,8 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
         row.TermFrom = input.TermFrom;
         row.TermTo = input.TermTo;
         row.TermNote = Clean(input.TermNote);
+        row.CreditInstitutionBranch = Clean(input.CreditInstitutionBranch);
+        row.LoanPurpose = input.LoanPurpose;
         row.UpdatedAt = now;
         await SaveAsync(c, now, cancellationToken);
         return (c, MortgageView(row));
@@ -94,6 +132,11 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
         if (input.RentAmountVnd <= 0)
         {
             issues.Add(Errors.Detail("rent_amount_vnd", "out_of_range"));
+        }
+
+        if (input.LandUsePurpose is { Length: > MaxLandUsePurposeLength })
+        {
+            issues.Add(Errors.Detail("land_use_purpose", "max_length"));
         }
 
         ThrowIfAny(issues);
@@ -118,6 +161,7 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
         row.RentCycle = input.RentCycle;
         row.RentNote = Clean(input.RentNote);
         row.SubleaseAllowed = input.SubleaseAllowed;
+        row.LandUsePurpose = Clean(input.LandUsePurpose);
         row.UpdatedAt = now;
 
         // BR-082, QT-LD2: trg_lease_within_parcel_term chặn ở CSDL (thửa có thời hạn trên shared.land_parcel), ánh xạ sang
@@ -141,6 +185,16 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
         if (input.Basis == InheritanceBasis.Will && string.IsNullOrWhiteSpace(input.WillDocumentNo))
         {
             throw Errors.Validation("will_document_no", "required_when_basis_will");
+        }
+
+        if (input.DecedentLastResidenceText is { Length: > MaxResidenceLength })
+        {
+            throw Errors.Validation("decedent_last_residence_text", "max_length");
+        }
+
+        if (input.DecedentDiedOn is { } died && died > DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).DateTime))
+        {
+            throw Errors.Validation("decedent_died_on", "in_future");
         }
 
         // QT-ID4b: đổi chế độ chia khi các dòng heir đã khai trường của chế độ kia thì từ chối.
@@ -171,6 +225,8 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
         row.DeclarationDocumentNo = Clean(input.DeclarationDocumentNo);
         row.DeclarationNotarizedAt = input.DeclarationNotarizedAt is { } at ? Gddd.Time.VietnamTime.TruncateToMicroseconds(at) : null;
         row.ShareMode = input.ShareMode;
+        row.DecedentDiedOn = input.DecedentDiedOn;
+        row.DecedentLastResidenceText = Clean(input.DecedentLastResidenceText);
         row.UpdatedAt = now;
         await SaveAsync(c, now, cancellationToken);
         var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken);
@@ -253,6 +309,8 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
             ["mortgagee_party_id"] = d.MortgageePartyId.ToString("D"),
             ["credit_institution_name"] = d.CreditInstitutionName,
             ["credit_institution_code"] = d.CreditInstitutionCode,
+            ["credit_institution_branch"] = d.CreditInstitutionBranch,
+            ["loan_purpose"] = d.LoanPurpose,
             ["secured_amount_vnd"] = (long)d.SecuredAmountVnd,
             ["term_from"] = Json.Day(d.TermFrom),
             ["term_to"] = Json.Day(d.TermTo),
@@ -280,6 +338,7 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
             ["rent_cycle"] = EnumText.Of(d.RentCycle),
             ["rent_note"] = d.RentNote,
             ["sublease_allowed"] = d.SubleaseAllowed,
+            ["land_use_purpose"] = d.LandUsePurpose,
             ["land_term_end_date"] = Json.Day(landTermEndDate),
             ["version"] = d.Version,
         };
@@ -299,6 +358,8 @@ public sealed class CaseDetailCommands(ITransactionDb db, CaseStore store, CaseW
             ["will_notary_organization"] = d.WillNotaryOrganization,
             ["declaration_document_no"] = d.DeclarationDocumentNo,
             ["declaration_notarized_at"] = Json.Time(d.DeclarationNotarizedAt),
+            ["decedent_died_on"] = Json.Day(d.DecedentDiedOn),
+            ["decedent_last_residence_text"] = d.DecedentLastResidenceText,
             ["share_mode"] = d.ShareMode,
             ["heir_share_total"] = total is null ? null : Json.Number(total.Total),
             ["version"] = d.Version,

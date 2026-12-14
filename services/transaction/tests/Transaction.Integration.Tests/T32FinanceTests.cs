@@ -86,6 +86,10 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         var created = await Api.SendAsync(fixture.Citizen(p.Transferee), HttpMethod.Post, $"/api/v1/cases/{p.Id}/escrow",
             new JsonObject { ["amount_vnd"] = Deposit, ["method"] = "bank_transfer" }, idempotent: true);
         Assert.True(created.Status == 201, created.Body);
+        // QT-F26: đơn nộp tiền cọc ghi order_kind = escrow_deposit.
+        Assert.Equal("escrow_deposit", created.Data["payment_order"]!["order_kind"]!.GetValue<string>());
+        Assert.Equal("escrow_deposit", await fixture.ScalarAsync<string>(
+            "SELECT order_kind FROM transaction.payment_order WHERE id = @id", ("id", Guid.Parse(created.Data["payment_order"]!["id"]!.GetValue<string>()))));
         fixture.Treasury.Credit(created.Data["payment_order"]!["transfer_memo"]!.GetValue<string>(), Deposit);
         await ReconcileAsync();
         Assert.Equal("deposit_held", await StateAsync(p.Id));
@@ -183,6 +187,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         var summary = await Api.GetAsync(fixture.Officer(Leader), "/api/v1/admin/escrow/summary");
         Assert.True(summary.Status == 200, summary.Body);
         OpenApiContract.AssertResponse("/admin/escrow/summary", "get", 200, summary.Body);
+        Assert.EndsWith(ServiceFixture.HoldingAccount[^4..], summary.Data["treasury_account_masked"]!.GetValue<string>(), StringComparison.Ordinal);
 
         // Giải ngân trước khi công chứng: không cho (QT-F12).
         var early = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements", Movement("release_out", "KB-GL-REL-" + depositId[..8]), idempotent: true);
@@ -224,8 +229,15 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal(422, partial.Status);
 
         var treasuryRef = "KB-GL-REL-" + depositId[..8];
-        var released = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements", Movement("release_out", treasuryRef), idempotent: true);
+        var releaseBody = Movement("release_out", treasuryRef);
+        var released = await Api.SendAsync(fixture.Officer(Leader), HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/movements", releaseBody, idempotent: true);
         Assert.True(released.Status == 201, released.Body);
+        // QT-F18 (task T3.C2): đối tượng được ký là khoản cọc, target_version = null.
+        var movementCall = fixture.Signatures.Last(releaseBody["signature"]!["signature_id"]!.GetValue<string>());
+        Assert.Equal("escrow.movement_record", movementCall.Action.ActionCode);
+        Assert.Equal("escrow_deposit", movementCall.Action.TargetType);
+        Assert.Equal(depositId, movementCall.Action.TargetId);
+        Assert.Null(movementCall.Action.TargetVersion);
         OpenApiContract.AssertResponse("/admin/escrow/{id}/movements", "post", 201, released.Body);
         Assert.Equal(Leader.ToString("D"), released.Data["ordered_by"]!["id"]!.GetValue<string>());
         Assert.Equal("released", await fixture.ScalarAsync<string>("SELECT status::text FROM transaction.escrow_deposit WHERE id = @id", ("id", Guid.Parse(depositId))));
@@ -294,9 +306,16 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         var badKind = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute/close",
             With(closeBody, "resolution_kind", "platform_decision"), ifMatch: await DepositVersionAsync(depositId), idempotent: true);
         Assert.Equal(400, badKind.Status);
+        var closeVersion = await DepositVersionAsync(depositId);
         var closed = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/escrow/{depositId}/dispute/close", closeBody,
-            ifMatch: await DepositVersionAsync(depositId), idempotent: true);
+            ifMatch: closeVersion, idempotent: true);
         Assert.True(closed.Status == 200, closed.Body);
+        // QT-F17 (task T3.C2): đối tượng được ký là khoản cọc, target_version là If-Match.
+        var closeCall = fixture.Signatures.Last(closeBody["signature"]!["signature_id"]!.GetValue<string>());
+        Assert.Equal("escrow.dispute_close", closeCall.Action.ActionCode);
+        Assert.Equal("escrow_deposit", closeCall.Action.TargetType);
+        Assert.Equal(depositId, closeCall.Action.TargetId);
+        Assert.Equal(closeVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), closeCall.Action.TargetVersion);
         OpenApiContract.AssertResponse("/admin/escrow/{id}/dispute/close", "post", 200, closed.Body);
         Assert.Equal("holding", closed.Data["status"]!.GetValue<string>());
         Assert.Equal("court_judgment", closed.Data["dispute_resolution_kind"]!.GetValue<string>());
@@ -429,6 +448,7 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Matches("^DN-[0-9]{4}-[0-9]{6}$", order.Data["order_code"]!.GetValue<string>());
         Assert.Equal("pending", order.Data["status"]!.GetValue<string>());
         Assert.Equal(ServiceFixture.RevenueAccount, order.Data["beneficiary_account"]!.GetValue<string>());
+        Assert.Equal("fee", order.Data["order_kind"]!.GetValue<string>());
         var orderId = order.Data["id"]!.GetValue<string>();
         var get = await Api.GetAsync(fixture.Citizen(p.Transferor), "/api/v1/payment-orders/" + orderId);
         OpenApiContract.AssertResponse("/payment-orders/{id}", "get", 200, get.Body);
@@ -506,7 +526,29 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.NotEqual(200, unsigned.Status);
         Assert.Equal("registering", await StateAsync(p.Id));
 
-        var certificate = Guid.NewGuid();
+        // QT-F15a: Giấy chứng nhận phải là của chính thửa, đã cấp (issued), không phải Giấy chứng nhận đang có lúc lập hồ sơ.
+        foreach (var (bad, issue) in new[]
+                 {
+                     (Guid.NewGuid(), "not_found"),
+                     (fixture.Parcels.IssueCertificate(p.Parcel.Info.Id, status: "processing"), "not_issued"),
+                     (p.Parcel.Info.Certificates[0].Id, "same_as_current"),
+                 })
+        {
+            var rejected = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
+                new JsonObject { ["new_certificate_id"] = bad.ToString("D"), ["signature"] = Api.Signature() },
+                ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+            Assert.Equal(422, rejected.Status);
+            OpenApiContract.AssertError(rejected.Body, "CASE_INVALID_TRANSITION");
+            Assert.Contains($"\"issue\":\"{issue}\"", rejected.Body, StringComparison.Ordinal);
+        }
+
+        // Thế chấp mới nhận registration_no.
+        var withRegistrationNo = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
+            new JsonObject { ["new_certificate_id"] = Guid.NewGuid().ToString("D"), ["registration_no"] = "DKTC-GL-01", ["signature"] = Api.Signature() },
+            ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
+        Assert.Equal(400, withRegistrationNo.Status);
+
+        var certificate = fixture.Parcels.IssueCertificate(p.Parcel.Info.Id);
         var completed = await Api.SendAsync(leader, HttpMethod.Post, $"/api/v1/admin/cases/{p.Id}/complete-registration",
             new JsonObject { ["new_certificate_id"] = certificate.ToString("D"), ["signature"] = Api.Signature() },
             ifMatch: await CaseFlowTests.OfficerVersionAsync(leader, p.Id), idempotent: true);
@@ -705,6 +747,14 @@ public sealed class T32FinanceTests(ServiceFixture fixture)
         Assert.Equal(1L, await fixture.ScalarAsync<long>(
             "SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'case.party_link' AND payload->>'target_id' = @id",
             ("id", id)));
+        // QT-C19 (task T3.C2): case.party_linked cùng giao dịch, đúng schema, người nhận là công dân vừa gắn.
+        var linked = await Wait.ForEventAsync(fixture.Events, "case.party_linked", e => Wait.IsCase(e, id));
+        EventSchemas.AssertValid(linked);
+        var linkedPayload = EventSchemas.Payload(linked);
+        Assert.Equal(transferee.ToString("D"), linkedPayload["citizen_id"]!.GetValue<string>());
+        Assert.Equal("transferee", linkedPayload["party_role"]!.GetValue<string>());
+        Assert.Equal(1L, await fixture.ScalarAsync<long>(
+            "SELECT count(*) FROM transaction.outbox_event WHERE event_name = 'case.party_linked' AND payload->>'case_id' = @id", ("id", id)));
 
         // Lần đăng nhập sau: đã gắn, không ghi thêm.
         Assert.Equal(200, (await Api.GetAsync(fixture.Citizen(transferee), "/api/v1/cases/" + id)).Status);

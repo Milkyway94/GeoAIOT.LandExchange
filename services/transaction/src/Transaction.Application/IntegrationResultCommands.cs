@@ -33,6 +33,7 @@ public sealed partial class IntegrationResultCommands(
     IParcelDirectory parcels,
     INotaryGateway notary,
     ITaxGateway tax,
+    IReferencePriceSource prices,
     ILogger<IntegrationResultCommands> logger)
 {
     /// <summary>Hình thức có nghĩa vụ thuế, gửi tờ khai khi hồ sơ sang contract_signing (CẦN CHỐT: CC-17).</summary>
@@ -96,7 +97,7 @@ public sealed partial class IntegrationResultCommands(
 
     /// <summary>
     /// Nộp tờ khai thuế (TaxService.SubmitTaxDeclaration) khi hồ sơ sang contract_signing với hình thức có nghĩa vụ thuế.
-    /// Giá khai phải dương theo hợp đồng RPC; thiếu giá thì không gửi và ghi lịch sử nội bộ.
+    /// Chuyển nhượng thiếu giá khai thì không gửi và ghi lịch sử nội bộ; tặng cho, thừa kế không khai giá gửi giá 0.
     /// </summary>
     public async Task<IntegrationOutcome> SubmitTaxDeclarationAsync(Guid caseId, CancellationToken cancellationToken)
     {
@@ -113,23 +114,20 @@ public sealed partial class IntegrationResultCommands(
             .Select(x => (x.Role!.Value, x.Id))
             .ToList();
         var declared = (long)(c.DeclaredPriceVnd ?? 0m);
-        if (declared <= 0 || refs.Count == 0)
+        // T3.C2 (tax_service.proto, CC-211): tặng cho, thừa kế không khai giá gửi declared_price_vnd = 0, cơ quan thuế xác định
+        // căn cứ từ reference_price_vnd; chuyển nhượng vẫn phải có giá khai dương.
+        var zeroPriceAllowed = c.CaseType is CaseType.Gift or CaseType.Inheritance;
+        if ((declared <= 0 && !zeroPriceAllowed) || refs.Count == 0)
         {
-            // CẦN CHỐT: T3.4-TAX-ZERO-PRICE — tặng cho, thừa kế thường không có giá giữa hai bên, nhưng TaxService nhận
-            // declared_price_vnd > 0 (tax_service.proto). Chưa có căn cứ thay thế (giá bảng giá đất hay giá trị kê khai),
-            // nên không gửi, ghi lịch sử nội bộ để cán bộ liên hệ cơ quan thuế; thông báo nghĩa vụ tài chính vẫn nhận qua
-            // tax.notice_received. Miễn thuế thu nhập cá nhân theo quan hệ: cơ quan thuế xác định (docs/01 mục 1 [CẦN CHỐT]).
-            var blockedNote = declared <= 0 && c.CaseType is CaseType.Gift or CaseType.Inheritance
-                ? "Chưa nộp tờ khai thuế qua liên thông: hồ sơ tặng cho, thừa kế không khai giá; cán bộ liên hệ cơ quan thuế để xác định nghĩa vụ tài chính (miễn, giảm nếu có)."
-                : "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.";
-            workflow.AddHistory(c, "note", blockedNote, true, false);
+            workflow.AddHistory(c, "note", "Chưa nộp tờ khai thuế: hồ sơ thiếu giá khai hoặc bên có nghĩa vụ nộp.", true, false);
             c.Version++;
             await db.SaveAsync(cancellationToken);
             return IntegrationOutcome.Blocked;
         }
 
+        var reference = c.ReferencePriceVnd is { } r ? (long)r : await OfficerCaseCommands.ReferencePriceAsync(prices, c, workflow.Now(), cancellationToken) ?? 0L;
         var request = new TaxDeclarationRequest(c.Id, DeterministicRef(c.Id, "tax"), c.CaseCode, c.CaseType, c.ParcelId.ToString("D"),
-            declared, (long)(c.ReferencePriceVnd ?? 0m), refs);
+            Math.Max(declared, 0L), reference, refs);
         string text;
         IntegrationOutcome outcome;
         try

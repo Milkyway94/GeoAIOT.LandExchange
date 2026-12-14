@@ -143,7 +143,8 @@ internal static class FinanceEndpoints
             }
 
             Http.RequireOnly(body, "movement_type", "amount_vnd", "treasury_ref", "occurred_at", "legal_basis", "note", "signature");
-            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
+            // QT-F18: thao tác không dùng If-Match, target_version = null.
+            var signature = CitizenEndpoints.Signature(body, null);
             var occurred = Http.Str(body, "occurred_at") is { } text
                 ? (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) && text.Contains('T', StringComparison.Ordinal) ? at : throw Http.Invalid("occurred_at"))
                 : throw Required("occurred_at");
