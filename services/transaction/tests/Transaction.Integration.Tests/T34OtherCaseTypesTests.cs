@@ -520,6 +520,12 @@ public sealed partial class T34OtherCaseTypesTests(ServiceFixture fixture)
         OpenApiContract.AssertResponse("/admin/cases/{id}/complete-registration", "post", 200, completed.Body);
         Assert.Equal("completed", completed.Data["state"]!.GetValue<string>());
 
+        // Task T4.5 (hợp đồng T4.C1, QT-RT8): CaseAccessService trả completed_at và decision_issued_at từ case_state_history.
+        var access = await T45Tests.AccessContextAsync(fixture, d.Id);
+        Assert.NotNull(access.CompletedAt);
+        Assert.NotNull(access.DecisionIssuedAt);
+        Assert.True(access.DecisionIssuedAt.ToDateTimeOffset() <= access.CompletedAt.ToDateTimeOffset());
+
         var e = await Wait.ForEventAsync(fixture.Events, "case.completed", p => Wait.IsCase(p, d.Id));
         EventSchemas.AssertValid(e);
         var payload = EventSchemas.Payload(e);

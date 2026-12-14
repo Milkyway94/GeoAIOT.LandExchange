@@ -63,28 +63,47 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     /// <summary>Cán bộ Tân An được giao đủ năm hình thức, có case.register (task T3.4: bốn hình thức ngoài chuyển nhượng).</summary>
     public static readonly Guid OfficerTaAllTypes = Guid.Parse("0195f100-0000-7000-8000-0000000000a8");
 
+    /// <summary>Lãnh đạo đơn vị Tân An xử lý khiếu nại, xem được danh tính được bảo vệ (task T4.5).</summary>
+    public static readonly Guid ComplaintLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000d1");
+
+    /// <summary>Cán bộ thẩm định Tân An xử lý khiếu nại, không xem danh tính được bảo vệ (task T4.5).</summary>
+    public static readonly Guid ComplaintVerifierTa = Guid.Parse("0195f100-0000-7000-8000-0000000000d2");
+
+    /// <summary>Cán bộ thẩm định Ninh Kiều xử lý khiếu nại: kiểm phạm vi địa bàn (task T4.5).</summary>
+    public static readonly Guid ComplaintVerifierNk = Guid.Parse("0195f100-0000-7000-8000-0000000000d3");
+
+    /// <summary>Lãnh đạo phạm vi toàn thành phố xử lý khiếu nại, không có complaint.view_protected (task T4.5).</summary>
+    public static readonly Guid ComplaintCityLeader = Guid.Parse("0195f100-0000-7000-8000-0000000000d4");
+
+    /// <summary>Quản trị hệ thống có nhóm quyền config.* (task T4.5), không đọc nội dung hồ sơ.</summary>
+    public static readonly Guid SettingsAdmin = Guid.Parse("0195f100-0000-7000-8000-0000000000d5");
+
+    /// <summary>Mã quyền cấu hình (docs/06 mục 2.5), DỮ LIỆU GIẢ LẬP cho kiểm thử.</summary>
+    public static readonly string[] ConfigPermissions =
+        ["config.business_rule", "config.automation", "config.admin_unit", "config.land_price", "config.template", "config.integration"];
+
     /// <summary>
     /// Mã quyền theo vai trò (OfficerRole.permission_codes), lấy theo db/identity V001 mục 12.5 cho nhóm case.* (DỮ LIỆU GIẢ
     /// LẬP cho kiểm thử, service không viết cứng bảng này).
     /// </summary>
     public static readonly Dictionary<string, string[]> RolePermissions = new(StringComparer.Ordinal)
     {
-        ["receiving_officer"] = ["case.list", "case.read", "case.intake", "case.reject", "case.request_supplement", "case.internal_note"],
+        ["receiving_officer"] = ["case.list", "case.read", "case.intake", "case.reject", "case.request_supplement", "case.internal_note", "complaint.handle"],
         ["verification_officer"] =
         [
             "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
             "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
             "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read",
-            "case.register", "escrow.dispute.record",
+            "case.register", "escrow.dispute.record", "complaint.handle",
         ],
         ["unit_leader"] =
         [
             "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
             "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
             "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
-            "case.register", "escrow.dispute.record",
+            "case.register", "escrow.dispute.record", "complaint.handle", "complaint.view_protected", "audit.read",
         ],
-        ["system_admin"] = ["officer.manage", "system_setting.update"],
+        ["system_admin"] = ["officer.manage", "system_setting.update", .. ConfigPermissions],
     };
 
     public static readonly string[] OfficerPermissions =
@@ -110,6 +129,13 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
 
         // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
         [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
+        [SettingsAdmin] = Build(SettingsAdmin, ["system_admin"], ["officer.manage", .. ConfigPermissions], [], [], cityWide: true, content: false),
+
+        // Task T4.5: khiếu nại, tố cáo.
+        [ComplaintLeaderTa] = Build(ComplaintLeaderTa, ["unit_leader"], ["case.list", "case.read", "complaint.handle", "complaint.view_protected", "audit.read"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [ComplaintVerifierTa] = Build(ComplaintVerifierTa, ["verification_officer"], ["case.list", "case.read", "complaint.handle"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [ComplaintVerifierNk] = Build(ComplaintVerifierNk, ["verification_officer"], ["case.list", "case.read", "complaint.handle"], [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
+        [ComplaintCityLeader] = Build(ComplaintCityLeader, ["unit_leader"], ["case.list", "case.read", "complaint.handle"], [], [Gddd.Common.V1.CaseType.Transfer], cityWide: true),
     };
 
     public GetOfficerAccessContextResponse Get(Guid officerId) => _officers[officerId];
@@ -216,20 +242,21 @@ public sealed class FakeCitizens : ICitizenDirectory
 /// </summary>
 public sealed class FakeParcelHold : IParcelCaseHold
 {
-    public ConcurrentQueue<(Guid ParcelId, bool HasOpenCase, Guid? CaseId)> Calls { get; } = new();
+    public ConcurrentQueue<ParcelCaseHoldRequest> Calls { get; } = new();
 
     public ConcurrentDictionary<Guid, int> FailuresLeft { get; } = new();
 
-    public Task<ParcelTradeStatus?> SetAsync(Guid parcelId, bool hasOpenCase, Guid? caseId, CancellationToken cancellationToken)
+    public Task<ParcelTradeStatus?> SetAsync(ParcelCaseHoldRequest request, CancellationToken cancellationToken)
     {
-        if (FailuresLeft.TryGetValue(parcelId, out var left) && left > 0)
+        ArgumentNullException.ThrowIfNull(request);
+        if (FailuresLeft.TryGetValue(request.ParcelId, out var left) && left > 0)
         {
-            FailuresLeft[parcelId] = left - 1;
+            FailuresLeft[request.ParcelId] = left - 1;
             throw new GdddException(ErrorCodes.IntegrationUnavailable);
         }
 
-        Calls.Enqueue((parcelId, hasOpenCase, caseId));
-        return Task.FromResult<ParcelTradeStatus?>(hasOpenCase ? ParcelTradeStatus.InCase : ParcelTradeStatus.Tradable);
+        Calls.Enqueue(request);
+        return Task.FromResult<ParcelTradeStatus?>(request.HasOpenCase ? ParcelTradeStatus.InCase : ParcelTradeStatus.Tradable);
     }
 }
 
@@ -273,7 +300,11 @@ public sealed class FakeParcels : IParcelDirectory
         return certificate.Id;
     }
 
+    /// <summary>Thửa mà land-parcel-service "không gọi được" (INTEGRATION_UNAVAILABLE) khi đọc chi tiết (task T4.5).</summary>
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
     public Task<ParcelInfo?> GetParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>
+        Unavailable.ContainsKey(parcelId) ? throw new GdddException(ErrorCodes.IntegrationUnavailable) :
         Task.FromResult(_byId.TryGetValue(parcelId, out var e) ? e.Info : null);
 
     public Task<ParcelInfo?> GetParcelByCodeAsync(string parcelCode, CancellationToken cancellationToken) =>
@@ -435,4 +466,13 @@ public sealed class FakeSignatures : ISignatureVerifier
             ? new SignatureCheck(false, "certificate_revoked")
             : new SignatureCheck(true, null));
     }
+}
+
+/// <summary>Giả lập trạng thái lớp sổ cái (GET /admin/ledger/status của blockchain-service), mặc định không đọc được.</summary>
+public sealed class FakeLedgerStatus : ILedgerStatusSource
+{
+    public ConcurrentDictionary<string, LedgerLayerStatus> Layers { get; } = new(StringComparer.Ordinal);
+
+    public Task<LedgerLayerStatus?> GetAsync(string network, CancellationToken cancellationToken) =>
+        Task.FromResult(Layers.TryGetValue(network, out var s) ? s : null);
 }

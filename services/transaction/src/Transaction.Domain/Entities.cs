@@ -470,18 +470,67 @@ public sealed class TransactionTypeCompatibility
     public int Version { get; set; }
 }
 
-/// <summary>transaction.system_setting (chỉ đọc ở service này).</summary>
+/// <summary>
+/// transaction.system_setting (task T4.5: đọc, sửa qua /admin/settings). Không có khoá nào bật tắt việc ghi mốc
+/// (ràng buộc 6); trigger guard_system_setting và các CHECK ở db/transaction giữ điều đó ở tầng cơ sở dữ liệu.
+/// </summary>
 public sealed class SystemSetting
 {
     public string Key { get; set; } = string.Empty;
 
+    /// <summary>Giá trị jsonb dạng văn bản JSON.</summary>
     public string Value { get; set; } = "null";
 
     public string ValueType { get; set; } = string.Empty;
 
+    public string GroupCode { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? Description { get; set; }
+
+    public string? Unit { get; set; }
+
+    public decimal? MinValue { get; set; }
+
+    public decimal? MaxValue { get; set; }
+
+    public bool RequiresLeaderApproval { get; set; }
+
+    public bool IsEditable { get; set; } = true;
+
+    public DateTimeOffset CreatedAt { get; set; }
+
     public int Version { get; set; } = 1;
 
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>transaction.system_setting_history (chỉ INSERT; trigger forbid_update_delete).</summary>
+public sealed class SystemSettingHistory
+{
+    public Guid Id { get; set; }
+
+    public string SettingKey { get; set; } = string.Empty;
+
+    /// <summary>Giá trị cũ dạng văn bản JSON; null với lần khởi tạo.</summary>
+    public string? OldValue { get; set; }
+
+    public string NewValue { get; set; } = "null";
+
+    public string? ChangeNote { get; set; }
+
+    public Guid? ChangedByOfficerId { get; set; }
+
+    public string ChangedByLabel { get; set; } = string.Empty;
+
+    public Guid? ApprovedByOfficerId { get; set; }
+
+    public DateTimeOffset EffectiveFrom { get; set; }
+
+    public Guid? AuditLogId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>shared.land_parcel (svc_transaction chỉ SELECT; chính sách hàng p_land_parcel_scope, p_land_parcel_public).</summary>

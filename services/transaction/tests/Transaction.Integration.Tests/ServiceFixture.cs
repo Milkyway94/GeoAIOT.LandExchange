@@ -53,6 +53,8 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakePrices Prices { get; } = new();
 
+    public FakeLedgerStatus Ledger { get; } = new();
+
     /// <summary>Thời hạn đơn nộp trực tuyến chỉ dùng cho kiểm thử (DỮ LIỆU GIẢ LẬP; CẦN CHỐT: T3.2-ORDER-EXPIRY chưa có số thật).</summary>
     public const string OnlineOrderLifetime = "1.00:00:00";
 
@@ -129,6 +131,8 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IOfficerDirectory>(Directory);
             services.RemoveAll<IAnchorStatusSource>();
             services.AddSingleton<IAnchorStatusSource>(Anchors);
+            services.RemoveAll<ILedgerStatusSource>();
+            services.AddSingleton<ILedgerStatusSource>(Ledger);
             services.RemoveAll<ISignatureVerifier>();
             services.AddSingleton<ISignatureVerifier>(Signatures);
             // Bốn client gRPC thật của integration-gateway trỏ vào máy chủ giả trong tiến trình.
