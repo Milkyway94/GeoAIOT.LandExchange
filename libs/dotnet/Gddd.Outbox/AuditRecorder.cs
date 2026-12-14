@@ -15,8 +15,9 @@ public static partial class AuditRecorder
     /// <summary>
     /// Loại bản ghi luôn ghi mốc ngay: đúng tập tối thiểu mà trigger guard_system_setting giữ cho khoá
     /// system_setting anchor_immediate (nguồn duy nhất: migration mới nhất của db/transaction định nghĩa hàm đó,
-    /// hiện V004__anchor_immediate_restriction.sql; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Gồm duyệt, từ chối,
-    /// sửa dữ liệu pháp lý và thêm hạn chế quyền (restriction_add, T2.18). Không cấu hình bớt được.
+    /// hiện V011__anchor_immediate_privacy_mandatory.sql; kiểm bằng kiem-tra-ghi-moc-tuc-thoi.py). Gồm duyệt, từ chối,
+    /// sửa dữ liệu pháp lý, thêm hạn chế quyền (restriction_add, T2.18) và quyết định về yêu cầu của chủ thể dữ liệu
+    /// (privacy_request_decision, T4.C1; docs/09 mục 9.6, docs/04 QT-LG4b). Không cấu hình bớt được.
     /// </summary>
     public static IReadOnlySet<LedgerRecordType> MandatoryImmediateTypes { get; } = new HashSet<LedgerRecordType>
     {
@@ -24,6 +25,7 @@ public static partial class AuditRecorder
         LedgerRecordType.CaseRejection,
         LedgerRecordType.LegalDataChange,
         LedgerRecordType.RestrictionAdd,
+        LedgerRecordType.PrivacyRequestDecision,
     };
 
     /// <summary>Ghi một bản ghi kiểm toán vào outbox của <paramref name="dbContext"/>.</summary>
@@ -33,7 +35,7 @@ public static partial class AuditRecorder
     /// <param name="requestId">X-Request-Id.</param>
     /// <param name="occurredAt">Thời điểm hành động.</param>
     /// <param name="additionalImmediateTypes">
-    /// Loại bản ghi ghi mốc ngay ngoài ba loại bắt buộc, đọc từ system_setting anchor_immediate.
+    /// Loại bản ghi ghi mốc ngay ngoài các loại bắt buộc ở MandatoryImmediateTypes, đọc từ system_setting anchor_immediate.
     /// Chỉ thêm được, không bớt được.
     /// </param>
     /// <returns>Mã bản ghi kiểm toán (blockchain-service dùng làm audit_log.id).</returns>
@@ -63,7 +65,7 @@ public static partial class AuditRecorder
         return auditId;
     }
 
-    /// <summary>Cách ghi mốc: immediate với ba quyết định pháp lý và loại bổ sung, còn lại batch.</summary>
+    /// <summary>Cách ghi mốc: immediate với các loại bắt buộc ở MandatoryImmediateTypes và loại bổ sung, còn lại batch.</summary>
     public static AnchorMode ResolveAnchorMode(LedgerRecord? ledgerRecord, IReadOnlySet<LedgerRecordType>? additionalImmediateTypes = null)
     {
         if (ledgerRecord is null)
@@ -193,6 +195,7 @@ public static partial class AuditRecorder
         LedgerRecordType.RetentionDestruction => "retention_destruction",
         LedgerRecordType.PeriodicReportFinalize => "periodic_report_finalize",
         LedgerRecordType.PrivacyRequestDecision => "privacy_request_decision",
+        LedgerRecordType.RetentionLegalHold => "retention_legal_hold",
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 

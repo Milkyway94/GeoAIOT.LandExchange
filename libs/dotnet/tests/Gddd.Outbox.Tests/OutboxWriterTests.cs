@@ -207,7 +207,8 @@ public sealed class AuditRecorderTests
     [InlineData(LedgerRecordType.CaseStepChange, AnchorMode.Batch)]
     [InlineData(LedgerRecordType.RestrictionAdd, AnchorMode.Immediate)]
     [InlineData(LedgerRecordType.RestrictionRemove, AnchorMode.Batch)]
-    [InlineData(LedgerRecordType.PrivacyRequestDecision, AnchorMode.Batch)]
+    [InlineData(LedgerRecordType.PrivacyRequestDecision, AnchorMode.Immediate)]
+    [InlineData(LedgerRecordType.RetentionLegalHold, AnchorMode.Batch)]
     public void Mandatory_immediate_types_are_always_immediate(LedgerRecordType type, AnchorMode expected)
     {
         var record = new LedgerRecord(type, Guid.CreateVersion7(), "case_state_history", new string('b', 64));
@@ -219,7 +220,7 @@ public sealed class AuditRecorderTests
     [Fact]
     public void Ledger_record_type_text_matches_latest_db_enum()
     {
-        // Bản CREATE TYPE cuối cùng trong db/blockchain/migrations thắng (blockchain V006 thêm privacy_request_decision).
+        // Bản CREATE TYPE cuối cùng trong db/blockchain/migrations thắng (blockchain V007 thêm retention_legal_hold).
         var latest = Directory.GetFiles(Path.Combine(RepoPaths.Db, "blockchain", "migrations"), "V*.sql")
             .Order(StringComparer.Ordinal)
             .Select(File.ReadAllText)

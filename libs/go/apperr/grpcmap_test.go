@@ -108,11 +108,37 @@ func TestGRPCCodesMatchLOI(t *testing.T) {
 			want, ok = byHTTP[c.HTTPStatus()]
 		}
 		if !ok {
+			// Chỉ mã trong danh sách chờ hợp đồng được thiếu dòng; mã khác thiếu dòng là lỗi.
+			want, ok = pendingLOIRows[c]
+		}
+		if !ok {
 			t.Errorf("mã %s (HTTP %d) không có dòng trong LOI.md mục 3", c, c.HTTPStatus())
 			continue
 		}
 		if c.GRPCCode() != want {
 			t.Errorf("mã %s: apperr %s, LOI.md %s", c, c.GRPCCode(), want)
+		}
+	}
+}
+
+// pendingLOIRows là mã mà dòng HTTP của nó chưa có trong LOI.md mục 3. CẦN CHỐT: LOI-410 —
+// DOCUMENT_DESTROYED (410, task T4.C1). Giá trị tạm theo tiêu chí mục 3; khi contract-owner thêm dòng,
+// TestPendingLOIRowsStillMissing đỏ để xoá mục ở đây.
+var pendingLOIRows = map[Code]codes.Code{
+	DocumentDestroyed: codes.FailedPrecondition,
+}
+
+func TestPendingLOIRowsStillMissing(t *testing.T) {
+	byHTTP, exceptions, _, _ := loiTables(t)
+	for c := range pendingLOIRows {
+		if !c.Known() {
+			t.Errorf("%s trong pendingLOIRows không phải mã chương 04", c)
+		}
+		if _, ok := byHTTP[c.HTTPStatus()]; ok {
+			t.Errorf("LOI.md đã có dòng HTTP %d cho %s: xoá khỏi pendingLOIRows", c.HTTPStatus(), c)
+		}
+		if _, ok := exceptions[c]; ok {
+			t.Errorf("LOI.md đã có ngoại lệ cho %s: xoá khỏi pendingLOIRows", c)
 		}
 	}
 }
