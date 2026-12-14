@@ -1,0 +1,419 @@
+{
+  "_note": "DỮ LIỆU GIẢ LẬP. Bản đối chiếu của dev seed infra/compose/gia-lap/du-lieu-gia-lap.sql (thửa GL-000002 đến GL-000007, Phường Giả Lập Một). Không phải dữ liệu địa chính thật.",
+  "parcels": [
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000002",
+      "map_sheet_no": "901",
+      "parcel_no": "2",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 2, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "ODT",
+      "area_m2": 100.0,
+      "term_type": "indefinite",
+      "term_end_date": null,
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.7702,
+                10.03
+              ],
+              [
+                105.7703,
+                10.03
+              ],
+              [
+                105.7703,
+                10.0301
+              ],
+              [
+                105.7702,
+                10.0301
+              ],
+              [
+                105.7702,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000002",
+        "certificate_no": "GL 000002",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 2, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "indefinite",
+        "term_end_date": null
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    },
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000003",
+      "map_sheet_no": "901",
+      "parcel_no": "3",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 3, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "CLN",
+      "area_m2": 100.0,
+      "term_type": "fixed_term",
+      "term_end_date": "2050-12-31",
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.7704,
+                10.03
+              ],
+              [
+                105.7705,
+                10.03
+              ],
+              [
+                105.7705,
+                10.0301
+              ],
+              [
+                105.7704,
+                10.0301
+              ],
+              [
+                105.7704,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000003",
+        "certificate_no": "GL 000003",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 3, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "fixed_term",
+        "term_end_date": "2050-12-31"
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    },
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000004",
+      "map_sheet_no": "901",
+      "parcel_no": "4",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 4, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "ODT",
+      "area_m2": 100.0,
+      "term_type": "indefinite",
+      "term_end_date": null,
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.7706,
+                10.03
+              ],
+              [
+                105.7707,
+                10.03
+              ],
+              [
+                105.7707,
+                10.0301
+              ],
+              [
+                105.7706,
+                10.0301
+              ],
+              [
+                105.7706,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000004",
+        "certificate_no": "GL 000004",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 4, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "indefinite",
+        "term_end_date": null
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    },
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000005",
+      "map_sheet_no": "901",
+      "parcel_no": "5",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 5, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "ODT",
+      "area_m2": 100.0,
+      "term_type": "indefinite",
+      "term_end_date": null,
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.7708,
+                10.03
+              ],
+              [
+                105.7709,
+                10.03
+              ],
+              [
+                105.7709,
+                10.0301
+              ],
+              [
+                105.7708,
+                10.0301
+              ],
+              [
+                105.7708,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000005",
+        "certificate_no": "GL 000005",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 5, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "indefinite",
+        "term_end_date": null
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    },
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000006",
+      "map_sheet_no": "901",
+      "parcel_no": "6",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 6, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "CLN",
+      "area_m2": 100.0,
+      "term_type": "fixed_term",
+      "term_end_date": "2050-12-31",
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.771,
+                10.03
+              ],
+              [
+                105.7711,
+                10.03
+              ],
+              [
+                105.7711,
+                10.0301
+              ],
+              [
+                105.771,
+                10.0301
+              ],
+              [
+                105.771,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000006",
+        "certificate_no": "GL 000006",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 6, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "fixed_term",
+        "term_end_date": "2050-12-31"
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    },
+    {
+      "ilis_parcel_id": "ILIS-GL-DEV-000007",
+      "map_sheet_no": "901",
+      "parcel_no": "7",
+      "admin_unit_code": "GL00001",
+      "address_text": "Thửa giả lập số 7, Phường Giả Lập Một (giả lập)",
+      "legacy_address_text": null,
+      "legacy_admin_unit_code": null,
+      "land_type_code": "ODT",
+      "area_m2": 100.0,
+      "term_type": "indefinite",
+      "term_end_date": null,
+      "ownership_form": "sole",
+      "use_origin": "Dữ liệu giả lập",
+      "source_updated_at": "2025-09-01T01:00:00Z",
+      "srid": 4326,
+      "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [
+          [
+            [
+              [
+                105.7712,
+                10.03
+              ],
+              [
+                105.7713,
+                10.03
+              ],
+              [
+                105.7713,
+                10.0301
+              ],
+              [
+                105.7712,
+                10.0301
+              ],
+              [
+                105.7712,
+                10.03
+              ]
+            ]
+          ]
+        ]
+      },
+      "certificate": {
+        "ilis_certificate_id": "ILIS-GCN-GL000007",
+        "certificate_no": "GL 000007",
+        "issued_date": "2025-09-01",
+        "issued_by": "Văn phòng Đăng ký đất đai TP Cần Thơ (giả lập)",
+        "status": "issued",
+        "issued_address_text": "Thửa giả lập số 7, Phường Giả Lập Một (giả lập)",
+        "issued_admin_unit_code": "GL00001",
+        "area_m2": 100.0,
+        "term_type": "indefinite",
+        "term_end_date": null
+      },
+      "land_users": [
+        {
+          "owner_kind": "citizen",
+          "full_name": "Nguyễn Văn A (giả lập)",
+          "national_id": "999000000001",
+          "national_id_masked": "999******001",
+          "share_ratio": null,
+          "is_primary": true
+        }
+      ],
+      "restrictions": []
+    }
+  ]
+}

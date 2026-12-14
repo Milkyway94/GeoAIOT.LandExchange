@@ -37,7 +37,7 @@ V2_SERVICES := identity-service land-parcel-service transaction-service pricing-
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \
-	up-v2 up-web down-v2 smoke-v2 web-smoke
+	up-v2 up-web down-v2 smoke-v2 web-smoke mocks-fmt-check check
 
 help:
 	@echo "make up               dựng hạ tầng máy phát triển, chờ mọi healthcheck"
@@ -48,6 +48,8 @@ help:
 	@echo "make db-reset         xoá volume PostgreSQL và nạp lại lược đồ db/"
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
+	@echo "make mocks-fmt-check  gofmt -l mọi giả lập infra/mocks (rỗng mới đạt)"
+	@echo "make check            mocks-fmt-check, config, gen-events-check"
 	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc, CA, Cổng thanh toán, Thuế, công chứng"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
@@ -122,7 +124,16 @@ geo-tile-reload:
 gateway-reload:
 	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) gateway-public gateway-admin
 
-mocks-test:
+# V3 G-01 (T3.13): gofmt -l trên toàn bộ infra/mocks; có tệp lệch thì liệt kê và thoát 1.
+mocks-fmt-check:
+	@if command -v gofmt >/dev/null 2>&1; then out=$$(gofmt -l infra/mocks); \
+	else out=$$(docker run --rm -v "$(CURDIR)/infra/mocks:/src:ro" -w /src $(GO_IMAGE) gofmt -l .); fi; \
+	if [ -n "$$out" ]; then echo "gofmt lệch:"; echo "$$out"; exit 1; fi; echo "gofmt infra/mocks: sạch"
+
+# Kiểm tĩnh không cần cụm: định dạng mã giả lập, docker-compose.yml, cấu hình sự kiện khớp hợp đồng.
+check: mocks-fmt-check config gen-events-check
+
+mocks-test: mocks-fmt-check
 	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR) $(CA_MOCK_DIR) \
 	  $(PAYMENT_MOCK_DIR) $(TAX_MOCK_DIR) $(NOTARY_MOCK_DIR); do \
 	  echo "== $$d"; \

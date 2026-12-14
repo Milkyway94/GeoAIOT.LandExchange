@@ -39,6 +39,8 @@ type Config struct {
 	WebhookURL string
 	// WebhookSecret là khoá ký thông báo biến động gửi sàn (T3.1).
 	WebhookSecret string
+	// Presets là tài khoản dùng chung mở sẵn (T3.13).
+	Presets []PresetAccount
 }
 
 type Server struct {

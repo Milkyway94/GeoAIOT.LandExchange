@@ -59,7 +59,9 @@ type Store struct {
 	byOrder map[string]string
 }
 
-func NewStore() *Store { return &Store{byID: map[string]*PaymentRequest{}, byOrder: map[string]string{}} }
+func NewStore() *Store {
+	return &Store{byID: map[string]*PaymentRequest{}, byOrder: map[string]string{}}
+}
 
 func (s *Store) Reset() {
 	s.mu.Lock()
