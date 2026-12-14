@@ -436,6 +436,12 @@ export function mockAuditProof(auditLogId: string): AnchorProof | null {
 }
 
 /**
+ * transaction_case.current_certificate_id giả lập (QT-F15a, shared V005, T3.C3): Giấy chứng nhận đang issued của thửa lúc lập
+ * hồ sơ, nay đã bị thay. Cột này chưa có trong phản hồi API nên chỉ handler dùng để trả 422 same_as_current.
+ */
+export const MOCK_CURRENT_CERTIFICATE_ID = id(1301);
+
+/**
  * GET /admin/parcels/{id} (AdminParcelDetail) cho hộp thoại hoàn tất đăng ký (QT-F15a): Giấy chứng nhận cũ đã bị thay và
  * Giấy chứng nhận mới do iLIS cấp vào sàn qua đồng bộ. Số Giấy chứng nhận giả lập.
  */
@@ -446,7 +452,7 @@ export function mockAdminParcelDetail(parcelId: string): AdminParcelDetail {
     ...(base ?? { id: parcelId, parcel_code: "000-GL-2026", area_m2: 0, admin_unit: TAN_AN }),
     id: parcelId,
     certificates: [
-      { id: id(1301), certificate_no: "GL-CS 000148", issued_date: "2019-05-14", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "replaced" },
+      { id: MOCK_CURRENT_CERTIFICATE_ID, certificate_no: "GL-CS 000148", issued_date: "2019-05-14", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "replaced" },
       { id: id(1302), certificate_no: "GL-CS 009301", issued_date: "2026-12-11", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "issued" },
     ],
   } as AdminParcelDetail;

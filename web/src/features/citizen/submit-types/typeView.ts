@@ -374,13 +374,12 @@ export function sameScope(a: ScopeValue, b: ScopeValue): boolean {
 // ---------- Nhãn enum của bảng chi tiết ----------
 
 /**
- * Kỳ trả tiền thuê theo LeaseRentCycle của OpenAPI, thứ tự theo artboard SubmitLease.
- * CẦN CHỐT: T3.10-RENT-CYCLE-SEMIANNUAL — transaction V009 và docs/04 QT-LD1 đã thêm semiannual ("Sáu tháng một lần") nhưng
- * lược đồ LeaseRentCycle của contracts/openapi/transaction-service.openapi.yaml chưa có; client sinh không gửi được giá trị
- * này. Khi hợp đồng sửa, typecheck sẽ đòi thêm nhãn ở đây.
+ * Kỳ trả tiền thuê theo LeaseRentCycle của OpenAPI (docs/04 QT-LD1, semiannual thêm ở T3.C3), thứ tự theo artboard
+ * SubmitLease. "Một tháng một lần" không có trên artboard nhưng là giá trị hợp lệ của enum, đặt trước "Trả một lần".
  */
 export const RENT_CYCLE_LABEL: Readonly<Record<RentCycle, string>> = {
   yearly: "Một năm một lần",
+  semiannual: "Sáu tháng một lần",
   quarterly: "Ba tháng một lần",
   monthly: "Một tháng một lần",
   lump_sum: "Trả một lần cho cả thời hạn",

@@ -19,6 +19,10 @@ export interface paths {
          *     Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
          *     trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
          *
+         *     Chỉ chủ sử dụng đang đứng tên thửa gọi được; người khác, kể cả người thừa
+         *     kế lập hồ sơ thừa kế, nhận 403 (task T3.C3, đề xuất; QT-C2a: màn C-19 không
+         *     gọi endpoint này, ma trận tương thích kiểm ở POST /cases).
+         *
          */
         get: {
             parameters: {
@@ -552,7 +556,15 @@ export interface paths {
          *     thừa kế, khai decedent_national_id; số này băm rồi đối chiếu với chủ sử dụng
          *     đang đứng tên của thửa, không khớp thì 403 PERMISSION_DENIED như người không
          *     có quyền (không cho biết lý do). Khớp thì hệ thống tự tạo dòng case_party vai
-         *     decedent từ parcel_owner và dòng vai heir của người lập hồ sơ.
+         *     decedent từ parcel_owner và dòng vai heir của người lập hồ sơ (họ tên, số
+         *     định danh lấy từ identity-service qua ResolveCitizenBySubject, task T3.C3).
+         *     Với thừa kế, kiểm trade_status và ma trận tương thích chỉ SAU khi đối chiếu
+         *     khớp (task T3.C3, đề xuất): người không khớp chỉ nhận 403, không đọc được
+         *     tình trạng hồ sơ của thửa. Người thừa kế không gọi được allowed-case-types
+         *     của thửa (403, chỉ chủ sử dụng đang đứng tên); C-19 không gọi endpoint đó.
+         *
+         *     Tạo hồ sơ ghi transaction_case.current_certificate_id (Giấy chứng nhận đang
+         *     issued của thửa lúc lập hồ sơ, task T3.C3, đề xuất), dùng ở QT-F15a.
          *
          *     QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
          *     PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
@@ -4711,10 +4723,10 @@ export interface components {
          */
         InheritanceBasis: "will" | "law";
         /**
-         * @description Enum lease_rent_cycle. Kỳ trả tiền thuê.
+         * @description Enum lease_rent_cycle. Kỳ trả tiền thuê (transaction V009 thêm semiannual, sáu tháng một lần; T3.C3).
          * @enum {string}
          */
-        LeaseRentCycle: "monthly" | "quarterly" | "yearly" | "lump_sum";
+        LeaseRentCycle: "monthly" | "quarterly" | "semiannual" | "yearly" | "lump_sum";
         /**
          * @description Kiểm bổ sung NGOÀI Điều 55. no_right_restriction là kiểm "không bị hạn chế quyền" (quy hoạch thu hồi đất, hành lang bảo vệ công trình), căn cứ Luật Đất đai 2024, không phải một khoản nào của Điều 55.
          * @enum {string}
@@ -5749,7 +5761,8 @@ export interface components {
              * Format: uuid
              * @description Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease. Phải là
              *     certificate.id của chính thửa đất của hồ sơ, status issued, khác Giấy chứng nhận đang
-             *     có lúc lập hồ sơ (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
+             *     có lúc lập hồ sơ (transaction_case.current_certificate_id, shared V005, task T3.C3; null thì
+             *     bỏ kiểm này) (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
              *     GET /admin/parcels/{id} sau khi đồng bộ iLIS (POST /admin/parcels/{id}/resync nếu
              *     chưa thấy). Không thoả thì 422 CASE_INVALID_TRANSITION, details trường
              *     new_certificate_id. Thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn: CC-212.

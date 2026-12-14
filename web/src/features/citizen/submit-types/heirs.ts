@@ -2,6 +2,8 @@
 // (1/10.000 % hoặc 0,01 m²) để tổng đúng tuyệt đối 100%.
 // Từ T3.C2 (QT-C2a, QT-C9f, QT-ID6b): dòng heir của người khai do hệ thống tạo khi lập hồ sơ, nhận bằng is_me; dòng đã
 // lưu gửi lại bằng id (không gửi lại số định danh); chỉ dòng mới phải có số định danh đầy đủ.
+// Từ T3.C3 (QT-C2a, QT-C9f): dòng heir có id chỉ gửi share_pct hoặc share_area_m2, relation_to_subject, resides_abroad
+// (cùng role, party_kind bắt buộc theo lược đồ, không đổi); dòng decedent chỉ đọc, không gửi (vắng thì máy chủ giữ nguyên).
 import type { components } from "@/api/generated/transaction-service";
 import { keptParties, type PartyInput } from "./parties";
 import {
@@ -128,9 +130,13 @@ export function validateHeirs(rows: readonly HeirRow[], mode: ShareMode): HeirVa
   return { rowErrors, parties: Object.keys(rowErrors).length === 0 ? parties : null };
 }
 
-/** parties đầy đủ của PATCH hồ sơ thừa kế: giữ mọi dòng không phải heir (decedent, đồng sở hữu...) theo id, cộng các dòng heir. */
+/**
+ * parties đầy đủ của PATCH hồ sơ thừa kế: giữ mọi dòng không phải heir (đồng sở hữu, uỷ quyền...) theo id, cộng các dòng
+ * heir. Dòng decedent không gửi: không sửa được trường nào (QT-C2a, issue decedent_managed_by_system) và vắng thì giữ
+ * nguyên (QT-C9f loại b).
+ */
 export function inheritanceParties(saved: readonly CaseParty[] | undefined, heirs: readonly PartyInput[]): PartyInput[] {
-  return [...keptParties(saved, ["heir"]), ...heirs];
+  return [...keptParties(saved, ["heir", "decedent"]), ...heirs];
 }
 
 export interface ReviewFlag {

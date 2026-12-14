@@ -1,6 +1,7 @@
-// Dựng mảng parties của PATCH /cases/{id} theo QT-C9f (docs/04, task T3.C2): dòng đã lưu gửi kèm id thì được giữ và chỉ
-// sửa trường gửi kèm; dòng không có id là dòng mới; dòng đã lưu vắng mặt trong mảng thì bị xoá (trừ dòng người lập hồ sơ,
-// dòng decedent và dòng *-detail đang trỏ tới, vắng thì 400 party_referenced). Vì vậy mọi dòng cần giữ đều gửi lại bằng id.
+// Dựng mảng parties của PATCH /cases/{id} theo QT-C9f (docs/04, task T3.C2, làm rõ ở T3.C3): dòng đã lưu gửi kèm id thì
+// được giữ và chỉ sửa trường gửi kèm; dòng không có id là dòng mới. Dòng đã lưu vắng trong mảng: dòng thường bị xoá; dòng
+// người lập hồ sơ và dòng decedent được giữ nguyên; dòng *-detail đang trỏ tới (ngoài hai loại trên) vắng thì 400
+// party_referenced. Giao diện gửi lại bằng id mọi dòng cần giữ, trừ dòng decedent (chỉ đọc, QT-C2a).
 // Hàm thuần, có kiểm thử đơn vị.
 import { ApiError, errorMessage } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
@@ -63,9 +64,20 @@ export function isPartyReferenced(e: unknown): boolean {
   return e instanceof ApiError && e.details.some((d) => d.issue === "party_referenced");
 }
 
+/** Câu báo theo details[].issue của 400 khi lưu bên giao dịch (QT-C9f, QT-C2a; T3.C3). */
+const PARTY_ISSUE_TEXT: Readonly<Record<string, string>> = {
+  party_referenced:
+    "Không bỏ được bên đang được hồ sơ tham chiếu (bên nhận thế chấp, bên thuê đã khai). Tải lại trang rồi lưu lại.",
+  immutable:
+    "Không đổi được người, vai hoặc số định danh của một bên đã lưu; trên dòng của bạn chỉ sửa được phần được nhận, quan hệ và ô đang ở nước ngoài. Muốn đổi người thì xoá dòng cũ và thêm dòng mới. Tải lại trang rồi lưu lại.",
+  decedent_managed_by_system:
+    "Thông tin người để lại di sản do hệ thống lấy từ dữ liệu đăng ký đất đai, không sửa được trên hồ sơ. Tải lại trang rồi lưu lại.",
+};
+
 export function savePartyErrorText(e: unknown): string {
-  if (isPartyReferenced(e)) {
-    return "Không bỏ được bên đang được hồ sơ tham chiếu (người khai hồ sơ, người để lại di sản, hoặc bên nhận thế chấp, bên thuê đã khai). Tải lại trang rồi lưu lại.";
+  if (e instanceof ApiError) {
+    const hit = e.details.find((d) => d.issue && PARTY_ISSUE_TEXT[d.issue]);
+    if (hit?.issue) return PARTY_ISSUE_TEXT[hit.issue] ?? errorMessage(e);
   }
   return errorMessage(e);
 }

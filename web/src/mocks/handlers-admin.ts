@@ -25,6 +25,7 @@ import {
   ROLE_PERMISSIONS,
   mockAssignableOfficers,
   mockAuditProof,
+  MOCK_CURRENT_CERTIFICATE_ID,
   mockAdminParcelDetail,
   mockCaseDetail,
 } from "./fixtures-admin";
@@ -297,11 +298,17 @@ export const adminHandlers = [
       return envelope(400, "VALIDATION_FAILED", "registration_no không khớp hình thức giao dịch.", [{ field: "registration_no", issue: isMortgage ? "required" : "not_allowed" }]);
     }
     if (c.state !== "registering") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước đăng ký biến động.");
-    // QT-F15a: Giấy chứng nhận của chính thửa, đã cấp, khác Giấy chứng nhận lúc lập hồ sơ.
+    // QT-F15a: Giấy chứng nhận của chính thửa, đã cấp, khác Giấy chứng nhận lúc lập hồ sơ (current_certificate_id, T3.C3).
     if (needsCert) {
       const parcelId = mockCaseDetail(c).parcel_detail?.id ?? "";
       const cert = (mockAdminParcelDetail(parcelId).certificates ?? []).find((x) => x.id === body.new_certificate_id);
-      const issue = !cert ? "not_found" : cert.status !== "issued" ? "not_issued" : null;
+      const issue = !cert
+        ? "not_found"
+        : cert.id === MOCK_CURRENT_CERTIFICATE_ID
+          ? "same_as_current"
+          : cert.status !== "issued"
+            ? "not_issued"
+            : null;
       if (issue) return envelope(422, "CASE_INVALID_TRANSITION", "Giấy chứng nhận mới không hợp lệ.", [{ field: "new_certificate_id", issue }]);
     }
     const sig = checkMockSignature(request, body, { actionCode: "case.complete_registration", targetType: "transaction_case", targetId: c.id, useIfMatch: true });
