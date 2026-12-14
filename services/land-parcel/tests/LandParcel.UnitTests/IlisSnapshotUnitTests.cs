@@ -165,4 +165,25 @@ public sealed class IlisSnapshotUnitTests
         var malformed = valid.Replace("\"term_type\":\"fixed_term\"", "\"term_type\":\"district\"", StringComparison.Ordinal);
         Assert.Null(IlisSnapshotConsumer.Parse(ReceivedEvent.Parse(Encoding.UTF8.GetBytes(malformed))!));
     }
+
+    [Fact]
+    public void Replaced_certificate_links_only_to_a_replacement_on_the_same_parcel()
+    {
+        // docs/05 mục 5.2 "Giấy chứng nhận bị thay" (T4.C1, G-21).
+        var parcelId = Guid.CreateVersion7();
+        var old = Certificate.FromIlis(parcelId, "GL-CU", null, null, CertificateStatus.Issued, null, Fetched);
+        var replacement = Certificate.FromIlis(parcelId, "GL-MOI", null, null, CertificateStatus.Issued, null, Fetched);
+        var foreign = Certificate.FromIlis(Guid.CreateVersion7(), "GL-MOI", null, null, CertificateStatus.Issued, null, Fetched);
+
+        // Chưa replaced theo iLIS thì không gắn liên kết.
+        Assert.False(old.LinkReplacement(replacement));
+        Assert.Null(old.ReplacedById);
+
+        old.ApplyIlis(null, CertificateStatus.Replaced, null, Fetched);
+        Assert.False(old.LinkReplacement(foreign));
+        Assert.False(old.LinkReplacement(old));
+        Assert.True(old.LinkReplacement(replacement));
+        Assert.Equal(replacement.Id, old.ReplacedById);
+        Assert.False(old.LinkReplacement(replacement));
+    }
 }

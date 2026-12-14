@@ -188,8 +188,6 @@ public sealed class DocumentAppFixture : IAsyncLifetime
                     ["Signatures:DecisionSigningKeyId"] = DecisionKeyId,
                     // Lượt quét hết hạn chạy tay trong kiểm thử (SigningRequestExpiryWorker.RunOnceAsync).
                     ["Signatures:SigningRequestSweepInterval"] = "01:00:00",
-                    // T4.3: ánh xạ giả lập loại giấy tờ sang dòng danh mục thử (CẦN CHỐT: T4.3-RETENTION-MAPPING).
-                    ["Retention:CaseDocumentPolicies:partial_area_sketch"] = TestData.RetentionTestPolicy,
                     ["Retention:SweepInterval"] = "01:00:00",
                     ["Documents:RestrictionScanMaxBytes"] = ScanLimitBytes.ToString(CultureInfo.InvariantCulture),
                 });

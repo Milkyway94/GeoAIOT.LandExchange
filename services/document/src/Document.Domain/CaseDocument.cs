@@ -134,6 +134,36 @@ public sealed class CaseDocument : ICaseContent
     /// <summary>Đã rút.</summary>
     public bool IsWithdrawn => WithdrawnAt is not null;
 
+    /// <summary>destroyed_at (V007, QT-RT11): tệp đã tiêu huỷ theo quyết định ở retention_due_item; dòng giữ lại.</summary>
+    public DateTimeOffset? DestroyedAt { get; private set; }
+
+    /// <summary>destroyed_by_due_item_id: mục đến hạn mang quyết định tiêu huỷ.</summary>
+    public Guid? DestroyedByDueItemId { get; private set; }
+
+    /// <summary>Tệp đã tiêu huỷ.</summary>
+    public bool IsDestroyed => DestroyedAt is not null;
+
+    /// <summary>
+    /// Ghi dấu đã tiêu huỷ (QT-RT11) sau khi tệp đã xoá khỏi kho đối tượng, cùng giao dịch chuyển mục sang destroyed.
+    /// Đã đặt thì không đổi (trg_case_document_destroyed).
+    /// </summary>
+    public void MarkDestroyed(Guid dueItemId, DateTimeOffset at)
+    {
+        if (dueItemId == Guid.Empty)
+        {
+            throw new ArgumentException("Mã mục đến hạn không được rỗng.", nameof(dueItemId));
+        }
+
+        if (IsDestroyed)
+        {
+            return;
+        }
+
+        DestroyedAt = at;
+        DestroyedByDueItemId = dueItemId;
+        Version++;
+    }
+
     /// <summary>
     /// Tạo phiên bản tải lên của công dân. <paramref name="head"/> là đầu chuỗi phiên bản của (hồ sơ, loại
     /// giấy tờ) đọc qua hàm document.case_document_version_head, tính cả bản do bên khác của hồ sơ tải và bản
@@ -202,6 +232,12 @@ public sealed class CaseDocument : ICaseContent
         if (IsWithdrawn)
         {
             throw new GdddException(ErrorCodes.NotFound);
+        }
+
+        if (IsDestroyed)
+        {
+            // QT-RT11: mọi thao tác trên tệp đã tiêu huỷ trả 410 DOCUMENT_DESTROYED.
+            throw new GdddException(ErrorCodes.DocumentDestroyed);
         }
 
         if (ReviewedBy is not null || ReviewStatus is DocumentReviewStatus.Accepted or DocumentReviewStatus.Rejected)

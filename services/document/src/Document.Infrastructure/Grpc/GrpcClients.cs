@@ -43,7 +43,9 @@ public sealed class GrpcCaseAccessDirectory(CaseAccessService.CaseAccessServiceC
             response.HasCreatedByCitizenId && Guid.TryParse(response.CreatedByCitizenId, out var creator) ? creator : null,
             [.. response.Parties.Select(p => new CaseParty(
                 p.HasCitizenId && Guid.TryParse(p.CitizenId, out var citizen) ? citizen : null,
-                p.HasDelegationId && Guid.TryParse(p.DelegationId, out var delegation) ? delegation : null))]);
+                p.HasDelegationId && Guid.TryParse(p.DelegationId, out var delegation) ? delegation : null))],
+            response.CompletedAt?.ToDateTimeOffset(),
+            response.DecisionIssuedAt?.ToDateTimeOffset());
     }
 
     /// <summary>Đổi enum proto sang miền; UNSPECIFIED là lỗi hợp đồng.</summary>

@@ -64,11 +64,12 @@ public static class DependencyInjection
         services.AddScoped<GetDownloadUrlHandler>();
         services.AddScoped<DocumentQueries>();
 
-        // Thời hạn lưu trữ và biểu mẫu (task T4.3). CẦN CHỐT: T4.3-RETENTION-MAPPING (ánh xạ loại giấy tờ sang dòng
-        // danh mục ở cấu hình Retention:CaseDocumentPolicies, mặc định rỗng), QT-RT6 (số tháng là dữ liệu).
+        // Thời hạn lưu trữ, cờ giữ lại và biểu mẫu (task T4.3, T4.13). Loại giấy tờ áp dòng danh mục nào là
+        // document_type.retention_policy_code (QT-RT5a); số tháng là dữ liệu nhập qua API (CẦN CHỐT: QT-RT6).
         services.Configure<RetentionOptions>(configuration.GetSection(RetentionOptions.SectionName));
         services.AddScoped<IRetentionStore, RetentionStore>();
         services.AddScoped<RetentionCommands>();
+        services.AddScoped<LegalHoldCommands>();
         services.AddSingleton<RetentionWorker>();
         services.AddHostedService(sp => sp.GetRequiredService<RetentionWorker>());
         services.AddScoped<ITemplateStore, TemplateStore>();

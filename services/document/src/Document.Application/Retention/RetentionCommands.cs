@@ -24,6 +24,9 @@ public sealed class RetentionCommands(
     /// <summary>Mã hành động: sửa danh mục.</summary>
     public const string PolicyUpdateAction = "retention_policy.update";
 
+    /// <summary>Mã hành động: thêm dòng danh mục (QT-RT6a).</summary>
+    public const string PolicyCreateAction = "retention_policy.create";
+
     /// <summary>Mã hành động: xác nhận tiêu huỷ (ghi mốc retention_destruction, QT-RT4).</summary>
     public const string DestroyConfirmAction = "retention.destroy_confirm";
 
@@ -47,24 +50,62 @@ public sealed class RetentionCommands(
         return await store.FindPolicyAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
     }
 
-    /// <summary>
-    /// Sửa danh mục (QT-RT5). Ghi nhật ký kiểm toán kèm giá trị trước và sau, đánh dấu nhạy cảm (docs/09 mục 9.11: rút
-    /// ngắn thời hạn là cách gián tiếp xoá sớm tài liệu lưu trữ nhà nước).
-    /// </summary>
-    public async Task<RetentionPolicy> RevisePolicyAsync(string code, RetentionPolicyRevision revision, int expectedVersion, CancellationToken cancellationToken)
+    /// <summary>Lịch sử phiên bản của một dòng (QT-RT5a); dòng không có thì NOT_FOUND.</summary>
+    public async Task<PageResult<RetentionPolicyVersion>> ListPolicyHistoryAsync(string code, PageRequest page, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(revision);
+        Require(RetentionPermissions.Read);
+        _ = await store.FindPolicyAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
+        return await store.ListPolicyHistoryAsync(code, page, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Thêm một dòng danh mục (QT-RT6a): nhập qua API để lại nhật ký kiểm toán với người nhập. Trùng mã:
+    /// CONFLICT_DUPLICATE. Phiên bản 1 ghi ở retention_policy_history bằng trigger.
+    /// </summary>
+    public async Task<RetentionPolicy> CreatePolicyAsync(string? code, RetentionPolicyWrite write, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        Require(RetentionPermissions.PolicyUpdate);
+        var officerId = actor.RequireOfficerId();
+        var policy = RetentionPolicy.Create(code, write, officerId);
+        if (await store.FindPolicyAsync(policy.Code, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            throw new GdddException(ErrorCodes.ConflictDuplicate, details: [new ErrorDetail("code", "duplicate")]);
+        }
+
+        store.Add(policy);
+        var now = time.GetUtcNow();
+        RecordPolicyAudit(PolicyCreateAction, "Thêm dòng danh mục thời hạn lưu trữ", policy,
+            new JsonObject { ["code"] = policy.Code, ["after"] = Snapshot(policy) }, now);
+        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return policy;
+    }
+
+    /// <summary>
+    /// Sửa danh mục (QT-RT5, QT-RT5a): thay toàn bộ dòng, tăng version. Ghi nhật ký kiểm toán kèm giá trị trước và
+    /// sau, đánh dấu nhạy cảm (docs/09 mục 9.11: rút ngắn thời hạn là cách gián tiếp xoá sớm tài liệu lưu trữ nhà nước).
+    /// </summary>
+    public async Task<RetentionPolicy> RevisePolicyAsync(string code, RetentionPolicyWrite write, int expectedVersion, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(write);
         Require(RetentionPermissions.PolicyUpdate);
         var officerId = actor.RequireOfficerId();
         var policy = await store.FindPolicyAsync(code, cancellationToken).ConfigureAwait(false) ?? throw new GdddException(ErrorCodes.NotFound);
         var before = Snapshot(policy);
         var now = time.GetUtcNow();
-        policy.Revise(revision, officerId, Today(now), expectedVersion);
+        policy.Revise(write, officerId, Today(now), expectedVersion);
+        RecordPolicyAudit(PolicyUpdateAction, "Sửa danh mục thời hạn lưu trữ", policy,
+            new JsonObject { ["code"] = policy.Code, ["before"] = before, ["after"] = Snapshot(policy) }, now);
+        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return policy;
+    }
+
+    private void RecordPolicyAudit(string action, string label, RetentionPolicy policy, JsonObject details, DateTimeOffset now) =>
         store.RecordAudit(new AuditEntry
         {
             Category = AuditCategory.ConfigChange,
-            ActionCode = PolicyUpdateAction,
-            ActionLabel = "Sửa danh mục thời hạn lưu trữ",
+            ActionCode = action,
+            ActionLabel = label,
             ActorRoleCode = actor.PrimaryRole,
             TargetType = "retention_policy",
             TargetLabel = policy.Code,
@@ -73,18 +114,17 @@ public sealed class RetentionCommands(
             SessionId = actor.SessionId,
             SourceService = AuditSource.ServiceName,
             IsSensitive = true,
-            Details = new JsonObject { ["code"] = policy.Code, ["before"] = before, ["after"] = Snapshot(policy) },
+            Details = details,
         }, actor.ToEventActor(), actor.RequestId, now);
-        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return policy;
-    }
 
-    /// <summary>Danh sách đã đến hạn trong phạm vi người gọi; quản trị hệ thống thấy toàn bộ (chỉ siêu dữ liệu).</summary>
+    /// <summary>
+    /// Danh sách đã đến hạn trong phạm vi người gọi. Quản trị hệ thống có retention.read nhưng nhận danh sách rỗng
+    /// (ràng buộc 9, QT-RT12; CẦN CHỐT: CC-227 gỡ quyền hay tách mã quyền).
+    /// </summary>
     public Task<PageResult<RetentionDueItem>> ListDueItemsAsync(PageRequest page, CancellationToken cancellationToken)
     {
         Require(RetentionPermissions.Read);
-        var seeAll = actor.Roles.Contains(Roles.SystemAdmin, StringComparer.Ordinal);
-        return store.ListDueItemsAsync(scope.Current, seeAll, Today(time.GetUtcNow()), page, cancellationToken);
+        return store.ListDueItemsAsync(scope.Current, Today(time.GetUtcNow()), page, cancellationToken);
     }
 
     /// <summary>
@@ -182,6 +222,8 @@ public sealed class RetentionCommands(
 
         var now = time.GetUtcNow();
         item.MarkDestroyed(now);
+        // QT-RT11: dấu "đã tiêu huỷ" trên giấy tờ, cùng giao dịch chuyển mục sang destroyed.
+        document?.MarkDestroyed(item.Id, now);
         store.RecordAudit(new AuditEntry
         {
             Category = AuditCategory.DataEdit,
@@ -206,52 +248,52 @@ public sealed class RetentionCommands(
     }
 
     /// <summary>
-    /// Lập mục (đề nghị) cho giấy tờ của hồ sơ theo ánh xạ <see cref="RetentionOptions.CaseDocumentPolicies"/> (tiến
-    /// trình nền). Thời hạn tính một lần khi lập và giữ nguyên dù danh mục sửa sau (QT-RT5). Dòng lưu vĩnh viễn không
-    /// lập mục; dòng không áp cho ngày bắt đầu (trước effective_from) bỏ qua. Không xoá gì (QT-RT1).
+    /// Lập mục (đề nghị) cho giấy tờ có loại đã gắn dòng danh mục (document_type.retention_policy_code, QT-RT5a;
+    /// tiến trình nền). Thời hạn tính một lần khi lập, ghi policy_version, giữ nguyên dù danh mục sửa sau (QT-RT5).
+    /// Dòng lưu vĩnh viễn không lập mục; dòng không áp cho ngày bắt đầu bỏ qua; mốc chưa xảy ra thì chưa lập
+    /// (QT-RT8). Hồ sơ đang có cờ giữ lại thì mục vào thẳng on_hold (QT-RT9). Không xoá gì (QT-RT1).
     /// </summary>
     public async Task<int> RegisterCaseDocumentsAsync(RetentionOptions options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.CaseDocumentPolicies.Count == 0)
+        var candidates = await store.ListUnregisteredCaseDocumentsAsync(options.BatchSize, cancellationToken).ConfigureAwait(false);
+        if (candidates.Count == 0)
         {
             return 0;
         }
 
-        var policies = new Dictionary<string, RetentionPolicy>(StringComparer.Ordinal);
-        foreach (var code in options.CaseDocumentPolicies.Values.Distinct(StringComparer.Ordinal))
-        {
-            if (await store.FindPolicyAsync(code, cancellationToken).ConfigureAwait(false) is { IsPermanent: false } p)
-            {
-                policies[code] = p;
-            }
-        }
-
-        var mapping = options.CaseDocumentPolicies.Where(kv => policies.ContainsKey(kv.Value)).ToDictionary(StringComparer.Ordinal);
-        if (mapping.Count == 0)
-        {
-            return 0;
-        }
-
-        var caseCache = new Dictionary<Guid, CaseAccess?>();
+        var policies = new Dictionary<string, RetentionPolicy?>(StringComparer.Ordinal);
+        var caseCache = new Dictionary<Guid, (CaseAccess? Access, RetentionLegalHold? Hold)>();
         var added = 0;
-        var today = Today(time.GetUtcNow());
-        foreach (var doc in await store.ListUnregisteredCaseDocumentsAsync(mapping, options.BatchSize, cancellationToken).ConfigureAwait(false))
+        foreach (var doc in candidates)
         {
-            var policy = policies[mapping[doc.DocumentTypeCode]];
-            if (!caseCache.TryGetValue(doc.CaseId, out var access))
+            if (!policies.TryGetValue(doc.PolicyCode, out var policy))
             {
-                access = await cases.FindAsync(doc.CaseId, cancellationToken).ConfigureAwait(false);
-                caseCache[doc.CaseId] = access;
+                policy = await store.FindPolicyAsync(doc.PolicyCode, cancellationToken).ConfigureAwait(false);
+                policies[doc.PolicyCode] = policy;
             }
 
-            if (access is null || StartDate(policy, doc, access, today) is not { } start || !policy.AppliesTo(start))
+            if (policy is null or { IsPermanent: true })
             {
                 continue;
             }
 
-            var label = $"{access.CaseCode} / {doc.DocumentTypeCode} v{doc.VersionNo.ToString(CultureInfo.InvariantCulture)}";
-            store.Add(RetentionDueItem.Propose(policy, RetentionDueItem.CaseDocumentTarget, doc.Id, label, access.AdminUnitCode, start));
+            if (!caseCache.TryGetValue(doc.CaseId, out var context))
+            {
+                var access = await cases.FindAsync(doc.CaseId, cancellationToken).ConfigureAwait(false);
+                var hold = access is null ? null : await store.FindActiveHoldAsync(doc.CaseId, cancellationToken).ConfigureAwait(false);
+                context = (access, hold);
+                caseCache[doc.CaseId] = context;
+            }
+
+            if (context.Access is not { } caseAccess || StartDate(policy, doc, caseAccess) is not { } start || !policy.AppliesTo(start))
+            {
+                continue;
+            }
+
+            var label = $"{caseAccess.CaseCode} / {doc.DocumentTypeCode} v{doc.VersionNo.ToString(CultureInfo.InvariantCulture)}";
+            store.Add(RetentionDueItem.Propose(
+                policy, RetentionDueItem.CaseDocumentTarget, doc.Id, label, caseAccess.AdminUnitCode, start, context.Hold));
             added++;
         }
 
@@ -280,26 +322,27 @@ public sealed class RetentionCommands(
     }
 
     /// <summary>Ngày theo giờ Việt Nam.</summary>
-    public static DateOnly Today(DateTimeOffset now) => DateOnly.FromDateTime(VietnamTime.ToDisplay(now).DateTime);
+    public static DateOnly Today(DateTimeOffset now) => DateInVietnam(now);
 
     /// <summary>
-    /// Ngày bắt đầu tính thời hạn của một giấy tờ; null khi mốc chưa xảy ra. CẦN CHỐT: T4.3-RETENTION-START-DATE —
-    /// CaseAccessService không trả ngày hoàn tất, ngày quyết định; tới khi có, mốc hồ sơ lấy bằng ngày service quan sát
-    /// thấy trạng thái (muộn hơn hoặc bằng ngày thật, nên thời hạn không bao giờ bị rút ngắn). fiscal_year_end lấy ngày
-    /// cuối năm dương lịch của năm tạo bản ghi.
+    /// Ngày bắt đầu tính thời hạn của một giấy tờ theo dữ liệu thật của hồ sơ (QT-RT8); null khi mốc chưa xảy ra.
+    /// case_completed là completed_at, decision_issued là decision_issued_at (CaseAccessService, T4.C1);
+    /// record_created là ngày tải; fiscal_year_end là 31 tháng 12 của năm tải. Ngày tính theo giờ Việt Nam.
     /// </summary>
-    internal static DateOnly? StartDate(RetentionPolicy policy, RetentionCandidate doc, CaseAccess access, DateOnly today)
+    internal static DateOnly? StartDate(RetentionPolicy policy, RetentionCandidate doc, CaseAccess access)
     {
-        var created = DateOnly.FromDateTime(VietnamTime.ToDisplay(doc.UploadedAt).DateTime);
+        var created = DateInVietnam(doc.UploadedAt);
         return policy.StartEvent switch
         {
             RetentionStartEvent.RecordCreated => created,
             RetentionStartEvent.FiscalYearEnd => new DateOnly(created.Year, 12, 31),
-            RetentionStartEvent.CaseCompleted => access.State == CaseState.Completed ? today : null,
-            RetentionStartEvent.DecisionIssued => access.State is CaseState.Completed or CaseState.Rejected ? today : null,
+            RetentionStartEvent.CaseCompleted => access.CompletedAt is { } completed ? DateInVietnam(completed) : null,
+            RetentionStartEvent.DecisionIssued => access.DecisionIssuedAt is { } issued ? DateInVietnam(issued) : null,
             _ => null,
         };
     }
+
+    private static DateOnly DateInVietnam(DateTimeOffset at) => DateOnly.FromDateTime(VietnamTime.ToDisplay(at).DateTime);
 
     // Nghĩa vụ giữ của đối tượng: chỉ giấy tờ của hồ sơ đã kết thúc. Loại đối tượng của service khác (tin rao, khiếu nại,
     // tệp kết xuất...) document-service không giữ tệp nên không tiêu huỷ được ở đây.
@@ -312,6 +355,12 @@ public sealed class RetentionCommands(
 
         var document = await store.FindCaseDocumentAsync(item.TargetId, cancellationToken).ConfigureAwait(false)
             ?? throw Refused("target_not_found");
+        if (await store.FindActiveHoldAsync(document.CaseId, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            // Cờ mức hồ sơ thắng mọi chính sách (QT-RT9); CSDL chặn thêm bằng trg_rdi_hold_blocks_destroy.
+            throw Refused("legal_hold");
+        }
+
         var access = await cases.FindAsync(document.CaseId, cancellationToken).ConfigureAwait(false)
             ?? throw Refused("case_not_found");
         if (!ClosedCaseStates.Contains(access.State))
@@ -320,7 +369,10 @@ public sealed class RetentionCommands(
         }
     }
 
-    private void Require(string permission)
+    private void Require(string permission) => RequireOfficerPermission(actor, permission);
+
+    /// <summary>Kiểm trong service (không trông vào gateway): phiên cán bộ có mã quyền.</summary>
+    internal static void RequireOfficerPermission(ActorContext actor, string permission)
     {
         if (actor.Kind != ActorKind.Officer)
         {
@@ -338,12 +390,15 @@ public sealed class RetentionCommands(
 
     private static JsonObject Snapshot(RetentionPolicy p) => new()
     {
+        ["name"] = p.Name,
         ["document_group"] = p.DocumentGroup,
         ["retention_months"] = p.RetentionMonths,
         ["is_permanent"] = p.IsPermanent,
+        ["start_event"] = RetentionText.ToText(p.StartEvent),
         ["action_on_expiry"] = RetentionText.ToText(p.ActionOnExpiry),
         ["legal_basis"] = p.LegalBasis,
         ["effective_from"] = p.EffectiveFrom.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ["effective_to"] = p.EffectiveTo?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         ["version"] = p.Version,
     };
 

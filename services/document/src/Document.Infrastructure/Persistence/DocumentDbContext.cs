@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 namespace Gddd.Document.Infrastructure.Persistence;
 
 /// <summary>
-/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql, V004__officer_signature_verification.sql, V006__remote_signing.sql (kể cả retention_policy, retention_due_item, document_template, document_template_version của V001, task T4.3). Không sinh
+/// DbContext của document-service, đúng tên bảng, cột của db/document/migrations/V001__init.sql, V003__version_head_withdraw.sql, V004__officer_signature_verification.sql, V006__remote_signing.sql, V007__retention_hold_history.sql (kể cả retention_policy, retention_due_item, document_template, document_template_version của V001, task T4.3). Không sinh
 /// migration (migration thuộc contract-owner). Kế thừa <see cref="ScopedDbContext"/>: case_document là nội
 /// dung hồ sơ (<see cref="ICaseContent"/>), ngữ cảnh không xem được nội dung hồ sơ (system_admin) không thấy
 /// và không ghi được bản ghi nào; lớp 2 là chính sách hàng p_case_document_content, p_case_document_citizen
@@ -42,8 +42,14 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
     /// <summary>retention_policy (V001): danh mục thời hạn lưu trữ, không phải nội dung hồ sơ.</summary>
     public DbSet<RetentionPolicy> RetentionPolicies => Set<RetentionPolicy>();
 
-    /// <summary>retention_due_item (V001): lọc địa bàn tường minh trong RetentionStore (admin_unit_code có thể rỗng).</summary>
+    /// <summary>retention_due_item (V001, V007): lọc địa bàn tường minh trong RetentionStore và chính sách hàng p_rdi_*.</summary>
     public DbSet<RetentionDueItem> RetentionDueItems => Set<RetentionDueItem>();
+
+    /// <summary>retention_policy_history (V007): chỉ đọc.</summary>
+    public DbSet<RetentionPolicyVersion> RetentionPolicyHistory => Set<RetentionPolicyVersion>();
+
+    /// <summary>retention_legal_hold (V007): lọc địa bàn tường minh trong RetentionStore và chính sách hàng p_rlh_*.</summary>
+    public DbSet<RetentionLegalHold> RetentionLegalHolds => Set<RetentionLegalHold>();
 
     /// <summary>document_template (V001).</summary>
     public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
@@ -86,6 +92,7 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.LegalBasis).HasColumnName("legal_basis");
             b.Property(e => e.SortOrder).HasColumnName("sort_order");
             b.Property(e => e.IsActive).HasColumnName("is_active");
+            b.Property(e => e.RetentionPolicyCode).HasColumnName("retention_policy_code");
             b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
             b.Ignore(e => e.MaxFileSizeBytes);
         });
@@ -119,7 +126,10 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
             b.Property(e => e.WithdrawnAt).HasColumnName("withdrawn_at");
             b.Property(e => e.WithdrawnByCitizenId).HasColumnName("withdrawn_by_citizen_id");
+            b.Property(e => e.DestroyedAt).HasColumnName("destroyed_at");
+            b.Property(e => e.DestroyedByDueItemId).HasColumnName("destroyed_by_due_item_id");
             b.Ignore(e => e.IsWithdrawn);
+            b.Ignore(e => e.IsDestroyed);
         });
 
         modelBuilder.Entity<OfficerSignatureVerification>(b =>
@@ -192,13 +202,63 @@ public sealed class DocumentDbContext(DbContextOptions<DocumentDbContext> option
             b.Property(e => e.LegalHold).HasColumnName("legal_hold");
             b.Property(e => e.LegalHoldReason).HasColumnName("legal_hold_reason");
             b.Property(e => e.LegalHoldSetBy).HasColumnName("legal_hold_set_by");
+            b.Property(e => e.LegalHoldSetAt).HasColumnName("legal_hold_set_at");
             b.Property(e => e.LegalHoldReleasedBy).HasColumnName("legal_hold_released_by");
+            b.Property(e => e.LegalHoldReleasedAt).HasColumnName("legal_hold_released_at");
+            b.Property(e => e.LegalHoldReleaseReason).HasColumnName("legal_hold_release_reason");
+            b.Property(e => e.LegalHoldId).HasColumnName("legal_hold_id");
+
+            // Khoá ngoại retention_due_item_legal_hold_id_fkey (V007): khai báo để EF chèn cờ giữ lại trước khi cập nhật
+            // các mục trỏ tới nó trong cùng SaveChanges (đặt cờ, QT-RT9).
+            b.HasOne<RetentionLegalHold>().WithMany().HasForeignKey(e => e.LegalHoldId).OnDelete(DeleteBehavior.Restrict);
+            b.Property(e => e.PolicyVersion).HasColumnName("policy_version");
             b.Property(e => e.ConfirmedByOfficerId).HasColumnName("confirmed_by_officer_id");
             b.Property(e => e.ConfirmedAt).HasColumnName("confirmed_at");
             b.Property(e => e.DecisionDocumentNo).HasColumnName("decision_document_no");
             b.Property(e => e.DestructionReason).HasColumnName("destruction_reason");
             b.Property(e => e.DestroyedAt).HasColumnName("destroyed_at");
             b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
+        });
+
+        // V007: lịch sử phiên bản danh mục (chỉ đọc; trigger ghi) và cờ giữ lại mức hồ sơ (chính sách hàng p_rlh_*).
+        modelBuilder.Entity<RetentionPolicyVersion>(b =>
+        {
+            b.ToTable("retention_policy_history");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).HasColumnName("id");
+            b.Property(e => e.PolicyCode).HasColumnName("policy_code");
+            b.Property(e => e.PolicyVersion).HasColumnName("policy_version");
+            b.Property(e => e.Operation).HasColumnName("operation");
+            b.Property(e => e.Name).HasColumnName("name");
+            b.Property(e => e.DocumentGroup).HasColumnName("document_group");
+            b.Property(e => e.RetentionMonths).HasColumnName("retention_months");
+            b.Property(e => e.IsPermanent).HasColumnName("is_permanent");
+            b.Property(e => e.StartEvent).HasColumnName("start_event").HasColumnType("document.retention_start_event");
+            b.Property(e => e.ActionOnExpiry).HasColumnName("action_on_expiry").HasColumnType("document.retention_expiry_action");
+            b.Property(e => e.LegalBasis).HasColumnName("legal_basis");
+            b.Property(e => e.EffectiveFrom).HasColumnName("effective_from");
+            b.Property(e => e.EffectiveTo).HasColumnName("effective_to");
+            b.Property(e => e.ChangedBy).HasColumnName("changed_by");
+            b.Property(e => e.ChangedAt).HasColumnName("changed_at");
+        });
+
+        modelBuilder.Entity<RetentionLegalHold>(b =>
+        {
+            b.ToTable("retention_legal_hold");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            b.Property(e => e.CaseId).HasColumnName("case_id");
+            b.Property(e => e.CaseCode).HasColumnName("case_code");
+            b.Property(e => e.AdminUnitCode).HasColumnName("admin_unit_code");
+            b.Property(e => e.Reason).HasColumnName("reason");
+            b.Property(e => e.BasisDocumentNo).HasColumnName("basis_document_no");
+            b.Property(e => e.SetByOfficerId).HasColumnName("set_by_officer_id");
+            b.Property(e => e.SetAt).HasColumnName("set_at");
+            b.Property(e => e.ReleasedByOfficerId).HasColumnName("released_by_officer_id");
+            b.Property(e => e.ReleasedAt).HasColumnName("released_at");
+            b.Property(e => e.ReleaseReason).HasColumnName("release_reason");
+            b.Property(e => e.Version).HasColumnName("version").IsConcurrencyToken();
+            b.Ignore(e => e.IsActive);
         });
     }
 
