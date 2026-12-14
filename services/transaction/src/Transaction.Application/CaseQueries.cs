@@ -127,6 +127,7 @@ public sealed class CaseQueries(
         node["parcel"] = parcel is null ? null : MyParcel(parcel);
         node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
+        await AddTypeDetailAsync(node, c, parcel, cancellationToken);
         var checks = await store.Children(db.Verifications).Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
         node["article55"] = new JsonArray([.. Article55Service.Effective(checks).Select(Views.VerificationCheck)]);
         if (open is not null)
@@ -141,6 +142,33 @@ public sealed class CaseQueries(
         node["handling_agency"] = await HandlingAgencyAsync(c, cancellationToken);
         node["reject_reason"] = c.State == CaseState.Rejected ? await RejectReasonAsync(c, cancellationToken) : null;
         return node;
+    }
+
+    /// <summary>
+    /// Khối điều khoản theo hình thức (task T3.4): mortgage_detail, lease_detail, inheritance_detail chỉ có với hình thức
+    /// tương ứng; chưa khai thì null.
+    /// </summary>
+    private async Task AddTypeDetailAsync(JsonObject node, TransactionCase c, ParcelInfo? parcel, CancellationToken cancellationToken)
+    {
+        switch (c.CaseType)
+        {
+            case CaseType.Mortgage:
+                var m = await store.Children(db.MortgageDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["mortgage_detail"] = m is null ? null : CaseDetailCommands.MortgageView(m);
+                break;
+            case CaseType.Lease:
+                var l = await store.Children(db.LeaseDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["lease_detail"] = l is null ? null
+                    : CaseDetailCommands.LeaseView(l, parcel?.TermType == LandUseTermType.FixedTerm ? parcel.TermEndDate : null);
+                break;
+            case CaseType.Inheritance:
+                var h = await store.Children(db.InheritanceDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["inheritance_detail"] = h is null ? null
+                    : CaseDetailCommands.InheritanceView(h, await CaseDetailCommands.HeirTotalAsync(db, c, parcel?.AreaM2 ?? 0m, cancellationToken));
+                break;
+            default:
+                break;
+        }
     }
 
     /// <summary>

@@ -163,6 +163,11 @@ public sealed partial class CitizenCaseCommands(
             throw Errors.InvalidTransition(c.State, CaseState.Draft);
         }
 
+        if (input.CaseType is { } newType && newType != c.CaseType)
+        {
+            await ChangeCaseTypeAsync(c, newType, cancellationToken);
+        }
+
         ApplyScalars(c, input);
         var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken) ?? throw Errors.NotFound();
         var price = PriceAssessment.None;
@@ -242,6 +247,7 @@ public sealed partial class CitizenCaseCommands(
         }
 
         await EnsureRequiredDocumentsAsync(c, cancellationToken);
+        await CaseDetailCommands.EnsureTypeRequirementsAsync(db, c, parcel.AreaM2, cancellationToken);
         if (c.DeclaredPriceVnd is { } declared)
         {
             await AssessPriceAsync(c, (long)declared, cancellationToken);
@@ -385,6 +391,36 @@ public sealed partial class CitizenCaseCommands(
         }
     }
 
+    /// <summary>
+    /// Đổi hình thức trên hồ sơ nháp: vai của người lập hồ sơ đổi theo (bên chuyển nhượng, bên tặng cho, bên thế chấp...).
+    /// Đã khai bảng chi tiết của hình thức cũ thì từ chối: svc_transaction không xoá được bảng chi tiết, để lại dòng mồ côi
+    /// sẽ sai lệch dữ liệu hồ sơ.
+    /// </summary>
+    private async Task ChangeCaseTypeAsync(TransactionCase c, CaseType newType, CancellationToken cancellationToken)
+    {
+        var hasDetail = c.CaseType switch
+        {
+            CaseType.Mortgage => await db.MortgageDetails.IgnoreQueryFilters().AnyAsync(d => d.CaseId == c.Id, cancellationToken),
+            CaseType.Lease => await db.LeaseDetails.IgnoreQueryFilters().AnyAsync(d => d.CaseId == c.Id, cancellationToken),
+            CaseType.Inheritance => await db.InheritanceDetails.IgnoreQueryFilters().AnyAsync(d => d.CaseId == c.Id, cancellationToken),
+            _ => false,
+        };
+        if (hasDetail)
+        {
+            throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("case_type", "detail_declared_for_current_type", EnumText.Of(c.CaseType))]);
+        }
+
+        var creator = c.CreatedByCitizenId;
+        var own = await db.Parties.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.CaseId == c.Id && p.CitizenId == creator, cancellationToken);
+        if (own is not null && own.Role == SubjectRole(c.CaseType))
+        {
+            own.Role = SubjectRole(newType);
+            own.SharePct = null;
+            own.ShareAreaM2 = null;
+            own.Version++;
+        }
+    }
+
     private static void ApplyScalars(TransactionCase c, PatchCaseInput input)
     {
         if (input.CaseType is { } type)
@@ -459,7 +495,63 @@ public sealed partial class CitizenCaseCommands(
 
     private async Task ReplacePartiesAsync(TransactionCase c, IReadOnlyList<PartyInput> parties, CancellationToken cancellationToken)
     {
-        var allowedRoles = AllowedRoles(c.CaseType);
+        ValidateParties(c.CaseType, parties);
+        var creator = c.CreatedByCitizenId;
+        var creatorRow = await db.Parties.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.CaseId == c.Id && p.CitizenId == creator, cancellationToken);
+        var old = await db.Parties.IgnoreQueryFilters().Where(p => p.CaseId == c.Id && p.CitizenId != creator).ToListAsync(cancellationToken);
+        var now = workflow.Now();
+        var added = new List<(int Index, CaseParty Row)>();
+        for (var i = 0; i < parties.Count; i++)
+        {
+            var p = parties[i];
+            var hash = p.PartyKind == PartyKind.Citizen ? hasher.Hash(p.NationalId!) : null;
+            if (creatorRow is not null && hash is not null && p.Role == creatorRow.Role
+                && creatorRow.NationalIdHash is { } own && own.AsSpan().SequenceEqual(hash))
+            {
+                // Người lập hồ sơ tự khai lại chính mình (ví dụ người thừa kế khai phần nhận của mình): cập nhật dòng của
+                // mình thay vì thêm dòng trùng (QT-C9a giữ dòng người lập hồ sơ).
+                creatorRow.SharePct = p.SharePct;
+                creatorRow.ShareAreaM2 = p.ShareAreaM2;
+                creatorRow.RelationToSubject = p.RelationToSubject;
+                creatorRow.Version++;
+                continue;
+            }
+
+            // Dòng đã gắn công dân (QT-C19) mà vẫn được khai lại cùng vai, cùng số định danh: giữ phần gắn, không bắt
+            // công dân đó đăng nhập lại.
+            var prior = hash is null ? null : old.FirstOrDefault(o => o.Role == p.Role && o.CitizenId is not null
+                && o.NationalIdHash is { } h && h.AsSpan().SequenceEqual(hash) && added.TrueForAll(a => a.Row.CitizenId != o.CitizenId));
+            added.Add((i, new CaseParty
+            {
+                Id = Guid.CreateVersion7(),
+                CaseId = c.Id,
+                Role = p.Role,
+                PartyKind = p.PartyKind,
+                // CẦN CHỐT: T2.6-PARTY-NAME — họ tên tra từ Cơ sở dữ liệu quốc gia về dân cư qua vneid-connector; chưa có
+                // RPC nên ghi nhãn chờ xác minh, không lưu số định danh rõ (national_id_enc chờ khoá KMS, CC-123).
+                FullName = prior?.FullName ?? (p.PartyKind == PartyKind.Citizen ? PendingName : "Chờ xác minh tổ chức"),
+                NationalIdHash = hash,
+                NationalIdMasked = p.PartyKind == PartyKind.Citizen ? MaskNationalId(p.NationalId!) : null,
+                CitizenId = prior?.CitizenId,
+                CitizenLinkedAt = prior?.CitizenLinkedAt,
+                CitizenLinkMethod = prior?.CitizenLinkMethod,
+                SharePct = p.SharePct,
+                ShareAreaM2 = p.ShareAreaM2,
+                RelationToSubject = p.RelationToSubject,
+                OwnerMatchStatus = "pending",
+                CreatedAt = now,
+            }));
+        }
+
+        EnsureNoUnlinkedDuplicates(added);
+        await RepointDetailsAsync(c, [.. added.Select(a => a.Row)], cancellationToken);
+        db.Parties.RemoveRange(old);
+        db.Parties.AddRange(added.Select(a => a.Row));
+    }
+
+    private static void ValidateParties(CaseType caseType, IReadOnlyList<PartyInput> parties)
+    {
+        var allowedRoles = AllowedRoles(caseType);
         var issues = new List<ErrorDetail>();
         for (var i = 0; i < parties.Count; i++)
         {
@@ -474,6 +566,16 @@ public sealed partial class CitizenCaseCommands(
                 issues.Add(Errors.Detail($"parties[{i}].share_pct", "exclusive_with_share_area_m2"));
             }
 
+            if (p.SharePct is { } pct && (pct <= 0 || pct > HeirShares.FullPercentage))
+            {
+                issues.Add(Errors.Detail($"parties[{i}].share_pct", "out_of_range"));
+            }
+
+            if (p.ShareAreaM2 is { } area && area <= 0)
+            {
+                issues.Add(Errors.Detail($"parties[{i}].share_area_m2", "out_of_range"));
+            }
+
             if (p.PartyKind == PartyKind.Citizen && string.IsNullOrWhiteSpace(p.NationalId))
             {
                 issues.Add(Errors.Detail($"parties[{i}].national_id", "required"));
@@ -485,34 +587,64 @@ public sealed partial class CitizenCaseCommands(
             }
         }
 
+        // QT-C9c: share_pct và share_area_m2 loại trừ nhau trên cùng một hồ sơ, không chỉ trên một dòng.
+        if (parties.Any(p => p.SharePct is not null) && parties.Any(p => p.ShareAreaM2 is not null))
+        {
+            issues.Add(Errors.Detail("parties", "share_pct_and_share_area_m2_mixed"));
+        }
+
         if (issues.Count > 0)
         {
             throw new GdddException(ErrorCodes.ValidationFailed, details: issues);
         }
+    }
 
-        var creator = c.CreatedByCitizenId;
-        var old = await db.Parties.IgnoreQueryFilters().Where(p => p.CaseId == c.Id && p.CitizenId != creator).ToListAsync(cancellationToken);
-        db.Parties.RemoveRange(old);
-        var now = workflow.Now();
-        foreach (var p in parties)
+    /// <summary>
+    /// uq_case_party (db/transaction V001) coi mọi dòng chưa gắn công dân cùng vai trong một hồ sơ là trùng (citizen_id rỗng
+    /// gộp về một giá trị), nên hai người nhận thừa kế (hoặc hai bên cùng vai) chưa đăng nhập sàn không ghi được cùng lúc.
+    /// Báo VALIDATION_FAILED rõ ràng thay vì để CSDL trả 409. CẦN CHỐT: T3.4-PARTY-UNIQUE — chỉ mục duy nhất phải xét
+    /// national_id_hash khi citizen_id rỗng (ghi ở "Cần sửa hợp đồng" của báo cáo T3.4).
+    /// </summary>
+    private static void EnsureNoUnlinkedDuplicates(List<(int Index, CaseParty Row)> added)
+    {
+        var issues = added.Where(a => a.Row.CitizenId is null)
+            .GroupBy(a => a.Row.Role)
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Skip(1))
+            .Select(a => Errors.Detail($"parties[{a.Index}].role", "unlinked_party_role_duplicate", EnumText.Of(a.Row.Role)))
+            .ToList();
+        if (issues.Count > 0)
         {
-            db.Parties.Add(new CaseParty
-            {
-                Id = Guid.CreateVersion7(),
-                CaseId = c.Id,
-                Role = p.Role,
-                PartyKind = p.PartyKind,
-                // CẦN CHỐT: T2.6-PARTY-NAME — họ tên tra từ Cơ sở dữ liệu quốc gia về dân cư qua vneid-connector; chưa có
-                // RPC nên ghi nhãn chờ xác minh, không lưu số định danh rõ (national_id_enc chờ khoá KMS, CC-123).
-                FullName = p.PartyKind == PartyKind.Citizen ? PendingName : "Chờ xác minh tổ chức",
-                NationalIdHash = p.PartyKind == PartyKind.Citizen ? hasher.Hash(p.NationalId!) : null,
-                NationalIdMasked = p.PartyKind == PartyKind.Citizen ? MaskNationalId(p.NationalId!) : null,
-                SharePct = p.SharePct,
-                ShareAreaM2 = p.ShareAreaM2,
-                RelationToSubject = p.RelationToSubject,
-                OwnerMatchStatus = "pending",
-                CreatedAt = now,
-            });
+            throw new GdddException(ErrorCodes.ValidationFailed, details: issues);
+        }
+    }
+
+    /// <summary>
+    /// Bảng chi tiết trỏ tới dòng bên tham gia (bên nhận thế chấp, bên thuê, người để lại di sản). Thay danh sách bên thì trỏ
+    /// sang dòng mới cùng vai; không còn dòng nào cùng vai thì từ chối (bảng chi tiết không xoá được, svc_transaction không có
+    /// quyền DELETE).
+    /// </summary>
+    private async Task RepointDetailsAsync(TransactionCase c, List<CaseParty> added, CancellationToken cancellationToken)
+    {
+        Guid Target(CasePartyRole role) => added.FirstOrDefault(a => a.Role == role)?.Id
+            ?? throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("parties", "role_required_by_detail", EnumText.Of(role))]);
+
+        switch (c.CaseType)
+        {
+            case CaseType.Mortgage when await db.MortgageDetails.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken) is { } m:
+                m.MortgageePartyId = Target(CasePartyRole.Mortgagee);
+                m.Version++;
+                break;
+            case CaseType.Lease when await db.LeaseDetails.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken) is { } l:
+                l.LesseePartyId = Target(CasePartyRole.Lessee);
+                l.Version++;
+                break;
+            case CaseType.Inheritance when await db.InheritanceDetails.IgnoreQueryFilters().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken) is { } h:
+                h.DecedentPartyId = Target(CasePartyRole.Decedent);
+                h.Version++;
+                break;
+            default:
+                break;
         }
     }
 

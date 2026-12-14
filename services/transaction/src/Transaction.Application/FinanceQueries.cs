@@ -77,7 +77,8 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
         var totals = new List<(bool Mine, long Amount, bool Paid)>();
         foreach (var line in lines)
         {
-            var payer = parties.FirstOrDefault(x => x.Role == PartyRole(line.PayerRole));
+            var role = FeeEstimator.PartyRole(c.CaseType, line.PayerRole);
+            var payer = role is null ? null : parties.FirstOrDefault(x => x.Role == role);
             nodes.Add((JsonNode)FinanceViews.EstimateItem(line, payer, payer is not null && payer.CitizenId == me));
             totals.Add((payer?.CitizenId == me, line.AmountVnd, false));
         }
@@ -333,18 +334,11 @@ public sealed class FinanceQueries(ITransactionDb db, ActorContext actor, CaseSt
     }
 
     /// <summary>
-    /// Bên nộp ứng với vai trò của bên trong hồ sơ: phía chuyển quyền (chuyển nhượng, tặng cho) là
-    /// transferor; phía nhận quyền (nhận chuyển nhượng, nhận tặng cho, người thừa kế) là transferee; vai trò khác null.
+    /// Bên nộp ứng với vai trò của bên trong hồ sơ: bên có quyền sử dụng đất (chuyển nhượng, tặng cho, thế chấp, cho thuê)
+    /// là transferor; bên nhận (nhận chuyển nhượng, nhận tặng cho, người thừa kế, nhận thế chấp, thuê) là transferee; vai
+    /// trò khác null (task T3.4; fee_payer_role chỉ có hai giá trị).
     /// </summary>
-    public static FeePayerRole? PayerRoleOf(CasePartyRole role) => role switch
-    {
-        CasePartyRole.Transferor or CasePartyRole.Donor => FeePayerRole.Transferor,
-        CasePartyRole.Transferee or CasePartyRole.Donee or CasePartyRole.Heir => FeePayerRole.Transferee,
-        _ => null,
-    };
-
-    /// <summary>Vai trò của bên trong hồ sơ ứng với người nộp khoản.</summary>
-    public static CasePartyRole PartyRole(FeePayerRole role) => role == FeePayerRole.Transferor ? CasePartyRole.Transferor : CasePartyRole.Transferee;
+    public static FeePayerRole? PayerRoleOf(CasePartyRole role) => FeeEstimator.PayerRole(role);
 
     /// <summary>Đầu ngày theo giờ Việt Nam.</summary>
     public static DateTimeOffset StartOfDay(DateOnly day)

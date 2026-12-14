@@ -40,8 +40,9 @@ public sealed class FinanceRulesTests
     [InlineData(CaseType.Inheritance)]
     [InlineData(CaseType.Mortgage)]
     [InlineData(CaseType.Lease)]
-    public void FeeEstimate_OtherCaseTypes_Empty(CaseType type) =>
-        Assert.Empty(FeeEstimator.Estimate(type, 1_000_000_000, DocRates));
+    public void FeeEstimate_OtherCaseTypes_NeverEstimatePersonalIncomeTax(CaseType type) =>
+        // Miễn thuế thu nhập cá nhân tuỳ quan hệ (CẦN CHỐT: T3.4-PIT-EXEMPTION); thế chấp, cho thuê không có khoản này.
+        Assert.DoesNotContain(FeeEstimator.Estimate(type, 1_000_000_000, DocRates), l => l.FeeType == FeeType.PersonalIncomeTax);
 
     [Fact]
     public void FeeEstimate_NoPrice_Empty() => Assert.Empty(FeeEstimator.Estimate(CaseType.Transfer, null, DocRates));

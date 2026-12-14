@@ -196,6 +196,13 @@ public sealed class OfficerCaseCommands(
             throw new GdddException(ErrorCodes.CaseArticle55Failed, details: [.. failing.Select(f => Errors.Detail("condition_code", "not_pass", EnumText.Of(f)))]);
         }
 
+        // BR-081: kiểm lại tính đủ theo hình thức ở bước 3 (tổng phần nhận thừa kế, bảng chi tiết bắt buộc).
+        if (c.CaseType is CaseType.Inheritance or CaseType.Mortgage or CaseType.Lease)
+        {
+            var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken) ?? throw new GdddException(ErrorCodes.IntegrationUnavailable);
+            await CaseDetailCommands.EnsureTypeRequirementsAsync(db, c, parcel.AreaM2, cancellationToken);
+        }
+
         // QT-SIG1: kiểm chữ ký trước mọi lần ghi (kể cả tạm dừng do ngăn chặn phát sinh ngay dưới đây).
         var signatureId = await signatures.VerifyAsync(input.Signature, "case.approve", c.Id, cancellationToken);
         if (await BlockingRestrictionAsync(c, cancellationToken) is { } blocking)

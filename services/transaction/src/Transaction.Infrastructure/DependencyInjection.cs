@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<Article55Service>();
         services.AddScoped<RiskFlagEvaluator>();
         services.AddScoped<CitizenCaseCommands>();
+        services.AddScoped<CaseDetailCommands>();
         services.AddScoped<OfficerCaseCommands>();
         services.AddScoped<SystemCaseCommands>();
         services.AddScoped<CaseQueries>();
@@ -149,6 +150,8 @@ public static class DependencyInjection
         o.MapEnum<EscrowStatus>("escrow_status", "transaction");
         o.MapEnum<EscrowMovementType>("escrow_movement_type", "transaction");
         o.MapEnum<ReconciliationStatus>("reconciliation_status", "transaction");
+        o.MapEnum<InheritanceBasis>("inheritance_basis", "transaction");
+        o.MapEnum<LeaseRentCycle>("lease_rent_cycle", "transaction");
     }
 
     private static Uri Require(Uri? value, string name) =>

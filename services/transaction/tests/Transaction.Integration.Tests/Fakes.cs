@@ -60,6 +60,9 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     /// <summary>Cán bộ hai vai trò mà identity-service chưa trả permission_codes theo vai trò (bản trước T2.C10).</summary>
     public static readonly Guid OfficerTaLegacyIdentity = Guid.Parse("0195f100-0000-7000-8000-0000000000a7");
 
+    /// <summary>Cán bộ Tân An được giao đủ năm hình thức, có case.register (task T3.4: bốn hình thức ngoài chuyển nhượng).</summary>
+    public static readonly Guid OfficerTaAllTypes = Guid.Parse("0195f100-0000-7000-8000-0000000000a8");
+
     /// <summary>
     /// Mã quyền theo vai trò (OfficerRole.permission_codes), lấy theo db/identity V001 mục 12.5 cho nhóm case.* (DỮ LIỆU GIẢ
     /// LẬP cho kiểm thử, service không viết cứng bảng này).
@@ -97,6 +100,8 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [OfficerTaMortgageOnly] = Build(OfficerTaMortgageOnly, ["verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Mortgage]),
         [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [VerifierLeaderTa] = Build(VerifierLeaderTa, ["verification_officer", "unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [OfficerTaAllTypes] = Build(OfficerTaAllTypes, ["receiving_officer", "verification_officer"], [.. OfficerPermissions, "case.register"], [Seed.UnitTa],
+            [Gddd.Common.V1.CaseType.Transfer, Gddd.Common.V1.CaseType.Gift, Gddd.Common.V1.CaseType.Inheritance, Gddd.Common.V1.CaseType.Mortgage, Gddd.Common.V1.CaseType.Lease]),
         [OfficerTaLegacyIdentity] = Build(OfficerTaLegacyIdentity, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer], legacyIdentity: true),
 
         [FinanceLeaderTa] = Build(FinanceLeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", .. FinancePermissions], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
@@ -231,14 +236,14 @@ public sealed class FakeParcels : IParcelDirectory
         public ConcurrentBag<RestrictionInfo> Restrictions { get; } = [];
     }
 
-    public Entry Add(string unit, Guid ownerCitizen, string mapSheet)
+    public Entry Add(string unit, Guid ownerCitizen, string mapSheet, DateOnly? termEndDate = null, string? ownerNationalId = null)
     {
         var n = Interlocked.Increment(ref _counter);
         var id = Guid.CreateVersion7();
         var info = new ParcelInfo(id, $"GL-TX-{n:0000}", mapSheet, (100 + n).ToString(System.Globalization.CultureInfo.InvariantCulture), unit,
-            "Đường Giả Lập", "ODT", 100.00m, LandUseTermType.Indefinite, null, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
+            "Đường Giả Lập", "ODT", 100.00m, termEndDate is null ? LandUseTermType.Indefinite : LandUseTermType.FixedTerm, termEndDate, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
             [new CertificateInfo(Guid.NewGuid(), $"GL-CERT-{n:0000}", "issued", new DateOnly(2015, 5, 2))]);
-        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", new byte[32], "0920xxxxx001", ownerCitizen, null, true, true);
+        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", ownerNationalId is null ? new byte[32] : FakeCitizens.HashOf(ownerNationalId), "0920xxxxx001", ownerCitizen, null, true, true);
         var entry = new Entry { Info = info, Owner = owner };
         _byId[id] = entry;
         return entry;

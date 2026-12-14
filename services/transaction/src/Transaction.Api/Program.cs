@@ -45,6 +45,7 @@ app.MapGet("/readyz", async (IServiceScopeFactory scopes, CancellationToken ct) 
 }).AllowAnonymous();
 
 app.MapCitizenEndpoints();
+app.MapCaseDetailEndpoints();
 app.MapOfficerEndpoints();
 app.MapFinanceEndpoints();
 app.MapPublicEndpoints();
