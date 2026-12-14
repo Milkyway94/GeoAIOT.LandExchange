@@ -1891,3 +1891,92 @@ SELECT count(*) AS con_lai FROM land_parcel.parcel_open_case
 ROLLBACK;
 RESET SESSION AUTHORIZATION;
 RESET ALL;
+
+-- -----------------------------------------------------------------------------
+-- T71 (task T4.C1, đề xuất của tài liệu; document V007): lịch sử phiên bản danh mục thời hạn, cờ giữ lại vì lý do
+-- pháp lý mức hồ sơ, dấu đã tiêu huỷ trên giấy tờ, chính sách hàng của retention_due_item. Dữ liệu giả lập,
+-- cuộn lại toàn bộ. Chín lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T71. (a) sua retention_policy khong tang version -> BI CHAN; tang version -> THANH CONG, lich su 2 dong; (b) DELETE retention_policy -> BI CHAN; (c) UPDATE retention_policy_history -> BI CHAN'
+BEGIN;
+INSERT INTO document.retention_policy (code, name, document_group, retention_months, is_permanent,
+  start_event, action_on_expiry, legal_basis, effective_from)
+VALUES ('gia_lap_t71', 'Nhóm giả lập T71', 'Giấy tờ giả lập', 12, false,
+  'case_completed', 'destroy', 'Căn cứ giả lập T71', DATE '2026-01-01');
+SAVEPOINT t71a;
+UPDATE document.retention_policy SET retention_months = 6 WHERE code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71a;
+UPDATE document.retention_policy SET retention_months = 24, version = version + 1 WHERE code = 'gia_lap_t71';
+SELECT policy_version, operation, retention_months FROM document.retention_policy_history
+ WHERE policy_code = 'gia_lap_t71' ORDER BY policy_version;
+SAVEPOINT t71b;
+DELETE FROM document.retention_policy WHERE code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71b;
+UPDATE document.retention_policy_history SET retention_months = 1 WHERE policy_code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71b;
+\echo '### T71. (d) co thu hai dang hieu luc cho cung ho so -> BI CHAN; (e) xac nhan tieu huy giay to cua ho so dang co co -> BI CHAN; (f) go co khong ly do -> BI CHAN; go co co ly do -> THANH CONG; xac nhan -> THANH CONG'
+INSERT INTO document.case_document (id, case_id, document_type_code, file_name, storage_key, mime_type, size_bytes, sha256)
+VALUES ('00000000-0000-0000-0000-0000000d7101', '00000000-0000-0000-0000-00000000c714', 'certificate_scan',
+  'gia-lap.pdf', 'gia-lap/t71.pdf', 'application/pdf', 10, decode(repeat('ab', 32), 'hex'));
+INSERT INTO document.retention_legal_hold (id, case_id, case_code, admin_unit_code, reason, set_by_officer_id)
+VALUES ('00000000-0000-0000-0000-0000000e7101', '00000000-0000-0000-0000-00000000c714', 'CT-GL-971-014', '92',
+  'Toà án thụ lý vụ án giả lập', '00000000-0000-0000-0000-0000000f7101');
+SAVEPOINT t71d;
+INSERT INTO document.retention_legal_hold (case_id, case_code, admin_unit_code, reason, set_by_officer_id)
+VALUES ('00000000-0000-0000-0000-00000000c714', 'CT-GL-971-014', '92', 'Lần hai', '00000000-0000-0000-0000-0000000f7101');
+ROLLBACK TO SAVEPOINT t71d;
+INSERT INTO document.retention_due_item (id, policy_code, policy_version, target_type, target_id, target_label, admin_unit_code,
+  retention_started_at, retention_expired_at)
+VALUES ('00000000-0000-0000-0000-0000000d7102', 'gia_lap_t71', 2, 'case_document', '00000000-0000-0000-0000-0000000d7101',
+  'Giấy tờ giả lập', '92', DATE '2024-01-01', DATE '2026-01-01');
+SAVEPOINT t71e;
+UPDATE document.retention_due_item
+   SET status = 'confirmed', confirmed_by_officer_id = '00000000-0000-0000-0000-0000000f7101', confirmed_at = now(),
+       decision_document_no = 'QĐ-GL-71', destruction_reason = 'Hết hạn giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+ROLLBACK TO SAVEPOINT t71e;
+UPDATE document.retention_legal_hold SET released_at = now(), released_by_officer_id = '00000000-0000-0000-0000-0000000f7101'
+ WHERE id = '00000000-0000-0000-0000-0000000e7101';
+ROLLBACK TO SAVEPOINT t71e;
+UPDATE document.retention_legal_hold SET released_at = now(), released_by_officer_id = '00000000-0000-0000-0000-0000000f7101',
+       release_reason = 'Toà án đình chỉ giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000e7101';
+UPDATE document.retention_due_item
+   SET status = 'confirmed', confirmed_by_officer_id = '00000000-0000-0000-0000-0000000f7101', confirmed_at = now(),
+       decision_document_no = 'QĐ-GL-71', destruction_reason = 'Hết hạn giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+SELECT status FROM document.retention_due_item WHERE id = '00000000-0000-0000-0000-0000000d7102';
+\echo '### T71. (g) sua co da go -> BI CHAN; (h) go co cua muc ma thieu ly do go -> BI CHAN; (i) bo dau tieu huy -> BI CHAN'
+SAVEPOINT t71g;
+UPDATE document.retention_legal_hold SET release_reason = 'Đổi lý do' WHERE id = '00000000-0000-0000-0000-0000000e7101';
+ROLLBACK TO SAVEPOINT t71g;
+UPDATE document.retention_due_item SET legal_hold_released_at = now(),
+       legal_hold_released_by = '00000000-0000-0000-0000-0000000f7101'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+ROLLBACK TO SAVEPOINT t71g;
+UPDATE document.case_document SET destroyed_at = now(), destroyed_by_due_item_id = '00000000-0000-0000-0000-0000000d7102'
+ WHERE id = '00000000-0000-0000-0000-0000000d7101';
+UPDATE document.case_document SET destroyed_at = NULL, destroyed_by_due_item_id = NULL
+ WHERE id = '00000000-0000-0000-0000-0000000d7101';
+ROLLBACK TO SAVEPOINT t71g;
+\echo '### T71. (j) chinh sach hang: can bo phuong khac 0 dong, quan tri he thong 0 dong, can bo cung phuong 1 dong, tien trinh nen 1 dong'
+SET SESSION AUTHORIZATION svc_document;
+SET LOCAL app.actor_kind = 'officer';
+SET LOCAL app.actor_id = '00000000-0000-0000-0000-0000000f7102';
+SET LOCAL app.roles = '{unit_leader}';
+SET LOCAL app.admin_unit_codes = '{93}';
+SELECT count(*) AS can_bo_phuong_khac FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SET LOCAL app.roles = '{system_admin}';
+SET LOCAL app.city_wide = 'on';
+SELECT count(*) AS quan_tri_he_thong FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SELECT count(*) AS quan_tri_he_thong_co FROM document.retention_legal_hold WHERE case_code = 'CT-GL-971-014';
+SET LOCAL app.city_wide = 'off';
+SET LOCAL app.roles = '{unit_leader}';
+SET LOCAL app.admin_unit_codes = '{92}';
+SELECT count(*) AS can_bo_cung_phuong FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SET LOCAL app.actor_kind = 'system';
+SELECT count(*) AS tien_trinh_nen FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+ROLLBACK;
+RESET SESSION AUTHORIZATION;
+RESET ALL;

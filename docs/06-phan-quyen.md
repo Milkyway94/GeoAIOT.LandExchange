@@ -238,9 +238,9 @@ Chín nhóm chức năng dưới đây thuộc phạm vi giai đoạn 1 và đan
 | Yêu cầu của chủ thể dữ liệu | Xem danh sách yêu cầu của chủ thể dữ liệu | `privacy.request.list` | Không | Không | Phạm vi | Không | Không | Của mình |
 | Yêu cầu của chủ thể dữ liệu | Xử lý và trả lời một yêu cầu | `privacy.request.handle` | Không | Phạm vi, theo phân công | Phạm vi | Không | Không | Không |
 | Yêu cầu của chủ thể dữ liệu | Quyết định từ chối yêu cầu xoá vì thuộc diện lưu trữ nhà nước | `privacy.request.refuse` | Không | Không | Phạm vi | Không | Không | Không |
-| Thời hạn lưu trữ | Xem danh mục thời hạn lưu trữ và danh sách tài liệu đến hạn | `retention.read` | Không | Phạm vi | Phạm vi | Có | Không | Không |
+| Thời hạn lưu trữ | Xem danh mục thời hạn lưu trữ và danh sách tài liệu đến hạn (từ task T4.C1, đề xuất: `system_admin` chỉ thấy danh mục, danh sách đến hạn và cờ giữ lại trả rỗng do chính sách hàng, `QT-RT12`, `CC-227`) | `retention.read` | Không | Phạm vi | Phạm vi | Có | Không | Không |
 | Thời hạn lưu trữ | Sửa danh mục thời hạn lưu trữ | `retention.policy.update` | Không | Không | Không | Có | Không | Không |
-| Thời hạn lưu trữ | Xác nhận tiêu huỷ tài liệu đã đến hạn | `retention.destroy.confirm` | Không | Không | Duyệt | Không | Không | Không |
+| Thời hạn lưu trữ | Xác nhận tiêu huỷ tài liệu đã đến hạn; đặt và gỡ cờ giữ lại vì lý do pháp lý của hồ sơ (thêm ở task T4.C1, đề xuất, `CC-226`) | `retention.destroy.confirm` | Không | Không | Duyệt | Không | Không | Không |
 | Chất lượng dữ liệu | Xem màn hình chất lượng dữ liệu và danh sách bản ghi lệch | `data_quality.read` | Phạm vi | Phạm vi | Phạm vi | Có | Tổng hợp | Không |
 | Chất lượng dữ liệu | Xử lý một bản ghi lệch dữ liệu | `data_quality.resolve` | Không | Phạm vi | Phạm vi | Không | Không | Không |
 | Chất lượng dữ liệu | Cấu hình ngưỡng gắn cờ lệch dữ liệu | `data_quality.threshold.update` | Không | Không | Không | Có | Không | Không |
@@ -398,7 +398,7 @@ Biến `SET LOCAL` hết hiệu lực khi giao dịch kết thúc, nên an toàn
 
 **Thư viện đặt biến phiên** — **đề xuất của tài liệu** theo hiện thực task T1.2b (chi tiết ở `../db/README.md` mục "Gddd.DataScope phải đặt biến phiên thế nào"): `ScopedDbContext` gắn interceptor chạy set_config đầu mỗi giao dịch và tự bọc giao dịch quanh câu lệnh chạy ngoài giao dịch tường minh. Với **công dân**, `app.actor_kind = citizen` và `app.actor_id` là mã công dân; các biến phạm vi để rỗng hoặc `off`, quyền đọc ghi do `RLS-04` quyết. Với **đường công khai**, thư viện chạy lệnh SET LOCAL ROLE sang vai trò gddd_public_read trong cùng giao dịch trước khi đặt biến, `app.actor_kind = public`; vai trò này chỉ đọc hai view (`RLS-05`), mọi ghi bị chặn ở cả hai lớp. Lỗi `42501` của cơ sở dữ liệu ánh xạ về mã chương 04, không lộ 500: thông điệp chính sách hàng ("row-level security") thành `DATA_SCOPE_DENIED`, `42501` khác thành `PERMISSION_DENIED`. Việc nhận theo thông điệp đòi cụm giữ tham số lc_messages mặc định ([phi chức năng](10-phi-chuc-nang.md)).
 
-**Quy tắc chính sách** (28 bảng từ task T2.C3, thêm `supplementary_check`; `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
+**Quy tắc chính sách** (34 bảng từ task T4.C1, đếm trên cơ sở dữ liệu nạp thật; 32 trước T4.C1, cộng `retention_due_item`, `retention_legal_hold` theo địa bàn, ràng buộc 10; `ENABLE` và `FORCE ROW LEVEL SECURITY`, danh sách ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 2.7):
 
 | Mã | Quy tắc |
 |---|---|

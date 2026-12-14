@@ -361,6 +361,7 @@ Mã thao tác (`audit_log.action_code`) đang được hiện thực dùng, ngo�
 | Phiên cán bộ | `login.succeeded`, `session.logout`, `session.ip_out_of_range` (phiên bị cắt vì IP ngoài dải), `session.read_own`, `session.read_any`, `session.revoke_own`, `session.revoke_any`, `session.revoke_all` |
 | Tài khoản | `user.create`, `user.update`, `user.lock`, `user.unlock`, `user.password_reset`, `user.second_factor_reset`, `user.scope.assign`, `user.case_type.assign`, `user.list`, `user.read` (đọc một tài khoản, `GET /admin/users/{id}`; thêm ở task T4.C0 theo hiện thực T4.2, đề xuất) |
 | Yêu cầu của chủ thể dữ liệu (thêm ở task T4.C0 theo hiện thực T4.2, đề xuất; `target_type = data_subject_request`; xem, giao, trả lời đọc dữ liệu cá nhân của người khác nên ghi mức bản ghi, `AC-009`, `QT-PR8`) | `privacy.request.submit` (công dân gửi), `privacy.request.list` (đọc danh sách), `privacy.request.view` (đọc một yêu cầu), `privacy.request.assign`, `privacy.request.answer` (trả lời, đi kèm ghi mốc `privacy_request_decision`), `privacy.request.refuse` (từ chối, đi kèm ghi mốc `privacy_request_decision`), `privacy.request.reminder` và `privacy.request.overdue` (`actor_kind = system`, khi phát `privacy_request.due_soon`, `privacy_request.overdue`) |
+| Thời hạn lưu trữ (thêm ở task T4.C1 theo hiện thực T4.3, đề xuất; `is_sensitive = true`, `category = 'data_edit'`) | `retention_policy.create`, `retention_policy.update` (kèm giá trị trước và sau), `retention.destroy.confirm` (`target_type = retention_due_item`, kèm số văn bản quyết định), `retention.legal_hold.set`, `retention.legal_hold.release` (`target_type = retention_legal_hold`, kèm lý do); biểu mẫu hành chính `template.create`, `template.draft_create`, `template.draft_update`, `template.publish`, `template.withdraw` (kèm người soạn và người phát hành, `QT-TP5`) |
 | Công dân | `citizen.onboarding`, `account.contact.update`, `privacy.consent.grant`, `privacy.consent.withdraw` |
 | Cảnh báo | `security.alert.<alert_code>` theo bảng trên |
 | Kiểm chữ ký webhook | `webhook.signature_invalid` (`QT-F6`) |
@@ -552,7 +553,7 @@ Tên trường dưới đây lấy đúng từ `transaction_hash_chain` ở [mô
 
 | Trường | Nội dung |
 |---|---|
-| `record_type` | Loại bản ghi được ghi mốc, thuộc enum `ledger_record_type` (`case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`, `privacy_request_decision`; giá trị cuối thêm ở task T4.C0, đề xuất) |
+| `record_type` | Loại bản ghi được ghi mốc, thuộc enum `ledger_record_type` (`case_approval`, `case_rejection`, `case_step_change`, `legal_data_change`, `restriction_add`, `restriction_remove`, `sync_error_resolution`, `retention_destruction`, `periodic_report_finalize`, `privacy_request_decision`, `retention_legal_hold`; hai giá trị cuối thêm ở task T4.C0 và T4.C1, đề xuất) |
 | `record_id` | Mã bản ghi trong cơ sở dữ liệu của sàn |
 | `record_hash` | Băm (SHA-256) của bản tuần tự hoá chuẩn của bản ghi quyết định |
 | `decided_by_ref` | Mã người quyết định dạng không nhận dạng được từ bên ngoài (băm của `officer.id` kèm muối hệ thống) |
@@ -570,7 +571,7 @@ Cách tuần tự hoá bản ghi `sync_error_resolution` giữ phiên bản 1 c�
 
 ### Vào thời điểm nào
 
-Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, chốt kỳ báo cáo định kỳ, và quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (`privacy_request_decision`, thêm ở task T4.C0, đề xuất của tài liệu; `identity-service` ghi qua `Gddd.Outbox`; có trong giá trị mặc định của `anchor_immediate` từ `transaction` V010 nhưng **chưa** thuộc tập bắt buộc ghi tức thời dưới đây, vì tập đó phải khớp cả mã của `blockchain-service` và `libs/dotnet/Gddd.Outbox`). Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
+Những hành vi bắt buộc ghi mốc, không thể tắt: **mọi thao tác duyệt, từ chối, và sửa dữ liệu pháp lý.** Thêm vào đó: thêm và gỡ văn bản ngăn chặn, quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ, các mốc chuyển bước của hồ sơ, xác nhận tiêu huỷ tài liệu đã đến hạn, chốt kỳ báo cáo định kỳ, và quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (`privacy_request_decision`, thêm ở task T4.C0, đề xuất của tài liệu; `identity-service` ghi qua `Gddd.Outbox`; có trong giá trị mặc định của `anchor_immediate` từ `transaction` V010 nhưng **chưa** thuộc tập bắt buộc ghi tức thời dưới đây, vì tập đó phải khớp cả mã của `blockchain-service` và `libs/dotnet/Gddd.Outbox`), và đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (`retention_legal_hold`, thêm ở task T4.C1, đề xuất của tài liệu; `document-service` ghi theo lô qua `Gddd.Outbox`, [API](04-api.md) `QT-RT9`). Danh sách này là danh sách đóng và là nguồn của enum `ledger_record_type` ở [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 11; không có hành vi nào ghi mốc mà không có giá trị enum tương ứng, và ngược lại.
 
 **Tập bắt buộc ghi mốc tức thời** — đề xuất của tài liệu (task T2.C10, từ báo cáo V2 ghi nhận G1), không phải bản chốt; ràng buộc 6 chốt việc *ghi mốc* ba loại quyết định, còn việc ghi *tức thời* (`anchor_mode = immediate`) thay vì theo lô là đề xuất. Mọi loại khác vẫn ghi mốc, chỉ đi theo lô. Tập này là **nguồn duy nhất** cho mọi nơi phải biết nó:
 
@@ -831,7 +832,8 @@ Trang này là **trang công khai, không cần đăng nhập**, cho phép nhậ
 
 - Chức năng này dẫn tới việc **tiêu huỷ dữ liệu**, là hành vi không thể hoàn lại. Hết hạn không tự huỷ: hệ thống chỉ đưa vào danh sách chờ xét, người xác nhận là người có quyền `retention.destroy.confirm`, và việc tiêu huỷ ghi nhật ký kiểm toán kèm biên bản và ghi mốc lên sổ cái primary của pha hiện tại (`ledger_record_type = 'retention_destruction'`).
 - Sửa danh mục thời hạn lưu trữ phải ghi nhật ký với giá trị trước và sau, vì rút ngắn một thời hạn là cách gián tiếp để xoá sớm tài liệu lưu trữ nhà nước.
-- Cờ giữ lại vì lý do pháp lý (`legal_hold`) có mức ưu tiên cao hơn mọi chính sách thời hạn, và chỉ gỡ được bởi lãnh đạo đơn vị với lý do ghi lại.
+- Cờ giữ lại vì lý do pháp lý (`legal_hold`) có mức ưu tiên cao hơn mọi chính sách thời hạn, và chỉ gỡ được bởi lãnh đạo đơn vị với lý do ghi lại. Cách làm (đề xuất của tài liệu, task T4.C1): cờ đặt ở mức hồ sơ (`retention_legal_hold`), đặt và gỡ đều bắt buộc lý do, ghi nhật ký kiểm toán nhạy cảm và ghi mốc `retention_legal_hold`; cơ sở dữ liệu chặn xác nhận tiêu huỷ giấy tờ của hồ sơ đang có cờ ([API](04-api.md) `QT-RT9`).
+- Danh sách tài liệu đến hạn và danh sách cờ giữ lại theo phạm vi địa bàn ở tầng cơ sở dữ liệu; quản trị hệ thống không đọc được (`QT-RT12`, `CC-227`).
 
 ### Chất lượng dữ liệu
 

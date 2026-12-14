@@ -336,7 +336,9 @@ paths:
     get:
       tags:
       - templates
-      summary: Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành
+      summary: Danh sách mẫu thông báo, kèm phiên bản đang phát hành
+      description: |
+        Từ task T4.C1 (đề xuất, CC-152): chỉ mẫu thông báo; biểu mẫu hành chính ở GET /admin/document-templates.
       security:
       - officerToken: []
       parameters:
@@ -367,8 +369,9 @@ paths:
       description: |
         Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
         draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
-        thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
-        quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+        thông báo (kind notification_template); biểu mẫu hành chính tạo ở POST /admin/document-templates
+        của document-service (task T4.C1, đề xuất; CC-152). Mã quyền template.draft. Trùng code trả 409
+        CONFLICT_DUPLICATE.
       security:
       - officerToken: []
       requestBody:
@@ -790,13 +793,6 @@ components:
         quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá" — thẻ "Thông tin đấu
         giá" không có giá trị enum tương ứng và price_notice không có thẻ (xem
         docs/12-viec-can-chot.md, CC-117).
-    PublishableContentStatus:
-      type: string
-      x-pg-enum: publishable_content_status
-      enum:
-      - draft
-      - published
-      - withdrawn
     ContentTemplate:
       type: object
       description: |
@@ -816,8 +812,10 @@ components:
           - notification_template
           description: |
             notification_template ở bảng notification_template của notification-service (task
-            T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
-            phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+            T2.C2, docs/03 mục 10.27). Từ task T4.C1 (đề xuất, CC-152 còn mở) /admin/templates chỉ
+            trả mẫu thông báo, luôn notification_template; biểu mẫu hành chính (administrative_form)
+            phục vụ ở /admin/document-templates của document-service. Giá trị giữ trong enum để
+            không phá tương thích.
         topic:
           type:
           - string
@@ -856,7 +854,7 @@ components:
             Mỗi biểu mẫu có tối đa MỘT bản nháp đang mở. Tạo bản nháp thứ hai trả
             409 CONFLICT_DUPLICATE kèm draft_id của bản đang mở.
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         versions:
           type: array
           items:
@@ -963,7 +961,7 @@ components:
           items:
             type: string
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         drafted_by:
           $ref: common.yaml#/components/schemas/OfficerRef
         drafted_at:
@@ -1134,7 +1132,7 @@ components:
         category:
           $ref: '#/components/schemas/NewsCategory'
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         drafted_by:
           $ref: common.yaml#/components/schemas/OfficerRef
         published_by:
@@ -1167,7 +1165,7 @@ components:
           description: |
             Chỉ ở /admin/news**: news_article.status (trạng thái của tin), khác status là trạng thái của phiên
             bản đang trả. Thêm ở task T4.C0 (đề xuất).
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         published_version_no:
           type:
           - integer
