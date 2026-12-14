@@ -57,7 +57,7 @@ export function CaseClosure({ view }: { view: ClosureView }) {
         </p>
         <p className="cc-alert__meta tn">Thời điểm trả lại: {formatDateTime(view.decidedAt)}</p>
         <div className="cc-actions">
-          <ButtonLink href="/ho-so/tao" size="sm">
+          <ButtonLink href="/ho-so/chon-hinh-thuc" size="sm">
             Nộp hồ sơ mới
           </ButtonLink>
         </div>

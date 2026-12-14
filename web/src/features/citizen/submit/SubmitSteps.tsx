@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileUp } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
@@ -11,15 +11,22 @@ import { formatArea, formatPriceShort, formatVnd } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { CaseSubmitSigning } from "../shared/CaseSubmitSigning";
 import { ALLOWED_MIME, uploadDocument, useDocumentTypes, validateFile } from "../shared/documents";
-import { SUBMIT_CASE_TYPE_LABEL, documentRows, missingRequired, type SubmitCaseType } from "./submitView";
+import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
+import { FeePlaceholderList } from "../submit-types/FeePlaceholderList";
+import { documentRows, missingRequired } from "./submitView";
 
 type Detail = components["schemas"]["CitizenCaseDetail"];
+type CaseType = components["schemas"]["CaseType"];
 
 interface StepProps {
   detail: Detail;
-  caseType: SubmitCaseType;
+  caseType: CaseType;
   onBack: () => void;
   onNext: () => void;
+  /** Dòng thông tin riêng của hình thức ở bước xem lại (C-18..C-20). */
+  extra?: ReactNode;
+  /** Lý do khoá "Tiếp tục" ở bước xem lại (ví dụ tổng phần nhận thừa kế chưa đủ 100%). */
+  blockReason?: string | null;
 }
 
 /** Bước 3: tải giấy tờ theo danh mục thành phần hồ sơ; lỗi định dạng, dung lượng báo ngay tại dòng. */
@@ -157,11 +164,17 @@ function FeeTable({ fees }: { fees: components["schemas"]["CaseFees"] }) {
 }
 
 /** Phí và thuế tạm tính (GET /cases/{id}/fee-estimate). Dùng ở bước 4 và cột phải. */
-export function FeeEstimate({ caseId, compact }: { caseId: string; compact?: boolean }) {
+export function FeeEstimate({ caseId, compact, caseType }: { caseId: string; compact?: boolean; caseType?: CaseType }) {
   const q = useQuery({
     queryKey: ["fee-estimate", caseId],
     queryFn: () => unwrap(api.transaction.GET("/cases/{id}/fee-estimate", { params: { path: { id: caseId } } })),
   });
+  // Hình thức chưa có biểu tạm tính (fee-estimate rỗng): nêu từng khoản bằng chữ, không hiện 0.
+  // CẦN CHỐT: T3.2-FEE-OTHER-TYPES.
+  const placeholderType = caseType && caseType !== "transfer" ? caseType : null;
+  if (placeholderType && q.isSuccess && (q.data.data?.items ?? []).length === 0) {
+    return <FeePlaceholderList caseType={placeholderType} compact={compact} />;
+  }
   return (
     <CitizenBlock
       query={q}
@@ -198,7 +211,7 @@ export function FeeEstimate({ caseId, compact }: { caseId: string; compact?: boo
 }
 
 /** Bước 4: xem lại thông tin đã khai và phí tạm tính. */
-export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
+export function SubmitReview({ detail, caseType, onBack, onNext, extra, blockReason }: StepProps) {
   const typesQ = useDocumentTypes(caseType);
   const rows = documentRows(caseType, detail.documents ?? [], typesQ.data ?? []);
   return (
@@ -213,7 +226,7 @@ export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
         </div>
         <div>
           <dt className="lb">Hình thức</dt>
-          <dd className="vl">{SUBMIT_CASE_TYPE_LABEL[caseType]}</dd>
+          <dd className="vl">{CASE_TYPE_LABEL[caseType]}</dd>
         </div>
         <div>
           <dt className="lb">Thửa đất</dt>
@@ -231,6 +244,7 @@ export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
             <dd className="vl tn">{formatPriceShort(detail.declared_price_vnd)}</dd>
           </div>
         ) : null}
+        {extra}
         <div>
           <dt className="lb">Giấy tờ đã tải</dt>
           <dd className="vl">
@@ -239,12 +253,19 @@ export function SubmitReview({ detail, caseType, onBack, onNext }: StepProps) {
         </div>
       </dl>
       <h3 className="cc-h4">Phí và thuế tạm tính</h3>
-      <FeeEstimate caseId={detail.id ?? ""} />
+      <FeeEstimate caseId={detail.id ?? ""} caseType={caseType} />
+      {blockReason ? (
+        <p className="cd cd--alert-err sb-note" role="alert">
+          {blockReason}
+        </p>
+      ) : null}
       <div className="sb-actions">
         <Button variant="secondary" onClick={onBack}>
           Quay lại
         </Button>
-        <Button onClick={onNext}>Tiếp tục</Button>
+        <Button onClick={onNext} disabled={Boolean(blockReason)}>
+          Tiếp tục
+        </Button>
       </div>
     </section>
   );

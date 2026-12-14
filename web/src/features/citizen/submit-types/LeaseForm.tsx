@@ -1,0 +1,267 @@
+"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import type { components } from "@/api/generated/transaction-service";
+import { SelectField, TextField } from "@/design";
+import { formatDate, formatVnd } from "@/lib/format";
+import { formatPriceInput, parsePriceInput } from "../submit/submitView";
+import { useAllowedCaseTypes } from "./queries";
+import { ParcelParts } from "./ParcelParts";
+import { SaveBar } from "./SaveBar";
+import { ScopeFields } from "./ScopeFields";
+import {
+  AREA_DECIMALS,
+  NATIONAL_ID_PATTERN,
+  TAX_CODE_PATTERN,
+  fromApiNumber,
+  leaseTermProblem,
+  monthsBetween,
+  partiesOf,
+  sameScope,
+  scopeFromDetail,
+  validateScope,
+} from "./typeView";
+import { useDraftSave } from "./useDraftSave";
+
+type Detail = components["schemas"]["CitizenCaseDetail"];
+type RentCycle = components["schemas"]["LeaseRentCycle"];
+type PartyKind = "organization" | "citizen";
+
+/** Kỳ trả tiền thuê theo enum lease_rent_cycle (db/transaction). */
+const RENT_CYCLE_LABEL: Readonly<Record<RentCycle, string>> = {
+  monthly: "Một tháng một lần",
+  quarterly: "Ba tháng một lần",
+  yearly: "Một năm một lần",
+  lump_sum: "Trả một lần cho cả thời hạn",
+};
+
+interface FormProps {
+  detail: Detail;
+  onDirty: (dirty: boolean) => void;
+  onNext: () => void;
+}
+
+interface Errors {
+  lesseeId?: string;
+  term?: string;
+  rent?: string;
+  area?: string;
+  description?: string;
+}
+
+/** C-20 bước 2 — Thông tin cho thuê: bên thuê, phần đất, thời hạn, giá thuê, kỳ trả (SubmitLease.dc.html). */
+export function LeaseForm({ detail, onDirty, onNext }: FormProps) {
+  const ld = detail.lease_detail ?? null;
+  const lessee = partiesOf(detail.parties, "lessee")[0] ?? null;
+  const allowedQ = useAllowedCaseTypes(detail.parcel_code ?? null);
+  const allowed = allowedQ.data?.data;
+  const ownPartial = detail.is_partial ? (fromApiNumber(detail.partial_area_m2, AREA_DECIMALS) ?? 0) : 0;
+  const remaining = fromApiNumber(allowed?.remaining_partial_area_m2, AREA_DECIMALS);
+  const maxUnits = remaining !== null ? remaining + ownPartial : null;
+  const committed = fromApiNumber(allowed?.committed_partial_area_m2, AREA_DECIMALS) ?? 0;
+  const hasMortgage = (allowed?.open_cases ?? []).some((c) => c.case_type === "mortgage");
+  const wholeDisabled = committed > 0 ? "Không chọn được vì thửa đang có phần đã thế chấp hoặc đã cho thuê" : null;
+  const parcel = detail.parcel;
+  const [kind, setKind] = useState<PartyKind>(lessee?.party_kind ?? "organization");
+  const [lesseeId, setLesseeId] = useState("");
+  const initialScope = scopeFromDetail(detail);
+  const [scope, setScope] = useState(initialScope);
+  const [from, setFrom] = useState(ld?.lease_from ?? "");
+  const [to, setTo] = useState(ld?.lease_to ?? "");
+  const [rent, setRent] = useState(formatPriceInput(ld?.rent_amount_vnd ?? null));
+  const [cycle, setCycle] = useState<RentCycle>(ld?.rent_cycle ?? "yearly");
+  const [errors, setErrors] = useState<Errors>({});
+  const [dirty, setDirty] = useState(false);
+  const { save, precheck } = useDraftSave(detail);
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const touch =
+    <T,>(fn: (v: T) => void) =>
+    (v: T) => {
+      fn(v);
+      setDirty(true);
+    };
+  const months = monthsBetween(from, to);
+  // Thửa đang có phần bị ràng buộc thì chỉ cho thuê được một phần (đọc sau khi allowed-case-types về).
+  const effScope = wholeDisabled && !scope.isPartial ? { ...scope, isPartial: true } : scope;
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const found: Errors = {};
+    const rentVnd = parsePriceInput(rent);
+    const partyNeeded = !lessee || lesseeId !== "";
+    if (partyNeeded) {
+      const ok = kind === "organization" ? TAX_CODE_PATTERN.test(lesseeId) : NATIONAL_ID_PATTERN.test(lesseeId);
+      if (!ok) found.lesseeId = kind === "organization" ? "Mã số doanh nghiệp gồm 10 chữ số (chi nhánh thêm 3 chữ số)." : "Số định danh cá nhân gồm 12 chữ số.";
+    }
+    const term = leaseTermProblem(from, to, parcel?.term_type, parcel?.term_end_date);
+    if (term) found.term = term;
+    if (rentVnd === null || rentVnd <= 0) found.rent = "Nhập giá thuê, đơn vị đồng.";
+    const sc = validateScope(effScope, maxUnits);
+    Object.assign(found, sc.errors);
+    setErrors(found);
+    if (Object.keys(found).length > 0 || rentVnd === null) return;
+    const scopeChanged = !sameScope(effScope, initialScope);
+    const party =
+      kind === "organization"
+        ? { role: "lessee" as const, party_kind: "organization" as const, tax_code: lesseeId }
+        : { role: "lessee" as const, party_kind: "citizen" as const, national_id: lesseeId };
+    const patch = scopeChanged || partyNeeded ? { ...(scopeChanged ? sc.fields : {}), ...(partyNeeded ? { parties: [party] } : {}) } : null;
+    save.mutate(
+      {
+        patch,
+        detail: {
+          kind: "lease",
+          build: (fresh) => ({
+            lessee_party_id: partiesOf(fresh.parties, "lessee")[0]?.id ?? "",
+            lease_from: from,
+            lease_to: to,
+            rent_amount_vnd: rentVnd,
+            rent_cycle: cycle,
+            // Artboard không có ô cho thuê lại; giữ giá trị đã lưu, mặc định false theo OpenAPI.
+            sublease_allowed: ld?.sublease_allowed ?? false,
+          }),
+        },
+      },
+      { onSuccess: () => setDirty(false) },
+    );
+  }
+
+  return (
+    <form className="cd sb-sec" onSubmit={onSubmit} noValidate aria-labelledby="st-lease">
+      <h2 id="st-lease" className="cc-h3">
+        Thông tin cho thuê
+      </h2>
+      <section aria-labelledby="st-parts-h">
+        <h3 id="st-parts-h" className="cc-h4">
+          Tình trạng hiện tại của thửa đất
+        </h3>
+        <p className="cc-sub">Phần đất còn trống để cho thuê được tính sau khi trừ phần đã thế chấp và phần đã cho thuê.</p>
+        <ParcelParts parcelCode={detail.parcel_code ?? ""} caseType="lease" ownCaseCode={detail.case_code} />
+        {hasMortgage ? (
+          <p className="cd cd--alert-warn sb-note">
+            Nếu cho thuê cả phần đang thế chấp, hợp đồng thuê phải có văn bản đồng ý của bên nhận thế chấp; nộp văn bản này ở bước 3.
+          </p>
+        ) : null}
+      </section>
+      <p className="cd st-info sb-note">
+        Bạn không phải nộp giấy tờ nhân thân. Nếu bên thuê là cá nhân đã có VNeID mức 2, hệ thống đối chiếu thông tin tự động và cả
+        hai bên đều không phải nộp giấy tờ nhân thân.
+      </p>
+      <fieldset className="ac-fs">
+        <legend className="cc-h4">Bên thuê</legend>
+        <div className="st-scope__opts">
+          <label className="st-opt">
+            <input type="radio" name="st-lessee-kind" checked={kind === "organization"} onChange={() => touch(setKind)("organization")} />
+            <span>
+              <strong>Tổ chức</strong>
+              <span className="cc-sub">Doanh nghiệp, hợp tác xã, đơn vị sự nghiệp</span>
+            </span>
+          </label>
+          <label className="st-opt">
+            <input type="radio" name="st-lessee-kind" checked={kind === "citizen"} onChange={() => touch(setKind)("citizen")} />
+            <span>
+              <strong>Cá nhân</strong>
+              <span className="cc-sub">Đối chiếu qua số định danh cá nhân</span>
+            </span>
+          </label>
+        </div>
+        {lessee ? (
+          <p className="cc-sub">
+            Bên thuê đã khai: <strong>{lessee.full_name}</strong>
+            {lessee.national_id_masked ? <> · <span className="mono">{lessee.national_id_masked}</span></> : null}. Nhập lại bên dưới nếu cần đổi.
+          </p>
+        ) : null}
+        <TextField
+          id="st-lessee-id"
+          label={kind === "organization" ? "Mã số doanh nghiệp của bên thuê" : "Số định danh cá nhân của bên thuê"}
+          required={!lessee}
+          inputMode="numeric"
+          autoComplete="off"
+          value={lesseeId}
+          onChange={(e) => touch(setLesseeId)(e.target.value.replace(/[^0-9-]/g, "").slice(0, kind === "organization" ? 14 : 12))}
+          error={errors.lesseeId}
+          hint={
+            kind === "organization"
+              ? "Chưa đối chiếu được với Cơ sở dữ liệu quốc gia về đăng ký doanh nghiệp (đầu nối chưa kết nối); cán bộ kiểm thủ công khi tiếp nhận."
+              : "Thông tin nhân thân của bên thuê lấy từ VNeID khi họ xác nhận tham gia."
+          }
+        />
+      </fieldset>
+      <ScopeFields
+        idPrefix="st-ls"
+        noun="cho thuê"
+        value={effScope}
+        onChange={touch(setScope)}
+        parcelAreaM2={parcel?.area_m2 ?? 0}
+        maxUnits={maxUnits}
+        wholeDisabledReason={wholeDisabled}
+        errors={errors}
+      />
+      <fieldset className="ac-fs">
+        <legend className="cc-h4">Thời hạn và giá thuê</legend>
+        <p className="cc-sub">Thời hạn thuê không được vượt quá thời hạn sử dụng đất còn lại của thửa.</p>
+        <div className="st-grid2">
+          <TextField id="st-lease-from" type="date" label="Thuê từ ngày" required value={from} onChange={(e) => touch(setFrom)(e.target.value)} />
+          <TextField
+            id="st-lease-to"
+            type="date"
+            label="Đến ngày"
+            required
+            value={to}
+            onChange={(e) => touch(setTo)(e.target.value)}
+            hint={
+              [
+                months !== null ? `${months} tháng` : null,
+                parcel?.term_type === "fixed_term" && parcel.term_end_date ? `thời hạn sử dụng đất đến ${formatDate(parcel.term_end_date)}` : "thời hạn sử dụng đất lâu dài",
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            }
+          />
+        </div>
+        {errors.term ? (
+          <p className="field__error" role="alert">
+            {errors.term}
+          </p>
+        ) : null}
+        <div className="st-grid2">
+          <TextField
+            id="st-rent"
+            label="Giá thuê (đồng)"
+            required
+            inputMode="numeric"
+            value={rent}
+            onChange={(e) => touch(setRent)(formatPriceInput(parsePriceInput(e.target.value)))}
+            error={errors.rent}
+            hint={
+              parsePriceInput(rent)
+                ? `${formatVnd(parsePriceInput(rent))} mỗi kỳ${cycle === "lump_sum" ? " (tổng cả thời hạn)" : ""}`
+                : "Số nguyên, đơn vị đồng. Trả một lần thì ghi tổng tiền thuê cả thời hạn."
+            }
+          />
+          <SelectField
+            id="st-cycle"
+            label="Kỳ trả tiền thuê"
+            required
+            value={cycle}
+            onChange={(e) => touch(setCycle)(e.target.value as RentCycle)}
+            options={(Object.keys(RENT_CYCLE_LABEL) as RentCycle[]).map((c) => ({ value: c, label: RENT_CYCLE_LABEL[c] }))}
+          />
+        </div>
+      </fieldset>
+      <section className="st-impact" aria-labelledby="st-no-steps">
+        <h3 id="st-no-steps" className="cc-h4">
+          Hồ sơ này không có hai bước nào
+        </h3>
+        <ul className="st-plain">
+          <li>
+            Không có bước đặt cọc qua sàn. Tiền thuê do hai bên tự thoả thuận và trả trực tiếp cho nhau. Sàn không giữ tiền, không bảo
+            lãnh và không phải một bên trong hợp đồng thuê.
+          </li>
+          <li>Không có bước công bố tin rao bán. Thông tin về bên thuê và giá thuê không công khai trên sàn.</li>
+        </ul>
+      </section>
+      <SaveBar save={save} precheck={precheck} dirty={dirty} onNext={onNext} />
+    </form>
+  );
+}

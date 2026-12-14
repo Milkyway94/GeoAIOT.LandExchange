@@ -15,9 +15,10 @@ function newIdempotencyKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 }
 
-function CaseTypeChoice({ parcelCode }: { parcelCode: string }) {
+function CaseTypeChoice({ parcelCode, initialType }: { parcelCode: string; initialType: string | null }) {
   const router = useRouter();
-  const [type, setType] = useState<SubmitCaseType | null>(null);
+  // Hình thức chọn sẵn từ C-17 (?hinh_thuc=); chỉ nhận hai giá trị của màn này.
+  const [type, setType] = useState<SubmitCaseType | null>(initialType === "transfer" || initialType === "gift" ? initialType : null);
   // Một khoá cho mỗi lần mở bước: bấm lại không tạo hai hồ sơ nháp.
   const [idemKey] = useState(newIdempotencyKey);
   const allowed = useQuery({
@@ -73,7 +74,7 @@ function CaseTypeChoice({ parcelCode }: { parcelCode: string }) {
         </p>
       ) : null}
       <div className="sb-actions">
-        <ButtonLink href="/thua-dat-cua-toi" variant="secondary">
+        <ButtonLink href="/ho-so/chon-hinh-thuc" variant="secondary">
           Quay lại
         </ButtonLink>
         <Button disabled={!type || create.isPending} onClick={() => type && create.mutate(type)}>
@@ -85,7 +86,7 @@ function CaseTypeChoice({ parcelCode }: { parcelCode: string }) {
 }
 
 /** Bước 1: chọn thửa (nếu chưa có ?thua=) rồi chọn hình thức. Tạo hồ sơ nháp bằng POST /cases kèm Idempotency-Key. */
-export function SubmitStart({ parcelCode }: { parcelCode: string | null }) {
+export function SubmitStart({ parcelCode, initialType = null }: { parcelCode: string | null; initialType?: string | null }) {
   const router = useRouter();
   const parcels = useQuery({
     queryKey: ["me-parcels"],
@@ -141,7 +142,7 @@ export function SubmitStart({ parcelCode }: { parcelCode: string | null }) {
         </CitizenBlock>
       </section>
       {parcelCode ? (
-        <CaseTypeChoice key={parcelCode} parcelCode={parcelCode} />
+        <CaseTypeChoice key={parcelCode} parcelCode={parcelCode} initialType={initialType} />
       ) : (
         <EmptyState title="Chọn thửa đất để tiếp tục" reason="Hình thức giao dịch mở được tuỳ theo tình trạng của từng thửa." />
       )}
