@@ -30,6 +30,10 @@ Sự kiện:
   db/notification V004), kèm người thực hiện và lý do đã che dữ liệu cá nhân (QT-SS8). Người thực hiện:
   có `revoked_by` thì "họ tên, đơn vị" tra qua `BatchGetOfficerNames`; không có, không tra được thì
   `actor.label` của envelope.
+- `case.party_linked` (task T3.8, QT-C19): chỉ công dân vừa được gắn (`payload.citizen_id`) nhận trong
+  ứng dụng, mẫu `case_party_linked` (chỉ kênh `in_app`), biến là mã hồ sơ, nhãn hình thức, nhãn vai;
+  không tra các bên khác, không họ tên, số định danh. Chống trùng: event_id (Kafka) và `dedup_key`
+  `case_party_linked:<case_party_id>:<citizen_id>` (một lần gắn một thông báo dù sự kiện phát lại).
 
 ## Mẫu thông báo
 
@@ -54,8 +58,8 @@ qua `libs/go/apperr/pgerr`.
 notification-service -config cau-hinh.env -seed-templates -seed-drafted-by <officer.id người soạn>
 ```
 
-Lệnh ghi đầu mục và **bản nháp v1** cho bốn mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4 và
-`officer_session_revoked`), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
+Lệnh ghi đầu mục và **bản nháp v1** cho năm mẫu ở `internal/template/seed/` (ba mẫu v1 của T2.4,
+`officer_session_revoked` và `case_party_linked` của T3.8), chỉ khi mẫu chưa có phiên bản nào; chạy lại không đổi gì (đầu mục đã có
 thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `officer_session_revoked` chủ đề
 `case_state` phải sửa tay hoặc nạp lại). Sau đó một lãnh
 đạo khác người soạn phát hành từng bản nháp:
