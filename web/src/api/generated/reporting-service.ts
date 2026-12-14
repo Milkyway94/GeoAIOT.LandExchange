@@ -374,7 +374,9 @@ export interface paths {
                          * @enum {string}
                          */
                         report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list" | "integration_call_log" | "treasury_reconciliation";
-                        /** @description Tham số truy vấn của báo cáo nguồn. */
+                        /** @description Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                         *     TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
+                         *      */
                         filters?: {
                             [key: string]: unknown;
                         };
@@ -1287,6 +1289,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description filters của POST /admin/exports với report_code = treasury_reconciliation (QT-F13, task T3.C2,
+         *     đề xuất): đúng tham số lọc của GET /admin/reconciliations (transaction-service). Vắng khoá nào thì
+         *     không lọc theo khoá đó. Khoá lạ: 400 VALIDATION_FAILED.
+         *      */
+        TreasuryReconciliationExportFilters: {
+            /** @description Giá trị enum reconciliation_status (transaction V001). */
+            status?: ("matched" | "unmatched_reference" | "amount_mismatch" | "missing_in_treasury" | "missing_in_platform" | "resolved")[];
+            /** Format: date */
+            reconciled_from?: string;
+            /**
+             * Format: date
+             * @description Tính cả ngày này; trước reconciled_from thì 400.
+             */
+            reconciled_to?: string;
+        };
         /** @description QT-RP2. Mọi phản hồi báo cáo có aggregated_at để giao diện ghi rõ mốc tổng hợp. */
         ReportMeta: {
             /**

@@ -58,6 +58,7 @@ describe("A-07 lọc tiền cọc và kỳ thu ngân sách (QT-F24)", () => {
       pending_reconciliation_count: 0,
       mismatch_count: 0,
       last_reconciled_at: null,
+      treasury_account_masked: null,
     };
     expect(countOf(s, "holding")).toBe(2);
     expect(countOf(s, "overdue")).toBeNull();

@@ -43,6 +43,7 @@ export const FEE_TYPE_SHORT: Readonly<Record<FeeType, string>> = {
   change_registration_fee: "Phí đăng ký biến động",
   notary_fee: "Phí công chứng",
   other: "Khoản khác",
+  mortgage_registration_fee: "Phí đăng ký thế chấp",
 };
 
 export const FEE_STATUS_VIEW: Readonly<Record<FeeStatus, ToneLabel>> = {
