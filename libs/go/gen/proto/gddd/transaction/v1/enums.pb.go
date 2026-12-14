@@ -2,7 +2,8 @@
 // đề xuất của tài liệu): TaxService trả từng khoản của thông báo nghĩa vụ tài chính theo đúng
 // fee_type, fee_payer_role của bảng fee_item.
 //
-// Nguồn chuẩn: db/transaction/migrations/V001__init.sql (fee_type, fee_payer_role).
+// Nguồn chuẩn: db/transaction/migrations/V001__init.sql, V009__party_unique_fee_roles.sql (fee_type,
+// fee_payer_role; task T3.C2 thêm giá trị sau giá trị cũ, số thứ tự cũ không đổi, tương thích ngược).
 // Ánh xạ 1-1 với enum Postgres: giá trị 0 là *_UNSPECIFIED (không có trong Postgres), các giá
 // trị còn lại đúng tên và đúng thứ tự trong Postgres, viết hoa, tiền tố là tên enum.
 
@@ -40,6 +41,8 @@ const (
 	FeeType_FEE_TYPE_CHANGE_REGISTRATION_FEE FeeType = 4
 	FeeType_FEE_TYPE_NOTARY_FEE              FeeType = 5
 	FeeType_FEE_TYPE_OTHER                   FeeType = 6
+	// Phí đăng ký thế chấp (task T3.C2, đề xuất).
+	FeeType_FEE_TYPE_MORTGAGE_REGISTRATION_FEE FeeType = 7
 )
 
 // Enum value maps for FeeType.
@@ -52,15 +55,17 @@ var (
 		4: "FEE_TYPE_CHANGE_REGISTRATION_FEE",
 		5: "FEE_TYPE_NOTARY_FEE",
 		6: "FEE_TYPE_OTHER",
+		7: "FEE_TYPE_MORTGAGE_REGISTRATION_FEE",
 	}
 	FeeType_value = map[string]int32{
-		"FEE_TYPE_UNSPECIFIED":             0,
-		"FEE_TYPE_PERSONAL_INCOME_TAX":     1,
-		"FEE_TYPE_REGISTRATION_FEE":        2,
-		"FEE_TYPE_APPRAISAL_FEE":           3,
-		"FEE_TYPE_CHANGE_REGISTRATION_FEE": 4,
-		"FEE_TYPE_NOTARY_FEE":              5,
-		"FEE_TYPE_OTHER":                   6,
+		"FEE_TYPE_UNSPECIFIED":               0,
+		"FEE_TYPE_PERSONAL_INCOME_TAX":       1,
+		"FEE_TYPE_REGISTRATION_FEE":          2,
+		"FEE_TYPE_APPRAISAL_FEE":             3,
+		"FEE_TYPE_CHANGE_REGISTRATION_FEE":   4,
+		"FEE_TYPE_NOTARY_FEE":                5,
+		"FEE_TYPE_OTHER":                     6,
+		"FEE_TYPE_MORTGAGE_REGISTRATION_FEE": 7,
 	}
 )
 
@@ -91,13 +96,21 @@ func (FeeType) EnumDescriptor() ([]byte, []int) {
 	return file_gddd_transaction_v1_enums_proto_rawDescGZIP(), []int{0}
 }
 
-// Postgres: fee_payer_role.
+// Postgres: fee_payer_role. Trùng vai case_party của bên nộp (docs/03 mục 8.1): chuyển nhượng
+// TRANSFEROR, TRANSFEREE; bảy giá trị sau thêm ở task T3.C2 (đề xuất) cho bốn hình thức còn lại.
 type FeePayerRole int32
 
 const (
 	FeePayerRole_FEE_PAYER_ROLE_UNSPECIFIED FeePayerRole = 0
 	FeePayerRole_FEE_PAYER_ROLE_TRANSFEROR  FeePayerRole = 1
 	FeePayerRole_FEE_PAYER_ROLE_TRANSFEREE  FeePayerRole = 2
+	FeePayerRole_FEE_PAYER_ROLE_DONOR       FeePayerRole = 3
+	FeePayerRole_FEE_PAYER_ROLE_DONEE       FeePayerRole = 4
+	FeePayerRole_FEE_PAYER_ROLE_HEIR        FeePayerRole = 5
+	FeePayerRole_FEE_PAYER_ROLE_MORTGAGOR   FeePayerRole = 6
+	FeePayerRole_FEE_PAYER_ROLE_MORTGAGEE   FeePayerRole = 7
+	FeePayerRole_FEE_PAYER_ROLE_LESSOR      FeePayerRole = 8
+	FeePayerRole_FEE_PAYER_ROLE_LESSEE      FeePayerRole = 9
 )
 
 // Enum value maps for FeePayerRole.
@@ -106,11 +119,25 @@ var (
 		0: "FEE_PAYER_ROLE_UNSPECIFIED",
 		1: "FEE_PAYER_ROLE_TRANSFEROR",
 		2: "FEE_PAYER_ROLE_TRANSFEREE",
+		3: "FEE_PAYER_ROLE_DONOR",
+		4: "FEE_PAYER_ROLE_DONEE",
+		5: "FEE_PAYER_ROLE_HEIR",
+		6: "FEE_PAYER_ROLE_MORTGAGOR",
+		7: "FEE_PAYER_ROLE_MORTGAGEE",
+		8: "FEE_PAYER_ROLE_LESSOR",
+		9: "FEE_PAYER_ROLE_LESSEE",
 	}
 	FeePayerRole_value = map[string]int32{
 		"FEE_PAYER_ROLE_UNSPECIFIED": 0,
 		"FEE_PAYER_ROLE_TRANSFEROR":  1,
 		"FEE_PAYER_ROLE_TRANSFEREE":  2,
+		"FEE_PAYER_ROLE_DONOR":       3,
+		"FEE_PAYER_ROLE_DONEE":       4,
+		"FEE_PAYER_ROLE_HEIR":        5,
+		"FEE_PAYER_ROLE_MORTGAGOR":   6,
+		"FEE_PAYER_ROLE_MORTGAGEE":   7,
+		"FEE_PAYER_ROLE_LESSOR":      8,
+		"FEE_PAYER_ROLE_LESSEE":      9,
 	}
 )
 
@@ -145,7 +172,7 @@ var File_gddd_transaction_v1_enums_proto protoreflect.FileDescriptor
 
 const file_gddd_transaction_v1_enums_proto_rawDesc = "" +
 	"\n" +
-	"\x1fgddd/transaction/v1/enums.proto\x12\x13gddd.transaction.v1*\xd3\x01\n" +
+	"\x1fgddd/transaction/v1/enums.proto\x12\x13gddd.transaction.v1*\xfb\x01\n" +
 	"\aFeeType\x12\x18\n" +
 	"\x14FEE_TYPE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cFEE_TYPE_PERSONAL_INCOME_TAX\x10\x01\x12\x1d\n" +
@@ -153,11 +180,19 @@ const file_gddd_transaction_v1_enums_proto_rawDesc = "" +
 	"\x16FEE_TYPE_APPRAISAL_FEE\x10\x03\x12$\n" +
 	" FEE_TYPE_CHANGE_REGISTRATION_FEE\x10\x04\x12\x17\n" +
 	"\x13FEE_TYPE_NOTARY_FEE\x10\x05\x12\x12\n" +
-	"\x0eFEE_TYPE_OTHER\x10\x06*l\n" +
+	"\x0eFEE_TYPE_OTHER\x10\x06\x12&\n" +
+	"\"FEE_TYPE_MORTGAGE_REGISTRATION_FEE\x10\a*\xab\x02\n" +
 	"\fFeePayerRole\x12\x1e\n" +
 	"\x1aFEE_PAYER_ROLE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19FEE_PAYER_ROLE_TRANSFEROR\x10\x01\x12\x1d\n" +
-	"\x19FEE_PAYER_ROLE_TRANSFEREE\x10\x02B\xd4\x01\n" +
+	"\x19FEE_PAYER_ROLE_TRANSFEREE\x10\x02\x12\x18\n" +
+	"\x14FEE_PAYER_ROLE_DONOR\x10\x03\x12\x18\n" +
+	"\x14FEE_PAYER_ROLE_DONEE\x10\x04\x12\x17\n" +
+	"\x13FEE_PAYER_ROLE_HEIR\x10\x05\x12\x1c\n" +
+	"\x18FEE_PAYER_ROLE_MORTGAGOR\x10\x06\x12\x1c\n" +
+	"\x18FEE_PAYER_ROLE_MORTGAGEE\x10\a\x12\x19\n" +
+	"\x15FEE_PAYER_ROLE_LESSOR\x10\b\x12\x19\n" +
+	"\x15FEE_PAYER_ROLE_LESSEE\x10\tB\xd4\x01\n" +
 	"\x17com.gddd.transaction.v1B\n" +
 	"EnumsProtoP\x01Z?gddd-cantho/libs/go/gen/proto/gddd/transaction/v1;transactionv1\xa2\x02\x03GTX\xaa\x02\x13Gddd.Transaction.V1\xca\x02\x13Gddd\\Transaction\\V1\xe2\x02\x1fGddd\\Transaction\\V1\\GPBMetadata\xea\x02\x15Gddd::Transaction::V1b\x06proto3"
 

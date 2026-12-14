@@ -505,7 +505,12 @@ paths:
         mở, còn mở được hình thức nào thì do ma trận tương thích quyết định.
 
         Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
-        hiệu lực có submit_case trong scope_actions.
+        hiệu lực có submit_case trong scope_actions. Ngoại lệ thừa kế (QT-C2a, task
+        T3.C2, đề xuất, CC-207): case_type = inheritance thì người lập hồ sơ là người
+        thừa kế, khai decedent_national_id; số này băm rồi đối chiếu với chủ sử dụng
+        đang đứng tên của thửa, không khớp thì 403 PERMISSION_DENIED như người không
+        có quyền (không cho biết lý do). Khớp thì hệ thống tự tạo dòng case_party vai
+        decedent từ parcel_owner và dòng vai heir của người lập hồ sơ.
 
         QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
         PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
@@ -562,6 +567,15 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                decedent_national_id:
+                  type: string
+                  pattern: ^[0-9]{12}$
+                  writeOnly: true
+                  description: |
+                    Số định danh cá nhân của người để lại di sản (QT-C2a, task T3.C2,
+                    đề xuất, CC-207). Bắt buộc khi case_type = inheritance; gửi với
+                    hình thức khác thì 400 VALIDATION_FAILED. Chỉ lưu băm và dạng che,
+                    không lưu số rõ, không trả lại trong phản hồi.
       responses:
         '201':
           description: Đã tạo
@@ -2282,7 +2296,10 @@ paths:
       tags:
       - cases-citizen
       summary: Khai điều khoản thế chấp
-      description: Chỉ khi state = draft và case_type = mortgage.
+      description: |
+        Chỉ khi state = draft và case_type = mortgage. If-Match là version của hồ sơ (transaction_case.version),
+        không phải version của dòng detail; ghi thành công tăng version hồ sơ, ETag phản hồi là version hồ sơ mới
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IfMatch
@@ -2302,6 +2319,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseMortgageDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2323,6 +2342,8 @@ paths:
         Chỉ khi state = draft và case_type = lease. lease_to vượt
         land_parcel.term_end_date của thửa có thời hạn thì trả 422
         CASE_LEASE_TERM_EXCEEDS_LAND_TERM kèm error.reason nguyên văn.
+        If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IfMatch
@@ -2342,6 +2363,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseLeaseDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2362,6 +2385,8 @@ paths:
       description: |
         Chỉ khi state = draft và case_type = inheritance. Người nhận và tỷ lệ phần
         nhận khai ở PATCH /cases/{id} với các dòng vai heir, không khai ở đây.
+        If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
       - $ref: common.yaml#/components/parameters/IfMatch
@@ -2381,6 +2406,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseInheritanceDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -2929,9 +2956,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              maxProperties: 0
+              $ref: '#/components/schemas/ReconciliationRunRequest'
       responses:
         '200':
           description: Thành công
@@ -3877,6 +3902,14 @@ components:
                 type:
                 - string
                 - 'null'
+              lease_to:
+                type:
+                - string
+                - 'null'
+                format: date
+                description: |
+                  Ngày kết thúc hợp đồng thuê (case_lease_detail.lease_to) khi case_type = lease và đã khai;
+                  null với hình thức khác. T3.C2, đề xuất (artboard SubmitLease "Hợp đồng đến ...").
         allowed:
           type: array
           minItems: 5
@@ -4102,6 +4135,7 @@ components:
       - change_registration_fee
       - notary_fee
       - other
+      - mortgage_registration_fee
     FeeStatus:
       type: string
       enum:
@@ -4115,6 +4149,17 @@ components:
       enum:
       - transferor
       - transferee
+      - donor
+      - donee
+      - heir
+      - mortgagor
+      - mortgagee
+      - lessor
+      - lessee
+      description: |
+        Enum fee_payer_role (transaction V009). Trùng vai case_party của bên nộp: chuyển nhượng
+        transferor, transferee; tặng cho donor, donee; thừa kế heir; thế chấp mortgagor, mortgagee;
+        cho thuê lessor, lessee (task T3.C2, đề xuất).
     PaymentMethod:
       type: string
       enum:
@@ -4328,6 +4373,41 @@ components:
           - string
           - 'null'
           format: date-time
+        is_me:
+          type: boolean
+          readOnly: true
+          description: |
+            true khi dòng này gắn với công dân đang đăng nhập (citizen_id trùng chủ thể của phiên). Phía cán
+            bộ luôn false. Giao diện dùng để nhận dòng của chính mình, nhất là dòng heir của người khai
+            hồ sơ thừa kế (QT-C2a). T3.C2, đề xuất.
+        is_minor:
+          type:
+          - boolean
+          - 'null'
+          readOnly: true
+          description: |
+            Chưa đủ 18 tuổi tại thời điểm lập hồ sơ, hệ thống suy từ ngày sinh trong dữ liệu dân cư; null là
+            chưa biết (chưa có đầu nối). Cờ để cán bộ xét riêng, không chặn gửi. T3.C2, đề xuất.
+        resides_abroad:
+          type:
+          - boolean
+          - 'null'
+          description: Đang ở nước ngoài, công dân tự khai; cán bộ xét riêng, không chặn gửi. T3.C2, đề xuất.
+        tax_code:
+          type:
+          - string
+          - 'null'
+          description: Mã số doanh nghiệp, chỉ với party_kind = organization (chk_party_org_fields).
+        representative_name:
+          type:
+          - string
+          - 'null'
+          description: Người đại diện theo pháp luật của bên là tổ chức.
+        head_office_address:
+          type:
+          - string
+          - 'null'
+          description: Địa chỉ trụ sở của bên là tổ chức.
     VerificationCheck:
       allOf:
       - $ref: common.yaml#/components/schemas/VerificationCheckPublic
@@ -4778,17 +4858,41 @@ components:
             required:
             - role
             - party_kind
+            description: |
+              Một bên giao dịch (QT-C9f, task T3.C2, đề xuất). Có id: giữ dòng case_party đã lưu, chỉ sửa các
+              trường gửi kèm (phần nhận, quan hệ, cờ, trường của tổ chức); role và national_id không đổi qua
+              id (đổi người thì bỏ dòng cũ, thêm dòng mới). Không có id: thêm dòng mới, national_id bắt buộc
+              với party_kind = citizen. Dòng đã lưu không có trong mảng thì bị xoá, trừ dòng của người lập
+              hồ sơ, dòng decedent của hồ sơ thừa kế và dòng mà *-detail đang trỏ tới (gửi thiếu dòng đó trả
+              400 VALIDATION_FAILED, details issue = party_referenced; không thêm mã lỗi mới).
             properties:
+              id:
+                type: string
+                format: uuid
+                description: id của dòng case_party đã lưu (CaseParty.id). Không thuộc hồ sơ này thì 400.
               role:
                 $ref: '#/components/schemas/CasePartyRole'
               party_kind:
                 $ref: common.yaml#/components/schemas/PartyKind
+              full_name:
+                type: string
+                description: Bắt buộc với party_kind = organization (tên tổ chức); với cá nhân lấy từ dữ liệu dân cư.
               national_id:
                 type: string
+                pattern: ^[0-9]{12}$
+                writeOnly: true
                 description: Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư; không phải nộp ảnh giấy
-                  tờ
+                  tờ. Chỉ gửi khi thêm dòng mới (không có id).
               tax_code:
                 type: string
+              representative_name:
+                type: string
+              head_office_address:
+                type: string
+              resides_abroad:
+                type:
+                - boolean
+                - 'null'
               share_pct:
                 type:
                 - number
@@ -5104,6 +5208,27 @@ components:
           - integer
           - 'null'
           format: int64
+        transaction_value_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: |
+            Giá trị giao dịch đem so ngưỡng duyệt hai cấp (BR-060 theo hình thức, task T3.C2,
+            đề xuất, CC-208). Null khi không xác định được.
+        transaction_value_basis:
+          type: string
+          enum:
+          - declared_price
+          - reference_price
+          - secured_amount
+          - total_rent
+          - none
+          description: |
+            Căn cứ của transaction_value_vnd: declared_price giá khai (transfer; gift, inheritance
+            khi có khai); reference_price giá tham chiếu bảng giá nhân K (gift, inheritance không
+            khai giá); secured_amount số tiền nghĩa vụ được bảo đảm (mortgage); total_rent tổng
+            tiền thuê cả thời hạn (lease); none không xác định được.
         message:
           type:
           - string
@@ -5200,6 +5325,21 @@ components:
                 type: integer
               unassigned:
                 type: integer
+    IgnoredFieldsMeta:
+      type: object
+      required:
+      - ignored_fields
+      description: |
+        Trường chỉ đọc client gửi lên bị bỏ qua (QT-MD5, task T3.C2, đề xuất): không lỗi, không
+        ghi, liệt kê ở đây để giao diện biết. Mảng rỗng khi không có.
+      properties:
+        ignored_fields:
+          type: array
+          items:
+            type: string
+          examples:
+          - - registration_no
+            - registered_at
     CaseMortgageDetail:
       type: object
       required:
@@ -5233,6 +5373,28 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Mã tổ chức tín dụng. Chưa có danh mục và endpoint danh mục (CC-85): giai đoạn này giao diện cho
+            nhập tên tự do vào credit_institution_name, mã để trống.
+        credit_institution_branch:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Chi nhánh, phòng giao dịch nơi ký hợp đồng thế chấp (artboard SubmitMortgage; T3.C2, đề xuất).
+        loan_purpose:
+          type:
+          - string
+          - 'null'
+          enum:
+          - business
+          - housing
+          - consumption
+          - other
+          - null
+          description: |
+            Mục đích vay: sản xuất kinh doanh, xây dựng sửa chữa nhà ở, tiêu dùng, khác. Thông tin thống kê,
+            không ảnh hưởng điều kiện (T3.C2, đề xuất; chk_mortgage_loan_purpose).
         secured_amount_vnd:
           type: integer
           format: int64
@@ -5328,6 +5490,12 @@ components:
         sublease_allowed:
           type: boolean
           default: false
+        land_use_purpose:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: Mục đích sử dụng đất trong thời gian thuê (artboard SubmitLease; T3.C2, đề xuất).
         land_term_end_date:
           type:
           - string
@@ -5381,6 +5549,20 @@ components:
           - string
           - 'null'
           format: date-time
+        decedent_died_on:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Ngày mất của người để lại di sản, công dân khai theo giấy chứng tử; cán bộ đối chiếu ở bước 3
+            (T3.C2, đề xuất, CC-207). Khi có đầu nối Cơ sở dữ liệu quốc gia về dân cư thì hệ thống điền.
+        decedent_last_residence_text:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+          description: Nơi thường trú cuối cùng của người để lại di sản, như trên giấy chứng tử. Cùng nguồn.
         share_mode:
           type: string
           enum:
@@ -5452,6 +5634,10 @@ components:
           - string
           - 'null'
           format: date
+          description: |
+            Ngày cơ quan duyệt ô này. Null nghĩa là ô đang chờ duyệt (giá trị do tài liệu đề xuất, CẦN CHỐT
+            ở mô tả lược đồ). Giao diện hiển thị cờ "chờ duyệt" theo từng ô bằng approved_at = null, không
+            cần trường riêng (T3.C2, đề xuất).
         version:
           type: integer
           readOnly: true
@@ -5580,6 +5766,14 @@ components:
         id:
           type: string
           format: uuid
+        order_kind:
+          type: string
+          enum:
+          - fee
+          - escrow_deposit
+          description: |
+            payment_order.order_kind (transaction V009, task T3.C2, đề xuất): fee đơn nộp nghĩa vụ
+            tài chính, escrow_deposit đơn nộp tiền cọc.
         order_code:
           type: string
           examples:
@@ -5871,7 +6065,24 @@ components:
           - string
           - 'null'
           format: uuid
-          description: Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease.
+          description: |
+            Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease. Phải là
+            certificate.id của chính thửa đất của hồ sơ, status issued, khác Giấy chứng nhận đang
+            có lúc lập hồ sơ (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
+            GET /admin/parcels/{id} sau khi đồng bộ iLIS (POST /admin/parcels/{id}/resync nếu
+            chưa thấy). Không thoả thì 422 CASE_INVALID_TRANSITION, details trường
+            new_certificate_id. Thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn: CC-212.
+        registration_no:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 100
+          description: |
+            Số đăng ký thế chấp do cơ quan đăng ký đất đai cấp (case_mortgage_detail.registration_no,
+            QT-MD5). Bắt buộc với mortgage; vắng hoặc null với hình thức khác (gửi thì 400
+            VALIDATION_FAILED). Task T3.C2, đề xuất; CSDL chặn registered_at không kèm số
+            (chk_mortgage_registration_no).
         note:
           type: string
           maxLength: 2000
@@ -5914,7 +6125,15 @@ components:
       - pending_reconciliation_count
       - mismatch_count
       - last_reconciled_at
+      - treasury_account_masked
       properties:
+        treasury_account_masked:
+          type:
+          - string
+          - 'null'
+          description: |
+            Tài khoản tạm giữ tiền cọc tại Kho bạc, che trừ bốn số cuối (cùng giá trị
+            EscrowListMeta.treasury_account_masked). Null khi chưa cấu hình (CC-15). Task T3.C2, đề xuất.
         escrow_by_status:
           type: object
           description: Khoá là giá trị escrow_status (đủ năm khoá, kể cả khi bằng 0).
@@ -5961,6 +6180,13 @@ components:
           - string
           - 'null'
           format: date-time
+    ReconciliationRunRequest:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+      description: |
+        Thân POST /admin/reconciliations/run: đối tượng rỗng (QT-F20). Đặt tên ở task T3.C2 (đề xuất)
+        để client sinh kiểu có tên; nội dung không đổi so với T3.C1.
     ReconciliationRunResult:
       type: object
       description: Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1).

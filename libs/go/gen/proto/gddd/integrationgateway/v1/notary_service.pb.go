@@ -42,7 +42,10 @@ const (
 
 // Kết quả kiểm Điều 55 gửi kèm: đúng bốn khoản cộng kiểm bổ sung thứ năm "không bị hạn chế quyền",
 // không gộp (CLAUDE.md, docs/04 mục 3.7). Giá trị theo VerificationResult của sàn: pass, fail,
-// manual_check. Bộ chuyển đổi đổi sang từ vựng của đối tác (giả lập T3.1 dùng manual_review; CC-18).
+// manual_check. Task T3.C2 (đề xuất): từ vựng của đối tác chưa có đặc tả (CC-18), nên giả lập
+// infra/mocks/notary PHẢI dùng đúng ba giá trị này (manual_check, không phải manual_review) và bộ chuyển
+// đổi không đổi tên; chỉ thêm ánh xạ khi đặc tả thật của đối tác khác. Giả lập T3.1 hiện còn dùng
+// manual_review: sửa ở task infra sau, bộ chuyển đổi bỏ ánh xạ cùng đợt.
 type NotaryArticle55Result struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Khoản 1: có Giấy chứng nhận.

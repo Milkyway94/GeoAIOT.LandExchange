@@ -30,7 +30,7 @@ Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supp
 | Khoản mục | Nội dung |
 |---|---|
 | Ai làm | Công dân, người đại diện tổ chức, hoặc người được uỷ quyền |
-| Đầu vào | Thửa đất chọn từ danh sách thửa đất đứng tên (lấy từ VNPT iLIS), hình thức giao dịch, giá đề nghị, bên nhận, giấy tờ kèm theo, lựa chọn công khai tin |
+| Đầu vào | Thửa đất chọn từ danh sách thửa đất đứng tên (lấy từ VNPT iLIS; riêng thừa kế là mã thửa trên Giấy chứng nhận của người để lại di sản kèm số định danh người đó, xem "Người lập hồ sơ theo hình thức" cuối mục này), hình thức giao dịch, giá đề nghị, bên nhận, giấy tờ kèm theo, lựa chọn công khai tin |
 | Hệ thống làm | Tự kiểm 4 điều kiện Điều 55 theo dữ liệu hiện có (kết quả sơ bộ), đối chiếu giá đề nghị với bảng giá đất nhân hệ số K, lưu nháp tự động |
 | Đầu ra | `transaction_case` trạng thái `submitted`, có bản ký số của người gửi |
 | Thời hạn | Không có thời hạn. Hồ sơ nháp giữ vô thời hạn `[CẦN CHỐT]` — hồ sơ nháp có bị tự xoá sau bao lâu không hoạt động. Ai trả lời: Văn phòng Đăng ký đất đai thành phố |
@@ -58,7 +58,7 @@ Năm trạng thái còn lại không phải bước hiển thị: `awaiting_supp
 | Hệ thống làm | Chạy lại kiểm 4 điều kiện Điều 55 chính thức; hiển thị điều kiện nào tự động kết luận được, điều kiện nào chờ xác nhận thủ công; gắn cờ rủi ro nếu vượt ngưỡng kiểm soát |
 | Đầu ra | Trạng thái `published` (nếu duyệt), hoặc `awaiting_supplement`, `rejected`, `pending_leader_approval` |
 | Thời hạn | 3 ngày làm việc kể từ khi tiếp nhận |
-| Điều kiện chuyển bước | Cả 4 điều kiện Điều 55 ở mức `pass`; giấy tờ kèm theo hợp lệ; nếu giá trị giao dịch trên 10 tỷ đồng thì phải có thêm phê duyệt của lãnh đạo đơn vị |
+| Điều kiện chuyển bước | Cả 4 điều kiện Điều 55 ở mức `pass`; giấy tờ kèm theo hợp lệ; nếu giá trị giao dịch trên 10 tỷ đồng thì phải có thêm phê duyệt của lãnh đạo đơn vị (giá trị giao dịch của từng hình thức: `BR-060`) |
 | Ngoại lệ | Có điều kiện `manual_check` không tra cứu được: xử lý theo `BR-014`. Thửa đất bị ngăn chặn trong lúc đang xác thực: hệ thống tự chuyển `suspended` (`BR-030`). Cán bộ có thể chuyển hồ sơ cho cán bộ khác cùng khu vực, hoặc ghi chú nội bộ không gửi công dân |
 
 ### Bước 4 — Công bố tin trên sàn
@@ -163,6 +163,25 @@ Danh mục thành phần hồ sơ là **dữ liệu cấu hình**, lưu ở bả
 | Giấy tờ nhân thân của các bên | không nộp | không nộp | không nộp | không nộp | không nộp | Lấy tự động từ VNeID (`BR-004`) |
 
 `[CẦN CHỐT]` Thành phần hồ sơ đầy đủ của bốn hình thức ngoài chuyển nhượng, theo danh mục thủ tục hành chính đã công bố của thành phố: tên từng giấy tờ, giấy tờ nào bắt buộc, giấy tờ nào phải công chứng, giấy tờ nào phải có chữ ký số. Đây là dữ liệu nạp vào `document_type`, không phải mã nguồn, nhưng phải có trước khi bật hình thức tương ứng trên môi trường thật. Ai trả lời: Văn phòng Đăng ký đất đai thành phố.
+
+### Người lập hồ sơ theo hình thức
+
+**Đề xuất của tài liệu** (task T3.C2, từ báo cáo T3.4), chờ `CC-207` ([việc cần chốt](12-viec-can-chot.md)); không phải bản chốt.
+
+Bốn hình thức `transfer`, `gift`, `mortgage`, `lease`: người lập hồ sơ là **chủ sử dụng đang đứng tên** trên Giấy chứng nhận (đối chiếu băm số định danh với `parcel_owner`), hoặc người được chủ sử dụng uỷ quyền đang hiệu lực ([API](04-api.md) `QT-C2`). Người lập hồ sơ nhận vai bên có quyền: `transferor`, `donor`, `mortgagor`, `lessor`.
+
+Hình thức `inheritance` **không thể** theo quy tắc trên: người đứng tên đã chết, người lập hồ sơ là người thừa kế và chưa đứng tên trên thửa nào. Quy tắc riêng:
+
+| Khoản mục | Nội dung |
+|---|---|
+| Ai lập | Một người thừa kế bất kỳ (theo di chúc hoặc theo pháp luật), đăng nhập VNeID; hoặc người được những người thừa kế uỷ quyền đang hiệu lực có `submit_case`. Người lập hồ sơ nhận vai `heir` |
+| Thay cho "chủ sử dụng hiện tại" | Người lập hồ sơ khai số định danh của **người để lại di sản** khi tạo hồ sơ. Hệ thống băm (cùng muối với `parcel_owner`) và đối chiếu với chủ sử dụng đang đứng tên của thửa: phải khớp đúng một dòng `parcel_owner` đang hiệu lực. Khớp thì hệ thống tự tạo dòng `case_party` vai `decedent` từ dữ liệu chủ sử dụng (họ tên, băm số định danh); người lập hồ sơ không tự khai dòng này. Không khớp: trả lời như người không có quyền lập hồ sơ trên thửa (không cho biết số định danh sai hay thửa không thuộc người đó, để không dò được ai đứng tên thửa nào) |
+| Căn cứ người để lại di sản đã chết | Giấy chứng tử. Lấy từ Cơ sở dữ liệu quốc gia về dân cư hay công dân nộp: `[CẦN CHỐT]` ở bảng giấy tờ trên. Tới khi chốt, giấy chứng tử là thành phần hồ sơ bắt buộc do công dân tải lên (`document_type`), cán bộ xác thực đối chiếu ở bước 3; hệ thống không tự kết luận người đứng tên đã chết |
+| Căn cứ quyền thừa kế | Di chúc (khi `basis = will`, số văn bản bắt buộc) hoặc quan hệ theo pháp luật (khai ở `relation_to_subject` của từng dòng `heir`). Văn bản khai nhận hoặc phân chia di sản đã công chứng là văn bản của bước 6, không phải điều kiện để lập nháp |
+| Những người thừa kế khác | Người lập hồ sơ khai đủ các dòng `heir` (họ tên do VNeID trả, số định danh, phần nhận); họ gắn với tài khoản theo mục 3.6. Tổng phần nhận theo `BR-081` |
+| Kiểm ở bước 3 | Cán bộ xác thực đối chiếu giấy chứng tử, di chúc hoặc giấy tờ chứng minh quan hệ, và kiểm 4 điều kiện Điều 55 như mọi hình thức. Thiếu căn cứ thì yêu cầu bổ sung hoặc từ chối theo mẫu lý do (ràng buộc 7) |
+
+Rủi ro đã biết, thuộc `CC-207`: người biết mã thửa và số định danh của chủ sử dụng tạo được nháp thừa kế và xem thông tin thửa trên nháp đó khi người đứng tên còn sống; nháp không giữ thửa và không qua được bước 3 nếu không có giấy chứng tử.
 
 ---
 
@@ -547,7 +566,7 @@ Hệ thống không có bảng đồng hồ SLA riêng. Mốc bắt đầu của
 
 | Mã | Ngưỡng | Giá trị mặc định | Hành vi hệ thống khi vượt ngưỡng |
 |---|---|---|---|
-| `BR-060` | Giá trị giao dịch cần duyệt hai cấp | trên 10 tỷ đồng | Hồ sơ không chuyển `published` trực tiếp. Cán bộ xác thực kết luận rồi chuyển `pending_leader_approval`; lãnh đạo đơn vị ký số duyệt. Nhật ký kiểm toán và mốc sổ cái ghi cả hai người quyết định |
+| `BR-060` | Giá trị giao dịch cần duyệt hai cấp | trên 10 tỷ đồng | Hồ sơ không chuyển `published` trực tiếp. Cán bộ xác thực kết luận rồi chuyển `pending_leader_approval`; lãnh đạo đơn vị ký số duyệt. Nhật ký kiểm toán và mốc sổ cái ghi cả hai người quyết định. **Giá trị giao dịch theo hình thức** (đề xuất của tài liệu, task T3.C2, chờ `CC-208`): `transfer` giá khai; `gift`, `inheritance` giá khai nếu có, không khai thì giá tham chiếu (bảng giá đất nhân hệ số K nhân diện tích, `reference_price_vnd`); `mortgage` số tiền nghĩa vụ được bảo đảm (`secured_amount_vnd`); `lease` tổng tiền thuê cả thời hạn (`lump_sum` là `rent_amount_vnd`; chu kỳ khác là `rent_amount_vnd` nhân số kỳ trong `[lease_from, lease_to)`, kỳ lẻ tính tròn một kỳ). Không xác định được giá trị (không giá khai, không giá tham chiếu) thì không coi là vượt ngưỡng và ghi lịch sử nội bộ để cán bộ biết |
 | `BR-061` | Khai giá thấp hơn bảng giá đất nhân hệ số K | quá 10 phần trăm | Gắn `risk_flag_code = low_price` kèm tỷ lệ chênh lệch. Hồ sơ hiện trong bộ lọc "Giá bất thường". Không tự từ chối; cán bộ phải xem và kết luận. Cảnh báo công dân ngay ở bước khai rằng cơ quan thuế có thể ấn định lại giá |
 | `BR-062` | Cùng thửa đất giao dịch lại | dưới 6 tháng kể từ giao dịch hoàn tất trước đó | Gắn `risk_flag_code = quick_resale` kèm mã hồ sơ giao dịch trước. Hiển thị cho cán bộ xác thực trong khối lịch sử thửa đất |
 | `BR-063` | Một cá nhân nhận chuyển nhượng nhiều thửa | trên 5 thửa trong 12 tháng | Gắn `risk_flag_code = land_accumulation` lên hồ sơ và lên bên nhận. Hiển thị danh sách các thửa đã nhận trong kỳ cho cán bộ xác thực |
@@ -652,6 +671,17 @@ Bảng dưới đây là các khoản của hình thức **chuyển nhượng**.
 
 Số thuế do cơ quan thuế xác định; sàn hiển thị số tạm tính ở bước khai hồ sơ và số chính thức khi có thông báo nghĩa vụ tài chính. Bên nhận chuyển nhượng nộp lệ phí trước bạ riêng, không tính vào đơn nộp của bên chuyển nhượng.
 
+**Khoản phí theo mức của Hội đồng nhân dân thành phố** (đề xuất của tài liệu, task T3.C2, chờ `CC-209`, `CC-210`; mức phí chờ `CC-51`). Phí đăng ký biến động, phí đăng ký thế chấp, phí thẩm định hồ sơ không phải nghĩa vụ thuế: cơ quan thuế không ra thông báo cho các khoản này, nên thế chấp và cho thuê (không có thông báo thuế, [API](04-api.md) `QT-F14`) không có nguồn nào khác để sinh khoản. Quy tắc `BR-090`:
+
+| Khoản mục | Nội dung |
+|---|---|
+| Ai sinh | `transaction-service`, `fee_item.determined_by = platform_schedule` |
+| Khi nào | Trong cùng giao dịch với bước bắt đầu đăng ký biến động (`contract_signing` → `registering`), cho cả năm hình thức. Khoản cùng `fee_type` đã có (từ thông báo thuế, hoặc đã sinh trước đó) thì không sinh lại |
+| Khoản nào | `transfer`, `gift`, `inheritance`, `lease`: phí đăng ký biến động (`change_registration_fee`) và phí thẩm định (`appraisal_fee`). `mortgage`: phí đăng ký thế chấp (`mortgage_registration_fee`) và phí thẩm định |
+| Mức | Đọc `system_setting.fee_schedule_hdnd` (`change_registration_fee_vnd`, `mortgage_registration_fee_vnd`, `appraisal_fee_vnd`) tại thời điểm sinh. Mức null: không sinh khoản đó, ghi lịch sử nội bộ "chưa có mức phí theo nghị quyết", không chặn bước đăng ký, không tự đặt số (`QT-F25`) |
+| Ai nộp | Mặc định đang áp: bên có quyền sử dụng đất (`transferor`, `donor`, `mortgagor`, `lessor`); thừa kế là người thừa kế lập hồ sơ (`heir`). Đổi theo `CC-210` |
+| Hạn nộp | Trước khi hoàn tất đăng ký: `complete-registration` đòi mọi `fee_item` đã `paid`, `waived` hoặc `cancelled` (`QT-F15`) |
+
 ---
 
 ## 11. Phản ánh, khiếu nại, tố cáo
@@ -738,5 +768,7 @@ Bảng tổng hợp để mã nguồn tham chiếu. Các quy tắc `BR-030` tr�
 | `BR-087` | Mỗi hình thức giao dịch có danh mục thành phần hồ sơ riêng, lấy từ `document_type.applies_to_case_types`. Hệ thống chặn gửi hồ sơ khi thiếu giấy tờ bắt buộc của hình thức đó. Danh mục là dữ liệu cấu hình, không viết cứng | 1 |
 | `BR-088` | `publish_listing` buộc là `false` với `mortgage`, `lease`, `gift`, `inheritance`; API từ chối giá trị `true` cho các hình thức này | 1 bước 4 |
 | `BR-089` | Hồ sơ không thuộc hình thức có bước đặt cọc thì không sinh `escrow_deposit`; mọi lời gọi tạo cọc trên hồ sơ đó bị từ chối | 1 bước 5, 10 |
+| `BR-090` | Đề xuất của tài liệu (task T3.C2, `CC-209`). Khoản phí theo mức của Hội đồng nhân dân thành phố (phí đăng ký biến động, phí đăng ký thế chấp, phí thẩm định) do sàn sinh từ `fee_schedule_hdnd` khi hồ sơ bắt đầu đăng ký biến động, cho cả năm hình thức; mức trống thì không sinh và ghi lịch sử nội bộ | 10.4 |
+| `BR-091` | Đề xuất của tài liệu (task T3.C2, `CC-207`). Hồ sơ `inheritance` do người thừa kế lập, không do chủ sử dụng đứng tên: người lập hồ sơ khai số định danh người để lại di sản, hệ thống đối chiếu với chủ sử dụng đang đứng tên và tự tạo dòng `decedent` | 1 (Người lập hồ sơ theo hình thức) |
 
 Quy tắc `BR-006` đã được thay bằng ma trận tương thích theo quyết định của chủ đầu tư; việc còn lại là Văn phòng Đăng ký đất đai duyệt từng ô của ma trận, ghi ở mục 3.4.

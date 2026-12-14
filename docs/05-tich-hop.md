@@ -208,6 +208,17 @@ Không phải bản chốt; dựng theo bộ chuyển đổi đã hợp nhất �
 
 Lỗi gRPC theo `contracts/proto/LOI.md` mục 7 (thêm nhóm `business` cho lời từ chối có chủ đích của đối tác, không thử lại). Không gửi số định danh hay họ tên các bên qua các RPC này: chỉ tham chiếu phía sàn (`case_party.id`); dữ liệu nhân thân đối tác cần và cách lấy chờ `CC-17`, `CC-18`. Sàn không có quyền rút tiền: `RequestDisbursement` chỉ là đề nghị, và không được gọi cho khoản cọc `disputed` (ràng buộc 5).
 
+Bổ sung ở task T3.C2 (đề xuất của tài liệu, từ báo cáo T3.1b, T3.4, T3.6; chỉ thêm trường, `buf breaking` sạch):
+
+| Điểm | Nội dung |
+|---|---|
+| `SubmitTaxDeclarationRequest.case_id` | Trường 8, `id` hồ sơ. Thay metadata gRPC `x-gddd-case-id` mà T3.1b dùng tạm (`T3.1b-TAX-CASE-ID`); `integration-gateway` đọc trường, bỏ đọc metadata. |
+| `declared_price_vnd = 0` | Được phép với tặng cho và thừa kế không khai giá (`T3.4-TAX-ZERO-PRICE`). Cách khai với Chi cục Thuế khi không có giá: `CC-211`. Chuyển nhượng vẫn phải lớn hơn 0. |
+| Kết quả kiểm Điều 55 gửi công chứng | `NotaryArticle55Result` (bốn khoản cộng kiểm bổ sung thứ năm, không gộp) mang giá trị của enum `verification_result` của `transaction`: `pass`, `fail`, `manual_check`. Giả lập T3.1 còn dùng `manual_review`: phải đổi sang `manual_check` ở `infra/mocks/` (task infra sau); `integration-gateway` bỏ ánh xạ `manual_review` khi giả lập đã đổi. |
+| `channel_name` của cổng thanh toán | Chưa gửi sang cổng (chưa có đặc tả, `CC-16`); kênh thật lấy từ kết quả cổng trả về trong webhook. |
+| IP nguồn của webhook | Gateway (Kong/APISIX) chặn theo danh sách IP cho phép của từng đối tác gửi webhook ([API](04-api.md) mục 1.9); dải thật của cổng thanh toán hỏi trong `CC-16` (mã cấu hình `T3.6-WEBHOOK-PAYMENT-CIDR`). Chữ ký vẫn kiểm ở `integration-gateway`. |
+| `integration_call_log.result_code` | Danh mục ở [API](04-api.md) `QT-IL10`. |
+
 ## 5.8. Hai đầu nối chưa kết nối
 
 ### `court` — Toà án nhân dân

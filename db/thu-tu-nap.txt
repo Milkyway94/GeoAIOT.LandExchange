@@ -94,3 +94,7 @@ identity/migrations/V005__finance_permissions.sql
 transaction/migrations/V008__finance_registration.sql
 land_parcel/migrations/V013__treasury_queue_tax_tracking.sql
 reporting/migrations/V004__export_integration_reconciliation.sql
+# T3.C2 (hợp đồng sau đợt 3a'/3b; đề xuất của tài liệu): chỉ mục duy nhất case_party xét băm số định danh
+# (nhiều người thừa kế chưa gắn công dân), vai người nộp của bốn hình thức và phí đăng ký thế chấp, loại đơn
+# nộp tiền, số đăng ký thế chấp bắt buộc khi đã đăng ký.
+transaction/migrations/V009__party_unique_fee_roles.sql
