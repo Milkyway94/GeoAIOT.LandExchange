@@ -217,7 +217,7 @@ func TestBesuContractOperations(t *testing.T) {
 	}
 
 	// Đối chiếu ngược: lô của sàn có dòng; lô ghi thẳng lên hợp đồng (không qua sàn) bị báo.
-	r := &contractmon.Reconciler{Store: e.st, Chain: a, Logger: discard()}
+	r := &contractmon.Reconciler{Store: e.st, Chain: a, Alerts: e.st, Logger: discard()}
 	if orphans, err := r.RunOnce(ctx); err != nil || len(orphans) != 0 {
 		t.Fatalf("mọi lô của sàn có dòng blockchain_anchor: %+v %v", orphans, err)
 	}

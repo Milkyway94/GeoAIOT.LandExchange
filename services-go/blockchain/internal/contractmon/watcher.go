@@ -42,8 +42,8 @@ var subjectField = map[ledger.AdminEventKind]string{
 }
 
 // SourceEventID là UUID phiên bản 5 của "<chain_id>:<địa chỉ hợp đồng>:<tx_hash>:<log_index>" (docs/09 mục
-// 9.5): chain id thập phân, địa chỉ và tx_hash hex chữ thường có 0x, log_index thập phân.
-// CẦN CHỐT: T5.5-UUIDV5-NAMESPACE — tài liệu không nêu namespace; dùng NameSpaceURL của RFC 4122.
+// 9.5): chain id thập phân, địa chỉ và tx_hash hex chữ thường có 0x, log_index thập phân. Namespace
+// NameSpaceURL của RFC 4122 phụ lục C theo docs/09 mục 9.5 (task T5.C1).
 func SourceEventID(chainID string, contract common.Address, txHash common.Hash, logIndex uint) string {
 	name := fmt.Sprintf("%s:%s:%s:%d", chainID, ledger.AddressHex(contract), strings.ToLower(txHash.Hex()), logIndex)
 	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(name)).String()

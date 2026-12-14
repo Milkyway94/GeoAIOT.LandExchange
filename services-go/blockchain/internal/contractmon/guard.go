@@ -8,7 +8,7 @@
 //     trị), ghi mỗi sự kiện một dòng audit_log mã ledger.contract.* (docs/09 mục 9.5), khử trùng bằng
 //     source_event_id UUIDv5;
 //   - Reconciler: đối chiếu ngược, mọi lô liệt kê từ hợp đồng (anchorCount, anchorGroupIdAt) phải có
-//     dòng blockchain_anchor tương ứng.
+//     dòng blockchain_anchor tương ứng; lô lạ phát cảnh báo ledger_unknown_anchor (task T5.6).
 //
 // Không có nhánh nào tắt ghi mốc ở đây (CLAUDE.md ràng buộc 6): Guard chỉ chặn gửi lên một hợp đồng
 // sai; lô nằm chờ, lớp 1 không bị ảnh hưởng.
@@ -44,6 +44,7 @@ type Chain interface {
 	AnchorGroupIDAt(ctx context.Context, seq uint64) (string, error)
 	SafeHead(ctx context.Context) (uint64, error)
 	AdminEvents(ctx context.Context, from, to uint64) ([]ledger.AdminEvent, error)
+	AnchorInfo(ctx context.Context, groupID string) (ledger.ContractAnchor, bool, error)
 }
 
 // GuardStore là phần store Guard dùng.
