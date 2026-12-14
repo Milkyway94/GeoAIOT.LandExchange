@@ -192,6 +192,7 @@ public static partial class AuditRecorder
         LedgerRecordType.SyncErrorResolution => "sync_error_resolution",
         LedgerRecordType.RetentionDestruction => "retention_destruction",
         LedgerRecordType.PeriodicReportFinalize => "periodic_report_finalize",
+        LedgerRecordType.PrivacyRequestDecision => "privacy_request_decision",
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 
