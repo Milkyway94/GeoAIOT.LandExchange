@@ -27,8 +27,11 @@ type Outbox struct {
 	Payload       json.RawMessage
 }
 
-// systemActorLabel là nhãn tác nhân của sự kiện do chính service sinh.
-const systemActorLabel = "Hệ thống ghi mốc sổ cái"
+// SystemActorLabel là nhãn tác nhân của sự kiện và dòng nhật ký do chính service sinh (QT-AA1: hệ thống là
+// "Hệ thống" hoặc tên tác vụ nền).
+const SystemActorLabel = "Hệ thống ghi mốc sổ cái"
+
+const systemActorLabel = SystemActorLabel
 
 func systemEvent(name, aggType, aggID string, at time.Time, payload []byte) Outbox {
 	return Outbox{ID: kafka.NewEventID(), EventName: name, EventVersion: 1, AggregateType: aggType,

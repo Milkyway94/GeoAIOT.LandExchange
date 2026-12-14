@@ -50,6 +50,11 @@ type Store interface {
 	AssignVerificationCodes(ctx context.Context, anchorID string) (int, error)
 }
 
+// Locker là khoá chọn một bản sao (store.SessionLock).
+type Locker interface {
+	Hold(ctx context.Context) (bool, error)
+}
+
 // pageSize là số lô xử lý mỗi lượt cho một lớp.
 const pageSize = 100
 
@@ -67,6 +72,13 @@ type Worker struct {
 	Backoff func(attempt int) time.Duration
 	Logger  *slog.Logger
 	Now     func() time.Time
+	// Exclusive là khoá chọn một bản sao chạy vòng gửi của một lớp chuỗi khối (task T5.5, khoá tư vấn
+	// PostgreSQL pg_try_advisory_lock): một khoá ký, một tiến trình gửi (docs/runbooks/khoa-ghi-moc.md mục
+	// 1). Bản sao không giữ khoá bỏ qua vòng gửi lớp đó; lớp không có khoá (lớp 1) luôn chạy ở mọi bản sao.
+	Exclusive map[ledger.Network]Locker
+	// Ready là điều kiện trước khi gửi của một lớp (kiểm hợp đồng Besu đang cấu hình, task T5.5). Lỗi thì
+	// lô của lớp đó nằm chờ ở lượt này; không bao giờ đánh dấu đã ghi.
+	Ready map[ledger.Network]func(context.Context) error
 
 	stampMu sync.Mutex
 }
@@ -296,15 +308,47 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 }
 
+// mayRun cho biết bản sao này chạy vòng gửi của lớp n ở lượt này: giữ khoá chọn một bản sao (nếu lớp có
+// khoá) và điều kiện trước khi gửi đạt. leader giữ trạng thái lượt trước để chỉ ghi nhật ký khi đổi.
+func (w *Worker) mayRun(ctx context.Context, n ledger.Network, leader *bool) bool {
+	if l, ok := w.Exclusive[n]; ok && l != nil {
+		held, err := l.Hold(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				w.Logger.WarnContext(ctx, "không kiểm được khoá vòng gửi, bỏ lượt này", slog.String("network", string(n)),
+					slog.String("error", err.Error()))
+			}
+			held = false
+		}
+		if held != *leader {
+			*leader = held
+			w.Logger.InfoContext(ctx, "vòng gửi lớp chuỗi khối", slog.String("network", string(n)), slog.Bool("ban_sao_nay_gui", held))
+		}
+		if !held {
+			return false
+		}
+	}
+	if ready, ok := w.Ready[n]; ok && ready != nil {
+		if err := ready(ctx); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // runLayer là vòng gửi của một lớp.
 func (w *Worker) runLayer(ctx context.Context, n ledger.Network) {
 	tick := time.NewTicker(w.PollInterval)
 	defer tick.Stop()
+	leader := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			if !w.mayRun(ctx, n, &leader) {
+				continue
+			}
 			if n == ledger.NetworkLocalHashChain {
 				w.stamp(ctx) // đóng dấu trước khi gửi: lô local_hash_chain cần dấu mức lô mới được xác nhận
 			}

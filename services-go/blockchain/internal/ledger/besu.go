@@ -55,6 +55,10 @@ type BesuConfig struct {
 	// GasLimit cố định cho giao dịch ghi mốc; 0 thì ước lượng bằng eth_estimateGas (cũng là bước phát
 	// hiện revert trước khi gửi).
 	GasLimit uint64
+	// BlockPeriod là chu kỳ khối của genesis (blockperiodseconds). Khối mới nhất cũ hơn 3 × BlockPeriod
+	// là mạng đứng: Health down, validators_online null (docs/05 mục 5.19 besu_validators_online, đề
+	// xuất T5.4). 0 thì không kiểm. CẦN CHỐT: CC-216.
+	BlockPeriod time.Duration
 }
 
 // defaultPollInterval là chu kỳ hỏi biên nhận khi cấu hình để 0.
@@ -74,6 +78,10 @@ type BesuAdapter struct {
 	from     common.Address
 	contract *anchorregistry.AnchorRegistry
 	logger   *slog.Logger
+	// ops là RPC vận hành của boot node (tuỳ chọn), chỉ để đọc số validator trực tuyến.
+	ops OperatorRPC
+	// now thay đồng hồ khi kiểm thử.
+	now func() time.Time
 
 	// mu tuần tự hoá bước đọc nonce, ký, gửi khi nhiều lần gửi chạy đồng thời trong một tiến trình.
 	// Nonce luôn đọc từ node (eth_getTransactionCount "pending", tính cả giao dịch trong pool), không
@@ -234,7 +242,8 @@ func compare(in anchorInput, got anchorregistry.AnchorRegistryAnchor) error {
 	return nil
 }
 
-// Health: healthy khi RPC trả đúng chain id và hợp đồng có mã; down khi không gọi được hoặc sai chain.
+// Health: healthy khi RPC trả đúng chain id và hợp đồng có mã; down khi không gọi được, sai chain hoặc
+// mạng đứng (khối mới nhất cũ hơn 3 × BlockPeriod, quy tắc besu_validators_online, QT-AL7).
 func (a *BesuAdapter) Health(ctx context.Context) Health {
 	if !a.configured() {
 		return HealthNotConnected
@@ -251,6 +260,9 @@ func (a *BesuAdapter) Health(ctx context.Context) Health {
 	}
 	if len(code) == 0 {
 		return HealthDegraded
+	}
+	if stalled, err := a.headStale(cctx); err != nil || stalled {
+		return HealthDown
 	}
 	return HealthHealthy
 }
