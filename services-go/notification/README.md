@@ -46,7 +46,9 @@ Sự kiện:
 
 ## Mẫu thông báo
 
-Lưu ở `notification.notification_template` và `notification_template_version` (db/notification V003).
+Lưu ở `notification.notification_template` và `notification_template_version` (db/notification V003). `/admin/templates/**` chỉ phục vụ mẫu thông báo
+(`kind` luôn `notification_template`, thân tạo không nhận `kind`); biểu mẫu hành chính ở
+`/admin/document-templates/**` của document-service (QT-TP9, task T4.C1, đề xuất; CC-152 còn mở).
 Phiên bản rời trạng thái nháp không sửa được nội dung (trigger `trg_ntv_content_frozen` và store không
 có câu lệnh sửa). Quản lý qua `/api/v1/admin/templates/**` (docs/04 mục 3.19): `template.read`,
 `template.draft` (tạo phần đầu mẫu `POST /admin/templates`, soạn, sửa với `If-Match`, xem thử),

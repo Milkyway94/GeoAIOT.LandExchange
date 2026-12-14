@@ -8,6 +8,7 @@
 
 | Gói | Việc |
 |---|---|
+| `internal/ilis` (T4.11) | `previous_certificates` của iLIS (giả lập) vào cùng danh sách Giấy chứng nhận với giấy hiện hành: `ilis.parcel_snapshot_synced.certificates` và `GetIlisParcelSnapshotResponse.certificates`; `replaced_by_certificate_no` chỉ khi iLIS báo trường này và `status = replaced`, không đoán từ giấy hiện hành (docs/05 mục 5.2) |
 | `internal/idmask` | Mẫu che số định danh duy nhất (docs/09 mục 9.4, T4.C0): 4 chữ số đầu, mỗi chữ số giữa một `•`, 3 chữ số cuối; không quá 7 chữ số che toàn bộ; chuỗi không toàn chữ số (đã che kiểu khác) không dựng. `owner_ref_masked` của `ilis.parcel_snapshot_synced` và `national_id_masked` của chủ sử dụng iLIS đều dựng lại từ `national_id`, không chuyển `national_id_masked` do iLIS gửi (task T4.11) |
 | `internal/ilis` | Client HTTP: timeout, giới hạn tần suất, thử lại theo nhóm lỗi (transport, rate_limit; auth và contract không thử lại), bộ ngắt mạch, kiểm lược đồ phản hồi, che đường dẫn |
 | `internal/monitor` | Ghi `integration_call_log` cho mọi lần gọi; đánh giá healthy, degraded, down; phát `integration.degraded` |

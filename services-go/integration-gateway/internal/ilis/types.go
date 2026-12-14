@@ -35,8 +35,11 @@ type Parcel struct {
 	TermEndDate         string // YYYY-MM-DD hoặc rỗng
 	SourceUpdatedAt     time.Time
 	Certificate         *Certificate
-	LandUsers           []LandUser
-	Restrictions        []Restriction
+	// PreviousCertificates là Giấy chứng nhận cũ đã bị thay mà iLIS còn trả (previous_certificates của giả lập;
+	// docs/05 mục 5.2 "Giấy chứng nhận bị thay", task T4.C1). CẦN CHỐT: CC-08 — iLIS thật trả lịch sử thế nào.
+	PreviousCertificates []Certificate
+	LandUsers            []LandUser
+	Restrictions         []Restriction
 }
 
 // Certificate là Giấy chứng nhận theo iLIS.
@@ -51,6 +54,9 @@ type Certificate struct {
 	AreaCentiM2         int64 // 0 khi iLIS không trả
 	TermType            string
 	TermEndDate         string
+	// ReplacedByCertificateNo là số Giấy chứng nhận mới đã thay giấy này, chỉ khi iLIS báo và status =
+	// replaced; rỗng khi không báo. Không đoán từ dữ liệu khác (docs/05 mục 5.2).
+	ReplacedByCertificateNo string
 }
 
 // LandUser là chủ sử dụng theo iLIS. NationalID là dữ liệu cá nhân dạng rõ: chỉ dùng để băm
@@ -114,21 +120,22 @@ func set(vals ...string) map[string]struct{} {
 
 // wire* là hình dạng JSON của giả lập (đề xuất, CẦN CHỐT: CC-08). Trường lạ bị bỏ qua.
 type wireParcel struct {
-	IlisParcelID        string           `json:"ilis_parcel_id"`
-	MapSheetNo          string           `json:"map_sheet_no"`
-	ParcelNo            string           `json:"parcel_no"`
-	AdminUnitCode       *string          `json:"admin_unit_code"`
-	AddressText         *string          `json:"address_text"`
-	LegacyAddressText   *string          `json:"legacy_address_text"`
-	LegacyAdminUnitCode *string          `json:"legacy_admin_unit_code"`
-	LandTypeCode        string           `json:"land_type_code"`
-	AreaM2              json.Number      `json:"area_m2"`
-	TermType            string           `json:"term_type"`
-	TermEndDate         *string          `json:"term_end_date"`
-	SourceUpdatedAt     string           `json:"source_updated_at"`
-	Certificate         *wireCertificate `json:"certificate"`
-	LandUsers           []wireLandUser   `json:"land_users"`
-	Restrictions        []wireRestrict   `json:"restrictions"`
+	IlisParcelID         string            `json:"ilis_parcel_id"`
+	MapSheetNo           string            `json:"map_sheet_no"`
+	ParcelNo             string            `json:"parcel_no"`
+	AdminUnitCode        *string           `json:"admin_unit_code"`
+	AddressText          *string           `json:"address_text"`
+	LegacyAddressText    *string           `json:"legacy_address_text"`
+	LegacyAdminUnitCode  *string           `json:"legacy_admin_unit_code"`
+	LandTypeCode         string            `json:"land_type_code"`
+	AreaM2               json.Number       `json:"area_m2"`
+	TermType             string            `json:"term_type"`
+	TermEndDate          *string           `json:"term_end_date"`
+	SourceUpdatedAt      string            `json:"source_updated_at"`
+	Certificate          *wireCertificate  `json:"certificate"`
+	PreviousCertificates []wireCertificate `json:"previous_certificates"`
+	LandUsers            []wireLandUser    `json:"land_users"`
+	Restrictions         []wireRestrict    `json:"restrictions"`
 }
 
 type wireCertificate struct {
@@ -142,6 +149,8 @@ type wireCertificate struct {
 	AreaM2              *json.Number `json:"area_m2"`
 	TermType            string       `json:"term_type"`
 	TermEndDate         *string      `json:"term_end_date"`
+	// ReplacedByCertificateNo: trường đề xuất phía sàn (docs/05 mục 5.2, CC-08); giả lập hiện không trả.
+	ReplacedByCertificateNo *string `json:"replaced_by_certificate_no"`
 }
 
 type wireLandUser struct {
@@ -302,6 +311,16 @@ func (w wireParcel) toParcel() (Parcel, error) {
 		}
 		p.Certificate = &c
 	}
+	for _, wc := range w.PreviousCertificates {
+		c, err := wc.toCertificate()
+		if err != nil {
+			return Parcel{}, err
+		}
+		if p.Certificate != nil && c.CertificateNo == p.Certificate.CertificateNo {
+			continue // trùng giấy hiện hành: giữ bản hiện hành
+		}
+		p.PreviousCertificates = append(p.PreviousCertificates, c)
+	}
 	for _, u := range w.LandUsers {
 		lu, err := u.toLandUser()
 		if err != nil {
@@ -342,17 +361,22 @@ func (w wireCertificate) toCertificate() (Certificate, error) {
 		}
 		area = a
 	}
+	replacedBy := ""
+	if w.Status == "replaced" {
+		replacedBy = str(w.ReplacedByCertificateNo)
+	}
 	return Certificate{
-		IlisCertificateID:   str(w.IlisCertificateID),
-		CertificateNo:       strings.TrimSpace(w.CertificateNo),
-		IssuedDate:          str(w.IssuedDate),
-		IssuedBy:            str(w.IssuedBy),
-		Status:              w.Status,
-		IssuedAddressText:   str(w.IssuedAddressText),
-		IssuedAdminUnitCode: str(w.IssuedAdminUnitCode),
-		AreaCentiM2:         area,
-		TermType:            w.TermType,
-		TermEndDate:         str(w.TermEndDate),
+		ReplacedByCertificateNo: replacedBy,
+		IlisCertificateID:       str(w.IlisCertificateID),
+		CertificateNo:           strings.TrimSpace(w.CertificateNo),
+		IssuedDate:              str(w.IssuedDate),
+		IssuedBy:                str(w.IssuedBy),
+		Status:                  w.Status,
+		IssuedAddressText:       str(w.IssuedAddressText),
+		IssuedAdminUnitCode:     str(w.IssuedAdminUnitCode),
+		AreaCentiM2:             area,
+		TermType:                w.TermType,
+		TermEndDate:             str(w.TermEndDate),
 	}, nil
 }
 

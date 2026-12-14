@@ -96,6 +96,10 @@ func (s *Server) GetIlisParcelSnapshot(ctx context.Context, req *igv1.GetIlisPar
 	if p.Certificate != nil {
 		resp.Certificates = append(resp.Certificates, certificate(*p.Certificate))
 	}
+	// Giấy đã bị thay mà iLIS còn trả cùng danh sách (docs/05 mục 5.2, task T4.C1).
+	for _, c := range p.PreviousCertificates {
+		resp.Certificates = append(resp.Certificates, certificate(c))
+	}
 	for _, u := range p.LandUsers {
 		resp.LandUsers = append(resp.LandUsers, s.landUser(u))
 	}
@@ -236,6 +240,10 @@ func certificate(c ilis.Certificate) *igv1.IlisCertificate {
 	if c.IssuedBy != "" {
 		v := c.IssuedBy
 		out.IssuedBy = &v
+	}
+	if c.ReplacedByCertificateNo != "" {
+		v := c.ReplacedByCertificateNo
+		out.ReplacedByCertificateNo = &v
 	}
 	return out
 }

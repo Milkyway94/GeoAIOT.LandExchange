@@ -204,8 +204,8 @@ func TestLedgerRecordTypeMapsBothWays(t *testing.T) {
 	if n != len(ledger.RecordTypes) {
 		t.Fatalf("proto có %d giá trị, ledger_record_type có %d", n, len(ledger.RecordTypes))
 	}
-	if bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION != 10 {
-		t.Fatal("số thứ tự privacy_request_decision trong proto là 10")
+	if bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION != 10 || bcv1.LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD != 11 {
+		t.Fatal("số thứ tự trong proto: privacy_request_decision 10, retention_legal_hold 11")
 	}
 }
 

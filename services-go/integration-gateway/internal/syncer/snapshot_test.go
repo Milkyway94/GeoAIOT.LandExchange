@@ -53,6 +53,8 @@ func fullParcel() ilis.Parcel {
 		LegacyAddressText: "địa chỉ cũ", AreaCentiM2: 6430, LandTypeCode: "ODT", TermType: "fixed_term", TermEndDate: "2054-06-30",
 		SourceUpdatedAt: time.Date(2026, 11, 20, 8, 0, 0, 123456789, time.FixedZone("ICT", 7*3600)),
 		Certificate:     &ilis.Certificate{IlisCertificateID: "C-1", CertificateNo: "GL 000104", Status: "issued", IssuedDate: "2019-05-17"},
+		PreviousCertificates: []ilis.Certificate{{CertificateNo: "GL 000090", Status: "replaced", ReplacedByCertificateNo: "GL 000104"},
+			{CertificateNo: "GL 000080", Status: "replaced"}},
 		LandUsers: []ilis.LandUser{
 			{OwnerKind: "citizen", FullName: "Võ Văn Giàu", NationalID: "999000000006", NationalIDMasked: "9990•••••006", ShareRatio: "0.5000"},
 			{OwnerKind: "organization", FullName: "Công ty X", ShareRatio: "1"},
@@ -147,5 +149,19 @@ func TestSnapshotNeverForwardsForeignMask(t *testing.T) {
 	raw, _ := json.Marshal(s)
 	if strings.Contains(string(raw), "*") {
 		t.Fatalf("payload chứa dạng che khác mẫu: %s", raw)
+	}
+}
+
+// Giấy đã bị thay vào cùng danh sách certificates, replaced_by_certificate_no chỉ khi iLIS báo (task T4.C1).
+func TestSnapshotIncludesReplacedCertificates(t *testing.T) {
+	s := BuildSnapshot(fullParcel(), "92TA", "", "", pepper, time.Now())
+	if len(s.Certificates) != 3 || s.Certificates[0].CertificateNo != "GL 000104" || s.Certificates[0].ReplacedByCertificateNo != nil {
+		t.Fatalf("%+v", s.Certificates)
+	}
+	if r := s.Certificates[1].ReplacedByCertificateNo; r == nil || *r != "GL 000104" || s.Certificates[1].Status != "replaced" {
+		t.Fatalf("%+v", s.Certificates[1])
+	}
+	if s.Certificates[2].ReplacedByCertificateNo != nil {
+		t.Fatal("iLIS không báo thì null")
 	}
 }

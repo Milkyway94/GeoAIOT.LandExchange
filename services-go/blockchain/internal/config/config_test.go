@@ -38,7 +38,7 @@ func TestDefaults(t *testing.T) {
 	}
 	types, _ := c.ImmediateTypes()
 	if len(types) != 5 || !types[ledger.RecordRestrictionAdd] || !types[ledger.RecordPrivacyRequestDecision] {
-		t.Fatal("năm loại tức thời mặc định, gồm restriction_add và privacy_request_decision (transaction V010)")
+		t.Fatal("năm loại tức thời mặc định, gồm restriction_add và privacy_request_decision (transaction V011)")
 	}
 }
 
@@ -195,5 +195,18 @@ func TestRejectsDroppingRestrictionAdd(t *testing.T) {
 	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change"
 	if _, err := load(env); err == nil {
 		t.Fatal("bớt restriction_add phải bị từ chối")
+	}
+}
+
+// T4.11 (transaction V011): privacy_request_decision thuộc tập bắt buộc tức thời; bớt nó là bị từ chối.
+func TestRejectsDroppingPrivacyRequestDecision(t *testing.T) {
+	env := base()
+	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change,restriction_add"
+	if _, err := load(env); err == nil {
+		t.Fatal("bớt privacy_request_decision phải bị từ chối")
+	}
+	env["GDDD_ANCHOR_IMMEDIATE_TYPES"] = "case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision,retention_legal_hold"
+	if _, err := load(env); err != nil {
+		t.Fatalf("thêm loại vẫn được: %v", err)
 	}
 }

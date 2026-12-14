@@ -351,3 +351,28 @@ func TestLandUserIgnoresIlisMask(t *testing.T) {
 		}
 	}
 }
+
+// previous_certificates (giả lập, docs/05 mục 5.2, task T4.C1): giấy cũ vào PreviousCertificates; số giấy thay chỉ
+// lấy từ replaced_by_certificate_no khi iLIS báo và status = replaced, không đoán từ giấy hiện hành.
+func TestDecodePreviousCertificates(t *testing.T) {
+	raw := strings.Replace(parcelJSON, `"restrictions":[]}`, `"restrictions":[],"previous_certificates":[
+{"certificate_no":"GL 000050","status":"replaced","issued_date":"2015-01-02"},
+{"certificate_no":"GL 000040","status":"replaced","replaced_by_certificate_no":"GL 000050"},
+{"certificate_no":"GL 000030","status":"revoked","replaced_by_certificate_no":"GL 000040"},
+{"certificate_no":"GL 000101","status":"issued"}]}`, 1)
+	p, err := decodeParcel([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.PreviousCertificates) != 3 {
+		t.Fatalf("ba giấy cũ (bỏ bản trùng giấy hiện hành): %+v", p.PreviousCertificates)
+	}
+	if p.PreviousCertificates[0].ReplacedByCertificateNo != "" || p.PreviousCertificates[1].ReplacedByCertificateNo != "GL 000050" ||
+		p.PreviousCertificates[2].ReplacedByCertificateNo != "" {
+		t.Fatalf("replaced_by_certificate_no: %+v", p.PreviousCertificates)
+	}
+	bad := strings.Replace(parcelJSON, `"restrictions":[]}`, `"restrictions":[],"previous_certificates":[{"certificate_no":"","status":"replaced"}]}`, 1)
+	if _, err := decodeParcel([]byte(bad)); !IsSchemaError(err) {
+		t.Fatalf("giấy cũ thiếu số là sai lược đồ: %v", err)
+	}
+}

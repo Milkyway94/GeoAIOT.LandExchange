@@ -36,10 +36,16 @@ func BuildSnapshot(p ilis.Parcel, adminUnitCode, parcelID, jobID, pepper string,
 		v := events.FormatTimestamp(p.SourceUpdatedAt)
 		s.SourceUpdatedAt = &v
 	}
-	if c := p.Certificate; c != nil {
+	// Giấy hiện hành và giấy đã bị thay mà iLIS còn trả, cùng một danh sách (docs/05 mục 5.2, task T4.C1).
+	var certs []ilis.Certificate
+	if p.Certificate != nil {
+		certs = append(certs, *p.Certificate)
+	}
+	for _, c := range append(certs, p.PreviousCertificates...) {
 		s.Certificates = append(s.Certificates, events.SnapshotCertificate{
 			IlisCertificateID: optional(c.IlisCertificateID), CertificateNo: c.CertificateNo,
 			IssuedDate: optional(c.IssuedDate), Status: c.Status,
+			ReplacedByCertificateNo: optional(c.ReplacedByCertificateNo),
 		})
 	}
 	for _, u := range p.LandUsers {
