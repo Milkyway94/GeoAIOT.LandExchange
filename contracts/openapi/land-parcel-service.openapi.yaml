@@ -143,6 +143,7 @@ paths:
                         format: uuid
                       status:
                         type: string
+                        x-pg-enum: sync_error_status
                         enum:
                         - open
                         - investigating
@@ -1596,6 +1597,7 @@ components:
           type:
           - string
           - 'null'
+          x-pg-enum: listing_status
           enum:
           - pending_verification
           - published
@@ -1736,6 +1738,7 @@ components:
           - 'null'
         level:
           type: string
+          x-pg-enum: admin_unit_level
           enum:
           - city
           - ward
@@ -1746,6 +1749,7 @@ components:
           - 'null'
         status:
           type: string
+          x-pg-enum: admin_unit_status
           enum:
           - active
           - merged

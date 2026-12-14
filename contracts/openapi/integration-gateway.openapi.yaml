@@ -786,6 +786,7 @@ components:
           type: string
         direction:
           type: string
+          x-pg-enum: integration_call_direction
           enum:
           - outbound
           - inbound
@@ -1212,6 +1213,7 @@ components:
     SyncJobType:
       type: string
       description: Enum sync_job_type (db/land_parcel/migrations).
+      x-pg-enum: sync_job_type
       enum:
       - ilis_full
       - ilis_delta
@@ -1242,6 +1244,7 @@ components:
         status:
           type: string
           description: Enum sync_job_status.
+          x-pg-enum: sync_job_status
           enum:
           - queued
           - running

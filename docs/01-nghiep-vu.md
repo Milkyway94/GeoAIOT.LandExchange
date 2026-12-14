@@ -679,7 +679,7 @@ Số thuế do cơ quan thuế xác định; sàn hiển thị số tạm tính 
 | Khi nào | Trong cùng giao dịch với bước bắt đầu đăng ký biến động (`contract_signing` → `registering`), cho cả năm hình thức. Khoản cùng `fee_type` đã có (từ thông báo thuế, hoặc đã sinh trước đó) thì không sinh lại |
 | Khoản nào | `transfer`, `gift`, `inheritance`, `lease`: phí đăng ký biến động (`change_registration_fee`) và phí thẩm định (`appraisal_fee`). `mortgage`: phí đăng ký thế chấp (`mortgage_registration_fee`) và phí thẩm định |
 | Mức | Đọc `system_setting.fee_schedule_hdnd` (`change_registration_fee_vnd`, `mortgage_registration_fee_vnd`, `appraisal_fee_vnd`) tại thời điểm sinh. Mức null: không sinh khoản đó, ghi lịch sử nội bộ "chưa có mức phí theo nghị quyết", không chặn bước đăng ký, không tự đặt số (`QT-F25`) |
-| Ai nộp | Mặc định đang áp: bên có quyền sử dụng đất (`transferor`, `donor`, `mortgagor`, `lessor`); thừa kế là người thừa kế lập hồ sơ (`heir`). Đổi theo `CC-210` |
+| Ai nộp | Đề xuất của tài liệu, mặc định đang áp (`CC-210` giữ câu hỏi, cùng mặc định này; thống nhất ở task T3.C3): bên có quyền sử dụng đất (`transferor`, `donor`, `mortgagor`, `lessor`); thừa kế là người thừa kế lập hồ sơ (`heir`), một khoản, chưa chia theo phần nhận. Chỉ áp cho khoản theo mức Hội đồng nhân dân; khoản từ thông báo thuế theo bên nộp ghi trên thông báo (`payer_role` của `tax.notice_received`). Đổi theo câu trả lời `CC-210` |
 | Hạn nộp | Trước khi hoàn tất đăng ký: `complete-registration` đòi mọi `fee_item` đã `paid`, `waived` hoặc `cancelled` (`QT-F15`) |
 
 ---

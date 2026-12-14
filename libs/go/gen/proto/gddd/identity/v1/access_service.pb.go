@@ -447,8 +447,15 @@ type ResolveCitizenBySubjectResponse struct {
 	// (băm có muối GDDD_NATIONAL_ID_PEPPER, docs/09 mục 9.4). Chỉ land-parcel-service dùng, để tra và gắn
 	// parcel_owner.citizen_id theo docs/04 QT-P1a; bên gọi khác bỏ qua. Không ghi nhật ký giá trị này.
 	NationalIdHash []byte `protobuf:"bytes,4,opt,name=national_id_hash,json=nationalIdHash,proto3,oneof" json:"national_id_hash,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Thêm ở task T3.C3 (đề xuất của tài liệu, từ báo cáo T3.7), tương thích ngược: citizen.full_name (họ tên lấy từ
+	// VNeID khi đăng nhập, CLAUDE.md ràng buộc 8). transaction-service dùng để ghi case_party.full_name của dòng mà người
+	// lập hồ sơ đứng tên (dòng heir của hồ sơ thừa kế, docs/04 QT-C2a), không ghi nhãn chờ xác minh. Không ghi nhật ký.
+	FullName *string `protobuf:"bytes,5,opt,name=full_name,json=fullName,proto3,oneof" json:"full_name,omitempty"`
+	// Thêm ở task T3.C3 (đề xuất), tương thích ngược: citizen.national_id_masked (số định danh đã che), ghi vào
+	// case_party.national_id_masked cùng dòng trên. Không có số định danh rõ trong phản hồi.
+	NationalIdMasked *string `protobuf:"bytes,6,opt,name=national_id_masked,json=nationalIdMasked,proto3,oneof" json:"national_id_masked,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ResolveCitizenBySubjectResponse) Reset() {
@@ -507,6 +514,20 @@ func (x *ResolveCitizenBySubjectResponse) GetNationalIdHash() []byte {
 		return x.NationalIdHash
 	}
 	return nil
+}
+
+func (x *ResolveCitizenBySubjectResponse) GetFullName() string {
+	if x != nil && x.FullName != nil {
+		return *x.FullName
+	}
+	return ""
+}
+
+func (x *ResolveCitizenBySubjectResponse) GetNationalIdMasked() string {
+	if x != nil && x.NationalIdMasked != nil {
+		return *x.NationalIdMasked
+	}
+	return ""
 }
 
 type GetCitizenContactPreferencesRequest struct {
@@ -1856,15 +1877,20 @@ const file_gddd_identity_v1_access_service_proto_rawDesc = "" +
 	"\x0esession_active\x18\x02 \x01(\bH\x00R\rsessionActive\x88\x01\x01B\x11\n" +
 	"\x0f_session_active\"J\n" +
 	"\x1eResolveCitizenBySubjectRequest\x12(\n" +
-	"\x10vneid_subject_id\x18\x01 \x01(\tR\x0evneidSubjectId\"\xb1\x02\n" +
+	"\x10vneid_subject_id\x18\x01 \x01(\tR\x0evneidSubjectId\"\xab\x03\n" +
 	"\x1fResolveCitizenBySubjectResponse\x12\x1d\n" +
 	"\n" +
 	"citizen_id\x18\x01 \x01(\tR\tcitizenId\x12F\n" +
 	"\x0eaccount_status\x18\x02 \x01(\x0e2\x1f.gddd.identity.v1.AccountStatusR\raccountStatus\x12C\n" +
 	"\x1brepresented_organization_id\x18\x03 \x01(\tH\x00R\x19representedOrganizationId\x88\x01\x01\x12-\n" +
-	"\x10national_id_hash\x18\x04 \x01(\fH\x01R\x0enationalIdHash\x88\x01\x01B\x1e\n" +
+	"\x10national_id_hash\x18\x04 \x01(\fH\x01R\x0enationalIdHash\x88\x01\x01\x12 \n" +
+	"\tfull_name\x18\x05 \x01(\tH\x02R\bfullName\x88\x01\x01\x121\n" +
+	"\x12national_id_masked\x18\x06 \x01(\tH\x03R\x10nationalIdMasked\x88\x01\x01B\x1e\n" +
 	"\x1c_represented_organization_idB\x13\n" +
-	"\x11_national_id_hash\"D\n" +
+	"\x11_national_id_hashB\f\n" +
+	"\n" +
+	"_full_nameB\x15\n" +
+	"\x13_national_id_masked\"D\n" +
 	"#GetCitizenContactPreferencesRequest\x12\x1d\n" +
 	"\n" +
 	"citizen_id\x18\x01 \x01(\tR\tcitizenId\"\xbd\x02\n" +

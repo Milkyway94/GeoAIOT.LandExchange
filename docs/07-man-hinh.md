@@ -700,7 +700,7 @@ GET  /api/v1/admin/reports/revenue
 POST /api/v1/admin/exports
 ```
 
-Lệnh giải ngân và lệnh hoàn trả là hai loại biến động của cùng endpoint `POST /api/v1/admin/escrow/{id}/movements`, phân biệt bằng `movement_type`; mỗi lệnh phải ký số. Giao dịch lệch khi đối soát xử lý bằng `POST /api/v1/admin/reconciliations/{id}/resolve`.
+Lệnh giải ngân và lệnh hoàn trả là hai loại biến động của cùng endpoint `POST /api/v1/admin/escrow/{id}/movements`, phân biệt bằng `movement_type`; mỗi lệnh phải ký số. **Chưa có giao diện ghi biến động tiền cọc** (task T3.C3, từ báo cáo T3.10; [việc cần chốt](12-viec-can-chot.md) mục `P5-26`): artboard `Escrow.dc.html` chỉ vẽ bảng tiền cọc theo trạng thái, không vẽ nút, hộp thoại hay trường nhập cho giải ngân, hoàn trả (`POST /api/v1/admin/escrow/{id}/movements`), nên web ở T3.10 không dựng thao tác này và không tự nghĩ bố cục. Cho tới khi có artboard, biến động tiền cọc chỉ ghi được qua API (lãnh đạo đơn vị, ký số, `Idempotency-Key`); màn A-07 chỉ hiển thị trạng thái. Khi có artboard, hộp thoại dùng `UI-11` (hành động cần ký số), và vẫn không hiện cho khoản `disputed` (`BR-044`). Giao dịch lệch khi đối soát xử lý bằng `POST /api/v1/admin/reconciliations/{id}/resolve`.
 Trạng thái rỗng: không có giao dịch lệch thì ẩn khối cảnh báo và hiển thị kết quả đối soát gần nhất với số giao dịch khớp.
 Trạng thái lỗi: đầu nối Kho bạc lỗi thì vô hiệu hoá nút chạy đối soát và nêu rõ thời điểm đối soát thành công cuối. Tiền cọc ở `disputed` không được hiện nút giải ngân và nút hoàn trả (`BR-044`). Mọi lệnh về tiền phải ký số; Kho bạc là bên thực hiện, giao diện phải nói rõ sàn chỉ ra lệnh theo trạng thái hồ sơ.
 

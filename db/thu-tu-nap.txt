@@ -98,3 +98,5 @@ reporting/migrations/V004__export_integration_reconciliation.sql
 # (nhiều người thừa kế chưa gắn công dân), vai người nộp của bốn hình thức và phí đăng ký thế chấp, loại đơn
 # nộp tiền, số đăng ký thế chấp bắt buộc khi đã đăng ký.
 transaction/migrations/V009__party_unique_fee_roles.sql
+# T3.C3 (hợp đồng sau đợt 3c; đề xuất của tài liệu): Giấy chứng nhận hiện có lúc lập hồ sơ (QT-F15a same_as_current).
+shared/migrations/V005__case_current_certificate.sql

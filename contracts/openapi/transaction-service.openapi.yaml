@@ -55,6 +55,10 @@ paths:
 
         Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
         trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
+
+        Chỉ chủ sử dụng đang đứng tên thửa gọi được; người khác, kể cả người thừa
+        kế lập hồ sơ thừa kế, nhận 403 (task T3.C3, đề xuất; QT-C2a: màn C-19 không
+        gọi endpoint này, ma trận tương thích kiểm ở POST /cases).
       parameters:
       - name: parcel_code
         in: path
@@ -510,7 +514,15 @@ paths:
         thừa kế, khai decedent_national_id; số này băm rồi đối chiếu với chủ sử dụng
         đang đứng tên của thửa, không khớp thì 403 PERMISSION_DENIED như người không
         có quyền (không cho biết lý do). Khớp thì hệ thống tự tạo dòng case_party vai
-        decedent từ parcel_owner và dòng vai heir của người lập hồ sơ.
+        decedent từ parcel_owner và dòng vai heir của người lập hồ sơ (họ tên, số
+        định danh lấy từ identity-service qua ResolveCitizenBySubject, task T3.C3).
+        Với thừa kế, kiểm trade_status và ma trận tương thích chỉ SAU khi đối chiếu
+        khớp (task T3.C3, đề xuất): người không khớp chỉ nhận 403, không đọc được
+        tình trạng hồ sơ của thửa. Người thừa kế không gọi được allowed-case-types
+        của thửa (403, chỉ chủ sử dụng đang đứng tên); C-19 không gọi endpoint đó.
+
+        Tạo hồ sơ ghi transaction_case.current_certificate_id (Giấy chứng nhận đang
+        issued của thửa lúc lập hồ sơ, task T3.C3, đề xuất), dùng ở QT-F15a.
 
         QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
         PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
@@ -3767,6 +3779,7 @@ components:
   schemas:
     ListingStatus:
       type: string
+      x-pg-enum: listing_status
       enum:
       - pending_verification
       - published
@@ -3949,6 +3962,7 @@ components:
                   null, nhưng reason vẫn hiện.
     CasePartyRole:
       type: string
+      x-pg-enum: case_party_role
       enum:
       - transferor
       - transferee
@@ -3973,20 +3987,25 @@ components:
         delegate, notary_office dùng cho mọi hình thức.
     InheritanceBasis:
       type: string
+      x-pg-enum: inheritance_basis
       enum:
       - will
       - law
       description: Enum inheritance_basis. Căn cứ thừa kế theo di chúc; theo pháp luật.
     LeaseRentCycle:
       type: string
+      x-pg-enum: lease_rent_cycle
       enum:
       - monthly
       - quarterly
+      - semiannual
       - yearly
       - lump_sum
-      description: Enum lease_rent_cycle. Kỳ trả tiền thuê.
+      description: Enum lease_rent_cycle. Kỳ trả tiền thuê (transaction V009 thêm semiannual, sáu tháng
+        một lần; T3.C3).
     SupplementaryCheckCode:
       type: string
+      x-pg-enum: supplementary_check_code
       enum:
       - no_right_restriction
       description: Kiểm bổ sung NGOÀI Điều 55. no_right_restriction là kiểm "không bị hạn chế quyền" (quy
@@ -4109,6 +4128,7 @@ components:
           format: date-time
     VerificationDataSource:
       type: string
+      x-pg-enum: verification_data_source
       enum:
       - ilis
       - national_population_db
@@ -4119,6 +4139,7 @@ components:
       - officer_manual
     RiskFlagCode:
       type: string
+      x-pg-enum: risk_flag_code
       enum:
       - low_price
       - quick_resale
@@ -4128,6 +4149,7 @@ components:
       - area_mismatch
     FeeType:
       type: string
+      x-pg-enum: fee_type
       enum:
       - personal_income_tax
       - registration_fee
@@ -4138,6 +4160,7 @@ components:
       - mortgage_registration_fee
     FeeStatus:
       type: string
+      x-pg-enum: fee_status
       enum:
       - unpaid
       - pending_settlement
@@ -4146,6 +4169,7 @@ components:
       - cancelled
     FeePayerRole:
       type: string
+      x-pg-enum: fee_payer_role
       enum:
       - transferor
       - transferee
@@ -4162,6 +4186,7 @@ components:
         cho thuê lessor, lessee (task T3.C2, đề xuất).
     PaymentMethod:
       type: string
+      x-pg-enum: payment_method
       enum:
       - online_gateway
       - bank_transfer
@@ -4172,6 +4197,7 @@ components:
         tài khoản Kho bạc Nhà nước.
     PaymentOrderStatus:
       type: string
+      x-pg-enum: payment_order_status
       enum:
       - created
       - pending
@@ -4181,6 +4207,7 @@ components:
       - cancelled
     PaymentTxnStatus:
       type: string
+      x-pg-enum: payment_txn_status
       enum:
       - created
       - pending
@@ -4190,6 +4217,7 @@ components:
       - refunded
     EscrowStatus:
       type: string
+      x-pg-enum: escrow_status
       enum:
       - holding
       - released
@@ -4198,6 +4226,7 @@ components:
       - disputed
     EscrowMovementType:
       type: string
+      x-pg-enum: escrow_movement_type
       enum:
       - deposit_in
       - release_out
@@ -4205,6 +4234,7 @@ components:
       - adjustment
     ReconciliationStatus:
       type: string
+      x-pg-enum: reconciliation_status
       enum:
       - matched
       - unmatched_reference
@@ -4214,6 +4244,7 @@ components:
       - resolved
     ComplaintType:
       type: string
+      x-pg-enum: complaint_type
       enum:
       - feedback
       - appeal
@@ -4221,6 +4252,7 @@ components:
       description: Phản ánh và kiến nghị; khiếu nại; tố cáo
     ComplaintStatus:
       type: string
+      x-pg-enum: complaint_status
       enum:
       - draft
       - submitted
@@ -4230,6 +4262,7 @@ components:
       - rejected
     SupplementStatus:
       type: string
+      x-pg-enum: supplement_status
       enum:
       - open
       - fulfilled
@@ -4256,6 +4289,7 @@ components:
                   format: uuid
                 media_type:
                   type: string
+                  x-pg-enum: listing_media_type
                   enum:
                   - image
                   - document
@@ -4544,6 +4578,7 @@ components:
           additionalProperties: true
         status:
           type: string
+          x-pg-enum: risk_flag_status
           enum:
           - open
           - reviewed
@@ -4859,12 +4894,16 @@ components:
             - role
             - party_kind
             description: |
-              Một bên giao dịch (QT-C9f, task T3.C2, đề xuất). Có id: giữ dòng case_party đã lưu, chỉ sửa các
-              trường gửi kèm (phần nhận, quan hệ, cờ, trường của tổ chức); role và national_id không đổi qua
-              id (đổi người thì bỏ dòng cũ, thêm dòng mới). Không có id: thêm dòng mới, national_id bắt buộc
-              với party_kind = citizen. Dòng đã lưu không có trong mảng thì bị xoá, trừ dòng của người lập
-              hồ sơ, dòng decedent của hồ sơ thừa kế và dòng mà *-detail đang trỏ tới (gửi thiếu dòng đó trả
-              400 VALIDATION_FAILED, details issue = party_referenced; không thêm mã lỗi mới).
+              Một bên giao dịch (QT-C9f, task T3.C2, làm rõ ở T3.C3; đề xuất). Có id: giữ dòng case_party
+              đã lưu, chỉ sửa các trường gửi kèm (share_pct, share_area_m2, relation_to_subject,
+              resides_abroad; tax_code, representative_name, head_office_address chỉ với dòng tổ chức);
+              role, party_kind và national_id không đổi qua id (issue immutable; đổi người thì bỏ dòng cũ,
+              thêm dòng mới). Dòng decedent của hồ sơ thừa kế không sửa trường nào (issue
+              decedent_managed_by_system, QT-C2a). Không có id: thêm dòng mới, national_id bắt buộc với
+              party_kind = citizen. Dòng đã lưu vắng trong mảng: dòng thường bị xoá; dòng của người lập
+              hồ sơ và dòng decedent không bắt buộc gửi lại, vắng thì giữ nguyên; dòng mà *-detail đang
+              trỏ tới (ngoài hai loại trên) bắt buộc gửi lại, vắng trả 400 VALIDATION_FAILED, details
+              issue = party_referenced (không thêm mã lỗi mới).
             properties:
               id:
                 type: string
@@ -6068,7 +6107,8 @@ components:
           description: |
             Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease. Phải là
             certificate.id của chính thửa đất của hồ sơ, status issued, khác Giấy chứng nhận đang
-            có lúc lập hồ sơ (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
+            có lúc lập hồ sơ (transaction_case.current_certificate_id, shared V005, task T3.C3; null thì
+            bỏ kiểm này) (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
             GET /admin/parcels/{id} sau khi đồng bộ iLIS (POST /admin/parcels/{id}/resync nếu
             chưa thấy). Không thoả thì 422 CASE_INVALID_TRANSITION, details trường
             new_certificate_id. Thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn: CC-212.

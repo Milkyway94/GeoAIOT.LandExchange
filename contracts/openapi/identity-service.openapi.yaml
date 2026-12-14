@@ -1796,6 +1796,7 @@ components:
   schemas:
     SecondFactorMethod:
       type: string
+      x-pg-enum: second_factor_method
       enum:
       - totp
       - security_key
@@ -1806,6 +1807,7 @@ components:
         Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin.
     PrivacyRequestType:
       type: string
+      x-pg-enum: data_subject_request_type
       enum:
       - access
       - export
@@ -1819,6 +1821,7 @@ components:
         hạn chế xử lý; phản đối việc xử lý; rút lại đồng ý
     PrivacyRequestStatus:
       type: string
+      x-pg-enum: data_subject_request_status
       enum:
       - submitted
       - assigned
@@ -1828,6 +1831,7 @@ components:
       - overdue
     ConsentPurpose:
       type: string
+      x-pg-enum: consent_purpose
       enum:
       - case_processing
       - case_notification
@@ -1836,16 +1840,19 @@ components:
       - analytics
     ConsentStatus:
       type: string
+      x-pg-enum: consent_status
       enum:
       - granted
       - withdrawn
     IdentityLevel:
       type: string
+      x-pg-enum: identity_level
       enum:
       - level_1
       - level_2
     NotificationChannel:
       type: string
+      x-pg-enum: notification_channel
       enum:
       - zalo
       - sms
@@ -2165,6 +2172,7 @@ components:
           $ref: common.yaml#/components/schemas/RegistryBranchRef
         account_status:
           type: string
+          x-pg-enum: account_status
           enum:
           - active
           - locked
@@ -2459,6 +2467,7 @@ components:
           description: received_at cộng đúng 72 giờ liên tục
         due_basis:
           type: string
+          x-pg-enum: data_subject_request_due_basis
           enum:
           - khoan_5_dieu_16_nd_13_2023
           - khoan_6_dieu_9_nd_13_2023
@@ -2528,6 +2537,7 @@ components:
               one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
     AccountStatus:
       type: string
+      x-pg-enum: account_status
       enum:
       - active
       - locked
@@ -2795,6 +2805,7 @@ components:
           format: date
         status:
           type: string
+          x-pg-enum: delegation_status
           enum:
           - pending_verification
           - active
