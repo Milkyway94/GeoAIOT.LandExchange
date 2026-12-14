@@ -1,0 +1,198 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Nodes;
+using Confluent.Kafka;
+using Npgsql;
+
+namespace Gddd.Reporting.Integration.Tests;
+
+[Collection(ReportingAppGroup.Name)]
+public sealed class WorkflowApiTests(ReportingAppFixture app)
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static JsonObject ExportBody(string report = "case_by_admin_unit", string format = "csv") => new()
+    {
+        ["report_code"] = report,
+        ["format"] = format,
+        ["filters"] = new JsonObject { ["period_from"] = "2026-11-01", ["period_to"] = "2026-11-30" },
+        ["purpose"] = "Kiểm thử (giả lập)",
+    };
+
+    private static async Task<(HttpStatusCode Status, string Body)> ReadAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+    }
+
+    [Fact]
+    public async Task Small_export_is_completed_and_downloadable_only_by_requester()
+    {
+        // Ngưỡng giả lập 1 dòng: cán bộ phường có 1 phường trong phạm vi nên tệp nhỏ, sinh ngay.
+        var (status, body) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsWard, JsonContent.Create(ExportBody())));
+        Assert.True(status == HttpStatusCode.Created, body + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/exports", "post", 201, body);
+        var data = JsonNode.Parse(body)!["data"]!;
+        Assert.Equal("completed", data["status"]!.GetValue<string>());
+        var id = data["id"]!.GetValue<string>();
+
+        var (otherStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/exports/{id}/download", TestData.StatsCity));
+        Assert.Equal(HttpStatusCode.NotFound, otherStatus);
+
+        var (downloadStatus, download) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/exports/{id}/download", TestData.StatsWard));
+        Assert.True(downloadStatus == HttpStatusCode.OK, download);
+        var url = JsonNode.Parse(download)!["data"]!["url"]!.GetValue<string>();
+        using var http = new HttpClient();
+        var bytes = await http.GetByteArrayAsync(new Uri(url), Ct);
+        var csv = Encoding.UTF8.GetString(bytes);
+        Assert.Contains(TestData.WardA, csv, StringComparison.Ordinal);
+        Assert.DoesNotContain(TestData.WardB, csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Large_export_needs_approval_by_another_officer()
+    {
+        var (status, body) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsCity, JsonContent.Create(ExportBody(format: "xlsx"))));
+        Assert.True(status == HttpStatusCode.Created, body);
+        OpenApiContract.AssertResponse("/admin/exports", "post", 201, body);
+        var root = JsonNode.Parse(body)!;
+        Assert.Equal("EXPORT_APPROVAL_REQUIRED", root["meta"]!["code"]!.GetValue<string>());
+        var id = root["data"]!["id"]!.GetValue<string>();
+
+        var (early, _) = await ReadAsync(await app.SendAsync(HttpMethod.Get, $"/api/v1/admin/exports/{id}/download", TestData.StatsCity));
+        Assert.NotEqual(HttpStatusCode.OK, early);
+
+        var decision = new JsonObject { ["decision"] = "approve", ["note"] = "Đồng ý (giả lập)" };
+        var (selfStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/exports/{id}/approve", TestData.StatsCity, JsonContent.Create(decision)));
+        Assert.Equal(HttpStatusCode.Forbidden, selfStatus);
+
+        var (approveStatus, approved) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/exports/{id}/approve", TestData.Leader, JsonContent.Create(decision)));
+        Assert.True(approveStatus == HttpStatusCode.OK, approved);
+        Assert.Equal("completed", JsonNode.Parse(approved)!["data"]!["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Export_rejects_unknown_filter_and_personal_data_reports_without_permission()
+    {
+        var body = ExportBody();
+        body["filters"]!["citizen_id"] = "x";
+        var (status, error) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsCity, JsonContent.Create(body)));
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        OpenApiContract.AssertError(error, "VALIDATION_UNKNOWN_FILTER");
+
+        var (auditStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, "/api/v1/admin/exports", TestData.StatsCity, JsonContent.Create(ExportBody("audit_trail"))));
+        Assert.Equal(HttpStatusCode.Forbidden, auditStatus);
+    }
+
+    [Fact]
+    public async Task Periodic_report_prepare_and_signed_finalize_record_ledger_anchor()
+    {
+        var id = Guid.NewGuid();
+        await using (var connection = new NpgsqlConnection(app.Database.ConnectionString))
+        {
+            await connection.OpenAsync(Ct);
+            await using var command = new NpgsqlCommand("""
+                INSERT INTO reporting.periodic_report_schedule (code, name, frequency, due_offset_days, recipient_label, scope_kind)
+                VALUES ('bc-gia-lap-' || @suffix, 'Báo cáo quý (giả lập)', 'quarterly', 15, 'Sở (giả lập)', 'city');
+                INSERT INTO reporting.periodic_report (id, schedule_code, period_label, period_from, period_to, due_at)
+                VALUES (@id, 'bc-gia-lap-' || @suffix, 'Quý 4/2026', '2026-10-01', '2026-12-31', '2027-01-15T16:59:59Z');
+                """, connection);
+            command.Parameters.AddWithValue("id", id);
+            command.Parameters.AddWithValue("suffix", id.ToString("N")[..8]);
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+
+        var (prepStatus, prepared) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{id}/prepare", TestData.StatsCity,
+            JsonContent.Create(new JsonObject { ["notes"] = "Ghi chú giả lập" }), r => r.Headers.TryAddWithoutValidation("If-Match", "\"1\"")));
+        Assert.True(prepStatus == HttpStatusCode.OK, prepared + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/periodic-reports/{id}/prepare", "post", 200, prepared);
+
+        var finalize = new JsonObject { ["signature"] = new JsonObject { ["signature_id"] = "hop-le-1", ["certificate_serial"] = "SERIAL-GIA-LAP" } };
+        void Headers(HttpRequestMessage r)
+        {
+            r.Headers.TryAddWithoutValidation("If-Match", "\"2\"");
+            r.Headers.Add("Idempotency-Key", "chot-" + id.ToString("N"));
+        }
+
+        var (selfStatus, _) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{id}/finalize", TestData.StatsCity, JsonContent.Create(finalize), Headers));
+        Assert.Equal(HttpStatusCode.Forbidden, selfStatus);
+
+        var (finStatus, finalized) = await ReadAsync(await app.SendAsync(HttpMethod.Post, $"/api/v1/admin/periodic-reports/{id}/finalize", TestData.Leader, JsonContent.Create(finalize), Headers));
+        Assert.True(finStatus == HttpStatusCode.OK, finalized + CapturedLog.Dump());
+        OpenApiContract.AssertResponse("/admin/periodic-reports/{id}/finalize", "post", 200, finalized);
+        var data = JsonNode.Parse(finalized)!["data"]!;
+        Assert.Equal("finalized", data["status"]!.GetValue<string>());
+        Assert.Equal("pending", data["anchor"]!["status"]!.GetValue<string>());
+        Assert.Single(app.Documents.Requests, r => r.SignatureId == "hop-le-1");
+
+        await using var check = new NpgsqlConnection(app.Database.ConnectionString);
+        await check.OpenAsync(Ct);
+        await using var query = new NpgsqlCommand(
+            "SELECT payload::text FROM reporting.outbox_event WHERE event_name = 'audit.entry_recorded' AND payload->>'action_code' = 'periodic_report.finalize'"
+            + " AND payload->'ledger_record'->>'record_id' = @id", check);
+        query.Parameters.AddWithValue("id", id.ToString("D"));
+        var payload = (string?)await query.ExecuteScalarAsync(Ct);
+        Assert.NotNull(payload);
+        Assert.Contains("periodic_report_finalize", payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Data_quality_thresholds_need_if_match_and_issue_queue_is_not_connected()
+    {
+        var (listStatus, list) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/thresholds", TestData.StatsCity));
+        Assert.True(listStatus == HttpStatusCode.OK, list);
+        OpenApiContract.AssertResponse("/admin/data-quality/thresholds", "get", 200, list);
+
+        var change = new JsonObject { ["value"] = 0.6 };
+        var (noMatch, _) = await ReadAsync(await app.SendAsync(HttpMethod.Put, "/api/v1/admin/data-quality/thresholds/area_diff_pct", TestData.StatsCity, JsonContent.Create(change)));
+        Assert.Equal(HttpStatusCode.BadRequest, noMatch);
+
+        var (issues, error) = await ReadAsync(await app.SendAsync(HttpMethod.Get, "/api/v1/admin/data-quality/issues", TestData.StatsCity));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, issues);
+        OpenApiContract.AssertError(error, "INTEGRATION_NOT_CONNECTED");
+    }
+
+    [Fact]
+    public async Task Cdc_messages_are_written_to_the_data_lake()
+    {
+        const string topic = "gddd.shared.transaction_case";
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = app.KafkaBootstrap }).Build())
+        {
+            try
+            {
+                await admin.CreateTopicsAsync([new Confluent.Kafka.Admin.TopicSpecification { Name = topic, NumPartitions = 1, ReplicationFactor = 1 }]);
+            }
+            catch (Confluent.Kafka.Admin.CreateTopicsException)
+            {
+                // Đã có.
+            }
+        }
+
+        using (var producer = new ProducerBuilder<string, string>(new ProducerConfig { BootstrapServers = app.KafkaBootstrap }).Build())
+        {
+            await producer.ProduceAsync(topic, new Message<string, string>
+            {
+                Key = "{\"id\":\"" + ClickHouseSeed.Case1 + "\"}",
+                Value = "{\"payload\":{\"op\":\"u\",\"source\":{\"lsn\":1},\"after\":{\"id\":\"" + ClickHouseSeed.Case1 + "\"}}}",
+            }, Ct);
+        }
+
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        string? listing = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            listing = await app.ListLakeAsync("cdc/" + topic + "/");
+            if (listing.Contains(".ndjson", StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            await Task.Delay(500, Ct);
+        }
+
+        Assert.Contains(".ndjson", listing ?? string.Empty, StringComparison.Ordinal);
+    }
+}

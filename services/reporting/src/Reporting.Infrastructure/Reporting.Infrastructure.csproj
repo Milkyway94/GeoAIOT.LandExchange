@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Hạ tầng của reporting-service: EF Core 10 ánh xạ vào schema reporting (db/reporting/migrations; không sinh
+    migration), outbox và ghi kiểm toán (Gddd.Outbox), truy vấn kho báo cáo ClickHouse qua HTTP có tham số, kho tệp
+    MinIO (S3 SigV4), bộ ghi CDC từ Kafka vào Data Lake, client gRPC AccessService, SettingService, DocumentService.
+    Theo QD-AOT-01 tầng hạ tầng không chạy phân tích AOT (EF Core 10, Npgsql EF, Confluent.Kafka).
+  -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Reporting.Infrastructure</RootNamespace>
+    <AssemblyName>Gddd.Reporting.Infrastructure</AssemblyName>
+    <IsAotCompatible>false</IsAotCompatible>
+    <IsTrimmable>false</IsTrimmable>
+    <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <PackageReference Include="Confluent.Kafka" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Reporting.Application/Reporting.Application.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Contracts.Grpc/Gddd.Contracts.Grpc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reporting.Integration.Tests" />
+    <InternalsVisibleTo Include="Reporting.Unit.Tests" />
+  </ItemGroup>
+</Project>

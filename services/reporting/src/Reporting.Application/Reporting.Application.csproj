@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Lệnh và truy vấn (CQRS) của reporting-service; cổng ra (port) cho hạ tầng hiện thực. -->
+  <PropertyGroup>
+    <RootNamespace>Gddd.Reporting.Application</RootNamespace>
+    <AssemblyName>Gddd.Reporting.Application</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Reporting.Domain/Reporting.Domain.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Errors/Gddd.Errors.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Time/Gddd.Time.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.DataScope/Gddd.DataScope.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Signing/Gddd.Signing.csproj" />
+    <ProjectReference Include="$(GdddLibsDir)Gddd.Outbox/Gddd.Outbox.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Reporting.Unit.Tests" />
+  </ItemGroup>
+</Project>

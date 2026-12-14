@@ -1,0 +1,93 @@
+version: 2
+
+# Giá trị enum lấy đúng từ db/<schema>/migrations (common.case_type, common.case_state,
+# common.verification_condition_code, transaction.verification_result, transaction.fee_type,
+# transaction.escrow_status (fee_type theo V009), land_parcel.admin_unit_level, land_parcel.admin_unit_status).
+
+models:
+  - name: dim_admin_unit
+    columns:
+      - name: code
+        tests: [not_null, unique]
+      - name: name
+        tests: [not_null]
+      - name: level
+        tests:
+          # Không có cấp huyện (ràng buộc 1).
+          - accepted_values: { arguments: { values: ['city', 'ward', 'commune'] } }
+      - name: status
+        tests:
+          - accepted_values: { arguments: { values: ['active', 'merged', 'dissolved'] } }
+
+  - name: dim_land_type
+    columns:
+      - name: code
+        tests: [not_null, unique]
+
+  - name: fact_transaction_case
+    columns:
+      - name: case_id
+        tests: [not_null, unique]
+      - name: case_type
+        tests:
+          - accepted_values: { arguments: { values: ['transfer', 'gift', 'mortgage', 'inheritance', 'lease'] } }
+      - name: state
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['draft', 'submitted', 'received', 'verifying', 'pending_leader_approval', 'published',
+                       'deposit_held', 'contract_signing', 'registering', 'completed', 'awaiting_supplement',
+                       'suspended', 'rejected', 'returned', 'cancelled']
+      - name: step_no
+        tests:
+          - accepted_values: { arguments: { values: [1, 2, 3, 4, 5, 6, 7, 8], quote: false } }
+      - name: admin_unit_code
+        tests:
+          - not_null
+          - relationships: { arguments: { to: ref('dim_admin_unit'), field: code }, config: { severity: warn } }
+
+  - name: fact_case_state_transition
+    columns:
+      - name: case_id
+        tests: [not_null]
+
+  - name: fact_verification_result
+    columns:
+      - name: condition_code
+        tests:
+          # Điều 55 đúng bốn điều kiện.
+          - accepted_values: { arguments: { values: ['has_certificate', 'no_dispute', 'no_seizure', 'within_term'] } }
+      - name: result
+        tests:
+          - accepted_values: { arguments: { values: ['pass', 'fail', 'pending', 'manual_check'] } }
+
+  - name: fact_revenue
+    columns:
+      - name: fee_item_id
+        tests: [not_null, unique]
+      - name: fee_type
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['personal_income_tax', 'registration_fee', 'appraisal_fee', 'change_registration_fee',
+                       'notary_fee', 'other', 'mortgage_registration_fee']
+
+  - name: fact_escrow
+    columns:
+      - name: escrow_id
+        tests: [not_null, unique]
+      - name: status
+        tests:
+          - accepted_values: { arguments: { values: ['holding', 'released', 'refunded', 'overdue', 'disputed'] } }
+
+  - name: fact_published_price
+    columns:
+      - name: price_per_m2_vnd
+        tests: [not_null]
+      - name: area_m2
+        tests: [not_null]
+
+  - name: agg_digitization_by_unit
+    columns:
+      - name: admin_unit_code
+        tests: [not_null, unique]
