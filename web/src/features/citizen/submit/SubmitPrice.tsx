@@ -7,6 +7,7 @@ import { errorMessage, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { ARTICLE55_LABELS, Badge, Button, TextField, article55ResultView } from "@/design";
 import { formatPercent, formatPricePerM2, formatPriceShort } from "@/lib/format";
+import { deviationOrNull, knownReference } from "@/lib/referencePrice";
 import {
   NATIONAL_ID_PATTERN,
   counterpartLabel,
@@ -35,7 +36,7 @@ interface Props {
   onNext: () => void;
 }
 
-function Precheck({ summary }: { summary: components["schemas"]["VerificationSummary"] }) {
+export function Precheck({ summary }: { summary: components["schemas"]["VerificationSummary"] }) {
   const gate = precheckGate(summary);
   return (
     <section className="sb-precheck" aria-labelledby="sb-pre">
@@ -135,6 +136,9 @@ export function SubmitPrice({ detail, caseType, onDirty, onNext }: Props) {
     setDirty(true);
   };
   const ref = detail.parcel?.reference_price;
+  // G-REFPRICE: giá tham chiếu lấy từ thửa đất, thiếu thì từ kết quả đánh giá giá; chưa có thì không hiện tỉ lệ lệch.
+  const refTotal = knownReference(ref?.total_vnd, assessment?.reference_price_vnd);
+  const deviation = deviationOrNull(refTotal, assessment?.price_deviation_pct);
 
   return (
     <form className="cd sb-sec" onSubmit={onSubmit} noValidate aria-labelledby="sb-price">
@@ -155,7 +159,7 @@ export function SubmitPrice({ detail, caseType, onDirty, onNext }: Props) {
           />
           <div className="sb-ref">
             <span className="lb">Giá tham chiếu nhà nước</span>
-            <span className="vl tn">{ref?.total_vnd ? formatPriceShort(ref.total_vnd) : "Chưa xác định"}</span>
+            <span className="vl tn">{refTotal !== null ? formatPriceShort(refTotal) : "Chưa xác định"}</span>
             {ref?.price_per_m2 ? <span className="cc-muted tn">{formatPricePerM2(ref.price_per_m2)} × hệ số K {ref.k_coefficient ?? "—"}</span> : null}
           </div>
         </div>
@@ -165,9 +169,7 @@ export function SubmitPrice({ detail, caseType, onDirty, onNext }: Props) {
       {assessment ? (
         <p className={assessment.price_assessment === "below_table" ? "cd cd--alert-warn sb-note" : "cd sb-note"} role="status">
           {assessment.price_message}
-          {assessment.price_deviation_pct !== null && assessment.price_deviation_pct !== undefined
-            ? ` Chênh lệch so với giá tham chiếu: ${formatPercent(assessment.price_deviation_pct)}.`
-            : ""}
+          {deviation !== null ? ` Chênh lệch so với giá tham chiếu: ${formatPercent(deviation)}.` : ""}
         </p>
       ) : null}
       {existingCounterpart ? (

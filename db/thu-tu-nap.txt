@@ -85,3 +85,18 @@ document/migrations/V006__remote_signing.sql
 # T2.C12 (từ báo cáo V2 lần 3, L10): ngừng dùng mẫu lý do từ chối 'supplement_expired' (quá hạn bổ sung là
 # trả lại, không phải từ chối); dòng 'reject' chỉ nhận mẫu đang hiệu lực; reject -> rejected, return -> returned.
 transaction/migrations/V007__reject_reason_not_return.sql
+# T3.C1 (hợp đồng dòng tiền và tích hợp sau đợt 3a; đề xuất của tài liệu): ba mã quyền case.register,
+# escrow.dispute.record, integration.read; hạn giải ngân và mức phí HĐND (null, CC-51), bộ đếm order_code
+# toàn thành phố, căn cứ đóng tranh chấp cọc, gắn bên giao dịch với công dân; hàng đợi e_treasury_ref
+# theo dòng đối soát, theo dõi tờ khai thuế, mã hồ sơ trong nhật ký gọi kết nối; report_code kết xuất nhật ký
+# gọi kết nối và đối soát Kho bạc.
+identity/migrations/V005__finance_permissions.sql
+transaction/migrations/V008__finance_registration.sql
+land_parcel/migrations/V013__treasury_queue_tax_tracking.sql
+reporting/migrations/V004__export_integration_reconciliation.sql
+# T3.C2 (hợp đồng sau đợt 3a'/3b; đề xuất của tài liệu): chỉ mục duy nhất case_party xét băm số định danh
+# (nhiều người thừa kế chưa gắn công dân), vai người nộp của bốn hình thức và phí đăng ký thế chấp, loại đơn
+# nộp tiền, số đăng ký thế chấp bắt buộc khi đã đăng ký.
+transaction/migrations/V009__party_unique_fee_roles.sql
+# T3.C3 (hợp đồng sau đợt 3c; đề xuất của tài liệu): Giấy chứng nhận hiện có lúc lập hồ sơ (QT-F15a same_as_current).
+shared/migrations/V005__case_current_certificate.sql

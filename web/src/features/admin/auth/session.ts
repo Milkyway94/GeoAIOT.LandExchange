@@ -74,16 +74,15 @@ export async function startOfficerLogin(returnTo: string): Promise<void> {
 }
 
 /**
- * Thu hồi phiên hiện tại ở sàn (và ở Keycloak, phía identity-service) trước khi rời trang.
- * Hợp đồng chưa có đường đăng xuất riêng cho cán bộ nên dùng hai đường của phiên chính mình:
- * GET /admin/me/sessions (lấy sid có is_current) rồi POST /admin/me/sessions/{sid}/revoke.
- * CẦN CHỐT: T2.13i-logout — nếu hợp đồng thêm POST đăng xuất cán bộ thì đổi sang đường đó.
+ * Thu hồi phiên hiện tại ở sàn và ở realm cán bộ của Keycloak (docs/04 QT-SS10, hiện thực T3.9): POST /admin/auth/logout
+ * mang token cán bộ, thân { refresh_token } khi trình duyệt còn giữ refresh token, không thì thân rỗng. Chờ 204; 401 nghĩa là
+ * phiên đã thu hồi hoặc hết hạn, coi như đã đăng xuất. Lỗi khác ném ra để nơi gọi vẫn đăng xuất tiếp phía trình duyệt.
  */
 export async function revokeCurrentOfficerSession(): Promise<void> {
-  const list = await api.identity.GET("/admin/me/sessions");
-  const current = list.data?.data?.find((s) => s.is_current === true);
-  if (!current?.sid) return;
-  await api.identity.POST("/admin/me/sessions/{sid}/revoke", { params: { path: { sid: current.sid } } });
+  const refreshToken = loadTokens()?.refreshToken ?? null;
+  const res = await api.identity.POST("/admin/auth/logout", { body: refreshToken ? { refresh_token: refreshToken } : {} });
+  if (res.response.status === 204 || res.response.status === 401) return;
+  throw new Error(`officer logout failed: ${res.response.status}`);
 }
 
 /**

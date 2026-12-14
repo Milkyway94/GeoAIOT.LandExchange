@@ -19,6 +19,10 @@ export interface paths {
          *     Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
          *     trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
          *
+         *     Chỉ chủ sử dụng đang đứng tên thửa gọi được; người khác, kể cả người thừa
+         *     kế lập hồ sơ thừa kế, nhận 403 (task T3.C3, đề xuất; QT-C2a: màn C-19 không
+         *     gọi endpoint này, ma trận tương thích kiểm ở POST /cases).
+         *
          */
         get: {
             parameters: {
@@ -547,7 +551,20 @@ export interface paths {
          *     mở, còn mở được hình thức nào thì do ma trận tương thích quyết định.
          *
          *     Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
-         *     hiệu lực có submit_case trong scope_actions.
+         *     hiệu lực có submit_case trong scope_actions. Ngoại lệ thừa kế (QT-C2a, task
+         *     T3.C2, đề xuất, CC-207): case_type = inheritance thì người lập hồ sơ là người
+         *     thừa kế, khai decedent_national_id; số này băm rồi đối chiếu với chủ sử dụng
+         *     đang đứng tên của thửa, không khớp thì 403 PERMISSION_DENIED như người không
+         *     có quyền (không cho biết lý do). Khớp thì hệ thống tự tạo dòng case_party vai
+         *     decedent từ parcel_owner và dòng vai heir của người lập hồ sơ (họ tên, số
+         *     định danh lấy từ identity-service qua ResolveCitizenBySubject, task T3.C3).
+         *     Với thừa kế, kiểm trade_status và ma trận tương thích chỉ SAU khi đối chiếu
+         *     khớp (task T3.C3, đề xuất): người không khớp chỉ nhận 403, không đọc được
+         *     tình trạng hồ sơ của thửa. Người thừa kế không gọi được allowed-case-types
+         *     của thửa (403, chỉ chủ sử dụng đang đứng tên); C-19 không gọi endpoint đó.
+         *
+         *     Tạo hồ sơ ghi transaction_case.current_certificate_id (Giấy chứng nhận đang
+         *     issued của thửa lúc lập hồ sơ, task T3.C3, đề xuất), dùng ở QT-F15a.
          *
          *     QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
          *     PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
@@ -596,6 +613,12 @@ export interface paths {
                         partial_description?: string | null;
                         /** Format: uuid */
                         acting_via_delegation_id?: string | null;
+                        /** @description Số định danh cá nhân của người để lại di sản (QT-C2a, task T3.C2,
+                         *     đề xuất, CC-207). Bắt buộc khi case_type = inheritance; gửi với
+                         *     hình thức khác thì 400 VALIDATION_FAILED. Chỉ lưu băm và dạng che,
+                         *     không lưu số rõ, không trả lại trong phản hồi.
+                         *      */
+                        decedent_national_id?: string;
                     };
                 };
             };
@@ -1109,17 +1132,23 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description Đã tạo khoản cọc */
+                /** @description Đã tạo đơn nộp tiền cọc; khoản cọc CHƯA có (đề xuất của tài liệu, task T3.C1, theo hiện thực
+                 *     T3.2). Bản ghi escrow_deposit chỉ sinh khi đối soát Kho bạc khớp (docs/01 mục 10.2), nên phản
+                 *     hồi là dạng chờ: deposited_at, hold_until null, movements rỗng, kèm payment_order để công dân
+                 *     chuyển khoản hoặc sang Cổng thanh toán.
+                 *      */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            data?: components["schemas"]["EscrowDeposit"];
+                            data?: components["schemas"]["EscrowDepositPending"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
+                409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
             };
         };
@@ -1302,6 +1331,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1829,6 +1860,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1882,6 +1915,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version của hồ sơ (transaction_case.version) sau khi đọc lại, dạng "<version>"; refresh không đổi trạng thái hồ sơ (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -1980,6 +2015,12 @@ export interface paths {
             parameters: {
                 query?: {
                     status?: components["schemas"]["EscrowStatus"][];
+                    /** @description Tìm theo mã hồ sơ, khớp đúng hoặc tiền tố (artboard A-07; đề xuất của tài liệu, task T3.C1). */
+                    case_code?: string;
+                    /** @description Ngày nộp cọc từ (giờ Việt Nam, tính cả). */
+                    deposited_from?: string;
+                    /** @description Ngày nộp cọc đến (giờ Việt Nam, tính cả). Trước deposited_from thì 400. */
+                    deposited_to?: string;
                     page?: components["parameters"]["Page"];
                     page_size?: components["parameters"]["PageSize"];
                 };
@@ -2053,6 +2094,8 @@ export interface paths {
                         occurred_at: string;
                         legal_basis?: string;
                         note?: string;
+                        /** @description Chữ ký số cá nhân của cán bộ ghi nhận (đề xuất của tài liệu, task T3.C1; QT-SIG1-QT-SIG5, action_code escrow.movement_record). Biến động tiền cọc là dữ liệu tài chính có hệ quả pháp lý; ghi nhật ký kiểm toán và ghi mốc. */
+                        signature: components["schemas"]["Signature"];
                     };
                 };
             };
@@ -2068,9 +2111,271 @@ export interface paths {
                         };
                     };
                 };
-                403: components["responses"]["Forbidden"];
+                400: components["responses"]["ValidationError"];
+                403: components["responses"]["ForbiddenDecision"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["IntegrationUnavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/escrow/{id}/dispute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi nhận mở tranh chấp tiền cọc
+         * @description Đề xuất của tài liệu (task T3.C1; BR-044). Cán bộ GHI NHẬN việc hai bên không thống nhất về
+         *     tiền cọc: holding hoặc overdue sang disputed, phát escrow.disputed. Tiền giữ nguyên tại Kho bạc
+         *     đến khi có thoả thuận của hai bên hoặc phán quyết của toà; sàn không phán quyết, không ra lệnh
+         *     giải ngân hay hoàn trả khoản đang disputed (CLAUDE.md ràng buộc 5). Quyền escrow.dispute.record.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EscrowDisputeOpenRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã ghi nhận tranh chấp */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["EscrowDeposit"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/escrow/{id}/dispute/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi nhận căn cứ đóng tranh chấp tiền cọc
+         * @description Đề xuất của tài liệu (task T3.C1; BR-045). Ra khỏi disputed chỉ bằng hai căn cứ do bên khác lập:
+         *     văn bản thoả thuận của hai bên có công chứng, hoặc bản án, quyết định của toà. Cán bộ ghi nhận
+         *     loại căn cứ, số, ngày, SHA-256 tệp văn bản và ký số (action_code escrow.dispute_close); khoản cọc
+         *     về holding. Giải ngân hay hoàn trả theo căn cứ đó là lệnh riêng (escrow.release_order,
+         *     escrow.refund_order). Sàn không phán quyết. Cách đưa tệp văn bản lên: CC-202.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EscrowDisputeCloseRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã ghi nhận căn cứ, khoản cọc về holding */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["EscrowDeposit"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["ForbiddenDecision"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["IntegrationUnavailable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cases/{id}/start-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bắt đầu đăng ký biến động (bước 7)
+         * @description Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). contract_signing sang registering. Điều
+         *     kiện: đã có kết quả công chứng (notary.result_received); với chuyển nhượng, tặng cho, thừa kế đã có
+         *     thông báo nghĩa vụ tài chính (tax.notice_received). Thiếu điều kiện: 422 CASE_INVALID_TRANSITION.
+         *     Quyền case.register, phạm vi địa bàn. Ghi nhật ký kiểm toán, ghi mốc case_step_change.
+         *     Kết quả công chứng và thông báo thuế chỉ vào qua sự kiện của integration-gateway, không có endpoint
+         *     nhập tay (CC-199).
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CaseStartRegistrationRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã chuyển sang registering */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["CaseRegistrationResult"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["UnprocessableEntity"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cases/{id}/complete-registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hoàn tất đăng ký biến động (bước 7)
+         * @description Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). registering sang completed. Chuyển nhượng,
+         *     tặng cho, thừa kế bắt buộc new_certificate_id (Giấy chứng nhận mới); thế chấp, cho thuê không có
+         *     (null hoặc vắng). Không còn khoản thu unpaid hoặc pending_settlement lớn hơn 0 đồng (task T3.C4,
+         *     đề xuất, QT-F27: khoản 0 đồng trên thông báo thuế ghi waived, khoản unpaid 0 đồng cũ không chặn). Bắt buộc ký số cá nhân (action_code
+         *     case.complete_registration, QT-SIG1-QT-SIG5): không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm
+         *     được 502 INTEGRATION_UNAVAILABLE. Quyền case.register. Ghi nhật ký kiểm toán, ghi mốc tức thời
+         *     case_approval (quyết định hành chính, CLAUDE.md ràng buộc 6); phát case.completed.
+         *
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Khoá chống xử lý trùng, UUID v4 hoặc ULID. Gọi lại cùng khoá với cùng
+                     *     thân yêu cầu trả đúng kết quả lần đầu kèm header Idempotent-Replay.
+                     *      */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                    /** @description Giá trị version của bản ghi, dùng cho khoá lạc quan. */
+                    "If-Match": components["parameters"]["IfMatch"];
+                };
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CaseCompleteRegistrationRequest"];
+                };
+            };
+            responses: {
+                /** @description Đã hoàn tất */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["CaseRegistrationResult"];
+                        };
+                    };
+                };
+                400: components["responses"]["ValidationError"];
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["ForbiddenDecision"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["DbConstraintViolation"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -2445,7 +2750,10 @@ export interface paths {
         get?: never;
         /**
          * Khai điều khoản thế chấp
-         * @description Chỉ khi state = draft và case_type = mortgage.
+         * @description Chỉ khi state = draft và case_type = mortgage. If-Match là version của hồ sơ (transaction_case.version),
+         *     không phải version của dòng detail; ghi thành công tăng version hồ sơ, ETag phản hồi là version hồ sơ mới
+         *     (QT-MD8, task T3.C2, theo hiện thực T3.4).
+         *
          */
         put: {
             parameters: {
@@ -2473,6 +2781,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["CaseMortgageDetail"];
+                            meta?: components["schemas"]["IgnoredFieldsMeta"];
                         };
                     };
                 };
@@ -2504,6 +2813,8 @@ export interface paths {
          * @description Chỉ khi state = draft và case_type = lease. lease_to vượt
          *     land_parcel.term_end_date của thửa có thời hạn thì trả 422
          *     CASE_LEASE_TERM_EXCEEDS_LAND_TERM kèm error.reason nguyên văn.
+         *     If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+         *     (QT-MD8, task T3.C2, theo hiện thực T3.4).
          *
          */
         put: {
@@ -2532,6 +2843,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["CaseLeaseDetail"];
+                            meta?: components["schemas"]["IgnoredFieldsMeta"];
                         };
                     };
                 };
@@ -2562,6 +2874,8 @@ export interface paths {
          * Khai căn cứ thừa kế
          * @description Chỉ khi state = draft và case_type = inheritance. Người nhận và tỷ lệ phần
          *     nhận khai ở PATCH /cases/{id} với các dòng vai heir, không khai ở đây.
+         *     If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+         *     (QT-MD8, task T3.C2, theo hiện thực T3.4).
          *
          */
         put: {
@@ -2590,6 +2904,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             data?: components["schemas"]["CaseInheritanceDetail"];
+                            meta?: components["schemas"]["IgnoredFieldsMeta"];
                         };
                     };
                 };
@@ -3096,10 +3411,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch */
+        /**
+         * Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch
+         * @description Lược đồ data theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1). Số liệu trong phạm vi địa bàn của cán bộ.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Đầu kỳ thu ngân sách (ngày, giờ Việt Nam). Vắng thì ngày đầu tháng hiện tại. */
+                    from?: string;
+                    /** @description Cuối kỳ (tính cả). Vắng thì hôm nay. Trước from thì 400. */
+                    to?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3113,10 +3436,11 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["EscrowSummary"];
                         };
                     };
                 };
+                400: components["responses"]["ValidationError"];
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
             };
@@ -3284,7 +3608,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Chạy đối soát Kho bạc ngay */
+        /**
+         * Chạy đối soát Kho bạc ngay
+         * @description Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). Thân là đối tượng rỗng: cửa sổ sao kê do
+         *     hệ thống tính (reconcile_lookback_days ngày gần nhất, cấu hình), không cho chọn khoảng để không
+         *     đối soát lại tuỳ ý. Bút toán đã đối soát trước đó bỏ qua (already_reconciled_count). Đầu nối Kho
+         *     bạc chưa kết nối: 502 INTEGRATION_UNAVAILABLE.
+         *
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3294,7 +3625,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["ReconciliationRunRequest"];
                 };
             };
             responses: {
@@ -3305,7 +3636,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>;
+                            data?: components["schemas"]["ReconciliationRunResult"];
                         };
                     };
                 };
@@ -3313,6 +3644,7 @@ export interface paths {
                 401: components["responses"]["OfficerUnauthorized"];
                 403: components["responses"]["Forbidden"];
                 422: components["responses"]["UnprocessableEntity"];
+                502: components["responses"]["IntegrationUnavailable"];
             };
         };
         delete?: never;
@@ -4101,6 +4433,8 @@ export interface paths {
                 /** @description Thành công */
                 200: {
                     headers: {
+                        /** @description version mới của hồ sơ (transaction_case.version) sau khi nhận việc, dạng "<version>" (docs/04 QT-VD1). */
+                        ETag?: string;
                         [name: string]: unknown;
                     };
                     content: {
@@ -4347,6 +4681,13 @@ export interface components {
                 is_partial?: boolean;
                 partial_area_m2?: number | null;
                 partial_description?: string | null;
+                /**
+                 * Format: date
+                 * @description Ngày kết thúc hợp đồng thuê (case_lease_detail.lease_to) khi case_type = lease và đã khai;
+                 *     null với hình thức khác. T3.C2, đề xuất (artboard SubmitLease "Hợp đồng đến ...").
+                 *
+                 */
+                lease_to?: string | null;
             }[];
             /** @description Luôn đủ NĂM dòng, một dòng cho mỗi giá trị case_type, kể cả dòng không
              *     mở được. Giao diện hiện cả năm kèm lý do, không ẩn đi.
@@ -4383,10 +4724,10 @@ export interface components {
          */
         InheritanceBasis: "will" | "law";
         /**
-         * @description Enum lease_rent_cycle. Kỳ trả tiền thuê.
+         * @description Enum lease_rent_cycle. Kỳ trả tiền thuê (transaction V009 thêm semiannual, sáu tháng một lần; T3.C3).
          * @enum {string}
          */
-        LeaseRentCycle: "monthly" | "quarterly" | "yearly" | "lump_sum";
+        LeaseRentCycle: "monthly" | "quarterly" | "semiannual" | "yearly" | "lump_sum";
         /**
          * @description Kiểm bổ sung NGOÀI Điều 55. no_right_restriction là kiểm "không bị hạn chế quyền" (quy hoạch thu hồi đất, hành lang bảo vệ công trình), căn cứ Luật Đất đai 2024, không phải một khoản nào của Điều 55.
          * @enum {string}
@@ -4464,11 +4805,17 @@ export interface components {
         /** @enum {string} */
         RiskFlagCode: "low_price" | "quick_resale" | "land_accumulation" | "high_value" | "owner_mismatch" | "area_mismatch";
         /** @enum {string} */
-        FeeType: "personal_income_tax" | "registration_fee" | "appraisal_fee" | "change_registration_fee" | "notary_fee" | "other";
+        FeeType: "personal_income_tax" | "registration_fee" | "appraisal_fee" | "change_registration_fee" | "notary_fee" | "other" | "mortgage_registration_fee";
         /** @enum {string} */
         FeeStatus: "unpaid" | "pending_settlement" | "paid" | "waived" | "cancelled";
-        /** @enum {string} */
-        FeePayerRole: "transferor" | "transferee";
+        /**
+         * @description Enum fee_payer_role (transaction V009). Trùng vai case_party của bên nộp: chuyển nhượng
+         *     transferor, transferee; tặng cho donor, donee; thừa kế heir; thế chấp mortgagor, mortgagee;
+         *     cho thuê lessor, lessee (task T3.C2, đề xuất).
+         *
+         * @enum {string}
+         */
+        FeePayerRole: "transferor" | "transferee" | "donor" | "donee" | "heir" | "mortgagor" | "mortgagee" | "lessor" | "lessee";
         /**
          * @description Thanh toán trực tuyến qua Cổng thanh toán Dịch vụ công quốc gia; chuyển
          *     khoản theo mã hồ sơ; nộp trực tiếp tại quầy. Mọi hình thức đều nộp vào
@@ -4557,6 +4904,23 @@ export interface components {
             relation_to_subject?: string | null;
             /** Format: date-time */
             signed_at?: string | null;
+            /** @description true khi dòng này gắn với công dân đang đăng nhập (citizen_id trùng chủ thể của phiên). Phía cán
+             *     bộ luôn false. Giao diện dùng để nhận dòng của chính mình, nhất là dòng heir của người khai
+             *     hồ sơ thừa kế (QT-C2a). T3.C2, đề xuất.
+             *      */
+            readonly is_me?: boolean;
+            /** @description Chưa đủ 18 tuổi tại thời điểm lập hồ sơ, hệ thống suy từ ngày sinh trong dữ liệu dân cư; null là
+             *     chưa biết (chưa có đầu nối). Cờ để cán bộ xét riêng, không chặn gửi. T3.C2, đề xuất.
+             *      */
+            readonly is_minor?: boolean | null;
+            /** @description Đang ở nước ngoài, công dân tự khai; cán bộ xét riêng, không chặn gửi. T3.C2, đề xuất. */
+            resides_abroad?: boolean | null;
+            /** @description Mã số doanh nghiệp, chỉ với party_kind = organization (chk_party_org_fields). */
+            tax_code?: string | null;
+            /** @description Người đại diện theo pháp luật của bên là tổ chức. */
+            representative_name?: string | null;
+            /** @description Địa chỉ trụ sở của bên là tổ chức. */
+            head_office_address?: string | null;
         };
         VerificationCheck: components["schemas"]["VerificationCheckPublic"] & {
             /** Format: uuid */
@@ -4779,11 +5143,21 @@ export interface components {
             allow_price_publication?: boolean;
             show_phone_on_listing?: boolean;
             parties?: {
+                /**
+                 * Format: uuid
+                 * @description id của dòng case_party đã lưu (CaseParty.id). Không thuộc hồ sơ này thì 400.
+                 */
+                id?: string;
                 role: components["schemas"]["CasePartyRole"];
                 party_kind: components["schemas"]["PartyKind"];
-                /** @description Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư; không phải nộp ảnh giấy tờ */
+                /** @description Bắt buộc với party_kind = organization (tên tổ chức); với cá nhân lấy từ dữ liệu dân cư. */
+                full_name?: string;
+                /** @description Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư; không phải nộp ảnh giấy tờ. Chỉ gửi khi thêm dòng mới (không có id). */
                 national_id?: string;
                 tax_code?: string;
+                representative_name?: string;
+                head_office_address?: string;
+                resides_abroad?: boolean | null;
                 share_pct?: number | null;
                 share_area_m2?: number | null;
                 relation_to_subject?: string | null;
@@ -4920,6 +5294,22 @@ export interface components {
             requires_two_level_approval?: boolean;
             /** Format: int64 */
             threshold_vnd?: number | null;
+            /**
+             * Format: int64
+             * @description Giá trị giao dịch đem so ngưỡng duyệt hai cấp (BR-060 theo hình thức, task T3.C2,
+             *     đề xuất, CC-208). Null khi không xác định được.
+             *
+             */
+            transaction_value_vnd?: number | null;
+            /**
+             * @description Căn cứ của transaction_value_vnd: declared_price giá khai (transfer; gift, inheritance
+             *     khi có khai); reference_price giá tham chiếu bảng giá nhân K (gift, inheritance không
+             *     khai giá); secured_amount số tiền nghĩa vụ được bảo đảm (mortgage); total_rent tổng
+             *     tiền thuê cả thời hạn (lease); none không xác định được.
+             *
+             * @enum {string}
+             */
+            transaction_value_basis?: "declared_price" | "reference_price" | "secured_amount" | "total_rent" | "none";
             message?: string | null;
             /** Format: uuid */
             audit_log_id?: string;
@@ -4973,6 +5363,16 @@ export interface components {
                 unassigned?: number;
             };
         };
+        /** @description Trường chỉ đọc client gửi lên bị bỏ qua (QT-MD5, task T3.C2, đề xuất): không lỗi, không
+         *     ghi, liệt kê ở đây để giao diện biết. Mảng rỗng khi không có.
+         *      */
+        IgnoredFieldsMeta: {
+            /** @example [
+             *       "registration_no",
+             *       "registered_at"
+             *     ] */
+            ignored_fields: string[];
+        };
         /** @description Điều khoản hợp đồng thế chấp, bảng case_mortgage_detail. Một dòng cho một
          *     hồ sơ case_type = mortgage. Bên nhận thế chấp là một dòng case_party vai
          *     mortgagee, không lưu trùng ở đây.
@@ -4991,7 +5391,19 @@ export interface components {
              *     chức đổi tên về sau.
              *      */
             credit_institution_name: string;
+            /** @description Mã tổ chức tín dụng. Chưa có danh mục và endpoint danh mục (CC-85): giai đoạn này giao diện cho
+             *     nhập tên tự do vào credit_institution_name, mã để trống.
+             *      */
             credit_institution_code?: string | null;
+            /** @description Chi nhánh, phòng giao dịch nơi ký hợp đồng thế chấp (artboard SubmitMortgage; T3.C2, đề xuất). */
+            credit_institution_branch?: string | null;
+            /**
+             * @description Mục đích vay: sản xuất kinh doanh, xây dựng sửa chữa nhà ở, tiêu dùng, khác. Thông tin thống kê,
+             *     không ảnh hưởng điều kiện (T3.C2, đề xuất; chk_mortgage_loan_purpose).
+             *
+             * @enum {string|null}
+             */
+            loan_purpose?: "business" | "housing" | "consumption" | "other" | null;
             /**
              * Format: int64
              * @description Số nguyên đơn vị đồng
@@ -5049,6 +5461,8 @@ export interface components {
             rent_note?: string | null;
             /** @default false */
             sublease_allowed: boolean;
+            /** @description Mục đích sử dụng đất trong thời gian thuê (artboard SubmitLease; T3.C2, đề xuất). */
+            land_use_purpose?: string | null;
             /**
              * Format: date
              * @description Thời hạn sử dụng đất của thửa, trả về để giao diện chỉ đúng mốc giới hạn
@@ -5077,6 +5491,15 @@ export interface components {
             declaration_document_no?: string | null;
             /** Format: date-time */
             declaration_notarized_at?: string | null;
+            /**
+             * Format: date
+             * @description Ngày mất của người để lại di sản, công dân khai theo giấy chứng tử; cán bộ đối chiếu ở bước 3
+             *     (T3.C2, đề xuất, CC-207). Khi có đầu nối Cơ sở dữ liệu quốc gia về dân cư thì hệ thống điền.
+             *
+             */
+            decedent_died_on?: string | null;
+            /** @description Nơi thường trú cuối cùng của người để lại di sản, như trên giấy chứng tử. Cùng nguồn. */
+            decedent_last_residence_text?: string | null;
             /**
              * @description percentage: chia theo tỷ lệ, dùng case_party.share_pct, tổng phải bằng
              *     100. area: chia theo diện tích, dùng case_party.share_area_m2, tổng
@@ -5119,7 +5542,15 @@ export interface components {
             legal_basis?: string | null;
             /** @description Bắt buộc khi cập nhật qua PUT: không cho sửa ma trận mà không ghi ai duyệt. */
             approved_by_label?: string | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Ngày cơ quan duyệt ô này. Null nghĩa là Văn phòng Đăng ký đất đai chưa duyệt ô (cả 25 ô đang null).
+             *     Sửa ở task T3.C4 (đề xuất, docs/01 mục 3.4 "Ba trạng thái hiển thị của một ô", artboard C-17):
+             *     approved_at = null KHÔNG tự làm ô thành "chờ duyệt". is_compatible = true hiển thị "Được";
+             *     "Chờ duyệt" chỉ ở hai cặp tài liệu suy ra (transfer-lease, mortgage-mortgage) khi approved_at
+             *     null; còn lại "Không".
+             *
+             */
             approved_at?: string | null;
             readonly version?: number;
         };
@@ -5144,6 +5575,13 @@ export interface components {
             /** Format: int64 */
             amount_vnd?: number;
             payer_role?: components["schemas"]["FeePayerRole"];
+            /**
+             * Format: uuid
+             * @description case_party.id của bên nộp (thêm ở T3.C1, đề xuất). null khi khoản chưa gán bên cụ thể.
+             */
+            payer_party_id?: string | null;
+            /** @description Thêm ở T3.C1 (đề xuất). Chỉ có nghĩa với phiên công dân; true khi case_party của payer_party_id có citizen_id là công dân đang đăng nhập. Web dùng cờ này, không so national_id_masked. Phiên cán bộ luôn false. */
+            is_mine?: boolean;
             payer_name?: string;
             status?: components["schemas"]["FeeStatus"];
             /** Format: date-time */
@@ -5183,6 +5621,13 @@ export interface components {
         PaymentOrder: {
             /** Format: uuid */
             id?: string;
+            /**
+             * @description payment_order.order_kind (transaction V009, task T3.C2, đề xuất): fee đơn nộp nghĩa vụ
+             *     tài chính, escrow_deposit đơn nộp tiền cọc.
+             *
+             * @enum {string}
+             */
+            order_kind?: "fee" | "escrow_deposit";
             /** @example DN-2026-004871 */
             order_code?: string;
             /** Format: uuid */
@@ -5232,9 +5677,11 @@ export interface components {
         /** @description Tiền giữ tại tài khoản Kho bạc Nhà nước. Sàn không có quyền rút tiền.
          *     Hợp đồng công chứng xong thì giải ngân cho bên bán trong 2 ngày làm việc.
          *     Quá 30 ngày chưa ký thì cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
-         *     Giao dịch bị dừng do tranh chấp hoặc ngăn chặn thì hoàn trả nguyên vẹn.
-         *     Hai bên không thống nhất thì tiền giữ nguyên tại Kho bạc đến khi có thoả
-         *     thuận hoặc phán quyết của toà; sàn không phán quyết.
+         *     Hồ sơ tạm dừng vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ
+         *     lý, lệch dữ liệu với iLIS) thì tiền cọc giữ nguyên tại Kho bạc, hệ thống
+         *     không tự hoàn trả (BR-043, QD-COC-01). Hai bên không thống nhất thì tiền
+         *     giữ nguyên tại Kho bạc đến khi có thoả thuận của hai bên có công chứng
+         *     hoặc phán quyết của toà (BR-044, BR-045); sàn không phán quyết.
          *      */
         EscrowDeposit: {
             /** Format: uuid */
@@ -5260,8 +5707,137 @@ export interface components {
             dispute_opened_at?: string | null;
             dispute_note?: string | null;
             resolution_basis?: string | null;
+            /**
+             * Format: date-time
+             * @description Thêm ở T3.C1 (đề xuất). Lần đóng tranh chấp gần nhất.
+             */
+            dispute_closed_at?: string | null;
+            dispute_resolution_kind?: components["schemas"]["EscrowDisputeResolutionKind"] | null;
+            dispute_resolution_document_no?: string | null;
+            /** Format: date */
+            dispute_resolution_document_date?: string | null;
             movements?: components["schemas"]["EscrowMovement"][];
             version?: number;
+        };
+        /** @description Phản hồi của POST /cases/{id}/escrow (đề xuất của tài liệu, task T3.C1, theo hiện thực T3.2):
+         *     đơn nộp tiền cọc đã tạo, khoản cọc chưa có. deposited_at, hold_until luôn null, movements rỗng
+         *     cho tới khi đối soát Kho bạc khớp; khi đó GET /cases/{id}/escrow trả EscrowDeposit.
+         *      */
+        EscrowDepositPending: {
+            /** Format: uuid */
+            case_id: string;
+            case_code: string;
+            depositor_name?: string;
+            /** Format: int64 */
+            amount_vnd: number;
+            treasury_account_masked?: string;
+            deposited_at: null;
+            hold_until: null;
+            movements: components["schemas"]["EscrowMovement"][];
+            payment_order: components["schemas"]["PaymentOrder"];
+        };
+        /**
+         * @description Căn cứ ra khỏi disputed (BR-045; CHECK chk_escrow_dispute_kind, transaction V008).
+         * @enum {string}
+         */
+        EscrowDisputeResolutionKind: "parties_agreement_notarized" | "court_judgment";
+        EscrowDisputeOpenRequest: {
+            /** @description Ghi nhận nội dung hai bên không thống nhất; không phải nhận định của sàn. */
+            dispute_note: string;
+        };
+        EscrowDisputeCloseRequest: {
+            resolution_kind: components["schemas"]["EscrowDisputeResolutionKind"];
+            /** @description Tóm tắt nội dung văn bản (ghi escrow_deposit.resolution_basis). */
+            resolution_basis: string;
+            document_no: string;
+            /** Format: date */
+            document_date: string;
+            /** @description SHA-256 tệp văn bản, chữ thường. Tệp lưu ở document-service (CC-202). */
+            document_sha256: string;
+            signature: components["schemas"]["Signature"];
+        };
+        CaseStartRegistrationRequest: {
+            note?: string;
+        };
+        CaseCompleteRegistrationRequest: {
+            /**
+             * Format: uuid
+             * @description Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease. Phải là
+             *     certificate.id của chính thửa đất của hồ sơ, status issued, khác Giấy chứng nhận đang
+             *     có lúc lập hồ sơ (transaction_case.current_certificate_id, shared V005, task T3.C3; null thì
+             *     bỏ kiểm này) (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
+             *     GET /admin/parcels/{id} sau khi đồng bộ iLIS (POST /admin/parcels/{id}/resync nếu
+             *     chưa thấy). Không thoả thì 422 CASE_INVALID_TRANSITION, details trường
+             *     new_certificate_id. Thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn: CC-212.
+             *
+             */
+            new_certificate_id?: string | null;
+            /** @description Số đăng ký thế chấp do cơ quan đăng ký đất đai cấp (case_mortgage_detail.registration_no,
+             *     QT-MD5). Bắt buộc với mortgage; vắng hoặc null với hình thức khác (gửi thì 400
+             *     VALIDATION_FAILED). Task T3.C2, đề xuất; CSDL chặn registered_at không kèm số
+             *     (chk_mortgage_registration_no).
+             *      */
+            registration_no?: string | null;
+            note?: string;
+            signature: components["schemas"]["Signature"];
+        };
+        CaseRegistrationResult: {
+            /** Format: uuid */
+            case_id: string;
+            case_code: string;
+            state: components["schemas"]["CaseState"];
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: uuid */
+            new_certificate_id?: string | null;
+            version: number;
+        };
+        /** @description Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1). */
+        EscrowSummary: {
+            /** @description Tài khoản tạm giữ tiền cọc tại Kho bạc, che trừ bốn số cuối (cùng giá trị
+             *     EscrowListMeta.treasury_account_masked). Null khi chưa cấu hình (CC-15). Task T3.C2, đề xuất.
+             *      */
+            treasury_account_masked: string | null;
+            /** @description Khoá là giá trị escrow_status (đủ năm khoá, kể cả khi bằng 0). */
+            escrow_by_status: {
+                [key: string]: {
+                    count: number;
+                    /** Format: int64 */
+                    total_vnd: number;
+                };
+            };
+            /** Format: int64 */
+            holding_total_vnd: number;
+            revenue_period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                /** Format: int64 */
+                collected_vnd: number;
+            };
+            /** @description Đơn nộp còn mở (created, pending, partially_paid) chờ đối soát. */
+            pending_reconciliation_count: number;
+            /** @description Dòng đối soát chưa khớp và chưa xử lý. */
+            mismatch_count: number;
+            /** Format: date-time */
+            last_reconciled_at: string | null;
+        };
+        /** @description Thân POST /admin/reconciliations/run: đối tượng rỗng (QT-F20). Đặt tên ở task T3.C2 (đề xuất)
+         *     để client sinh kiểu có tên; nội dung không đổi so với T3.C1.
+         *      */
+        ReconciliationRunRequest: Record<string, never>;
+        /** @description Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1). */
+        ReconciliationRunResult: {
+            /** Format: date */
+            statement_from: string;
+            /** Format: date */
+            statement_to: string;
+            line_count: number;
+            already_reconciled_count: number;
+            matched_count: number;
+            mismatch_count: number;
+            missing_in_treasury_count: number;
         };
         EscrowMovement: {
             /** Format: uuid */
@@ -5934,6 +6510,15 @@ export interface components {
          *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
          *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
          *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+         *
+         *     Hai dạng, không có dạng thứ ba (docs/04 QT-AP7, task T3.C4, đề xuất, từ báo cáo V3 ghi nhận G-09):
+         *     dạng lô (có id) mang đủ anchor_group_id, anchor_mode, network, anchor_role, status,
+         *     cross_check_status; khi status = confirmed thì có thêm merkle_root. Dạng chờ (id null hoặc vắng
+         *     mặt) chỉ nhận status = pending. Bên nhúng chỉ biết trạng thái mà không biết lô (ví dụ chỉ giữ
+         *     cờ "đã xác nhận" từ sự kiện) KHÔNG được trả {status: confirmed} trơn: phải đọc lô của lớp primary
+         *     qua gRPC AnchorService.GetRecordAnchorStatus hoặc BatchGetRecordAnchorStatus (trường anchors) để
+         *     trả dạng lô; đọc không được thì trả dạng chờ. Trả dạng chờ cho bản ghi thật ra đã xác nhận chỉ
+         *     làm giao diện hiện "đang chờ ghi mốc" (an toàn, không có mã giả), nhưng là lỗi của bên nhúng.
          *      */
         AnchorRef: {
             /** Format: uuid */

@@ -66,6 +66,7 @@ public sealed class CaseQueries(
     IAnchorStatusSource anchors,
     IOfficerDirectory officers,
     ISystemScope system,
+    FinanceQueries finance,
     TimeProvider time)
 {
     /// <summary>Hai vai nhận phân công (AssignableOfficer, bulk-assign).</summary>
@@ -125,8 +126,10 @@ public sealed class CaseQueries(
         var open = (await OpenSupplementsAsync([c.Id], cancellationToken)).GetValueOrDefault(c.Id);
         var node = CitizenSummary(c, row, open);
         node["parcel"] = parcel is null ? null : MyParcel(parcel);
-        node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
+        var me = actor.Kind == ActorKind.Citizen ? actor.Id : null;
+        node["parties"] = new JsonArray([.. (await store.Children(db.Parties).Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(p => Views.Party(p, me))]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
+        await AddTypeDetailAsync(node, c, parcel, cancellationToken);
         var checks = await store.Children(db.Verifications).Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
         node["article55"] = new JsonArray([.. Article55Service.Effective(checks).Select(Views.VerificationCheck)]);
         if (open is not null)
@@ -141,6 +144,33 @@ public sealed class CaseQueries(
         node["handling_agency"] = await HandlingAgencyAsync(c, cancellationToken);
         node["reject_reason"] = c.State == CaseState.Rejected ? await RejectReasonAsync(c, cancellationToken) : null;
         return node;
+    }
+
+    /// <summary>
+    /// Khối điều khoản theo hình thức (task T3.4): mortgage_detail, lease_detail, inheritance_detail chỉ có với hình thức
+    /// tương ứng; chưa khai thì null.
+    /// </summary>
+    private async Task AddTypeDetailAsync(JsonObject node, TransactionCase c, ParcelInfo? parcel, CancellationToken cancellationToken)
+    {
+        switch (c.CaseType)
+        {
+            case CaseType.Mortgage:
+                var m = await store.Children(db.MortgageDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["mortgage_detail"] = m is null ? null : CaseDetailCommands.MortgageView(m);
+                break;
+            case CaseType.Lease:
+                var l = await store.Children(db.LeaseDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["lease_detail"] = l is null ? null
+                    : CaseDetailCommands.LeaseView(l, parcel?.TermType == LandUseTermType.FixedTerm ? parcel.TermEndDate : null);
+                break;
+            case CaseType.Inheritance:
+                var h = await store.Children(db.InheritanceDetails).AsNoTracking().FirstOrDefaultAsync(d => d.CaseId == c.Id, cancellationToken);
+                node["inheritance_detail"] = h is null ? null
+                    : CaseDetailCommands.InheritanceView(h, await CaseDetailCommands.HeirTotalAsync(db, c, parcel?.AreaM2 ?? 0m, cancellationToken));
+                break;
+            default:
+                break;
+        }
     }
 
     /// <summary>
@@ -259,23 +289,29 @@ public sealed class CaseQueries(
 
         if (await LatestDecisionAsync(c.Id, cancellationToken) is { } decision)
         {
-            var anchor = await anchors.GetAsync(decision.Type, decision.Id, cancellationToken);
-            node["blockchain_anchor"] = new JsonObject
-            {
-                ["status"] = anchor?.Status ?? "pending",
-                ["anchor_mode"] = "immediate",
-                ["confirmed_at"] = Json.Time(anchor?.AnchoredAt),
-            };
+            node["blockchain_anchor"] = AnchorViews.AnchorRef(await anchors.GetAsync(decision.Type, decision.Id, cancellationToken));
+        }
+
+        // V3 L2 (task T3.14): fees và escrow của OfficerCaseDetail. Hồ sơ chưa có gì về tiền cọc thì bỏ trường escrow.
+        node["fees"] = await finance.OfficerFeesAsync(c, cancellationToken);
+        if (await finance.OfficerEscrowAsync(c, cancellationToken) is { } escrow)
+        {
+            node["escrow"] = escrow;
         }
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
-        node["sla"] = new JsonObject
+        var now = time.GetUtcNow();
+        var sla = new JsonObject();
+        if (StepLimit(c.State, settings) is { } limit)
         {
-            ["step_limit_working_days"] = StepLimit(c.State, settings),
-            ["elapsed_working_days"] = ElapsedWorkingDays(c, settings, time.GetUtcNow()),
-            ["paused_seconds"] = c.SlaPausedSeconds,
-            ["total_elapsed_days"] = c.TotalElapsedDays ?? (c.SubmittedAt is { } submitted ? (int)Math.Floor((time.GetUtcNow() - submitted).TotalDays) : 0),
-        };
+            // Hợp đồng khai integer, không nhận null: bước không có hạn ngày làm việc thì bỏ trường.
+            sla["step_limit_working_days"] = limit;
+        }
+
+        sla["elapsed_working_days"] = await ElapsedWorkingDaysAsync(c, settings, now, cancellationToken);
+        sla["paused_seconds"] = c.SlaPausedSeconds;
+        sla["total_elapsed_days"] = c.TotalElapsedDays ?? (c.SubmittedAt is { } submitted ? (int)Math.Floor((now - submitted).TotalDays) : 0);
+        node["sla"] = sla;
         return node;
     }
 
@@ -801,8 +837,19 @@ public sealed class CaseQueries(
         _ => null,
     };
 
-    private static int? ElapsedWorkingDays(TransactionCase c, CaseSettings s, DateTimeOffset now)
+    /// <summary>
+    /// Số ngày làm việc đã qua của bước hiện tại (OfficerCaseDetail.sla.elapsed_working_days, kiểu integer, không null — V3
+    /// L2). Mốc vào bước: bước 2 là lúc gửi, bước 3 (tiếp nhận, thẩm định, chờ lãnh đạo) là lúc tiếp nhận, bước công khai là
+    /// lúc công khai; bước khác là lần chuyển gần nhất vào trạng thái hiện tại trong case_state_history. Hồ sơ đã đóng không
+    /// còn bước đang chạy nên là 0.
+    /// </summary>
+    private async Task<int> ElapsedWorkingDaysAsync(TransactionCase c, CaseSettings s, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        if (CaseStateMachine.IsTerminal(c.State))
+        {
+            return 0;
+        }
+
         var start = c.State switch
         {
             CaseState.Submitted => c.SubmittedAt,
@@ -810,8 +857,13 @@ public sealed class CaseQueries(
             CaseState.Published => c.PublishedAt,
             _ => null,
         };
-        return start is { } st
-            ? s.Calendar.WorkingDaysBetween(RiskFlagEvaluator.Today(st), RiskFlagEvaluator.Today(now))
-            : null;
+        var state = c.State;
+        start ??= await db.History.AsNoTracking()
+            .Where(h => h.CaseId == c.Id && h.ToState == state && h.FromState != state)
+            .OrderByDescending(h => h.OccurredAt)
+            .Select(h => (DateTimeOffset?)h.OccurredAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        start ??= c.SubmittedAt ?? c.CreatedAt;
+        return Math.Max(0, s.Calendar.WorkingDaysBetween(RiskFlagEvaluator.Today(start.Value), RiskFlagEvaluator.Today(now)));
     }
 }

@@ -32,6 +32,8 @@ internal static class Seed
     public const string IlisSnapshotRedeliver = "GL-ILIS-022";
     public static readonly Guid ParcelSnapshotStale = Guid.Parse("0195f000-0000-7000-8000-000000000023");
     public const string IlisSnapshotStale = "GL-ILIS-023";
+    public static readonly Guid ParcelSnapshotUtc7 = Guid.Parse("0195f000-0000-7000-8000-000000000024");
+    public const string IlisSnapshotUtc7 = "GL-ILIS-024";
 
     // Quyết định xử lý lỗi đồng bộ (sync.error_resolved) và SetParcelCaseHold (giả lập).
     public static readonly Guid ParcelResolveOwner = Guid.Parse("0195f000-0000-7000-8000-000000000051");
@@ -116,7 +118,9 @@ internal static class Seed
             address_resolution_status, land_type_code, area_m2, area_m2_cadastral, term_type, trade_status, sync_status, is_digitized,
             synced_at, source_updated_at) VALUES
           ('0195f000-0000-7000-8000-000000000023', 'GL-TA-023', 'GL-ILIS-023', '30', '23', '92TA', 'Số 23 đường Giả Lập', 'confirmed',
-            'ODT', 120.00, 120.00, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z');
+            'ODT', 120.00, 120.00, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z'),
+          ('0195f000-0000-7000-8000-000000000024', 'GL-TA-024', 'GL-ILIS-024', '30', '24', '92TA', 'Số 24 đường Giả Lập', 'confirmed',
+            'ODT', 100.40, 100.40, 'indefinite', 'tradable', 'matched', true, '2026-12-05T03:00:00Z', '2026-12-05T02:00:00Z');
         INSERT INTO land_parcel.parcel_owner (parcel_id, owner_kind, full_name, national_id_hash, national_id_masked, is_primary, match_status) VALUES
           ('0195f000-0000-7000-8000-000000000021', 'citizen', 'Lê Văn Cũ Giả Lập', decode('1111111111111111111111111111111111111111111111111111111111111111', 'hex'), '0920******21', true, 'matched'),
           ('0195f000-0000-7000-8000-000000000022', 'citizen', 'Phạm Thị Giả Lập', decode('3333333333333333333333333333333333333333333333333333333333333333', 'hex'), '0920******22', true, 'matched');

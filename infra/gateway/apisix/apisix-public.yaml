@@ -310,13 +310,31 @@ routes:
     plugins:
       limit-count: *rl_anonymous_other
 
-  # Webhook của hệ thống ngoài. Xác thực chữ ký do integration-gateway làm (docs/05).
+  # Webhook của hệ thống ngoài (docs/04 mục 4.1, bảng 1.9 /webhooks/** → integration-gateway; không có tiền tố
+  # admin nên ở cụm công khai). Xác thực chữ ký (webhookSignature, QT-W1, QT-W5) do integration-gateway làm.
   # CẦN CHỐT: T1.9-WEBHOOK-SOURCE — webhook vào qua cụm công khai hay mạng riêng với từng bên.
+  # mTLS của /webhooks/notary, /webhooks/treasury, /webhooks/ilis (docs/04 mục 4.1) chưa dựng ở máy phát triển:
+  # chứng thư của đối tác chưa có (CC-15, CC-16, CC-18).
   - id: webhooks
     uri: /api/v1/webhooks/*
     methods: [POST]
     upstream_id: integration-gateway
     plugins:
+      limit-count: *rl_anonymous_other
+
+  # Cổng thanh toán DVCQG: docs/04 mục 4.1 ghi xác thực "chữ ký trên thân yêu cầu, danh sách IP nguồn". Danh sách
+  # IP thật chưa có (docs/05 mục Cổng thanh toán, Văn phòng Chính phủ trả lời): CẦN CHỐT: T3.6-WEBHOOK-PAYMENT-CIDR.
+  # Mặc định máy phát triển giống dải cụm quản trị (127.0.0.1, dải mạng Docker); triển khai thật đặt hai biến
+  # GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_* bằng dải của bên gửi. Khớp đúng nên thắng tuyến webhooks bắt rộng.
+  - id: webhooks-payment-gateway
+    uri: /api/v1/webhooks/payment-gateway
+    methods: [POST]
+    upstream_id: integration-gateway
+    plugins:
+      ip-restriction:
+        whitelist:
+          - "${{GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_1:=127.0.0.1/32}}"
+          - "${{GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_2:=172.16.0.0/12}}"
       limit-count: *rl_anonymous_other
 
   # Trang của realm công dân trên Keycloak (docs/04 mục 1.9: gateway chuyển thẳng tới Keycloak).

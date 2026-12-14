@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -216,5 +217,41 @@ func TestDisbursementRejectedAndRuntimeScenario(t *testing.T) {
 	}
 	if code, _, _ := call(t, ts, "GET", "/treasury/v1/holding-accounts/"+no, "", map[string]string{HeaderScenario: ScenarioNormal}); code != http.StatusNotFound {
 		t.Fatalf("sau xoá: %d", code)
+	}
+}
+
+func TestDepositNotificationSigned(t *testing.T) {
+	var got [][]byte
+	var sigs, stamps []string
+	recv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got, sigs, stamps = append(got, b), append(sigs, r.Header.Get(HeaderSignature)), append(stamps, r.Header.Get(HeaderSignatureTimestamp))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer recv.Close()
+	cfg := Config{DefaultScenario: ScenarioNormal, TimeoutDelay: 50 * time.Millisecond, SlowDelay: 10 * time.Millisecond,
+		FlakyFailCount: 2, WebhookURL: recv.URL, WebhookSecret: "khoa-tb"}
+	ts := httptest.NewServer(NewServer(cfg, NewStore(), slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer ts.Close()
+	no := openAccount(t, ts)
+	code, out, _ := call(t, ts, "POST", "/mock/deposits", `{"account_no":"`+no+`","amount_vnd":100000000}`,
+		map[string]string{HeaderScenario: ScenarioWebhookDuplicate})
+	if code != http.StatusCreated || len(got) != 2 || string(got[0]) != string(got[1]) {
+		t.Fatalf("thông báo trùng: %d %v %d", code, out, len(got))
+	}
+	sec, _ := strconv.ParseInt(stamps[0], 10, 64)
+	if sigs[0] != signBody("khoa-tb", time.Unix(sec, 0), got[0]) {
+		t.Fatal("chữ ký thông báo sai")
+	}
+	var p map[string]any
+	_ = json.Unmarshal(got[0], &p)
+	if p["amount_vnd"].(float64) != 100000000 || p["direction"] != "credit" || p["notification_ref"] == "" {
+		t.Fatalf("nội dung: %v", p)
+	}
+	_, out, _ = call(t, ts, "POST", "/mock/deposits", `{"account_no":"`+no+`","amount_vnd":5}`,
+		map[string]string{HeaderScenario: ScenarioWebhookBadSignature})
+	wh := out["webhook"].(map[string]any)
+	if wh["headers"].(map[string]any)[HeaderSignature] == sigs[0] || len(got) != 3 {
+		t.Fatal("kịch bản chữ ký sai")
 	}
 }

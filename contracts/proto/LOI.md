@@ -143,3 +143,32 @@ Quy tắc kèm theo:
   `RATE_LIMITED` (429), nghĩa là chính người dùng gọi quá nhiều, sai bản chất.
 - Nếu về sau cần phân biệt "đầu nối từ chối, không thử lại" ở tầng HTTP thì phải thêm mã ở
   chương 04 mục 1.5 trước (việc của task sửa chương 04), không đặt mã ở đây.
+
+## 7. Lỗi của `PaymentGatewayService`, `TreasuryService`, `TaxService`, `NotaryService` (task T3.C1)
+
+**Đề xuất của tài liệu**, theo bộ chuyển đổi đã hợp nhất ở T3.1 và cổng của `transaction-service` ở
+T3.2. Áp nguyên mục 6 (năm nhóm lỗi đầu nối, không để `DEADLINE_EXCEEDED` lọt ra, bên gọi đọc
+`integration_error_class`) cho bốn dịch vụ. Không thêm mã chương 04 mới. Thêm một giá trị
+`integration_error_class = "business"` cho trường hợp đối tác **trả lời có chủ đích** rằng không làm
+được (không phải lỗi kết nối, không phải sai lược đồ), để bên gọi không thử lại và không coi đầu nối
+là hỏng.
+
+| Tình huống ở `integration-gateway` | Mã gRPC | `ErrorInfo.reason` | Chi tiết kèm |
+|---|---|---|---|
+| Thiếu trường, sai dạng (số tiền không dương, thiếu `expires_at`, `restriction_recheck_result` khác `clear`, `ListStatementEntries` quá 31 ngày) | `INVALID_ARGUMENT` | `VALIDATION_FAILED` | `BadRequest` |
+| Không có bản ghi ở đối tác (`Get*`) hoặc không có mục hàng đợi (`CloseTreasuryRefMismatch`) | `NOT_FOUND` | `NOT_FOUND` | — |
+| Cùng khoá idempotent (`payment_transaction_id`, `request_ref`, `client_ref`, `declaration_ref`, `confirmation_ref`, `dossier_ref`, `treasury_reconciliation_id`) khác nội dung; hoặc đối tác trả 409 vì khoá đã dùng | `ALREADY_EXISTS` | `IDEMPOTENCY_KEY_REUSED` | — |
+| Đầu nối chưa cấu hình (không có địa chỉ, khoá) hoặc `integration_endpoint.is_active = false` | `FAILED_PRECONDITION` | `INTEGRATION_NOT_CONNECTED` | — |
+| Đối tác từ chối có chủ đích: Kho bạc báo số dư không đủ, tài khoản đã đóng; cơ quan thuế từ chối xác nhận nộp; tổ chức công chứng không tiếp nhận hồ sơ (422 phía đối tác) | `FAILED_PRECONDITION` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "business"`, `metadata["partner_reason"]` là mã lý do của đối tác (không chứa dữ liệu cá nhân); không có `RetryInfo` |
+| Phản hồi lệch yêu cầu (sai `order_code`, sai số tiền, tổng thông báo thuế khác tổng các khoản) | `UNAVAILABLE` | `INTEGRATION_UNAVAILABLE` | `metadata["integration_error_class"] = "contract"` |
+| `transport`, `rate_limit`, `auth`, hết thời hạn gọi đối tác | như mục 6 | như mục 6 | như mục 6 |
+
+Quy tắc kèm theo:
+
+- Kho bạc từ chối một **đề nghị chi** đã tiếp nhận (`Disbursement.status = rejected`) là dữ liệu trả về,
+  không phải lỗi: `RequestDisbursement` vẫn trả `OK`.
+- Tờ khai bị cơ quan thuế từ chối (`TaxDeclaration.status = rejected`) và hồ sơ công chứng bị từ chối
+  (`NotaryDossier.status = refused`) cũng là dữ liệu, không phải lỗi.
+- `business` không thử lại; mã chương 04 trả cho người dùng vẫn là `INTEGRATION_UNAVAILABLE` (502)
+  kèm thông điệp do bên gọi soạn từ `partner_reason`. Danh mục `partner_reason` của từng đối tác:
+  `CC-15` (Kho bạc), `CC-17` (thuế), `CC-18` (công chứng), `CC-16` (Cổng thanh toán).

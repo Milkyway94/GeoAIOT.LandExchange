@@ -23,7 +23,13 @@ công khai.
   (cổng đề xuất), gọi tới trả `503 INTERNAL_ERROR`. Tile có hàm trong `infra/geo-tile` đi thẳng
   `pg-tileserv` (`/api/v1/tiles/{listings,admin-units,parcels}/{z}/{x}/{y}.mvt` → `/geo_tile.<hàm>/...pbf`).
   `/api/v1/admin-units` và `/api/v1/land-types` (danh mục công khai, T1.C6) đi tới
-  `land-parcel-service`; `/api/v1/admin-units` khớp đúng, không thuộc nhóm `/api/v1/admin/**`.
+  `land-parcel-service`; `/api/v1/admin-units` khớp đúng, không thuộc nhóm `/api/v1/admin/**`. Hai danh mục
+  này cũng có trên cụm quản trị (tuyến `admin-public-catalogs`, T3.6): cổng quản trị đọc chúng cùng nguồn; không
+  đòi token, vẫn sau giới hạn dải IP của cụm. Hướng ngược lại (`/api/v1/admin/**` trên cụm công khai) vẫn cấm.
+- Webhook đối tác (`/api/v1/webhooks/*`, `docs/04` mục 4.1) ở cụm công khai tới `integration-gateway`, gateway
+  không kiểm chữ ký (việc của service). `/api/v1/webhooks/payment-gateway` thêm giới hạn IP nguồn
+  `GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_1`, `_2` (mặc định máy phát triển `127.0.0.1/32`, `172.16.0.0/12`; dải thật
+  `CẦN CHỐT: T3.6-WEBHOOK-PAYMENT-CIDR`). mTLS của webhook công chứng, Kho bạc, iLIS chưa dựng.
 - Bộ định tuyến `radixtree_uri_with_parameter` (`config.yaml`, `apisix.router.http`; task T2.18, V2 L3). Mặc
   định của APISIX 3.14 là `radixtree_host_uri`, không hiểu tham số `:id`: tuyến
   `/api/v1/cases/:id/documents` (tải giấy tờ, giới hạn 30 mỗi giờ) và `.../:parcel_code/allowed-case-types`

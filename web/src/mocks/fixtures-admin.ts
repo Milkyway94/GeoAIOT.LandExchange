@@ -14,6 +14,7 @@ type VerificationDetail = Tx["schemas"]["VerificationDetail"];
 type VerificationQueueItem = Tx["schemas"]["VerificationQueueItem"];
 type ParcelRestriction = Lp["schemas"]["ParcelRestriction"];
 type AdminParcel = Lp["schemas"]["AdminParcel"];
+type AdminParcelDetail = Lp["schemas"]["AdminParcelDetail"];
 type AuditLogEntry = Bc["schemas"]["AuditLogEntry"];
 type LedgerStatus = Bc["schemas"]["LedgerStatus"];
 type RejectReason = Tx["schemas"]["RejectReason"];
@@ -37,6 +38,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend", "case.document.download",
     "case.print", "parcel.read", "parcel.legal.update", "parcel.admin_unit.resolve", "parcel.sync.trigger",
     "parcel.sync.resolve", "restriction.create", "restriction.release", "report.read", "export.small", "audit.read_own",
+    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read", "retention.read",
+    // identity V005 (T3.C1, đề xuất).
+    "case.register", "escrow.dispute.record",
   ],
   unit_leader: [
     "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve",
@@ -45,12 +49,17 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "parcel.admin_unit.resolve", "parcel.sync.trigger", "parcel.sync.resolve", "restriction.create",
     "restriction.release", "report.read", "export.small", "export.large", "export.approve", "audit.read",
     "audit.export", "audit.read_own", "security.alert.read", "user.list", "integration.log.read", "template.read", "template.publish",
+    "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run",
+    "treasury.reconcile.read", "integration.log.verbose_enable", "integration.log.export", "retention.read",
+    // identity V005 (T3.C1, đề xuất).
+    "case.register", "escrow.dispute.record", "integration.read",
   ],
   // Quản trị hệ thống không có quyền nào với nội dung hồ sơ nghiệp vụ (CLAUDE.md ràng buộc 9).
   system_admin: [
     "parcel.sync.trigger", "audit.read", "audit.export", "audit.read_own", "security.alert.read", "user.list",
     "user.manage", "user.scope.assign", "user.review.open", "config.business_rule", "integration.log.read",
-    "template.read", "template.draft",
+    "template.read", "template.draft", "treasury.reconcile.run", "integration.log.verbose_enable", "integration.log.export",
+    "retention.read", "integration.read",
   ],
 };
 
@@ -101,10 +110,31 @@ export const MOCK_ADMIN_CASES: readonly OfficerCaseSummary[] = [
     declared_price_vnd: 1_850_000_000, price_deviation_pct: 2.4, risk_flags: [],
     submitted_at: "2026-12-13T08:40:00+07:00", current_step_due_at: "2026-12-14T17:00:00+07:00", sla_breached: false, version: 1,
   },
+  {
+    // Đã công chứng, chờ bắt đầu đăng ký biến động (bước 7, QT-F14; T3.3b).
+    id: id(7), case_code: "GL-HS-2026-0007", case_type: "transfer", state: "contract_signing", step_no: 6,
+    parcel: { parcel_code: "518-GL-2026", area_m2: 240, admin_unit: NINH_KIEU },
+    declared_price_vnd: 2_400_000_000, price_deviation_pct: 3.1, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-10T09:00:00+07:00", current_step_due_at: "2026-12-20T17:00:00+07:00", sla_breached: false, version: 7,
+  },
+  {
+    // Đang đăng ký biến động, các khoản thu đã nộp; cho thuê không cấp Giấy chứng nhận mới (QT-F15; T3.3b).
+    id: id(8), case_code: "GL-HS-2026-0008", case_type: "lease", state: "registering", step_no: 7,
+    parcel: { parcel_code: "602-GL-2026", area_m2: 1_150, admin_unit: HUNG_PHU },
+    declared_price_vnd: 900_000_000, price_deviation_pct: null, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-05T10:15:00+07:00", current_step_due_at: "2026-12-22T17:00:00+07:00", sla_breached: false, version: 9,
+  },
+  {
+    // Thế chấp đang đăng ký biện pháp bảo đảm: hoàn tất phải nhập số đăng ký thế chấp (QT-F15, T3.C2).
+    id: id(9), case_code: "GL-HS-2026-0009", case_type: "mortgage", state: "registering", step_no: 7,
+    parcel: { parcel_code: "711-GL-2026", area_m2: 420, admin_unit: TAN_AN },
+    declared_price_vnd: null, price_deviation_pct: null, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-20T09:30:00+07:00", current_step_due_at: "2026-12-24T17:00:00+07:00", sla_breached: false, version: 6,
+  },
 ];
 
 export const MOCK_CASE_FACETS = {
-  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1 },
+  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1, contract_signing: 1, registering: 2 },
   sla_breached: 1,
   awaiting_supplement: 1,
   suspended: 0,
@@ -176,7 +206,12 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       { id: id(702), document_type: { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
     ],
     active_restrictions: [],
-    fees: { items: [], totals: {} },
+    fees: {
+      items: summary.id === id(8) ? REGISTERING_FEES : summary.id === id(9) ? MORTGAGE_REG_FEES : completed ? COMPLETED_FEES : [],
+      tax_notice: completed ? { tax_notice_no: "GL-TB-0005", determined_at: "2026-11-12T09:00:00+07:00", determined_by: "tax_office" } : null,
+      totals: {},
+    },
+    ...(completed ? { escrow: COMPLETED_ESCROW } : {}),
     history: [
       { id: id(801), to_state: "submitted", action_code: "case.submit", actor_kind: "citizen", actor_label: "Công dân giả lập A", occurred_at: summary.submitted_at ?? undefined },
       ...(summary.state === "submitted"
@@ -188,9 +223,39 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
     blockchain_anchor: completed
       ? { id: id(951), network: "besu", anchor_role: "primary", status: "confirmed", tx_hash: "0x5f3a9c1e7b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f41", block_number: 182_044, event_count: 37, confirmed_at: "2026-11-20T14:00:00+07:00" }
       : { id: id(952), network: "besu", anchor_role: "primary", status: "pending", tx_hash: null, block_number: null },
-    sla: { step_limit_working_days: 3, elapsed_working_days: summary.sla_breached ? 6 : 1, total_elapsed_days: 12 },
+    // Hồ sơ đã hoàn tất: không còn bước đang chạy nên không có định mức và số ngày của bước (hợp đồng không cho null nên bỏ
+    // trường); A-03 hiện "—". Ca máy chủ trả null (V3 L2) có test đơn vị riêng ở t315.
+    sla: completed
+      ? { paused_seconds: 0, total_elapsed_days: 0 }
+      : { step_limit_working_days: 3, elapsed_working_days: summary.sla_breached ? 6 : 1, total_elapsed_days: 12 },
   };
 }
+
+/** Khoản thu của hồ sơ đang đăng ký biến động: đã nộp hoặc được miễn, hoàn tất được (QT-F15). Số tiền giả lập. */
+const REGISTERING_FEES = [
+  { id: id(1201), fee_type: "change_registration_fee" as const, name: "Phí đăng ký biến động", amount_vnd: 350_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0081" },
+  { id: id(1202), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "transferor" as const, status: "waived" as const },
+];
+
+/** Khoản thu của hồ sơ chuyển nhượng đã hoàn tất: đã nộp đủ, một khoản được miễn 0 đồng theo thông báo. Số tiền giả lập. */
+const COMPLETED_FEES = [
+  { id: id(1221), fee_type: "personal_income_tax" as const, name: "Thuế thu nhập cá nhân", rate_desc: "2%", amount_vnd: 20_000_000, payer_role: "transferor" as const, status: "paid" as const, paid_at: "2026-11-14T10:00:00+07:00", receipt_no: "GL-BL-0101" },
+  { id: id(1222), fee_type: "registration_fee" as const, name: "Lệ phí trước bạ", rate_desc: "0,5%", amount_vnd: 5_000_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-11-14T10:05:00+07:00", receipt_no: "GL-BL-0102" },
+  { id: id(1223), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 0, payer_role: "transferor" as const, status: "waived" as const },
+];
+
+/** Tiền đặt cọc của hồ sơ đã hoàn tất: đã giải ngân. Số tiền, số tài khoản giả lập. */
+const COMPLETED_ESCROW = {
+  id: id(1231), case_id: id(5), case_code: "GL-HS-2026-0005", depositor_name: "Công dân giả lập B", amount_vnd: 100_000_000,
+  treasury_account_masked: "•••• 0001", status: "released" as const, deposited_at: "2026-10-20T09:00:00+07:00",
+  hold_until: "2026-11-19T23:59:59+07:00", released_at: "2026-11-20T14:00:00+07:00", movements: [], version: 3,
+};
+
+/** Khoản thu của hồ sơ thế chấp đang đăng ký (BR-090: phí đăng ký thế chấp, bên thế chấp nộp). Số tiền giả lập. */
+const MORTGAGE_REG_FEES = [
+  { id: id(1211), fee_type: "mortgage_registration_fee" as const, name: "Phí đăng ký thế chấp", amount_vnd: 350_000, payer_role: "mortgagor" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0091" },
+  { id: id(1212), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "mortgagor" as const, status: "waived" as const },
+];
 
 /** Hàng chờ xác thực: hồ sơ đã tiếp nhận (chờ nhận xử lý, bước "Nhận hồ sơ" của A-04) và đang xác thực. */
 export const MOCK_VERIFY_QUEUE: readonly VerificationQueueItem[] = MOCK_ADMIN_CASES.filter((c) => c.state === "verifying" || c.state === "received").map((c) => ({
@@ -391,4 +456,27 @@ export function mockAuditProof(auditLogId: string): AnchorProof | null {
     audit_log_id: auditLogId, record_type: "sync_error_resolution", primary_network: "besu", anchor_status: "pending",
     record_hash: "0x0d1f3b5a7c9e2d4f6a8c0b2e4d6f8a1c3e5b7d9f0a2c4e6b8d1f3a5c7e9b0d21", hash_chain_seq: 52_240, anchors: [],
   };
+}
+
+/**
+ * transaction_case.current_certificate_id giả lập (QT-F15a, shared V005, T3.C3): Giấy chứng nhận đang issued của thửa lúc lập
+ * hồ sơ, nay đã bị thay. Cột này chưa có trong phản hồi API nên chỉ handler dùng để trả 422 same_as_current.
+ */
+export const MOCK_CURRENT_CERTIFICATE_ID = id(1301);
+
+/**
+ * GET /admin/parcels/{id} (AdminParcelDetail) cho hộp thoại hoàn tất đăng ký (QT-F15a): Giấy chứng nhận cũ đã bị thay và
+ * Giấy chứng nhận mới do iLIS cấp vào sàn qua đồng bộ. Số Giấy chứng nhận giả lập.
+ */
+export function mockAdminParcelDetail(parcelId: string): AdminParcelDetail {
+  const summary = MOCK_ADMIN_CASES.find((c) => id(500 + Number(c.id?.slice(-2))) === parcelId);
+  const base = summary ? mockCaseDetail(summary).parcel_detail : undefined;
+  return {
+    ...(base ?? { id: parcelId, parcel_code: "000-GL-2026", area_m2: 0, admin_unit: TAN_AN }),
+    id: parcelId,
+    certificates: [
+      { id: MOCK_CURRENT_CERTIFICATE_ID, certificate_no: "GL-CS 000148", issued_date: "2019-05-14", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "replaced" },
+      { id: id(1302), certificate_no: "GL-CS 009301", issued_date: "2026-12-11", issued_by: "Văn phòng Đăng ký đất đai (giả lập)", status: "issued" },
+    ],
+  } as AdminParcelDetail;
 }

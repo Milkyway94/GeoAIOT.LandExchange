@@ -1,0 +1,593 @@
+/* ---------- C-17 Chọn hình thức, C-18..C-20 Nộp hồ sơ theo hình thức (T3.5). Token chương 08. ---------- */
+
+.st-page .p-col,
+.sb-page .p-col {
+  min-width: 0;
+}
+
+.st-parcel,
+.st-sec {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.st-parcel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.st-parcel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.st-parcel__code {
+  font-size: var(--fs-18);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.st-parcel .field {
+  max-width: 420px;
+}
+
+/* UI-21 thẻ hình thức */
+.st-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.st-card {
+  padding: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border-top: 3px solid var(--pri);
+}
+
+.st-card.is-locked {
+  border-top-color: var(--bd2);
+}
+
+.st-card__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.st-card__desc {
+  font-size: var(--fs-14);
+  color: var(--tx);
+  line-height: 1.6;
+}
+
+.st-card__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  line-height: 1.55;
+}
+
+.st-card__docs,
+.st-plain {
+  padding-left: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--tx2);
+  line-height: 1.55;
+}
+
+.st-steps {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.st-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-12);
+  color: var(--tx2);
+}
+
+.st-steps__n {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-6);
+  font-size: var(--fs-12);
+  color: var(--tx);
+}
+
+.st-card__verdict {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  line-height: 1.55;
+  background: var(--bg2);
+  color: var(--tx2);
+}
+
+.st-card__verdict.is-ok {
+  background: var(--okl);
+  color: var(--ok);
+}
+
+.st-card__verdict.is-warn {
+  background: var(--warnl);
+  color: var(--warn);
+}
+
+.st-card__verdict.is-err {
+  background: var(--errl);
+  color: var(--err);
+}
+
+.st-card__verdict.is-na {
+  background: var(--bg2);
+  color: var(--tx2);
+}
+
+.st-card__act {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* UI-24 ma trận tương thích */
+.st-matrix th,
+.st-matrix td {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.st-matrix th[scope="row"],
+.st-matrix thead th:first-child {
+  text-align: left;
+}
+
+.st-matrix tr.is-hl th[scope="row"] {
+  color: var(--pri);
+}
+
+.st-cell {
+  font-size: var(--fs-12);
+  font-weight: 600;
+}
+
+.st-cell--allowed {
+  background: var(--okl);
+  color: var(--ok);
+}
+
+.st-cell--blocked {
+  background: var(--bg2);
+  color: var(--tx3);
+}
+
+/* Ô chờ duyệt: viền nét đứt, không giống ô mở được. */
+.st-cell--pending {
+  background: var(--warnl);
+  color: var(--warn);
+  outline: 1px dashed var(--warn);
+  outline-offset: -4px;
+}
+
+.st-cell__sub {
+  display: block;
+  font-weight: 400;
+  font-size: var(--fs-12);
+}
+
+.st-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-12);
+  color: var(--tx2);
+}
+
+.st-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-legend__sw {
+  display: inline-block;
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+/* Cột phải C-17 */
+.st-others {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.st-others li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.st-others__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* Khung nộp theo hình thức */
+.st-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  position: sticky;
+  top: calc(var(--h-header) + var(--sp-4));
+}
+
+.st-rail .sb-stepper {
+  position: static;
+}
+
+.st-rail__note {
+  padding: 0 var(--sp-2);
+}
+
+.st-stepper__sub {
+  display: block;
+  font-size: var(--fs-12);
+  font-weight: 400;
+  color: var(--tx3);
+}
+
+.st-info {
+  border-left: 3px solid var(--info);
+  background: var(--infol);
+  box-shadow: none;
+}
+
+.st-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+  align-items: start;
+}
+
+.st-scope__opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.st-opt {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  padding: var(--sp-3);
+  border: 1px solid var(--bd);
+  border-radius: var(--r-6);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.st-opt > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.st-opt input {
+  margin-top: 3px;
+  accent-color: var(--pri);
+}
+
+.st-opt:has(input:checked) {
+  border-color: var(--pri);
+  background: var(--pril);
+}
+
+.st-opt:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.st-opt.is-disabled {
+  cursor: not-allowed;
+  color: var(--tx3);
+  background: var(--bg2);
+}
+
+.st-scope__fields {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.st-textarea {
+  min-height: 84px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.st-impact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--bd);
+}
+
+.st-block {
+  color: var(--err);
+}
+
+/* UI-25 phần đất */
+.st-parts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.st-parts__nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.st-parts__nums > div {
+  padding: var(--sp-3);
+  background: var(--bg2);
+  border-radius: var(--r-6);
+}
+
+.st-parts__nums dd {
+  font-size: var(--fs-16);
+  font-weight: 600;
+  color: var(--tx);
+}
+
+.st-parts__list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.st-parts__list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--bd);
+  font-size: var(--fs-13);
+}
+
+.st-parts__verdict {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-6);
+  flex: none;
+}
+
+/* C-19 người nhận và UI-20 khối tổng */
+.st-mode {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+
+.st-mode .lb {
+  margin: 0;
+}
+
+.st-heirs td {
+  vertical-align: top;
+}
+
+.st-heirs .field {
+  margin: 0;
+}
+
+.st-heirs .field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.st-heirs__me td {
+  background: var(--pril);
+}
+
+.st-heirs__me .mono {
+  display: block;
+}
+
+.st-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  border-radius: var(--r-8);
+  border: 1px solid var(--bd);
+  background: var(--bg2);
+}
+
+.st-total__nums {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.st-total__pct {
+  font-size: var(--fs-25);
+  font-weight: 700;
+  color: var(--tx);
+}
+
+.st-total__area {
+  font-size: var(--fs-13);
+  color: var(--tx2);
+}
+
+.st-total__msg {
+  font-size: var(--fs-13);
+  font-weight: 600;
+}
+
+.st-total.is-ok {
+  border-color: var(--ok);
+  background: var(--okl);
+}
+
+.st-total.is-ok .st-total__pct,
+.st-total.is-ok .st-total__msg {
+  color: var(--ok);
+}
+
+.st-total.is-err {
+  border-color: var(--err);
+  background: var(--errl);
+}
+
+.st-total.is-err .st-total__pct,
+.st-total.is-err .st-total__msg {
+  color: var(--err);
+}
+
+.st-inh-parcel {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--bd);
+}
+
+.st-inh-parcel .field {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+/* Phí khi chưa có số tạm tính */
+.st-fees {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.st-fees__v {
+  color: var(--tx2);
+  font-style: normal;
+  text-align: right;
+}
+
+@media (max-width: 1279px) {
+  .st-rail {
+    position: static;
+  }
+}
+
+@media (max-width: 1023px) {
+  .st-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .st-grid2,
+  .st-scope__opts,
+  .st-scope__fields,
+  .st-parts__nums {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .st-card__act > * {
+    width: 100%;
+  }
+
+  /* Bảng người nhận thu thành khối từng người trên khung 390 px (docs/07 mục 6.2). */
+  .st-heirs thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .st-heirs,
+  .st-heirs tbody,
+  .st-heirs tr,
+  .st-heirs td {
+    display: block;
+    width: 100%;
+  }
+
+  .st-heirs tr {
+    padding: var(--sp-3) 0;
+    border-bottom: 1px solid var(--bd);
+  }
+
+  /* .table td đặt height cố định (--h-row); ở dạng khối phải bỏ, nếu không nội dung tràn xuống ô sau và ô sau đè lên
+     (V3 L4: ô "Quan hệ" chặn bấm ô "Đang ở nước ngoài"). */
+  .st-heirs td {
+    border: 0;
+    padding: var(--sp-1) 0;
+    height: auto;
+  }
+
+  .st-heirs td:empty {
+    display: none;
+  }
+
+  /* Nhãn "Cách chia phần" trên một dòng, hai lựa chọn xếp dọc ngay dưới (không rơi rời khỏi nhãn). */
+  .st-mode {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .st-mode .cc-radio {
+    padding: var(--sp-1) 0;
+  }
+
+  .st-heirs td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-12);
+    color: var(--tx3);
+  }
+
+  .st-total__pct {
+    font-size: var(--fs-20);
+  }
+}

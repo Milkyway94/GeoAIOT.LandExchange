@@ -69,6 +69,31 @@ export function isMockReceiveStale(): boolean {
   return receiveStale;
 }
 
+/** ?msw_fees=notice: GET /cases/{id}/fees có thông báo nghĩa vụ tài chính của cơ quan thuế (C-11 nộp được, T3.3). */
+let feesNotice = false;
+/** ?msw_gateway=down: POST /payment-orders/{id}/transactions trả 502 (Cổng thanh toán lỗi, docs/07 C-11). */
+let gatewayDown = false;
+/** ?msw_treasury=down: đầu nối Kho bạc lỗi, A-07 vô hiệu hoá nút chạy đối soát (docs/07 A-07). */
+let treasuryDown = false;
+/** ?msw_export=approval: POST /admin/integrations/api-calls/export trả 422 EXPORT_APPROVAL_REQUIRED (QT-IL7, T3.3b). */
+let exportApproval = false;
+
+export function isMockExportApproval(): boolean {
+  return exportApproval;
+}
+
+export function isMockFeesNotice(): boolean {
+  return feesNotice;
+}
+
+export function isMockGatewayDown(): boolean {
+  return gatewayDown;
+}
+
+export function isMockTreasuryDown(): boolean {
+  return treasuryDown;
+}
+
 export function isMockLandTypeCodeOnly(): boolean {
   return landTypeCodeOnly;
 }
@@ -102,6 +127,10 @@ export function setMockScenarioFromSearch(search: string): void {
   landTypeCodeOnly = params.get("msw_land_type") === "code_only";
   rejectReasonInactive = params.get("msw_reject") === "inactive";
   receiveStale = params.get("msw_receive") === "stale";
+  feesNotice = params.get("msw_fees") === "notice";
+  gatewayDown = params.get("msw_gateway") === "down";
+  treasuryDown = params.get("msw_treasury") === "down";
+  exportApproval = params.get("msw_export") === "approval";
 }
 
 export function resetMockScenario(): void {
@@ -111,4 +140,8 @@ export function resetMockScenario(): void {
   landTypeCodeOnly = false;
   rejectReasonInactive = false;
   receiveStale = false;
+  feesNotice = false;
+  gatewayDown = false;
+  treasuryDown = false;
+  exportApproval = false;
 }

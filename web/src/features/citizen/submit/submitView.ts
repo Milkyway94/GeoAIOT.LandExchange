@@ -89,7 +89,7 @@ export interface DocRow {
 }
 
 /** Danh sách thành phần hồ sơ theo hình thức (GET /document-types), không có loại giấy tờ nhân thân (lấy từ VNeID). */
-export function documentRows(t: SubmitCaseType, docs: readonly CaseDocument[], types: readonly DocumentType[]): DocRow[] {
+export function documentRows(t: CaseType, docs: readonly CaseDocument[], types: readonly DocumentType[]): DocRow[] {
   return documentTypesFor(t, types).map((d) => ({
     code: d.code,
     name: d.name,

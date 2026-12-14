@@ -9,6 +9,7 @@ import type { components } from "@/api/generated/transaction-service";
 import { MockNote } from "@/components/MockNote";
 import { ButtonLink, CaseStateBadge, EmptyState, StepProgress, displayStep, progressSteps } from "@/design";
 import { CASE_TYPE_LABEL, renumberStep, totalSteps } from "@/features/cases/caseListView";
+import { draftHref } from "../submit-types/typeView";
 import { formatDate } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { CaseClosure } from "./CaseClosure";
@@ -93,7 +94,7 @@ function CaseBody({ c, caseId, now }: { c: Detail; caseId: string; now: Date }) 
           </p>
         </div>
         {state === "draft" ? (
-          <ButtonLink href={`/ho-so/tao?ho_so=${encodeURIComponent(caseId)}`} size="sm">
+          <ButtonLink href={draftHref(type, caseId)} size="sm">
             Tiếp tục khai hồ sơ
           </ButtonLink>
         ) : hasIntakeReceipt(c) ? (

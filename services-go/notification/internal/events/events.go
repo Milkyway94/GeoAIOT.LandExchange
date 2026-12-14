@@ -9,6 +9,8 @@
 //     dân lấy qua AccessService.GetCitizenContactPreferences (CC-154): kênh thuộc
 //     notification_channels của công dân và channels của mẫu, chủ đề của mẫu thuộc
 //     notification_topics, tài khoản ACTIVE, có địa chỉ hợp lệ.
+//   - case.party_linked trên gddd.domain.case (task T3.8, QT-C19): báo trong ứng dụng cho công dân vừa được
+//     gắn với một bên giao dịch (partylinked.go).
 //   - security.session_revoked trên gddd.domain.security: báo chủ tài khoản trong ứng dụng khi
 //     phiên bị người khác thu hồi (revoked_by_self = false), kèm lý do và người thực hiện (QT-SS8).
 //
@@ -112,6 +114,9 @@ type planned struct {
 func (h *Handler) Handle(ctx context.Context, env kafka.Envelope) error {
 	if env.EventName == "security.session_revoked" {
 		return h.sessionRevoked(ctx, env)
+	}
+	if env.EventName == "case.party_linked" {
+		return h.partyLinked(ctx, env)
 	}
 	var (
 		p      *planned

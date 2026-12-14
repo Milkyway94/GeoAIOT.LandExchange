@@ -120,8 +120,8 @@ Bản Technical Design không cho `integration-gateway` schema riêng trong tám
 `integration_call_log` kèm phân vùng, `integration_webhook_receipt` thêm ở T1.C5; đếm cả phân vùng cha
 là sáu bảng ở T0.3) đặt ở schema `land_parcel`, vì phần lớn lỗi đồng bộ là lỗi iLIS
 trên thửa đất và màn hình chất lượng dữ liệu của `land-parcel-service` đọc hàng đợi lỗi. Tài khoản của
-`integration-gateway` chỉ được quyền trên sáu bảng đó và hộp thư ra riêng `integration_outbox_event`
-(thêm ở T0.7), cấp theo bảng. Khoá ngoại giữa sáu bảng này với
+`integration-gateway` chỉ được quyền trên sáu bảng đó, hộp thư ra riêng `integration_outbox_event`
+(thêm ở T0.7) và `tax_declaration_tracking` (thêm ở T3.C1, `land_parcel` V013), cấp theo bảng. Khoá ngoại giữa sáu bảng này với
 bảng của `land-parcel-service` vẫn coi là xuyên service và đã đổi thành cột tham chiếu.
 
 `CẦN CHỐT: T0.3-INTEGRATION-SCHEMA` — giữ sáu bảng ở `land_parcel`, hay thêm schema `integration` thứ
@@ -719,3 +719,35 @@ Mọi thay đổi dưới đây là đề xuất của tài liệu, không phả
 | `document/migrations/V005__citizen_signature_verification.sql` | `officer_signature_verification`: `officer_id` thành nullable, thêm `citizen_id`, `chk_osv_signer` (đúng một người ký), `p_osv_insert` cho phép công dân ghi bản ghi của chính mình (docs/04 `QT-C18a`, `CC-189`). Phép thử T62. |
 
 Thay đổi phá tương thích với dữ liệu hiện có: seed giả lập phải có `short_code` cho mọi phường, xã `active`; `transaction-service` phải ghi khoá đã chuẩn hoá vào `case_code_sequence`; mã đọc `officer_signature_verification.officer_id` phải chịu được null.
+
+## Thay đổi ở T3.C1 (hợp đồng dòng tiền và tích hợp sau đợt 3a)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt; mã `CC` ở `docs/12`.
+
+| Tệp | Nội dung |
+|---|---|
+| `identity/migrations/V005__finance_permissions.sql` | Ba mã quyền `case.register`, `escrow.dispute.record`, `integration.read` và sáu dòng gán (93 mã, 196 dòng; docs/06 mục 2.8; `CC-198`). `kiem-tra-doi-chieu.py` đổi sang đọc mọi khối `INSERT INTO permission`, `INSERT INTO role_permission`. |
+| `transaction/migrations/V008__finance_registration.sql` | Khoá `escrow_release_due_working_days` (2, `BR-041`), `fee_schedule_hdnd` (mọi mức null, `CC-51`); bảng `business_code_sequence` (bộ đếm `order_code` toàn thành phố theo năm, `CC-200`); cột căn cứ đóng tranh chấp của `escrow_deposit` (`chk_escrow_dispute_closed`, `CC-202`); `case_party.citizen_linked_at`, `citizen_link_method` (`CC-204`). |
+| `land_parcel/migrations/V013__treasury_queue_tax_tracking.sql` | `sync_error_queue.treasury_reconciliation_id` (`uq_sync_error_treasury_recon`, biểu thức thứ bảy của `uq_sync_error_target`); bảng `tax_declaration_tracking`; `integration_call_log.case_code` (`chk_icl_case_code`, `CC-205`). |
+| `reporting/migrations/V004__export_integration_reconciliation.sql` | `chk_export_report_code` thêm `integration_call_log`, `treasury_reconciliation`. |
+
+Thay đổi phá tương thích với mã đã hợp nhất: `uq_sync_error_target` có thêm biểu thức thứ bảy, nên mệnh đề
+`ON CONFLICT` của `services-go/integration-gateway/internal/store/syncjob.go` (`QueueError`) phải thêm
+`COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid)` vào cuối danh sách
+biểu thức, nếu không PostgreSQL báo "there is no unique or exclusion constraint matching the ON CONFLICT
+specification". `specs/kiem-thu-rang-buoc.sql` T57 đã sửa theo; T66 kiểm các ràng buộc mới (10 lệnh bị chặn).
+
+## Thay đổi ở T3.C2 (hợp đồng sau đợt 3a'/3b)
+
+Mọi thay đổi dưới đây là đề xuất của tài liệu, không phải bản chốt; mã `CC` ở `docs/12`.
+
+| Tệp | Nội dung |
+|---|---|
+| `transaction/migrations/V009__party_unique_fee_roles.sql` | (1) Bỏ `uq_case_party`, thay bằng bốn chỉ mục duy nhất một phần: `uq_case_party_citizen` (`citizen_id`), `uq_case_party_nid` (`national_id_hash`, kể cả dòng đã gắn công dân), `uq_case_party_org` (`organization_id` khi không có băm), `uq_case_party_unknown` (dòng không định danh, một dòng mỗi vai như cũ). Nhiều người thừa kế chưa đăng nhập sàn ghi được cùng lúc (mã `T3.4-PARTY-UNIQUE`). (2) `fee_payer_role` thêm `donor`, `donee`, `heir`, `mortgagor`, `mortgagee`, `lessor`, `lessee`; `fee_type` thêm `mortgage_registration_fee`. Làm bằng đổi tên kiểu cũ, `CREATE TYPE` kiểu mới cùng tên, đổi kiểu cột, xoá kiểu cũ (không dùng `ADD VALUE`, lý do ở đầu tệp); giá trị mới đặt sau giá trị cũ để số thứ tự `.proto` không đổi. `trg_fee_item_payer_role_ins`, `_upd`: `payer_role` phải trùng vai của `payer_party_id`; dòng cũ của hồ sơ không phải chuyển nhượng được đổi theo vai thật. (3) `fee_schedule_hdnd` thêm khoá `mortgage_registration_fee_vnd` (null, `CC-51`). (4) `payment_order.order_kind` (`fee`, `escrow_deposit`; `chk_order_kind`). (5) `chk_mortgage_registration_no` (`NOT VALID`): thế chấp đã ghi `registered_at` phải có `registration_no`. (6) Trường của artboard ba màn nộp hồ sơ (báo cáo T3.5): `case_mortgage_detail.credit_institution_branch`, `loan_purpose` (`chk_mortgage_loan_purpose`); `case_lease_detail.land_use_purpose`; `lease_rent_cycle` thêm `semiannual` (đổi kiểu như mục 2; không có trong `.proto`); `case_inheritance_detail.decedent_died_on`, `decedent_last_residence_text`; `case_party.is_minor`, `resides_abroad`, `tax_code`, `representative_name`, `head_office_address` (`chk_party_org_fields`). |
+
+Thay đổi phá tương thích với mã đã hợp nhất (`transaction-service` sau T3.4): (a) ghi `fee_item` của tặng cho,
+thừa kế, thế chấp, cho thuê với `payer_role` `transferor`/`transferee` nay bị chặn: phải ghi đúng vai của bên
+nộp (`FeeEstimator.PayerRole`, `FeeEstimator.PartyRole`, `FinanceQueries.PayerRoleOf`); (b) hoàn tất đăng ký thế
+chấp ghi `registered_at` mà không ghi `registration_no` nay bị chặn (`docs/04` `QT-F15`); (c) `EnsureNoUnlinkedDuplicates`
+trong `CitizenCaseCommands` không còn cần (CSDL chỉ chặn trùng thật, `409 CONFLICT_DUPLICATE`). T67 của
+`specs/kiem-thu-rang-buoc.sql` kiểm các ràng buộc mới (7 lệnh bị chặn, tổng 183).

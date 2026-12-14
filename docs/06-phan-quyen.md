@@ -101,6 +101,7 @@ Giá trị trong ô:
 | Kết luận điều kiện Điều 55 | `case.eligibility.decide` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Duyệt hồ sơ | `case.approve` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Duyệt hồ sơ vượt ngưỡng giá trị | `case.approve.dual` | Không | Không | Phạm vi | Không | Không | Không | Không |
+| Bắt đầu và hoàn tất đăng ký biến động (bước 7; đề xuất của tài liệu, task T3.C1) | `case.register` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Từ chối hồ sơ | `case.reject` | Phạm vi | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Yêu cầu bổ sung | `case.request_supplement` | Phạm vi | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Chuyển cán bộ khác | `case.reassign` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
@@ -131,6 +132,7 @@ Giá trị trong ô:
 | Xem tiền cọc đang giữ | `escrow.read` | Không | Phạm vi | Phạm vi | Không | Tổng hợp | Của mình | Của mình |
 | Ra lệnh giải ngân cọc | `escrow.release_order` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Ra lệnh hoàn trả cọc | `escrow.refund_order` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
+| Ghi nhận mở, đóng tranh chấp tiền cọc (đề xuất của tài liệu, task T3.C1) | `escrow.dispute.record` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Gán thủ công giao dịch nộp tiền lệch | `escrow.manual_match` | Không | Phạm vi | Phạm vi | Không | Không | Không | Không |
 | Chạy đối soát Kho bạc | `treasury.reconcile.run` | Không | Không | Phạm vi | Có | Không | Không | Không |
 | Xem bảng đối soát | `treasury.reconcile.read` | Không | Phạm vi | Phạm vi | Không | Tổng hợp | Không | Không |
@@ -166,8 +168,19 @@ Giá trị trong ô:
 | Cấu hình biểu mẫu và văn bản | `config.template` | Không | Không | Không | Có | Không | Không | Không |
 | Cấu hình đầu nối và lịch đồng bộ | `config.integration` | Không | Không | Không | Có | Không | Không | Không |
 | Xem nhật ký gọi API đầu nối | `integration.log.read` | Không | Không | Phạm vi | Có | Không | Không | Không |
+| Xem danh sách, cấu hình và trạng thái đầu nối (đề xuất của tài liệu, task T3.C1) | `integration.read` | Không | Không | Có | Có | Không | Không | Không |
 
 Với `integration.log.read`, "Phạm vi" của `unit_leader` áp cho nhật ký gọi từng lần; lịch sử phiên đồng bộ (`GET /api/v1/admin/sync-jobs`, bảng `sync_job`) trả toàn thành phố vì phiên là việc kỹ thuật của một đầu nối, không gắn phường, xã và không chứa hồ sơ nghiệp vụ hay dữ liệu cá nhân. Đây là đề xuất của tài liệu (task T2.C6), chờ `CC-184`.
+
+#### Ba mã thêm ở task T3.C1 (đề xuất của tài liệu)
+
+Hiện thực đợt 3a mượn ba mã có sẵn vì hợp đồng chưa có mã riêng: bước 7 mượn `case.approve` (mã `CẦN CHỐT: T3.2-PERM-REGISTRATION`), ghi nhận tranh chấp tiền cọc mượn `escrow.release_order` (`T3.2-PERM-DISPUTE`), đọc `/api/v1/admin/integrations` mượn `integration.log.read` (`T3.1-INTEGRATIONS-READ-PERMISSION`). Task T3.C1 thêm ba mã riêng, nạp ở `identity` V005; ba mã cũ giữ nguyên nghĩa. Đây là đề xuất của tài liệu, không phải bản chốt; ai trả lời và câu hỏi ở `CC-198` ([việc cần chốt](12-viec-can-chot.md)).
+
+| Mã | Lý do tách | Gán (đề xuất) |
+|---|---|---|
+| `case.register` | Duyệt hồ sơ (bước 3, quyết định về điều kiện) và đăng ký biến động (bước 7, cập nhật sổ địa chính, cấp Giấy chứng nhận) là hai quyết định khác nhau, có thể do hai bộ phận khác nhau của Văn phòng Đăng ký làm. | `verification_officer`, `unit_leader`, Phạm vi |
+| `escrow.dispute.record` | Ghi nhận tranh chấp **không** phải lệnh về tiền: không giải ngân, không hoàn trả, chỉ ghi trạng thái và căn cứ. Sàn không phán quyết tranh chấp (ràng buộc 5); đóng tranh chấp phải kèm thoả thuận của hai bên đã công chứng hoặc bản án, quyết định của toà, và chữ ký số. | `verification_officer`, `unit_leader`, Phạm vi |
+| `integration.read` | Danh sách đầu nối và cấu hình (lịch đồng bộ, ngưỡng cảnh báo) không chứa nhật ký gọi và không chứa dữ liệu nghiệp vụ; tách để lãnh đạo đơn vị xem được trạng thái đầu nối mà không cần quyền xem nhật ký gọi. | `unit_leader` Có, `system_admin` Có |
 
 #### Cấu hình lớp sổ cái: dùng `config.automation`, không có mã quyền riêng
 
@@ -262,7 +275,7 @@ Trước đợt này có **hai** bộ mã quyền trong bộ tài liệu: bộ c
 3. **Bộ gọn gộp soạn với phát hành.** Hai mã đã bỏ là listing.manage và setting.manage, mỗi mã là quyền "quản lý" một đối tượng. Gộp như vậy thì `AC-006` (người soạn không tự phát hành) không diễn đạt được bằng mã quyền, trong khi đó là một trong những ràng buộc kiểm soát nội bộ chặt nhất của hệ thống.
 4. **Bộ chi tiết đã là bộ mà hai tệp khác dùng.** [Đặc tả API](04-api.md) mục 3.17 đến 3.25 và `../specs/openapi.yaml` đều ghi mã theo bộ này. Chọn bộ gọn sẽ phải sửa ba tệp thay vì một.
 
-Cái mất của lựa chọn này: bộ này có 90 mã thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
+Cái mất của lựa chọn này: bộ này có 90 mã (93 từ task T3.C1) thay vì 28, nên bảng gán quyền dài hơn và màn hình ma trận vai trò phải nhóm theo module mới đọc được. Đổi lại, mỗi ô trong bảy ma trận ở trên tương ứng đúng một mã, không có ô nào phải diễn giải.
 
 #### Quy tắc đặt mã
 
@@ -281,17 +294,17 @@ Giá trị cột `module` của bảng `permission` trùng tên dịch vụ ở 
 
 | Module | Số mã | Nhóm mã |
 |---|---|---|
-| `case` | 20 | `case.*`, `complaint.*`, và quyền xem danh tính người tố cáo |
+| `case` | 21 | `case.*`, `complaint.*`, và quyền xem danh tính người tố cáo |
 | `parcel` | 7 | `parcel.*`, `restriction.*` |
 | `listing` | 2 | `listing.*` |
-| `payment` | 7 | `escrow.*`, `treasury.*`, `payment.*` |
+| `payment` | 8 | `escrow.*`, `treasury.*`, `payment.*` |
 | `reporting` | 8 | `report.*`, `export.*`, `periodic_report.*` |
 | `audit` | 4 | `audit.*`, `security.alert.read` |
 | `identity` | 11 | `user.*`, `account.*`, `authorization.manage`, `session.*` |
-| `settings` | 18 | `config.*`, `admin_unit_mapping.*`, `integration.log.*`, `retention.*`, `data_quality.*` |
+| `settings` | 19 | `config.*`, `admin_unit_mapping.*`, `integration.read`, `integration.log.*`, `retention.*`, `data_quality.*` |
 | `content` | 6 | `template.*`, `news.*` |
 | `privacy` | 7 | `privacy.*` |
-| **Tổng** | **90** | |
+| **Tổng** | **93** | |
 
 Cột `is_sensitive` của bảng `permission` bật với mọi mã dẫn tới một quyết định hành chính, một thay đổi dữ liệu pháp lý, một lệnh về tiền, một lần đọc dữ liệu của người khác, hoặc một lần phát hành văn bản của cơ quan. Mọi lần dùng mã có `is_sensitive = true` ghi nhật ký kiểm toán ở mức bản ghi.
 
@@ -299,8 +312,8 @@ Cột `is_sensitive` của bảng `permission` bật với mọi mã dẫn tới
 
 | Nơi | Nội dung |
 |---|---|
-| `../specs/schema.sql` mục 12.4 | Nạp đủ **90 mã**, mỗi mã một dòng, kèm `module` và `is_sensitive`. Đây là bản nạp duy nhất; không có bộ mã nào khác trong lược đồ. Cấu hình lớp sổ cái **không** thêm mã nào vào bộ này; xem mục 2.5. |
-| `../specs/schema.sql` mục 12.5 | Nạp **190 dòng** gán quyền cho bốn vai trò cán bộ, dẫn trực tiếp từ bảy ma trận ở trên: `receiving_officer` 28 dòng, `verification_officer` 49 dòng, `unit_leader` 71 dòng, `system_admin` 42 dòng. Đã đối chiếu từng ô của bảy ma trận với bản nạp ngày 10/12/2026: khớp đủ, không thừa không thiếu. Con số 43 dòng cho `system_admin` từng ghi ở đây là số cũ, trước khi bỏ `privacy.request.list` khỏi vai trò này theo `AC-008a`. |
+| `../specs/schema.sql` mục 12.4 | Nạp đủ **93 mã**, mỗi mã một dòng, kèm `module` và `is_sensitive`: 90 mã ở `identity` V001, ba mã thêm ở `identity` V005 (task T3.C1). Không có bộ mã nào khác trong lược đồ. Cấu hình lớp sổ cái **không** thêm mã nào vào bộ này; xem mục 2.5. |
+| `../specs/schema.sql` mục 12.5 | Nạp **196 dòng** gán quyền cho bốn vai trò cán bộ, dẫn trực tiếp từ bảy ma trận ở trên: `receiving_officer` 28 dòng, `verification_officer` 51 dòng, `unit_leader` 74 dòng, `system_admin` 43 dòng (190 dòng ở `identity` V001 cộng sáu dòng ở V005, task T3.C1). Đã đối chiếu từng ô của bảy ma trận với bản nạp ngày 10/12/2026: khớp đủ, không thừa không thiếu. Con số 43 dòng cho `system_admin` từng ghi ở đây là số cũ, trước khi bỏ `privacy.request.list` khỏi vai trò này theo `AC-008a`. |
 | Năm mã chỉ của bên dân | `case.create`, `case.withdraw`, `payment.submit`, `complaint.create`, `authorization.manage` **không có dòng gán nào**, vì bảng `role` chỉ chứa bốn vai trò cán bộ. Quyền của công dân kiểm theo quyền sở hữu bản ghi và theo uỷ quyền, xem mục 7.1. |
 | Vai trò thứ năm | `statistics_officer` còn `[CẦN CHỐT]` (xem [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 5.4) nên **chưa có dòng gán nào**. Các ô "Tổng hợp" và "Có" của vai trò này trong bảy ma trận là đề xuất, chưa phải dữ liệu nạp. Ai trả lời: Sở Nông nghiệp và Môi trường. |
 | Kiểm tự động | Mọi mã quyền nhắc trong chương này và trong [màn hình](07-man-hinh.md) phải có trong bản nạp ở mục 12.4. Đây là một bước kiểm trong tích hợp liên tục, không phải việc rà bằng mắt. |
@@ -497,7 +510,7 @@ Tuyên bố "VNeID là cách đăng nhập duy nhất" trong các chương khác
 | Xác minh mật khẩu, yếu tố thứ hai, khoá tài khoản khi thử sai | Có | Không |
 | Cấp token có chữ ký, thời hạn phiên Keycloak | Có | Không |
 | Ghi vai trò vào token (realm role) | Có, theo ánh xạ ở bảng dưới | Quyết định ai có vai trò nào, xem quy tắc `KC-02` |
-| Ánh xạ vai trò sang 90 mã quyền | **Không** | Có, bằng bảng `role_permission`, kiểm ở chặng 2 mục 7.1 |
+| Ánh xạ vai trò sang 93 mã quyền | **Không** | Có, bằng bảng `role_permission`, kiểm ở chặng 2 mục 7.1 |
 | Phạm vi dữ liệu theo đơn vị hành chính (`officer_data_scope`) | **Không** | Có, ở tầng truy vấn và row level security, chặng 3 mục 7.1 |
 | Giới hạn hình thức giao dịch được giao (`officer_assigned_case_type`) | **Không** | Có, chặng 2 mục 7.1 |
 | Tách quyền quản trị hệ thống khỏi nội dung hồ sơ (mục 4) | **Không** | Có, ở tầng truy vấn và ở tài khoản cơ sở dữ liệu riêng (`AC-010`, `AC-011`) |

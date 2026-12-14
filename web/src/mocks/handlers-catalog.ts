@@ -46,6 +46,28 @@ export const catalogHandlers = [
     return json({ data: rows });
   }),
 
+  // Danh mục phường, xã của cổng quản trị (G-ADMIN-UNITS, T3.3): cụm /admin/**, phân trang PageMeta.
+  http.get(`${BASE}/admin/admin-units`, async ({ request }) => {
+    const r = await scenarioResponse(true);
+    if (r) return r;
+    const params = new URL(request.url).searchParams;
+    const size = Number(params.get("page_size") ?? "20") || 20;
+    const page = Number(params.get("page") ?? "1") || 1;
+    // AdminUnitAdmin (T3.C0): phần chung của AdminUnitRef cộng trường phiên bản danh mục.
+    const rows = MOCK_ADMIN_UNITS.slice((page - 1) * size, page * size).map((u) => ({
+      code: u.code,
+      name: u.name ?? u.code,
+      level: u.level ?? "ward",
+      legacy_province_code: u.legacy_province_code ?? null,
+      status: "active",
+      valid_from: "2025-07-01",
+      valid_to: null,
+      version: 1,
+    }));
+    const total = MOCK_ADMIN_UNITS.length;
+    return json({ data: rows, meta: { page, page_size: size, total_items: total, total_pages: Math.ceil(total / size) } });
+  }),
+
   http.get(`${BASE}/land-types`, async () => {
     const r = await scenarioResponse(false);
     if (r) return r;

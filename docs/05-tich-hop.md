@@ -195,6 +195,44 @@ Về khai giá thấp: giá khai thấp hơn bảng giá quá 10% thì sàn gắ
 
 **Điểm kiểm soát bắt buộc trước khi chuyển sang công chứng:** kiểm lại tình trạng ngăn chặn của thửa đất ngay trước khi gửi (xem mục 5.12 về rủi ro Toà án).
 
+### 5.7a Hợp đồng nội bộ của bốn đầu nối tài chính, thuế, công chứng (đề xuất của tài liệu, task T3.C1)
+
+Không phải bản chốt; dựng theo bộ chuyển đổi đã hợp nhất ở T3.1 và cổng của `transaction-service` ở T3.2. Đặc tả thật của từng đối tác vẫn chờ `CC-15`, `CC-16`, `CC-17`, `CC-18`; đổi sang API thật chỉ sửa bộ chuyển đổi, không sửa hợp đồng dưới đây.
+
+| Đầu nối | gRPC (`integration-gateway`, `contracts/proto/gddd/integrationgateway/v1/`) | Kết quả về `transaction-service` |
+|---|---|---|
+| `payment_gateway` | `PaymentGatewayService.CreatePaymentRequest`, `GetPaymentRequest` | Webhook → sự kiện `payment.gateway_result_received` (tạm tin, `QT-F8`) |
+| `treasury` | `TreasuryService.ListStatementEntries` (đối soát 06:00, 18:00 và chạy tay), `RequestDisbursement`, `GetDisbursement`, `OpenHoldingAccount`, `GetHoldingAccount` (chỉ dùng nếu `CC-15` chọn mỗi hồ sơ một tài khoản), `QueueTreasuryRefMismatch`, `CloseTreasuryRefMismatch` (hàng đợi `e_treasury_ref`, `BR-046`) | Webhook biến động (nếu có) → `treasury.statement_entry_received` |
+| `tax` | `TaxService.SubmitTaxDeclaration`, `GetTaxDeclaration`, `ConfirmTaxPayment` | Tác vụ `tax_obligation` thăm dò bảng `tax_declaration_tracking` (`land_parcel` V013) → `tax.notice_received` |
+| `notary` | `NotaryService.SubmitNotaryDossier`, `GetNotaryDossier` | Webhook → `notary.result_received` |
+
+Lỗi gRPC theo `contracts/proto/LOI.md` mục 7 (thêm nhóm `business` cho lời từ chối có chủ đích của đối tác, không thử lại). Không gửi số định danh hay họ tên các bên qua các RPC này: chỉ tham chiếu phía sàn (`case_party.id`); dữ liệu nhân thân đối tác cần và cách lấy chờ `CC-17`, `CC-18`. Sàn không có quyền rút tiền: `RequestDisbursement` chỉ là đề nghị, và không được gọi cho khoản cọc `disputed` (ràng buộc 5).
+
+Bổ sung ở task T3.C2 (đề xuất của tài liệu, từ báo cáo T3.1b, T3.4, T3.6; chỉ thêm trường, `buf breaking` sạch):
+
+| Điểm | Nội dung |
+|---|---|
+| `SubmitTaxDeclarationRequest.case_id` | Trường 8, `id` hồ sơ. Thay metadata gRPC `x-gddd-case-id` mà T3.1b dùng tạm (`T3.1b-TAX-CASE-ID`); `integration-gateway` đọc trường, bỏ đọc metadata. |
+| `declared_price_vnd = 0` | Được phép với tặng cho và thừa kế không khai giá (`T3.4-TAX-ZERO-PRICE`). Cách khai với Chi cục Thuế khi không có giá: `CC-211`. Chuyển nhượng vẫn phải lớn hơn 0. |
+| Kết quả kiểm Điều 55 gửi công chứng | `NotaryArticle55Result` (bốn khoản cộng kiểm bổ sung thứ năm, không gộp) mang giá trị của enum `verification_result` của `transaction`: `pass`, `fail`, `manual_check`. Giả lập T3.1 còn dùng `manual_review`: phải đổi sang `manual_check` ở `infra/mocks/` (task infra sau); `integration-gateway` bỏ ánh xạ `manual_review` khi giả lập đã đổi. |
+| `channel_name` của cổng thanh toán | Chưa gửi sang cổng (chưa có đặc tả, `CC-16`); kênh thật lấy từ kết quả cổng trả về trong webhook. |
+| IP nguồn của webhook | Gateway (Kong/APISIX) chặn theo danh sách IP cho phép của từng đối tác gửi webhook ([API](04-api.md) mục 1.9); dải thật của cổng thanh toán hỏi trong `CC-16` (mã cấu hình `T3.6-WEBHOOK-PAYMENT-CIDR`). Chữ ký vẫn kiểm ở `integration-gateway`. |
+| `integration_call_log.result_code` | Danh mục ở [API](04-api.md) `QT-IL10`. |
+
+Bổ sung ở task T3.C3 (đề xuất của tài liệu, từ báo cáo T3.7; yêu cầu với giả lập `infra/mocks/tax`, task infra làm sau):
+
+| Điểm | Nội dung |
+|---|---|
+| `TaxNoticeItem.payer_role` theo hình thức | Giả lập thuế hiện trả `transferor`, `transferee` cho mọi hình thức, nên `fee_item.payer_role` của tặng cho, thừa kế bị trigger của `transaction` V009 chặn (vai phải trùng `case_party.role` của bên nộp, [mô hình dữ liệu](03-mo-hinh-du-lieu.md) bảng `fee_item`). Giả lập phải trả theo `case_type` của tờ khai: `transfer` — thuế thu nhập cá nhân `transferor`, lệ phí trước bạ `transferee` (như cũ); `gift` — cả hai khoản `donee` (người nhận quà tặng là bất động sản chịu thuế thu nhập cá nhân và lệ phí trước bạ; miễn theo quan hệ do cơ quan thuế xét, giả lập ghi `waive_reason` khi muốn thử nhánh miễn); `inheritance` — cả hai khoản `heir`. `mortgage`, `lease` không có tờ khai thuế (`QT-F14`). Đây là cách giả lập chọn vai để kiểm luồng, **không** phải quy tắc sàn tự định bên nộp: hệ thống thật lấy bên nộp từ thông báo của Chi cục Thuế (`CC-17`). |
+| Nhiều người thừa kế | `TaxNoticeItem` chỉ mang vai, không mang tham chiếu bên. `transaction-service` gán `payer_party_id` của khoản vai `heir` cho dòng `heir` của người lập hồ sơ (cùng mặc định `BR-090` "Ai nộp"); chia theo phần nhận chờ `CC-210`. Vai trên thông báo không có dòng `case_party` tương ứng thì không ghi khoản, ghi lịch sử nội bộ và để cán bộ xử lý (không đoán bên nộp). |
+
+Bổ sung ở task T3.C4 (đề xuất của tài liệu, từ báo cáo V3 lỗi L3; chỉ đổi cách `transaction-service` ghi khoản, không đổi `.proto` hay schema sự kiện):
+
+| Điểm | Nội dung |
+|---|---|
+| Khoản 0 đồng trên thông báo | `TaxNoticeItem.amount_vnd = 0` không kèm `waive_reason` vẫn hợp lệ (cơ quan thuế xác định số 0). `transaction-service` ghi khoản đó `waived` với lý do "Số phải nộp 0 đồng theo thông báo của cơ quan thuế số <`tax_notice_no`>" ([API](04-api.md) `QT-F27`, [nghiệp vụ](01-nghiep-vu.md) `BR-092`). `TaxNotice.exemption` (căn cứ miễn giảm chung) không có trong sự kiện `tax.notice_received` nên không dùng làm lý do; căn cứ miễn của từng khoản đi ở `waive_reason` của khoản. |
+| Giả lập `infra/mocks/tax` | Nên trả `waive_reason` cho khoản miễn (tặng cho, thừa kế giữa người thân) thay vì 0 đồng trơn, và vẫn giữ một kịch bản 0 đồng không lý do để thử nhánh mặc định. Giả lập tính trên `max(declared, reference)` nên ra 0 khi thửa chưa có giá tham chiếu; đó là dữ liệu giả lập, không phải quy tắc. |
+
 ## 5.8. Hai đầu nối chưa kết nối
 
 ### `court` — Toà án nhân dân

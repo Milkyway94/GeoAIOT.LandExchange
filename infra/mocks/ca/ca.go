@@ -45,6 +45,8 @@ var OfficerAccounts = []officerAccount{
 	{"officer-gl-01", "CÁN BỘ GIẢ LẬP GL 01", 0x7a0001},
 	{"officer-gl-02", "CÁN BỘ GIẢ LẬP GL 02", 0x7a0002},
 	{"officer-gl-03", "CÁN BỘ GIẢ LẬP GH 03", 0x7a0003},
+	// T3.13 (V3 G-08): lãnh đạo đơn vị phạm vi toàn thành phố của dev seed.
+	{"officer-gl-04", "CÁN BỘ GIẢ LẬP GL 04", 0x7a0004},
 }
 
 // Hiệu lực cố định của chứng thư cán bộ dev seed (giả lập). Sau OfficerAccountNotAfter giả lập sinh lại cây chứng

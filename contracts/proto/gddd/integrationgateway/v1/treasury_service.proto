@@ -1,0 +1,248 @@
+// TreasuryService — Kho bạc Nhà nước TP Cần Thơ qua integration-gateway.
+// Server: integration-gateway. Bên gọi: transaction-service (ITreasuryStatementSource của
+// FinancePorts.cs, đối soát Kho bạc, lệnh giải ngân và hoàn trả cọc).
+//
+// Thêm ở task T3.C1. ĐỀ XUẤT của tài liệu, dựng theo bộ chuyển đổi T3.1
+// (services-go/integration-gateway/internal/treasury) và docs/05 mục 5.5 "Đầu nối Kho bạc phía sàn —
+// đề xuất của tài liệu"; không phải bản chốt. Còn CẦN CHỐT: CC-15 (đối soát qua kết nối hay tệp sao
+// kê; có thông báo biến động không; đề nghị chi có kèm văn bản ký số không), CC-12 (trục LGSP hay
+// kênh riêng). Kho bạc chỉ có tệp sao kê thì dựng lại bộ chuyển đổi, hợp đồng này giữ nguyên.
+//
+// Sàn KHÔNG có quyền rút tiền: RequestDisbursement chỉ gửi ĐỀ NGHỊ, Kho bạc quyết định. Không có
+// phương thức nào tự gửi đề nghị hoàn trả khi hồ sơ tạm dừng (QD-COC-01) và không có khái niệm tranh
+// chấp (CLAUDE.md ràng buộc 5): tiền cọc tranh chấp giữ nguyên là việc transaction-service không gọi
+// RequestDisbursement cho khoản đang disputed.
+//
+// Chuỗi trạng thái (direction, kind, status) không là enum proto vì không có enum Postgres tương ứng.
+// Mã lỗi: contracts/proto/LOI.md mục 6 và mục 7.
+syntax = "proto3";
+
+package gddd.integrationgateway.v1;
+
+import "gddd/common/v1/types.proto";
+import "google/protobuf/timestamp.proto";
+
+// Sao kê, đề nghị chi và hàng đợi e_treasury_ref của đầu nối treasury.
+service TreasuryService {
+  // Bút toán sao kê theo ngày giá trị (giờ Việt Nam), hai đầu tính cả, tối đa 31 ngày một lần gọi
+  // (đề xuất; vượt thì INVALID_ARGUMENT). Cho tác vụ treasury_reconcile 06:00 và 18:00 (docs/01 mục
+  // 10.1) và đối soát chạy tay (POST /admin/reconciliations/run). Không lọc, không khớp, không quyết:
+  // khớp với khoản phải thu là việc của transaction-service. Mọi bút toán phải có treasury_ref,
+  // amount_vnd > 0, occurred_at có múi giờ; sai thì UNAVAILABLE, integration_error_class = contract.
+  rpc ListStatementEntries(ListStatementEntriesRequest) returns (ListStatementEntriesResponse);
+
+  // Gửi ĐỀ NGHỊ chi (giải ngân hoặc hoàn trả tiền cọc). Idempotent theo request_ref: cùng request_ref
+  // cùng nội dung trả đề nghị cũ; khác nội dung ALREADY_EXISTS (IDEMPOTENCY_KEY_REUSED). Kho bạc từ
+  // chối là dữ liệu (status = rejected kèm reject_reason), không phải lỗi. Số dư không đủ, tài khoản đã
+  // đóng: FAILED_PRECONDITION, ErrorInfo.reason = INTEGRATION_UNAVAILABLE, integration_error_class =
+  // business (LOI.md mục 7), bên gọi không thử lại.
+  rpc RequestDisbursement(RequestDisbursementRequest) returns (RequestDisbursementResponse);
+
+  // Tra trạng thái một đề nghị chi. Không có: NOT_FOUND.
+  rpc GetDisbursement(GetDisbursementRequest) returns (GetDisbursementResponse);
+
+  // Mở tài khoản tạm giữ cọc riêng cho một hồ sơ. Chỉ dùng nếu CC-15 chốt "mỗi hồ sơ một tài khoản";
+  // hiện transaction-service dùng một tài khoản tạm giữ chung trong cấu hình (FinanceOptions.HoldingAccount).
+  // Idempotent theo client_ref như RequestDisbursement.
+  rpc OpenHoldingAccount(OpenHoldingAccountRequest) returns (OpenHoldingAccountResponse);
+
+  // Số dư, trạng thái tài khoản tạm giữ. Không có: NOT_FOUND.
+  rpc GetHoldingAccount(GetHoldingAccountRequest) returns (GetHoldingAccountResponse);
+
+  // Xếp một dòng đối soát không khớp mã hồ sơ thành mục e_treasury_ref trong
+  // land_parcel.sync_error_queue, đầu nối treasury (docs/01 BR-046, docs/05 mục 5.10).
+  // integration-gateway là bên duy nhất ghi sync_error_queue (như IlisService.QueueReconcileRequest).
+  // Không gọi Kho bạc. Idempotent theo treasury_reconciliation_id: gọi lại trả đúng mục đã có
+  // (created = false), kể cả khi mục đã đóng; cùng treasury_reconciliation_id khác treasury_ref hoặc
+  // amount_vnd trả ALREADY_EXISTS (IDEMPOTENCY_KEY_REUSED). Gán thủ công vẫn đi qua
+  // POST /admin/reconciliations/{id}/resolve của transaction-service (docs/04 QT-I7, CC-175); mục này
+  // chỉ để hàng đợi A-11 hiển thị và dẫn sang (land_parcel V013).
+  rpc QueueTreasuryRefMismatch(QueueTreasuryRefMismatchRequest) returns (QueueTreasuryRefMismatchResponse);
+
+  // Đóng mục e_treasury_ref khi dòng đối soát đã được cán bộ xử lý ở transaction-service. Không quyết
+  // gì: chỉ chép quyết định đã ghi (kiểm toán và ghi mốc sync_error_resolution do transaction-service
+  // làm). Mục đã đóng với cùng resolution_audit_log_id: trả lại mục (idempotent). Không có mục:
+  // NOT_FOUND.
+  rpc CloseTreasuryRefMismatch(CloseTreasuryRefMismatchRequest) returns (CloseTreasuryRefMismatchResponse);
+}
+
+message ListStatementEntriesRequest {
+  // Ngày giá trị đầu, tính cả.
+  gddd.common.v1.CalendarDate value_date_from = 1;
+  // Ngày giá trị cuối, tính cả.
+  gddd.common.v1.CalendarDate value_date_to = 2;
+}
+
+message ListStatementEntriesResponse {
+  // Bút toán, theo thứ tự Kho bạc trả.
+  repeated TreasuryStatementEntry entries = 1;
+  // Thời điểm integration-gateway nhận sao kê.
+  google.protobuf.Timestamp fetched_at = 2;
+}
+
+// Một bút toán sao kê (docs/05 mục 5.5).
+message TreasuryStatementEntry {
+  // Mã giao dịch Kho bạc, duy nhất.
+  string treasury_ref = 1;
+  // Số tài khoản (tài khoản thu ngân sách hoặc tài khoản tạm giữ của Nhà nước, không phải dữ liệu cá nhân).
+  string account_no = 2;
+  // credit (tiền vào) hoặc debit (tiền ra).
+  string direction = 3;
+  // Số tiền, đồng, > 0.
+  int64 amount_vnd = 4;
+  // Nội dung chuyển khoản nguyên văn.
+  string memo = 5;
+  // Ngày giá trị theo giờ Việt Nam.
+  gddd.common.v1.CalendarDate value_date = 6;
+  // Thời điểm bút toán.
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+message RequestDisbursementRequest {
+  // Khoá idempotent do transaction-service cấp (đề xuất: id của lệnh giải ngân hoặc hoàn trả, UUID).
+  string request_ref = 1;
+  // Tài khoản tạm giữ.
+  string account_no = 2;
+  // release (ứng escrow_movement release_out) hoặc refund (ứng refund_out).
+  string kind = 3;
+  // Số tiền, đồng, > 0.
+  int64 amount_vnd = 4;
+  // Tham chiếu người thụ hưởng phía sàn (case_party.id), không gửi số định danh hay số tài khoản cá
+  // nhân qua RPC này. Thông tin thụ hưởng Kho bạc cần: CẦN CHỐT: CC-15.
+  string beneficiary_ref = 5;
+  // Căn cứ: số hợp đồng công chứng (giải ngân, BR-041) hoặc văn bản cho phép hoàn trả (BR-043, BR-045).
+  string legal_basis = 6;
+}
+
+message RequestDisbursementResponse {
+  // Đề nghị đã gửi (hoặc đã có).
+  Disbursement disbursement = 1;
+}
+
+message GetDisbursementRequest {
+  // Disbursement.request_id do Kho bạc cấp.
+  string request_id = 1;
+}
+
+message GetDisbursementResponse {
+  // Trạng thái hiện tại.
+  Disbursement disbursement = 1;
+}
+
+// Một đề nghị chi (bộ chuyển đổi T3.1, treasury.Disbursement).
+message Disbursement {
+  // Mã do Kho bạc cấp.
+  string request_id = 1;
+  // request_ref đã gửi.
+  string request_ref = 2;
+  // Tài khoản tạm giữ.
+  string account_no = 3;
+  // release hoặc refund.
+  string kind = 4;
+  // Số tiền, đồng.
+  int64 amount_vnd = 5;
+  // executed hoặc rejected (theo giả lập; Kho bạc có trạng thái chờ hay không: CC-15).
+  string status = 6;
+  // Lý do Kho bạc từ chối; có khi status = rejected.
+  optional string reject_reason = 7;
+  // Mã giao dịch Kho bạc; có khi status = executed. Là treasury_ref của escrow_movement ghi sau đó.
+  optional string treasury_ref = 8;
+  // Thời điểm Kho bạc nhận đề nghị.
+  google.protobuf.Timestamp created_at = 9;
+  // Thời điểm thực hiện; có khi status = executed.
+  optional google.protobuf.Timestamp executed_at = 10;
+}
+
+message OpenHoldingAccountRequest {
+  // Mã hồ sơ.
+  string case_code = 1;
+  // Số tiền cọc dự kiến, đồng, > 0.
+  int64 expected_amount_vnd = 2;
+  // Khoá idempotent do bên gọi cấp.
+  string client_ref = 3;
+}
+
+message OpenHoldingAccountResponse {
+  // Tài khoản đã mở (hoặc đã có).
+  HoldingAccount account = 1;
+}
+
+message GetHoldingAccountRequest {
+  // Số tài khoản.
+  string account_no = 1;
+}
+
+message GetHoldingAccountResponse {
+  // Tài khoản.
+  HoldingAccount account = 1;
+}
+
+// Tài khoản tạm giữ cọc (bộ chuyển đổi T3.1, treasury.Account).
+message HoldingAccount {
+  // Số tài khoản.
+  string account_no = 1;
+  // Số tài khoản che, để hiển thị (escrow_deposit.treasury_account_masked).
+  string account_masked = 2;
+  // Mã hồ sơ.
+  string case_code = 3;
+  // Số tiền cọc dự kiến, đồng.
+  int64 expected_amount_vnd = 4;
+  // Số dư, đồng, >= 0.
+  int64 balance_vnd = 5;
+  // open hoặc closed.
+  string status = 6;
+  // Thời điểm mở.
+  google.protobuf.Timestamp created_at = 7;
+  // Thời điểm đóng.
+  optional google.protobuf.Timestamp closed_at = 8;
+}
+
+message QueueTreasuryRefMismatchRequest {
+  // transaction.treasury_reconciliation.id của dòng lệch; ghi vào sync_error_queue.treasury_reconciliation_id.
+  string treasury_reconciliation_id = 1;
+  // Mã giao dịch Kho bạc của bút toán.
+  string treasury_ref = 2;
+  // Số tiền bút toán, đồng.
+  int64 amount_vnd = 3;
+  // Nội dung chuyển khoản nguyên văn (đã che số định danh theo QT-F3 nếu người nộp ghi đúng mẫu).
+  string memo = 4;
+  // Ngày giá trị.
+  gddd.common.v1.CalendarDate value_date = 5;
+  // reconciliation_status của dòng (unmatched_reference, amount_mismatch, missing_in_platform...).
+  string reconciliation_status = 6;
+  // payment_transaction.id nếu đã đoán được lần nộp; ghi vào sync_error_queue.payment_transaction_id.
+  optional string payment_transaction_id = 7;
+  // case_id nếu đã đoán được hồ sơ; ghi vào sync_error_queue.case_id.
+  optional string case_id = 8;
+  // Mã phường, xã của hồ sơ nếu đã đoán được; vắng mặt thì chỉ cán bộ phạm vi toàn thành phố thấy (V008).
+  optional string admin_unit_code = 9;
+}
+
+message QueueTreasuryRefMismatchResponse {
+  // sync_error_queue.id.
+  string sync_error_id = 1;
+  // true khi lời gọi này tạo mục mới.
+  bool created = 2;
+}
+
+message CloseTreasuryRefMismatchRequest {
+  // treasury_reconciliation.id đã xếp hàng đợi.
+  string treasury_reconciliation_id = 1;
+  // resolution_action đã ghi ở transaction-service (manual_assign, no_action, confirm_external,
+  // confirm_platform; docs/04 mục 3.9).
+  string resolution_action = 2;
+  // Cán bộ quyết định (identity.officer.id).
+  string resolved_by_officer_id = 3;
+  // Thời điểm quyết định.
+  google.protobuf.Timestamp resolved_at = 4;
+  // Ghi chú xử lý (bắt buộc, chk_seq_resolution).
+  string resolution_note = 5;
+  // Id dòng nhật ký kiểm toán của quyết định do transaction-service ghi; cũng là
+  // ledger_record.record_id của sync_error_resolution (docs/04 QT-I9).
+  string resolution_audit_log_id = 6;
+}
+
+message CloseTreasuryRefMismatchResponse {
+  // sync_error_queue.id.
+  string sync_error_id = 1;
+}

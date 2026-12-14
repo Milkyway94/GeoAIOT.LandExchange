@@ -484,6 +484,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /admin/auth/logout:
+    post:
+      tags:
+      - officer-auth
+      summary: Cán bộ đăng xuất phiên hiện tại
+      description: |
+        Đề xuất của tài liệu, không phải bản chốt (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; docs/04
+        QT-SS10). Thu hồi phiên cán bộ của chính token gọi (theo sid): kết thúc officer_session với
+        end_reason logout, đưa sid vào danh sách thu hồi, phát security.session_revoked, ghi nhật ký đăng
+        nhập; rồi kết thúc phiên ở realm cán bộ của Keycloak (bằng refresh_token nếu có, không thì theo
+        sid qua API quản trị). Không cần mã quyền riêng ngoài phiên hợp lệ. Gọi lại với phiên đã thu hồi
+        trả 401. Không bỏ qua ghi nhật ký. Đường dẫn thuộc cụm quản trị (/api/v1/admin/**); POST
+        /auth/logout của cụm công khai giữ nguyên cho công dân.
+      security:
+      - officerToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Đã thu hồi phiên hiện tại, không có thân phản hồi
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
   /admin/users/{id}/sessions:
     get:
       tags:
@@ -1379,6 +1407,41 @@ paths:
         user.manage. Idempotency-Key bắt buộc (task T2.C3, docs/04 mục 1.6): mạng chậm bấm hai lần
         không tạo hai tài khoản; bản phát lại không chứa mật khẩu tạm.
   /admin/users/{id}:
+    get:
+      tags:
+      - officer-auth
+      summary: Một tài khoản cán bộ
+      description: |
+        Đề xuất của tài liệu (task T3.C4, từ báo cáo V3 ghi nhận G-05: đường dẫn này trả 405 vì hợp đồng
+        chỉ có PATCH, client phải đọc version từ danh sách). Cùng mã quyền user.list và cùng phạm vi với
+        GET /admin/users: tài khoản ngoài phạm vi trả 404 như không tồn tại. Chỉ trả cán bộ, không trả
+        công dân (ràng buộc 9). ETag là officer.version, dùng làm If-Match cho PATCH /admin/users/{id},
+        lock, unlock.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Thành công
+          headers:
+            ETag:
+              description: officer.version dạng "<version>".
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerSelf'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     patch:
       tags:
       - officer-auth
@@ -1958,6 +2021,7 @@ paths:
                         format: uuid
                       status:
                         type: string
+                        x-pg-enum: sync_error_status
                         enum:
                         - open
                         - investigating
@@ -2494,6 +2558,14 @@ paths:
       tags:
       - admin-units
       summary: Danh mục 103 phường, xã đang hiệu lực
+      description: |
+        Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
+        Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
+        khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
+        (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
+        tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+        công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
+        đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
       security:
       - officerToken: []
       parameters:
@@ -2510,7 +2582,7 @@ paths:
                   data:
                     type: array
                     items:
-                      type: object
+                      $ref: '#/components/schemas/AdminUnitAdmin'
                   meta:
                     $ref: '#/components/schemas/PageMeta'
         '401':
@@ -3189,6 +3261,10 @@ paths:
 
         Kết quả là gợi ý hiển thị, không phải phán quyết: phán quyết cuối là
         trigger ở cơ sở dữ liệu tại thời điểm tạo hoặc gửi hồ sơ.
+
+        Chỉ chủ sử dụng đang đứng tên thửa gọi được; người khác, kể cả người thừa
+        kế lập hồ sơ thừa kế, nhận 403 (task T3.C3, đề xuất; QT-C2a: màn C-19 không
+        gọi endpoint này, ma trận tương thích kiểm ở POST /cases).
       parameters:
       - name: parcel_code
         in: path
@@ -3639,7 +3715,20 @@ paths:
         mở, còn mở được hình thức nào thì do ma trận tương thích quyết định.
 
         Công dân phải là chủ sử dụng đang đứng tên hoặc người được uỷ quyền đang
-        hiệu lực có submit_case trong scope_actions.
+        hiệu lực có submit_case trong scope_actions. Ngoại lệ thừa kế (QT-C2a, task
+        T3.C2, đề xuất, CC-207): case_type = inheritance thì người lập hồ sơ là người
+        thừa kế, khai decedent_national_id; số này băm rồi đối chiếu với chủ sử dụng
+        đang đứng tên của thửa, không khớp thì 403 PERMISSION_DENIED như người không
+        có quyền (không cho biết lý do). Khớp thì hệ thống tự tạo dòng case_party vai
+        decedent từ parcel_owner và dòng vai heir của người lập hồ sơ (họ tên, số
+        định danh lấy từ identity-service qua ResolveCitizenBySubject, task T3.C3).
+        Với thừa kế, kiểm trade_status và ma trận tương thích chỉ SAU khi đối chiếu
+        khớp (task T3.C3, đề xuất): người không khớp chỉ nhận 403, không đọc được
+        tình trạng hồ sơ của thửa. Người thừa kế không gọi được allowed-case-types
+        của thửa (403, chỉ chủ sử dụng đang đứng tên); C-19 không gọi endpoint đó.
+
+        Tạo hồ sơ ghi transaction_case.current_certificate_id (Giấy chứng nhận đang
+        issued của thửa lúc lập hồ sơ, task T3.C3, đề xuất), dùng ở QT-F15a.
 
         QT-C4a (task T2.C10, đề xuất): không sinh được mã hồ sơ thì 422
         PARCEL_NOT_TRADABLE, không 500, không tạo nháp: số tờ bản đồ không phải số
@@ -3696,6 +3785,15 @@ paths:
                   - string
                   - 'null'
                   format: uuid
+                decedent_national_id:
+                  type: string
+                  pattern: ^[0-9]{12}$
+                  writeOnly: true
+                  description: |
+                    Số định danh cá nhân của người để lại di sản (QT-C2a, task T3.C2,
+                    đề xuất, CC-207). Bắt buộc khi case_type = inheritance; gửi với
+                    hình thức khác thì 400 VALIDATION_FAILED. Chỉ lưu băm và dạng che,
+                    không lưu số rõ, không trả lại trong phản hồi.
       responses:
         '201':
           description: Đã tạo
@@ -4047,14 +4145,22 @@ paths:
                   $ref: '#/components/schemas/PaymentMethod'
       responses:
         '201':
-          description: Đã tạo khoản cọc
+          description: |
+            Đã tạo đơn nộp tiền cọc; khoản cọc CHƯA có (đề xuất của tài liệu, task T3.C1, theo hiện thực
+            T3.2). Bản ghi escrow_deposit chỉ sinh khi đối soát Kho bạc khớp (docs/01 mục 10.2), nên phản
+            hồi là dạng chờ: deposited_at, hold_until null, movements rỗng, kèm payment_order để công dân
+            chuyển khoản hoặc sang Cổng thanh toán.
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    $ref: '#/components/schemas/EscrowDeposit'
+                    $ref: '#/components/schemas/EscrowDepositPending'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
   /complaints:
@@ -4254,6 +4360,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/OfficerCaseDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là
+                giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -4666,6 +4778,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version hiện tại của hồ sơ (transaction_case.version), dạng "<version>"; là
+                giá trị If-Match của mọi thao tác ghi trên hồ sơ, kể cả PATCH verification (docs/04 QT-VD1).
+              schema:
+                type: string
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -4689,6 +4807,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version của hồ sơ (transaction_case.version) sau khi đọc lại, dạng "<version>";
+                refresh không đổi trạng thái hồ sơ (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -4789,6 +4913,25 @@ paths:
             $ref: '#/components/schemas/EscrowStatus'
         style: form
         explode: false
+      - name: case_code
+        in: query
+        description: Tìm theo mã hồ sơ, khớp đúng hoặc tiền tố (artboard A-07; đề xuất của tài liệu, task
+          T3.C1).
+        schema:
+          type: string
+          maxLength: 32
+      - name: deposited_from
+        in: query
+        description: Ngày nộp cọc từ (giờ Việt Nam, tính cả).
+        schema:
+          type: string
+          format: date
+      - name: deposited_to
+        in: query
+        description: Ngày nộp cọc đến (giờ Việt Nam, tính cả). Trước deposited_from thì 400.
+        schema:
+          type: string
+          format: date
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -4832,6 +4975,7 @@ paths:
               - amount_vnd
               - treasury_ref
               - occurred_at
+              - signature
               properties:
                 movement_type:
                   $ref: '#/components/schemas/EscrowMovementType'
@@ -4848,6 +4992,11 @@ paths:
                   type: string
                 note:
                   type: string
+                signature:
+                  $ref: '#/components/schemas/Signature'
+                  description: Chữ ký số cá nhân của cán bộ ghi nhận (đề xuất của tài liệu, task T3.C1;
+                    QT-SIG1-QT-SIG5, action_code escrow.movement_record). Biến động tiền cọc là dữ liệu
+                    tài chính có hệ quả pháp lý; ghi nhật ký kiểm toán và ghi mốc.
       responses:
         '201':
           description: Đã ghi nhận
@@ -4858,12 +5007,201 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/EscrowMovement'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/ForbiddenDecision'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /admin/escrow/{id}/dispute:
+    post:
+      tags:
+      - finance
+      summary: Ghi nhận mở tranh chấp tiền cọc
+      description: |
+        Đề xuất của tài liệu (task T3.C1; BR-044). Cán bộ GHI NHẬN việc hai bên không thống nhất về
+        tiền cọc: holding hoặc overdue sang disputed, phát escrow.disputed. Tiền giữ nguyên tại Kho bạc
+        đến khi có thoả thuận của hai bên hoặc phán quyết của toà; sàn không phán quyết, không ra lệnh
+        giải ngân hay hoàn trả khoản đang disputed (CLAUDE.md ràng buộc 5). Quyền escrow.dispute.record.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowDisputeOpenRequest'
+      responses:
+        '200':
+          description: Đã ghi nhận tranh chấp
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /admin/escrow/{id}/dispute/close:
+    post:
+      tags:
+      - finance
+      summary: Ghi nhận căn cứ đóng tranh chấp tiền cọc
+      description: |
+        Đề xuất của tài liệu (task T3.C1; BR-045). Ra khỏi disputed chỉ bằng hai căn cứ do bên khác lập:
+        văn bản thoả thuận của hai bên có công chứng, hoặc bản án, quyết định của toà. Cán bộ ghi nhận
+        loại căn cứ, số, ngày, SHA-256 tệp văn bản và ký số (action_code escrow.dispute_close); khoản cọc
+        về holding. Giải ngân hay hoàn trả theo căn cứ đó là lệnh riêng (escrow.release_order,
+        escrow.refund_order). Sàn không phán quyết. Cách đưa tệp văn bản lên: CC-202.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscrowDisputeCloseRequest'
+      responses:
+        '200':
+          description: Đã ghi nhận căn cứ, khoản cọc về holding
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/EscrowDeposit'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
+  /admin/cases/{id}/start-registration:
+    post:
+      tags:
+      - cases-officer
+      summary: Bắt đầu đăng ký biến động (bước 7)
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). contract_signing sang registering. Điều
+        kiện: đã có kết quả công chứng (notary.result_received); với chuyển nhượng, tặng cho, thừa kế đã có
+        thông báo nghĩa vụ tài chính (tax.notice_received). Thiếu điều kiện: 422 CASE_INVALID_TRANSITION.
+        Quyền case.register, phạm vi địa bàn. Ghi nhật ký kiểm toán, ghi mốc case_step_change.
+        Kết quả công chứng và thông báo thuế chỉ vào qua sự kiện của integration-gateway, không có endpoint
+        nhập tay (CC-199).
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseStartRegistrationRequest'
+      responses:
+        '200':
+          description: Đã chuyển sang registering
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseRegistrationResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /admin/cases/{id}/complete-registration:
+    post:
+      tags:
+      - cases-officer
+      summary: Hoàn tất đăng ký biến động (bước 7)
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). registering sang completed. Chuyển nhượng,
+        tặng cho, thừa kế bắt buộc new_certificate_id (Giấy chứng nhận mới); thế chấp, cho thuê không có
+        (null hoặc vắng). Không còn khoản thu unpaid hoặc pending_settlement lớn hơn 0 đồng (task T3.C4,
+        đề xuất, QT-F27: khoản 0 đồng trên thông báo thuế ghi waived, khoản unpaid 0 đồng cũ không chặn). Bắt buộc ký số cá nhân (action_code
+        case.complete_registration, QT-SIG1-QT-SIG5): không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm
+        được 502 INTEGRATION_UNAVAILABLE. Quyền case.register. Ghi nhật ký kiểm toán, ghi mốc tức thời
+        case_approval (quyết định hành chính, CLAUDE.md ràng buộc 6); phát case.completed.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: '#/components/parameters/IdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseCompleteRegistrationRequest'
+      responses:
+        '200':
+          description: Đã hoàn tất
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseRegistrationResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/OfficerUnauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenDecision'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/DbConstraintViolation'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/reconciliations:
     get:
       tags:
@@ -5181,7 +5519,10 @@ paths:
       tags:
       - cases-citizen
       summary: Khai điều khoản thế chấp
-      description: Chỉ khi state = draft và case_type = mortgage.
+      description: |
+        Chỉ khi state = draft và case_type = mortgage. If-Match là version của hồ sơ (transaction_case.version),
+        không phải version của dòng detail; ghi thành công tăng version hồ sơ, ETag phản hồi là version hồ sơ mới
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: '#/components/parameters/IdPath'
       - $ref: '#/components/parameters/IfMatch'
@@ -5201,6 +5542,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseMortgageDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -5222,6 +5565,8 @@ paths:
         Chỉ khi state = draft và case_type = lease. lease_to vượt
         land_parcel.term_end_date của thửa có thời hạn thì trả 422
         CASE_LEASE_TERM_EXCEEDS_LAND_TERM kèm error.reason nguyên văn.
+        If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: '#/components/parameters/IdPath'
       - $ref: '#/components/parameters/IfMatch'
@@ -5241,6 +5586,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseLeaseDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -5261,6 +5608,8 @@ paths:
       description: |
         Chỉ khi state = draft và case_type = inheritance. Người nhận và tỷ lệ phần
         nhận khai ở PATCH /cases/{id} với các dòng vai heir, không khai ở đây.
+        If-Match là version của hồ sơ (transaction_case.version), không phải version của dòng detail
+        (QT-MD8, task T3.C2, theo hiện thực T3.4).
       parameters:
       - $ref: '#/components/parameters/IdPath'
       - $ref: '#/components/parameters/IfMatch'
@@ -5280,6 +5629,8 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/CaseInheritanceDetail'
+                  meta:
+                    $ref: '#/components/schemas/IgnoredFieldsMeta'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -5677,8 +6028,23 @@ paths:
       tags:
       - finance
       summary: Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch
+      description: Lược đồ data theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1). Số liệu trong
+        phạm vi địa bàn của cán bộ.
       security:
       - officerToken: []
+      parameters:
+      - name: from
+        in: query
+        description: Đầu kỳ thu ngân sách (ngày, giờ Việt Nam). Vắng thì ngày đầu tháng hiện tại.
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        description: Cuối kỳ (tính cả). Vắng thì hôm nay. Trước from thì 400.
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           description: Thành công
@@ -5688,7 +6054,9 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/EscrowSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -5799,6 +6167,11 @@ paths:
       tags:
       - finance
       summary: Chạy đối soát Kho bạc ngay
+      description: |
+        Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). Thân là đối tượng rỗng: cửa sổ sao kê do
+        hệ thống tính (reconcile_lookback_days ngày gần nhất, cấu hình), không cho chọn khoảng để không
+        đối soát lại tuỳ ý. Bút toán đã đối soát trước đó bỏ qua (already_reconciled_count). Đầu nối Kho
+        bạc chưa kết nối: 502 INTEGRATION_UNAVAILABLE.
       security:
       - officerToken: []
       requestBody:
@@ -5806,9 +6179,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/ReconciliationRunRequest'
       responses:
         '200':
           description: Thành công
@@ -5818,7 +6189,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/ReconciliationRunResult'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -5827,6 +6198,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '502':
+          $ref: '#/components/responses/IntegrationUnavailable'
   /admin/reject-reasons:
     get:
       tags:
@@ -6406,6 +6779,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/VerificationDetail'
+          headers:
+            ETag:
+              description: version mới của hồ sơ (transaction_case.version) sau khi nhận việc, dạng "<version>"
+                (docs/04 QT-VD1).
+              schema:
+                type: string
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '404':
@@ -7348,6 +7727,7 @@ paths:
                       status:
                         type: string
                         description: Giá trị export_request_status.
+                        x-pg-enum: export_request_status
                         enum:
                         - pending_approval
                         - approved
@@ -8077,6 +8457,7 @@ paths:
                     nháp.
                 channel:
                   type: string
+                  x-pg-enum: notification_channel
                   enum:
                   - zalo
                   - sms
@@ -8523,6 +8904,16 @@ paths:
               required:
               - report_code
               - format
+              if:
+                required:
+                - report_code
+                properties:
+                  report_code:
+                    const: treasury_reconciliation
+              then:
+                properties:
+                  filters:
+                    $ref: '#/components/schemas/TreasuryReconciliationExportFilters'
               properties:
                 report_code:
                   type: string
@@ -8535,8 +8926,10 @@ paths:
                   - escrow_balance
                   - audit_trail
                   - case_list
+                  - integration_call_log
+                  - treasury_reconciliation
                   description: |
-                    Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                    Giá trị của chk_export_report_code (reporting V001, V003, V004). Sửa ở task T2.C5: bản trước ghi "trùng
                     đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
                     case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
                     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
@@ -8544,10 +8937,17 @@ paths:
                     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
                     filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
                     (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                    integration_call_log (T3.C1, đề xuất) — nhật ký gọi kết nối vượt ngưỡng phê duyệt (QT-IL7), filters
+                    là bộ lọc của POST /admin/integrations/api-calls/export, quyền integration.log.export, không có
+                    dữ liệu cá nhân; treasury_reconciliation (T3.C1, đề xuất) — bảng đối soát Kho bạc (A-07), filters là
+                    tham số lọc của GET /admin/reconciliations, quyền treasury.reconcile.read, có dữ liệu cá nhân đã che,
+                    quản trị hệ thống không tạo được.
                 filters:
                   type: object
                   additionalProperties: true
-                  description: Tham số truy vấn của báo cáo nguồn.
+                  description: |
+                    Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                    TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
                 format:
                   type: string
                   enum:
@@ -8583,6 +8983,7 @@ paths:
                         type: string
                       status:
                         type: string
+                        x-pg-enum: export_request_status
                         enum:
                         - pending_approval
                         - approved
@@ -10052,7 +10453,8 @@ paths:
       summary: Trạng thái tám đầu nối hệ thống ngoài
       description: |
         Toà án nhân dân và Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối;
-        trường risk_note nêu rõ rủi ro của việc nhập tay.
+        trường risk_note nêu rõ rủi ro của việc nhập tay. Quyền integration.read (thêm ở
+        task T3.C1, đề xuất; hiện thực T3.1 đang mượn integration.log.read).
       security:
       - officerToken: []
       responses:
@@ -10099,8 +10501,12 @@ paths:
                   received:
                     type: boolean
                     const: true
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
   /admin/integrations/api-calls:
     get:
       tags:
@@ -10108,10 +10514,42 @@ paths:
       summary: Nhật ký gọi kết nối, phân trang theo con trỏ
       description: |
         Nhật ký gọi kết nối, phân trang theo con trỏ. Lọc theo đầu nối, mã kết
-        quả, khoảng thời gian, độ trễ.
+        quả, khoảng thời gian, độ trễ, mã hồ sơ (tham số theo hiện thực T3.1; case_code
+        thêm ở task T3.C1, đề xuất, cần cột integration_call_log.case_code của land_parcel
+        V013). Tham số lạ: 400. Phạm vi: QT-IL6.
       security:
       - officerToken: []
       parameters:
+      - name: endpoint_code
+        in: query
+        schema:
+          type: string
+      - name: result_code
+        in: query
+        description: Khớp chính xác một mã của danh mục IntegrationResultCode (QT-IL10).
+        schema:
+          $ref: '#/components/schemas/IntegrationResultCode'
+      - name: occurred_from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: occurred_to
+        in: query
+        description: Phải sau occurred_from.
+        schema:
+          type: string
+          format: date-time
+      - name: min_latency_ms
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: case_code
+        in: query
+        schema:
+          type: string
+          pattern: ^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
       responses:
@@ -10138,7 +10576,11 @@ paths:
       - integrations
       summary: Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3
       description: |
-        Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12.
+        Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12. Theo hiện thực T3.1
+        (đề xuất của tài liệu, task T3.C1): dưới ngưỡng export_approval_records trả thẳng các
+        dòng siêu dữ liệu (không có nội dung thông điệp, QT-IL4); vượt ngưỡng thì 422
+        EXPORT_APPROVAL_REQUIRED và giao diện tạo yêu cầu POST /api/v1/admin/exports với
+        report_code integration_call_log, filters là thân yêu cầu này (QT-IL7).
       security:
       - officerToken: []
       requestBody:
@@ -10146,9 +10588,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/IntegrationCallFilter'
       responses:
         '201':
           description: Thành công
@@ -10158,7 +10598,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/IntegrationCallExport'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -10292,7 +10732,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/VerboseLoggingWindowView'
         '400':
           $ref: '#/components/responses/ValidationError'
         '401':
@@ -10301,12 +10741,15 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
     delete:
       tags:
       - integrations
       summary: Tắt trước thời hạn
+      description: Không có cửa sổ đang mở thì 404.
       security:
       - officerToken: []
       parameters:
@@ -10324,7 +10767,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/VerboseLoggingWindowView'
         '401':
           $ref: '#/components/responses/OfficerUnauthorized'
         '403':
@@ -10525,27 +10968,42 @@ paths:
       tags:
       - webhooks
       summary: 'Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số'
-      security: []
+      description: |
+        Kiểm chữ ký trước khi đọc nội dung (sai: 401, ghi nhật ký kiểm toán
+        webhook.signature_invalid). Lần đến trùng notary_ref trả status duplicate, không phát
+        lại sự kiện. Hợp lệ thì phát notary.result_received (đề xuất của tài liệu, task T3.C1).
+        Lược đồ thân theo hiện thực T3.1; đặc tả thật của tổ chức công chứng: CC-18.
+      security:
+      - webhookSignature: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/NotaryWebhookPayload'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/WebhookReceipt'
+        '201':
+          description: Đã nhận, status = received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookReceipt'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
   /webhooks/treasury:
@@ -10556,28 +11014,41 @@ paths:
       description: |
         Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ. [CẦN CHỐT] Kho
         bạc chỉ cung cấp sao kê theo lịch hay có webhook — Kho bạc Nhà nước TP Cần
-        Thơ trả lời.
-      security: []
+        Thơ trả lời (CC-15). Kiểm chữ ký trước khi đọc nội dung (sai: 401). Lần đến
+        trùng notification_ref trả status duplicate. Hợp lệ thì phát
+        treasury.statement_entry_received (đề xuất của tài liệu, task T3.C1); không thay
+        đối soát định kỳ.
+      security:
+      - webhookSignature: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/TreasuryWebhookPayload'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/WebhookReceipt'
+        '201':
+          description: Đã nhận, status = received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookReceipt'
         '400':
           $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
 components:
@@ -10863,6 +11334,7 @@ components:
   schemas:
     CaseType:
       type: string
+      x-pg-enum: case_type
       enum:
       - transfer
       - gift
@@ -10883,6 +11355,7 @@ components:
         Thiếu thì bước gửi hồ sơ trả 422 CASE_TYPE_DETAIL_MISSING.
     CaseState:
       type: string
+      x-pg-enum: case_state
       enum:
       - draft
       - submitted
@@ -10906,11 +11379,13 @@ components:
         công dân thu hồi
     PartyKind:
       type: string
+      x-pg-enum: party_kind
       enum:
       - citizen
       - organization
     ParcelTradeStatus:
       type: string
+      x-pg-enum: parcel_trade_status
       enum:
       - tradable
       - restricted
@@ -10922,6 +11397,7 @@ components:
         tạm khoá do lệch dữ liệu với VNPT iLIS; chưa số hoá
     ParcelSyncStatus:
       type: string
+      x-pg-enum: parcel_sync_status
       enum:
       - matched
       - syncing
@@ -10931,12 +11407,14 @@ components:
       - not_found
     LandUseTermType:
       type: string
+      x-pg-enum: land_use_term_type
       enum:
       - indefinite
       - fixed_term
       description: Lâu dài; có thời hạn
     CertificateStatus:
       type: string
+      x-pg-enum: certificate_status
       enum:
       - issued
       - processing
@@ -10945,12 +11423,14 @@ components:
       - replaced
     OwnershipForm:
       type: string
+      x-pg-enum: ownership_form
       enum:
       - sole
       - joint_household
       - co_owned
     VerificationConditionCode:
       type: string
+      x-pg-enum: verification_condition_code
       enum:
       - has_certificate
       - no_dispute
@@ -10970,6 +11450,7 @@ components:
         căn cứ Luật Đất đai 2024, KHÔNG thuộc Điều 55: xem SupplementaryCheck.
     VerificationResult:
       type: string
+      x-pg-enum: verification_result
       enum:
       - pass
       - fail
@@ -10977,6 +11458,7 @@ components:
       - manual_check
     RestrictionType:
       type: string
+      x-pg-enum: restriction_type
       enum:
       - seizure
       - mortgage
@@ -10985,6 +11467,7 @@ components:
       - other
     RestrictionStatus:
       type: string
+      x-pg-enum: restriction_status
       enum:
       - active
       - expiring
@@ -10993,6 +11476,7 @@ components:
       - pending_review
     RestrictionSource:
       type: string
+      x-pg-enum: restriction_source
       enum:
       - ilis_sync
       - enforcement_agency
@@ -11002,12 +11486,14 @@ components:
       - officer_manual
     RestrictionImpact:
       type: string
+      x-pg-enum: restriction_impact
       enum:
       - block_all
       - partial_limit
       - informational
     DocumentSignatureStatus:
       type: string
+      x-pg-enum: document_signature_status
       enum:
       - valid
       - invalid
@@ -11015,6 +11501,7 @@ components:
       - not_applicable
     DocumentReviewStatus:
       type: string
+      x-pg-enum: document_review_status
       enum:
       - pending
       - accepted
@@ -11022,6 +11509,7 @@ components:
       - resubmit_required
     SyncErrorCode:
       type: string
+      x-pg-enum: sync_error_code
       enum:
       - e_mismatch_owner
       - e_area_diff
@@ -11031,6 +11519,7 @@ components:
       - e_other
     SyncErrorStatus:
       type: string
+      x-pg-enum: sync_error_status
       enum:
       - open
       - investigating
@@ -11038,6 +11527,7 @@ components:
       - ignored
     IntegrationStatus:
       type: string
+      x-pg-enum: integration_status
       enum:
       - healthy
       - degraded
@@ -11045,6 +11535,7 @@ components:
       - not_connected
     AnchorStatus:
       type: string
+      x-pg-enum: anchor_status
       enum:
       - pending
       - submitted
@@ -11052,6 +11543,7 @@ components:
       - failed
     AnchorNetwork:
       type: string
+      x-pg-enum: anchor_network
       enum:
       - local_hash_chain
       - besu
@@ -11075,6 +11567,7 @@ components:
         đang là primary của pha hiện tại. Xem docs/04-api.md mục 3.13a.
     AnchorRole:
       type: string
+      x-pg-enum: anchor_role
       enum:
       - primary
       - secondary
@@ -11086,6 +11579,7 @@ components:
         có cấu hình nào tắt được việc ghi mốc.'
     AnchorCrossCheckStatus:
       type: string
+      x-pg-enum: anchor_cross_check_status
       enum:
       - not_applicable
       - pending
@@ -11198,6 +11692,7 @@ components:
             (task T2.C1). Trường vẫn luôn có mặt.
         level:
           type: string
+          x-pg-enum: admin_unit_level
           enum:
           - city
           - ward
@@ -11779,6 +12274,15 @@ components:
         đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
         mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
         trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+
+        Hai dạng, không có dạng thứ ba (docs/04 QT-AP7, task T3.C4, đề xuất, từ báo cáo V3 ghi nhận G-09):
+        dạng lô (có id) mang đủ anchor_group_id, anchor_mode, network, anchor_role, status,
+        cross_check_status; khi status = confirmed thì có thêm merkle_root. Dạng chờ (id null hoặc vắng
+        mặt) chỉ nhận status = pending. Bên nhúng chỉ biết trạng thái mà không biết lô (ví dụ chỉ giữ
+        cờ "đã xác nhận" từ sự kiện) KHÔNG được trả {status: confirmed} trơn: phải đọc lô của lớp primary
+        qua gRPC AnchorService.GetRecordAnchorStatus hoặc BatchGetRecordAnchorStatus (trường anchors) để
+        trả dạng lô; đọc không được thì trả dạng chờ. Trả dạng chờ cho bản ghi thật ra đã xác nhận chỉ
+        làm giao diện hiện "đang chờ ghi mốc" (an toàn, không có mã giả), nhưng là lỗi của bên nhúng.
       required:
       - status
       if:
@@ -11795,8 +12299,21 @@ components:
         - anchor_role
         - status
         - cross_check_status
+        if:
+          properties:
+            status:
+              const: confirmed
+        then:
+          required:
+          - merkle_root
+          properties:
+            merkle_root:
+              type: string
+              minLength: 1
       else:
         properties:
+          status:
+            const: pending
           merkle_root:
             type: 'null'
           chain_id:
@@ -11820,6 +12337,7 @@ components:
             trị này. Đó là cách biểu diễn dual-write của Phase 2a.
         anchor_mode:
           type: string
+          x-pg-enum: anchor_mode
           enum:
           - batch
           - immediate
@@ -11888,6 +12406,7 @@ components:
           - 'null'
     SecondFactorMethod:
       type: string
+      x-pg-enum: second_factor_method
       enum:
       - totp
       - security_key
@@ -11898,6 +12417,7 @@ components:
         Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin.
     PrivacyRequestType:
       type: string
+      x-pg-enum: data_subject_request_type
       enum:
       - access
       - export
@@ -11911,6 +12431,7 @@ components:
         hạn chế xử lý; phản đối việc xử lý; rút lại đồng ý
     PrivacyRequestStatus:
       type: string
+      x-pg-enum: data_subject_request_status
       enum:
       - submitted
       - assigned
@@ -11920,6 +12441,7 @@ components:
       - overdue
     ConsentPurpose:
       type: string
+      x-pg-enum: consent_purpose
       enum:
       - case_processing
       - case_notification
@@ -11928,16 +12450,19 @@ components:
       - analytics
     ConsentStatus:
       type: string
+      x-pg-enum: consent_status
       enum:
       - granted
       - withdrawn
     IdentityLevel:
       type: string
+      x-pg-enum: identity_level
       enum:
       - level_1
       - level_2
     NotificationChannel:
       type: string
+      x-pg-enum: notification_channel
       enum:
       - zalo
       - sms
@@ -12135,7 +12660,8 @@ components:
     LogoutRequest:
       type: object
       additionalProperties: false
-      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2); dùng chung cho POST /admin/auth/logout
+        (task T3.C0, đề xuất).
       properties:
         refresh_token:
           type: string
@@ -12257,6 +12783,7 @@ components:
           $ref: '#/components/schemas/RegistryBranchRef'
         account_status:
           type: string
+          x-pg-enum: account_status
           enum:
           - active
           - locked
@@ -12326,6 +12853,13 @@ components:
             ngày của AccessReview.opened_at (Asia/Ho_Chi_Minh), cùng quy tắc đếm reviewed_count. Trả ngày
             thay cho cờ "đã rà soát trong đợt đang mở" vì một tài khoản có thể thuộc hai đợt đang mở
             (toàn thành phố và chi nhánh). Thêm ở task T2.C8 (báo cáo T2.13b), đề xuất (docs/04 mục 3.15).
+        version:
+          type: integer
+          readOnly: true
+          description: |
+            officer.version, giá trị If-Match của PATCH /admin/users/{id}, lock, unlock và các thao tác ghi
+            khác trên tài khoản. Thêm ở task T3.C4 (báo cáo V3 ghi nhận G-05), đề xuất; bản trước không có
+            trường này nên client không có nguồn version theo hợp đồng.
     Citizen:
       type: object
       description: |
@@ -12551,6 +13085,7 @@ components:
           description: received_at cộng đúng 72 giờ liên tục
         due_basis:
           type: string
+          x-pg-enum: data_subject_request_due_basis
           enum:
           - khoan_5_dieu_16_nd_13_2023
           - khoan_6_dieu_9_nd_13_2023
@@ -12620,6 +13155,7 @@ components:
               one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
     AccountStatus:
       type: string
+      x-pg-enum: account_status
       enum:
       - active
       - locked
@@ -12887,6 +13423,7 @@ components:
           format: date
         status:
           type: string
+          x-pg-enum: delegation_status
           enum:
           - pending_verification
           - active
@@ -13190,6 +13727,7 @@ components:
           type:
           - string
           - 'null'
+          x-pg-enum: listing_status
           enum:
           - pending_verification
           - published
@@ -13307,6 +13845,69 @@ components:
           - other
         is_tradable:
           type: boolean
+    AdminUnitAdmin:
+      type: object
+      description: |
+        Một đơn vị hành chính trong danh mục của cổng quản trị (GET /admin/admin-units, task T3.C0,
+        đề xuất của tài liệu). Cùng tên trường với AdminUnitRef công khai cho phần chung; thêm trường
+        phiên bản danh mục. Không có cấp huyện.
+      required:
+      - code
+      - name
+      - level
+      - status
+      - valid_from
+      - version
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        short_code:
+          type:
+          - string
+          - 'null'
+        level:
+          type: string
+          x-pg-enum: admin_unit_level
+          enum:
+          - city
+          - ward
+          - commune
+        parent_code:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          x-pg-enum: admin_unit_status
+          enum:
+          - active
+          - merged
+          - dissolved
+        valid_from:
+          type: string
+          format: date
+        valid_to:
+          type:
+          - string
+          - 'null'
+          format: date
+        previous_code:
+          type:
+          - string
+          - 'null'
+        legal_basis:
+          type:
+          - string
+          - 'null'
+        legacy_province_code:
+          type:
+          - string
+          - 'null'
+          description: Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025
+        version:
+          type: integer
     AdminUnitMapping:
       type: object
       description: |
@@ -13439,6 +14040,7 @@ components:
               type: integer
     ListingStatus:
       type: string
+      x-pg-enum: listing_status
       enum:
       - pending_verification
       - published
@@ -13574,6 +14176,14 @@ components:
                 type:
                 - string
                 - 'null'
+              lease_to:
+                type:
+                - string
+                - 'null'
+                format: date
+                description: |
+                  Ngày kết thúc hợp đồng thuê (case_lease_detail.lease_to) khi case_type = lease và đã khai;
+                  null với hình thức khác. T3.C2, đề xuất (artboard SubmitLease "Hợp đồng đến ...").
         allowed:
           type: array
           minItems: 5
@@ -13613,6 +14223,7 @@ components:
                   null, nhưng reason vẫn hiện.
     CasePartyRole:
       type: string
+      x-pg-enum: case_party_role
       enum:
       - transferor
       - transferee
@@ -13637,20 +14248,25 @@ components:
         delegate, notary_office dùng cho mọi hình thức.
     InheritanceBasis:
       type: string
+      x-pg-enum: inheritance_basis
       enum:
       - will
       - law
       description: Enum inheritance_basis. Căn cứ thừa kế theo di chúc; theo pháp luật.
     LeaseRentCycle:
       type: string
+      x-pg-enum: lease_rent_cycle
       enum:
       - monthly
       - quarterly
+      - semiannual
       - yearly
       - lump_sum
-      description: Enum lease_rent_cycle. Kỳ trả tiền thuê.
+      description: Enum lease_rent_cycle. Kỳ trả tiền thuê (transaction V009 thêm semiannual, sáu tháng
+        một lần; T3.C3).
     SupplementaryCheckCode:
       type: string
+      x-pg-enum: supplementary_check_code
       enum:
       - no_right_restriction
       description: Kiểm bổ sung NGOÀI Điều 55. no_right_restriction là kiểm "không bị hạn chế quyền" (quy
@@ -13773,6 +14389,7 @@ components:
           format: date-time
     VerificationDataSource:
       type: string
+      x-pg-enum: verification_data_source
       enum:
       - ilis
       - national_population_db
@@ -13783,6 +14400,7 @@ components:
       - officer_manual
     RiskFlagCode:
       type: string
+      x-pg-enum: risk_flag_code
       enum:
       - low_price
       - quick_resale
@@ -13792,6 +14410,7 @@ components:
       - area_mismatch
     FeeType:
       type: string
+      x-pg-enum: fee_type
       enum:
       - personal_income_tax
       - registration_fee
@@ -13799,8 +14418,10 @@ components:
       - change_registration_fee
       - notary_fee
       - other
+      - mortgage_registration_fee
     FeeStatus:
       type: string
+      x-pg-enum: fee_status
       enum:
       - unpaid
       - pending_settlement
@@ -13809,11 +14430,24 @@ components:
       - cancelled
     FeePayerRole:
       type: string
+      x-pg-enum: fee_payer_role
       enum:
       - transferor
       - transferee
+      - donor
+      - donee
+      - heir
+      - mortgagor
+      - mortgagee
+      - lessor
+      - lessee
+      description: |
+        Enum fee_payer_role (transaction V009). Trùng vai case_party của bên nộp: chuyển nhượng
+        transferor, transferee; tặng cho donor, donee; thừa kế heir; thế chấp mortgagor, mortgagee;
+        cho thuê lessor, lessee (task T3.C2, đề xuất).
     PaymentMethod:
       type: string
+      x-pg-enum: payment_method
       enum:
       - online_gateway
       - bank_transfer
@@ -13824,6 +14458,7 @@ components:
         tài khoản Kho bạc Nhà nước.
     PaymentOrderStatus:
       type: string
+      x-pg-enum: payment_order_status
       enum:
       - created
       - pending
@@ -13833,6 +14468,7 @@ components:
       - cancelled
     PaymentTxnStatus:
       type: string
+      x-pg-enum: payment_txn_status
       enum:
       - created
       - pending
@@ -13842,6 +14478,7 @@ components:
       - refunded
     EscrowStatus:
       type: string
+      x-pg-enum: escrow_status
       enum:
       - holding
       - released
@@ -13850,6 +14487,7 @@ components:
       - disputed
     EscrowMovementType:
       type: string
+      x-pg-enum: escrow_movement_type
       enum:
       - deposit_in
       - release_out
@@ -13857,6 +14495,7 @@ components:
       - adjustment
     ReconciliationStatus:
       type: string
+      x-pg-enum: reconciliation_status
       enum:
       - matched
       - unmatched_reference
@@ -13866,6 +14505,7 @@ components:
       - resolved
     ComplaintType:
       type: string
+      x-pg-enum: complaint_type
       enum:
       - feedback
       - appeal
@@ -13873,6 +14513,7 @@ components:
       description: Phản ánh và kiến nghị; khiếu nại; tố cáo
     ComplaintStatus:
       type: string
+      x-pg-enum: complaint_status
       enum:
       - draft
       - submitted
@@ -13882,6 +14523,7 @@ components:
       - rejected
     SupplementStatus:
       type: string
+      x-pg-enum: supplement_status
       enum:
       - open
       - fulfilled
@@ -13908,6 +14550,7 @@ components:
                   format: uuid
                 media_type:
                   type: string
+                  x-pg-enum: listing_media_type
                   enum:
                   - image
                   - document
@@ -14025,6 +14668,42 @@ components:
           - string
           - 'null'
           format: date-time
+        is_me:
+          type: boolean
+          readOnly: true
+          description: |
+            true khi dòng này gắn với công dân đang đăng nhập (citizen_id trùng chủ thể của phiên). Phía cán
+            bộ luôn false. Giao diện dùng để nhận dòng của chính mình, nhất là dòng heir của người khai
+            hồ sơ thừa kế (QT-C2a). T3.C2, đề xuất.
+        is_minor:
+          type:
+          - boolean
+          - 'null'
+          readOnly: true
+          description: |
+            Chưa đủ 18 tuổi tại thời điểm lập hồ sơ, hệ thống suy từ ngày sinh trong dữ liệu dân cư; null là
+            chưa biết (chưa có đầu nối). Cờ để cán bộ xét riêng, không chặn gửi. T3.C2, đề xuất.
+        resides_abroad:
+          type:
+          - boolean
+          - 'null'
+          description: Đang ở nước ngoài, công dân tự khai; cán bộ xét riêng, không chặn gửi. T3.C2, đề
+            xuất.
+        tax_code:
+          type:
+          - string
+          - 'null'
+          description: Mã số doanh nghiệp, chỉ với party_kind = organization (chk_party_org_fields).
+        representative_name:
+          type:
+          - string
+          - 'null'
+          description: Người đại diện theo pháp luật của bên là tổ chức.
+        head_office_address:
+          type:
+          - string
+          - 'null'
+          description: Địa chỉ trụ sở của bên là tổ chức.
     VerificationCheck:
       allOf:
       - $ref: '#/components/schemas/VerificationCheckPublic'
@@ -14161,6 +14840,7 @@ components:
           additionalProperties: true
         status:
           type: string
+          x-pg-enum: risk_flag_status
           enum:
           - open
           - reviewed
@@ -14475,17 +15155,46 @@ components:
             required:
             - role
             - party_kind
+            description: |
+              Một bên giao dịch (QT-C9f, task T3.C2, làm rõ ở T3.C3; đề xuất). Có id: giữ dòng case_party
+              đã lưu, chỉ sửa các trường gửi kèm (share_pct, share_area_m2, relation_to_subject,
+              resides_abroad; tax_code, representative_name, head_office_address chỉ với dòng tổ chức);
+              role, party_kind và national_id không đổi qua id (issue immutable; đổi người thì bỏ dòng cũ,
+              thêm dòng mới). Dòng decedent của hồ sơ thừa kế không sửa trường nào (issue
+              decedent_managed_by_system, QT-C2a). Không có id: thêm dòng mới, national_id bắt buộc với
+              party_kind = citizen. Dòng đã lưu vắng trong mảng: dòng thường bị xoá; dòng của người lập
+              hồ sơ và dòng decedent không bắt buộc gửi lại, vắng thì giữ nguyên; dòng mà *-detail đang
+              trỏ tới (ngoài hai loại trên) bắt buộc gửi lại, vắng trả 400 VALIDATION_FAILED, details
+              issue = party_referenced (không thêm mã lỗi mới).
             properties:
+              id:
+                type: string
+                format: uuid
+                description: id của dòng case_party đã lưu (CaseParty.id). Không thuộc hồ sơ này thì 400.
               role:
                 $ref: '#/components/schemas/CasePartyRole'
               party_kind:
                 $ref: '#/components/schemas/PartyKind'
+              full_name:
+                type: string
+                description: Bắt buộc với party_kind = organization (tên tổ chức); với cá nhân lấy từ
+                  dữ liệu dân cư.
               national_id:
                 type: string
+                pattern: ^[0-9]{12}$
+                writeOnly: true
                 description: Hệ thống đối chiếu Cơ sở dữ liệu quốc gia về dân cư; không phải nộp ảnh giấy
-                  tờ
+                  tờ. Chỉ gửi khi thêm dòng mới (không có id).
               tax_code:
                 type: string
+              representative_name:
+                type: string
+              head_office_address:
+                type: string
+              resides_abroad:
+                type:
+                - boolean
+                - 'null'
               share_pct:
                 type:
                 - number
@@ -14801,6 +15510,27 @@ components:
           - integer
           - 'null'
           format: int64
+        transaction_value_vnd:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: |
+            Giá trị giao dịch đem so ngưỡng duyệt hai cấp (BR-060 theo hình thức, task T3.C2,
+            đề xuất, CC-208). Null khi không xác định được.
+        transaction_value_basis:
+          type: string
+          enum:
+          - declared_price
+          - reference_price
+          - secured_amount
+          - total_rent
+          - none
+          description: |
+            Căn cứ của transaction_value_vnd: declared_price giá khai (transfer; gift, inheritance
+            khi có khai); reference_price giá tham chiếu bảng giá nhân K (gift, inheritance không
+            khai giá); secured_amount số tiền nghĩa vụ được bảo đảm (mortgage); total_rent tổng
+            tiền thuê cả thời hạn (lease); none không xác định được.
         message:
           type:
           - string
@@ -14897,6 +15627,21 @@ components:
                 type: integer
               unassigned:
                 type: integer
+    IgnoredFieldsMeta:
+      type: object
+      required:
+      - ignored_fields
+      description: |
+        Trường chỉ đọc client gửi lên bị bỏ qua (QT-MD5, task T3.C2, đề xuất): không lỗi, không
+        ghi, liệt kê ở đây để giao diện biết. Mảng rỗng khi không có.
+      properties:
+        ignored_fields:
+          type: array
+          items:
+            type: string
+          examples:
+          - - registration_no
+            - registered_at
     CaseMortgageDetail:
       type: object
       required:
@@ -14930,6 +15675,29 @@ components:
           type:
           - string
           - 'null'
+          description: |
+            Mã tổ chức tín dụng. Chưa có danh mục và endpoint danh mục (CC-85): giai đoạn này giao diện cho
+            nhập tên tự do vào credit_institution_name, mã để trống.
+        credit_institution_branch:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Chi nhánh, phòng giao dịch nơi ký hợp đồng thế chấp (artboard SubmitMortgage; T3.C2,
+            đề xuất).
+        loan_purpose:
+          type:
+          - string
+          - 'null'
+          enum:
+          - business
+          - housing
+          - consumption
+          - other
+          - null
+          description: |
+            Mục đích vay: sản xuất kinh doanh, xây dựng sửa chữa nhà ở, tiêu dùng, khác. Thông tin thống kê,
+            không ảnh hưởng điều kiện (T3.C2, đề xuất; chk_mortgage_loan_purpose).
         secured_amount_vnd:
           type: integer
           format: int64
@@ -15025,6 +15793,12 @@ components:
         sublease_allowed:
           type: boolean
           default: false
+        land_use_purpose:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: Mục đích sử dụng đất trong thời gian thuê (artboard SubmitLease; T3.C2, đề xuất).
         land_term_end_date:
           type:
           - string
@@ -15078,6 +15852,21 @@ components:
           - string
           - 'null'
           format: date-time
+        decedent_died_on:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: |
+            Ngày mất của người để lại di sản, công dân khai theo giấy chứng tử; cán bộ đối chiếu ở bước 3
+            (T3.C2, đề xuất, CC-207). Khi có đầu nối Cơ sở dữ liệu quốc gia về dân cư thì hệ thống điền.
+        decedent_last_residence_text:
+          type:
+          - string
+          - 'null'
+          maxLength: 300
+          description: Nơi thường trú cuối cùng của người để lại di sản, như trên giấy chứng tử. Cùng
+            nguồn.
         share_mode:
           type: string
           enum:
@@ -15149,6 +15938,12 @@ components:
           - string
           - 'null'
           format: date
+          description: |
+            Ngày cơ quan duyệt ô này. Null nghĩa là Văn phòng Đăng ký đất đai chưa duyệt ô (cả 25 ô đang null).
+            Sửa ở task T3.C4 (đề xuất, docs/01 mục 3.4 "Ba trạng thái hiển thị của một ô", artboard C-17):
+            approved_at = null KHÔNG tự làm ô thành "chờ duyệt". is_compatible = true hiển thị "Được";
+            "Chờ duyệt" chỉ ở hai cặp tài liệu suy ra (transfer-lease, mortgage-mortgage) khi approved_at
+            null; còn lại "Không".
         version:
           type: integer
           readOnly: true
@@ -15190,6 +15985,18 @@ components:
           format: int64
         payer_role:
           $ref: '#/components/schemas/FeePayerRole'
+        payer_party_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: case_party.id của bên nộp (thêm ở T3.C1, đề xuất). null khi khoản chưa gán bên
+            cụ thể.
+        is_mine:
+          type: boolean
+          description: Thêm ở T3.C1 (đề xuất). Chỉ có nghĩa với phiên công dân; true khi case_party của
+            payer_party_id có citizen_id là công dân đang đăng nhập. Web dùng cờ này, không so national_id_masked.
+            Phiên cán bộ luôn false.
         payer_name:
           type: string
         status:
@@ -15266,6 +16073,14 @@ components:
         id:
           type: string
           format: uuid
+        order_kind:
+          type: string
+          enum:
+          - fee
+          - escrow_deposit
+          description: |
+            payment_order.order_kind (transaction V009, task T3.C2, đề xuất): fee đơn nộp nghĩa vụ
+            tài chính, escrow_deposit đơn nộp tiền cọc.
         order_code:
           type: string
           examples:
@@ -15370,9 +16185,11 @@ components:
         Tiền giữ tại tài khoản Kho bạc Nhà nước. Sàn không có quyền rút tiền.
         Hợp đồng công chứng xong thì giải ngân cho bên bán trong 2 ngày làm việc.
         Quá 30 ngày chưa ký thì cảnh báo, cán bộ liên hệ hai bên trước khi xử lý.
-        Giao dịch bị dừng do tranh chấp hoặc ngăn chặn thì hoàn trả nguyên vẹn.
-        Hai bên không thống nhất thì tiền giữ nguyên tại Kho bạc đến khi có thoả
-        thuận hoặc phán quyết của toà; sàn không phán quyết.
+        Hồ sơ tạm dừng vì bất kỳ lý do nào (văn bản ngăn chặn, tranh chấp đang thụ
+        lý, lệch dữ liệu với iLIS) thì tiền cọc giữ nguyên tại Kho bạc, hệ thống
+        không tự hoàn trả (BR-043, QD-COC-01). Hai bên không thống nhất thì tiền
+        giữ nguyên tại Kho bạc đến khi có thoả thuận của hai bên có công chứng
+        hoặc phán quyết của toà (BR-044, BR-045); sàn không phán quyết.
       properties:
         id:
           type: string
@@ -15426,11 +16243,285 @@ components:
           type:
           - string
           - 'null'
+        dispute_closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thêm ở T3.C1 (đề xuất). Lần đóng tranh chấp gần nhất.
+        dispute_resolution_kind:
+          oneOf:
+          - $ref: '#/components/schemas/EscrowDisputeResolutionKind'
+          - type: 'null'
+        dispute_resolution_document_no:
+          type:
+          - string
+          - 'null'
+        dispute_resolution_document_date:
+          type:
+          - string
+          - 'null'
+          format: date
         movements:
           type: array
           items:
             $ref: '#/components/schemas/EscrowMovement'
         version:
+          type: integer
+    EscrowDepositPending:
+      type: object
+      description: |
+        Phản hồi của POST /cases/{id}/escrow (đề xuất của tài liệu, task T3.C1, theo hiện thực T3.2):
+        đơn nộp tiền cọc đã tạo, khoản cọc chưa có. deposited_at, hold_until luôn null, movements rỗng
+        cho tới khi đối soát Kho bạc khớp; khi đó GET /cases/{id}/escrow trả EscrowDeposit.
+      required:
+      - case_id
+      - case_code
+      - amount_vnd
+      - deposited_at
+      - hold_until
+      - movements
+      - payment_order
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        depositor_name:
+          type: string
+        amount_vnd:
+          type: integer
+          format: int64
+        treasury_account_masked:
+          type: string
+        deposited_at:
+          type: 'null'
+        hold_until:
+          type: 'null'
+        movements:
+          type: array
+          maxItems: 0
+          items:
+            $ref: '#/components/schemas/EscrowMovement'
+        payment_order:
+          $ref: '#/components/schemas/PaymentOrder'
+    EscrowDisputeResolutionKind:
+      type: string
+      description: Căn cứ ra khỏi disputed (BR-045; CHECK chk_escrow_dispute_kind, transaction V008).
+      enum:
+      - parties_agreement_notarized
+      - court_judgment
+    EscrowDisputeOpenRequest:
+      type: object
+      required:
+      - dispute_note
+      additionalProperties: false
+      properties:
+        dispute_note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Ghi nhận nội dung hai bên không thống nhất; không phải nhận định của sàn.
+    EscrowDisputeCloseRequest:
+      type: object
+      required:
+      - resolution_kind
+      - resolution_basis
+      - document_no
+      - document_date
+      - document_sha256
+      - signature
+      additionalProperties: false
+      properties:
+        resolution_kind:
+          $ref: '#/components/schemas/EscrowDisputeResolutionKind'
+        resolution_basis:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Tóm tắt nội dung văn bản (ghi escrow_deposit.resolution_basis).
+        document_no:
+          type: string
+          minLength: 1
+          maxLength: 100
+        document_date:
+          type: string
+          format: date
+        document_sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: SHA-256 tệp văn bản, chữ thường. Tệp lưu ở document-service (CC-202).
+        signature:
+          $ref: '#/components/schemas/Signature'
+    CaseStartRegistrationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          maxLength: 2000
+    CaseCompleteRegistrationRequest:
+      type: object
+      required:
+      - signature
+      additionalProperties: false
+      properties:
+        new_certificate_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: |
+            Bắt buộc với transfer, gift, inheritance; null hoặc vắng với mortgage, lease. Phải là
+            certificate.id của chính thửa đất của hồ sơ, status issued, khác Giấy chứng nhận đang
+            có lúc lập hồ sơ (transaction_case.current_certificate_id, shared V005, task T3.C3; null thì
+            bỏ kiểm này) (QT-F15a, task T3.C2, đề xuất): cán bộ chọn trong certificates của
+            GET /admin/parcels/{id} sau khi đồng bộ iLIS (POST /admin/parcels/{id}/resync nếu
+            chưa thấy). Không thoả thì 422 CASE_INVALID_TRANSITION, details trường
+            new_certificate_id. Thứ tự cấp Giấy chứng nhận trên iLIS và hoàn tất trên sàn: CC-212.
+        registration_no:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 100
+          description: |
+            Số đăng ký thế chấp do cơ quan đăng ký đất đai cấp (case_mortgage_detail.registration_no,
+            QT-MD5). Bắt buộc với mortgage; vắng hoặc null với hình thức khác (gửi thì 400
+            VALIDATION_FAILED). Task T3.C2, đề xuất; CSDL chặn registered_at không kèm số
+            (chk_mortgage_registration_no).
+        note:
+          type: string
+          maxLength: 2000
+        signature:
+          $ref: '#/components/schemas/Signature'
+    CaseRegistrationResult:
+      type: object
+      required:
+      - case_id
+      - case_code
+      - state
+      - version
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        case_code:
+          type: string
+        state:
+          $ref: '#/components/schemas/CaseState'
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        new_certificate_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        version:
+          type: integer
+    EscrowSummary:
+      type: object
+      description: Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1).
+      required:
+      - escrow_by_status
+      - holding_total_vnd
+      - revenue_period
+      - pending_reconciliation_count
+      - mismatch_count
+      - last_reconciled_at
+      - treasury_account_masked
+      properties:
+        treasury_account_masked:
+          type:
+          - string
+          - 'null'
+          description: |
+            Tài khoản tạm giữ tiền cọc tại Kho bạc, che trừ bốn số cuối (cùng giá trị
+            EscrowListMeta.treasury_account_masked). Null khi chưa cấu hình (CC-15). Task T3.C2, đề xuất.
+        escrow_by_status:
+          type: object
+          description: Khoá là giá trị escrow_status (đủ năm khoá, kể cả khi bằng 0).
+          propertyNames:
+            $ref: '#/components/schemas/EscrowStatus'
+          additionalProperties:
+            type: object
+            required:
+            - count
+            - total_vnd
+            properties:
+              count:
+                type: integer
+              total_vnd:
+                type: integer
+                format: int64
+        holding_total_vnd:
+          type: integer
+          format: int64
+        revenue_period:
+          type: object
+          required:
+          - from
+          - to
+          - collected_vnd
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+            collected_vnd:
+              type: integer
+              format: int64
+        pending_reconciliation_count:
+          type: integer
+          description: Đơn nộp còn mở (created, pending, partially_paid) chờ đối soát.
+        mismatch_count:
+          type: integer
+          description: Dòng đối soát chưa khớp và chưa xử lý.
+        last_reconciled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    ReconciliationRunRequest:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+      description: |
+        Thân POST /admin/reconciliations/run: đối tượng rỗng (QT-F20). Đặt tên ở task T3.C2 (đề xuất)
+        để client sinh kiểu có tên; nội dung không đổi so với T3.C1.
+    ReconciliationRunResult:
+      type: object
+      description: Theo hiện thực T3.2 (đề xuất của tài liệu, task T3.C1).
+      required:
+      - statement_from
+      - statement_to
+      - line_count
+      - already_reconciled_count
+      - matched_count
+      - mismatch_count
+      - missing_in_treasury_count
+      properties:
+        statement_from:
+          type: string
+          format: date
+        statement_to:
+          type: string
+          format: date
+        line_count:
+          type: integer
+        already_reconciled_count:
+          type: integer
+        matched_count:
+          type: integer
+        mismatch_count:
+          type: integer
+        missing_in_treasury_count:
           type: integer
     EscrowMovement:
       type: object
@@ -15970,6 +17061,7 @@ components:
           description: false khi chưa có tệp biên lai (receipt_document_key trống).
     LandPricePosition:
       type: string
+      x-pg-enum: land_price_position
       enum:
       - position_1
       - position_2
@@ -16201,6 +17293,7 @@ components:
         quyết định giá trị này.'
     AuditCategory:
       type: string
+      x-pg-enum: audit_action_category
       enum:
       - auth
       - case_decision
@@ -16212,12 +17305,14 @@ components:
       - data_access
     AuditResult:
       type: string
+      x-pg-enum: audit_result
       enum:
       - success
       - failure
       - needs_review
     LedgerRecordType:
       type: string
+      x-pg-enum: ledger_record_type
       enum:
       - case_approval
       - case_rejection
@@ -16703,6 +17798,7 @@ components:
           minLength: 1
     NewsCategory:
       type: string
+      x-pg-enum: news_category
       enum:
       - policy
       - guide
@@ -16717,6 +17813,7 @@ components:
         docs/12-viec-can-chot.md, CC-117).
     PublishableContentStatus:
       type: string
+      x-pg-enum: publishable_content_status
       enum:
       - draft
       - published
@@ -16734,6 +17831,7 @@ components:
           type: string
         kind:
           type: string
+          x-pg-enum: document_template_kind
           enum:
           - administrative_form
           - notification_template
@@ -16751,6 +17849,7 @@ components:
           description: notification_template.channels; rỗng với biểu mẫu hành chính.
           items:
             type: string
+            x-pg-enum: notification_channel
             enum:
             - zalo
             - sms
@@ -16824,6 +17923,7 @@ components:
         status:
           type: string
           description: Enum notification_status.
+          x-pg-enum: notification_status
           enum:
           - queued
           - sent
@@ -16937,6 +18037,7 @@ components:
           uniqueItems: true
           items:
             type: string
+            x-pg-enum: notification_channel
             enum:
             - zalo
             - sms
@@ -17141,6 +18242,34 @@ components:
             additionalProperties:
               type: integer
               minimum: 0
+    TreasuryReconciliationExportFilters:
+      type: object
+      additionalProperties: false
+      description: |
+        filters của POST /admin/exports với report_code = treasury_reconciliation (QT-F13, task T3.C2,
+        đề xuất): đúng tham số lọc của GET /admin/reconciliations (transaction-service). Vắng khoá nào thì
+        không lọc theo khoá đó. Khoá lạ: 400 VALIDATION_FAILED.
+      properties:
+        status:
+          type: array
+          description: Giá trị enum reconciliation_status (transaction V001).
+          items:
+            type: string
+            x-pg-enum: reconciliation_status
+            enum:
+            - matched
+            - unmatched_reference
+            - amount_mismatch
+            - missing_in_treasury
+            - missing_in_platform
+            - resolved
+        reconciled_from:
+          type: string
+          format: date
+        reconciled_to:
+          type: string
+          format: date
+          description: Tính cả ngày này; trước reconciled_from thì 400.
     ReportMeta:
       type: object
       required:
@@ -17567,6 +18696,7 @@ components:
           $ref: '#/components/schemas/SyncErrorCode'
         severity:
           type: string
+          x-pg-enum: data_quality_severity
           enum:
           - low
           - medium
@@ -17607,6 +18737,7 @@ components:
           type: string
         value_type:
           type: string
+          x-pg-enum: data_quality_value_type
           enum:
           - integer
           - decimal
@@ -17664,6 +18795,7 @@ components:
           format: date-time
         status:
           type: string
+          x-pg-enum: periodic_report_status
           enum:
           - not_started
           - preparing
@@ -17710,6 +18842,7 @@ components:
           type: string
         frequency:
           type: string
+          x-pg-enum: report_frequency
           enum:
           - monthly
           - quarterly
@@ -17784,6 +18917,7 @@ components:
           format: date
         status:
           type: string
+          x-pg-enum: retention_due_status
           enum:
           - due
           - confirmed
@@ -18129,6 +19263,20 @@ components:
           type: string
         operation:
           type: string
+        direction:
+          type: string
+          x-pg-enum: integration_call_direction
+          enum:
+          - outbound
+          - inbound
+          description: integration_call_direction (land_parcel V001). Thêm vào đặc tả ở T3.C1 theo hiện
+            thực T3.1.
+        case_code:
+          type:
+          - string
+          - 'null'
+          description: Mã hồ sơ của lần gọi nếu có (integration_call_log.case_code, land_parcel V013,
+            T3.C1).
         occurred_at:
           type: string
           format: date-time
@@ -18137,7 +19285,7 @@ components:
           - integer
           - 'null'
         result_code:
-          type: string
+          $ref: '#/components/schemas/IntegrationResultCode'
         latency_ms:
           type: integer
         retry_count:
@@ -18176,6 +19324,198 @@ components:
           type: string
           format: uuid
           description: Phải khác người thực hiện
+    VerboseLoggingWindowView:
+      type: object
+      description: Cửa sổ gỡ lỗi đã bật (integration_verbose_window). Theo hiện thực T3.1, đề xuất của
+        tài liệu (T3.C1).
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        enabled_by_officer_id:
+          type: string
+          format: uuid
+        approved_by_officer_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        duration_minutes:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_by_officer_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        payload_retention_days:
+          type: integer
+    IntegrationResultCode:
+      type: string
+      pattern: ^(ok|not_found|schema_error|timeout|network_error|circuit_open|duplicate|signature_invalid|http_[1-5][0-9]{2})$
+      description: |
+        Danh mục integration_call_log.result_code (QT-IL10, task T3.C2, đề xuất; theo hiện thực Go của
+        integration-gateway). Lần gọi ra (outbound): ok (2xx), http_<mã HTTP> (đối tác trả mã khác 2xx,
+        hoặc kết quả nghiệp vụ trong dải chấp nhận), not_found, schema_error (2xx nhưng thân sai hợp đồng),
+        timeout, network_error, circuit_open (bộ ngắt mạch mở, không gọi). Lần nhận vào (inbound, webhook):
+        ok, duplicate (biên nhận trùng), signature_invalid, schema_error. Lọc theo mã HTTP cụ thể dùng
+        http_<mã>, ví dụ http_503. Thêm mã mới thì thêm vào đây và docs/04 QT-IL10 trước.
+      examples:
+      - ok
+      - http_503
+    IntegrationCallFilter:
+      type: object
+      additionalProperties: false
+      description: Bộ lọc kết xuất nhật ký gọi kết nối (theo hiện thực T3.1; case_code thêm ở T3.C1).
+      properties:
+        endpoint_code:
+          type: string
+        result_code:
+          $ref: '#/components/schemas/IntegrationResultCode'
+        occurred_from:
+          type: string
+          format: date-time
+        occurred_to:
+          type: string
+          format: date-time
+        min_latency_ms:
+          type: integer
+          minimum: 0
+        case_code:
+          type: string
+          pattern: ^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$
+    IntegrationCallExport:
+      type: object
+      required:
+      - record_count
+      - generated_at
+      - filters
+      - items
+      properties:
+        record_count:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        filters:
+          $ref: '#/components/schemas/IntegrationCallFilter'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrationApiCall'
+    WebhookReceipt:
+      type: object
+      required:
+      - webhook_ref
+      - receipt_id
+      - status
+      properties:
+        webhook_ref:
+          type: string
+          description: Mã tham chiếu của đối tác (notary_ref, notification_ref).
+        receipt_id:
+          type: string
+          format: uuid
+          description: integration_webhook_receipt.id.
+        status:
+          type: string
+          enum:
+          - received
+          - duplicate
+    NotaryWebhookPayload:
+      type: object
+      description: Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-18.
+      required:
+      - notary_ref
+      - dossier_ref
+      - case_code
+      - outcome
+      - notary_office
+      properties:
+        notary_ref:
+          type: string
+          minLength: 1
+        dossier_ref:
+          type: string
+          minLength: 1
+        case_code:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - notarized
+          - refused
+        contract_no:
+          type: string
+          description: Bắt buộc khi outcome = notarized.
+        notarized_at:
+          type: string
+          format: date-time
+          description: Bắt buộc khi outcome = notarized.
+        notary_office:
+          type: string
+        refusal_reason:
+          type: string
+          description: Bắt buộc khi outcome = refused.
+        document:
+          type: object
+          required:
+          - sha256
+          properties:
+            sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            signature_format:
+              type: string
+    TreasuryWebhookPayload:
+      type: object
+      description: Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-15.
+      required:
+      - notification_ref
+      - account_no
+      - treasury_ref
+      - direction
+      - amount_vnd
+      - value_date
+      - occurred_at
+      properties:
+        notification_ref:
+          type: string
+          minLength: 1
+        account_no:
+          type: string
+        treasury_ref:
+          type: string
+          minLength: 1
+        direction:
+          type: string
+          enum:
+          - credit
+          - debit
+        amount_vnd:
+          type: integer
+          format: int64
+          minimum: 1
+        memo:
+          type: string
+        value_date:
+          type: string
+          format: date
+        occurred_at:
+          type: string
+          format: date-time
     PaymentWebhookPayload:
       type: object
       required:
@@ -18355,6 +19695,7 @@ components:
     SyncJobType:
       type: string
       description: Enum sync_job_type (db/land_parcel/migrations).
+      x-pg-enum: sync_job_type
       enum:
       - ilis_full
       - ilis_delta
@@ -18385,6 +19726,7 @@ components:
         status:
           type: string
           description: Enum sync_job_status.
+          x-pg-enum: sync_job_status
           enum:
           - queued
           - running
@@ -18480,6 +19822,41 @@ components:
           type:
           - string
           - 'null'
+        is_active:
+          type: boolean
+          readOnly: true
+          description: integration_endpoint.is_active. Thêm vào đặc tả ở T3.C1 theo hiện thực T3.1.
+        version:
+          type: integer
+          readOnly: true
+          description: Dùng làm ETag cho PATCH (If-Match). Thêm vào đặc tả ở T3.C1.
+        calls_24h:
+          type: integer
+          readOnly: true
+          description: Số lần gọi trong 24 giờ qua (T3.C1, đề xuất; gom từ T3.3).
+        p95_latency_ms_24h:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Độ trễ phân vị 95 trong 24 giờ qua; null khi không có lần gọi (T3.C1, đề xuất).
+        success_rate_24h:
+          type:
+          - number
+          - 'null'
+          minimum: 0
+          maximum: 100
+          readOnly: true
+          description: |
+            Tỉ lệ thành công phần trăm, hai chữ số thập phân, của đầu nối này trong 24 giờ qua: số lần
+            gọi có error_class rỗng chia calls_24h. Null khi calls_24h = 0. Cùng cách tính và đơn vị với
+            IntegrationMeta.success_rate_24h (hiện thực T3.1). Task T3.C2, đề xuất; tính từ
+            integration_call_log, không đọc cột integration_endpoint.success_rate_24h (không duy trì).
+        rejected_24h:
+          type: integer
+          readOnly: true
+          description: Số lần gọi trong 24 giờ qua bị đối tác từ chối, tức error_class là auth hoặc rate_limit
+            (T3.C1, đề xuất).
     IntegrationMeta:
       type: object
       properties:

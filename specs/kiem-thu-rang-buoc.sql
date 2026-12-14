@@ -1129,7 +1129,8 @@ ON CONFLICT (endpoint_code, error_code,
   COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(ilis_parcel_id, ''),
-  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE status IN ('open', 'investigating')
 DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
 -- Lần nữa khi dòng mới còn mở: gom vào dòng mở.
@@ -1139,7 +1140,8 @@ ON CONFLICT (endpoint_code, error_code,
   COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(ilis_parcel_id, ''),
-  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE status IN ('open', 'investigating')
 DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
 SELECT status, occurrence_count FROM land_parcel.sync_error_queue WHERE ilis_parcel_id = 'GL-ILIS-571'
@@ -1597,3 +1599,251 @@ INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, act
 VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system','document_invalid');
 INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind)
 VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system');
+
+-- -----------------------------------------------------------------------------
+-- T66: hợp đồng dòng tiền và tích hợp (task T3.C1, đề xuất của tài liệu; identity V005, transaction V008,
+-- land_parcel V013, reporting V004). Bộ đếm order_code toàn thành phố; căn cứ đóng tranh chấp tiền cọc;
+-- gắn bên giao dịch; khoá dòng đối soát của hàng đợi e_treasury_ref; theo dõi tờ khai thuế; mã hồ sơ trong
+-- nhật ký gọi kết nối; report_code mới. 10 lệnh BI CHAN. Chạy bằng siêu người dùng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T66. (a) 93 ma quyen, 196 dong gan quyen; hai khoa cau hinh moi (fee_schedule_hdnd moi muc null)'
+SELECT count(*) AS so_ma_quyen FROM identity.permission;
+SELECT count(*) AS so_dong_gan FROM identity.role_permission;
+SELECT key, value FROM "transaction".system_setting
+ WHERE key IN ('escrow_release_due_working_days', 'fee_schedule_hdnd') ORDER BY key;
+\echo ''
+\echo '### T66. (b) bo dem payment_order 2026: lan 1 -> 1, lan 2 -> 2 (THANH CONG); code_kind la -> BI CHAN; nam 2024 -> BI CHAN'
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2026)
+ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequence.last_value + 1
+RETURNING last_value;
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2026)
+ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequence.last_value + 1
+RETURNING last_value;
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('receipt', 2026);
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2024);
+\echo ''
+\echo '### T66. (c) dong tranh chap thieu so van ban -> BI CHAN; loai can cu la -> BI CHAN; du can cu -> THANH CONG (rollback)'
+BEGIN;
+INSERT INTO "transaction".escrow_deposit (id, case_id, depositor_party_id, amount_vnd, treasury_account, treasury_account_masked,
+                                          status, deposited_at, hold_until, dispute_opened_at)
+SELECT '00000000-0000-0000-0000-0000000e5c01', '00000000-0000-0000-0000-00000000ca11', p.id, 50000000, 'GL-TK-01', '•••• 0001',
+       'disputed', '2026-12-10 09:00:00+07', '2027-01-09 09:00:00+07', '2026-12-11 09:00:00+07'
+  FROM "transaction".case_party p WHERE p.case_id = '00000000-0000-0000-0000-00000000ca11' LIMIT 1;
+SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET status = 'holding', dispute_closed_at = now(),
+       dispute_resolution_kind = 'court_judgment', resolution_basis = 'Ban an gia lap',
+       dispute_resolution_document_date = DATE '2026-12-12',
+       dispute_resolution_document_sha256 = decode(repeat('ab', 32), 'hex')
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK TO SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET dispute_resolution_kind = 'platform_ruling'
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK TO SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET status = 'holding', dispute_closed_at = now(),
+       dispute_resolution_kind = 'parties_agreement_notarized', resolution_basis = 'Thoa thuan gia lap',
+       dispute_resolution_document_no = 'GL-VB-01', dispute_resolution_document_date = DATE '2026-12-12',
+       dispute_resolution_document_sha256 = decode(repeat('ab', 32), 'hex')
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+SELECT status, dispute_resolution_kind FROM "transaction".escrow_deposit WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK;
+\echo ''
+\echo '### T66. (d) gan ben giao dich: citizen_link_method khong co citizen_id -> BI CHAN; khong co citizen_linked_at -> BI CHAN'
+UPDATE "transaction".case_party SET citizen_link_method = 'national_id_hash_match', citizen_linked_at = now()
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca12' AND role = 'donor';
+UPDATE "transaction".case_party SET citizen_link_method = 'creator'
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca11' AND role = 'transferor';
+\echo ''
+\echo '### T66. (e) e_treasury_ref: hai dong doi soat khac nhau cung mo -> THANH CONG; trung dong doi soat -> BI CHAN; khoa doi soat o loi khac -> BI CHAN'
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, treasury_reconciliation_id)
+VALUES ('treasury', 'e_treasury_ref', 'Gia lap T66 dong 1', '00000000-0000-0000-0000-0000000e6601'),
+       ('treasury', 'e_treasury_ref', 'Gia lap T66 dong 2', '00000000-0000-0000-0000-0000000e6602');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, treasury_reconciliation_id)
+VALUES ('treasury', 'e_treasury_ref', 'Gia lap T66 trung', '00000000-0000-0000-0000-0000000e6601');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id, treasury_reconciliation_id)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T66 sai loai', 'GL-ILIS-661', '00000000-0000-0000-0000-0000000e6603');
+SELECT count(*) AS so_dong_e_treasury_ref FROM land_parcel.sync_error_queue WHERE treasury_reconciliation_id IS NOT NULL;
+DELETE FROM land_parcel.sync_error_queue WHERE treasury_reconciliation_id IS NOT NULL;
+\echo ''
+\echo '### T66. (f) theo doi to khai: determined khong co ket qua -> BI CHAN; processing -> THANH CONG'
+INSERT INTO land_parcel.tax_declaration_tracking (declaration_ref, case_id, case_code, status)
+VALUES ('00000000-0000-0000-0000-0000000e6611', '00000000-0000-0000-0000-00000000ca11', 'CT-GL-911-001', 'determined');
+INSERT INTO land_parcel.tax_declaration_tracking (declaration_ref, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-0000000e6612', '00000000-0000-0000-0000-00000000ca11', 'CT-GL-911-001');
+DELETE FROM land_parcel.tax_declaration_tracking WHERE declaration_ref = '00000000-0000-0000-0000-0000000e6612';
+\echo ''
+\echo '### T66. (g) nhat ky goi ket noi: case_code sai dang -> BI CHAN; dung dang -> THANH CONG'
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, case_code)
+VALUES ('2026-12-10 09:00:00+07','tax','submit_declaration','/tax/v1/declarations','ok',80,'tr-66a','outbound', true, 'none', 'ho-so-1');
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, case_code)
+VALUES ('2026-12-10 09:00:00+07','tax','submit_declaration','/tax/v1/declarations','ok',80,'tr-66b','outbound', true, 'none', 'CT-GL-911-001');
+\echo ''
+\echo '### T66. (h) report_code integration_call_log, treasury_reconciliation co trong CHECK'
+SELECT pg_get_constraintdef(oid) LIKE '%integration_call_log%treasury_reconciliation%' AS co_hai_ma_moi
+  FROM pg_constraint WHERE conname = 'chk_export_report_code';
+
+-- -----------------------------------------------------------------------------
+-- T67: hợp đồng sau đợt 3a'/3b (task T3.C2, đề xuất của tài liệu; transaction V009). Chỉ mục duy nhất
+-- case_party xét băm số định danh khi chưa gắn công dân; vai người nộp theo vai bên nộp; loại đơn nộp tiền;
+-- số đăng ký thế chấp; trường mới của artboard ba hình thức. 7 lệnh BI CHAN. Chạy bằng siêu người dùng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T67. (a) hai ben nhan tang cho chua gan cong dan, khac bam -> THANH CONG; trung bam -> BI CHAN;'
+\echo '###        dong da gan va dong chua gan cung bam -> BI CHAN; hai dong khong dinh danh cung vai -> BI CHAN'
+INSERT INTO "transaction".case_party (id, case_id, role, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-0000000e6701','00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 1', sha256('gl-cccd-1'::bytea)),
+       ('00000000-0000-0000-0000-0000000e6702','00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 2', sha256('gl-cccd-2'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donee','Nguoi nhan gia lap 1 lap lai', sha256('gl-cccd-1'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, citizen_id, full_name, national_id_hash)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donee','00000000-0000-0000-0000-0000000c0e67','Nguoi nhan gia lap 2 da gan', sha256('gl-cccd-2'::bytea));
+INSERT INTO "transaction".case_party (case_id, role, full_name)
+VALUES ('00000000-0000-0000-0000-00000000ca12','donor','Nguoi gia lap khong dinh danh');
+SELECT count(*) AS so_ben_nhan_tang_cho FROM "transaction".case_party
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca12' AND role = 'donee';
+\echo ''
+\echo '### T67. (b) fee_payer_role 9 gia tri, fee_type co mortgage_registration_fee; fee_schedule_hdnd co muc the chap (null)'
+SELECT enum_range(NULL::"transaction".fee_payer_role) AS fee_payer_role;
+SELECT 'mortgage_registration_fee' = ANY (enum_range(NULL::"transaction".fee_type)::text[]) AS co_phi_dang_ky_the_chap;
+SELECT value ? 'mortgage_registration_fee_vnd' AS co_khoa, value -> 'mortgage_registration_fee_vnd' AS muc
+  FROM "transaction".system_setting WHERE key = 'fee_schedule_hdnd';
+\echo ''
+\echo '### T67. (c) fee_item payer_role transferee cho ben nhan tang cho -> BI CHAN; donee -> THANH CONG'
+INSERT INTO "transaction".fee_item (case_id, fee_type, name, amount_vnd, payer_role, payer_party_id)
+VALUES ('00000000-0000-0000-0000-00000000ca12','registration_fee','Le phi truoc ba',1000000,'transferee','00000000-0000-0000-0000-0000000e6701');
+INSERT INTO "transaction".fee_item (case_id, fee_type, name, amount_vnd, payer_role, payer_party_id)
+VALUES ('00000000-0000-0000-0000-00000000ca12','registration_fee','Le phi truoc ba',1000000,'donee','00000000-0000-0000-0000-0000000e6701');
+DELETE FROM "transaction".fee_item WHERE case_id = '00000000-0000-0000-0000-00000000ca12';
+\echo ''
+\echo '### T67. (d) payment_order order_kind la -> BI CHAN; mac dinh fee'
+INSERT INTO "transaction".payment_order (order_code, case_id, payer_party_id, total_amount_vnd, method, beneficiary_name,
+                                         beneficiary_account, idempotency_key, order_kind)
+VALUES ('DN-2026-967001','00000000-0000-0000-0000-00000000ca12','00000000-0000-0000-0000-0000000e6701',1000000,'online_gateway',
+        'Kho bac gia lap','GL-TK-67','gl-t67-1','refund');
+SELECT column_default FROM information_schema.columns
+ WHERE table_schema = 'transaction' AND table_name = 'payment_order' AND column_name = 'order_kind';
+\echo ''
+\echo '### T67. (e) the chap: registered_at khong co registration_no -> BI CHAN; co so -> THANH CONG (rollback)'
+BEGIN;
+INSERT INTO "transaction".case_party (id, case_id, role, party_kind, full_name)
+VALUES ('00000000-0000-0000-0000-0000000e6711','00000000-0000-0000-0000-00000000ca13','mortgagee','organization','To chuc tin dung gia lap');
+INSERT INTO "transaction".case_mortgage_detail (id, case_id, mortgagee_party_id, credit_institution_name, secured_amount_vnd, term_from)
+VALUES ('00000000-0000-0000-0000-0000000e6712','00000000-0000-0000-0000-00000000ca13','00000000-0000-0000-0000-0000000e6711',
+        'To chuc tin dung gia lap', 500000000, DATE '2027-01-01');
+SAVEPOINT t67e;
+UPDATE "transaction".case_mortgage_detail SET registered_at = now() WHERE id = '00000000-0000-0000-0000-0000000e6712';
+ROLLBACK TO SAVEPOINT t67e;
+UPDATE "transaction".case_mortgage_detail SET registered_at = now(), registration_no = 'DKTC-GL-67'
+ WHERE id = '00000000-0000-0000-0000-0000000e6712';
+ROLLBACK;
+DELETE FROM "transaction".case_party WHERE id IN ('00000000-0000-0000-0000-0000000e6701', '00000000-0000-0000-0000-0000000e6702');
+\echo ''
+\echo '### T67. (f) ca nhan co ma so doanh nghiep -> BI CHAN; lease_rent_cycle co semiannual giua quarterly va yearly'
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash, tax_code)
+VALUES ('00000000-0000-0000-0000-00000000ca13','lessee','Nguoi thue gia lap', sha256('gl-cccd-67f'::bytea), '1800000000');
+SELECT enum_range(NULL::"transaction".lease_rent_cycle) AS lease_rent_cycle;
+
+-- -----------------------------------------------------------------------------
+-- T68 (task T3.C3, đề xuất của tài liệu; shared V005): Giấy chứng nhận hiện có lúc lập hồ sơ.
+-- new_certificate_id không được trùng current_certificate_id (chk_case_new_certificate_differs);
+-- current_certificate_id đã ghi thì không đổi, không xoá (trg_case_current_certificate_immutable_upd).
+-- Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T68. (a) hoan tat voi new_certificate_id trung giay hien co -> BI CHAN; giay khac -> THANH CONG'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a068','GIA-LAP-68','968','001','92','ODT',150.00,'indefinite');
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing,
+                                     current_certificate_id)
+VALUES ('00000000-0000-0000-0000-00000000c068','TC-GL-968-001','gift','received','00000000-0000-0000-0000-00000000a068','92',
+        false, '00000000-0000-0000-0000-0000000ce681');
+SAVEPOINT t68a;
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce681'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68a;
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce682'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+\echo ''
+\echo '### T68. (b) doi current_certificate_id da ghi -> BI CHAN; xoa ve null -> BI CHAN'
+SAVEPOINT t68b;
+UPDATE shared.transaction_case SET current_certificate_id = '00000000-0000-0000-0000-0000000ce683'
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68b;
+UPDATE shared.transaction_case SET current_certificate_id = NULL
+ WHERE id = '00000000-0000-0000-0000-00000000c068';
+ROLLBACK TO SAVEPOINT t68b;
+\echo ''
+\echo '### T68. (c) ho so chua co giay hien co (null): ghi lan dau -> THANH CONG; new_certificate_id bat ky -> THANH CONG'
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('00000000-0000-0000-0000-00000000c069','TC-GL-968-002','lease','draft','00000000-0000-0000-0000-00000000a068','92',
+        false);
+UPDATE shared.transaction_case SET new_certificate_id = '00000000-0000-0000-0000-0000000ce681'
+ WHERE id = '00000000-0000-0000-0000-00000000c069';
+UPDATE shared.transaction_case SET current_certificate_id = '00000000-0000-0000-0000-0000000ce684'
+ WHERE id = '00000000-0000-0000-0000-00000000c069';
+SELECT case_code, current_certificate_id IS NOT NULL AS co_giay_hien_co, new_certificate_id IS NOT NULL AS co_giay_moi
+  FROM shared.transaction_case WHERE parcel_id = '00000000-0000-0000-0000-00000000a068' ORDER BY case_code;
+ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- T69 (task T3.C4, từ báo cáo V3 ghi nhận G-02): tổng phần nhận thừa kế (BR-081).
+-- Hai lớp chặn: check_case_submit_requirements (trigger trg_case_submit_requirements, schema
+-- shared) ở bước draft -> submitted với chia theo tỷ lệ; check_heir_share_total (ba trigger
+-- trg_heir_share_total_ins, _upd, _del trên transaction.case_party) mỗi khi đổi bên nhận của
+-- hồ sơ đã gửi, theo tỷ lệ và theo diện tích. Hồ sơ draft được khai dần, không bị chặn.
+-- Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T69. (a) draft: khai hai nguoi nhan 60 + 30 -> THANH CONG; gui ho so khi tong 90 -> BI CHAN'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a069','GIA-LAP-69','969','001','92','ODT',300.00,'indefinite'),
+       ('00000000-0000-0000-0000-00000000a070','GIA-LAP-70','969','002','92','ODT',300.00,'indefinite');
+INSERT INTO shared.transaction_case (id, case_code, case_type, state, parcel_id, admin_unit_code, publish_listing)
+VALUES ('00000000-0000-0000-0000-00000000c691','TK-GL-969-001','inheritance','draft','00000000-0000-0000-0000-00000000a069','92', false),
+       ('00000000-0000-0000-0000-00000000c692','TK-GL-969-002','inheritance','draft','00000000-0000-0000-0000-00000000a070','92', false);
+INSERT INTO "transaction".case_party (id, case_id, role, full_name, national_id_hash, share_pct, share_area_m2)
+VALUES ('00000000-0000-0000-0000-0000000e6900','00000000-0000-0000-0000-00000000c691','decedent','Nguoi de lai gia lap', sha256('gl-cccd-690'::bytea), NULL, NULL),
+       ('00000000-0000-0000-0000-0000000e6901','00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 1', sha256('gl-cccd-691'::bytea), 60, NULL),
+       ('00000000-0000-0000-0000-0000000e6902','00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 2', sha256('gl-cccd-692'::bytea), 30, NULL),
+       ('00000000-0000-0000-0000-0000000e6910','00000000-0000-0000-0000-00000000c692','decedent','Nguoi de lai gia lap', sha256('gl-cccd-690'::bytea), NULL, NULL),
+       ('00000000-0000-0000-0000-0000000e6911','00000000-0000-0000-0000-00000000c692','heir','Nguoi nhan gia lap 1', sha256('gl-cccd-691'::bytea), NULL, 100.00),
+       ('00000000-0000-0000-0000-0000000e6912','00000000-0000-0000-0000-00000000c692','heir','Nguoi nhan gia lap 2', sha256('gl-cccd-692'::bytea), NULL, 200.00);
+INSERT INTO "transaction".case_inheritance_detail (case_id, decedent_party_id, basis, share_mode)
+VALUES ('00000000-0000-0000-0000-00000000c691','00000000-0000-0000-0000-0000000e6900','law','percentage'),
+       ('00000000-0000-0000-0000-00000000c692','00000000-0000-0000-0000-0000000e6910','law','area');
+SAVEPOINT t69a;
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c691';
+ROLLBACK TO SAVEPOINT t69a;
+\echo ''
+\echo '### T69. (b) sua 30 -> 40 khi con draft roi gui ho so -> THANH CONG'
+UPDATE "transaction".case_party SET share_pct = 40 WHERE id = '00000000-0000-0000-0000-0000000e6902';
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c691';
+\echo ''
+\echo '### T69. (c) ho so da gui: sua 40 -> 30 -> BI CHAN (_upd); xoa mot nguoi nhan -> BI CHAN (_del); them nguoi nhan 10 -> BI CHAN (_ins)'
+SAVEPOINT t69c;
+UPDATE "transaction".case_party SET share_pct = 30 WHERE id = '00000000-0000-0000-0000-0000000e6902';
+ROLLBACK TO SAVEPOINT t69c;
+DELETE FROM "transaction".case_party WHERE id = '00000000-0000-0000-0000-0000000e6902';
+ROLLBACK TO SAVEPOINT t69c;
+INSERT INTO "transaction".case_party (case_id, role, full_name, national_id_hash, share_pct)
+VALUES ('00000000-0000-0000-0000-00000000c691','heir','Nguoi nhan gia lap 3', sha256('gl-cccd-693'::bytea), 10);
+ROLLBACK TO SAVEPOINT t69c;
+\echo ''
+\echo '### T69. (d) chia lai trong mot cau lenh (60/40 -> 50/50) -> THANH CONG'
+UPDATE "transaction".case_party SET share_pct = 50
+ WHERE id IN ('00000000-0000-0000-0000-0000000e6901','00000000-0000-0000-0000-0000000e6902');
+\echo ''
+\echo '### T69. (e) chia theo dien tich, ho so da gui: tong 300 = dien tich thua -> THANH CONG; sua thanh tong 250 -> BI CHAN'
+UPDATE shared.transaction_case SET state = 'submitted' WHERE id = '00000000-0000-0000-0000-00000000c692';
+SAVEPOINT t69e;
+UPDATE "transaction".case_party SET share_area_m2 = 150.00 WHERE id = '00000000-0000-0000-0000-0000000e6912';
+ROLLBACK TO SAVEPOINT t69e;
+SELECT tc.case_code, cid.share_mode, sum(cp.share_pct) AS tong_ty_le, sum(cp.share_area_m2) AS tong_dien_tich
+  FROM shared.transaction_case tc
+  JOIN "transaction".case_inheritance_detail cid ON cid.case_id = tc.id
+  JOIN "transaction".case_party cp ON cp.case_id = tc.id AND cp.role = 'heir'
+ WHERE tc.parcel_id IN ('00000000-0000-0000-0000-00000000a069','00000000-0000-0000-0000-00000000a070')
+ GROUP BY tc.case_code, cid.share_mode ORDER BY tc.case_code;
+ROLLBACK;

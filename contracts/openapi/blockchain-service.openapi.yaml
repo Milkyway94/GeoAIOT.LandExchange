@@ -372,6 +372,7 @@ paths:
                       status:
                         type: string
                         description: Giá trị export_request_status.
+                        x-pg-enum: export_request_status
                         enum:
                         - pending_approval
                         - approved
@@ -595,6 +596,7 @@ components:
         quyết định giá trị này.'
     AuditCategory:
       type: string
+      x-pg-enum: audit_action_category
       enum:
       - auth
       - case_decision
@@ -606,12 +608,14 @@ components:
       - data_access
     AuditResult:
       type: string
+      x-pg-enum: audit_result
       enum:
       - success
       - failure
       - needs_review
     LedgerRecordType:
       type: string
+      x-pg-enum: ledger_record_type
       enum:
       - case_approval
       - case_rejection

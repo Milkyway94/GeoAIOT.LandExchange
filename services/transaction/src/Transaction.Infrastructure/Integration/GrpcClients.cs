@@ -35,6 +35,9 @@ public sealed class ServiceEndpointsOptions
     /// <summary>identity-service.</summary>
     public Uri? Identity { get; set; }
 
+    /// <summary>integration-gateway (Cổng thanh toán, Kho bạc, Thuế, công chứng; task T3.C1).</summary>
+    public Uri? IntegrationGateway { get; set; }
+
     /// <summary>Thời hạn (deadline) mỗi lời gọi.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(5);
 }
@@ -238,12 +241,42 @@ public sealed class GrpcAnchorStatusSource(Bc.AnchorService.AnchorServiceClient 
             var key = new Bc.LedgerRecordKey { RecordType = ProtoEnums.From<Gddd.Outbox.LedgerRecordType, Bc.LedgerRecordType>(type), RecordId = recordId.ToString("D") };
             var r = await GrpcCall.RunAsync(o => client.GetRecordAnchorStatusAsync(new Bc.GetRecordAnchorStatusRequest { Record = key }, o), options.Value.Timeout, cancellationToken, true);
             var s = r?.Status;
-            return s is null ? null : new AnchorStatusInfo(ProtoEnums.Text(s.PrimaryStatus), s.HasVerificationCode ? s.VerificationCode : null, ProtoEnums.Time(s.AnchoredAt));
+            return s is null ? null : new AnchorStatusInfo(ProtoEnums.Text(s.PrimaryStatus), s.HasVerificationCode ? s.VerificationCode : null, ProtoEnums.Time(s.AnchoredAt))
+            {
+                Anchors = [.. s.Anchors.Select(Layer).OfType<AnchorLayerInfo>()],
+            };
         }
         catch (GdddException)
         {
             return null;
         }
+    }
+
+    /// <summary>LedgerAnchor sang AnchorLayerInfo (task T3.14 — V3 G-09). Mã lô không phải UUID thì bỏ lô đó, không dựng id giả.</summary>
+    public static AnchorLayerInfo? Layer(Bc.LedgerAnchor a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        if (!Guid.TryParse(a.AnchorId, out var id) || !Guid.TryParse(a.AnchorGroupId, out var group))
+        {
+            return null;
+        }
+
+        return new AnchorLayerInfo(
+            id,
+            group,
+            ProtoEnums.Text(a.AnchorMode),
+            ProtoEnums.Text(a.Network),
+            ProtoEnums.Text(a.AnchorRole),
+            ProtoEnums.Text(a.Status),
+            ProtoEnums.Text(a.CrossCheckStatus),
+            a.MerkleRoot.IsEmpty ? null : Convert.ToHexStringLower(a.MerkleRoot.Span),
+            a.EventCount,
+            a.HasChainId ? a.ChainId : null,
+            a.HasTxHash ? a.TxHash : null,
+            a.HasBlockNumber ? a.BlockNumber : null,
+            ProtoEnums.Time(a.SubmittedAt),
+            ProtoEnums.Time(a.ConfirmedAt),
+            a.RetryCount);
     }
 }
 
@@ -298,7 +331,11 @@ public sealed class GrpcOfficerAccessProvider(Idn.AccessService.AccessServiceCli
 /// <param name="CitizenId">identity.citizen.id.</param>
 /// <param name="IsActive">account_status = active.</param>
 /// <param name="RepresentedOrganizationId">citizen.represented_organization_id (docs/06 AC-060, task T2.C11).</param>
-public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null);
+/// <param name="NationalIdHash">citizen.national_id_hash (băm có muối, 32 byte) để gắn bên giao dịch theo docs/04 QT-C19; không ghi nhật ký.</param>
+/// <param name="FullName">citizen.full_name từ dữ liệu VNeID (proto trường 5, T3.C3); không ghi nhật ký.</param>
+/// <param name="NationalIdMasked">citizen.national_id_masked (proto trường 6, T3.C3).</param>
+public sealed record CitizenLookup(Guid CitizenId, bool IsActive, Guid? RepresentedOrganizationId = null, byte[]? NationalIdHash = null,
+    string? FullName = null, string? NationalIdMasked = null);
 
 /// <summary>Tra công dân theo định danh VNeID (CC-106).</summary>
 public interface ICitizenDirectory
@@ -323,7 +360,11 @@ public sealed class GrpcCitizenDirectory(Idn.AccessService.AccessServiceClient c
         }
 
         Guid? organization = r.HasRepresentedOrganizationId && Guid.TryParse(r.RepresentedOrganizationId, out var org) ? org : null;
-        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization);
+        var hash = r.HasNationalIdHash && r.NationalIdHash.Length == 32 ? r.NationalIdHash.ToByteArray() : null;
+        // T3.C3 (docs/04 QT-C2a): họ tên và số định danh đã che từ dữ liệu VNeID identity đã lưu.
+        var fullName = r.HasFullName && !string.IsNullOrWhiteSpace(r.FullName) ? r.FullName.Trim() : null;
+        var masked = r.HasNationalIdMasked && !string.IsNullOrWhiteSpace(r.NationalIdMasked) ? r.NationalIdMasked.Trim() : null;
+        return new CitizenLookup(id, r.AccountStatus == Idn.AccountStatus.Active, organization, hash, fullName, masked);
     }
 }
 
@@ -372,5 +413,13 @@ public sealed class GrpcOfficerDirectory(Idn.AccessService.AccessServiceClient c
         return r is null || !Guid.TryParse(r.RegistryBranchId, out var id)
             ? null
             : new RegistryBranchInfo(id, r.BranchCode, r.Name, r.HasAddress ? r.Address : null);
+    }
+    /// <inheritdoc />
+    public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var request = new Idn.BatchGetOfficerNamesRequest();
+        request.OfficerIds.Add(officerId.ToString("D"));
+        var r = await GrpcCall.RunAsync(o => client.BatchGetOfficerNamesAsync(request, o), options.Value.Timeout, cancellationToken);
+        return r.Officers.FirstOrDefault(x => Guid.TryParse(x.OfficerId, out var id) && id == officerId)?.FullName;
     }
 }

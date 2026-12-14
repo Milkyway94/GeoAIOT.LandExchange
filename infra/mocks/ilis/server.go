@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -32,18 +33,27 @@ type Config struct {
 	SlowDelay        time.Duration
 	FlakyFailCount   int
 	WritebackEnabled bool
+	// WebhookURL rỗng thì không báo biến động cho sàn sau khi cấp Giấy chứng nhận mới (T3.13); sàn vẫn đọc được qua
+	// ilis_delta theo lịch hoặc POST /api/v1/admin/sync-jobs.
+	WebhookURL string
+	// WebhookToken là mã Bearer gửi kèm thông báo biến động (khớp GDDD_ILIS_WEBHOOK_TOKEN của integration-gateway).
+	WebhookToken string
+	// DevSeed thêm các thửa ILIS-GL-DEV-* đối chiếu với dev seed của Compose (ILIS_MOCK_DEV_SEED=true).
+	DevSeed bool
 }
 
 type Server struct {
-	cfg   Config
-	store *Store
-	flaky *flakyCounter
-	log   *slog.Logger
-	now   func() time.Time
+	cfg      Config
+	store    *Store
+	flaky    *flakyCounter
+	log      *slog.Logger
+	now      func() time.Time
+	notifier *notifier
 }
 
 func NewServer(cfg Config, store *Store, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, store: store, flaky: newFlakyCounter(), log: log, now: time.Now}
+	return &Server{cfg: cfg, store: store, flaky: newFlakyCounter(), log: log, now: time.Now,
+		notifier: newNotifier(cfg.WebhookURL, cfg.WebhookToken)}
 }
 
 type apiError struct {
@@ -76,6 +86,16 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /ilis/v1/parcels/{id}", s.wrap(s.getParcel))
 	mux.Handle("GET /ilis/v1/certificates/{no}", s.wrap(s.getCertificate))
 	mux.Handle("POST /ilis/v1/registrations", s.wrap(s.postRegistration))
+	// Chỉ cho kiểm thử, không chịu kịch bản, không cần mã truy cập (T3.13): giả lập cán bộ cấp Giấy chứng nhận mới
+	// trên iLIS sau đăng ký biến động, và xoá trạng thái đã ghi.
+	mux.HandleFunc("POST /mock/certificates", s.mockIssueCertificate)
+	mux.HandleFunc("DELETE /mock/state", func(w http.ResponseWriter, _ *http.Request) {
+		if err := s.store.Reset(); err != nil {
+			writeError(w, http.StatusInternalServerError, "reset_failed", "Không nạp lại được dữ liệu giả lập")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	return mux
 }
 
@@ -311,13 +331,17 @@ func (s *Server) byLocation(w http.ResponseWriter, r *http.Request, rc reqCtx) {
 }
 
 func (s *Server) getCertificate(w http.ResponseWriter, r *http.Request, rc reqCtx) {
-	p, ok := s.store.FindByCertificate(r.PathValue("no"))
+	p, c, ok := s.store.FindByCertificate(r.PathValue("no"))
 	if !ok || rc.scenario == ScenarioCertNotFound {
 		// Sàn có số Giấy chứng nhận nhưng iLIS không có: adapter ghi e_cert_not_found.
 		writeError(w, http.StatusNotFound, "certificate_not_found", "Không có Giấy chứng nhận trên iLIS (giả lập)")
 		return
 	}
 	v := s.view(p, rc)
+	// Giấy đã bị thay (replaced) vẫn tra được, kèm chủ sử dụng hiện hành của thửa.
+	if v.Certificate == nil || v.Certificate.CertificateNo != c.CertificateNo {
+		v.Certificate = &c
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"certificate": v.Certificate, "ilis_parcel_id": v.IlisParcelID, "land_users": v.LandUsers,
 	})
@@ -352,14 +376,36 @@ func (s *Server) postRegistration(w http.ResponseWriter, r *http.Request, _ reqC
 		writeError(w, http.StatusBadRequest, "invalid_registered_at", "registered_at phải là RFC 3339 kèm múi giờ")
 		return
 	}
-	if _, ok := s.store.Get(req.IlisParcelID); !ok {
-		writeError(w, http.StatusNotFound, "parcel_not_found", "Không có thửa đất trên iLIS (giả lập)")
+	// T3.13 (V3 G-07): ghi nhận biến động, cấp Giấy chứng nhận new_certificate_no (giấy cũ replaced). Gọi lại cùng
+	// số thì không cấp lần hai.
+	res, err := s.store.IssueCertificate(IssueInput{IlisParcelID: req.IlisParcelID, CertificateNo: req.NewCertificateNo}, s.now())
+	if !s.writeIssueError(w, err) {
 		return
 	}
-	// Giả lập không lưu: bộ dữ liệu chỉ đọc, gọi lại vẫn trả dữ liệu cũ.
+	if res.Created {
+		s.notify(r.Context(), res.Parcel, "registration")
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"registration_id": "REG-GL-" + req.CaseCode, "status": "accepted", "simulated": true,
+		"certificate": res.Parcel.Certificate,
 	})
+}
+
+// writeIssueError trả lỗi của IssueCertificate. Trả true khi không có lỗi.
+func (s *Server) writeIssueError(w http.ResponseWriter, err error) bool {
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, errNotFound):
+		writeError(w, http.StatusNotFound, "parcel_not_found", "Không có thửa đất trên iLIS (giả lập)")
+	case errors.Is(err, errCertificateTaken):
+		writeError(w, http.StatusConflict, "certificate_no_taken", "Số Giấy chứng nhận đã dùng cho thửa khác (giả lập)")
+	case errors.Is(err, errNoCertificate):
+		writeError(w, http.StatusConflict, "no_current_certificate", "Thửa chưa có Giấy chứng nhận để cấp đổi (giả lập)")
+	default:
+		writeError(w, http.StatusInternalServerError, "internal_error", "Lỗi giả lập")
+	}
+	return false
 }
 
 type statusRecorder struct {

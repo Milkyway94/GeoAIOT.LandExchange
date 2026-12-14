@@ -1,0 +1,106 @@
+// PaymentGatewayService — Cổng thanh toán Dịch vụ công quốc gia qua integration-gateway.
+// Server: integration-gateway. Bên gọi: transaction-service (IPaymentGateway của FinancePorts.cs).
+//
+// Thêm ở task T3.C1. ĐỀ XUẤT của tài liệu, dựng theo bộ chuyển đổi đã hợp nhất ở T3.1
+// (services-go/integration-gateway/internal/payment) và cổng của transaction-service ở T3.2; không
+// phải bản chốt. Đặc tả kết nối thật của Văn phòng Chính phủ còn CẦN CHỐT: CC-16 (ký dữ liệu,
+// danh sách IP webhook, chính sách idempotency key, xoay khoá); đổi sang API thật chỉ sửa bộ
+// chuyển đổi, không sửa hợp đồng này.
+//
+// Sàn không giữ tiền (docs/04 QT-F5). Trạng thái trả ở đây và kết quả webhook (sự kiện
+// payment.gateway_result_received) chỉ là TẠM TIN: khoản thu chỉ sang paid sau khi đối soát Kho bạc
+// khớp (docs/04 QT-F8, docs/05 mục 5.4). integration-gateway không quyết khoản đã thu hay chưa.
+//
+// Quy ước tiền int64 đồng, thời gian Timestamp (gddd/common/v1/types.proto). Trạng thái phía cổng
+// là chuỗi, không phải enum proto: không có enum Postgres tương ứng (kiem-tra-enum.py chỉ nhận enum
+// ánh xạ 1-1 với db/).
+//
+// Mã lỗi: contracts/proto/LOI.md mục 6 và mục 7.
+syntax = "proto3";
+
+package gddd.integrationgateway.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Tạo và tra yêu cầu thanh toán ở Cổng thanh toán Dịch vụ công quốc gia.
+service PaymentGatewayService {
+  // Tạo yêu cầu thanh toán cho một lần nộp (payment_transaction) của một đơn nộp (payment_order).
+  // Idempotent theo payment_transaction_id: gọi lại cùng payment_transaction_id, cùng nội dung trả
+  // đúng yêu cầu đã tạo; cùng payment_transaction_id khác order_code, amount_vnd hoặc transfer_memo
+  // trả ALREADY_EXISTS (IDEMPOTENCY_KEY_REUSED). Khoá idempotent gửi sang cổng theo bộ chuyển đổi T3.1
+  // là order_code (CẦN CHỐT: CC-16); cổng trả yêu cầu cũ ở trạng thái failed hoặc expired thì
+  // integration-gateway trả nguyên trạng thái đó, bên gọi coi lần nộp là thất bại.
+  // Phản hồi lệch order_code hoặc số tiền so với yêu cầu: UNAVAILABLE, INTEGRATION_UNAVAILABLE,
+  // integration_error_class = contract (không tin số tiền đối tác tự đổi).
+  rpc CreatePaymentRequest(CreatePaymentRequestRequest) returns (CreatePaymentRequestResponse);
+
+  // Tra trạng thái một yêu cầu thanh toán (tạm tin, như trên). Không có yêu cầu: NOT_FOUND.
+  rpc GetPaymentRequest(GetPaymentRequestRequest) returns (GetPaymentRequestResponse);
+}
+
+message CreatePaymentRequestRequest {
+  // transaction.payment_transaction.id (UUID). Khoá idempotent của RPC; ghi vào integration_call_log
+  // để truy vết, không gửi sang cổng.
+  string payment_transaction_id = 1;
+  // payment_order.order_code (docs/03 mục 2.2; dạng theo CC-200).
+  string order_code = 2;
+  // shared.transaction_case.case_code, để đối chiếu; không phải dữ liệu cá nhân.
+  string case_code = 3;
+  // Số tiền của lần nộp, đồng, > 0.
+  int64 amount_vnd = 4;
+  // Nội dung chuyển khoản chuẩn do sàn sinh (docs/04 QT-F3; số định danh đã che một phần).
+  string transfer_memo = 5;
+  // Hết hiệu lực của yêu cầu. Bắt buộc (bộ chuyển đổi T3.1 từ chối yêu cầu không có hạn).
+  // Thời hạn đơn nộp còn CẦN CHỐT: T3.2-ORDER-EXPIRY; bên gọi lấy từ cấu hình.
+  google.protobuf.Timestamp expires_at = 6;
+  // Kênh công dân chọn (payment_transaction.channel_name: atm_card, internet_banking, qr_code,
+  // e_wallet, bank_counter, treasury_counter). Vắng mặt thì cổng cho chọn. Task T3.C2 (đề xuất): đặc tả
+  // cổng chưa có trường tương ứng (CC-16), nên bộ chuyển đổi chưa gửi sang cổng và cổng luôn cho chọn;
+  // kênh thật lấy từ kết quả cổng trả về (payment.gateway_result_received) để ghi channel_name.
+  optional string channel_name = 7;
+  // Địa chỉ quay về sau khi thanh toán. Không dùng làm căn cứ đã thu tiền (docs/05 mục 5.4).
+  optional string return_url = 8;
+}
+
+message CreatePaymentRequestResponse {
+  // Yêu cầu thanh toán đã tạo (hoặc đã có, khi gọi lại).
+  PaymentRequest payment_request = 1;
+}
+
+message GetPaymentRequestRequest {
+  // PaymentRequest.payment_request_id do cổng cấp.
+  string payment_request_id = 1;
+}
+
+message GetPaymentRequestResponse {
+  // Trạng thái hiện tại theo cổng.
+  PaymentRequest payment_request = 1;
+}
+
+// Một yêu cầu thanh toán theo cổng (bộ chuyển đổi T3.1, payment.PaymentRequest).
+message PaymentRequest {
+  // Mã yêu cầu do cổng cấp.
+  string payment_request_id = 1;
+  // order_code đã gửi.
+  string order_code = 2;
+  // Số tiền, đồng.
+  int64 amount_vnd = 3;
+  // Nội dung chuyển khoản đã gửi.
+  string transfer_memo = 4;
+  // Trạng thái phía cổng: pending, succeeded, failed, expired. Tạm tin (QT-F8).
+  string status = 5;
+  // Địa chỉ chuyển công dân sang cổng (gateway_redirect_url của docs/04 mục 3.9).
+  string redirect_url = 6;
+  // Hết hiệu lực.
+  google.protobuf.Timestamp expires_at = 7;
+  // Thời điểm cổng tạo yêu cầu.
+  google.protobuf.Timestamp created_at = 8;
+  // Mã giao dịch của cổng; có khi status = succeeded.
+  optional string provider_txn_ref = 9;
+  // Thời điểm thanh toán; có khi status = succeeded.
+  optional google.protobuf.Timestamp paid_at = 10;
+  // Phương thức thanh toán cổng báo.
+  optional string channel = 11;
+  // Số biên lai cổng báo.
+  optional string receipt_no = 12;
+}

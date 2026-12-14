@@ -54,14 +54,32 @@ Chọn bằng header `X-Mock-Scenario` (từng lời gọi, ưu tiên), `PUT /mo
 | `amount_mismatch` | sao kê: số tiền ghi có thấp hơn 50.000 đồng (giá trị giả lập) | `data_conflict` / `amount_mismatch` |
 | `missing_entry` | sao kê thiếu bút toán ghi có (bút toán đầu tiên, hoặc bút toán `X-Mock-Target`) | `data_conflict` / `missing_in_treasury` |
 | `disbursement_rejected` | đề nghị chi bị Kho bạc từ chối (422) | nghiệp vụ |
+| `webhook_bad_signature` | chỉ cho `/mock/deposits`: thông báo biến động ký bằng khoá sai | `auth` phía sàn |
+| `webhook_duplicate` | chỉ cho `/mock/deposits`: gửi cùng thông báo hai lần | idempotent phía sàn |
 
 `X-Mock-Target: <treasury_ref>` giới hạn ba kịch bản lệch dữ liệu cho một bút toán. Kịch bản không sửa dữ liệu
 gốc.
 
+## Thông báo biến động (task T3.1)
+
+`POST /mock/deposits` dựng thêm thông báo ghi có có chữ ký và gửi tới `TREASURY_MOCK_WEBHOOK_URL` (rỗng thì
+không gửi, chỉ trả nội dung đã ký trong trường `webhook` của phản hồi): thân `{notification_ref, account_no,
+treasury_ref, direction, amount_vnd, memo, value_date, occurred_at}`, header `X-Signature: sha256=<hex
+HMAC-SHA256(TREASURY_MOCK_WEBHOOK_SECRET, "<unix giây>.<thân thô>")>` và `X-Signature-Timestamp`. Cách ký là đề
+xuất phía sàn (`CẦN CHỐT: CC-15`, `CC-12`); thông báo chỉ là tín hiệu, sàn vẫn đối soát theo sao kê.
+
 ## Biến môi trường
 
 `TREASURY_MOCK_ADDR` (`:8080`), `TREASURY_MOCK_TOKEN` (rỗng thì không kiểm), `TREASURY_MOCK_SCENARIO`
-(`normal`), `TREASURY_MOCK_SLOW_DELAY`, `TREASURY_MOCK_TIMEOUT_DELAY`, `TREASURY_MOCK_FLAKY_FAIL_COUNT` (`2`).
+(`normal`), `TREASURY_MOCK_SLOW_DELAY`, `TREASURY_MOCK_TIMEOUT_DELAY`, `TREASURY_MOCK_FLAKY_FAIL_COUNT` (`2`),
+`TREASURY_MOCK_WEBHOOK_URL`, `TREASURY_MOCK_WEBHOOK_SECRET` (task T3.1), `TREASURY_MOCK_PRESET_ACCOUNTS` (task T3.13).
+
+`TREASURY_MOCK_PRESET_ACCOUNTS` dạng `so_tai_khoan=nhan,so_tai_khoan=nhan` (8 đến 20 chữ số, không trùng): tài khoản
+dùng chung mở sẵn lúc khởi động và mở lại sau `DELETE /mock/state`, `shared: true`, không gắn hồ sơ, không tự đóng khi
+số dư về 0. Compose mở `999800000001=holding` (tạm giữ cọc) và `999800000002=revenue` (thu ngân sách), khớp
+`Finance__HoldingAccount`, `Finance__RevenueAccount` của `transaction-service` (V3 L1). Số sinh cho từng hồ sơ
+(`9999xxxxxxxx`) bỏ qua số đã mở sẵn. `CẦN CHỐT: CC-15` — số tài khoản thật, một tài khoản chung hay mỗi hồ sơ một
+tài khoản.
 
 ## Chạy
 
@@ -70,5 +88,6 @@ make mocks-test     # go vet + go test -race -cover
 docker build -t landexchange-dev/treasury-mock:local infra/mocks/treasury
 ```
 
-Trong Compose: dịch vụ `treasury-mock` của hồ sơ `v2`. Chưa service nào gọi tới (đầu nối `treasury` chưa hiện
-thực); địa chỉ trong mạng Compose là `http://treasury-mock:8080`.
+Trong Compose: dịch vụ `treasury-mock` của hồ sơ `v2`, địa chỉ `http://treasury-mock:8080`. Đầu nối `treasury`
+của `integration-gateway` (task T3.1) gọi tới đây; thông báo biến động gửi `POST
+http://integration-gateway:8080/api/v1/webhooks/treasury`.

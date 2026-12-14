@@ -35,6 +35,12 @@ type Config struct {
 	TimeoutDelay    time.Duration
 	SlowDelay       time.Duration
 	FlakyFailCount  int
+	// WebhookURL rỗng thì không gửi thông báo biến động, chỉ trả nội dung đã ký trong phản hồi /mock/deposits (T3.1).
+	WebhookURL string
+	// WebhookSecret là khoá ký thông báo biến động gửi sàn (T3.1).
+	WebhookSecret string
+	// Presets là tài khoản dùng chung mở sẵn (T3.13).
+	Presets []PresetAccount
 }
 
 type Server struct {
@@ -384,12 +390,19 @@ func (s *Server) mockDeposit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Cần account_no và amount_vnd > 0")
 		return
 	}
+	scenario := strings.TrimSpace(r.Header.Get(HeaderScenario))
 	e, err := s.store.Deposit(in.AccountNo, in.AmountVND, in.Memo, s.now().UTC())
 	if err != nil {
 		s.storeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"data": e})
+	// Thông báo biến động có chữ ký gửi sàn (T3.1); kịch bản webhook_bad_signature, webhook_duplicate.
+	wh, err := s.notifyDeposit(r.Context(), scenario, e)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal", "Không dựng được thông báo (giả lập)")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"data": e, "webhook": wh})
 }
 
 type statusRecorder struct {

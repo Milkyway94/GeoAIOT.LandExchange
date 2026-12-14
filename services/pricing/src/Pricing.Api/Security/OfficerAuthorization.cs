@@ -56,6 +56,9 @@ public sealed class OfficerPermissionFilter(string permissionCode) : IEndpointFi
     /// <summary>Khoá lưu <see cref="OfficerAccess"/> trong HttpContext.Items.</summary>
     public const string AccessItemKey = "gddd.officer_access";
 
+    /// <summary>Khoá lưu họ tên cán bộ (nhãn actor_label, QT-AA1) trong HttpContext.Items.</summary>
+    public const string NameItemKey = "gddd.officer_full_name";
+
     /// <inheritdoc />
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
@@ -92,6 +95,7 @@ public sealed class OfficerPermissionFilter(string permissionCode) : IEndpointFi
 
         http.User = principal;
         http.Items[AccessItemKey] = access;
+        http.Items[NameItemKey] = await provider.GetOfficerNameAsync(access.OfficerId, http.RequestAborted).ConfigureAwait(false);
         return await next(context).ConfigureAwait(false);
     }
 
@@ -108,7 +112,8 @@ public sealed class OfficerPermissionFilter(string permissionCode) : IEndpointFi
             http.TraceIdentifier,
             http.Connection.RemoteIpAddress,
             http.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua : null,
-            http.User.FindFirstValue(http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<OfficerAuthOptions>>().Value.SessionClaim));
+            http.User.FindFirstValue(http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<OfficerAuthOptions>>().Value.SessionClaim),
+            http.Items[NameItemKey] as string);
     }
 
     private static void EnsureOfficerIdClaimMatches(ClaimsPrincipal principal, OfficerAuthOptions options, Guid resolvedId)

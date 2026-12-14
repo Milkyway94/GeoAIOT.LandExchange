@@ -41,8 +41,27 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     /// <summary>Cán bộ có verification_officer và unit_leader (AC-060: duyệt thường ghi verification_officer, duyệt cấp hai unit_leader).</summary>
     public static readonly Guid VerifierLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000a6");
 
+    /// <summary>Lãnh đạo đơn vị Tân An có nhóm quyền tài chính (docs/06 mục 2.3; task T3.2).</summary>
+    public static readonly Guid FinanceLeaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000b1");
+
+    /// <summary>Lãnh đạo đơn vị Ninh Kiều có nhóm quyền tài chính: kiểm phạm vi địa bàn.</summary>
+    public static readonly Guid FinanceLeaderNk = Guid.Parse("0195f100-0000-7000-8000-0000000000b2");
+
+    /// <summary>Cán bộ xác thực Tân An chỉ có quyền xem tiền cọc (không ghi nhận giải ngân, hoàn trả).</summary>
+    public static readonly Guid EscrowReaderTa = Guid.Parse("0195f100-0000-7000-8000-0000000000b3");
+
+    /// <summary>Mã quyền nhóm tài chính (docs/06 mục 2.3), DỮ LIỆU GIẢ LẬP cho kiểm thử.</summary>
+    public static readonly string[] FinancePermissions =
+    [
+        "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
+        "case.register", "escrow.dispute.record",
+    ];
+
     /// <summary>Cán bộ hai vai trò mà identity-service chưa trả permission_codes theo vai trò (bản trước T2.C10).</summary>
     public static readonly Guid OfficerTaLegacyIdentity = Guid.Parse("0195f100-0000-7000-8000-0000000000a7");
+
+    /// <summary>Cán bộ Tân An được giao đủ năm hình thức, có case.register (task T3.4: bốn hình thức ngoài chuyển nhượng).</summary>
+    public static readonly Guid OfficerTaAllTypes = Guid.Parse("0195f100-0000-7000-8000-0000000000a8");
 
     /// <summary>
     /// Mã quyền theo vai trò (OfficerRole.permission_codes), lấy theo db/identity V001 mục 12.5 cho nhóm case.* (DỮ LIỆU GIẢ
@@ -55,11 +74,15 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [
             "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
             "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+            "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read",
+            "case.register", "escrow.dispute.record",
         ],
         ["unit_leader"] =
         [
             "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
             "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
+            "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
+            "case.register", "escrow.dispute.record",
         ],
         ["system_admin"] = ["officer.manage", "system_setting.update"],
     };
@@ -77,7 +100,13 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
         [OfficerTaMortgageOnly] = Build(OfficerTaMortgageOnly, ["verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Mortgage]),
         [LeaderTa] = Build(LeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
         [VerifierLeaderTa] = Build(VerifierLeaderTa, ["verification_officer", "unit_leader"], [.. OfficerPermissions, "case.approve.dual"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [OfficerTaAllTypes] = Build(OfficerTaAllTypes, ["receiving_officer", "verification_officer"], [.. OfficerPermissions, "case.register"], [Seed.UnitTa],
+            [Gddd.Common.V1.CaseType.Transfer, Gddd.Common.V1.CaseType.Gift, Gddd.Common.V1.CaseType.Inheritance, Gddd.Common.V1.CaseType.Mortgage, Gddd.Common.V1.CaseType.Lease]),
         [OfficerTaLegacyIdentity] = Build(OfficerTaLegacyIdentity, ["receiving_officer", "verification_officer"], OfficerPermissions, [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer], legacyIdentity: true),
+
+        [FinanceLeaderTa] = Build(FinanceLeaderTa, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", .. FinancePermissions], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
+        [FinanceLeaderNk] = Build(FinanceLeaderNk, ["unit_leader"], [.. OfficerPermissions, "case.approve.dual", .. FinancePermissions], [Seed.UnitNk], [Gddd.Common.V1.CaseType.Transfer]),
+        [EscrowReaderTa] = Build(EscrowReaderTa, ["verification_officer"], [.. OfficerPermissions, "escrow.read", "treasury.reconcile.read"], [Seed.UnitTa], [Gddd.Common.V1.CaseType.Transfer]),
 
         // Quản trị hệ thống: toàn thành phố nhưng không có case.list, không đọc nội dung hồ sơ (ràng buộc 9).
         [SystemAdmin] = Build(SystemAdmin, ["system_admin"], ["officer.manage", "system_setting.update"], [], [], cityWide: true, content: false),
@@ -154,8 +183,31 @@ public sealed class FakeCitizens : ICitizenDirectory
         }
 
         Guid? organization = RepresentedOrganizations.TryGetValue(id, out var org) ? org : null;
-        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization));
+        byte[]? hash = NationalIds.TryGetValue(id, out var nationalId) ? HashOf(nationalId) : null;
+        // T3.C3: họ tên, số che từ dữ liệu VNeID đã lưu (ResolveCitizenBySubject trường 5, 6). DỮ LIỆU GIẢ LẬP.
+        var fullName = NoVneidData.ContainsKey(id) ? null : FullNameOf(id);
+        var masked = nationalId is null || NoVneidData.ContainsKey(id) ? null : MaskOf(nationalId);
+        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization, hash, fullName, masked));
     }
+
+    /// <summary>Công dân mà identity-service giả lập không trả họ tên và số che (bản identity trước T3.C3).</summary>
+    public ConcurrentDictionary<Guid, bool> NoVneidData { get; } = new();
+
+    /// <summary>Họ tên giả lập theo mã công dân (DỮ LIỆU GIẢ LẬP).</summary>
+    public static string FullNameOf(Guid citizenId) => "Công Dân Giả Lập " + citizenId.ToString("N")[..6].ToUpperInvariant();
+
+    /// <summary>Số che như identity-service (4 số đầu, phần giữa che, 3 số cuối).</summary>
+    public static string MaskOf(string nationalId) => nationalId[..4] + "•••••" + nationalId[^3..];
+
+    /// <summary>Số định danh giả lập của công dân (citizen.national_id_hash trả ở ResolveCitizenBySubject, QT-C19).</summary>
+    public ConcurrentDictionary<Guid, string> NationalIds { get; } = new();
+
+    /// <summary>Số định danh giả lập 12 chữ số, không trùng giữa các lần gọi (DỮ LIỆU GIẢ LẬP).</summary>
+    public static string NewNationalId() => "0929" + Random.Shared.NextInt64(0, 100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Băm như NationalIdHasher với muối của ServiceFixture.</summary>
+    public static byte[] HashOf(string nationalId) =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(nationalId.Trim() + ServiceFixture.NationalIdPepper));
 }
 
 /// <summary>
@@ -189,24 +241,36 @@ public sealed class FakeParcels : IParcelDirectory
 
     public sealed class Entry
     {
-        public required ParcelInfo Info { get; init; }
+        public required ParcelInfo Info { get; set; }
 
         public required OwnerInfo Owner { get; init; }
 
         public ConcurrentBag<RestrictionInfo> Restrictions { get; } = [];
     }
 
-    public Entry Add(string unit, Guid ownerCitizen, string mapSheet)
+    public Entry Add(string unit, Guid ownerCitizen, string mapSheet, DateOnly? termEndDate = null, string? ownerNationalId = null)
     {
         var n = Interlocked.Increment(ref _counter);
         var id = Guid.CreateVersion7();
         var info = new ParcelInfo(id, $"GL-TX-{n:0000}", mapSheet, (100 + n).ToString(System.Globalization.CultureInfo.InvariantCulture), unit,
-            "Đường Giả Lập", "ODT", 100.00m, LandUseTermType.Indefinite, null, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
+            "Đường Giả Lập", "ODT", 100.00m, termEndDate is null ? LandUseTermType.Indefinite : LandUseTermType.FixedTerm, termEndDate, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
             [new CertificateInfo(Guid.NewGuid(), $"GL-CERT-{n:0000}", "issued", new DateOnly(2015, 5, 2))]);
-        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", new byte[32], "0920xxxxx001", ownerCitizen, null, true, true);
+        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", ownerNationalId is null ? new byte[32] : FakeCitizens.HashOf(ownerNationalId), "0920•••••001", ownerCitizen, null, true, true);
         var entry = new Entry { Info = info, Owner = owner };
         _byId[id] = entry;
         return entry;
+    }
+
+    /// <summary>
+    /// iLIS cấp Giấy chứng nhận mới cho thửa, vào sàn qua đồng bộ (QT-F15a). Ngày cấp mặc định là hôm nay theo giờ Việt Nam.
+    /// </summary>
+    public Guid IssueCertificate(Guid parcelId, string status = "issued", DateOnly? issuedDate = null)
+    {
+        var e = _byId[parcelId];
+        var certificate = new CertificateInfo(Guid.NewGuid(), $"GL-CERT-MOI-{Interlocked.Increment(ref _counter):0000}", status,
+            issuedDate ?? DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(DateTimeOffset.UtcNow).DateTime));
+        e.Info = e.Info with { Certificates = [.. e.Info.Certificates, certificate] };
+        return certificate.Id;
     }
 
     public Task<ParcelInfo?> GetParcelAsync(Guid parcelId, CancellationToken cancellationToken) =>
@@ -240,8 +304,13 @@ public sealed class FakePrices : IReferencePriceSource
 {
     public static readonly Guid PeriodId = Guid.Parse("0195f100-0000-7000-8000-0000000000b1");
 
+    /// <summary>Thửa chưa khai vùng giá (V3 G-03, L3): pricing-service trả PRICE_REFERENCE_UNAVAILABLE.</summary>
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
     public Task<ReferencePrice> GetAsync(Guid parcelId, DateOnly effectiveOn, long? declaredPriceVnd, CancellationToken cancellationToken) =>
-        Task.FromResult(new ReferencePrice(PeriodId, 2_000_000_000, null));
+        Unavailable.ContainsKey(parcelId)
+            ? throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.PriceReferenceUnavailable)
+            : Task.FromResult(new ReferencePrice(PeriodId, 2_000_000_000, null));
 }
 
 /// <summary>Giả lập document-service: một loại giấy tờ bắt buộc; hồ sơ nào có trong <see cref="WithDocuments"/> mới đủ.</summary>
@@ -300,6 +369,11 @@ public sealed class FakeOfficerDirectory : IOfficerDirectory
 
     public Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken) =>
         Task.FromResult(adminUnitCode == Seed.UnitTa ? new RegistryBranchInfo(BranchId, "GL-I", "Chi nhánh giả lập khu vực I", null) : null);
+
+    /// <summary>Họ tên giả lập cho nhãn actor_label (QT-AA1); cán bộ không có trong danh sách thì null (ghi tên vai trò).</summary>
+    public Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken) =>
+        Task.FromResult(officerId == FakeOfficerAccess.OfficerTa ? "Cán bộ Giả Lập A"
+            : officerId == FakeOfficerAccess.LeaderTa ? "Lãnh đạo Giả Lập" : null);
 }
 
 /// <summary>

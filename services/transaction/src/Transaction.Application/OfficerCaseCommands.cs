@@ -27,7 +27,8 @@ public sealed class OfficerCaseCommands(
     IParcelDirectory parcels,
     IOfficerScopeChecker scopeChecker,
     SignatureGate signatures,
-    IOptions<CaseOptions> options)
+    IOptions<CaseOptions> options,
+    IReferencePriceSource prices)
 {
     /// <summary>Vai của cán bộ xác thực trong case_assignment.</summary>
     public const string VerificationRole = "verification_officer";
@@ -174,7 +175,7 @@ public sealed class OfficerCaseCommands(
     }
 
     /// <summary>POST /admin/cases/{id}/approve (QT-AC4..AC9).</summary>
-    public async Task<(TransactionCase Case, Guid AuditId, Listing? Listing, long? Threshold)> ApproveAsync(Guid id, int? expectedVersion, ApproveInput input, CancellationToken cancellationToken)
+    public async Task<(TransactionCase Case, Guid AuditId, Listing? Listing, long? Threshold, TransactionValue Value)> ApproveAsync(Guid id, int? expectedVersion, ApproveInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         var c = await LoadAsync(id, Permissions.CaseApprove, true, expectedVersion, cancellationToken);
@@ -194,6 +195,13 @@ public sealed class OfficerCaseCommands(
         if (failing.Count > 0)
         {
             throw new GdddException(ErrorCodes.CaseArticle55Failed, details: [.. failing.Select(f => Errors.Detail("condition_code", "not_pass", EnumText.Of(f)))]);
+        }
+
+        // BR-081: kiểm lại tính đủ theo hình thức ở bước 3 (tổng phần nhận thừa kế, bảng chi tiết bắt buộc).
+        if (c.CaseType is CaseType.Inheritance or CaseType.Mortgage or CaseType.Lease)
+        {
+            var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken) ?? throw new GdddException(ErrorCodes.IntegrationUnavailable);
+            await CaseDetailCommands.EnsureTypeRequirementsAsync(db, c, parcel.AreaM2, cancellationToken);
         }
 
         // QT-SIG1: kiểm chữ ký trước mọi lần ghi (kể cả tạm dừng do ngăn chặn phát sinh ngay dưới đây).
@@ -227,7 +235,16 @@ public sealed class OfficerCaseCommands(
             ["supplementary_warning"] = supplementaryNotPassed.Count > 0,
         };
 
-        if (c.DeclaredPriceVnd is { } price && price > settings.TwoLevelApprovalVnd)
+        // QT-AC14, BR-060 (CẦN CHỐT: CC-208): giá trị so ngưỡng duyệt hai cấp theo hình thức.
+        var value = await TransactionValueAsync(c, cancellationToken);
+        details["transaction_value_vnd"] = value.AmountVnd;
+        details["transaction_value_basis"] = EnumText.Of(value.Basis);
+        if (value.Basis == TransactionValueBasis.None)
+        {
+            workflow.AddHistory(c, "note", "Không xác định được giá trị giao dịch để so ngưỡng duyệt hai cấp; không coi là vượt ngưỡng.", true, false);
+        }
+
+        if (value.Exceeds(settings.TwoLevelApprovalVnd))
         {
             c.RequiresTwoLevelApproval = true;
             c.VerifiedAt = now;
@@ -236,7 +253,7 @@ public sealed class OfficerCaseCommands(
             var pendingAudit = workflow.RecordDecision(c, pending, "case.approve", "Duyệt hồ sơ cấp cán bộ, chờ lãnh đạo duyệt thêm", LedgerRecordType.CaseApproval, settings, details);
             await db.SaveAsync(cancellationToken);
             await Tx.CommitAsync(transaction, cancellationToken);
-            return (c, pendingAudit, null, settings.TwoLevelApprovalVnd);
+            return (c, pendingAudit, null, settings.TwoLevelApprovalVnd, value);
         }
 
         c.VerifiedAt = now;
@@ -246,7 +263,59 @@ public sealed class OfficerCaseCommands(
         var listing = await PublishListingAsync(c, results.Count(r => r.Value.Result == VerificationResult.Pass), now, cancellationToken);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(transaction, cancellationToken);
-        return (c, auditId, listing, null);
+        return (c, auditId, listing, null, value);
+    }
+
+    /// <summary>
+    /// Giá trị giao dịch của hồ sơ theo hình thức (QT-AC14). Tặng cho, thừa kế không khai giá thì lấy giá tham chiếu (đọc
+    /// pricing-service nếu hồ sơ chưa có); không có bảng giá thì không xác định được.
+    /// </summary>
+    public Task<TransactionValue> TransactionValueAsync(TransactionCase c, CancellationToken cancellationToken) =>
+        TransactionValueAsync(db, prices, c, workflow.Now(), cancellationToken);
+
+    /// <summary>
+    /// Giá trị giao dịch theo hình thức (QT-AC14), dùng chung cho duyệt hai cấp và cờ rủi ro high_value (T3.C3): cùng giá trị,
+    /// cùng căn cứ nên cờ và việc đòi duyệt hai cấp không lệch nhau.
+    /// </summary>
+    public static async Task<TransactionValue> TransactionValueAsync(ITransactionDb db, IReferencePriceSource prices, TransactionCase c, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(c);
+        long? declared = c.DeclaredPriceVnd is { } d ? (long)d : null;
+        long? reference = c.ReferencePriceVnd is { } r ? (long)r : null;
+        long? secured = null;
+        LeaseTerms? lease = null;
+        switch (c.CaseType)
+        {
+            case CaseType.Gift or CaseType.Inheritance when declared is not > 0 && reference is null:
+                reference = await ReferencePriceAsync(prices, c, now, cancellationToken);
+                break;
+            case CaseType.Mortgage:
+                secured = await db.MortgageDetails.Where(m => m.CaseId == c.Id).Select(m => (long?)m.SecuredAmountVnd).FirstOrDefaultAsync(cancellationToken);
+                break;
+            case CaseType.Lease:
+                lease = await db.LeaseDetails.Where(l => l.CaseId == c.Id)
+                    .Select(l => new LeaseTerms(l.LeaseFrom, l.LeaseTo, (long)l.RentAmountVnd, l.RentCycle)).FirstOrDefaultAsync(cancellationToken);
+                break;
+        }
+
+        return TransactionValues.Of(c.CaseType, declared, reference, secured, lease);
+    }
+
+    /// <summary>Giá tham chiếu của thửa tại ngày hiện tại (không khai giá); không có bảng giá thì null.</summary>
+    public static async Task<long?> ReferencePriceAsync(IReferencePriceSource prices, TransactionCase c, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(prices);
+        ArgumentNullException.ThrowIfNull(c);
+        try
+        {
+            var reference = await prices.GetAsync(c.ParcelId, RiskFlagEvaluator.Today(now), null, cancellationToken);
+            return reference.ReferencePriceVnd > 0 ? reference.ReferencePriceVnd : null;
+        }
+        catch (GdddException ex) when (ex.Code == ErrorCodes.PriceReferenceUnavailable)
+        {
+            return null;
+        }
     }
 
     /// <summary>POST /admin/cases/{id}/reject: chỉ lý do theo mẫu (ràng buộc 7).</summary>

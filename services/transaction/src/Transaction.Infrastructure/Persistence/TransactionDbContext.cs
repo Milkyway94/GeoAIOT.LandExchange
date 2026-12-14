@@ -32,6 +32,15 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     public DbSet<SupplementRequest> Supplements => Set<SupplementRequest>();
 
     /// <inheritdoc />
+    public DbSet<CaseMortgageDetail> MortgageDetails => Set<CaseMortgageDetail>();
+
+    /// <inheritdoc />
+    public DbSet<CaseLeaseDetail> LeaseDetails => Set<CaseLeaseDetail>();
+
+    /// <inheritdoc />
+    public DbSet<CaseInheritanceDetail> InheritanceDetails => Set<CaseInheritanceDetail>();
+
+    /// <inheritdoc />
     public DbSet<CaseStateHistory> History => Set<CaseStateHistory>();
 
     /// <inheritdoc />
@@ -67,6 +76,24 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
     /// <inheritdoc />
     public DbSet<PublicLandParcelRow> PublicParcels => Set<PublicLandParcelRow>();
 
+    /// <summary>transaction.payment_order.</summary>
+    public DbSet<PaymentOrder> PaymentOrders => Set<PaymentOrder>();
+
+    /// <summary>transaction.fee_item.</summary>
+    public DbSet<FeeItem> FeeItems => Set<FeeItem>();
+
+    /// <summary>transaction.payment_transaction.</summary>
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+
+    /// <summary>transaction.escrow_deposit.</summary>
+    public DbSet<EscrowDeposit> EscrowDeposits => Set<EscrowDeposit>();
+
+    /// <summary>transaction.escrow_movement.</summary>
+    public DbSet<EscrowMovement> EscrowMovements => Set<EscrowMovement>();
+
+    /// <summary>transaction.treasury_reconciliation.</summary>
+    public DbSet<TreasuryReconciliation> Reconciliations => Set<TreasuryReconciliation>();
+
     /// <inheritdoc />
     public DbContext Context => this;
 
@@ -80,6 +107,19 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             ON CONFLICT (admin_unit_code, map_sheet_no)
             DO UPDATE SET next_value = case_code_sequence.next_value + 1, updated_at = now()
             RETURNING next_value - 1 AS "Value"
+            """).ToListAsync(cancellationToken);
+        return values[0];
+    }
+
+    /// <inheritdoc />
+    public async Task<long> NextBusinessCodeAsync(string codeKind, int codeYear, CancellationToken cancellationToken)
+    {
+        var values = await Database.SqlQuery<long>($"""
+            INSERT INTO "transaction".business_code_sequence (code_kind, code_year)
+            VALUES ({codeKind}, {codeYear})
+            ON CONFLICT (code_kind, code_year)
+            DO UPDATE SET last_value = business_code_sequence.last_value + 1
+            RETURNING last_value AS "Value"
             """).ToListAsync(cancellationToken);
         return values[0];
     }
@@ -141,6 +181,42 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.SharePct).HasPrecision(7, 4);
             b.Property(e => e.ShareAreaM2).HasPrecision(14, 2);
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseMortgageDetail>(b =>
+        {
+            // Khoá ngoại khai cho EF để thứ tự ghi đúng: hồ sơ, bên tham gia trước bảng chi tiết.
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.MortgageePartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_mortgage_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.SecuredAmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseLeaseDetail>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.LesseePartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_lease_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.RentAmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<CaseInheritanceDetail>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<CaseParty>().WithMany().HasForeignKey(e => e.DecedentPartyId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("case_inheritance_detail", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.Version).IsConcurrencyToken();
             ScopeAsCaseContent(b);
         });
@@ -271,8 +347,85 @@ public sealed class TransactionDbContext(DbContextOptions<TransactionDbContext> 
             b.Property(e => e.AreaM2).HasPrecision(14, 2);
         });
 
+        ConfigureFinance(modelBuilder);
         modelBuilder.ConfigureOutbox(Schema);
         ApplySnakeCaseColumns(modelBuilder);
+    }
+
+    // Nhóm tài chính (db/transaction V001 mục 8): nội dung hồ sơ, chính sách hàng EXISTS theo hồ sơ cha. Khoá ngoại khai
+    // cho EF để thứ tự ghi đúng (hồ sơ, đơn nộp, giao dịch nộp, đối soát, biến động cọc).
+    private void ConfigureFinance(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PaymentOrder>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("payment_order", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.TotalAmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<FeeItem>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<PaymentOrder>().WithMany().HasForeignKey(e => e.PaymentOrderId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("fee_item", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.AmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<PaymentTransaction>(b =>
+        {
+            b.HasOne<PaymentOrder>().WithMany().HasForeignKey(e => e.PaymentOrderId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("payment_transaction", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.AmountVnd));
+            b.Property(e => e.RawCallback).HasColumnType("jsonb");
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<EscrowDeposit>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("escrow_deposit", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.AmountVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<TreasuryReconciliation>(b =>
+        {
+            b.HasOne<TransactionCase>().WithMany().HasForeignKey(e => e.CaseId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<PaymentTransaction>().WithMany().HasForeignKey(e => e.PaymentTransactionId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("treasury_reconciliation", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.TreasuryAmountVnd));
+            Money(b.Property(e => e.PlatformAmountVnd));
+            Money(b.Property(e => e.DifferenceVnd));
+            b.Property(e => e.Version).IsConcurrencyToken();
+            ScopeAsCaseContent(b);
+        });
+
+        modelBuilder.Entity<EscrowMovement>(b =>
+        {
+            b.HasOne<EscrowDeposit>().WithMany().HasForeignKey(e => e.EscrowDepositId).OnDelete(DeleteBehavior.NoAction);
+            b.HasOne<TreasuryReconciliation>().WithMany().HasForeignKey(e => e.ReconciliationId).OnDelete(DeleteBehavior.NoAction);
+            b.ToTable("escrow_movement", Schema);
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Id).ValueGeneratedNever();
+            Money(b.Property(e => e.AmountVnd));
+            ScopeAsCaseContent(b);
+        });
     }
 
     private static void Money(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder property) => property.HasPrecision(18, 0);

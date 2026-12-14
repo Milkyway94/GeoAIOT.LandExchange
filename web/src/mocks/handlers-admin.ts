@@ -25,6 +25,8 @@ import {
   ROLE_PERMISSIONS,
   mockAssignableOfficers,
   mockAuditProof,
+  MOCK_CURRENT_CERTIFICATE_ID,
+  mockAdminParcelDetail,
   mockCaseDetail,
 } from "./fixtures-admin";
 import {
@@ -198,7 +200,16 @@ export const adminHandlers = [
     // If-Match là version hồ sơ (mục 1.8); sau một lần kết luận version đã tăng (QT-VD1) nên duyệt trên version cũ bị 409.
     if (c && normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
     const dual = c?.id === MOCK_ADMIN_CASES[1]?.id;
-    return json({ data: { case_code: c?.case_code, state: dual ? "pending_leader_approval" : "published", message: dual ? "Giá trị giao dịch vượt ngưỡng, hồ sơ chuyển chờ lãnh đạo đơn vị duyệt thêm." : undefined } });
+    // QT-AC14: giá trị so ngưỡng theo hình thức; ngưỡng giả lập (two_level_approval_vnd).
+    const basis = c?.case_type === "mortgage" ? "secured_amount" : c?.case_type === "lease" ? "total_rent" : c?.declared_price_vnd ? "declared_price" : "none";
+    return json({
+      data: {
+        case_code: c?.case_code, state: dual ? "pending_leader_approval" : "published",
+        message: dual ? "Giá trị giao dịch vượt ngưỡng, hồ sơ chuyển chờ lãnh đạo đơn vị duyệt thêm." : undefined,
+        requires_two_level_approval: dual, threshold_vnd: 5_000_000_000,
+        transaction_value_vnd: basis === "none" ? null : (c?.declared_price_vnd ?? null), transaction_value_basis: basis,
+      },
+    });
   }),
   http.post(`${BASE}/admin/cases/:id/leader-approve`, async ({ params, request }) => {
     const d = denied("case.approve.dual");
@@ -249,6 +260,64 @@ export const adminHandlers = [
     };
     if (key) saveMockReceiveReplay(key, { fingerprint, data });
     return json({ data });
+  }),
+  // Bước 7 (QT-F14): contract_signing -> registering; If-Match, Idempotency-Key; thân { note? }, không ký số.
+  http.post(`${BASE}/admin/cases/:id/start-registration`, async ({ params, request }) => {
+    const d = denied("case.register");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    if (normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    if (Object.keys(body).some((k) => k !== "note")) return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
+    if (c.state !== "contract_signing") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước ký hợp đồng.");
+    const next = updateMockCase(c.id, { state: "registering", step_no: 7, version: (c.version ?? 1) + 1 });
+    return json({ data: { case_id: next?.id, case_code: next?.case_code, state: "registering", completed_at: null, new_certificate_id: null, version: next?.version } });
+  }),
+  // Bước 7 (QT-F15): registering -> completed; ký số case.complete_registration; new_certificate_id theo hình thức.
+  http.post(`${BASE}/admin/cases/:id/complete-registration`, async ({ params, request }) => {
+    const d = denied("case.register");
+    if (d) return d;
+    const c = findCase(params.id);
+    if (!c?.id) return envelope(404, "NOT_FOUND", "Không tìm thấy hồ sơ trong phạm vi dữ liệu của bạn.");
+    if (!request.headers.get("Idempotency-Key")) return envelope(400, "VALIDATION_FAILED", "Thiếu Idempotency-Key.");
+    if (normalizeIfMatch(request.headers.get("If-Match")) !== String(c.version)) return STALE();
+    const body = (await request.json()) as Record<string, unknown>;
+    if (Object.keys(body).some((k) => !["new_certificate_id", "registration_no", "note", "signature"].includes(k))) {
+      return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
+    }
+    const needsCert = c.case_type === "transfer" || c.case_type === "gift" || c.case_type === "inheritance";
+    if (needsCert !== (typeof body.new_certificate_id === "string")) {
+      return envelope(400, "VALIDATION_FAILED", "new_certificate_id không khớp hình thức giao dịch.", [{ field: "new_certificate_id", issue: needsCert ? "required" : "not_allowed" }]);
+    }
+    // QT-F15: registration_no bắt buộc với thế chấp, hình thức khác gửi thì 400 (T3.C2).
+    const isMortgage = c.case_type === "mortgage";
+    const regNo = body.registration_no;
+    if (isMortgage ? typeof regNo !== "string" || regNo.trim() === "" || regNo.length > 100 : regNo !== undefined && regNo !== null) {
+      return envelope(400, "VALIDATION_FAILED", "registration_no không khớp hình thức giao dịch.", [{ field: "registration_no", issue: isMortgage ? "required" : "not_allowed" }]);
+    }
+    if (c.state !== "registering") return envelope(422, "CASE_INVALID_TRANSITION", "Hồ sơ không ở bước đăng ký biến động.");
+    // QT-F15a: Giấy chứng nhận của chính thửa, đã cấp, khác Giấy chứng nhận lúc lập hồ sơ (current_certificate_id, T3.C3).
+    if (needsCert) {
+      const parcelId = mockCaseDetail(c).parcel_detail?.id ?? "";
+      const cert = (mockAdminParcelDetail(parcelId).certificates ?? []).find((x) => x.id === body.new_certificate_id);
+      const issue = !cert
+        ? "not_found"
+        : cert.id === MOCK_CURRENT_CERTIFICATE_ID
+          ? "same_as_current"
+          : cert.status !== "issued"
+            ? "not_issued"
+            : null;
+      if (issue) return envelope(422, "CASE_INVALID_TRANSITION", "Giấy chứng nhận mới không hợp lệ.", [{ field: "new_certificate_id", issue }]);
+    }
+    const sig = checkMockSignature(request, body, { actionCode: "case.complete_registration", targetType: "transaction_case", targetId: c.id, useIfMatch: true });
+    if (sig) return sig;
+    const completedAt = new Date().toISOString();
+    const next = updateMockCase(c.id, { state: "completed", step_no: 8, version: (c.version ?? 1) + 1 });
+    return json({
+      data: { case_id: next?.id, case_code: next?.case_code, state: "completed", completed_at: completedAt, new_certificate_id: (body.new_certificate_id as string | undefined) ?? null, version: next?.version },
+    });
   }),
   // Kết luận chính thức một khoản Điều 55 (case.eligibility.decide). If-Match bắt buộc là version của hồ sơ (QT-VD1):
   // thiếu 400 issue required, sai dạng 400 issue invalid_format, lệch 409; thành công tăng version, trả ETag mới.
@@ -405,6 +474,11 @@ export const adminHandlers = [
     if (p.get("q")) rows = rows.filter((x) => x.parcel_code.includes(p.get("q") ?? ""));
     const size = Number(p.get("page_size") ?? "20");
     return json({ data: rows.slice(0, size), meta: page(rows.length, 1, size) });
+  }),
+  http.get(`${BASE}/admin/parcels/:id`, async ({ params }) => {
+    const r = await guard("parcel.read");
+    if (r) return r;
+    return json({ data: mockAdminParcelDetail(String(params.id)) });
   }),
   http.post(`${BASE}/admin/parcels/:id/resync`, async () => denied("parcel.sync.trigger") ?? json({ data: { sync_status: "syncing" } })),
   http.post(`${BASE}/admin/parcels/:id/confirm-admin-unit`, async () => denied("parcel.admin_unit.resolve") ?? json({ data: { address_resolution_status: "confirmed" } })),

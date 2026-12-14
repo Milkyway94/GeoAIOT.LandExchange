@@ -104,7 +104,17 @@ public sealed class CatalogQueries(ITransactionDb db, ActorContext actor)
         var open = await db.Cases.AsNoTracking()
             .Where(c => c.ParcelId == parcel.Id && !closed.Contains(c.State))
             .OrderBy(c => c.SubmittedAt)
-            .Select(c => new { c.CaseCode, c.CaseType, c.State, c.IsPartial, c.PartialAreaM2, c.PartialDescription })
+            .Select(c => new
+            {
+                c.CaseCode,
+                c.CaseType,
+                c.State,
+                c.IsPartial,
+                c.PartialAreaM2,
+                c.PartialDescription,
+                // QT-LD5: ngày kết thúc hợp đồng thuê khi đã khai.
+                LeaseTo = db.LeaseDetails.Where(l => l.CaseId == c.Id).Select(l => (DateOnly?)l.LeaseTo).FirstOrDefault(),
+            })
             .ToListAsync(cancellationToken);
         var rules = await db.Compatibility.AsNoTracking().ToListAsync(cancellationToken);
         var refs = open.Select(o => new OpenCaseRef(o.CaseCode, o.CaseType, o.State, o.IsPartial, o.PartialAreaM2)).ToList();
@@ -125,6 +135,7 @@ public sealed class CatalogQueries(ITransactionDb db, ActorContext actor)
                 ["is_partial"] = o.IsPartial,
                 ["partial_area_m2"] = Json.Number(o.PartialAreaM2),
                 ["partial_description"] = o.PartialDescription,
+                ["lease_to"] = o.CaseType == CaseType.Lease ? Json.Day(o.LeaseTo) : null,
             })]),
             ["allowed"] = new JsonArray([.. allowed.Select(a => (JsonNode)new JsonObject
             {

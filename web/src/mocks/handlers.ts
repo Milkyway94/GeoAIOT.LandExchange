@@ -1,5 +1,5 @@
 // Handler MSW dựng theo contracts/openapi (đường dẫn, dạng phản hồi, ErrorEnvelope).
-import { http } from "msw";
+import { HttpResponse, http } from "msw";
 import { MOCK_INTEGRATIONS, mockOfficer } from "./fixtures";
 import { MOCK_BY_LEGACY, MOCK_BY_UNIT, MOCK_DASHBOARD } from "./fixtures-public";
 import { accessReviewHandlers } from "./handlers-access-review";
@@ -7,11 +7,16 @@ import { adminHandlers } from "./handlers-admin";
 import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrations";
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
+import { submitTypeHandlers } from "./handlers-submit-types";
+import { paymentHandlers } from "./handlers-payment";
+import { financeHandlers } from "./handlers-finance";
+import { apiCallHandlers } from "./handlers-api-calls";
+import { exportHandlers } from "./handlers-exports";
 import { publicHandlers } from "./handlers-public";
 import { signingHandlers } from "./handlers-signing";
 import { templateHandlers } from "./handlers-templates";
 import { BASE, envelope, isEmpty, json, pageMeta, reportMeta, scenarioResponse } from "./respond";
-import { getMockOfficerRole, getMockScenario } from "./scenario";
+import { getMockOfficerRole, getMockScenario, isMockTreasuryDown } from "./scenario";
 
 const MOCK_AUDIT = [
   {
@@ -75,8 +80,18 @@ export const handlers = [
   ...accessReviewHandlers,
   // Xem thử bản nháp mẫu thông báo (A-15, T2.C5).
   ...templateHandlers,
+  // POST /admin/exports cho A-07, A-14 (T3.3b).
+  ...exportHandlers,
+  // A-14 nhật ký gọi kết nối (T3.3).
+  ...apiCallHandlers,
   // A-11 hàng đợi lỗi đồng bộ và phiên đồng bộ (T2.11).
   ...integrationHandlers,
+  // C-11 nộp nghĩa vụ tài chính và đặt cọc (T3.3), đứng trước handler /cases/:id/fees của T2.8.
+  ...paymentHandlers,
+  // A-07 tài chính và đặt cọc (T3.3).
+  ...financeHandlers,
+  // C-17..C-20 nộp hồ sơ theo hình thức (T3.5), đứng trước handler công dân T2.8 (trả undefined để đi tiếp).
+  ...submitTypeHandlers,
   // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
   ...citizenHandlers,
   ...publicHandlers,
@@ -113,7 +128,16 @@ export const handlers = [
     return json({ data: mockOfficer(getMockOfficerRole()) });
   }),
 
-  // identity-service: phiên của chính mình (T2.13i, dùng khi đăng xuất để thu hồi phiên hiện tại).
+  // identity-service: cán bộ đăng xuất phiên hiện tại (QT-SS10, T3.9): thân rỗng hoặc { refresh_token }, trả 204; không
+  // mang token cán bộ thì 401.
+  http.post(`${BASE}/admin/auth/logout`, async ({ request }) => {
+    if (!request.headers.get("Authorization")) return envelope(401, "AUTH_REQUIRED", "Phiên đăng nhập đã hết.");
+    const text = await request.text();
+    const body = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    if (Object.keys(body).some((k) => k !== "refresh_token")) return envelope(400, "VALIDATION_FAILED", "Thân yêu cầu có trường không được phép.");
+    return new HttpResponse(null, { status: 204 });
+  }),
+  // identity-service: phiên của chính mình (màn phiên và thiết bị).
   http.get(`${BASE}/admin/me/sessions`, async () => {
     const r = await scenarioResponse(true);
     if (r) return r;
@@ -155,7 +179,9 @@ export const handlers = [
   http.get(`${BASE}/admin/integrations`, async () => {
     const r = await scenarioResponse(true);
     if (r) return r;
-    const data = isEmpty() ? [] : MOCK_INTEGRATIONS;
+    const base = isEmpty() ? [] : MOCK_INTEGRATIONS;
+    // ?msw_treasury=down: đầu nối Kho bạc lỗi (A-07 vô hiệu hoá nút chạy đối soát, T3.3).
+    const data = isMockTreasuryDown() ? base.map((d) => (d.code === "treasury" ? { ...d, status: "down" as const } : d)) : base;
     return json({
       data,
       // calls_24h, success_rate_24h, avg_latency_ms bỏ trống: không bịa số liệu vận hành (giao diện hiện dấu gạch).

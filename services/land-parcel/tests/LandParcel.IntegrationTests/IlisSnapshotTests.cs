@@ -288,4 +288,38 @@ public sealed class IlisSnapshotTests(ServiceFixture fx)
         Assert.Equal(new DateTime(2026, 12, 6, 2, 0, 0, DateTimeKind.Utc), await fx.ScalarAsync<DateTime>(
             "SELECT source_updated_at FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotStale)));
     }
+
+    [Fact]
+    public async Task Snapshot_with_plus_seven_offsets_is_stored_as_utc()
+    {
+        // T3.16: iLIS gửi mốc thời gian độ lệch +07:00; Npgsql chỉ ghi timestamptz độ lệch 0. Trước đây sự kiện
+        // lỗi rồi thử lại vô hạn, chặn partition; nay chuẩn hoá về UTC trước khi ghi.
+        var payload = Payload(Seed.IlisSnapshotUtc7, null, "Số 24A đường Giả Lập", Seed.NewOwnerHash);
+        payload["parcel"]!["parcel_no"] = "24";
+        payload["restrictions"] = new JsonArray();
+        payload["certificates"] = new JsonArray();
+        payload["land_users"] = new JsonArray();
+        payload["source_updated_at"] = "2026-12-06T09:00:00+07:00";
+        payload["fetched_at"] = "2026-12-06T10:00:00+07:00";
+
+        var parsed = Parse(Guid.CreateVersion7(), payload);
+        Assert.Equal(TimeSpan.Zero, parsed.FetchedAt.Offset);
+        Assert.Equal(TimeSpan.Zero, parsed.SourceUpdatedAt!.Value.Offset);
+
+        // Lệnh tự chuẩn hoá cả khi bên gọi không qua bộ đọc Kafka.
+        var plusSeven = TimeSpan.FromHours(7);
+        var raw = parsed with
+        {
+            SourceUpdatedAt = parsed.SourceUpdatedAt.Value.ToOffset(plusSeven),
+            FetchedAt = parsed.FetchedAt.ToOffset(plusSeven),
+        };
+        Assert.Equal(IlisSnapshotHandling.Applied, await HandleAsync(raw));
+
+        Assert.Equal(new DateTime(2026, 12, 6, 2, 0, 0, DateTimeKind.Utc), await fx.ScalarAsync<DateTime>(
+            "SELECT source_updated_at FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotUtc7)));
+        Assert.Equal(new DateTime(2026, 12, 6, 3, 0, 0, DateTimeKind.Utc), await fx.ScalarAsync<DateTime>(
+            "SELECT synced_at FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotUtc7)));
+        Assert.Equal("Số 24A đường Giả Lập", await fx.ScalarAsync<string>(
+            "SELECT address_text FROM shared.land_parcel WHERE id = @id", ("id", Seed.ParcelSnapshotUtc7)));
+    }
 }

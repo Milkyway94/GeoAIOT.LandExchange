@@ -11,12 +11,15 @@ gddd.domain.escrow
 gddd.domain.ilis
 gddd.domain.integration
 gddd.domain.listing
+gddd.domain.notary
 gddd.domain.parcel
 gddd.domain.payment
 gddd.domain.restriction
 gddd.domain.security
 gddd.domain.setting
 gddd.domain.sync
+gddd.domain.tax
+gddd.domain.treasury
 gddd.domain.dlt.blockchain-service
 gddd.domain.dlt.document-service
 gddd.domain.dlt.identity-service

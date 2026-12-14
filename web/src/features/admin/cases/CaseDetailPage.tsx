@@ -5,7 +5,8 @@ import { useState } from "react";
 import { QueryBlock } from "@/components/QueryBlock";
 import { Badge, Button, ButtonLink, CaseStateBadge, StepProgress, WipBlock } from "@/design";
 import { displayStep, progressSteps } from "@/design/status/caseStep";
-import { formatDate, formatInt, unitName } from "@/lib/format";
+import { formatDate, formatInt } from "@/lib/format";
+import { UnitName } from "../common/UnitName";
 import { AnchorBlock } from "../common/AnchorBlock";
 import { Article55Panel } from "../common/Article55Panel";
 import { CASE_TYPE_LABEL, RISK_FLAG_LABEL } from "../common/labels";
@@ -15,10 +16,13 @@ import { OutcomeNote, RejectDialog, SupplementDialog, type DecisionOutcome } fro
 import { AssignDialog, NoteDialog, type AssignRole } from "./AssignDialogs";
 import { ConfirmUnitDialog, SuspendDialog } from "./CaseDialogs";
 import { ReceiveButton } from "./ReceiveButton";
+import { CompleteRegistrationDialog, StartRegistrationDialog } from "./RegistrationDialogs";
+import { registrationActionOf, registrationBlocker } from "./registration";
+import { daysText } from "./caseFinance";
 import { DocumentsSection, HistorySection, ParcelHistory, ParcelSection, PartiesSection, PriceSection, RestrictionsNote } from "./CaseSections";
 import { slaLabel, useCaseDetail, useVerification, type OfficerCaseDetail } from "./queries";
 
-type Open = "reject" | "supplement" | "suspend" | "unit" | "assign" | "note" | null;
+type Open = "reject" | "supplement" | "suspend" | "unit" | "assign" | "note" | "reg_start" | "reg_complete" | null;
 const DECIDABLE: readonly string[] = ["verifying", "received", "submitted"];
 
 function Header({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void }) {
@@ -38,7 +42,7 @@ function Header({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void
             <Badge tone={sla.tone}>{sla.text}</Badge>
           </p>
           <p className="a-sub tn">
-            {d.case_type ? CASE_TYPE_LABEL[d.case_type] : "—"} · Thửa {d.parcel?.parcel_code ?? "—"} · {unitName(d.parcel?.admin_unit)} · Nộp{" "}
+            {d.case_type ? CASE_TYPE_LABEL[d.case_type] : "—"} · Thửa {d.parcel?.parcel_code ?? "—"} · <UnitName unit={d.parcel?.admin_unit} /> · Nộp{" "}
             {formatDate(d.submitted_at)}
           </p>
         </div>
@@ -59,6 +63,28 @@ function Header({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void
       </div>
       {d.case_type ? <StepProgress steps={progressSteps(d.case_type, step, "main")} label="Các bước của hồ sơ" /> : null}
     </div>
+  );
+}
+
+/**
+ * Bước 7 (QT-F14, QT-F15): "Bắt đầu đăng ký biến động" ở contract_signing, "Hoàn tất đăng ký" ở registering; chỉ khi có
+ * case.register. Trạng thái khác hoặc thiếu quyền: không hiện nút.
+ */
+function RegistrationAction({ d, onOpen }: { d: OfficerCaseDetail; onOpen: (o: Open) => void }) {
+  const can = useCan();
+  const action = registrationActionOf(d.state);
+  if (!action || !can("case.register")) return null;
+  const status = d.parcel_detail?.address_resolution_status;
+  const blocker = registrationBlocker(action, {
+    addressNeedsUnit: status === "needs_manual" || status === "unresolved",
+    fees: d.fees?.items ?? [],
+  });
+  const label = action === "start" ? "Bắt đầu đăng ký biến động" : "Hoàn tất đăng ký";
+  if (blocker) return <DisabledAction variant="primary" label={label} reason={blocker} />;
+  return (
+    <Button size="sm" onClick={() => onOpen(action === "start" ? "reg_start" : "reg_complete")}>
+      {label}
+    </Button>
   );
 }
 
@@ -92,15 +118,18 @@ function Sidebar({ d, onOpen, onDone }: { d: OfficerCaseDetail; onOpen: (o: Open
               Từ chối hồ sơ
             </Button>
           ) : null}
-          {!decidable ? <p className="a-hint">Hồ sơ ở trạng thái này không có quyết định nào cần thực hiện tại đây.</p> : null}
+          <RegistrationAction d={d} onOpen={onOpen} />
+          {!decidable && !(can("case.register") && registrationActionOf(d.state)) ? (
+            <p className="a-hint">Hồ sơ ở trạng thái này không có quyết định nào cần thực hiện tại đây.</p>
+          ) : null}
           <p className="a-hint">Từ chối phải chọn lý do theo mẫu chuẩn và nêu căn cứ pháp lý — công dân có quyền khiếu nại trong 30 ngày.</p>
         </div>
       </Panel>
       <Panel title="Thời hạn xử lý" id="a-cd-sla" mock={false}>
         <dl className="a-kv a-pad">
-          <div><dt>Định mức bước hiện tại</dt><dd className="tn">{d.sla?.step_limit_working_days ? `${d.sla.step_limit_working_days} ngày làm việc` : "—"}</dd></div>
-          <div><dt>Đã xử lý</dt><dd className="tn">{d.sla?.elapsed_working_days !== undefined ? `${d.sla.elapsed_working_days} ngày` : "—"}</dd></div>
-          <div><dt>Tổng thời gian hồ sơ</dt><dd className="tn">{d.sla?.total_elapsed_days !== undefined ? `${d.sla.total_elapsed_days} ngày` : "—"}</dd></div>
+          <div><dt>Định mức bước hiện tại</dt><dd className="tn">{daysText(d.sla?.step_limit_working_days, "ngày làm việc")}</dd></div>
+          <div><dt>Đã xử lý</dt><dd className="tn">{daysText(d.sla?.elapsed_working_days)}</dd></div>
+          <div><dt>Tổng thời gian hồ sơ</dt><dd className="tn">{daysText(d.sla?.total_elapsed_days)}</dd></div>
         </dl>
       </Panel>
       <Panel title="Cán bộ phụ trách" id="a-cd-officer" mock={false}>
@@ -200,6 +229,8 @@ export function CaseDetailPage({ caseCode }: { caseCode: string }) {
               />
             ) : null}
             {open === "note" ? <NoteDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
+            {open === "reg_start" ? <StartRegistrationDialog target={target} detail={d} onClose={() => setOpen(null)} onDone={done} /> : null}
+            {open === "reg_complete" ? <CompleteRegistrationDialog target={target} detail={d} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "suspend" ? <SuspendDialog target={target} onClose={() => setOpen(null)} onDone={done} /> : null}
             {open === "unit" && d.parcel_detail?.id ? (
               <ConfirmUnitDialog parcelId={d.parcel_detail.id} parcelCode={d.parcel_detail.parcel_code} candidates={candidates} onClose={() => setOpen(null)} onDone={done} />

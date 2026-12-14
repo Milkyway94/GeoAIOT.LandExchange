@@ -37,37 +37,53 @@ export function mockOfficer(role: MockOfficerRole): OfficerSelf {
 // kết nối có độ trễ null (giao diện hiện dấu gạch, không 0 ms). Số lỗi chờ khớp MOCK_SYNC_ERRORS.
 export const MOCK_INTEGRATIONS: readonly IntegrationEndpoint[] = [
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 3, calls_24h: 6_120, p95_latency_ms_24h: 540, rejected_24h: 2,
     code: "ilis", name: "VNPT iLIS", owner_agency: "Văn phòng Đăng ký đất đai", purpose: "Hệ thống đăng ký đất đai",
     status: "healthy", sync_mode: "scheduled", sync_schedule_cron: "0 2 * * *", avg_latency_ms: 280, latency_warning_ms: 1000,
     last_sync_at: "2026-12-08T14:00:00+07:00", pending_error_count: 4, circuit_state: "closed",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 7_248, p95_latency_ms_24h: 320, rejected_24h: 0,
     code: "vneid", name: "VNeID / CSDL dân cư", owner_agency: "Bộ Công an", purpose: "Định danh công dân",
     status: "healthy", sync_mode: "realtime", avg_latency_ms: 190, latency_warning_ms: 1000, last_sync_at: null, pending_error_count: 0, circuit_state: "closed",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 2_891, p95_latency_ms_24h: 760, rejected_24h: 0,
     code: "payment_gateway", name: "Cổng thanh toán DVC quốc gia", owner_agency: "Văn phòng Chính phủ", purpose: "Thu phí, lệ phí",
     status: "healthy", sync_mode: "realtime", avg_latency_ms: 410, latency_warning_ms: 1000, last_sync_at: null, pending_error_count: 0, circuit_state: "closed",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 2, calls_24h: 274, p95_latency_ms_24h: 1_240, rejected_24h: 0,
     code: "treasury", name: "Kho bạc Nhà nước", owner_agency: "Kho bạc Nhà nước", purpose: "Đối soát thu ngân sách",
     status: "degraded", sync_mode: "scheduled", sync_schedule_cron: "0 6,18 * * *", avg_latency_ms: 1840, latency_warning_ms: 1000,
     last_sync_at: "2026-12-08T06:00:00+07:00", pending_error_count: 1, circuit_state: "half_open",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 1_264, p95_latency_ms_24h: 4_180, rejected_24h: 9,
     code: "tax", name: "Chi cục Thuế", owner_agency: "Cơ quan thuế", purpose: "Xác định nghĩa vụ tài chính",
     status: "healthy", sync_mode: "realtime", avg_latency_ms: 620, latency_warning_ms: 1000, last_sync_at: "2026-12-08T13:45:00+07:00", pending_error_count: 0, circuit_state: "closed",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 610, p95_latency_ms_24h: 690, rejected_24h: 0,
     code: "notary", name: "Tổ chức công chứng", owner_agency: "Sở Tư pháp", purpose: "Liên thông hợp đồng công chứng",
     status: "healthy", sync_mode: "realtime", avg_latency_ms: 350, latency_warning_ms: 1000, last_sync_at: "2026-12-08T13:20:00+07:00", pending_error_count: 0, circuit_state: "closed",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 68, p95_latency_ms_24h: null, rejected_24h: 68,
     code: "court", name: "Toà án nhân dân", owner_agency: "Toà án nhân dân", purpose: "Văn bản ngăn chặn, bản án",
     status: "not_connected", sync_mode: "manual_entry", avg_latency_ms: null, last_sync_at: null, pending_error_count: 0,
     risk_note: "Văn bản ngăn chặn và bản án đang phải nhập tay. Rủi ro: quyết định áp dụng biện pháp khẩn cấp có thể đến sau khi hồ sơ đã sang bước công chứng.",
   },
   {
+    // Số liệu 24 giờ giả lập (QT-IL8, T3.C1).
+    is_active: true, version: 1, calls_24h: 44, p95_latency_ms_24h: null, rejected_24h: 44,
     code: "business_registry", name: "CSDL quốc gia về doanh nghiệp", owner_agency: "Bộ Tài chính", purpose: "Xác thực tổ chức",
     status: "not_connected", sync_mode: "manual_entry", avg_latency_ms: null, last_sync_at: null, pending_error_count: 0,
     risk_note: "Chưa xác thực được tổ chức mua bán đất. Hiện phải kiểm tra thủ công giấy đăng ký kinh doanh.",

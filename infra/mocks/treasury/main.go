@@ -40,11 +40,50 @@ func envDuration(key string, def time.Duration) (time.Duration, error) {
 	return d, nil
 }
 
+// presetAccountMinLen, presetAccountMaxLen: độ dài số tài khoản mở sẵn (giả lập; CẦN CHỐT: CC-15 — dạng số tài
+// khoản Kho bạc thật).
+const (
+	presetAccountMinLen = 8
+	presetAccountMaxLen = 20
+)
+
+// parsePresets đọc TREASURY_MOCK_PRESET_ACCOUNTS dạng "so_tai_khoan=nhan,so_tai_khoan=nhan" (T3.13, V3 L1): tài khoản
+// dùng chung mở sẵn khớp Finance__HoldingAccount, Finance__RevenueAccount của transaction-service.
+func parsePresets(v string) ([]PresetAccount, error) {
+	var out []PresetAccount
+	seen := map[string]bool{}
+	for _, item := range strings.Split(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		no, label, ok := strings.Cut(item, "=")
+		no, label = strings.TrimSpace(no), strings.TrimSpace(label)
+		if !ok || label == "" || len(no) < presetAccountMinLen || len(no) > presetAccountMaxLen || !allDigits(no) || seen[no] {
+			return nil, fmt.Errorf("TREASURY_MOCK_PRESET_ACCOUNTS sai ở %q: cần so_tai_khoan=nhan, số chỉ gồm chữ số, không trùng", item)
+		}
+		seen[no] = true
+		out = append(out, PresetAccount{AccountNo: no, Label: label})
+	}
+	return out, nil
+}
+
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func loadConfig() (Config, error) {
 	cfg := Config{
 		Addr:            env("TREASURY_MOCK_ADDR", ":8080"),
 		DefaultScenario: env("TREASURY_MOCK_SCENARIO", ScenarioNormal),
 		Token:           env("TREASURY_MOCK_TOKEN", ""),
+		WebhookURL:      env("TREASURY_MOCK_WEBHOOK_URL", ""),
+		WebhookSecret:   env("TREASURY_MOCK_WEBHOOK_SECRET", ""),
 	}
 	var err error
 	if cfg.TimeoutDelay, err = envDuration("TREASURY_MOCK_TIMEOUT_DELAY", 35*time.Second); err != nil {
@@ -58,6 +97,9 @@ func loadConfig() (Config, error) {
 		return cfg, errors.New("TREASURY_MOCK_FLAKY_FAIL_COUNT phải là số nguyên không âm")
 	}
 	cfg.FlakyFailCount = n
+	if cfg.Presets, err = parsePresets(env("TREASURY_MOCK_PRESET_ACCOUNTS", "")); err != nil {
+		return cfg, err
+	}
 	if !isKnown(cfg.DefaultScenario) {
 		return cfg, fmt.Errorf("TREASURY_MOCK_SCENARIO không có: %s", cfg.DefaultScenario)
 	}
@@ -92,7 +134,7 @@ func main() {
 	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           NewServer(cfg, NewStore(), log).Handler(),
+		Handler:           NewServer(cfg, NewStore(cfg.Presets...), log).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		// Không đặt WriteTimeout ngắn hơn TimeoutDelay: kịch bản timeout phải giữ được kết nối.
 	}
@@ -104,7 +146,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	log.Info("treasury-mock đang chạy", "addr", cfg.Addr, "scenario", cfg.DefaultScenario)
+	log.Info("treasury-mock đang chạy", "addr", cfg.Addr, "scenario", cfg.DefaultScenario, "preset_accounts", len(cfg.Presets))
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Error("server dừng vì lỗi", "err", err)
 		os.Exit(1)

@@ -780,6 +780,7 @@ components:
           format: date
         status:
           type: string
+          x-pg-enum: retention_due_status
           enum:
           - due
           - confirmed

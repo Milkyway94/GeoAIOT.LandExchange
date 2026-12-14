@@ -12,6 +12,7 @@ import { MockNote } from "@/components/MockNote";
 import { ButtonLink, EmptyState } from "@/design";
 import { formatPricePerM2 } from "@/lib/format";
 import { CitizenBlock } from "../shared/CitizenBlock";
+import { draftHref } from "../submit-types/typeView";
 import { SubmitPrice } from "./SubmitPrice";
 import { SubmitStart } from "./SubmitStart";
 import { FeeEstimate, SubmitDocuments, SubmitReview, SubmitSign } from "./SubmitSteps";
@@ -81,7 +82,7 @@ function Side({ detail }: { detail: Detail | undefined }) {
           <h2 id="sb-side-fee" className="cc-h4">
             Phí và thuế tạm tính
           </h2>
-          <FeeEstimate caseId={detail.id} compact />
+          <FeeEstimate caseId={detail.id} caseType={detail.case_type} compact />
         </section>
       ) : null}
       <section className="cd sb-side__box" aria-labelledby="sb-side-area">
@@ -140,7 +141,13 @@ function DraftSteps({ caseId, step }: { caseId: string; step: SubmitStep }) {
           );
         }
         if (!isSubmitCaseType(detail.case_type)) {
-          return <EmptyState title="Màn này dành cho chuyển nhượng và tặng cho" reason="Hình thức khác có màn khai riêng." />;
+          return (
+            <EmptyState
+              title="Màn này dành cho chuyển nhượng và tặng cho"
+              reason="Hình thức này có màn khai riêng."
+              action={<ButtonLink href={draftHref(detail.case_type, detail.id ?? "")} size="sm">Mở màn khai đúng hình thức</ButtonLink>}
+            />
+          );
         }
         const t = detail.case_type;
         return (
@@ -171,7 +178,8 @@ export function SubmitPage() {
   return (
     <div className="p-wide sb-page">
       <nav className="crumbs" aria-label="Đường dẫn">
-        <Link href="/ho-so">Hồ sơ của tôi</Link> / <span aria-current="page">Nộp hồ sơ giao dịch</span>
+        <Link href="/ho-so">Hồ sơ của tôi</Link> / <Link href="/ho-so/chon-hinh-thuc">Chọn hình thức giao dịch</Link> /{" "}
+        <span aria-current="page">Nộp hồ sơ giao dịch</span>
       </nav>
       <header className="p-head p-head--row">
         <div>
@@ -192,7 +200,7 @@ export function SubmitPage() {
           ) : (
             <div className="p-grid">
               <div className="p-col">
-                <SubmitStart parcelCode={params.get("thua")} />
+                <SubmitStart parcelCode={params.get("thua")} initialType={params.get("hinh_thuc")} />
               </div>
               <Side detail={undefined} />
             </div>

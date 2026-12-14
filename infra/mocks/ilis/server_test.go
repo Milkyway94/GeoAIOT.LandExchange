@@ -14,7 +14,7 @@ import (
 
 func newTestServer(t *testing.T, mutate func(*Config)) *httptest.Server {
 	t.Helper()
-	store, err := LoadStore()
+	store, err := LoadStore(true)
 	if err != nil {
 		t.Fatalf("LoadStore: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestFixtureIsSimulatedAndHasNoDistrict(t *testing.T) {
 			t.Error("tệp dữ liệu phải ghi rõ GIẢ LẬP")
 		}
 	}
-	store, _ := LoadStore()
+	store, _ := LoadStore(true)
 	unresolved, legacy := 0, 0
 	for _, p := range store.All() {
 		if !p.Simulated {
@@ -148,7 +148,7 @@ func TestListPaginationCoversAll(t *testing.T) {
 		}
 		path = "/ilis/v1/parcels?page_size=3&page_token=" + *pg.NextPageToken
 	}
-	store, _ := LoadStore()
+	store, _ := LoadStore(true)
 	if len(seen) != len(store.All()) {
 		t.Fatalf("phân trang trả %d, bộ dữ liệu có %d", len(seen), len(store.All()))
 	}
@@ -349,7 +349,7 @@ func TestDriftAddressGivesAmbiguousLegacy(t *testing.T) {
 	if p.AdminUnitCode != nil || p.LegacyAdminUnitCode == nil {
 		t.Fatalf("drift_address phải bỏ phường hiện hành, giữ đơn vị cũ: %s", b)
 	}
-	store, _ := LoadStore()
+	store, _ := LoadStore(true)
 	if len(store.NewUnitsOf(*p.LegacyAdminUnitCode)) < 2 {
 		t.Fatal("đơn vị cũ phải tách vào từ hai đơn vị mới trở lên")
 	}

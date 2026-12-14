@@ -198,7 +198,8 @@ public sealed class PricePeriodWriter(PricingDbContext db, TimeProvider timeProv
         AuditRecorder.Record(
             db,
             entry,
-            EventActor.Officer(actor.OfficerId, "officer:" + actor.OfficerId.ToString("D")),
+            // QT-AA1: nhãn hiển thị "<họ tên> (<tên vai trò>)", thiếu họ tên thì tên vai trò.
+            EventActor.Officer(actor.OfficerId, ActorLabels.Officer(actor.FullName, actor.RoleCode)),
             actor.RequestId,
             timeProvider.GetUtcNow());
     }

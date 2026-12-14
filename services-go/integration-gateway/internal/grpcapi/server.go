@@ -113,13 +113,17 @@ func invalid(field, issue string) error {
 // của lời gọi gRPC trừ DeadlineMargin (LOI.md mục 6), để hết hạn xảy ra ở phía service này và
 // được trả UNAVAILABLE thay vì DEADLINE_EXCEEDED. ok = false khi không còn thời gian gọi.
 func (s *Server) boundDeadline(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	return boundDeadline(ctx, s.CallTimeout, s.DeadlineMargin)
+}
+
+func boundDeadline(ctx context.Context, callTimeout, margin time.Duration) (context.Context, context.CancelFunc, bool) {
 	now := time.Now()
 	var limit time.Time
-	if s.CallTimeout > 0 {
-		limit = now.Add(s.CallTimeout)
+	if callTimeout > 0 {
+		limit = now.Add(callTimeout)
 	}
 	if dl, has := ctx.Deadline(); has {
-		dl = dl.Add(-s.DeadlineMargin)
+		dl = dl.Add(-margin)
 		if !dl.After(now) {
 			return ctx, func() {}, false
 		}
@@ -154,21 +158,25 @@ const MetadataErrorClass = "integration_error_class"
 // integration_error_class; rate_limit kèm RetryInfo khi iLIS trả Retry-After. Hết thời hạn của
 // chính service này là transport.
 func unavailable(e *ilis.Error) error {
-	class := e.Class
+	return unavailableClass(e.Class, e.RetryAfter, e.Deadline)
+}
+
+// unavailableClass là phần chung của unavailable cho mọi đầu nối (LOI.md mục 6, mục 7).
+func unavailableClass(class ilis.Class, retryAfter time.Duration, deadline bool) error {
 	switch class {
 	case ilis.ClassTransport, ilis.ClassRateLimit, ilis.ClassAuth, ilis.ClassContract:
 	default:
 		class = ilis.ClassTransport
 	}
-	if e.Deadline {
+	if deadline {
 		class = ilis.ClassTransport
 	}
 	code := apperr.IntegrationUnavailable
 	st := status.New(code.GRPCCode(), code.Message())
 	details := []protoadapt.MessageV1{&errdetails.ErrorInfo{Reason: string(code), Domain: apperr.ErrorDomain,
 		Metadata: map[string]string{MetadataErrorClass: string(class)}}}
-	if class == ilis.ClassRateLimit && e.RetryAfter > 0 {
-		details = append(details, &errdetails.RetryInfo{RetryDelay: durationpb.New(e.RetryAfter)})
+	if class == ilis.ClassRateLimit && retryAfter > 0 {
+		details = append(details, &errdetails.RetryInfo{RetryDelay: durationpb.New(retryAfter)})
 	}
 	withDetails, err := st.WithDetails(details...)
 	if err != nil {

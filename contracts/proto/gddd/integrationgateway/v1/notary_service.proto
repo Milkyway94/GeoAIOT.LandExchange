@@ -1,0 +1,118 @@
+// NotaryService — tổ chức công chứng qua integration-gateway.
+// Server: integration-gateway. Bên gọi: transaction-service (bước 6).
+//
+// Thêm ở task T3.C1. ĐỀ XUẤT của tài liệu, dựng theo bộ chuyển đổi T3.1
+// (services-go/integration-gateway/internal/notary) và docs/05 mục 5.7; không phải bản chốt. Còn
+// CẦN CHỐT: CC-18 (hệ thống công chứng tập trung hay từng tổ chức, định dạng chữ ký trên tệp hợp
+// đồng), CC-203 (ai gửi hồ sơ sang công chứng, lúc nào, chọn tổ chức công chứng nào).
+//
+// Kết quả công chứng về bằng webhook POST /api/v1/webhooks/notary và sự kiện notary.result_received
+// (không thăm dò). GetNotaryDossier chỉ để đọc lại.
+//
+// Điểm kiểm soát bắt buộc (docs/05 mục 5.7, mục 5.12): bên gọi kiểm lại văn bản ngăn chặn ngay trước
+// khi gửi; restriction_recheck_result khác "clear" thì integration-gateway từ chối INVALID_ARGUMENT,
+// không gửi đi.
+//
+// Mã lỗi: contracts/proto/LOI.md mục 6 và mục 7.
+syntax = "proto3";
+
+package gddd.integrationgateway.v1;
+
+import "gddd/common/v1/enums.proto";
+import "google/protobuf/timestamp.proto";
+
+// Gửi và tra hồ sơ công chứng.
+service NotaryService {
+  // Gửi hồ sơ sang tổ chức công chứng. Idempotent theo dossier_ref: cùng dossier_ref cùng nội dung trả
+  // hồ sơ đã có; khác nội dung ALREADY_EXISTS (IDEMPOTENCY_KEY_REUSED). Tổ chức công chứng từ chối
+  // tiếp nhận (422 phía đối tác): FAILED_PRECONDITION, INTEGRATION_UNAVAILABLE,
+  // integration_error_class = business (LOI.md mục 7).
+  rpc SubmitNotaryDossier(SubmitNotaryDossierRequest) returns (SubmitNotaryDossierResponse);
+
+  // Đọc lại một hồ sơ công chứng. Không có: NOT_FOUND.
+  rpc GetNotaryDossier(GetNotaryDossierRequest) returns (GetNotaryDossierResponse);
+}
+
+// Kết quả kiểm Điều 55 gửi kèm: đúng bốn khoản cộng kiểm bổ sung thứ năm "không bị hạn chế quyền",
+// không gộp (CLAUDE.md, docs/04 mục 3.7). Giá trị theo VerificationResult của sàn: pass, fail,
+// manual_check. Task T3.C2 (đề xuất): từ vựng của đối tác chưa có đặc tả (CC-18), nên giả lập
+// infra/mocks/notary PHẢI dùng đúng ba giá trị này (manual_check, không phải manual_review) và bộ chuyển
+// đổi không đổi tên; chỉ thêm ánh xạ khi đặc tả thật của đối tác khác. Giả lập T3.1 hiện còn dùng
+// manual_review: sửa ở task infra sau, bộ chuyển đổi bỏ ánh xạ cùng đợt.
+message NotaryArticle55Result {
+  // Khoản 1: có Giấy chứng nhận.
+  string clause_1 = 1;
+  // Khoản 2: không có tranh chấp.
+  string clause_2 = 2;
+  // Khoản 3: không bị kê biên.
+  string clause_3 = 3;
+  // Khoản 4: trong thời hạn sử dụng đất.
+  string clause_4 = 4;
+  // Kiểm bổ sung thứ năm, ngoài Điều 55: không bị hạn chế quyền.
+  string not_restricted = 5;
+  // Dữ liệu toà án cập nhật đến thời điểm nào (đầu nối toà án chưa kết nối, docs/05 mục 5.12).
+  optional google.protobuf.Timestamp court_data_as_of = 6;
+  // Ghi chú về dữ liệu toà án.
+  optional string court_data_note = 7;
+}
+
+message SubmitNotaryDossierRequest {
+  // Khoá idempotent do transaction-service cấp (đề xuất: UUID mới mỗi lần gửi của hồ sơ).
+  string dossier_ref = 1;
+  // Mã hồ sơ.
+  string case_code = 2;
+  // Hình thức giao dịch.
+  gddd.common.v1.CaseType case_type = 3;
+  // Mã thửa phía iLIS hoặc mã thửa của sàn.
+  string parcel_ref = 4;
+  // Giá giao dịch, đồng, >= 0 (0 với tặng cho, thừa kế).
+  int64 price_vnd = 5;
+  // Kết quả kiểm Điều 55 và kiểm bổ sung.
+  NotaryArticle55Result article55 = 6;
+  // Kết quả kiểm lại ngăn chặn ngay trước khi gửi; chỉ nhận "clear".
+  string restriction_recheck_result = 7;
+  // Thời điểm kiểm lại.
+  google.protobuf.Timestamp restriction_recheck_at = 8;
+  // Tham chiếu các bên (case_party.id), ít nhất hai. Không gửi dữ liệu cá nhân qua RPC này; dữ liệu
+  // nhân thân tổ chức công chứng cần và cách lấy: CẦN CHỐT: CC-18.
+  repeated string party_refs = 9;
+  // Tham chiếu văn bản uỷ quyền nếu có (identity.delegation.id).
+  optional string authorization_document_ref = 10;
+}
+
+message SubmitNotaryDossierResponse {
+  // Hồ sơ công chứng.
+  NotaryDossier dossier = 1;
+}
+
+message GetNotaryDossierRequest {
+  // NotaryDossier.dossier_id do tổ chức công chứng cấp.
+  string dossier_id = 1;
+}
+
+message GetNotaryDossierResponse {
+  // Hồ sơ công chứng.
+  NotaryDossier dossier = 1;
+}
+
+// Hồ sơ công chứng (bộ chuyển đổi T3.1, notary.Dossier).
+message NotaryDossier {
+  // Mã do tổ chức công chứng cấp.
+  string dossier_id = 1;
+  // dossier_ref đã gửi.
+  string dossier_ref = 2;
+  // Mã hồ sơ.
+  string case_code = 3;
+  // received, notarized hoặc refused.
+  string status = 4;
+  // Thời điểm tiếp nhận.
+  google.protobuf.Timestamp received_at = 5;
+  // Mã tham chiếu phía tổ chức công chứng.
+  optional string notary_ref = 6;
+  // Số hợp đồng công chứng; có khi status = notarized.
+  optional string contract_no = 7;
+  // Thời điểm công chứng; có khi status = notarized.
+  optional google.protobuf.Timestamp notarized_at = 8;
+  // Lý do từ chối công chứng; có khi status = refused.
+  optional string refusal_reason = 9;
+}

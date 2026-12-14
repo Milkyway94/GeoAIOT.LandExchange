@@ -1,0 +1,87 @@
+/* C-11 Nộp nghĩa vụ tài chính (Payment.dc.html). Chỉ token chương 08; không gradient, không lớp mờ kính. */
+
+.py-page .cc-title { margin: var(--sp-2) 0 var(--sp-4); }
+.py-banner { display: flex; gap: var(--sp-3); align-items: flex-start; margin-bottom: var(--sp-5); }
+.py-banner__icon { color: var(--warn); flex-shrink: 0; margin-top: 2px; }
+.cc-alert--err .py-banner__icon { color: var(--err); }
+.py-grid { margin-top: 0; }
+
+/* Thẻ tóm tắt hồ sơ */
+.py-recap { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4) var(--sp-5); }
+.py-recap__icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: var(--r-6); background: var(--pril); color: var(--pri); flex-shrink: 0;
+}
+.py-recap__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-1); }
+.py-recap__code { font-weight: 700; font-size: var(--fs-15); color: var(--tx); }
+
+/* Bảng khoản phải nộp */
+.py-head { margin-bottom: var(--sp-3); }
+.py-table__mark { width: 40px; text-align: center; }
+.py-check { width: 16px; height: 16px; accent-color: var(--pri); cursor: pointer; }
+.py-check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.py-mark { display: inline-flex; width: 16px; height: 16px; }
+.py-mark--ok { color: var(--ok); }
+.py-item { display: block; font-weight: 600; color: var(--tx); }
+.py-item__sub { display: block; font-size: var(--fs-12); color: var(--tx2); margin-top: 2px; }
+.py-row--other td { background: var(--bg2); color: var(--tx2); }
+.py-total {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--sp-4);
+  margin-top: var(--sp-3); padding: var(--sp-4) var(--sp-5); background: var(--pril); border-radius: var(--r-6);
+}
+.py-total__label { font-weight: 600; color: var(--tx); }
+.py-total__value { font-size: var(--fs-25); font-weight: 700; color: var(--pri); }
+
+/* Cách nộp */
+.py-methods { border: 0; padding: 0; margin: var(--sp-3) 0 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.py-method {
+  display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4);
+  border: 1px solid var(--bd); border-radius: var(--r-8); background: var(--sf); cursor: pointer;
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.py-method:hover { border-color: var(--pri); }
+.py-method.on { border-color: var(--pri); box-shadow: inset 3px 0 0 var(--pri); background: var(--pri15); }
+.py-method input { margin-top: 3px; accent-color: var(--pri); }
+.py-method:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.py-method__body { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.py-method__title { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--tx); }
+.py-method__text { font-size: var(--fs-13); color: var(--tx2); line-height: 1.55; }
+.py-methods:disabled .py-method { cursor: not-allowed; opacity: 0.7; }
+.py-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.py-chip {
+  height: 30px; padding: 0 var(--sp-3); border: 1px solid var(--bd); border-radius: var(--r-4);
+  background: var(--sf); color: var(--tx2); font: inherit; font-size: var(--fs-12); cursor: pointer;
+}
+.py-chip:hover { border-color: var(--pri); color: var(--pri); }
+.py-chip.on { border-color: var(--pri); background: var(--pril); color: var(--pri); font-weight: 600; }
+.py-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.py-submit { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin-top: var(--sp-4); }
+
+/* Đơn nộp vừa tạo */
+.py-order { margin-top: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--bd); border-left: 3px solid var(--info); border-radius: var(--r-6); background: var(--infol); }
+.py-order__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-weight: 600; margin-bottom: var(--sp-3); }
+.py-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-2); }
+.py-kv dd { margin: 0; color: var(--tx); font-weight: 500; }
+.py-kv__wide { grid-column: 1 / -1; }
+.py-kv--stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.py-memo { font-size: var(--fs-15); letter-spacing: 0.02em; }
+
+/* Cột phải */
+.py-side { padding: var(--sp-4) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+.py-side__note { font-size: var(--fs-12); color: var(--tx2); line-height: 1.55; padding: var(--sp-3); background: var(--bg2); border-radius: var(--r-4); }
+.py-side__note strong { color: var(--tx); }
+.py-sumtable { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+.py-sumtable th { text-align: left; font-weight: 400; color: var(--tx2); padding: var(--sp-1) 0; }
+.py-sumtable td { padding: var(--sp-1) 0; }
+.py-sumtable__total th, .py-sumtable__total td { border-top: 1px solid var(--bd); padding-top: var(--sp-2); font-weight: 700; color: var(--tx); }
+.py-steps { margin: 0; padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-13); color: var(--tx2); line-height: 1.55; }
+.py-other { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.py-other li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); font-size: var(--fs-13); }
+.py-other__name { font-weight: 600; color: var(--tx); }
+.py-escrow__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.py-escrow__amount { font-size: var(--fs-20); font-weight: 700; color: var(--tx); }
+
+@media (max-width: 767px) {
+  .py-kv { grid-template-columns: minmax(0, 1fr); }
+  .py-total__value { font-size: var(--fs-20); }
+}

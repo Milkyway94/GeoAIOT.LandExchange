@@ -43,6 +43,9 @@ public static class Permissions
 
     /// <summary>Tạm dừng và gỡ tạm dừng.</summary>
     public const string CaseSuspend = "case.suspend";
+
+    /// <summary>Bắt đầu và hoàn tất đăng ký biến động, bước 7 (identity V005; CẦN CHỐT: CC-198).</summary>
+    public const string CaseRegister = "case.register";
 }
 
 /// <summary>Loại người gọi.</summary>
@@ -148,10 +151,28 @@ public sealed class ActorContext
     public Guid RequireCitizenId() =>
         Kind == ActorKind.Citizen && Id is { } id ? id : throw new GdddException(ErrorCodes.AuthRequired);
 
+    /// <summary>Họ tên cán bộ từ identity-service (BatchGetOfficerNames), chỉ dùng cho nhãn hiển thị; null khi chưa tra được.</summary>
+    public string? OfficerFullName { get; private set; }
+
+    /// <summary>Đặt họ tên cán bộ cho nhãn hiển thị (QT-AA1).</summary>
+    public void SetOfficerFullName(string? fullName) =>
+        OfficerFullName = Kind == ActorKind.Officer && !string.IsNullOrWhiteSpace(fullName) ? fullName.Trim() : null;
+
+    /// <summary>
+    /// Nhãn hiển thị ghi vào actor_label và actor.label (docs/04 QT-AA1): cán bộ "&lt;họ tên&gt; (&lt;tên vai trò thẩm quyền&gt;)",
+    /// thiếu họ tên thì tên vai trò; hệ thống là tên tác vụ nền; công dân giữ dạng che (CẦN CHỐT: EV-03).
+    /// <see cref="Label"/> vẫn là khoá kỹ thuật cho phạm vi idempotency, không ghi vào nhật ký.
+    /// </summary>
+    public string DisplayLabel => Kind switch
+    {
+        ActorKind.Officer => ActorLabels.Officer(OfficerFullName, ActorRoleCode ?? (Roles.Count == 1 ? Roles[0] : null)),
+        _ => Label,
+    };
+
     /// <summary>Tác nhân ghi vào vỏ sự kiện.</summary>
     public EventActor ToEventActor() => Kind switch
     {
-        ActorKind.Officer when Id is { } id => EventActor.Officer(id, Label),
+        ActorKind.Officer when Id is { } id => EventActor.Officer(id, DisplayLabel),
         ActorKind.Citizen when Id is { } id => EventActor.Citizen(id, Label),
         ActorKind.System => EventActor.System(Label),
         _ => EventActor.Unknown(),
@@ -189,13 +210,38 @@ public sealed class ActorContext
     /// <summary>Tổ chức mà công dân đang nhân danh trong thao tác hiện tại (đã đối chiếu với case_party); null nếu không.</summary>
     public Guid? ActingOrganizationId { get; private set; }
 
+    /// <summary>citizen.national_id_hash của công dân đang đăng nhập (ResolveCitizenBySubject); không ghi nhật ký.</summary>
+    public byte[]? NationalIdHash { get; private set; }
+
+    /// <summary>citizen.full_name từ dữ liệu VNeID (ResolveCitizenBySubject trường 5, T3.C3); không ghi nhật ký.</summary>
+    public string? CitizenFullName { get; private set; }
+
+    /// <summary>citizen.national_id_masked (ResolveCitizenBySubject trường 6, T3.C3).</summary>
+    public string? CitizenNationalIdMasked { get; private set; }
+
+    /// <summary>
+    /// Họ tên và số định danh đã che của công dân đang đăng nhập (docs/04 QT-C2a, T3.C3): ghi vào dòng heir của người lập hồ
+    /// sơ thừa kế. Chỉ đặt được sau <see cref="SetCitizen"/>.
+    /// </summary>
+    public void SetCitizenVneidData(string? fullName, string? nationalIdMasked)
+    {
+        if (Kind != ActorKind.Citizen)
+        {
+            throw new InvalidOperationException("Chỉ đặt dữ liệu VNeID cho công dân.");
+        }
+
+        CitizenFullName = string.IsNullOrWhiteSpace(fullName) ? null : fullName.Trim();
+        CitizenNationalIdMasked = string.IsNullOrWhiteSpace(nationalIdMasked) ? null : nationalIdMasked.Trim();
+    }
+
     /// <summary>Đặt công dân (đăng nhập VNeID).</summary>
-    public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null)
+    public void SetCitizen(Guid citizenId, Guid? representedOrganizationId = null, byte[]? nationalIdHash = null)
     {
         EnsureUnset();
         Kind = ActorKind.Citizen;
         Id = citizenId;
         RepresentedOrganizationId = representedOrganizationId;
+        NationalIdHash = nationalIdHash is { Length: 32 } ? nationalIdHash : null;
         Label = "citizen:" + citizenId.ToString("D")[..8] + "…";
     }
 

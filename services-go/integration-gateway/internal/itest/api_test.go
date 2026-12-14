@@ -189,6 +189,10 @@ func TestWebhook(t *testing.T) {
 		AND payload->>'action_code' = 'webhook.signature_invalid'`); n != 1 {
 		t.Fatal("webhook sai chữ ký phải vào nhật ký kiểm toán")
 	}
+	if n := queryInt(t, `SELECT count(*) FROM land_parcel.integration_outbox_event WHERE event_name = 'security.alert_raised'
+		AND payload->>'alert_code' = 'webhook_signature_invalid'`); n != 1 {
+		t.Fatal("webhook iLIS sai chữ ký phải phát cảnh báo webhook_signature_invalid")
+	}
 	if n := queryInt(t, `SELECT count(*) FROM land_parcel.sync_job`) + queryInt(t, `SELECT count(*) FROM land_parcel.integration_webhook_receipt`); n != 0 {
 		t.Fatal("sai chữ ký thì không xếp phiên, không lưu nội dung")
 	}

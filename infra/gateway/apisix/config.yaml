@@ -71,6 +71,8 @@ nginx_config:
     - GATEWAY_OIDC_OFFICER_CLIENT_SECRET
     - GATEWAY_ADMIN_ALLOW_CIDR_1
     - GATEWAY_ADMIN_ALLOW_CIDR_2
+    - GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_1
+    - GATEWAY_WEBHOOK_PAYMENT_ALLOW_CIDR_2
   http_server_configuration_snippet: |
     # Băm IP người gọi và đường dẫn gốc (trước proxy-rewrite), plugin gddd-edge gán ở pha rewrite.
     set $gddd_ip_hash "-";

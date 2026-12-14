@@ -39,12 +39,24 @@ public static class DependencyInjection
         services.AddScoped<Article55Service>();
         services.AddScoped<RiskFlagEvaluator>();
         services.AddScoped<CitizenCaseCommands>();
+        services.AddScoped<CaseDetailCommands>();
         services.AddScoped<OfficerCaseCommands>();
         services.AddScoped<SystemCaseCommands>();
         services.AddScoped<CaseQueries>();
         services.AddScoped<CatalogQueries>();
         services.AddScoped<PublicQueries>();
         services.AddScoped<SignatureGate>();
+        services.Configure<FinanceOptions>(configuration.GetSection(FinanceOptions.SectionName));
+        // V3 L1 (task T3.14): cảnh báo thiếu tài khoản Kho bạc, thời hạn đơn trực tuyến ngay lúc khởi động.
+        services.AddHostedService<FinanceConfigurationCheck>();
+        services.AddScoped<FinanceRecorder>();
+        services.AddScoped<FinanceQueries>();
+        services.AddScoped<PaymentCommands>();
+        services.AddScoped<EscrowCommands>();
+        services.AddScoped<ReconciliationService>();
+        services.AddScoped<CaseStepCommands>();
+        services.AddScoped<PartyLinker>();
+        services.AddScoped<IntegrationResultCommands>();
         services.AddScoped<ISystemScope, SystemScope>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
@@ -58,6 +70,11 @@ public static class DependencyInjection
         services.AddGrpcClient<Gddd.Document.V1.DocumentService.DocumentServiceClient>(o => o.Address = Require(endpoints.Document, "Document"));
         services.AddGrpcClient<Gddd.Blockchain.V1.AnchorService.AnchorServiceClient>(o => o.Address = Require(endpoints.Blockchain, "Blockchain"));
         services.AddGrpcClient<Gddd.Identity.V1.AccessService.AccessServiceClient>(o => o.Address = Require(endpoints.Identity, "Identity"));
+        var gateway = Require(endpoints.IntegrationGateway, "IntegrationGateway");
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.PaymentGatewayService.PaymentGatewayServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.TreasuryService.TreasuryServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.NotaryService.NotaryServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.TaxService.TaxServiceClient>(o => o.Address = gateway);
         services.TryAddScoped<IParcelDirectory, GrpcParcelDirectory>();
         services.TryAddScoped<IReferencePriceSource, GrpcReferencePriceSource>();
         services.TryAddScoped<IDocumentDirectory, GrpcDocumentDirectory>();
@@ -69,6 +86,12 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
+        // Cổng thanh toán, Kho bạc, Thuế, công chứng: qua integration-gateway (gRPC, task T3.C1).
+        services.TryAddScoped<IPaymentGateway, GrpcPaymentGateway>();
+        services.TryAddScoped<ITreasuryStatementSource, GrpcTreasurySource>();
+        services.TryAddScoped<ITreasuryMismatchRegistry, GrpcTreasuryMismatchRegistry>();
+        services.TryAddScoped<INotaryGateway, GrpcNotaryGateway>();
+        services.TryAddScoped<ITaxGateway, GrpcTaxGateway>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
@@ -84,7 +107,15 @@ public static class DependencyInjection
         services.AddSingleton<SessionRevocationList>();
         services.AddSingleton<SessionRevokedProcessor>();
         services.AddHostedService<SessionRevokedConsumer>();
+        // Kết quả liên thông (task T3.C1) và gửi hồ sơ công chứng, thuế theo trạng thái hồ sơ.
+        services.AddSingleton<IntegrationEventProcessor>();
+        services.AddHostedService<PaymentResultConsumer>();
+        services.AddHostedService<TreasuryEntryConsumer>();
+        services.AddHostedService<NotaryResultConsumer>();
+        services.AddHostedService<TaxNoticeConsumer>();
+        services.AddHostedService<CaseIntegrationConsumer>();
         services.AddHostedService<CaseTimersService>();
+        services.AddHostedService<TreasuryReconcileScheduler>();
 
         // Phân vùng tháng của listing_view: khi khởi động và mỗi ngày (docs/10 mục 10.6).
         services.Configure<PartitionOptions>(configuration.GetSection(PartitionOptions.SectionName));
@@ -112,6 +143,17 @@ public static class DependencyInjection
         o.MapEnum<RiskFlagCode>("risk_flag_code", "transaction");
         o.MapEnum<RiskFlagStatus>("risk_flag_status", "transaction");
         o.MapEnum<ListingStatus>("listing_status", "transaction");
+        o.MapEnum<FeeType>("fee_type", "transaction");
+        o.MapEnum<FeePayerRole>("fee_payer_role", "transaction");
+        o.MapEnum<FeeStatus>("fee_status", "transaction");
+        o.MapEnum<PaymentMethod>("payment_method", "transaction");
+        o.MapEnum<PaymentOrderStatus>("payment_order_status", "transaction");
+        o.MapEnum<PaymentTxnStatus>("payment_txn_status", "transaction");
+        o.MapEnum<EscrowStatus>("escrow_status", "transaction");
+        o.MapEnum<EscrowMovementType>("escrow_movement_type", "transaction");
+        o.MapEnum<ReconciliationStatus>("reconciliation_status", "transaction");
+        o.MapEnum<InheritanceBasis>("inheritance_basis", "transaction");
+        o.MapEnum<LeaseRentCycle>("lease_rent_cycle", "transaction");
     }
 
     private static Uri Require(Uri? value, string name) =>

@@ -14,6 +14,7 @@ using Npgsql;
 using Transaction.Api.Auth;
 using Transaction.Application;
 using Transaction.Infrastructure.Integration;
+using Ig = Gddd.Integrationgateway.V1;
 
 [assembly: AssemblyFixture(typeof(Transaction.Integration.Tests.ServiceFixture))]
 
@@ -50,6 +51,22 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeSignatures Signatures { get; } = new();
 
+    public FakePrices Prices { get; } = new();
+
+    /// <summary>Thời hạn đơn nộp trực tuyến chỉ dùng cho kiểm thử (DỮ LIỆU GIẢ LẬP; CẦN CHỐT: T3.2-ORDER-EXPIRY chưa có số thật).</summary>
+    public const string OnlineOrderLifetime = "1.00:00:00";
+
+    /// <summary>integration-gateway giả (máy chủ gRPC trong tiến trình): thanh toán, Kho bạc, công chứng, thuế.</summary>
+    public FakeIntegrationGateway Treasury { get; } = new();
+
+    /// <summary>Tài khoản Kho bạc giả lập (DỮ LIỆU GIẢ LẬP, không phải số tài khoản thật; CC-15 chưa chốt).</summary>
+    public const string RevenueAccount = "GL-7111-0000-0001";
+
+    public const string HoldingAccount = "GL-3761-0000-4417";
+
+    /// <summary>Muối băm số định danh chỉ dùng cho kiểm thử.</summary>
+    public const string NationalIdPepper = "pepper-chi-dung-cho-kiem-thu";
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public string ServiceConnectionString { get; private set; } = string.Empty;
@@ -57,7 +74,16 @@ public sealed class ServiceFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Database.InitializeAsync();
+        await Treasury.StartAsync();
         await ExecuteAsync(Seed.Sql);
+        // Mức phí đăng ký biến động, phí đăng ký thế chấp giả lập (CC-51 chưa có nghị quyết thật); phí thẩm định để null như
+        // bản V008 (BR-090: mức null thì không sinh khoản, ghi lịch sử nội bộ).
+        await ExecuteAsync(
+            """
+            UPDATE "transaction".system_setting
+            SET value = '{"resolution_no": "NQ-GIA-LAP", "issued_date": null, "change_registration_fee_vnd": 350000, "appraisal_fee_vnd": null, "mortgage_registration_fee_vnd": 90000}'
+            WHERE key = 'fee_schedule_hdnd'
+            """);
         ServiceConnectionString = await Database.ConnectionStringForRoleAsync("svc_transaction");
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(ConfigureHost);
         _ = Factory.Server;
@@ -70,9 +96,12 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Gddd:Outbox:BootstrapServers", "kafka.invalid:9092");
         builder.UseSetting("Gddd:Outbox:PollInterval", "00:00:00.200");
         builder.UseSetting("Consumers:Enabled", "false");
-        builder.UseSetting("Gddd:Pii:NationalIdPepper", "pepper-chi-dung-cho-kiem-thu");
+        builder.UseSetting("Gddd:Pii:NationalIdPepper", NationalIdPepper);
         builder.UseSetting("Observability:UseOtlpExporter", "false");
-        foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity" })
+        builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
+        builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
+        builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
+        foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");
         }
@@ -93,7 +122,7 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.RemoveAll<IParcelDirectory>();
             services.AddSingleton<IParcelDirectory>(Parcels);
             services.RemoveAll<IReferencePriceSource>();
-            services.AddSingleton<IReferencePriceSource>(new FakePrices());
+            services.AddSingleton<IReferencePriceSource>(Prices);
             services.RemoveAll<IDocumentDirectory>();
             services.AddSingleton<IDocumentDirectory>(Documents);
             services.RemoveAll<IOfficerDirectory>();
@@ -102,6 +131,15 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IAnchorStatusSource>(Anchors);
             services.RemoveAll<ISignatureVerifier>();
             services.AddSingleton<ISignatureVerifier>(Signatures);
+            // Bốn client gRPC thật của integration-gateway trỏ vào máy chủ giả trong tiến trình.
+            services.RemoveAll<Ig.PaymentGatewayService.PaymentGatewayServiceClient>();
+            services.AddSingleton(_ => new Ig.PaymentGatewayService.PaymentGatewayServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.TreasuryService.TreasuryServiceClient>();
+            services.AddSingleton(_ => new Ig.TreasuryService.TreasuryServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.NotaryService.NotaryServiceClient>();
+            services.AddSingleton(_ => new Ig.NotaryService.NotaryServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.TaxService.TaxServiceClient>();
+            services.AddSingleton(_ => new Ig.TaxService.TaxServiceClient(Treasury.Channel));
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>
@@ -173,19 +211,24 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public HttpClient Citizen(Guid citizenId) => Client(AuthOptions.CitizenScheme, citizenId);
 
-    /// <summary>Thêm một thửa đất giả lập (shared.land_parcel) và đăng ký vào land-parcel-service giả.</summary>
-    public async Task<FakeParcels.Entry> NewParcelAsync(string unit, Guid owner, string mapSheet = "12")
+    /// <summary>
+    /// Thêm một thửa đất giả lập (shared.land_parcel) và đăng ký vào land-parcel-service giả. Có <paramref name="termEndDate"/>
+    /// thì thửa có thời hạn sử dụng đất (fixed_term) đến ngày đó; không có thì lâu dài.
+    /// </summary>
+    public async Task<FakeParcels.Entry> NewParcelAsync(string unit, Guid owner, string mapSheet = "12", DateOnly? termEndDate = null, string? ownerNationalId = null)
     {
-        var entry = Parcels.Add(unit, owner, mapSheet);
+        var entry = Parcels.Add(unit, owner, mapSheet, termEndDate, ownerNationalId);
         await ExecuteAsync(
             """
             INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, address_text,
-                address_resolution_status, land_type_code, area_m2, ownership_form, use_origin, term_type, trade_status,
+                address_resolution_status, land_type_code, area_m2, ownership_form, use_origin, term_type, term_end_date, trade_status,
                 sync_status, synced_at, is_digitized)
             VALUES (@id, @code, @sheet, @no, @unit, 'Đường Giả Lập', 'confirmed', 'ODT', 100.00, 'sole', 'Giả lập',
-                'indefinite', 'tradable', 'matched', now(), true)
+                CAST(@term AS common.land_use_term_type), CAST(NULLIF(@end, '') AS date), 'tradable', 'matched', now(), true)
             """,
-            ("id", entry.Info.Id), ("code", entry.Info.ParcelCode), ("sheet", mapSheet), ("no", entry.Info.ParcelNo), ("unit", unit));
+            ("id", entry.Info.Id), ("code", entry.Info.ParcelCode), ("sheet", mapSheet), ("no", entry.Info.ParcelNo), ("unit", unit),
+            ("term", termEndDate is null ? "indefinite" : "fixed_term"),
+            ("end", termEndDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty));
         return entry;
     }
 
@@ -228,6 +271,7 @@ public sealed class ServiceFixture : IAsyncLifetime
             await Factory.DisposeAsync();
         }
 
+        await Treasury.DisposeAsync();
         await Database.DisposeAsync();
     }
 }

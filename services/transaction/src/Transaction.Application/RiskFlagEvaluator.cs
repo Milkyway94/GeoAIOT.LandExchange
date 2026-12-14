@@ -11,7 +11,7 @@ namespace Transaction.Application;
 /// p_case_risk_flag_officer chỉ cho người đọc nội dung hồ sơ ghi bảng này. Mỗi mã cờ một dòng (uq_risk_flag); cờ đã
 /// mở thì cập nhật giá trị phát hiện, không mở lại cờ đã được rà soát.
 /// </summary>
-public sealed class RiskFlagEvaluator(ITransactionDb db, CaseWorkflow workflow)
+public sealed class RiskFlagEvaluator(ITransactionDb db, CaseWorkflow workflow, IReferencePriceSource prices)
 {
     /// <summary>Đánh giá, lưu và phát case.risk_flagged cho cờ mới. Trả mọi cờ của hồ sơ.</summary>
     public async Task<IReadOnlyList<CaseRiskFlag>> EvaluateAsync(Guid caseId, CancellationToken cancellationToken)
@@ -30,11 +30,14 @@ public sealed class RiskFlagEvaluator(ITransactionDb db, CaseWorkflow workflow)
                 now);
         }
 
-        if (c.DeclaredPriceVnd is { } price && price > settings.TwoLevelApprovalVnd)
+        // QT-AC14 (T3.C3, đề xuất; CẦN CHỐT: CC-208): cờ high_value dùng đúng giá trị và căn cứ của duyệt hai cấp, không riêng
+        // giá khai; căn cứ none thì không bật cờ.
+        var value = await OfficerCaseCommands.TransactionValueAsync(db, prices, c, now, cancellationToken);
+        if (value.Basis != TransactionValueBasis.None && value.Exceeds(settings.TwoLevelApprovalVnd))
         {
             Raise(c, existing, RiskFlagCode.HighValue, "info",
                 "Giá trị giao dịch vượt ngưỡng duyệt hai cấp.",
-                new JsonObject { ["declared_price_vnd"] = (long)price },
+                new JsonObject { ["transaction_value_vnd"] = value.AmountVnd, ["transaction_value_basis"] = EnumText.Of(value.Basis) },
                 new JsonObject { ["two_level_approval_vnd"] = settings.TwoLevelApprovalVnd },
                 now);
         }

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Gddd.DataScope;
 using Gddd.Errors;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Options;
 using Transaction.Application;
 using Transaction.Domain;
@@ -98,11 +99,21 @@ public static class ActorResolution
 
             sp.GetRequiredService<DataScopeAccessor>().Set(DataScopeContext.ForCitizen(citizen.CitizenId));
             var actor = sp.GetRequiredService<ActorContext>();
-            actor.SetCitizen(citizen.CitizenId, citizen.RepresentedOrganizationId);
+            actor.SetCitizen(citizen.CitizenId, citizen.RepresentedOrganizationId, citizen.NationalIdHash);
+            actor.SetCitizenVneidData(citizen.FullName, citizen.NationalIdMasked);
 
             // Phiên công dân không có bảng phiên trên sàn (CẦN CHỐT: CC-155): sid chỉ ghi vào nhật ký, không kiểm.
             actor.SessionId = ReadClaim(http.User, "sid");
             Stamp(actor, http);
+
+            // docs/04 QT-C19 (CẦN CHỐT: CC-204): mỗi yêu cầu của phiên công dân gắn các dòng case_party chưa gắn có cùng băm
+            // số định danh, trong ngữ cảnh hệ thống, trước khi đọc hồ sơ.
+            if (citizen.NationalIdHash is { Length: 32 } hash)
+            {
+                await sp.GetRequiredService<ISystemScope>().RunAsync(PartyLinker.ProcessName,
+                    s => s.GetRequiredService<PartyLinker>().LinkAsync(citizen.CitizenId, hash, http.RequestAborted));
+            }
+
             return await next(ctx);
         });
         return group;
@@ -136,6 +147,7 @@ public static class ActorResolution
                     .Where(t => t != Gddd.Common.V1.CaseType.Unspecified)
                     .Select(ProtoEnums.To<Gddd.Common.V1.CaseType, CaseType>));
             actor.SessionId = sid;
+            actor.SetOfficerFullName(await OfficerNameAsync(sp, officerId, http.RequestAborted));
             Stamp(actor, http);
             http.Items[AllowedUnitsKey] = access.IsCityWide ? null : access.EffectiveAdminUnitCodes.ToHashSet(StringComparer.Ordinal);
             return await next(ctx);
@@ -145,6 +157,35 @@ public static class ActorResolution
 
     /// <summary>Khoá HttpContext.Items chứa tập phường xã trong phạm vi (null là toàn thành phố).</summary>
     public const string AllowedUnitsKey = "gddd.allowed_units";
+
+    /// <summary>Thời gian giữ họ tên cán bộ trong bộ nhớ đệm (nhãn actor_label, QT-AA1).</summary>
+    private static readonly TimeSpan OfficerNameTtl = TimeSpan.FromMinutes(10);
+
+    // Họ tên chỉ phục vụ nhãn hiển thị: identity-service tạm lỗi thì ghi tên vai trò, không chặn thao tác.
+    private static async Task<string?> OfficerNameAsync(IServiceProvider sp, Guid officerId, CancellationToken cancellationToken)
+    {
+        var cache = sp.GetRequiredService<IDistributedCache>();
+        var key = "officer-name:" + officerId.ToString("N");
+        if (await cache.GetStringAsync(key, cancellationToken) is { } cached)
+        {
+            return cached;
+        }
+
+        try
+        {
+            var name = await sp.GetRequiredService<IOfficerDirectory>().GetOfficerNameAsync(officerId, cancellationToken);
+            if (name is { Length: > 0 })
+            {
+                await cache.SetStringAsync(key, name, new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = OfficerNameTtl }, cancellationToken);
+            }
+
+            return name;
+        }
+        catch (GdddException)
+        {
+            return null;
+        }
+    }
 
     private static void Stamp(ActorContext actor, HttpContext http)
     {

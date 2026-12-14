@@ -87,7 +87,7 @@ function ParcelCard({ p }: { p: MyParcel }) {
           ) : null}
         </div>
         {gate.allowed ? (
-          <ButtonLink href={`/ho-so/tao?thua=${encodeURIComponent(p.parcel_code)}`} icon={<ArrowRight size={15} aria-hidden="true" />}>
+          <ButtonLink href={`/ho-so/chon-hinh-thuc?thua=${encodeURIComponent(p.parcel_code)}`} icon={<ArrowRight size={15} aria-hidden="true" />}>
             Nộp hồ sơ giao dịch
           </ButtonLink>
         ) : (

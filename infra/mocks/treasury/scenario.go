@@ -52,6 +52,9 @@ var errorClass = map[string]string{
 	ScenarioAmountMismatch:       "data_conflict",
 	ScenarioMissingEntry:         "data_conflict",
 	ScenarioDisbursementRejected: "",
+	// Chỉ áp cho thông báo biến động của /mock/deposits (T3.1).
+	ScenarioWebhookBadSignature: "",
+	ScenarioWebhookDuplicate:    "",
 }
 
 var statusOf = map[string]int{

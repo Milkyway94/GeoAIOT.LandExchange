@@ -173,6 +173,13 @@ message ResolveCitizenBySubjectResponse {
   // (băm có muối GDDD_NATIONAL_ID_PEPPER, docs/09 mục 9.4). Chỉ land-parcel-service dùng, để tra và gắn
   // parcel_owner.citizen_id theo docs/04 QT-P1a; bên gọi khác bỏ qua. Không ghi nhật ký giá trị này.
   optional bytes national_id_hash = 4;
+  // Thêm ở task T3.C3 (đề xuất của tài liệu, từ báo cáo T3.7), tương thích ngược: citizen.full_name (họ tên lấy từ
+  // VNeID khi đăng nhập, CLAUDE.md ràng buộc 8). transaction-service dùng để ghi case_party.full_name của dòng mà người
+  // lập hồ sơ đứng tên (dòng heir của hồ sơ thừa kế, docs/04 QT-C2a), không ghi nhãn chờ xác minh. Không ghi nhật ký.
+  optional string full_name = 5;
+  // Thêm ở task T3.C3 (đề xuất), tương thích ngược: citizen.national_id_masked (số định danh đã che), ghi vào
+  // case_party.national_id_masked cùng dòng trên. Không có số định danh rõ trong phản hồi.
+  optional string national_id_masked = 6;
 }
 
 message GetCitizenContactPreferencesRequest {
@@ -212,6 +219,10 @@ message OfficerRole {
   // quyền ghi vào actor_role_code theo docs/06 AC-060: vai trò đầu tiên, theo thứ tự cố định ở AC-060,
   // có mã quyền của hành động. Rỗng khi tài khoản không ACTIVE.
   repeated string permission_codes = 6;
+  // role.name: tên hiển thị tiếng Việt của vai trò, ví dụ "Cán bộ xác thực". Thêm ở task T3.C2 (đề xuất,
+  // từ báo cáo T3.1b mã T3.1b-ROLE-NAME), tương thích ngược: bên gọi dựng actor_label "<họ tên> (<tên vai
+  // trò thẩm quyền>)" theo docs/04 QT-AA1 mà không giữ bảng tên vai trò riêng.
+  string role_name = 7;
 }
 
 // Một dòng phạm vi dữ liệu, ứng với bảng identity.officer_data_scope.

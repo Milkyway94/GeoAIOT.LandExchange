@@ -24,6 +24,19 @@
 --   với tài khoản Keycloak tạm của lần chạy rồi trả lại. Dòng gắn ghi bằng siêu người dùng (bỏ qua chính sách
 --   hàng "chỉ system_admin khai"); người khai là tác nhân dev seed giả lập, không phải tài khoản (không có cột
 --   khoá ngoại), để không phải cài sẵn một system_admin.
+-- Task T3.13 (V3 G-03, G-06, G-07, G-08):
+--   - ba thửa giả lập GL-000005 (ODT), GL-000006 (CLN, thời hạn đến 2050-12-31), GL-000007 (ODT) cùng chủ sử dụng
+--     giả lập vneid-gl-0001, để chạy đủ năm hình thức trên một cụm dev (mỗi hình thức một thửa); infra/mocks/ilis có
+--     bản đối chiếu GL-000002..GL-000007 (data/dev-seed-parcels.json) để đồng bộ iLIS không sinh lệch và giả lập cấp
+--     được Giấy chứng nhận mới sau đăng ký biến động (POST /mock/certificates);
+--   - dòng giá giả lập cho đất CLN vị trí 1 và hệ số K CLN; vùng giá của mọi thửa dev seed khai ở
+--     Pricing__ZoneDeclarations (docker-compose.yml) để thửa nào cũng có giá tham chiếu;
+--   - mọi cán bộ giả lập được giao đủ năm hình thức giao dịch;
+--   - cán bộ GL 04: lãnh đạo đơn vị phạm vi toàn thành phố (scope_kind city), xử lý dòng đối soát Kho bạc lệch không
+--     gắn hồ sơ (unmatched_reference, chỉ cán bộ toàn thành phố thấy, docs/06 RLS-07) và chạy đối soát
+--     (treasury.reconcile.run, escrow.manual_match của unit_leader, docs/06 mục 2). Tài khoản ký officer-gl-04 ở
+--     infra/mocks/ca. Vai trò toàn thành phố cụ thể nào xử lý đối soát lệch là đề xuất của dev seed, không phải quyết
+--     định: CẦN CHỐT: T3.13-RECON-OWNER.
 -- admin_unit không sửa được sau khi nạp (trigger, CC-107): volume cũ nạp trước T2.18 phải xoá
 -- (make down-v2 hoặc make db-reset) để có short_code.
 \set ON_ERROR_STOP on
@@ -77,7 +90,14 @@ VALUES
   ('00000000-0000-4000-8000-00000000a003', 'GL-000003', '901', '3', 'GL00001',
    'Thửa giả lập số 3, Phường Giả Lập Một (giả lập)', 'CLN', 100.00, 'fixed_term', '2050-12-31', 'tradable', 'matched', true),
   ('00000000-0000-4000-8000-00000000a004', 'GL-000004', '901', '4', 'GL00001',
-   'Thửa giả lập số 4, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true)
+   'Thửa giả lập số 4, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true),
+  -- T3.13: ba thửa giả lập thêm, cùng dạng.
+  ('00000000-0000-4000-8000-00000000a005', 'GL-000005', '901', '5', 'GL00001',
+   'Thửa giả lập số 5, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true),
+  ('00000000-0000-4000-8000-00000000a006', 'GL-000006', '901', '6', 'GL00001',
+   'Thửa giả lập số 6, Phường Giả Lập Một (giả lập)', 'CLN', 100.00, 'fixed_term', '2050-12-31', 'tradable', 'matched', true),
+  ('00000000-0000-4000-8000-00000000a007', 'GL-000007', '901', '7', 'GL00001',
+   'Thửa giả lập số 7, Phường Giả Lập Một (giả lập)', 'ODT', 100.00, 'indefinite', NULL, 'tradable', 'matched', true)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO land_parcel.parcel_geometry (parcel_id, geom, centroid, source_srid)
@@ -86,7 +106,10 @@ SELECT v.id::uuid, ST_Multi(ST_MakeEnvelope(v.x0, 10.0300, v.x0 + 0.0001, 10.030
   FROM (VALUES ('00000000-0000-4000-8000-00000000a001', 105.7700),
                ('00000000-0000-4000-8000-00000000a002', 105.7702),
                ('00000000-0000-4000-8000-00000000a003', 105.7704),
-               ('00000000-0000-4000-8000-00000000a004', 105.7706)) AS v(id, x0)
+               ('00000000-0000-4000-8000-00000000a004', 105.7706),
+               ('00000000-0000-4000-8000-00000000a005', 105.7708),
+               ('00000000-0000-4000-8000-00000000a006', 105.7710),
+               ('00000000-0000-4000-8000-00000000a007', 105.7712)) AS v(id, x0)
 ON CONFLICT (parcel_id) DO NOTHING;
 
 -- Giấy chứng nhận và chủ sử dụng giả lập của thửa GL-000002 (T2.18). Số giấy chứng nhận, số định danh che là
@@ -119,6 +142,18 @@ VALUES
    '2025-09-01', 'issued', 100.00, 'indefinite')
 ON CONFLICT (id) DO NOTHING;
 
+-- T3.13: giấy chứng nhận giả lập của GL-000005..GL-000007 (số khớp infra/mocks/ilis/data/dev-seed-parcels.json).
+INSERT INTO land_parcel.certificate
+  (id, parcel_id, certificate_no, issued_date, status, area_m2, term_type, term_end_date)
+VALUES
+  ('00000000-0000-4000-8000-0000000ce005', '00000000-0000-4000-8000-00000000a005', 'GL 000005',
+   '2025-09-01', 'issued', 100.00, 'indefinite', NULL),
+  ('00000000-0000-4000-8000-0000000ce006', '00000000-0000-4000-8000-00000000a006', 'GL 000006',
+   '2025-09-01', 'issued', 100.00, 'fixed_term', '2050-12-31'),
+  ('00000000-0000-4000-8000-0000000ce007', '00000000-0000-4000-8000-00000000a007', 'GL 000007',
+   '2025-09-01', 'issued', 100.00, 'indefinite', NULL)
+ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO land_parcel.parcel_owner
   (id, parcel_id, certificate_id, owner_kind, full_name, national_id_masked, national_id_hash, is_primary, valid_from)
 VALUES
@@ -130,6 +165,15 @@ VALUES
    sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
   ('00000000-0000-4000-8000-0000000e0004', '00000000-0000-4000-8000-00000000a004',
    '00000000-0000-4000-8000-0000000ce004', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
+  ('00000000-0000-4000-8000-0000000e0005', '00000000-0000-4000-8000-00000000a005',
+   '00000000-0000-4000-8000-0000000ce005', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
+  ('00000000-0000-4000-8000-0000000e0006', '00000000-0000-4000-8000-00000000a006',
+   '00000000-0000-4000-8000-0000000ce006', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
+   sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01'),
+  ('00000000-0000-4000-8000-0000000e0007', '00000000-0000-4000-8000-00000000a007',
+   '00000000-0000-4000-8000-0000000ce007', 'citizen', 'Nguyễn Văn A (giả lập)', '999******001',
    sha256(convert_to('999000000001' || :'national_id_pepper', 'UTF8')), true, '2025-09-01')
 ON CONFLICT (id) DO NOTHING;
 
@@ -154,13 +198,18 @@ INSERT INTO pricing.land_price_table
 VALUES
   ('00000000-0000-4000-8000-0000000f0002', '00000000-0000-4000-8000-0000000f0100',
    'Bảng giá giả lập (giả lập)', '00000000-0000-4000-8000-0000000f0001', 'ODT', 'position_1',
-   'Vị trí 1 (giả lập)', 10000000, '2026-01-01', 'Dữ liệu giả lập')
+   'Vị trí 1 (giả lập)', 10000000, '2026-01-01', 'Dữ liệu giả lập'),
+  -- T3.13 (V3 G-03): đất CLN vị trí 1 cùng vùng, cho GL-000003, GL-000006. Con số GIẢ LẬP.
+  ('00000000-0000-4000-8000-0000000f0004', '00000000-0000-4000-8000-0000000f0100',
+   'Bảng giá giả lập (giả lập)', '00000000-0000-4000-8000-0000000f0001', 'CLN', 'position_1',
+   'Vị trí 1 (giả lập)', 1000000, '2026-01-01', 'Dữ liệu giả lập')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO pricing.k_coefficient
   (id, land_type_code, admin_unit_code, coefficient, valid_from, legal_basis)
 VALUES
-  ('00000000-0000-4000-8000-0000000f0003', 'ODT', NULL, 1.0000, '2026-01-01', 'Dữ liệu giả lập')
+  ('00000000-0000-4000-8000-0000000f0003', 'ODT', NULL, 1.0000, '2026-01-01', 'Dữ liệu giả lập'),
+  ('00000000-0000-4000-8000-0000000f0005', 'CLN', NULL, 1.0000, '2026-01-01', 'Dữ liệu giả lập')
 ON CONFLICT (id) DO NOTHING;
 
 -- Cán bộ giả lập (T2.20). Không có mật khẩu, không có tài khoản Keycloak; email miền .invalid.
@@ -171,7 +220,9 @@ VALUES
   ('00000000-0000-4000-8000-0000000b0002', 'gia-lap-can-bo-gl-02', 'Lãnh đạo đơn vị GL 02 (giả lập)',
    'gia-lap-can-bo-gl-02@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gl-02'),
   ('00000000-0000-4000-8000-0000000b0003', 'gia-lap-can-bo-gh-03', 'Cán bộ xác thực GH 03 (giả lập)',
-   'gia-lap-can-bo-gh-03@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gh-03')
+   'gia-lap-can-bo-gh-03@kiem-thu.invalid', 'Chi nhánh giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gh-03'),
+  ('00000000-0000-4000-8000-0000000b0004', 'gia-lap-can-bo-gl-04', 'Lãnh đạo đơn vị toàn thành phố GL 04 (giả lập)',
+   'gia-lap-can-bo-gl-04@kiem-thu.invalid', 'Văn phòng giả lập (giả lập)', 'gia-lap-chua-gan-keycloak-gl-04')
 ON CONFLICT (id) DO NOTHING;
 
 -- Vai trò, phạm vi: GL 01 tiếp nhận và xác thực ở Phường Giả Lập Một, GL 02 lãnh đạo đơn vị ở đó, GH 03 xác thực ở
@@ -181,21 +232,24 @@ VALUES
   ('00000000-0000-4000-8000-0000000b0101', '00000000-0000-4000-8000-0000000b0001', 'receiving_officer', '2026-01-01'),
   ('00000000-0000-4000-8000-0000000b0102', '00000000-0000-4000-8000-0000000b0001', 'verification_officer', '2026-01-01'),
   ('00000000-0000-4000-8000-0000000b0103', '00000000-0000-4000-8000-0000000b0002', 'unit_leader', '2026-01-01'),
-  ('00000000-0000-4000-8000-0000000b0104', '00000000-0000-4000-8000-0000000b0003', 'verification_officer', '2026-01-01')
+  ('00000000-0000-4000-8000-0000000b0104', '00000000-0000-4000-8000-0000000b0003', 'verification_officer', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0105', '00000000-0000-4000-8000-0000000b0004', 'unit_leader', '2026-01-01')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO identity.officer_data_scope (id, officer_id, scope_kind, admin_unit_code, valid_from)
 VALUES
   ('00000000-0000-4000-8000-0000000b0201', '00000000-0000-4000-8000-0000000b0001', 'admin_unit', 'GL00001', '2026-01-01'),
   ('00000000-0000-4000-8000-0000000b0202', '00000000-0000-4000-8000-0000000b0002', 'admin_unit', 'GL00001', '2026-01-01'),
-  ('00000000-0000-4000-8000-0000000b0203', '00000000-0000-4000-8000-0000000b0003', 'admin_unit', 'GL00002', '2026-01-01')
+  ('00000000-0000-4000-8000-0000000b0203', '00000000-0000-4000-8000-0000000b0003', 'admin_unit', 'GL00002', '2026-01-01'),
+  ('00000000-0000-4000-8000-0000000b0204', '00000000-0000-4000-8000-0000000b0004', 'city', NULL, '2026-01-01')
 ON CONFLICT (id) DO NOTHING;
 
+-- T3.13 (V3 G-06): mọi cán bộ giả lập được giao đủ năm hình thức (enum case_type, db/common V001).
 INSERT INTO identity.officer_assigned_case_type (officer_id, case_type, note)
-VALUES
-  ('00000000-0000-4000-8000-0000000b0001', 'transfer', 'Dữ liệu giả lập'),
-  ('00000000-0000-4000-8000-0000000b0002', 'transfer', 'Dữ liệu giả lập'),
-  ('00000000-0000-4000-8000-0000000b0003', 'transfer', 'Dữ liệu giả lập')
+SELECT o.id::uuid, t.case_type::common.case_type, 'Dữ liệu giả lập'
+  FROM (VALUES ('00000000-0000-4000-8000-0000000b0001'), ('00000000-0000-4000-8000-0000000b0002'),
+               ('00000000-0000-4000-8000-0000000b0003'), ('00000000-0000-4000-8000-0000000b0004')) AS o(id)
+ CROSS JOIN (VALUES ('transfer'), ('gift'), ('mortgage'), ('inheritance'), ('lease')) AS t(case_type)
 ON CONFLICT (officer_id, case_type) DO NOTHING;
 
 -- Gắn chứng thư người ký (T2.20, docs/03 mục 6.4b; CC-176 còn mở, đang áp đề xuất mặc định). provider_code
@@ -218,6 +272,11 @@ VALUES
   ('00000000-0000-4000-8000-0000000b1003', '00000000-0000-4000-8000-0000000b0003', 'ca_mock', 'officer-gl-03', '7a0003',
    'CN=CA GIẢ LẬP - CẤP 2,O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP,C=VN',
    'CN=CÁN BỘ GIẢ LẬP GH 03,O=VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP,C=VN',
+   '2026-01-01T00:00:00Z', '2031-01-01T00:00:00Z', '00000000-0000-4000-8000-0000000b0000',
+   'Dữ liệu giả lập: dev seed gắn chứng thư giả lập của infra/mocks/ca'),
+  ('00000000-0000-4000-8000-0000000b1004', '00000000-0000-4000-8000-0000000b0004', 'ca_mock', 'officer-gl-04', '7a0004',
+   'CN=CA GIẢ LẬP - CẤP 2,O=TỔ CHỨC CHỨNG THỰC GIẢ LẬP,C=VN',
+   'CN=CÁN BỘ GIẢ LẬP GL 04,O=VĂN PHÒNG ĐĂNG KÝ ĐẤT ĐAI GIẢ LẬP,C=VN',
    '2026-01-01T00:00:00Z', '2031-01-01T00:00:00Z', '00000000-0000-4000-8000-0000000b0000',
    'Dữ liệu giả lập: dev seed gắn chứng thư giả lập của infra/mocks/ca')
 ON CONFLICT (id) DO NOTHING;

@@ -268,8 +268,8 @@ func publishSeeds(ctx context.Context) error {
 		drafts[code] = id
 	}
 	rows.Close()
-	if len(drafts) != 4 {
-		return fmt.Errorf("phải có bốn bản nháp khởi tạo, có %d", len(drafts))
+	if len(drafts) != 5 {
+		return fmt.Errorf("phải có năm bản nháp khởi tạo (T3.8 thêm case_party_linked), có %d", len(drafts))
 	}
 	tok, err := signOfficer("kc-leader", "sid-leader")
 	if err != nil {

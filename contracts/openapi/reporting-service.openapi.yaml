@@ -271,6 +271,16 @@ paths:
               required:
               - report_code
               - format
+              if:
+                required:
+                - report_code
+                properties:
+                  report_code:
+                    const: treasury_reconciliation
+              then:
+                properties:
+                  filters:
+                    $ref: '#/components/schemas/TreasuryReconciliationExportFilters'
               properties:
                 report_code:
                   type: string
@@ -283,8 +293,10 @@ paths:
                   - escrow_balance
                   - audit_trail
                   - case_list
+                  - integration_call_log
+                  - treasury_reconciliation
                   description: |
-                    Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                    Giá trị của chk_export_report_code (reporting V001, V003, V004). Sửa ở task T2.C5: bản trước ghi "trùng
                     đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
                     case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
                     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
@@ -292,10 +304,17 @@ paths:
                     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
                     filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
                     (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                    integration_call_log (T3.C1, đề xuất) — nhật ký gọi kết nối vượt ngưỡng phê duyệt (QT-IL7), filters
+                    là bộ lọc của POST /admin/integrations/api-calls/export, quyền integration.log.export, không có
+                    dữ liệu cá nhân; treasury_reconciliation (T3.C1, đề xuất) — bảng đối soát Kho bạc (A-07), filters là
+                    tham số lọc của GET /admin/reconciliations, quyền treasury.reconcile.read, có dữ liệu cá nhân đã che,
+                    quản trị hệ thống không tạo được.
                 filters:
                   type: object
                   additionalProperties: true
-                  description: Tham số truy vấn của báo cáo nguồn.
+                  description: |
+                    Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                    TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
                 format:
                   type: string
                   enum:
@@ -331,6 +350,7 @@ paths:
                         type: string
                       status:
                         type: string
+                        x-pg-enum: export_request_status
                         enum:
                         - pending_approval
                         - approved
@@ -1002,6 +1022,34 @@ components:
         format: date
       description: Ngày cuối kỳ theo giờ Asia/Ho_Chi_Minh, tính cả ngày này
   schemas:
+    TreasuryReconciliationExportFilters:
+      type: object
+      additionalProperties: false
+      description: |
+        filters của POST /admin/exports với report_code = treasury_reconciliation (QT-F13, task T3.C2,
+        đề xuất): đúng tham số lọc của GET /admin/reconciliations (transaction-service). Vắng khoá nào thì
+        không lọc theo khoá đó. Khoá lạ: 400 VALIDATION_FAILED.
+      properties:
+        status:
+          type: array
+          description: Giá trị enum reconciliation_status (transaction V001).
+          items:
+            type: string
+            x-pg-enum: reconciliation_status
+            enum:
+            - matched
+            - unmatched_reference
+            - amount_mismatch
+            - missing_in_treasury
+            - missing_in_platform
+            - resolved
+        reconciled_from:
+          type: string
+          format: date
+        reconciled_to:
+          type: string
+          format: date
+          description: Tính cả ngày này; trước reconciled_from thì 400.
     ReportMeta:
       type: object
       required:
@@ -1424,6 +1472,7 @@ components:
           $ref: common.yaml#/components/schemas/SyncErrorCode
         severity:
           type: string
+          x-pg-enum: data_quality_severity
           enum:
           - low
           - medium
@@ -1464,6 +1513,7 @@ components:
           type: string
         value_type:
           type: string
+          x-pg-enum: data_quality_value_type
           enum:
           - integer
           - decimal
@@ -1521,6 +1571,7 @@ components:
           format: date-time
         status:
           type: string
+          x-pg-enum: periodic_report_status
           enum:
           - not_started
           - preparing
@@ -1567,6 +1618,7 @@ components:
           type: string
         frequency:
           type: string
+          x-pg-enum: report_frequency
           enum:
           - monthly
           - quarterly

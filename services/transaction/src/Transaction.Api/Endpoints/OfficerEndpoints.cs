@@ -102,7 +102,7 @@ internal static class OfficerEndpoints
                 throw Http.Invalid("supplementary_check_results.check_code");
             }
 
-            var (c, audit, listing, threshold) = await commands.ApproveAsync(id, version, new ApproveInput(conditions, supplementary, Http.Str(body, "note"), signature), http.RequestAborted);
+            var (c, audit, listing, threshold, value) = await commands.ApproveAsync(id, version, new ApproveInput(conditions, supplementary, Http.Str(body, "note"), signature), http.RequestAborted);
             var data = new JsonObject
             {
                 ["id"] = c.Id.ToString("D"),
@@ -115,12 +115,67 @@ internal static class OfficerEndpoints
                 ["current_step_due_at"] = Json.Time(c.CurrentStepDueAt),
                 ["requires_two_level_approval"] = c.RequiresTwoLevelApproval,
                 ["threshold_vnd"] = threshold,
+                ["transaction_value_vnd"] = value.AmountVnd,
+                ["transaction_value_basis"] = EnumText.Of(value.Basis),
                 ["message"] = threshold is { } t ? $"Giá trị giao dịch vượt ngưỡng {t / 1_000_000_000} tỷ đồng, cần lãnh đạo đơn vị duyệt thêm." : null,
                 ["audit_log_id"] = audit.ToString("D"),
                 ["version"] = c.Version,
             };
             await guard.StoreAsync(http, scope, key, body, data);
             return Http.Data(data);
+        });
+
+        // Bước 7 (docs/04 QT-F14, QT-F15; task T3.C1): quyền case.register kiểm trong CaseStepCommands.
+        g.MapPost("/cases/{id:guid}/start-registration", async (Guid id, HttpContext http, CaseStepCommands commands, ActorContext actor, IDistributedCache cache) =>
+        {
+            var key = IdempotencyGuard.RequireKey(http);
+            var version = Http.IfMatch(http);
+            var body = await Http.BodyAsync(http, allowEmpty: true);
+            var guard = new IdempotencyGuard(cache);
+            var scope = actor.Label + ":start-registration:" + id.ToString("D");
+            if (await guard.ReplayAsync(http, scope, key, body) is { } replay)
+            {
+                return replay;
+            }
+
+            Http.RequireOnly(body, "note");
+            var note = Http.Str(body, "note");
+            if (note is { Length: > 2000 })
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("note", "max_length")]);
+            }
+
+            var c = await commands.StartRegistrationAsync(id, version, http.RequestAborted, note);
+            var data = RegistrationResult(c);
+            await guard.StoreAsync(http, scope, key, body, data);
+            return Http.Data(data, StatusCodes.Status200OK, Http.ETag(c.Version));
+        });
+
+        g.MapPost("/cases/{id:guid}/complete-registration", async (Guid id, HttpContext http, CaseStepCommands commands, ActorContext actor, IDistributedCache cache) =>
+        {
+            var key = IdempotencyGuard.RequireKey(http);
+            var version = Http.IfMatch(http);
+            var body = await Http.BodyAsync(http);
+            var guard = new IdempotencyGuard(cache);
+            var scope = actor.Label + ":complete-registration:" + id.ToString("D");
+            if (await guard.ReplayAsync(http, scope, key, body) is { } replay)
+            {
+                return replay;
+            }
+
+            Http.RequireOnly(body, "new_certificate_id", "registration_no", "note", "signature");
+            var note = Http.Str(body, "note");
+            if (note is { Length: > 2000 })
+            {
+                throw new GdddException(ErrorCodes.ValidationFailed, details: [new ErrorDetail("note", "max_length")]);
+            }
+
+            var signature = CitizenEndpoints.Signature(body, CitizenEndpoints.RawIfMatch(http));
+            var (c, _) = await commands.CompleteRegistrationAsync(id, Http.Uuid(body, "new_certificate_id"), signature, version, http.RequestAborted, note,
+                Http.Str(body, "registration_no"));
+            var data = RegistrationResult(c);
+            await guard.StoreAsync(http, scope, key, body, data);
+            return Http.Data(data, StatusCodes.Status200OK, Http.ETag(c.Version));
         });
 
         g.MapPost("/cases/{id:guid}/reject", async (Guid id, HttpContext http, OfficerCaseCommands commands, ActorContext actor, IDistributedCache cache) =>
@@ -372,4 +427,15 @@ internal static class OfficerEndpoints
 
         return result;
     }
+
+    /// <summary>CaseRegistrationResult (contracts/openapi, task T3.C1).</summary>
+    private static JsonObject RegistrationResult(TransactionCase c) => new()
+    {
+        ["case_id"] = c.Id.ToString("D"),
+        ["case_code"] = c.CaseCode,
+        ["state"] = EnumText.Of(c.State),
+        ["completed_at"] = Json.Time(c.CompletedAt),
+        ["new_certificate_id"] = Json.Id(c.NewCertificateId),
+        ["version"] = c.Version,
+    };
 }

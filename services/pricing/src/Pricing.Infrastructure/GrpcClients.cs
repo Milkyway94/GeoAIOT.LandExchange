@@ -156,4 +156,21 @@ public sealed class IdentityAccessProvider(AccessService.AccessServiceClient cli
             active ? context.PermissionCodes.ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal));
         return new OfficerLookup(access, response.HasSessionActive ? response.SessionActive : null);
     }
+
+    /// <inheritdoc />
+    public async Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken)
+    {
+        var request = new BatchGetOfficerNamesRequest();
+        request.OfficerIds.Add(officerId.ToString("D"));
+        try
+        {
+            var response = await client.BatchGetOfficerNamesAsync(request, cancellationToken: cancellationToken).ResponseAsync.ConfigureAwait(false);
+            return response.Officers.FirstOrDefault(o => Guid.TryParse(o.OfficerId, out var id) && id == officerId)?.FullName is { Length: > 0 } name ? name : null;
+        }
+        catch (RpcException)
+        {
+            // Họ tên chỉ phục vụ nhãn hiển thị: identity-service tạm lỗi thì ghi tên vai trò, không chặn thao tác.
+            return null;
+        }
+    }
 }

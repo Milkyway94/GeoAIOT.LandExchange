@@ -503,6 +503,7 @@ components:
   schemas:
     LandPricePosition:
       type: string
+      x-pg-enum: land_price_position
       enum:
       - position_1
       - position_2

@@ -18,6 +18,15 @@ public interface ITransactionDb
     /// <summary>transaction.supplement_request.</summary>
     DbSet<SupplementRequest> Supplements { get; }
 
+    /// <summary>transaction.case_mortgage_detail.</summary>
+    DbSet<CaseMortgageDetail> MortgageDetails { get; }
+
+    /// <summary>transaction.case_lease_detail.</summary>
+    DbSet<CaseLeaseDetail> LeaseDetails { get; }
+
+    /// <summary>transaction.case_inheritance_detail.</summary>
+    DbSet<CaseInheritanceDetail> InheritanceDetails { get; }
+
     /// <summary>transaction.case_state_history.</summary>
     DbSet<CaseStateHistory> History { get; }
 
@@ -54,6 +63,27 @@ public interface ITransactionDb
     /// <summary>shared.public_land_parcel (view công khai).</summary>
     DbSet<PublicLandParcelRow> PublicParcels { get; }
 
+    /// <summary>transaction.payment_order.</summary>
+    DbSet<PaymentOrder> PaymentOrders { get; }
+
+    /// <summary>transaction.fee_item.</summary>
+    DbSet<FeeItem> FeeItems { get; }
+
+    /// <summary>transaction.payment_transaction.</summary>
+    DbSet<PaymentTransaction> PaymentTransactions { get; }
+
+    /// <summary>transaction.escrow_deposit.</summary>
+    DbSet<EscrowDeposit> EscrowDeposits { get; }
+
+    /// <summary>transaction.escrow_movement (chỉ INSERT).</summary>
+    DbSet<EscrowMovement> EscrowMovements { get; }
+
+    /// <summary>transaction.treasury_reconciliation.</summary>
+    DbSet<TreasuryReconciliation> Reconciliations { get; }
+
+    /// <summary>Ngữ cảnh phạm vi hiện hành (bản ghi đối soát chưa gắn hồ sơ chỉ phạm vi toàn thành phố thấy).</summary>
+    Gddd.DataScope.DataScopeContext DataScope { get; }
+
     /// <summary>DbContext để ghi outbox và mở giao dịch.</summary>
     DbContext Context { get; }
 
@@ -62,6 +92,12 @@ public interface ITransactionDb
     /// giao dịch đang mở (chương 03 mục 6.10).
     /// </summary>
     Task<int> NextCaseSequenceAsync(string adminUnitCode, string mapSheetNo, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Số thứ tự mã nghiệp vụ toàn thành phố theo năm (transaction V008, bảng business_code_sequence) trong giao dịch đang
+    /// mở: rollback thì không nhảy số.
+    /// </summary>
+    Task<long> NextBusinessCodeAsync(string codeKind, int codeYear, CancellationToken cancellationToken);
 
     /// <summary>
     /// Lưu thay đổi; lỗi ràng buộc cơ sở dữ liệu được dịch sang mã lỗi nhóm ràng buộc kèm reason nguyên văn (QT-ER1),

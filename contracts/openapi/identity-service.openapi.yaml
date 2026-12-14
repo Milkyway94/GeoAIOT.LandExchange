@@ -393,6 +393,34 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+  /admin/auth/logout:
+    post:
+      tags:
+      - officer-auth
+      summary: Cán bộ đăng xuất phiên hiện tại
+      description: |
+        Đề xuất của tài liệu, không phải bản chốt (task T3.C0, từ báo cáo V2 lần 5 mục "đã biết"; docs/04
+        QT-SS10). Thu hồi phiên cán bộ của chính token gọi (theo sid): kết thúc officer_session với
+        end_reason logout, đưa sid vào danh sách thu hồi, phát security.session_revoked, ghi nhật ký đăng
+        nhập; rồi kết thúc phiên ở realm cán bộ của Keycloak (bằng refresh_token nếu có, không thì theo
+        sid qua API quản trị). Không cần mã quyền riêng ngoài phiên hợp lệ. Gọi lại với phiên đã thu hồi
+        trả 401. Không bỏ qua ghi nhật ký. Đường dẫn thuộc cụm quản trị (/api/v1/admin/**); POST
+        /auth/logout của cụm công khai giữ nguyên cho công dân.
+      security:
+      - officerToken: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Đã thu hồi phiên hiện tại, không có thân phản hồi
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
   /admin/users/{id}/sessions:
     get:
       tags:
@@ -1287,6 +1315,41 @@ paths:
         user.manage. Idempotency-Key bắt buộc (task T2.C3, docs/04 mục 1.6): mạng chậm bấm hai lần
         không tạo hai tài khoản; bản phát lại không chứa mật khẩu tạm.
   /admin/users/{id}:
+    get:
+      tags:
+      - officer-auth
+      summary: Một tài khoản cán bộ
+      description: |
+        Đề xuất của tài liệu (task T3.C4, từ báo cáo V3 ghi nhận G-05: đường dẫn này trả 405 vì hợp đồng
+        chỉ có PATCH, client phải đọc version từ danh sách). Cùng mã quyền user.list và cùng phạm vi với
+        GET /admin/users: tài khoản ngoài phạm vi trả 404 như không tồn tại. Chỉ trả cán bộ, không trả
+        công dân (ràng buộc 9). ETag là officer.version, dùng làm If-Match cho PATCH /admin/users/{id},
+        lock, unlock.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      responses:
+        '200':
+          description: Thành công
+          headers:
+            ETag:
+              description: officer.version dạng "<version>".
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfficerSelf'
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
     patch:
       tags:
       - officer-auth
@@ -1768,6 +1831,7 @@ components:
   schemas:
     SecondFactorMethod:
       type: string
+      x-pg-enum: second_factor_method
       enum:
       - totp
       - security_key
@@ -1778,6 +1842,7 @@ components:
         Sở Nông nghiệp và Môi trường cùng bộ phận an toàn thông tin.
     PrivacyRequestType:
       type: string
+      x-pg-enum: data_subject_request_type
       enum:
       - access
       - export
@@ -1791,6 +1856,7 @@ components:
         hạn chế xử lý; phản đối việc xử lý; rút lại đồng ý
     PrivacyRequestStatus:
       type: string
+      x-pg-enum: data_subject_request_status
       enum:
       - submitted
       - assigned
@@ -1800,6 +1866,7 @@ components:
       - overdue
     ConsentPurpose:
       type: string
+      x-pg-enum: consent_purpose
       enum:
       - case_processing
       - case_notification
@@ -1808,16 +1875,19 @@ components:
       - analytics
     ConsentStatus:
       type: string
+      x-pg-enum: consent_status
       enum:
       - granted
       - withdrawn
     IdentityLevel:
       type: string
+      x-pg-enum: identity_level
       enum:
       - level_1
       - level_2
     NotificationChannel:
       type: string
+      x-pg-enum: notification_channel
       enum:
       - zalo
       - sms
@@ -2015,7 +2085,7 @@ components:
     LogoutRequest:
       type: object
       additionalProperties: false
-      description: Thân POST /auth/logout, có thể rỗng (task T2.C2).
+      description: Thân POST /auth/logout, có thể rỗng (task T2.C2); dùng chung cho POST /admin/auth/logout (task T3.C0, đề xuất).
       properties:
         refresh_token:
           type: string
@@ -2137,6 +2207,7 @@ components:
           $ref: common.yaml#/components/schemas/RegistryBranchRef
         account_status:
           type: string
+          x-pg-enum: account_status
           enum:
           - active
           - locked
@@ -2206,6 +2277,13 @@ components:
             ngày của AccessReview.opened_at (Asia/Ho_Chi_Minh), cùng quy tắc đếm reviewed_count. Trả ngày
             thay cho cờ "đã rà soát trong đợt đang mở" vì một tài khoản có thể thuộc hai đợt đang mở
             (toàn thành phố và chi nhánh). Thêm ở task T2.C8 (báo cáo T2.13b), đề xuất (docs/04 mục 3.15).
+        version:
+          type: integer
+          readOnly: true
+          description: |
+            officer.version, giá trị If-Match của PATCH /admin/users/{id}, lock, unlock và các thao tác ghi
+            khác trên tài khoản. Thêm ở task T3.C4 (báo cáo V3 ghi nhận G-05), đề xuất; bản trước không có
+            trường này nên client không có nguồn version theo hợp đồng.
     Citizen:
       type: object
       description: |
@@ -2431,6 +2509,7 @@ components:
           description: received_at cộng đúng 72 giờ liên tục
         due_basis:
           type: string
+          x-pg-enum: data_subject_request_due_basis
           enum:
           - khoan_5_dieu_16_nd_13_2023
           - khoan_6_dieu_9_nd_13_2023
@@ -2500,6 +2579,7 @@ components:
               one_time_password và muốn mật khẩu tạm mới thì gọi reset-password với khoá mới.
     AccountStatus:
       type: string
+      x-pg-enum: account_status
       enum:
       - active
       - locked
@@ -2767,6 +2847,7 @@ components:
           format: date
         status:
           type: string
+          x-pg-enum: delegation_status
           enum:
           - pending_verification
           - active

@@ -11,7 +11,7 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
     private static readonly Guid OfficerTa = FakeOfficerAccess.OfficerTa;
 
     /// <summary>Hồ sơ nháp đủ điều kiện gửi: thửa riêng, bên nhận chuyển nhượng, giá khai, giấy tờ bắt buộc.</summary>
-    internal static async Task<(string Id, Guid Citizen, FakeParcels.Entry Parcel)> DraftAsync(ServiceFixture fixture, string unit = Seed.UnitTa, FakeParcels.Entry? parcel = null, Guid? citizen = null)
+    internal static async Task<(string Id, Guid Citizen, FakeParcels.Entry Parcel)> DraftAsync(ServiceFixture fixture, string unit = Seed.UnitTa, FakeParcels.Entry? parcel = null, Guid? citizen = null, string transfereeNationalId = "092000000001")
     {
         var owner = citizen ?? Guid.CreateVersion7();
         parcel ??= await fixture.NewParcelAsync(unit, owner);
@@ -26,7 +26,7 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
         {
             ["declared_price_vnd"] = 1_900_000_000,
             ["payment_mode"] = "direct_transfer",
-            ["parties"] = new JsonArray(new JsonObject { ["role"] = "transferee", ["party_kind"] = "citizen", ["national_id"] = "092000000001" }),
+            ["parties"] = new JsonArray(new JsonObject { ["role"] = "transferee", ["party_kind"] = "citizen", ["national_id"] = transfereeNationalId }),
         }, ifMatch: created.Version);
         Assert.True(patched.Status == 200, patched.Body);
         OpenApiContract.AssertResponse("/cases/{id}", "patch", 200, patched.Body);
@@ -34,9 +34,9 @@ public sealed class CaseFlowTests(ServiceFixture fixture)
         return (id, owner, parcel);
     }
 
-    internal static async Task<(string Id, Guid Citizen, FakeParcels.Entry Parcel)> SubmittedAsync(ServiceFixture fixture, string unit = Seed.UnitTa)
+    internal static async Task<(string Id, Guid Citizen, FakeParcels.Entry Parcel)> SubmittedAsync(ServiceFixture fixture, string unit = Seed.UnitTa, string transfereeNationalId = "092000000001")
     {
-        var draft = await DraftAsync(fixture, unit);
+        var draft = await DraftAsync(fixture, unit, transfereeNationalId: transfereeNationalId);
         var submitted = await Api.SendAsync(fixture.Citizen(draft.Citizen), HttpMethod.Post, $"/api/v1/cases/{draft.Id}/submit",
             new JsonObject { ["confirm_declaration"] = true, ["signature"] = Api.Signature() }, idempotent: true);
         Assert.True(submitted.Status == 200, submitted.Body);

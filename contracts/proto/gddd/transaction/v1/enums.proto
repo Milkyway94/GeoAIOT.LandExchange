@@ -1,0 +1,39 @@
+// Enum nhóm tài chính của transaction-service, dùng chung với integration-gateway (task T3.C1,
+// đề xuất của tài liệu): TaxService trả từng khoản của thông báo nghĩa vụ tài chính theo đúng
+// fee_type, fee_payer_role của bảng fee_item.
+//
+// Nguồn chuẩn: db/transaction/migrations/V001__init.sql, V009__party_unique_fee_roles.sql (fee_type,
+// fee_payer_role; task T3.C2 thêm giá trị sau giá trị cũ, số thứ tự cũ không đổi, tương thích ngược).
+// Ánh xạ 1-1 với enum Postgres: giá trị 0 là *_UNSPECIFIED (không có trong Postgres), các giá
+// trị còn lại đúng tên và đúng thứ tự trong Postgres, viết hoa, tiền tố là tên enum.
+syntax = "proto3";
+
+package gddd.transaction.v1;
+
+// Postgres: fee_type.
+enum FeeType {
+  FEE_TYPE_UNSPECIFIED = 0;
+  FEE_TYPE_PERSONAL_INCOME_TAX = 1;
+  FEE_TYPE_REGISTRATION_FEE = 2;
+  FEE_TYPE_APPRAISAL_FEE = 3;
+  FEE_TYPE_CHANGE_REGISTRATION_FEE = 4;
+  FEE_TYPE_NOTARY_FEE = 5;
+  FEE_TYPE_OTHER = 6;
+  // Phí đăng ký thế chấp (task T3.C2, đề xuất).
+  FEE_TYPE_MORTGAGE_REGISTRATION_FEE = 7;
+}
+
+// Postgres: fee_payer_role. Trùng vai case_party của bên nộp (docs/03 mục 8.1): chuyển nhượng
+// TRANSFEROR, TRANSFEREE; bảy giá trị sau thêm ở task T3.C2 (đề xuất) cho bốn hình thức còn lại.
+enum FeePayerRole {
+  FEE_PAYER_ROLE_UNSPECIFIED = 0;
+  FEE_PAYER_ROLE_TRANSFEROR = 1;
+  FEE_PAYER_ROLE_TRANSFEREE = 2;
+  FEE_PAYER_ROLE_DONOR = 3;
+  FEE_PAYER_ROLE_DONEE = 4;
+  FEE_PAYER_ROLE_HEIR = 5;
+  FEE_PAYER_ROLE_MORTGAGOR = 6;
+  FEE_PAYER_ROLE_MORTGAGEE = 7;
+  FEE_PAYER_ROLE_LESSOR = 8;
+  FEE_PAYER_ROLE_LESSEE = 9;
+}

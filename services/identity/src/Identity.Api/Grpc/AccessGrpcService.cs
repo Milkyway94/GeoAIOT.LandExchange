@@ -196,6 +196,18 @@ public sealed class AccessGrpcService(
             response.RepresentedOrganizationId = org.ToString("D");
         }
 
+        // Proto trường 5, 6 (T3.C3, docs/04 QT-C2a): họ tên và số định danh đã che lấy từ dữ liệu VNeID đã lưu khi đăng
+        // nhập; transaction-service ghi vào dòng heir của người lập hồ sơ thừa kế. Không có số định danh rõ, không ghi nhật ký.
+        if (!string.IsNullOrEmpty(citizen.FullName))
+        {
+            response.FullName = citizen.FullName;
+        }
+
+        if (!string.IsNullOrEmpty(citizen.NationalIdMasked))
+        {
+            response.NationalIdMasked = citizen.NationalIdMasked;
+        }
+
         // Proto trường 4 (T2.C11): băm số định danh cho land-parcel-service gắn parcel_owner.citizen_id (QT-P1a).
         if (citizen.NationalIdHash is { Length: > 0 } hash)
         {
@@ -256,6 +268,8 @@ public sealed class AccessGrpcService(
                 CanViewCaseContent = role.CanViewCaseContent,
                 RequiresDataScope = role.RequiresDataScope,
                 ValidFrom = ToProto(role.ValidFrom),
+                // Proto trường 7 (task T3.C2): tên hiển thị từ identity.role.name, bên gọi dựng actor_label theo QT-AA1.
+                RoleName = role.RoleName,
             };
             if (role.ValidTo is { } to)
             {

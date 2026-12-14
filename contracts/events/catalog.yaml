@@ -1,5 +1,5 @@
 # Danh mục sự kiện nội bộ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
-# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện). Mỗi sự kiện có đúng một schema trong schemas/.
+# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện ở T0.4; 52 sau T3.C2). Mỗi sự kiện có đúng một schema trong schemas/.
 # Kiểm bằng: python3 -I contracts/events/kiem-tra-su-kien.py
 #
 # Quy ước đánh dấu nguồn của từng giá trị:
@@ -137,6 +137,19 @@ events:
     kafka_topic: "gddd.domain.case"
     partition_key: "payload.case_id"
     partition_key_status: "de_xuat"
+  - name: "case.party_linked"
+    version: 1
+    schema: "schemas/case.party_linked.v1.schema.json"
+    aggregate_type: "transaction_case"
+    emitted_when: "Gắn một bên giao dịch với tài khoản công dân theo băm số định danh (QT-C19; T3.C2, đề xuất, CC-204)"
+    producers: [transaction-service]
+    producers_status: "de_xuat"
+    consumers_doc: "notification (công dân vừa được gắn)"
+    consumers: [notification-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.case"
+    partition_key: "payload.case_id"
+    partition_key_status: "de_xuat"
   - name: "case.sla_breached"
     version: 1
     schema: "schemas/case.sla_breached.v1.schema.json"
@@ -219,7 +232,7 @@ events:
     version: 1
     schema: "schemas/case.completed.v1.schema.json"
     aggregate_type: "transaction_case"
-    emitted_when: "Cấp Giấy chứng nhận mới xong"
+    emitted_when: "Hoàn tất đăng ký biến động (cấp Giấy chứng nhận mới với chuyển nhượng, tặng cho, thừa kế)"
     producers: [transaction-service]
     producers_status: "de_xuat"
     consumers_doc: "notification, reporting, listing"
@@ -674,7 +687,7 @@ events:
     schema: "schemas/security.alert_raised.v2.schema.json"
     aggregate_type: "audit_log"
     emitted_when: "Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường"
-    producers: [blockchain-service, identity-service]
+    producers: [blockchain-service, identity-service, integration-gateway]   # T3.C1: integration-gateway (QT-IL3)
     producers_status: "de_xuat"
     consumers_doc: "notification (lãnh đạo, quản trị hệ thống); blockchain (ghi `audit_log` để xem lại và ghi nhận đã xem, task T2.C3)"
     consumers: [notification-service, blockchain-service]   # T2.C3: blockchain lưu cảnh báo vào audit_log
@@ -707,6 +720,62 @@ events:
     consumers_status: "de_xuat"
     kafka_topic: "gddd.domain.setting"
     partition_key: "payload.setting_key"
+    partition_key_status: "de_xuat"
+
+  # T3.C1 (đề xuất của tài liệu): bốn sự kiện kết quả từ đối tác tài chính, công chứng, thuế. Bên phát
+  # integration-gateway (outbox integration_outbox_event), bên tiêu thụ transaction-service. Chỉ thêm sự kiện,
+  # catalog_version giữ 2. Ba topic mới gddd.domain.treasury, .notary, .tax: infra sinh lại topics.txt.
+  - name: "payment.gateway_result_received"
+    version: 1
+    schema: "schemas/payment.gateway_result_received.v1.schema.json"
+    aggregate_type: "integration_webhook_receipt"
+    emitted_when: "Nhận kết quả thanh toán hợp lệ từ Cổng thanh toán (tạm tin, chưa phải đã thu)"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"
+    consumers_doc: "payment (cập nhật lần nộp ở trạng thái tạm tin)"
+    consumers: [transaction-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.payment"
+    partition_key: "payload.order_code"
+    partition_key_status: "de_xuat"
+  - name: "treasury.statement_entry_received"
+    version: 1
+    schema: "schemas/treasury.statement_entry_received.v1.schema.json"
+    aggregate_type: "integration_webhook_receipt"
+    emitted_when: "Nhận thông báo biến động tài khoản hợp lệ từ Kho bạc"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"
+    consumers_doc: "payment (đối soát sớm một bút toán)"
+    consumers: [transaction-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.treasury"
+    partition_key: "payload.treasury_ref"
+    partition_key_status: "de_xuat"
+  - name: "notary.result_received"
+    version: 1
+    schema: "schemas/notary.result_received.v1.schema.json"
+    aggregate_type: "integration_webhook_receipt"
+    emitted_when: "Nhận kết quả công chứng hợp lệ từ tổ chức công chứng"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"
+    consumers_doc: "case (ghi kết quả công chứng, bước 6)"
+    consumers: [transaction-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.notary"
+    partition_key: "payload.case_code"
+    partition_key_status: "de_xuat"
+  - name: "tax.notice_received"
+    version: 1
+    schema: "schemas/tax.notice_received.v1.schema.json"
+    aggregate_type: "tax_declaration_tracking"
+    emitted_when: "Cơ quan thuế ra thông báo nghĩa vụ tài chính hoặc từ chối tờ khai"
+    producers: [integration-gateway]
+    producers_status: "de_xuat"
+    consumers_doc: "case (ghi thông báo nghĩa vụ tài chính, bước 7)"
+    consumers: [transaction-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.tax"
+    partition_key: "payload.case_code"
     partition_key_status: "de_xuat"
 
 # Ánh xạ người tiêu thụ ở chương 04 (tên logic) sang chín service — đề xuất, theo bảng sở hữu

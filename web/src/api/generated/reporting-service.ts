@@ -357,7 +357,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                         * @description Giá trị của chk_export_report_code (reporting V001, V003, V004). Sửa ở task T2.C5: bản trước ghi "trùng
                          *     đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
                          *     case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
                          *     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
@@ -365,11 +365,18 @@ export interface paths {
                          *     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
                          *     filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
                          *     (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                         *     integration_call_log (T3.C1, đề xuất) — nhật ký gọi kết nối vượt ngưỡng phê duyệt (QT-IL7), filters
+                         *     là bộ lọc của POST /admin/integrations/api-calls/export, quyền integration.log.export, không có
+                         *     dữ liệu cá nhân; treasury_reconciliation (T3.C1, đề xuất) — bảng đối soát Kho bạc (A-07), filters là
+                         *     tham số lọc của GET /admin/reconciliations, quyền treasury.reconcile.read, có dữ liệu cá nhân đã che,
+                         *     quản trị hệ thống không tạo được.
                          *
                          * @enum {string}
                          */
-                        report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list";
-                        /** @description Tham số truy vấn của báo cáo nguồn. */
+                        report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list" | "integration_call_log" | "treasury_reconciliation";
+                        /** @description Tham số truy vấn của báo cáo nguồn. Với report_code = treasury_reconciliation là
+                         *     TreasuryReconciliationExportFilters (QT-F13, task T3.C2, đề xuất), kiểm bằng if/then dưới.
+                         *      */
                         filters?: {
                             [key: string]: unknown;
                         };
@@ -1282,6 +1289,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description filters của POST /admin/exports với report_code = treasury_reconciliation (QT-F13, task T3.C2,
+         *     đề xuất): đúng tham số lọc của GET /admin/reconciliations (transaction-service). Vắng khoá nào thì
+         *     không lọc theo khoá đó. Khoá lạ: 400 VALIDATION_FAILED.
+         *      */
+        TreasuryReconciliationExportFilters: {
+            /** @description Giá trị enum reconciliation_status (transaction V001). */
+            status?: ("matched" | "unmatched_reference" | "amount_mismatch" | "missing_in_treasury" | "missing_in_platform" | "resolved")[];
+            /** Format: date */
+            reconciled_from?: string;
+            /**
+             * Format: date
+             * @description Tính cả ngày này; trước reconciled_from thì 400.
+             */
+            reconciled_to?: string;
+        };
         /** @description QT-RP2. Mọi phản hồi báo cáo có aggregated_at để giao diện ghi rõ mốc tổng hợp. */
         ReportMeta: {
             /**
@@ -1694,6 +1716,15 @@ export interface components {
          *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
          *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
          *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+         *
+         *     Hai dạng, không có dạng thứ ba (docs/04 QT-AP7, task T3.C4, đề xuất, từ báo cáo V3 ghi nhận G-09):
+         *     dạng lô (có id) mang đủ anchor_group_id, anchor_mode, network, anchor_role, status,
+         *     cross_check_status; khi status = confirmed thì có thêm merkle_root. Dạng chờ (id null hoặc vắng
+         *     mặt) chỉ nhận status = pending. Bên nhúng chỉ biết trạng thái mà không biết lô (ví dụ chỉ giữ
+         *     cờ "đã xác nhận" từ sự kiện) KHÔNG được trả {status: confirmed} trơn: phải đọc lô của lớp primary
+         *     qua gRPC AnchorService.GetRecordAnchorStatus hoặc BatchGetRecordAnchorStatus (trường anchors) để
+         *     trả dạng lô; đọc không được thì trả dạng chờ. Trả dạng chờ cho bản ghi thật ra đã xác nhận chỉ
+         *     làm giao diện hiện "đang chờ ghi mốc" (an toàn, không có mã giả), nhưng là lỗi của bên nhúng.
          *      */
         AnchorRef: {
             /** Format: uuid */

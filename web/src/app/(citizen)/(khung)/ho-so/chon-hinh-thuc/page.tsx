@@ -1,10 +1,14 @@
-import { PlannedScreen } from "@/components/PlannedScreen";
-import { CITIZEN_PRIVATE_SCREENS } from "@/layout/routes";
+import { Suspense } from "react";
+import { LoadingState } from "@/design";
+import { TypeSelectPage } from "@/features/citizen/submit-types/TypeSelectPage";
 
-const screen = CITIZEN_PRIVATE_SCREENS["ho-so/chon-hinh-thuc"]!;
+export const metadata = { title: "Chọn hình thức giao dịch" };
 
-export const metadata = { title: screen.title };
-
+/** C-17 (TransactionTypeSelect.dc.html). */
 export default function Page() {
-  return <PlannedScreen screen={screen} variant="citizen" />;
+  return (
+    <Suspense fallback={<LoadingState label="Đang tải hình thức giao dịch" />}>
+      <TypeSelectPage />
+    </Suspense>
+  );
 }

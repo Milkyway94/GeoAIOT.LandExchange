@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "@/api/client";
 import { unwrap } from "@/api/errors";
 import { newIdempotencyKey } from "../common/decisions";
+import type { IntegrationCallFilter } from "./apiCalls";
 import { syncErrorQuery, type SyncErrorFilters } from "./filters";
 import { PENDING_STATUSES, type ResolveBody, type SyncErrorCode, type SyncJobType } from "./syncErrors";
 
@@ -93,5 +94,43 @@ export function useCreateSyncJob(idempotencyKey: string = newIdempotencyKey()) {
       void qc.invalidateQueries({ queryKey: ["admin", "sync-jobs"] });
       void qc.invalidateQueries({ queryKey: ["admin", "integrations"] });
     },
+  });
+}
+
+export const API_CALL_PAGE_SIZE = 20;
+
+/**
+ * GET /admin/integrations/api-calls: lọc ở máy chủ (QT-IL8), phân trang theo con trỏ do máy chủ sinh; client không tự
+ * dựng con trỏ. Đổi bộ lọc thì bắt đầu lại từ trang đầu (khoá truy vấn gồm bộ lọc).
+ */
+export function useApiCalls(filter: IntegrationCallFilter, cursor: string | undefined) {
+  return useQuery({
+    queryKey: ["admin", "api-calls", filter, cursor ?? ""],
+    queryFn: () =>
+      unwrap(
+        api.integration.GET("/admin/integrations/api-calls", {
+          params: { query: { ...filter, limit: API_CALL_PAGE_SIZE, ...(cursor ? { cursor } : {}) } },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useRetentionPolicies() {
+  return useQuery({
+    queryKey: ["admin", "retention-policies"],
+    queryFn: () => unwrap(api.document.GET("/admin/retention-policies", { params: { query: { page: 1, page_size: 100 } } })),
+    retry: false,
+  });
+}
+
+/**
+ * POST /admin/integrations/api-calls/export với thân IntegrationCallFilter (QT-IL7): dưới ngưỡng trả thẳng các dòng siêu
+ * dữ liệu; vượt ngưỡng trả 422 EXPORT_APPROVAL_REQUIRED, giao diện chuyển sang POST /admin/exports.
+ */
+export function useExportApiCalls() {
+  return useMutation({
+    mutationFn: async (filter: IntegrationCallFilter) =>
+      (await unwrap(api.integration.POST("/admin/integrations/api-calls/export", { body: filter }))).data ?? null,
   });
 }

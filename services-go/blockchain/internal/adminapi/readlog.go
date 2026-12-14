@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gddd-cantho/libs/go/kafka"
+	"gddd-cantho/services-go/blockchain/internal/access"
 	"gddd-cantho/services-go/blockchain/internal/canon"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 	"gddd-cantho/services-go/blockchain/internal/verify"
@@ -29,9 +30,54 @@ const (
 	readCategory      = "data_access"
 	readSourceService = "blockchain-service"
 	readTargetType    = "audit_log"
-	// fallbackActorLabel khi identity-service không trả họ tên (OfficerRef: client hiển thị "cán bộ").
+	// fallbackActorLabel khi không có cả họ tên lẫn vai trò thẩm quyền (OfficerRef: client hiển thị "cán bộ").
 	fallbackActorLabel = "Cán bộ"
 )
+
+// readPermissions là mã quyền thẩm quyền của từng thao tác đọc (để chọn vai trò theo docs/06 AC-060). audit.read và
+// proof dùng audit.read nếu cán bộ có, ngoài ra audit.read_own (xem actionFor).
+var readPermissions = map[string]string{
+	actionAuditRead:        access.PermAuditRead,
+	actionAuditReadOwn:     access.PermAuditReadOwn,
+	actionAlertsRead:       access.PermSecurityAlertRead,
+	actionAlertAcknowledge: access.PermSecurityAlertRead,
+}
+
+// roleNames là identity.role.name (db/identity V001, mục 12.3). CẦN CHỐT: T3.1b-ROLE-NAME — OfficerRole
+// (access_service.proto) chưa có tên hiển thị vai trò nên tạm chép từ dữ liệu khởi tạo; statistics_officer chưa chốt
+// (V001 ghi chú) nên không có tên, khi đó nhãn chỉ còn họ tên.
+var roleNames = map[string]string{
+	"receiving_officer":    "Cán bộ tiếp nhận",
+	"verification_officer": "Cán bộ xác thực",
+	"unit_leader":          "Lãnh đạo đơn vị",
+	"system_admin":         "Quản trị hệ thống",
+}
+
+// permissionFor trả mã quyền thẩm quyền của thao tác.
+func permissionFor(a access.Context, action string) string {
+	if p, ok := readPermissions[action]; ok {
+		return p
+	}
+	if a.Has(access.PermAuditRead) {
+		return access.PermAuditRead
+	}
+	return access.PermAuditReadOwn
+}
+
+// ActorLabel dựng actor_label theo docs/04 QT-AA1: "<họ tên> (<tên vai trò thẩm quyền>)"; thiếu họ tên thì chỉ tên vai
+// trò; thiếu tên vai trò thì chỉ họ tên; thiếu cả hai thì "Cán bộ". Không bao giờ dạng officer:<uuid>.
+func ActorLabel(fullName, roleCode string) string {
+	name, role := strings.TrimSpace(fullName), roleNames[roleCode]
+	switch {
+	case name != "" && role != "":
+		return name + " (" + role + ")"
+	case name != "":
+		return name
+	case role != "":
+		return role
+	}
+	return fallbackActorLabel
+}
 
 var readLabels = map[string]string{
 	actionAuditRead:        "Xem nhật ký kiểm toán",
@@ -61,12 +107,14 @@ func queryDetails(r *http.Request) map[string]string {
 // readRow dựng dòng audit_log ghi một lần đọc hoặc thao tác của cán bộ trên nhật ký.
 func (h *Handler) readRow(r *http.Request, c caller, action string, targetID *string, details map[string]any) (canon.AuditRow, error) {
 	ctx := r.Context()
-	label := fallbackActorLabel
+	var fullName string
 	if names, err := h.Access.OfficerNames(ctx, []string{c.access.OfficerID}); err != nil {
 		h.Logger.WarnContext(ctx, "không lấy được họ tên cán bộ cho nhật ký lần đọc", slog.Any("err", err))
-	} else if n, ok := names[c.access.OfficerID]; ok && strings.TrimSpace(n.FullName) != "" {
-		label = n.FullName
+	} else if n, ok := names[c.access.OfficerID]; ok {
+		fullName = n.FullName
 	}
+	roleCode := c.access.AuthorityRole(permissionFor(c.access, action))
+	label := ActorLabel(fullName, roleCode)
 	if details == nil {
 		details = map[string]any{}
 	}
@@ -83,9 +131,8 @@ func (h *Handler) readRow(r *http.Request, c caller, action string, targetID *st
 		ActionLabel: readLabels[action], ActorKind: string(kafka.ActorOfficer), ActorOfficerID: &officer, ActorLabel: label,
 		Result: "success", RequestID: &reqID, SourceService: readSourceService, Details: raw,
 		AnchorMode: string(ledger.ModeBatch)}
-	if len(c.access.RoleCodes) == 1 {
-		role := c.access.RoleCodes[0]
-		row.ActorRoleCode = &role
+	if roleCode != "" {
+		row.ActorRoleCode = &roleCode
 	}
 	tt := readTargetType
 	row.TargetType, row.TargetID = &tt, targetID

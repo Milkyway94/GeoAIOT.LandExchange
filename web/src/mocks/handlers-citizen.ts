@@ -438,6 +438,19 @@ const verificationHandlers = [
 /** Đăng ký TRƯỚC publicHandlers: GET /cases ở đây trả thêm hồ sơ trả lại, hoàn tất và nháp vừa tạo. */
 export const citizenHandlers = [...identityHandlers, ...parcelHandlers, ...caseHandlers, ...documentHandlers, ...verificationHandlers];
 
+/** Kho hồ sơ nháp dùng chung với handler nộp hồ sơ theo hình thức (handlers-submit-types.ts, T3.5). */
+export const mockDraftStore = {
+  get: (id: string): CitizenCaseDetail | undefined => drafts.get(id),
+  set: (detail: CitizenCaseDetail): void => {
+    drafts.set(detail.id ?? "", detail);
+  },
+  find: (id: string): CitizenCaseDetail | null => findDetail(id),
+  nextSeq: (): number => {
+    draftSeq += 1;
+    return draftSeq;
+  },
+};
+
 /** Chỉ dùng trong kiểm thử: xoá hồ sơ nháp đã tạo. */
 export function resetCitizenDrafts(): void {
   drafts.clear();

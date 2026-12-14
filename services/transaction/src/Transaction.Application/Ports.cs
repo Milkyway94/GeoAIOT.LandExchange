@@ -116,8 +116,36 @@ public interface IDocumentDirectory
 /// <summary>Đường tải ngắn hạn (DocumentService.GetDownloadUrl); khoá lưu không rời service (QT-C11).</summary>
 public sealed record DocumentDownloadInfo(string DownloadUrl, DateTimeOffset ExpiresAt, string? FileName, DateTimeOffset? SignedAt);
 
-/// <summary>Trạng thái ghi mốc của một bản ghi trên lớp sổ cái primary.</summary>
-public sealed record AnchorStatusInfo(string Status, string? VerificationCode, DateTimeOffset? AnchoredAt);
+/// <summary>
+/// Trạng thái ghi mốc của một bản ghi trên lớp sổ cái primary (RecordAnchorStatus). Anchors là mọi lô chứa bản ghi
+/// (LedgerAnchor, gồm cả lớp secondary, archive); rỗng khi bản ghi còn trong hàng đợi, chưa thuộc lô nào.
+/// </summary>
+public sealed record AnchorStatusInfo(string Status, string? VerificationCode, DateTimeOffset? AnchoredAt)
+{
+    /// <summary>Các lô chứa bản ghi (task T3.14 — V3 G-09: dựng AnchorRef đủ trường khi đã có lô).</summary>
+    public IReadOnlyList<AnchorLayerInfo> Anchors { get; init; } = [];
+}
+
+/// <summary>
+/// Một lô ghi mốc trên một lớp (LedgerAnchor của gddd.blockchain.v1). Giá trị chuỗi là snake_case của enum Postgres. Trường
+/// lớp sổ cái không trả về thì null, không giả (CLAUDE.md ràng buộc 6).
+/// </summary>
+public sealed record AnchorLayerInfo(
+    Guid Id,
+    Guid AnchorGroupId,
+    string AnchorMode,
+    string Network,
+    string AnchorRole,
+    string Status,
+    string CrossCheckStatus,
+    string? MerkleRootHex,
+    int? EventCount,
+    string? ChainId,
+    string? TxHash,
+    long? BlockNumber,
+    DateTimeOffset? SubmittedAt,
+    DateTimeOffset? ConfirmedAt,
+    int? RetryCount);
 
 /// <summary>Đọc trạng thái ghi mốc từ blockchain-service (AnchorService.GetRecordAnchorStatus).</summary>
 public interface IAnchorStatusSource
@@ -175,4 +203,7 @@ public interface IOfficerDirectory
 
     /// <summary>ResolveRegistryBranch; phường, xã chưa gán chi nhánh thì null.</summary>
     Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken);
+
+    /// <summary>BatchGetOfficerNames cho một cán bộ (nhãn actor_label theo QT-AA1); không có thì null.</summary>
+    Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken);
 }

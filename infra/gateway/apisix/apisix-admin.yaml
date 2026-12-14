@@ -1,4 +1,5 @@
-# Cụm gateway QUẢN TRỊ (api-gateway-internal, docs/02 mục 2): chỉ phục vụ /api/v1/admin/**, trang đăng nhập
+# Cụm gateway QUẢN TRỊ (api-gateway-internal, docs/02 mục 2): chỉ phục vụ /api/v1/admin/**, hai danh mục công
+# khai /api/v1/land-types, /api/v1/admin-units mà cổng quản trị đọc cùng nguồn (T3.6), trang đăng nhập
 # của realm cán bộ và cổng web quản trị admin-web (ingress cùng nguồn, task T2.23); chỉ nhận lưu lượng từ dải IP
 # mạng cơ quan (docs/04 mục 1.9, docs/06 mục 5.6). Đường dẫn /api/**, /realms/**, /resources/** không khớp tuyến
 # nào trả 404 NOT_FOUND do gateway sinh.
@@ -142,6 +143,9 @@ routes:
       - /api/v1/admin/registry-branches/*
       - /api/v1/admin/privacy-requests
       - /api/v1/admin/privacy-requests/*
+      # Đăng xuất cán bộ, thu hồi phiên (T3.C0, QT-SS10; docs/04 bảng 1.9). Không phải nhóm đăng nhập admin/auth
+      # đã bỏ theo D-08: chỉ khớp đúng đường này.
+      - /api/v1/admin/auth/logout
     upstream_id: identity-service
     plugins:
       openid-connect: &oidc_officer
@@ -179,9 +183,33 @@ routes:
       openid-connect: *oidc_officer
       limit-count: *rl_officer
 
+  # Danh mục công khai của land-parcel-service trên cụm quản trị (T3.6): cổng quản trị gọi GET /land-types và
+  # GET /admin-units cùng nguồn qua cụm này (web/src/features/public/catalog/catalogs.ts dùng lại ở trang
+  # cán bộ). Hai đường dẫn là danh mục công khai (contracts/openapi security: []), khác nhóm /api/v1/admin/**:
+  # khớp đúng, không ký tự đại diện, không đòi token; ip-restriction ở global_rules vẫn áp. Hướng ngược lại
+  # (/api/v1/admin/** trên cụm công khai) vẫn cấm (docs/04 mục 1.9). docs/04 mục 1.7 không nêu mức riêng: dùng
+  # ngưỡng anonymous-other như cụm công khai, bộ đếm riêng của cụm quản trị. CẦN CHỐT: T1.9-RL-ANONYMOUS-OTHER.
+  - id: admin-public-catalogs
+    uris: [/api/v1/land-types, /api/v1/admin-units]
+    methods: [GET, OPTIONS]
+    upstream_id: land-parcel-service
+    plugins:
+      limit-count:
+        count: "${{GATEWAY_RL_ANONYMOUS_OTHER_PER_MIN}}"
+        time_window: 60
+        group: admin-public-catalogs
+        key_type: var
+        key: gddd_ip_hash
+        rejected_code: 429
+        policy: redis
+        redis_host: redis
+        redis_port: 6379
+        redis_password: "${{REDIS_PASSWORD}}"
+
   - id: admin-transaction
     # /admin/parcels/{id}/allowed-case-types thuộc transaction-service (bảng 1.9): ưu tiên cao hơn
-    # /admin/parcels/* của land-parcel-service.
+    # /admin/parcels/* của land-parcel-service. /admin/cases/* gồm start-registration, complete-registration;
+    # /admin/escrow/* gồm {id}/dispute, {id}/dispute/close (hợp đồng T3.C1).
     priority: 10
     uris:
       - /api/v1/admin/parcels/:id/allowed-case-types

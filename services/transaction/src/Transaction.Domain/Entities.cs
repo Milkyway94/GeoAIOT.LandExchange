@@ -78,6 +78,21 @@ public sealed class TransactionCase : IAdminUnitScoped, ICaseContent
 
     public string? NotaryOrganizationName { get; set; }
 
+    /// <summary>Số hợp đồng công chứng (bước 6).</summary>
+    public string? NotarizedContractNo { get; set; }
+
+    /// <summary>Thời điểm công chứng (bước 6); release_out chỉ được ghi khi đã có (QT-F12).</summary>
+    public DateTimeOffset? NotarizedAt { get; set; }
+
+    /// <summary>Giấy chứng nhận mới do iLIS cấp ở bước 7 (land_parcel.certificate.id).</summary>
+    public Guid? NewCertificateId { get; set; }
+
+    /// <summary>
+    /// Giấy chứng nhận hiện có (status issued) của thửa lúc lập hồ sơ (shared V005, T3.C3); null khi thửa không có đúng một
+    /// giấy issued hoặc hồ sơ lập trước V005. Ghi một lần ở POST /cases, CSDL chặn sửa (trg_case_current_certificate_immutable_upd).
+    /// </summary>
+    public Guid? CurrentCertificateId { get; set; }
+
     public bool IsPartial { get; set; }
 
     public decimal? PartialAreaM2 { get; set; }
@@ -135,6 +150,27 @@ public sealed class CaseParty : ICaseContent
     public Guid? DelegationId { get; set; }
 
     public DateTimeOffset? SignedAt { get; set; }
+
+    /// <summary>Thời điểm gắn citizen_id (transaction V008, docs/04 QT-C19).</summary>
+    public DateTimeOffset? CitizenLinkedAt { get; set; }
+
+    /// <summary>creator hoặc national_id_hash_match (chk_party_link_method). CẦN CHỐT: CC-204.</summary>
+    public string? CitizenLinkMethod { get; set; }
+
+    /// <summary>Chưa đủ 18 tuổi (nguồn dữ liệu dân cư; null là chưa biết). transaction V009, QT-ID6b.</summary>
+    public bool? IsMinor { get; set; }
+
+    /// <summary>Đang ở nước ngoài, công dân khai. transaction V009.</summary>
+    public bool? ResidesAbroad { get; set; }
+
+    /// <summary>Mã số doanh nghiệp, chỉ bên là tổ chức (chk_party_org_fields).</summary>
+    public string? TaxCode { get; set; }
+
+    /// <summary>Người đại diện theo pháp luật của bên là tổ chức.</summary>
+    public string? RepresentativeName { get; set; }
+
+    /// <summary>Địa chỉ trụ sở của bên là tổ chức.</summary>
+    public string? HeadOfficeAddress { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 

@@ -164,14 +164,17 @@ public sealed class AdminPeriodTests(PricingAppFixture app)
         await using var connection = new NpgsqlConnection(app.Database.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(
-            "SELECT actor_kind, actor_id, payload::text FROM pricing.outbox_event WHERE event_name = 'audit.entry_recorded' ORDER BY created_at",
+            "SELECT actor_kind, actor_id, payload::text, actor_label FROM pricing.outbox_event WHERE event_name = 'audit.entry_recorded' ORDER BY created_at",
             connection);
         await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
-        var rows = new List<(string Kind, Guid Actor, JsonObject Payload)>();
+        var rows = new List<(string Kind, Guid Actor, JsonObject Payload, string Label)>();
         while (await reader.ReadAsync(TestContext.Current.CancellationToken))
         {
-            rows.Add((reader.GetString(0), reader.GetGuid(1), JsonNode.Parse(reader.GetString(2))!.AsObject()));
+            rows.Add((reader.GetString(0), reader.GetGuid(1), JsonNode.Parse(reader.GetString(2))!.AsObject(), reader.GetString(3)));
         }
+
+        // QT-AA1: nhãn hiển thị họ tên và tên vai trò, không phải officer:<uuid>.
+        Assert.All(rows, r => Assert.Equal("Quản Trị Giả Lập (Quản trị hệ thống)", r.Label));
 
         Assert.Equal(2, rows.Count);
         Assert.All(rows, r => Assert.Equal("officer", r.Kind));

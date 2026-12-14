@@ -1,5 +1,5 @@
 // Giả lập VNPT iLIS cho máy phát triển và kiểm thử tự động (docs/05 mục 5.2, 5.9, 5.10, 5.14).
-// Dữ liệu GIẢ LẬP, chỉ đọc. Không gọi hệ thống thật.
+// Dữ liệu GIẢ LẬP; chỉ đổi trong bộ nhớ khi cấp Giấy chứng nhận mới (T3.13). Không gọi hệ thống thật.
 //
 // Chạy: ilis-mock            — phục vụ HTTP ở ILIS_MOCK_ADDR (mặc định :8080)
 //
@@ -47,6 +47,9 @@ func loadConfig() (Config, error) {
 		DefaultScenario:  env("ILIS_MOCK_SCENARIO", ScenarioNormal),
 		Token:            env("ILIS_MOCK_TOKEN", ""),
 		WritebackEnabled: !strings.EqualFold(env("ILIS_MOCK_WRITEBACK_ENABLED", "true"), "false"),
+		WebhookURL:       env("ILIS_MOCK_WEBHOOK_URL", ""),
+		WebhookToken:     env("ILIS_MOCK_WEBHOOK_TOKEN", ""),
+		DevSeed:          strings.EqualFold(env("ILIS_MOCK_DEV_SEED", "false"), "true"),
 	}
 	var err error
 	if cfg.TimeoutDelay, err = envDuration("ILIS_MOCK_TIMEOUT_DELAY", 35*time.Second); err != nil {
@@ -93,7 +96,7 @@ func main() {
 	if *hc {
 		os.Exit(healthcheck(cfg.Addr))
 	}
-	store, err := LoadStore()
+	store, err := LoadStore(cfg.DevSeed)
 	if err != nil {
 		log.Error("nạp dữ liệu giả lập", "err", err)
 		os.Exit(2)

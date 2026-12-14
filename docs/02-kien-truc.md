@@ -614,7 +614,7 @@ Toàn bộ phần xác thực cán bộ đặt **sau một interface** tên `Off
 
 **Quyết định (theo bản Technical Design và D-08).**
 - Keycloak **tự host** trong hạ tầng của bản triển khai, không dùng dịch vụ định danh đám mây. Cấu hình realm dạng mã ở `infra/keycloak/` (task `T2.1`).
-- **Realm cán bộ**: tài khoản cán bộ, mật khẩu, xác thực hai yếu tố bắt buộc, giới hạn dải IP mạng cơ quan, khoá tài khoản khi sai nhiều lần. Mật khẩu cán bộ do Keycloak lưu và băm, **không** nằm trong lược đồ nghiệp vụ của sàn. Vai trò cán bộ theo D-01: bốn vai trò `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin` cùng 90 mã quyền; phạm vi dữ liệu theo đơn vị hành chính vẫn do `identity-service` quản lý và thực thi ở tầng truy vấn, không đặt trong Keycloak.
+- **Realm cán bộ**: tài khoản cán bộ, mật khẩu, xác thực hai yếu tố bắt buộc, giới hạn dải IP mạng cơ quan, khoá tài khoản khi sai nhiều lần. Mật khẩu cán bộ do Keycloak lưu và băm, **không** nằm trong lược đồ nghiệp vụ của sàn. Vai trò cán bộ theo D-01: bốn vai trò `receiving_officer`, `verification_officer`, `unit_leader`, `system_admin` cùng 93 mã quyền (90 mã ban đầu, ba mã thêm ở task T3.C1); phạm vi dữ liệu theo đơn vị hành chính vẫn do `identity-service` quản lý và thực thi ở tầng truy vấn, không đặt trong Keycloak.
 - **Realm công dân**: VNeID mức 2 là **IdP môi giới duy nhất**. Không có form tên đăng nhập và mật khẩu, không có tự đăng ký, không có quên mật khẩu, không có OTP SMS làm yếu tố chính. Keycloak chỉ chuyển tiếp xác thực sang VNeID và phát token cho sàn.
 - Đường nối tới VNeID: giả lập ở `infra/mocks/vneid/` cho môi trường phát triển.
 

@@ -705,7 +705,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh mục 103 phường, xã đang hiệu lực */
+        /**
+         * Danh mục 103 phường, xã đang hiệu lực
+         * @description Danh mục phường, xã cho cổng quản trị (docs/04 mục 3.15, G-ADMIN-UNITS của báo cáo V2 lần 5).
+         *     Cổng quản trị đi qua cụm gateway quản trị nên dùng đường này, không dùng /admin-units công
+         *     khai (cụm quản trị không chuyển đường công khai, trả 404). Chỉ cấp ward, commune, đang hiệu lực
+         *     (status active, valid_to null); không có cấp huyện. Có phân trang theo quy ước chung: page_size
+         *     tối đa 100 nên 103 đơn vị cần hai trang. Lược đồ phần tử chứa đủ các trường của AdminUnitRef
+         *     công khai (code, name, level, legacy_province_code) cộng trường quản trị; khai ở task T3.C0,
+         *     đề xuất của tài liệu, khớp dữ liệu service đang trả (trước đó khai object không lược đồ).
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -725,7 +735,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            data?: Record<string, never>[];
+                            data?: components["schemas"]["AdminUnitAdmin"][];
                             meta?: components["schemas"]["PageMeta"];
                         };
                     };
@@ -1809,6 +1819,29 @@ export interface components {
             /** @enum {string} */
             group_code?: "residential" | "agricultural" | "commercial" | "production" | "public" | "other";
             is_tradable?: boolean;
+        };
+        /** @description Một đơn vị hành chính trong danh mục của cổng quản trị (GET /admin/admin-units, task T3.C0,
+         *     đề xuất của tài liệu). Cùng tên trường với AdminUnitRef công khai cho phần chung; thêm trường
+         *     phiên bản danh mục. Không có cấp huyện.
+         *      */
+        AdminUnitAdmin: {
+            code: string;
+            name: string;
+            short_code?: string | null;
+            /** @enum {string} */
+            level: "city" | "ward" | "commune";
+            parent_code?: string | null;
+            /** @enum {string} */
+            status: "active" | "merged" | "dissolved";
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to?: string | null;
+            previous_code?: string | null;
+            legal_basis?: string | null;
+            /** @description Địa bàn trước sắp xếp đơn vị hành chính ngày 01/7/2025 */
+            legacy_province_code?: string | null;
+            version: number;
         };
         /** @description Một dòng bản đồ chuyển đổi địa chỉ, bảng admin_unit_mapping. Giấy chứng
          *     nhận cấp trước 01/7/2025 ghi địa chỉ theo đơn vị hành chính cũ.

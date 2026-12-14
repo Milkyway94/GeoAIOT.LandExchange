@@ -58,6 +58,16 @@ var AlertCatalog = map[string]AlertSpec{
 	"second_factor_reset": {Title: "Đặt lại yếu tố xác thực thứ hai",
 		Detail: "Quản trị hệ thống đặt lại yếu tố thứ hai của một cán bộ", Severity: "info", Producer: "identity-service",
 		Category: "auth", Result: alertResult},
+	// Ba mã của integration-gateway (docs/04 QT-IL3, QT-IL9, QT-F6), thêm vào danh mục ở task T3.C2 (đề xuất).
+	"integration_verbose_logging_enabled": {Title: "Bật ghi nội dung thông điệp đầu nối",
+		Detail: "Bật cửa sổ ghi nội dung thông điệp của một đầu nối (QT-IL3, QT-IL9)", Severity: "warning",
+		Producer: "integration-gateway", Category: "config_change", Result: alertResult},
+	"integration_verbose_logging_disabled": {Title: "Tắt ghi nội dung thông điệp đầu nối",
+		Detail: "Tắt cửa sổ ghi nội dung thông điệp, bằng tay hoặc hết hạn (QT-IL3, QT-IL9)", Severity: "info",
+		Producer: "integration-gateway", Category: "config_change", Result: alertResult},
+	"webhook_signature_invalid": {Title: "Webhook có chữ ký không hợp lệ",
+		Detail: "Webhook nhận vào có chữ ký sai (QT-F6, QT-IL9)", Severity: "warning", Producer: "integration-gateway",
+		Category: "integration", Result: alertResult},
 }
 
 // SpecOf trả dòng danh mục của alert_code. Mã chưa có trong danh mục vẫn được ghi (không bỏ một cảnh
