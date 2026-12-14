@@ -1,5 +1,7 @@
 // Lệnh integration-gateway: đầu nối VNPT iLIS (docs/05 mục 5.2), đồng bộ theo lô và theo sự
-// kiện, gRPC IlisService, phát sự kiện qua hộp thư ra sang Kafka.
+// kiện, gRPC IlisService; bốn đầu nối Cổng thanh toán, Kho bạc, Thuế, công chứng với gRPC
+// PaymentGatewayService, TreasuryService, TaxService, NotaryService và tác vụ tax_obligation (T3.1b);
+// phát sự kiện qua hộp thư ra sang Kafka.
 //
 // Chạy: integration-gateway [-config tệp.env ...]
 //
@@ -48,6 +50,7 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/platform"
 	"gddd-cantho/services-go/integration-gateway/internal/store"
 	"gddd-cantho/services-go/integration-gateway/internal/syncer"
+	"gddd-cantho/services-go/integration-gateway/internal/taxjob"
 	"gddd-cantho/services-go/integration-gateway/internal/webhook"
 )
 
@@ -134,6 +137,7 @@ type application struct {
 	kafka    *kgo.Client
 	lpConn   *grpc.ClientConn
 	partners *partners
+	taxPoll  *taxjob.Poller
 	closers  []func()
 }
 
@@ -199,6 +203,7 @@ func wire(ctx context.Context, cfg config.Config, st *store.Store, logger *slog.
 	if app.partners, err = wirePartners(ctx, cfg, st, logger); err != nil {
 		return nil, err
 	}
+	app.taxPoll = registerPartnerServices(app.grpc.GRPC(), app.partners, cfg, st, logger)
 	monitors := map[string]*monitor.Monitor{ilis.EndpointCode: mon}
 	for code, m := range app.partners.monitors {
 		monitors[code] = m
@@ -334,6 +339,7 @@ func (a *application) serve(ctx context.Context, cfg config.Config, logger *slog
 	g.Go(func() error { return a.relay.Run(gctx) })
 	g.Go(func() error { return a.parts.Run(gctx) })
 	g.Go(func() error { return a.consumer.Run(gctx) })
+	g.Go(func() error { return a.taxPoll.Run(gctx, cfg.TaxPoll.Tick) })
 	g.Go(func() error { a.syncer.Work(gctx, cfg.Ilis.WorkerPollInterval); return nil })
 	logger.Info("integration-gateway sẵn sàng", slog.String("grpc", cfg.GRPCAddr), slog.String("http", cfg.HTTPAddr))
 	return g.Wait()

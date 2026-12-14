@@ -158,7 +158,7 @@ func send(mux http.Handler, method, path, body string, hdr map[string]string) (*
 }
 
 func TestIntegrationsListAndGet(t *testing.T) {
-	mux, _ := newIntegrations(access.PermIntegrationLogRead)
+	mux, _ := newIntegrations(access.PermIntegrationRead)
 	rec, out := send(mux, "GET", "/api/v1/admin/integrations", "", nil)
 	if rec.Code != 200 || out["meta"].(map[string]any)["calls_24h"].(float64) != 3 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -275,7 +275,15 @@ func TestVerboseLogging(t *testing.T) {
 	if rec, _ := send(mux, "DELETE", path, "", nil); rec.Code != 404 {
 		t.Fatal("không có cửa sổ mở")
 	}
-	if len(f.outbox) != 2 || !strings.Contains(string(f.outbox[0].Payload), `"is_sensitive":true`) {
-		t.Fatalf("kiểm toán nhạy cảm: %s", f.outbox[0].Payload)
+	// Bật và tắt: mỗi lần một bản ghi kiểm toán nhạy cảm và một security.alert_raised (QT-IL3, T3.1b).
+	if len(f.outbox) != 4 || !strings.Contains(string(f.outbox[0].Payload), `"is_sensitive":true`) {
+		t.Fatalf("kiểm toán nhạy cảm: %d", len(f.outbox))
+	}
+	for i, code := range map[int]string{1: events.AlertVerboseLoggingEnabled, 3: events.AlertVerboseLoggingDisabled} {
+		ev := f.outbox[i]
+		if ev.EventName != events.SecurityAlertRaised || ev.AggregateID != f.outbox[i-1].AggregateID ||
+			!strings.Contains(string(ev.Payload), `"alert_code":"`+code+`"`) || strings.Contains(string(ev.Payload), "Gỡ lỗi") {
+			t.Fatalf("cảnh báo %d: %s %s", i, ev.EventName, ev.Payload)
+		}
 	}
 }

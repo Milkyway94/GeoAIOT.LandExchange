@@ -42,6 +42,8 @@ type CreateRequest struct {
 	TransferMemo string `json:"transfer_memo"`
 	// ExpiresAt là thời hạn hiệu lực của yêu cầu, kèm múi giờ.
 	ExpiresAt time.Time `json:"expires_at"`
+	// ReturnURL là địa chỉ quay về sau khi thanh toán; không dùng làm căn cứ đã thu tiền (docs/05 mục 5.4).
+	ReturnURL string `json:"return_url,omitempty"`
 }
 
 // PaymentRequest là yêu cầu thanh toán theo cổng.

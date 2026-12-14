@@ -48,6 +48,9 @@ type CallRecord struct {
 	TraceID     string
 	RequestID   string
 	SyncJobID   string
+	// CaseCode là mã hồ sơ của lời gọi (integration_call_log.case_code, land_parcel V013); rỗng khi lời
+	// gọi không gắn hồ sơ. Không phải dữ liệu cá nhân.
+	CaseCode string
 }
 
 // CallObserver nhận mọi lời gọi: ghi integration_call_log và đo độ trễ của đầu nối. Lỗi ghi
