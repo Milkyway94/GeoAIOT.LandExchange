@@ -34,6 +34,7 @@ import (
 	golog "gddd-cantho/libs/go/log"
 	"gddd-cantho/libs/go/requestid"
 	"gddd-cantho/services-go/integration-gateway/internal/ilis"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 	"gddd-cantho/services-go/integration-gateway/internal/signature"
 )
 
@@ -156,7 +157,7 @@ func (c *Client) Do(ctx context.Context, req Request, validate Validator) (Respo
 		payload = b
 	}
 	if !c.opts.Breaker.Allow() {
-		c.record(ctx, req, masked, attemptResult{class: ilis.ClassTransport}, 0, 0, "circuit_open", -1)
+		c.record(ctx, req, masked, attemptResult{class: ilis.ClassTransport}, 0, 0, resultcode.CircuitOpen, -1)
 		return Response{}, &Error{Endpoint: c.opts.Endpoint, Class: ilis.ClassTransport, Operation: req.Operation, CircuitOpen: true}
 	}
 	for attempt := 0; ; attempt++ {
@@ -337,22 +338,23 @@ func parseRetryAfter(v string, now time.Time) time.Duration {
 	return 0
 }
 
+// resultCode chọn mã theo danh mục QT-IL10 (gói resultcode).
 func resultCode(r attemptResult) string {
 	switch {
 	case r.class == "" && r.status >= 200 && r.status < 300:
-		return "ok"
+		return resultcode.OK
 	case r.class == "":
-		return "http_" + strconv.Itoa(r.status) // kết quả nghiệp vụ trong Accept
+		return resultcode.HTTP(r.status) // kết quả nghiệp vụ trong Accept
 	case r.class == ilis.ClassNotFound:
-		return "not_found"
+		return resultcode.NotFound
 	case r.class == ilis.ClassContract && r.status >= 200 && r.status < 300:
-		return "schema_error"
+		return resultcode.SchemaError
 	case r.status != 0:
-		return "http_" + strconv.Itoa(r.status)
+		return resultcode.HTTP(r.status)
 	case r.timeout:
-		return "timeout"
+		return resultcode.Timeout
 	default:
-		return "network_error"
+		return resultcode.NetworkError
 	}
 }
 
@@ -386,7 +388,7 @@ func (c *Client) record(ctx context.Context, req Request, masked string, res att
 		traceID = reqID
 	}
 	errClass := callErrorClass(res.class, res.timeout)
-	if code == "circuit_open" {
+	if code == resultcode.CircuitOpen {
 		errClass = "unavailable"
 	}
 	c.opts.Observer.ObserveCall(ctx, ilis.CallRecord{OccurredAt: c.opts.Now(), Operation: req.Operation, Method: req.Method,

@@ -157,9 +157,10 @@ func NewTaxNoticeReceived(ctx context.Context, n TaxNotice) (Outbox, error) {
 	})
 }
 
-// Mã cảnh báo do integration-gateway phát (docs/04 QT-IL9). Chưa có trong danh mục mã cảnh báo docs/09 mục 9.5:
-// blockchain-service vẫn ghi với nhãn chung "mã ngoài danh mục".
-// CẦN CHỐT: T3.1b-ALERT-CODES — bổ sung ba mã vào danh mục docs/09 mục 9.5 (nhãn, mức, category).
+// Mã cảnh báo do integration-gateway phát (docs/04 QT-IL9), có trong danh mục docs/09 mục 9.5 từ task T3.C2
+// (thay CẦN CHỐT: T3.1b-ALERT-CODES): verbose_logging_enabled warning, verbose_logging_disabled info (category
+// config_change); webhook_signature_invalid warning (category integration). Mức và category do blockchain-service
+// tra theo AlertCatalog, gateway chỉ gửi mã.
 const (
 	AlertVerboseLoggingEnabled  = "integration_verbose_logging_enabled"
 	AlertVerboseLoggingDisabled = "integration_verbose_logging_disabled"

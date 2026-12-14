@@ -163,6 +163,11 @@ func TestIntegrationsListAndGet(t *testing.T) {
 	if rec.Code != 200 || out["meta"].(map[string]any)["calls_24h"].(float64) != 3 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
+	// QT-IL10: mỗi đầu nối có success_rate_24h; null khi không có lần gọi.
+	first := out["data"].([]any)[0].(map[string]any)
+	if v, ok := first["success_rate_24h"]; !ok || v != nil {
+		t.Fatalf("success_rate_24h không lần gọi phải null: %v", first)
+	}
 	if rec, _ := send(mux, "GET", "/api/v1/admin/integrations/ilis", "", nil); rec.Code != 200 {
 		t.Fatal(rec.Code)
 	}
@@ -213,7 +218,12 @@ func TestApiCallsCursorAndFilters(t *testing.T) {
 		f.after.ID != "0193b8a4-7c1e-7d2a-9f3b-0000000000d1" {
 		t.Fatal("con trỏ")
 	}
-	for _, q := range []string{"cursor=xyz", "page=1", "limit=101", "occurred_from=2026-12-14"} {
+	if rec, _ := send(mux, "GET", "/api/v1/admin/integrations/api-calls?result_code=http_503", "", nil); rec.Code != 200 ||
+		f.filter.ResultCode != "http_503" {
+		t.Fatalf("result_code trong danh mục: %d", rec.Code)
+	}
+	for _, q := range []string{"cursor=xyz", "page=1", "limit=101", "occurred_from=2026-12-14", "result_code=rejected",
+		"result_code=http_600", "result_code=OK"} {
 		if rec, _ := send(mux, "GET", "/api/v1/admin/integrations/api-calls?"+q, "", nil); rec.Code != 400 {
 			t.Fatalf("%s: %d", q, rec.Code)
 		}

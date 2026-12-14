@@ -39,6 +39,9 @@ type Endpoint struct {
 	Calls24h        int
 	P95LatencyMs24h *int
 	Rejected24h     int
+	// SuccessRate24h là phần trăm hai chữ số thập phân số lần gọi có error_class rỗng trên Calls24h; nil khi
+	// Calls24h = 0 (docs/04 QT-IL10, task T3.C2). Cùng cách tính với EndpointMeta.SuccessRate24h.
+	SuccessRate24h *float64
 }
 
 // EndpointMeta là IntegrationMeta (OpenAPI).
@@ -106,10 +109,7 @@ func (s *Store) ListEndpoints(ctx context.Context, sc Scope, now time.Time) ([]E
 			FROM land_parcel.integration_call_log WHERE occurred_at >= $1`, now.Add(-24*time.Hour)).Scan(&m.Calls24h, &ok); err != nil {
 			return fmt.Errorf("đếm nhật ký gọi 24 giờ: %w", err)
 		}
-		if m.Calls24h > 0 {
-			v := float64(ok*10000/m.Calls24h) / 100
-			m.SuccessRate24h = &v
-		}
+		m.SuccessRate24h = successRate(ok, m.Calls24h)
 		return nil
 	})
 	return out, m, err
@@ -177,24 +177,34 @@ func (s *Store) PatchEndpoint(ctx context.Context, sc Scope, code string, versio
 }
 
 // endpointStats điền số liệu 24 giờ của từng đầu nối trong một câu truy vấn.
+// successRate là phần trăm làm tròn xuống hai chữ số thập phân; nil khi không có lần gọi (QT-IL10).
+func successRate(ok, calls int) *float64 {
+	if calls <= 0 {
+		return nil
+	}
+	v := float64(ok*10000/calls) / 100
+	return &v
+}
+
 func endpointStats(ctx context.Context, t pgx.Tx, eps []Endpoint, since time.Time) error {
 	rows, err := t.Query(ctx, `SELECT endpoint_code, count(*)::int,
 		  (percentile_disc(0.95) WITHIN GROUP (ORDER BY latency_ms))::int,
-		  (count(*) FILTER (WHERE error_class IN ('auth', 'rate_limit')))::int
+		  (count(*) FILTER (WHERE error_class IN ('auth', 'rate_limit')))::int,
+		  (count(*) FILTER (WHERE error_class IS NULL))::int
 		FROM land_parcel.integration_call_log WHERE occurred_at >= $1 GROUP BY endpoint_code`, since)
 	if err != nil {
 		return fmt.Errorf("số liệu gọi 24 giờ theo đầu nối: %w", err)
 	}
 	defer rows.Close()
 	type stat struct {
-		calls, rejected int
-		p95             *int
+		calls, rejected, ok int
+		p95                 *int
 	}
 	byCode := map[string]stat{}
 	for rows.Next() {
 		var code string
 		var st stat
-		if err := rows.Scan(&code, &st.calls, &st.p95, &st.rejected); err != nil {
+		if err := rows.Scan(&code, &st.calls, &st.p95, &st.rejected, &st.ok); err != nil {
 			return fmt.Errorf("đọc số liệu gọi 24 giờ: %w", err)
 		}
 		byCode[code] = st
@@ -205,6 +215,7 @@ func endpointStats(ctx context.Context, t pgx.Tx, eps []Endpoint, since time.Tim
 	for i := range eps {
 		st := byCode[eps[i].Code]
 		eps[i].Calls24h, eps[i].P95LatencyMs24h, eps[i].Rejected24h = st.calls, st.p95, st.rejected
+		eps[i].SuccessRate24h = successRate(st.ok, st.calls)
 	}
 	return nil
 }
@@ -399,13 +410,61 @@ func scanWindow(row pgx.Row) (VerboseWindow, error) {
 }
 
 // closeExpired đóng các cửa sổ đã hết hạn còn mở để chỉ mục duy nhất uq_ivw_open không chặn lần bật mới (QT-IL2: tự
-// tắt khi hết hạn; disabled_by_officer_id rỗng nghĩa là hệ thống tự tắt).
-func closeExpired(ctx context.Context, t pgx.Tx, code string, now time.Time) error {
-	if _, err := t.Exec(ctx, `UPDATE land_parcel.integration_verbose_window SET disabled_at = expires_at, version = version + 1
-		WHERE endpoint_code = $1 AND disabled_at IS NULL AND expires_at <= $2`, code, now); err != nil {
-		return fmt.Errorf("đóng cửa sổ ghi tạm đã hết hạn: %w", err)
+// tắt khi hết hạn; disabled_by_officer_id rỗng nghĩa là hệ thống tự tắt). code rỗng: mọi đầu nối. Mỗi cửa sổ đóng ghi
+// audit_log config_change và cảnh báo integration_verbose_logging_disabled cùng giao dịch (QT-IL3, QT-IL9; docs/09
+// mục 9.5: "tắt bằng tay hoặc hết hạn"). Trả số cửa sổ đã đóng.
+func closeExpired(ctx context.Context, t pgx.Tx, code string, now time.Time) (int, error) {
+	rows, err := t.Query(ctx, `UPDATE land_parcel.integration_verbose_window SET disabled_at = expires_at, version = version + 1
+		WHERE ($1 = '' OR endpoint_code = $1) AND disabled_at IS NULL AND expires_at <= $2 RETURNING `+windowCols, code, now)
+	if err != nil {
+		return 0, fmt.Errorf("đóng cửa sổ ghi tạm đã hết hạn: %w", err)
 	}
-	return nil
+	closed, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (VerboseWindow, error) { return scanWindow(r) })
+	if err != nil {
+		return 0, fmt.Errorf("đọc cửa sổ ghi tạm vừa đóng: %w", err)
+	}
+	for _, v := range closed {
+		evs, err := expiredWindowEvents(ctx, v, now)
+		if err != nil {
+			return 0, err
+		}
+		if err := insertOutbox(ctx, t, evs...); err != nil {
+			return 0, err
+		}
+	}
+	return len(closed), nil
+}
+
+// expiredWindowEvents dựng bản ghi kiểm toán (tác nhân system) và cảnh báo tắt ghi tạm khi cửa sổ hết hạn. Không mang
+// lý do bật (văn bản tự do) để không lộ dữ liệu cá nhân.
+func expiredWindowEvents(ctx context.Context, v VerboseWindow, now time.Time) ([]events.Outbox, error) {
+	details := map[string]any{"endpoint_code": v.EndpointCode, "window_id": v.ID, "duration_minutes": v.DurationMinutes,
+		"approved_by_officer_id": v.ApprovedByOfficerID, "expires_at": v.ExpiresAt.UTC().Format(time.RFC3339),
+		"disabled_reason": "expired"}
+	ev, err := events.NewSystemAuditEntry(ctx, "config_change", events.Audit{ActionCode: "integration.verbose_logging.disable",
+		ActionLabel: "Tự tắt ghi tạm nội dung thông điệp khi hết hạn", TargetType: "integration_verbose_window",
+		TargetID: v.ID, TargetLabel: v.EndpointCode, Result: "success", IsSensitive: true, Details: details}, now)
+	if err != nil {
+		return nil, fmt.Errorf("dựng kiểm toán tắt ghi tạm: %w", err)
+	}
+	alert, err := events.NewSecurityAlertRaised(ctx, events.SecurityAlert{AlertCode: events.AlertVerboseLoggingDisabled,
+		RelatedAuditLogID: ev.AggregateID, Details: details}, now)
+	if err != nil {
+		return nil, fmt.Errorf("dựng cảnh báo tắt ghi tạm: %w", err)
+	}
+	return []events.Outbox{ev, alert}, nil
+}
+
+// ExpireVerboseWindows đóng mọi cửa sổ ghi tạm đã hết hạn (chạy định kỳ, tác nhân system) và phát kiểm toán, cảnh
+// báo cho từng cửa sổ. Trả số cửa sổ đã đóng.
+func (s *Store) ExpireVerboseWindows(ctx context.Context, now time.Time) (int, error) {
+	var n int
+	err := s.tx(ctx, func(t pgx.Tx) error {
+		var err error
+		n, err = closeExpired(ctx, t, "", now)
+		return err
+	})
+	return n, err
 }
 
 func endpointExists(ctx context.Context, t pgx.Tx, code string) error {
@@ -427,7 +486,7 @@ func (s *Store) OpenVerboseWindow(ctx context.Context, sc Scope, in VerboseWindo
 		if err := endpointExists(ctx, t, in.EndpointCode); err != nil {
 			return err
 		}
-		if err := closeExpired(ctx, t, in.EndpointCode, now); err != nil {
+		if _, err := closeExpired(ctx, t, in.EndpointCode, now); err != nil {
 			return err
 		}
 		var err error
@@ -460,7 +519,7 @@ func (s *Store) CloseVerboseWindow(ctx context.Context, sc Scope, code, by strin
 		if err := endpointExists(ctx, t, code); err != nil {
 			return err
 		}
-		if err := closeExpired(ctx, t, code, now); err != nil {
+		if _, err := closeExpired(ctx, t, code, now); err != nil {
 			return err
 		}
 		var err error

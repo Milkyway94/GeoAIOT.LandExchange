@@ -389,6 +389,56 @@
       ],
       "x-source": "specs/schema.sql: CREATE TYPE parcel_trade_status",
       "description": "Enum parcel_trade_status (db/shared/migrations), cột land_parcel.trade_status."
+    },
+    "fee_type": {
+      "type": "string",
+      "enum": [
+        "personal_income_tax",
+        "registration_fee",
+        "appraisal_fee",
+        "change_registration_fee",
+        "notary_fee",
+        "other",
+        "mortgage_registration_fee"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE fee_type",
+      "description": "Loại khoản thu (fee_item.fee_type). Thêm ở T3.C1; mortgage_registration_fee thêm ở T3.C2 (transaction V009)."
+    },
+    "fee_payer_role": {
+      "type": "string",
+      "enum": [
+        "transferor",
+        "transferee",
+        "donor",
+        "donee",
+        "heir",
+        "mortgagor",
+        "mortgagee",
+        "lessor",
+        "lessee"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE fee_payer_role",
+      "description": "Bên nộp (fee_item.payer_role), trùng vai case_party của bên nộp. Thêm ở T3.C1; bảy vai của bốn hình thức còn lại thêm ở T3.C2 (transaction V009)."
+    },
+    "case_party_role": {
+      "type": "string",
+      "enum": [
+        "transferor",
+        "transferee",
+        "co_owner",
+        "delegate",
+        "notary_office",
+        "donor",
+        "donee",
+        "decedent",
+        "heir",
+        "mortgagor",
+        "mortgagee",
+        "lessor",
+        "lessee"
+      ],
+      "x-source": "specs/schema.sql: CREATE TYPE case_party_role",
+      "description": "Vai bên tham gia hồ sơ (case_party.role). Thêm ở T3.C2."
     }
   }
 }

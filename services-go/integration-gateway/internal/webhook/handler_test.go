@@ -59,8 +59,13 @@ func TestWebhookRejectsBadTokenAndAudits(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || len(s.calls) != 0 {
 		t.Fatalf("%d %v", rec.Code, s.calls)
 	}
-	if len(a.evs) != 1 || a.evs[0].EventName != events.AuditEntryRecorded || !strings.Contains(string(a.evs[0].Payload), "webhook.signature_invalid") {
+	if len(a.evs) != 2 || a.evs[0].EventName != events.AuditEntryRecorded || !strings.Contains(string(a.evs[0].Payload), "webhook.signature_invalid") {
 		t.Fatalf("%+v", a.evs)
+	}
+	// docs/09 mục 9.5 (T3.C2): cảnh báo webhook_signature_invalid đi kèm, trỏ về bản ghi kiểm toán.
+	if a.evs[1].EventName != events.SecurityAlertRaised || a.evs[1].AggregateID != a.evs[0].AggregateID ||
+		!strings.Contains(string(a.evs[1].Payload), `"alert_code":"webhook_signature_invalid"`) {
+		t.Fatalf("cảnh báo: %+v", a.evs[1])
 	}
 }
 

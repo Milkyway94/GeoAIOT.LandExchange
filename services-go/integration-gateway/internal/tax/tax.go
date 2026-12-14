@@ -28,12 +28,25 @@ const (
 	StatusRejected   = "rejected"
 )
 
-// feeTypes, payerRoles lấy đúng enum fee_type, fee_payer_role của db/transaction/migrations.
+// feeTypes, payerRoles lấy đúng enum fee_type, fee_payer_role của db/transaction/migrations (V009, task T3.C2).
 var (
-	feeTypes   = map[string]bool{"personal_income_tax": true, "registration_fee": true, "appraisal_fee": true, "change_registration_fee": true, "notary_fee": true, "other": true}
-	payerRoles = map[string]bool{"transferor": true, "transferee": true}
-	caseTypes  = map[string]bool{"transfer": true, "gift": true, "mortgage": true, "inheritance": true, "lease": true}
+	feeTypes = map[string]bool{"personal_income_tax": true, "registration_fee": true, "appraisal_fee": true,
+		"change_registration_fee": true, "notary_fee": true, "other": true, "mortgage_registration_fee": true}
+	payerRoles = map[string]bool{"transferor": true, "transferee": true, "donor": true, "donee": true, "heir": true,
+		"mortgagor": true, "mortgagee": true, "lessor": true, "lessee": true}
+	caseTypes = map[string]bool{"transfer": true, "gift": true, "mortgage": true, "inheritance": true, "lease": true}
+	// zeroPriceCaseTypes là hình thức được khai giá 0 (các bên không khai giá): tặng cho, thừa kế
+	// (tax_service.proto trường 5, task T3.C2, đề xuất; cách khai với Chi cục Thuế: CẦN CHỐT: CC-211).
+	zeroPriceCaseTypes = map[string]bool{"gift": true, "inheritance": true}
 )
+
+// ValidDeclaredPrice cho biết giá khai hợp lệ với hình thức: tặng cho, thừa kế >= 0; hình thức khác > 0.
+func ValidDeclaredPrice(caseType string, price int64) bool {
+	if zeroPriceCaseTypes[caseType] {
+		return price >= 0
+	}
+	return price > 0
+}
 
 // PartyRef là một bên ở dạng tham chiếu (không có số định danh rõ trên đường truyền của giả lập).
 type PartyRef struct {
@@ -187,7 +200,7 @@ func validator[T interface{ validate() error }](accept ...int) connector.Validat
 // SubmitDeclaration gửi tờ khai. Kết quả thường là processing; tra lại bằng GetDeclaration.
 func (cl *Client) SubmitDeclaration(ctx context.Context, in DeclarationRequest) (Declaration, error) {
 	if strings.TrimSpace(in.DeclarationRef) == "" || strings.TrimSpace(in.CaseCode) == "" || !caseTypes[in.CaseType] ||
-		in.DeclaredPriceVND <= 0 || in.ReferencePriceVND < 0 || len(in.Parties) == 0 {
+		!ValidDeclaredPrice(in.CaseType, in.DeclaredPriceVND) || in.ReferencePriceVND < 0 || len(in.Parties) == 0 {
 		return Declaration{}, connector.SchemaError("tờ khai thiếu trường bắt buộc, case_type lạ hoặc giá không hợp lệ")
 	}
 	const op = "submit_declaration"

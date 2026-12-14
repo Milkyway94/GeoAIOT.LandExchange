@@ -24,14 +24,13 @@ type NotaryServer struct {
 	Notary NotaryAPI
 }
 
-// article55Value đổi giá trị VerificationResult của sàn sang từ vựng bộ chuyển đổi (giả lập T3.1 dùng manual_review;
-// CẦN CHỐT: CC-18).
+// article55Value kiểm giá trị VerificationResult của sàn (pass, fail, manual_check) và gửi nguyên giá trị: từ T3.C2
+// giả lập infra/mocks/notary dùng đúng từ vựng này, bỏ ánh xạ manual_check → manual_review của T3.1 (docs/05 mục
+// 5.7a). Chỉ thêm ánh xạ khi đặc tả thật của đối tác khác (CẦN CHỐT: CC-18).
 func article55Value(field, v string) (string, error) {
 	switch v {
-	case "pass", "fail":
+	case "pass", "fail", "manual_check":
 		return v, nil
-	case "manual_check":
-		return "manual_review", nil
 	}
 	return "", invalid("article55."+field, "là pass, fail hoặc manual_check")
 }

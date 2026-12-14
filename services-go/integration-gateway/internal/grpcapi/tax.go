@@ -18,10 +18,10 @@ import (
 	"gddd-cantho/services-go/integration-gateway/internal/taxjob"
 )
 
-// MetadataCaseID là khoá metadata gRPC mang case_id của SubmitTaxDeclaration.
-// CẦN CHỐT: T3.1b-TAX-CASE-ID — SubmitTaxDeclarationRequest (tax_service.proto) không có case_id, trong khi
-// tax_declaration_tracking.case_id (land_parcel V013) và tax.notice_received.case_id bắt buộc. Tạm nhận qua metadata
-// cho đến khi hợp đồng thêm trường; thiếu thì INVALID_ARGUMENT (không đoán case_id).
+// MetadataCaseID là khoá metadata gRPC T3.1b dùng tạm để mang case_id của SubmitTaxDeclaration.
+// Từ T3.C2 hợp đồng có SubmitTaxDeclarationRequest.case_id (trường 8); service đọc trường trước. Metadata chỉ còn
+// là dự phòng MỘT mốc cho bên gọi chưa đổi (transaction-service T3.2b): BỎ ở Mốc 4 cùng hằng này và
+// caseIDFromMetadata (docs/05 mục 5.7a).
 const MetadataCaseID = "x-gddd-case-id"
 
 // TaxAPI là bộ chuyển đổi cơ quan thuế (tax.Client).
@@ -44,11 +44,25 @@ type TaxServer struct {
 	Tracker TaxTracker
 }
 
-func caseIDFromMetadata(ctx context.Context) (string, error) {
+// taxCaseID lấy case_id từ trường 8 của yêu cầu; vắng thì đọc metadata x-gddd-case-id (dự phòng, bỏ ở Mốc 4).
+// Có cả hai mà khác nhau: INVALID_ARGUMENT (không đoán hồ sơ nào đúng).
+func taxCaseID(ctx context.Context, req *igv1.SubmitTaxDeclarationRequest) (string, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	vals := md.Get(MetadataCaseID)
+	if strings.TrimSpace(req.GetCaseId()) != "" {
+		id, err := uuidField("case_id", req.GetCaseId())
+		if err != nil {
+			return "", err
+		}
+		if len(vals) > 0 {
+			if mdID, mdErr := uuidField("case_id", vals[0]); len(vals) != 1 || mdErr != nil || mdID != id {
+				return "", invalid("case_id", "case_id lệch metadata "+MetadataCaseID)
+			}
+		}
+		return id, nil
+	}
 	if len(vals) != 1 {
-		return "", invalid("case_id", "thiếu metadata "+MetadataCaseID+" (UUID hồ sơ)")
+		return "", invalid("case_id", "bắt buộc (UUID hồ sơ)")
 	}
 	return uuidField("case_id", vals[0])
 }
@@ -65,8 +79,8 @@ func taxRequest(req *igv1.SubmitTaxDeclarationRequest) (tax.DeclarationRequest, 
 	if caseType == "" {
 		return tax.DeclarationRequest{}, invalid("case_type", "bắt buộc")
 	}
-	if req.GetDeclaredPriceVnd() <= 0 {
-		return tax.DeclarationRequest{}, invalid("declared_price_vnd", "phải > 0")
+	if !tax.ValidDeclaredPrice(caseType, req.GetDeclaredPriceVnd()) {
+		return tax.DeclarationRequest{}, invalid("declared_price_vnd", "phải > 0 (tặng cho, thừa kế: >= 0)")
 	}
 	if req.GetReferencePriceVnd() < 0 {
 		return tax.DeclarationRequest{}, invalid("reference_price_vnd", "phải >= 0")
@@ -93,7 +107,7 @@ func (s *TaxServer) SubmitTaxDeclaration(ctx context.Context, req *igv1.SubmitTa
 	if err != nil {
 		return nil, err
 	}
-	caseID, err := caseIDFromMetadata(ctx)
+	caseID, err := taxCaseID(ctx, req)
 	if err != nil {
 		return nil, err
 	}

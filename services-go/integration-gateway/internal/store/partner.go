@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"gddd-cantho/services-go/integration-gateway/internal/events"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 )
 
 // PartnerReceipt là một webhook đã xác minh chữ ký từ đối tác có dòng tiền hoặc hồ sơ (payment_gateway, treasury,
@@ -46,9 +47,9 @@ func (s *Store) ReceivePartnerWebhook(ctx context.Context, in PartnerReceipt) (r
 			VALUES ($1, $2, $3, $4, $5, true, $6)
 			ON CONFLICT (endpoint_code, webhook_ref) DO NOTHING RETURNING id::text`,
 			id, in.Endpoint, in.WebhookRef, in.At, []byte(in.PayloadMasked), nullable(in.RequestID)).Scan(&receiptID)
-		result, status, pending := "ok", in.HTTPStatus, true
+		result, status, pending := resultcode.OK, in.HTTPStatus, true
 		if errors.Is(e, pgx.ErrNoRows) {
-			duplicate, result, status = true, "duplicate", in.DuplicateHTTPStatus
+			duplicate, result, status = true, resultcode.Duplicate, in.DuplicateHTTPStatus
 			var processed *time.Time
 			if e = t.QueryRow(ctx, `SELECT id::text, processed_at FROM land_parcel.integration_webhook_receipt
 				WHERE endpoint_code = $1 AND webhook_ref = $2 FOR UPDATE`, in.Endpoint, in.WebhookRef).Scan(&receiptID, &processed); e != nil {
@@ -100,6 +101,9 @@ func (s *Store) RecordInbound(ctx context.Context, in InboundCall) error {
 }
 
 func insertInbound(ctx context.Context, t pgx.Tx, in InboundCall) error {
+	if !resultcode.Valid(in.ResultCode) {
+		return fmt.Errorf("result_code %q ngoài danh mục QT-IL10", in.ResultCode)
+	}
 	trace := in.TraceID
 	if trace == "" {
 		trace = in.RequestID

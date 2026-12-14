@@ -19,6 +19,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"gddd-cantho/libs/go/requestid"
+	"gddd-cantho/services-go/integration-gateway/internal/resultcode"
 )
 
 // EndpointCode là integration_endpoint.code của đầu nối này.
@@ -271,7 +272,7 @@ func (c *Client) do(ctx context.Context, req request, validate func([]byte) (int
 	masked := MaskPath(req.template, req.query)
 
 	if !c.breaker.Allow() {
-		c.record(ctx, req, masked, attemptResult{class: ClassTransport}, 0, 0, "circuit_open", -1)
+		c.record(ctx, req, masked, attemptResult{class: ClassTransport}, 0, 0, resultcode.CircuitOpen, -1)
 		return nil, &Error{Class: ClassTransport, Operation: req.operation, CircuitOpen: true}
 	}
 
@@ -428,20 +429,21 @@ func parseRetryAfter(v string, now time.Time) time.Duration {
 	return 0
 }
 
+// resultCode chọn mã theo danh mục QT-IL10 (gói resultcode).
 func resultCode(r attemptResult) string {
 	switch {
 	case r.class == "":
-		return "ok"
+		return resultcode.OK
 	case r.class == ClassNotFound:
-		return "not_found"
+		return resultcode.NotFound
 	case r.class == ClassContract && r.status >= 200 && r.status < 300:
-		return "schema_error"
+		return resultcode.SchemaError
 	case r.status != 0:
-		return "http_" + strconv.Itoa(r.status)
+		return resultcode.HTTP(r.status)
 	case r.timeout:
-		return "timeout"
+		return resultcode.Timeout
 	default:
-		return "network_error"
+		return resultcode.NetworkError
 	}
 }
 
@@ -455,9 +457,9 @@ func (c *Client) record(ctx context.Context, req request, masked string, res att
 		traceID = reqID // chưa có trace (provider noop): dùng mã truy vết yêu cầu
 	}
 	errClass := ""
-	if res.class != "" && code != "circuit_open" {
+	if res.class != "" && code != resultcode.CircuitOpen {
 		errClass = callErrorClass(res.class, res.timeout)
-	} else if code == "circuit_open" {
+	} else if code == resultcode.CircuitOpen {
 		errClass = "unavailable"
 	}
 	c.observer.ObserveCall(ctx, CallRecord{

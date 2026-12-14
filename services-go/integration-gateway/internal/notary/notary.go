@@ -31,7 +31,8 @@ const (
 // RecheckClear là kết quả kiểm lại ngăn chặn cho phép gửi.
 const RecheckClear = "clear"
 
-var checkValues = map[string]bool{"pass": true, "fail": true, "manual_review": true}
+// checkValues là enum verification_result của sàn (db/transaction/migrations), giả lập dùng đúng ba giá trị (T3.C2).
+var checkValues = map[string]bool{"pass": true, "fail": true, "manual_check": true}
 
 // Article55Result là kết quả bốn khoản Điều 55 cộng kiểm bổ sung thứ năm.
 type Article55Result struct {

@@ -28,6 +28,15 @@ func TestDeclaration(t *testing.T) {
 	if _, err := cl.GetDeclaration(context.Background(), "TK-GL-000001"); err != nil {
 		t.Fatal(err)
 	}
+	zero := decl
+	zero.CaseType, zero.DeclaredPriceVND = "gift", 0
+	if _, err := cl.SubmitDeclaration(context.Background(), zero); err != nil {
+		t.Fatalf("tặng cho giá khai 0 phải gửi được: %v", err)
+	}
+	zero.CaseType = "transfer"
+	if _, err := cl.SubmitDeclaration(context.Background(), zero); err == nil {
+		t.Fatal("chuyển nhượng giá khai 0 phải bị chặn")
+	}
 	bad := decl
 	bad.CaseType = "sale"
 	if _, err := cl.SubmitDeclaration(context.Background(), bad); err == nil {
@@ -39,6 +48,17 @@ func TestDeclaration(t *testing.T) {
 	cl = New(connectortest.New(t, EndpointCode, wrongTotal))
 	if _, err := cl.GetDeclaration(context.Background(), "x"); connector.ClassOf(err) != ilis.ClassContract {
 		t.Fatal("tổng lệch phải là contract")
+	}
+}
+
+func TestNoticeNewPayerRoles(t *testing.T) {
+	body := `{"data":{"declaration_id":"TK-GL-000002","declaration_ref":"TK-1","case_code":"CT-1","status":"determined",
+"received_at":"2026-12-14T10:00:00+07:00","reject_reason":null,"notice":{"tax_notice_no":"TB-2","determined_at":"2026-12-14T10:00:00+07:00",
+"due_at":"2026-12-24T10:00:00+07:00","total_vnd":5,"exemption":null,"items":[
+{"fee_type":"registration_fee","payer_role":"donee","amount_vnd":5,"budget_sub_item":"2801"}]}}}`
+	cl := New(connectortest.New(t, EndpointCode, connectortest.JSON(200, body)))
+	if d, err := cl.GetDeclaration(context.Background(), "TK-GL-000002"); err != nil || d.Notice.Items[0].PayerRole != "donee" {
+		t.Fatalf("vai donee (V009) phải nhận: %v", err)
 	}
 }
 

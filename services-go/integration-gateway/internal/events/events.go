@@ -171,7 +171,16 @@ type Audit struct {
 // NewAuditEntry dựng audit.entry_recorded, category integration, anchor_mode batch, tác nhân
 // system (hành động do service tự sinh).
 func NewAuditEntry(ctx context.Context, a Audit, at time.Time) (Outbox, error) {
-	return newAudit(ctx, nil, a, at)
+	return newAudit(ctx, nil, a, at, "")
+}
+
+// NewSystemAuditEntry dựng audit.entry_recorded tác nhân system với category chỉ định (enum audit_action_category),
+// ví dụ config_change khi hệ thống tự tắt cửa sổ ghi tạm hết hạn (docs/04 QT-IL2, QT-IL3).
+func NewSystemAuditEntry(ctx context.Context, category string, a Audit, at time.Time) (Outbox, error) {
+	if category == "" {
+		return Outbox{}, fmt.Errorf("audit.entry_recorded thiếu category")
+	}
+	return newAudit(ctx, nil, a, at, category)
 }
 
 // Officer là cán bộ thực hiện hành động qua API quản trị (envelope.actor kind = officer).
@@ -212,7 +221,7 @@ func NewOfficerAuditEntry(ctx context.Context, by Officer, a OfficerAudit, at ti
 	if a.Category == "" {
 		return Outbox{}, fmt.Errorf("audit.entry_recorded thiếu category")
 	}
-	return newAudit(ctx, &auditActor{officer: by, category: a.Category, ledger: a.Ledger, auditLogID: a.AuditLogID}, a.Audit, at)
+	return newAudit(ctx, &auditActor{officer: by, category: a.Category, ledger: a.Ledger, auditLogID: a.AuditLogID}, a.Audit, at, "")
 }
 
 type auditActor struct {
@@ -229,13 +238,16 @@ func optString(s string) any {
 	return s
 }
 
-func newAudit(ctx context.Context, by *auditActor, a Audit, at time.Time) (Outbox, error) {
+func newAudit(ctx context.Context, by *auditActor, a Audit, at time.Time, systemCategory string) (Outbox, error) {
 	details := a.Details
 	if details == nil {
 		details = map[string]any{}
 	}
+	if systemCategory == "" {
+		systemCategory = "integration"
+	}
 	payload := map[string]any{
-		"category":        "integration",
+		"category":        systemCategory,
 		"action_code":     a.ActionCode,
 		"action_label":    a.ActionLabel,
 		"actor_role_code": nil,

@@ -176,8 +176,8 @@ func TestSubmitNotaryDossier(t *testing.T) {
 	if _, err := s.SubmitNotaryDossier(context.Background(), notaryReq()); err != nil {
 		t.Fatal(err)
 	}
-	// Điều 55 đúng bốn khoản cộng kiểm bổ sung thứ năm; manual_check của sàn là manual_review của bộ chuyển đổi.
-	if fn.in.CaseType != "transfer" || fn.in.Article55.Clause3 != "manual_review" || fn.in.Article55.NotRestricted != "pass" {
+	// Điều 55 đúng bốn khoản cộng kiểm bổ sung thứ năm; manual_check gửi nguyên (T3.C2, không ánh xạ).
+	if fn.in.CaseType != "transfer" || fn.in.Article55.Clause3 != "manual_check" || fn.in.Article55.NotRestricted != "pass" {
 		t.Fatalf("%+v", fn.in)
 	}
 	r := notaryReq()
@@ -292,10 +292,25 @@ func TestSubmitTaxDeclaration(t *testing.T) {
 	req := &igv1.SubmitTaxDeclarationRequest{DeclarationRef: ref, CaseCode: "CT-NK-001-0001", CaseType: commonv1.CaseType_CASE_TYPE_TRANSFER,
 		ParcelRef: "P-1", DeclaredPriceVnd: 100, Parties: []*igv1.TaxPartyRef{{Role: txv1.FeePayerRole_FEE_PAYER_ROLE_TRANSFEROR, PartyRef: "A"}}}
 	if _, err := s.SubmitTaxDeclaration(context.Background(), req); apperr.ToStatus(err).Code() != codes.InvalidArgument {
-		t.Fatal("thiếu case_id (metadata) phải INVALID_ARGUMENT")
+		t.Fatal("thiếu case_id (cả trường lẫn metadata) phải INVALID_ARGUMENT")
 	}
+	// Dự phòng một mốc: metadata x-gddd-case-id khi trường case_id vắng.
 	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(MetadataCaseID, caseID))
-	resp, err := s.SubmitTaxDeclaration(ctx, req)
+	if _, err := s.SubmitTaxDeclaration(ctx, req); err != nil || tr.in.CaseID != caseID {
+		t.Fatalf("metadata dự phòng: %v %+v", err, tr.in)
+	}
+	other := metadata.NewIncomingContext(context.Background(), metadata.Pairs(MetadataCaseID, "0193b8a4-7c1e-7d2a-9f3b-000000000099"))
+	req.CaseId = caseID
+	if _, err := s.SubmitTaxDeclaration(other, req); apperr.ToStatus(err).Code() != codes.InvalidArgument {
+		t.Fatal("case_id lệch metadata phải INVALID_ARGUMENT")
+	}
+	req.CaseId = "khong-phai-uuid"
+	if _, err := s.SubmitTaxDeclaration(context.Background(), req); apperr.ToStatus(err).Code() != codes.InvalidArgument {
+		t.Fatal("case_id sai dạng phải INVALID_ARGUMENT")
+	}
+	req.CaseId = caseID
+	tr.in = store.TaxTracking{}
+	resp, err := s.SubmitTaxDeclaration(context.Background(), req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,6 +329,38 @@ func TestSubmitTaxDeclaration(t *testing.T) {
 	tr.err = store.ErrTaxKeyReused
 	if _, err := s.SubmitTaxDeclaration(ctx, req); apperr.ToStatus(err).Code() != codes.AlreadyExists {
 		t.Fatal("cùng declaration_ref khác hồ sơ phải ALREADY_EXISTS")
+	}
+}
+
+func TestSubmitTaxDeclarationZeroPrice(t *testing.T) {
+	ref := "0193b8a4-7c1e-7d2a-9f3b-000000000020"
+	caseID := "0193b8a4-7c1e-7d2a-9f3b-000000000021"
+	cases := []struct {
+		caseType commonv1.CaseType
+		price    int64
+		ok       bool
+	}{
+		{commonv1.CaseType_CASE_TYPE_GIFT, 0, true},
+		{commonv1.CaseType_CASE_TYPE_INHERITANCE, 0, true},
+		{commonv1.CaseType_CASE_TYPE_TRANSFER, 0, false},
+		{commonv1.CaseType_CASE_TYPE_MORTGAGE, 0, false},
+		{commonv1.CaseType_CASE_TYPE_LEASE, 0, false},
+		{commonv1.CaseType_CASE_TYPE_GIFT, -1, false},
+	}
+	for _, c := range cases {
+		d := tax.Declaration{ID: "TK-2", Ref: ref, CaseCode: "CT-NK-001-0002", Status: tax.StatusProcessing}
+		tr := &fakeTracker{}
+		s := &TaxServer{PartnerBase: base(true), Tax: fakeTax{d: d}, Tracker: tr}
+		req := &igv1.SubmitTaxDeclarationRequest{DeclarationRef: ref, CaseCode: "CT-NK-001-0002", CaseType: c.caseType, ParcelRef: "P-1",
+			DeclaredPriceVnd: c.price, ReferencePriceVnd: 500, CaseId: caseID,
+			Parties: []*igv1.TaxPartyRef{{Role: txv1.FeePayerRole_FEE_PAYER_ROLE_DONEE, PartyRef: "A"}}}
+		_, err := s.SubmitTaxDeclaration(context.Background(), req)
+		if c.ok && err != nil {
+			t.Fatalf("%v giá %d phải nhận: %v", c.caseType, c.price, err)
+		}
+		if !c.ok && apperr.ToStatus(err).Code() != codes.InvalidArgument {
+			t.Fatalf("%v giá %d phải INVALID_ARGUMENT, được %v", c.caseType, c.price, err)
+		}
 	}
 }
 

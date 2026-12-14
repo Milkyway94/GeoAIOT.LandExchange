@@ -1,0 +1,13 @@
+{
+  "code": "case_party_linked",
+  "name": "Được gắn là một bên của hồ sơ",
+  "topic": "case_state",
+  "channels": ["in_app"],
+  "description": "Báo công dân trong ứng dụng khi một bên giao dịch do người lập hồ sơ khai được gắn với tài khoản của công dân theo băm số định danh (QT-C19, sự kiện case.party_linked). Không mang họ tên, số định danh.",
+  "placeholders": ["case_code", "case_type_label", "party_role_label"],
+  "title": "Ông/Bà được ghi nhận là một bên của hồ sơ {{case_code}}",
+  "body": "Ông/Bà đã được ghi nhận là {{party_role_label}} trong hồ sơ {{case_type_label}} {{case_code}} trên Sàn giao dịch đất đai thành phố Cần Thơ. Hồ sơ đã có trong mục Hồ sơ của tôi. Nếu Ông/Bà không liên quan đến giao dịch này, đề nghị liên hệ Văn phòng Đăng ký đất đai hoặc chi nhánh nơi có đất.",
+  "short_body": "",
+  "sample_data": {"case_code": "HS-2026-000123", "case_type_label": "tặng cho", "party_role_label": "bên được tặng cho"},
+  "change_note": "Đề xuất của task T3.8 (QT-C19, sự kiện case.party_linked), chờ Văn phòng Đăng ký đất đai duyệt câu chữ."
+}
