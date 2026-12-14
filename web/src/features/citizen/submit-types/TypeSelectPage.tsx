@@ -3,6 +3,7 @@
 import { Phone } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ApiError } from "@/api/errors";
 import type { components } from "@/api/generated/land-parcel-service";
 import { MockNote } from "@/components/MockNote";
 import { Badge, ButtonLink, SelectField } from "@/design";
@@ -119,7 +120,13 @@ function Side({ parcels, selected }: { parcels: readonly MyParcel[]; selected: s
 
 function Cards({ parcelCode }: { parcelCode: string }) {
   const allowed = useAllowedCaseTypes(parcelCode);
-  const state: AllowedState = allowed.isPending ? "loading" : allowed.isError ? "error" : "ready";
+  const state: AllowedState = allowed.isPending
+    ? "loading"
+    : allowed.error instanceof ApiError && allowed.error.kind === "forbidden"
+      ? "forbidden"
+      : allowed.isError
+        ? "error"
+        : "ready";
   const rows = allowed.data?.data?.allowed ?? [];
   return (
     <div className="st-cards">

@@ -103,6 +103,9 @@ function creatorParty(t: CaseType): CaseParty {
   };
 }
 
+/** Thửa di sản giả lập: người khai (người thừa kế) không đứng tên thửa này. */
+const INHERITANCE_PARCEL_CODE = "119-GL-2018";
+
 /** Số định danh giả lập của người đứng tên thửa di sản 119-GL-2018 (QT-C2a: khớp thì lập được hồ sơ, không thì 403). */
 export const MOCK_DECEDENT_NATIONAL_ID = "092012345201";
 
@@ -121,11 +124,16 @@ function decedentParty(): CaseParty {
   };
 }
 
-/** Dòng hệ thống giữ, không xoá được qua PATCH: người lập hồ sơ, decedent, dòng *-detail đang trỏ tới (QT-C9f). */
-function protectedIds(d: Detail): Set<string> {
-  const ids = (d.parties ?? []).filter((p) => p.is_me || p.role === "decedent").map((p) => p.id ?? "");
+/** QT-C9f loại (b): dòng người lập hồ sơ và dòng decedent; vắng trong mảng parties thì giữ nguyên (T3.C3). */
+function keptWhenAbsent(p: CaseParty): boolean {
+  return p.is_me === true || p.role === "decedent";
+}
+
+/** QT-C9f loại (c): dòng *-detail đang trỏ tới, ngoài loại (b); vắng trong mảng thì 400 party_referenced. */
+function referencedIds(d: Detail): Set<string> {
+  const keep = new Set((d.parties ?? []).filter(keptWhenAbsent).map((p) => p.id));
   const refs = [d.mortgage_detail?.mortgagee_party_id, d.lease_detail?.lessee_party_id, d.inheritance_detail?.decedent_party_id];
-  return new Set([...ids, ...refs.filter((x): x is string => Boolean(x))]);
+  return new Set(refs.filter((x): x is string => Boolean(x) && !keep.has(x)));
 }
 
 type CreateBody = { is_partial?: boolean; partial_area_m2?: number | null; partial_description?: string | null; decedent_national_id?: string };
@@ -138,7 +146,7 @@ function newDraft(t: CaseType, parcelCode: string, body: CreateBody): Detail | R
     return envelope(400, "VALIDATION_FAILED", "Chỉ hồ sơ thừa kế khai người để lại di sản.", [{ field: "decedent_national_id", issue: "not_allowed" }]);
   }
   // QT-C2a: không khớp người đứng tên thì 403 không kèm details (không cho dò ai đứng tên thửa nào).
-  if (t === "inheritance" && (parcelCode !== "119-GL-2018" || body.decedent_national_id !== MOCK_DECEDENT_NATIONAL_ID)) {
+  if (t === "inheritance" && (parcelCode !== INHERITANCE_PARCEL_CODE || body.decedent_national_id !== MOCK_DECEDENT_NATIONAL_ID)) {
     return HttpResponse.json(
       { error: { code: "PERMISSION_DENIED", message: "Bạn không có quyền thực hiện thao tác này.", request_id: "gia-lap-msw", occurred_at: new Date().toISOString() } },
       { status: 403 },
@@ -228,32 +236,58 @@ function editedParty(saved: CaseParty, p: PartyIn): CaseParty {
   };
 }
 
+const ORG_FIELDS = ["tax_code", "representative_name", "head_office_address"] as const;
+const PARTY_EDITABLE = ["share_pct", "share_area_m2", "relation_to_subject", "resides_abroad"] as const;
+const PARTY_KEY = ["id", "role", "party_kind"] as const;
+
+/** Trường gửi kèm id mà dòng đã lưu không cho sửa (QT-C9f, QT-C2a; T3.C3). */
+function savedRowIssue(saved: CaseParty, p: PartyIn): string | null {
+  const keys = Object.keys(p);
+  if (saved.role === "decedent") {
+    return keys.some((k) => !(PARTY_KEY as readonly string[]).includes(k)) ? "decedent_managed_by_system" : null;
+  }
+  if (p.role !== saved.role || p.party_kind !== saved.party_kind || "national_id" in p) return "immutable";
+  const editable: readonly string[] = saved.party_kind === "organization" ? [...PARTY_EDITABLE, ...ORG_FIELDS, "full_name"] : PARTY_EDITABLE;
+  return keys.some((k) => !(PARTY_KEY as readonly string[]).includes(k) && !editable.includes(k)) ? "immutable" : null;
+}
+
 function partyIssues(d: Detail, parties: readonly PartyIn[]): { field: string; issue: string }[] {
   const allowed = ALLOWED_ROLES[d.case_type ?? ""] ?? [];
-  const savedIds = new Set((d.parties ?? []).map((p) => p.id));
+  const byId = new Map((d.parties ?? []).map((p) => [p.id, p]));
   const issues: { field: string; issue: string }[] = [];
   parties.forEach((p, i) => {
-    if (!allowed.includes(p.role)) issues.push({ field: `parties[${i}].role`, issue: "role_not_allowed_for_case_type" });
-    if (p.id && !savedIds.has(p.id)) issues.push({ field: `parties[${i}].id`, issue: "not_a_party_of_case" });
-    if (!p.id && p.party_kind === "citizen" && !/^[0-9]{12}$/.test(p.national_id ?? "")) issues.push({ field: `parties[${i}].national_id`, issue: "required" });
-    if (!p.id && p.party_kind === "organization" && (!p.tax_code || !p.full_name)) issues.push({ field: `parties[${i}].full_name`, issue: "required" });
+    const saved = p.id ? byId.get(p.id) : undefined;
     if (p.share_pct != null && p.share_area_m2 != null) issues.push({ field: `parties[${i}].share_pct`, issue: "exclusive_with_share_area_m2" });
+    if (p.id && !saved) issues.push({ field: `parties[${i}].id`, issue: "not_found" });
+    if (saved) {
+      const issue = savedRowIssue(saved, p);
+      if (issue) issues.push({ field: `parties[${i}]`, issue });
+      return;
+    }
+    if (!allowed.includes(p.role) || p.role === "decedent") issues.push({ field: `parties[${i}].role`, issue: "role_not_allowed_for_case_type" });
+    if (p.party_kind === "citizen" && !/^[0-9]{12}$/.test(p.national_id ?? "")) issues.push({ field: `parties[${i}].national_id`, issue: "required" });
+    if (p.party_kind === "organization" && (!p.tax_code || !p.full_name)) issues.push({ field: `parties[${i}].full_name`, issue: "required" });
   });
   const sent = new Set(parties.map((p) => p.id).filter(Boolean));
-  for (const id of protectedIds(d)) if (!sent.has(id)) issues.push({ field: "parties", issue: "party_referenced" });
+  for (const id of referencedIds(d)) if (!sent.has(id)) issues.push({ field: "parties", issue: "party_referenced" });
   return issues;
 }
 
-/** PATCH parties theo QT-C9f: có id giữ và sửa tại chỗ; không id thêm mới; dòng đã lưu vắng mặt bị xoá (trừ dòng được giữ). */
+/**
+ * PATCH parties theo QT-C9f: có id giữ và sửa tại chỗ; không id thêm mới. Dòng đã lưu vắng trong mảng: dòng người lập hồ sơ
+ * và dòng decedent giữ nguyên (loại b), dòng khác bị xoá (dòng *-detail đang trỏ tới đã bị chặn ở partyIssues).
+ */
 function applyParties(d: Detail, parties: readonly PartyIn[]): Detail | Response {
   const issues = partyIssues(d, parties);
   if (issues.length > 0) return envelope(400, "VALIDATION_FAILED", "Dữ liệu gửi lên không hợp lệ.", issues);
   const byId = new Map((d.parties ?? []).map((p) => [p.id, p]));
-  const next = parties.map((p) => {
+  const sent = new Set(parties.map((p) => p.id).filter(Boolean));
+  const absentKept = (d.parties ?? []).filter((p) => keptWhenAbsent(p) && !sent.has(p.id));
+  const touched = parties.map((p) => {
     const saved = p.id ? byId.get(p.id) : undefined;
     return saved ? editedParty(saved, p) : addedParty(p);
   });
-  return { ...d, parties: next };
+  return { ...d, parties: [...absentKept, ...touched] };
 }
 
 function staleVersion(request: Request, version: number | undefined) {
@@ -312,6 +346,13 @@ const catalogHandlers = [
   http.get(`${BASE}/me/parcels/:code/allowed-case-types`, async ({ params }) => {
     const r = await scenarioResponse(false);
     if (r) return r;
+    // QT-ATC6 (T3.C3): chỉ chủ sử dụng đang đứng tên gọi được; thửa di sản của người thừa kế trả 403 không kèm details.
+    if (String(params.code) === INHERITANCE_PARCEL_CODE) {
+      return HttpResponse.json(
+        { error: { code: "PERMISSION_DENIED", message: "Bạn không có quyền thực hiện thao tác này.", request_id: "gia-lap-msw", occurred_at: new Date().toISOString() } },
+        { status: 403 },
+      );
+    }
     const data = typedAllowed(String(params.code));
     return data ? json({ data }) : envelope(404, "NOT_FOUND", "Không tìm thấy thửa đất.");
   }),

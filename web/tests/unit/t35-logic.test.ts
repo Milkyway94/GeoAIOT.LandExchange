@@ -109,15 +109,21 @@ describe("người nhận thừa kế", () => {
     expect(heirTotal(rows, "percentage", 18_600).ok).toBe(true);
   });
 
-  it("giữ dòng decedent và bên khác bằng id khi gửi danh sách người nhận", () => {
+  it("không gửi dòng decedent (chỉ đọc, QT-C2a); giữ bên khác bằng id khi gửi danh sách người nhận", () => {
     const saved = [
       { id: "d", role: "decedent" as const, party_kind: "citizen" as const },
+      { id: "co", role: "co_owner" as const, party_kind: "citizen" as const },
       { id: "me", role: "heir" as const, party_kind: "citizen" as const },
     ];
     expect(inheritanceParties(saved, [{ id: "me", role: "heir", party_kind: "citizen", share_pct: 100 }])).toEqual([
-      { id: "d", role: "decedent", party_kind: "citizen" },
+      { id: "co", role: "co_owner", party_kind: "citizen" },
       { id: "me", role: "heir", party_kind: "citizen", share_pct: 100 },
     ]);
+  });
+
+  it("dòng heir đã lưu chỉ gửi các trường sửa được (QT-C9f), không gửi số định danh, họ tên", () => {
+    const v = validateHeirs([row({ id: "me", isMe: true, fullName: "A", masked: "0920****01", share: "100", relation: " Con ", residesAbroad: true })], "percentage");
+    expect(v.parties).toEqual([{ id: "me", role: "heir", party_kind: "citizen", relation_to_subject: "Con", resides_abroad: true, share_pct: 100 }]);
   });
 
   it("người nhận chưa đủ 18 tuổi hoặc ở nước ngoài thì cần xét riêng, không chặn", () => {

@@ -80,7 +80,11 @@ export function completeRegistrationBody(
   };
 }
 
-/** Giấy chứng nhận chọn được (QT-F15a): của chính thửa, status issued. Máy chủ kiểm thêm "khác Giấy chứng nhận lúc lập hồ sơ". */
+/**
+ * Giấy chứng nhận chọn được (QT-F15a): của chính thửa, status issued. "Khác Giấy chứng nhận lúc lập hồ sơ"
+ * (transaction_case.current_certificate_id, T3.C3) máy chủ kiểm, trả 422 same_as_current; cột này chưa có trong phản hồi
+ * hồ sơ của OpenAPI nên giao diện chưa ẩn được giấy đó khỏi danh sách.
+ */
 export function selectableCertificates(certs: readonly Certificate[] | undefined): Certificate[] {
   return (certs ?? []).filter((c) => c.id && c.status === "issued");
 }
