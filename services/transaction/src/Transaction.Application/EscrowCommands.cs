@@ -70,6 +70,7 @@ public sealed class EscrowCommands(
             ?? throw new GdddException(ErrorCodes.PermissionDenied);
 
         var account = PaymentCommands.RequireAccount(finance.Value.HoldingAccount, "holding_account");
+        payments.RequireOnlineLifetime(method);
         var hasDeposit = await store.Children(db.EscrowDeposits).AnyAsync(d => d.CaseId == c.Id, cancellationToken);
         var hasOpenOrder = await store.Children(db.PaymentOrders).AnyAsync(
             o => o.CaseId == c.Id && o.OrderKind == PaymentOrderKinds.EscrowDeposit

@@ -61,6 +61,43 @@ public sealed class FinanceOptions
     public int ReconcileLookbackDays { get; set; } = 3;
 
     /// <summary>
+    /// Kiểm cấu hình lúc khởi động (task T3.14 — V3 L1). Trả các mục thiếu để ghi cảnh báo: thiếu số tài khoản hoặc thời hạn đơn
+    /// thì service vẫn chạy, các lệnh cần mục đó trả 503 INTEGRATION_NOT_CONNECTED (không tự đặt số: CC-15, T3.2-ORDER-EXPIRY).
+    /// Giá trị có mà sai (thời hạn ≤ 0, danh sách giờ đối soát rỗng) là lỗi cấu hình: ném InvalidOperationException để dừng
+    /// khởi động (fail fast).
+    /// </summary>
+    public IReadOnlyList<string> MissingSettings()
+    {
+        if (OnlineOrderLifetime is { } life && life <= TimeSpan.Zero)
+        {
+            throw new InvalidOperationException($"{SectionName}:{nameof(OnlineOrderLifetime)} phải lớn hơn 0 (đang là {life}).");
+        }
+
+        if (ReconcileTimes is null || ReconcileTimes.Length == 0)
+        {
+            throw new InvalidOperationException($"{SectionName}:{nameof(ReconcileTimes)} rỗng.");
+        }
+
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(RevenueAccount))
+        {
+            missing.Add($"{SectionName}:{nameof(RevenueAccount)} (CẦN CHỐT: CC-15) — chưa tạo được đơn nộp thuế, phí: POST /payment-orders trả 503 INTEGRATION_NOT_CONNECTED");
+        }
+
+        if (string.IsNullOrWhiteSpace(HoldingAccount))
+        {
+            missing.Add($"{SectionName}:{nameof(HoldingAccount)} (CẦN CHỐT: CC-15) — chưa nhận đặt cọc được: POST /cases/{{id}}/escrow trả 503 INTEGRATION_NOT_CONNECTED");
+        }
+
+        if (OnlineOrderLifetime is null)
+        {
+            missing.Add($"{SectionName}:{nameof(OnlineOrderLifetime)} (CẦN CHỐT: T3.2-ORDER-EXPIRY) — chưa nộp trực tuyến được: đơn online_gateway trả 503 INTEGRATION_NOT_CONNECTED");
+        }
+
+        return missing;
+    }
+
+    /// <summary>
     /// Đổi sang tham số tính số tạm tính. Mức phí của Hội đồng nhân dân đọc từ system_setting.fee_schedule_hdnd (QT-F25), không
     /// từ appsettings.
     /// </summary>

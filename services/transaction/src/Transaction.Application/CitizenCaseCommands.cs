@@ -203,6 +203,13 @@ public sealed partial class CitizenCaseCommands(
             });
         }
 
+        if (AmbiguousCertificateNote(parcel) is { } certificateNote)
+        {
+            // V3 G-17 (task T3.14): current_certificate_id null theo QT-F15a; ghi chú nội bộ để cán bộ biết bước hoàn tất không
+            // kiểm được same_as_current và tự đối chiếu Giấy chứng nhận với iLIS. Công dân không thấy.
+            workflow.AddHistory(c, "note", certificateNote, true, false);
+        }
+
         workflow.Enqueue("case.created", c.Id, now, new JsonObject
         {
             ["case_id"] = c.Id.ToString("D"),
@@ -225,6 +232,25 @@ public sealed partial class CitizenCaseCommands(
         ArgumentNullException.ThrowIfNull(parcel);
         var issued = parcel.Certificates.Where(x => x.Status == "issued").Take(2).ToList();
         return issued.Count == 1 ? issued[0].Id : null;
+    }
+
+    /// <summary>
+    /// Ghi chú nội bộ khi thửa có từ hai Giấy chứng nhận issued lúc lập hồ sơ (V3 G-17, task T3.14): không chọn được giấy hiện
+    /// có nên current_certificate_id null (QT-F15a, không đoán), và bước hoàn tất bỏ kiểm same_as_current. Không có hoặc chỉ một
+    /// giấy issued thì null (không ghi gì).
+    /// </summary>
+    public static string? AmbiguousCertificateNote(ParcelInfo parcel)
+    {
+        ArgumentNullException.ThrowIfNull(parcel);
+        var issued = parcel.Certificates.Where(x => x.Status == "issued").OrderBy(x => x.CertificateNo, StringComparer.Ordinal).ToList();
+        if (issued.Count < 2)
+        {
+            return null;
+        }
+
+        return $"Thửa đất có {issued.Count} Giấy chứng nhận đang ở trạng thái đã cấp ({string.Join(", ", issued.Select(x => x.CertificateNo))}) "
+            + "nên không xác định được Giấy chứng nhận hiện có lúc lập hồ sơ. Khi hoàn tất đăng ký, hệ thống không kiểm được Giấy chứng nhận mới "
+            + "có trùng giấy cũ hay không; cán bộ đối chiếu với iLIS.";
     }
 
     /// <summary>

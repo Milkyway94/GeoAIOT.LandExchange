@@ -119,6 +119,12 @@ public sealed class FakeIntegrationGateway : IAsyncDisposable
     {
         public override Task<Ig.CreatePaymentRequestResponse> CreatePaymentRequest(Ig.CreatePaymentRequestRequest request, ServerCallContext context)
         {
+            if (request.ExpiresAt is null)
+            {
+                // Như bộ chuyển đổi T3.1 của integration-gateway: yêu cầu không có hạn bị từ chối (payment_gateway_service.proto).
+                throw new RpcException(new Status(StatusCode.InvalidArgument, "expires_at bắt buộc"));
+            }
+
             gateway.PaymentRequests.Enqueue(request);
             var now = Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow);
             return Task.FromResult(new Ig.CreatePaymentRequestResponse

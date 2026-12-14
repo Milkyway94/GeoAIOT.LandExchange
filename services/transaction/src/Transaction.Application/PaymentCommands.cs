@@ -91,6 +91,7 @@ public sealed class PaymentCommands(
         }
 
         var account = RequireAccount(finance.Value.RevenueAccount, "revenue_account");
+        RequireOnlineLifetime(input.Method);
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
         var order = await NewOrderAsync(c, payer, items.Sum(f => f.AmountVnd), input.Method, account, input.IdempotencyKey, cancellationToken);
         foreach (var f in items)
@@ -120,6 +121,7 @@ public sealed class PaymentCommands(
             throw new InvalidOperationException("Cấp mã đơn nộp phải nằm trong giao dịch tạo đơn (business_code_sequence).");
         }
 
+        var lifetime = RequireOnlineLifetime(method);
         var year = Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).Year;
         var sequence = await db.NextBusinessCodeAsync(PaymentCodes.OrderCodeKind, year, cancellationToken);
         var now = workflow.Now();
@@ -138,7 +140,7 @@ public sealed class PaymentCommands(
             BeneficiaryAccount = account,
             OrderKind = orderKind,
             IdempotencyKey = ScopedKey(idempotencyKey),
-            ExpiresAt = method == PaymentMethod.OnlineGateway && finance.Value.OnlineOrderLifetime is { } life ? now + life : null,
+            ExpiresAt = lifetime is { } life ? now + life : null,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -173,6 +175,14 @@ public sealed class PaymentCommands(
         if (order.Status is PaymentOrderStatus.Expired or PaymentOrderStatus.Cancelled || order.ExpiresAt is { } exp && exp <= now)
         {
             throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("payment_order", "expired_or_cancelled")]);
+        }
+
+        if (order.Method == PaymentMethod.OnlineGateway && order.ExpiresAt is null)
+        {
+            // V3 L1 (task T3.14): đơn trực tuyến lập khi chưa cấu hình thời hạn. Cổng bắt buộc expires_at; không để lỗi validation
+            // về trường công dân không gửi lọt ra ngoài. Chưa cấu hình thì 503 như thiếu tài khoản; đã cấu hình thì đặt hạn từ nay.
+            order.ExpiresAt = now + RequireOnlineLifetime(order.Method)!.Value;
+            order.Version++;
         }
 
         var c = await store.ForCitizenReadAsync(order.CaseId, cancellationToken);
@@ -319,6 +329,23 @@ public sealed class PaymentCommands(
     /// <summary>Thiếu số tài khoản Kho bạc trong cấu hình: chưa nối được, không tự đặt số (CC-15).</summary>
     public static string RequireAccount(string? account, string field) =>
         account is { Length: > 0 } a ? a : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail(field, "not_configured")]);
+
+    /// <summary>
+    /// Thời hạn đơn nộp trực tuyến (Finance:OnlineOrderLifetime). Cổng thanh toán bắt buộc expires_at (payment_gateway_service.proto),
+    /// nên thiếu cấu hình thì đơn trực tuyến chưa nối được: 503 INTEGRATION_NOT_CONNECTED (online_order_lifetime, not_configured),
+    /// như thiếu số tài khoản Kho bạc (V3 L1, task T3.14). Không tự đặt số: CẦN CHỐT: T3.2-ORDER-EXPIRY. Cách nộp khác: null.
+    /// </summary>
+    public TimeSpan? RequireOnlineLifetime(PaymentMethod method)
+    {
+        if (method != PaymentMethod.OnlineGateway)
+        {
+            return null;
+        }
+
+        return finance.Value.OnlineOrderLifetime is { } life && life > TimeSpan.Zero
+            ? life
+            : throw new GdddException(ErrorCodes.IntegrationNotConnected, details: [Errors.Detail("online_order_lifetime", "not_configured")]);
+    }
 
     // Cột idempotency_key là UNIQUE toàn bảng: gắn nhãn người gọi để hai người dùng cùng một khoá không va nhau.
     private string ScopedKey(string key) => actor.Label + ":" + key;

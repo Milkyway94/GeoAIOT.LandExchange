@@ -51,6 +51,11 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeSignatures Signatures { get; } = new();
 
+    public FakePrices Prices { get; } = new();
+
+    /// <summary>Thời hạn đơn nộp trực tuyến chỉ dùng cho kiểm thử (DỮ LIỆU GIẢ LẬP; CẦN CHỐT: T3.2-ORDER-EXPIRY chưa có số thật).</summary>
+    public const string OnlineOrderLifetime = "1.00:00:00";
+
     /// <summary>integration-gateway giả (máy chủ gRPC trong tiến trình): thanh toán, Kho bạc, công chứng, thuế.</summary>
     public FakeIntegrationGateway Treasury { get; } = new();
 
@@ -95,6 +100,7 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
         builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
+        builder.UseSetting("Finance:OnlineOrderLifetime", OnlineOrderLifetime);
         foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");
@@ -116,7 +122,7 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.RemoveAll<IParcelDirectory>();
             services.AddSingleton<IParcelDirectory>(Parcels);
             services.RemoveAll<IReferencePriceSource>();
-            services.AddSingleton<IReferencePriceSource>(new FakePrices());
+            services.AddSingleton<IReferencePriceSource>(Prices);
             services.RemoveAll<IDocumentDirectory>();
             services.AddSingleton<IDocumentDirectory>(Documents);
             services.RemoveAll<IOfficerDirectory>();

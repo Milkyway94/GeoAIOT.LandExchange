@@ -182,8 +182,7 @@ public sealed class CaseStepCommands(
             item.BudgetSubItem = line.BudgetSubItem;
             item.AmountVnd = line.AmountVnd;
             item.PayerPartyId = payer.Id;
-            item.Status = line.WaiveReason is { Length: > 0 } ? FeeStatus.Waived : FeeStatus.Unpaid;
-            item.WaiveReason = line.WaiveReason;
+            (item.Status, item.WaiveReason) = NoticeLineStatus(line, notice.TaxNoticeNo.Trim());
             item.DeterminedBy = "tax_office";
             item.DeterminedAt = Gddd.Time.VietnamTime.TruncateToMicroseconds(notice.DeterminedAt);
             item.TaxNoticeNo = notice.TaxNoticeNo.Trim();
@@ -296,7 +295,10 @@ public sealed class CaseStepCommands(
             await CheckNewCertificateAsync(c, certificateId, cancellationToken);
         }
 
-        var outstanding = await db.FeeItems.Where(f => f.CaseId == c.Id && (f.Status == FeeStatus.Unpaid || f.Status == FeeStatus.PendingSettlement))
+        // docs/04 QT-F15, QT-F27 (task T3.14 — V3 L3): chỉ khoản còn phải nộp, số tiền > 0, mới chặn hoàn tất. Khoản 0 đồng không nộp
+        // được (PaymentCommands: not_payable) nên không được chặn hồ sơ.
+        var outstanding = await db.FeeItems
+            .Where(f => f.CaseId == c.Id && (f.Status == FeeStatus.Unpaid || f.Status == FeeStatus.PendingSettlement) && f.AmountVnd > 0)
             .Select(f => f.Id).ToListAsync(cancellationToken);
         if (outstanding.Count > 0)
         {
@@ -435,6 +437,28 @@ public sealed class CaseStepCommands(
         }
 
         return FinanceQueries.PayerParty(parties, role);
+    }
+
+    /// <summary>
+    /// Lý do miễn mặc định khi thông báo thuế ghi khoản 0 đồng mà không kèm lý do (docs/04 QT-F27, BR-092; đề xuất của tài liệu,
+    /// task T3.C4, chờ CC-219): "Số phải nộp 0 đồng theo thông báo của cơ quan thuế số &lt;tax_notice_no&gt;".
+    /// </summary>
+    public static string ZeroAmountWaiveReason(string taxNoticeNo) => "Số phải nộp 0 đồng theo thông báo của cơ quan thuế số " + taxNoticeNo;
+
+    /// <summary>
+    /// Trạng thái của một khoản trên thông báo thuế (docs/04 QT-F27, task T3.14 — V3 L3): có waive_reason thì waived với lý do
+    /// nguyên văn; số tiền 0 đồng không kèm lý do thì waived với <see cref="ZeroAmountWaiveReason"/>; còn lại unpaid. Không sinh
+    /// khoản unpaid 0 đồng.
+    /// </summary>
+    public static (FeeStatus Status, string? WaiveReason) NoticeLineStatus(TaxNoticeLine line, string taxNoticeNo)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        if (!string.IsNullOrWhiteSpace(line.WaiveReason))
+        {
+            return (FeeStatus.Waived, line.WaiveReason);
+        }
+
+        return line.AmountVnd == 0 ? (FeeStatus.Waived, ZeroAmountWaiveReason(taxNoticeNo)) : (FeeStatus.Unpaid, null);
     }
 
     /// <summary>Hình thức có nghĩa vụ thuế khi sang tên.</summary>
