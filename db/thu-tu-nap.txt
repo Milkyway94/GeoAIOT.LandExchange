@@ -114,3 +114,14 @@ blockchain/migrations/V007__retention_legal_hold.sql
 document/migrations/V007__retention_hold_history.sql
 # T4.C1 bổ sung (từ báo cáo T4.9): privacy_request_decision vào tập bắt buộc ghi mốc tức thời của anchor_immediate.
 transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql
+# T4.C2 (hợp đồng sau T4.5 transaction-service; đề xuất của tài liệu): ledger_record_type thêm setting_change,
+# complaint_response; system_setting_history phân loại applied/proposed/approved/rejected (phê duyệt cấu hình);
+# business_code_sequence thêm loại complaint.
+blockchain/migrations/V008__setting_complaint_ledger.sql
+transaction/migrations/V012__setting_approval_complaint_code.sql
+# T4.C2 phần D (gom báo cáo T4.1 reporting; đề xuất): publication CDC thêm identity.registry_branch và
+# land_parcel.sync_error_queue (danh sách cột không có dữ liệu cá nhân). Chạy bằng siêu người dùng.
+common/migrations/V007__cdc_branch_sync_error.sql
+# T4.C2 phần E (từ báo cáo T4.11; đề xuất): chủ đề thông báo privacy_request, periodic_report cho cán bộ.
+notification/migrations/V005__officer_deadline_topics.sql
+notification/migrations/V006__news_version_pin.sql

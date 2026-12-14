@@ -109,7 +109,9 @@ type GetCaseAccessContextResponse struct {
 	// document-service dùng làm mốc start_event = case_completed của thời hạn lưu trữ.
 	CompletedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=completed_at,json=completedAt,proto3,oneof" json:"completed_at,omitempty"`
 	// Thêm ở task T4.C1 (đề xuất của tài liệu): thời điểm ban hành quyết định hành chính cuối cùng về nội dung hồ
-	// sơ, là occurred_at của dòng case_state_history gần nhất có action_code approve hoặc reject. Vắng khi chưa
+	// sơ, là occurred_at của dòng case_state_history gần nhất có action_code approve, leader_approve hoặc reject.
+	// Task T4.C2 (từ báo cáo T4.5): tính cả leader_approve, vì với hồ sơ duyệt hai cấp dòng approve chỉ chuyển
+	// pending_leader_approval, quyết định cuối cùng là dòng leader_approve của lãnh đạo. Vắng khi chưa
 	// có quyết định. Trả lại hồ sơ (return, trạng thái returned) không phải quyết định về nội dung, không tính.
 	// document-service dùng làm mốc start_event = decision_issued.
 	DecisionIssuedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=decision_issued_at,json=decisionIssuedAt,proto3,oneof" json:"decision_issued_at,omitempty"`

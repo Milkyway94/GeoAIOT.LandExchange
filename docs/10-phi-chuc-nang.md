@@ -433,6 +433,10 @@ Những chỉ số này phản ánh công việc chứ không phản ánh máy, 
 - **Cảnh báo**: phân vùng DEFAULT có dòng là sự cố vận hành, cảnh báo mức cao (mục 10.6 "Nguyên tắc cảnh báo"); số tháng đã có phân vùng phía trước dưới hai cũng cảnh báo.
 - **Xử lý tay khi DEFAULT có dòng**: khi đó create_monthly_partition cho tháng trùng khoảng báo lỗi check_violation (PostgreSQL không cho tạo phân vùng khi DEFAULT đang giữ dòng thuộc khoảng mới), hàm không tự chuyển dòng. Người quản trị cụm, có biên bản: trong một giao dịch, tách bảng DEFAULT, tạo phân vùng tháng, chép dòng sang, gắn lại DEFAULT rỗng. Với `audit_log` phải kiểm lại chuỗi băm sau khi chép (mục [bảo mật](09-bao-mat.md) 9.5 "Chống sửa").
 
+### Tài khoản CDC `gddd_cdc` ở môi trường thật
+
+Đề xuất của tài liệu (task T4.C2 phần D, từ báo cáo T4.1). Migration `common` V002, V003 tạo vai trò `gddd_cdc` ở dạng `NOLOGIN` và không chứa mật khẩu. Ở môi trường thật, bước triển khai (không phải migration) mở đăng nhập: mật khẩu sinh và lưu trong kho bí mật của bản triển khai (điểm 16 mục 10.8.1, [bảo mật](09-bao-mat.md) mục 9.12), một tác vụ triển khai chạy bằng tài khoản quản trị cụm đọc bí mật đó và chạy `ALTER ROLE gddd_cdc WITH LOGIN PASSWORD ...` (cùng câu lệnh với `infra/etl/debezium/mo-dang-nhap-cdc.sh` ở máy phát triển), Debezium đọc cùng bí mật qua biến môi trường hoặc tệp gắn vào container. Không ghi mật khẩu vào Git, Helm values hay nhật ký; xoay mật khẩu bằng cùng tác vụ rồi khởi động lại Debezium. Việc dựng tác vụ này thuộc `platform-infra` (`infra/helm/`, task T4.8).
+
 ### Cấu hình cụm PostgreSQL ảnh hưởng tới ánh xạ lỗi
 
 **Đề xuất của tài liệu** (task T1.C4, theo hiện thực `libs/dotnet/Gddd.Errors` ở task T1.2b), chưa phải bản chốt: cụm PostgreSQL nghiệp vụ giữ tham số lc_messages ở giá trị mặc định (`C` hoặc một locale tiếng Anh), không đổi sang tiếng Việt hay ngôn ngữ khác.

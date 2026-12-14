@@ -1423,7 +1423,7 @@ Bảng kỹ thuật phục vụ quy tắc đánh mã ở mục 2.2. Lấy số b
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
-| `code_kind` | `text` | có | — | sàn | Phần khoá chính kép. Loại mã, `chk_bcs_kind`: hiện chỉ `payment_order`. |
+| `code_kind` | `text` | có | — | sàn | Phần khoá chính kép. Loại mã, `chk_bcs_kind`: `payment_order`; `complaint` (task T4.C2, `transaction` V012, đề xuất) là một bộ đếm dùng chung cho mã văn bản `PA-`/`KN-`/`TC-yyyy-nnnnn` và số giấy biên nhận `BN-yyyy-nnnnn` cùng số thứ tự (mục 9.1, `BR-070` còn `[CẦN CHỐT]`). |
 | `code_year` | `integer` | có | — | sàn | Phần khoá chính kép. Năm theo giờ Việt Nam. |
 | `last_value` | `bigint` | có | `1` | sàn | Số đã cấp gần nhất. |
 | `updated_at` | `timestamptz` | có | `now()` | sàn | |
@@ -1813,7 +1813,7 @@ Ba loại với thời hạn trả lời khác nhau: phản ánh và kiến ngh�
 | `receipt_no` | `text` | không | — | sàn | Số giấy biên nhận cấp ngay khi gửi, có mã tra cứu. |
 | `appeal_round` | `smallint` | có | `1` | sàn | `1` khiếu nại lần đầu, `2` khiếu nại lần hai. |
 | `related_decision_state_history_id` | `uuid` FK → `case_state_history.id` | không | — | sàn | Quyết định hành chính bị khiếu nại, thường là bản ghi `reject`. |
-| `appeal_deadline_at` | `timestamptz` | không | — | sàn | Hạn 30 ngày kể từ ngày nhận quyết định. Quá hạn thì không nhận khiếu nại. |
+| `appeal_deadline_at` | `timestamptz` | không | — | sàn | Hạn 30 ngày kể từ ngày nhận quyết định (thời hiệu `[CẦN CHỐT]` `CC-232`). Quá hạn **vẫn nhận** theo `BR-074` (sửa ở task T4.C2; bản trước ghi "quá hạn thì không nhận", trái chương 01): API trả `filed_after_deadline = true` suy từ `submitted_at > appeal_deadline_at`, không thêm cột. |
 | `answered_at` | `timestamptz` | không | — | sàn | |
 | `closed_at` | `timestamptz` | không | — | sàn | |
 | `attachment_keys` | `text[]` | có | `'{}'` | sàn | Khoá tệp kèm theo, mỗi tệp tối đa 10 MB. |
@@ -2233,12 +2233,16 @@ Mọi thay đổi cấu hình đều ghi vào nhật ký kiểm toán kèm ngư�
 | `change_note` | `text` | không | — | sàn | Diễn giải, ví dụ `Nâng ngưỡng duyệt hai cấp từ 8 lên 10 tỷ đồng`. |
 | `changed_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Rỗng khi hệ thống tự cập nhật, ví dụ cập nhật danh mục hành chính theo Nghị quyết 1668. |
 | `changed_by_label` | `text` | có | — | sàn | `Phạm An`, `Hệ thống`. |
-| `approved_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo phê duyệt, khi `requires_leader_approval = true`. |
-| `effective_from` | `timestamptz` | có | `now()` | sàn | |
+| `approved_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo phê duyệt, khi `requires_leader_approval = true`. Bắt buộc với `change_kind = 'approved'`. |
+| `effective_from` | `timestamptz` | có | `now()` | sàn | Với `proposed` và `rejected` là thời điểm ghi dòng, không mang nghĩa áp dụng (API trả `null`). |
 | `audit_log_id` | `uuid` | không | — | sàn | Bản ghi nhật ký kiểm toán tương ứng. |
 | `created_at` | `timestamptz` | có | `now()` | sàn | |
+| `change_kind` | `text` | có | `'applied'` | sàn | Thêm ở task T4.C2 (`transaction` V012, đề xuất). `chk_ssh_change_kind`: `applied` (có hiệu lực ngay), `proposed` (đề nghị chờ lãnh đạo duyệt, giá trị chưa đổi), `approved`, `rejected` (quyết định của lãnh đạo về một đề nghị). |
+| `proposal_id` | `uuid` FK → `system_setting_history.id` | không | — | sàn | Đề nghị mà dòng `approved`, `rejected` quyết định; bắt buộc với hai loại đó, rỗng với hai loại còn lại (`chk_ssh_proposal_link`). Mỗi đề nghị nhiều nhất một quyết định (`uq_ssh_decision`). |
+| `rejected_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo từ chối; chỉ có ở `rejected` (`chk_ssh_rejected`, `chk_ssh_rejected_by_only_rejected`). |
+| `decision_note` | `text` | không | — | sàn | Ghi chú phê duyệt hoặc lý do từ chối; bắt buộc, không rỗng với `rejected`. |
 
-Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
+Chỉ `INSERT`, không `UPDATE`, không `DELETE`. Từ task T4.C2 (đề xuất của tài liệu, [API](04-api.md) `QT-S6`–`QT-S9`): đề nghị đang chờ của một khoá là dòng `proposed` mới nhất của khoá chưa có dòng quyết định trỏ tới và không có dòng `applied`, `approved` nào ghi sau nó; đề nghị mới thay đề nghị cũ. Trigger `trg_ssh_decision_ins` buộc dòng quyết định trỏ tới một dòng `proposed` cùng khoá và người quyết định khác người đề nghị ([phân quyền](06-phan-quyen.md) mục 2.5). Dòng `applied`, `approved`, `rejected` được ghi mốc loại `setting_change` theo lô (mục 11, `CC-233`); dòng `proposed` không ghi mốc vì chưa là quyết định.
 
 ### 10.8 `notification` — Thông báo
 
@@ -2251,7 +2255,7 @@ Chỉ `INSERT`, không `UPDATE`, không `DELETE`.
 | `template_code` | `text` | có | — | sàn | Mã mẫu, ví dụ `case_state_changed`, `supplement_requested`, `supplement_reminder`, `fee_due`, `case_rejected`, `sla_breach`, `restriction_applied`, `listing_price_changed`, `escrow_overdue`. Từ task T2.C2 là `notification_template.code` (mục 10.27). |
 | `template_version_no` | `integer` | không | — | sàn | Phiên bản mẫu (`notification_template_version.version_no`) đã dựng `title`, `body`, để tái lập thông báo đã gửi. Rỗng với dòng trước T2.C2. Thêm ở task T2.C2, đề xuất của tài liệu. |
 | `channel` | `notification_channel` | có | — | sàn | `zalo`, `sms`, `email`, `in_app`. |
-| `topic` | `text` | có | — | sàn | Nhóm thông báo: `case_state`, `supplement`, `financial`, `area_news` công dân bật tắt được; `account_security` (thêm ở task T2.C3, notification V004, đề xuất) là thông báo an ninh tài khoản, như phiên bị người khác thu hồi, không tắt được. |
+| `topic` | `text` | có | — | sàn | Nhóm thông báo: `case_state`, `supplement`, `financial`, `area_news` công dân bật tắt được; `account_security` (thêm ở task T2.C3, notification V004, đề xuất) là thông báo an ninh tài khoản, như phiên bị người khác thu hồi, không tắt được; `privacy_request` và `periodic_report` (thêm ở task T4.C2, notification V005, đề xuất) là nhắc hạn, quá hạn gửi cán bộ cho yêu cầu của chủ thể dữ liệu và kỳ báo cáo định kỳ, không tắt được. |
 | `title` | `text` | có | — | sàn | |
 | `body` | `text` | có | — | sàn | Nội dung đã dựng từ mẫu. Không chứa dữ liệu cá nhân dạng rõ ngoài họ tên người nhận. |
 | `case_id` | `uuid` FK → `transaction_case.id` | không | — | sàn | |
@@ -2561,7 +2565,7 @@ Nhóm chức năng 8. Vùng công khai của nhóm này **không** chứa mã h�
 | `published_version_no` | `integer` | không | — | sàn | Phiên bản đang hiển thị công khai. Bắt buộc khi `status = 'published'`. |
 | `published_at` | `timestamptz` | không | — | sàn | |
 | `withdrawn_at` | `timestamptz` | không | — | sàn | Bắt buộc khi `status = 'withdrawn'`. |
-| `is_pinned` | `boolean` | có | `false` | sàn | Ghim lên đầu chuyên trang. |
+| `is_pinned` | `boolean` | có | `false` | sàn | Ghim lên đầu chuyên trang. Từ task T4.C2 (đề xuất, [API](04-api.md) `QT-NW13`): chép từ `news_article_version.is_pinned` của phiên bản khi phát hành, không sửa từ bản nháp. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Thu hồi tin **không** xoá bản ghi (`QT-NW7`): tin chuyển sang `withdrawn`, giữ nguyên nội dung và lịch sử, vì tin đã phát hành trên cổng của cơ quan nhà nước là một văn bản đã công bố.
@@ -2579,6 +2583,7 @@ Nhóm chức năng 8. Cùng quy tắc tách người soạn và người phát h
 | `summary` | `text` | có | — | sàn | |
 | `body` | `text` | có | — | sàn | Làm sạch theo danh sách thẻ được phép. |
 | `attachment_keys` | `text[]` | có | `'{}'` | sàn | Tệp kèm theo, đi qua đúng đường kiểm tra tệp tải lên như giấy tờ hồ sơ. |
+| `is_pinned` | `boolean` | có | `false` | sàn | Ghim khi phiên bản được phát hành. Thêm ở task T4.C2 (`notification` V006, đề xuất, [API](04-api.md) `QT-NW13`). |
 | `status` | `publishable_content_status` | có | `draft` | sàn | |
 | `drafted_by_officer_id` | `uuid` FK → `officer.id` | **có** | — | sàn | Người soạn. Luôn có. |
 | `drafted_at` | `timestamptz` | có | `now()` | sàn | |
@@ -3104,6 +3109,8 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `periodic_report_finalize` | Chốt kỳ báo cáo định kỳ |
 | | `privacy_request_decision` | Quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (task T4.C0, đề xuất, `blockchain` V006) |
 | | `retention_legal_hold` | Đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (task T4.C1, đề xuất, `blockchain` V007) |
+| | `setting_change` | Thay đổi cấu hình có hiệu lực, phê duyệt hoặc từ chối đề nghị thay đổi cấu hình (task T4.C2, đề xuất, `blockchain` V008, `CC-233`) |
+| | `complaint_response` | Văn bản trả lời cuối cùng của phản ánh, khiếu nại, tố cáo (task T4.C2, đề xuất, `blockchain` V008, `CC-233`) |
 | `integration_status` | `healthy` | Ổn định |
 | | `degraded` | Chậm |
 | | `down` | Không gọi được |
@@ -3396,6 +3403,8 @@ Các bảng lớn khác (`land_parcel` với hàng triệu bản ghi, `transacti
 
 CDC qua Debezium đọc WAL của PostgreSQL, publish sự kiện lên Kafka, nạp vào Data Lake (Hadoop hoặc MinIO), rồi ETL bằng Spark hoặc dbt sang ClickHouse. `reporting-service` sở hữu bước ETL. Không dùng RabbitMQ cho luồng này: RabbitMQ dành cho hàng đợi tác vụ. Chi tiết quyết định ở `ADR-004` và `ADR-006`.
 
+Định dạng sự kiện CDC (ghi ở task T4.C2 phần D theo hiện thực T4.1): Debezium hiện dùng **JSON** (`JsonConverter`, không cần Schema Registry); Avro kèm Schema Registry là phương án của [tích hợp](05-tich-hop.md) mục 5.15, `[CẦN CHỐT]` ở đó. Đổi định dạng là việc cấu hình của `infra/etl/`, không đổi lược đồ.
+
 Bảng nguồn được bật `REPLICA IDENTITY FULL` để CDC có giá trị cũ: `transaction_case`, `case_state_history`, `fee_item`, `payment_transaction`, `escrow_deposit`, `escrow_movement`, `listing`, `verification_check`, `case_risk_flag`, `parcel_restriction`.
 
 ### 14.2 Bảng trong ClickHouse
@@ -3412,6 +3421,10 @@ Bảng nguồn được bật `REPLICA IDENTITY FULL` để CDC có giá trị c
 | `dim_admin_unit` | `admin_unit`, `admin_unit_mapping`, `registry_branch_coverage` | `ReplacingMergeTree(updated_at)` | `(code)` | — | Bảng chiều: 103 phường xã, 28 khu vực đăng ký, ba địa bàn trước sắp xếp. |
 | `dim_land_type` | `land_type` | `ReplacingMergeTree(updated_at)` | `(code)` | — | Bảng chiều loại đất. |
 | `agg_dashboard_daily` | Gom từ các bảng `fact_*` | `SummingMergeTree` | `(snapshot_date, admin_unit_code)` | `toYYYYMM(snapshot_date)` | Màn hình Tổng quan: khối lượng, thời hạn, cảnh báo theo đơn vị. Nạp bằng materialized view trong ClickHouse. |
+| `agg_digitization_by_unit` | `land_parcel` (`is_digitized`) | `SummingMergeTree` | `(admin_unit_code)` | — | Số thửa đã số hoá theo phường, xã cho `GET /api/v1/digitization-coverage` và khối số hoá của màn hình Tổng quan. Mẫu số chưa có nguồn (D-07, `CC-39`). Thêm vào bảng này ở task T4.C2 phần D (đề xuất của tài liệu, ghi lại `infra/etl/dbt` của task T4.1). |
+| `etl_run` | Ghi bởi bước ETL sau mỗi lần dựng thành công | `MergeTree` | `(aggregated_at)` | — | Mốc tổng hợp: `aggregated_at` của lần chạy thành công gần nhất là `meta.aggregated_at` (`QT-RP2`); bảng rỗng nghĩa là kho chưa có số liệu, `reporting-service` trả `502 INTEGRATION_UNAVAILABLE` thay vì số 0 ([API](04-api.md) `QT-RP6`). Thêm ở task T4.C2 phần D (đề xuất). |
+
+Hiện trạng sau task T4.1 (ghi ở task T4.C2 phần D): `fact_officer_workload` và `agg_dashboard_daily` **chưa dựng**; màn hình Tổng quan đọc thẳng các bảng `fact_*` và `agg_digitization_by_unit`. Bảng kho cho bản ghi lệch dữ liệu (nguồn `land_parcel.sync_error_queue` qua CDC với danh sách cột không có dữ liệu cá nhân, `common` V007; [API](04-api.md) `QT-DQ7`) chưa dựng, đề xuất tên `fact_sync_error`, khoá sắp xếp `(admin_unit_code, error_code, first_seen_at, id)`. Tên chi nhánh cho báo cáo theo chi nhánh lấy từ `identity.registry_branch` (vào publication CDC ở `common` V007), ghép vào `dim_admin_unit`.
 
 ### 14.3 Nguyên tắc với dữ liệu cá nhân trong ClickHouse
 

@@ -732,7 +732,7 @@ flowchart LR
 | `BR-071` | Người giải quyết khiếu nại không được là người đã ra quyết định bị khiếu nại. Hệ thống chặn gán việc cho chính người đó |
 | `BR-072` | Với tố cáo, hệ thống ẩn danh tính người tố cáo khỏi mọi giao diện trừ bộ phận được phân công giải quyết; mọi lần truy cập danh tính đều ghi nhật ký kiểm toán |
 | `BR-073` | Thời hạn trả lời tính theo ngày lịch kể từ ngày gửi |
-| `BR-074` | Khiếu nại gửi quá 30 ngày kể từ ngày nhận quyết định: hệ thống vẫn nhận nhưng ghi rõ đã quá thời hiệu và chuyển bộ phận xem xét |
+| `BR-074` | Khiếu nại gửi quá 30 ngày kể từ ngày nhận quyết định: hệ thống vẫn nhận nhưng ghi rõ đã quá thời hiệu và chuyển bộ phận xem xét. Đặc tả API theo quy tắc này từ task T4.C2 ([API](04-api.md) `QT-K2`, trường `filed_after_deadline`); số ngày của thời hiệu `[CẦN CHỐT]` `CC-232` |
 | `BR-075` | Phản ánh gắn với một hồ sơ cụ thể không làm thay đổi trạng thái hồ sơ đó và không dừng đếm SLA của hồ sơ |
 | `BR-076` | Tệp đính kèm: ảnh hoặc PDF, tối đa 10 MB mỗi tệp |
 

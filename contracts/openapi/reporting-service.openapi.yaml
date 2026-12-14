@@ -70,6 +70,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/data-quality/issues:
     get:
       tags:
@@ -98,6 +100,10 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+        '503':
+          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/issues/{id}:
     get:
       tags:
@@ -123,6 +129,10 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+        '503':
+          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/issues/{id}/resolve:
     post:
       tags:
@@ -160,6 +170,10 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+        '503':
+          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/summary:
     get:
       tags:
@@ -181,6 +195,10 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+        '503':
+          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/data-quality/thresholds:
     get:
       tags:
@@ -209,6 +227,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/data-quality/thresholds/{code}:
     put:
       tags:
@@ -251,6 +271,8 @@ paths:
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/exports:
     post:
       tags:
@@ -259,6 +281,11 @@ paths:
       description: |
         Thân theo cột reporting.report_export_request (task T2.C3, đề xuất). Vượt export_approval_records
         thì status = pending_approval (QT-RP3).
+        Task T4.C2 phần D (đề xuất của tài liệu, theo hiện thực T4.1): luôn trả 201 vì yêu cầu kết xuất đã được tạo;
+        khi status = pending_approval thì meta.code = EXPORT_APPROVAL_REQUIRED và không có tệp. Bản trước của QT-RP3
+        ghi 202, đã sửa theo. Kết xuất chi tiết (audit_trail, case_list, integration_call_log,
+        treasury_reconciliation) trả 503 INTEGRATION_NOT_CONNECTED tới khi CC-180 chốt kênh dữ liệu. format = pdf
+        chưa hỗ trợ (CẦN CHỐT T4.1-PDF-LIB): 400 VALIDATION_FAILED, issue not_supported.
       security:
       - officerToken: []
       requestBody:
@@ -363,6 +390,14 @@ paths:
                         - 'null'
                       includes_personal_data:
                         type: boolean
+                  meta:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                        enum:
+                        - EXPORT_APPROVAL_REQUIRED
+                        description: Có khi status = pending_approval (QT-RP3).
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -371,6 +406,10 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+        '503':
+          $ref: '#/components/responses/ReportingSourceNotConnected'
   /admin/exports/{id}:
     get:
       tags:
@@ -396,11 +435,14 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/exports/{id}/approve:
     post:
       tags:
       - reports
       summary: Phê duyệt kết xuất vượt 500 bản ghi
+      description: Quyền report.export.approve. Từ chối bắt buộc note. Task T4.C2 phần D, ghi lại hiện thực T4.1.
       security:
       - officerToken: []
       parameters:
@@ -411,8 +453,20 @@ paths:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                  - approve
+                  - reject
+                note:
+                  type:
+                  - string
+                  - 'null'
+                  description: Lý do, bắt buộc khi decision = reject.
       responses:
         '200':
           description: Thành công
@@ -433,6 +487,8 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/exports/{id}/download:
     get:
       tags:
@@ -458,6 +514,8 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-report-schedules:
     get:
       tags:
@@ -486,6 +544,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-report-schedules/{code}:
     put:
       tags:
@@ -528,6 +588,8 @@ paths:
           $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-reports:
     get:
       tags:
@@ -556,6 +618,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-reports/{id}:
     get:
       tags:
@@ -581,25 +645,89 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
+  /admin/periodic-reports/{id}/adjustments:
+    post:
+      tags:
+      - periodic-reports
+      summary: Lập bản điều chỉnh của một kỳ đã chốt
+      description: |
+        Task T4.C2 phần D (đề xuất của tài liệu, docs/04 QT-PP3, QT-PP9; từ báo cáo T4.1). Kỳ gốc phải ở finalized
+        và chưa có bản điều chỉnh đang lập (khác: 422 CASE_INVALID_TRANSITION). Tạo dòng periodic_report mới cùng
+        schedule_code, period_label, period_from, period_to, phạm vi, due_at của kỳ gốc, adjusts_report_id = id,
+        adjust_reason, status = preparing; kỳ gốc giữ nguyên số liệu và chữ ký. Bản điều chỉnh đi tiếp prepare,
+        finalize như kỳ thường (người chốt khác người lập, ký số, ghi mốc periodic_report_finalize); khi bản điều
+        chỉnh được chốt, kỳ gốc chuyển adjusted. Bản điều chỉnh không chuyển overdue (không có hạn nộp riêng,
+        QT-PP8 còn CẦN CHỐT). Quyền periodic_report.prepare. Ghi kiểm toán.
+      security:
+      - officerToken: []
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - adjust_reason
+              properties:
+                adjust_reason:
+                  type: string
+                  minLength: 10
+                  description: periodic_report.adjust_reason (chk_pr_adjust).
+      responses:
+        '201':
+          description: Đã tạo bản điều chỉnh
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/OfficerUnauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '422':
+          $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-reports/{id}/finalize:
     post:
       tags:
       - periodic-reports
       summary: Chốt kỳ và ký phát hành
       description: |
-        Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc.
+        Chốt kỳ và ký phát hành. Ký số và Idempotency bắt buộc. Thiếu signature: 403 AUTH_SIGNATURE_REQUIRED
+        (QT-PP2); chữ ký không hợp lệ: 403 AUTH_SIGNATURE_INVALID; người chốt là người lập: 403
+        PUBLISH_SELF_APPROVAL_FORBIDDEN (QT-PP1). Task T4.C2 phần D, ghi lại hiện thực T4.1.
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              required:
+              - signature
+              properties:
+                signature:
+                  $ref: common.yaml#/components/schemas/Signature
       responses:
         '200':
           description: Thành công
@@ -620,23 +748,34 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/periodic-reports/{id}/prepare:
     post:
       tags:
       - periodic-reports
       summary: Lập hoặc chỉnh số liệu một kỳ
+      description: |
+        Số liệu tính từ kho báo cáo tại thời điểm gọi; kỳ đã chốt trả 422 CASE_INVALID_TRANSITION (QT-PP3). If-Match
+        là version của kỳ. Task T4.C2 phần D, ghi lại hiện thực T4.1.
       security:
       - officerToken: []
       parameters:
       - $ref: common.yaml#/components/parameters/IdPath
+      - $ref: common.yaml#/components/parameters/IfMatch
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              additionalProperties: false
+              properties:
+                notes:
+                  type:
+                  - string
+                  - 'null'
+                  description: Ghi chú của người lập, lưu cùng số liệu.
       responses:
         '200':
           description: Thành công
@@ -657,6 +796,8 @@ paths:
           $ref: common.yaml#/components/responses/NotFound
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/article55-pass-rate:
     get:
       tags:
@@ -678,6 +819,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/by-admin-unit:
     get:
       tags:
@@ -752,6 +895,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/by-case-type:
     get:
       tags:
@@ -773,6 +918,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/case-volume:
     get:
       tags:
@@ -794,6 +941,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/processing-time:
     get:
       tags:
@@ -878,6 +1027,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /admin/reports/revenue:
     get:
       tags:
@@ -899,6 +1050,8 @@ paths:
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
           $ref: common.yaml#/components/responses/Forbidden
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /digitization-coverage:
     get:
       tags:
@@ -932,6 +1085,8 @@ paths:
                     $ref: '#/components/schemas/ReportMeta'
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /market-prices:
     get:
       tags:
@@ -982,25 +1137,54 @@ paths:
           $ref: common.yaml#/components/responses/ValidationError
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
   /market-prices/export:
     get:
       tags:
       - land-prices
       summary: Tải dữ liệu mở dạng CSV
+      description: |
+        Tệp CSV UTF-8, tên gia-giao-dich-da-cong-bo.csv, cùng bộ lọc và cùng ngưỡng công bố với GET /market-prices.
+        Sửa ở task T4.C2 phần D: bản trước khai application/json, service trả text/csv.
       security: []
       responses:
         '200':
           description: Thành công
-          content:
-            application/json:
+          headers:
+            Content-Disposition:
               schema:
-                type: object
-                properties:
-                  data:
-                    type: object
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+        '502':
+          $ref: '#/components/responses/ReportingUpstreamUnavailable'
 components:
+  responses:
+    ReportingUpstreamUnavailable:
+      description: |
+        502 INTEGRATION_UNAVAILABLE (task T4.C2 phần D, ghi lại hiện thực T4.1, đề xuất): kho báo cáo ClickHouse không
+        phản hồi hoặc quá thời gian chờ; kho chưa có lần tổng hợp ETL nào (etl_run rỗng: không trả số 0 thay cho
+        "chưa có số liệu"); hoặc lời gọi nội bộ (quyền, phạm vi dữ liệu, cấu hình, kiểm chữ ký số, kho đối tượng) lỗi.
+        Thử lại sau được.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
+    ReportingSourceNotConnected:
+      description: |
+        503 INTEGRATION_NOT_CONNECTED (task T4.C2 phần D, đề xuất): kênh dữ liệu từ service nguồn chưa có. Áp cho
+        kết xuất chi tiết audit_trail, case_list, integration_call_log, treasury_reconciliation (CC-180 còn mở) và
+        cho danh sách, chi tiết, xử lý bản ghi lệch của chất lượng dữ liệu khi kho chưa có bảng sync_error_queue
+        từ CDC (docs/04 QT-DQ7). Không thử lại tự động.
+      content:
+        application/json:
+          schema:
+            $ref: common.yaml#/components/schemas/ErrorEnvelope
   securitySchemes:
     citizenToken:
       $ref: common.yaml#/components/securitySchemes/citizenToken
