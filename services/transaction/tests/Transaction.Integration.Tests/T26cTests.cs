@@ -74,6 +74,9 @@ public sealed class T26cTests(ServiceFixture fixture)
         var call = Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == parcelId);
         Assert.True(call.HasOpenCase);
         Assert.Equal(Guid.Parse(id), call.CaseId);
+        // Task T4.5: mọi lời gọi có hồ sơ gửi case_code và case_ended.
+        Assert.False(string.IsNullOrEmpty(call.CaseCode));
+        Assert.False(call.CaseEnded);
 
         // Giao lại cùng event_id: khử trùng, không gọi lại.
         Assert.False(await processor.HandleAsync(evt, ct));
@@ -92,6 +95,8 @@ public sealed class T26cTests(ServiceFixture fixture)
         var call = Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == parcel.Info.Id);
         Assert.False(call.HasOpenCase);
         Assert.Equal(Guid.Parse(id), call.CaseId);
+        Assert.True(call.CaseEnded);
+        Assert.False(string.IsNullOrEmpty(call.CaseCode));
     }
 
     [Fact]
@@ -109,9 +114,17 @@ public sealed class T26cTests(ServiceFixture fixture)
 
         Assert.True(await processor.HandleAsync(await StateChangedAsync(first.Id, "rejected"), TestContext.Current.CancellationToken));
 
-        var call = Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == parcelId);
-        Assert.True(call.HasOpenCase);
-        Assert.Equal(Guid.Parse(other.Id), call.CaseId);
+        // Task T4.5: lời gọi cho chính hồ sơ vừa kết thúc (case_ended = true, xoá dòng bản chiếu của nó), rồi một lời gọi cho
+        // hồ sơ còn mở (case_ended = false) để trade_status_reason nêu mã hồ sơ còn mở.
+        var calls = fixture.ParcelHold.Calls.Where(c => c.ParcelId == parcelId).ToList();
+        Assert.Equal(2, calls.Count);
+        Assert.True(calls[0].HasOpenCase);
+        Assert.Equal(Guid.Parse(first.Id), calls[0].CaseId);
+        Assert.True(calls[0].CaseEnded);
+        Assert.True(calls[1].HasOpenCase);
+        Assert.Equal(Guid.Parse(other.Id), calls[1].CaseId);
+        Assert.False(calls[1].CaseEnded);
+        Assert.False(string.IsNullOrEmpty(calls[1].CaseCode));
     }
 
     [Fact]
@@ -158,6 +171,8 @@ public sealed class T26cTests(ServiceFixture fixture)
         var hold = Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == withCase.Info.Id);
         Assert.True(hold.HasOpenCase);
         Assert.Equal(Guid.Parse(id), hold.CaseId);
+        Assert.False(hold.CaseEnded);
+        Assert.False(string.IsNullOrEmpty(hold.CaseCode));
 
         // Đã khớp hoặc trạng thái ưu tiên cao hơn in_case: không gọi.
         Assert.False(await processor.HandleAsync(TradeStatusChanged(withCase.Info.Id, "tradable", "in_case"), ct));
@@ -168,6 +183,8 @@ public sealed class T26cTests(ServiceFixture fixture)
         Assert.True(await processor.HandleAsync(TradeStatusChanged(draft.Parcel.Info.Id, "tradable", "in_case"), ct));
         var release = Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == draft.Parcel.Info.Id);
         Assert.False(release.HasOpenCase);
+        Assert.Null(release.CaseId);
+        Assert.Null(release.CaseEnded);
         Assert.Single(fixture.ParcelHold.Calls, c => c.ParcelId == withCase.Info.Id);
     }
 

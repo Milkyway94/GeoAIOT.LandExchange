@@ -40,8 +40,9 @@ public sealed class T314Tests(ServiceFixture fixture)
         Assert.Empty(before.Data["fees"]!["items"]!.AsArray());
         Assert.Null(before.Data["escrow"]);
         Assert.Equal(0, before.Data["sla"]!["elapsed_working_days"]!.GetValue<int>());
-        // contract_signing không có hạn ngày làm việc: bỏ trường thay vì null (hợp đồng khai integer).
-        Assert.False(before.Data["sla"]!.AsObject().ContainsKey("step_limit_working_days"));
+        // contract_signing không có hạn ngày làm việc: trường có mặt với giá trị null (QT-CD3, hợp đồng T4.C0; task T4.5).
+        Assert.True(before.Data["sla"]!.AsObject().ContainsKey("step_limit_working_days"));
+        Assert.Null(before.Data["sla"]!["step_limit_working_days"]);
 
         Assert.True(await ProcessAsync("tax.notice_received", TaxNotice(p, "TB-GL-T314-" + p.CaseCode)));
         var detail = await Api.GetAsync(leader, "/api/v1/admin/cases/" + p.Id);
