@@ -134,8 +134,11 @@ message SetParcelCaseHoldRequest {
   // Thêm ở task T4.C0 (đề xuất của tài liệu): trạng thái của chính hồ sơ case_id, để
   // land-parcel-service giữ bản chiếu land_parcel.parcel_open_case (nguồn MyParcel.open_case,
   // docs/04 QT-P7). false: hồ sơ vừa mở hoặc đang mở, thêm dòng (cần case_id, case_code);
-  // true: hồ sơ vừa kết thúc, xoá dòng. Vắng: không đổi bản chiếu (lời gọi sau restriction.released).
+  // true: hồ sơ vừa kết thúc, xoá dòng. Vắng: không đổi bản chiếu.
   // has_open_case = false thì xoá mọi dòng của thửa bất kể trường này.
+  // Task T4.C2 (ghi lại hiện thực T4.5, docs/04 QT-R8): lời gọi sau restriction.released và lời gọi thứ hai khi
+  // một hồ sơ kết thúc mà thửa còn hồ sơ mở đều gửi case_id, case_code của hồ sơ mở cũ nhất với case_ended = false
+  // (thêm dòng đã có là không đổi gì, dòng thiếu thì được bổ sung).
   optional bool case_ended = 5;
 }
 

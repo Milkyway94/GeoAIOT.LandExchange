@@ -1983,3 +1983,58 @@ SELECT count(*) AS tien_trinh_nen FROM document.retention_due_item WHERE policy_
 ROLLBACK;
 RESET SESSION AUTHORIZATION;
 RESET ALL;
+\echo ''
+\echo '### T72. (T4.C2) Phe duyet cau hinh: de nghi -> THANH CONG; de nghi thieu nguoi de nghi, tu phe duyet, phe duyet thieu proposal_id, tu choi thieu ly do, phe duyet dong applied, quyet dinh lan hai, change_kind la, sua lich su -> BI CHAN (8); phe duyet boi nguoi khac -> THANH CONG; bo dem complaint -> THANH CONG; ledger_record_type moi -> THANH CONG'
+BEGIN;
+INSERT INTO "transaction".system_setting_history (id, setting_key, old_value, new_value, change_note,
+  changed_by_officer_id, changed_by_label, change_kind)
+VALUES ('00000000-0000-0000-0000-0000000e7201', 'ledger_secondary_network', '"none"', '"besu"',
+  'Đề nghị giả lập T72', '00000000-0000-0000-0000-0000000f7201', 'Cán bộ giả lập A', 'proposed');
+INSERT INTO "transaction".system_setting_history (id, setting_key, old_value, new_value, change_note, changed_by_label)
+VALUES ('00000000-0000-0000-0000-0000000e7202', 'ledger_secondary_network', '"none"', '"none"',
+  'Dòng áp dụng giả lập T72', 'migration');
+SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label, change_kind)
+VALUES ('ledger_secondary_network', '"besu"', 'Hệ thống', 'proposed');
+ROLLBACK TO SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_officer_id, changed_by_label,
+  approved_by_officer_id, change_kind, proposal_id)
+VALUES ('ledger_secondary_network', '"besu"', '00000000-0000-0000-0000-0000000f7201', 'Cán bộ giả lập A',
+  '00000000-0000-0000-0000-0000000f7201', 'approved', '00000000-0000-0000-0000-0000000e7201');
+ROLLBACK TO SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label,
+  approved_by_officer_id, change_kind)
+VALUES ('ledger_secondary_network', '"besu"', 'Cán bộ giả lập A', '00000000-0000-0000-0000-0000000f7202', 'approved');
+ROLLBACK TO SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label,
+  rejected_by_officer_id, change_kind, proposal_id)
+VALUES ('ledger_secondary_network', '"besu"', 'Cán bộ giả lập A', '00000000-0000-0000-0000-0000000f7202', 'rejected',
+  '00000000-0000-0000-0000-0000000e7201');
+ROLLBACK TO SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label,
+  approved_by_officer_id, change_kind, proposal_id)
+VALUES ('ledger_secondary_network', '"none"', 'Hệ thống', '00000000-0000-0000-0000-0000000f7202', 'approved',
+  '00000000-0000-0000-0000-0000000e7202');
+ROLLBACK TO SAVEPOINT t72a;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_officer_id, changed_by_label,
+  approved_by_officer_id, change_kind, proposal_id)
+VALUES ('ledger_secondary_network', '"besu"', '00000000-0000-0000-0000-0000000f7201', 'Cán bộ giả lập A',
+  '00000000-0000-0000-0000-0000000f7202', 'approved', '00000000-0000-0000-0000-0000000e7201');
+SAVEPOINT t72b;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label,
+  rejected_by_officer_id, change_kind, proposal_id, decision_note)
+VALUES ('ledger_secondary_network', '"besu"', 'Cán bộ giả lập A', '00000000-0000-0000-0000-0000000f7203', 'rejected',
+  '00000000-0000-0000-0000-0000000e7201', 'Từ chối lần hai giả lập');
+ROLLBACK TO SAVEPOINT t72b;
+INSERT INTO "transaction".system_setting_history (setting_key, new_value, changed_by_label, change_kind)
+VALUES ('ledger_secondary_network', '"besu"', 'Hệ thống', 'pending');
+ROLLBACK TO SAVEPOINT t72b;
+UPDATE "transaction".system_setting_history SET change_kind = 'applied' WHERE id = '00000000-0000-0000-0000-0000000e7201';
+ROLLBACK TO SAVEPOINT t72b;
+SELECT change_kind, count(*) AS so_dong FROM "transaction".system_setting_history
+ WHERE setting_key = 'ledger_secondary_network' AND changed_by_label <> 'migration' GROUP BY change_kind ORDER BY change_kind;
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('complaint', 2026)
+ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequence.last_value + 1
+RETURNING code_kind, last_value;
+SELECT 'setting_change'::blockchain.ledger_record_type AS loai_moi_1, 'complaint_response'::blockchain.ledger_record_type AS loai_moi_2;
+ROLLBACK;

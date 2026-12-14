@@ -858,6 +858,243 @@ func (x *VerifyVerificationCodeResponse) GetIntegrityStatus() AnchorStatus {
 	return AnchorStatus_ANCHOR_STATUS_UNSPECIFIED
 }
 
+type GetLedgerStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLedgerStatusRequest) Reset() {
+	*x = GetLedgerStatusRequest{}
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLedgerStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLedgerStatusRequest) ProtoMessage() {}
+
+func (x *GetLedgerStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLedgerStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetLedgerStatusRequest) Descriptor() ([]byte, []int) {
+	return file_gddd_blockchain_v1_anchor_service_proto_rawDescGZIP(), []int{11}
+}
+
+// Đúng các trường của LedgerStatus trong contracts/openapi/blockchain-service.openapi.yaml.
+type GetLedgerStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Lớp đang là primary (khoá cấu hình ledger_primary_network). Không bao giờ UNSPECIFIED.
+	PrimaryNetwork AnchorNetwork `protobuf:"varint,1,opt,name=primary_network,json=primaryNetwork,proto3,enum=gddd.blockchain.v1.AnchorNetwork" json:"primary_network,omitempty"`
+	// Lớp ghi kép. Vắng mặt khi ledger_secondary_network = none (QT-AL4).
+	SecondaryNetwork *AnchorNetwork `protobuf:"varint,2,opt,name=secondary_network,json=secondaryNetwork,proto3,enum=gddd.blockchain.v1.AnchorNetwork,oneof" json:"secondary_network,omitempty"`
+	// Nhãn pha của lộ trình, chỉ để hiển thị.
+	PhaseLabel *string `protobuf:"bytes,3,opt,name=phase_label,json=phaseLabel,proto3,oneof" json:"phase_label,omitempty"`
+	// Đúng ba phần tử, mỗi AnchorNetwork một phần tử.
+	Layers        []*LedgerLayerStatus `protobuf:"bytes,4,rep,name=layers,proto3" json:"layers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLedgerStatusResponse) Reset() {
+	*x = GetLedgerStatusResponse{}
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLedgerStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLedgerStatusResponse) ProtoMessage() {}
+
+func (x *GetLedgerStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLedgerStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetLedgerStatusResponse) Descriptor() ([]byte, []int) {
+	return file_gddd_blockchain_v1_anchor_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GetLedgerStatusResponse) GetPrimaryNetwork() AnchorNetwork {
+	if x != nil {
+		return x.PrimaryNetwork
+	}
+	return AnchorNetwork_ANCHOR_NETWORK_UNSPECIFIED
+}
+
+func (x *GetLedgerStatusResponse) GetSecondaryNetwork() AnchorNetwork {
+	if x != nil && x.SecondaryNetwork != nil {
+		return *x.SecondaryNetwork
+	}
+	return AnchorNetwork_ANCHOR_NETWORK_UNSPECIFIED
+}
+
+func (x *GetLedgerStatusResponse) GetPhaseLabel() string {
+	if x != nil && x.PhaseLabel != nil {
+		return *x.PhaseLabel
+	}
+	return ""
+}
+
+func (x *GetLedgerStatusResponse) GetLayers() []*LedgerLayerStatus {
+	if x != nil {
+		return x.Layers
+	}
+	return nil
+}
+
+// Trạng thái một lớp sổ cái (LedgerLayerStatus của OpenAPI).
+type LedgerLayerStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Lớp.
+	Network AnchorNetwork `protobuf:"varint,1,opt,name=network,proto3,enum=gddd.blockchain.v1.AnchorNetwork" json:"network,omitempty"`
+	// Vai trò trong pha hiện tại. Vắng mặt với lớp chưa có vai trò (QT-AL2), khi đó status = NOT_CONNECTED.
+	Role *AnchorRole `protobuf:"varint,2,opt,name=role,proto3,enum=gddd.blockchain.v1.AnchorRole,oneof" json:"role,omitempty"`
+	// healthy, degraded, down, not_connected (QT-AL3). Không bao giờ UNSPECIFIED.
+	Status IntegrationStatus `protobuf:"varint,3,opt,name=status,proto3,enum=gddd.blockchain.v1.IntegrationStatus" json:"status,omitempty"`
+	// Cơ chế đồng thuận, chỉ với lớp chuỗi khối (IBFT 2.0 với besu). Vắng với local_hash_chain.
+	Consensus *string `protobuf:"bytes,4,opt,name=consensus,proto3,oneof" json:"consensus,omitempty"`
+	// Số validator của mạng (QT-AL5). Vắng với local_hash_chain và lớp chưa kết nối.
+	ValidatorCount *int32 `protobuf:"varint,5,opt,name=validator_count,json=validatorCount,proto3,oneof" json:"validator_count,omitempty"`
+	// Thời điểm lô gần nhất được xác nhận trên lớp.
+	LastAnchoredAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_anchored_at,json=lastAnchoredAt,proto3,oneof" json:"last_anchored_at,omitempty"`
+	// Số bản ghi còn chờ ghi mốc trên lớp. Luôn 0 với lớp không có vai trò (QT-AL2).
+	PendingCount int64 `protobuf:"varint,7,opt,name=pending_count,json=pendingCount,proto3" json:"pending_count,omitempty"`
+	// Thời điểm vào hàng đợi của bản ghi chờ lâu nhất.
+	OldestPendingAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=oldest_pending_at,json=oldestPendingAt,proto3,oneof" json:"oldest_pending_at,omitempty"`
+	// Chain ID của mạng EVM. Vắng với local_hash_chain.
+	ChainId *string `protobuf:"bytes,9,opt,name=chain_id,json=chainId,proto3,oneof" json:"chain_id,omitempty"`
+	// Số validator đang ký khối theo QT-AL7. Vắng với local_hash_chain, lớp chưa kết nối, mạng đứng và khi
+	// không đọc được; không suy từ validator_count.
+	ValidatorsOnline *int32 `protobuf:"varint,10,opt,name=validators_online,json=validatorsOnline,proto3,oneof" json:"validators_online,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *LedgerLayerStatus) Reset() {
+	*x = LedgerLayerStatus{}
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LedgerLayerStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LedgerLayerStatus) ProtoMessage() {}
+
+func (x *LedgerLayerStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_gddd_blockchain_v1_anchor_service_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LedgerLayerStatus.ProtoReflect.Descriptor instead.
+func (*LedgerLayerStatus) Descriptor() ([]byte, []int) {
+	return file_gddd_blockchain_v1_anchor_service_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *LedgerLayerStatus) GetNetwork() AnchorNetwork {
+	if x != nil {
+		return x.Network
+	}
+	return AnchorNetwork_ANCHOR_NETWORK_UNSPECIFIED
+}
+
+func (x *LedgerLayerStatus) GetRole() AnchorRole {
+	if x != nil && x.Role != nil {
+		return *x.Role
+	}
+	return AnchorRole_ANCHOR_ROLE_UNSPECIFIED
+}
+
+func (x *LedgerLayerStatus) GetStatus() IntegrationStatus {
+	if x != nil {
+		return x.Status
+	}
+	return IntegrationStatus_INTEGRATION_STATUS_UNSPECIFIED
+}
+
+func (x *LedgerLayerStatus) GetConsensus() string {
+	if x != nil && x.Consensus != nil {
+		return *x.Consensus
+	}
+	return ""
+}
+
+func (x *LedgerLayerStatus) GetValidatorCount() int32 {
+	if x != nil && x.ValidatorCount != nil {
+		return *x.ValidatorCount
+	}
+	return 0
+}
+
+func (x *LedgerLayerStatus) GetLastAnchoredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastAnchoredAt
+	}
+	return nil
+}
+
+func (x *LedgerLayerStatus) GetPendingCount() int64 {
+	if x != nil {
+		return x.PendingCount
+	}
+	return 0
+}
+
+func (x *LedgerLayerStatus) GetOldestPendingAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OldestPendingAt
+	}
+	return nil
+}
+
+func (x *LedgerLayerStatus) GetChainId() string {
+	if x != nil && x.ChainId != nil {
+		return *x.ChainId
+	}
+	return ""
+}
+
+func (x *LedgerLayerStatus) GetValidatorsOnline() int32 {
+	if x != nil && x.ValidatorsOnline != nil {
+		return *x.ValidatorsOnline
+	}
+	return 0
+}
+
 var File_gddd_blockchain_v1_anchor_service_proto protoreflect.FileDescriptor
 
 const file_gddd_blockchain_v1_anchor_service_proto_rawDesc = "" +
@@ -942,12 +1179,42 @@ const file_gddd_blockchain_v1_anchor_service_proto_rawDesc = "" +
 	"anchoredAt\x88\x01\x01\x12N\n" +
 	"\x0eevent_category\x18\x03 \x01(\x0e2'.gddd.blockchain.v1.AuditActionCategoryR\reventCategory\x12K\n" +
 	"\x10integrity_status\x18\x04 \x01(\x0e2 .gddd.blockchain.v1.AnchorStatusR\x0fintegrityStatusB\x0e\n" +
-	"\f_anchored_at2\x91\x04\n" +
+	"\f_anchored_at\"\x18\n" +
+	"\x16GetLedgerStatusRequest\"\xc5\x02\n" +
+	"\x17GetLedgerStatusResponse\x12J\n" +
+	"\x0fprimary_network\x18\x01 \x01(\x0e2!.gddd.blockchain.v1.AnchorNetworkR\x0eprimaryNetwork\x12S\n" +
+	"\x11secondary_network\x18\x02 \x01(\x0e2!.gddd.blockchain.v1.AnchorNetworkH\x00R\x10secondaryNetwork\x88\x01\x01\x12$\n" +
+	"\vphase_label\x18\x03 \x01(\tH\x01R\n" +
+	"phaseLabel\x88\x01\x01\x12=\n" +
+	"\x06layers\x18\x04 \x03(\v2%.gddd.blockchain.v1.LedgerLayerStatusR\x06layersB\x14\n" +
+	"\x12_secondary_networkB\x0e\n" +
+	"\f_phase_label\"\xa1\x05\n" +
+	"\x11LedgerLayerStatus\x12;\n" +
+	"\anetwork\x18\x01 \x01(\x0e2!.gddd.blockchain.v1.AnchorNetworkR\anetwork\x127\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x1e.gddd.blockchain.v1.AnchorRoleH\x00R\x04role\x88\x01\x01\x12=\n" +
+	"\x06status\x18\x03 \x01(\x0e2%.gddd.blockchain.v1.IntegrationStatusR\x06status\x12!\n" +
+	"\tconsensus\x18\x04 \x01(\tH\x01R\tconsensus\x88\x01\x01\x12,\n" +
+	"\x0fvalidator_count\x18\x05 \x01(\x05H\x02R\x0evalidatorCount\x88\x01\x01\x12I\n" +
+	"\x10last_anchored_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampH\x03R\x0elastAnchoredAt\x88\x01\x01\x12#\n" +
+	"\rpending_count\x18\a \x01(\x03R\fpendingCount\x12K\n" +
+	"\x11oldest_pending_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampH\x04R\x0foldestPendingAt\x88\x01\x01\x12\x1e\n" +
+	"\bchain_id\x18\t \x01(\tH\x05R\achainId\x88\x01\x01\x120\n" +
+	"\x11validators_online\x18\n" +
+	" \x01(\x05H\x06R\x10validatorsOnline\x88\x01\x01B\a\n" +
+	"\x05_roleB\f\n" +
+	"\n" +
+	"_consensusB\x12\n" +
+	"\x10_validator_countB\x13\n" +
+	"\x11_last_anchored_atB\x14\n" +
+	"\x12_oldest_pending_atB\v\n" +
+	"\t_chain_idB\x14\n" +
+	"\x12_validators_online2\xfd\x04\n" +
 	"\rAnchorService\x12s\n" +
 	"\x12SubmitAnchorRecord\x12-.gddd.blockchain.v1.SubmitAnchorRecordRequest\x1a..gddd.blockchain.v1.SubmitAnchorRecordResponse\x12|\n" +
 	"\x15GetRecordAnchorStatus\x120.gddd.blockchain.v1.GetRecordAnchorStatusRequest\x1a1.gddd.blockchain.v1.GetRecordAnchorStatusResponse\x12\x8b\x01\n" +
 	"\x1aBatchGetRecordAnchorStatus\x125.gddd.blockchain.v1.BatchGetRecordAnchorStatusRequest\x1a6.gddd.blockchain.v1.BatchGetRecordAnchorStatusResponse\x12\x7f\n" +
-	"\x16VerifyVerificationCode\x121.gddd.blockchain.v1.VerifyVerificationCodeRequest\x1a2.gddd.blockchain.v1.VerifyVerificationCodeResponseB\xd5\x01\n" +
+	"\x16VerifyVerificationCode\x121.gddd.blockchain.v1.VerifyVerificationCodeRequest\x1a2.gddd.blockchain.v1.VerifyVerificationCodeResponse\x12j\n" +
+	"\x0fGetLedgerStatus\x12*.gddd.blockchain.v1.GetLedgerStatusRequest\x1a+.gddd.blockchain.v1.GetLedgerStatusResponseB\xd5\x01\n" +
 	"\x16com.gddd.blockchain.v1B\x12AnchorServiceProtoP\x01Z=gddd-cantho/libs/go/gen/proto/gddd/blockchain/v1;blockchainv1\xa2\x02\x03GBX\xaa\x02\x12Gddd.Blockchain.V1\xca\x02\x12Gddd\\Blockchain\\V1\xe2\x02\x1eGddd\\Blockchain\\V1\\GPBMetadata\xea\x02\x14Gddd::Blockchain::V1b\x06proto3"
 
 var (
@@ -962,7 +1229,7 @@ func file_gddd_blockchain_v1_anchor_service_proto_rawDescGZIP() []byte {
 	return file_gddd_blockchain_v1_anchor_service_proto_rawDescData
 }
 
-var file_gddd_blockchain_v1_anchor_service_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_gddd_blockchain_v1_anchor_service_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_gddd_blockchain_v1_anchor_service_proto_goTypes = []any{
 	(*LedgerRecordKey)(nil),                    // 0: gddd.blockchain.v1.LedgerRecordKey
 	(*SubmitAnchorRecordRequest)(nil),          // 1: gddd.blockchain.v1.SubmitAnchorRecordRequest
@@ -975,53 +1242,67 @@ var file_gddd_blockchain_v1_anchor_service_proto_goTypes = []any{
 	(*LedgerAnchor)(nil),                       // 8: gddd.blockchain.v1.LedgerAnchor
 	(*VerifyVerificationCodeRequest)(nil),      // 9: gddd.blockchain.v1.VerifyVerificationCodeRequest
 	(*VerifyVerificationCodeResponse)(nil),     // 10: gddd.blockchain.v1.VerifyVerificationCodeResponse
-	(LedgerRecordType)(0),                      // 11: gddd.blockchain.v1.LedgerRecordType
-	(AnchorMode)(0),                            // 12: gddd.blockchain.v1.AnchorMode
-	(*timestamppb.Timestamp)(nil),              // 13: google.protobuf.Timestamp
-	(AnchorStatus)(0),                          // 14: gddd.blockchain.v1.AnchorStatus
-	(AnchorNetwork)(0),                         // 15: gddd.blockchain.v1.AnchorNetwork
-	(AnchorRole)(0),                            // 16: gddd.blockchain.v1.AnchorRole
-	(AnchorCrossCheckStatus)(0),                // 17: gddd.blockchain.v1.AnchorCrossCheckStatus
-	(AuditActionCategory)(0),                   // 18: gddd.blockchain.v1.AuditActionCategory
+	(*GetLedgerStatusRequest)(nil),             // 11: gddd.blockchain.v1.GetLedgerStatusRequest
+	(*GetLedgerStatusResponse)(nil),            // 12: gddd.blockchain.v1.GetLedgerStatusResponse
+	(*LedgerLayerStatus)(nil),                  // 13: gddd.blockchain.v1.LedgerLayerStatus
+	(LedgerRecordType)(0),                      // 14: gddd.blockchain.v1.LedgerRecordType
+	(AnchorMode)(0),                            // 15: gddd.blockchain.v1.AnchorMode
+	(*timestamppb.Timestamp)(nil),              // 16: google.protobuf.Timestamp
+	(AnchorStatus)(0),                          // 17: gddd.blockchain.v1.AnchorStatus
+	(AnchorNetwork)(0),                         // 18: gddd.blockchain.v1.AnchorNetwork
+	(AnchorRole)(0),                            // 19: gddd.blockchain.v1.AnchorRole
+	(AnchorCrossCheckStatus)(0),                // 20: gddd.blockchain.v1.AnchorCrossCheckStatus
+	(AuditActionCategory)(0),                   // 21: gddd.blockchain.v1.AuditActionCategory
+	(IntegrationStatus)(0),                     // 22: gddd.blockchain.v1.IntegrationStatus
 }
 var file_gddd_blockchain_v1_anchor_service_proto_depIdxs = []int32{
-	11, // 0: gddd.blockchain.v1.LedgerRecordKey.record_type:type_name -> gddd.blockchain.v1.LedgerRecordType
+	14, // 0: gddd.blockchain.v1.LedgerRecordKey.record_type:type_name -> gddd.blockchain.v1.LedgerRecordType
 	0,  // 1: gddd.blockchain.v1.SubmitAnchorRecordRequest.record:type_name -> gddd.blockchain.v1.LedgerRecordKey
-	12, // 2: gddd.blockchain.v1.SubmitAnchorRecordRequest.anchor_mode:type_name -> gddd.blockchain.v1.AnchorMode
-	13, // 3: gddd.blockchain.v1.SubmitAnchorRecordRequest.occurred_at:type_name -> google.protobuf.Timestamp
+	15, // 2: gddd.blockchain.v1.SubmitAnchorRecordRequest.anchor_mode:type_name -> gddd.blockchain.v1.AnchorMode
+	16, // 3: gddd.blockchain.v1.SubmitAnchorRecordRequest.occurred_at:type_name -> google.protobuf.Timestamp
 	7,  // 4: gddd.blockchain.v1.SubmitAnchorRecordResponse.status:type_name -> gddd.blockchain.v1.RecordAnchorStatus
 	0,  // 5: gddd.blockchain.v1.GetRecordAnchorStatusRequest.record:type_name -> gddd.blockchain.v1.LedgerRecordKey
 	7,  // 6: gddd.blockchain.v1.GetRecordAnchorStatusResponse.status:type_name -> gddd.blockchain.v1.RecordAnchorStatus
 	0,  // 7: gddd.blockchain.v1.BatchGetRecordAnchorStatusRequest.records:type_name -> gddd.blockchain.v1.LedgerRecordKey
 	7,  // 8: gddd.blockchain.v1.BatchGetRecordAnchorStatusResponse.statuses:type_name -> gddd.blockchain.v1.RecordAnchorStatus
 	0,  // 9: gddd.blockchain.v1.RecordAnchorStatus.record:type_name -> gddd.blockchain.v1.LedgerRecordKey
-	13, // 10: gddd.blockchain.v1.RecordAnchorStatus.queued_at:type_name -> google.protobuf.Timestamp
-	14, // 11: gddd.blockchain.v1.RecordAnchorStatus.primary_status:type_name -> gddd.blockchain.v1.AnchorStatus
-	13, // 12: gddd.blockchain.v1.RecordAnchorStatus.anchored_at:type_name -> google.protobuf.Timestamp
+	16, // 10: gddd.blockchain.v1.RecordAnchorStatus.queued_at:type_name -> google.protobuf.Timestamp
+	17, // 11: gddd.blockchain.v1.RecordAnchorStatus.primary_status:type_name -> gddd.blockchain.v1.AnchorStatus
+	16, // 12: gddd.blockchain.v1.RecordAnchorStatus.anchored_at:type_name -> google.protobuf.Timestamp
 	8,  // 13: gddd.blockchain.v1.RecordAnchorStatus.anchors:type_name -> gddd.blockchain.v1.LedgerAnchor
-	12, // 14: gddd.blockchain.v1.LedgerAnchor.anchor_mode:type_name -> gddd.blockchain.v1.AnchorMode
-	15, // 15: gddd.blockchain.v1.LedgerAnchor.network:type_name -> gddd.blockchain.v1.AnchorNetwork
-	16, // 16: gddd.blockchain.v1.LedgerAnchor.anchor_role:type_name -> gddd.blockchain.v1.AnchorRole
-	14, // 17: gddd.blockchain.v1.LedgerAnchor.status:type_name -> gddd.blockchain.v1.AnchorStatus
-	17, // 18: gddd.blockchain.v1.LedgerAnchor.cross_check_status:type_name -> gddd.blockchain.v1.AnchorCrossCheckStatus
-	13, // 19: gddd.blockchain.v1.LedgerAnchor.submitted_at:type_name -> google.protobuf.Timestamp
-	13, // 20: gddd.blockchain.v1.LedgerAnchor.confirmed_at:type_name -> google.protobuf.Timestamp
-	13, // 21: gddd.blockchain.v1.VerifyVerificationCodeResponse.anchored_at:type_name -> google.protobuf.Timestamp
-	18, // 22: gddd.blockchain.v1.VerifyVerificationCodeResponse.event_category:type_name -> gddd.blockchain.v1.AuditActionCategory
-	14, // 23: gddd.blockchain.v1.VerifyVerificationCodeResponse.integrity_status:type_name -> gddd.blockchain.v1.AnchorStatus
-	1,  // 24: gddd.blockchain.v1.AnchorService.SubmitAnchorRecord:input_type -> gddd.blockchain.v1.SubmitAnchorRecordRequest
-	3,  // 25: gddd.blockchain.v1.AnchorService.GetRecordAnchorStatus:input_type -> gddd.blockchain.v1.GetRecordAnchorStatusRequest
-	5,  // 26: gddd.blockchain.v1.AnchorService.BatchGetRecordAnchorStatus:input_type -> gddd.blockchain.v1.BatchGetRecordAnchorStatusRequest
-	9,  // 27: gddd.blockchain.v1.AnchorService.VerifyVerificationCode:input_type -> gddd.blockchain.v1.VerifyVerificationCodeRequest
-	2,  // 28: gddd.blockchain.v1.AnchorService.SubmitAnchorRecord:output_type -> gddd.blockchain.v1.SubmitAnchorRecordResponse
-	4,  // 29: gddd.blockchain.v1.AnchorService.GetRecordAnchorStatus:output_type -> gddd.blockchain.v1.GetRecordAnchorStatusResponse
-	6,  // 30: gddd.blockchain.v1.AnchorService.BatchGetRecordAnchorStatus:output_type -> gddd.blockchain.v1.BatchGetRecordAnchorStatusResponse
-	10, // 31: gddd.blockchain.v1.AnchorService.VerifyVerificationCode:output_type -> gddd.blockchain.v1.VerifyVerificationCodeResponse
-	28, // [28:32] is the sub-list for method output_type
-	24, // [24:28] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	15, // 14: gddd.blockchain.v1.LedgerAnchor.anchor_mode:type_name -> gddd.blockchain.v1.AnchorMode
+	18, // 15: gddd.blockchain.v1.LedgerAnchor.network:type_name -> gddd.blockchain.v1.AnchorNetwork
+	19, // 16: gddd.blockchain.v1.LedgerAnchor.anchor_role:type_name -> gddd.blockchain.v1.AnchorRole
+	17, // 17: gddd.blockchain.v1.LedgerAnchor.status:type_name -> gddd.blockchain.v1.AnchorStatus
+	20, // 18: gddd.blockchain.v1.LedgerAnchor.cross_check_status:type_name -> gddd.blockchain.v1.AnchorCrossCheckStatus
+	16, // 19: gddd.blockchain.v1.LedgerAnchor.submitted_at:type_name -> google.protobuf.Timestamp
+	16, // 20: gddd.blockchain.v1.LedgerAnchor.confirmed_at:type_name -> google.protobuf.Timestamp
+	16, // 21: gddd.blockchain.v1.VerifyVerificationCodeResponse.anchored_at:type_name -> google.protobuf.Timestamp
+	21, // 22: gddd.blockchain.v1.VerifyVerificationCodeResponse.event_category:type_name -> gddd.blockchain.v1.AuditActionCategory
+	17, // 23: gddd.blockchain.v1.VerifyVerificationCodeResponse.integrity_status:type_name -> gddd.blockchain.v1.AnchorStatus
+	18, // 24: gddd.blockchain.v1.GetLedgerStatusResponse.primary_network:type_name -> gddd.blockchain.v1.AnchorNetwork
+	18, // 25: gddd.blockchain.v1.GetLedgerStatusResponse.secondary_network:type_name -> gddd.blockchain.v1.AnchorNetwork
+	13, // 26: gddd.blockchain.v1.GetLedgerStatusResponse.layers:type_name -> gddd.blockchain.v1.LedgerLayerStatus
+	18, // 27: gddd.blockchain.v1.LedgerLayerStatus.network:type_name -> gddd.blockchain.v1.AnchorNetwork
+	19, // 28: gddd.blockchain.v1.LedgerLayerStatus.role:type_name -> gddd.blockchain.v1.AnchorRole
+	22, // 29: gddd.blockchain.v1.LedgerLayerStatus.status:type_name -> gddd.blockchain.v1.IntegrationStatus
+	16, // 30: gddd.blockchain.v1.LedgerLayerStatus.last_anchored_at:type_name -> google.protobuf.Timestamp
+	16, // 31: gddd.blockchain.v1.LedgerLayerStatus.oldest_pending_at:type_name -> google.protobuf.Timestamp
+	1,  // 32: gddd.blockchain.v1.AnchorService.SubmitAnchorRecord:input_type -> gddd.blockchain.v1.SubmitAnchorRecordRequest
+	3,  // 33: gddd.blockchain.v1.AnchorService.GetRecordAnchorStatus:input_type -> gddd.blockchain.v1.GetRecordAnchorStatusRequest
+	5,  // 34: gddd.blockchain.v1.AnchorService.BatchGetRecordAnchorStatus:input_type -> gddd.blockchain.v1.BatchGetRecordAnchorStatusRequest
+	9,  // 35: gddd.blockchain.v1.AnchorService.VerifyVerificationCode:input_type -> gddd.blockchain.v1.VerifyVerificationCodeRequest
+	11, // 36: gddd.blockchain.v1.AnchorService.GetLedgerStatus:input_type -> gddd.blockchain.v1.GetLedgerStatusRequest
+	2,  // 37: gddd.blockchain.v1.AnchorService.SubmitAnchorRecord:output_type -> gddd.blockchain.v1.SubmitAnchorRecordResponse
+	4,  // 38: gddd.blockchain.v1.AnchorService.GetRecordAnchorStatus:output_type -> gddd.blockchain.v1.GetRecordAnchorStatusResponse
+	6,  // 39: gddd.blockchain.v1.AnchorService.BatchGetRecordAnchorStatus:output_type -> gddd.blockchain.v1.BatchGetRecordAnchorStatusResponse
+	10, // 40: gddd.blockchain.v1.AnchorService.VerifyVerificationCode:output_type -> gddd.blockchain.v1.VerifyVerificationCodeResponse
+	12, // 41: gddd.blockchain.v1.AnchorService.GetLedgerStatus:output_type -> gddd.blockchain.v1.GetLedgerStatusResponse
+	37, // [37:42] is the sub-list for method output_type
+	32, // [32:37] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_gddd_blockchain_v1_anchor_service_proto_init() }
@@ -1034,13 +1315,15 @@ func file_gddd_blockchain_v1_anchor_service_proto_init() {
 	file_gddd_blockchain_v1_anchor_service_proto_msgTypes[7].OneofWrappers = []any{}
 	file_gddd_blockchain_v1_anchor_service_proto_msgTypes[8].OneofWrappers = []any{}
 	file_gddd_blockchain_v1_anchor_service_proto_msgTypes[10].OneofWrappers = []any{}
+	file_gddd_blockchain_v1_anchor_service_proto_msgTypes[12].OneofWrappers = []any{}
+	file_gddd_blockchain_v1_anchor_service_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gddd_blockchain_v1_anchor_service_proto_rawDesc), len(file_gddd_blockchain_v1_anchor_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

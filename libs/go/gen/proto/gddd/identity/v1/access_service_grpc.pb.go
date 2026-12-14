@@ -54,6 +54,7 @@ const (
 	AccessService_ResolveCitizenByNationalId_FullMethodName          = "/gddd.identity.v1.AccessService/ResolveCitizenByNationalId"
 	AccessService_ResolveRegistryBranch_FullMethodName               = "/gddd.identity.v1.AccessService/ResolveRegistryBranch"
 	AccessService_GetCitizenSignerIdentity_FullMethodName            = "/gddd.identity.v1.AccessService/GetCitizenSignerIdentity"
+	AccessService_ListCityWideOfficersByRole_FullMethodName          = "/gddd.identity.v1.AccessService/ListCityWideOfficersByRole"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -117,6 +118,13 @@ type AccessServiceClient interface {
 	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
 	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
 	GetCitizenSignerIdentity(ctx context.Context, in *GetCitizenSignerIdentityRequest, opts ...grpc.CallOption) (*GetCitizenSignerIdentityResponse, error)
+	// Thêm ở task T4.C2 phần E (đề xuất của tài liệu, từ báo cáo T4.11, CẦN CHỐT T4.11-PRIVACY-CITYWIDE). Cán bộ
+	// đang ACTIVE có vai trò đang hiệu lực role_code và có phạm vi dữ liệu toàn thành phố (officer_data_scope
+	// scope_kind = 'city', valid_to trống): người nhận thông báo của sự kiện không gắn phường, xã (admin_unit_code
+	// vắng hoặc null, ví dụ privacy_request.due_soon, .overdue, periodic_report.overdue của kỳ cấp thành phố).
+	// Không trả cán bộ có vai trò system_admin (ràng buộc 9). Không có ai: danh sách rỗng, không NOT_FOUND; bên gọi
+	// ghi nhật ký vận hành và không bỏ âm thầm. Phản hồi không có thông tin liên hệ.
+	ListCityWideOfficersByRole(ctx context.Context, in *ListCityWideOfficersByRoleRequest, opts ...grpc.CallOption) (*ListCityWideOfficersByRoleResponse, error)
 }
 
 type accessServiceClient struct {
@@ -237,6 +245,16 @@ func (c *accessServiceClient) GetCitizenSignerIdentity(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *accessServiceClient) ListCityWideOfficersByRole(ctx context.Context, in *ListCityWideOfficersByRoleRequest, opts ...grpc.CallOption) (*ListCityWideOfficersByRoleResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListCityWideOfficersByRoleResponse)
+	err := c.cc.Invoke(ctx, AccessService_ListCityWideOfficersByRole_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccessServiceServer is the server API for AccessService service.
 // All implementations must embed UnimplementedAccessServiceServer
 // for forward compatibility.
@@ -298,6 +316,13 @@ type AccessServiceServer interface {
 	// vụ document-service được gọi (mTLS, docs/09); bên gọi khác: PERMISSION_DENIED. Không ghi nhật ký giá trị
 	// trả về, không lưu số định danh ngoài lời gọi tới nhà cung cấp ký số. Không có công dân: NOT_FOUND.
 	GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error)
+	// Thêm ở task T4.C2 phần E (đề xuất của tài liệu, từ báo cáo T4.11, CẦN CHỐT T4.11-PRIVACY-CITYWIDE). Cán bộ
+	// đang ACTIVE có vai trò đang hiệu lực role_code và có phạm vi dữ liệu toàn thành phố (officer_data_scope
+	// scope_kind = 'city', valid_to trống): người nhận thông báo của sự kiện không gắn phường, xã (admin_unit_code
+	// vắng hoặc null, ví dụ privacy_request.due_soon, .overdue, periodic_report.overdue của kỳ cấp thành phố).
+	// Không trả cán bộ có vai trò system_admin (ràng buộc 9). Không có ai: danh sách rỗng, không NOT_FOUND; bên gọi
+	// ghi nhật ký vận hành và không bỏ âm thầm. Phản hồi không có thông tin liên hệ.
+	ListCityWideOfficersByRole(context.Context, *ListCityWideOfficersByRoleRequest) (*ListCityWideOfficersByRoleResponse, error)
 	mustEmbedUnimplementedAccessServiceServer()
 }
 
@@ -340,6 +365,9 @@ func (UnimplementedAccessServiceServer) ResolveRegistryBranch(context.Context, *
 }
 func (UnimplementedAccessServiceServer) GetCitizenSignerIdentity(context.Context, *GetCitizenSignerIdentityRequest) (*GetCitizenSignerIdentityResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCitizenSignerIdentity not implemented")
+}
+func (UnimplementedAccessServiceServer) ListCityWideOfficersByRole(context.Context, *ListCityWideOfficersByRoleRequest) (*ListCityWideOfficersByRoleResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListCityWideOfficersByRole not implemented")
 }
 func (UnimplementedAccessServiceServer) mustEmbedUnimplementedAccessServiceServer() {}
 func (UnimplementedAccessServiceServer) testEmbeddedByValue()                       {}
@@ -560,6 +588,24 @@ func _AccessService_GetCitizenSignerIdentity_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_ListCityWideOfficersByRole_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListCityWideOfficersByRoleRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ListCityWideOfficersByRole(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ListCityWideOfficersByRole_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ListCityWideOfficersByRole(ctx, req.(*ListCityWideOfficersByRoleRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccessService_ServiceDesc is the grpc.ServiceDesc for AccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -610,6 +656,10 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCitizenSignerIdentity",
 			Handler:    _AccessService_GetCitizenSignerIdentity_Handler,
+		},
+		{
+			MethodName: "ListCityWideOfficersByRole",
+			Handler:    _AccessService_ListCityWideOfficersByRole_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

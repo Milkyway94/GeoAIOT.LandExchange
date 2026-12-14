@@ -206,6 +206,7 @@ ALLOW = {
  # ten bang / cot khac
  "admin_unit_provisional":"co danh dau tam thoi o tang ung dung",
  "connector_unavailable":"ma ly do tra cuu thu cong",
+ "filed_after_deadline":"truong suy ra cua Complaint (contracts/openapi, QT-K2, T4.C2), khong phai cot", "return_url":"truong than POST /payment-orders/{id}/transactions (contracts/openapi, QT-F28, T4.C2), khong phai cot", "code_verifier":"tham so PKCE cua OAuth 2.0 (RFC 7636), giu o identity-service theo state, khong phai cot",
  "transaction_lock":"da sua; con lai la ten khai niem",
  "officer_ip_allowlist":"khoa system_setting",
  "block_submit_when_article55_failed":"khoa system_setting",

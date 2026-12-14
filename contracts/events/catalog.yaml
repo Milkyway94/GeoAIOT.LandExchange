@@ -559,6 +559,19 @@ events:
     kafka_topic: "gddd.domain.privacy_request"
     partition_key: "payload.request_id"
     partition_key_status: "de_xuat"
+  - name: "periodic_report.overdue"
+    version: 1
+    schema: "schemas/periodic_report.overdue.v1.schema.json"
+    aggregate_type: "periodic_report"
+    emitted_when: "Kỳ báo cáo định kỳ quá hạn nộp mà chưa chốt (QT-PP7; đề xuất của tài liệu, task T4.C2)"
+    producers: [reporting-service]
+    producers_status: "de_xuat"   # T4.C2
+    consumers_doc: "notification (lãnh đạo đơn vị)"
+    consumers: [notification-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.periodic_report"
+    partition_key: "payload.periodic_report_id"
+    partition_key_status: "de_xuat"
   - name: "sync.started"
     version: 1
     schema: "schemas/sync.started.v1.schema.json"

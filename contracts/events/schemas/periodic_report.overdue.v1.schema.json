@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "periodic_report.overdue v1",
+  "description": "Sự kiện periodic_report.overdue theo docs/04-api.md mục 4.2. Phát một lần khi kỳ báo cáo định kỳ quá due_at mà chưa chốt và chuyển status = overdue (QT-PP7). Hệ thống không tự chốt kỳ hộ. Đề xuất của tài liệu (task T4.C2, từ báo cáo T4.1), không phải bản chốt. Không chứa số liệu của kỳ.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "periodic_report.overdue"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "periodic_report"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "periodic_report_id",
+        "schedule_code",
+        "period_label",
+        "due_at"
+      ],
+      "properties": {
+        "periodic_report_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "schedule_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "periodic_report.schedule_code."
+        },
+        "period_label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "periodic_report.period_label."
+        },
+        "due_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        },
+        "admin_unit_code": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/admin_unit_code"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "periodic_report.admin_unit_code; vắng hoặc null là kỳ cấp thành phố, người nhận toàn thành phố."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "unevaluatedProperties": false
+}

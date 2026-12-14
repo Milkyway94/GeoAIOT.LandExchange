@@ -52,8 +52,8 @@ enum AnchorCrossCheckStatus {
   ANCHOR_CROSS_CHECK_STATUS_MISMATCHED = 4;
 }
 
-// Postgres: ledger_record_type. Danh sách đóng mười một loại bản ghi bắt buộc ghi mốc
-// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc mười một loại này.
+// Postgres: ledger_record_type. Danh sách đóng mười ba loại bản ghi bắt buộc ghi mốc
+// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc mười ba loại này.
 enum LedgerRecordType {
   LEDGER_RECORD_TYPE_UNSPECIFIED = 0;
   LEDGER_RECORD_TYPE_CASE_APPROVAL = 1;
@@ -69,6 +69,12 @@ enum LedgerRecordType {
   LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION = 10;
   // Thêm ở task T4.C1 (đề xuất, blockchain V007): đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ.
   LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD = 11;
+  // Thêm ở task T4.C2 (đề xuất, blockchain V008, CC-233): thay đổi cấu hình có hiệu lực, phê duyệt hoặc từ chối
+  // đề nghị thay đổi cấu hình (dòng system_setting_history change_kind applied, approved, rejected; QT-S6).
+  LEDGER_RECORD_TYPE_SETTING_CHANGE = 12;
+  // Thêm ở task T4.C2 (đề xuất, blockchain V008, CC-233): văn bản trả lời cuối cùng của phản ánh, khiếu nại,
+  // tố cáo (complaint_response có is_final = true; QT-K8).
+  LEDGER_RECORD_TYPE_COMPLAINT_RESPONSE = 13;
 }
 
 // Postgres: audit_action_category. Dùng cho event_category của tra cứu mã xác minh.
@@ -82,4 +88,15 @@ enum AuditActionCategory {
   AUDIT_ACTION_CATEGORY_PERMISSION_CHANGE = 6;
   AUDIT_ACTION_CATEGORY_INTEGRATION = 7;
   AUDIT_ACTION_CATEGORY_DATA_ACCESS = 8;
+}
+
+// Postgres: integration_status. Trạng thái một lớp sổ cái trong GetLedgerStatus (docs/04 QT-AL3: bốn giá trị,
+// không có failing). Thêm ở task T4.C2. Enum Postgres định nghĩa ở db/land_parcel (trạng thái đầu nối); dùng
+// chung giá trị, không phải cột của blockchain-service.
+enum IntegrationStatus {
+  INTEGRATION_STATUS_UNSPECIFIED = 0;
+  INTEGRATION_STATUS_HEALTHY = 1;
+  INTEGRATION_STATUS_DEGRADED = 2;
+  INTEGRATION_STATUS_DOWN = 3;
+  INTEGRATION_STATUS_NOT_CONNECTED = 4;
 }

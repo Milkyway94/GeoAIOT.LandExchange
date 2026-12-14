@@ -57,6 +57,7 @@ Chọn theo ngữ nghĩa chuẩn của gRPC (tài liệu `google.rpc.Code`), kh�
 | 403 | `PERMISSION_DENIED` | `CONSENT_REQUIRED` → `FAILED_PRECONDITION` (thiếu đồng ý là trạng thái của hồ sơ người dùng, không phải thiếu quyền) |
 | 404 | `NOT_FOUND` | — |
 | 409 | `ABORTED` | `CONFLICT_DUPLICATE`, `IDEMPOTENCY_KEY_REUSED` → `ALREADY_EXISTS`; `PAYMENT_ALREADY_SETTLED`, `LEDGER_CUTOVER_NOT_READY` → `FAILED_PRECONDITION` (đọc lại rồi gọi lại vẫn lỗi) |
+| 410 | `FAILED_PRECONDITION` | — |
 | 422 | `FAILED_PRECONDITION` | `AUTH_PASSWORD_POLICY_VIOLATION`, `SESSION_REVOKE_REASON_REQUIRED`, `CASE_REJECT_REASON_REQUIRED` → `INVALID_ARGUMENT` (lỗi ở chính đối số) |
 | 429 | `RESOURCE_EXHAUSTED` | — |
 | 500 | `INTERNAL` | — |
@@ -73,6 +74,12 @@ chữ ký số sai hoặc chứng thư không hợp lệ) → `PERMISSION_DENIED
 (HTTP 404, bản ghi nhật ký không thuộc diện ghi mốc) → `NOT_FOUND`. Ánh xạ `SQLSTATE` sang mã chương 04
 (23505, 23503, 23514, 23502, 23000/P0001, 40001/40P01, 42501) ở chương 04 mục 1.5, đoạn "Ánh xạ lỗi
 cơ sở dữ liệu dùng chung"; hai thư viện lỗi hiện thực một lần cho mọi service (đề xuất, báo cáo T2.6).
+
+Task T4.C2 thêm dòng HTTP 410 (từ báo cáo T4.12, `DOCUMENT_DESTROYED`, chương 04 mục 1.5): tài liệu đã tiêu huỷ
+theo thời hạn lưu trữ là trạng thái hệ thống, gọi lại y nguyên vẫn lỗi, nên `FAILED_PRECONDITION` (không
+`NOT_FOUND`: bản ghi còn, chỉ nội dung đã huỷ). Đây là dòng mặc định, không thêm ngoại lệ. Hai thư viện
+phải xoá `DOCUMENT_DESTROYED` khỏi danh sách chờ `PendingLoiRows` (`libs/dotnet/tests/Gddd.Errors.Tests/GrpcErrorsTests.cs`)
+và `pendingLOIRows` (`libs/go/apperr/grpcmap_test.go`); kiểm thử hai bên đỏ nhắc việc này cho tới khi xoá.
 
 Mã HTTP mà service ở biên trả ra luôn lấy từ cột HTTP của chương 04 theo mã trong
 `ErrorInfo.reason`, không suy ngược từ mã gRPC.

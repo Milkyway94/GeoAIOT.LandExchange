@@ -55,6 +55,7 @@ const (
 	AnchorService_GetRecordAnchorStatus_FullMethodName      = "/gddd.blockchain.v1.AnchorService/GetRecordAnchorStatus"
 	AnchorService_BatchGetRecordAnchorStatus_FullMethodName = "/gddd.blockchain.v1.AnchorService/BatchGetRecordAnchorStatus"
 	AnchorService_VerifyVerificationCode_FullMethodName     = "/gddd.blockchain.v1.AnchorService/VerifyVerificationCode"
+	AnchorService_GetLedgerStatus_FullMethodName            = "/gddd.blockchain.v1.AnchorService/GetLedgerStatus"
 )
 
 // AnchorServiceClient is the client API for AnchorService service.
@@ -81,6 +82,13 @@ type AnchorServiceClient interface {
 	// Đề xuất: bên gọi nội bộ của phương thức này chưa nêu trong chương 02/04; endpoint công khai
 	// do chính blockchain-service phục vụ. Giữ phương thức để mọi đường tra mã dùng chung một hợp đồng.
 	VerifyVerificationCode(ctx context.Context, in *VerifyVerificationCodeRequest, opts ...grpc.CallOption) (*VerifyVerificationCodeResponse, error)
+	// Thêm ở task T4.C2 (đề xuất của tài liệu, từ báo cáo T4.5). Trạng thái ba lớp sổ cái, cùng nguồn và cùng
+	// nghĩa với GET /api/v1/admin/ledger/status (docs/04 mục 3.13a, QT-AL1–QT-AL7), để transaction-service kiểm
+	// điều kiện cutover khi đổi ledger_primary_network (QT-S2a, QT-S2c): lớp đích healthy, pending_count = 0, lớp
+	// đích không not_connected. Không đổi gì; không có tham số bật tắt ghi mốc. Bên gọi không đọc được (UNAVAILABLE,
+	// DEADLINE_EXCEEDED) thì coi như điều kiện không xác nhận được và từ chối cutover (LEDGER_CUTOVER_NOT_READY).
+	// Lời gọi nội bộ giữa service, không kiểm mã quyền cán bộ (quyền config.automation do transaction-service kiểm).
+	GetLedgerStatus(ctx context.Context, in *GetLedgerStatusRequest, opts ...grpc.CallOption) (*GetLedgerStatusResponse, error)
 }
 
 type anchorServiceClient struct {
@@ -131,6 +139,16 @@ func (c *anchorServiceClient) VerifyVerificationCode(ctx context.Context, in *Ve
 	return out, nil
 }
 
+func (c *anchorServiceClient) GetLedgerStatus(ctx context.Context, in *GetLedgerStatusRequest, opts ...grpc.CallOption) (*GetLedgerStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetLedgerStatusResponse)
+	err := c.cc.Invoke(ctx, AnchorService_GetLedgerStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AnchorServiceServer is the server API for AnchorService service.
 // All implementations must embed UnimplementedAnchorServiceServer
 // for forward compatibility.
@@ -155,6 +173,13 @@ type AnchorServiceServer interface {
 	// Đề xuất: bên gọi nội bộ của phương thức này chưa nêu trong chương 02/04; endpoint công khai
 	// do chính blockchain-service phục vụ. Giữ phương thức để mọi đường tra mã dùng chung một hợp đồng.
 	VerifyVerificationCode(context.Context, *VerifyVerificationCodeRequest) (*VerifyVerificationCodeResponse, error)
+	// Thêm ở task T4.C2 (đề xuất của tài liệu, từ báo cáo T4.5). Trạng thái ba lớp sổ cái, cùng nguồn và cùng
+	// nghĩa với GET /api/v1/admin/ledger/status (docs/04 mục 3.13a, QT-AL1–QT-AL7), để transaction-service kiểm
+	// điều kiện cutover khi đổi ledger_primary_network (QT-S2a, QT-S2c): lớp đích healthy, pending_count = 0, lớp
+	// đích không not_connected. Không đổi gì; không có tham số bật tắt ghi mốc. Bên gọi không đọc được (UNAVAILABLE,
+	// DEADLINE_EXCEEDED) thì coi như điều kiện không xác nhận được và từ chối cutover (LEDGER_CUTOVER_NOT_READY).
+	// Lời gọi nội bộ giữa service, không kiểm mã quyền cán bộ (quyền config.automation do transaction-service kiểm).
+	GetLedgerStatus(context.Context, *GetLedgerStatusRequest) (*GetLedgerStatusResponse, error)
 	mustEmbedUnimplementedAnchorServiceServer()
 }
 
@@ -176,6 +201,9 @@ func (UnimplementedAnchorServiceServer) BatchGetRecordAnchorStatus(context.Conte
 }
 func (UnimplementedAnchorServiceServer) VerifyVerificationCode(context.Context, *VerifyVerificationCodeRequest) (*VerifyVerificationCodeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method VerifyVerificationCode not implemented")
+}
+func (UnimplementedAnchorServiceServer) GetLedgerStatus(context.Context, *GetLedgerStatusRequest) (*GetLedgerStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLedgerStatus not implemented")
 }
 func (UnimplementedAnchorServiceServer) mustEmbedUnimplementedAnchorServiceServer() {}
 func (UnimplementedAnchorServiceServer) testEmbeddedByValue()                       {}
@@ -270,6 +298,24 @@ func _AnchorService_VerifyVerificationCode_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AnchorService_GetLedgerStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLedgerStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AnchorServiceServer).GetLedgerStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AnchorService_GetLedgerStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AnchorServiceServer).GetLedgerStatus(ctx, req.(*GetLedgerStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AnchorService_ServiceDesc is the grpc.ServiceDesc for AnchorService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -292,6 +338,10 @@ var AnchorService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "VerifyVerificationCode",
 			Handler:    _AnchorService_VerifyVerificationCode_Handler,
+		},
+		{
+			MethodName: "GetLedgerStatus",
+			Handler:    _AnchorService_GetLedgerStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
