@@ -660,7 +660,9 @@ events:
     version: 1
     schema: "schemas/audit.anchor_failed.v1.schema.json"
     aggregate_type: "blockchain_anchor"
-    emitted_when: "Ghi mốc thất bại sau khi hết số lần thử lại"
+    # T5.4: sửa câu cho khớp hiện thực T5.3 và quy tắc besu_revert (docs/05 mục 5.19): không có
+    # "hết số lần thử lại" vì ghi mốc thử lại không giới hạn; chỉ phát khi lô chuyển failed.
+    emitted_when: "Lô ghi mốc chuyển `failed`: sai lệch toàn vẹn hoặc hợp đồng ghi mốc từ chối (revert); lô vẫn được kiểm lại, không bị bỏ"
     producers: [blockchain-service]
     producers_status: "de_xuat"
     consumers_doc: "notification (quản trị hệ thống)"

@@ -1,6 +1,7 @@
 # Kiểm hợp đồng: các lệnh ở CLAUDE.md mục "Lệnh kiểm tra hiện có", buf lint/breaking,
 # bản gộp không sửa tay, nạp migration lên PostgreSQL 16 + PostGIS thật và chạy
-# specs/kiem-thu-rang-buoc.sql (task T1.4, docs/13 mục 13.7, docs/02 mục 6.3).
+# specs/kiem-thu-rang-buoc.sql (task T1.4, docs/13 mục 13.7, docs/02 mục 6.3); hợp đồng
+# Solidity contracts/solidity (task T5.4: forge test, fmt, ABI, véc-tơ Merkle, binding abigen).
 # Không có bước deploy.
 name: contracts
 
@@ -12,6 +13,11 @@ on:
       - "specs/**"
       - "docs/**"
       - "kiem-tra-*.py"
+      # Job solidity: mã Merkle lớp 1 sinh véc-tơ kiểm thử, binding abigen sinh từ ABI.
+      - "services-go/blockchain/internal/merkle/**"
+      - "services-go/blockchain/internal/ledger/anchorregistry/**"
+      - "services-go/blockchain/scripts/sinh-abigen.sh"
+      - "services-go/blockchain/go.mod"
       - ".github/workflows/contracts.yml"
       - ".github/scripts/**"
       - ".github/requirements-*.txt"
@@ -23,6 +29,11 @@ on:
       - "specs/**"
       - "docs/**"
       - "kiem-tra-*.py"
+      # Job solidity: mã Merkle lớp 1 sinh véc-tơ kiểm thử, binding abigen sinh từ ABI.
+      - "services-go/blockchain/internal/merkle/**"
+      - "services-go/blockchain/internal/ledger/anchorregistry/**"
+      - "services-go/blockchain/scripts/sinh-abigen.sh"
+      - "services-go/blockchain/go.mod"
       - ".github/workflows/contracts.yml"
       - ".github/scripts/**"
       - ".github/requirements-*.txt"
@@ -36,6 +47,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  GO_VERSION: "1.25.x"
   BUF_VERSION: "1.76.0"
   # sha256 của buf-Linux-x86_64 lấy từ sha256.txt của bản phát hành v1.76.0.
   BUF_SHA256: "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
@@ -207,3 +219,36 @@ jobs:
           exit "$rc"
       - name: Số dòng ERROR đúng kỳ vọng
         run: python3 -I .github/scripts/dem-loi-rang-buoc.py "$RUNNER_TEMP/kiem-thu.txt"
+
+  solidity:
+    name: Hợp đồng Solidity ghi mốc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/solidity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # forge.sh chạy forge trong Docker (ảnh Foundry ghim theo digest); sinh-vector-merkle.sh chạy Go
+      # trong Docker. Docker có sẵn trên runner ubuntu-24.04.
+      - name: Docker có sẵn
+        run: docker version --format 'Docker {{.Server.Version}}'
+      - name: forge test
+        run: ./forge.sh test
+      - name: forge fmt --check
+        run: ./forge.sh fmt --check
+      - name: ABI và bytecode khớp mã nguồn (không hàm sửa, xoá, tạm dừng; không PUSH0)
+        run: ./sinh-abi.sh --check
+      - name: Véc-tơ Merkle khớp mã lớp 1 (services-go/blockchain/internal/merkle)
+        run: ./sinh-vector-merkle.sh --check
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: services-go/blockchain/go.sum
+      - name: Binding abigen của blockchain-service khớp ABI
+        working-directory: services-go/blockchain
+        env:
+          GDDD_TOOLS_BIN: ${{ runner.temp }}/abigen-bin
+        run: bash scripts/sinh-abigen.sh --check
