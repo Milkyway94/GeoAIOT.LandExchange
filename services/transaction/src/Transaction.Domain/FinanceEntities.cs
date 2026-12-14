@@ -163,6 +163,21 @@ public sealed class EscrowDeposit : ICaseContent
 
     public string? ResolutionBasis { get; set; }
 
+    /// <summary>Lần đóng tranh chấp gần nhất (transaction V008).</summary>
+    public DateTimeOffset? DisputeClosedAt { get; set; }
+
+    /// <summary>parties_agreement_notarized hoặc court_judgment (chk_escrow_dispute_kind).</summary>
+    public string? DisputeResolutionKind { get; set; }
+
+    /// <summary>Số văn bản căn cứ.</summary>
+    public string? DisputeResolutionDocumentNo { get; set; }
+
+    /// <summary>Ngày văn bản căn cứ.</summary>
+    public DateOnly? DisputeResolutionDocumentDate { get; set; }
+
+    /// <summary>SHA-256 tệp văn bản, 32 byte.</summary>
+    public byte[]? DisputeResolutionDocumentSha256 { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }

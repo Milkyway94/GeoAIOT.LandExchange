@@ -54,6 +54,7 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
     public static readonly string[] FinancePermissions =
     [
         "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
+        "case.register", "escrow.dispute.record",
     ];
 
     /// <summary>Cán bộ hai vai trò mà identity-service chưa trả permission_codes theo vai trò (bản trước T2.C10).</summary>
@@ -71,12 +72,14 @@ public sealed class FakeOfficerAccess : IOfficerAccessProvider, IOfficerScopeChe
             "case.list", "case.read", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.reject",
             "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
             "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read",
+            "case.register", "escrow.dispute.record",
         ],
         ["unit_leader"] =
         [
             "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve", "case.approve.dual",
             "case.reject", "case.request_supplement", "case.reassign", "case.internal_note", "case.suspend",
             "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run", "treasury.reconcile.read",
+            "case.register", "escrow.dispute.record",
         ],
         ["system_admin"] = ["officer.manage", "system_setting.update"],
     };
@@ -175,8 +178,19 @@ public sealed class FakeCitizens : ICitizenDirectory
         }
 
         Guid? organization = RepresentedOrganizations.TryGetValue(id, out var org) ? org : null;
-        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization));
+        byte[]? hash = NationalIds.TryGetValue(id, out var nationalId) ? HashOf(nationalId) : null;
+        return Task.FromResult<CitizenLookup?>(new CitizenLookup(id, !Locked.ContainsKey(id), organization, hash));
     }
+
+    /// <summary>Số định danh giả lập của công dân (citizen.national_id_hash trả ở ResolveCitizenBySubject, QT-C19).</summary>
+    public ConcurrentDictionary<Guid, string> NationalIds { get; } = new();
+
+    /// <summary>Số định danh giả lập 12 chữ số, không trùng giữa các lần gọi (DỮ LIỆU GIẢ LẬP).</summary>
+    public static string NewNationalId() => "0929" + Random.Shared.NextInt64(0, 100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Băm như NationalIdHasher với muối của ServiceFixture.</summary>
+    public static byte[] HashOf(string nationalId) =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(nationalId.Trim() + ServiceFixture.NationalIdPepper));
 }
 
 /// <summary>
@@ -321,6 +335,11 @@ public sealed class FakeOfficerDirectory : IOfficerDirectory
 
     public Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken) =>
         Task.FromResult(adminUnitCode == Seed.UnitTa ? new RegistryBranchInfo(BranchId, "GL-I", "Chi nhánh giả lập khu vực I", null) : null);
+
+    /// <summary>Họ tên giả lập cho nhãn actor_label (QT-AA1); cán bộ không có trong danh sách thì null (ghi tên vai trò).</summary>
+    public Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken) =>
+        Task.FromResult(officerId == FakeOfficerAccess.OfficerTa ? "Cán bộ Giả Lập A"
+            : officerId == FakeOfficerAccess.LeaderTa ? "Lãnh đạo Giả Lập" : null);
 }
 
 /// <summary>
@@ -381,44 +400,5 @@ public sealed class FakeSignatures : ISignatureVerifier
         return Task.FromResult(signature.SignatureId.StartsWith(InvalidPrefix, StringComparison.Ordinal)
             ? new SignatureCheck(false, "certificate_revoked")
             : new SignatureCheck(true, null));
-    }
-}
-
-/// <summary>
-/// Giả lập cổng thanh toán qua integration-gateway (CHỜ HỢP ĐỒNG, task T3.2): trả đường chuyển giả lập, ghi lại yêu cầu.
-/// </summary>
-public sealed class FakePaymentGateway : IPaymentGateway
-{
-    public ConcurrentQueue<GatewayPaymentRequest> Requests { get; } = new();
-
-    public Task<GatewayPaymentSession> CreatePaymentAsync(GatewayPaymentRequest request, CancellationToken cancellationToken)
-    {
-        Requests.Enqueue(request);
-        return Task.FromResult(new GatewayPaymentSession("https://thanhtoan.gia-lap.invalid/pay/" + request.PaymentTransactionId.ToString("N"), "dvcqg-gia-lap", null));
-    }
-}
-
-/// <summary>Giả lập sao kê Kho bạc qua integration-gateway (CHỜ HỢP ĐỒNG, task T3.2). DỮ LIỆU GIẢ LẬP.</summary>
-public sealed class FakeTreasury : ITreasuryStatementSource
-{
-    public ConcurrentBag<TreasuryStatementLine> Lines { get; } = [];
-
-    public Task<IReadOnlyList<TreasuryStatementLine>> ListAsync(DateTimeOffset windowStart, DateTimeOffset windowEnd, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<TreasuryStatementLine>>([.. Lines.Where(l => l.OccurredAt >= windowStart && l.OccurredAt <= windowEnd)]);
-
-    public TreasuryStatementLine Credit(string memo, long amount, string? treasuryRef = null)
-    {
-        var at = DateTimeOffset.UtcNow.AddMinutes(-5);
-        var line = new TreasuryStatementLine(treasuryRef ?? "KB-GL-" + Guid.NewGuid().ToString("N")[..12], "GL-ACC", "credit", amount, memo, DateOnly.FromDateTime(at.UtcDateTime), at);
-        Lines.Add(line);
-        return line;
-    }
-
-    public TreasuryStatementLine Debit(string treasuryRef, long amount)
-    {
-        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
-        var line = new TreasuryStatementLine(treasuryRef, "GL-HOLD", "debit", amount, null, DateOnly.FromDateTime(at.UtcDateTime), at);
-        Lines.Add(line);
-        return line;
     }
 }

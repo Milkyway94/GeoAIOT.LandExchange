@@ -120,6 +120,7 @@ public static class ActorResolution
             sp.GetRequiredService<DataScopeAccessor>().Set(scope);
             var actor = sp.GetRequiredService<ActorContext>();
             actor.SetOfficer(officerId, access.Roles.Select(r => r.RoleCode), access.PermissionCodes);
+            actor.SetOfficerFullName(await sp.GetRequiredService<IOfficerAccessProvider>().GetOfficerNameAsync(officerId, http.RequestAborted));
             actor.RequestId = http.TraceIdentifier;
             return await next(ctx);
         });

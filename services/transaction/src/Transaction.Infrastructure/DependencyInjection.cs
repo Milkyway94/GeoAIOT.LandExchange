@@ -52,6 +52,8 @@ public static class DependencyInjection
         services.AddScoped<EscrowCommands>();
         services.AddScoped<ReconciliationService>();
         services.AddScoped<CaseStepCommands>();
+        services.AddScoped<PartyLinker>();
+        services.AddScoped<IntegrationResultCommands>();
         services.AddScoped<ISystemScope, SystemScope>();
         services.TryAddSingleton<INationalIdHasher, NationalIdHasher>();
 
@@ -65,6 +67,11 @@ public static class DependencyInjection
         services.AddGrpcClient<Gddd.Document.V1.DocumentService.DocumentServiceClient>(o => o.Address = Require(endpoints.Document, "Document"));
         services.AddGrpcClient<Gddd.Blockchain.V1.AnchorService.AnchorServiceClient>(o => o.Address = Require(endpoints.Blockchain, "Blockchain"));
         services.AddGrpcClient<Gddd.Identity.V1.AccessService.AccessServiceClient>(o => o.Address = Require(endpoints.Identity, "Identity"));
+        var gateway = Require(endpoints.IntegrationGateway, "IntegrationGateway");
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.PaymentGatewayService.PaymentGatewayServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.TreasuryService.TreasuryServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.NotaryService.NotaryServiceClient>(o => o.Address = gateway);
+        services.AddGrpcClient<Gddd.Integrationgateway.V1.TaxService.TaxServiceClient>(o => o.Address = gateway);
         services.TryAddScoped<IParcelDirectory, GrpcParcelDirectory>();
         services.TryAddScoped<IReferencePriceSource, GrpcReferencePriceSource>();
         services.TryAddScoped<IDocumentDirectory, GrpcDocumentDirectory>();
@@ -76,9 +83,12 @@ public static class DependencyInjection
         services.TryAddScoped<IOfficerDirectory, GrpcOfficerDirectory>();
         // Kiểm chữ ký số (QT-SIG1): không có hiện thực nào bỏ qua bước kiểm.
         services.TryAddScoped<ISignatureVerifier, GrpcSignatureVerifier>();
-        // Cổng thanh toán, sao kê Kho bạc: integration-gateway chưa có RPC trong contracts/proto (báo cáo T3.2).
-        services.TryAddScoped<IPaymentGateway, PendingContractPaymentGateway>();
-        services.TryAddScoped<ITreasuryStatementSource, PendingContractTreasurySource>();
+        // Cổng thanh toán, Kho bạc, Thuế, công chứng: qua integration-gateway (gRPC, task T3.C1).
+        services.TryAddScoped<IPaymentGateway, GrpcPaymentGateway>();
+        services.TryAddScoped<ITreasuryStatementSource, GrpcTreasurySource>();
+        services.TryAddScoped<ITreasuryMismatchRegistry, GrpcTreasuryMismatchRegistry>();
+        services.TryAddScoped<INotaryGateway, GrpcNotaryGateway>();
+        services.TryAddScoped<ITaxGateway, GrpcTaxGateway>();
 
         services.Configure<ConsumerOptions>(configuration.GetSection(ConsumerOptions.SectionName));
         // CẦN CHỐT: T2.6-IDEMPOTENCY-STORE — Redis khi chạy nhiều bản; hiện là bộ nhớ trong tiến trình.
@@ -94,6 +104,13 @@ public static class DependencyInjection
         services.AddSingleton<SessionRevocationList>();
         services.AddSingleton<SessionRevokedProcessor>();
         services.AddHostedService<SessionRevokedConsumer>();
+        // Kết quả liên thông (task T3.C1) và gửi hồ sơ công chứng, thuế theo trạng thái hồ sơ.
+        services.AddSingleton<IntegrationEventProcessor>();
+        services.AddHostedService<PaymentResultConsumer>();
+        services.AddHostedService<TreasuryEntryConsumer>();
+        services.AddHostedService<NotaryResultConsumer>();
+        services.AddHostedService<TaxNoticeConsumer>();
+        services.AddHostedService<CaseIntegrationConsumer>();
         services.AddHostedService<CaseTimersService>();
         services.AddHostedService<TreasuryReconcileScheduler>();
 

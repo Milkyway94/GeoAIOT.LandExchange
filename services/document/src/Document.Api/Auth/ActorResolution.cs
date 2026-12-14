@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Gddd.DataScope;
 using Gddd.Document.Application;
+using Gddd.Document.Application.Signing;
 using Gddd.Document.Infrastructure.Grpc;
 using Gddd.Errors;
 using Microsoft.AspNetCore.Authentication;
@@ -121,6 +122,9 @@ public static class ActorResolution
             http.RequestServices.GetRequiredService<DataScopeAccessor>().Set(scope);
             var actor = http.RequestServices.GetRequiredService<ActorContext>();
             actor.SetOfficer(resolved.OfficerId, resolved.Access.Roles.Select(r => r.RoleCode), resolved.Access.PermissionCodes);
+            // QT-AA1: họ tên cho nhãn actor_label; GetNamesAsync không ném khi identity-service lỗi (chỉ trả id).
+            var names = await http.RequestServices.GetRequiredService<IOfficerDirectory>().GetNamesAsync([resolved.OfficerId], http.RequestAborted);
+            actor.SetOfficerFullName(names.TryGetValue(resolved.OfficerId, out var name) ? name.FullName : null);
             Describe(actor, http, principal);
             return await next(ctx);
         });

@@ -91,7 +91,8 @@ public sealed class PaymentCommands(
         }
 
         var account = RequireAccount(finance.Value.RevenueAccount, "revenue_account");
-        var order = await NewOrderAsync(c, payer, PaymentCodes.FeePrefix, items.Sum(f => f.AmountVnd), input.Method, account, input.IdempotencyKey, cancellationToken);
+        await using var tx = await Tx.BeginAsync(db, cancellationToken);
+        var order = await NewOrderAsync(c, payer, items.Sum(f => f.AmountVnd), input.Method, account, input.IdempotencyKey, cancellationToken);
         foreach (var f in items)
         {
             f.PaymentOrderId = order.Id;
@@ -99,25 +100,32 @@ public sealed class PaymentCommands(
         }
 
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(tx, cancellationToken);
         return new OrderResult(order, null);
     }
 
     /// <summary>
-    /// Tạo đơn nộp (dùng chung cho phí và tiền đặt cọc) và phát payment.order_created. Mã đơn đánh số theo hồ sơ. Chuyển
-    /// khoản, nộp tại quầy: đơn ở pending tới khi đối soát Kho bạc khớp (QT-F4); cổng trực tuyến: created tới lần nộp.
+    /// Tạo đơn nộp (dùng chung cho phí và tiền đặt cọc) và phát payment.order_created. Mã đơn DN-&lt;năm&gt;-&lt;6 chữ số&gt; lấy từ
+    /// business_code_sequence trong cùng giao dịch (QT-F22, CC-200); bên gọi phải mở giao dịch. Chuyển khoản, nộp tại quầy:
+    /// đơn ở pending tới khi đối soát Kho bạc khớp (QT-F4); cổng trực tuyến: created tới lần nộp.
     /// </summary>
     public async Task<PaymentOrder> NewOrderAsync(
-        TransactionCase c, CaseParty payer, string prefix, decimal amount, PaymentMethod method, string account, string idempotencyKey, CancellationToken cancellationToken)
+        TransactionCase c, CaseParty payer, decimal amount, PaymentMethod method, string account, string idempotencyKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(c);
         ArgumentNullException.ThrowIfNull(payer);
-        var prefixText = prefix + "-";
-        var existing = await store.Children(db.PaymentOrders).CountAsync(o => o.CaseId == c.Id && o.OrderCode.StartsWith(prefixText), cancellationToken);
+        if (db.Context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Cấp mã đơn nộp phải nằm trong giao dịch tạo đơn (business_code_sequence).");
+        }
+
+        var year = Gddd.Time.VietnamTime.ToDisplay(workflow.Now()).Year;
+        var sequence = await db.NextBusinessCodeAsync(PaymentCodes.OrderCodeKind, year, cancellationToken);
         var now = workflow.Now();
         var order = new PaymentOrder
         {
             Id = Guid.CreateVersion7(),
-            OrderCode = PaymentCodes.OrderCode(prefix, c.CaseCode, existing + 1),
+            OrderCode = PaymentCodes.OrderCode(year, sequence),
             CaseId = c.Id,
             PayerPartyId = payer.Id,
             PayerCitizenId = payer.CitizenId,
@@ -297,6 +305,17 @@ public sealed class PaymentCommands(
             ["payment_transaction_id"] = txn.Id.ToString("D"),
             ["failure_code"] = code,
         });
+    }
+
+    /// <summary>
+    /// Đơn nộp tiền cọc: chuyển vào tài khoản tạm giữ (FinanceOptions.HoldingAccount). Từ CC-200 mã đơn không còn tiền tố
+    /// riêng; payment_order chưa có cột phân loại đơn (báo cáo T3.2b, "Cần sửa hợp đồng").
+    /// </summary>
+    public static bool IsDepositOrder(PaymentOrder order, FinanceOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        ArgumentNullException.ThrowIfNull(options);
+        return options.HoldingAccount is { Length: > 0 } holding && string.Equals(order.BeneficiaryAccount, holding, StringComparison.Ordinal);
     }
 
     /// <summary>Thiếu số tài khoản Kho bạc trong cấu hình: chưa nối được, không tự đặt số (CC-15).</summary>

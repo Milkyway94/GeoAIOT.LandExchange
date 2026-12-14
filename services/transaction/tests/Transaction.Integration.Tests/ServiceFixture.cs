@@ -14,6 +14,7 @@ using Npgsql;
 using Transaction.Api.Auth;
 using Transaction.Application;
 using Transaction.Infrastructure.Integration;
+using Ig = Gddd.Integrationgateway.V1;
 
 [assembly: AssemblyFixture(typeof(Transaction.Integration.Tests.ServiceFixture))]
 
@@ -50,14 +51,16 @@ public sealed class ServiceFixture : IAsyncLifetime
 
     public FakeSignatures Signatures { get; } = new();
 
-    public FakePaymentGateway Gateway { get; } = new();
-
-    public FakeTreasury Treasury { get; } = new();
+    /// <summary>integration-gateway giả (máy chủ gRPC trong tiến trình): thanh toán, Kho bạc, công chứng, thuế.</summary>
+    public FakeIntegrationGateway Treasury { get; } = new();
 
     /// <summary>Tài khoản Kho bạc giả lập (DỮ LIỆU GIẢ LẬP, không phải số tài khoản thật; CC-15 chưa chốt).</summary>
     public const string RevenueAccount = "GL-7111-0000-0001";
 
     public const string HoldingAccount = "GL-3761-0000-4417";
+
+    /// <summary>Muối băm số định danh chỉ dùng cho kiểm thử.</summary>
+    public const string NationalIdPepper = "pepper-chi-dung-cho-kiem-thu";
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
@@ -66,7 +69,15 @@ public sealed class ServiceFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await Database.InitializeAsync();
+        await Treasury.StartAsync();
         await ExecuteAsync(Seed.Sql);
+        // Mức phí đăng ký biến động giả lập (CC-51 chưa có nghị quyết thật); phí thẩm định để null như bản V008.
+        await ExecuteAsync(
+            """
+            UPDATE "transaction".system_setting
+            SET value = '{"resolution_no": "NQ-GIA-LAP", "issued_date": null, "change_registration_fee_vnd": 350000, "appraisal_fee_vnd": null}'
+            WHERE key = 'fee_schedule_hdnd'
+            """);
         ServiceConnectionString = await Database.ConnectionStringForRoleAsync("svc_transaction");
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(ConfigureHost);
         _ = Factory.Server;
@@ -79,12 +90,11 @@ public sealed class ServiceFixture : IAsyncLifetime
         builder.UseSetting("Gddd:Outbox:BootstrapServers", "kafka.invalid:9092");
         builder.UseSetting("Gddd:Outbox:PollInterval", "00:00:00.200");
         builder.UseSetting("Consumers:Enabled", "false");
-        builder.UseSetting("Gddd:Pii:NationalIdPepper", "pepper-chi-dung-cho-kiem-thu");
+        builder.UseSetting("Gddd:Pii:NationalIdPepper", NationalIdPepper);
         builder.UseSetting("Observability:UseOtlpExporter", "false");
         builder.UseSetting("Finance:RevenueAccount", RevenueAccount);
         builder.UseSetting("Finance:HoldingAccount", HoldingAccount);
-        builder.UseSetting("Finance:ChangeRegistrationFeeVnd", "350000");
-        foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity" })
+        foreach (var name in new[] { "LandParcel", "Pricing", "Document", "Blockchain", "Identity", "IntegrationGateway" })
         {
             builder.UseSetting("Services:" + name, "http://" + name.ToLowerInvariant() + ".invalid");
         }
@@ -114,10 +124,15 @@ public sealed class ServiceFixture : IAsyncLifetime
             services.AddSingleton<IAnchorStatusSource>(Anchors);
             services.RemoveAll<ISignatureVerifier>();
             services.AddSingleton<ISignatureVerifier>(Signatures);
-            services.RemoveAll<IPaymentGateway>();
-            services.AddSingleton<IPaymentGateway>(Gateway);
-            services.RemoveAll<ITreasuryStatementSource>();
-            services.AddSingleton<ITreasuryStatementSource>(Treasury);
+            // Bốn client gRPC thật của integration-gateway trỏ vào máy chủ giả trong tiến trình.
+            services.RemoveAll<Ig.PaymentGatewayService.PaymentGatewayServiceClient>();
+            services.AddSingleton(_ => new Ig.PaymentGatewayService.PaymentGatewayServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.TreasuryService.TreasuryServiceClient>();
+            services.AddSingleton(_ => new Ig.TreasuryService.TreasuryServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.NotaryService.NotaryServiceClient>();
+            services.AddSingleton(_ => new Ig.NotaryService.NotaryServiceClient(Treasury.Channel));
+            services.RemoveAll<Ig.TaxService.TaxServiceClient>();
+            services.AddSingleton(_ => new Ig.TaxService.TaxServiceClient(Treasury.Channel));
             foreach (var scheme in new[] { AuthOptions.OfficerScheme, AuthOptions.CitizenScheme })
             {
                 services.PostConfigure<JwtBearerOptions>(scheme, o =>
@@ -244,6 +259,7 @@ public sealed class ServiceFixture : IAsyncLifetime
             await Factory.DisposeAsync();
         }
 
+        await Treasury.DisposeAsync();
         await Database.DisposeAsync();
     }
 }

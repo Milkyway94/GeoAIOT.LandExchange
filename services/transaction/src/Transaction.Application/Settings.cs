@@ -65,6 +65,15 @@ public sealed record CaseSettings
     /// <summary>anchor_immediate (chỉ dùng để thêm loại ghi mốc ngay).</summary>
     public IReadOnlySet<Gddd.Outbox.LedgerRecordType> AnchorImmediate { get; init; } = new HashSet<Gddd.Outbox.LedgerRecordType>();
 
+    /// <summary>escrow_release_due_working_days (transaction V008, BR-041; mặc định 2 ngày làm việc).</summary>
+    public int EscrowReleaseDueWorkingDays { get; init; } = 2;
+
+    /// <summary>
+    /// fee_schedule_hdnd (transaction V008): mức phí của Hội đồng nhân dân thành phố. Mức null thì không sinh khoản tương ứng
+    /// và báo thiếu cấu hình, không tự đặt số (CẦN CHỐT: CC-51).
+    /// </summary>
+    public FeeScheduleHdnd FeeSchedule { get; init; } = FeeScheduleHdnd.Empty;
+
     /// <summary>Đọc các khoá cần dùng; khoá thiếu hoặc sai dạng giữ mặc định của db/transaction.</summary>
     public static async Task<CaseSettings> LoadAsync(ITransactionDb db, CancellationToken cancellationToken)
     {
@@ -75,6 +84,7 @@ public sealed record CaseSettings
             "supplement_response_days", "escrow_hold_days", "appeal_window_days", "working_calendar", "two_level_approval_vnd",
             "price_underreport_pct", "quick_resale_months", "land_accumulation_parcels_12m", "article55_enabled_conditions", "block_submit_when_article55_failed",
             "auto_suspend_on_restriction", "case_code_province_prefix", "anchor_immediate", "officer_case_load_limit",
+            "escrow_release_due_working_days", "fee_schedule_hdnd",
         ];
         var rows = await db.Settings.AsNoTracking().Where(s => keys.Contains(s.Key)).ToDictionaryAsync(s => s.Key, s => s.Value, cancellationToken);
         var d = new CaseSettings();
@@ -100,6 +110,8 @@ public sealed record CaseSettings
             BlockSubmitWhenArticle55Failed = Bool(rows, "block_submit_when_article55_failed", d.BlockSubmitWhenArticle55Failed),
             AutoSuspendOnRestriction = Bool(rows, "auto_suspend_on_restriction", d.AutoSuspendOnRestriction),
             CaseCodePrefix = Str(rows, "case_code_province_prefix") ?? d.CaseCodePrefix,
+            EscrowReleaseDueWorkingDays = Int(rows, "escrow_release_due_working_days", d.EscrowReleaseDueWorkingDays),
+            FeeSchedule = FeeScheduleHdnd.Parse(Parse(rows, "fee_schedule_hdnd")),
             AnchorImmediate = (Strings(rows, "anchor_immediate") ?? [])
                 .Select(s => EnumText.TryParse<Gddd.Outbox.LedgerRecordType>(s, out var t) ? (Gddd.Outbox.LedgerRecordType?)t : null)
                 .OfType<Gddd.Outbox.LedgerRecordType>().ToHashSet(),
@@ -143,6 +155,33 @@ public sealed record CaseSettings
         Parse(rows, key) is { ValueKind: JsonValueKind.Array } e
             ? [.. e.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)]
             : null;
+}
+
+/// <summary>Giá trị khoá fee_schedule_hdnd (transaction V008). Mức null là chưa có nghị quyết (CC-51).</summary>
+/// <param name="ResolutionNo">Số hiệu nghị quyết.</param>
+/// <param name="ChangeRegistrationFeeVnd">Phí đăng ký biến động đất đai, đồng.</param>
+/// <param name="AppraisalFeeVnd">Phí thẩm định hồ sơ, đồng.</param>
+public sealed record FeeScheduleHdnd(string? ResolutionNo, long? ChangeRegistrationFeeVnd, long? AppraisalFeeVnd)
+{
+    /// <summary>Chưa có mức nào.</summary>
+    public static FeeScheduleHdnd Empty { get; } = new(null, null, null);
+
+    /// <summary>Đọc đối tượng JSON; trường thiếu, null hoặc âm giữ null.</summary>
+    public static FeeScheduleHdnd Parse(JsonElement? value)
+    {
+        if (value is not { ValueKind: JsonValueKind.Object } o)
+        {
+            return Empty;
+        }
+
+        return new FeeScheduleHdnd(
+            o.TryGetProperty("resolution_no", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null,
+            Money(o, "change_registration_fee_vnd"),
+            Money(o, "appraisal_fee_vnd"));
+    }
+
+    private static long? Money(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) && n >= 0 ? n : null;
 }
 
 /// <summary>Tham số của bản triển khai (appsettings, mục Transaction).</summary>

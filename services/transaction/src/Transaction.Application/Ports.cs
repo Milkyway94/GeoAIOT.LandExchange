@@ -175,4 +175,7 @@ public interface IOfficerDirectory
 
     /// <summary>ResolveRegistryBranch; phường, xã chưa gán chi nhánh thì null.</summary>
     Task<RegistryBranchInfo?> ResolveRegistryBranchAsync(string adminUnitCode, CancellationToken cancellationToken);
+
+    /// <summary>BatchGetOfficerNames cho một cán bộ (nhãn actor_label theo QT-AA1); không có thì null.</summary>
+    Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken);
 }

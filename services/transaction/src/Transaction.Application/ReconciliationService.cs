@@ -3,6 +3,7 @@ using Gddd.Errors;
 using Gddd.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Transaction.Domain;
 
@@ -14,8 +15,8 @@ public sealed record ReconcileSummary(DateTimeOffset From, DateTimeOffset To, in
     /// <summary>Thân phản hồi của POST /admin/reconciliations/run (chỉ số đếm, không có nội dung hồ sơ).</summary>
     public JsonObject ToJson() => new()
     {
-        ["statement_from"] = Json.Time(From),
-        ["statement_to"] = Json.Time(To),
+        ["statement_from"] = Json.Day(DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(From).DateTime)),
+        ["statement_to"] = Json.Day(DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(To).DateTime)),
         ["line_count"] = Lines,
         ["already_reconciled_count"] = Skipped,
         ["matched_count"] = Matched,
@@ -31,14 +32,16 @@ public sealed record ResolveInput(string Action, Guid? PaymentTransactionId, Gui
 /// Đối soát Kho bạc (docs/01 mục 10.1, docs/03 mục 8.6, docs/05 mục 5.5). Khớp thì đơn nộp sang paid, khoản sang paid, tiền
 /// cọc sang holding; lệch thì ghi treasury_reconciliation để cán bộ xử lý, không tự hoà giải, không sửa số tiền.
 /// </summary>
-public sealed class ReconciliationService(
+public sealed partial class ReconciliationService(
     ITransactionDb db,
     ActorContext actor,
     CaseWorkflow workflow,
     FinanceRecorder recorder,
     ITreasuryStatementSource treasury,
+    ITreasuryMismatchRegistry mismatchQueue,
     ISystemScope system,
-    IOptions<FinanceOptions> finance)
+    IOptions<FinanceOptions> finance,
+    ILogger<ReconciliationService> logger)
 {
     /// <summary>Tên tiến trình nền đối soát.</summary>
     public const string ProcessName = "treasury_reconcile";
@@ -63,9 +66,29 @@ public sealed class ReconciliationService(
         var now = workflow.Now();
         var from = now.AddDays(-Math.Max(1, finance.Value.ReconcileLookbackDays));
         var lines = await treasury.ListAsync(from, now, cancellationToken);
+        var summary = await ReconcileLinesAsync(lines, from, now, true, cancellationToken);
+        await QueueOpenMismatchesAsync(cancellationToken);
+        return summary;
+    }
 
+    /// <summary>
+    /// Đối soát sớm một bút toán do Kho bạc báo (sự kiện treasury.statement_entry_received; tiến trình nền). Lần đối soát
+    /// 06:00, 18:00 vẫn là nguồn đủ (CC-15). Bút toán đã đối soát bỏ qua. Trả true khi bút toán mới được ghi.
+    /// </summary>
+    public async Task<bool> ReconcileEntryAsync(TreasuryStatementLine line, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        var now = workflow.Now();
+        var summary = await ReconcileLinesAsync([line], line.OccurredAt, now, false, cancellationToken);
+        await QueueOpenMismatchesAsync(cancellationToken);
+        return summary.Skipped == 0;
+    }
+
+    private async Task<ReconcileSummary> ReconcileLinesAsync(
+        IReadOnlyList<TreasuryStatementLine> lines, DateTimeOffset from, DateTimeOffset now, bool checkMissing, CancellationToken cancellationToken)
+    {
         await using var tx = await db.Context.Database.BeginTransactionAsync(cancellationToken);
-        // Hai lần chạy đồng thời (lịch và lệnh tay) không ghi trùng: khoá mức giao dịch theo tên tiến trình.
+        // Hai lần chạy đồng thời (lịch, lệnh tay, sự kiện) không ghi trùng: khoá mức giao dịch theo tên tiến trình.
         await db.Context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('transaction.treasury_reconcile'))", cancellationToken);
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var jobId = Guid.CreateVersion7();
@@ -94,11 +117,52 @@ public sealed class ReconciliationService(
             }
         }
 
-        var missing = await MissingInTreasuryAsync(from, jobId, now, cancellationToken);
+        var missing = checkMissing ? await MissingInTreasuryAsync(from, jobId, now, cancellationToken) : 0;
         await db.SaveAsync(cancellationToken);
         await tx.CommitAsync(cancellationToken);
         return new ReconcileSummary(from, now, lines.Count, skipped, matched, mismatched, missing);
     }
+
+    /// <summary>
+    /// Xếp mọi dòng lệch còn mở có mã Kho bạc vào hàng đợi e_treasury_ref qua integration-gateway (QT-F21). Gọi sau khi chốt
+    /// giao dịch; idempotent theo treasury_reconciliation_id nên gọi lại ở lần đối soát sau là đường thử lại khi
+    /// integration-gateway tạm lỗi.
+    /// </summary>
+    private async Task QueueOpenMismatchesAsync(CancellationToken cancellationToken)
+    {
+        var open = await (from r in db.Reconciliations.AsNoTracking()
+                          where r.TreasuryRef != null && r.TreasuryAmountVnd != null
+                              && r.Status != ReconciliationStatus.Matched && r.Status != ReconciliationStatus.Resolved
+                          join c in db.Cases on r.CaseId equals (Guid?)c.Id into cases
+                          from c in cases.DefaultIfEmpty()
+                          select new { Row = r, AdminUnitCode = c == null ? null : c.AdminUnitCode })
+            .OrderBy(x => x.Row.ReconciledAt).Take(MaxQueuePerRun).ToListAsync(cancellationToken);
+        foreach (var x in open)
+        {
+            var r = x.Row;
+            try
+            {
+                await mismatchQueue.QueueAsync(new TreasuryMismatch(
+                    r.Id, r.TreasuryRef!, (long)r.TreasuryAmountVnd!.Value, r.TreasuryMemo, r.TreasuryValueDate ?? DateOnly.FromDateTime(r.ReconciledAt.UtcDateTime),
+                    r.Status, r.PaymentTransactionId, r.CaseId, x.AdminUnitCode), cancellationToken);
+            }
+            catch (GdddException ex) when (ex.Code is ErrorCodes.IntegrationUnavailable or ErrorCodes.IntegrationNotConnected)
+            {
+                // Không làm hỏng đối soát đã chốt; lần chạy sau gọi lại (idempotent).
+                LogQueueFailed(logger, r.Id, ex.Code);
+                return;
+            }
+        }
+    }
+
+    /// <summary>Số dòng lệch tối đa đẩy sang hàng đợi mỗi lần chạy.</summary>
+    public const int MaxQueuePerRun = 500;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chưa xếp được dòng đối soát {ReconciliationId} vào hàng đợi e_treasury_ref ({Code}); thử lại ở lần đối soát sau")]
+    private static partial void LogQueueFailed(ILogger logger, Guid reconciliationId, string code);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Chưa đóng được mục e_treasury_ref của dòng đối soát {ReconciliationId} ({Code})")]
+    private static partial void LogCloseFailed(ILogger logger, Guid reconciliationId, string code);
 
     /// <summary>
     /// POST /admin/reconciliations/{id}/resolve (escrow.manual_match). Đề xuất của tài liệu (CẦN CHỐT: CC-175 — ma trận hành
@@ -151,13 +215,24 @@ public sealed class ReconciliationService(
         row.ResolvedAt = now;
         row.ResolutionNote = input.ResolutionNote.Trim();
         row.Version++;
-        recorder.Record(AuditCategory.CaseDecision, "treasury.reconcile_resolve", "Xử lý dòng đối soát Kho bạc lệch",
+        var auditId = recorder.Record(AuditCategory.CaseDecision, "treasury.reconcile_resolve", "Xử lý dòng đối soát Kho bạc lệch",
             "treasury_reconciliation", row.Id, row.TreasuryRef, c?.AdminUnitCode,
             new JsonObject { ["resolution_action"] = input.Action, ["case_code"] = c?.CaseCode, ["difference_vnd"] = Json.Money(row.DifferenceVnd) },
             FinanceRecorder.Ledger(LedgerRecordType.SyncErrorResolution, row.Id, "treasury_reconciliation", FinanceViews.ReconciliationRecord(row, input.Action)),
             settings, now);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
+
+        // QT-F21: đóng mục e_treasury_ref sau khi quyết định đã chốt (chỉ chép quyết định, không quyết gì ở gateway).
+        try
+        {
+            await mismatchQueue.CloseAsync(new TreasuryMismatchResolution(row.Id, input.Action, officerId, now, row.ResolutionNote, auditId), cancellationToken);
+        }
+        catch (GdddException ex) when (ex.Code is ErrorCodes.IntegrationUnavailable or ErrorCodes.IntegrationNotConnected)
+        {
+            LogCloseFailed(logger, row.Id, ex.Code);
+        }
+
         return row;
     }
 
@@ -374,7 +449,7 @@ public sealed class ReconciliationService(
             });
         }
 
-        if (order.OrderCode.StartsWith(PaymentCodes.DepositPrefix + "-", StringComparison.Ordinal))
+        if (PaymentCommands.IsDepositOrder(order, finance.Value))
         {
             await DepositArrivedAsync(order, row, line, c, now, settings, cancellationToken);
         }
@@ -440,7 +515,7 @@ public sealed class ReconciliationService(
     }
 
     private async Task<bool> DepositBlockedAsync(PaymentOrder order, CancellationToken cancellationToken) =>
-        order.OrderCode.StartsWith(PaymentCodes.DepositPrefix + "-", StringComparison.Ordinal)
+        PaymentCommands.IsDepositOrder(order, finance.Value)
         && await db.EscrowDeposits.AnyAsync(d => d.CaseId == order.CaseId, cancellationToken);
 
     private static TreasuryReconciliation NewRow(TreasuryStatementLine line, Guid jobId, DateTimeOffset now, ReconciliationStatus status) => new()
@@ -457,7 +532,7 @@ public sealed class ReconciliationService(
         UpdatedAt = now,
     };
 
-    // Lệch: phát payment.reconciliation_mismatch; hàng đợi e_treasury_ref nằm ở integration-gateway (chưa có RPC, báo cáo T3.2).
+    // Lệch: phát payment.reconciliation_mismatch; hàng đợi e_treasury_ref ở integration-gateway (QueueOpenMismatchesAsync).
     private void Mismatch(TreasuryReconciliation row, DateTimeOffset now) =>
         workflow.Enqueue("payment.reconciliation_mismatch", row.Id, now, new JsonObject
         {

@@ -159,9 +159,11 @@ public sealed class FinanceRulesTests
     }
 
     [Fact]
-    public void OrderCode_AndMemo_FollowCaseCode()
+    public void OrderCode_DnYearSixDigits_MemoFollowsCaseCode()
     {
-        Assert.Equal("DN-CT-NK-025-148-01", PaymentCodes.OrderCode(PaymentCodes.FeePrefix, "CT-NK-025-148", 1));
+        // CC-200: DN-<năm>-<6 chữ số> từ business_code_sequence.
+        Assert.Equal("DN-2026-000001", PaymentCodes.OrderCode(2026, 1));
+        Assert.Equal("DN-2027-123456", PaymentCodes.OrderCode(2027, 123456));
         Assert.Equal("CT-NK-025-148 0920•••••417", PaymentCodes.TransferMemo("CT-NK-025-148", "0920•••••417"));
         Assert.Equal("CT-NK-025-148", PaymentCodes.TransferMemo("CT-NK-025-148", null));
     }

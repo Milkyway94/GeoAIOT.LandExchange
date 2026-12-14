@@ -64,6 +64,18 @@ internal sealed class FakeAccessClient : AccessService.AccessServiceClient
         return FakeLandParcelClient.Ok(response);
     }
 
+    /// <summary>Họ tên giả lập cho nhãn actor_label (QT-AA1); cán bộ khác vắng mặt như identity-service.</summary>
+    public override AsyncUnaryCall<BatchGetOfficerNamesResponse> BatchGetOfficerNamesAsync(BatchGetOfficerNamesRequest request, CallOptions options)
+    {
+        var response = new BatchGetOfficerNamesResponse();
+        if (request.OfficerIds.Contains(TestData.AdminOfficer.ToString("D")))
+        {
+            response.Officers.Add(new OfficerName { OfficerId = TestData.AdminOfficer.ToString("D"), FullName = "Quản Trị Giả Lập", UnitName = "Sở giả lập" });
+        }
+
+        return FakeLandParcelClient.Ok(response);
+    }
+
     private static GetOfficerAccessContextResponse? Context(Guid officerId)
     {
         var id = officerId.ToString("D");

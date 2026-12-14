@@ -11,8 +11,11 @@ namespace Identity.Application;
 /// <summary>Cán bộ đã qua chặng 1 (docs/06 mục 7.1) trong service.</summary>
 public sealed record OfficerPrincipal(Officer Officer, OfficerAccess Access, OfficerSession Session, RequestMeta Meta)
 {
-    /// <summary>Tác nhân ghi vào outbox. Nhãn là tên đăng nhập công vụ, không chứa dữ liệu cá nhân của công dân.</summary>
-    public EventActor Actor => EventActor.Officer(Officer.Id, Officer.Username);
+    /// <summary>
+    /// Tác nhân ghi vào outbox. Nhãn hiển thị "&lt;họ tên&gt; (&lt;tên vai trò&gt;)" theo docs/04 QT-AA1 (task T3.C1), thiếu họ tên
+    /// thì tên vai trò; định danh nằm ở actor_officer_id.
+    /// </summary>
+    public EventActor Actor => EventActor.Officer(Officer.Id, ActorLabels.Officer(Officer.FullName, Access.PrimaryRole));
 }
 
 /// <summary>Ngữ cảnh phân quyền của cán bộ, đọc mới ở mỗi lời gọi (AC-005).</summary>
@@ -278,7 +281,7 @@ public sealed class OfficerSessionService(
                 SessionId = sid,
                 Details = details,
             },
-            EventActor.Officer(officer.Id, officer.Username),
+            EventActor.Officer(officer.Id, ActorLabels.Officer(officer.FullName, access.PrimaryRole)),
             meta.RequestId,
             now);
         return session;

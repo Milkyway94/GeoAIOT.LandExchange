@@ -85,6 +85,12 @@ public interface ITransactionDb
     Task<int> NextCaseSequenceAsync(string adminUnitCode, string mapSheetNo, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Số thứ tự mã nghiệp vụ toàn thành phố theo năm (transaction V008, bảng business_code_sequence) trong giao dịch đang
+    /// mở: rollback thì không nhảy số.
+    /// </summary>
+    Task<long> NextBusinessCodeAsync(string codeKind, int codeYear, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Lưu thay đổi; lỗi ràng buộc cơ sở dữ liệu được dịch sang mã lỗi nhóm ràng buộc kèm reason nguyên văn (QT-ER1),
     /// xung đột phiên bản sang CONFLICT_STALE_VERSION.
     /// </summary>

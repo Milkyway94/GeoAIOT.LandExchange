@@ -10,6 +10,14 @@ namespace Transaction.Application;
 /// <summary>Đầu vào ghi nhận biến động tiền cọc.</summary>
 public sealed record MovementInput(EscrowMovementType Type, long AmountVnd, string TreasuryRef, DateTimeOffset OccurredAt, string? LegalBasis, string? Note);
 
+/// <summary>Đầu vào ghi nhận căn cứ đóng tranh chấp tiền cọc (QT-F17).</summary>
+/// <param name="ResolutionKind">parties_agreement_notarized hoặc court_judgment.</param>
+/// <param name="ResolutionBasis">Tóm tắt nội dung văn bản.</param>
+/// <param name="DocumentNo">Số văn bản.</param>
+/// <param name="DocumentDate">Ngày văn bản.</param>
+/// <param name="DocumentSha256">SHA-256 tệp văn bản, 64 ký tự hex chữ thường.</param>
+public sealed record DisputeCloseInput(string ResolutionKind, string ResolutionBasis, string DocumentNo, DateOnly DocumentDate, string DocumentSha256);
+
 /// <summary>
 /// Tiền đặt cọc (docs/01 mục 10, docs/04 QT-F9..F12). Sàn không giữ tiền, không ra lệnh chuyển tiền: tiền nằm ở tài khoản
 /// tạm giữ của Kho bạc Nhà nước; mọi biến động là việc Kho bạc đã làm, cán bộ có thẩm quyền ghi nhận kèm mã giao dịch Kho
@@ -61,10 +69,10 @@ public sealed class EscrowCommands(
             .FirstOrDefaultAsync(p => p.CaseId == c.Id && p.Role == CasePartyRole.Transferee && p.CitizenId == me, cancellationToken)
             ?? throw new GdddException(ErrorCodes.PermissionDenied);
 
-        var prefix = PaymentCodes.DepositPrefix + "-";
+        var account = PaymentCommands.RequireAccount(finance.Value.HoldingAccount, "holding_account");
         var hasDeposit = await store.Children(db.EscrowDeposits).AnyAsync(d => d.CaseId == c.Id, cancellationToken);
         var hasOpenOrder = await store.Children(db.PaymentOrders).AnyAsync(
-            o => o.CaseId == c.Id && o.OrderCode.StartsWith(prefix)
+            o => o.CaseId == c.Id && o.BeneficiaryAccount == account
                 && (o.Status == PaymentOrderStatus.Created || o.Status == PaymentOrderStatus.Pending || o.Status == PaymentOrderStatus.PartiallyPaid),
             cancellationToken);
         if (hasDeposit || hasOpenOrder)
@@ -72,18 +80,19 @@ public sealed class EscrowCommands(
             throw new GdddException(ErrorCodes.ConflictDuplicate, details: [Errors.Detail("escrow", "already_exists")]);
         }
 
-        var account = PaymentCommands.RequireAccount(finance.Value.HoldingAccount, "holding_account");
-        var order = await payments.NewOrderAsync(c, depositor, PaymentCodes.DepositPrefix, amountVnd, method, account, idempotencyKey, cancellationToken);
+        await using var tx = await Tx.BeginAsync(db, cancellationToken);
+        var order = await payments.NewOrderAsync(c, depositor, amountVnd, method, account, idempotencyKey, cancellationToken);
         await db.SaveAsync(cancellationToken);
+        await Tx.CommitAsync(tx, cancellationToken);
         return (c, order, depositor);
     }
 
     /// <summary>
     /// POST /admin/escrow/{id}/movements: ghi nhận biến động đã xảy ra ở Kho bạc (QT-F9, QT-F10). release_out cần
-    /// escrow.release_order, refund_out cần escrow.refund_order, adjustment cần escrow.manual_match. Ghi kiểm toán kèm ghi mốc
-    /// trong cùng giao dịch.
+    /// escrow.release_order, refund_out cần escrow.refund_order, adjustment cần escrow.manual_match. Bắt buộc ký số
+    /// (QT-F18, action_code escrow.movement_record). Ghi kiểm toán kèm ghi mốc trong cùng giao dịch.
     /// </summary>
-    public async Task<EscrowMovement> RecordMovementAsync(Guid depositId, MovementInput input, CancellationToken cancellationToken)
+    public async Task<EscrowMovement> RecordMovementAsync(Guid depositId, MovementInput input, SignedRequest? signature, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
         actor.Require(input.Type switch
@@ -114,6 +123,7 @@ public sealed class EscrowCommands(
             throw Errors.Validation("occurred_at", "in_future");
         }
 
+        var signatureId = await signatures.VerifyAsync(signature, MovementActionCode, c.Id, cancellationToken);
         var movement = new EscrowMovement
         {
             Id = Guid.CreateVersion7(),
@@ -159,10 +169,10 @@ public sealed class EscrowCommands(
             });
         }
 
-        // CẦN CHỐT: T3.2-LEDGER-ESCROW — loại bản ghi ghi mốc cho biến động tiền cọc; ledger_record_type chưa có loại riêng,
-        // dùng case_step_change (ghi mốc theo lô, thêm được loại tức thời qua system_setting anchor_immediate).
+        // CẦN CHỐT: CC-201 — loại bản ghi ghi mốc cho biến động tiền cọc; đề xuất giữ case_step_change theo lô (thêm được
+        // loại tức thời qua system_setting anchor_immediate).
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
-        recorder.Record(AuditCategory.CaseDecision, "escrow.movement_record", MovementLabel(input.Type), "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
+        recorder.Record(AuditCategory.CaseDecision, MovementActionCode, MovementLabel(input.Type), "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
             new JsonObject
             {
                 ["escrow_deposit_id"] = deposit.Id.ToString("D"),
@@ -171,6 +181,7 @@ public sealed class EscrowCommands(
                 ["treasury_ref"] = movement.TreasuryRef,
                 ["from_status"] = EnumText.Of(previous),
                 ["to_status"] = EnumText.Of(deposit.Status),
+                ["signature_id"] = signatureId,
             },
             FinanceRecorder.Ledger(LedgerRecordType.CaseStepChange, movement.Id, "escrow_movement", FinanceViews.MovementRecord(movement, deposit, c)),
             settings, now);
@@ -179,19 +190,24 @@ public sealed class EscrowCommands(
     }
 
     /// <summary>
-    /// Ghi nhận hai bên tranh chấp về tiền cọc (BR-044): tiền giữ nguyên tại Kho bạc, sàn không phán quyết. Chưa có endpoint
-    /// trong hợp đồng (báo cáo T3.2). CẦN CHỐT: T3.2-PERM-DISPUTE — mã quyền; tạm dùng escrow.release_order.
+    /// POST /admin/escrow/{id}/dispute (QT-F16, BR-044): ghi nhận hai bên không thống nhất về tiền cọc; holding hoặc overdue
+    /// sang disputed. Tiền giữ nguyên tại Kho bạc, sàn không phán quyết (CLAUDE.md ràng buộc 5). Quyền escrow.dispute.record
+    /// (CẦN CHỐT: CC-198). Ghi kiểm toán, ghi mốc legal_data_change tức thời (đề xuất CC-201).
     /// </summary>
-    public async Task<EscrowDeposit> OpenDisputeAsync(Guid depositId, string disputeNote, int? expectedVersion, CancellationToken cancellationToken)
+    public async Task<(EscrowDeposit Deposit, TransactionCase Case)> OpenDisputeAsync(Guid depositId, string disputeNote, int? expectedVersion, CancellationToken cancellationToken)
     {
-        actor.Require(FinancePermissions.EscrowReleaseOrder);
+        actor.Require(FinancePermissions.EscrowDisputeRecord);
         if (string.IsNullOrWhiteSpace(disputeNote))
         {
             throw Errors.Validation("dispute_note", "required");
         }
 
-        var deposit = await db.EscrowDeposits.FirstOrDefaultAsync(d => d.Id == depositId && db.Cases.Any(c => c.Id == d.CaseId), cancellationToken)
-            ?? throw Errors.NotFound();
+        if (disputeNote.Trim().Length > 2000)
+        {
+            throw Errors.Validation("dispute_note", "max_length");
+        }
+
+        var deposit = await FindDepositAsync(depositId, cancellationToken);
         CheckVersion(deposit, expectedVersion);
         if (deposit.Status is not (EscrowStatus.Holding or EscrowStatus.Overdue))
         {
@@ -213,27 +229,24 @@ public sealed class EscrowCommands(
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         recorder.Record(AuditCategory.CaseDecision, "escrow.dispute_open", "Ghi nhận tranh chấp tiền cọc", "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
             new JsonObject { ["escrow_deposit_id"] = deposit.Id.ToString("D"), ["from_status"] = EnumText.Of(previous), ["to_status"] = "disputed" },
-            FinanceRecorder.Ledger(LedgerRecordType.CaseStepChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_open")),
+            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_open")),
             settings, now);
         await db.SaveAsync(cancellationToken);
-        return deposit;
+        return (deposit, c);
     }
 
     /// <summary>
-    /// Ra khỏi disputed (BR-045) chỉ bằng văn bản thoả thuận có công chứng của hai bên hoặc bản án, quyết định của toà án;
-    /// cán bộ ghi nhận kèm căn cứ và ký số. Khoản cọc về holding; giải ngân hoặc hoàn trả ghi sau bằng biến động riêng (không
-    /// có đường thẳng disputed sang released, refunded). Sàn không phán quyết: chỉ ghi nhận văn bản của bên có thẩm quyền.
+    /// POST /admin/escrow/{id}/dispute/close (QT-F17, BR-045): ra khỏi disputed chỉ bằng văn bản thoả thuận có công chứng của
+    /// hai bên hoặc bản án, quyết định của toà án; cán bộ ghi nhận loại căn cứ, số, ngày, SHA-256 tệp văn bản và ký số.
+    /// Khoản cọc về holding; giải ngân hoặc hoàn trả ghi sau bằng biến động riêng. Sàn không phán quyết. Cách đưa tệp văn bản
+    /// lên: CẦN CHỐT: CC-202.
     /// </summary>
-    public async Task<EscrowDeposit> CloseDisputeAsync(Guid depositId, string resolutionBasis, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken)
+    public async Task<(EscrowDeposit Deposit, TransactionCase Case)> CloseDisputeAsync(Guid depositId, DisputeCloseInput input, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken)
     {
-        actor.Require(FinancePermissions.EscrowReleaseOrder);
-        if (string.IsNullOrWhiteSpace(resolutionBasis))
-        {
-            throw Errors.Validation("resolution_basis", "required");
-        }
-
-        var deposit = await db.EscrowDeposits.FirstOrDefaultAsync(d => d.Id == depositId && db.Cases.Any(c => c.Id == d.CaseId), cancellationToken)
-            ?? throw Errors.NotFound();
+        ArgumentNullException.ThrowIfNull(input);
+        actor.Require(FinancePermissions.EscrowDisputeRecord);
+        ValidateClose(input);
+        var deposit = await FindDepositAsync(depositId, cancellationToken);
         CheckVersion(deposit, expectedVersion);
         if (deposit.Status != EscrowStatus.Disputed)
         {
@@ -241,19 +254,70 @@ public sealed class EscrowCommands(
         }
 
         var c = await store.ForOfficerAsync(deposit.CaseId, cancellationToken);
-        var signatureId = await signatures.VerifyAsync(signature, "escrow.dispute_close", c.Id, cancellationToken);
         var now = workflow.Now();
+        if (input.DocumentDate > DateOnly.FromDateTime(Gddd.Time.VietnamTime.ToDisplay(now).DateTime))
+        {
+            throw Errors.Validation("document_date", "in_future");
+        }
+
+        var signatureId = await signatures.VerifyAsync(signature, "escrow.dispute_close", c.Id, cancellationToken);
         deposit.Status = EscrowStatus.Holding;
-        deposit.ResolutionBasis = resolutionBasis.Trim();
+        deposit.ResolutionBasis = input.ResolutionBasis.Trim();
+        deposit.DisputeClosedAt = now;
+        deposit.DisputeResolutionKind = input.ResolutionKind;
+        deposit.DisputeResolutionDocumentNo = input.DocumentNo.Trim();
+        deposit.DisputeResolutionDocumentDate = input.DocumentDate;
+        deposit.DisputeResolutionDocumentSha256 = Convert.FromHexString(input.DocumentSha256);
         deposit.Version++;
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         recorder.Record(AuditCategory.CaseDecision, "escrow.dispute_close", "Ghi nhận văn bản giải quyết tranh chấp tiền cọc", "transaction_case", c.Id, c.CaseCode, c.AdminUnitCode,
-            new JsonObject { ["escrow_deposit_id"] = deposit.Id.ToString("D"), ["resolution_basis"] = deposit.ResolutionBasis, ["signature_id"] = signatureId },
-            FinanceRecorder.Ledger(LedgerRecordType.CaseStepChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_close")),
+            new JsonObject
+            {
+                ["escrow_deposit_id"] = deposit.Id.ToString("D"),
+                ["resolution_kind"] = input.ResolutionKind,
+                ["document_no"] = deposit.DisputeResolutionDocumentNo,
+                ["document_date"] = Json.Day(input.DocumentDate),
+                ["document_sha256"] = input.DocumentSha256,
+                ["signature_id"] = signatureId,
+            },
+            FinanceRecorder.Ledger(LedgerRecordType.LegalDataChange, deposit.Id, "escrow_deposit", DepositRecord(deposit, c, "dispute_close")),
             settings, now);
         await db.SaveAsync(cancellationToken);
-        return deposit;
+        return (deposit, c);
     }
+
+    /// <summary>Hai loại căn cứ đóng tranh chấp (chk_escrow_dispute_kind).</summary>
+    public static readonly string[] ResolutionKinds = ["parties_agreement_notarized", "court_judgment"];
+
+    /// <summary>action_code ký số của biến động tiền cọc (QT-F18).</summary>
+    public const string MovementActionCode = "escrow.movement_record";
+
+    private static void ValidateClose(DisputeCloseInput input)
+    {
+        if (!ResolutionKinds.Contains(input.ResolutionKind, StringComparer.Ordinal))
+        {
+            throw Errors.Validation("resolution_kind", "invalid");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.ResolutionBasis) || input.ResolutionBasis.Trim().Length > 2000)
+        {
+            throw Errors.Validation("resolution_basis", string.IsNullOrWhiteSpace(input.ResolutionBasis) ? "required" : "max_length");
+        }
+
+        if (string.IsNullOrWhiteSpace(input.DocumentNo) || input.DocumentNo.Trim().Length > 100)
+        {
+            throw Errors.Validation("document_no", string.IsNullOrWhiteSpace(input.DocumentNo) ? "required" : "max_length");
+        }
+
+        if (input.DocumentSha256.Length != 64 || !input.DocumentSha256.All(ch => ch is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
+        {
+            throw Errors.Validation("document_sha256", "invalid_format");
+        }
+    }
+
+    private async Task<EscrowDeposit> FindDepositAsync(Guid depositId, CancellationToken cancellationToken) =>
+        await db.EscrowDeposits.FirstOrDefaultAsync(d => d.Id == depositId && db.Cases.Any(c => c.Id == d.CaseId), cancellationToken)
+        ?? throw Errors.NotFound();
 
     /// <summary>
     /// Quá hạn giữ (BR-042): holding quá hold_until chuyển overdue và phát escrow.overdue để cán bộ liên hệ hai bên. Không tự
@@ -327,6 +391,11 @@ public sealed class EscrowCommands(
         ["dispute_opened_at"] = d.DisputeOpenedAt is { } at ? FinanceRecorder.Utc(at) : null,
         ["dispute_note"] = d.DisputeNote,
         ["resolution_basis"] = d.ResolutionBasis,
+        ["dispute_closed_at"] = d.DisputeClosedAt is { } closed ? FinanceRecorder.Utc(closed) : null,
+        ["dispute_resolution_kind"] = d.DisputeResolutionKind,
+        ["dispute_resolution_document_no"] = d.DisputeResolutionDocumentNo,
+        ["dispute_resolution_document_date"] = Json.Day(d.DisputeResolutionDocumentDate),
+        ["dispute_resolution_document_sha256"] = d.DisputeResolutionDocumentSha256 is { } sha ? Convert.ToHexStringLower(sha) : null,
         ["version"] = d.Version,
         ["canonicalization_version"] = RecordHash.CanonicalizationVersion,
     };

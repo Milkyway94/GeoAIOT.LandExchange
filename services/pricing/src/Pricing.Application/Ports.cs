@@ -130,7 +130,8 @@ public interface IPricingReadStore
 /// <param name="ClientIp">Địa chỉ IP nguồn.</param>
 /// <param name="UserAgent">Chuỗi trình duyệt.</param>
 /// <param name="SessionId">sid của phiên.</param>
-public sealed record ActorContext(Guid OfficerId, string? RoleCode, string? RequestId, IPAddress? ClientIp, string? UserAgent, string? SessionId);
+/// <param name="FullName">Họ tên cán bộ từ identity-service cho nhãn actor_label (docs/04 QT-AA1); null khi không tra được.</param>
+public sealed record ActorContext(Guid OfficerId, string? RoleCode, string? RequestId, IPAddress? ClientIp, string? UserAgent, string? SessionId, string? FullName = null);
 
 /// <summary>Kết quả ghi một kỳ mới.</summary>
 public enum IssueWriteOutcome
@@ -177,4 +178,7 @@ public interface IOfficerAccessProvider
     /// <paramref name="sid"/> để kiểm phiên trong cùng lời gọi; null khi identity-service trả NOT_FOUND.
     /// </summary>
     Task<OfficerLookup?> GetByExternalIdAsync(string externalId, string? sid, CancellationToken cancellationToken);
+
+    /// <summary>Họ tên cán bộ (BatchGetOfficerNames) cho nhãn actor_label (QT-AA1); không tra được thì null.</summary>
+    Task<string?> GetOfficerNameAsync(Guid officerId, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }

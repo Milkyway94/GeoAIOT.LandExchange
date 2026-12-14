@@ -22,8 +22,9 @@ public enum NotarizationOutcome
 /// <summary>
 /// Bước 6 (công chứng) và bước 7 (đăng bộ, sang tên) theo docs/01 mục 2 và máy trạng thái mục 3.3:
 /// published hoặc deposit_held → contract_signing → registering → completed (registering → rejected đi qua lệnh từ chối).
-/// Hợp đồng HTTP cho hai bước này chưa có (báo cáo T3.2, "Cần sửa hợp đồng"); lệnh gọi được từ đầu nối tích hợp và cán bộ
-/// khi hợp đồng bổ sung. Mọi quyết định hành chính ghi kiểm toán kèm ghi mốc trong cùng giao dịch.
+/// Kết quả công chứng và thông báo thuế vào từ sự kiện của integration-gateway (<see cref="IntegrationResultCommands"/>);
+/// bước 7 qua /admin/cases/{id}/start-registration, complete-registration. Mọi quyết định hành chính ghi kiểm toán kèm ghi
+/// mốc trong cùng giao dịch.
 /// </summary>
 public sealed class CaseStepCommands(
     ITransactionDb db,
@@ -35,11 +36,8 @@ public sealed class CaseStepCommands(
     SignatureGate signatures,
     FinanceRecorder recorder)
 {
-    /// <summary>
-    /// CẦN CHỐT: T3.2-PERM-REGISTRATION — docs/06 chưa có mã quyền riêng cho bước đăng bộ; tạm dùng case.approve (cán bộ
-    /// xác thực của chi nhánh, docs/01 bước 7 "Ai làm").
-    /// </summary>
-    public const string RegistrationPermission = Permissions.CaseApprove;
+    /// <summary>Mã quyền bước 7 (identity V005, docs/04 QT-F14, QT-F15). CẦN CHỐT: CC-198.</summary>
+    public const string RegistrationPermission = Permissions.CaseRegister;
 
     /// <summary>
     /// Kết quả của tổ chức công chứng (docs/05 mục 5.7) do đầu nối báo về, chạy trong phạm vi tiến trình nền. Kiểm lại văn
@@ -49,6 +47,12 @@ public sealed class CaseStepCommands(
     {
         ArgumentNullException.ThrowIfNull(result);
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
+        if (result.Notarized && c.NotarizedAt is not null && string.Equals(c.NotarizedContractNo, result.ContractNo?.Trim(), StringComparison.Ordinal))
+        {
+            // Cùng kết quả đến lần nữa (sự kiện lặp): đã ghi, không ghi thêm.
+            return NotarizationOutcome.Notarized;
+        }
+
         if (c.State is not (CaseState.Published or CaseState.DepositHeld) || !CaseStateMachine.CanTransition(c.CaseType, c.State, CaseState.ContractSigning))
         {
             throw Errors.InvalidTransition(c.State, CaseState.ContractSigning);
@@ -84,8 +88,18 @@ public sealed class CaseStepCommands(
         c.NotaryOrganizationName = result.OrganizationName.Trim();
         c.NotarizedContractNo = result.ContractNo.Trim();
         c.NotarizedAt = Gddd.Time.VietnamTime.TruncateToMicroseconds(result.NotarizedAt.Value);
+        var hadDeposit = c.State == CaseState.DepositHeld;
+        var reason = $"Hợp đồng công chứng số {c.NotarizedContractNo}, {c.NotaryOrganizationName}.";
+        DateTimeOffset? releaseDue = null;
+        if (hadDeposit)
+        {
+            // BR-041, QT-F25: hạn đề nghị Kho bạc giải ngân tính theo lịch ngày làm việc (escrow_release_due_working_days).
+            releaseDue = workflow.DueAt(workflow.Now(), settings.EscrowReleaseDueWorkingDays, settings);
+            reason += $" Hạn đề nghị Kho bạc giải ngân tiền cọc: {Gddd.Time.VietnamTime.ToDisplay(releaseDue.Value):dd/MM/yyyy HH:mm}.";
+        }
+
         var history = await workflow.TransitionAsync(c, CaseState.ContractSigning, "notarize", settings,
-            new TransitionInput { ReasonText = $"Hợp đồng công chứng số {c.NotarizedContractNo}, {c.NotaryOrganizationName}." }, cancellationToken);
+            new TransitionInput { ReasonText = reason }, cancellationToken);
         history.SignedDocumentKey = result.SignedDocumentKey;
         workflow.RecordDecision(c, history, "case.notarize", "Ghi nhận hợp đồng đã công chứng", LedgerRecordType.CaseStepChange, settings,
             new JsonObject
@@ -93,6 +107,8 @@ public sealed class CaseStepCommands(
                 ["notarized_contract_no"] = c.NotarizedContractNo,
                 ["notary_organization_name"] = c.NotaryOrganizationName,
                 ["notarized_at"] = FinanceRecorder.Utc(c.NotarizedAt.Value),
+                ["escrow_release_due_at"] = releaseDue is { } due ? FinanceRecorder.Utc(due) : null,
+                ["escrow_release_due_working_days"] = hadDeposit ? settings.EscrowReleaseDueWorkingDays : null,
             });
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
@@ -119,6 +135,12 @@ public sealed class CaseStepCommands(
 
         var parties = await db.Parties.AsNoTracking().Where(p => p.CaseId == c.Id).ToListAsync(cancellationToken);
         var existing = await db.FeeItems.Where(f => f.CaseId == c.Id).ToListAsync(cancellationToken);
+        if (existing.Any(f => f.TaxNoticeNo == notice.TaxNoticeNo.Trim()))
+        {
+            // Cùng thông báo đến lần nữa (sự kiện lặp): đã ghi, không ghi thêm.
+            return [];
+        }
+
         var now = workflow.Now();
         var changed = new List<FeeItem>();
         foreach (var line in notice.Lines)
@@ -128,7 +150,7 @@ public sealed class CaseStepCommands(
                 throw Errors.Validation("amount_vnd", "out_of_range");
             }
 
-            var payer = parties.FirstOrDefault(p => p.Role == FinanceQueries.PartyRole(line.PayerRole))
+            var payer = parties.FirstOrDefault(p => FinanceQueries.PayerRoleOf(p.Role) == line.PayerRole)
                 ?? throw new GdddException(ErrorCodes.ValidationFailed, details: [Errors.Detail("payer_role", "party_missing", EnumText.Of(line.PayerRole))]);
             var item = existing.FirstOrDefault(f => f.FeeType == line.FeeType && f.PayerRole == line.PayerRole);
             if (item is { Status: FeeStatus.Paid or FeeStatus.PendingSettlement })
@@ -156,7 +178,7 @@ public sealed class CaseStepCommands(
             item.WaiveReason = line.WaiveReason;
             item.DeterminedBy = "tax_office";
             item.DeterminedAt = Gddd.Time.VietnamTime.TruncateToMicroseconds(notice.DeterminedAt);
-            item.TaxNoticeNo = notice.TaxNoticeNo;
+            item.TaxNoticeNo = notice.TaxNoticeNo.Trim();
             item.DueAt = notice.DueAt;
             changed.Add(item);
         }
@@ -172,7 +194,7 @@ public sealed class CaseStepCommands(
     /// Cán bộ bắt đầu đăng bộ (contract_signing → registering). Cần hợp đồng đã công chứng; hình thức có nghĩa vụ thuế
     /// (chuyển nhượng, tặng cho, thừa kế) cần đã có thông báo nghĩa vụ tài chính (docs/01 bước 7 "Đầu vào").
     /// </summary>
-    public async Task<TransactionCase> StartRegistrationAsync(Guid caseId, int? expectedVersion, CancellationToken cancellationToken)
+    public async Task<TransactionCase> StartRegistrationAsync(Guid caseId, int? expectedVersion, CancellationToken cancellationToken, string? note = null)
     {
         actor.Require(RegistrationPermission);
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
@@ -195,7 +217,8 @@ public sealed class CaseStepCommands(
 
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
-        var history = await workflow.TransitionAsync(c, CaseState.Registering, "register", settings, new TransitionInput(), cancellationToken);
+        var history = await workflow.TransitionAsync(c, CaseState.Registering, "register", settings,
+            new TransitionInput { ReasonText = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
         workflow.RecordDecision(c, history, "case.start_registration", "Bắt đầu đăng ký biến động", LedgerRecordType.CaseStepChange, settings);
         await db.SaveAsync(cancellationToken);
         await Tx.CommitAsync(tx, cancellationToken);
@@ -208,7 +231,7 @@ public sealed class CaseStepCommands(
     /// nhận mới với hình thức sang tên). Quyết định ghi mốc tức thời (case_approval).
     /// </summary>
     public async Task<(TransactionCase Case, Guid AuditId)> CompleteRegistrationAsync(
-        Guid caseId, Guid? newCertificateId, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken)
+        Guid caseId, Guid? newCertificateId, SignedRequest? signature, int? expectedVersion, CancellationToken cancellationToken, string? note = null)
     {
         actor.Require(RegistrationPermission);
         var c = await store.ForOfficerAsync(caseId, cancellationToken);
@@ -225,6 +248,12 @@ public sealed class CaseStepCommands(
             throw Errors.Validation("new_certificate_id", "required");
         }
 
+        if (!transfersTitle && newCertificateId is not null)
+        {
+            // Thế chấp, cho thuê không cấp Giấy chứng nhận mới (QT-F15).
+            throw Errors.Validation("new_certificate_id", "not_applicable");
+        }
+
         var outstanding = await db.FeeItems.Where(f => f.CaseId == c.Id && (f.Status == FeeStatus.Unpaid || f.Status == FeeStatus.PendingSettlement))
             .Select(f => f.Id).ToListAsync(cancellationToken);
         if (outstanding.Count > 0)
@@ -237,7 +266,7 @@ public sealed class CaseStepCommands(
         await using var tx = await Tx.BeginAsync(db, cancellationToken);
         c.NewCertificateId = newCertificateId;
         var history = await workflow.TransitionAsync(c, CaseState.Completed, "complete", settings,
-            new TransitionInput { SignatureId = signatureId }, cancellationToken);
+            new TransitionInput { SignatureId = signatureId, ReasonText = string.IsNullOrWhiteSpace(note) ? null : note.Trim() }, cancellationToken);
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.CaseId == c.Id && l.DeletedAt == null, cancellationToken);
         if (listing is not null && listing.Status is ListingStatus.Published or ListingStatus.Deposited)
         {
@@ -245,16 +274,14 @@ public sealed class CaseStepCommands(
             listing.Version++;
         }
 
-        if (newCertificateId is { } certificate)
+        // case.completed cho cả năm hình thức; new_certificate_id null với thế chấp, cho thuê (docs/04 mục 4.2, task T3.C1).
+        workflow.Enqueue("case.completed", c.Id, history.OccurredAt, new JsonObject
         {
-            // case.completed bắt buộc new_certificate_id: thế chấp, cho thuê không cấp giấy mới nên không phát (báo cáo T3.2).
-            workflow.Enqueue("case.completed", c.Id, history.OccurredAt, new JsonObject
-            {
-                ["case_id"] = c.Id.ToString("D"),
-                ["new_certificate_id"] = certificate.ToString("D"),
-                ["completed_at"] = FinanceRecorder.Utc(history.OccurredAt),
-            });
-        }
+            ["case_id"] = c.Id.ToString("D"),
+            ["case_type"] = EnumText.Of(c.CaseType),
+            ["new_certificate_id"] = Json.Id(newCertificateId),
+            ["completed_at"] = FinanceRecorder.Utc(history.OccurredAt),
+        });
 
         var audit = workflow.RecordDecision(c, history, "case.complete_registration", "Hoàn tất đăng ký biến động", LedgerRecordType.CaseApproval, settings,
             new JsonObject { ["new_certificate_id"] = Json.Id(newCertificateId), ["signature_id"] = signatureId });
