@@ -508,6 +508,8 @@ Mười chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../s
 
 Thanh điều hướng 11 mục cộng mục Cài đặt: Tổng quan, Hồ sơ giao dịch, Xác thực pháp lý, Ngăn chặn và hạn chế, Thửa đất và Giấy chứng nhận, Tài chính và đặt cọc, Người dùng, Báo cáo và thống kê, Nhật ký kiểm toán, Tích hợp hệ thống, Cài đặt.
 
+Nút "Đăng xuất" của cán bộ: không artboard nào của cổng quản trị vẽ nút này. Đề xuất của tài liệu (task T3.C0, hiện trạng từ task T2.13i), **chờ người chịu trách nhiệm thiết kế xác nhận** ([việc cần chốt](12-viec-can-chot.md) mục `P5-24`): đặt nút có icon kèm nhãn truy cập "Đăng xuất" ở khối người dùng cuối thanh điều hướng dọc, cạnh nút đổi giao diện; bấm thì thu hồi phiên ở sàn rồi chuyển tới trang đăng xuất của realm cán bộ, quay về `/admin` ([API](04-api.md) `QT-SS10`, `QT-VR5`). Web hiện thu hồi bằng `GET /api/v1/admin/me/sessions` cộng `POST /api/v1/admin/me/sessions/{sid}/revoke`; khi có `POST /api/v1/admin/auth/logout` thì dùng đường này.
+
 Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào thanh điều hướng**: theo thiết kế, chúng là màn hình con vào từ màn hình cha tương ứng — Thửa đất và Giấy chứng nhận dẫn sang `A-13` và `A-19`, Tích hợp hệ thống dẫn sang `A-14`, Cài đặt dẫn sang `A-15` và `A-21`, Người dùng dẫn sang `A-16`, Nhật ký kiểm toán dẫn sang `A-17`, Cài đặt và `A-17` dẫn sang `A-18`, Báo cáo và thống kê dẫn sang `A-20`. Sơ đồ ở mục 5.2 ghi đủ các cạnh này.
 
 | # | Tệp thiết kế | Màn hình | Route | Vai trò vào được | Mã quyền chính |

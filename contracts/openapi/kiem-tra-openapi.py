@@ -75,6 +75,7 @@ ADDED_AFTER_T07 = (
     "/admin/signing-requests/{id}",  # T2.C11
     "/admin/signer-bindings",  # T2.C11: gan chung thu voi can bo (de xuat mac dinh CC-176, V2 lan 2 L4)
     "/admin/signer-bindings/{id}/revoke",  # T2.C11
+    "/admin/auth/logout",  # T3.C0: can bo dang xuat phien hien tai (de xuat, QT-SS10; khong thuoc 7 duong dan bo theo D-08)
 )
 EXPECTED_PATHS = 219 - len(REMOVED_D08) + len(ADDED_AFTER_T07)
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
