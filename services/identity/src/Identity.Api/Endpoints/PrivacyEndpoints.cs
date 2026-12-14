@@ -37,23 +37,24 @@ public static class PrivacyEndpoints
     {
         var (page, size) = Http.Paging(http);
         var (items, total) = await intake.ListOwnAsync(RequestContext.Citizen(http), page, size, http.RequestAborted).ConfigureAwait(false);
-        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.PrivacyRequest(i))]), page, size, total);
+        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.PrivacyRequest(i, officerView: false))]), page, size, total);
     }
 
     private static async Task<IResult> OwnGetAsync(HttpContext http, Guid id, PrivacyRequestIntakeService intake)
     {
         var view = await intake.GetOwnAsync(RequestContext.Citizen(http), id, http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: false), etagVersion: Version(view));
     }
 
     private static async Task<IResult> SubmitAsync(HttpContext http, PrivacyRequestIntakeService intake, IdempotencyGuard idempotency)
     {
-        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "request_type", "subject_scope", "request_text", "related_case_code");
+        // related_case_id thay related_case_code (task T4.C0, phá tương thích): khoá lạ related_case_code trả 400.
+        var body = Http.Only(await Http.BodyAsync(http).ConfigureAwait(false), "request_type", "subject_scope", "request_text", "related_case_id");
         var command = new SubmitPrivacyRequestCommand(
             Http.Enum<DataSubjectRequestType>(Http.Str(body, "request_type"), "request_type"),
             Http.Str(body, "subject_scope"),
             Http.Str(body, "request_text"),
-            Http.Str(body, "related_case_code"));
+            Http.Uuid(body, "related_case_id"));
         return await SubmitOnceAsync(http, intake, idempotency, "privacy-request", body, command).ConfigureAwait(false);
     }
 
@@ -80,7 +81,7 @@ public static class PrivacyEndpoints
         }
 
         var view = await intake.SubmitAsync(principal, command, http.RequestAborted).ConfigureAwait(false);
-        var data = Mappers.PrivacyRequest(view);
+        var data = Mappers.PrivacyRequest(view, officerView: false);
         await idempotency.StoreAsync(http, scope, key, body, data).ConfigureAwait(false);
         return Http.Data(data, StatusCodes.Status201Created, Version(view));
     }
@@ -88,25 +89,25 @@ public static class PrivacyEndpoints
     private static async Task<IResult> DataExportAsync(HttpContext http, PrivacyRequestIntakeService intake)
     {
         var view = await intake.RequestExportAsync(RequestContext.Citizen(http), http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: false), etagVersion: Version(view));
     }
 
     private static async Task<IResult> ListAsync(HttpContext http, PrivacyRequestHandlingService handling)
     {
         var (page, size) = Http.Paging(http);
-        // Lọc theo loại, trạng thái, hạn (docs/04 mục 3.21). Tham số là đề xuất của service: hợp đồng chỉ khai page, page_size.
+        // Lọc theo request_type, status, is_overdue (identity-service.openapi.yaml, task T4.C0; dạng form, phân cách dấu phẩy).
         var filter = new PrivacyRequestFilter(
             Http.QueryList(http, "request_type")?.Select(v => Http.Enum<DataSubjectRequestType>(v, "request_type")!.Value).ToList(),
             Http.QueryList(http, "status")?.Select(v => Http.Enum<DataSubjectRequestStatus>(v, "status")!.Value).ToList(),
             Http.QueryBool(http, "is_overdue"));
         var (items, total) = await handling.ListAsync(RequestContext.Officer(http), filter, page, size, http.RequestAborted).ConfigureAwait(false);
-        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.PrivacyRequest(i))]), page, size, total);
+        return Http.Page(new JsonArray([.. items.Select(i => (JsonNode?)Mappers.PrivacyRequest(i, officerView: true))]), page, size, total);
     }
 
     private static async Task<IResult> GetAsync(HttpContext http, Guid id, PrivacyRequestHandlingService handling)
     {
         var view = await handling.GetAsync(RequestContext.Officer(http), id, http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: true), etagVersion: Version(view));
     }
 
     private static async Task<IResult> AssignAsync(HttpContext http, Guid id, PrivacyRequestHandlingService handling)
@@ -115,7 +116,7 @@ public static class PrivacyEndpoints
         var view = await handling.AssignAsync(
             RequestContext.Officer(http), id, new AssignPrivacyRequestCommand(Http.Uuid(body, "assigned_officer_id"), Http.Str(body, "note"), OptionalIfMatch(http)),
             http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: true), etagVersion: Version(view));
     }
 
     private static async Task<IResult> RespondAsync(HttpContext http, Guid id, PrivacyRequestHandlingService handling)
@@ -125,7 +126,7 @@ public static class PrivacyEndpoints
             RequestContext.Officer(http), id,
             new RespondPrivacyRequestCommand(Http.Str(body, "response_text"), Http.Str(body, "response_document_key"), OptionalIfMatch(http)),
             http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: true), etagVersion: Version(view));
     }
 
     private static async Task<IResult> RefuseAsync(HttpContext http, Guid id, PrivacyRequestHandlingService handling)
@@ -136,10 +137,10 @@ public static class PrivacyEndpoints
             new RefusePrivacyRequestCommand(
                 Http.Str(body, "refusal_legal_basis"), Http.Str(body, "response_text"), Http.Str(body, "response_document_key"), OptionalIfMatch(http)),
             http.RequestAborted).ConfigureAwait(false);
-        return Http.Data(Mappers.PrivacyRequest(view), etagVersion: Version(view));
+        return Http.Data(Mappers.PrivacyRequest(view, officerView: true), etagVersion: Version(view));
     }
 
-    /// <summary>If-Match tuỳ chọn (hợp đồng của ba thao tác chưa khai header này): có thì phải khớp version.</summary>
+    /// <summary>If-Match tuỳ chọn (QT-PR13): có thì phải khớp version, lệch trả 409 CONFLICT_STALE_VERSION.</summary>
     private static int? OptionalIfMatch(HttpContext http) =>
         http.Request.Headers.IfMatch.Count == 0 ? null : Http.IfMatch(http);
 

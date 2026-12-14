@@ -14,7 +14,7 @@ public sealed record PrivacyRequestScope(bool CityWide, IReadOnlyList<string> Ad
 /// <summary>Bộ lọc danh sách yêu cầu (GET /admin/privacy-requests: lọc theo loại, trạng thái, hạn).</summary>
 /// <param name="Types">request_type.</param>
 /// <param name="Statuses">status.</param>
-/// <param name="Overdue">true: đã qua due_at mà còn mở hoặc đã đánh dấu overdue; false: ngược lại.</param>
+/// <param name="Overdue">is_overdue: true chỉ yêu cầu đã quá due_at mà chưa trả lời; false phần còn lại.</param>
 public sealed record PrivacyRequestFilter(
     IReadOnlyList<DataSubjectRequestType>? Types, IReadOnlyList<DataSubjectRequestStatus>? Statuses, bool? Overdue)
 {
@@ -62,4 +62,25 @@ public interface IOpenCaseLookup
 {
     /// <summary>true khi còn ít nhất một hồ sơ chưa kết thúc (lập hoặc là một bên).</summary>
     Task<bool> HasOpenCasesAsync(Guid citizenId, CancellationToken cancellationToken);
+}
+
+/// <summary>Khoá của một hồ sơ cần cho yêu cầu của chủ thể dữ liệu (CaseAccessService.GetCaseAccessContext).</summary>
+/// <param name="CaseId">transaction_case.id.</param>
+/// <param name="CaseCode">transaction_case.case_code.</param>
+/// <param name="CreatedByCitizenId">transaction_case.created_by_citizen_id.</param>
+/// <param name="PartyCitizenIds">case_party.citizen_id của các bên là công dân.</param>
+public sealed record CaseReference(Guid CaseId, string CaseCode, Guid? CreatedByCitizenId, IReadOnlyList<Guid> PartyCitizenIds)
+{
+    /// <summary>Công dân là người lập hoặc một bên của hồ sơ (QT-PR14).</summary>
+    public bool Involves(Guid citizenId) => CreatedByCitizenId == citizenId || PartyCitizenIds.Contains(citizenId);
+}
+
+/// <summary>
+/// Tra hồ sơ qua gRPC CaseAccessService.GetCaseAccessContext của transaction-service (docs/04 QT-PR14, task T4.C0).
+/// Hồ sơ không có trả null; không gọi được thì ném GdddException INTEGRATION_UNAVAILABLE.
+/// </summary>
+public interface ICaseReferenceLookup
+{
+    /// <summary>Khoá của hồ sơ <paramref name="caseId"/>; null khi không có.</summary>
+    Task<CaseReference?> FindAsync(Guid caseId, CancellationToken cancellationToken);
 }

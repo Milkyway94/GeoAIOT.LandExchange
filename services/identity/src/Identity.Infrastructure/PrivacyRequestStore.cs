@@ -69,10 +69,12 @@ public sealed class PrivacyRequestStore(IdentityDbContext db) : IPrivacyRequestS
 
         if (filter.Overdue is { } overdue)
         {
-            // Cùng định nghĩa với DataSubjectRequest.IsOverdueAt.
+            // Tham số is_overdue (identity-service.openapi.yaml, T4.C0): true chỉ lấy yêu cầu đã quá due_at mà chưa trả
+            // lời (status overdue, hoặc còn mở và đã qua due_at nhưng tác vụ nhắc hạn chưa kịp đánh dấu); false lấy phần
+            // còn lại. Yêu cầu đã trả lời, từ chối (kể cả trả lời trễ) thuộc false.
             query = overdue
-                ? query.Where(r => r.Status == DataSubjectRequestStatus.Overdue || (r.AnsweredAt ?? now) > r.DueAt)
-                : query.Where(r => r.Status != DataSubjectRequestStatus.Overdue && (r.AnsweredAt ?? now) <= r.DueAt);
+                ? query.Where(r => !Closed.Contains(r.Status) && (r.Status == DataSubjectRequestStatus.Overdue || r.DueAt < now))
+                : query.Where(r => Closed.Contains(r.Status) || (r.Status != DataSubjectRequestStatus.Overdue && r.DueAt >= now));
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);

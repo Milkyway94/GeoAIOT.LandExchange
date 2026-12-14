@@ -173,11 +173,12 @@ public sealed class IdentityStore(IdentityDbContext db) : IIdentityStore
         db.AccessReviews.FirstOrDefaultAsync(r => r.Id == reviewId, cancellationToken);
 
     /// <inheritdoc />
-    public Guid RecordAudit(AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt)
+    public Guid RecordAudit(
+        AuditEntry entry, EventActor actor, string? requestId, DateTimeOffset occurredAt, IReadOnlySet<LedgerRecordType>? additionalImmediateTypes = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         // audit.entry_recorded.source_service (T2.C2): service đã thực hiện hành động.
-        return AuditRecorder.Record(db, entry with { SourceService = SourceService }, actor, requestId, occurredAt);
+        return AuditRecorder.Record(db, entry with { SourceService = SourceService }, actor, requestId, occurredAt, additionalImmediateTypes);
     }
 
     /// <summary>Tên service trong contracts/events/catalog.yaml, ghi vào audit.entry_recorded.source_service.</summary>
