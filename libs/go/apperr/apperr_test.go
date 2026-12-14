@@ -63,8 +63,8 @@ func docsTable(t *testing.T) map[Code]docRow {
 
 func TestTableMatchesDocs04(t *testing.T) {
 	docs := docsTable(t)
-	if len(docs) != 53 {
-		t.Errorf("docs/04 mục 1.5 có %d mã, cần 53", len(docs))
+	if len(docs) != 55 {
+		t.Errorf("docs/04 mục 1.5 có %d mã, cần 55", len(docs))
 	}
 	for code, row := range docs {
 		if !code.Known() {
@@ -199,6 +199,34 @@ func TestSignerCertificateNotRegistered(t *testing.T) {
 	}
 	back := FromStatus(st.Err())
 	if back.Code != SignerCertificateNotRegistered || len(back.Details) != 1 || back.Details[0].Field != "provider_signer_ref" {
+		t.Fatalf("mất thông tin khi qua gRPC: %+v", back)
+	}
+}
+
+// TestPrivacyRequestInvalidTransition: mã thêm ở T4.C1 (docs/04 mục 1.5, QT-PR12, QT-PR14) là 422, gRPC
+// FAILED_PRECONDITION; lý do cụ thể ở details[].issue và giữ nguyên qua gRPC.
+func TestPrivacyRequestInvalidTransition(t *testing.T) {
+	if PrivacyRequestInvalidTransition.HTTPStatus() != http.StatusUnprocessableEntity {
+		t.Fatalf("HTTP %d", PrivacyRequestInvalidTransition.HTTPStatus())
+	}
+	orig := New(PrivacyRequestInvalidTransition, WithDetails(FieldDetail{Field: "status", Issue: "already_closed"}))
+	st := ToStatus(orig)
+	if st.Code() != codes.FailedPrecondition {
+		t.Fatalf("mã gRPC %s", st.Code())
+	}
+	back := FromStatus(st.Err())
+	if back.Code != PrivacyRequestInvalidTransition || len(back.Details) != 1 || back.Details[0].Issue != "already_closed" {
+		t.Fatalf("mất thông tin khi qua gRPC: %+v", back)
+	}
+}
+
+// TestDocumentDestroyed: mã thêm ở T4.C1 (docs/04 mục 1.5, QT-RT11) là 410. Mã gRPC tạm, CẦN CHỐT: LOI-410.
+func TestDocumentDestroyed(t *testing.T) {
+	if DocumentDestroyed.HTTPStatus() != http.StatusGone {
+		t.Fatalf("HTTP %d", DocumentDestroyed.HTTPStatus())
+	}
+	back := FromStatus(ToStatus(New(DocumentDestroyed)).Err())
+	if back.Code != DocumentDestroyed || back.Code.HTTPStatus() != http.StatusGone {
 		t.Fatalf("mất thông tin khi qua gRPC: %+v", back)
 	}
 }

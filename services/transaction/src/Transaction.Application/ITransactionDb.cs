@@ -81,6 +81,15 @@ public interface ITransactionDb
     /// <summary>transaction.treasury_reconciliation.</summary>
     DbSet<TreasuryReconciliation> Reconciliations { get; }
 
+    /// <summary>transaction.complaint (task T4.5).</summary>
+    DbSet<Complaint> Complaints { get; }
+
+    /// <summary>transaction.complaint_response (task T4.5).</summary>
+    DbSet<ComplaintResponse> ComplaintResponses { get; }
+
+    /// <summary>transaction.system_setting_history (task T4.5, chỉ INSERT).</summary>
+    DbSet<SystemSettingHistory> SettingHistory { get; }
+
     /// <summary>Ngữ cảnh phạm vi hiện hành (bản ghi đối soát chưa gắn hồ sơ chỉ phạm vi toàn thành phố thấy).</summary>
     Gddd.DataScope.DataScopeContext DataScope { get; }
 

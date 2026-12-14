@@ -1,0 +1,85 @@
+# Lớp phủ đường ETL của reporting-service (task T4.1): Debezium → Kafka → (reporting-service) MinIO → dbt → ClickHouse.
+# Chỉ cho máy phát triển. Chạy cùng tệp Compose chính, đường dẫn tương đối tính từ infra/compose/:
+#   docker compose -p landexchange-dev -f infra/compose/docker-compose.yml -f infra/etl/docker-compose.etl.yml \
+#     --profile v2 --profile etl up -d
+# Bí mật lấy từ ../../.env.example rồi ../../.env như tệp chính. DEBEZIUM_PG_PASSWORD là mật khẩu riêng của máy phát
+# triển cho vai trò gddd_cdc; môi trường thật đặt từ kho bí mật.
+
+x-etl-env: &etl_env
+  env_file:
+    - path: ../../.env.example
+      required: true
+    - path: ../../.env
+      required: false
+
+services:
+  # Mở đăng nhập cho gddd_cdc (db/common/migrations/V003__cdc.sql tạo NOLOGIN), một lần rồi thoát.
+  cdc-login:
+    <<: *etl_env
+    profiles: [etl]
+    image: postgis/postgis:16-3.4
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+    environment:
+      DEBEZIUM_PG_PASSWORD: ${DEBEZIUM_PG_PASSWORD:-dev-cdc-doi-mat-khau}
+    entrypoint: ["/bin/sh", "-c", "export PGHOST=postgres PGUSER=\"$$POSTGRES_USER\" PGPASSWORD=\"$$POSTGRES_PASSWORD\" PGDATABASE=\"$$POSTGRES_DB\"; sh /etl/debezium/mo-dang-nhap-cdc.sh && echo gddd-init-ok"]
+    volumes:
+      - ../etl/debezium:/etl/debezium:ro
+    restart: "no"
+
+  # Kafka Connect với connector PostgreSQL của Debezium. Topic nội bộ một bản sao (một broker).
+  debezium:
+    profiles: [etl]
+    image: quay.io/debezium/connect:2.7.3.Final
+    depends_on:
+      kafka: { condition: service_healthy }
+      cdc-login: { condition: service_completed_successfully }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: gddd-debezium
+      CONFIG_STORAGE_TOPIC: gddd-debezium-config
+      OFFSET_STORAGE_TOPIC: gddd-debezium-offsets
+      STATUS_STORAGE_TOPIC: gddd-debezium-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+    healthcheck:
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8083/connectors >/dev/null"]
+
+  # Đăng ký connector gddd-postgres (infra/etl/debezium/gddd-postgres.json), một lần rồi thoát.
+  debezium-init:
+    <<: *etl_env
+    profiles: [etl]
+    image: quay.io/debezium/connect:2.7.3.Final
+    depends_on:
+      debezium: { condition: service_healthy }
+    environment:
+      CONNECT_URL: http://debezium:8083
+      DEBEZIUM_PG_HOST: postgres
+      DEBEZIUM_PG_PASSWORD: ${DEBEZIUM_PG_PASSWORD:-dev-cdc-doi-mat-khau}
+      DEBEZIUM_TOPIC_REPLICATION: "1"
+    entrypoint: ["/bin/sh", "-c", "export DEBEZIUM_PG_DB=\"$$POSTGRES_DB\"; sh /etl/debezium/dang-ky.sh && echo gddd-init-ok"]
+    volumes:
+      - ../etl/debezium:/etl/debezium:ro
+    restart: "no"
+
+  # dbt chạy định kỳ: đọc Data Lake (bucket data-lake do reporting-service ghi), dựng bảng báo cáo trong ClickHouse.
+  dbt:
+    <<: *etl_env
+    profiles: [etl]
+    build:
+      context: ../etl/dbt
+    image: landexchange-dev/reporting-dbt:local
+    depends_on:
+      clickhouse: { condition: service_healthy }
+      minio: { condition: service_healthy }
+    environment:
+      CLICKHOUSE_HOST: clickhouse
+      LAKE_URL: http://minio:9000/data-lake
+      # CẦN CHỐT: T4.1-ETL-SCHEDULE — chu kỳ tổng hợp (giây).
+      DBT_INTERVAL_SECONDS: "300"
+    entrypoint: ["/bin/sh", "-c", "export LAKE_ACCESS_KEY=\"$$MINIO_ROOT_USER\" LAKE_SECRET_KEY=\"$$MINIO_ROOT_PASSWORD\"; exec sh chay-dinh-ky.sh"]

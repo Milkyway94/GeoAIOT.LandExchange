@@ -37,6 +37,8 @@ public static class FinanceViews
         ["is_mine"] = isMine,
         ["payer_name"] = payerName ?? string.Empty,
         ["status"] = EnumText.Of(f.Status),
+        // QT-CD4 (task T4.C0): nguyên văn fee_item.waive_reason khi waived, null với trạng thái khác.
+        ["waive_reason"] = f.Status == FeeStatus.Waived ? f.WaiveReason : null,
         ["due_at"] = Json.Time(f.DueAt),
         ["paid_at"] = Json.Time(f.PaidAt),
         ["receipt_no"] = receiptNo,
@@ -56,6 +58,7 @@ public static class FinanceViews
         ["is_mine"] = isMine,
         ["payer_name"] = payer?.FullName ?? string.Empty,
         ["status"] = EnumText.Of(FeeStatus.Unpaid),
+        ["waive_reason"] = null,
         ["due_at"] = null,
         ["paid_at"] = null,
         ["receipt_no"] = null,

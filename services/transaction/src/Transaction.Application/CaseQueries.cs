@@ -267,8 +267,12 @@ public sealed class CaseQueries(
         actor.Require(Permissions.CaseRead);
         var c = await store.ForOfficerAsync(id, cancellationToken);
         var node = (JsonObject)(await OfficerSummariesAsync([c], cancellationToken))[0];
-        var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken);
-        node["parcel_detail"] = parcel is null ? null : MyParcel(parcel);
+        // QT-CD1: luôn có mặt, kể cả khi null (QT-F15a).
+        node["current_certificate_id"] = Json.Id(c.CurrentCertificateId);
+        // QT-CD2: không gọi được land-parcel-service (hoặc không có thửa) thì 502, không trả parcel_detail thiếu trường.
+        var parcel = await parcels.GetParcelAsync(c.ParcelId, cancellationToken)
+            ?? throw new GdddException(ErrorCodes.IntegrationUnavailable, details: [Errors.Detail("parcel_id", "not_found_in_land_parcel_service")]);
+        node["parcel_detail"] = OfficerParcelDetail(parcel);
         node["parties"] = new JsonArray([.. (await db.Parties.Where(p => p.CaseId == c.Id).OrderBy(p => p.CreatedAt).ToListAsync(cancellationToken)).Select(Views.Party)]);
         node["documents"] = new JsonArray([.. (await SafeDocumentsAsync(c.Id, cancellationToken)).Select(Views.Document)]);
         var checks = await db.Verifications.Where(v => v.CaseId == c.Id && v.SupersededAt == null).ToListAsync(cancellationToken);
@@ -302,11 +306,8 @@ public sealed class CaseQueries(
         var settings = await CaseSettings.LoadAsync(db, cancellationToken);
         var now = time.GetUtcNow();
         var sla = new JsonObject();
-        if (StepLimit(c.State, settings) is { } limit)
-        {
-            // Hợp đồng khai integer, không nhận null: bước không có hạn ngày làm việc thì bỏ trường.
-            sla["step_limit_working_days"] = limit;
-        }
+        // QT-CD3 (task T4.C0): bước hiện tại không có hạn (hồ sơ đã kết thúc, trạng thái không tính hạn) thì null.
+        sla["step_limit_working_days"] = StepLimit(c.State, settings);
 
         sla["elapsed_working_days"] = await ElapsedWorkingDaysAsync(c, settings, now, cancellationToken);
         sla["paused_seconds"] = c.SlaPausedSeconds;
@@ -633,6 +634,47 @@ public sealed class CaseQueries(
             ["trade_status"] = EnumText.Of(p.TradeStatus),
             ["sync_status"] = EnumText.Of(p.SyncStatus),
         };
+    }
+
+    /// <summary>
+    /// OfficerCaseParcelDetail (QT-CD2, task T4.C0): MyParcel cộng certificates (mọi giấy của thửa, gồm giấy đã thay thế
+    /// hoặc thu hồi) và address_resolution_status bắt buộc, kèm địa chỉ cũ để đối chiếu.
+    /// </summary>
+    internal static JsonObject OfficerParcelDetail(ParcelInfo p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var node = MyParcel(p);
+        node["trade_status_reason"] = p.TradeStatusReason;
+        node["version"] = p.Version;
+        node["certificates"] = new JsonArray([.. p.Certificates.Select(Certificate)]);
+        node["address_resolution_status"] = p.AddressResolutionStatus;
+        node["legacy_address_text"] = p.LegacyAddressText;
+        if (p.LegacyAdminUnitCode is { } legacy)
+        {
+            node["legacy_admin_unit"] = Views.AdminUnitRef(legacy);
+        }
+
+        return node;
+    }
+
+    private static JsonObject Certificate(CertificateInfo c)
+    {
+        var node = new JsonObject
+        {
+            ["id"] = c.Id.ToString("D"),
+            ["certificate_no"] = c.CertificateNo,
+            ["issued_date"] = Json.Day(c.IssuedDate),
+            ["issued_by"] = c.IssuedBy,
+            ["status"] = c.Status,
+            ["issued_address_text"] = c.IssuedAddressText,
+            ["area_m2"] = Json.Number(c.AreaM2),
+        };
+        if (c.IssuedAdminUnitCode is { } unit)
+        {
+            node["issued_admin_unit"] = Views.AdminUnitRef(unit);
+        }
+
+        return node;
     }
 
     private async Task<PageResult> TimelineRowsAsync(Guid caseId, bool citizenView, int skip, int take, CancellationToken cancellationToken)

@@ -147,9 +147,11 @@ public static class PaymentCodes
     }
 
     /// <summary>
-    /// Nội dung chuyển khoản theo QT-F3: "&lt;case_code&gt; &lt;số định danh che một phần&gt;". Bên nộp chưa có số định danh che
-    /// (tổ chức) thì chỉ mã hồ sơ.
+    /// Nội dung chuyển khoản theo QT-F3: "&lt;case_code&gt; &lt;số định danh che một phần&gt;", giống nhau cho mọi cách nộp
+    /// (online_gateway, bank_transfer, counter). Phần số định danh theo mẫu che chung 0920•••••417
+    /// (<see cref="Masking.NormalizeMaskedNationalId"/>, docs/09 mục 9.4, task T4.C0). Bên nộp chưa có số che (tổ chức) hoặc số
+    /// che không đưa được về mẫu chung thì chỉ mã hồ sơ. Ký tự "•" qua ngân hàng, Kho bạc: CẦN CHỐT: CC-222.
     /// </summary>
     public static string TransferMemo(string caseCode, string? nationalIdMasked) =>
-        string.IsNullOrWhiteSpace(nationalIdMasked) ? caseCode : caseCode + " " + nationalIdMasked;
+        Masking.NormalizeMaskedNationalId(nationalIdMasked) is { } masked ? caseCode + " " + masked : caseCode;
 }

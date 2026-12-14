@@ -188,6 +188,17 @@ public sealed partial class CaseTimersService(IServiceScopeFactory scopeFactory,
             {
                 LogFailed(logger, ex, "escrow_overdue");
             }
+
+            try
+            {
+                // complaint.due_soon: còn 3 ngày tới hạn trả lời (task T4.5).
+                await using var scope = SystemScopes.Create(scopeFactory, ProcessName);
+                await scope.ServiceProvider.GetRequiredService<ComplaintCommands>().EmitDueSoonAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(logger, ex, "complaint_due_soon");
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }

@@ -33,7 +33,7 @@ V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit payment-ga
 # Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
 V2_WEB := citizen-web admin-web
 V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
-	blockchain-service notification-service integration-gateway
+	blockchain-service notification-service integration-gateway reporting-service
 
 .PHONY: help up down down-v ps logs db-reset geo-tile-reload gateway-reload mocks-test config \
 	gen-events gen-events-check keycloak-reset keycloak-test gateway-test gateway-route-test \

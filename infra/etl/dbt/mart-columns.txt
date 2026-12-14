@@ -1,0 +1,65 @@
+agg_digitization_by_unit	admin_unit_code	String
+agg_digitization_by_unit	digitized_parcel_count	UInt64
+dim_admin_unit	code	String
+dim_admin_unit	name	String
+dim_admin_unit	level	LowCardinality(String)
+dim_admin_unit	parent_code	Nullable(String)
+dim_admin_unit	status	LowCardinality(String)
+dim_admin_unit	legacy_province_code	Nullable(String)
+dim_admin_unit	registry_branch_id	Nullable(UUID)
+dim_admin_unit	is_current	UInt8
+dim_admin_unit	updated_at	DateTime64(6, 'UTC')
+dim_land_type	code	String
+dim_land_type	name	String
+dim_land_type	updated_at	DateTime64(6, 'UTC')
+etl_run	run_id	String
+etl_run	aggregated_at	DateTime64(6, 'UTC')
+fact_case_state_transition	case_id	UUID
+fact_case_state_transition	from_state	Nullable(String)
+fact_case_state_transition	to_state	LowCardinality(String)
+fact_case_state_transition	action_code	LowCardinality(String)
+fact_case_state_transition	occurred_at	DateTime64(6, 'UTC')
+fact_escrow	escrow_id	UUID
+fact_escrow	case_id	UUID
+fact_escrow	admin_unit_code	String
+fact_escrow	status	LowCardinality(String)
+fact_escrow	amount_vnd	Int64
+fact_escrow	deposited_at	DateTime64(6, 'UTC')
+fact_escrow	updated_at	DateTime64(6, 'UTC')
+fact_published_price	admin_unit_code	String
+fact_published_price	land_type_code	String
+fact_published_price	area_m2	Decimal(14, 2)
+fact_published_price	price_per_m2_vnd	Int64
+fact_published_price	completed_at	DateTime64(6, 'UTC')
+fact_published_price	updated_at	DateTime64(6, 'UTC')
+fact_revenue	fee_item_id	UUID
+fact_revenue	case_id	UUID
+fact_revenue	fee_type	LowCardinality(String)
+fact_revenue	admin_unit_code	String
+fact_revenue	amount_vnd	Int64
+fact_revenue	settled_at	DateTime64(6, 'UTC')
+fact_revenue	updated_at	DateTime64(6, 'UTC')
+fact_transaction_case	case_id	UUID
+fact_transaction_case	case_type	LowCardinality(String)
+fact_transaction_case	state	LowCardinality(String)
+fact_transaction_case	step_no	UInt8
+fact_transaction_case	admin_unit_code	String
+fact_transaction_case	legacy_province_code	Nullable(String)
+fact_transaction_case	registry_branch_id	Nullable(UUID)
+fact_transaction_case	land_type_code	Nullable(String)
+fact_transaction_case	declared_price_vnd	Nullable(Int64)
+fact_transaction_case	submitted_at	DateTime64(6, 'UTC')
+fact_transaction_case	completed_at	Nullable(DateTime64(6, 'UTC'))
+fact_transaction_case	sla_breached	UInt8
+fact_transaction_case	updated_at	DateTime64(6, 'UTC')
+fact_verification_result	case_id	UUID
+fact_verification_result	condition_code	LowCardinality(String)
+fact_verification_result	result	LowCardinality(String)
+fact_verification_result	case_type	LowCardinality(String)
+fact_verification_result	case_state	LowCardinality(String)
+fact_verification_result	admin_unit_code	String
+fact_verification_result	legacy_province_code	Nullable(String)
+fact_verification_result	registry_branch_id	Nullable(UUID)
+fact_verification_result	submitted_at	DateTime64(6, 'UTC')
+fact_verification_result	checked_at	DateTime64(6, 'UTC')
+fact_verification_result	updated_at	DateTime64(6, 'UTC')

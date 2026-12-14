@@ -1,0 +1,9 @@
+# Ngữ cảnh build là gốc kho; chỉ cho qua phần reporting-service cần.
+**
+!libs/dotnet/**
+!contracts/proto/**
+!services/reporting/**
+**/bin/
+**/obj/
+**/TestResults/
+services/reporting/tests/

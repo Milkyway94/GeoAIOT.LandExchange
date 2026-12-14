@@ -380,8 +380,8 @@ services:
   # theo appsettings.json của service; giá trị bí mật lấy từ biến môi trường của container (.env.example,
   # .env) qua lệnh export trong entrypoint, không viết vào tệp này. Không lộ cổng máy chủ: gọi qua hai
   # gateway. Tên dịch vụ trùng tên node upstream trong infra/gateway/apisix/*.yaml.
-  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm. reporting-service
-  # chưa có mã nguồn nên chưa có ở đây; gateway trả 503 cho tuyến của nó.
+  # Ba service Go ở services-go/ (blockchain, notification, integration-gateway) ở cuối nhóm, sau đó reporting-service
+  # (T4.1).
   # ---------------------------------------------------------------------------------------------
 
   # Giả lập CA (infra/mocks/ca): ký số từ xa, OCSP, CRL. Dữ liệu GIẢ LẬP.
@@ -878,6 +878,48 @@ services:
     healthcheck:
       <<: *hc
       test: ["CMD", "/integration-gateway", "-healthcheck"]
+
+  # reporting-service (task T4.1): báo cáo tổng hợp, kết xuất có phê duyệt, báo cáo định kỳ; đọc kho báo cáo
+  # ClickHouse (schema reporting do dbt của infra/etl dựng), ghi tệp kết xuất và Data Lake vào MinIO. Đường CDC đầy đủ
+  # (Debezium, dbt) ở lớp phủ infra/etl/docker-compose.etl.yml, hồ sơ etl. Chưa chạy ETL thì API báo cáo trả 502
+  # INTEGRATION_UNAVAILABLE (chưa có lần tổng hợp nào), không trả số giả.
+  reporting-init:
+    <<: *env
+    profiles: [v2]
+    image: clickhouse/clickhouse-server:24.8-alpine
+    depends_on:
+      clickhouse: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c", "clickhouse-client --host clickhouse --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" -q 'CREATE DATABASE IF NOT EXISTS reporting' && echo gddd-init-ok"]
+    restart: "no"
+
+  reporting-service:
+    <<: *env
+    profiles: [v2]
+    build:
+      context: ../..
+      dockerfile: services/reporting/Dockerfile
+    image: landexchange-dev/reporting-service:local
+    depends_on:
+      <<: *svc_deps
+      minio: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      reporting-init: { condition: service_completed_successfully }
+    environment:
+      Gddd__Outbox__BootstrapServers: kafka:9092
+      Gddd__Observability__UseOtlpExporter: "false"
+      # CẦN CHỐT: CC-106 — xác thực gRPC nội bộ.
+      Gddd__Grpc__IdentityService: http://identity-service:8081
+      Gddd__Grpc__TransactionService: http://transaction-service:8081
+      Gddd__Grpc__DocumentService: http://document-service:8081
+      Gddd__Auth__Authority: http://keycloak:8080/realms/officers
+      Gddd__Auth__Audience: gddd-admin-api
+      Gddd__Auth__RequireHttpsMetadata: "false"
+      ClickHouse__Endpoint: http://clickhouse:8123
+      Storage__Endpoint: http://minio:9000
+      # CẦN CHỐT: T2.5-PRESIGN-HOST — địa chỉ trình duyệt dùng để tải tệp kết xuất (presigned URL).
+      Storage__PublicEndpoint: http://localhost:${MINIO_HOST_PORT:-15400}
+    entrypoint: ["/bin/sh", "-c", "export ConnectionStrings__Reporting=\"$$SVC_REPORTING_PG_CONNECTION\" ClickHouse__User=\"$$CLICKHOUSE_USER\" ClickHouse__Password=\"$$CLICKHOUSE_PASSWORD\" Storage__AccessKey=\"$$MINIO_ROOT_USER\" Storage__SecretKey=\"$$MINIO_ROOT_PASSWORD\"; exec dotnet Gddd.Reporting.Api.dll"]
+    healthcheck: *dotnet_hc
 
   # ---------------------------------------------------------------------------------------------
   # Cổng web (task T2.23, V2 lần 4 L11): hai đơn vị triển khai của web/ (docs/02 dòng 960, đề xuất của tài liệu),

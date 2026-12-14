@@ -106,8 +106,35 @@ public sealed class GrpcErrorsTests
         Assert.All(LoiTables.Exceptions.Keys, c => Assert.True(ErrorCatalog.IsKnown(c), c));
         Assert.All(ErrorCatalog.All, d =>
         {
-            var expected = LoiTables.Exceptions.TryGetValue(d.Code, out var e) ? e : LoiTables.ByHttp[d.HttpStatus];
+            if (!LoiTables.Exceptions.TryGetValue(d.Code, out var expected)
+                && !LoiTables.ByHttp.TryGetValue(d.HttpStatus, out expected))
+            {
+                // Chỉ mã trong danh sách chờ hợp đồng được thiếu dòng; mã khác thiếu dòng là lỗi.
+                Assert.True(PendingLoiRows.TryGetValue(d.Code, out var pending), $"{d.Code} (HTTP {d.HttpStatus}) không có dòng trong LOI.md mục 3");
+                expected = pending;
+            }
+
             Assert.True(expected == d.GrpcStatus, $"{d.Code}: Gddd.Errors {d.GrpcStatus}, LOI.md {expected}");
+        });
+    }
+
+    /// <summary>
+    /// CẦN CHỐT: LOI-410 — mã mà dòng HTTP của nó chưa có trong LOI.md mục 3 (DOCUMENT_DESTROYED, 410, task T4.C1).
+    /// Giá trị tạm theo tiêu chí mục 3; khi contract-owner thêm dòng, phép thử dưới đỏ để xoá mục này.
+    /// </summary>
+    private static readonly Dictionary<string, StatusCode> PendingLoiRows = new(StringComparer.Ordinal)
+    {
+        [ErrorCodes.DocumentDestroyed] = StatusCode.FailedPrecondition,
+    };
+
+    [Fact]
+    public void Pending_LOI_rows_are_still_missing_from_contracts_proto_LOI()
+    {
+        Assert.All(PendingLoiRows.Keys, c =>
+        {
+            Assert.True(ErrorCatalog.IsKnown(c), c);
+            Assert.False(LoiTables.ByHttp.ContainsKey(ErrorCatalog.Get(c).HttpStatus), $"LOI.md đã có dòng cho {c}: xoá khỏi PendingLoiRows");
+            Assert.False(LoiTables.Exceptions.ContainsKey(c), $"LOI.md đã có ngoại lệ cho {c}: xoá khỏi PendingLoiRows");
         });
     }
 

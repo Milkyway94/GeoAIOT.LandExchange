@@ -210,8 +210,10 @@ lại giả lập không đổi gốc tin cậy, `trust-init` không lệch. Xo�
 "sinh cây chứng thư mới"), khi đó chạy lại `make up-v2` (chạy lại `trust-init`) rồi khởi động lại
 `document-service`, `blockchain-service`.
 
-Chưa có: `reporting-service` (chưa có mã nguồn); gateway trả 503 cho tuyến của nó. Kiểm khói ghi "CHƯA CÓ",
-không tính đạt.
+`reporting-service` (T4.1) đọc kho báo cáo ClickHouse (database `reporting`, `reporting-init` tạo database rỗng)
+và ghi tệp kết xuất (bucket `report-exports`), Data Lake (bucket `data-lake`) vào MinIO; service tự tạo hai bucket.
+Chưa chạy ETL thì API báo cáo trả 502 `INTEGRATION_UNAVAILABLE` (chưa có lần tổng hợp nào), không trả số giả.
+Đường CDC đầy đủ (Debezium, dbt) chạy bằng lớp phủ `infra/etl/docker-compose.etl.yml`, xem `infra/etl/README.md`.
 
 Kiểm khói: mọi dịch vụ healthy; `/readyz` của service có điểm này; lấy token cán bộ thật (tài khoản tạm
 trong realm `officers`, đăng nhập mật khẩu + đăng ký TOTP qua `gateway-admin`, đổi code + PKCE); thêm
@@ -238,8 +240,9 @@ Kết nối không đặt biến phiên `app.*` thì chính sách hàng không c
 `db/common/migrations/V003__cdc.sql` (chạy trong `db-init`) tạo publication `gddd_cdc_publication`
 và vai trò `gddd_cdc` cho Debezium. `postgres` chạy với `wal_level=logical` (tham số `command` trong
 `docker-compose.yml`) để publication dùng được ngay khi thêm Debezium. Volume tạo trước T1.9b vẫn
-dùng được: tham số đọc lúc khởi động, `make down && make up` là đủ. Debezium **chưa** có trong
-Compose; `gddd_cdc` vẫn `NOLOGIN` (đặt mật khẩu, mở đăng nhập là việc của task thêm Debezium).
+dùng được: tham số đọc lúc khởi động, `make down && make up` là đủ. Debezium (T4.1) ở lớp phủ
+`infra/etl/docker-compose.etl.yml`, hồ sơ `etl`: `cdc-login` mở đăng nhập `gddd_cdc` bằng mật khẩu từ biến môi
+trường, `debezium-init` đăng ký connector; tệp Compose này không bật Debezium.
 
 ## Sự kiện
 

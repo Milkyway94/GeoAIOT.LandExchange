@@ -1,0 +1,29 @@
+# Đường ETL của reporting-service (docs/03 mục 14.1, ADR-004): Data Lake MinIO (dòng thay đổi CDC do
+# reporting-service ghi từ Kafka) → dbt → ClickHouse. Bảng đích theo docs/03 mục 14.2.
+name: gddd_reporting
+version: "1.0.0"
+config-version: 2
+profile: gddd_reporting
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  # Địa chỉ bucket Data Lake nhìn từ máy chủ ClickHouse (ClickHouse đọc thẳng MinIO bằng hàm s3).
+  lake_url: "{{ env_var('LAKE_URL', 'http://minio:9000/data-lake') }}"
+
+models:
+  gddd_reporting:
+    staging:
+      # Không tạo bảng, view trung gian: view sẽ lưu khoá truy cập Data Lake trong định nghĩa của nó.
+      +materialized: ephemeral
+    marts:
+      +materialized: table
+
+on-run-start:
+  - "{{ create_etl_run_table() }}"
+on-run-end:
+  - "{{ record_etl_run(results) }}"

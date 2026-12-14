@@ -77,6 +77,12 @@ public enum LedgerRecordType
 
     /// <summary>privacy_request_decision (blockchain V006, T4.C0): quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu.</summary>
     PrivacyRequestDecision,
+
+    /// <summary>
+    /// retention_legal_hold (blockchain V007, T4.C1, đề xuất): quyết định đặt hoặc gỡ cờ giữ lại vì lý do pháp lý
+    /// của một hồ sơ (docs/04 QT-RT9). Ghi theo lô, không thuộc tập ghi mốc tức thời bắt buộc.
+    /// </summary>
+    RetentionLegalHold,
 }
 
 /// <summary>Cách ghi mốc (enum anchor_mode).</summary>
