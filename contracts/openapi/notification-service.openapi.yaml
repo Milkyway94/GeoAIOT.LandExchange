@@ -189,6 +189,9 @@ paths:
       tags:
       - news
       summary: Tạo bản nháp tin
+      description: |
+        Không có article_id: tạo tin mới (news_article) cùng phiên bản 1. Có article_id: tạo bản nháp phiên
+        bản mới của tin đã có (QT-NW4). Phản hồi: NewsItem của bản nháp, id = news_article.id (QT-NW9).
       security:
       - officerToken: []
       requestBody:
@@ -196,9 +199,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/NewsDraftWrite'
       responses:
         '201':
           description: Thành công
@@ -234,7 +235,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/NewsItem'
+              $ref: '#/components/schemas/NewsDraftWrite'
       responses:
         '200':
           description: Thành công
@@ -283,7 +284,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/NewsItem'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -310,7 +311,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: common.yaml#/components/schemas/WithdrawRequest
+              $ref: '#/components/schemas/NewsWithdrawRequest'
       responses:
         '200':
           description: Thành công
@@ -320,7 +321,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/NewsItem'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -335,7 +336,9 @@ paths:
     get:
       tags:
       - templates
-      summary: Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành
+      summary: Danh sách mẫu thông báo, kèm phiên bản đang phát hành
+      description: |
+        Từ task T4.C1 (đề xuất, CC-152): chỉ mẫu thông báo; biểu mẫu hành chính ở GET /admin/document-templates.
       security:
       - officerToken: []
       parameters:
@@ -366,8 +369,9 @@ paths:
       description: |
         Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
         draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
-        thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
-        quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+        thông báo (kind notification_template); biểu mẫu hành chính tạo ở POST /admin/document-templates
+        của document-service (task T4.C1, đề xuất; CC-152). Mã quyền template.draft. Trùng code trả 409
+        CONFLICT_DUPLICATE.
       security:
       - officerToken: []
       requestBody:
@@ -789,13 +793,6 @@ components:
         quan", "Văn bản mới", "Hướng dẫn", "Thông tin đấu giá" — thẻ "Thông tin đấu
         giá" không có giá trị enum tương ứng và price_notice không có thẻ (xem
         docs/12-viec-can-chot.md, CC-117).
-    PublishableContentStatus:
-      type: string
-      x-pg-enum: publishable_content_status
-      enum:
-      - draft
-      - published
-      - withdrawn
     ContentTemplate:
       type: object
       description: |
@@ -815,8 +812,10 @@ components:
           - notification_template
           description: |
             notification_template ở bảng notification_template của notification-service (task
-            T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
-            phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+            T2.C2, docs/03 mục 10.27). Từ task T4.C1 (đề xuất, CC-152 còn mở) /admin/templates chỉ
+            trả mẫu thông báo, luôn notification_template; biểu mẫu hành chính (administrative_form)
+            phục vụ ở /admin/document-templates của document-service. Giá trị giữ trong enum để
+            không phá tương thích.
         topic:
           type:
           - string
@@ -855,7 +854,7 @@ components:
             Mỗi biểu mẫu có tối đa MỘT bản nháp đang mở. Tạo bản nháp thứ hai trả
             409 CONFLICT_DUPLICATE kèm draft_id của bản đang mở.
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         versions:
           type: array
           items:
@@ -962,7 +961,7 @@ components:
           items:
             type: string
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         drafted_by:
           $ref: common.yaml#/components/schemas/OfficerRef
         drafted_at:
@@ -1133,7 +1132,7 @@ components:
         category:
           $ref: '#/components/schemas/NewsCategory'
         status:
-          $ref: '#/components/schemas/PublishableContentStatus'
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
         drafted_by:
           $ref: common.yaml#/components/schemas/OfficerRef
         published_by:
@@ -1162,6 +1161,24 @@ components:
           - integer
           - 'null'
           description: Số phiên bản đang trả (published_version_no hoặc version_no được yêu cầu)
+        article_status:
+          description: |
+            Chỉ ở /admin/news**: news_article.status (trạng thái của tin), khác status là trạng thái của phiên
+            bản đang trả. Thêm ở task T4.C0 (đề xuất).
+          $ref: common.yaml#/components/schemas/PublishableContentStatus
+        published_version_no:
+          type:
+          - integer
+          - 'null'
+          description: 'Chỉ ở /admin/news**: news_article.published_version_no. Thêm ở T4.C0 (đề xuất).'
+        is_pinned:
+          type: boolean
+          description: news_article.is_pinned. Thêm ở T4.C0 (đề xuất).
+        attachment_keys:
+          type: array
+          items:
+            type: string
+          description: 'Chỉ ở /admin/news**: news_article_version.attachment_keys. Thêm ở T4.C0 (đề xuất).'
         effective_from:
           type:
           - string
@@ -1205,6 +1222,70 @@ components:
                 format: date-time
         version:
           type: integer
+    NewsDraftWrite:
+      type: object
+      additionalProperties: false
+      description: |
+        Thân POST /admin/news/drafts và PATCH /admin/news/drafts/{id} (task T4.C0, đề xuất, theo hiện thực T4.4).
+        Trường lạ trả 400. PATCH chỉ sửa bản nháp (status draft) của chính phiên bản nháp hiện tại; không đổi
+        article_id. Mọi tên trường lấy từ news_article, news_article_version.
+      required:
+      - category
+      - title
+      - summary
+      - body
+      properties:
+        article_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: Chỉ ở POST. Có thì tạo phiên bản nháp mới của tin đã có (QT-NW4); vắng thì tạo tin mới.
+        slug:
+          type:
+          - string
+          - 'null'
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          description: Vắng thì service sinh từ title. Không đổi được sau khi tin đã phát hành lần đầu.
+        category:
+          $ref: '#/components/schemas/NewsCategory'
+        title:
+          type: string
+          minLength: 1
+        summary:
+          type: string
+          minLength: 1
+        body:
+          type: string
+          minLength: 1
+          description: 'Định dạng: CC-134.'
+        is_pinned:
+          type: boolean
+          description: news_article.is_pinned; vắng thì giữ giá trị cũ (mặc định false).
+        attachment_keys:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Khoá tệp đính kèm (document-service) của phiên bản; vắng thì rỗng.
+    NewsWithdrawRequest:
+      type: object
+      required:
+      - reason
+      additionalProperties: false
+      description: |
+        Thân POST /admin/news/{id}/withdraw (T4.C0, đề xuất). reason ghi news_article_version.withdraw_reason.
+        A-21 đòi chọn lý do từ danh mục: chưa có danh mục (CC-224); tới khi chốt, reason là chữ tự do bắt
+        buộc và reason_code luôn vắng.
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        reason_code:
+          type:
+          - string
+          - 'null'
+          description: Mã lý do theo danh mục khi CC-224 được chốt. Hiện service trả 400 nếu có giá trị.
     NewsListMeta:
       allOf:
       - $ref: common.yaml#/components/schemas/PageMeta

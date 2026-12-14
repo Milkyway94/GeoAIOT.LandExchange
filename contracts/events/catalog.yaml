@@ -1,5 +1,5 @@
 # Danh mục sự kiện nội bộ — hợp đồng dùng chung, chủ sở hữu: contract-owner (T0.4).
-# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện ở T0.4; 52 sau T3.C2). Mỗi sự kiện có đúng một schema trong schemas/.
+# Nguồn: docs/04-api.md mục 4.2 (44 sự kiện ở T0.4; 52 sau T3.C2; 54 sau T4.C0). Mỗi sự kiện có đúng một schema trong schemas/.
 # Kiểm bằng: python3 -I contracts/events/kiem-tra-su-kien.py
 #
 # Quy ước đánh dấu nguồn của từng giá trị:
@@ -531,6 +531,34 @@ events:
     kafka_topic: "gddd.domain.complaint"
     partition_key: "payload.complaint_id"
     partition_key_status: "de_xuat"
+  # T4.C0 (đề xuất của tài liệu): nhắc hạn và quá hạn của yêu cầu chủ thể dữ liệu (QT-PR5, QT-PR6). Chỉ thêm sự
+  # kiện, catalog_version giữ 2. Topic mới gddd.domain.privacy_request: infra sinh lại topics.txt.
+  - name: "privacy_request.due_soon"
+    version: 1
+    schema: "schemas/privacy_request.due_soon.v1.schema.json"
+    aggregate_type: "data_subject_request"
+    emitted_when: "Yêu cầu của chủ thể dữ liệu còn `reminder_before_hours` giờ tới hạn 72 giờ (QT-PR5; đề xuất của tài liệu, task T4.C0)"
+    producers: [identity-service]
+    producers_status: "de_xuat"   # T4.C0
+    consumers_doc: "notification (cán bộ được giao, lãnh đạo đơn vị)"
+    consumers: [notification-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.privacy_request"
+    partition_key: "payload.request_id"
+    partition_key_status: "de_xuat"
+  - name: "privacy_request.overdue"
+    version: 1
+    schema: "schemas/privacy_request.overdue.v1.schema.json"
+    aggregate_type: "data_subject_request"
+    emitted_when: "Yêu cầu của chủ thể dữ liệu quá hạn 72 giờ chưa trả lời (QT-PR6; đề xuất của tài liệu, task T4.C0)"
+    producers: [identity-service]
+    producers_status: "de_xuat"   # T4.C0
+    consumers_doc: "notification (lãnh đạo đơn vị), reporting (báo cáo vi phạm thời hạn)"
+    consumers: [notification-service, reporting-service]
+    consumers_status: "de_xuat"
+    kafka_topic: "gddd.domain.privacy_request"
+    partition_key: "payload.request_id"
+    partition_key_status: "de_xuat"
   - name: "sync.started"
     version: 1
     schema: "schemas/sync.started.v1.schema.json"
@@ -660,7 +688,9 @@ events:
     version: 1
     schema: "schemas/audit.anchor_failed.v1.schema.json"
     aggregate_type: "blockchain_anchor"
-    emitted_when: "Ghi mốc thất bại sau khi hết số lần thử lại"
+    # T5.4: sửa câu cho khớp hiện thực T5.3 và quy tắc besu_revert (docs/05 mục 5.19): không có
+    # "hết số lần thử lại" vì ghi mốc thử lại không giới hạn; chỉ phát khi lô chuyển failed.
+    emitted_when: "Lô ghi mốc chuyển `failed`: sai lệch toàn vẹn hoặc hợp đồng ghi mốc từ chối (revert); lô vẫn được kiểm lại, không bị bỏ"
     producers: [blockchain-service]
     producers_status: "de_xuat"
     consumers_doc: "notification (quản trị hệ thống)"
@@ -686,7 +716,7 @@ events:
     version: 2   # T2.C2: client_ip -> client_ip_hash, phá tương thích (catalog_version 2)
     schema: "schemas/security.alert_raised.v2.schema.json"
     aggregate_type: "audit_log"
-    emitted_when: "Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường"
+    emitted_when: "Đăng nhập sai liên tiếp, đăng nhập ngoài giờ, kết xuất hàng loạt bất thường; các mã đã có trong danh mục ở chương 09 mục 9.5: verification_code_scanning, ip_out_of_range, second_factor_reset, integration_verbose_logging_enabled, integration_verbose_logging_disabled, webhook_signature_invalid, ledger_unknown_anchor (liệt kê ở task T4.C0)"
     producers: [blockchain-service, identity-service, integration-gateway]   # T3.C1: integration-gateway (QT-IL3)
     producers_status: "de_xuat"
     consumers_doc: "notification (lãnh đạo, quản trị hệ thống); blockchain (ghi `audit_log` để xem lại và ghi nhận đã xem, task T2.C3)"

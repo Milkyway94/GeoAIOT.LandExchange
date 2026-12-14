@@ -100,3 +100,17 @@ reporting/migrations/V004__export_integration_reconciliation.sql
 transaction/migrations/V009__party_unique_fee_roles.sql
 # T3.C3 (hợp đồng sau đợt 3c; đề xuất của tài liệu): Giấy chứng nhận hiện có lúc lập hồ sơ (QT-F15a same_as_current).
 shared/migrations/V005__case_current_certificate.sql
+# T4.C0 (mở Mốc 4, hợp đồng treo sau V3; đề xuất của tài liệu): bản chiếu hồ sơ đang mở của thửa, nguồn
+# MyParcel.open_case (docs/04 QT-P7), ghi qua SetParcelCaseHold.
+land_parcel/migrations/V014__parcel_open_case.sql
+# T4.C0 (gom "Cần sửa hợp đồng" của T4.2; đề xuất của tài liệu): ledger_record_type thêm privacy_request_decision,
+# anchor_immediate thêm loại đó (chưa vào tập tối thiểu).
+blockchain/migrations/V006__privacy_request_decision.sql
+transaction/migrations/V010__anchor_immediate_privacy.sql
+# T4.C1 (hợp đồng sau T4.3 document-service; đề xuất của tài liệu): nối loại giấy tờ với danh mục thời hạn,
+# lịch sử phiên bản danh mục, cờ giữ lại vì lý do pháp lý mức hồ sơ, dấu đã tiêu huỷ trên giấy tờ, chính sách
+# hàng cho retention_due_item và retention_legal_hold; ledger_record_type thêm retention_legal_hold.
+blockchain/migrations/V007__retention_legal_hold.sql
+document/migrations/V007__retention_hold_history.sql
+# T4.C1 bổ sung (từ báo cáo T4.9): privacy_request_decision vào tập bắt buộc ghi mốc tức thời của anchor_immediate.
+transaction/migrations/V011__anchor_immediate_privacy_mandatory.sql

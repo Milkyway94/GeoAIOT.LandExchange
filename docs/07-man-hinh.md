@@ -274,6 +274,7 @@ GET  /api/v1/me/receipts/{id}/download
 ```
 
 Thông tin tài khoản Kho bạc và nội dung chuyển khoản chuẩn nằm trong phản hồi của `GET /api/v1/payment-orders/{id}`. Danh sách điểm nộp tại quầy chưa có endpoint công khai, xem `[CẦN CHỐT]` ở cuối mục 2.
+Khung "Biên lai điện tử" (kết luận ở task T4.C0 khi đối chiếu artboard, từ báo cáo V3 lần 2 ghi nhận G-19): `Payment.dc.html` liệt kê biên lai **của mọi hồ sơ** của công dân từ `GET /api/v1/me/receipts`, không chỉ hồ sơ đang xem. Artboard có dòng "Phí thẩm định hồ sơ" của hồ sơ đang xem và dòng "Thuế TNCN — hồ sơ CT-TA-010-032" của hồ sơ khác, kèm liên kết "Xem tất cả hồ sơ". Vì vậy biên lai của hồ sơ khác phải ghi mã hồ sơ sau tên khoản ("— hồ sơ <case_code>"), biên lai của hồ sơ đang xem thì không. Hiện thực đang làm đúng như vậy, không phải lỗi. Bản điện thoại `M-Payment.dc.html` chỉ vẽ một biên lai của hồ sơ đang xem, nên không đủ căn cứ để suy ra cách lọc trên điện thoại. Đề xuất của tài liệu: bản điện thoại dùng cùng quy tắc với `C-11`.
 Trạng thái rỗng: chưa có thông báo nghĩa vụ tài chính từ cơ quan thuế thì hiển thị số tạm tính kèm nhãn "chưa đến hạn, tạm tính", và vô hiệu hoá nút nộp.
 Trạng thái lỗi: cổng thanh toán lỗi thì giữ nguyên đơn nộp và hướng người dân sang chuyển khoản theo mã hồ sơ hoặc nộp tại quầy. Thanh toán ở trạng thái chưa rõ kết quả thì hiển thị "đang chờ xác nhận", không hiển thị thành công và không cho nộp lại cùng khoản. Chuyển khoản sai nội dung thì nêu rõ sẽ chậm 1 đến 2 ngày làm việc để đối soát.
 
@@ -530,7 +531,7 @@ Chín màn hình mới (`A-13` đến `A-21`) **không thêm mục nào vào tha
 | A-14 | `ApiCallLog.dc.html` | Nhật ký gọi kết nối | `/admin/nhat-ky-ket-noi` | `unit_leader` (phạm vi), `system_admin` | `integration.log.read`, `integration.log.export`, `integration.log.verbose_enable` |
 | A-15 | `FormTemplates.dc.html` | Biểu mẫu và mẫu thông báo | `/admin/bieu-mau` | Tất cả vai trò cán bộ chỉ xem; `system_admin` soạn nháp; `unit_leader` phát hành | `template.read`, `template.draft`, `template.publish`, `config.template` |
 | A-16 | `OfficerSessions.dc.html` | Phiên và thiết bị của cán bộ | `/admin/phien-dang-nhap` | Mọi vai trò cán bộ với phiên của chính mình; `unit_leader` (phạm vi) và `system_admin` với phiên của tài khoản khác | `session.read_own`, `session.revoke_own`, `session.read_any`, `session.revoke_any`, `security.alert.read`, `user.manage` |
-| A-17 | `DataSubjectRequests.dc.html` | Yêu cầu của chủ thể dữ liệu | `/admin/yeu-cau-du-lieu` | `verification_officer` (theo phân công), `unit_leader` (phạm vi), `system_admin` chỉ xem danh sách | `privacy.request.list`, `privacy.request.handle`, `privacy.request.refuse` |
+| A-17 | `DataSubjectRequests.dc.html` | Yêu cầu của chủ thể dữ liệu | `/admin/yeu-cau-du-lieu` | `verification_officer` (theo phân công), `unit_leader` (phạm vi); `system_admin` không vào được (`AC-008a`) | `privacy.request.list`, `privacy.request.handle`, `privacy.request.refuse` |
 | A-18 | `RetentionPolicy.dc.html` | Thời hạn lưu trữ dữ liệu | `/admin/thoi-han-luu-tru` | `verification_officer`, `unit_leader` theo phạm vi; `system_admin` | `retention.read`, `retention.policy.update`, `retention.destroy.confirm` |
 | A-19 | `DataQuality.dc.html` | Chất lượng dữ liệu địa chính | `/admin/chat-luong-du-lieu` | Tất cả vai trò cán bộ theo phạm vi; `statistics_officer` chỉ số liệu tổng hợp | `data_quality.read`, `data_quality.resolve`, `data_quality.threshold.update` |
 | A-20 | `PeriodicReports.dc.html` | Báo cáo định kỳ theo biểu mẫu | `/admin/bao-cao-dinh-ky` | `receiving_officer`, `verification_officer`, `unit_leader` theo phạm vi; `statistics_officer`; `system_admin` | `periodic_report.read`, `periodic_report.prepare`, `periodic_report.finalize`, `periodic_report.schedule.update` |
@@ -923,10 +924,20 @@ PATCH /api/v1/admin/templates/{code}/drafts/{draft_id}
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/preview
 POST  /api/v1/admin/templates/{code}/drafts/{draft_id}/publish
 POST  /api/v1/admin/templates/{code}/versions/{version_no}/withdraw
+GET   /api/v1/admin/document-templates
+POST  /api/v1/admin/document-templates
+GET   /api/v1/admin/document-templates/{code}
+POST  /api/v1/admin/document-templates/{code}/drafts
+PATCH /api/v1/admin/document-templates/{code}/drafts/{draft_id}
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/preview
+POST  /api/v1/admin/document-templates/{code}/drafts/{draft_id}/publish
+POST  /api/v1/admin/document-templates/{code}/versions/{version_no}/withdraw
 GET   /api/v1/admin/reject-reasons
 PUT   /api/v1/admin/reject-reasons/{code}
 GET   /api/v1/admin/settings
 ```
+
+Hai nhóm mẫu gọi hai nhóm đường dẫn (task T4.C1, **đề xuất của tài liệu**, `CC-152` còn mở; [API](04-api.md) mục 3.19, `QT-TP9`): nhóm "Mẫu thông báo" dùng `/admin/templates/**` (`notification-service`), nhóm "Biểu mẫu hành chính" dùng `/admin/document-templates/**` (`document-service`). Bảng mẫu gộp hai danh sách và ghi cột loại; mã quyền, hai bước soạn và phát hành, và luật người phát hành khác người soạn giống nhau ở cả hai nhóm.
 
 Mẫu **không sửa trực tiếp**: soạn bản nháp (`template.draft`, chỉ `system_admin`) rồi phát hành (`template.publish`, chỉ `unit_leader`), và người phát hành không được là người soạn bản nháp đó (`AC-006`, `AC-008`). Màn hình không được có một nút gộp hai bước. Mỗi văn bản đã gửi lưu mã mẫu, số phiên bản đã dùng và toàn văn sau khi điền biến, nên khi công dân khiếu nại thì cán bộ mở đúng bản đã gửi, không phải bản mẫu hiện tại. Mẫu từ chối hồ sơ và mẫu trả lại hồ sơ là hai mẫu tách riêng, đúng theo phân biệt `rejected` và `returned`. Cán bộ chọn lý do từ chối từ danh mục chuẩn, không nhập tự do, và căn cứ pháp lý tự điền theo lý do đã chọn (`BR-009`).
 Trạng thái rỗng: nhóm mẫu được chọn chưa có mẫu nào thì nêu rõ; không hiển thị bảng trống.
@@ -969,7 +980,7 @@ GET  /api/v1/admin/templates
 POST /api/v1/admin/exports
 ```
 
-Hạn trả lời là **72 giờ liên tục** kể từ khi nhận yêu cầu, là thời hạn luật định, không phải tham số do Sở đặt; cấu hình chỉ đặt được mốc nhắc trước hạn. Quyết định từ chối một yêu cầu xoá vì thuộc diện lưu trữ nhà nước là `POST /api/v1/admin/privacy-requests/{id}/refuse` với mã quyền riêng `privacy.request.refuse`, chỉ `unit_leader`. Phần nào xoá được phụ thuộc thời hạn lưu của từng nhóm dữ liệu ở `A-18`; văn bản trả lời dùng mẫu ở `A-15`. Ghi chú đối chiếu: ma trận ở [phân quyền](06-phan-quyen.md) mục 2.7 cho `system_admin` quyền `privacy.request.list`, trong khi `AC-013` giới hạn quản trị hệ thống ở số liệu tổng hợp; chương này ghi theo ma trận đã chốt và nêu điểm này để đối chiếu lại ở chương phân quyền.
+Hạn trả lời là **72 giờ liên tục** kể từ khi nhận yêu cầu, là thời hạn luật định, không phải tham số do Sở đặt; cấu hình chỉ đặt được mốc nhắc trước hạn. Quyết định từ chối một yêu cầu xoá vì thuộc diện lưu trữ nhà nước là `POST /api/v1/admin/privacy-requests/{id}/refuse` với mã quyền riêng `privacy.request.refuse`, chỉ `unit_leader`. Phần nào xoá được phụ thuộc thời hạn lưu của từng nhóm dữ liệu ở `A-18`; văn bản trả lời dùng mẫu ở `A-15`. Quản trị hệ thống **không** xem được danh sách hay chi tiết yêu cầu (`AC-008a`, ràng buộc 9; sửa ở task T4.C0 theo phân quyền và dữ liệu nạp, bản trước ghi `system_admin` xem danh sách). Cán bộ xác thực chỉ thấy yêu cầu giao cho mình ([API](04-api.md) `QT-PR11`).
 Trạng thái rỗng: không có yêu cầu nào quá hạn thì nêu rõ con số 0 kèm nhãn kỳ, vì ở đây số 0 là thông tin có nghĩa.
 Trạng thái lỗi: với yêu cầu xoá, màn hình **không được cho trả lời chung chung** là đã xoá hoặc không xoá được: phải tách từng nhóm dữ liệu kèm căn cứ trước khi gửi trả lời (`BR-028`). Dữ liệu thuộc hồ sơ địa chính do VNPT iLIS quản lý thì ghi rõ ngoài thẩm quyền của sàn kèm địa chỉ liên hệ chi nhánh, không hứa xoá. Rút lại đồng ý không làm mất hiệu lực việc xử lý đã thực hiện và không dừng được việc xử lý hồ sơ đã nộp, vì việc đó dựa trên thủ tục hành chính chứ không dựa trên sự đồng ý; giao diện phải nói rõ điều này trước khi công dân gửi. Mọi lần xem và kết xuất dữ liệu của công dân ghi nhật ký ở mức bản ghi (`AC-009`).
 
@@ -981,10 +992,18 @@ API, khớp một đối một với `../specs/openapi.yaml` (đường dẫn g�
 GET  /api/v1/admin/retention-policies
 GET  /api/v1/admin/retention-policies/{code}
 PUT  /api/v1/admin/retention-policies/{code}
+POST /api/v1/admin/retention-policies
+GET  /api/v1/admin/retention-policies/{code}/history
 GET  /api/v1/admin/retention-due-items
 POST /api/v1/admin/retention-due-items/{id}/confirm-destruction
+GET  /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds
+POST /api/v1/admin/retention-legal-holds/{id}/release
 GET  /api/v1/admin/templates
+GET  /api/v1/admin/document-templates
 ```
+
+Từ task T4.C1 (**đề xuất của tài liệu**, [API](04-api.md) `QT-RT5a`–`QT-RT12`): **đề nghị tiêu huỷ là việc của tác vụ nền, duyệt là việc của lãnh đạo đơn vị** (`QT-RT7`); màn hình không có nút cán bộ đề nghị tiêu huỷ một tài liệu chưa đến hạn. Khối "hồ sơ bị khoá không được huỷ" đọc `/admin/retention-legal-holds`; đặt và gỡ cờ là hai nút của `unit_leader`, đều buộc nhập lý do, không có nút gộp. Lịch sử sửa một dòng danh mục mở từ `/admin/retention-policies/{code}/history`. Danh mục thêm bằng `POST /admin/retention-policies` khi Sở cung cấp thời hạn (`QT-RT6a`). `system_admin` xem và sửa danh mục nhưng danh sách tài liệu đến hạn và danh sách cờ giữ lại của họ luôn rỗng (`QT-RT12`, ràng buộc 9; `CC-227`).
 
 Xác nhận tiêu huỷ tài liệu đến hạn là `POST /api/v1/admin/retention-due-items/{id}/confirm-destruction`, mã quyền `retention.destroy.confirm`, bước phê duyệt của `unit_leader`; **không tác vụ nào được huỷ dữ liệu mà không có người duyệt**, tác vụ chỉ lập danh sách đề nghị. Cờ khoá huỷ (`legal_hold`) đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm, thông báo đã gửi và nhật ký của hồ sơ đó.
 Trạng thái rỗng: chưa có nhóm nào đến hạn thì danh sách đề nghị huỷ để trống và nêu rõ, không hiển thị như lỗi.
@@ -1057,7 +1076,7 @@ Bảy chỗ dưới đây là màn hình đã chốt thiết kế nhưng `../spe
 | 4 | A-10, A-16 | **Đã đóng ở task T2.C3** (đề xuất của tài liệu): `POST /api/v1/admin/audit-logs/security-alerts/{id}/acknowledge`, bảng `security_alert_review` | — |
 | 5 | A-16 | Danh sách phiên đang hoạt động của **toàn bộ** tài khoản cán bộ, và lệnh buộc đăng xuất toàn hệ thống. Hiện chỉ có phiên của chính mình (`GET /api/v1/admin/me/sessions`) và phiên của một tài khoản (`GET /api/v1/admin/users/{id}/sessions`) | Bảng phiên toàn hệ thống không dựng được; không có đường thực hiện lệnh đóng toàn bộ phiên khi nghi có sự cố an toàn thông tin |
 | 6 | A-18, A-19 | Lịch sử các lần chạy tác vụ định kỳ và lệnh chạy ngay một tác vụ (rà soát thời hạn lưu, kiểm chất lượng dữ liệu), cùng xu hướng theo tháng của kết quả | Hai màn hình hiển thị bảng tác vụ với lần chạy gần nhất, kết quả và nút chạy ngay mà không có nguồn dữ liệu |
-| 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |
+| 7 | A-21 | Gửi duyệt một bản nháp tin, từ chối và rút về nháp, xoá bản nháp, danh mục loại tin. Hiện chỉ có soạn nháp, sửa nháp, phát hành và thu hồi. Đề xuất của tài liệu đang áp (task T4.C0, [API](04-api.md) `QT-NW10`): phát hành bởi người khác người soạn và người sửa là bước duyệt, chưa có trạng thái chờ duyệt; có cần trạng thái riêng hay không: `CC-225`. Danh mục lý do thu hồi: `CC-224` | Trạng thái chờ duyệt trong vòng bốn trạng thái của tin không có endpoint nào tạo ra, nên vòng duyệt phải làm ngoài hệ thống |
 
 `[CẦN CHỐT]` Bảy endpoint trên thuộc giai đoạn 1 hay giai đoạn sau. Ai trả lời: người viết đặc tả API cùng Văn phòng Đăng ký đất đai thành phố.
 

@@ -361,7 +361,12 @@ func decodeSample(raw json.RawMessage) (map[string]any, error) {
 
 // decodeStrict đọc JSON, không nhận trường lạ; thân rỗng được khi allowEmpty.
 func decodeStrict(r *http.Request, v any, allowEmpty bool) error {
-	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
+	return decodeLimited(r, v, allowEmpty, maxBody)
+}
+
+// decodeLimited như decodeStrict với giới hạn thân limit byte.
+func decodeLimited(r *http.Request, v any, allowEmpty bool, limit int64) error {
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, limit))
 	if err != nil {
 		return apperr.New(apperr.ValidationFailed, apperr.WithReason("thân yêu cầu quá lớn hoặc không đọc được"))
 	}

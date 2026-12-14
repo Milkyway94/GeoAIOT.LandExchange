@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 //go:embed data/citizens.json
@@ -39,17 +40,22 @@ type Citizen struct {
 	Organization     *Organization `json:"organization,omitempty"`
 }
 
-// MaskedID che số định danh như màn Onboarding: 4 chữ số đầu, 3 chữ số cuối.
+// Mẫu che số định danh chung (docs/09 mục 9.4, T4.C0): giữ maskHead chữ số đầu, maskTail chữ số cuối, mỗi chữ số
+// ở giữa thay bằng đúng một "•" (U+2022), độ dài bằng số gốc; số không quá maskHead+maskTail chữ số thì che toàn bộ.
+// CẦN CHỐT: mẫu che số định danh (docs/09 mục 9.4; 4 đầu, 3 cuối là mặc định của tài liệu).
+const (
+	maskChar = "•"
+	maskHead = 4
+	maskTail = 3
+)
+
+// MaskedID che số định danh như màn Onboarding theo mẫu chung docs/09 mục 9.4.
 func (c Citizen) MaskedID() string {
 	id := c.PersonalID
-	if len(id) < 8 {
-		return "***"
+	if len(id) <= maskHead+maskTail {
+		return strings.Repeat(maskChar, len(id))
 	}
-	mask := make([]byte, len(id)-7)
-	for i := range mask {
-		mask[i] = '*'
-	}
-	return id[:4] + string(mask) + id[len(id)-3:]
+	return id[:maskHead] + strings.Repeat(maskChar, len(id)-maskHead-maskTail) + id[len(id)-maskTail:]
 }
 
 // Claims là các claim định danh trả trong id_token và userinfo.

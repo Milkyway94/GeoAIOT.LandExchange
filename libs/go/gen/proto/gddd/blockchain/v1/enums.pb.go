@@ -299,8 +299,8 @@ func (AnchorCrossCheckStatus) EnumDescriptor() ([]byte, []int) {
 	return file_gddd_blockchain_v1_enums_proto_rawDescGZIP(), []int{4}
 }
 
-// Postgres: ledger_record_type. Danh sách đóng chín loại bản ghi bắt buộc ghi mốc
-// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc chín loại này.
+// Postgres: ledger_record_type. Danh sách đóng mười một loại bản ghi bắt buộc ghi mốc
+// (QT-LG4b). Không có cấu hình nào tắt được việc ghi mốc mười một loại này.
 type LedgerRecordType int32
 
 const (
@@ -314,21 +314,27 @@ const (
 	LedgerRecordType_LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION    LedgerRecordType = 7
 	LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION    LedgerRecordType = 8
 	LedgerRecordType_LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE LedgerRecordType = 9
+	// Thêm ở task T4.C0 (đề xuất, blockchain V006): quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu.
+	LedgerRecordType_LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION LedgerRecordType = 10
+	// Thêm ở task T4.C1 (đề xuất, blockchain V007): đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ.
+	LedgerRecordType_LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD LedgerRecordType = 11
 )
 
 // Enum value maps for LedgerRecordType.
 var (
 	LedgerRecordType_name = map[int32]string{
-		0: "LEDGER_RECORD_TYPE_UNSPECIFIED",
-		1: "LEDGER_RECORD_TYPE_CASE_APPROVAL",
-		2: "LEDGER_RECORD_TYPE_CASE_REJECTION",
-		3: "LEDGER_RECORD_TYPE_CASE_STEP_CHANGE",
-		4: "LEDGER_RECORD_TYPE_LEGAL_DATA_CHANGE",
-		5: "LEDGER_RECORD_TYPE_RESTRICTION_ADD",
-		6: "LEDGER_RECORD_TYPE_RESTRICTION_REMOVE",
-		7: "LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION",
-		8: "LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION",
-		9: "LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE",
+		0:  "LEDGER_RECORD_TYPE_UNSPECIFIED",
+		1:  "LEDGER_RECORD_TYPE_CASE_APPROVAL",
+		2:  "LEDGER_RECORD_TYPE_CASE_REJECTION",
+		3:  "LEDGER_RECORD_TYPE_CASE_STEP_CHANGE",
+		4:  "LEDGER_RECORD_TYPE_LEGAL_DATA_CHANGE",
+		5:  "LEDGER_RECORD_TYPE_RESTRICTION_ADD",
+		6:  "LEDGER_RECORD_TYPE_RESTRICTION_REMOVE",
+		7:  "LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION",
+		8:  "LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION",
+		9:  "LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE",
+		10: "LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION",
+		11: "LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD",
 	}
 	LedgerRecordType_value = map[string]int32{
 		"LEDGER_RECORD_TYPE_UNSPECIFIED":              0,
@@ -341,6 +347,8 @@ var (
 		"LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION":    7,
 		"LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION":    8,
 		"LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE": 9,
+		"LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION": 10,
+		"LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD":     11,
 	}
 )
 
@@ -471,7 +479,7 @@ const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
 	"(ANCHOR_CROSS_CHECK_STATUS_NOT_APPLICABLE\x10\x01\x12%\n" +
 	"!ANCHOR_CROSS_CHECK_STATUS_PENDING\x10\x02\x12%\n" +
 	"!ANCHOR_CROSS_CHECK_STATUS_MATCHED\x10\x03\x12(\n" +
-	"$ANCHOR_CROSS_CHECK_STATUS_MISMATCHED\x10\x04*\xb6\x03\n" +
+	"$ANCHOR_CROSS_CHECK_STATUS_MISMATCHED\x10\x04*\x94\x04\n" +
 	"\x10LedgerRecordType\x12\"\n" +
 	"\x1eLEDGER_RECORD_TYPE_UNSPECIFIED\x10\x00\x12$\n" +
 	" LEDGER_RECORD_TYPE_CASE_APPROVAL\x10\x01\x12%\n" +
@@ -482,7 +490,10 @@ const file_gddd_blockchain_v1_enums_proto_rawDesc = "" +
 	"%LEDGER_RECORD_TYPE_RESTRICTION_REMOVE\x10\x06\x12,\n" +
 	"(LEDGER_RECORD_TYPE_SYNC_ERROR_RESOLUTION\x10\a\x12,\n" +
 	"(LEDGER_RECORD_TYPE_RETENTION_DESTRUCTION\x10\b\x12/\n" +
-	"+LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE\x10\t*\xf0\x02\n" +
+	"+LEDGER_RECORD_TYPE_PERIODIC_REPORT_FINALIZE\x10\t\x12/\n" +
+	"+LEDGER_RECORD_TYPE_PRIVACY_REQUEST_DECISION\x10\n" +
+	"\x12+\n" +
+	"'LEDGER_RECORD_TYPE_RETENTION_LEGAL_HOLD\x10\v*\xf0\x02\n" +
 	"\x13AuditActionCategory\x12%\n" +
 	"!AUDIT_ACTION_CATEGORY_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aAUDIT_ACTION_CATEGORY_AUTH\x10\x01\x12'\n" +

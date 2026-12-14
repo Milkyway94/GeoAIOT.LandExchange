@@ -1,0 +1,20 @@
+# Thu chỉ số 5 node Besu qua cổng metrics nội bộ 9545 (không mở ra máy chủ).
+# Chỉ số cảnh báo theo docs/10 mục 10.6: số validator online, chiều cao khối và độ lệch, số peer.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: besu
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["gddd-besu-boot:9545"]
+        labels: {node: boot, role: bootnode}
+      - targets: ["gddd-besu-validator1:9545"]
+        labels: {node: validator1, role: validator}
+      - targets: ["gddd-besu-validator2:9545"]
+        labels: {node: validator2, role: validator}
+      - targets: ["gddd-besu-validator3:9545"]
+        labels: {node: validator3, role: validator}
+      - targets: ["gddd-besu-validator4:9545"]
+        labels: {node: validator4, role: validator}

@@ -194,12 +194,13 @@ UPDATE "transaction".system_setting SET value = 'false', value_type = 'boolean' 
 UPDATE "transaction".system_setting SET value = '1.5' WHERE key = 'sla_step2_receive_days';
 SELECT count(*) AS so_khoa_cau_hinh FROM "transaction".system_setting;
 \echo ''
-\echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; them loai restriction_add -> THANH CONG (rollback)'
+\echo '### T23. anchor_immediate: dat [] -> BI CHAN; bo legal_data_change -> BI CHAN; dat kieu object -> BI CHAN; bo privacy_request_decision (T4.C1) -> BI CHAN; tap bat buoc -> THANH CONG (rollback)'
 UPDATE "transaction".system_setting SET value = '[]' WHERE key = 'anchor_immediate';
 UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection"]' WHERE key = 'anchor_immediate';
 UPDATE "transaction".system_setting SET value = '{"case_approval":1,"case_rejection":1,"legal_data_change":1}' WHERE key = 'anchor_immediate';
-BEGIN;
 UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+BEGIN;
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_add"]' WHERE key = 'anchor_immediate';
 SELECT key, value FROM "transaction".system_setting WHERE key = 'anchor_immediate';
 ROLLBACK;
 \echo ''
@@ -941,9 +942,11 @@ VALUES ('ilis', 'e_area_diff', 'Gia lap B2', 'GL-ILIS-485', 'GL-9102');
 \echo '### T49. anchor_immediate sau V004 co restriction_add va restriction_remove; bo restriction_add -> BI CHAN; bo restriction_remove -> THANH CONG (rollback)'
 SELECT value @> '["restriction_add","restriction_remove"]'::jsonb AS co_hai_loai_ngan_chan
   FROM "transaction".system_setting WHERE key = 'anchor_immediate';
-UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_remove"]' WHERE key = 'anchor_immediate';
+-- Từ transaction V011 (T4.C1) tập tối thiểu có thêm privacy_request_decision: hai giá trị dưới giữ loại đó để chỉ đo
+-- đúng restriction_add và restriction_remove.
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_remove"]' WHERE key = 'anchor_immediate';
 BEGIN;
-UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","restriction_add"]' WHERE key = 'anchor_immediate';
+UPDATE "transaction".system_setting SET value = '["case_approval","case_rejection","legal_data_change","privacy_request_decision","restriction_add"]' WHERE key = 'anchor_immediate';
 ROLLBACK;
 
 -- -----------------------------------------------------------------------------
@@ -1847,3 +1850,136 @@ SELECT tc.case_code, cid.share_mode, sum(cp.share_pct) AS tong_ty_le, sum(cp.sha
  WHERE tc.parcel_id IN ('00000000-0000-0000-0000-00000000a069','00000000-0000-0000-0000-00000000a070')
  GROUP BY tc.case_code, cid.share_mode ORDER BY tc.case_code;
 ROLLBACK;
+
+-- -----------------------------------------------------------------------------
+-- T70 (task T4.C0, đề xuất của tài liệu; land_parcel V014): bản chiếu hồ sơ đang mở của thửa
+-- land_parcel.parcel_open_case, nguồn MyParcel.open_case (docs/04 QT-P7). Chạy dưới svc_land_parcel,
+-- phiên system toàn thành phố (như lời gọi gRPC SetParcelCaseHold). Dữ liệu giả lập, cuộn lại toàn bộ.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T70. (a) svc_land_parcel, phien system: them dong -> THANH CONG; (b) trung (parcel_id, case_id), case_code rong, case_code co khoang trang hai dau, UPDATE -> 4 lenh BI CHAN; (c) DELETE -> THANH CONG; (d) cong dan khong dung ten thua doc 0 dong'
+BEGIN;
+INSERT INTO shared.land_parcel (id, parcel_code, map_sheet_no, parcel_no, admin_unit_code, land_type_code, area_m2, term_type)
+VALUES ('00000000-0000-0000-0000-00000000a071','GIA-LAP-71','971','001','92','ODT',200.00,'indefinite');
+SET SESSION AUTHORIZATION svc_land_parcel;
+SET LOCAL app.actor_kind = 'system';
+SET LOCAL app.city_wide = 'on';
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c711','CT-GL-971-001');
+SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c711','CT-GL-971-001');
+ROLLBACK TO SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c712','');
+ROLLBACK TO SAVEPOINT t70b;
+INSERT INTO land_parcel.parcel_open_case (parcel_id, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-00000000a071','00000000-0000-0000-0000-00000000c713',' CT-GL-971-003');
+ROLLBACK TO SAVEPOINT t70b;
+UPDATE land_parcel.parcel_open_case SET held_at = now()
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071';
+ROLLBACK TO SAVEPOINT t70b;
+SELECT case_code FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071' ORDER BY held_at DESC LIMIT 1;
+\echo '### T70. (d) cong dan khong dung ten thua doc 0 dong'
+SET LOCAL app.actor_kind = 'citizen';
+SET LOCAL app.actor_id = '00000000-0000-0000-0000-0000000c7001';
+SELECT count(*) AS cong_dan_khac_thay FROM land_parcel.parcel_open_case;
+\echo '### T70. (c) DELETE -> THANH CONG'
+SET LOCAL app.actor_kind = 'system';
+DELETE FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071' AND case_id = '00000000-0000-0000-0000-00000000c711';
+SELECT count(*) AS con_lai FROM land_parcel.parcel_open_case
+ WHERE parcel_id = '00000000-0000-0000-0000-00000000a071';
+ROLLBACK;
+RESET SESSION AUTHORIZATION;
+RESET ALL;
+
+-- -----------------------------------------------------------------------------
+-- T71 (task T4.C1, đề xuất của tài liệu; document V007): lịch sử phiên bản danh mục thời hạn, cờ giữ lại vì lý do
+-- pháp lý mức hồ sơ, dấu đã tiêu huỷ trên giấy tờ, chính sách hàng của retention_due_item. Dữ liệu giả lập,
+-- cuộn lại toàn bộ. Chín lệnh BI CHAN.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T71. (a) sua retention_policy khong tang version -> BI CHAN; tang version -> THANH CONG, lich su 2 dong; (b) DELETE retention_policy -> BI CHAN; (c) UPDATE retention_policy_history -> BI CHAN'
+BEGIN;
+INSERT INTO document.retention_policy (code, name, document_group, retention_months, is_permanent,
+  start_event, action_on_expiry, legal_basis, effective_from)
+VALUES ('gia_lap_t71', 'Nhóm giả lập T71', 'Giấy tờ giả lập', 12, false,
+  'case_completed', 'destroy', 'Căn cứ giả lập T71', DATE '2026-01-01');
+SAVEPOINT t71a;
+UPDATE document.retention_policy SET retention_months = 6 WHERE code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71a;
+UPDATE document.retention_policy SET retention_months = 24, version = version + 1 WHERE code = 'gia_lap_t71';
+SELECT policy_version, operation, retention_months FROM document.retention_policy_history
+ WHERE policy_code = 'gia_lap_t71' ORDER BY policy_version;
+SAVEPOINT t71b;
+DELETE FROM document.retention_policy WHERE code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71b;
+UPDATE document.retention_policy_history SET retention_months = 1 WHERE policy_code = 'gia_lap_t71';
+ROLLBACK TO SAVEPOINT t71b;
+\echo '### T71. (d) co thu hai dang hieu luc cho cung ho so -> BI CHAN; (e) xac nhan tieu huy giay to cua ho so dang co co -> BI CHAN; (f) go co khong ly do -> BI CHAN; go co co ly do -> THANH CONG; xac nhan -> THANH CONG'
+INSERT INTO document.case_document (id, case_id, document_type_code, file_name, storage_key, mime_type, size_bytes, sha256)
+VALUES ('00000000-0000-0000-0000-0000000d7101', '00000000-0000-0000-0000-00000000c714', 'certificate_scan',
+  'gia-lap.pdf', 'gia-lap/t71.pdf', 'application/pdf', 10, decode(repeat('ab', 32), 'hex'));
+INSERT INTO document.retention_legal_hold (id, case_id, case_code, admin_unit_code, reason, set_by_officer_id)
+VALUES ('00000000-0000-0000-0000-0000000e7101', '00000000-0000-0000-0000-00000000c714', 'CT-GL-971-014', '92',
+  'Toà án thụ lý vụ án giả lập', '00000000-0000-0000-0000-0000000f7101');
+SAVEPOINT t71d;
+INSERT INTO document.retention_legal_hold (case_id, case_code, admin_unit_code, reason, set_by_officer_id)
+VALUES ('00000000-0000-0000-0000-00000000c714', 'CT-GL-971-014', '92', 'Lần hai', '00000000-0000-0000-0000-0000000f7101');
+ROLLBACK TO SAVEPOINT t71d;
+INSERT INTO document.retention_due_item (id, policy_code, policy_version, target_type, target_id, target_label, admin_unit_code,
+  retention_started_at, retention_expired_at)
+VALUES ('00000000-0000-0000-0000-0000000d7102', 'gia_lap_t71', 2, 'case_document', '00000000-0000-0000-0000-0000000d7101',
+  'Giấy tờ giả lập', '92', DATE '2024-01-01', DATE '2026-01-01');
+SAVEPOINT t71e;
+UPDATE document.retention_due_item
+   SET status = 'confirmed', confirmed_by_officer_id = '00000000-0000-0000-0000-0000000f7101', confirmed_at = now(),
+       decision_document_no = 'QĐ-GL-71', destruction_reason = 'Hết hạn giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+ROLLBACK TO SAVEPOINT t71e;
+UPDATE document.retention_legal_hold SET released_at = now(), released_by_officer_id = '00000000-0000-0000-0000-0000000f7101'
+ WHERE id = '00000000-0000-0000-0000-0000000e7101';
+ROLLBACK TO SAVEPOINT t71e;
+UPDATE document.retention_legal_hold SET released_at = now(), released_by_officer_id = '00000000-0000-0000-0000-0000000f7101',
+       release_reason = 'Toà án đình chỉ giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000e7101';
+UPDATE document.retention_due_item
+   SET status = 'confirmed', confirmed_by_officer_id = '00000000-0000-0000-0000-0000000f7101', confirmed_at = now(),
+       decision_document_no = 'QĐ-GL-71', destruction_reason = 'Hết hạn giả lập'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+SELECT status FROM document.retention_due_item WHERE id = '00000000-0000-0000-0000-0000000d7102';
+\echo '### T71. (g) sua co da go -> BI CHAN; (h) go co cua muc ma thieu ly do go -> BI CHAN; (i) bo dau tieu huy -> BI CHAN'
+SAVEPOINT t71g;
+UPDATE document.retention_legal_hold SET release_reason = 'Đổi lý do' WHERE id = '00000000-0000-0000-0000-0000000e7101';
+ROLLBACK TO SAVEPOINT t71g;
+UPDATE document.retention_due_item SET legal_hold_released_at = now(),
+       legal_hold_released_by = '00000000-0000-0000-0000-0000000f7101'
+ WHERE id = '00000000-0000-0000-0000-0000000d7102';
+ROLLBACK TO SAVEPOINT t71g;
+UPDATE document.case_document SET destroyed_at = now(), destroyed_by_due_item_id = '00000000-0000-0000-0000-0000000d7102'
+ WHERE id = '00000000-0000-0000-0000-0000000d7101';
+UPDATE document.case_document SET destroyed_at = NULL, destroyed_by_due_item_id = NULL
+ WHERE id = '00000000-0000-0000-0000-0000000d7101';
+ROLLBACK TO SAVEPOINT t71g;
+\echo '### T71. (j) chinh sach hang: can bo phuong khac 0 dong, quan tri he thong 0 dong, can bo cung phuong 1 dong, tien trinh nen 1 dong'
+SET SESSION AUTHORIZATION svc_document;
+SET LOCAL app.actor_kind = 'officer';
+SET LOCAL app.actor_id = '00000000-0000-0000-0000-0000000f7102';
+SET LOCAL app.roles = '{unit_leader}';
+SET LOCAL app.admin_unit_codes = '{93}';
+SELECT count(*) AS can_bo_phuong_khac FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SET LOCAL app.roles = '{system_admin}';
+SET LOCAL app.city_wide = 'on';
+SELECT count(*) AS quan_tri_he_thong FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SELECT count(*) AS quan_tri_he_thong_co FROM document.retention_legal_hold WHERE case_code = 'CT-GL-971-014';
+SET LOCAL app.city_wide = 'off';
+SET LOCAL app.roles = '{unit_leader}';
+SET LOCAL app.admin_unit_codes = '{92}';
+SELECT count(*) AS can_bo_cung_phuong FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+SET LOCAL app.actor_kind = 'system';
+SELECT count(*) AS tien_trinh_nen FROM document.retention_due_item WHERE policy_code = 'gia_lap_t71';
+ROLLBACK;
+RESET SESSION AUTHORIZATION;
+RESET ALL;

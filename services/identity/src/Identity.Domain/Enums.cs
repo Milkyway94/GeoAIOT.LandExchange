@@ -205,6 +205,11 @@ public static class EnumText
     public static string ToSnake(string memberName)
     {
         ArgumentException.ThrowIfNullOrEmpty(memberName);
+        if (Exceptions.TryGetValue(memberName, out var fixedName))
+        {
+            return fixedName;
+        }
+
         var builder = new System.Text.StringBuilder(memberName.Length + 4);
         for (var i = 0; i < memberName.Length; i++)
         {
@@ -219,6 +224,16 @@ public static class EnumText
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// Tên không suy được bằng quy tắc chữ hoa, chữ số (số liền nhau thuộc hai nhóm khác nhau): hai giá trị của
+    /// data_subject_request_due_basis.
+    /// </summary>
+    private static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
+    {
+        [nameof(DataSubjectRequestDueBasis.Khoan5Dieu16Nd132023)] = "khoan_5_dieu_16_nd_13_2023",
+        [nameof(DataSubjectRequestDueBasis.Khoan6Dieu9Nd132023)] = "khoan_6_dieu_9_nd_13_2023",
+    };
 
     /// <summary>Giá trị chuỗi của một enum.</summary>
     public static string Of<TEnum>(TEnum value)

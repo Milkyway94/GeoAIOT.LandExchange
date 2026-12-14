@@ -412,8 +412,20 @@ type SetParcelCaseHoldRequest struct {
 	ParcelId string `protobuf:"bytes,1,opt,name=parcel_id,json=parcelId,proto3" json:"parcel_id,omitempty"`
 	// true khi thửa còn ít nhất một hồ sơ chưa kết thúc.
 	HasOpenCase bool `protobuf:"varint,2,opt,name=has_open_case,json=hasOpenCase,proto3" json:"has_open_case,omitempty"`
-	// shared.transaction_case.id gây ra lời gọi (ghi vào trade_status_reason, nhật ký).
-	CaseId        *string `protobuf:"bytes,3,opt,name=case_id,json=caseId,proto3,oneof" json:"case_id,omitempty"`
+	// shared.transaction_case.id gây ra lời gọi (ghi nhật ký; khoá của land_parcel.parcel_open_case).
+	// Không đưa vào trade_status_reason: chuỗi đó hiển thị cho công dân, không hiện UUID (sửa ở T4.C0).
+	CaseId *string `protobuf:"bytes,3,opt,name=case_id,json=caseId,proto3,oneof" json:"case_id,omitempty"`
+	// Thêm ở task T4.C0 (đề xuất của tài liệu, báo cáo V3): transaction_case.case_code của case_id.
+	// Khi trade_status đặt thành in_case, trade_status_reason ghi mã hồ sơ, dạng
+	// "Thửa đang có hồ sơ <case_code> chưa kết thúc." (đề xuất). Vắng thì trade_status_reason
+	// "Thửa đang có hồ sơ chưa kết thúc." không kèm mã.
+	CaseCode *string `protobuf:"bytes,4,opt,name=case_code,json=caseCode,proto3,oneof" json:"case_code,omitempty"`
+	// Thêm ở task T4.C0 (đề xuất của tài liệu): trạng thái của chính hồ sơ case_id, để
+	// land-parcel-service giữ bản chiếu land_parcel.parcel_open_case (nguồn MyParcel.open_case,
+	// docs/04 QT-P7). false: hồ sơ vừa mở hoặc đang mở, thêm dòng (cần case_id, case_code);
+	// true: hồ sơ vừa kết thúc, xoá dòng. Vắng: không đổi bản chiếu (lời gọi sau restriction.released).
+	// has_open_case = false thì xoá mọi dòng của thửa bất kể trường này.
+	CaseEnded     *bool `protobuf:"varint,5,opt,name=case_ended,json=caseEnded,proto3,oneof" json:"case_ended,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -467,6 +479,20 @@ func (x *SetParcelCaseHoldRequest) GetCaseId() string {
 		return *x.CaseId
 	}
 	return ""
+}
+
+func (x *SetParcelCaseHoldRequest) GetCaseCode() string {
+	if x != nil && x.CaseCode != nil {
+		return *x.CaseCode
+	}
+	return ""
+}
+
+func (x *SetParcelCaseHoldRequest) GetCaseEnded() bool {
+	if x != nil && x.CaseEnded != nil {
+		return *x.CaseEnded
+	}
+	return false
 }
 
 type SetParcelCaseHoldResponse struct {
@@ -1902,13 +1928,19 @@ const file_gddd_landparcel_v1_land_parcel_service_proto_rawDesc = "" +
 	"\x14requested_admin_unit\x18\x01 \x01(\v2\x1d.gddd.landparcel.v1.AdminUnitR\x12requestedAdminUnit\x124\n" +
 	"\aparcels\x18\x02 \x03(\v2\x1a.gddd.landparcel.v1.ParcelR\aparcels\":\n" +
 	"\x1bGetParcelTradeStatusRequest\x12\x1b\n" +
-	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\"\x85\x01\n" +
+	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\"\xe8\x01\n" +
 	"\x18SetParcelCaseHoldRequest\x12\x1b\n" +
 	"\tparcel_id\x18\x01 \x01(\tR\bparcelId\x12\"\n" +
 	"\rhas_open_case\x18\x02 \x01(\bR\vhasOpenCase\x12\x1c\n" +
-	"\acase_id\x18\x03 \x01(\tH\x00R\x06caseId\x88\x01\x01B\n" +
+	"\acase_id\x18\x03 \x01(\tH\x00R\x06caseId\x88\x01\x01\x12 \n" +
+	"\tcase_code\x18\x04 \x01(\tH\x01R\bcaseCode\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"\b_case_id\"\x7f\n" +
+	"case_ended\x18\x05 \x01(\bH\x02R\tcaseEnded\x88\x01\x01B\n" +
+	"\n" +
+	"\b_case_idB\f\n" +
+	"\n" +
+	"_case_codeB\r\n" +
+	"\v_case_ended\"\x7f\n" +
 	"\x19SetParcelCaseHoldResponse\x12H\n" +
 	"\ftrade_status\x18\x01 \x01(\x0e2%.gddd.landparcel.v1.ParcelTradeStatusR\vtradeStatus\x12\x18\n" +
 	"\achanged\x18\x02 \x01(\bR\achanged\"\xff\x02\n" +

@@ -299,7 +299,15 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestMaskedID(t *testing.T) {
-	if got := (Citizen{PersonalID: "999000000001"}).MaskedID(); got != "9990*****001" {
-		t.Fatalf("%s", got)
+	cases := map[string]string{
+		"999000000001": "9990•••••001",
+		"12345678":     "1234•678",
+		"1234567":      "•••••••",
+		"":             "",
+	}
+	for id, want := range cases {
+		if got := (Citizen{PersonalID: id}).MaskedID(); got != want {
+			t.Fatalf("%q: được %q, cần %q", id, got, want)
+		}
 	}
 }

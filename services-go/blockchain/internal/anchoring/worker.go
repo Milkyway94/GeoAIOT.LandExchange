@@ -2,9 +2,10 @@
 //
 //   - gom lô: mỗi chu kỳ anchor_batch_interval_seconds (CẦN CHỐT: D-06), gom mắt chuỗi chưa thuộc
 //     lô nào thành cây Merkle, tạo một lô trên mọi lớp đang ghi (primary, secondary, archive);
-//   - gửi: đưa từng lô chưa xác nhận tới hiện thực Adapter của lớp đó, theo thứ tự tạo; lỗi tạm thời
-//     hay lớp chưa hiện thực thì giữ pending và thử lại không giới hạn với giãn cách tăng dần; chỉ
-//     sai lệch toàn vẹn mới thành failed và phát audit.anchor_failed, vẫn tiếp tục thử lại về sau;
+//   - gửi: mỗi lớp một vòng riêng, đưa từng lô chưa xác nhận tới hiện thực Adapter của lớp đó, theo
+//     thứ tự tạo; lỗi tạm thời hay lớp chưa hiện thực/chưa cấu hình thì giữ pending và thử lại không
+//     giới hạn với giãn cách tăng dần; chỉ sai lệch toàn vẹn (ledger.ErrIntegrity) hoặc hợp đồng từ
+//     chối (ledger.ErrRejected) mới thành failed và phát audit.anchor_failed, vẫn kiểm lại về sau;
 //   - đóng dấu thời gian mức lô: merkle_root của mỗi lô chưa có dấu được gửi tới TSA (RFC 3161),
 //     token đã kiểm ghi vào blockchain_anchor.tsa_token, tsa_authority, tsa_timestamp (docs/09 mục 9.6
 //     "Định dạng cây Merkle và bằng chứng"); TSA không khả dụng thì lô vẫn gửi lên sổ cái, dấu thời
@@ -25,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"gddd-cantho/services-go/blockchain/internal/ledger"
@@ -48,6 +50,11 @@ type Store interface {
 	AssignVerificationCodes(ctx context.Context, anchorID string) (int, error)
 }
 
+// Locker là khoá chọn một bản sao (store.SessionLock).
+type Locker interface {
+	Hold(ctx context.Context) (bool, error)
+}
+
 // pageSize là số lô xử lý mỗi lượt cho một lớp.
 const pageSize = 100
 
@@ -65,6 +72,15 @@ type Worker struct {
 	Backoff func(attempt int) time.Duration
 	Logger  *slog.Logger
 	Now     func() time.Time
+	// Exclusive là khoá chọn một bản sao chạy vòng gửi của một lớp chuỗi khối (task T5.5, khoá tư vấn
+	// PostgreSQL pg_try_advisory_lock): một khoá ký, một tiến trình gửi (docs/runbooks/khoa-ghi-moc.md mục
+	// 1). Bản sao không giữ khoá bỏ qua vòng gửi lớp đó; lớp không có khoá (lớp 1) luôn chạy ở mọi bản sao.
+	Exclusive map[ledger.Network]Locker
+	// Ready là điều kiện trước khi gửi của một lớp (kiểm hợp đồng Besu đang cấu hình, task T5.5). Lỗi thì
+	// lô của lớp đó nằm chờ ở lượt này; không bao giờ đánh dấu đã ghi.
+	Ready map[ledger.Network]func(context.Context) error
+
+	stampMu sync.Mutex
 }
 
 func (w *Worker) now() time.Time {
@@ -137,10 +153,12 @@ func (w *Worker) submitLayer(ctx context.Context, network ledger.Network) error 
 			continue
 		}
 		// Lớp chưa hiện thực hay không khả dụng: lô nằm chờ ở trạng thái hiện tại (pending), không
-		// thành failed (ràng buộc 6). Chỉ sai lệch toàn vẹn mới chuyển failed.
-		permanent := errors.Is(serr, ledger.ErrIntegrity)
+		// thành failed (ràng buộc 6). Chỉ sai lệch toàn vẹn và hợp đồng từ chối (revert, quy tắc
+		// besu_retry) mới chuyển failed và phát audit.anchor_failed làm cảnh báo; lô vẫn được kiểm lại
+		// theo giãn cách, không bao giờ bị bỏ.
+		permanent := errors.Is(serr, ledger.ErrIntegrity) || errors.Is(serr, ledger.ErrRejected)
 		lvl := slog.LevelWarn
-		if errors.Is(serr, ledger.ErrIntegrity) {
+		if permanent {
 			lvl = slog.LevelError
 		}
 		w.Logger.Log(ctx, lvl, "ghi mốc chưa thành công, lô nằm chờ",
@@ -157,6 +175,8 @@ func (w *Worker) submitLayer(ctx context.Context, network ledger.Network) error 
 // StampOnce đóng dấu thời gian mức lô cho các lô chưa có dấu, lô cũ trước. TSA lỗi thì dừng lượt
 // này (lô còn lại đóng dấu ở lượt sau); không lô nào bị bỏ. Trả số lô đã đóng dấu.
 func (w *Worker) StampOnce(ctx context.Context) (int, error) {
+	w.stampMu.Lock() // vòng gom lô và vòng gửi lớp 1 cùng đóng dấu: không gọi TSA hai lần cho một lô
+	defer w.stampMu.Unlock()
 	if w.TSA == nil {
 		return 0, errors.New("worker thiếu TSA: dấu thời gian mức lô là bắt buộc")
 	}
@@ -251,12 +271,22 @@ func (w *Worker) assignCodes(ctx context.Context) {
 	}
 }
 
-// Run chạy đến khi ctx huỷ.
+// Run chạy đến khi ctx huỷ. Mỗi lớp đang ghi có vòng gửi riêng: lớp secondary (Besu) chậm hay không
+// khả dụng không làm chậm việc xác nhận lô primary và gán mã xác minh (docs/09 mục 9.6 điểm 3a).
 func (w *Worker) Run(ctx context.Context) error {
 	batchTick := time.NewTicker(w.BatchInterval)
 	defer batchTick.Stop()
 	pollTick := time.NewTicker(w.PollInterval)
 	defer pollTick.Stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for _, l := range w.Layers {
+		wg.Add(1)
+		go func(n ledger.Network) {
+			defer wg.Done()
+			w.runLayer(ctx, n)
+		}(l.Network)
+	}
 	w.assignCodes(ctx) // bù cho lô đã xác nhận trước khi có bảng mã hoặc trước lần khởi động lại
 	for {
 		select {
@@ -271,12 +301,60 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.stamp(ctx)
 			w.assignCodes(ctx)
 		case <-pollTick.C:
-			w.stamp(ctx) // đóng dấu trước khi gửi: lô local_hash_chain cần dấu mức lô mới được xác nhận
-			if err := w.SubmitOnce(ctx); err != nil && ctx.Err() == nil {
-				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("error", err.Error()))
-			}
 			if err := w.CrossCheckOnce(ctx); err != nil && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "đối chiếu lô ghi mốc lỗi", slog.String("error", err.Error()))
+			}
+		}
+	}
+}
+
+// mayRun cho biết bản sao này chạy vòng gửi của lớp n ở lượt này: giữ khoá chọn một bản sao (nếu lớp có
+// khoá) và điều kiện trước khi gửi đạt. leader giữ trạng thái lượt trước để chỉ ghi nhật ký khi đổi.
+func (w *Worker) mayRun(ctx context.Context, n ledger.Network, leader *bool) bool {
+	if l, ok := w.Exclusive[n]; ok && l != nil {
+		held, err := l.Hold(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				w.Logger.WarnContext(ctx, "không kiểm được khoá vòng gửi, bỏ lượt này", slog.String("network", string(n)),
+					slog.String("error", err.Error()))
+			}
+			held = false
+		}
+		if held != *leader {
+			*leader = held
+			w.Logger.InfoContext(ctx, "vòng gửi lớp chuỗi khối", slog.String("network", string(n)), slog.Bool("ban_sao_nay_gui", held))
+		}
+		if !held {
+			return false
+		}
+	}
+	if ready, ok := w.Ready[n]; ok && ready != nil {
+		if err := ready(ctx); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// runLayer là vòng gửi của một lớp.
+func (w *Worker) runLayer(ctx context.Context, n ledger.Network) {
+	tick := time.NewTicker(w.PollInterval)
+	defer tick.Stop()
+	leader := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if !w.mayRun(ctx, n, &leader) {
+				continue
+			}
+			if n == ledger.NetworkLocalHashChain {
+				w.stamp(ctx) // đóng dấu trước khi gửi: lô local_hash_chain cần dấu mức lô mới được xác nhận
+			}
+			if err := w.submitLayer(ctx, n); err != nil && ctx.Err() == nil {
+				w.Logger.ErrorContext(ctx, "gửi lô ghi mốc lỗi", slog.String("network", string(n)),
+					slog.String("error", err.Error()))
 			}
 		}
 	}

@@ -86,6 +86,7 @@ public static class Program
                 : Results.Json(new HealthDto("not_ready"), DocumentJsonContext.Default.HealthDto, statusCode: StatusCodes.Status503ServiceUnavailable));
         app.MapDocumentEndpoints();
         app.MapSigningEndpoints();
+        app.MapRetentionEndpoints();
         app.MapGrpcService<DocumentGrpcService>();
         return app;
     }

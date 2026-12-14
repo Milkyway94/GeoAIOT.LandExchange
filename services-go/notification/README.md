@@ -66,6 +66,36 @@ thì giữ nguyên, kể cả `topic`: CSDL đã nạp trước T2.4c còn `offi
 `POST /api/v1/admin/templates/{code}/drafts/{draft_id}/publish`. Chưa phát hành thì tác vụ dùng mẫu đó
 vào dead letter.
 
+## Tin tức và thông báo chính thức (task T4.4)
+
+Bảng `news_article`, `news_article_version`, `content_publication_log` (db/notification V001; docs/04
+mục 3.24). Tuyến:
+
+| Tuyến | Mã quyền | Việc |
+|---|---|---|
+| `GET /api/v1/admin/news` | `news.draft` | Mọi tin kể cả bản nháp, tin đã thu hồi; mỗi tin trả phiên bản mới nhất kèm `article_status`, `published_version_no` |
+| `POST /api/v1/admin/news/drafts` | `news.draft` | Tin mới (`category`, `title`, `summary`, `body`, `slug` tuỳ chọn — vắng thì dựng từ tiêu đề) hoặc bản nháp phiên bản mới của tin đã có (`article_id`, các trường còn lại lấy từ phiên bản mới nhất) |
+| `PATCH /api/v1/admin/news/drafts/{id}` | `news.draft` | Sửa bản nháp đang mở của tin `{id}` (= `NewsItem.id`), `If-Match` là `version` của bản nháp |
+| `POST /api/v1/admin/news/drafts/{id}/publish` | `news.publish` | Phát hành bản nháp đang mở |
+| `POST /api/v1/admin/news/{id}/withdraw` | `news.publish` | Thu hồi, bắt buộc `reason` |
+| `GET /api/v1/news`, `GET /api/v1/news/{slug}` | không đăng nhập | Tin đang phát hành (`category`, `q`, `sort`, `meta.category_counts`); chi tiết kèm `version_history`, `version_no`; tin đã thu hồi vẫn mở được kèm người, lúc, lý do. `Cache-Control: public, max-age=300` |
+
+- Không có cờ phát hành trên endpoint soạn (QT-NW1): trường lạ trả 400.
+- Người phát hành không được là người soạn **hoặc người đã sửa** bản nháp (đọc từ các dòng
+  `draft_created`, `draft_updated` của `content_publication_log`), kể cả khi có cả hai quyền: 403
+  `PUBLISH_SELF_APPROVAL_FORBIDDEN` (QT-NW2, AC-006). `chk_nav_no_self_publish` chặn thêm ở CSDL.
+- Tin đã phát hành không sửa trực tiếp: tạo bản nháp phiên bản mới rồi phát hành (QT-NW4). Đường dẫn
+  không đổi sau khi tạo; loại tin chỉ đổi được khi tin chưa từng phát hành.
+- Phát hành, thu hồi ghi `content_publication_log` (cả người soạn và người phát hành) và
+  `audit.entry_recorded` vào `outbox_event` trong cùng giao dịch; `audit_log_id` của dòng nhật ký
+  phát hành là `aggregate_id` của sự kiện. blockchain-service gom lô Merkle và ghi mốc mọi bản ghi
+  kiểm toán; không có nhánh nào bỏ qua.
+- Thu hồi không xoá (QT-NW7). Vùng công khai không trả `drafted_by`, toàn văn chỉ ở chi tiết.
+- `effective_from`, `issuing_unit_name`, `pdf_url` trả null; `effective_from` khác null ở yêu cầu phát
+  hành trả 400 (CC-134). `body` là văn bản thuần tới khi chốt CC-134.
+- Chưa có bước "gửi duyệt" (trạng thái chờ duyệt): enum `publishable_content_status` và OpenAPI chưa có
+  (docs/07 A-21, `[CẦN CHỐT]` số 7). Phát hành bởi người khác người soạn là bước duyệt.
+
 ## HTTP
 
 `/healthz`, `/readyz` (PostgreSQL, RabbitMQ, Redis). Hộp thư trong ứng dụng (docs/04 mục 3.19a):

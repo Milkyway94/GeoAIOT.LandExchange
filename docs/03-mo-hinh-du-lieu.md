@@ -171,7 +171,7 @@ Các mã nghiệp vụ khác:
 |---|---|---|---|
 | `complaint` | `complaint_code` | `<PA\|KN\|TC>-<năm>-<số thứ tự 5 chữ số>` | `PA-2026-00847`, `KN-2026-00112` |
 | `payment_order` | `order_code` | `DN-<năm>-<số thứ tự 6 chữ số>` | `DN-2026-004871` |
-| `payment_transaction` | `receipt_no` | `BL-<năm>-<số thứ tự 5 chữ số>` | `BL-2026-04871` |
+| `payment_transaction` | `receipt_no` | `BL-<năm>-<số thứ tự 5 chữ số>` do bên thu cấp; chuyển khoản, nộp quầy tạm dùng mã giao dịch Kho bạc (mục 8.3, `CC-221`) | `BL-2026-04871`, `KBGL0000000002` |
 | `report_export_request` | `export_code` | `BC-T<tháng>-<năm>` hoặc `BC-<năm>-<số thứ tự>` | `BC-T12-2026` |
 
 ### 2.3 Thời gian
@@ -190,6 +190,7 @@ Các mã nghiệp vụ khác:
 | `listing`, `listing_media`, `saved_listing`, `notification` | **Soft delete** bằng `deleted_at timestamptz NULL`, mọi truy vấn thêm `deleted_at IS NULL`. | Gỡ tin không được làm mất dấu, nhưng không phải tài liệu lưu trữ. |
 | `land_parcel`, `certificate`, `parcel_owner`, `parcel_restriction` | **Không xoá**. Bản ghi hết hiệu lực đánh dấu bằng `valid_to` hoặc `status`. Bản ghi iLIS không còn thì đặt `sync_status = not_found`, không xoá. | Phải tra được lịch sử thửa đất, kể cả bản ghi đã bị iLIS thay đổi. |
 | `admin_unit`, `land_price_table`, `k_coefficient`, `system_setting` | **Không xoá**. Phiên bản hoá bằng `valid_from`, `valid_to`. | Phải tra được địa chỉ cũ trên Giấy chứng nhận cấp trước 01/7/2025 và bảng giá của kỳ trước. |
+| `parcel_open_case` (task T4.C0, đề xuất) | **Xoá cứng** khi hồ sơ kết thúc. Không có `version`, không `UPDATE`. | Là bản chiếu suy ra từ `transaction_case`, không phải dữ liệu nghiệp vụ; lịch sử hồ sơ nằm ở `transaction_case`, `case_state_history`. |
 | `citizen`, `organization`, `officer` | **Không xoá**. Khoá tài khoản bằng `account_status`. Rút lại đồng ý ghi vào `consent`, không xoá bản ghi người dùng. | Cần cho truy vết nhật ký kiểm toán. |
 
 ### 2.5 Khoá lạc quan (optimistic lock) và phiên bản
@@ -226,7 +227,7 @@ Thêm ở task T1.C1. Nguồn chuẩn: `db/common/migrations/V002__roles.sql` v�
 
 - **Chủ sở hữu tách khỏi tài khoản ứng dụng.** Mọi schema, bảng, hàm thuộc vai trò không đăng nhập `gddd_owner`. Chín tài khoản ứng dụng (`svc_identity`, `svc_land_parcel`, `svc_transaction`, `svc_pricing`, `svc_blockchain`, `svc_notification`, `svc_reporting`, `svc_document`, `svc_integration_gateway`) không là chủ bảng nào, không là siêu người dùng, không `BYPASSRLS`, nên không `ALTER TABLE`, không gỡ trigger hay ràng buộc, không tắt chính sách hàng, không đặt `session_replication_role`. Đây là lời giải cho giới hạn "chủ bảng bỏ qua được trigger" đã ghi ở mục 10.6.
 - **Quyền tối thiểu.** `SELECT`, `INSERT`, `UPDATE` trên bảng của schema mình; bảng bất biến (trigger `forbid_update_delete`) chỉ `SELECT`, `INSERT`; `DELETE` chỉ ở năm bảng nghiệp vụ cần; không `TRUNCATE` ở đâu. Không đọc chéo schema, trừ vùng `shared` cho `svc_transaction` và `svc_land_parcel` (`ADR-001` hệ quả 2).
-- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 28 bảng: `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`; `sync_error_queue` (thêm ở task T2.C2); `case_document`; và 21 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction` (gồm `supplementary_check`, thêm ở task T2.C3). Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
+- **Chính sách hàng** (`ENABLE` và `FORCE ROW LEVEL SECURITY`) trên 34 bảng (đếm trên cơ sở dữ liệu nạp thật ở task T4.C1; bản trước ghi 28 vì không đếm bốn bảng thêm sau T2.C3): `shared.land_parcel`, `shared.transaction_case`; `certificate`, `parcel_owner`, `parcel_restriction`, `sync_error_queue` (thêm ở task T2.C2), `parcel_open_case` (task T4.C0); `case_document`, `officer_signature_verification` (task T2.C8), `signer_certificate_binding`, `signing_request` (task T2.C11), `retention_due_item`, `retention_legal_hold` (task T4.C1); và 21 bảng nội dung hồ sơ, tài chính, khiếu nại, tin rao bán của schema `transaction` (gồm `supplementary_check`, thêm ở task T2.C3). Tổng 52 chính sách. Bảng con thừa hưởng phạm vi của `transaction_case` hoặc `land_parcel` qua câu con `EXISTS`. Chính sách đọc sáu biến phiên `app.*` do service đặt mỗi giao dịch; thiếu biến thì không thấy dòng nào; vai trò `system_admin` không thấy dòng nội dung hồ sơ nào. Chi tiết ở [phân quyền](06-phan-quyen.md) mục 3.3.
 - **Hàm kiểm ràng buộc liên dòng chạy bằng quyền riêng.** `check_case_type_compatibility`, `check_case_submit_requirements`, `check_lease_within_parcel_term`, `check_heir_share_total` là `SECURITY DEFINER`, chủ là `gddd_integrity` (`BYPASSRLS`, không đăng nhập, chỉ `SELECT` đúng bảng hàm đọc). Lý do: ma trận tương thích phải thấy mọi hồ sơ mở trên cùng thửa, kể cả hồ sơ ngoài phạm vi của phiên đang ghi; nếu chịu chính sách hàng thì câu đọc rỗng và ma trận bị lách (phép thử T35).
 - **Đường công khai.** Bốn view chỉ gồm cột công khai, đọc dưới vai trò `gddd_public_read` (chỉ có quyền trên bốn view): `shared.public_land_parcel`, `transaction.public_listing` (T1.C1), `land_parcel.public_parcel_geometry` (hình học `parcel_id`, `geom`, `centroid` của đúng các thửa view thứ nhất cho thấy) và `land_parcel.public_admin_unit` (ranh giới phường, xã mọi phiên bản kèm `valid_from`, `valid_to`) (T1.C5, cho `pg_tileserv` theo `ADR-010`). Lọc hình học thửa theo khung dùng hàm `land_parcel.public_parcel_geometry_in_bbox(bbox)` (T1.C8, đề xuất của tài liệu): `SECURITY DEFINER`, trả đúng ba cột và đúng các dòng của `public_parcel_geometry`, chỉ `gddd_public_read` được gọi. Lý do: `public_parcel_geometry` tự lọc dòng bằng JOIN trên bảng không có chính sách hàng nên phải giữ `security_barrier`, mà barrier chặn đẩy `geom && <khung>` (toán tử không leakproof) vào view, mất chỉ mục GiST; hàm đặt điều kiện khung bên trong nên dùng `idx_parcel_geom`. Hai view không tự lọc dòng (`public_admin_unit`: không WHERE, bảng nền không có chính sách hàng; `shared.public_land_parcel`: không WHERE, dòng do chính sách hàng của `shared.land_parcel` lọc) bỏ `security_barrier` để dùng chỉ mục trực tiếp. Luật: view công khai tự lọc dòng bằng WHERE hoặc JOIN phải giữ `security_barrier`. Phân tích và phép thử: `db/README.md` mục "Thay đổi ở T1.C8", `specs/kiem-thu-rang-buoc.sql` T41. Task T2.C1 thêm cột `planning_affected_area_m2` vào cuối `shared.public_land_parcel` (đề xuất của tài liệu: cùng loại thông tin quy hoạch với `planning_status` đã công khai; vẫn thuộc `T1.C1-PUBLIC-COLUMNS`).
 - **Không ai có quyền `TEMP`** (task T2.C1, `QD-TEMP-01`: đề xuất của task T1.C8, người điều hành dự án đồng ý ngày 12/12/2026, không phải quyết định của chủ đầu tư). `db/common/migrations/V004__temp_privilege.sql` thu `TEMPORARY` của `PUBLIC` trên cơ sở dữ liệu hiện tại và không cấp lại cho tài khoản nào, vì không mã nguồn nào dùng bảng tạm. Tài khoản ứng dụng, kể cả sau `SET ROLE gddd_public_read`, không tạo được bảng tạm hay hàm `pg_temp` (phép thử T42). Việc này bớt một đường tạo hàm rò rỉ, không thay `security_barrier`.
@@ -404,6 +405,7 @@ Mỗi phường, xã đang hiệu lực phải thuộc đúng một chi nhánh t
 | `legal_basis` | `text` | không | — | sàn | Thủ tục hành chính quy định thành phần hồ sơ này. |
 | `sort_order` | `integer` | có | `0` | sàn | |
 | `is_active` | `boolean` | có | `true` | sàn | |
+| `retention_policy_code` | `text` FK → `retention_policy.code` | không | — | sàn | Dòng danh mục thời hạn lưu trữ áp cho loại giấy tờ này (mục 10.14). Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**, thay ánh xạ trong cấu hình của `document-service` (`CẦN CHỐT: T4.3-RETENTION-MAPPING`). Rỗng: loại giấy tờ chưa được gắn thời hạn, tiến trình nền không lập mục đến hạn nào (`QT-RT6` còn chờ Sở). Gắn hoặc đổi dòng không đổi hạn của mục đã lập (`QT-RT5`). |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 Lưu ý nguyên tắc: giấy tờ nhân thân của hai bên **không** có trong bảng này với `is_required = true`, vì hệ thống lấy từ VNeID và công dân không phải nộp. `delegation_deed` là giấy tờ duy nhất sàn yêu cầu nộp ngoài hồ sơ nghiệp vụ.
@@ -594,6 +596,19 @@ Là căn cứ xác định điều kiện 3 và 4 theo Điều 55. Màn hình Ng
 Ràng buộc: `UNIQUE (document_no, parcel_id)`, `CHECK (effective_to IS NULL OR effective_to >= effective_from)`, `CHECK (source NOT IN ('court_manual','bank_manual','officer_manual') OR entered_by IS NOT NULL)`.
 
 Quy tắc nghiệp vụ: khi chèn hoặc cập nhật bản ghi có `status = 'active'` và `impact = 'block_all'`, hệ thống phát sự kiện `restriction.created` làm hai việc tự động: đặt `land_parcel.trade_status = 'restricted'` và chuyển mọi `transaction_case` đang mở của thửa đó sang `suspended`. Hết hiệu lực thì `status` chuyển `expired` nhưng `land_parcel.trade_status` **không** tự mở lại; cán bộ phải xác nhận gỡ chặn (`released_by`).
+
+### 4.6 `parcel_open_case` — Bản chiếu hồ sơ đang mở của thửa
+
+Đề xuất của tài liệu (task T4.C0, `../db/land_parcel/migrations/V014__parcel_open_case.sql`), không phải bản chốt. Schema `land_parcel`, chủ ghi `land-parcel-service`. Là nguồn của `MyParcel.open_case` ở `GET /me/parcels` ([API](04-api.md) `QT-P7`): `land-parcel-service` không đọc `transaction_case` (`QT-R8`) và không gọi ngược `transaction-service`, nên giữ bản chiếu này, ghi khi nhận gRPC `LandParcelService.SetParcelCaseHold` có `case_id`, `case_code`, `case_ended`. Chỉ có khoá và mã hồ sơ, không có trạng thái, các bên hay dữ liệu cá nhân. Xoá dòng là xoá bản chiếu khi hồ sơ kết thúc, không phải xoá dữ liệu nghiệp vụ (hồ sơ vẫn ở `transaction_case`).
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `parcel_id` | `uuid` FK → `land_parcel.id` | có | — | sàn | Phần khoá chính kép. Thửa đất. |
+| `case_id` | `uuid` | có | — | sàn | Phần khoá chính kép. `transaction_case.id`, không khoá ngoại vì bảng hồ sơ thuộc `transaction-service`. |
+| `case_code` | `text` | có | — | sàn | `transaction_case.case_code` lúc mở hồ sơ. |
+| `held_at` | `timestamptz` | có | `now()` | sàn | Thời điểm nhận lời gọi mở. Nhiều hồ sơ mở thì `open_case` là dòng mới nhất. |
+
+Ràng buộc: khoá chính `(parcel_id, case_id)`, `chk_poc_case_code` (`case_code` không rỗng, không có khoảng trắng hai đầu), chỉ mục `idx_poc_parcel_held (parcel_id, held_at DESC)`. Quyền: `svc_land_parcel` `SELECT`, `INSERT`, `DELETE` (không `UPDATE`). Chính sách hàng như `certificate`: `p_parcel_open_case_scope` (phiên cán bộ và `system` theo phạm vi của `land_parcel`), `p_parcel_open_case_citizen` (công dân đọc dòng của thửa mình đang đứng tên).
 
 ---
 
@@ -1156,9 +1171,11 @@ Tổng phần nhận không đặt được thành `CHECK` vì là ràng buộc 
 | `uploaded_at` | `timestamptz` | có | `now()` | sàn | |
 | `withdrawn_at` | `timestamptz` | không | — | sàn | Thời điểm công dân rút giấy tờ (`DELETE /cases/{id}/documents/{doc_id}`). Dòng và tệp giữ lại; thêm ở task T2.C2, đề xuất của tài liệu. |
 | `withdrawn_by_citizen_id` | `uuid` FK → `citizen.id` | không | — | sàn | Công dân rút. Có khi và chỉ khi có `withdrawn_at`. |
+| `destroyed_at` | `timestamptz` | không | — | sàn | Thời điểm tệp bị tiêu huỷ theo quyết định ở `retention_due_item` (mục 10.15). Dòng giữ lại làm dấu vết, tệp đã xoá khỏi kho đối tượng; đường tải trả `410 DOCUMENT_DESTROYED` ([đặc tả API](04-api.md) `QT-RT11`). Thêm ở task T4.C1 (`document` V007), đề xuất của tài liệu. |
+| `destroyed_by_due_item_id` | `uuid` FK → `retention_due_item.id` | không | — | sàn | Mục đến hạn mang quyết định tiêu huỷ. Có khi và chỉ khi có `destroyed_at`. |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
-Ràng buộc: `UNIQUE (case_id, document_type_code, version_no)`, `CHECK (size_bytes > 0)`, `chk_doc_withdrawn` (`withdrawn_at` và `withdrawn_by_citizen_id` cùng có hoặc cùng rỗng). Trigger `trg_case_document_withdrawn` chặn bỏ rút và đổi người rút.
+Ràng buộc: `UNIQUE (case_id, document_type_code, version_no)`, `CHECK (size_bytes > 0)`, `chk_doc_withdrawn` (`withdrawn_at` và `withdrawn_by_citizen_id` cùng có hoặc cùng rỗng), `chk_doc_destroyed` (`destroyed_at` và `destroyed_by_due_item_id` cùng có hoặc cùng rỗng). Trigger `trg_case_document_withdrawn` chặn bỏ rút và đổi người rút; `trg_case_document_destroyed` chặn bỏ hoặc đổi dấu tiêu huỷ (T4.C1).
 
 Đầu chuỗi phiên bản (task T2.C2, sửa lỗi): chính sách hàng cho công dân chỉ mở tệp chính người đó tải, nên bên thứ hai của cùng hồ sơ không thấy phiên bản của bên kia và tính sai `version_no`. Hàm `document.case_document_version_head(case_id, document_type_code)` (`SECURITY DEFINER`, chủ `gddd_integrity`, chỉ `svc_document` gọi được, phiên phải có ngữ cảnh) trả `latest_id`, `latest_version_no`, `next_version_no` của mọi phiên bản, kể cả bản đã rút, không trả cột nội dung nào. `document-service` dùng hàm này để đặt `version_no` và `supersedes_id`. Lý do chọn hàm thay vì mở chính sách đọc cho mọi bên: `db/document/migrations/V003__version_head_withdraw.sql`.
 
@@ -1664,7 +1681,7 @@ Ràng buộc: `CHECK (total_amount_vnd > 0)`, `chk_order_kind`. Chỉ mục `idx
 |---|---|---|---|---|---|
 | `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
 | `payment_order_id` | `uuid` FK → `payment_order.id` | có | — | sàn | |
-| `receipt_no` | `text` | không | — | kho bạc | Số biên lai điện tử, `UNIQUE` khi không rỗng, dạng `BL-2026-04871`. |
+| `receipt_no` | `text` | không | — | kho bạc | Số biên lai điện tử, `UNIQUE` khi không rỗng, dạng `BL-2026-04871`. Lần nộp qua Cổng thanh toán giữ số biên lai cổng báo. **Lần nộp chuyển khoản hoặc tại quầy** (đề xuất của tài liệu, task T4.C0, theo hiện thực T3.14, báo cáo V3 lần 2 G-15): sao kê Kho bạc hiện không có trường số biên lai điện tử riêng, nên khi đối soát khớp, `receipt_no` lấy **mã giao dịch Kho bạc** của bút toán khớp (`treasury_reconciliation.treasury_ref`, ví dụ `KBGL0000000002`), không theo dạng `BL-<năm>-<số>` và sàn không tự sinh số. `[CẦN CHỐT]` `CC-221`: Kho bạc có cấp số biên lai điện tử cho khoản chuyển khoản, nộp quầy không, trả qua trường nào của sao kê; nếu có thì `receipt_no` lấy số đó và mã giao dịch chỉ dùng để đối soát. |
 | `amount_vnd` | `numeric(18,0)` | có | — | sàn | Số tiền của lần nộp này. |
 | `method` | `payment_method` | có | — | sàn | |
 | `channel_name` | `text` | không | — | sàn | Kênh cụ thể: `atm_card`, `internet_banking`, `qr_code`, `e_wallet`, `bank_counter`, `treasury_counter`. |
@@ -2193,7 +2210,7 @@ Không có khoá cấu hình nào bật tắt việc ghi mốc lên sổ cái. T
 
 - không xoá dòng nào (`DELETE`, `TRUNCATE`), đúng chính sách "không xoá" ở mục 2.4; không đổi `key` của dòng đã có;
 - dòng `is_editable = false` không chuyển lại thành `true`; giá trị của dòng đó vẫn đổi được ở tầng cơ sở dữ liệu vì ba khoá địa bàn phải nạp lại khi nhân bản sang tỉnh khác (mục 15), còn API chặn sửa theo `QT-S2`;
-- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý và `restriction_add` (từ task T2.C2), không đổi được `is_editable`; bốn loại này là **tập bắt buộc ghi mốc tức thời**, nguồn duy nhất ở [bảo mật](09-bao-mat.md) mục 9.6, kiểm khớp với mã nguồn bằng `kiem-tra-ghi-moc-tuc-thoi.py` (task T2.C10) <!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add -->;
+- `anchor_immediate` luôn là mảng chứa đủ ba loại quyết định pháp lý, `restriction_add` (từ task T2.C2) và `privacy_request_decision` (từ task T4.C1, đề xuất, `transaction` V011), không đổi được `is_editable`; năm loại này là **tập bắt buộc ghi mốc tức thời**, nguồn duy nhất ở [bảo mật](09-bao-mat.md) mục 9.6, kiểm khớp với mã nguồn bằng `kiem-tra-ghi-moc-tuc-thoi.py` (task T2.C10) <!-- kiem-tra:ghi-moc-tuc-thoi=case_approval,case_rejection,legal_data_change,restriction_add,privacy_request_decision -->;
 - `value_type` phải khớp kiểu thật của `value` ở mọi dòng (`chk_setting_value_matches_type`): `boolean` ↔ boolean JSON, `integer` ↔ số nguyên, `decimal` ↔ số, `string` và `enum` ↔ chuỗi, `array` ↔ mảng, `object` ↔ đối tượng; không khai một nhãn rồi chứa giá trị kiểu khác;
 - tên khoá là định danh snake_case ASCII (`chk_setting_key_format`, `key ~ '^[a-z][a-z0-9_]*$'`, mọi dòng; task T1.C1, ghi nhận G1 của V0 lần 3): chặn khoá giả dạng bằng chữ Kirin, chữ toàn khổ, ký tự vô hình, dấu cách chen giữa, vốn trông y hệt một khoá sổ cái mà lọt qua danh sách cho phép bên dưới;
 - **danh sách cho phép** cho nhóm sổ cái (`chk_setting_ledger_keys_allowlist`): khoá có tên khớp `anchor`, `ledger`, `blockchain`, `chain`, `besu`, `ndachain`, `merkle`, `notar`, `tsa`, `timestamp` (không phân biệt hoa thường; `tsa`, `timestamp` thêm ở task T1.C1 theo ghi nhận G2 vì lớp một của sổ cái gồm cả dấu thời gian TSA; không thêm `sign` vì trùng khoá nạp sẵn `auto_assign_by_area`) chỉ được là một trong bốn khoá nạp sẵn `anchor_batch_interval_seconds` (`integer`), `anchor_immediate` (`array`), `ledger_primary_network`, `ledger_secondary_network` (`enum`). Thêm khoá mới thuộc nhóm này phải sửa migration qua duyệt hợp đồng, không `INSERT` được lúc chạy;
@@ -2419,6 +2436,22 @@ Nhóm chức năng 6. **Căn cứ pháp lý không được để rỗng.** Sử
 
 `[CẦN CHỐT]` Thời hạn lưu trữ cụ thể cho từng nhóm tài liệu của sàn, theo quy định lưu trữ của ngành tài nguyên và môi trường. Vì vậy `../specs/schema.sql` **không có dữ liệu khởi tạo** cho bảng này. Ai trả lời: Sở Nông nghiệp và Môi trường, bộ phận hành chính và lưu trữ.
 
+Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**: danh mục nhập qua `POST /admin/retention-policies` khi Sở trả lời, không nạp bằng migration ([đặc tả API](04-api.md) `QT-RT6a`). Dòng không xoá được (`trg_retention_policy_no_delete`), không đổi `code`, và mỗi lần sửa phải tăng `version` (`trg_retention_policy_guard_upd`); mỗi lần thêm hoặc sửa ghi một bản chụp vào `retention_policy_history` (mục 10.14a). Loại giấy tờ nối với dòng danh mục qua `document_type.retention_policy_code` (mục 3.9).
+
+### 10.14a `retention_policy_history` — Lịch sử phiên bản danh mục thời hạn
+
+Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu** (`QT-RT5`). Mỗi dòng là bản chụp một phiên bản của `retention_policy`, ghi bằng hai trigger `trg_retention_policy_history_ins` (sau `INSERT`) và `trg_retention_policy_history_upd` (sau `UPDATE`). Bảng chỉ thêm: `trg_rph_no_update`, `trg_rph_no_delete`. `retention_due_item.policy_version` trỏ tới phiên bản đã dùng để tính hạn, nên biết được mục nào đã tính theo căn cứ nào kể cả sau khi danh mục đổi.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `policy_code` | `text` FK → `retention_policy.code` | có | — | sàn | |
+| `policy_version` | `integer` | có | — | sàn | `retention_policy.version` của bản chụp. `UNIQUE (policy_code, policy_version)`. |
+| `operation` | `text` | có | — | sàn | `insert` hoặc `update`. |
+| `name`, `document_group`, `retention_months`, `is_permanent`, `start_event`, `action_on_expiry`, `legal_basis`, `effective_from`, `effective_to` | như mục 10.14 | | | sàn | Giá trị của phiên bản. |
+| `changed_by` | `uuid` FK → `officer.id` | không | — | sàn | `retention_policy.updated_by` lúc ghi. |
+| `changed_at` | `timestamptz` | có | `now()` | sàn | |
+
 ### 10.15 `retention_due_item` — Danh sách tài liệu đã đến hạn
 
 Nhóm chức năng 6. **Hệ thống không bao giờ tự tiêu huỷ** (`QT-RT1`): đến hạn thì đưa vào bảng này và chờ xác nhận của người có quyền `retention.destroy.confirm`. Không có tác vụ định kỳ nào xoá dữ liệu nghiệp vụ. Tiêu huỷ **không** áp cho `audit_log` và `case_state_history` (`AC-072`), nên hai bảng đó không có trong `chk_rdi_target_type`.
@@ -2447,11 +2480,35 @@ Nhóm chức năng 6. **Hệ thống không bao giờ tự tiêu huỷ** (`QT-RT
 | `destruction_reason` | `text` | không | — | sàn | **Bắt buộc, không rỗng** khi xác nhận tiêu huỷ. |
 | `destroyed_at` | `timestamptz` | không | — | sàn | Bắt buộc khi `status = 'destroyed'`. |
 | `anchor_id` | `uuid` | không | — | sàn | Lô ghi mốc của quyết định tiêu huỷ (`QT-RT4`), **trên lớp primary của pha hiện tại**, không cố định một mạng. Không đặt khoá ngoài để không chặn ghi khi ghi mốc chưa xong. Bảng này không bất biến nên cột điền được sau; đầy đủ các lớp xem `anchor_record_link` (mục 10.2a). |
+| `policy_version` | `integer` | không | — | sàn | Phiên bản danh mục đã dùng để tính hạn (mục 10.14a). Thêm ở task T4.C1; rỗng với mục lập trước đó. |
+| `legal_hold_id` | `uuid` FK → `retention_legal_hold.id` | không | — | sàn | Cờ mức hồ sơ đang hoặc đã giữ mục này (mục 10.15a). Thêm ở task T4.C1. |
+| `legal_hold_release_reason` | `text` | không | — | sàn | Lý do gỡ, chép từ cờ mức hồ sơ. Bắt buộc, không rỗng khi có `legal_hold_released_at` (`chk_rdi_hold_release`, T4.C1). |
+| `created_at`, `updated_at`, `version` | | có | | sàn | |
+
+Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu**. Mục do **tiến trình nền đề nghị**, lãnh đạo đơn vị duyệt; không có cột cán bộ đề nghị ([đặc tả API](04-api.md) `QT-RT7`). Trigger `trg_rdi_hold_blocks_destroy` chặn chuyển sang `confirmed`, `destroyed` khi hồ sơ của giấy tờ đang có cờ giữ lại (hàm `retention_case_on_hold`, `SECURITY DEFINER`, chủ `gddd_integrity`, không phụ thuộc phạm vi của phiên). Chính sách hàng (ràng buộc 10): `p_rdi_scope` theo `admin_unit_code` (`app_unit_in_scope`; mục không gắn phường, xã chỉ cán bộ toàn thành phố thấy; quản trị hệ thống không thấy dòng nào, ràng buộc 9) và `p_rdi_system` cho tiến trình nền.
+
+### 10.15a `retention_legal_hold` — Cờ giữ lại vì lý do pháp lý
+
+Thêm ở task T4.C1 (`document` V007), **đề xuất của tài liệu** ([bảo mật](09-bao-mat.md) mục 9.11; [màn hình](07-man-hinh.md) A-18 "cờ khoá huỷ đặt ở mức hồ sơ và lan sang toàn bộ giấy tờ đính kèm"). Mỗi hồ sơ tối đa một cờ đang hiệu lực (`uq_rlh_active_case`). Chỉ một chuyển: đang hiệu lực → đã gỡ (`trg_rlh_guard_upd`, cột lúc đặt cờ không đổi); không xoá (`trg_rlh_no_delete`). Đặt và gỡ là quyết định của lãnh đạo đơn vị, ghi `audit_log` và ghi mốc `retention_legal_hold` ([đặc tả API](04-api.md) `QT-RT9`). Chính sách hàng `p_rlh_scope` theo `admin_unit_code`, `p_rlh_system` cho tiến trình nền.
+
+| Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
+|---|---|---|---|---|---|
+| `id` | `uuid` PK | có | `gen_random_uuid()` | sàn | |
+| `case_id` | `uuid` FK → `transaction_case.id` | có | — | sàn | Hồ sơ bị giữ. Khác schema, không khoá ngoài. |
+| `case_code` | `text` | có | — | sàn | Mã hồ sơ để hiển thị, không rỗng. |
+| `admin_unit_code` | `text` FK → `admin_unit.code` | có | — | sàn | Phường, xã của hồ sơ lúc đặt cờ, lấy qua `CaseAccessService`. Dùng cho chính sách hàng. |
+| `reason` | `text` | có | — | sàn | Lý do giữ, không rỗng (`chk_rlh_reason`). |
+| `basis_document_no` | `text` | không | — | sàn | Số văn bản làm căn cứ (thông báo thụ lý của toà, quyết định giải quyết khiếu nại); có thì không rỗng. |
+| `set_by_officer_id` | `uuid` FK → `officer.id` | có | — | sàn | Lãnh đạo đặt cờ. |
+| `set_at` | `timestamptz` | có | `now()` | sàn | |
+| `released_by_officer_id` | `uuid` FK → `officer.id` | không | — | sàn | Lãnh đạo gỡ cờ. |
+| `released_at` | `timestamptz` | không | — | sàn | Không sớm hơn `set_at`. |
+| `release_reason` | `text` | không | — | sàn | Ba cột gỡ cờ cùng có hoặc cùng rỗng, lý do không rỗng (`chk_rlh_release`). |
 | `created_at`, `updated_at`, `version` | | có | | sàn | |
 
 ### 10.16 `document_template` — Biểu mẫu và mẫu thông báo
 
-Nhóm chức năng 3. Từ task T2.C2, mẫu thông báo có bảng riêng ở schema `notification` (mục 10.27, đề xuất của tài liệu, `CC-152`); bảng này giữ biểu mẫu hành chính, giá trị `notification_template` của `kind` giữ lại tới khi `CC-152` có câu trả lời. Bản ghi này là đầu mục; nội dung nằm ở `document_template_version`. Danh sách biến thay thế được phép là **cố định trong mã nguồn**, không lưu ở đây ([bảo mật](09-bao-mat.md) mục 9.11), vì cho biểu mẫu truy cập tuỳ ý dữ liệu hồ sơ qua cú pháp biến là để người soạn biểu mẫu đọc được dữ liệu ngoài quyền của mình.
+Nhóm chức năng 3. Từ task T2.C2, mẫu thông báo có bảng riêng ở schema `notification` (mục 10.27, đề xuất của tài liệu, `CC-152`); bảng này giữ biểu mẫu hành chính, giá trị `notification_template` của `kind` giữ lại tới khi `CC-152` có câu trả lời. Từ task T4.C1 (đề xuất của tài liệu) biểu mẫu hành chính phục vụ ở `/admin/document-templates/**` của `document-service` ([đặc tả API](04-api.md) mục 3.19, `QT-TP9`); dòng `kind = notification_template` không trả và không tạo mới qua đường đó. Bản ghi này là đầu mục; nội dung nằm ở `document_template_version`. Danh sách biến thay thế được phép là **cố định trong mã nguồn**, không lưu ở đây ([bảo mật](09-bao-mat.md) mục 9.11), vì cho biểu mẫu truy cập tuỳ ý dữ liệu hồ sơ qua cú pháp biến là để người soạn biểu mẫu đọc được dữ liệu ngoài quyền của mình.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
@@ -2730,7 +2787,7 @@ Ràng buộc: chỉ mục duy nhất `uq_webhook_receipt_ref` trên `(endpoint_c
 
 ### 10.27 `notification_template` — Mẫu thông báo
 
-Schema `notification`, thêm ở task T2.C2. **Đề xuất của tài liệu**, chờ `CC-152`: `/admin/templates/**` định tuyến tới `notification-service` ([đặc tả API](04-api.md) mục 1.9) nhưng mẫu nằm ở schema `document`, `notification-service` không đọc được ([kiến trúc](02-kien-truc.md) `ADR-001` hệ quả 1). Đầu mục; nội dung ở `notification_template_version`.
+Schema `notification`, thêm ở task T2.C2. **Đề xuất của tài liệu**, chờ `CC-152`: `/admin/templates/**` định tuyến tới `notification-service` ([đặc tả API](04-api.md) mục 1.9) nhưng mẫu nằm ở schema `document`, `notification-service` không đọc được ([kiến trúc](02-kien-truc.md) `ADR-001` hệ quả 1). Từ task T4.C1 (đề xuất): `/admin/templates/**` chỉ phục vụ bảng này; biểu mẫu hành chính tách sang `/admin/document-templates/**` của `document-service`. Đầu mục; nội dung ở `notification_template_version`.
 
 | Trường | Kiểu | Bắt buộc | Mặc định | Nguồn | Mô tả |
 |---|---|---|---|---|---|
@@ -3045,6 +3102,8 @@ Mỗi enum là một `CREATE TYPE ... AS ENUM` trong migration của schema dùn
 | | `sync_error_resolution` | Quyết định xử lý bản ghi trong hàng đợi lỗi đồng bộ |
 | | `retention_destruction` | Xác nhận tiêu huỷ tài liệu đã đến hạn |
 | | `periodic_report_finalize` | Chốt kỳ báo cáo định kỳ |
+| | `privacy_request_decision` | Quyết định trả lời hoặc từ chối yêu cầu của chủ thể dữ liệu (task T4.C0, đề xuất, `blockchain` V006) |
+| | `retention_legal_hold` | Đặt hoặc gỡ cờ giữ lại vì lý do pháp lý của một hồ sơ (task T4.C1, đề xuất, `blockchain` V007) |
 | `integration_status` | `healthy` | Ổn định |
 | | `degraded` | Chậm |
 | | `down` | Không gọi được |
