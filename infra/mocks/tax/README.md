@@ -13,7 +13,7 @@ lời cam kết, kênh bất đồng bộ; `CẦN CHỐT: CC-12`). Đường d�
 
 | Phương thức, đường dẫn | Dùng cho |
 |---|---|
-| `POST /tax/v1/declarations` | gửi tờ khai `{declaration_ref, case_code, case_type, parcel_ref, declared_price_vnd, reference_price_vnd, parties[{role, ref}]}` → `202` `processing`; cùng `declaration_ref` cùng nội dung `200`, khác nội dung `409` |
+| `POST /tax/v1/declarations` | gửi tờ khai `{declaration_ref, case_code, case_type, parcel_ref, declared_price_vnd, reference_price_vnd, parties[{role, ref}]}` (`declared_price_vnd` > 0, riêng `gift`, `inheritance` được 0 — CC-211) → `202` `processing`; cùng `declaration_ref` cùng nội dung `200`, khác nội dung `409` |
 | `GET /tax/v1/declarations/{id}` | sau `TAX_MOCK_PROCESSING_DELAY` trả `determined` kèm `notice {tax_notice_no, determined_at, due_at, items[{fee_type, payer_role, amount_vnd, budget_sub_item}], total_vnd, exemption}`; `fee_type`, `payer_role` theo enum `db/transaction` |
 | `POST /tax/v1/notices/{tax_notice_no}/payment-confirmations` | xác nhận đã nộp `{confirmation_ref, amount_vnd, treasury_ref, paid_at}` → `201`; trùng mã `200`; số tiền khác `total_vnd` → `422 amount_mismatch` |
 | `GET /mock/scenarios`, `PUT /mock/scenario`, `DELETE /mock/state` | chỉ cho kiểm thử |

@@ -264,15 +264,26 @@ func (s *Server) Handler() http.Handler {
 
 var caseTypes = map[string]bool{"transfer": true, "gift": true, "mortgage": true, "inheritance": true, "lease": true}
 
+// zeroPriceCaseTypes: tặng cho, thừa kế được khai giá 0 (tax_service.proto trường 5, T3.C2).
+// CẦN CHỐT: CC-211 — cách khai với Chi cục Thuế khi không có giá.
+var zeroPriceCaseTypes = map[string]bool{"gift": true, "inheritance": true}
+
+func validDeclaredPrice(caseType string, price int64) bool {
+	if zeroPriceCaseTypes[caseType] {
+		return price >= 0
+	}
+	return price > 0
+}
+
 func (s *Server) submit(w http.ResponseWriter, _ *http.Request, rc reqCtx) {
 	var in DeclarationInput
 	if !decodeBytes(w, rc.body, &in) {
 		return
 	}
 	if !validText(in.DeclarationRef) || !validText(in.CaseCode) || !caseTypes[in.CaseType] ||
-		in.DeclaredPriceVND <= 0 || in.ReferencePriceVND < 0 || len(in.Parties) == 0 {
+		!validDeclaredPrice(in.CaseType, in.DeclaredPriceVND) || in.ReferencePriceVND < 0 || len(in.Parties) == 0 {
 		writeError(w, http.StatusBadRequest, "invalid_request",
-			"Cần declaration_ref, case_code, case_type, declared_price_vnd > 0, reference_price_vnd >= 0 và parties")
+			"Cần declaration_ref, case_code, case_type, declared_price_vnd > 0 (tặng cho, thừa kế được 0), reference_price_vnd >= 0 và parties")
 		return
 	}
 	for _, p := range in.Parties {

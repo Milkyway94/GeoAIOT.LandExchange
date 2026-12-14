@@ -119,3 +119,29 @@ func TestValidationAndTransport(t *testing.T) {
 		t.Fatal("không có phải 404")
 	}
 }
+
+func TestZeroDeclaredPriceOnlyForGiftAndInheritance(t *testing.T) {
+	ts := newTest(t, 0)
+	zero := strings.Replace(decl, "2850000000", "0", 1)
+	cases := []struct {
+		caseType string
+		want     int
+	}{
+		{"gift", 202},
+		{"inheritance", 202},
+		{"transfer", 400},
+		{"mortgage", 400},
+		{"lease", 400},
+	}
+	for i, c := range cases {
+		body := strings.Replace(strings.Replace(zero, `"transfer"`, `"`+c.caseType+`"`, 1),
+			"TK-REF-1", "TK-REF-Z"+strconv.Itoa(i), 1)
+		if code, out := call(t, ts, "POST", "/tax/v1/declarations", body, nil); code != c.want {
+			t.Fatalf("%s giá 0: %d %v", c.caseType, code, out)
+		}
+	}
+	neg := strings.Replace(strings.Replace(decl, "2850000000", "-1", 1), `"transfer"`, `"gift"`, 1)
+	if code, _ := call(t, ts, "POST", "/tax/v1/declarations", neg, nil); code != 400 {
+		t.Fatalf("giá âm phải 400: %d", code)
+	}
+}
