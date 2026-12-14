@@ -12,6 +12,8 @@ export type LedgerLayer = Bc["schemas"]["LedgerLayerStatus"];
 export type AnchorDisplay =
   | { kind: "none"; text: string }
   | { kind: "pending"; text: string; networkLabel: string | null; retrying: boolean }
+  /** Phản hồi sai hợp đồng QT-AP7: không có id lô mà status khác pending. Không hiện mã, không nói "đang chờ". */
+  | { kind: "unknown"; text: string }
   | {
       kind: "confirmed";
       text: string;
@@ -25,6 +27,7 @@ export type AnchorDisplay =
     };
 
 export const ANCHOR_PENDING_TEXT = "Đang chờ ghi mốc";
+export const ANCHOR_UNKNOWN_TEXT = "Chưa đọc được thông tin lô ghi mốc của quyết định này";
 export const ANCHOR_NONE_TEXT = "Chưa phát sinh mốc nào: hồ sơ chưa có quyết định cần ghi mốc";
 
 function isEvm(network: AnchorNetwork | undefined): boolean {
@@ -39,6 +42,9 @@ function anchorCode(a: AnchorRef): { code: string; label: string } | null {
 
 export function anchorDisplay(a: AnchorRef | null | undefined): AnchorDisplay {
   if (!a || (!a.id && !a.status)) return { kind: "none", text: ANCHOR_NONE_TEXT };
+  // QT-AP7 (T3.C4): dạng chờ là dạng không có id và chỉ nhận status = pending. Không có id mà status khác pending là
+  // phản hồi sai hợp đồng (V3 G-09): không gọi là "đang chờ", cũng không hiện mã.
+  if (!a.id && a.status !== "pending") return { kind: "unknown", text: ANCHOR_UNKNOWN_TEXT };
   const networkLabel = a.network ? NETWORK_LABEL[a.network] : null;
   const code = a.status === "confirmed" ? anchorCode(a) : null;
   if (!code || !networkLabel) {

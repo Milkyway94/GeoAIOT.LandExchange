@@ -10,6 +10,8 @@ import { Panel } from "../common/ui";
 import type { OfficerCaseDetail } from "./queries";
 import { actorDisplay } from "../common/actor";
 import { deviationOrNull, knownReference } from "@/lib/referencePrice";
+import { ESCROW_STATUS_VIEW } from "../finance/financeView";
+import { feeStatusText, feeTotals, multipleIssuedWarning } from "./caseFinance";
 
 const pctFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1, signDisplay: "always" });
 
@@ -53,6 +55,14 @@ export function ParcelSection({ d, onConfirmUnit, canResolve }: { d: OfficerCase
         <div><dt>Thời hạn sử dụng</dt><dd>{p?.term_type === "indefinite" ? "Lâu dài" : p?.term_end_date ? `Đến ${formatDate(p.term_end_date)}` : "—"}</dd></div>
         <div><dt>Trạng thái GCN</dt><dd>{cert?.status ? <Badge tone={CERT_STATUS_VIEW[cert.status].tone}>{CERT_STATUS_VIEW[cert.status].label}</Badge> : "—"}</dd></div>
       </dl>
+      {multipleIssuedWarning(p?.certificates, d.state) ? (
+        <div className="a-warn" role="alert">
+          <p>
+            Thửa có nhiều Giấy chứng nhận đang hiệu lực, kiểm lại giấy mới trước khi hoàn tất. Đối chiếu số phát hành, ngày cấp với kết
+            quả cấp giấy trên iLIS, không chọn giấy đã có trước khi lập hồ sơ; còn lệch thì đồng bộ lại thửa ở mục Thửa đất &amp; GCN.
+          </p>
+        </div>
+      ) : null}
       {needsUnit ? (
         <div className="a-warn" role="alert">
           <p>
@@ -118,21 +128,53 @@ export function PriceSection({ d }: { d: OfficerCaseDetail }) {
       {fees.length === 0 ? (
         <p className="a-hint a-pad">Chưa có thông báo nghĩa vụ tài chính; số tiền thuế và lệ phí do Chi cục Thuế xác định, sàn không tự tính.</p>
       ) : (
-        <table className="table table--dense">
-          <caption className="sr-only">Nghĩa vụ tài chính</caption>
-          <thead><tr><th scope="col">Khoản</th><th scope="col" className="num">Số tiền (đồng)</th><th scope="col">Trạng thái</th></tr></thead>
-          <tbody>
-            {fees.map((f) => (
-              <tr key={f.id}>
-                <td>{f.name}{f.rate_desc ? ` (${f.rate_desc})` : ""}</td>
-                <td className="num">{formatVnd(f.amount_vnd)}</td>
-                <td>{f.status === "paid" ? `Đã thu ${formatDate(f.paid_at)}` : f.status === "waived" ? "Miễn" : "Chưa thu"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <FeeTable d={d} />
       )}
+      <EscrowLine d={d} />
     </Panel>
+  );
+}
+
+function FeeTable({ d }: { d: OfficerCaseDetail }) {
+  const fees = d.fees?.items ?? [];
+  const noticeNo = d.fees?.tax_notice?.tax_notice_no;
+  const { total, outstanding } = feeTotals(fees);
+  return (
+    <table className="table table--dense">
+      <caption className="sr-only">Nghĩa vụ tài chính{noticeNo ? ` theo thông báo số ${noticeNo}` : ""}</caption>
+      <thead><tr><th scope="col">Khoản</th><th scope="col" className="num">Số tiền (đồng)</th><th scope="col">Trạng thái</th></tr></thead>
+      <tbody>
+        {fees.map((f) => (
+          <tr key={f.id}>
+            <td>{f.name ?? "—"}{f.rate_desc && f.status !== "waived" ? ` (${f.rate_desc})` : ""}</td>
+            <td className="num">{formatVnd(f.amount_vnd)}</td>
+            <td>{feeStatusText(f, noticeNo)}</td>
+          </tr>
+        ))}
+        <tr>
+          <th scope="row">Tổng nghĩa vụ tài chính</th>
+          <td className="num"><strong>{formatVnd(total)}</strong></td>
+          <td>{outstanding > 0 ? `còn ${formatPriceShort(outstanding)}` : "Đã thu đủ"}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Dòng tiền đặt cọc (artboard: "Tiền đặt cọc chưa phát sinh (bước 5). Tài khoản escrow: •••• 4417"). */
+function EscrowLine({ d }: { d: OfficerCaseDetail }) {
+  const e = d.escrow;
+  if (!e) {
+    if (d.case_type !== "transfer") return null;
+    return <p className="a-hint a-pad">Tiền đặt cọc chưa phát sinh (bước 5).</p>;
+  }
+  const st = e.status ? ESCROW_STATUS_VIEW[e.status] : null;
+  return (
+    <p className="a-hint a-pad tn">
+      Tiền đặt cọc {formatVnd(e.amount_vnd)} đồng {st ? <Badge tone={st.tone}>{st.label}</Badge> : null}
+      {e.released_at ? ` · giải ngân ${formatDate(e.released_at)}` : e.refunded_at ? ` · hoàn trả ${formatDate(e.refunded_at)}` : e.hold_until ? ` · giữ đến ${formatDate(e.hold_until)}` : ""} · Tài khoản tạm giữ: <span className="mono">{e.treasury_account_masked ?? "—"}</span> — Kho
+      bạc Nhà nước
+    </p>
   );
 }
 

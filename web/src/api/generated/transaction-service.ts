@@ -2329,7 +2329,8 @@ export interface paths {
          * Hoàn tất đăng ký biến động (bước 7)
          * @description Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.2). registering sang completed. Chuyển nhượng,
          *     tặng cho, thừa kế bắt buộc new_certificate_id (Giấy chứng nhận mới); thế chấp, cho thuê không có
-         *     (null hoặc vắng). Mọi khoản thu phải đã nộp, miễn hoặc huỷ. Bắt buộc ký số cá nhân (action_code
+         *     (null hoặc vắng). Không còn khoản thu unpaid hoặc pending_settlement lớn hơn 0 đồng (task T3.C4,
+         *     đề xuất, QT-F27: khoản 0 đồng trên thông báo thuế ghi waived, khoản unpaid 0 đồng cũ không chặn). Bắt buộc ký số cá nhân (action_code
          *     case.complete_registration, QT-SIG1-QT-SIG5): không hợp lệ 403 AUTH_SIGNATURE_INVALID, không kiểm
          *     được 502 INTEGRATION_UNAVAILABLE. Quyền case.register. Ghi nhật ký kiểm toán, ghi mốc tức thời
          *     case_approval (quyết định hành chính, CLAUDE.md ràng buộc 6); phát case.completed.
@@ -5543,9 +5544,11 @@ export interface components {
             approved_by_label?: string | null;
             /**
              * Format: date
-             * @description Ngày cơ quan duyệt ô này. Null nghĩa là ô đang chờ duyệt (giá trị do tài liệu đề xuất, CẦN CHỐT
-             *     ở mô tả lược đồ). Giao diện hiển thị cờ "chờ duyệt" theo từng ô bằng approved_at = null, không
-             *     cần trường riêng (T3.C2, đề xuất).
+             * @description Ngày cơ quan duyệt ô này. Null nghĩa là Văn phòng Đăng ký đất đai chưa duyệt ô (cả 25 ô đang null).
+             *     Sửa ở task T3.C4 (đề xuất, docs/01 mục 3.4 "Ba trạng thái hiển thị của một ô", artboard C-17):
+             *     approved_at = null KHÔNG tự làm ô thành "chờ duyệt". is_compatible = true hiển thị "Được";
+             *     "Chờ duyệt" chỉ ở hai cặp tài liệu suy ra (transfer-lease, mortgage-mortgage) khi approved_at
+             *     null; còn lại "Không".
              *
              */
             approved_at?: string | null;
@@ -6507,6 +6510,15 @@ export interface components {
          *     đoán. id null hoặc vắng mặt thì merkle_root, chain_id, tx_hash, block_number phải null hoặc vắng
          *     mặt (lược đồ chặn mã giả, CLAUDE.md ràng buộc 6). Có id thì đủ sáu trường của lô. Nơi nhúng có
          *     trường trạng thái riêng (AuditLogEntry.anchor cùng anchor_status) trả null thay cho dạng chờ.
+         *
+         *     Hai dạng, không có dạng thứ ba (docs/04 QT-AP7, task T3.C4, đề xuất, từ báo cáo V3 ghi nhận G-09):
+         *     dạng lô (có id) mang đủ anchor_group_id, anchor_mode, network, anchor_role, status,
+         *     cross_check_status; khi status = confirmed thì có thêm merkle_root. Dạng chờ (id null hoặc vắng
+         *     mặt) chỉ nhận status = pending. Bên nhúng chỉ biết trạng thái mà không biết lô (ví dụ chỉ giữ
+         *     cờ "đã xác nhận" từ sự kiện) KHÔNG được trả {status: confirmed} trơn: phải đọc lô của lớp primary
+         *     qua gRPC AnchorService.GetRecordAnchorStatus hoặc BatchGetRecordAnchorStatus (trường anchors) để
+         *     trả dạng lô; đọc không được thì trả dạng chờ. Trả dạng chờ cho bản ghi thật ra đã xác nhận chỉ
+         *     làm giao diện hiện "đang chờ ghi mốc" (an toàn, không có mã giả), nhưng là lỗi của bên nhúng.
          *      */
         AnchorRef: {
             /** Format: uuid */

@@ -5,13 +5,16 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/generated/land-parcel-service";
+import type { components as TxComponents } from "@/api/generated/transaction-service";
 import { MockNote } from "@/components/MockNote";
 import { Badge, ButtonLink, SelectField } from "@/design";
 import { formatArea, formatDate } from "@/lib/format";
 import { tradeStatusView } from "../parcels/parcelView";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { CompatibilityMatrix } from "./CompatibilityMatrix";
-import { useAllowedCaseTypes, useMyParcels, useProcedure } from "./queries";
+import { useAllowedCaseTypes, useMyCases, useMyParcels, useProcedure } from "./queries";
+import { otherParcelNote } from "./otherParcels";
+import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
 import { TypeCard, type AllowedState } from "./TypeCard";
 import { TYPE_ORDER, slaText } from "./typeView";
 import "./submit-types.css";
@@ -44,8 +47,27 @@ function SideTimes() {
   );
 }
 
+type CaseSummary = TxComponents["schemas"]["CitizenCaseSummary"];
+
+/** Dòng mô tả dưới một thửa khác: mã hồ sơ đang mở (không UUID) hoặc lý do trạng thái đã bỏ định danh nội bộ. */
+function OtherNote({ parcel, cases }: { parcel: MyParcel; cases: readonly CaseSummary[] }) {
+  const note = otherParcelNote(parcel, cases);
+  if (note.openCase) {
+    const { caseCode, caseType, stepLabel } = note.openCase;
+    return (
+      <span className="cc-sub">
+        Hồ sơ {caseType ? `${CASE_TYPE_LABEL[caseType].toLowerCase()} ` : ""}
+        <span className="mono">{caseCode}</span> {stepLabel ? `ở bước ${stepLabel.toLowerCase()}` : "đang xử lý"}.
+      </span>
+    );
+  }
+  return note.reason ? <span className="cc-sub">{note.reason}</span> : null;
+}
+
 function Side({ parcels, selected }: { parcels: readonly MyParcel[]; selected: string | null }) {
   const others = parcels.filter((p) => p.parcel_code !== selected);
+  const myCases = useMyCases();
+  const cases = myCases.data?.data ?? [];
   return (
     <aside className="p-side sb-side">
       <section className="cd sb-side__box" aria-labelledby="st-no-docs">
@@ -86,13 +108,7 @@ function Side({ parcels, selected }: { parcels: readonly MyParcel[]; selected: s
                   <span className="st-others__head">
                     <span className="mono">{p.parcel_code}</span> <Badge tone={v.tone}>{v.label}</Badge>
                   </span>
-                  {p.open_case ? (
-                    <span className="cc-sub">
-                      Hồ sơ <span className="mono">{p.open_case.case_code}</span> đang xử lý.
-                    </span>
-                  ) : p.trade_status_reason ? (
-                    <span className="cc-sub">{p.trade_status_reason}</span>
-                  ) : null}
+                  <OtherNote parcel={p} cases={cases} />
                 </li>
               );
             })}

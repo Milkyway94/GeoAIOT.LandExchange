@@ -14,10 +14,13 @@ import { useCaseId } from "../case/useCaseByCode";
 import { CaseRecap, DeadlineBanner, FeeTable } from "./PaymentFees";
 import { PaymentMethods } from "./PaymentMethods";
 import { AmountHelp, EscrowStatusBlock, NextSteps, OrderSummary, OtherParty, Receipts } from "./PaymentSide";
-import { canPay, defaultSelection, selectedTotal, type CaseFees } from "./paymentView";
+import { canPay, defaultSelection, hasPayableItems, selectedTotal, type CaseFees } from "./paymentView";
 import { useCaseFees } from "./queries";
 
 type CaseDetail = components["schemas"]["CitizenCaseDetail"];
+
+/** Hồ sơ đã kết thúc: không còn nộp tiền qua màn này dù dữ liệu khoản còn sót trạng thái chưa nộp. */
+const CLOSED_STATES: readonly components["schemas"]["CaseState"][] = ["completed", "rejected", "returned", "cancelled"];
 
 /** C-11 — Nộp nghĩa vụ tài chính và đặt cọc (Payment.dc.html), route /ho-so/:case_code/thanh-toan. */
 export function PaymentPage({ code }: { code: string }) {
@@ -86,6 +89,7 @@ function PaymentBody({ c, fees, caseId }: { c: CaseDetail; fees: CaseFees; caseI
   const total = selectedTotal(items, selected);
   const toggle = (id: string) => setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const caseCode = c.case_code ?? "";
+  const open = hasPayableItems(items) && !(c.state && CLOSED_STATES.includes(c.state));
 
   return (
     <>
@@ -94,11 +98,15 @@ function PaymentBody({ c, fees, caseId }: { c: CaseDetail; fees: CaseFees; caseI
         <div className="p-col">
           <CaseRecap c={c} />
           <FeeTable fees={fees} selected={selected} onToggle={toggle} />
-          <PaymentMethods caseId={caseId} caseCode={caseCode} selected={selected} total={total} payable={canPay(fees)} />
+          {/* G-13: đã có thông báo mà không còn khoản nào của bạn nộp được (đã nộp đủ, được miễn, hồ sơ đã xong) thì không hiện
+              khung chọn cách nộp và nút "Nộp 0 đ". Chưa có thông báo thì giữ khung bị khoá như artboard (tạm tính). */}
+          {canPay(fees) && !open ? null : (
+            <PaymentMethods caseId={caseId} caseCode={caseCode} selected={selected} total={total} payable={canPay(fees)} />
+          )}
           <Receipts caseCode={caseCode} />
         </div>
         <aside className="p-col" aria-label="Thông tin bổ trợ">
-          <OrderSummary items={items} selected={selected} total={total} />
+          {open || !canPay(fees) ? <OrderSummary items={items} selected={selected} total={total} /> : null}
           <NextSteps />
           <OtherParty items={items} />
           <EscrowStatusBlock caseId={caseId} />

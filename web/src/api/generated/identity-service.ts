@@ -1714,7 +1714,44 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Một tài khoản cán bộ
+         * @description Đề xuất của tài liệu (task T3.C4, từ báo cáo V3 ghi nhận G-05: đường dẫn này trả 405 vì hợp đồng
+         *     chỉ có PATCH, client phải đọc version từ danh sách). Cùng mã quyền user.list và cùng phạm vi với
+         *     GET /admin/users: tài khoản ngoài phạm vi trả 404 như không tồn tại. Chỉ trả cán bộ, không trả
+         *     công dân (ràng buộc 9). ETag là officer.version, dùng làm If-Match cho PATCH /admin/users/{id},
+         *     lock, unlock.
+         *
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: components["parameters"]["IdPath"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Thành công */
+                200: {
+                    headers: {
+                        /** @description officer.version dạng "<version>". */
+                        ETag?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["OfficerSelf"];
+                        };
+                    };
+                };
+                401: components["responses"]["OfficerUnauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -2600,6 +2637,11 @@ export interface components {
              *
              */
             last_access_review_at?: string | null;
+            /** @description officer.version, giá trị If-Match của PATCH /admin/users/{id}, lock, unlock và các thao tác ghi
+             *     khác trên tài khoản. Thêm ở task T3.C4 (báo cáo V3 ghi nhận G-05), đề xuất; bản trước không có
+             *     trường này nên client không có nguồn version theo hợp đồng.
+             *      */
+            readonly version?: number;
         };
         /** @description Trường định danh lấy từ VNeID và chỉ đọc. Số định danh, điện thoại, thư
          *     điện tử chỉ trả về ở dạng che một phần; sàn không lưu ảnh giấy tờ và

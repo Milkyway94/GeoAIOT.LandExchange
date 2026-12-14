@@ -104,12 +104,27 @@ export function slaText(days: number | null): string {
 export type CompatCell = "allowed" | "blocked" | "pending";
 
 /**
- * Ô không mở được thì "blocked". Ô mở được mà ma trận chưa ghi người duyệt (approved_at rỗng) thì "pending":
- * chưa được Văn phòng Đăng ký đất đai duyệt, không hiển thị giống ô mở được (docs/07 UI-24).
+ * Hai cặp do tài liệu suy ra, đang chờ Văn phòng Đăng ký đất đai duyệt (docs/01 mục 3.4 "Ba trạng thái hiển thị của một ô",
+ * T3.C4, đề xuất; CẦN CHỐT: CC-24 — bảng chưa có cột phân biệt nên danh sách này cố định ở giao diện).
+ */
+const PENDING_PAIRS: readonly (readonly [CaseType, CaseType])[] = [
+  ["transfer", "lease"],
+  ["lease", "transfer"],
+  ["mortgage", "mortgage"],
+];
+
+function isPendingPair(a: CaseType | undefined, b: CaseType | undefined): boolean {
+  return PENDING_PAIRS.some(([x, y]) => x === a && y === b);
+}
+
+/**
+ * Ba trạng thái ô (docs/01 mục 3.4, docs/07 UI-24): "Được" khi is_compatible = true (kể cả approved_at rỗng); "Chờ duyệt"
+ * chỉ ở hai cặp tài liệu suy ra khi approved_at rỗng (đang tạm chặn); còn lại "Không". Ô chờ duyệt không giống ô được.
  */
 export function compatCell(c: Compatibility | undefined): CompatCell {
-  if (!c || !c.is_compatible) return "blocked";
-  return c.approved_at ? "allowed" : "pending";
+  if (!c) return "blocked";
+  if (c.is_compatible) return "allowed";
+  return !c.approved_at && isPendingPair(c.type_a, c.type_b) ? "pending" : "blocked";
 }
 
 export const COMPAT_LABEL: Readonly<Record<CompatCell, string>> = {

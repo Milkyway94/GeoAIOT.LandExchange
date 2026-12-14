@@ -10,6 +10,9 @@ export function AnchorBlock({ anchor }: { anchor: AnchorRef | null | undefined }
   return (
     <div className="a-anchor">
       {v.kind === "none" ? <p className="a-anchor__note">{v.text}</p> : null}
+      {v.kind === "unknown" ? (
+        <p className="a-anchor__note">{v.text}. Quyết định đã ghi nhật ký kiểm toán; mã chỉ hiển thị khi đọc được lô đã xác nhận.</p>
+      ) : null}
       {v.kind === "pending" ? (
         <>
           <p className="a-anchor__status a-anchor__status--pending">

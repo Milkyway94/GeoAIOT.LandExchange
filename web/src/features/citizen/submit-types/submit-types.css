@@ -557,8 +557,26 @@
     border-bottom: 1px solid var(--bd);
   }
 
+  /* .table td đặt height cố định (--h-row); ở dạng khối phải bỏ, nếu không nội dung tràn xuống ô sau và ô sau đè lên
+     (V3 L4: ô "Quan hệ" chặn bấm ô "Đang ở nước ngoài"). */
   .st-heirs td {
     border: 0;
+    padding: var(--sp-1) 0;
+    height: auto;
+  }
+
+  .st-heirs td:empty {
+    display: none;
+  }
+
+  /* Nhãn "Cách chia phần" trên một dòng, hai lựa chọn xếp dọc ngay dưới (không rơi rời khỏi nhãn). */
+  .st-mode {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .st-mode .cc-radio {
     padding: var(--sp-1) 0;
   }
 

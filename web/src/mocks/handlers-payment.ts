@@ -22,7 +22,27 @@ function caseById(id: string) {
   return CITIZEN_CASES.find((c) => c.id === id) ?? null;
 }
 
-function mockFees(caseCode: string): Tx["schemas"]["CaseFees"] {
+/**
+ * Hồ sơ đã hoàn tất: khoản của bạn đã nộp đủ, một khoản 0 đồng ghi `waived` theo thông báo (BR-092). C-11 không hiện khung
+ * chọn cách nộp (V3 G-13). Số tiền, số biên lai giả lập.
+ */
+function completedFees(caseCode: string): Tx["schemas"]["CaseFees"] {
+  return {
+    case_code: caseCode,
+    tax_notice: { tax_notice_no: "GL-TB-0005", determined_at: "2026-09-15T09:00:00+07:00", determined_by: "tax_office" },
+    due_at: "2026-09-30T23:59:59+07:00",
+    items: [
+      { id: "6f0e0000-0000-4000-8000-0000000005f1", fee_type: "personal_income_tax", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Thuế thu nhập cá nhân", rate_desc: null, amount_vnd: 84_000_000, payer_role: "transferor", status: "paid", paid_at: "2026-09-22T15:00:00+07:00", receipt_no: "GL-BL-0002" },
+      { id: "6f0e0000-0000-4000-8000-0000000005f2", fee_type: "appraisal_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 0, payer_role: "transferor", status: "waived" },
+      { id: "6f0e0000-0000-4000-8000-0000000005f3", fee_type: "registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a2", is_mine: false, payer_name: "Trần Thị B (giả lập)", name: "Lệ phí trước bạ", rate_desc: null, amount_vnd: 21_000_000, payer_role: "transferee", status: "paid", paid_at: "2026-09-23T10:00:00+07:00", receipt_no: "GL-BL-0003" },
+    ],
+    totals: { my_payable_vnd: 0, my_paid_vnd: 84_000_000, other_party_payable_vnd: 0, all_parties_total_vnd: 105_000_000 },
+    notice: "Số tiền theo thông báo nghĩa vụ tài chính giả lập của cơ quan thuế (dữ liệu giả lập).",
+  };
+}
+
+function mockFees(caseCode: string, state?: Tx["schemas"]["CaseState"]): Tx["schemas"]["CaseFees"] {
+  if (state === "completed") return completedFees(caseCode);
   if (!isMockFeesNotice()) return { ...MOCK_FEES, case_code: caseCode };
   return {
     ...MOCK_FEES,
@@ -77,7 +97,7 @@ export const paymentHandlers = [
     const c = caseById(String(params.id));
     // Hồ sơ nháp tạo trong phiên giả lập: để handler cổng công dân (T2.8) trả lời.
     if (!c) return undefined;
-    const fees = mockFees(c.case_code ?? "");
+    const fees = mockFees(c.case_code ?? "", c.state);
     return json({ data: isEmpty() ? { ...fees, items: [] } : fees });
   }),
 

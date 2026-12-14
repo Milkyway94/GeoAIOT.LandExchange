@@ -1,13 +1,14 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import type { components } from "@/api/generated/transaction-service";
 import { Badge, Button, ButtonLink } from "@/design";
 import { CASE_TYPE_LABEL } from "@/features/cases/caseListView";
 import { CITIZEN_FORBIDDEN_REASON } from "../shared/CitizenBlock";
 import { documentTypesFor, useDocumentTypes } from "../shared/documents";
 import { useProcedure } from "./queries";
-import { TYPE_ACTION, TYPE_DESCRIPTION, TYPE_NOTE, appliedSteps, handlingAgencies, submitHref } from "./typeView";
+import { SUBMIT_ROUTE, TYPE_ACTION, TYPE_DESCRIPTION, TYPE_NOTE, appliedSteps, handlingAgencies, submitHref } from "./typeView";
 
 type CaseType = components["schemas"]["CaseType"];
 type AllowedRow = NonNullable<components["schemas"]["AllowedCaseTypes"]["allowed"]>[number];
@@ -22,7 +23,30 @@ interface TypeCardProps {
   allowedState: AllowedState;
 }
 
+/**
+ * G-11: C-17 chỉ liệt kê thửa đứng tên người đang đăng nhập (/me/parcels), nên thừa kế luôn "không áp dụng" cho thửa đang
+ * chọn (docs/07 C-17: "không hiển thị như lỗi dữ liệu"; artboard TransactionTypeSelect). Người nhận di sản khai ở C-19 bằng
+ * mã thửa di sản và số định danh người để lại di sản (QT-C2a), không qua thửa của chính mình.
+ */
+export function isOwnParcelInheritance(caseType: CaseType): boolean {
+  return caseType === "inheritance";
+}
+
+function InheritanceNotApplicable({ parcelCode }: { parcelCode: string }) {
+  return (
+    <p className="st-card__verdict is-na">
+      Không áp dụng cho thửa {parcelCode} vì bạn đang là người sử dụng đất của thửa này. Nếu bạn đang nhận thừa kế một thửa
+      khác, hãy{" "}
+      <Link href={SUBMIT_ROUTE.inheritance} className="cc-link">
+        khai hồ sơ thừa kế bằng mã thửa di sản
+      </Link>
+      .
+    </p>
+  );
+}
+
 function Verdict({ caseType, parcelCode, row, allowedState }: TypeCardProps) {
+  if (isOwnParcelInheritance(caseType)) return <InheritanceNotApplicable parcelCode={parcelCode} />;
   if (allowedState === "loading") return <p className="st-card__verdict">Đang kiểm hình thức này trên thửa {parcelCode}…</p>;
   if (allowedState === "forbidden") {
     return (
@@ -63,7 +87,7 @@ export function TypeCard(props: TypeCardProps) {
   const steps = appliedSteps(proc.data);
   const agencies = handlingAgencies(proc.data);
   const mainDocs = documentTypesFor(caseType, docs.data ?? []).filter((d) => d.is_required);
-  const open = allowedState === "ready" && row?.allowed === true;
+  const open = allowedState === "ready" && row?.allowed === true && !isOwnParcelInheritance(caseType);
   const tone = open ? "ok" : caseType === "inheritance" && allowedState === "ready" ? "m" : "w";
   const titleId = `st-card-${caseType}`;
   return (

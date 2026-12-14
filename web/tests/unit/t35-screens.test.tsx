@@ -83,7 +83,7 @@ describe("C-17 chọn hình thức giao dịch", () => {
     for (const name of ["Chuyển nhượng", "Thế chấp", "Tặng cho", "Thừa kế", "Cho thuê"]) {
       expect(await screen.findByRole("heading", { name, level: 2 }, WAIT)).toBeInTheDocument();
     }
-    expect(await screen.findByText(/Không áp dụng: bạn đang là người sử dụng đất/, undefined, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText(/Không áp dụng cho thửa 032-GL-2025 vì bạn đang là người sử dụng đất/, undefined, WAIT)).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: "Khai hồ sơ thế chấp" }, WAIT)).toHaveAttribute("href", "/ho-so/tao/the-chap?thua=032-GL-2025");
     expect(screen.getByRole("link", { name: "Khai hồ sơ tặng cho" })).toHaveAttribute("href", "/ho-so/tao?thua=032-GL-2025&hinh_thuc=gift");
     const inh = screen.getByRole("article", { name: "Thừa kế" });
