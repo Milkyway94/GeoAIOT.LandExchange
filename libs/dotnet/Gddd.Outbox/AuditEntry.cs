@@ -74,6 +74,9 @@ public enum LedgerRecordType
 
     /// <summary>periodic_report_finalize</summary>
     PeriodicReportFinalize,
+
+    /// <summary>privacy_request_decision (blockchain V006, T4.C0): quyết định trả lời, từ chối yêu cầu của chủ thể dữ liệu.</summary>
+    PrivacyRequestDecision,
 }
 
 /// <summary>Cách ghi mốc (enum anchor_mode).</summary>
