@@ -231,6 +231,7 @@ Bắt buộc header `Idempotency-Key` (chuỗi UUID v4 hoặc ULID, tối đa 64
 | `POST /api/v1/admin/cases/{id}/approve` và `/reject` | Quyết định pháp lý, không được lặp. |
 | `POST /api/v1/admin/restrictions` | Tránh ghi trùng văn bản ngăn chặn. |
 | `POST /api/v1/admin/escrow/{id}/movements` | Biến động tiền, không được lặp. |
+| `POST /api/v1/admin/cases/{id}/start-registration`, `/complete-registration`, `POST /api/v1/admin/escrow/{id}/dispute/close` | Chuyển bước đăng ký và ghi nhận căn cứ đóng tranh chấp, không được lặp. Thêm ở task T3.C1 (đề xuất). |
 | `POST /api/v1/complaints` | Tránh gửi trùng văn bản. |
 | `POST /api/v1/admin/users` | Tránh tạo hai tài khoản cán bộ. Thêm ở task T2.C3 (báo cáo T2.2c). |
 | `POST /api/v1/me/privacy-requests`, `POST /api/v1/me/deletion-request` | Thời hạn 72 giờ tính từ lần nhận đầu; không sinh hai yêu cầu. |
@@ -698,7 +699,7 @@ Thân phản hồi (200):
 | GET | `/api/v1/me/parcels/{parcel_code}/allowed-case-types` | citizen | Hình thức giao dịch nào còn mở được trên thửa này, theo ma trận tương thích và các hồ sơ đang mở. Xem mục 3.5. |
 | GET | `/api/v1/admin/parcels/{id}/allowed-case-types` | recv, verif, leader | Như trên, phía cán bộ, kèm mã hồ sơ đang mở và phần diện tích đã bị ràng buộc. |
 | GET | `/api/v1/admin-units` | guest | Danh mục phường, xã công khai (chỉ cấp `ward`, `commune`), lọc theo `level`, `legacy_province_code`, `valid_on`; không phân trang. Đề xuất của tài liệu, task T1.C6. Đường dẫn công khai, không thuộc nhóm `/admin/**`. |
-| GET | `/api/v1/land-types` | guest | Danh mục loại đất công khai (`code`, `name`, `group_code`, `is_tradable`), chỉ dòng `is_active`. Đề xuất của tài liệu, task T1.C6. |
+| GET | `/api/v1/land-types` | guest | Danh mục loại đất công khai (`code`, `name`, `group_code`, `is_tradable`), chỉ dòng `is_active`. Đề xuất của tài liệu, task T1.C6. Cổng quản trị dùng chính đường công khai này, không có đường `/admin/land-types` riêng (đề xuất của tài liệu, task T3.C1, gom từ T3.3): danh mục không có dữ liệu nghiệp vụ hay dữ liệu cá nhân; gateway của cổng quản trị phải định tuyến `/api/v1/land-types` và `/api/v1/admin-units` tới `land-parcel-service` như gateway công khai. |
 | GET | `/api/v1/transaction-type-compatibility` | guest | Ma trận tương thích 5x5 dạng dữ liệu tra cứu, để giao diện hiện trước khi công dân chọn hình thức. Xem mục 3.5. |
 | GET | `/api/v1/admin/transaction-type-compatibility` | admin, leader, verif | Ma trận kèm căn cứ pháp lý, người duyệt và thời điểm duyệt. |
 | PUT | `/api/v1/admin/transaction-type-compatibility/{type_a}/{type_b}` | admin | Cập nhật một ô ma trận sau khi Văn phòng Đăng ký đất đai duyệt. Ghi cả hai ô đối xứng trong một giao dịch. |
@@ -1371,6 +1372,7 @@ Phản hồi (200):
 | QT-C17 | `current_step_due_at` tính theo lịch ngày làm việc trong `system_setting.working_calendar`, không cộng ngày thường. |
 | QT-C18 | Phát sự kiện `case.state_changed` và `case.assigned`; ghi `audit_log`. |
 | QT-C18a | Đề xuất của tài liệu (task T2.C10). Khối `signature` được kiểm theo `QT-SIG1`–`QT-SIG5` (mục 3.6) với người ký là công dân (`citizen_id`), `action_code = case.submit`, `target_type = transaction_case`, `target_id` là `id` hồ sơ, `target_version = null` (bước gửi không dùng `If-Match`). Chữ ký không hợp lệ trả `403 AUTH_SIGNATURE_INVALID`; không kiểm được trả `502 INTEGRATION_UNAVAILABLE`; hồ sơ giữ `draft`. Gắn chứng thư với công dân: `CC-189`. |
+| QT-C19 | Đề xuất của tài liệu (task T3.C1), chờ `CC-204`. **Gắn bên giao dịch với tài khoản công dân.** Bên nhận chuyển nhượng, bên nhận tặng cho, người thừa kế... do người lập hồ sơ khai có `case_party.citizen_id` rỗng nếu chưa đăng nhập sàn. `transaction-service` gắn theo cùng cách `QT-P1a` (a): ở mỗi yêu cầu của phiên công dân, lấy `national_id_hash` từ `AccessService.ResolveCitizenBySubject` (băm có muối bí mật dùng chung, `CC-123`; không nhận số định danh từ client), rồi trong ngữ cảnh hệ thống (`app.actor_kind = system`, vì chính sách hàng chưa cho công dân thấy hồ sơ mình chưa được gắn) ghi `citizen_id`, `citizen_linked_at`, `citizen_link_method = national_id_hash_match` cho mọi dòng `case_party` có cùng `national_id_hash`, `citizen_id IS NULL`, `party_kind = citizen`, thuộc hồ sơ chưa ở trạng thái kết thúc (`completed`, `rejected`, `returned`, `cancelled`). Dòng đã có `citizen_id` khác: không ghi đè, ghi nhật ký kỹ thuật. Mỗi lần gắn ghi `audit_log` (`category = data_change`) và gửi thông báo trong ứng dụng cho công dân vừa được gắn. Không có endpoint riêng; công dân không tự khai số định danh để nhận hồ sơ. Người lập hồ sơ tự là một bên: `citizen_link_method = creator`. |
 
 ### 3.6 Hồ sơ giao dịch — phía cán bộ
 
@@ -1389,6 +1391,8 @@ Phản hồi (200):
 | POST | `/api/v1/admin/cases/{id}/suspend` | verif | Tạm dừng do tranh chấp hoặc ngăn chặn. |
 | POST | `/api/v1/admin/cases/{id}/resume` | verif | Tiếp tục xử lý sau khi đã gỡ ngăn chặn. |
 | POST | `/api/v1/admin/cases/{id}/leader-approve` | leader | Duyệt cấp hai cho hồ sơ vượt ngưỡng giá trị. |
+| POST | `/api/v1/admin/cases/{id}/start-registration` | verif, leader | Bắt đầu đăng ký biến động, bước 7 (`contract_signing` → `registering`), quyền `case.register`. Đề xuất của tài liệu, task T3.C1, xem `QT-F14`. |
+| POST | `/api/v1/admin/cases/{id}/complete-registration` | verif, leader | Hoàn tất đăng ký biến động (`registering` → `completed`), quyền `case.register`, ký số và Idempotency bắt buộc. Đề xuất của tài liệu, task T3.C1, xem `QT-F15`. |
 | POST | `/api/v1/admin/cases/{id}/notes` | recv, verif, leader | Ghi chú nội bộ (`visibility = internal`) hoặc trao đổi với công dân (`citizen`). Ghi một dòng `case_state_history` `action_code = note`, không đổi trạng thái (task T2.C3). Không thay được lý do từ chối. Quyền (task T2.C5, đề xuất, `CC-181`): cả hai `visibility` dùng `case.internal_note`; `citizen` thêm điều kiện người gọi là cán bộ đang được phân công hồ sơ hoặc `unit_leader` trong phạm vi, không đạt trả `403 PERMISSION_DENIED`. |
 | GET | `/api/v1/admin/cases/{id}/history` | recv, verif, leader | Lịch sử trạng thái và quyết định đầy đủ. `actor_role_code` của mỗi dòng là vai trò thẩm quyền của thao tác, chọn theo [phân quyền](06-phan-quyen.md) `AC-060` (task T2.C10), không phải vai trò đầu tiên của tài khoản. |
 | GET | `/api/v1/admin/workload` | leader | Khối lượng công việc theo cán bộ và thời gian xử lý trung bình theo bước. |
@@ -1892,7 +1896,9 @@ Phản hồi 200 đặt `status = 'released'`, ghi `released_by`, `released_at`,
 | POST | `/api/v1/webhooks/payment-gateway` | hệ thống ngoài | Webhook kết quả thanh toán. Xác minh chữ ký. |
 | GET | `/api/v1/admin/escrow` | leader | Tiền đang giữ, đã giải ngân, đã hoàn trả, quá hạn giữ. |
 | GET | `/api/v1/admin/escrow/summary` | leader | Số dư đang giữ, thu ngân sách theo kỳ, số chờ đối soát, số lệch. |
-| POST | `/api/v1/admin/escrow/{id}/movements` | leader | Ghi nhận biến động tiền cọc đã xảy ra ở Kho bạc. Idempotency bắt buộc. |
+| POST | `/api/v1/admin/escrow/{id}/movements` | leader | Ghi nhận biến động tiền cọc đã xảy ra ở Kho bạc. Idempotency và ký số bắt buộc (ký số thêm ở task T3.C1, đề xuất). |
+| POST | `/api/v1/admin/escrow/{id}/dispute` | verif, leader | Ghi nhận mở tranh chấp tiền cọc, quyền `escrow.dispute.record`. Đề xuất của tài liệu, task T3.C1, xem `QT-F16`. |
+| POST | `/api/v1/admin/escrow/{id}/dispute/close` | verif, leader | Ghi nhận căn cứ đóng tranh chấp (thoả thuận có công chứng hoặc bản án, quyết định của toà), ký số, quyền `escrow.dispute.record`. Đề xuất của tài liệu, task T3.C1, xem `QT-F17`. |
 | GET | `/api/v1/admin/reconciliations` | leader | Kết quả đối soát Kho bạc, lọc theo trạng thái lệch. |
 | POST | `/api/v1/admin/reconciliations/{id}/resolve` | leader | Gán thủ công giao dịch lệch. |
 | POST | `/api/v1/admin/reconciliations/run` | leader | Chạy đối soát Kho bạc ngay. |
@@ -2039,6 +2045,26 @@ Vai trò: `leader`.
 ```
 
 Quy tắc: không tự sửa số tiền. Với `amount_mismatch`, cán bộ chỉ được ghi nhận và chuyển cơ quan thuế xử lý; sàn không có thẩm quyền điều chỉnh số thu ngân sách.
+
+#### Bổ sung ở task T3.C1: bước 5 đến bước 7, tranh chấp tiền cọc, đối soát
+
+Toàn bộ bảng dưới là **đề xuất của tài liệu** (task T3.C1, gom "Cần sửa hợp đồng" của T3.1, T3.2, T3.3), không phải bản chốt; chỗ cần chủ đầu tư quyết ghi mã `CC` ở [việc cần chốt](12-viec-can-chot.md).
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-F13 | Kết xuất bảng đối soát Kho bạc đi `POST /api/v1/admin/exports` với `report_code = treasury_reconciliation`, `filters` là tham số của `GET /admin/reconciliations`; quyền `treasury.reconcile.read` cộng `export.small` hoặc `export.large`; có nội dung chuyển khoản (số định danh đã che) nên `includes_personal_data = true`, quản trị hệ thống không tạo được (ràng buộc 9). |
+| QT-F14 | `POST /admin/cases/{id}/start-registration`: `contract_signing` → `registering`. Điều kiện: có kết quả công chứng; với `transfer`, `gift`, `inheritance` có thông báo nghĩa vụ tài chính. Kết quả công chứng và thông báo thuế **chỉ vào qua sự kiện** `notary.result_received`, `tax.notice_received` của `integration-gateway` (mục 4.2), không có endpoint nhập tay; cán bộ nhập tay khi đầu nối chưa kết nối là việc của `CC-199`. Ghi `audit_log`, ghi mốc `case_step_change`. Body `{ "note"? }`, header `If-Match`, `Idempotency-Key`. |
+| QT-F15 | `POST /admin/cases/{id}/complete-registration`: `registering` → `completed`. `new_certificate_id` bắt buộc với `transfer`, `gift`, `inheritance`; vắng hoặc null với `mortgage`, `lease` (không cấp Giấy chứng nhận mới). Mọi `fee_item` của hồ sơ phải `paid`, `waived` hoặc `cancelled`. Khối `signature` kiểm theo `QT-SIG1`–`QT-SIG5`, `action_code = case.complete_registration`. Đây là quyết định hành chính: ghi `audit_log` và ghi mốc **tức thời** loại `case_approval` (ràng buộc 6). Phát `case.completed` cho cả năm hình thức. |
+| QT-F16 | `POST /admin/escrow/{id}/dispute`: `holding` hoặc `overdue` → `disputed`, ghi `dispute_opened_at`, `dispute_note`, phát `escrow.disputed`. Body `{ "dispute_note" }`, header `If-Match`. Đây là ghi nhận việc hai bên không thống nhất, không phải nhận định của sàn (ràng buộc 5). |
+| QT-F17 | `POST /admin/escrow/{id}/dispute/close`: `disputed` → `holding`. Body `resolution_kind` (`parties_agreement_notarized` hoặc `court_judgment`), `resolution_basis`, `document_no`, `document_date`, `document_sha256`, `signature` (`action_code = escrow.dispute_close`). Ghi các cột `dispute_resolution_*`, `dispute_closed_at` (`transaction` V008, `chk_escrow_dispute_closed`). Giải ngân hay hoàn trả theo căn cứ đó là bước riêng, ghi bằng `POST /admin/escrow/{id}/movements`. Cách đưa tệp văn bản lên: `CC-202`. Ghi `audit_log`, ghi mốc `legal_data_change` (tức thời). |
+| QT-F18 | `POST /admin/escrow/{id}/movements` bắt buộc khối `signature` (`action_code = escrow.movement_record`), kiểm theo `QT-SIG1`–`QT-SIG5`; không hợp lệ 403 `AUTH_SIGNATURE_INVALID`. Biến động ghi mốc loại `case_step_change` theo lô; tách loại riêng `escrow_movement` hay không: `CC-201`. |
+| QT-F19 | `POST /cases/{id}/escrow` trả `201` dạng chờ `EscrowDepositPending`: chưa có bản ghi `escrow_deposit` (chỉ sinh khi đối soát Kho bạc khớp), `deposited_at`, `hold_until` null, `movements` rỗng, kèm `payment_order`. `GET /cases/{id}/escrow` trả `EscrowDeposit` khi đã có. |
+| QT-F20 | `POST /admin/reconciliations/run`: thân là đối tượng rỗng; cửa sổ sao kê do hệ thống tính theo cấu hình (số ngày nhìn lại), không cho chọn khoảng. Phản hồi `statement_from`, `statement_to`, `line_count`, `already_reconciled_count`, `matched_count`, `mismatch_count`, `missing_in_treasury_count`. Đầu nối Kho bạc chưa kết nối: 502 `INTEGRATION_UNAVAILABLE`. |
+| QT-F21 | Dòng đối soát không khớp mã hồ sơ được `transaction-service` xếp vào hàng đợi `e_treasury_ref` qua gRPC `TreasuryService.QueueTreasuryRefMismatch` (`integration-gateway` là bên duy nhất ghi `sync_error_queue`; khoá `sync_error_queue.treasury_reconciliation_id`, `land_parcel` V013), và đóng qua `CloseTreasuryRefMismatch` sau khi cán bộ xử lý ở `/admin/reconciliations/{id}/resolve` (`BR-046`). |
+| QT-F22 | `order_code` dạng `DN-<năm>-<6 chữ số>`, số thứ tự toàn thành phố theo năm từ bảng `business_code_sequence` (`transaction` V008), lấy trong cùng giao dịch tạo đơn. Hiện thực T3.2 đang sinh `DN-<mã hồ sơ>-<số>` và `DC-...` cho đơn nộp tiền cọc; dạng nào là chuẩn và tiền cọc có tiền tố riêng không: `CC-200`. |
+| QT-F23 | `FeeItem` có `payer_party_id` (`case_party.id` của bên nộp) và `is_mine` (phiên công dân: bên nộp gắn với chính công dân đang đăng nhập). Giao diện dùng `is_mine` để biết khoản nào của mình, **không** so `national_id_masked`. |
+| QT-F24 | `GET /admin/escrow` lọc thêm `case_code`, `deposited_from`, `deposited_to` (artboard A-07). `GET /admin/escrow/summary` nhận `from`, `to` (kỳ thu ngân sách), trả `escrow_by_status`, `holding_total_vnd`, `revenue_period`, `pending_reconciliation_count`, `mismatch_count`, `last_reconciled_at` (theo hiện thực T3.2). |
+| QT-F25 | Hạn đề nghị Kho bạc giải ngân sau khi công chứng xong là `system_setting.escrow_release_due_working_days` (mặc định 2 ngày làm việc theo `BR-041`). Mức phí của Hội đồng nhân dân thành phố đọc từ `system_setting.fee_schedule_hdnd`; mọi mức đang null (chờ `CC-51`): gặp null thì không sinh khoản đó và báo thiếu cấu hình, không tự đặt số. |
 
 ### 3.10 Tra giá đất
 
@@ -2189,7 +2215,7 @@ Phản hồi (201):
 | GET | `/api/v1/admin/reports/article55-pass-rate` | leader | Tỷ lệ hồ sơ đạt điều kiện Điều 55 và số hồ sơ bị từ chối theo điều kiện. |
 | GET | `/api/v1/admin/reports/processing-time` | leader | Thời gian xử lý trung bình theo bước, so với định mức. |
 | GET | `/api/v1/admin/reports/revenue` | leader | Thu ngân sách theo khoản và theo tháng. |
-| POST | `/api/v1/admin/exports` | leader | Tạo yêu cầu kết xuất. `report_code` là giá trị của `chk_export_report_code` (`reporting` V001, V003), không phải đoạn đường dẫn báo cáo; `case_list` (danh sách hồ sơ, nút "Xuất danh sách" của A-02) thêm ở task T2.C5, đề xuất: quyền `case.list` trong phạm vi cộng `export.small` hoặc `export.large`, có dữ liệu cá nhân, quản trị hệ thống không tạo được (ràng buộc 9). `reporting-service` thuộc Mốc 4. |
+| POST | `/api/v1/admin/exports` | leader | Tạo yêu cầu kết xuất. `report_code` là giá trị của `chk_export_report_code` (`reporting` V001, V003, V004), không phải đoạn đường dẫn báo cáo; `integration_call_log` và `treasury_reconciliation` thêm ở task T3.C1 (đề xuất; QT-IL7, QT-F13); `case_list` (danh sách hồ sơ, nút "Xuất danh sách" của A-02) thêm ở task T2.C5, đề xuất: quyền `case.list` trong phạm vi cộng `export.small` hoặc `export.large`, có dữ liệu cá nhân, quản trị hệ thống không tạo được (ràng buộc 9). `reporting-service` thuộc Mốc 4. |
 | GET | `/api/v1/admin/exports/{id}` | leader | Trạng thái yêu cầu kết xuất. |
 | POST | `/api/v1/admin/exports/{id}/approve` | leader | Phê duyệt kết xuất vượt 500 bản ghi. |
 | GET | `/api/v1/admin/exports/{id}/download` | leader | Tải tệp kết quả qua presigned URL. |
@@ -2231,6 +2257,10 @@ Phản hồi của `GET /api/v1/admin/dashboard` (lược đồ `AdminDashboard`
 | GET | `/api/v1/admin/anchors` | leader, admin | Các lô ghi mốc và trạng thái xác nhận, lọc được theo lớp sổ cái. |
 | GET | `/api/v1/admin/ledger/status` | leader, admin | Lớp sổ cái nào đang là primary và lớp nào đang ghi kép, trạng thái từng lớp, số bản ghi còn chờ ghi mốc. Quyền đọc: `audit.read`. |
 | POST | `/api/v1/admin/audit-logs/export` | leader | Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất (`report_code = audit_trail`). Kênh tới `reporting-service` (Mốc 4) chưa có: `[CẦN CHỐT]` `CC-180`; tới khi đó tuyến này chưa mở. |
+
+| Quy tắc | Nội dung |
+|---|---|
+| QT-AA1 | Đề xuất của tài liệu (task T3.C1, gom "Cần sửa hợp đồng" của T3.3). `actor_label` của `audit_log` và của vỏ sự kiện (`actor.label`) là **nhãn hiển thị**, chụp lúc ghi: cán bộ là `<họ tên> (<tên vai trò thẩm quyền>)` lấy từ `identity-service` (phiên cán bộ đã có họ tên và vai trò); hệ thống là `Hệ thống` hoặc tên tác vụ nền; công dân theo `EV-03` (chưa chốt che hay không). Không ghi dạng kỹ thuật `officer:<uuid>`: định danh đã nằm ở `actor_officer_id`, `actor_citizen_id`. Bên ghi sửa ở `AuditRecorder` của từng service phát `audit.entry_recorded`; dòng đã ghi giữ nguyên (bảng bất biến). Quản trị hệ thống thấy họ tên cán bộ là dữ liệu tài khoản, không phải nội dung hồ sơ (ràng buộc 9 không bị chạm). |
 
 `GET /api/v1/admin/audit-logs/summary` nhận tham số `day` (ngày theo giờ `Asia/Ho_Chi_Minh`, mặc định ngày hiện tại) và trả lược đồ `AuditLogSummary`, thêm ở task T1.C2 theo bốn thẻ của `AuditLog.dc.html` (đề xuất của tài liệu): `day`, `event_count` (số bản ghi `audit_log` trong ngày), `failed_login_count` (`category = auth`, `result = failure`), `anomaly_alert_count` (cảnh báo bảo mật phát sinh trong ngày), `sensitive_action_count` (`is_sensitive = true`), `computed_at`. Số liệu tính trong phạm vi dữ liệu của người gọi. Hai điểm `[CẦN CHỐT]`: sau D-08 lần đăng nhập sai của cán bộ xảy ra trên Keycloak, nên chỉ vào `audit_log` nếu sự kiện đăng nhập của Keycloak được chuyển về sàn — cách chuyển chưa chốt (kiến trúc trưởng cùng bộ phận an toàn thông tin); và `anomaly_alert_count` đếm cảnh báo phát sinh trong ngày hay cảnh báo chưa xử lý (cùng người trả lời, `CC-182`). Tới khi chốt, đề xuất của task T2.C5: đếm dòng `security.alert.*` phát sinh trong ngày trong phạm vi cảnh báo người gọi xem được, kể cả đã ghi nhận đã xem. Danh sách hoạt động gần đây của `A-01` lấy từ `GET /api/v1/admin/audit-logs`, không nằm trong phản hồi này.
 
@@ -2607,8 +2637,10 @@ Nhóm chức năng 2. Nhật ký các lần sàn gọi ra tám hệ thống ngo�
 | QT-IL3 | Bật ghi nội dung cần `reason` không rỗng và `approved_by_officer_id` khác người thực hiện. Mỗi lần bật và mỗi lần tắt ghi `audit_log` với `category = 'config_change'` và `is_sensitive = true`, kèm cảnh báo bảo mật. |
 | QT-IL4 | Nội dung thông điệp đã ghi trong cửa sổ gỡ lỗi lưu tối đa 7 ngày rồi tự xoá, không đi vào luồng lưu trữ dài hạn, và **không** kết xuất được qua `/api-calls/export`. |
 | QT-IL5 | Dù đang bật ghi nội dung, các giá trị sau luôn bị che trước khi ghi: số định danh cá nhân, số thẻ, mã xác thực một lần, token, mật khẩu, khoá ký. Danh sách trường bị che là cấu hình, và che ở tầng ghi log chứ không ở tầng đọc. |
-| QT-IL6 | `GET /api-calls` chỉ trả bản ghi của đầu nối thuộc phạm vi của cán bộ; lãnh đạo đơn vị là quyền **theo phạm vi**, quản trị hệ thống thấy toàn bộ. |
-| QT-IL7 | Kết xuất nhật ký đi đúng luồng `POST /api/v1/admin/exports`: vượt 500 bản ghi thì cần phê duyệt của lãnh đạo (`AC-032`). |
+| QT-IL6 | `GET /api-calls` chỉ trả bản ghi của đầu nối thuộc phạm vi của cán bộ; lãnh đạo đơn vị là quyền **theo phạm vi**, quản trị hệ thống thấy toàn bộ. Đề xuất của tài liệu (task T3.C1), chờ `CC-205`: nhật ký gọi kết nối không gắn phường, xã (một lần gọi iLIS hay Kho bạc không thuộc địa bàn nào) và chỉ chứa siêu dữ liệu, nên tạm trả **toàn thành phố** cho mọi người có `integration.log.read`, như lịch sử phiên đồng bộ (`CC-184`); hiện thực T3.1 đang làm vậy (`CẦN CHỐT: T3.1-CALL-LOG-SCOPE`). `case_code` của dòng (thêm ở `land_parcel` V013) không làm lộ nội dung hồ sơ. |
+| QT-IL7 | Kết xuất nhật ký đi đúng luồng `POST /api/v1/admin/exports`: vượt 500 bản ghi thì cần phê duyệt của lãnh đạo (`AC-032`). Đề xuất của tài liệu (task T3.C1, theo hiện thực T3.1): dưới ngưỡng `export_approval_records`, `POST /admin/integrations/api-calls/export` trả thẳng; vượt ngưỡng trả 422 `EXPORT_APPROVAL_REQUIRED` và giao diện tạo yêu cầu `POST /api/v1/admin/exports` với `report_code = integration_call_log`, `filters` là thân yêu cầu kết xuất (`reporting` V004). |
+| QT-IL8 | Đề xuất của tài liệu (task T3.C1). `GET /admin/integrations/api-calls` nhận `endpoint_code`, `result_code`, `occurred_from`, `occurred_to`, `min_latency_ms`, `case_code`; tham số lạ trả 400. Mỗi dòng có `direction` (`outbound`, `inbound`) và `case_code`. `GET /admin/integrations` mỗi đầu nối có thêm `is_active`, `version` (ETag của `PATCH`), `calls_24h`, `p95_latency_ms_24h`, `rejected_24h` (lần gọi bị đối tác từ chối: `error_class` là `auth` hoặc `rate_limit`). Đọc `/admin/integrations` và `/admin/integrations/{code}` dùng quyền `integration.read` (thêm ở task T3.C1). |
+| QT-IL9 | Đề xuất của tài liệu (task T3.C1). `integration-gateway` phát `security.alert_raised` khi bật hoặc tắt cửa sổ ghi nội dung thông điệp (`QT-IL3`) và khi webhook có chữ ký sai (`QT-F6`). |
 
 ---
 
@@ -2917,6 +2949,7 @@ Quy tắc chung cho webhook vào:
 | QT-W2 | Mỗi webhook có trường tham chiếu duy nhất lưu với ràng buộc `UNIQUE`, để lần đến trùng bị bỏ qua về mặt nghiệp vụ. Lần đến trùng trả `200` (không phải lỗi) để bên gửi không thử lại. Với `/webhooks/ilis` (đề xuất của tài liệu, task T2.C1, theo hiện thực T1.7b): trường tham chiếu là `webhook_ref` (bắt buộc; tên trường còn `CC-08`), lần đầu trả `201` với `status = queued` và `sync_job_id`, lần trùng trả `200` với `status = duplicate`; lược đồ ở `contracts/openapi/integration-gateway.openapi.yaml`. |
 | QT-W3 | Trả 200 nhanh (dưới 1 giây), ghi việc cần xử lý vào outbox trong cùng giao dịch nhận webhook rồi xử lý bất đồng bộ (sự kiện nghiệp vụ qua Kafka, mục 4.2), để hệ thống ngoài không thử lại vô ích. |
 | QT-W4 | Nội dung thông báo lưu vào cột `jsonb` để truy vết, **sau khi che dữ liệu cá nhân**, không lưu bản thô (sửa ở task T2.C1 cho khớp `integration_webhook_receipt` của `db/land_parcel/migrations/V005__integration_sync.sql`: cột `payload_masked`, `CHECK (masking_applied = true)`; [mô hình dữ liệu](03-mo-hinh-du-lieu.md) mục 10.26, [bảo mật](09-bao-mat.md) mục 9.11). Bản trước ghi "nội dung thô lưu nguyên", trái với ràng buộc của bảng. Đề xuất của tài liệu. |
+| QT-W5 | Đề xuất của tài liệu (task T3.C1). Ba webhook đối tác tài chính, công chứng dùng xác thực `webhookSignature` (HMAC trên thân, theo hiện thực T3.1; thuật toán thật: `CC-15`, `CC-16`, `CC-18`), lược đồ thân `PaymentWebhookPayload`, `TreasuryWebhookPayload`, `NotaryWebhookPayload`. Hợp lệ và không trùng thì ghi biên nhận và hàng outbox trong cùng giao dịch, phát `payment.gateway_result_received`, `treasury.statement_entry_received`, `notary.result_received` (mục 4.2). `/webhooks/treasury`, `/webhooks/notary` trả `201` kèm `{receipt_id, webhook_ref, status: received}`; lần đến trùng trả `200` với `status = duplicate` theo `QT-W2`. |
 
 ### 4.2 Sự kiện nội bộ
 
@@ -2963,7 +2996,7 @@ Vỏ chung của mọi sự kiện:
 | `case.suspended` | Tạm dừng | notification, payment (xử lý tiền cọc) | `case_id`, `reason_code`, `related_restriction_id` |
 | `case.rejected` | Từ chối | notification | `case_id`, `reject_reason_code`, `legal_basis`, `appeal_deadline_at` |
 | `case.risk_flagged` | Sinh cờ rủi ro | notification (cán bộ), reporting | `case_id`, `flag_code`, `severity`, `detected_value`, `threshold_value` |
-| `case.completed` | Cấp Giấy chứng nhận mới xong | notification, reporting, listing | `case_id`, `new_certificate_id`, `completed_at` |
+| `case.completed` | Hoàn tất đăng ký biến động (cấp Giấy chứng nhận mới với chuyển nhượng, tặng cho, thừa kế) | notification, reporting, listing | `case_id`, `case_type`, `new_certificate_id` (null với thế chấp, cho thuê: không cấp Giấy chứng nhận mới; đề xuất của tài liệu, task T3.C1), `completed_at` |
 | `listing.published` | Công bố tin | reporting | `listing_id`, `case_id`, `price_vnd`, `admin_unit_code` |
 | `listing.price_changed` | Đổi giá rao | notification (người đã lưu tin) | `listing_id`, `old_price_vnd`, `new_price_vnd` |
 | `listing.delisted` | Gỡ tin | notification (người đã lưu tin) | `listing_id`, `delist_reason` |
@@ -2978,6 +3011,7 @@ Vỏ chung của mọi sự kiện:
 | `payment.settled` | Khoản đã nộp và đã đối soát | case (kiểm đủ nghĩa vụ hai bên), notification, reporting | `payment_order_id`, `payment_transaction_id`, `fee_item_ids`, `receipt_no`, `settled_at` |
 | `payment.failed` | Nộp thất bại | notification | `payment_transaction_id`, `failure_code` |
 | `payment.reconciliation_mismatch` | Lệch khi đối soát Kho bạc | notification (lãnh đạo), audit | `reconciliation_id`, `status`, `difference_vnd`, `treasury_ref` |
+| `payment.gateway_result_received` | Nhận kết quả thanh toán hợp lệ từ Cổng thanh toán (tạm tin, chưa phải đã thu) | payment (cập nhật lần nộp ở trạng thái tạm tin) | `receipt_id`, `order_code`, `provider_txn_ref`, `amount_vnd`, `gateway_status`, `paid_at`, `channel`, `receipt_no`, `received_at` (đề xuất của tài liệu, task T3.C1; bên phát integration-gateway; khoản chỉ sang trạng thái đã nộp khi đối soát Kho bạc khớp, QT-F8) |
 | `escrow.deposited` | Nộp cọc xong | case, notification | `escrow_deposit_id`, `case_id`, `amount_vnd`, `hold_until` |
 | `escrow.overdue` | Quá 30 ngày chưa ký hợp đồng | notification (cán bộ và hai bên) | `escrow_deposit_id`, `case_id`, `hold_until` |
 | `escrow.released` | Giải ngân cho bên bán | notification, reporting | `escrow_deposit_id`, `treasury_ref`, `amount_vnd` |
@@ -2993,6 +3027,9 @@ Vỏ chung của mọi sự kiện:
 | `sync.error_resolved` | Cán bộ đã quyết định xử lý một lỗi đồng bộ (QT-I6) | land-parcel (thực hiện QT-I2, QT-I3, QT-I4) | `sync_error_id`, `parcel_id`, `ilis_parcel_id`, `resolution_action`, `admin_unit_code`, `unlock_parcel` (đề xuất của tài liệu, thêm ở task T2.C2) |
 | `ilis.parcel_snapshot_synced` | Lấy về ảnh dữ liệu của một thửa từ iLIS và đối chiếu không lệch | land-parcel (cập nhật bản sao đọc) | `ilis_parcel_id`, `parcel_id`, `sync_job_id`, `source_updated_at`, `fetched_at`, `parcel`, `certificates`, `land_users`, `restrictions` |
 | `integration.degraded` | Độ trễ vượt ngưỡng cảnh báo hoặc bộ ngắt mạch mở | notification (quản trị hệ thống) | `endpoint_code`, `avg_latency_ms`, `circuit_state` |
+| `treasury.statement_entry_received` | Nhận thông báo biến động tài khoản hợp lệ từ Kho bạc | payment (đối soát sớm một bút toán) | `receipt_id`, `treasury_ref`, `account_no`, `direction`, `amount_vnd`, `memo`, `value_date`, `occurred_at`, `received_at` (đề xuất của tài liệu, task T3.C1; bên phát integration-gateway; đối soát 06:00, 18:00 vẫn là nguồn đủ, CC-15) |
+| `notary.result_received` | Nhận kết quả công chứng hợp lệ từ tổ chức công chứng | case (ghi kết quả công chứng, bước 6) | `receipt_id`, `case_code`, `dossier_ref`, `notary_ref`, `outcome`, `contract_no`, `notarized_at`, `notary_office`, `refusal_reason`, `document_digest`, `received_at` (đề xuất của tài liệu, task T3.C1; bên phát integration-gateway) |
+| `tax.notice_received` | Cơ quan thuế ra thông báo nghĩa vụ tài chính hoặc từ chối tờ khai | case (ghi thông báo nghĩa vụ tài chính, bước 7) | `tracking_id`, `case_id`, `case_code`, `declaration_ref`, `declaration_id`, `outcome`, `tax_notice_no`, `determined_at`, `due_at`, `items`, `total_vnd`, `reject_reason`, `result_at` (đề xuất của tài liệu, task T3.C1; bên phát integration-gateway, tác vụ đồng bộ nghĩa vụ thuế; số thuế do cơ quan thuế xác định, sàn không tính lại) |
 | `audit.entry_recorded` | Mọi hành động phải ghi nhật ký kiểm toán, trong cùng giao dịch với hành động | audit | `category`, `action_code`, `action_label`, `actor_role_code`, `target_type`, `target_id`, `target_label`, `result`, `admin_unit_code`, `client_ip`, `user_agent`, `session_id`, `details`, `is_sensitive`, `anchor_mode`, `ledger_record`, `source_service` (thêm ở task T2.C2, không bắt buộc trong v1) |
 | `audit.anchor_confirmed` | Lô ghi mốc đã được xác nhận trên sổ cái | — | `anchor_id`, `network`, `tx_hash`, `block_number`, `event_count` |
 | `audit.anchor_failed` | Ghi mốc thất bại sau khi hết số lần thử lại | notification (quản trị hệ thống) | `anchor_id`, `network`, `last_error`, `retry_count` |

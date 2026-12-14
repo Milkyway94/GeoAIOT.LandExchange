@@ -1129,7 +1129,8 @@ ON CONFLICT (endpoint_code, error_code,
   COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(ilis_parcel_id, ''),
-  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE status IN ('open', 'investigating')
 DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
 -- Lần nữa khi dòng mới còn mở: gom vào dòng mở.
@@ -1139,7 +1140,8 @@ ON CONFLICT (endpoint_code, error_code,
   COALESCE(parcel_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(payment_transaction_id, '00000000-0000-0000-0000-000000000000'::uuid),
   COALESCE(ilis_parcel_id, ''),
-  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid))
+  COALESCE(reconcile_request_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  COALESCE(treasury_reconciliation_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE status IN ('open', 'investigating')
 DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1;
 SELECT status, occurrence_count FROM land_parcel.sync_error_queue WHERE ilis_parcel_id = 'GL-ILIS-571'
@@ -1597,3 +1599,85 @@ INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, act
 VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system','document_invalid');
 INSERT INTO "transaction".case_state_history (case_id, from_state, to_state, action_code, actor_kind)
 VALUES ('00000000-0000-0000-0000-00000000ca11','awaiting_supplement','returned','return','system');
+
+-- -----------------------------------------------------------------------------
+-- T66: hợp đồng dòng tiền và tích hợp (task T3.C1, đề xuất của tài liệu; identity V005, transaction V008,
+-- land_parcel V013, reporting V004). Bộ đếm order_code toàn thành phố; căn cứ đóng tranh chấp tiền cọc;
+-- gắn bên giao dịch; khoá dòng đối soát của hàng đợi e_treasury_ref; theo dõi tờ khai thuế; mã hồ sơ trong
+-- nhật ký gọi kết nối; report_code mới. 10 lệnh BI CHAN. Chạy bằng siêu người dùng.
+-- -----------------------------------------------------------------------------
+\echo ''
+\echo '### T66. (a) 93 ma quyen, 196 dong gan quyen; hai khoa cau hinh moi (fee_schedule_hdnd moi muc null)'
+SELECT count(*) AS so_ma_quyen FROM identity.permission;
+SELECT count(*) AS so_dong_gan FROM identity.role_permission;
+SELECT key, value FROM "transaction".system_setting
+ WHERE key IN ('escrow_release_due_working_days', 'fee_schedule_hdnd') ORDER BY key;
+\echo ''
+\echo '### T66. (b) bo dem payment_order 2026: lan 1 -> 1, lan 2 -> 2 (THANH CONG); code_kind la -> BI CHAN; nam 2024 -> BI CHAN'
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2026)
+ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequence.last_value + 1
+RETURNING last_value;
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2026)
+ON CONFLICT (code_kind, code_year) DO UPDATE SET last_value = business_code_sequence.last_value + 1
+RETURNING last_value;
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('receipt', 2026);
+INSERT INTO "transaction".business_code_sequence (code_kind, code_year) VALUES ('payment_order', 2024);
+\echo ''
+\echo '### T66. (c) dong tranh chap thieu so van ban -> BI CHAN; loai can cu la -> BI CHAN; du can cu -> THANH CONG (rollback)'
+BEGIN;
+INSERT INTO "transaction".escrow_deposit (id, case_id, depositor_party_id, amount_vnd, treasury_account, treasury_account_masked,
+                                          status, deposited_at, hold_until, dispute_opened_at)
+SELECT '00000000-0000-0000-0000-0000000e5c01', '00000000-0000-0000-0000-00000000ca11', p.id, 50000000, 'GL-TK-01', '•••• 0001',
+       'disputed', '2026-12-10 09:00:00+07', '2027-01-09 09:00:00+07', '2026-12-11 09:00:00+07'
+  FROM "transaction".case_party p WHERE p.case_id = '00000000-0000-0000-0000-00000000ca11' LIMIT 1;
+SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET status = 'holding', dispute_closed_at = now(),
+       dispute_resolution_kind = 'court_judgment', resolution_basis = 'Ban an gia lap',
+       dispute_resolution_document_date = DATE '2026-12-12',
+       dispute_resolution_document_sha256 = decode(repeat('ab', 32), 'hex')
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK TO SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET dispute_resolution_kind = 'platform_ruling'
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK TO SAVEPOINT t66c1;
+UPDATE "transaction".escrow_deposit SET status = 'holding', dispute_closed_at = now(),
+       dispute_resolution_kind = 'parties_agreement_notarized', resolution_basis = 'Thoa thuan gia lap',
+       dispute_resolution_document_no = 'GL-VB-01', dispute_resolution_document_date = DATE '2026-12-12',
+       dispute_resolution_document_sha256 = decode(repeat('ab', 32), 'hex')
+ WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+SELECT status, dispute_resolution_kind FROM "transaction".escrow_deposit WHERE id = '00000000-0000-0000-0000-0000000e5c01';
+ROLLBACK;
+\echo ''
+\echo '### T66. (d) gan ben giao dich: citizen_link_method khong co citizen_id -> BI CHAN; khong co citizen_linked_at -> BI CHAN'
+UPDATE "transaction".case_party SET citizen_link_method = 'national_id_hash_match', citizen_linked_at = now()
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca12' AND role = 'donor';
+UPDATE "transaction".case_party SET citizen_link_method = 'creator'
+ WHERE case_id = '00000000-0000-0000-0000-00000000ca11' AND role = 'transferor';
+\echo ''
+\echo '### T66. (e) e_treasury_ref: hai dong doi soat khac nhau cung mo -> THANH CONG; trung dong doi soat -> BI CHAN; khoa doi soat o loi khac -> BI CHAN'
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, treasury_reconciliation_id)
+VALUES ('treasury', 'e_treasury_ref', 'Gia lap T66 dong 1', '00000000-0000-0000-0000-0000000e6601'),
+       ('treasury', 'e_treasury_ref', 'Gia lap T66 dong 2', '00000000-0000-0000-0000-0000000e6602');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, treasury_reconciliation_id)
+VALUES ('treasury', 'e_treasury_ref', 'Gia lap T66 trung', '00000000-0000-0000-0000-0000000e6601');
+INSERT INTO land_parcel.sync_error_queue (endpoint_code, error_code, error_message, ilis_parcel_id, treasury_reconciliation_id)
+VALUES ('ilis', 'e_area_diff', 'Gia lap T66 sai loai', 'GL-ILIS-661', '00000000-0000-0000-0000-0000000e6603');
+SELECT count(*) AS so_dong_e_treasury_ref FROM land_parcel.sync_error_queue WHERE treasury_reconciliation_id IS NOT NULL;
+DELETE FROM land_parcel.sync_error_queue WHERE treasury_reconciliation_id IS NOT NULL;
+\echo ''
+\echo '### T66. (f) theo doi to khai: determined khong co ket qua -> BI CHAN; processing -> THANH CONG'
+INSERT INTO land_parcel.tax_declaration_tracking (declaration_ref, case_id, case_code, status)
+VALUES ('00000000-0000-0000-0000-0000000e6611', '00000000-0000-0000-0000-00000000ca11', 'CT-GL-911-001', 'determined');
+INSERT INTO land_parcel.tax_declaration_tracking (declaration_ref, case_id, case_code)
+VALUES ('00000000-0000-0000-0000-0000000e6612', '00000000-0000-0000-0000-00000000ca11', 'CT-GL-911-001');
+DELETE FROM land_parcel.tax_declaration_tracking WHERE declaration_ref = '00000000-0000-0000-0000-0000000e6612';
+\echo ''
+\echo '### T66. (g) nhat ky goi ket noi: case_code sai dang -> BI CHAN; dung dang -> THANH CONG'
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, case_code)
+VALUES ('2026-12-10 09:00:00+07','tax','submit_declaration','/tax/v1/declarations','ok',80,'tr-66a','outbound', true, 'none', 'ho-so-1');
+INSERT INTO land_parcel.integration_call_log (occurred_at, endpoint_code, operation, request_path_masked, result_code, latency_ms, trace_id, direction, masking_applied, payload_capture, case_code)
+VALUES ('2026-12-10 09:00:00+07','tax','submit_declaration','/tax/v1/declarations','ok',80,'tr-66b','outbound', true, 'none', 'CT-GL-911-001');
+\echo ''
+\echo '### T66. (h) report_code integration_call_log, treasury_reconciliation co trong CHECK'
+SELECT pg_get_constraintdef(oid) LIKE '%integration_call_log%treasury_reconciliation%' AS co_hai_ma_moi
+  FROM pg_constraint WHERE conname = 'chk_export_report_code';

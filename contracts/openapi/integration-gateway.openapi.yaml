@@ -163,7 +163,8 @@ paths:
       summary: Trạng thái tám đầu nối hệ thống ngoài
       description: |
         Toà án nhân dân và Cơ sở dữ liệu quốc gia về doanh nghiệp chưa kết nối;
-        trường risk_note nêu rõ rủi ro của việc nhập tay.
+        trường risk_note nêu rõ rủi ro của việc nhập tay. Quyền integration.read (thêm ở
+        task T3.C1, đề xuất; hiện thực T3.1 đang mượn integration.log.read).
       security:
       - officerToken: []
       responses:
@@ -210,8 +211,12 @@ paths:
                   received:
                     type: boolean
                     const: true
+        '400':
+          $ref: common.yaml#/components/responses/ValidationError
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
   /admin/integrations/api-calls:
     get:
       tags:
@@ -219,10 +224,41 @@ paths:
       summary: Nhật ký gọi kết nối, phân trang theo con trỏ
       description: |
         Nhật ký gọi kết nối, phân trang theo con trỏ. Lọc theo đầu nối, mã kết
-        quả, khoảng thời gian, độ trễ.
+        quả, khoảng thời gian, độ trễ, mã hồ sơ (tham số theo hiện thực T3.1; case_code
+        thêm ở task T3.C1, đề xuất, cần cột integration_call_log.case_code của land_parcel
+        V013). Tham số lạ: 400. Phạm vi: QT-IL6.
       security:
       - officerToken: []
       parameters:
+      - name: endpoint_code
+        in: query
+        schema:
+          type: string
+      - name: result_code
+        in: query
+        schema:
+          type: string
+      - name: occurred_from
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: occurred_to
+        in: query
+        description: Phải sau occurred_from.
+        schema:
+          type: string
+          format: date-time
+      - name: min_latency_ms
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+      - name: case_code
+        in: query
+        schema:
+          type: string
+          pattern: ^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$
       - $ref: common.yaml#/components/parameters/Cursor
       - $ref: common.yaml#/components/parameters/Limit
       responses:
@@ -249,7 +285,11 @@ paths:
       - integrations
       summary: Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3
       description: |
-        Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12.
+        Kết xuất nhật ký, đi qua luồng phê duyệt kết xuất ở mục 3.12. Theo hiện thực T3.1
+        (đề xuất của tài liệu, task T3.C1): dưới ngưỡng export_approval_records trả thẳng các
+        dòng siêu dữ liệu (không có nội dung thông điệp, QT-IL4); vượt ngưỡng thì 422
+        EXPORT_APPROVAL_REQUIRED và giao diện tạo yêu cầu POST /api/v1/admin/exports với
+        report_code integration_call_log, filters là thân yêu cầu này (QT-IL7).
       security:
       - officerToken: []
       requestBody:
@@ -257,9 +297,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/IntegrationCallFilter'
       responses:
         '201':
           description: Thành công
@@ -269,7 +307,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/IntegrationCallExport'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -403,7 +441,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/VerboseLoggingWindowView'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
         '401':
@@ -412,12 +450,15 @@ paths:
           $ref: common.yaml#/components/responses/Forbidden
         '404':
           $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
         '422':
           $ref: common.yaml#/components/responses/UnprocessableEntity
     delete:
       tags:
       - integrations
       summary: Tắt trước thời hạn
+      description: Không có cửa sổ đang mở thì 404.
       security:
       - officerToken: []
       parameters:
@@ -435,7 +476,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/VerboseLoggingWindowView'
         '401':
           $ref: common.yaml#/components/responses/OfficerUnauthorized
         '403':
@@ -635,27 +676,42 @@ paths:
       tags:
       - webhooks
       summary: 'Hợp đồng đã công chứng: số hợp đồng, thời điểm, tệp đã ký số'
-      security: []
+      description: |
+        Kiểm chữ ký trước khi đọc nội dung (sai: 401, ghi nhật ký kiểm toán
+        webhook.signature_invalid). Lần đến trùng notary_ref trả status duplicate, không phát
+        lại sự kiện. Hợp lệ thì phát notary.result_received (đề xuất của tài liệu, task T3.C1).
+        Lược đồ thân theo hiện thực T3.1; đặc tả thật của tổ chức công chứng: CC-18.
+      security:
+      - webhookSignature: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/NotaryWebhookPayload'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/WebhookReceipt'
+        '201':
+          description: Đã nhận, status = received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookReceipt'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
         '429':
           $ref: common.yaml#/components/responses/RateLimited
   /webhooks/treasury:
@@ -666,28 +722,41 @@ paths:
       description: |
         Thông báo biến động tài khoản tạm giữ, nếu Kho bạc hỗ trợ. [CẦN CHỐT] Kho
         bạc chỉ cung cấp sao kê theo lịch hay có webhook — Kho bạc Nhà nước TP Cần
-        Thơ trả lời.
-      security: []
+        Thơ trả lời (CC-15). Kiểm chữ ký trước khi đọc nội dung (sai: 401). Lần đến
+        trùng notification_ref trả status duplicate. Hợp lệ thì phát
+        treasury.statement_entry_received (đề xuất của tài liệu, task T3.C1); không thay
+        đối soát định kỳ.
+      security:
+      - webhookSignature: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              description: Thân yêu cầu theo bảng trường của endpoint này trong docs/04-api.md, mục tương
-                ứng. Lược đồ chi tiết chốt khi lập trình; mọi tên trường lấy từ specs/schema.sql.
+              $ref: '#/components/schemas/TreasuryWebhookPayload'
       responses:
-        '201':
-          description: Thành công
+        '200':
+          description: Lần đến trùng (QT-W2), status = duplicate, không phát lại sự kiện
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data:
-                    type: object
+                    $ref: '#/components/schemas/WebhookReceipt'
+        '201':
+          description: Đã nhận, status = received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WebhookReceipt'
         '400':
           $ref: common.yaml#/components/responses/ValidationError
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
         '429':
           $ref: common.yaml#/components/responses/RateLimited
 components:
@@ -714,6 +783,17 @@ components:
           type: string
         operation:
           type: string
+        direction:
+          type: string
+          enum:
+          - outbound
+          - inbound
+          description: integration_call_direction (land_parcel V001). Thêm vào đặc tả ở T3.C1 theo hiện thực T3.1.
+        case_code:
+          type:
+          - string
+          - 'null'
+          description: Mã hồ sơ của lần gọi nếu có (integration_call_log.case_code, land_parcel V013, T3.C1).
         occurred_at:
           type: string
           format: date-time
@@ -761,6 +841,184 @@ components:
           type: string
           format: uuid
           description: Phải khác người thực hiện
+    VerboseLoggingWindowView:
+      type: object
+      description: Cửa sổ gỡ lỗi đã bật (integration_verbose_window). Theo hiện thực T3.1, đề xuất của tài liệu (T3.C1).
+      properties:
+        id:
+          type: string
+          format: uuid
+        endpoint_code:
+          type: string
+        enabled_by_officer_id:
+          type: string
+          format: uuid
+        approved_by_officer_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        duration_minutes:
+          type: integer
+        started_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        disabled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        disabled_by_officer_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        payload_retention_days:
+          type: integer
+    IntegrationCallFilter:
+      type: object
+      additionalProperties: false
+      description: Bộ lọc kết xuất nhật ký gọi kết nối (theo hiện thực T3.1; case_code thêm ở T3.C1).
+      properties:
+        endpoint_code:
+          type: string
+        result_code:
+          type: string
+        occurred_from:
+          type: string
+          format: date-time
+        occurred_to:
+          type: string
+          format: date-time
+        min_latency_ms:
+          type: integer
+          minimum: 0
+        case_code:
+          type: string
+          pattern: ^[A-Z]{2}-[A-Z]{2}-[0-9]{3}-[0-9]{3,4}$
+    IntegrationCallExport:
+      type: object
+      required:
+      - record_count
+      - generated_at
+      - filters
+      - items
+      properties:
+        record_count:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        filters:
+          $ref: '#/components/schemas/IntegrationCallFilter'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntegrationApiCall'
+    WebhookReceipt:
+      type: object
+      required:
+      - webhook_ref
+      - receipt_id
+      - status
+      properties:
+        webhook_ref:
+          type: string
+          description: Mã tham chiếu của đối tác (notary_ref, notification_ref).
+        receipt_id:
+          type: string
+          format: uuid
+          description: integration_webhook_receipt.id.
+        status:
+          type: string
+          enum:
+          - received
+          - duplicate
+    NotaryWebhookPayload:
+      type: object
+      description: Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-18.
+      required:
+      - notary_ref
+      - dossier_ref
+      - case_code
+      - outcome
+      - notary_office
+      properties:
+        notary_ref:
+          type: string
+          minLength: 1
+        dossier_ref:
+          type: string
+          minLength: 1
+        case_code:
+          type: string
+        outcome:
+          type: string
+          enum:
+          - notarized
+          - refused
+        contract_no:
+          type: string
+          description: Bắt buộc khi outcome = notarized.
+        notarized_at:
+          type: string
+          format: date-time
+          description: Bắt buộc khi outcome = notarized.
+        notary_office:
+          type: string
+        refusal_reason:
+          type: string
+          description: Bắt buộc khi outcome = refused.
+        document:
+          type: object
+          required:
+          - sha256
+          properties:
+            sha256:
+              type: string
+              pattern: ^[0-9a-f]{64}$
+            signature_format:
+              type: string
+    TreasuryWebhookPayload:
+      type: object
+      description: Theo hiện thực T3.1 (đề xuất của tài liệu, T3.C1); đặc tả thật CC-15.
+      required:
+      - notification_ref
+      - account_no
+      - treasury_ref
+      - direction
+      - amount_vnd
+      - value_date
+      - occurred_at
+      properties:
+        notification_ref:
+          type: string
+          minLength: 1
+        account_no:
+          type: string
+        treasury_ref:
+          type: string
+          minLength: 1
+        direction:
+          type: string
+          enum:
+          - credit
+          - debit
+        amount_vnd:
+          type: integer
+          format: int64
+          minimum: 1
+        memo:
+          type: string
+        value_date:
+          type: string
+          format: date
+        occurred_at:
+          type: string
+          format: date-time
     PaymentWebhookPayload:
       type: object
       required:
@@ -1065,6 +1323,29 @@ components:
           type:
           - string
           - 'null'
+        is_active:
+          type: boolean
+          readOnly: true
+          description: integration_endpoint.is_active. Thêm vào đặc tả ở T3.C1 theo hiện thực T3.1.
+        version:
+          type: integer
+          readOnly: true
+          description: Dùng làm ETag cho PATCH (If-Match). Thêm vào đặc tả ở T3.C1.
+        calls_24h:
+          type: integer
+          readOnly: true
+          description: Số lần gọi trong 24 giờ qua (T3.C1, đề xuất; gom từ T3.3).
+        p95_latency_ms_24h:
+          type:
+          - integer
+          - 'null'
+          readOnly: true
+          description: Độ trễ phân vị 95 trong 24 giờ qua; null khi không có lần gọi (T3.C1, đề xuất).
+        rejected_24h:
+          type: integer
+          readOnly: true
+          description: Số lần gọi trong 24 giờ qua bị đối tác từ chối, tức error_class là auth hoặc
+            rate_limit (T3.C1, đề xuất).
     IntegrationMeta:
       type: object
       properties:

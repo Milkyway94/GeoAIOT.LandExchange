@@ -195,6 +195,19 @@ Về khai giá thấp: giá khai thấp hơn bảng giá quá 10% thì sàn gắ
 
 **Điểm kiểm soát bắt buộc trước khi chuyển sang công chứng:** kiểm lại tình trạng ngăn chặn của thửa đất ngay trước khi gửi (xem mục 5.12 về rủi ro Toà án).
 
+### 5.7a Hợp đồng nội bộ của bốn đầu nối tài chính, thuế, công chứng (đề xuất của tài liệu, task T3.C1)
+
+Không phải bản chốt; dựng theo bộ chuyển đổi đã hợp nhất ở T3.1 và cổng của `transaction-service` ở T3.2. Đặc tả thật của từng đối tác vẫn chờ `CC-15`, `CC-16`, `CC-17`, `CC-18`; đổi sang API thật chỉ sửa bộ chuyển đổi, không sửa hợp đồng dưới đây.
+
+| Đầu nối | gRPC (`integration-gateway`, `contracts/proto/gddd/integrationgateway/v1/`) | Kết quả về `transaction-service` |
+|---|---|---|
+| `payment_gateway` | `PaymentGatewayService.CreatePaymentRequest`, `GetPaymentRequest` | Webhook → sự kiện `payment.gateway_result_received` (tạm tin, `QT-F8`) |
+| `treasury` | `TreasuryService.ListStatementEntries` (đối soát 06:00, 18:00 và chạy tay), `RequestDisbursement`, `GetDisbursement`, `OpenHoldingAccount`, `GetHoldingAccount` (chỉ dùng nếu `CC-15` chọn mỗi hồ sơ một tài khoản), `QueueTreasuryRefMismatch`, `CloseTreasuryRefMismatch` (hàng đợi `e_treasury_ref`, `BR-046`) | Webhook biến động (nếu có) → `treasury.statement_entry_received` |
+| `tax` | `TaxService.SubmitTaxDeclaration`, `GetTaxDeclaration`, `ConfirmTaxPayment` | Tác vụ `tax_obligation` thăm dò bảng `tax_declaration_tracking` (`land_parcel` V013) → `tax.notice_received` |
+| `notary` | `NotaryService.SubmitNotaryDossier`, `GetNotaryDossier` | Webhook → `notary.result_received` |
+
+Lỗi gRPC theo `contracts/proto/LOI.md` mục 7 (thêm nhóm `business` cho lời từ chối có chủ đích của đối tác, không thử lại). Không gửi số định danh hay họ tên các bên qua các RPC này: chỉ tham chiếu phía sàn (`case_party.id`); dữ liệu nhân thân đối tác cần và cách lấy chờ `CC-17`, `CC-18`. Sàn không có quyền rút tiền: `RequestDisbursement` chỉ là đề nghị, và không được gọi cho khoản cọc `disputed` (ràng buộc 5).
+
 ## 5.8. Hai đầu nối chưa kết nối
 
 ### `court` — Toà án nhân dân

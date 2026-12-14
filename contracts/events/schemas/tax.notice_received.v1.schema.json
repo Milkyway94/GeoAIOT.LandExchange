@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "tax.notice_received v1",
+  "description": "Đề xuất của tài liệu (task T3.C1). integration-gateway phát khi tác vụ tax_obligation (hoặc phản hồi đồng bộ của SubmitTaxDeclaration) thấy cơ quan thuế đã ra thông báo nghĩa vụ tài chính hoặc từ chối tờ khai. Mỗi tờ khai phát đúng một lần (tax_declaration_tracking.result_event_id). Số thuế do cơ quan thuế xác định; transaction-service ghi vào fee_item (RecordTaxNotice), không tính lại.",
+  "allOf": [
+    {
+      "$ref": "../common/envelope.v1.schema.json"
+    }
+  ],
+  "properties": {
+    "event_name": {
+      "const": "tax.notice_received"
+    },
+    "event_version": {
+      "const": 1
+    },
+    "aggregate_type": {
+      "const": "tax_declaration_tracking"
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "tracking_id",
+        "case_id",
+        "case_code",
+        "declaration_ref",
+        "declaration_id",
+        "outcome",
+        "tax_notice_no",
+        "determined_at",
+        "due_at",
+        "items",
+        "total_vnd",
+        "reject_reason",
+        "result_at"
+      ],
+      "properties": {
+        "tracking_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "land_parcel.tax_declaration_tracking.id; cũng là aggregate_id."
+        },
+        "case_id": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid"
+        },
+        "case_code": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã hồ sơ. Khoá phân vùng."
+        },
+        "declaration_ref": {
+          "$ref": "../common/types.v1.schema.json#/$defs/uuid",
+          "description": "declaration_ref transaction-service đã gửi."
+        },
+        "declaration_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Mã tờ khai do cơ quan thuế cấp."
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "determined",
+            "rejected"
+          ]
+        },
+        "tax_notice_no": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Số thông báo; có khi outcome = determined."
+        },
+        "determined_at": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "due_at": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "fee_type",
+              "payer_role",
+              "amount_vnd",
+              "budget_sub_item",
+              "rate_desc",
+              "waive_reason"
+            ],
+            "properties": {
+              "fee_type": {
+                "$ref": "../common/types.v1.schema.json#/$defs/fee_type"
+              },
+              "payer_role": {
+                "$ref": "../common/types.v1.schema.json#/$defs/fee_payer_role"
+              },
+              "amount_vnd": {
+                "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+              },
+              "budget_sub_item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Tiểu mục ngân sách."
+              },
+              "rate_desc": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "waive_reason": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Có thì khoản là miễn (waived)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Từng khoản của thông báo: ít nhất một khoản khi outcome = determined (integration-gateway kiểm trước khi phát), rỗng khi outcome = rejected."
+        },
+        "total_vnd": {
+          "oneOf": [
+            {
+              "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tổng các khoản; có khi outcome = determined."
+        },
+        "reject_reason": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Có khi outcome = rejected."
+        },
+        "result_at": {
+          "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "determined"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "tax_notice_no": {
+                "type": "string",
+                "minLength": 1
+              },
+              "determined_at": {
+                "$ref": "../common/types.v1.schema.json#/$defs/timestamp"
+              },
+              "total_vnd": {
+                "$ref": "../common/types.v1.schema.json#/$defs/money_vnd"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "rejected"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "reject_reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "unevaluatedProperties": false
+}

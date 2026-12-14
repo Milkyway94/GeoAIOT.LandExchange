@@ -94,9 +94,12 @@ print("  Tong: %d enum, %d gia tri" % (len(sql_enums), sum(len(v) for v in sql_e
 print("=" * 72)
 print("C. Ma quyen: chuong 06 va chuong 07  ->  phan nap permission o schema.sql")
 
-m = re.search(r"INSERT INTO permission \(code[^;]+;", sql, re.S)
-assert m, "khong tim thay INSERT INTO permission"
-seeded = set(re.findall(r"^\s*\('([a-z][a-z_0-9.]*)'", m.group(0), re.M))
+# Moi khoi INSERT INTO permission (V001 va cac migration them ma quyen sau, tu T3.C1 identity V005).
+perm_blocks = re.findall(r"INSERT INTO permission \(code[^;]+;", sql, re.S)
+assert perm_blocks, "khong tim thay INSERT INTO permission"
+seeded = set()
+for blk in perm_blocks:
+    seeded |= set(re.findall(r"^\s*\('([a-z][a-z_0-9.]*)'", blk, re.M))
 
 # ma quyen nhac trong tai lieu: chuoi trong backtick co dang <doi tuong>.<hanh dong>
 # va co tien to la mot trong cac nhom da nap
@@ -141,9 +144,10 @@ print("  Tong: %d ma da nap | chuong 06 nhac %d | chuong 07 nhac %d"
       % (len(seeded), len(c06), len(c07)))
 
 # role_permission phai tro den ma da nap
-m2 = re.search(r"INSERT INTO role_permission \(role_code[^;]+;", sql, re.S)
-assert m2, "khong tim thay INSERT INTO role_permission"
-grants = re.findall(r"\('([a-z_]+)',\s*'([a-z][a-z_0-9.]*)'\)", m2.group(0))
+rp_blocks = re.findall(r"INSERT INTO role_permission \(role_code[^;]+;", sql, re.S)
+assert rp_blocks, "khong tim thay INSERT INTO role_permission"
+grants = [g for blk in rp_blocks
+          for g in re.findall(r"\('([a-z_]+)',\s*'([a-z][a-z_0-9.]*)'\)", blk)]
 roles_seeded = set(re.findall(r"^\s*\('([a-z_]+)',", re.search(
     r"INSERT INTO role \(code[^;]+;", sql, re.S).group(0), re.M))
 report("Dong role_permission tro den ma quyen chua nap",
