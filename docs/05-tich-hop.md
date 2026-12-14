@@ -63,6 +63,12 @@ Giả định để thiết kế trước (phải xác nhận lại): lớp đ�
 | Tra cứu theo yêu cầu | không sinh `sync_job` | Theo thao tác của cán bộ hoặc công dân | Khi cần dữ liệu mới nhất của một thửa cụ thể; adapter gọi trực tiếp, không phải tác vụ đồng bộ theo lô |
 | Đồng bộ văn bản thế chấp | `ilis_delta` | Theo `ilis_delta` | Đăng ký thế chấp ngân hàng, đi cùng tác vụ đồng bộ thay đổi |
 
+**Giấy chứng nhận bị thay** (đề xuất của tài liệu, task T4.C1, từ báo cáo V3 lần 2 và lần 3 ghi nhận `G-21`; `[CẦN CHỐT]` `CC-08` vẫn mở vì chưa biết iLIS thật trả lịch sử Giấy chứng nhận thế nào). Sau bước 7, iLIS cấp Giấy chứng nhận mới và giấy cũ chuyển `replaced`. Nếu sàn chỉ nhận giấy mới thì giấy cũ trên sàn vẫn `issued`, thửa có hai giấy `issued` và hồ sơ mới trên thửa đó có `current_certificate_id` rỗng (`QT-F15a`). Hợp đồng đề xuất:
+
+1. Adapter `ilis` của `integration-gateway` đưa **cả giấy hiện hành lẫn giấy đã bị thay mà iLIS còn trả** vào cùng một danh sách: `GetIlisParcelSnapshotResponse.certificates` (`IlisCertificate`) và `payload.certificates` của sự kiện `ilis.parcel_snapshot_synced`. Giấy đã bị thay mang `status = replaced` và trường tuỳ chọn `replaced_by_certificate_no` (số giấy mới), thêm ở cùng task (`.proto` trường 6, schema sự kiện trường không bắt buộc; không phá tương thích). Giả lập `infra/mocks/ilis` trả giấy cũ ở `previous_certificates`; adapter ánh xạ trường đó, không đoán từ dữ liệu khác.
+2. Giấy cũ chuyển `issued` → `replaced` theo ảnh dữ liệu của iLIS là **cập nhật từ nguồn gốc**, không phải lệch: không vào `sync_error_queue`, áp theo thứ tự `source_updated_at` như mọi cập nhật khác (mục 5.11 nguyên tắc 4).
+3. `land-parcel-service` khi tiêu thụ: giấy có trong ảnh dữ liệu thì ghi `certificate.status` theo iLIS; giấy `replaced` có `replaced_by_certificate_no` trùng một giấy của cùng thửa thì ghi `certificate.replaced_by_id`. Giấy sàn đang có mà ảnh dữ liệu không nhắc tới thì **giữ nguyên**, không tự suy ra là đã bị thay (ràng buộc 3).
+
 **Xử lý lỗi:** xem mục 5.9 (phân loại chung) và 5.10 (hàng đợi lỗi). Riêng với `ilis`, lệch dữ liệu không phải lỗi kỹ thuật mà là lỗi nghiệp vụ, phải vào `sync_error_queue` và **tạm khoá giao dịch thửa đất**, không retry.
 
 ## 5.3. `vneid` — VNeID / CSDL quốc gia về dân cư

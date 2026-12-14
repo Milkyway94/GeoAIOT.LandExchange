@@ -30,6 +30,49 @@ public sealed class GrpcOpenCaseLookup(GrpcClientFactory factory) : IOpenCaseLoo
     }
 }
 
+/// <summary>
+/// CaseAccessService.GetCaseAccessContext của transaction-service (QT-PR14, task T4.C0): mã hồ sơ, người lập và các
+/// bên là công dân. NOT_FOUND trả null; lỗi khác (trừ huỷ) là INTEGRATION_UNAVAILABLE.
+/// </summary>
+public sealed class GrpcCaseReferenceLookup(GrpcClientFactory factory) : ICaseReferenceLookup
+{
+    /// <inheritdoc />
+    public async Task<CaseReference?> FindAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        var client = factory.CreateClient<CaseAccessService.CaseAccessServiceClient>(nameof(CaseAccessService.CaseAccessServiceClient));
+        GetCaseAccessContextResponse response;
+        try
+        {
+            response = await client.GetCaseAccessContextAsync(new GetCaseAccessContextRequest { CaseId = caseId.ToString("D") }, cancellationToken: cancellationToken)
+                .ResponseAsync.ConfigureAwait(false);
+        }
+        catch (RpcException ex) when (ex.StatusCode == StatusCode.NotFound)
+        {
+            return null;
+        }
+        catch (RpcException ex) when (ex.StatusCode != StatusCode.Cancelled)
+        {
+            throw new GdddException(ErrorCodes.IntegrationUnavailable, innerException: ex);
+        }
+
+        return ToReference(caseId, response);
+    }
+
+    /// <summary>Đổi phản hồi gRPC; id không đọc được thì bỏ qua (không coi là bên của hồ sơ).</summary>
+    public static CaseReference ToReference(Guid caseId, GetCaseAccessContextResponse response)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        Guid? creator = response.HasCreatedByCitizenId && Guid.TryParse(response.CreatedByCitizenId, out var c) ? c : null;
+        var parties = response.Parties
+            .Where(p => p.HasCitizenId)
+            .Select(p => Guid.TryParse(p.CitizenId, out var id) ? id : (Guid?)null)
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+        return new CaseReference(caseId, response.CaseCode, creator, parties);
+    }
+}
+
 /// <summary>Tuỳ chọn tác vụ nhắc hạn (mục <c>Gddd:PrivacyDeadline</c>). Không có tham số nào đổi được thời hạn 72 giờ.</summary>
 public sealed class PrivacyDeadlineOptions
 {

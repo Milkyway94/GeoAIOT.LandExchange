@@ -23,7 +23,13 @@ public sealed class LandParcelGrpcService(
         ArgumentNullException.ThrowIfNull(context);
         var id = ParseId(request.ParcelId, "parcel_id");
         Guid? caseId = request.HasCaseId ? ParseId(request.CaseId, "case_id") : null;
-        var change = await commands.SetCaseHoldAsync(id, request.HasOpenCase, caseId, context.CancellationToken);
+        var command = new Application.Commands.SetCaseHoldCommand(
+            id,
+            request.HasOpenCase,
+            caseId,
+            request.HasCaseCode && !string.IsNullOrWhiteSpace(request.CaseCode) ? request.CaseCode : null,
+            request.HasCaseEnded ? request.CaseEnded : null);
+        var change = await commands.SetCaseHoldAsync(command, context.CancellationToken);
         return new Proto.SetParcelCaseHoldResponse
         {
             TradeStatus = ProtoMap.Enum<Proto.ParcelTradeStatus>(change.Current),

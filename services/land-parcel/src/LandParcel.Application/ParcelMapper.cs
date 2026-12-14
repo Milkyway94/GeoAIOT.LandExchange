@@ -5,12 +5,15 @@ namespace LandParcel.Application;
 /// <summary>Đổi thực thể sang mô hình phản hồi.</summary>
 public static class ParcelMapper
 {
-    /// <summary>Thửa cho công dân (MyParcel). Không có chủ sử dụng, không có địa chỉ cũ.</summary>
-    public static ParcelDto ToCitizenDto(Parcel parcel, CatalogSnapshot catalog)
+    /// <summary>
+    /// Thửa cho công dân (MyParcel). Không có chủ sử dụng, không có địa chỉ cũ. <paramref name="openCase"/> là hồ sơ
+    /// đang mở mới nhất theo bản chiếu parcel_open_case (QT-P7); null khi không có.
+    /// </summary>
+    public static ParcelDto ToCitizenDto(Parcel parcel, CatalogSnapshot catalog, OpenCaseDto? openCase = null)
     {
         ArgumentNullException.ThrowIfNull(parcel);
         ArgumentNullException.ThrowIfNull(catalog);
-        return Base(parcel, catalog);
+        return Base(parcel, catalog) with { OpenCase = openCase };
     }
 
     /// <summary>Thửa cho cán bộ (AdminParcel); <paramref name="detail"/> thêm danh sách Giấy chứng nhận và ứng viên.</summary>

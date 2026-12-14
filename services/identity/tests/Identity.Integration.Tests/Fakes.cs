@@ -224,7 +224,12 @@ internal sealed class FakeCitizenSessions : ICitizenSessions
 /// </summary>
 internal sealed class FakeSettingSource : ISettingSource
 {
-    private readonly ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal) { [SettingKeys.AccessReviewMonths] = "6" };
+    private readonly ConcurrentDictionary<string, string> _values = new(StringComparer.Ordinal)
+    {
+        [SettingKeys.AccessReviewMonths] = "6",
+        // Giá trị sau transaction V010 (T4.C0): giá trị V001 cộng privacy_request_decision.
+        [SettingKeys.AnchorImmediate] = """["case_approval","case_rejection","legal_data_change","privacy_request_decision"]""",
+    };
 
     public bool Failing { get; set; }
 
@@ -274,5 +279,26 @@ internal sealed class FakeOpenCases : IOpenCaseLookup
         }
 
         return Task.FromResult(!NoOpenCases.ContainsKey(citizenId));
+    }
+}
+
+/// <summary>
+/// CaseAccessService.GetCaseAccessContext giả của transaction-service (QT-PR14). Hồ sơ không có trong <see cref="Cases"/>
+/// thì như NOT_FOUND; hồ sơ trong <see cref="Unavailable"/> thì như không gọi được.
+/// </summary>
+internal sealed class FakeCaseReferences : ICaseReferenceLookup
+{
+    public ConcurrentDictionary<Guid, CaseReference> Cases { get; } = new();
+
+    public ConcurrentDictionary<Guid, bool> Unavailable { get; } = new();
+
+    public Task<CaseReference?> FindAsync(Guid caseId, CancellationToken cancellationToken)
+    {
+        if (Unavailable.ContainsKey(caseId))
+        {
+            throw new Gddd.Errors.GdddException(Gddd.Errors.ErrorCodes.IntegrationUnavailable);
+        }
+
+        return Task.FromResult(Cases.TryGetValue(caseId, out var found) ? found : null);
     }
 }

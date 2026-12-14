@@ -21,20 +21,25 @@ public enum PrivacyDeadlineOutcome
 /// <summary>
 /// Tác vụ nhắc hạn của yêu cầu của chủ thể dữ liệu (QT-PR5, QT-PR6). Chỉ ĐỌC due_at, không bao giờ đổi due_at, không
 /// gia hạn, không tự đóng. Mốc nhắc là tham số duy nhất (privacy_request_reminder_hours). Mỗi lần nhắc hoặc đánh dấu
-/// quá hạn ghi một dòng data_subject_request_action (officer_id rỗng: hành vi hệ thống), một bản ghi kiểm toán và một
-/// security.alert_raised gắn phường, xã của yêu cầu để lãnh đạo đơn vị trong phạm vi thấy, cùng một giao dịch.
-/// CẦN CHỐT: T4.2-DSR-NOTIFY — catalog sự kiện chưa có sự kiện nhắc hạn, quá hạn của nhóm này cho notification-service;
-/// tạm phát security.alert_raised (alert_code privacy_request_due_soon, privacy_request_overdue).
+/// quá hạn ghi một dòng data_subject_request_action (officer_id rỗng: hành vi hệ thống), một bản ghi kiểm toán
+/// (privacy.request.reminder, privacy.request.overdue, actor_kind system; docs/09 mục 9.5) và một sự kiện
+/// privacy_request.due_soon hoặc privacy_request.overdue (topic gddd.domain.privacy_request, task T4.C0) gắn phường, xã
+/// của yêu cầu, cùng một giao dịch qua outbox. Đây là thời hạn nghiệp vụ, không phải cảnh báo bảo mật (docs/09 mục 9.5).
 /// </summary>
 public sealed class PrivacyDeadlineMonitor(
     IIdentityStore store,
     IPrivacyRequestStore requests,
-    SecurityEventWriter events,
     ISystemSettings settings,
     TimeProvider time)
 {
     /// <summary>Tên tiến trình ghi vào actor của sự kiện.</summary>
     public const string ProcessName = "identity-service.privacy-deadline";
+
+    /// <summary>Sự kiện nhắc hạn (contracts/events/catalog.yaml, T4.C0).</summary>
+    public const string DueSoonEvent = "privacy_request.due_soon";
+
+    /// <summary>Sự kiện quá hạn (contracts/events/catalog.yaml, T4.C0).</summary>
+    public const string OverdueEvent = "privacy_request.overdue";
 
     /// <summary>Số yêu cầu tối đa xét trong một lượt.</summary>
     public const int BatchSize = 200;
@@ -64,14 +69,14 @@ public sealed class PrivacyDeadlineMonitor(
         {
             outcome = PrivacyDeadlineOutcome.FlaggedOverdue;
             Record(request, DataSubjectRequestActionCode.OverdueFlagged, "privacy.request.overdue",
-                "Yêu cầu của chủ thể dữ liệu quá hạn trả lời 72 giờ", "privacy_request_overdue", reminder, now);
+                "Yêu cầu của chủ thể dữ liệu quá hạn trả lời 72 giờ", OverdueEvent, reminder, now);
         }
         else if (request.NeedsReminder(now, reminder))
         {
             request.MarkReminded(now);
             outcome = PrivacyDeadlineOutcome.Reminded;
             Record(request, DataSubjectRequestActionCode.ReminderSent, "privacy.request.reminder",
-                "Nhắc hạn trả lời yêu cầu của chủ thể dữ liệu", "privacy_request_due_soon", reminder, now);
+                "Nhắc hạn trả lời yêu cầu của chủ thể dữ liệu", DueSoonEvent, reminder, now);
         }
         else
         {
@@ -83,7 +88,7 @@ public sealed class PrivacyDeadlineMonitor(
     }
 
     private void Record(
-        DataSubjectRequest request, DataSubjectRequestActionCode code, string actionCode, string label, string alertCode, int reminder, DateTimeOffset now)
+        DataSubjectRequest request, DataSubjectRequestActionCode code, string actionCode, string label, string eventName, int reminder, DateTimeOffset now)
     {
         var actor = EventActor.System(ProcessName);
         var details = new JsonObject
@@ -120,6 +125,13 @@ public sealed class PrivacyDeadlineMonitor(
             OccurredAt = now,
             AuditLogId = auditId,
         });
-        events.AlertRaised(auditId, alertCode, ProcessName, null, details.DeepClone().AsObject(), request.AdminUnitCode, actor, null, now);
+        // Không có dữ liệu cá nhân của chủ thể (schema privacy_request.*.v1).
+        store.Enqueue(eventName, OutboxWriter.FormatAggregateId(request.Id), actor, null, now, new JsonObject
+        {
+            ["request_id"] = request.Id.ToString("D"),
+            ["request_code"] = request.RequestCode,
+            ["due_at"] = VietnamTime.ToUtcRfc3339(request.DueAt),
+            ["admin_unit_code"] = string.IsNullOrWhiteSpace(request.AdminUnitCode) ? null : request.AdminUnitCode,
+        });
     }
 }

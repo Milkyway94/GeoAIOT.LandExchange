@@ -1221,7 +1221,11 @@ type CaseDocument struct {
 	// case_document.version.
 	Version int32 `protobuf:"varint,19,opt,name=version,proto3" json:"version,omitempty"`
 	// case_document.withdrawn_at (xoá mềm, task T2.C2). ListCaseDocuments không trả giấy tờ đã rút.
-	WithdrawnAt   *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=withdrawn_at,json=withdrawnAt,proto3,oneof" json:"withdrawn_at,omitempty"`
+	WithdrawnAt *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=withdrawn_at,json=withdrawnAt,proto3,oneof" json:"withdrawn_at,omitempty"`
+	// case_document.destroyed_at (task T4.C1, đề xuất; document V007): tệp đã tiêu huỷ theo quyết định ở
+	// retention_due_item. Dòng vẫn trả để giữ dấu vết; bên gọi không xin đường tải cho giấy tờ này, đường tải
+	// trả 410 DOCUMENT_DESTROYED (docs/04 QT-RT11).
+	DestroyedAt   *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=destroyed_at,json=destroyedAt,proto3,oneof" json:"destroyed_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1392,6 +1396,13 @@ func (x *CaseDocument) GetVersion() int32 {
 func (x *CaseDocument) GetWithdrawnAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.WithdrawnAt
+	}
+	return nil
+}
+
+func (x *CaseDocument) GetDestroyedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.DestroyedAt
 	}
 	return nil
 }
@@ -1606,7 +1617,7 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\tsigned_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampH\x01R\bsignedAt\x88\x01\x01B\x11\n" +
 	"\x0f_failure_reasonB\f\n" +
 	"\n" +
-	"_signed_at\"\xb9\b\n" +
+	"_signed_at\"\x8e\t\n" +
 	"\fCaseDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\acase_id\x18\x02 \x01(\tR\x06caseId\x12,\n" +
@@ -1634,7 +1645,8 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\vuploaded_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"uploadedAt\x12\x18\n" +
 	"\aversion\x18\x13 \x01(\x05R\aversion\x12B\n" +
-	"\fwithdrawn_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampH\aR\vwithdrawnAt\x88\x01\x01B\x10\n" +
+	"\fwithdrawn_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampH\aR\vwithdrawnAt\x88\x01\x01\x12B\n" +
+	"\fdestroyed_at\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampH\bR\vdestroyedAt\x88\x01\x01B\x10\n" +
 	"\x0e_supersedes_idB\x0e\n" +
 	"\f_review_noteB\x0e\n" +
 	"\f_reviewed_byB\x0e\n" +
@@ -1642,7 +1654,8 @@ const file_gddd_document_v1_document_service_proto_rawDesc = "" +
 	"\x16_supplement_request_idB\x19\n" +
 	"\x17_uploaded_by_citizen_idB\x19\n" +
 	"\x17_uploaded_by_officer_idB\x0f\n" +
-	"\r_withdrawn_at\"\xc3\x03\n" +
+	"\r_withdrawn_atB\x0f\n" +
+	"\r_destroyed_at\"\xc3\x03\n" +
 	"\fDocumentType\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12K\n" +
@@ -1731,28 +1744,29 @@ var file_gddd_document_v1_document_service_proto_depIdxs = []int32{
 	20, // 12: gddd.document.v1.CaseDocument.reviewed_at:type_name -> google.protobuf.Timestamp
 	20, // 13: gddd.document.v1.CaseDocument.uploaded_at:type_name -> google.protobuf.Timestamp
 	20, // 14: gddd.document.v1.CaseDocument.withdrawn_at:type_name -> google.protobuf.Timestamp
-	21, // 15: gddd.document.v1.DocumentType.applies_to_case_types:type_name -> gddd.common.v1.CaseType
-	3,  // 16: gddd.document.v1.DocumentService.ListCaseDocuments:input_type -> gddd.document.v1.ListCaseDocumentsRequest
-	5,  // 17: gddd.document.v1.DocumentService.GetCaseDocument:input_type -> gddd.document.v1.GetCaseDocumentRequest
-	7,  // 18: gddd.document.v1.DocumentService.ListDocumentTypes:input_type -> gddd.document.v1.ListDocumentTypesRequest
-	9,  // 19: gddd.document.v1.DocumentService.LinkSupplementDocuments:input_type -> gddd.document.v1.LinkSupplementDocumentsRequest
-	11, // 20: gddd.document.v1.DocumentService.SignDocument:input_type -> gddd.document.v1.SignDocumentRequest
-	13, // 21: gddd.document.v1.DocumentService.StoreRestrictionScan:input_type -> gddd.document.v1.StoreRestrictionScanRequest
-	15, // 22: gddd.document.v1.DocumentService.VerifySignature:input_type -> gddd.document.v1.VerifySignatureRequest
-	1,  // 23: gddd.document.v1.DocumentService.GetDownloadUrl:input_type -> gddd.document.v1.GetDownloadUrlRequest
-	4,  // 24: gddd.document.v1.DocumentService.ListCaseDocuments:output_type -> gddd.document.v1.ListCaseDocumentsResponse
-	6,  // 25: gddd.document.v1.DocumentService.GetCaseDocument:output_type -> gddd.document.v1.GetCaseDocumentResponse
-	8,  // 26: gddd.document.v1.DocumentService.ListDocumentTypes:output_type -> gddd.document.v1.ListDocumentTypesResponse
-	10, // 27: gddd.document.v1.DocumentService.LinkSupplementDocuments:output_type -> gddd.document.v1.LinkSupplementDocumentsResponse
-	12, // 28: gddd.document.v1.DocumentService.SignDocument:output_type -> gddd.document.v1.SignDocumentResponse
-	14, // 29: gddd.document.v1.DocumentService.StoreRestrictionScan:output_type -> gddd.document.v1.StoreRestrictionScanResponse
-	17, // 30: gddd.document.v1.DocumentService.VerifySignature:output_type -> gddd.document.v1.VerifySignatureResponse
-	2,  // 31: gddd.document.v1.DocumentService.GetDownloadUrl:output_type -> gddd.document.v1.GetDownloadUrlResponse
-	24, // [24:32] is the sub-list for method output_type
-	16, // [16:24] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	20, // 15: gddd.document.v1.CaseDocument.destroyed_at:type_name -> google.protobuf.Timestamp
+	21, // 16: gddd.document.v1.DocumentType.applies_to_case_types:type_name -> gddd.common.v1.CaseType
+	3,  // 17: gddd.document.v1.DocumentService.ListCaseDocuments:input_type -> gddd.document.v1.ListCaseDocumentsRequest
+	5,  // 18: gddd.document.v1.DocumentService.GetCaseDocument:input_type -> gddd.document.v1.GetCaseDocumentRequest
+	7,  // 19: gddd.document.v1.DocumentService.ListDocumentTypes:input_type -> gddd.document.v1.ListDocumentTypesRequest
+	9,  // 20: gddd.document.v1.DocumentService.LinkSupplementDocuments:input_type -> gddd.document.v1.LinkSupplementDocumentsRequest
+	11, // 21: gddd.document.v1.DocumentService.SignDocument:input_type -> gddd.document.v1.SignDocumentRequest
+	13, // 22: gddd.document.v1.DocumentService.StoreRestrictionScan:input_type -> gddd.document.v1.StoreRestrictionScanRequest
+	15, // 23: gddd.document.v1.DocumentService.VerifySignature:input_type -> gddd.document.v1.VerifySignatureRequest
+	1,  // 24: gddd.document.v1.DocumentService.GetDownloadUrl:input_type -> gddd.document.v1.GetDownloadUrlRequest
+	4,  // 25: gddd.document.v1.DocumentService.ListCaseDocuments:output_type -> gddd.document.v1.ListCaseDocumentsResponse
+	6,  // 26: gddd.document.v1.DocumentService.GetCaseDocument:output_type -> gddd.document.v1.GetCaseDocumentResponse
+	8,  // 27: gddd.document.v1.DocumentService.ListDocumentTypes:output_type -> gddd.document.v1.ListDocumentTypesResponse
+	10, // 28: gddd.document.v1.DocumentService.LinkSupplementDocuments:output_type -> gddd.document.v1.LinkSupplementDocumentsResponse
+	12, // 29: gddd.document.v1.DocumentService.SignDocument:output_type -> gddd.document.v1.SignDocumentResponse
+	14, // 30: gddd.document.v1.DocumentService.StoreRestrictionScan:output_type -> gddd.document.v1.StoreRestrictionScanResponse
+	17, // 31: gddd.document.v1.DocumentService.VerifySignature:output_type -> gddd.document.v1.VerifySignatureResponse
+	2,  // 32: gddd.document.v1.DocumentService.GetDownloadUrl:output_type -> gddd.document.v1.GetDownloadUrlResponse
+	25, // [25:33] is the sub-list for method output_type
+	17, // [17:25] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_gddd_document_v1_document_service_proto_init() }
