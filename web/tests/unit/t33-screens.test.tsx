@@ -84,7 +84,10 @@ describe("A-07 Tài chính và đặt cọc", () => {
     expect(screen.queryByText(/hoàn trả nguyên vẹn/)).toBeNull();
     const table = await screen.findByRole("table", { name: "Tiền đặt cọc" });
     expect(within(table).getByText("Tranh chấp — giữ nguyên")).toBeInTheDocument();
-    expect(within(table).queryByRole("button")).toBeNull();
+    // BR-044: không có nút giải ngân, hoàn trả; khoản tranh chấp chỉ có ghi nhận căn cứ đóng (T3.3b).
+    expect(within(table).queryByRole("button", { name: /giải ngân|hoàn trả/i })).toBeNull();
+    const disputed = within(table).getByText("Tranh chấp — giữ nguyên").closest("tr") as HTMLElement;
+    expect(within(disputed).getAllByRole("button").map((b) => b.textContent)).toEqual(["Ghi nhận căn cứ đóng"]);
   });
 
   it("xử lý dòng lệch số tiền chỉ có ghi nhận, cần ghi chú đủ dài", async () => {
@@ -130,26 +133,29 @@ describe("A-14 Nhật ký gọi kết nối", () => {
   it("bộ lọc không ra kết quả thì nêu bộ lọc và cho xoá", async () => {
     renderWithClient(<ApiCallLogPage />);
     await screen.findByRole("table", { name: "Lượt gọi kết nối" });
-    fireEvent.change(screen.getByLabelText("Mã kết quả"), { target: { value: "500" } });
+    fireEvent.change(screen.getByLabelText("Mã kết quả"), { target: { value: "http_500" } });
     fireEvent.click(screen.getByRole("button", { name: "Lọc" }));
     expect(await screen.findByText("Không có lượt gọi khớp bộ lọc")).toBeInTheDocument();
-    expect(screen.getByText(/Bộ lọc đang áp: mã 500/)).toBeInTheDocument();
+    expect(screen.getByText(/Bộ lọc đang áp: mã 500 — lỗi hệ thống đối tác/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Xoá bộ lọc" }));
     expect(await screen.findByRole("table", { name: "Lượt gọi kết nối" })).toBeInTheDocument();
   });
 
-  it("phân trang theo con trỏ và kết xuất theo bộ lọc cần nêu mục đích", async () => {
+  it("phân trang theo con trỏ; kết xuất vượt ngưỡng chuyển sang yêu cầu phê duyệt cần nêu mục đích", async () => {
+    setMockScenarioFromSearch("?msw_export=approval");
     renderWithClient(<ApiCallLogPage />);
     await screen.findByRole("table", { name: "Lượt gọi kết nối" });
     fireEvent.click(screen.getByRole("button", { name: "Sau" }));
     expect(await screen.findByText(/trang 2/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Kết xuất theo bộ lọc" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu kết xuất" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kết xuất" }));
+    const send = await within(dialog).findByRole("button", { name: "Gửi yêu cầu phê duyệt kết xuất" });
+    fireEvent.click(send);
     expect(await within(dialog).findByText(/Nêu mục đích kết xuất/)).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText(/Mục đích kết xuất/), { target: { value: "Điều tra sự cố Chi cục Thuế" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu kết xuất" }));
-    expect(await within(dialog).findByText("GL-KX-0001")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Gửi yêu cầu phê duyệt kết xuất" }));
+    expect(await within(dialog).findByText(/đang chờ lãnh đạo phê duyệt.*Mã yêu cầu GL-KX-/)).toBeInTheDocument();
   });
 
   it("cán bộ xác thực không có quyền xem nhật ký gọi", async () => {

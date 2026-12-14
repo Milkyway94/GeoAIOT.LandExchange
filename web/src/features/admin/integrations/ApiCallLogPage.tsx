@@ -10,17 +10,23 @@ import { Badge, Button, ButtonLink, EmptyState } from "@/design";
 import { formatInt, formatPercent } from "@/lib/format";
 import { Dialog, PageBar, Panel, StatRow } from "../common/ui";
 import { useCan } from "../common/useCan";
+import { ExportFields } from "../exports/ExportFields";
+import { exportCreatedText, exportDraftError, useCreateExport, type ExportDraft } from "../exports/exportRequest";
 import {
   EMPTY_FILTERS,
   RESULT_CODES,
-  applyFilters,
-  exportOutcome,
+  apiCallFilterError,
+  callsToCsv,
   hasFilters,
   latencyText,
+  needsExportApproval,
   statsByConnector,
   statusTone,
+  toCallFilter,
+  totals24h,
   type ApiCall,
   type ApiCallFilters,
+  type IntegrationCallExport,
 } from "./apiCalls";
 import { useApiCalls, useExportApiCalls, useIntegrations, useRetentionPolicies } from "./queries";
 import type { IntegrationEndpoint } from "./syncErrors";
@@ -36,21 +42,31 @@ function when(iso: string | undefined): { time: string; day: string } {
 
 type IntegrationsData = NonNullable<ReturnType<typeof useIntegrations>["data"]>;
 
-function Stats({ data }: { data: IntegrationsData | undefined }) {
+function Stats({ data, nameOf }: { data: IntegrationsData | undefined; nameOf: (code: string) => string }) {
   const m = data?.meta;
+  const t = totals24h(data?.data ?? []);
   return (
     <StatRow
       label="Số liệu nhật ký gọi kết nối"
       items={[
-        { label: "Lượt gọi 24 giờ", value: formatInt(m?.calls_24h) },
+        { label: "Lượt gọi 24 giờ", value: formatInt(m?.calls_24h ?? t.calls) },
         {
           label: "Tỷ lệ thành công",
           value: formatPercent(m?.success_rate_24h ?? null),
           note: m?.success_rate_24h === null || m?.success_rate_24h === undefined ? "chưa có số liệu 24 giờ" : "trong 24 giờ",
         },
-        // CẦN CHỐT: T3.3-APICALL-STATS — hợp đồng chưa có độ trễ p95 và số lượt bị từ chối (403, 429) trong kỳ.
-        { label: "Độ trễ p95", value: "—", note: "chưa có trong số liệu tổng hợp" },
-        { label: "Lượt bị từ chối", value: "—", note: "mã 403 và 429 · chưa có trong số liệu tổng hợp" },
+        {
+          label: "Độ trễ p95",
+          value: t.worstP95 ? `${formatInt(t.worstP95.ms)} ms` : "—",
+          // Hợp đồng chỉ có p95 theo từng đầu nối (p95_latency_ms_24h); không gộp được thành p95 chung nên hiện mức cao nhất.
+          note: t.worstP95 ? `cao nhất theo đầu nối · ${nameOf(t.worstP95.code)}` : "chưa có lượt gọi có độ trễ",
+        },
+        {
+          label: "Lượt bị từ chối",
+          value: formatInt(t.rejected),
+          note: "đối tác từ chối quyền hoặc vượt hạn mức · 24 giờ",
+          tone: (t.rejected ?? 0) > 0 ? "w" : undefined,
+        },
       ]}
     />
   );
@@ -64,12 +80,15 @@ interface FilterBarProps {
 
 function FilterBar({ value, endpoints, onApply }: FilterBarProps) {
   const [draft, setDraft] = useState<ApiCallFilters>(value);
+  const [err, setErr] = useState<string | null>(null);
   return (
     <form
       className="a-filters acl-filters"
       onSubmit={(e) => {
         e.preventDefault();
-        onApply(draft);
+        const found = apiCallFilterError(draft);
+        setErr(found);
+        if (!found) onApply(draft);
       }}
     >
       <div className="a-filters__field">
@@ -104,15 +123,44 @@ function FilterBar({ value, endpoints, onApply }: FilterBarProps) {
         <select id="acl-code" className="field__control field__control--dense" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
           <option value="">Mọi mã kết quả</option>
           {RESULT_CODES.map((c) => (
-            <option key={c.value} value={String(c.value)}>
+            <option key={c.value} value={c.value}>
               {c.label}
             </option>
           ))}
         </select>
       </div>
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="acl-case">
+          Mã hồ sơ
+        </label>
+        <input
+          id="acl-case"
+          className="field__control field__control--dense mono"
+          placeholder="CT-NK-025-148"
+          value={draft.caseCode}
+          onChange={(e) => setDraft({ ...draft, caseCode: e.target.value })}
+        />
+      </div>
+      <div className="a-filters__field">
+        <label className="field__label" htmlFor="acl-lat">
+          Độ trễ từ (ms)
+        </label>
+        <input
+          id="acl-lat"
+          inputMode="numeric"
+          className="field__control field__control--dense tn acl-lat"
+          value={draft.minLatency}
+          onChange={(e) => setDraft({ ...draft, minLatency: e.target.value })}
+        />
+      </div>
       <Button type="submit" variant="secondary" size="sm">
         Lọc
       </Button>
+      {err ? (
+        <p className="field__error acl-filter-err" role="alert">
+          {err}
+        </p>
+      ) : null}
     </form>
   );
 }
@@ -127,6 +175,7 @@ function CallTable({ rows, nameOf }: { rows: readonly ApiCall[]; nameOf: (code: 
             <th scope="col">Thời điểm</th>
             <th scope="col">Đầu nối</th>
             <th scope="col">Thao tác</th>
+            <th scope="col">Hồ sơ liên quan</th>
             <th scope="col">Mã kết quả</th>
             <th scope="col" className="num">
               Độ trễ
@@ -149,6 +198,7 @@ function CallTable({ rows, nameOf }: { rows: readonly ApiCall[]; nameOf: (code: 
                 </td>
                 <td>{nameOf(c.endpoint_code)}</td>
                 <td className="mono acl-op">{c.operation ?? "—"}</td>
+                <td className="mono">{c.case_code ?? "—"}</td>
                 <td>
                   <Badge tone={statusTone(c.http_status)}>{c.http_status !== null && c.http_status !== undefined ? String(c.http_status) : (c.result_code ?? "—")}</Badge>
                 </td>
@@ -166,7 +216,9 @@ function CallTable({ rows, nameOf }: { rows: readonly ApiCall[]; nameOf: (code: 
 function filterText(f: ApiCallFilters, nameOf: (code: string) => string): string {
   return [
     f.endpoint ? `đầu nối ${nameOf(f.endpoint)}` : "",
-    f.status ? `mã ${f.status}` : "",
+    f.status ? `mã ${RESULT_CODES.find((c) => c.value === f.status)?.label ?? f.status}` : "",
+    f.caseCode.trim() ? `hồ sơ ${f.caseCode.trim().toUpperCase()}` : "",
+    f.minLatency.trim() ? `độ trễ từ ${f.minLatency.trim()} ms` : "",
     f.from ? `từ ${f.from.split("-").reverse().join("/")}` : "",
     f.to ? `đến ${f.to.split("-").reverse().join("/")}` : "",
   ]
@@ -174,83 +226,106 @@ function filterText(f: ApiCallFilters, nameOf: (code: string) => string): string
     .join(", ");
 }
 
+/** Tải tệp CSV tạo tại trình duyệt từ các dòng trả thẳng (dưới ngưỡng phê duyệt). */
+function downloadCsv(csv: string, name: string): boolean {
+  if (typeof URL.createObjectURL !== "function") return false;
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+  return true;
+}
+
 function ExportDialog({ filters, onClose }: { filters: ApiCallFilters; onClose: () => void }) {
-  const [format, setFormat] = useState<"csv" | "xlsx">("xlsx");
-  const [purpose, setPurpose] = useState("");
-  const [err, setErr] = useState<string | null>(null);
+  const filter = toCallFilter(filters);
   const exp = useExportApiCalls();
-  const outcome = exp.isSuccess ? exportOutcome(exp.data?.data) : null;
-  function submit(): void {
-    if (!purpose.trim()) {
-      setErr("Nêu mục đích kết xuất để người duyệt xem xét.");
-      return;
-    }
-    setErr(null);
-    const f: Record<string, string> = {};
-    if (filters.endpoint) f.endpoint_code = filters.endpoint;
-    if (filters.status) f.http_status = filters.status;
-    if (filters.from) f.occurred_from = filters.from;
-    if (filters.to) f.occurred_to = filters.to;
-    exp.mutate({ format, purpose: purpose.trim(), filters: f });
+  const approval = useCreateExport("integration_call_log");
+  const [draft, setDraft] = useState<ExportDraft>({ format: "xlsx", purpose: "" });
+  const [err, setErr] = useState<string | null>(null);
+  const [downloaded, setDownloaded] = useState<boolean | null>(null);
+  const needApproval = exp.isError && needsExportApproval(exp.error);
+  const direct: IntegrationCallExport | null = exp.data ?? null;
+  const created = approval.data?.data;
+  const finished = Boolean(direct || created);
+
+  function runDirect(): void {
+    exp.mutate(filter, {
+      onSuccess: (d) => {
+        if (d) setDownloaded(downloadCsv(callsToCsv(d.items ?? []), `nhat-ky-goi-ket-noi-${d.generated_at.slice(0, 10)}.csv`));
+      },
+    });
   }
+  function requestApproval(): void {
+    const found = exportDraftError(draft);
+    setErr(found);
+    if (!found) approval.mutate({ draft, filters: filter });
+  }
+
+  let footer;
+  if (finished) {
+    footer = (
+      <Button size="sm" onClick={onClose}>
+        Đóng
+      </Button>
+    );
+  } else if (needApproval) {
+    footer = (
+      <>
+        <Button variant="secondary" size="sm" onClick={onClose} disabled={approval.isPending}>
+          Huỷ
+        </Button>
+        <Button size="sm" onClick={requestApproval} disabled={approval.isPending}>
+          {approval.isPending ? "Đang gửi…" : "Gửi yêu cầu phê duyệt kết xuất"}
+        </Button>
+      </>
+    );
+  } else {
+    footer = (
+      <>
+        <Button variant="secondary" size="sm" onClick={onClose} disabled={exp.isPending}>
+          Huỷ
+        </Button>
+        <Button size="sm" onClick={runDirect} disabled={exp.isPending}>
+          {exp.isPending ? "Đang kết xuất…" : "Kết xuất"}
+        </Button>
+      </>
+    );
+  }
+
   return (
-    <Dialog
-      title="Kết xuất nhật ký theo bộ lọc"
-      onClose={onClose}
-      busy={exp.isPending}
-      footer={
-        outcome ? (
-          <Button size="sm" onClick={onClose}>
-            Đóng
-          </Button>
-        ) : (
-          <>
-            <Button variant="secondary" size="sm" onClick={onClose} disabled={exp.isPending}>
-              Huỷ
-            </Button>
-            <Button size="sm" onClick={submit} disabled={exp.isPending}>
-              {exp.isPending ? "Đang gửi…" : "Gửi yêu cầu kết xuất"}
-            </Button>
-          </>
-        )
-      }
-    >
-      {outcome ? (
+    <Dialog title="Kết xuất nhật ký theo bộ lọc" onClose={onClose} busy={exp.isPending || approval.isPending} footer={footer}>
+      {direct ? (
         <p className="a-modal__lead" role="status">
-          {outcome.pendingApproval
-            ? "Yêu cầu vượt 500 bản ghi nên đang chờ lãnh đạo phê duyệt trước khi tạo tệp."
-            : "Đã tạo yêu cầu kết xuất. Tệp sẵn sàng khi xử lý xong."}
-          {outcome.code ? (
-            <>
-              {" "}
-              Mã yêu cầu <span className="mono">{outcome.code}</span>.
-            </>
-          ) : null}
+          Đã kết xuất {formatInt(direct.record_count)} lượt gọi (chỉ siêu dữ liệu, không có nội dung thông điệp).
+          {downloaded === false ? " Trình duyệt không tải tệp tự động được; thử lại trên trình duyệt khác." : " Tệp CSV đã được tải xuống."}
         </p>
+      ) : created ? (
+        <p className="a-modal__lead" role="status">
+          {exportCreatedText(created)}
+        </p>
+      ) : needApproval ? (
+        <>
+          <p className="a-modal__lead" role="status">
+            Số lượt gọi khớp bộ lọc vượt ngưỡng kết xuất trực tiếp. Gửi yêu cầu kết xuất để lãnh đạo phê duyệt trước khi tạo tệp.
+          </p>
+          <ExportFields idPrefix="acl-exp" value={draft} onChange={setDraft} />
+          {err || approval.isError ? (
+            <p className="a-modal__error" role="alert">
+              {err ?? errorMessage(approval.error)}
+            </p>
+          ) : null}
+        </>
       ) : (
         <>
           <p className="a-modal__lead">
-            Kết xuất theo bộ lọc đang áp{hasFilters(filters) ? "" : " (toàn bộ nhật ký trong phạm vi của bạn)"}. Vượt 500 bản ghi thì cần lãnh đạo phê
-            duyệt. Nội dung thông điệp ghi trong cửa sổ gỡ lỗi không bao giờ được kết xuất.
+            Kết xuất theo bộ lọc đang áp{hasFilters(filters) ? "" : " (toàn bộ nhật ký trong phạm vi của bạn)"}. Vượt 500 bản ghi thì cần lãnh
+            đạo phê duyệt. Nội dung thông điệp ghi trong cửa sổ gỡ lỗi không bao giờ được kết xuất.
           </p>
-          <div className="field">
-            <label className="field__label" htmlFor="acl-fmt">
-              Định dạng
-            </label>
-            <select id="acl-fmt" className="field__control" value={format} onChange={(e) => setFormat(e.target.value as "csv" | "xlsx")}>
-              <option value="xlsx">Bảng tính (XLSX)</option>
-              <option value="csv">Văn bản phân cách (CSV)</option>
-            </select>
-          </div>
-          <div className="field">
-            <label className="field__label" htmlFor="acl-purpose">
-              Mục đích kết xuất <span className="field__req">(bắt buộc)</span>
-            </label>
-            <textarea id="acl-purpose" className="field__control a-textarea" rows={3} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
-          </div>
-          {err || exp.isError ? (
+          {exp.isError ? (
             <p className="a-modal__error" role="alert">
-              {err ?? errorMessage(exp.error)}
+              {errorMessage(exp.error)}
             </p>
           ) : null}
         </>
@@ -294,15 +369,20 @@ function RetentionPanel() {
 }
 
 function Side({ endpoints, rows, nameOf }: { endpoints: readonly IntegrationEndpoint[]; rows: readonly ApiCall[]; nameOf: (c: string) => string }) {
-  const stats = statsByConnector(
+  const onPage = statsByConnector(
     rows,
     endpoints.map((e) => e.code ?? "").filter(Boolean),
   );
+  // Lượt gọi, p95 lấy từ số liệu 24 giờ của đầu nối (QT-IL8); hợp đồng chưa có tỷ lệ thành công theo đầu nối.
+  const stats = onPage.map((s) => {
+    const ep = endpoints.find((e) => e.code === s.code);
+    return { ...s, calls24h: ep?.calls_24h, p95: ep?.p95_latency_ms_24h };
+  });
   return (
     <>
       <Panel title="Lượt gọi theo đầu nối" id="acl-by-conn">
         <div className="a-pad">
-          <p className="a-hint">Tính trên các lượt gọi đang hiển thị · tỷ lệ thành công ở cột phải</p>
+          <p className="a-hint">Lượt gọi và p95 trong 24 giờ · tỷ lệ thành công ở cột phải tính trên các lượt đang hiển thị</p>
           {stats.length === 0 ? (
             <p className="a-hint">Chưa có đầu nối nào được khai báo.</p>
           ) : (
@@ -312,7 +392,7 @@ function Side({ endpoints, rows, nameOf }: { endpoints: readonly IntegrationEndp
                   <span className="a-cell2">
                     <span>{nameOf(s.code)}</span>
                     <span className="a-cell2__sub tn">
-                      {formatInt(s.calls)} lượt · p95 {s.p95 === null ? "—" : `${formatInt(s.p95)} ms`}
+                      {formatInt(s.calls24h)} lượt · p95 {s.p95 === null || s.p95 === undefined ? "—" : `${formatInt(s.p95)} ms`}
                     </span>
                   </span>
                   <span className={s.successPct === 0 ? "tn a-text-e" : "tn"}>{formatPercent(s.successPct)}</span>
@@ -358,8 +438,8 @@ function Side({ endpoints, rows, nameOf }: { endpoints: readonly IntegrationEndp
       <RetentionPanel />
       <Panel title="Hạn mức gọi" id="acl-limits" mock={false} aside={<Badge tone="w">Đề xuất, chưa chốt</Badge>}>
         <div className="a-pad">
-          {/* CẦN CHỐT: docs/05 mục 5.9 — số lần thử lại và giãn cách là đề xuất, chưa đối chiếu hạn mức từng đối tác. Artboard ghi 3 lần
-              (30 s · 2 phút · 10 phút), docs/05 đề xuất 5 lần; hiển thị theo docs/05. */}
+          {/* CẦN CHỐT: P5-25 — số lần thử lại và giãn cách: artboard ghi 3 lần (30 s · 2 phút · 10 phút), docs/05 mục 5.9 đề xuất 5 lần.
+              GET /admin/integrations chưa trả chính sách thử lại của đầu nối nên chưa đọc được từ cấu hình; hiển thị đề xuất của docs/05. */}
           <dl className="a-i-sched">
             <div>
               <dt>Chi cục Thuế</dt>
@@ -399,11 +479,14 @@ export function ApiCallLogPage() {
   const [filters, setFilters] = useState<ApiCallFilters>(EMPTY_FILTERS);
   const [exportOpen, setExportOpen] = useState(false);
   const pageIndex = cursors.length - 1;
-  const q = useApiCalls(cursors[pageIndex]);
+  const q = useApiCalls(toCallFilter(filters), cursors[pageIndex]);
   const endpoints = integ.data?.data ?? [];
   const nameOf = (code: string | undefined) => endpoints.find((e) => e.code === code)?.name ?? code ?? "—";
-  const allRows = q.data?.data ?? [];
-  const rows = applyFilters(allRows, filters);
+  const rows = q.data?.data ?? [];
+  const applyFilters = (f: ApiCallFilters) => {
+    setFilters(f);
+    setCursors([undefined]);
+  };
   const denied = endpoints.filter((e) => e.status === "not_connected");
   const next = q.data?.meta?.next_cursor ?? null;
 
@@ -429,20 +512,16 @@ export function ApiCallLogPage() {
           </>
         }
       />
-      <Stats data={integ.data} />
+      <Stats data={integ.data} nameOf={(c) => nameOf(c)} />
       <div className="a-i-grid">
         <div className="a-i-main">
           <Panel title="Lượt gọi gần nhất" id="acl-calls">
-            <FilterBar value={filters} endpoints={endpoints} onApply={setFilters} />
-            <p className="a-hint a-pad acl-note">
-              {/* CẦN CHỐT: T3.3-APICALL-FILTER — GET /admin/integrations/api-calls chưa khai tham số lọc (docs/04 mục 3.18 có nêu). */}
-              Bộ lọc áp trên các lượt gọi của trang đang xem. Lọc trên toàn bộ nhật ký sẽ có khi máy chủ nhận tham số lọc.
-            </p>
+            <FilterBar key={JSON.stringify(filters)} value={filters} endpoints={endpoints} onApply={applyFilters} />
             <QueryBlock
               query={q}
               blockName="Lượt gọi gần nhất"
               forbiddenWhat="xem nhật ký gọi kết nối"
-              isEmpty={(d) => (d.data ?? []).length === 0}
+              isEmpty={(d) => (d.data ?? []).length === 0 && !hasFilters(filters)}
               empty={{ title: "Chưa có lượt gọi nào", reason: "Nhật ký chưa ghi lượt gọi nào tới hệ thống bên ngoài trong phạm vi của bạn." }}
             >
               {() =>
@@ -451,7 +530,7 @@ export function ApiCallLogPage() {
                     title="Không có lượt gọi khớp bộ lọc"
                     reason={`Bộ lọc đang áp: ${filterText(filters, nameOf)}.`}
                     action={
-                      <Button variant="secondary" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+                      <Button variant="secondary" size="sm" onClick={() => applyFilters(EMPTY_FILTERS)}>
                         Xoá bộ lọc
                       </Button>
                     }
@@ -491,6 +570,7 @@ export function ApiCallLogPage() {
                   {denied.map((d) => (
                     <li key={d.code}>
                       <p className="a-i-missing__name">{d.name ?? d.code}</p>
+                      {typeof d.calls_24h === "number" ? <p className="a-hint tn">{formatInt(d.calls_24h)} lượt gọi 24 giờ · trả 403</p> : null}
                       <p className="a-hint">{d.risk_note ?? (d.sync_mode === "manual_entry" ? "Đang nhập tay" : "Chưa có ghi chú rủi ro.")}</p>
                     </li>
                   ))}
@@ -500,7 +580,7 @@ export function ApiCallLogPage() {
           ) : null}
         </div>
         <div className="a-i-side">
-          <Side endpoints={endpoints} rows={allRows} nameOf={(c) => nameOf(c)} />
+          <Side endpoints={endpoints} rows={rows} nameOf={(c) => nameOf(c)} />
         </div>
       </div>
       {exportOpen ? <ExportDialog filters={filters} onClose={() => setExportOpen(false)} /> : null}

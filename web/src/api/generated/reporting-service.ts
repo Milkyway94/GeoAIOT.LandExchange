@@ -357,7 +357,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /**
-                         * @description Giá trị của chk_export_report_code (reporting V001, V003). Sửa ở task T2.C5: bản trước ghi "trùng
+                         * @description Giá trị của chk_export_report_code (reporting V001, V003, V004). Sửa ở task T2.C5: bản trước ghi "trùng
                          *     đoạn cuối đường dẫn /admin/reports/{report_code}" (ví dụ by-admin-unit), không khớp CSDL. Ánh xạ:
                          *     case_volume — /admin/reports/case-volume; case_by_admin_unit — /admin/reports/by-admin-unit;
                          *     case_by_type — /admin/reports/by-case-type; article55_pass_rate — /admin/reports/article55-pass-rate;
@@ -365,10 +365,15 @@ export interface paths {
                          *     chỉ tạo qua POST /admin/audit-logs/export; case_list — danh sách hồ sơ của A-02 ("Xuất danh sách"),
                          *     filters là tham số lọc của GET /admin/cases, quyền case.list trong phạm vi, có dữ liệu cá nhân
                          *     (includes_personal_data = true), quản trị hệ thống không tạo được (ràng buộc 9).
+                         *     integration_call_log (T3.C1, đề xuất) — nhật ký gọi kết nối vượt ngưỡng phê duyệt (QT-IL7), filters
+                         *     là bộ lọc của POST /admin/integrations/api-calls/export, quyền integration.log.export, không có
+                         *     dữ liệu cá nhân; treasury_reconciliation (T3.C1, đề xuất) — bảng đối soát Kho bạc (A-07), filters là
+                         *     tham số lọc của GET /admin/reconciliations, quyền treasury.reconcile.read, có dữ liệu cá nhân đã che,
+                         *     quản trị hệ thống không tạo được.
                          *
                          * @enum {string}
                          */
-                        report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list";
+                        report_code: "case_volume" | "case_by_admin_unit" | "case_by_type" | "article55_pass_rate" | "revenue_by_fee_type" | "escrow_balance" | "audit_trail" | "case_list" | "integration_call_log" | "treasury_reconciliation";
                         /** @description Tham số truy vấn của báo cáo nguồn. */
                         filters?: {
                             [key: string]: unknown;

@@ -15,7 +15,6 @@ import {
   selectedTotal,
   type CaseFees,
   type FeeItem,
-  type FeePayerRole,
 } from "./paymentView";
 
 type CaseDetail = components["schemas"]["CitizenCaseDetail"];
@@ -76,13 +75,13 @@ export function CaseRecap({ c }: { c: CaseDetail }) {
   );
 }
 
-function PayerBadge({ item, role }: { item: FeeItem; role: FeePayerRole | null }) {
-  const mine = isMine(item, role);
+function PayerBadge({ item }: { item: FeeItem }) {
+  const mine = isMine(item);
   if (mine === true) return <Badge tone="i">Bạn</Badge>;
   return <Badge tone="m">{item.payer_name || (item.payer_role === "transferee" ? "Bên nhận" : "Bên chuyển")}</Badge>;
 }
 
-function RowMark({ item, role, checked, onToggle }: { item: FeeItem; role: FeePayerRole | null; checked: boolean; onToggle: () => void }) {
+function RowMark({ item, checked, onToggle }: { item: FeeItem; checked: boolean; onToggle: () => void }) {
   if (item.status === "paid") {
     return (
       <span className="py-mark py-mark--ok" aria-label="Đã nộp">
@@ -90,7 +89,7 @@ function RowMark({ item, role, checked, onToggle }: { item: FeeItem; role: FeePa
       </span>
     );
   }
-  if (!isSelectable(item, role)) return <span className="py-mark" aria-hidden="true" />;
+  if (!isSelectable(item)) return <span className="py-mark" aria-hidden="true" />;
   return (
     <input
       type="checkbox"
@@ -104,13 +103,12 @@ function RowMark({ item, role, checked, onToggle }: { item: FeeItem; role: FeePa
 
 interface FeeTableProps {
   fees: CaseFees;
-  role: FeePayerRole | null;
   selected: readonly string[];
   onToggle: (id: string) => void;
 }
 
 /** Bảng "Các khoản phải nộp": chọn khoản của bạn còn chưa nộp; khoản của bên kia chỉ để xem. */
-export function FeeTable({ fees, role, selected, onToggle }: FeeTableProps) {
+export function FeeTable({ fees, selected, onToggle }: FeeTableProps) {
   const items = fees.items ?? [];
   const notice = fees.tax_notice;
   const total = selectedTotal(items, selected);
@@ -148,19 +146,19 @@ export function FeeTable({ fees, role, selected, onToggle }: FeeTableProps) {
               {items.map((i) => {
                 const st = i.status ? FEE_STATUS_VIEW[i.status] : null;
                 return (
-                  <tr key={i.id ?? i.name} className={isMine(i, role) === false ? "py-row--other" : undefined}>
+                  <tr key={i.id ?? i.name} className={isMine(i) === false ? "py-row--other" : undefined}>
                     <td className="py-table__mark">
-                      <RowMark item={i} role={role} checked={Boolean(i.id && selected.includes(i.id))} onToggle={() => i.id && onToggle(i.id)} />
+                      <RowMark item={i} checked={Boolean(i.id && selected.includes(i.id))} onToggle={() => i.id && onToggle(i.id)} />
                     </td>
                     <td>
                       <span className="py-item">{i.name ?? "—"}</span>
                       <span className="py-item__sub">
-                        {feeSubline(i, fmtDate) || (isMine(i, role) === false ? "Bên kia nộp riêng, không tính vào đơn của bạn" : "")}
+                        {feeSubline(i, fmtDate) || (isMine(i) === false ? "Bên kia nộp riêng, không tính vào đơn của bạn" : "")}
                       </span>
                       {st && i.status !== "unpaid" && i.status !== "paid" ? <Badge tone={st.tone}>{st.label}</Badge> : null}
                     </td>
                     <td>
-                      <PayerBadge item={i} role={role} />
+                      <PayerBadge item={i} />
                     </td>
                     <td className="num tn">{formatVnd(i.amount_vnd)}</td>
                   </tr>

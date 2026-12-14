@@ -9,13 +9,12 @@ import { ApiError, unwrap } from "@/api/errors";
 import type { components } from "@/api/generated/transaction-service";
 import { MockNote } from "@/components/MockNote";
 import { ButtonLink, EmptyState } from "@/design";
-import { useMe } from "../session/useCitizenSession";
 import { CitizenBlock } from "../shared/CitizenBlock";
 import { useCaseId } from "../case/useCaseByCode";
 import { CaseRecap, DeadlineBanner, FeeTable } from "./PaymentFees";
 import { PaymentMethods } from "./PaymentMethods";
 import { AmountHelp, EscrowStatusBlock, NextSteps, OrderSummary, OtherParty, Receipts } from "./PaymentSide";
-import { canPay, defaultSelection, myPayerRole, selectedTotal, type CaseFees } from "./paymentView";
+import { canPay, defaultSelection, selectedTotal, type CaseFees } from "./paymentView";
 import { useCaseFees } from "./queries";
 
 type CaseDetail = components["schemas"]["CitizenCaseDetail"];
@@ -79,13 +78,11 @@ export function PaymentPage({ code }: { code: string }) {
 }
 
 function PaymentBody({ c, fees, caseId }: { c: CaseDetail; fees: CaseFees; caseId: string }) {
-  const me = useMe();
-  const role = myPayerRole(c.parties ?? [], me.data?.data?.national_id_masked);
   const items = fees.items ?? [];
   const [now] = useState(() => new Date());
   // Mặc định chọn mọi khoản của bạn còn chưa nộp; chỉ tính lại khi công dân đổi lựa chọn.
   const [picked, setPicked] = useState<string[] | null>(null);
-  const selected = picked ?? defaultSelection(items, role);
+  const selected = picked ?? defaultSelection(items);
   const total = selectedTotal(items, selected);
   const toggle = (id: string) => setPicked(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
   const caseCode = c.case_code ?? "";
@@ -96,14 +93,14 @@ function PaymentBody({ c, fees, caseId }: { c: CaseDetail; fees: CaseFees; caseI
       <div className="p-grid cc-grid py-grid">
         <div className="p-col">
           <CaseRecap c={c} />
-          <FeeTable fees={fees} role={role} selected={selected} onToggle={toggle} />
+          <FeeTable fees={fees} selected={selected} onToggle={toggle} />
           <PaymentMethods caseId={caseId} caseCode={caseCode} selected={selected} total={total} payable={canPay(fees)} />
           <Receipts caseCode={caseCode} />
         </div>
         <aside className="p-col" aria-label="Thông tin bổ trợ">
           <OrderSummary items={items} selected={selected} total={total} />
           <NextSteps />
-          <OtherParty items={items} role={role} />
+          <OtherParty items={items} />
           <EscrowStatusBlock caseId={caseId} />
           <AmountHelp caseCode={caseCode} />
         </aside>

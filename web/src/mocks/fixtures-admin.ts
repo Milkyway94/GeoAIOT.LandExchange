@@ -38,6 +38,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "case.print", "parcel.read", "parcel.legal.update", "parcel.admin_unit.resolve", "parcel.sync.trigger",
     "parcel.sync.resolve", "restriction.create", "restriction.release", "report.read", "export.small", "audit.read_own",
     "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.read", "retention.read",
+    // identity V005 (T3.C1, đề xuất).
+    "case.register", "escrow.dispute.record",
   ],
   unit_leader: [
     "case.list", "case.read", "case.intake", "case.verify.claim", "case.eligibility.decide", "case.approve",
@@ -48,13 +50,15 @@ export const ROLE_PERMISSIONS: Readonly<Record<MockOfficerRole, readonly string[
     "audit.export", "audit.read_own", "security.alert.read", "user.list", "integration.log.read", "template.read", "template.publish",
     "escrow.read", "escrow.release_order", "escrow.refund_order", "escrow.manual_match", "treasury.reconcile.run",
     "treasury.reconcile.read", "integration.log.verbose_enable", "integration.log.export", "retention.read",
+    // identity V005 (T3.C1, đề xuất).
+    "case.register", "escrow.dispute.record", "integration.read",
   ],
   // Quản trị hệ thống không có quyền nào với nội dung hồ sơ nghiệp vụ (CLAUDE.md ràng buộc 9).
   system_admin: [
     "parcel.sync.trigger", "audit.read", "audit.export", "audit.read_own", "security.alert.read", "user.list",
     "user.manage", "user.scope.assign", "user.review.open", "config.business_rule", "integration.log.read",
     "template.read", "template.draft", "treasury.reconcile.run", "integration.log.verbose_enable", "integration.log.export",
-    "retention.read",
+    "retention.read", "integration.read",
   ],
 };
 
@@ -105,10 +109,24 @@ export const MOCK_ADMIN_CASES: readonly OfficerCaseSummary[] = [
     declared_price_vnd: 1_850_000_000, price_deviation_pct: 2.4, risk_flags: [],
     submitted_at: "2026-12-13T08:40:00+07:00", current_step_due_at: "2026-12-14T17:00:00+07:00", sla_breached: false, version: 1,
   },
+  {
+    // Đã công chứng, chờ bắt đầu đăng ký biến động (bước 7, QT-F14; T3.3b).
+    id: id(7), case_code: "GL-HS-2026-0007", case_type: "transfer", state: "contract_signing", step_no: 6,
+    parcel: { parcel_code: "518-GL-2026", area_m2: 240, admin_unit: NINH_KIEU },
+    declared_price_vnd: 2_400_000_000, price_deviation_pct: 3.1, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-10T09:00:00+07:00", current_step_due_at: "2026-12-20T17:00:00+07:00", sla_breached: false, version: 7,
+  },
+  {
+    // Đang đăng ký biến động, các khoản thu đã nộp; cho thuê không cấp Giấy chứng nhận mới (QT-F15; T3.3b).
+    id: id(8), case_code: "GL-HS-2026-0008", case_type: "lease", state: "registering", step_no: 7,
+    parcel: { parcel_code: "602-GL-2026", area_m2: 1_150, admin_unit: HUNG_PHU },
+    declared_price_vnd: 900_000_000, price_deviation_pct: null, risk_flags: [],
+    assigned_officer: OFFICER, submitted_at: "2026-11-05T10:15:00+07:00", current_step_due_at: "2026-12-22T17:00:00+07:00", sla_breached: false, version: 9,
+  },
 ];
 
 export const MOCK_CASE_FACETS = {
-  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1 },
+  by_state: { submitted: 1, verifying: 2, awaiting_supplement: 1, received: 1, completed: 1, contract_signing: 1, registering: 1 },
   sla_breached: 1,
   awaiting_supplement: 1,
   suspended: 0,
@@ -180,7 +198,7 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
       { id: id(702), document_type: { code: "certificate_scan", name: "Giấy chứng nhận quyền sử dụng đất (bản scan)" }, file_name: "gcn-gia-lap.pdf", version_no: 2, size_bytes: 1_310_000, signature_status: "not_applicable", review_status: "pending" },
     ],
     active_restrictions: [],
-    fees: { items: [], totals: {} },
+    fees: { items: summary.id === id(8) ? REGISTERING_FEES : [], totals: {} },
     history: [
       { id: id(801), to_state: "submitted", action_code: "case.submit", actor_kind: "citizen", actor_label: "Công dân giả lập A", occurred_at: summary.submitted_at ?? undefined },
       ...(summary.state === "submitted"
@@ -195,6 +213,12 @@ export function mockCaseDetail(summary: OfficerCaseSummary): OfficerCaseDetail {
     sla: { step_limit_working_days: 3, elapsed_working_days: summary.sla_breached ? 6 : 1, total_elapsed_days: 12 },
   };
 }
+
+/** Khoản thu của hồ sơ đang đăng ký biến động: đã nộp hoặc được miễn, hoàn tất được (QT-F15). Số tiền giả lập. */
+const REGISTERING_FEES = [
+  { id: id(1201), fee_type: "change_registration_fee" as const, name: "Phí đăng ký biến động", amount_vnd: 350_000, payer_role: "transferee" as const, status: "paid" as const, paid_at: "2026-12-10T09:00:00+07:00", receipt_no: "GL-BL-0081" },
+  { id: id(1202), fee_type: "appraisal_fee" as const, name: "Phí thẩm định hồ sơ", amount_vnd: 500_000, payer_role: "transferor" as const, status: "waived" as const },
+];
 
 /** Hàng chờ xác thực: hồ sơ đã tiếp nhận (chờ nhận xử lý, bước "Nhận hồ sơ" của A-04) và đang xác thực. */
 export const MOCK_VERIFY_QUEUE: readonly VerificationQueueItem[] = MOCK_ADMIN_CASES.filter((c) => c.state === "verifying" || c.state === "received").map((c) => ({

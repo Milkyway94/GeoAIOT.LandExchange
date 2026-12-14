@@ -109,3 +109,143 @@ export function escrowNote(e: EscrowDeposit): string | null {
   if (e.status === "disputed") return e.dispute_note ?? "Đang có tranh chấp — tiền giữ nguyên tại Kho bạc";
   return e.resolution_basis ?? null;
 }
+
+// ---------- Bổ sung T3.3b theo hợp đồng T3.C1 (QT-F16, QT-F17, QT-F20, QT-F24) ----------
+
+export type EscrowSummary = components["schemas"]["EscrowSummary"];
+export type ReconciliationRunResult = components["schemas"]["ReconciliationRunResult"];
+export type EscrowDisputeResolutionKind = components["schemas"]["EscrowDisputeResolutionKind"];
+
+/** Bộ lọc bảng tiền cọc (GET /admin/escrow): trạng thái, mã hồ sơ (khớp đúng hoặc tiền tố), ngày nộp cọc từ, đến. */
+export interface EscrowFilters {
+  status: EscrowStatus | "";
+  caseCode: string;
+  /** yyyy-mm-dd theo giờ Việt Nam, tính cả; rỗng là không giới hạn. */
+  from: string;
+  to: string;
+}
+
+export const EMPTY_ESCROW_FILTERS: EscrowFilters = { status: "", caseCode: "", from: "", to: "" };
+
+export const CASE_CODE_MAX = 32;
+
+export function escrowFilterError(f: EscrowFilters): string | null {
+  if (f.caseCode.trim().length > CASE_CODE_MAX) return `Mã hồ sơ tối đa ${CASE_CODE_MAX} ký tự.`;
+  if (f.from && f.to && f.to < f.from) return "Ngày nộp “đến” phải sau hoặc bằng ngày “từ”.";
+  return null;
+}
+
+/** Tham số truy vấn đúng tên của hợp đồng; bỏ tham số rỗng. */
+export function escrowQuery(f: EscrowFilters, fixed?: readonly EscrowStatus[]) {
+  const statuses = fixed ?? (f.status ? [f.status] : []);
+  const code = f.caseCode.trim().toUpperCase();
+  return {
+    ...(statuses.length ? { status: [...statuses] } : {}),
+    ...(code ? { case_code: code } : {}),
+    ...(f.from ? { deposited_from: f.from } : {}),
+    ...(f.to ? { deposited_to: f.to } : {}),
+  };
+}
+
+export function hasEscrowFilters(f: EscrowFilters): boolean {
+  return Boolean(f.status || f.caseCode.trim() || f.from || f.to);
+}
+
+const vnDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Kỳ thu ngân sách mặc định như máy chủ: từ ngày đầu tháng hiện tại đến hôm nay, theo giờ Việt Nam. */
+export function defaultRevenuePeriod(now: Date): { from: string; to: string } {
+  const today = vnDayFmt.format(now);
+  return { from: `${today.slice(0, 8)}01`, to: today };
+}
+
+export function periodError(p: { from: string; to: string }): string | null {
+  if (!p.from || !p.to) return "Chọn đủ ngày đầu và ngày cuối kỳ.";
+  if (p.to < p.from) return "Ngày cuối kỳ phải sau hoặc bằng ngày đầu kỳ.";
+  return null;
+}
+
+/** dd/mm/yyyy từ yyyy-mm-dd (ngày, không đổi múi giờ). */
+export function dayText(d: string | null | undefined): string {
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return "—";
+  const [y, m, day] = d.split("-");
+  return `${day}/${m}/${y}`;
+}
+
+/** Số khoản theo trạng thái; khoá thiếu thì null (không hiện 0 thay cho không biết). */
+export function countOf(s: EscrowSummary | undefined, status: EscrowStatus): number | null {
+  const v = s?.escrow_by_status?.[status];
+  return v && typeof v.count === "number" ? v.count : null;
+}
+
+/** Câu kết quả lần chạy đối soát (QT-F20); cửa sổ sao kê do hệ thống tính, không do cán bộ chọn. */
+export function runResultText(r: ReconciliationRunResult): string {
+  const parts = [
+    `${r.line_count} dòng sao kê`,
+    `${r.matched_count} khớp`,
+    `${r.mismatch_count} lệch`,
+    `${r.missing_in_treasury_count} Kho bạc chưa ghi nhận`,
+  ];
+  const again = r.already_reconciled_count > 0 ? `; ${r.already_reconciled_count} dòng đã đối soát trước đó, bỏ qua` : "";
+  return `Đã đối soát sao kê ${dayText(r.statement_from)}–${dayText(r.statement_to)}: ${parts.join(", ")}${again}.`;
+}
+
+/** Ghi nhận mở tranh chấp chỉ ở holding, overdue; ghi nhận căn cứ đóng chỉ ở disputed (QT-F16, QT-F17). */
+export function disputeActionOf(status: EscrowStatus | undefined): "open" | "close" | null {
+  if (status === "holding" || status === "overdue") return "open";
+  if (status === "disputed") return "close";
+  return null;
+}
+
+/** Hai căn cứ do bên khác lập để ra khỏi tranh chấp (BR-045); sàn không phán quyết. */
+export const DISPUTE_KIND_LABEL: Readonly<Record<EscrowDisputeResolutionKind, string>> = {
+  parties_agreement_notarized: "Văn bản thoả thuận của hai bên có công chứng",
+  court_judgment: "Bản án, quyết định của toà án",
+};
+
+export const DISPUTE_KINDS: readonly EscrowDisputeResolutionKind[] = ["parties_agreement_notarized", "court_judgment"];
+
+export const DISPUTE_NOTE_MAX = 2000;
+export const DOCUMENT_NO_MAX = 100;
+
+export function disputeOpenError(note: string): string | null {
+  const n = note.trim();
+  if (!n) return "Ghi nội dung hai bên không thống nhất.";
+  if (n.length > DISPUTE_NOTE_MAX) return `Nội dung tối đa ${DISPUTE_NOTE_MAX} ký tự.`;
+  return null;
+}
+
+export interface DisputeCloseDraft {
+  kind: EscrowDisputeResolutionKind | "";
+  basis: string;
+  documentNo: string;
+  documentDate: string;
+  sha256: string;
+}
+
+export function disputeCloseErrors(d: DisputeCloseDraft, today: string): string[] {
+  const errs: string[] = [];
+  if (!d.kind) errs.push("Chọn loại căn cứ.");
+  if (!d.documentNo.trim()) errs.push("Nhập số văn bản.");
+  else if (d.documentNo.trim().length > DOCUMENT_NO_MAX) errs.push(`Số văn bản tối đa ${DOCUMENT_NO_MAX} ký tự.`);
+  if (!d.documentDate) errs.push("Chọn ngày văn bản.");
+  else if (d.documentDate > today) errs.push("Ngày văn bản không được sau hôm nay.");
+  if (!d.basis.trim()) errs.push("Tóm tắt nội dung văn bản.");
+  else if (d.basis.trim().length > DISPUTE_NOTE_MAX) errs.push(`Tóm tắt tối đa ${DISPUTE_NOTE_MAX} ký tự.`);
+  if (!/^[0-9a-f]{64}$/.test(d.sha256)) errs.push("Chọn tệp văn bản để tính mã băm SHA-256.");
+  return errs;
+}
+
+export function disputeCloseBody(d: DisputeCloseDraft) {
+  return {
+    resolution_kind: d.kind as EscrowDisputeResolutionKind,
+    resolution_basis: d.basis.trim(),
+    document_no: d.documentNo.trim(),
+    document_date: d.documentDate,
+    document_sha256: d.sha256,
+  };
+}
+
+export function todayVn(now: Date): string {
+  return vnDayFmt.format(now);
+}

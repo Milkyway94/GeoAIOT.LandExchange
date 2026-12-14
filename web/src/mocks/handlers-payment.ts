@@ -91,6 +91,7 @@ export const paymentHandlers = [
     if (items.length !== body.fee_item_ids.length || items.some((i) => i.status !== "unpaid")) {
       return envelope(422, "UNPROCESSABLE", "Có khoản không còn ở trạng thái chưa nộp.");
     }
+    if (items.some((i) => i.is_mine === false)) return envelope(422, "UNPROCESSABLE", "Có khoản thuộc bên kia, bạn không nộp thay được.");
     orderSeq += 1;
     const order: PaymentOrder = {
       id: `6f0e0000-0000-4000-8000-0000000001${String(orderSeq).padStart(2, "0")}`,

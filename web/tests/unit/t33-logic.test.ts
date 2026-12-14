@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { actorDisplay, isRawActorLabel } from "@/features/admin/common/actor";
 import { toAdminUnit, unitLabel } from "@/features/admin/common/adminUnits";
-import { applyFilters, exportOutcome, latencyText, p95, statsByConnector, type ApiCall } from "@/features/admin/integrations/apiCalls";
+import { latencyText, p95, statsByConnector, type ApiCall } from "@/features/admin/integrations/apiCalls";
 import { mismatchSummary, resolveActionsFor, treasuryUnavailable, validateResolve } from "@/features/admin/finance/financeView";
 import { documentLabel } from "@/features/citizen/case/CaseSections";
 import {
@@ -10,7 +10,8 @@ import {
   dueText,
   isMine,
   isSelectable,
-  myPayerRole,
+  otherPartyItems,
+  otherPartyTitle,
   selectedTotal,
   type FeeItem,
 } from "@/features/citizen/payment/paymentView";
@@ -18,32 +19,39 @@ import { deviationOrNull, knownReference } from "@/lib/referencePrice";
 
 const fmt = (iso: string) => iso.slice(0, 10);
 
+const ME = "6f0e0000-0000-4000-8000-0000000000a1";
+const OTHER = "6f0e0000-0000-4000-8000-0000000000a2";
+
 const ITEMS: FeeItem[] = [
-  { id: "a", payer_role: "transferor", status: "unpaid", amount_vnd: 57_000_000 },
-  { id: "b", payer_role: "transferor", status: "unpaid", amount_vnd: 350_000 },
-  { id: "c", payer_role: "transferor", status: "paid", amount_vnd: 500_000 },
-  { id: "d", payer_role: "transferee", status: "unpaid", amount_vnd: 14_250_000 },
-  { id: "e", payer_role: "transferor", status: "pending_settlement", amount_vnd: 1_000 },
+  { id: "a", payer_role: "transferor", payer_party_id: ME, is_mine: true, status: "unpaid", amount_vnd: 57_000_000 },
+  { id: "b", payer_role: "transferor", payer_party_id: ME, is_mine: true, status: "unpaid", amount_vnd: 350_000 },
+  { id: "c", payer_role: "transferor", payer_party_id: ME, is_mine: true, status: "paid", amount_vnd: 500_000 },
+  { id: "d", payer_role: "transferee", payer_party_id: OTHER, is_mine: false, status: "unpaid", amount_vnd: 14_250_000 },
+  { id: "e", payer_role: "transferor", payer_party_id: ME, is_mine: true, status: "pending_settlement", amount_vnd: 1_000 },
 ];
 
 describe("C-11 logic nộp nghĩa vụ tài chính", () => {
-  it("xác định bên nộp theo số định danh đã che của GET /me", () => {
-    const parties = [
-      { role: "transferor" as const, national_id_masked: "0920•••••417" },
-      { role: "transferee" as const, national_id_masked: "0921•••••032" },
-    ];
-    expect(myPayerRole(parties, "0920•••••417")).toBe("transferor");
-    expect(myPayerRole(parties, "0921•••••032")).toBe("transferee");
-    expect(myPayerRole(parties, "khac")).toBeNull();
-    expect(myPayerRole(parties, undefined)).toBeNull();
+  it("khoản của tôi theo cờ is_mine của server, không so số định danh đã che", () => {
+    expect(isMine(ITEMS[0] as FeeItem)).toBe(true);
+    expect(isMine(ITEMS[3] as FeeItem)).toBe(false);
+    // Khoản chưa gán bên cụ thể hoặc phản hồi thiếu cờ: không tự gán cho ai.
+    expect(isMine({ id: "x", payer_party_id: null, is_mine: false, status: "unpaid" })).toBeNull();
+    expect(isMine({ id: "y", payer_party_id: ME, status: "unpaid" })).toBeNull();
+    expect(isSelectable({ id: "x", payer_party_id: null, is_mine: false, status: "unpaid" })).toBe(true);
   });
 
   it("chỉ chọn được khoản của mình còn chưa nộp; khoản đang chờ xác nhận không nộp lại", () => {
-    expect(defaultSelection(ITEMS, "transferor")).toEqual(["a", "b"]);
-    expect(isSelectable(ITEMS[4] as FeeItem, "transferor")).toBe(false);
-    expect(isMine(ITEMS[3] as FeeItem, "transferor")).toBe(false);
-    expect(isMine(ITEMS[3] as FeeItem, null)).toBeNull();
+    expect(defaultSelection(ITEMS)).toEqual(["a", "b"]);
+    expect(isSelectable(ITEMS[4] as FeeItem)).toBe(false);
+    expect(isSelectable(ITEMS[3] as FeeItem)).toBe(false);
     expect(selectedTotal(ITEMS, ["a", "b"])).toBe(57_350_000);
+  });
+
+  it("khối bên kia đặt tên theo vai trò nộp của khoản bên kia", () => {
+    const others = otherPartyItems(ITEMS);
+    expect(others.map((i) => i.id)).toEqual(["d"]);
+    expect(otherPartyTitle(others)).toBe("Tình trạng bên nhận");
+    expect(otherPartyTitle([{ payer_role: "transferor", is_mine: false, payer_party_id: OTHER }])).toBe("Tình trạng bên chuyển nhượng");
   });
 
   it("chưa có thông báo thuế thì không nộp được", () => {
@@ -102,16 +110,8 @@ describe("A-14 logic nhật ký gọi kết nối", () => {
     expect(p95([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 100])).toBe(19);
   });
 
-  it("lọc theo đầu nối, mã kết quả và ngày giờ Việt Nam", () => {
-    expect(applyFilters(calls, { endpoint: "ilis", status: "", from: "", to: "" })).toHaveLength(2);
-    expect(applyFilters(calls, { endpoint: "", status: "403", from: "", to: "" })).toHaveLength(1);
-    expect(applyFilters(calls, { endpoint: "", status: "", from: "2026-12-08", to: "" })).toHaveLength(2);
-  });
-
-  it("đọc phòng thủ phản hồi kết xuất", () => {
-    expect(exportOutcome({ export_code: "KX", status: "pending_approval" })).toEqual({ code: "KX", pendingApproval: true });
-    expect(exportOutcome(null)).toEqual({ code: null, pendingApproval: false });
-  });
+  // Lọc trên trang và đọc phòng thủ phản hồi kết xuất đã thay bằng lọc ở máy chủ và lược đồ IntegrationCallExport (T3.3b,
+  // kiểm ở tests/unit/t33b-logic.test.ts).
 });
 
 describe("G của V2 lần 5", () => {

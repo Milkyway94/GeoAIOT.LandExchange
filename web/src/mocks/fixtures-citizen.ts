@@ -289,15 +289,16 @@ const BASE_DOCS: readonly CaseDocument[] = [
   doc("d-3", "cadastral_extract", "Trích lục bản đồ địa chính", "accepted"),
 ];
 
+// FeeItem.is_mine/payer_party_id theo T3.C1: server tính "khoản của tôi"; công dân giả lập là bên chuyển nhượng.
 export const MOCK_FEES: CaseFees = {
   case_code: "GL-HS-0001",
   tax_notice: null,
   due_at: null,
   items: [
-    { id: "6f0e0000-0000-4000-8000-0000000000f1", fee_type: "registration_fee", payer_name: "Trần Thị B (giả lập)", name: "Lệ phí trước bạ", rate_desc: "0,5% — bên nhận chuyển nhượng nộp", amount_vnd: 14_000_000, payer_role: "transferee", status: "unpaid" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f2", fee_type: "personal_income_tax", payer_name: "Nguyễn Văn A", budget_sub_item: "1012", name: "Thuế thu nhập cá nhân", rate_desc: "2% — bên chuyển nhượng nộp", amount_vnd: 56_000_000, payer_role: "transferor", status: "unpaid" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f3", fee_type: "appraisal_fee", payer_name: "Nguyễn Văn A", name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 500_000, payer_role: "transferor", status: "paid", paid_at: "2026-12-01T09:10:00+07:00", receipt_no: "GL-BL-0001" },
-    { id: "6f0e0000-0000-4000-8000-0000000000f4", fee_type: "change_registration_fee", payer_name: "Nguyễn Văn A", name: "Phí đăng ký biến động", rate_desc: null, amount_vnd: 350_000, payer_role: "transferor", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f1", fee_type: "registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a2", is_mine: false, payer_name: "Trần Thị B (giả lập)", name: "Lệ phí trước bạ", rate_desc: "0,5% — bên nhận chuyển nhượng nộp", amount_vnd: 14_000_000, payer_role: "transferee", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f2", fee_type: "personal_income_tax", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", budget_sub_item: "1012", name: "Thuế thu nhập cá nhân", rate_desc: "2% — bên chuyển nhượng nộp", amount_vnd: 56_000_000, payer_role: "transferor", status: "unpaid" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f3", fee_type: "appraisal_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Phí thẩm định hồ sơ", rate_desc: null, amount_vnd: 500_000, payer_role: "transferor", status: "paid", paid_at: "2026-12-01T09:10:00+07:00", receipt_no: "GL-BL-0001" },
+    { id: "6f0e0000-0000-4000-8000-0000000000f4", fee_type: "change_registration_fee", payer_party_id: "6f0e0000-0000-4000-8000-0000000000a1", is_mine: true, payer_name: "Nguyễn Văn A", name: "Phí đăng ký biến động", rate_desc: null, amount_vnd: 350_000, payer_role: "transferor", status: "unpaid" },
   ],
   totals: { my_payable_vnd: 56_350_000, my_paid_vnd: 500_000, other_party_payable_vnd: 14_000_000, all_parties_total_vnd: 70_850_000 },
   notice: "Số tiền tạm tính theo giá thoả thuận (dữ liệu giả lập). Số thuế chính thức do cơ quan thuế xác định.",

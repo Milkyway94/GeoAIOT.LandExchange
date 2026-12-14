@@ -72,3 +72,5 @@
 .acl-rules li svg { flex-shrink: 0; margin-top: 3px; color: var(--pri); }
 .acl-gap { margin-top: var(--sp-3); }
 .acl-filters { align-items: flex-end; }
+.acl-filter-err { flex-basis: 100%; }
+.acl-lat { max-width: 7rem; }

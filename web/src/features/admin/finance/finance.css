@@ -16,3 +16,15 @@
 .fin-note { margin-top: var(--sp-3); padding: var(--sp-3); font-size: var(--fs-12); line-height: 1.55; color: var(--tx2); background: var(--bg2); border-radius: var(--r-4); }
 .fin-rules li { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-1) 0; }
 .fin-rules li svg { flex-shrink: 0; margin-top: 3px; color: var(--pri); }
+.fin-filter-err { flex-basis: 100%; }
+.fin-done { color: var(--ok); }
+.fin-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3); }
+.fin-revenue { display: flex; flex-direction: column; gap: var(--sp-3); }
+.fin-revenue__total { font-size: var(--fs-25); font-weight: 700; color: var(--pri); }
+.fin-run { flex-basis: 100%; }
+.dsp-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.dsp-hash { word-break: break-all; font-size: var(--fs-12); }
+/* Bảng tiền cọc: mã hồ sơ không bẻ dòng; nút ghi nhận tranh chấp nằm dưới nhãn trạng thái để bảng không tràn khung. */
+.fin-panel .table td .a-link.mono { white-space: nowrap; }
+.fin-status-act { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.fin-status-act .btn { white-space: nowrap; }

@@ -15,7 +15,6 @@ export type PaymentOrderStatus = components["schemas"]["PaymentOrderStatus"];
 export type EscrowDeposit = components["schemas"]["EscrowDeposit"];
 export type EscrowStatus = components["schemas"]["EscrowStatus"];
 export type Receipt = components["schemas"]["Receipt"];
-export type CaseParty = components["schemas"]["CaseParty"];
 export interface ToneLabel {
   label: string;
   tone: BadgeTone;
@@ -73,38 +72,35 @@ export const ORDER_STATUS_VIEW: Readonly<Record<PaymentOrderStatus, ToneLabel>> 
   cancelled: { label: "Đơn đã huỷ", tone: "m" },
 };
 
-const TRANSFEROR_SIDE: readonly string[] = ["transferor", "donor", "mortgagor", "lessor"];
-const TRANSFEREE_SIDE: readonly string[] = ["transferee", "donee", "mortgagee", "lessee", "heir"];
-
 /**
- * Vai trò người nộp của công dân đang đăng nhập: so số định danh đã che của GET /me với các bên của hồ sơ.
- * Không xác định được thì null — giao diện không tự gán khoản cho công dân (cần sửa hợp đồng: FeeItem chưa có
- * cờ "khoản của tôi", báo cáo T3.3).
+ * Khoản của công dân đang đăng nhập theo cờ FeeItem.is_mine do server tính (case_party của payer_party_id có
+ * citizen_id là công dân đang đăng nhập; T3.C1). Web không tự so số định danh đã che.
+ * true: khoản của công dân; false: của bên kia; null: khoản chưa gán bên cụ thể (payer_party_id null) hoặc
+ * phản hồi thiếu cờ — giao diện không tự gán khoản cho ai.
  */
-export function myPayerRole(parties: readonly CaseParty[], myNationalIdMasked: string | null | undefined): FeePayerRole | null {
-  if (!myNationalIdMasked) return null;
-  const me = parties.find((p) => p.national_id_masked && p.national_id_masked === myNationalIdMasked);
-  const role = me?.role;
-  if (!role) return null;
-  if (TRANSFEROR_SIDE.includes(role)) return "transferor";
-  if (TRANSFEREE_SIDE.includes(role)) return "transferee";
-  return null;
-}
-
-/** true: khoản của công dân; false: của bên kia; null: chưa xác định được. */
-export function isMine(item: FeeItem, role: FeePayerRole | null): boolean | null {
-  if (role === null || !item.payer_role) return null;
-  return item.payer_role === role;
+export function isMine(item: FeeItem): boolean | null {
+  if (!item.payer_party_id || typeof item.is_mine !== "boolean") return null;
+  return item.is_mine;
 }
 
 /** Chọn được khi chưa nộp và không phải khoản của bên kia. */
-export function isSelectable(item: FeeItem, role: FeePayerRole | null): boolean {
-  return item.status === "unpaid" && isMine(item, role) !== false && typeof item.id === "string";
+export function isSelectable(item: FeeItem): boolean {
+  return item.status === "unpaid" && isMine(item) !== false && typeof item.id === "string";
+}
+
+/** Các khoản của bên kia (chỉ để xem ở khối "Tình trạng bên ..."). */
+export function otherPartyItems(items: readonly FeeItem[]): FeeItem[] {
+  return items.filter((i) => isMine(i) === false);
+}
+
+/** Tiêu đề khối bên kia theo vai trò nộp của các khoản đó (FeePayerRole), không theo vai trò đoán của công dân. */
+export function otherPartyTitle(others: readonly FeeItem[]): string {
+  return others.some((i) => i.payer_role === "transferee") ? "Tình trạng bên nhận" : "Tình trạng bên chuyển nhượng";
 }
 
 /** Mặc định chọn mọi khoản chọn được (như artboard). */
-export function defaultSelection(items: readonly FeeItem[], role: FeePayerRole | null): string[] {
-  return items.filter((i) => isSelectable(i, role)).map((i) => i.id as string);
+export function defaultSelection(items: readonly FeeItem[]): string[] {
+  return items.filter((i) => isSelectable(i)).map((i) => i.id as string);
 }
 
 export function selectedTotal(items: readonly FeeItem[], selected: readonly string[]): number {
