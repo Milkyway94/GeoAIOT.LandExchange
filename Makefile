@@ -21,11 +21,15 @@ ILIS_MOCK_DIR := infra/mocks/ilis
 VNEID_MOCK_DIR := infra/mocks/vneid
 TREASURY_MOCK_DIR := infra/mocks/treasury
 CA_MOCK_DIR := infra/mocks/ca
+# Giả lập Cổng thanh toán DVCQG, Thuế, công chứng (task T3.1).
+PAYMENT_MOCK_DIR := infra/mocks/payment-gateway
+TAX_MOCK_DIR := infra/mocks/tax
+NOTARY_MOCK_DIR := infra/mocks/notary
 GO_IMAGE := golang:1.25-alpine
 PY_IMAGE := python:3.12-alpine
 # Hồ sơ "v2" (task T2.12): tám service đã có mã nguồn, giả lập CA, TSA, Kho bạc (T2.15), SMS, Zalo, hộp thư mailpit.
 COMPOSE_V2 := $(COMPOSE) --profile v2
-V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit
+V2_MOCKS := ca-mock tsa-mock treasury-mock sms-mock zalo-mock mailpit payment-gateway-mock tax-mock notary-mock
 # Cổng web (T2.23): citizen-web, admin-web build từ infra/web/Dockerfile, sau gateway (ingress cùng nguồn).
 V2_WEB := citizen-web admin-web
 V2_SERVICES := identity-service land-parcel-service transaction-service pricing-service document-service \
@@ -44,7 +48,7 @@ help:
 	@echo "make db-reset         xoá volume PostgreSQL và nạp lại lược đồ db/"
 	@echo "make geo-tile-reload  nạp lại hàm MVT (infra/geo-tile/sql), khởi động lại pg-tileserv"
 	@echo "make gateway-reload   khởi động lại hai cụm gateway sau khi sửa infra/gateway"
-	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc và CA"
+	@echo "make mocks-test       chạy test tự động của giả lập iLIS, VNeID, Kho bạc, CA, Cổng thanh toán, Thuế, công chứng"
 	@echo "make keycloak-reset   xoá dữ liệu Keycloak, nạp lại realm từ infra/keycloak/realms"
 	@echo "make gateway-test     kiểm header bảo mật hai cụm gateway (CSP API, CSP của Keycloak)"
 	@echo "make gateway-route-test  kiểm mọi đường dẫn contracts/openapi khớp đúng tuyến, đúng service trên APISIX thật (hồ sơ v2)"
@@ -119,7 +123,8 @@ gateway-reload:
 	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout $(WAIT_TIMEOUT) gateway-public gateway-admin
 
 mocks-test:
-	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR) $(CA_MOCK_DIR); do \
+	@for d in $(ILIS_MOCK_DIR) $(VNEID_MOCK_DIR) $(TREASURY_MOCK_DIR) $(CA_MOCK_DIR) \
+	  $(PAYMENT_MOCK_DIR) $(TAX_MOCK_DIR) $(NOTARY_MOCK_DIR); do \
 	  echo "== $$d"; \
 	  if command -v go >/dev/null 2>&1; then \
 	    (cd $$d && go vet ./... && go test -race -count=1 -cover ./...) || exit 1; \

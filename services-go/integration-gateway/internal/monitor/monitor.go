@@ -178,3 +178,11 @@ func stats(s []sample) (p95, avg time.Duration, failed int64) {
 	}
 	return lat[idx], sum / time.Duration(len(lat)), failed
 }
+
+// SetLatencyWarning đổi ngưỡng cảnh báo độ trễ khi cán bộ sửa integration_endpoint.latency_warning_ms
+// (PATCH /api/v1/admin/integrations/{code}, task T3.1); áp từ lần đánh giá kế tiếp.
+func (m *Monitor) SetLatencyWarning(d time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.warning = d
+}

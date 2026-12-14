@@ -45,6 +45,8 @@ func loadConfig() (Config, error) {
 		Addr:            env("TREASURY_MOCK_ADDR", ":8080"),
 		DefaultScenario: env("TREASURY_MOCK_SCENARIO", ScenarioNormal),
 		Token:           env("TREASURY_MOCK_TOKEN", ""),
+		WebhookURL:      env("TREASURY_MOCK_WEBHOOK_URL", ""),
+		WebhookSecret:   env("TREASURY_MOCK_WEBHOOK_SECRET", ""),
 	}
 	var err error
 	if cfg.TimeoutDelay, err = envDuration("TREASURY_MOCK_TIMEOUT_DELAY", 35*time.Second); err != nil {
