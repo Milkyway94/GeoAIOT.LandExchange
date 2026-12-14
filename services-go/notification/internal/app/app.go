@@ -247,7 +247,7 @@ func (a *App) wireHTTP(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, Citizen: cit, Officer: off, Directory: a.identity,
+	h := &httpapi.Handler{Inbox: a.store, Templates: a.store, News: a.store, Citizen: cit, Officer: off, Directory: a.identity,
 		Names: a.identity, Ready: a.ready, Logger: a.logger}
 	a.http = &http.Server{Handler: otel.HTTPMiddleware(a.logger, "notification-service", h.Routes()),
 		ReadHeaderTimeout: 5 * time.Second}

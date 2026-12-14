@@ -426,8 +426,8 @@ func (fakeCases) GetCaseAccessContext(_ context.Context, r *txv1.GetCaseAccessCo
 		Parties: []*txv1.CasePartyRef{{Id: "p1", CitizenId: &a}, {Id: "p2", CitizenId: &b}}}, nil
 }
 
-// Cán bộ giả (sub → officer.id, mã quyền). kc-both có cả template.draft và template.publish để
-// kiểm chặn tự phát hành (QT-TP2).
+// Cán bộ giả (sub → officer.id, mã quyền). kc-both có cả quyền soạn và phát hành để kiểm chặn tự
+// phát hành (QT-TP2, QT-NW2); kc-admin soạn được tin nhưng không phát hành (AC-008).
 const (
 	officerAdmin  = "0193b8a4-7c1e-7d2a-9f3b-00000000e001"
 	officerLeader = "0193b8a4-7c1e-7d2a-9f3b-00000000e002"
@@ -439,9 +439,9 @@ var officers = map[string]struct {
 	id    string
 	perms []string
 }{
-	"kc-admin":  {officerAdmin, []string{"template.read", "template.draft"}},
-	"kc-leader": {officerLeader, []string{"template.read", "template.publish"}},
-	"kc-both":   {officerBoth, []string{"template.read", "template.draft", "template.publish"}},
+	"kc-admin":  {officerAdmin, []string{"template.read", "template.draft", "news.draft"}},
+	"kc-leader": {officerLeader, []string{"template.read", "template.publish", "news.publish"}},
+	"kc-both":   {officerBoth, []string{"template.read", "template.draft", "template.publish", "news.draft", "news.publish"}},
 	"kc-owner":  {officerOwner, nil},
 }
 

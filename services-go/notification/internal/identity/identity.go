@@ -32,6 +32,9 @@ const (
 	PermTemplateRead    = "template.read"
 	PermTemplateDraft   = "template.draft"
 	PermTemplatePublish = "template.publish"
+	// Tin tức (docs/04 mục 3.24, PM-3): soạn và phát hành là hai mã khác nhau.
+	PermNewsDraft   = "news.draft"
+	PermNewsPublish = "news.publish"
 )
 
 // Lỗi phân loại.
