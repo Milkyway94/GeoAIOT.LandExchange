@@ -255,7 +255,7 @@ public sealed class FakeParcels : IParcelDirectory
         var info = new ParcelInfo(id, $"GL-TX-{n:0000}", mapSheet, (100 + n).ToString(System.Globalization.CultureInfo.InvariantCulture), unit,
             "Đường Giả Lập", "ODT", 100.00m, termEndDate is null ? LandUseTermType.Indefinite : LandUseTermType.FixedTerm, termEndDate, ParcelTradeStatus.Tradable, ParcelSyncStatus.Matched, true,
             [new CertificateInfo(Guid.NewGuid(), $"GL-CERT-{n:0000}", "issued", new DateOnly(2015, 5, 2))]);
-        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", ownerNationalId is null ? new byte[32] : FakeCitizens.HashOf(ownerNationalId), "0920xxxxx001", ownerCitizen, null, true, true);
+        var owner = new OwnerInfo(Guid.NewGuid(), "citizen", "Nguyễn Văn Giả Lập", ownerNationalId is null ? new byte[32] : FakeCitizens.HashOf(ownerNationalId), "0920•••••001", ownerCitizen, null, true, true);
         var entry = new Entry { Info = info, Owner = owner };
         _byId[id] = entry;
         return entry;

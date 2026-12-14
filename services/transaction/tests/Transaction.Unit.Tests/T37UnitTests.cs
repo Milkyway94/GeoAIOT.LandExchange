@@ -81,7 +81,7 @@ public sealed class T37UnitTests
     {
         var hash = new byte[32];
         hash[0] = 1;
-        OwnerInfo Owner(byte[]? h, bool current = true) => new(Guid.NewGuid(), "citizen", "Nguyễn Văn A", h, "0921xxxxx789", null, null, true, current);
+        OwnerInfo Owner(byte[]? h, bool current = true) => new(Guid.NewGuid(), "citizen", "Nguyễn Văn A", h, "0921•••••789", null, null, true, current);
         Assert.Equal("Nguyễn Văn A", CitizenCaseCommands.MatchDecedent([Owner(hash), Owner(new byte[32])], hash).FullName);
         Assert.Throws<Gddd.Errors.GdddException>(() => CitizenCaseCommands.MatchDecedent([Owner(new byte[32])], hash));
         Assert.Throws<Gddd.Errors.GdddException>(() => CitizenCaseCommands.MatchDecedent([Owner(hash, false)], hash));

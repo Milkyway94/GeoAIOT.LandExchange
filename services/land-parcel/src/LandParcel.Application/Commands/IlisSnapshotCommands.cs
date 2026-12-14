@@ -40,6 +40,20 @@ public sealed partial class IlisSnapshotCommands(
         return new Guid(bytes, bigEndian: true);
     }
 
+    /// <summary>
+    /// Mốc thời gian nhận từ iLIS (source_updated_at, fetched_at) có thể mang độ lệch +07:00. Npgsql chỉ ghi
+    /// timestamptz với độ lệch 0 nên mọi mốc từ dữ liệu ngoài chuẩn hoá về UTC trước khi ghi (T3.16).
+    /// </summary>
+    public static IlisParcelSnapshotEvent NormalizeTimestamps(IlisParcelSnapshotEvent evt)
+    {
+        ArgumentNullException.ThrowIfNull(evt);
+        return evt with
+        {
+            SourceUpdatedAt = evt.SourceUpdatedAt is { } su ? VietnamTime.ToStorage(su) : null,
+            FetchedAt = VietnamTime.ToStorage(evt.FetchedAt),
+        };
+    }
+
     /// <summary>Áp một ảnh dữ liệu iLIS vào bản sao.</summary>
     public async Task<IlisSnapshotHandling> HandleAsync(IlisParcelSnapshotEvent evt, CancellationToken cancellationToken)
     {
@@ -48,6 +62,8 @@ public sealed partial class IlisSnapshotCommands(
         {
             throw new InvalidOperationException("Ảnh dữ liệu iLIS chỉ xử lý bằng tiến trình nền.");
         }
+
+        evt = NormalizeTimestamps(evt);
 
         var syncedEventId = DedupEventId(evt.EventId);
         if (await db.Context.Set<OutboxMessage>().AsNoTracking().AnyAsync(m => m.Id == syncedEventId, cancellationToken))

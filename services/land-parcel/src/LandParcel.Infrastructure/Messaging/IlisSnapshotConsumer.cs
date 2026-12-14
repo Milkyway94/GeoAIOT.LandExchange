@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Gddd.Time;
 using LandParcel.Application;
 using LandParcel.Application.Commands;
 using LandParcel.Domain;
@@ -107,8 +108,9 @@ public sealed partial class IlisSnapshotConsumer(
     private static DateOnly? OptionalDate(JsonElement e, string name) =>
         OptionalString(e, name) is { } s ? DateOnly.ParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
 
+    // Mốc thời gian từ iLIS có thể mang độ lệch +07:00; Npgsql chỉ ghi timestamptz độ lệch 0 nên chuẩn hoá về UTC.
     private static DateTimeOffset? OptionalTimestamp(JsonElement e, string name) =>
-        OptionalString(e, name) is { } s ? DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.None) : null;
+        OptionalString(e, name) is { } s ? VietnamTime.ToStorage(DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.None)) : null;
 
     // types.v1 khai area_m2, share_ratio là chuỗi thập phân (không dùng số thực); số JSON cũng nhận.
     private static decimal Decimal(JsonElement v) => v.ValueKind switch

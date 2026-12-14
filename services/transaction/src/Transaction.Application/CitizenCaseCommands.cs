@@ -783,7 +783,7 @@ public sealed partial class CitizenCaseCommands(
                 // có RPC nên ghi nhãn chờ xác minh, không lưu số định danh rõ (national_id_enc chờ khoá KMS, CC-123).
                 FullName = p.PartyKind == PartyKind.Citizen ? PendingName : p.FullName!.Trim(),
                 NationalIdHash = hash,
-                NationalIdMasked = p.PartyKind == PartyKind.Citizen ? MaskNationalId(p.NationalId!) : null,
+                NationalIdMasked = p.PartyKind == PartyKind.Citizen ? Masking.NationalId(p.NationalId!) : null,
                 OwnerMatchStatus = "pending",
                 CreatedAt = now.AddTicks(10 * (i + 1)),
             };
@@ -1021,14 +1021,6 @@ public sealed partial class CitizenCaseCommands(
             _ => [CasePartyRole.Lessor, CasePartyRole.Lessee],
         };
         return pair.Concat(extra).ToHashSet();
-    }
-
-    /// <summary>Che số định danh: 4 số đầu, xxxxx, 3 số cuối.</summary>
-    public static string MaskNationalId(string nationalId)
-    {
-        ArgumentNullException.ThrowIfNull(nationalId);
-        var v = nationalId.Trim();
-        return v.Length <= 7 ? new string('x', v.Length) : v[..4] + "xxxxx" + v[^3..];
     }
 }
 
