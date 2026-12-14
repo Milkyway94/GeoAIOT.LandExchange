@@ -72,6 +72,9 @@ public sealed class IdentityAppFixture : IAsyncLifetime
     /// <summary>SettingService giả của transaction-service (chưa hiện thực RPC này, task T2.C5).</summary>
     internal FakeSettingSource Settings { get; } = new();
 
+    /// <summary>CaseAccessService.HasOpenCases giả (task T4.2).</summary>
+    internal FakeOpenCases OpenCases { get; } = new();
+
     public IServiceProvider Services => _app!.Services;
 
     public async ValueTask InitializeAsync()
@@ -95,6 +98,8 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                     ["Gddd:Grpc:LandParcelService"] = "http://land-parcel.invalid",
                     ["Gddd:Grpc:TransactionService"] = "http://transaction.invalid",
                     ["Gddd:SettingEvents:Enabled"] = "false",
+                    // Kiểm thử gọi PrivacyDeadlineWorker.RunOnceAsync trực tiếp thay vì chờ chu kỳ.
+                    ["Gddd:PrivacyDeadline:Enabled"] = "false",
                     ["Gddd:Auth:Officers:Authority"] = FakeRealms.Issuer("officers"),
                     ["Gddd:Auth:Officers:RequireHttpsMetadata"] = "false",
                     ["Gddd:Auth:Officers:Audience"] = FakeRealms.OfficerAudience,
@@ -119,6 +124,7 @@ public sealed class IdentityAppFixture : IAsyncLifetime
                 services.AddSingleton<IKeycloakTokens>(KeycloakTokens);
                 services.AddSingleton<ICitizenSessions>(CitizenSessions);
                 services.AddSingleton<ISettingSource>(Settings);
+                services.AddSingleton<IOpenCaseLookup>(OpenCases);
                 services.AddSingleton<IEventPublisher>(Events);
                 services.AddSingleton<IAdminUnitDirectory, FakeAdminUnits>();
                 services.AddSingleton<IStartupFilter, TestClientIpFilter>();

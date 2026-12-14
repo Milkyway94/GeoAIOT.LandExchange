@@ -71,6 +71,12 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     /// <summary>personal_data_field_catalog (chỉ đọc, hai cột).</summary>
     public DbSet<PersonalDataField> PersonalDataFields => Set<PersonalDataField>();
 
+    /// <summary>data_subject_request (task T4.2).</summary>
+    public DbSet<DataSubjectRequest> DataSubjectRequests => Set<DataSubjectRequest>();
+
+    /// <summary>data_subject_request_action (bất biến, chỉ thêm).</summary>
+    public DbSet<DataSubjectRequestAction> DataSubjectRequestActions => Set<DataSubjectRequestAction>();
+
     /// <summary>Đăng ký enum Postgres cho Npgsql (gọi trong <c>UseNpgsql</c>).</summary>
     public static void MapEnums(NpgsqlDbContextOptionsBuilder npgsql)
     {
@@ -84,6 +90,10 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         npgsql.MapEnum<SecondFactorMethod>("second_factor_method", Schema, translator);
         npgsql.MapEnum<SecondFactorStatus>("second_factor_status", Schema, translator);
         npgsql.MapEnum<OfficerSessionEndReason>("officer_session_end_reason", Schema, translator);
+        npgsql.MapEnum<DataSubjectRequestType>("data_subject_request_type", Schema, translator);
+        npgsql.MapEnum<DataSubjectRequestStatus>("data_subject_request_status", Schema, translator);
+        npgsql.MapEnum<DataSubjectRequestDueBasis>("data_subject_request_due_basis", Schema, translator);
+        npgsql.MapEnum<DataSubjectRequestActionCode>("data_subject_request_action_code", Schema, translator);
         npgsql.MapEnum<NotificationChannel>("notification_channel", CommonSchema, translator);
         npgsql.MapEnum<CaseType>("case_type", CommonSchema, translator);
     }
@@ -131,6 +141,15 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             b.HasKey(e => e.Id);
             b.Property(e => e.Version).IsConcurrencyToken();
         });
+
+        modelBuilder.Entity<DataSubjectRequest>(b =>
+        {
+            b.ToTable("data_subject_request");
+            b.HasKey(e => e.Id);
+            b.Property(e => e.Version).IsConcurrencyToken();
+            b.Ignore(e => e.IsOpen);
+        });
+        modelBuilder.Entity<DataSubjectRequestAction>(b => b.ToTable("data_subject_request_action").HasKey(e => e.Id));
 
         // Tên cột snake_case của tên thuộc tính, đúng như lược đồ (NationalIdEnc → national_id_enc).
         foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => e.ClrType.Namespace == typeof(Officer).Namespace))

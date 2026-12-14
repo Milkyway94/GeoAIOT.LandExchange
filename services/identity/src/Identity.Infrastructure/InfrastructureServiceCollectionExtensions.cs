@@ -42,6 +42,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IIdentityStore, IdentityStore>();
         services.AddScoped<IDirectoryQueries, DirectoryQueries>();
+        services.AddScoped<IPrivacyRequestStore, PrivacyRequestStore>();
         services.AddSingleton(PiiSecrets.From(configuration));
         services.AddScoped<IPiiProtector, PgCryptoPiiProtector>();
         services.AddSingleton<IClientIpHasher, HmacClientIpHasher>();
@@ -70,6 +71,16 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddGrpcClient<SettingService.SettingServiceClient>(o =>
             o.Address = grpc.TransactionService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:TransactionService."));
         services.AddSingleton<ISettingSource, GrpcSettingSource>();
+
+        // Rút đồng ý case_processing khi không còn hồ sơ chưa kết thúc (task T4.2): CaseAccessService.HasOpenCases.
+        services.AddGrpcClient<CaseAccessService.CaseAccessServiceClient>(o =>
+            o.Address = grpc.TransactionService ?? throw new InvalidOperationException("Thiếu Gddd:Grpc:TransactionService."));
+        services.AddSingleton<IOpenCaseLookup, GrpcOpenCaseLookup>();
+
+        // Nhắc hạn và đánh dấu quá hạn yêu cầu của chủ thể dữ liệu (QT-PR5, QT-PR6). Không đổi due_at.
+        services.Configure<PrivacyDeadlineOptions>(configuration.GetSection(PrivacyDeadlineOptions.SectionName));
+        services.AddSingleton<PrivacyDeadlineWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<PrivacyDeadlineWorker>());
         var cacheOptions = new SettingCacheOptions();
         configuration.GetSection(SettingCacheOptions.SectionName).Bind(cacheOptions);
         services.AddSingleton(cacheOptions);
