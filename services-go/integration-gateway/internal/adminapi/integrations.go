@@ -2,8 +2,8 @@ package adminapi
 
 // Tuyến /api/v1/admin/integrations* (contracts/openapi/integration-gateway.openapi.yaml, task T3.1):
 //
-//	GET    /api/v1/admin/integrations                        integration.log.read (CẦN CHỐT: T3.1-INTEGRATIONS-READ-PERMISSION)
-//	GET    /api/v1/admin/integrations/{code}                 integration.log.read (như trên)
+//	GET    /api/v1/admin/integrations                        integration.read (identity V005, QT-IL8)
+//	GET    /api/v1/admin/integrations/{code}                 integration.read
 //	PATCH  /api/v1/admin/integrations/{code}                 config.integration, If-Match bắt buộc
 //	GET    /api/v1/admin/integrations/api-calls              integration.log.read
 //	GET    /api/v1/admin/integrations/api-calls/{id}         integration.log.read
@@ -65,11 +65,11 @@ type Integrations struct {
 
 // Register gắn tuyến. api-calls đăng ký trước {code} nhưng ServeMux chọn mẫu cụ thể hơn nên không lệ thuộc thứ tự.
 func (h *Integrations) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/admin/integrations", h.officer(access.PermIntegrationLogRead, h.list))
+	mux.HandleFunc("GET /api/v1/admin/integrations", h.officer(access.PermIntegrationRead, h.list))
 	mux.HandleFunc("GET /api/v1/admin/integrations/api-calls", h.officer(access.PermIntegrationLogRead, h.listCalls))
 	mux.HandleFunc("GET /api/v1/admin/integrations/api-calls/{id}", h.officer(access.PermIntegrationLogRead, h.getCall))
 	mux.HandleFunc("POST /api/v1/admin/integrations/api-calls/export", h.officer(access.PermIntegrationLogExport, h.export))
-	mux.HandleFunc("GET /api/v1/admin/integrations/{code}", h.officer(access.PermIntegrationLogRead, h.get))
+	mux.HandleFunc("GET /api/v1/admin/integrations/{code}", h.officer(access.PermIntegrationRead, h.get))
 	mux.HandleFunc("PATCH /api/v1/admin/integrations/{code}", h.officer(access.PermConfigIntegration, h.patch))
 	mux.HandleFunc("POST /api/v1/admin/integrations/{code}/verbose-logging", h.officer(access.PermIntegrationVerboseEnable, h.enableVerbose))
 	mux.HandleFunc("DELETE /api/v1/admin/integrations/{code}/verbose-logging", h.officer(access.PermIntegrationVerboseEnable, h.disableVerbose))
@@ -79,14 +79,15 @@ func endpointView(e store.Endpoint) map[string]any {
 	return map[string]any{"code": e.Code, "name": e.Name, "owner_agency": e.OwnerAgency, "purpose": e.Purpose,
 		"status": e.Status, "sync_mode": e.SyncMode, "sync_schedule_cron": e.SyncScheduleCron, "avg_latency_ms": e.AvgLatencyMs,
 		"latency_warning_ms": e.LatencyWarningMs, "last_sync_at": tsPtr(e.LastSyncAt), "pending_error_count": e.PendingErrorCount,
-		"circuit_state": e.CircuitState, "risk_note": e.RiskNote, "is_active": e.IsActive, "version": e.Version}
+		"circuit_state": e.CircuitState, "risk_note": e.RiskNote, "is_active": e.IsActive, "version": e.Version,
+		"calls_24h": e.Calls24h, "p95_latency_ms_24h": e.P95LatencyMs24h, "rejected_24h": e.Rejected24h}
 }
 
 func callView(c store.Call) map[string]any {
 	return map[string]any{"id": c.ID, "endpoint_code": c.EndpointCode, "operation": c.Operation, "direction": c.Direction,
 		"occurred_at": ts(c.OccurredAt), "http_status": c.HTTPStatus, "result_code": c.ResultCode, "latency_ms": c.LatencyMs,
 		"retry_count": c.RetryCount, "trace_id": c.TraceID, "correlated_sync_job_id": c.CorrelatedSyncJobID,
-		"message_body_recorded": c.MessageBodyRecorded}
+		"message_body_recorded": c.MessageBodyRecorded, "case_code": c.CaseCode}
 }
 
 func (h *Integrations) list(w http.ResponseWriter, r *http.Request, c caller) {
@@ -241,8 +242,11 @@ func (h *Integrations) patch(w http.ResponseWriter, r *http.Request, c caller) {
 
 const defaultCallLimit = 50
 
+// exportReportCode là report_code của luồng kết xuất có phê duyệt (reporting V004, docs/04 QT-IL7).
+const exportReportCode = "integration_call_log"
+
 var callFilterKeys = map[string]bool{"endpoint_code": true, "result_code": true, "occurred_from": true,
-	"occurred_to": true, "min_latency_ms": true}
+	"occurred_to": true, "min_latency_ms": true, "case_code": true}
 
 type callFilterInput struct {
 	EndpointCode string     `json:"endpoint_code"`
@@ -250,11 +254,15 @@ type callFilterInput struct {
 	OccurredFrom *time.Time `json:"occurred_from"`
 	OccurredTo   *time.Time `json:"occurred_to"`
 	MinLatencyMs *int       `json:"min_latency_ms"`
+	CaseCode     string     `json:"case_code,omitempty"`
 }
 
 func (in callFilterInput) filter() (store.CallFilter, error) {
 	f := store.CallFilter{EndpointCode: strings.TrimSpace(in.EndpointCode), ResultCode: strings.TrimSpace(in.ResultCode),
-		From: in.OccurredFrom, To: in.OccurredTo, MinLatencyMs: in.MinLatencyMs}
+		From: in.OccurredFrom, To: in.OccurredTo, MinLatencyMs: in.MinLatencyMs, CaseCode: strings.TrimSpace(in.CaseCode)}
+	if f.CaseCode != "" && !store.ValidCaseCode(f.CaseCode) {
+		return f, validation("case_code", "mã hồ sơ dạng XX-XX-000-0000")
+	}
 	if f.From != nil && f.To != nil && !f.From.Before(*f.To) {
 		return f, validation("occurred_to", "phải sau occurred_from")
 	}
@@ -281,7 +289,7 @@ func parseCallQuery(r *http.Request) (store.CallFilter, *store.CallCursor, int, 
 		}
 		limit = n
 	}
-	in.EndpointCode, in.ResultCode = q.Get("endpoint_code"), q.Get("result_code")
+	in.EndpointCode, in.ResultCode, in.CaseCode = q.Get("endpoint_code"), q.Get("result_code"), q.Get("case_code")
 	for _, k := range []string{"occurred_from", "occurred_to"} {
 		if v := q.Get(k); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
@@ -385,7 +393,7 @@ func (h *Integrations) export(w http.ResponseWriter, r *http.Request, c caller) 
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil {
-		apperr.WriteHTTP(w, validation("body", "đối tượng JSON gồm endpoint_code, result_code, occurred_from, occurred_to, min_latency_ms"), c.requestID)
+		apperr.WriteHTTP(w, validation("body", "đối tượng JSON gồm endpoint_code, result_code, occurred_from, occurred_to, min_latency_ms, case_code"), c.requestID)
 		return
 	}
 	f, err := in.filter()
@@ -403,8 +411,11 @@ func (h *Integrations) export(w http.ResponseWriter, r *http.Request, c caller) 
 	if err != nil {
 		var ae *apperr.Error
 		if errors.As(err, &ae) && ae.Code == apperr.ExportApprovalRequired {
-			apperr.WriteHTTP(w, apperr.New(apperr.ExportApprovalRequired, apperr.WithDetails(apperr.FieldDetail{
-				Field: "record_count", Issue: strconv.Itoa(total) + " bản ghi, vượt " + strconv.Itoa(h.ExportMaxRecords)})), c.requestID)
+			// QT-IL7: giao diện tạo POST /api/v1/admin/exports với report_code integration_call_log, filters là thân này.
+			apperr.WriteHTTP(w, apperr.New(apperr.ExportApprovalRequired, apperr.WithDetails(
+				apperr.FieldDetail{Field: "record_count", Issue: strconv.Itoa(total) + " bản ghi, vượt " + strconv.Itoa(h.ExportMaxRecords)},
+				apperr.FieldDetail{Field: "report_code", Issue: exportReportCode + ": tạo yêu cầu POST /api/v1/admin/exports, filters là thân yêu cầu này"})),
+				c.requestID)
 			return
 		}
 		h.fail(ctx, w, c.requestID, "kết xuất nhật ký gọi kết nối", err)
@@ -475,13 +486,22 @@ func (h *Integrations) checkApprover(ctx context.Context, c caller, id string) e
 	return nil
 }
 
-func (h *Integrations) verboseAudit(ctx context.Context, c caller, code, action, label string, at time.Time) func(store.VerboseWindow) ([]events.Outbox, error) {
+func (h *Integrations) verboseAudit(ctx context.Context, c caller, code, action, label, alertCode string, at time.Time) func(store.VerboseWindow) ([]events.Outbox, error) {
 	return func(v store.VerboseWindow) ([]events.Outbox, error) {
-		ev, err := events.NewOfficerAuditEntry(ctx, c.actor(), events.OfficerAudit{Category: "config_change", Audit: events.Audit{
+		by := c.actor()
+		ev, err := events.NewOfficerAuditEntry(ctx, by, events.OfficerAudit{Category: "config_change", Audit: events.Audit{
 			ActionCode: action, ActionLabel: label, TargetType: "integration_verbose_window", TargetID: v.ID, TargetLabel: code,
 			Result: "success", IsSensitive: true, Details: map[string]any{"endpoint_code": code, "duration_minutes": v.DurationMinutes,
 				"approved_by_officer_id": v.ApprovedByOfficerID, "expires_at": ts(v.ExpiresAt), "reason": v.Reason}}}, at)
-		return []events.Outbox{ev}, err
+		if err != nil {
+			return nil, err
+		}
+		// QT-IL3, QT-IL9: cảnh báo bảo mật đi kèm, cùng giao dịch với cửa sổ và bản ghi kiểm toán. Không mang lý do
+		// (văn bản tự do) để không lộ dữ liệu cá nhân trong cảnh báo.
+		alert, err := events.NewSecurityAlertRaised(ctx, events.SecurityAlert{AlertCode: alertCode, RelatedAuditLogID: ev.AggregateID,
+			By: &by, Details: map[string]any{"endpoint_code": code, "window_id": v.ID, "duration_minutes": v.DurationMinutes,
+				"approved_by_officer_id": v.ApprovedByOfficerID, "expires_at": ts(v.ExpiresAt)}}, at)
+		return []events.Outbox{ev, alert}, err
 	}
 }
 
@@ -504,7 +524,8 @@ func (h *Integrations) enableVerbose(w http.ResponseWriter, r *http.Request, c c
 	code, at := r.PathValue("code"), h.now()
 	v, err := h.Store.OpenVerboseWindow(ctx, c.scope(), store.VerboseWindow{EndpointCode: code, EnabledByOfficerID: c.access.OfficerID,
 		ApprovedByOfficerID: in.ApprovedByOfficerID, Reason: in.Reason, DurationMinutes: in.DurationMinutes}, at,
-		h.verboseAudit(ctx, c, code, "integration.verbose_logging.enable", "Bật ghi tạm nội dung thông điệp", at))
+		h.verboseAudit(ctx, c, code, "integration.verbose_logging.enable", "Bật ghi tạm nội dung thông điệp",
+			events.AlertVerboseLoggingEnabled, at))
 	if err != nil {
 		h.fail(ctx, w, c.requestID, "bật ghi tạm nội dung", err)
 		return
@@ -516,7 +537,8 @@ func (h *Integrations) disableVerbose(w http.ResponseWriter, r *http.Request, c 
 	ctx := r.Context()
 	code, at := r.PathValue("code"), h.now()
 	v, err := h.Store.CloseVerboseWindow(ctx, c.scope(), code, c.access.OfficerID, at,
-		h.verboseAudit(ctx, c, code, "integration.verbose_logging.disable", "Tắt ghi tạm nội dung thông điệp", at))
+		h.verboseAudit(ctx, c, code, "integration.verbose_logging.disable", "Tắt ghi tạm nội dung thông điệp",
+			events.AlertVerboseLoggingDisabled, at))
 	if err != nil {
 		h.fail(ctx, w, c.requestID, "tắt ghi tạm nội dung", err)
 		return

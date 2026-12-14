@@ -287,6 +287,14 @@ func PartitionKey(eventName, aggregateID string, payload json.RawMessage) (strin
 		field = "endpoint_code"
 	case IlisParcelSnapshotSynced:
 		field = "ilis_parcel_id"
+	case PaymentGatewayResultReceived:
+		field = "order_code"
+	case TreasuryStatementEntryReceived:
+		field = "treasury_ref"
+	case NotaryResultReceived, TaxNoticeReceived:
+		field = "case_code"
+	case SecurityAlertRaised:
+		field = "alert_code"
 	case AuditEntryRecorded:
 		return aggregateID, nil // envelope.aggregate_id
 	default:

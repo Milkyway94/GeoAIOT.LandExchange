@@ -391,7 +391,21 @@ func (c *Client) record(ctx context.Context, req Request, masked string, res att
 	}
 	c.opts.Observer.ObserveCall(ctx, ilis.CallRecord{OccurredAt: c.opts.Now(), Operation: req.Operation, Method: req.Method,
 		PathMasked: masked, HTTPStatus: res.status, ResultCode: code, ErrorClass: errClass, Latency: latency,
-		RetryCount: attempt, RecordCount: count, TraceID: traceID, RequestID: reqID})
+		RetryCount: attempt, RecordCount: count, TraceID: traceID, RequestID: reqID, CaseCode: CaseCodeFrom(ctx)})
+}
+
+type caseCodeKey struct{}
+
+// WithCaseCode gắn mã hồ sơ của lời gọi vào ngữ cảnh để mọi dòng integration_call_log của lời gọi đó (kể cả lần
+// thử lại) mang case_code (land_parcel V013, docs/04 QT-IL8). Mã hồ sơ không phải dữ liệu cá nhân.
+func WithCaseCode(ctx context.Context, caseCode string) context.Context {
+	return context.WithValue(ctx, caseCodeKey{}, strings.TrimSpace(caseCode))
+}
+
+// CaseCodeFrom đọc mã hồ sơ đã gắn; rỗng khi không có.
+func CaseCodeFrom(ctx context.Context) string {
+	v, _ := ctx.Value(caseCodeKey{}).(string)
+	return v
 }
 
 // MaskPath dựng request_path_masked: đường dẫn theo mẫu, tham số truy vấn ngoài kept bị che, rồi qua bộ che CCCD,

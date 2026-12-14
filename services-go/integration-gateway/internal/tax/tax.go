@@ -58,6 +58,10 @@ type NoticeItem struct {
 	PayerRole     string `json:"payer_role"`
 	AmountVND     int64  `json:"amount_vnd"`
 	BudgetSubItem string `json:"budget_sub_item"`
+	// RateDesc, WaiveReason: mô tả cách tính và lý do miễn giảm của khoản nếu cơ quan thuế báo (tax_service.proto
+	// TaxNoticeItem; giả lập T3.1 chưa trả). CẦN CHỐT: CC-17.
+	RateDesc    *string `json:"rate_desc,omitempty"`
+	WaiveReason *string `json:"waive_reason,omitempty"`
 }
 
 // Notice là thông báo nghĩa vụ tài chính.

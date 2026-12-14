@@ -236,15 +236,17 @@ type QueuedError struct {
 // uuidZero là giá trị COALESCE của các cột uuid trong uq_sync_error_target.
 const uuidZero = "'00000000-0000-0000-0000-000000000000'::uuid"
 
-// targetWhere so năm biểu thức đầu của uq_sync_error_target (V011) với $1 endpoint, $2 mã lỗi,
+// targetWhere so năm biểu thức đầu của uq_sync_error_target (V011, V013) với $1 endpoint, $2 mã lỗi,
 // $3 parcel_id, $4 ilis_parcel_id; bộ đồng bộ không đặt payment_transaction_id và
 // reconcile_request_id. Điều kiện reconcile_request_id IS NULL giữ dòng yêu cầu đối chiếu của
-// công dân (không đi theo quy tắc lệch tái phát, docs/04 QT-P5) ngoài mọi câu tra của bộ đồng bộ.
+// công dân (không đi theo quy tắc lệch tái phát, docs/04 QT-P5) ngoài mọi câu tra của bộ đồng bộ;
+// treasury_reconciliation_id IS NULL giữ dòng e_treasury_ref (land_parcel V013) ngoài như vậy.
 const targetWhere = `endpoint_code = $1 AND error_code = $2
 	AND COALESCE(parcel_id, ` + uuidZero + `) = COALESCE($3::uuid, ` + uuidZero + `)
 	AND COALESCE(payment_transaction_id, ` + uuidZero + `) = ` + uuidZero + `
 	AND COALESCE(ilis_parcel_id, '') = COALESCE($4::text, '')
-	AND reconcile_request_id IS NULL`
+	AND reconcile_request_id IS NULL
+	AND treasury_reconciliation_id IS NULL`
 
 // queueRow là tham số đã chuẩn hoá của một lần ghi hàng đợi.
 type queueRow struct {
@@ -377,7 +379,8 @@ func insertOpen(ctx context.Context, t pgx.Tx, r queueRow, q *QueuedError) error
 			  COALESCE(parcel_id, `+uuidZero+`),
 			  COALESCE(payment_transaction_id, `+uuidZero+`),
 			  COALESCE(ilis_parcel_id, ''),
-			  COALESCE(reconcile_request_id, `+uuidZero+`))
+			  COALESCE(reconcile_request_id, `+uuidZero+`),
+			  COALESCE(treasury_reconciliation_id, `+uuidZero+`))
 			  WHERE status IN ('open', 'investigating')
 			DO UPDATE SET occurrence_count = sync_error_queue.occurrence_count + 1,
 			  last_seen_at = EXCLUDED.last_seen_at, sync_job_id = EXCLUDED.sync_job_id,
