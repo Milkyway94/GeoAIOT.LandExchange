@@ -180,7 +180,7 @@ function FirstSteps() {
         <li>Ký số và gửi hồ sơ; theo dõi tiến độ tại mục Hồ sơ của tôi.</li>
       </ol>
       <div className="cc-actions">
-        <ButtonLink href="/ho-so/tao" size="sm">
+        <ButtonLink href="/ho-so/chon-hinh-thuc" size="sm">
           Nộp hồ sơ
         </ButtonLink>
         <ButtonLink href="/tra-cuu" size="sm" variant="secondary">
@@ -210,7 +210,7 @@ export function DashboardPage() {
           <p className="cdb-band__sub">Tổng quan hoạt động giao dịch của bạn trên Sàn giao dịch đất đai TP. Cần Thơ</p>
         </div>
         <div className="cdb-band__actions">
-          <Link href="/ho-so/tao" className="cdb-band__btn cdb-band__btn--on">
+          <Link href="/ho-so/chon-hinh-thuc" className="cdb-band__btn cdb-band__btn--on">
             <Plus size={15} aria-hidden="true" /> Tạo giao dịch mới
           </Link>
           <Link href="/tra-cuu" className="cdb-band__btn">

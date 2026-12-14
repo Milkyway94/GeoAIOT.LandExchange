@@ -7,6 +7,7 @@ import { adminHandlers } from "./handlers-admin";
 import { integrationHandlers, pendingSyncErrorCount } from "./handlers-integrations";
 import { catalogHandlers } from "./handlers-catalog";
 import { citizenHandlers } from "./handlers-citizen";
+import { submitTypeHandlers } from "./handlers-submit-types";
 import { paymentHandlers } from "./handlers-payment";
 import { financeHandlers } from "./handlers-finance";
 import { apiCallHandlers } from "./handlers-api-calls";
@@ -89,6 +90,8 @@ export const handlers = [
   ...paymentHandlers,
   // A-07 tài chính và đặt cọc (T3.3).
   ...financeHandlers,
+  // C-17..C-20 nộp hồ sơ theo hình thức (T3.5), đứng trước handler công dân T2.8 (trả undefined để đi tiếp).
+  ...submitTypeHandlers,
   // Cổng công dân (T2.8) đứng trước để GET /cases trả đủ hồ sơ của màn công dân.
   ...citizenHandlers,
   ...publicHandlers,

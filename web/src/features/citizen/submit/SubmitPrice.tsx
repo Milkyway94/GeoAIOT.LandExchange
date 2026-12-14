@@ -36,7 +36,7 @@ interface Props {
   onNext: () => void;
 }
 
-function Precheck({ summary }: { summary: components["schemas"]["VerificationSummary"] }) {
+export function Precheck({ summary }: { summary: components["schemas"]["VerificationSummary"] }) {
   const gate = precheckGate(summary);
   return (
     <section className="sb-precheck" aria-labelledby="sb-pre">
