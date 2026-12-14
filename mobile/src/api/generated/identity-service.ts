@@ -2976,7 +2976,7 @@ export interface components {
             response_document_key?: string | null;
         };
         /** @description Thân POST /admin/privacy-requests/{id}/refuse (task T4.C0, đề xuất). Chỉ request_type = deletion;
-         *     loại khác trả 422 refuse_only_deletion. Chuyển status sang refused; ghi mốc privacy_request_decision.
+         *     loại khác trả 422 PRIVACY_REQUEST_INVALID_TRANSITION, details issue refuse_only_deletion (T4.C1). Chuyển status sang refused; ghi mốc privacy_request_decision.
          *     refusal_legal_basis là căn cứ pháp lý nguyên văn tới khi có danh mục căn cứ theo mẫu (CC-223).
          *      */
         PrivacyRequestRefuse: {
@@ -2999,7 +2999,7 @@ export interface components {
              * @description Hồ sơ liên quan (shared.transaction_case.id), thay related_case_code ở task T4.C0 vì CSDL chỉ có
              *     related_case_id (đề xuất; PHÁ TƯƠNG THÍCH với thân cũ). identity-service kiểm bằng gRPC
              *     CaseAccessService.GetCaseAccessContext: hồ sơ phải có và công dân là người lập hoặc một bên;
-             *     không thoả trả 422 details related_case_id (QT-PR14).
+             *     không thoả trả 422 PRIVACY_REQUEST_INVALID_TRANSITION, details field related_case_id, issue related_case_not_accessible (QT-PR14, T4.C1).
              *
              */
             related_case_id?: string | null;

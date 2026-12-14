@@ -6434,12 +6434,19 @@ export interface components {
             ocr_confidence?: number | null;
             review_status?: components["schemas"]["DocumentReviewStatus"];
             review_note?: string | null;
-            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client */
-            download_url?: string;
+            /** @description Presigned URL thời hạn 5 phút; khoá lưu trữ không bao giờ trả về client. null khi giấy tờ đã tiêu huỷ (destroyed_at khác null; task T4.C1, đề xuất, QT-RT11). */
+            download_url?: string | null;
             /** Format: date-time */
             download_url_expires_at?: string;
             /** Format: date-time */
             uploaded_at?: string;
+            /**
+             * Format: date-time
+             * @description Thêm ở task T4.C1 (đề xuất; document V007). Tệp đã tiêu huỷ theo quyết định ở retention_due_item: dòng
+             *     giữ lại làm dấu vết, download_url null, mọi đường tải hoặc thao tác trên tệp trả 410 DOCUMENT_DESTROYED.
+             *
+             */
+            destroyed_at?: string | null;
             version?: number;
         };
         RegistryBranchRef: {

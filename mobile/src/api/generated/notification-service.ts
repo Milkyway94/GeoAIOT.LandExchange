@@ -463,7 +463,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Danh sách biểu mẫu và mẫu thông báo, kèm phiên bản đang phát hành */
+        /**
+         * Danh sách mẫu thông báo, kèm phiên bản đang phát hành
+         * @description Từ task T4.C1 (đề xuất, CC-152): chỉ mẫu thông báo; biểu mẫu hành chính ở GET /admin/document-templates.
+         *
+         */
         get: {
             parameters: {
                 query?: {
@@ -497,8 +501,9 @@ export interface paths {
          * Tạo phần đầu một mẫu thông báo mới
          * @description Task T2.C3 (báo cáo T2.4b), đề xuất của tài liệu. Tạo một dòng notification_template ở trạng thái
          *     draft, chưa có phiên bản; nội dung soạn qua POST /admin/templates/{code}/drafts. Chỉ cho mẫu
-         *     thông báo (kind notification_template); biểu mẫu hành chính chưa có nơi phục vụ (CC-152). Mã
-         *     quyền template.draft. Trùng code trả 409 CONFLICT_DUPLICATE.
+         *     thông báo (kind notification_template); biểu mẫu hành chính tạo ở POST /admin/document-templates
+         *     của document-service (task T4.C1, đề xuất; CC-152). Mã quyền template.draft. Trùng code trả 409
+         *     CONFLICT_DUPLICATE.
          *
          */
         post: {
@@ -984,8 +989,6 @@ export interface components {
          * @enum {string}
          */
         NewsCategory: "policy" | "guide" | "announcement" | "price_notice";
-        /** @enum {string} */
-        PublishableContentStatus: "draft" | "published" | "withdrawn";
         /** @description Một biểu mẫu hoặc mẫu thông báo. Soạn (template.draft) và phát hành
          *     (template.publish) là hai quyền và hai endpoint khác nhau; người soạn
          *     không tự phát hành được (AC-006).
@@ -995,8 +998,10 @@ export interface components {
             name?: string;
             /**
              * @description notification_template ở bảng notification_template của notification-service (task
-             *     T2.C2, docs/03 mục 10.27); administrative_form ở document.document_template. Nơi
-             *     phục vụ biểu mẫu hành chính: CẦN CHỐT CC-152.
+             *     T2.C2, docs/03 mục 10.27). Từ task T4.C1 (đề xuất, CC-152 còn mở) /admin/templates chỉ
+             *     trả mẫu thông báo, luôn notification_template; biểu mẫu hành chính (administrative_form)
+             *     phục vụ ở /admin/document-templates của document-service. Giá trị giữ trong enum để
+             *     không phá tương thích.
              *
              * @enum {string}
              */
@@ -1285,6 +1290,11 @@ export interface components {
                 reason?: string;
             };
         };
+        /**
+         * @description Trạng thái nội dung soạn và phát hành (tin tức, mẫu thông báo, biểu mẫu hành chính). Chuyển từ notification-service ở task T4.C1 vì hai service dùng.
+         * @enum {string}
+         */
+        PublishableContentStatus: "draft" | "published" | "withdrawn";
         /** @description Tham chiếu cán bộ. Service khác identity-service lấy full_name, unit_name qua
          *     AccessService.BatchGetOfficerNames (gRPC, task T2.C3), không đọc bảng officer; không lấy
          *     được thì chỉ trả id, client hiển thị "cán bộ" thay tên.
