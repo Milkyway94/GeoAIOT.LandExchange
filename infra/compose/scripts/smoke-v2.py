@@ -101,10 +101,12 @@ MOCKS = ["ca-mock", "tsa-mock", "treasury-mock", "sms-mock", "zalo-mock", "mailp
 # Cổng web (T2.23): hai đơn vị triển khai citizen-web, admin-web sau gateway (make web-smoke kiểm sâu hơn).
 WEB = ["citizen-web", "admin-web"]
 SERVICES = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
-            "blockchain-service", "notification-service", "integration-gateway"]
+            "blockchain-service", "notification-service", "integration-gateway", "reporting-service"]
 # Ảnh .NET có bash: gọi /readyz bằng /dev/tcp. Ảnh Go distroless không có shell: kiểm qua healthcheck.
-READYZ = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service"]
-MISSING = ["reporting-service"]
+# reporting-service (T4.1): /readyz kiểm PostgreSQL, ClickHouse và bucket tệp kết xuất.
+READYZ = ["identity-service", "land-parcel-service", "transaction-service", "pricing-service", "document-service",
+          "reporting-service"]
+MISSING = []
 
 RESULTS = {"ĐẠT": 0, "LỖI": 0, "CHƯA CÓ": 0}
 # Tài khoản Keycloak tạm trong realm officers do lượt chạy này tạo (V2 lần 4 L12): xoá ở bước dọn của main() dù

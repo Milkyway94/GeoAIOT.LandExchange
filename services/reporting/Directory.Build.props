@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    reporting-service (task T4.1, docs/13 mục 13.10). Dùng chung cấu hình build của building blocks .NET (libs/dotnet,
+    bảng 13.3: .NET 10, C# 14, cảnh báo là lỗi, phân tích AOT và trimming), không chép lại.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)../../libs/dotnet/Directory.Build.props" />
+
+  <PropertyGroup>
+    <GdddLibsDir>$(MSBuildThisFileDirectory)../../libs/dotnet/</GdddLibsDir>
+    <!-- Ràng buộc cấu hình sinh sẵn lúc biên dịch (không phản chiếu), cần cho NativeAOT. -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+    <!--
+      Theo QD-AOT-01 (docs/13 mục 13.2) service publish runtime thường; Domain và Application vẫn bật phân tích AOT,
+      Infrastructure và Api tắt (gốc cây gọi tới EF Core 10, Confluent.Kafka) như transaction-service.
+      CA2007: ASP.NET Core không có SynchronizationContext. CA1515: kiểu công khai giữa các dự án cùng service là chủ ý.
+    -->
+    <NoWarn>$(NoWarn);CA2007;CA1515</NoWarn>
+  </PropertyGroup>
+</Project>
