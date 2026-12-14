@@ -18,11 +18,11 @@ Không có bước nào trong quy trình này tắt, tạm dừng hay bỏ qua v
 Một lần cutover có hai mặt, phải khớp nhau:
 
 1. **Quyết định hành chính**: đổi khoá `system_setting` `ledger_primary_network` thành `besu` và `ledger_secondary_network` thành `none`. Hai khoá có `requires_leader_approval = true` ([API](../04-api.md) `QT-S2a`, `QT-S2b`, `QT-S3`): thay đổi ghi `system_setting_history` ở trạng thái chờ, chỉ áp dụng khi lãnh đạo phê duyệt, ghi `audit_log` nhóm `config_change` (`QT-S4`) và phát `audit.ledger_primary_changed`. Mã quyền `config.automation` (`QT-S2d`).
-2. **Áp dụng kỹ thuật**: đổi hai biến môi trường của `blockchain-service` (`GDDD_LEDGER_PRIMARY_NETWORK=besu`, `GDDD_LEDGER_SECONDARY_NETWORK=none`) rồi khởi động lại. `blockchain-service` hiện đọc lớp từ hai biến này (`services-go/blockchain/config.example.env`), chưa đọc từ `system_setting`.
+2. **Áp dụng kỹ thuật**: đổi hai biến môi trường của `blockchain-service` (`GDDD_LEDGER_PRIMARY_NETWORK=besu`, `GDDD_LEDGER_SECONDARY_NETWORK=none`) rồi khởi động lại. `blockchain-service` đọc lớp từ hai biến này (`services-go/blockchain/config.example.env`); từ task T5.5 nó còn so hai biến với `system_setting` khi khởi động (đoạn dưới).
 
 **Đề xuất của tài liệu (task T5.4):** khoá `system_setting` là quyết định, biến môi trường là áp dụng. Thứ tự luôn là phê duyệt trước, đổi biến môi trường sau. Hiện đường sửa cấu hình (`/admin/settings`, task T4.5) chưa có và service phát `audit.ledger_primary_changed` còn treo (`EV-07` ở `contracts/events/catalog.yaml`), nên **chưa được cutover trên môi trường thật** cho tới khi hai việc đó xong. Trên môi trường thử, cutover chỉ bằng biến môi trường, kèm biên bản ở mục 7.
 
-Việc `blockchain-service` phải làm theo đề xuất này (ghi ở mục "Việc của service" cuối tệp): khi khởi động đọc hai khoá qua `SettingService.GetSettings` và so với biến môi trường; lệch thì từ chối khởi động với lỗi cấu hình, như khi `GDDD_ANCHOR_IMMEDIATE_TYPES` thiếu loại bắt buộc. Khi phát hành kiểu rolling update, bản mới không sẵn sàng thì bản cũ chạy tiếp với cấu hình cũ, nên việc ghi mốc không dừng. Không đọc được `SettingService` thì khởi động theo biến môi trường và ghi nhật ký kỹ thuật mức cảnh báo.
+Đã hiện thực ở task T5.5 (đề xuất của tài liệu, ghi lại ở task T5.C1): khi khởi động `blockchain-service` đọc hai khoá qua `SettingService.GetSettings` của `transaction-service` (địa chỉ `GDDD_TRANSACTION_GRPC_ADDR`) và so với biến môi trường; lệch thì từ chối khởi động với lỗi cấu hình, như khi `GDDD_ANCHOR_IMMEDIATE_TYPES` thiếu loại bắt buộc. Khi phát hành kiểu rolling update, bản mới không sẵn sàng thì bản cũ chạy tiếp với cấu hình cũ, nên việc ghi mốc không dừng. Không đọc được `SettingService` thì khởi động theo biến môi trường và ghi nhật ký kỹ thuật mức cảnh báo. `GDDD_TRANSACTION_GRPC_ADDR` rỗng thì **không so**: trên môi trường thật phải đặt biến này trước khi cutover, nếu không bước 3 và bước 4 có thể lệch mà không ai biết. Service nào giữ đường sửa hai khoá còn treo (`EV-07`).
 
 ## 2. Ai làm, ai duyệt
 
@@ -88,7 +88,7 @@ Ngoài SQL:
 
 | Mã | Điều kiện | Cách kiểm |
 |---|---|---|
-| ĐK-1 | Lớp `besu` `status = healthy`, `pending_count = 0` (`QT-S2a`) | `GET /api/v1/admin/ledger/status`. `validators_online` của Besu hiện trả `null` (đầu nối chưa đọc được, [API](../04-api.md) mục 3.13a); tới khi có thì đọc ở đây, trước đó đọc `make besu-health` hoặc Prometheus |
+| ĐK-1 | Lớp `besu` `status = healthy`, `pending_count = 0`, `validators_online` ít nhất 3 (`QT-S2a`, `QT-AL7`) | `GET /api/v1/admin/ledger/status`. `validators_online` đọc qua RPC vận hành của boot node (task T5.5, `GDDD_BESU_OPS_RPC_URL`); `null` nghĩa là biến rỗng, RPC lỗi hoặc mạng đứng: khi đó đọc `make besu-health` hoặc Prometheus và ghi lý do vào biên bản |
 | ĐK-2 | Ít nhất 3/4 validator trực tuyến, khối tăng đều, độ lệch chiều cao trong ngưỡng (`CC-216`) | Prometheus: `ethereum_blockchain_height`, `increase(ethereum_blockchain_height[10m])`, `ethereum_peer_count` ([phi chức năng](../10-phi-chuc-nang.md) mục 10.6) |
 | ĐK-3 | Câu (a)–(g) đạt, chạy lại trong vòng 30 phút trước bước 4 | Dán kết quả nguyên văn vào biên bản |
 | ĐK-4 | Đã diễn tập mất một và hai validator trên mạng thật và diễn tập quay lui (mục 6) trên môi trường thử, có biên bản | [kế hoạch](../11-ke-hoach.md) M-23 |
@@ -107,7 +107,7 @@ Một điều kiện không đạt thì dừng. ĐK-1 và cấu hình sai cũng 
    GDDD_LEDGER_PRIMARY_NETWORK=besu
    GDDD_LEDGER_SECONDARY_NETWORK=none
    ```
-   Không đổi `GDDD_BESU_CHAIN_ID`, `GDDD_BESU_CONTRACT_ADDRESS`, `GDDD_BESU_SIGNER_KEY_FILE` trong cùng lần phát hành.
+   Không đổi `GDDD_BESU_CHAIN_ID`, `GDDD_BESU_CONTRACT_ADDRESS`, `GDDD_BESU_CONTRACT_DEPLOY_BLOCK`, `GDDD_BESU_SIGNER_KEY_FILE` trong cùng lần phát hành. `GDDD_TRANSACTION_GRPC_ADDR` phải đặt (mục 1). Nếu bản mới từ chối khởi động vì lệch `system_setting` hoặc vì hợp đồng đang cấu hình không chứa lô Besu đã xác nhận (kiểm `isAnchored` lúc khởi động, [khoá ghi mốc](khoa-ghi-moc.md) mục "Cấu hình liên quan"), dừng phát hành, bản cũ chạy tiếp; không gỡ kiểm.
 5. **Khởi động lại** bằng ArgoCD đồng bộ, kiểu rolling update. Ghi lại thời điểm bản mới đầu tiên khởi động (`t_bat_dau`) và thời điểm bản cũ cuối cùng dừng (`t_cutover`). Trong lúc hai bản cùng chạy, mỗi lô do một bản tạo, có đúng một primary theo cấu hình của bản tạo ra nó; không lô nào bị bỏ.
 6. **Kiểm sau** (mục 5). Đạt thì đóng biên bản; không đạt thì quay lui (mục 6).
 
@@ -191,10 +191,12 @@ Besu vẫn ghi (secondary). Không quay về `besu`/`none` → `local_hash_chain
 - Sửa, xoá dòng `blockchain_anchor`, `anchor_record_link`, `transaction_hash_chain`, `audit_log`.
 - Đổi địa chỉ hợp đồng hoặc chain ID cùng lúc với cutover ([khoá ghi mốc](khoa-ghi-moc.md) mục 4, [di trú NDAChain](di-tru-ndachain.md)).
 
-## Việc của service (đề xuất, chưa hiện thực)
+## Việc của service
+
+Đã hiện thực ở task T5.5 (đề xuất của tài liệu): `blockchain-service` so `ledger_primary_network`, `ledger_secondary_network` với biến môi trường khi khởi động (mục 1); `validators_online` của Besu theo [tích hợp](../05-tich-hop.md) mục 5.19 `besu_validators_online` (`CC-216`, [API](../04-api.md) `QT-AL7`); kiểm hợp đồng đang cấu hình chứa lô Besu đã xác nhận; một bản sao gửi Besu bằng khoá tư vấn `761003` ([khoá ghi mốc](khoa-ghi-moc.md) mục 1, cần kết nối PostgreSQL cố định, không qua PgBouncer chế độ `transaction`).
+
+Còn lại (đề xuất, chưa hiện thực):
 
 | Service | Việc |
 |---|---|
-| `blockchain-service` | Đọc `ledger_primary_network`, `ledger_secondary_network` qua `SettingService.GetSettings` khi khởi động, so với biến môi trường; lệch thì từ chối khởi động (mục 1) |
-| `blockchain-service` | `validators_online` của Besu theo đề xuất ở [tích hợp](../05-tich-hop.md) mục 5.19 (`CC-216`) |
-| Service giữ `/admin/settings` (`EV-07`, task T4.5) | Kiểm `QT-S2a`–`QT-S2d` trước khi nhận đề xuất đổi khoá; phát `audit.ledger_primary_changed` khi lãnh đạo duyệt |
+| Service giữ `/admin/settings` (`EV-07`, task T4.5) | Kiểm `QT-S2a`–`QT-S2d` trước khi nhận đề xuất đổi khoá; phát `audit.ledger_primary_changed` khi lãnh đạo duyệt (`SettingService.GetSettings` của `transaction-service` đã có, `blockchain-service` đọc qua đó) |
