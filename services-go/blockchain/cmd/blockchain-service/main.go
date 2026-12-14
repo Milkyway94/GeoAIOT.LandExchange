@@ -348,7 +348,7 @@ func (a *App) wireContractMonitor(c config.Besu, st *store.Store, besu *ledger.B
 	a.closers = append(a.closers, func() { lock.Release(context.Background()) })
 	a.Monitor = &contractmon.Monitor{
 		Watcher:    &contractmon.AdminWatcher{Store: st, Chain: besu, DeployBlock: c.ContractDeployBlock, Logger: logger},
-		Reconciler: &contractmon.Reconciler{Store: st, Chain: besu, Logger: logger}, Lock: lock,
+		Reconciler: &contractmon.Reconciler{Store: st, Chain: besu, Alerts: st, Logger: logger}, Lock: lock,
 		WatchInterval: c.MonitorInterval, ReconcileInterval: c.ReconcileInterval, Logger: logger}
 }
 

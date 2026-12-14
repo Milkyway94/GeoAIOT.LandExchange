@@ -109,6 +109,35 @@ func (a *BesuAdapter) AnchorGroupIDAt(ctx context.Context, seq uint64) (string, 
 	return uuid.UUID(g).String(), nil
 }
 
+// ContractAnchor là một lô đọc bằng getAnchor trên hợp đồng đang cấu hình.
+type ContractAnchor struct {
+	Seq         uint64
+	MerkleRoot  []byte
+	EventCount  uint32
+	BlockNumber uint64
+	// AnchoredAt là thời điểm khối ghi lô (block.timestamp), UTC.
+	AnchoredAt time.Time
+	Submitter  common.Address
+}
+
+// AnchorInfo đọc lô anchor_group_id (uuid) bằng getAnchor; found=false khi hợp đồng báo AnchorNotFound.
+func (a *BesuAdapter) AnchorInfo(ctx context.Context, groupID string) (ContractAnchor, bool, error) {
+	if !a.configured() {
+		return ContractAnchor{}, false, fmt.Errorf("%w: %s", ErrNotConfigured, NetworkBesu)
+	}
+	id, err := uuid.Parse(groupID)
+	if err != nil {
+		return ContractAnchor{}, false, fmt.Errorf("anchor_group_id %q không phải uuid", groupID)
+	}
+	got, found, err := a.getAnchor(ctx, id)
+	if err != nil || !found {
+		return ContractAnchor{}, found, err
+	}
+	root := got.MerkleRoot
+	return ContractAnchor{Seq: got.Seq, MerkleRoot: root[:], EventCount: got.EventCount, BlockNumber: got.BlockNumber,
+		AnchoredAt: time.Unix(int64(got.AnchoredAt), 0).UTC(), Submitter: got.Submitter}, true, nil
+}
+
 // SafeHead trả số khối cao nhất đã đủ độ sâu xác nhận cấu hình (khối mới nhất trừ Confirmations - 1).
 func (a *BesuAdapter) SafeHead(ctx context.Context) (uint64, error) {
 	if !a.configured() {

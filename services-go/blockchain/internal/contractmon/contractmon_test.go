@@ -314,7 +314,7 @@ func TestReconcilerFindsOrphanBatches(t *testing.T) {
 		}
 	}
 	st := &fakeStore{groups: map[string]bool{known.GroupID: true}}
-	r := &Reconciler{Store: st, Chain: a, Logger: discard()}
+	r := &Reconciler{Store: st, Chain: a, Alerts: &fakeSink{}, Logger: discard()}
 	orphans, err := r.RunOnce(ctx)
 	if err != nil || len(orphans) != 1 || orphans[0].GroupID != foreign.GroupID || orphans[0].Seq != 1 {
 		t.Fatalf("muốn một lô lạ seq 1, được %+v %v", orphans, err)
