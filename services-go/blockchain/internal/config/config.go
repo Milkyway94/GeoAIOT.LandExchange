@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	libcfg "gddd-cantho/libs/go/config"
 	"gddd-cantho/services-go/blockchain/internal/ledger"
 )
@@ -46,6 +48,11 @@ type Config struct {
 	LedgerPrimaryNetwork string `env:"GDDD_LEDGER_PRIMARY_NETWORK" default:"local_hash_chain"`
 	// LedgerSecondaryNetwork là lớp ghi kép; "none" là không ghi kép (docs/03 mục 10.6).
 	LedgerSecondaryNetwork string `env:"GDDD_LEDGER_SECONDARY_NETWORK" default:"none"`
+
+	// Besu là đầu nối lớp 2 (task T5.3). Bắt buộc khi besu là lớp primary hoặc secondary; vắng thì lớp
+	// Besu ở not_connected. Không có khoá nào tắt ghi mốc: bỏ Besu khỏi hai khoá chọn lớp thì lớp 1
+	// vẫn ghi (archive hoặc primary).
+	Besu Besu `prefix:"GDDD_BESU_"`
 
 	// AnchorBatchIntervalSeconds là chu kỳ gom lô Merkle.
 	// CẦN CHỐT: D-06 — 600 giây là đề xuất chờ xác nhận (bản Technical Design ghi mỗi 100 khối).
@@ -122,6 +129,74 @@ type OfficerRealm struct {
 	JWKSURL string `env:"JWKS_URL" required:"true"`
 }
 
+// Besu là cấu hình đầu nối mạng Hyperledger Besu qua hợp đồng AnchorRegistry (docs/05 mục 5.19,
+// docs/09 mục 9.6). Địa chỉ, chain ID, hợp đồng, khoá là cấu hình theo môi trường, không viết cứng.
+type Besu struct {
+	// RPCURL là JSON-RPC HTTP của validator 1 (mạng thử T5.2: http://127.0.0.1:28545).
+	RPCURL string `env:"RPC_URL"`
+	// ChainID của mạng. CẦN CHỐT: BESU-CHAIN-ID (mạng thử: 92612).
+	ChainID uint64 `env:"CHAIN_ID"`
+	// ContractAddress là địa chỉ AnchorRegistry đã deploy (tiện ích cmd/besu-deploy in ra).
+	ContractAddress string `env:"CONTRACT_ADDRESS"`
+	// SignerKeyFile là đường tệp khoá riêng của tài khoản ký (initialWriter), gắn dạng tệp chỉ đọc.
+	// Khoá không nhận qua biến môi trường dạng chuỗi và không bao giờ ghi nhật ký.
+	SignerKeyFile string `env:"SIGNER_KEY_FILE"`
+	// Confirmations là số khối tối thiểu để coi là hoàn tất. CẦN CHỐT: besu_finality_depth (docs/05
+	// mục 5.19) — tài liệu chưa đặt số, nên không có mặc định; bắt buộc khi Besu đang ghi.
+	Confirmations uint64 `env:"CONFIRMATIONS"`
+	// RPCRetryBackoff là giãn cách thử lại lỗi mạng/node trong một lần gửi; hết danh sách thì lô vào
+	// hàng đợi chờ (GDDD_ANCHOR_RETRY_BACKOFF). CẦN CHỐT: besu_retry — số lần tối đa chưa có trong
+	// tài liệu, nên không có mặc định; bắt buộc khi Besu đang ghi.
+	RPCRetryBackoff []string `env:"RPC_RETRY_BACKOFF"`
+	// ReceiptTimeout là thời gian chờ biên nhận trong một lần gửi (đề xuất kỹ thuật của T5.3: 6 chu kỳ
+	// khối 5 giây của mạng thử); hết hạn thì lô ở submitted, hỏi lại lượt sau.
+	ReceiptTimeout time.Duration `env:"RECEIPT_TIMEOUT" default:"30s"`
+	// CallTimeout là thời hạn một lời gọi JSON-RPC (đề xuất kỹ thuật của T5.3).
+	CallTimeout time.Duration `env:"CALL_TIMEOUT" default:"10s"`
+	// GasLimit cố định cho giao dịch ghi mốc; 0 thì ước lượng (eth_estimateGas).
+	GasLimit uint64 `env:"GAS_LIMIT" default:"0"`
+}
+
+// UsesBesu cho biết Besu là lớp primary hoặc secondary.
+func (c Config) UsesBesu() bool {
+	return c.LedgerPrimaryNetwork == string(ledger.NetworkBesu) || c.LedgerSecondaryNetwork == string(ledger.NetworkBesu)
+}
+
+// Configured cho biết đã có đủ khoá kết nối.
+func (b Besu) Configured() bool {
+	return b.RPCURL != "" && b.ChainID != 0 && b.ContractAddress != "" && b.SignerKeyFile != ""
+}
+
+// Validate kiểm cấu hình Besu; required = Besu đang là lớp ghi.
+func (b Besu) Validate(required bool) []error {
+	var errs []error
+	if !required && b.RPCURL == "" && b.ContractAddress == "" && b.SignerKeyFile == "" && b.ChainID == 0 {
+		return nil
+	}
+	if u, err := url.Parse(b.RPCURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		errs = append(errs, fmt.Errorf("GDDD_BESU_RPC_URL không hợp lệ: %q", b.RPCURL))
+	}
+	if b.ChainID == 0 {
+		errs = append(errs, errors.New("GDDD_BESU_CHAIN_ID phải dương"))
+	}
+	if !common.IsHexAddress(b.ContractAddress) || common.HexToAddress(b.ContractAddress) == (common.Address{}) {
+		errs = append(errs, fmt.Errorf("GDDD_BESU_CONTRACT_ADDRESS không phải địa chỉ hợp lệ: %q", b.ContractAddress))
+	}
+	if strings.TrimSpace(b.SignerKeyFile) == "" {
+		errs = append(errs, errors.New("GDDD_BESU_SIGNER_KEY_FILE bắt buộc"))
+	}
+	if b.Confirmations < 1 {
+		errs = append(errs, errors.New("GDDD_BESU_CONFIRMATIONS bắt buộc, >= 1 (CẦN CHỐT: besu_finality_depth)"))
+	}
+	if _, err := ParseDurations(b.RPCRetryBackoff); err != nil {
+		errs = append(errs, fmt.Errorf("GDDD_BESU_RPC_RETRY_BACKOFF (CẦN CHỐT: besu_retry): %w", err))
+	}
+	if b.ReceiptTimeout <= 0 || b.CallTimeout <= 0 {
+		errs = append(errs, errors.New("GDDD_BESU_RECEIPT_TIMEOUT, GDDD_BESU_CALL_TIMEOUT phải dương"))
+	}
+	return errs
+}
+
 // minPepperLen là độ dài tối thiểu của muối.
 const minPepperLen = 16
 
@@ -179,6 +254,7 @@ func (c Config) Validate() error {
 	if strings.TrimSpace(c.OfficerRealm.Audience) == "" {
 		errs = append(errs, errors.New("GDDD_OFFICER_REALM_AUDIENCE không được rỗng"))
 	}
+	errs = append(errs, c.Besu.Validate(c.UsesBesu())...)
 	if c.OutboxBatchSize < 1 {
 		errs = append(errs, errors.New("GDDD_OUTBOX_BATCH_SIZE phải >= 1"))
 	}

@@ -100,8 +100,57 @@ func TestExampleFileLoads(t *testing.T) {
 	}
 }
 
+// besuEnv là đủ khoá đầu nối Besu (task T5.3).
+func besuEnv(env map[string]string) map[string]string {
+	env["GDDD_BESU_RPC_URL"] = "http://127.0.0.1:28545"
+	env["GDDD_BESU_CHAIN_ID"] = "92612"
+	env["GDDD_BESU_CONTRACT_ADDRESS"] = "0x1111111111111111111111111111111111111111"
+	env["GDDD_BESU_SIGNER_KEY_FILE"] = "/run/secrets/besu-signer-key"
+	env["GDDD_BESU_CONFIRMATIONS"] = "1"
+	env["GDDD_BESU_RPC_RETRY_BACKOFF"] = "1s,2s,4s"
+	return env
+}
+
+// Besu là lớp ghi thì đủ khoá đầu nối là bắt buộc; số xác nhận và lịch thử lại không có mặc định
+// (CẦN CHỐT besu_finality_depth, besu_retry).
+func TestBesuKeysRequiredWhenBesuWrites(t *testing.T) {
+	for _, k := range []string{"GDDD_BESU_RPC_URL", "GDDD_BESU_CHAIN_ID", "GDDD_BESU_CONTRACT_ADDRESS",
+		"GDDD_BESU_SIGNER_KEY_FILE", "GDDD_BESU_CONFIRMATIONS", "GDDD_BESU_RPC_RETRY_BACKOFF"} {
+		env := besuEnv(base())
+		env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
+		delete(env, k)
+		if _, err := load(env); err == nil || !strings.Contains(err.Error(), k) {
+			t.Fatalf("thiếu %s phải bị từ chối: %v", k, err)
+		}
+	}
+	env := besuEnv(base())
+	env["GDDD_BESU_CONTRACT_ADDRESS"] = "khong-phai-dia-chi"
+	if _, err := load(env); err == nil {
+		t.Fatal("địa chỉ hợp đồng sai phải bị từ chối kể cả khi Besu chưa ghi")
+	}
+	if _, err := load(base()); err != nil {
+		t.Fatalf("Besu không ghi thì không cần khoá Besu: %v", err)
+	}
+}
+
+// Cutover Pha 2b chỉ là đổi hai khoá chọn lớp: Besu primary, lớp 1 tự thành archive và vẫn ghi.
+func TestCutoverIsConfigOnly(t *testing.T) {
+	env := besuEnv(base())
+	env["GDDD_LEDGER_PRIMARY_NETWORK"] = "besu"
+	env["GDDD_LEDGER_SECONDARY_NETWORK"] = "none"
+	c, err := load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, _ := c.Layers()
+	if len(l) != 2 || l[0] != (ledger.Layer{Network: ledger.NetworkBesu, Role: ledger.RolePrimary}) ||
+		l[1] != (ledger.Layer{Network: ledger.NetworkLocalHashChain, Role: ledger.RoleArchive}) {
+		t.Fatalf("được %v", l)
+	}
+}
+
 func TestLayersPhase2a(t *testing.T) {
-	env := base()
+	env := besuEnv(base())
 	env["GDDD_LEDGER_SECONDARY_NETWORK"] = "besu"
 	c, err := load(env)
 	if err != nil {
