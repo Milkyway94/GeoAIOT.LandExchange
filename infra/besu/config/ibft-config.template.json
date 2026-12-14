@@ -1,0 +1,38 @@
+{
+  "genesis": {
+    "config": {
+      "chainId": __CHAIN_ID__,
+      "berlinBlock": 0,
+      "londonBlock": 0,
+      "shanghaiTime": 0,
+      "zeroBaseFee": true,
+      "ibft2": {
+        "blockperiodseconds": __BLOCK_PERIOD__,
+        "epochlength": __EPOCH_LENGTH__,
+        "requesttimeoutseconds": __REQUEST_TIMEOUT__
+      }
+    },
+    "nonce": "0x0",
+    "timestamp": "0x0",
+    "gasLimit": "__GAS_LIMIT__",
+    "difficulty": "0x1",
+    "mixHash": "0x63746963616c2062797a616e74696e65206661756c7420746f6c6572616e6365",
+    "coinbase": "0x0000000000000000000000000000000000000000",
+    "alloc": {
+      "__SIGNER_ADDRESS__": {
+        "comment": "Tai khoan ky giao dich ghi moc cua blockchain-service (khoa sinh ngoai git)",
+        "balance": "0xad78ebc5ac6200000"
+      },
+      "__ADMIN_ADDRESS__": {
+        "comment": "Tai khoan quan tri hop dong ghi moc (initialAdmin), tach rieng khoa ky (khoa sinh ngoai git)",
+        "balance": "0xad78ebc5ac6200000"
+      }
+    }
+  },
+  "blockchain": {
+    "nodes": {
+      "generate": true,
+      "count": 4
+    }
+  }
+}
